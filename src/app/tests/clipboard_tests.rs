@@ -369,6 +369,24 @@ async fn paste_with_the_command_line_focused_creates_no_file_and_the_menu_leaves
 }
 
 #[tokio::test]
+async fn paste_with_the_notes_tab_shown_creates_no_file_and_the_menu_leaves_the_key_to_the_editor()
+{
+    let mut case = pasting();
+    case.app.read_clipboard = || Task::done(pasted_text());
+    case.app.notes.open = true;
+    case.app.shown_tab = crate::messages::ShownTab::Notes;
+
+    let availability = case.app.menu_state().availability;
+    assert!(!availability.enables(KeyAction::Paste));
+    assert!(!availability.enables(KeyAction::CopyFiles));
+    deliver(&mut case.app, Message::Paste).await;
+
+    assert!(case.app.ops.prompt.is_none());
+    assert!(case.app.ops.pending_paste.is_none());
+    assert!(std::fs::read_dir(&case.target).unwrap().next().is_none());
+}
+
+#[tokio::test]
 async fn paste_with_the_panel_focused_still_pastes_the_content_and_the_menu_enables_it() {
     let mut case = pasting();
     case.app.read_clipboard = || Task::done(pasted_text());

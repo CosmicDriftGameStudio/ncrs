@@ -23,13 +23,22 @@ pub(in crate::app) fn blocked_access_press(
 impl App {
     /// A text field outside the dialogs may have the focus: the command line,
     /// the path field, a name being edited, the search query, the chat, a
-    /// settings page or the filter of the System page.
+    /// settings page, the notes, a field of the repositories, the filter of the
+    /// space page, a name in the filing plan or the filter of the System page.
     pub(in crate::app) fn text_field_has_keys(&self) -> bool {
         self.command_line.is_focused()
             || self.panels.path_field.is_some()
             || self.panels.renaming_side().is_some()
             || self.hermes_chat_shown()
             || self.settings_shown()
+            || self.notes_shown()
+            || (self.repos_shown() && self.repos.as_ref().is_some_and(|state| state.takes_text()))
+            || (self.space_shown()
+                && self
+                    .space
+                    .as_ref()
+                    .is_some_and(|state| state.filter_focused()))
+            || (self.filing_shown() && ncrs_filing_view::key_facts(&self.filing_view).renaming)
             || (self.monitor_shown() && self.monitor.filter_has_focus())
     }
 
