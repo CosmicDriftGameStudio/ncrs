@@ -204,15 +204,13 @@ fn forget_place(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> 
     Ok(())
 }
 
-/// A file name that is free in `folder`: `name`, then `name (2).ext`, `name (3).ext`.
-fn free_name(folder: &Path, name: &str) -> PathBuf {
+/// Writes `bytes` under a cleaned `name` in `folder`: `name`, then `name (2).ext`, `name (3).ext`.
+/// The name comes from the sender; `create_new` never follows or replaces what is already there.
+fn write_free(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
     let clean = Path::new(name)
         .file_name()
-        .map_or_else(|| "attachment".into(), ToOwned::to_owned);
-    let first = folder.join(&clean);
-    if !first.exists() {
-        return first;
-    }
+        .and_then(|part| ncrs_intake::sanitise_value(&part.to_string_lossy()))
+        .unwrap_or_else(|| "attachment".to_owned());
     let stem = Path::new(&clean)
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())
@@ -221,10 +219,24 @@ fn free_name(folder: &Path, name: &str) -> PathBuf {
         .extension()
         .map(|extension| format!(".{}", extension.to_string_lossy()))
         .unwrap_or_default();
-    (2..)
-        .map(|number| folder.join(format!("{stem} ({number}){extension}")))
-        .find(|candidate| !candidate.exists())
-        .unwrap_or(first)
+    let candidates = std::iter::once(clean.clone())
+        .chain((2..).map(|number| format!("{stem} ({number}){extension}")));
+    for candidate in candidates.take(1000) {
+        let path = folder.join(candidate);
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(mut file) => {
+                std::io::Write::write_all(&mut file, bytes)?;
+                return Ok(path);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(std::io::ErrorKind::AlreadyExists.into())
 }
 
 pub fn fetch_attachment(
@@ -244,7 +256,31 @@ pub fn fetch_attachment(
     let bytes = on_server(source, mail, async |target| {
         ncrs_mail::fetch_attachment(&mut target.session, &target.place, part).await
     })?;
-    let path = free_name(folder, &name);
-    fs::write(&path, bytes).map_err(|error| SourceError::Failed(error.to_string()))?;
-    Ok(path)
+    write_free(folder, &name, &bytes).map_err(|error| SourceError::Failed(error.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::write_free;
+
+    #[test]
+    fn a_hostile_attachment_name_stays_one_plain_file_in_the_folder() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let first = write_free(folder.path(), "..\\CON:evil\u{202E}.pdf", b"one").expect("first");
+        let second = write_free(folder.path(), "..\\CON:evil\u{202E}.pdf", b"two").expect("second");
+        assert_eq!(first.parent(), Some(folder.path()));
+        assert_eq!(second.parent(), Some(folder.path()));
+        let first_name = first
+            .file_name()
+            .expect("name")
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            !first_name.contains([':', '\\', '\u{202E}']),
+            "{first_name}"
+        );
+        assert_ne!(first, second);
+        assert_eq!(std::fs::read(&first).expect("read"), b"one");
+        assert_eq!(std::fs::read(&second).expect("read"), b"two");
+    }
 }
