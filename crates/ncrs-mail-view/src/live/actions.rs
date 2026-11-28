@@ -207,6 +207,9 @@ fn forget_place(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> 
     Ok(())
 }
 
+/// What the downloaded-file mark names as the origin of an attachment: no host, no login.
+const MAIL_ORIGIN: &str = "imap:";
+
 /// Writes `bytes` under a cleaned `name` in `folder`: `name`, then `name (2).ext`, `name (3).ext`.
 /// The name comes from the sender; `create_new` never follows or replaces what is already there.
 fn write_free(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
@@ -233,6 +236,8 @@ fn write_free(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBu
         {
             Ok(mut file) => {
                 std::io::Write::write_all(&mut file, bytes)?;
+                drop(file);
+                ncrs_fs::mark_downloaded(&path, MAIL_ORIGIN)?;
                 return Ok(path);
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -285,5 +290,22 @@ mod tests {
         assert_ne!(first, second);
         assert_eq!(std::fs::read(&first).expect("read"), b"one");
         assert_eq!(std::fs::read(&second).expect("read"), b"two");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_saved_attachment_is_marked_as_downloaded() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let saved = write_free(folder.path(), "run.command", b"#!/bin/sh").expect("saved");
+        let marked = std::process::Command::new("xattr")
+            .args(["-p", "com.apple.quarantine"])
+            .arg(&saved)
+            .output()
+            .expect("xattr");
+        assert!(
+            marked.status.success(),
+            "no quarantine on {}",
+            saved.display()
+        );
     }
 }

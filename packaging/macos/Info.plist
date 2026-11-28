@@ -24,18 +24,6 @@
 	<string>11.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
-	<!-- The browser sign-in of the Outlook account comes back through this scheme (App Store build). -->
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>dev.cosmicdrift.ncrs.auth</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>msauth.dev.cosmicdrift.ncrs</string>
-			</array>
-		</dict>
-	</array>
 	<!-- Listed under "Open With" for folders and files, never the default: Alternate. -->
 	<key>CFBundleDocumentTypes</key>
 	<array>

@@ -246,6 +246,8 @@ impl Staging {
         self.staged += 1;
         let path = self.dir.join(self.staged.to_string());
         fs::write(&path, bytes).map_err(text)?;
+        // The copy into the target carries this mark on (`origin_mark`).
+        ncrs_fs::mark_downloaded(&path, "imap:").map_err(text)?;
         Ok(path)
     }
 }

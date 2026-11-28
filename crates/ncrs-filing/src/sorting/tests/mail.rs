@@ -493,6 +493,18 @@ fn a_move_the_server_refuses_leaves_the_file_filed_and_says_so() {
     );
     assert!(setup.path("T1/Invoices/A1.txt").exists());
     setup.index(|index| assert_eq!(index.mails_in(ACCOUNT, "INBOX").unwrap().len(), 1));
+    #[cfg(target_os = "macos")]
+    {
+        let marked = std::process::Command::new("xattr")
+            .args(["-p", "com.apple.quarantine"])
+            .arg(setup.path("T1/Invoices/A1.txt"))
+            .output()
+            .expect("xattr");
+        assert!(
+            marked.status.success(),
+            "a filed attachment lost its quarantine"
+        );
+    }
 }
 
 #[test]

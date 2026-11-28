@@ -55,6 +55,7 @@ pub use open::{privacy_settings_command, trash_in_finder_command};
 pub use open_programs::{is_separator, OpenPrograms, ProgramLine, ProgramLineProblem};
 pub use open_rules::{default_rules, matching_with, parse_extensions, OpenRule, OpenWith};
 pub use ops::{create_dir, create_file, CreateDirError};
+pub use origin_mark::{mark_downloaded, MarkOutcome};
 pub use reader::{home_dir, read_directory, start_dir, ReadError};
 pub use rename::rename;
 pub use replace_file::replace_file_atomically;
