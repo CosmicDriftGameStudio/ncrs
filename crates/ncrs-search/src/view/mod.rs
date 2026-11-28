@@ -73,13 +73,19 @@ pub fn view<'a>(
     });
 
     let body: Element<'a, SearchMessage> = if search.row_count() == 0 {
-        container(
-            text(empty_text(search, lang))
-                .size(font_size::ROW)
-                .color(palette.dim_text),
-        )
-        .padding(spacing::CELL_PADDING_X)
-        .into()
+        let note = text(empty_text(search, lang))
+            .size(font_size::ROW)
+            .color(palette.dim_text);
+        let mut lines = Column::new().push(note).spacing(spacing::LINE_GAP);
+        if shows_mail_accounts_link(search) {
+            lines = lines.push(kit::button(
+                lang.text(Msg::SearchOpenAccounts),
+                Some(SearchMessage::OpenAccounts),
+                Tone::Secondary,
+                palette,
+            ));
+        }
+        container(lines).padding(spacing::CELL_PADDING_X).into()
     } else {
         Column::with_children(rows).into()
     };
@@ -607,7 +613,8 @@ fn status_line(search: &SearchView, lang: Language, palette: &Palette) -> (Strin
     }
     let mails = mails_summary(search, lang);
     let Some(totals) = search.totals else {
-        return (mails.unwrap_or_default(), palette.dim_text);
+        let line = mails.unwrap_or_default();
+        return (with_unfinished(line, search, lang), palette.dim_text);
     };
     let files = totals.files.to_string();
     let mut line = if search.is_name_search() {
@@ -645,7 +652,34 @@ fn status_line(search: &SearchView, lang: Language, palette: &Palette) -> (Strin
         line.push_str(" · ");
         line.push_str(&listed);
     }
-    (line, palette.dim_text)
+    (with_unfinished(line, search, lang), palette.dim_text)
+}
+
+/// `line` with "<Konto> noch nicht fertig gelesen" behind it while mail is
+/// searched and an account is still in its first sync.
+fn with_unfinished(line: String, search: &SearchView, lang: Language) -> String {
+    if !search.origin.includes_mails() || search.mail_unfinished.is_empty() {
+        return line;
+    }
+    let hint = fill_template(
+        lang.text(Msg::SearchMailUnfinished),
+        &[("{accounts}", &search.mail_unfinished.join(", "))],
+    );
+    if line.is_empty() {
+        hint
+    } else {
+        format!("{line} \u{b7} {hint}")
+    }
+}
+
+/// Whether the empty list is the "no mails" one, which points to the accounts.
+fn shows_mail_accounts_link(search: &SearchView) -> bool {
+    let nothing_asked = search.names.trim().is_empty() && search.content_text().is_empty();
+    !search.folder_missing
+        && !nothing_asked
+        && !search.running
+        && !search.mail.is_busy()
+        && !search.origin.includes_files()
 }
 
 /// What the empty result area says: how to start, or that nothing matched.
@@ -897,5 +931,23 @@ mod tests {
     fn a_file_with_one_matching_line_or_none_has_no_count() {
         assert_eq!(more_matches_text(&result_with(1), Language::English), None);
         assert_eq!(more_matches_text(&result_with(0), Language::English), None);
+    }
+
+    #[test]
+    fn the_summary_names_the_accounts_that_are_not_read_to_the_end_while_mails_are_searched() {
+        let mut search = SearchView::new(std::path::PathBuf::from("/root"));
+        search.mail_unfinished = vec!["Privat".to_owned(), "Gmail".to_owned()];
+        search.origin = ncrs_index::Origin::All;
+
+        assert_eq!(
+            with_unfinished("41 Dateien".to_owned(), &search, Language::German),
+            "41 Dateien \u{b7} Privat, Gmail noch nicht fertig gelesen"
+        );
+
+        search.origin = ncrs_index::Origin::Files;
+        assert_eq!(
+            with_unfinished("41 Dateien".to_owned(), &search, Language::German),
+            "41 Dateien"
+        );
     }
 }

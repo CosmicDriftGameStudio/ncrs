@@ -86,6 +86,8 @@ pub enum Action {
         account: String,
         folder: String,
     },
+    /// The row "Alle Posteingänge" of the drive menu: opens the mail tab on all inboxes.
+    OpenAllInboxes,
     /// The trash row of the drive menu: shows the trash on `side`.
     OpenTrash(PanelSide),
     /// A server closed from its row in the drive menu.

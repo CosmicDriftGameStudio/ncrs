@@ -35,6 +35,8 @@ pub struct OutlookJob {
     pub language: Language,
     /// Pressing Cancel on the dialog ends the wait.
     pub cancel: Arc<Notify>,
+    /// Gets the address of the sign-in as soon as the browser is sent there.
+    pub link: super::SignInLink,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +70,9 @@ pub fn sign_in_outlook(job: &OutlookJob) -> Result<OutlookTokens, MailError> {
             &mut random,
         )
         .await?;
+        if let Ok(mut slot) = job.link.0.lock() {
+            *slot = Some(sign_in.url().to_owned());
+        }
         #[cfg(all(target_os = "macos", feature = "sandbox"))]
         let answer = super::app_scheme::expect_redirect();
         open_link(sign_in.url()).map_err(MailError::Protocol)?;

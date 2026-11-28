@@ -14,11 +14,13 @@ mod common;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use common::{ctx, entry, log_of, path, scan_of, send, small_scan, tab, GIB, HOME};
+use common::{
+    catalog as catalog_entry, ctx, entry, log_of, path, scan_of, send, small_scan, tab, GIB, HOME,
+};
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_space::decide::{DecideKind, DownloadGroups, DownloadItem, Matched};
-use ncrs_space::{EntryKind, Group, LogRow, Skip, UnknownUse};
+use ncrs_space::{CatalogId, EntryKind, Group, LogRow, Skip, UnknownUse};
 use ncrs_space_view::{
     commands, message_of_command, space_key, Action, ConfirmKind, DecideMessage, Finished, KeyMode,
     Message, RowKind, SpaceKeys,
@@ -908,4 +910,90 @@ fn undo_follows_what_the_app_can_bring_back_not_the_pane() {
         [Action::UndoTrash],
         "a reopened pane still offers the undo"
     );
+}
+
+const BUILDS: &str = "/Users/marc/.cargo-target";
+
+fn old_builds_scan() -> Arc<ncrs_space::Scan> {
+    scan_of(
+        vec![
+            catalog_entry(
+                &format!("{BUILDS}/ncrs-a"),
+                CatalogId::CargoTargetHome,
+                2 * GIB,
+            ),
+            catalog_entry(
+                &format!("{BUILDS}/ncrs-b"),
+                CatalogId::CargoTargetHome,
+                3 * GIB,
+            ),
+            catalog_entry(&format!("{BUILDS}/ncrs-c"), CatalogId::CargoTargetHome, GIB),
+        ],
+        true,
+    )
+}
+
+#[test]
+fn the_rust_builds_of_old_worktrees_are_one_row_with_the_sum() {
+    let ctx = ctx();
+    let (state, _) = tab(old_builds_scan(), &ctx);
+    let homes: Vec<_> = state
+        .rows()
+        .iter()
+        .filter(|row| row.kind == RowKind::Catalog(CatalogId::CargoTargetHome))
+        .collect();
+    assert_eq!(homes.len(), 1);
+    assert_eq!(homes[0].bytes, 6 * GIB);
+    assert_eq!(homes[0].members.len(), 3);
+    assert_eq!(homes[0].path, path(&format!("{BUILDS}/ncrs-a")));
+}
+
+#[test]
+fn a_run_that_deleted_every_folder_of_the_merged_row_marks_it_deleted() {
+    let ctx = ctx();
+    let (mut state, _) = tab(old_builds_scan(), &ctx);
+    send(&mut state, Message::DeleteSafe, &ctx);
+    send(&mut state, Message::ConfirmAccept, &ctx);
+    let run = state.running().unwrap().run;
+    let rows = ["ncrs-a", "ncrs-b", "ncrs-c"]
+        .iter()
+        .map(|name| LogRow {
+            path: path(&format!("{BUILDS}/{name}")),
+            size: GIB,
+            outcome: Ok(GIB),
+            last_used: None,
+            use_checked: false,
+        })
+        .collect();
+    send(
+        &mut state,
+        Message::RunFinished(Finished {
+            run,
+            log: log_of(rows),
+            free_after: None,
+            log_error: None,
+        }),
+        &ctx,
+    );
+    let row = state.rows().first().cloned().unwrap();
+    assert!(state.is_done(&row));
+    assert_eq!(state.result().unwrap().outcome_of(&row), Some(Ok(3 * GIB)));
+}
+
+#[test]
+fn the_decide_footer_counts_the_groups_that_have_something_chosen() {
+    let ctx = ctx();
+    let (mut state, _) = tab(small_scan(), &ctx);
+    open_downloads(&mut state, &ctx);
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::Loaded {
+            folder: path(&format!("{HOME}/Downloads")),
+            groups: Box::new(downloads()),
+        }),
+        &ctx,
+    );
+    let pane = state.decide().unwrap();
+    assert!(pane.groups().len() >= 2);
+    assert_eq!(pane.groups_chosen(), 1);
 }

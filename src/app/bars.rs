@@ -82,6 +82,21 @@ impl App {
                     detail: None,
                 });
             }
+            if let Some(sync) = self.mail.as_ref().and_then(|mail| mail.sync()) {
+                let name = self
+                    .mail_accounts
+                    .iter()
+                    .find(|account| account.id == sync.account)
+                    .map_or(sync.account.as_str(), |account| account.name.as_str());
+                return Some(statusbar::JobStatus {
+                    label: self.lang.text(Msg::JobMailSync),
+                    done: sync.done,
+                    total: sync.of,
+                    waiting: 0,
+                    abortable: false,
+                    detail: Some(name.to_owned()),
+                });
+            }
             // The folder size walks do not run through the queue.
             let progress = self.panels.folder_size_progress()?;
             return Some(statusbar::JobStatus {
@@ -110,6 +125,79 @@ impl App {
             abortable: self.ops.prompt.is_none() && !self.ops.conflict_is_open(),
             detail: None,
         })
+    }
+
+    /// "Firma: Passwort abgelehnt": the first mail account that is out of
+    /// reach, for the right end of the status bar, in red.
+    pub(in crate::app) fn mail_trouble_line(&self) -> Option<String> {
+        let mail = self.mail.as_ref()?;
+        self.mail_accounts.iter().find_map(|account| {
+            let word = ncrs_mail_view::state_word(&mail.account_state(&account.id))?;
+            Some(format!("{}: {}", account.name, self.lang.text(word)))
+        })
+    }
+
+    /// The Mailboxes group of the drive menu: all inboxes first, then one row
+    /// per account and folder, each with how many mails are new or why the
+    /// account cannot be read.
+    pub(in crate::app) fn drive_menu_mailboxes(&self) -> Vec<ncrs_files::volumes_view::MailboxRow> {
+        use ncrs_files::volumes_view::{MailboxKind, MailboxRow, MailboxState};
+        let new_in_inboxes: usize = self.mail.as_ref().map_or(0, |mail| {
+            mail.mailboxes
+                .iter()
+                .filter(|mailbox| mailbox.is_inbox)
+                .map(|mailbox| mailbox.unread)
+                .sum()
+        });
+        let state_of = |account: &str, folder: &str| {
+            let Some(mail) = self.mail.as_ref() else {
+                return MailboxState::Quiet;
+            };
+            if let Some(word) = ncrs_mail_view::state_word(&mail.account_state(account)) {
+                return MailboxState::Trouble(self.lang.text(word).to_owned());
+            }
+            match mail
+                .mailbox_of(account, folder)
+                .map_or(0, |mailbox| mailbox.unread)
+            {
+                0 => MailboxState::Quiet,
+                count => MailboxState::New(count),
+            }
+        };
+        let mut rows = Vec::new();
+        if !self.mail_accounts.is_empty() {
+            rows.push(MailboxRow {
+                kind: MailboxKind::AllInboxes {
+                    accounts: self.mail_accounts.len(),
+                },
+                account: String::new(),
+                folder: String::new(),
+                name: String::new(),
+                address: String::new(),
+                state: if new_in_inboxes == 0 {
+                    MailboxState::Quiet
+                } else {
+                    MailboxState::New(new_in_inboxes)
+                },
+            });
+        }
+        for account in &self.mail_accounts {
+            for folder in &account.folders {
+                rows.push(MailboxRow {
+                    kind: MailboxKind::Folder,
+                    account: account.id.clone(),
+                    folder: folder.clone(),
+                    name: if account.folders.len() == 1 {
+                        account.name.clone()
+                    } else {
+                        format!("{} › {folder}", account.name)
+                    },
+                    address: account.address.clone(),
+                    state: state_of(&account.id, folder),
+                });
+            }
+        }
+        rows
     }
 
     /// Records why a job failed. The status bar reads it; nothing else does, so

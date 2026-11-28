@@ -5611,6 +5611,330 @@
       "de": "{name} entfernen? ncrs liest es nicht mehr und löscht Passwort oder Anmeldung aus dem Schlüsselbund."
     },
     {
+      "key": "settings.accounts.outgoing_title",
+      "context": "Heading in the dialog of an own (IMAP) mailbox over the fields of the outgoing server, which sends mail. SMTP is the name of the protocol and stays.",
+      "en": "OUTGOING (SMTP)",
+      "de": "AUSGANG (SMTP)"
+    },
+    {
+      "key": "settings.accounts.outgoing_note",
+      "context": "Line under the fields of the outgoing server in the dialog of an own (IMAP) mailbox. The server field is the incoming server while it is empty. The same user name and app password are used.",
+      "en": "Same user and app password as for the incoming server. Leave the server empty to use the incoming one.",
+      "de": "Gleicher Benutzer und gleiches App-Passwort wie beim Eingang. Server leer lassen, dann gilt der Eingangsserver."
+    },
+    {
+      "key": "settings.accounts.copy_link",
+      "context": "Button in the dialog of the Outlook sign-in while ncrs waits for the browser: copies the sign-in address to the clipboard, for a computer without a browser at hand.",
+      "en": "Copy link",
+      "de": "Link kopieren"
+    },
+    {
+      "key": "settings.accounts.connected_first_sync",
+      "context": "Line in the mailbox dialog after a new mailbox was saved: it is connected and the first sync starts by itself. Takes the address.",
+      "en": "Connected · {address} · first sync starts",
+      "de": "Verbunden · {address} · erster Abgleich startet"
+    },
+    {
+      "key": "settings.accounts.open_account",
+      "context": "Button in the mailbox dialog after connecting; Enter presses it. It closes the dialog and shows the settings of the new mailbox on the Accounts page.",
+      "en": "Set up account",
+      "de": "Konto einstellen"
+    },
+    {
+      "key": "settings.accounts.remove_question_counts",
+      "context": "Question before a mailbox is removed, with what goes along. Takes the name, the number of rules for mail from it, the number of files that lose their link to a mail, the number of mails and the size they take in the index. Nothing is deleted in the mailbox itself.",
+      "en": "Remove {name}? Rules for mail from {name}: {rules} are deleted. Files linked to its mail: {files} lose the link and stay on disk. Nothing changes in the mailbox. {mails} mails ({size}) leave the index. The password or sign-in is deleted from the keychain.",
+      "de": "{name} entfernen? Regeln für Mails aus {name}: {rules} werden gelöscht. Dateien mit Mail-Verbindung: {files} verlieren sie und bleiben auf der Platte. Im Postfach bleibt alles. {mails} Mails ({size}) gehen aus dem Index. Passwort oder Anmeldung wird aus dem Schlüsselbund gelöscht."
+    },
+    {
+      "key": "settings.accounts.auth_outlook",
+      "context": "Cell of the Login column of the table of mailboxes for an Outlook account: how it signs in.",
+      "en": "Browser · Outlook",
+      "de": "Browser · Outlook"
+    },
+    {
+      "key": "settings.accounts.auth_gmail",
+      "context": "Cell of the Login column of the table of mailboxes for a Gmail account: it signs in with an app password.",
+      "en": "App password · Gmail",
+      "de": "App-Passwort · Gmail"
+    },
+    {
+      "key": "settings.accounts.auth_imap",
+      "context": "Cell of the Login column of the table of mailboxes for an own (IMAP) account: it signs in with an app password.",
+      "en": "App password · IMAP",
+      "de": "App-Passwort · IMAP"
+    },
+    {
+      "key": "settings.accounts.range_from",
+      "context": "Cell of the Period column of the table of mailboxes: how far back the mailbox is read and the first day. Takes the period and the day.",
+      "en": "{since} · from {day}",
+      "de": "{since} · ab {day}"
+    },
+    {
+      "key": "settings.accounts.sync_stand",
+      "context": "Cell of the Sync column of the table of mailboxes: when the last sync ended. Takes the time of day.",
+      "en": "as of {time}",
+      "de": "Stand {time}"
+    },
+    {
+      "key": "settings.accounts.sync_never",
+      "context": "Cell of the Sync column of the table of mailboxes for a mailbox that was not synced yet.",
+      "en": "not yet",
+      "de": "noch nicht"
+    },
+    {
+      "key": "settings.accounts.index_cell",
+      "context": "Cell of the In the index column of the table of mailboxes. Takes the number of mails and their size on disk.",
+      "en": "{count} mails · {size}",
+      "de": "{count} Mails · {size}"
+    },
+    {
+      "key": "settings.accounts.state_paused",
+      "context": "Cell of the State column of the table of mailboxes: the person paused the sync of this mailbox.",
+      "en": "paused",
+      "de": "pausiert"
+    },
+    {
+      "key": "settings.accounts.state_current",
+      "context": "Cell of the State column of the table of mailboxes: everything is read, nothing new.",
+      "en": "up to date",
+      "de": "aktuell"
+    },
+    {
+      "key": "settings.accounts.state_current_new",
+      "context": "Cell of the State column of the table of mailboxes: everything is read and some mails are new. Takes their number.",
+      "en": "up to date · {count} new",
+      "de": "aktuell · {count} neu"
+    },
+    {
+      "key": "settings.accounts.state_reading",
+      "context": "Cell of the State column of the table of mailboxes while the mailbox is read: how many of all mails are done. Takes both numbers.",
+      "en": "reading {done} of {total}",
+      "de": "liest {done} von {total}"
+    },
+    {
+      "key": "settings.accounts.state_reading_left",
+      "context": "Cell of the State column of the table of mailboxes while the mailbox is read, with the time left. Takes both numbers and the minutes.",
+      "en": "reading {done} of {total} · about {minutes} min",
+      "de": "liest {done} von {total} · etwa {minutes} min"
+    },
+    {
+      "key": "settings.accounts.state_waits_for",
+      "context": "Cell of the State column of the table of mailboxes: this mailbox starts after another one is read. Takes the name of the other one.",
+      "en": "waiting · starts after {name}",
+      "de": "wartet · startet nach {name}"
+    },
+    {
+      "key": "settings.accounts.col_account",
+      "context": "Heading of the first column of the table of mailboxes on the Accounts page: the name of the mailbox.",
+      "en": "Account",
+      "de": "Konto"
+    },
+    {
+      "key": "settings.accounts.col_login",
+      "context": "Heading of the column of the table of mailboxes that says how it signs in, and label of the row about the sign-in under the table.",
+      "en": "Sign-in",
+      "de": "Anmeldung"
+    },
+    {
+      "key": "settings.accounts.col_folders",
+      "context": "Heading of the column of the table of mailboxes that says which folders are read.",
+      "en": "Folders",
+      "de": "Ordner"
+    },
+    {
+      "key": "settings.accounts.col_range",
+      "context": "Heading of the column of the table of mailboxes that says how far back mail is read.",
+      "en": "Period",
+      "de": "Zeitraum"
+    },
+    {
+      "key": "settings.accounts.col_sync",
+      "context": "Heading of the column of the table of mailboxes that says when the mailbox was synced last. Sync means comparing with the server.",
+      "en": "Sync",
+      "de": "Abgleich"
+    },
+    {
+      "key": "settings.accounts.col_index",
+      "context": "Heading of the column of the table of mailboxes that says how many mails of it are in the search index.",
+      "en": "In the index",
+      "de": "Im Index"
+    },
+    {
+      "key": "settings.accounts.col_state",
+      "context": "Heading of the last column of the table of mailboxes: whether it is up to date, being read or failed.",
+      "en": "State",
+      "de": "Zustand"
+    },
+    {
+      "key": "settings.accounts.index_total",
+      "context": "Line under the table of mailboxes: what all mailboxes hold in the index together. Takes the mail count, the first day, the number with attachments and the size.",
+      "en": "In the index together: {count} mails since {day}, {attachments} with attachments · {size} · stored on this computer",
+      "de": "Im Index zusammen: {count} Mails seit {day}, davon {attachments} mit Anhängen · {size} · liegt auf diesem Computer"
+    },
+    {
+      "key": "settings.accounts.mail_note",
+      "context": "Note in the heading of the mailboxes on the Accounts page. Takes the number of mailboxes and the number of new mails. All Inboxes is the name of the view that lists them together.",
+      "en": "{count} · together under All inboxes · {new} new",
+      "de": "{count} · zusammen unter „Alle Posteingänge“ · {new} neu"
+    },
+    {
+      "key": "settings.accounts.auth_note_outlook",
+      "context": "Description of the sign-in row under the table of mailboxes for an Outlook account.",
+      "en": "In the browser at Microsoft, until you revoke it.",
+      "de": "Im Browser bei Microsoft, bis auf Widerruf."
+    },
+    {
+      "key": "settings.accounts.auth_note_password",
+      "context": "Description of the sign-in row under the table of mailboxes for an account with an app password. The keychain is the system store for passwords.",
+      "en": "App password, kept in the keychain.",
+      "de": "App-Passwort, im Schlüsselbund."
+    },
+    {
+      "key": "settings.accounts.folders_note",
+      "context": "Note in the folders row under the table of mailboxes: reading a folder only makes it searchable and changes nothing on the server.",
+      "en": "Reading means making searchable; nothing changes in the mailbox.",
+      "de": "Lesen heißt durchsuchbar machen, ändert nichts im Postfach."
+    },
+    {
+      "key": "settings.accounts.since_title",
+      "context": "Label of the row under the table of mailboxes about how far back mail is read.",
+      "en": "How far back",
+      "de": "Wie weit zurück"
+    },
+    {
+      "key": "settings.accounts.since_note",
+      "context": "Note in the period row under the table of mailboxes: older mail stays on the server; a shorter period takes it out of the index.",
+      "en": "Older mail stays in the mailbox; ncrs neither shows nor searches it. A shorter period takes it out of the index.",
+      "de": "Ältere Mails bleiben im Postfach; ncrs zeigt und sucht sie nicht. Kürzer stellen nimmt sie aus dem Index."
+    },
+    {
+      "key": "settings.accounts.learn_title",
+      "context": "Label of the section about learning under the table of mailboxes. Hermes is the name of the assistant.",
+      "en": "Learning",
+      "de": "Lernen"
+    },
+    {
+      "key": "settings.accounts.learn_note",
+      "context": "Description of the learning section: Hermes proposes and keeps rules; it never decides per mail.",
+      "en": "Hermes proposes rules and keeps them. It never decides per mail: files are filed after your OK or by rules you set to automatic.",
+      "de": "Hermes schlägt Regeln vor und pflegt sie. Es entscheidet nie pro Mail: abgelegt wird nach deinem OK oder bei Regeln, die du auf automatisch gestellt hast."
+    },
+    {
+      "key": "settings.accounts.learn_label",
+      "context": "Label of the row that says what the learning does for this mailbox.",
+      "en": "Propose rules from filed mail and attachments",
+      "de": "Aus abgelegten Mails und Anhängen Regeln vorschlagen"
+    },
+    {
+      "key": "settings.accounts.learn_starts",
+      "context": "State of the learning row for a new mailbox that was not synced yet.",
+      "en": "starts after the first sync",
+      "de": "startet nach dem ersten Abgleich"
+    },
+    {
+      "key": "settings.accounts.learn_hermes_off",
+      "context": "State of the learning row while Hermes is switched off. Learning needs the model.",
+      "en": "Hermes is off · learning needs the model",
+      "de": "Hermes aus · Lernen braucht das Modell"
+    },
+    {
+      "key": "settings.accounts.learn_model_missing",
+      "context": "State of the learning row while the model is not loaded.",
+      "en": "model not loaded",
+      "de": "Modell nicht geladen"
+    },
+    {
+      "key": "settings.accounts.learn_running",
+      "context": "State of the learning row while Hermes learns. Takes the day it started.",
+      "en": "learning since {since}",
+      "de": "lernt seit {since}"
+    },
+    {
+      "key": "settings.accounts.learn_server",
+      "context": "Part of the state of the learning row when the model runs on an own server: the mail text goes there. Takes the server name.",
+      "en": "mail text goes to {server}",
+      "de": "Mailtext geht an {server}"
+    },
+    {
+      "key": "settings.accounts.learn_counts",
+      "context": "Part of the state of the learning row: how many rules were proposed and what became of them. Takes four numbers.",
+      "en": "{proposals} proposals, {taken} accepted: {with_ok} with OK, {automatic} automatic",
+      "de": "{proposals} Vorschläge, {taken} übernommen: {with_ok} mit OK, {automatic} automatisch"
+    },
+    {
+      "key": "settings.accounts.learn_new",
+      "context": "Part of the state of the learning row: proposals nobody looked at yet. Takes their number.",
+      "en": "{count} new",
+      "de": "{count} neu"
+    },
+    {
+      "key": "settings.accounts.learn_suggestions",
+      "context": "Button of the learning row: opens the rule proposals Hermes made from the mail of this mailbox.",
+      "en": "View proposals",
+      "de": "Vorschläge ansehen"
+    },
+    {
+      "key": "settings.accounts.learn_open_ai",
+      "context": "Button of the learning row when Hermes or the model is missing: opens the AI page of the settings.",
+      "en": "Open AI",
+      "de": "KI öffnen"
+    },
+    {
+      "key": "settings.accounts.send_title",
+      "context": "Label of the section about sending under the table of mailboxes.",
+      "en": "Send",
+      "de": "Senden"
+    },
+    {
+      "key": "settings.accounts.send_note",
+      "context": "Description of the sending section: the sign-in also allows sending, and nothing is sent without a click.",
+      "en": "The sign-in also allows sending. Mail is only sent after your click.",
+      "de": "Die Anmeldung erlaubt auch das Senden. Gesendet wird nur nach deinem Klick."
+    },
+    {
+      "key": "settings.accounts.send_sender",
+      "context": "Part of the description of the sending section: the sender address. Takes the address.",
+      "en": "Sender {address}",
+      "de": "Absender {address}"
+    },
+    {
+      "key": "settings.accounts.account_title",
+      "context": "Label of the last section under the table of mailboxes, about the mailbox itself: open, pause, remove.",
+      "en": "Account",
+      "de": "Konto"
+    },
+    {
+      "key": "settings.accounts.account_note",
+      "context": "Description of the account section: pausing holds the sync, removing asks first.",
+      "en": "Pausing holds the sync. Removing asks first.",
+      "de": "Pausieren hält den Abgleich an. Entfernen fragt vorher."
+    },
+    {
+      "key": "settings.accounts.open_in_panel",
+      "context": "Button of the account section: shows the inbox of this mailbox in a file panel.",
+      "en": "Open in panel",
+      "de": "Im Panel öffnen"
+    },
+    {
+      "key": "settings.accounts.pause",
+      "context": "Button of the account section: holds the sync of this mailbox.",
+      "en": "Pause",
+      "de": "Pausieren"
+    },
+    {
+      "key": "settings.accounts.resume",
+      "context": "Button of the account section for a paused mailbox: lets the sync go on.",
+      "en": "Resume",
+      "de": "Fortsetzen"
+    },
+    {
+      "key": "settings.accounts.remove_button",
+      "context": "Button of the account section: asks whether to remove this mailbox. The dots say a question follows.",
+      "en": "Remove…",
+      "de": "Entfernen…"
+    },
+    {
       "key": "settings.accounts.error_password_rejected",
       "context": "Error in the mailbox dialog when the mail server refused the user name or app password. Takes the server name. Says what to try.",
       "en": "Password rejected. {host} did not accept this user name and app password. Many providers need a separate app password instead of your normal one.",
@@ -8273,6 +8597,18 @@
       "context": "Index page of the settings: button beside the line about sources and targets; it shows the Filing page of the settings.",
       "en": "Open Sorting",
       "de": "Einsortieren öffnen"
+    },
+    {
+      "key": "settings.index_mail_note",
+      "context": "Index page of the settings: line under the folders that says the mailboxes are read too. They are changed on the Accounts page, see the button beside it.",
+      "en": "Mailboxes are read too. They are changed under Accounts.",
+      "de": "Postfächer werden mitgelesen. Geändert werden sie unter Konten."
+    },
+    {
+      "key": "settings.index_mail_open",
+      "context": "Index page of the settings: button beside the line about mailboxes; it shows the Accounts page of the settings.",
+      "en": "Open Accounts",
+      "de": "Konten öffnen"
     },
     {
       "key": "settings.index_row_ocr_system",
@@ -11757,8 +12093,8 @@
     {
       "key": "sorting.link_make_rule",
       "context": "Filing tab: link behind a file that no rule matches. Opens the rule dialog filled with what is known of the file. The ellipsis means a dialog follows.",
-      "en": "Make a rule…",
-      "de": "Regel anlegen…"
+      "en": "Rule from this…",
+      "de": "Regel daraus…"
     },
     {
       "key": "sorting.link_suggest_rule",
@@ -16958,9 +17294,9 @@
     },
     {
       "key": "space.decide_summary",
-      "context": "Line at the bottom of the Decide pane. {count} is how many files are chosen, {free} the free space after the trash is emptied.",
-      "en": "Chosen: {count} · {free} free afterwards, once the trash is emptied",
-      "de": "Gewählt: {count} · danach {free} frei, wenn der Papierkorb geleert ist"
+      "context": "Line at the bottom of the Decide pane. {chosen} is how many groups have something chosen, {groups} how many groups there are, {free} the free space after the trash is emptied.",
+      "en": "{chosen} of {groups} groups chosen · {free} free afterwards, once the trash is emptied",
+      "de": "{chosen} von {groups} Gruppen gewählt · danach {free} frei, wenn der Papierkorb geleert ist"
     },
     {
       "key": "space.decide_trash_button",
@@ -17735,6 +18071,42 @@
       "context": "Key list on the rules page: what F1 opens, the list of all commands.",
       "en": "Commands",
       "de": "Befehle"
+    },
+    {
+      "key": "space.rules_key_delete",
+      "context": "Key list on the rules page: what the delete key does, it deletes every ticked safe folder.",
+      "en": "Delete the ticked safe folders",
+      "de": "Angehakte sichere Ordner löschen"
+    },
+    {
+      "key": "space.rules_key_fold",
+      "context": "Key list on the rules page: the left and right arrow keys fold and open a group.",
+      "en": "Fold or open a group",
+      "de": "Gruppe zu- oder aufklappen"
+    },
+    {
+      "key": "space.rules_key_details",
+      "context": "Key list on the rules page: what Enter does on a row, it opens the details.",
+      "en": "Details of the row",
+      "de": "Details der Zeile"
+    },
+    {
+      "key": "space.rules_key_rescan",
+      "context": "Key list on the rules page: the key that measures the drive again.",
+      "en": "Measure again",
+      "de": "Neu messen"
+    },
+    {
+      "key": "space.group_more_builds",
+      "context": "Folded line under the merged Rust build row in the Platz tab. {count} is the number of build folders of old worktrees, {size} their size together.",
+      "en": "{count} build folders · {size}",
+      "de": "{count} Build-Ordner · {size}"
+    },
+    {
+      "key": "space.side_worktrees",
+      "context": "One line of the narrow overview beside the Decide list: all merged worktrees together. {count} is how many.",
+      "en": "{count} merged, clean",
+      "de": "{count} gemergt, sauber"
     },
     {
       "key": "monitor.space_button",
@@ -19184,15 +19556,15 @@
     },
     {
       "key": "activity_page.undo_stayed",
-      "context": "Result line after a run was taken back but files stayed where they are (changed since, or gone). {count} is the number of files, {file} the first file name, {folder} its folder.",
-      "en": "Run undone, but {count} file(s) stayed: {file} in {folder}",
-      "de": "Lauf rückgängig gemacht, aber {count} Datei(en) geblieben: {file} in {folder}"
+      "context": "Result line after a run was taken back but files stayed where they are (changed since, or gone). {files} is the counted files (\"1 file\", \"2 files\"), {file} the first file name, {folder} its folder.",
+      "en": "Run undone, but {files} stayed: {file} in {folder}",
+      "de": "Lauf rückgängig gemacht, aber {files} geblieben: {file} in {folder}"
     },
     {
       "key": "activity_page.undo_mails_left",
-      "context": "Added to the result line when mails could not go back to their folder. {count} is the number of mails.",
-      "en": "{count} mail(s) could not be moved back.",
-      "de": "{count} Mail(s) konnten nicht zurückgelegt werden."
+      "context": "Added to the result line when mails could not go back to their folder. {mails} is the counted mails (\"1 mail\", \"2 mails\").",
+      "en": "Not moved back: {mails}.",
+      "de": "Nicht zurückgelegt: {mails}."
     },
     {
       "key": "activity_undo.title",
@@ -19202,21 +19574,21 @@
     },
     {
       "key": "activity_undo.preview_mail",
-      "context": "Preview in the undo question of a mail run. {mails} is the number of mails, {places} the accounts and folders they go back to, {files} the number of filed files that are removed.",
-      "en": "{mails} mail(s) go back to {places}; {files} filed file(s) are removed.",
-      "de": "{mails} Mail(s) gehen zurück nach {places}; {files} eingeordnete Datei(en) werden entfernt."
+      "context": "Preview in the undo question of a mail run. {mails} is the counted mails, {places} the accounts and folders they go back to, {files} the counted filed files that are removed.",
+      "en": "Back to {places}: {mails}. Removed: {files}.",
+      "de": "Zurück nach {places}: {mails}. Entfernt: {files}."
     },
     {
       "key": "activity_undo.preview_mail_stays",
-      "context": "Preview in the undo question of a mail run whose mails were not moved. {files} is the number of filed files that are removed.",
-      "en": "The mails stay where they are; {files} filed file(s) are removed.",
-      "de": "Die Mails bleiben, wo sie sind; {files} eingeordnete Datei(en) werden entfernt."
+      "context": "Preview in the undo question of a mail run whose mails were not moved. {files} is the counted filed files that are removed.",
+      "en": "The mails stay where they are. Removed: {files}.",
+      "de": "Die Mails bleiben, wo sie sind. Entfernt: {files}."
     },
     {
       "key": "activity_undo.preview_files",
-      "context": "Preview in the undo question of a run of files. {count} is the number of files that return to their place.",
-      "en": "{count} file(s) return to where they came from.",
-      "de": "{count} Datei(en) kommen an ihren alten Platz zurück."
+      "context": "Preview in the undo question of a run of files. {files} is the counted files that return to their place.",
+      "en": "Back where they came from: {files}.",
+      "de": "Zurück am alten Platz: {files}."
     },
     {
       "key": "activity_undo.no_mail_server",
@@ -19700,7 +20072,7 @@
     },
     {
       "key": "mail.view.compose_head_detail",
-      "context": "Line under the heading of the mail form. {to} is the recipient, {files} the number of files already worded (e.g. "1 file", "3 files"), {size} their size",
+      "context": "Line under the heading of the mail form. {to} is the recipient, {files} the number of files already worded (e.g. “1 file”, “3 files”), {size} their size",
       "en": "To {to} · {files} · {size}",
       "de": "An {to} · {files} · {size}"
     },
@@ -19963,6 +20335,36 @@
       "de": "{sender} schrieb:"
     },
     {
+      "key": "mail.view.head_marked",
+      "context": "In the head of the mail list: how many mails are marked with the space key. {count} is the number.",
+      "en": "{count} marked",
+      "de": "{count} markiert"
+    },
+    {
+      "key": "mail.view.delete_many_body",
+      "context": "Text of the question before several marked mails are moved to the trash. {count} is how many mails, {account} the account name of the first one.",
+      "en": "{count} marked mails go to the trash. The first one is from the mailbox {account}. The texts stay in the index.",
+      "de": "{count} markierte Mails kommen in den Papierkorb. Die erste ist aus dem Postfach {account}. Die Texte bleiben im Index."
+    },
+    {
+      "key": "mail.view.conflict_replace",
+      "context": "Entry of the menu that opens when saving a mail attachment (F5) finds a file with the same name in the folder: the old file is replaced by the attachment. {name} is the file name.",
+      "en": "Replace “{name}”",
+      "de": "„{name}“ ersetzen"
+    },
+    {
+      "key": "mail.view.conflict_keep_both",
+      "context": "Entry of the menu that opens when saving a mail attachment (F5) finds a file with the same name in the folder: both files stay, the new one gets a number. {name} is the file name.",
+      "en": "Keep both (“{name}” gets a number)",
+      "de": "Beide behalten („{name}“ bekommt eine Nummer)"
+    },
+    {
+      "key": "mail.view.conflict_skip",
+      "context": "Entry of the menu that opens when saving a mail attachment (F5) finds a file with the same name in the folder: the attachment is not saved. {name} is the file name.",
+      "en": "Skip “{name}”",
+      "de": "„{name}“ überspringen"
+    },
+    {
       "key": "repos.cleanup_waiting_for",
       "context": "Line in the clean-up pane of the Repos tab while the repositories are fetched and read: git is still working on this one repository. {repo} is its name.",
       "en": "Waiting for {repo} …",
@@ -19973,6 +20375,126 @@
       "context": "Filing tab for a mailbox: the reason given for one mail that could not be filed because it is no longer on the mail server. Follows the subject of the mail.",
       "en": "the mail is gone from the server",
       "de": "die Mail ist nicht mehr auf dem Server"
+    },
+    {
+      "key": "volumes.mailboxes_all_inboxes",
+      "context": "Drive menu, group of mailboxes: the first row, which opens the mail tab on the inboxes of all accounts together.",
+      "en": "All inboxes",
+      "de": "Alle Posteingänge"
+    },
+    {
+      "key": "volumes.mailboxes_summary_one",
+      "context": "Drive menu, detail of the row of all inboxes when there is exactly one account. {accounts} is the number of accounts, {new} the number of new mails.",
+      "en": "{accounts} account · {new} new",
+      "de": "{accounts} Konto · {new} neu"
+    },
+    {
+      "key": "volumes.mailboxes_summary_other",
+      "context": "Drive menu, detail of the row of all inboxes when there are several accounts. {accounts} is the number of accounts, {new} the number of new mails.",
+      "en": "{accounts} accounts · {new} new",
+      "de": "{accounts} Konten · {new} neu"
+    },
+    {
+      "key": "volumes.mailbox_new",
+      "context": "Drive menu, detail of a mailbox row after the address: how many mails are new. {count} is that number.",
+      "en": "{count} new",
+      "de": "{count} neu"
+    },
+    {
+      "key": "panel_footer.filed_automatic",
+      "context": "Footer of the file panel for a file that Hermes filed from a mail on its own. {date} is the day, {rule} the name of the rule.",
+      "en": "Filed {date} · rule {rule}, automatically",
+      "de": "Eingeordnet {date} · Regel {rule}, automatisch"
+    },
+    {
+      "key": "panel_footer.filed_with_ok",
+      "context": "Footer of the file panel for a file that was filed from a mail after the user confirmed the plan. {date} is the day, {rule} the name of the rule.",
+      "en": "Filed {date} · rule {rule}, with your OK",
+      "de": "Eingeordnet {date} · Regel {rule}, mit deinem OK"
+    },
+    {
+      "key": "panel_footer.filed_by_rule",
+      "context": "Footer of the file panel for a file that was filed by a rule of which it is not known whether it ran automatically. {date} is the day, {rule} the name of the rule.",
+      "en": "Filed {date} · rule {rule}",
+      "de": "Eingeordnet {date} · Regel {rule}"
+    },
+    {
+      "key": "panel_footer.filed",
+      "context": "Footer of the file panel for a file that was filed, when no single rule is known. {date} is the day.",
+      "en": "Filed {date}",
+      "de": "Eingeordnet {date}"
+    },
+    {
+      "key": "search.mail_unfinished",
+      "context": "Added to the summary line of the search while mails are searched and some accounts are still being read for the first time. {accounts} are their names, separated by commas.",
+      "en": "{accounts} not read to the end yet",
+      "de": "{accounts} noch nicht fertig gelesen"
+    },
+    {
+      "key": "search.open_accounts",
+      "context": "Button under the text of the empty mail search: opens the Accounts page of the settings.",
+      "en": "Open accounts",
+      "de": "Konten öffnen"
+    },
+    {
+      "key": "job.mail_sync",
+      "context": "Status bar: name of the running job that reads a mail account for the first time. The counter and the account name follow.",
+      "en": "Reading mail",
+      "de": "Mail lesen"
+    },
+    {
+      "key": "mail_suggest.evidence_sure",
+      "context": "Right side of a proposed mail rule: nearly all earlier mails of the sender lie the way the rule says.",
+      "en": "sure",
+      "de": "sicher"
+    },
+    {
+      "key": "mail_suggest.evidence_check",
+      "context": "Right side of a proposed mail rule: most earlier mails of the sender fit, but the user should look at the rule before taking it.",
+      "en": "check",
+      "de": "prüfen"
+    },
+    {
+      "key": "mail_suggest.evidence_too_unsure",
+      "context": "Right side of a proposed mail rule: too few earlier mails of the sender fit, the rule should be changed first.",
+      "en": "too unsure – change first",
+      "de": "zu unsicher – erst ändern"
+    },
+    {
+      "key": "counted.mails_one",
+      "context": "A count of exactly one mail, inside a sentence. {count} is the number.",
+      "en": "{count} mail",
+      "de": "{count} Mail"
+    },
+    {
+      "key": "counted.mails_other",
+      "context": "A count of mails other than one, inside a sentence. {count} is the number.",
+      "en": "{count} mails",
+      "de": "{count} Mails"
+    },
+    {
+      "key": "counted.files_one",
+      "context": "A count of exactly one file, inside a sentence. {count} is the number.",
+      "en": "{count} file",
+      "de": "{count} Datei"
+    },
+    {
+      "key": "counted.files_other",
+      "context": "A count of files other than one, inside a sentence. {count} is the number.",
+      "en": "{count} files",
+      "de": "{count} Dateien"
+    },
+    {
+      "key": "counted.filed_files_one",
+      "context": "A count of exactly one file that was filed (put in a target by a rule), inside a sentence. {count} is the number.",
+      "en": "{count} filed file",
+      "de": "{count} eingeordnete Datei"
+    },
+    {
+      "key": "counted.filed_files_other",
+      "context": "A count of filed files (put in a target by a rule) other than one, inside a sentence. {count} is the number.",
+      "en": "{count} filed files",
+      "de": "{count} eingeordnete Dateien"
     }
   ]
 }

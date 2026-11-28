@@ -32,6 +32,7 @@ fn account(id: &str) -> MailAccount {
         folders: vec!["INBOX".to_owned(), "Rechnungen".to_owned()],
         since: MailSince::All,
         skip_attachments: false,
+        paused: false,
     }
 }
 

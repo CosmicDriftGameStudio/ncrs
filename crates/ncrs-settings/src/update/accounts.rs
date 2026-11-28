@@ -13,12 +13,18 @@ use crate::accounts::{
     saved_accounts, AccountCard, AccountsMessage, CheckJob, Login, OutlookJob, OutlookTokens,
     Phase, GOOGLE_APP_PASSWORDS_URL,
 };
+use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{Message, SettingChange, SettingsMessage};
 use crate::state::Settings;
 use crate::write::write_setting;
 
-pub fn update(settings: &mut Settings, message: AccountsMessage, ctx: &Ctx<'_>) -> Task<Message> {
+pub fn update(
+    settings: &mut Settings,
+    message: AccountsMessage,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
     match message {
         AccountsMessage::Add(kind) => {
             if let Some(state) = settings.page.as_mut() {
@@ -47,6 +53,10 @@ pub fn update(settings: &mut Settings, message: AccountsMessage, ctx: &Ctx<'_>) 
         }
         AccountsMessage::Security(security) => {
             with_card(settings, |card| card.security = security);
+            Task::none()
+        }
+        AccountsMessage::SmtpSecurity(security) => {
+            with_card(settings, |card| card.smtp_security = security);
             Task::none()
         }
         AccountsMessage::Since(since) => {
@@ -109,6 +119,29 @@ pub fn update(settings: &mut Settings, message: AccountsMessage, ctx: &Ctx<'_>) 
             Task::none()
         }
         AccountsMessage::ConfirmRemove => remove(settings, ctx),
+        AccountsMessage::CopyLink => copy_link(settings),
+        AccountsMessage::OpenAccount(id) => {
+            if let Some(state) = settings.page.as_mut() {
+                state.close_dialog();
+                state.selected_account = Some(id);
+            }
+            Task::none()
+        }
+        AccountsMessage::Select(id) => {
+            if let Some(state) = settings.page.as_mut() {
+                state.selected_account = Some(id);
+            }
+            Task::none()
+        }
+        AccountsMessage::TogglePause(id) => toggle_pause(settings, &id, ctx),
+        AccountsMessage::OpenInPanel(id) => {
+            actions.push(Action::OpenMailInPanel(id));
+            Task::none()
+        }
+        AccountsMessage::ShowSuggestions(id) => {
+            actions.push(Action::ShowMailSuggestions(id));
+            Task::none()
+        }
     }
 }
 
@@ -199,11 +232,13 @@ fn sign_in(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
     card.error = None;
     card.generation = card.generation.wrapping_add(1);
     card.wait = crate::accounts::WaitHandle(Default::default());
+    card.link = crate::accounts::SignInLink::default();
     let generation = card.generation;
     let job = OutlookJob {
         address: card.address.trim().to_owned(),
         language: ctx.lang,
         cancel: Arc::clone(&card.wait.0),
+        link: card.link.clone(),
     };
     let sign_in = ctx.services.sign_in_outlook;
     Task::perform(
@@ -277,6 +312,7 @@ fn save(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
     }
     card.error = None;
     card.write_note = None;
+    card.announce = card.editing.is_none().then(|| id.clone());
     match accounts.iter_mut().find(|known| known.id == id) {
         Some(known) => *known = account,
         None => accounts.push(account),
@@ -327,4 +363,37 @@ pub fn forget_removed(
                 .into_iter()
                 .try_for_each(|kind| ctx.mail_secrets.forget(&old.id, kind))
         })
+}
+
+/// Puts the address of the running browser sign-in on the clipboard, for a
+/// computer without a browser at hand.
+fn copy_link(settings: &Settings) -> Task<Message> {
+    let running_link = settings
+        .page
+        .as_ref()
+        .and_then(|state| state.account.as_ref())
+        .and_then(|card| card.link.get());
+    match running_link {
+        Some(link) => iced::clipboard::write(link),
+        None => Task::none(),
+    }
+}
+
+/// Holds or resumes the sync of one mailbox: a flag in its config entry,
+/// which the sync reads.
+fn toggle_pause(settings: &mut Settings, id: &str, ctx: &Ctx<'_>) -> Task<Message> {
+    let Some(state) = settings.page.as_ref() else {
+        return Task::none();
+    };
+    match with_pause_toggled(saved_accounts(state), id) {
+        Some(accounts) => write_setting(settings, SettingChange::MailAccounts(accounts), ctx),
+        None => Task::none(),
+    }
+}
+
+/// The accounts with the pause flag of `id` turned over; none for an unknown id.
+pub fn with_pause_toggled(mut accounts: Vec<MailAccount>, id: &str) -> Option<Vec<MailAccount>> {
+    let account = accounts.iter_mut().find(|account| account.id == id)?;
+    account.paused = !account.paused;
+    Some(accounts)
 }

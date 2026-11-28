@@ -350,11 +350,56 @@ pub struct SentMail {
     pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
-/// What the index knows of a file and mail; at least one of the two is set.
+/// The run that put a file where it is, as the footer of the panel says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FiledRecord {
+    pub filed_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The name of the rule, when the run of mail recorded exactly one.
+    pub rule: Option<String>,
+    /// `Some` for a run of mail: it filed by itself or waited for the OK.
+    pub automatic: Option<bool>,
+}
+
+/// What the index knows of a file and mail or of its filing; at least one of
+/// the three is set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileMail {
     pub received: Option<ReceivedMail>,
     pub sent: Option<SentMail>,
+    pub filed: Option<FiledRecord>,
+}
+
+/// How many of the latest batches are searched for the one that filed a file.
+const FILED_LOOKBACK_BATCHES: usize = 200;
+
+/// The newest batch that moved the file to `path` and was not taken back.
+fn filed_record(index: &Index, path: &Path) -> Result<Option<FiledRecord>, String> {
+    let failed = |err: ncrs_index::IndexError| err.to_string();
+    let recent = index
+        .recent_activity(FILED_LOOKBACK_BATCHES)
+        .map_err(failed)?;
+    let Some((id, info, _)) = recent.into_iter().find(|(_, _, items)| {
+        items
+            .iter()
+            .any(|item| item.to == path && item.state == ncrs_index::JournalState::Moved)
+    }) else {
+        return Ok(None);
+    };
+    let run = info.run.unwrap_or(id);
+    let automatic = index.mail_run_is_automatic(run).map_err(failed)?;
+    let mut names = Vec::new();
+    if automatic.is_some() {
+        for rule in index.mail_run_rules(run).map_err(failed)? {
+            if let Some(found) = index.rule(rule).map_err(failed)? {
+                names.push(found.spec.name.unwrap_or(found.spec.filing_pattern));
+            }
+        }
+    }
+    Ok(Some(FiledRecord {
+        filed_at: chrono::DateTime::from_timestamp(info.finished_at.unwrap_or(info.started_at), 0),
+        rule: (names.len() == 1).then(|| names.remove(0)),
+        automatic,
+    }))
 }
 
 /// Looks up which mail a file came from, on a blocking thread like
@@ -395,7 +440,14 @@ impl FileMailFinder {
                 recipient,
                 sent_at: chrono::DateTime::from_timestamp(at, 0),
             });
-        Ok((received.is_some() || sent.is_some()).then_some(FileMail { received, sent }))
+        let filed = filed_record(index, path)?;
+        Ok(
+            (received.is_some() || sent.is_some() || filed.is_some()).then_some(FileMail {
+                received,
+                sent,
+                filed,
+            }),
+        )
     }
 }
 

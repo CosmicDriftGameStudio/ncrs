@@ -71,8 +71,22 @@ impl ResultState {
         self.log.rows.iter().find(|row| row.path == path)
     }
 
-    pub fn is_deleted(&self, path: &Path) -> bool {
-        self.logged(path).is_some_and(|row| row.outcome.is_ok())
+    /// What the run did to a row: what its folders freed together, or the first skip among
+    /// them; none when the run did not reach it.
+    pub fn outcome_of(&self, row: &DisplayRow) -> Option<Result<u64, &ncrs_space::Skip>> {
+        let mut freed: Option<u64> = None;
+        for path in &row.members {
+            match self.logged(path).map(|logged| &logged.outcome) {
+                Some(Err(skip)) => return Some(Err(skip)),
+                Some(Ok(bytes)) => freed = Some(freed.unwrap_or(0).saturating_add(*bytes)),
+                None => {}
+            }
+        }
+        freed.map(Ok)
+    }
+
+    pub fn is_row_deleted(&self, row: &DisplayRow) -> bool {
+        matches!(self.outcome_of(row), Some(Ok(_)))
     }
 }
 
@@ -110,6 +124,8 @@ pub struct State {
     pub show_rules: bool,
     /// All merged worktrees are listed, not only the first ones.
     pub worktrees_expanded: bool,
+    /// The folders of the merged Rust-build row are listed under it.
+    pub builds_expanded: bool,
     /// A measure that ended while the result was up: the rows follow when it closes, so
     /// the deleted ones stay in the list as the run left them.
     pub pending_scan: Option<Arc<Scan>>,
@@ -321,7 +337,7 @@ impl State {
     pub fn is_done(&self, row: &DisplayRow) -> bool {
         self.result
             .as_ref()
-            .is_some_and(|result| result.is_deleted(&row.path))
+            .is_some_and(|result| result.is_row_deleted(row))
     }
 
     /// The ticked rows of the group that the last run did not delete already.
@@ -344,7 +360,8 @@ impl State {
             return 0;
         };
         self.group_rows(group)
-            .filter_map(|row| result.logged(&row.path)?.outcome.as_ref().ok().copied())
+            .flat_map(|row| row.members.iter())
+            .filter_map(|path| result.logged(path)?.outcome.as_ref().ok().copied())
             .fold(0, u64::saturating_add)
     }
 

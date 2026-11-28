@@ -539,7 +539,7 @@ impl App {
             })
             .collect();
         let favourites = self.panels.favourites.clone();
-        let mailboxes = mailbox_rows(&self.mail_accounts);
+        let mailboxes = self.drive_menu_mailboxes();
         move || ncrs_files::VolumeFacts {
             volumes: list_volumes(),
             saved_servers,
@@ -583,6 +583,11 @@ impl App {
                         sent: mail.sent.map(|sent| ncrs_files::MailSent {
                             recipient: sent.recipient,
                             date: local_date(sent.sent_at, "%Y-%m-%d"),
+                        }),
+                        filed: mail.filed.map(|filed| ncrs_files::MailFiled {
+                            date: local_date(filed.filed_at, "%Y-%m-%d"),
+                            rule: filed.rule,
+                            automatic: filed.automatic,
                         }),
                     }),
                 })
@@ -656,6 +661,7 @@ impl App {
             Action::OpenMailbox { account, folder } => {
                 self.update(Message::OpenMailbox { account, folder })
             }
+            Action::OpenAllInboxes => self.open_all_inboxes(),
             Action::RunHermesEntry(entry) => self.update(entry.message()),
             Action::ActivateSearchResult => self.update(Message::Search(SearchMessage::Activate)),
             Action::CloseMenuOfReloaded(side) => {
@@ -784,31 +790,6 @@ impl App {
         });
         self.run_remote_outcome(outcome)
     }
-}
-
-/// One row of the drive menu per folder of each mail account: the account name
-/// alone for an account with one folder, else `account › folder`.
-fn mailbox_rows(
-    accounts: &[ncrs_config::config::MailAccount],
-) -> Vec<ncrs_files::volumes_view::MailboxRow> {
-    accounts
-        .iter()
-        .flat_map(|account| {
-            account
-                .folders
-                .iter()
-                .map(|folder| ncrs_files::volumes_view::MailboxRow {
-                    account: account.id.clone(),
-                    folder: folder.clone(),
-                    name: if account.folders.len() == 1 {
-                        account.name.clone()
-                    } else {
-                        format!("{} › {folder}", account.name)
-                    },
-                    address: account.address.clone(),
-                })
-        })
-        .collect()
 }
 
 /// The day in the user's time zone; empty when the mail has no date.

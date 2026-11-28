@@ -14,6 +14,7 @@ use ncrs_ui_kit::theme::{self, font_size, spacing};
 use super::list::group_color;
 use crate::ctx::ViewCtx;
 use crate::message::Message;
+use crate::shortcuts::Shortcut;
 
 const RULES_SCROLL_ID: &str = "space-rules";
 
@@ -180,8 +181,28 @@ fn keys_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let mut lines = vec![
         card_text(ctx.lang.text(Msg::SpaceRulesKeysText), palette),
         key_row(
+            &ctx.keys.label(Shortcut::DeleteSafe),
+            ctx.lang.text(Msg::SpaceRulesKeyDelete),
+            palette,
+        ),
+        key_row(
             ctx.lang.text(Msg::SpaceKeyNameSpace),
             ctx.lang.text(Msg::SpaceRulesKeyEntry),
+            palette,
+        ),
+        key_row(
+            "\u{2190} \u{2192}",
+            ctx.lang.text(Msg::SpaceRulesKeyFold),
+            palette,
+        ),
+        key_row(
+            "\u{21b5}",
+            ctx.lang.text(Msg::SpaceRulesKeyDetails),
+            palette,
+        ),
+        key_row(
+            &ctx.keys.label(Shortcut::Rescan),
+            ctx.lang.text(Msg::SpaceRulesKeyRescan),
             palette,
         ),
     ];

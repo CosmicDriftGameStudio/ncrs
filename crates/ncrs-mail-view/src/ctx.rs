@@ -23,6 +23,9 @@ pub struct Ctx {
     pub since: SystemTime,
     /// The folders that are set up as sources for filing and not paused.
     pub plan_sources: Vec<MailSortSource>,
+    /// The folder F5 saves attachments into: the folder of the other file panel. `None` when no
+    /// panel can take them.
+    pub save_folder: Option<std::path::PathBuf>,
 }
 
 impl Ctx {
@@ -34,6 +37,7 @@ impl Ctx {
             now: SystemTime::UNIX_EPOCH,
             since: SystemTime::UNIX_EPOCH,
             plan_sources: Vec::new(),
+            save_folder: None,
         }
     }
 }

@@ -2,6 +2,7 @@
 //! to a mail goes to the server over IMAP, and the watch is the sync of `ncrs-mail`.
 
 mod actions;
+pub use actions::clean_attachment_name;
 mod errors;
 mod filing_server;
 mod reading;
@@ -182,6 +183,9 @@ impl MailSource for LiveSource {
         let Ok(found) = self.account(account) else {
             return iced::futures::stream::empty().boxed();
         };
+        if found.paused {
+            return iced::futures::stream::empty().boxed();
+        }
         let watched = found.clone();
         let watched_folder = folder.to_owned();
         let (stop, signal): (_, StopSignal) = tokio::sync::watch::channel(false);

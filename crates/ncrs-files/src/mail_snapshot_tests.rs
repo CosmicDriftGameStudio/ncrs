@@ -16,7 +16,7 @@ use crate::ctx::{ColumnSettings, ViewCtx};
 use crate::mail_origin::{MailOrigin, MailReceived};
 use crate::panel::PanelState;
 use crate::view::view;
-use crate::volumes_view::{self, MailboxRow, MenuMessages, MenuRows};
+use crate::volumes_view::{self, MailboxKind, MailboxRow, MailboxState, MenuMessages, MenuRows};
 
 fn settings() -> iced::Settings {
     iced::Settings {
@@ -47,6 +47,7 @@ fn the_footer_names_the_mail_a_file_came_from() {
             date: "2026-11-27".into(),
         }),
         sent: None,
+        filed: None,
     };
     let mut simulator = Simulator::with_size(
         settings(),
@@ -87,16 +88,28 @@ fn the_drive_menu_lists_the_mailboxes() {
     }];
     let mailboxes = [
         MailboxRow {
+            kind: MailboxKind::AllInboxes { accounts: 2 },
+            account: String::new(),
+            folder: String::new(),
+            name: String::new(),
+            address: String::new(),
+            state: MailboxState::New(4),
+        },
+        MailboxRow {
+            kind: MailboxKind::Folder,
             account: "privat".into(),
             folder: "INBOX".into(),
             name: "Privat".into(),
             address: "privat@outlook.test".into(),
+            state: MailboxState::New(4),
         },
         MailboxRow {
+            kind: MailboxKind::Folder,
             account: "gmail".into(),
             folder: "Rechnungen".into(),
             name: "Gmail › Rechnungen".into(),
             address: "name@gmail.test".into(),
+            state: MailboxState::Trouble("Passwort abgelehnt".into()),
         },
     ];
     let window = Size::new(900.0, 600.0);

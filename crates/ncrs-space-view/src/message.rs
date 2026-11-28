@@ -67,6 +67,8 @@ pub enum Message {
     HeadToggled(Group),
     /// The folded row under the merged worktrees: lists all of them.
     ExpandWorktrees,
+    /// The folded line under the merged Rust-build row: lists the folders of it.
+    ExpandBuilds,
     /// The button of a decide row: the cursor goes there and the pane opens.
     RowOpened(PathBuf),
     /// Settles the result, then opens the folder's decide pane; once the measure ends if it runs.

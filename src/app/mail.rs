@@ -37,6 +37,43 @@ fn find_mail(
     })
 }
 
+/// The mails that carried a file or were sent with it, the newest first, each with the line the
+/// menu shows for it.
+fn find_mails_of_file(
+    index_path: &Path,
+    store: &dyn ncrs_index::KeyStore,
+    file: &Path,
+) -> Vec<(MailRef, String)> {
+    let Ok(index) = ncrs_index::Index::open(index_path, store) else {
+        return Vec::new();
+    };
+    let Some(document) = index
+        .document_by_path(file)
+        .ok()
+        .flatten()
+        .filter(|document| document.missing_since.is_none())
+    else {
+        return Vec::new();
+    };
+    let headers = index.mails_for_file(document.id).unwrap_or_default();
+    headers
+        .into_iter()
+        .rev()
+        .filter_map(|header| {
+            let place = index.mail_places(header.id).ok()?.into_iter().next()?;
+            let line = format!("{} · {} · {}", header.sender, header.subject, place.account);
+            Some((
+                MailRef {
+                    id: header.id,
+                    account: place.account,
+                    folder: place.folder,
+                },
+                line,
+            ))
+        })
+        .collect()
+}
+
 impl App {
     /// The live connection to the servers; it keeps no state of its own, so one is built where
     /// it is needed.
@@ -91,7 +128,18 @@ impl App {
         ctx.now = std::time::SystemTime::now();
         ctx.since = since_of(&self.mail_accounts, ctx.now);
         ctx.plan_sources = self.mail_plan_sources();
+        ctx.save_folder = self.mail_save_folder();
         Some(ctx)
+    }
+
+    /// The folder of the other file panel; when that one shows no folder (a search or a page of
+    /// Hermes), the folder of the active panel.
+    fn mail_save_folder(&self) -> Option<PathBuf> {
+        [self.panels.active.other(), self.panels.active]
+            .into_iter()
+            .map(|side| self.panel(side))
+            .find(|panel| !panel.is_virtual())
+            .map(|panel| panel.path.clone())
     }
 
     pub(in crate::app) fn mail_view_ctx<'a>(
@@ -159,6 +207,51 @@ impl App {
         folder: String,
     ) -> Task<Message> {
         self.start_mail(|ctx| ncrs_mail_view::open(Scope::Folder { account, folder }, ctx))
+    }
+
+    /// The names of the accounts whose first sync is still running: the index holds no mail of
+    /// them yet and the sync of the open tab is reading them.
+    pub(in crate::app) fn mail_first_sync_names(&self) -> Vec<String> {
+        let Some(mail) = self.mail.as_ref() else {
+            return Vec::new();
+        };
+        self.mail_accounts
+            .iter()
+            .filter(|account| !account.paused)
+            .filter(|account| {
+                let held: usize = mail
+                    .mailboxes
+                    .iter()
+                    .filter(|mailbox| mailbox.account == account.id)
+                    .map(|mailbox| mailbox.total)
+                    .sum();
+                held == 0 && mail.sync().is_some_and(|sync| sync.account == account.id)
+            })
+            .map(|account| account.name.clone())
+            .collect()
+    }
+
+    pub(in crate::app) fn open_all_inboxes(&mut self) -> Task<Message> {
+        self.start_mail(|ctx| ncrs_mail_view::open(Scope::AllInboxes, ctx))
+    }
+
+    /// The inbox of one account: the folder called INBOX, else the first one it reads.
+    pub(in crate::app) fn open_inbox_of(&mut self, account_id: &str) -> Task<Message> {
+        let Some(account) = self
+            .mail_accounts
+            .iter()
+            .find(|account| account.id == account_id)
+        else {
+            return Task::none();
+        };
+        let folder = account
+            .folders
+            .iter()
+            .find(|folder| folder.eq_ignore_ascii_case("INBOX"))
+            .or_else(|| account.folders.first())
+            .cloned()
+            .unwrap_or_else(|| "INBOX".to_owned());
+        self.open_mailbox(account.id.clone(), folder)
     }
 
     /// "Per Mail senden…": these files go into the form of the Mail tab, which opens for them.
@@ -229,20 +322,40 @@ impl App {
         self.look_up_mail(move |_| Some(id))
     }
 
+    /// The mail a file came with or left with. When it did both, the newest is read and a menu
+    /// asks which one is meant.
     pub(in crate::app) fn show_mail_of_file(&mut self, file: &Path) -> Task<Message> {
+        let (Some(index_path), Some(store)) = (
+            self.hermes.index_path.clone(),
+            self.hermes
+                .key_store
+                .as_ref()
+                .map(|handle| Arc::clone(&handle.0)),
+        ) else {
+            return self.mail_looked_up(None);
+        };
         let path = file.to_path_buf();
-        self.look_up_mail(move |index| {
-            let document = index
-                .document_by_path(&path)
-                .ok()
-                .flatten()
-                .filter(|document| document.missing_since.is_none())?;
-            index
-                .mails_for_file(document.id)
-                .ok()?
-                .into_iter()
-                .next_back()
-                .map(|mail| mail.id)
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    find_mails_of_file(&index_path, store.as_ref(), &path)
+                })
+                .await
+                .unwrap_or_default()
+            },
+            std::convert::identity,
+        )
+        .then(|mails| {
+            let looked_up = Task::done(Message::MailLookedUp(
+                mails.first().map(|(mail, _)| mail.clone()),
+            ));
+            if mails.len() > 1 {
+                looked_up.chain(Task::done(Message::Mail(
+                    ncrs_mail_view::Message::WhichMail(mails),
+                )))
+            } else {
+                looked_up
+            }
         })
     }
 
@@ -308,12 +421,11 @@ impl App {
             Ask::RuleFromMail(mail) => self.run_hermes_flow(|hermes, hermes_ctx| {
                 ncrs_hermes_ui::open_rule_form(hermes, None, Some(mail.id), None, hermes_ctx)
             }),
-            Ask::OpenBig(mail) => {
-                let (state, task) = ncrs_mail_view::open_reading(mail, ctx);
-                self.mail = Some(state);
-                task.map(Message::Mail)
-            }
-            Ask::SaveAttachments { mail, parts } => self.save_mail_attachments(mail, parts, ctx),
+            Ask::SaveAttachments {
+                mail,
+                parts,
+                replace,
+            } => self.save_mail_attachments(mail, parts, replace, ctx),
             Ask::PickAttachment => (self.pick_file)(crate::system_dialogs::FilePick::Attachment)
                 .map(|picked| {
                     Message::Mail(ncrs_mail_view::Message::Compose(
@@ -352,13 +464,26 @@ impl App {
         &mut self,
         mail: MailRef,
         parts: Vec<String>,
+        replace: Vec<PathBuf>,
         ctx: &ncrs_mail_view::Ctx,
     ) -> Task<Message> {
-        let folder = self.panel(self.panels.active.other()).path.clone();
+        let Some(folder) = ctx.save_folder.clone() else {
+            return Task::none();
+        };
         let source = Arc::clone(&ctx.source);
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
+                    for path in replace.iter().filter(|path| {
+                        path.parent() == Some(folder.as_path())
+                            && path.file_name().is_some_and(|name| {
+                                std::path::Path::new(name).components().count() == 1
+                            })
+                    }) {
+                        std::fs::remove_file(path).map_err(|error| {
+                            ncrs_mail_view::SourceError::Failed(error.to_string())
+                        })?;
+                    }
                     let wanted = if parts.is_empty() {
                         source
                             .read(mail.id)?

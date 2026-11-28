@@ -152,7 +152,7 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
             ),
             kit::key_button(
                 ctx.lang.text(Msg::SpaceShowInPanel),
-                &ctx.keys.label(Shortcut::ShowInPanel),
+                &ctx.keys.label_in_decide(Shortcut::ShowInPanel),
                 Some(Message::ShowInPanelAtCursor),
                 Tone::Secondary,
                 palette,

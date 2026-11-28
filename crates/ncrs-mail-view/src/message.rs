@@ -46,6 +46,12 @@ pub enum Message {
     /// Enter: reads the mail big, or chooses the folder while the mailboxes are open.
     Enter,
     Escape,
+    /// The mails of a file that came and left by mail: the menu asks which one to show.
+    WhichMail(Vec<(MailRef, String)>),
+    /// Tab: the arrow keys scroll the mail in the other panel, or go back to the list.
+    SwitchPane,
+    /// Space: marks the mail under the cursor, or takes the mark off, and steps down.
+    ToggleMark,
     /// A press that does nothing: the kit rows need a message for every click.
     Noop,
     /// A click on a row of the list.

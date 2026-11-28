@@ -9,7 +9,7 @@ use iced::{Element, Size};
 use ncrs_core::PanelSide;
 use ncrs_fs::remote::ServerId;
 use ncrs_fs::Volume;
-use ncrs_i18n::{FuturamaName, Language, Msg};
+use ncrs_i18n::{fill_template, FuturamaName, Language, Msg};
 use ncrs_ui_kit::frame::{self, DialogSize, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::spacing;
@@ -46,13 +46,83 @@ impl FavouriteRow {
     }
 }
 
-/// A folder of a mail account as the menu lists it.
+/// What a row of the Mailboxes group opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MailboxKind {
+    /// One folder of one account.
+    #[default]
+    Folder,
+    /// The row that comes first: the inboxes of all `accounts` together.
+    AllInboxes { accounts: usize },
+}
+
+/// How a mailbox stands, as the row says it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum MailboxState {
+    #[default]
+    Quiet,
+    /// Mails that are not read yet.
+    New(usize),
+    /// The account is out of reach; the word is the one the status bar uses,
+    /// e.g. "Passwort abgelehnt".
+    Trouble(String),
+}
+
+/// A folder of a mail account as the menu lists it, or the row of all inboxes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailboxRow {
+    pub kind: MailboxKind,
     pub account: String,
     pub folder: String,
     pub name: String,
     pub address: String,
+    pub state: MailboxState,
+}
+
+impl MailboxRow {
+    /// The name column: the row of all inboxes is named by the menu.
+    fn shown_name(&self, lang: Language) -> String {
+        match self.kind {
+            MailboxKind::AllInboxes { .. } => lang.text(Msg::VolumesMailboxesAllInboxes).to_owned(),
+            MailboxKind::Folder => self.name.clone(),
+        }
+    }
+
+    /// The path column: the address with "N neu" or the state word; for the
+    /// row of all inboxes, how many accounts there are and how many mails
+    /// are new.
+    pub fn shown_detail(&self, lang: Language) -> String {
+        if let MailboxKind::AllInboxes { accounts } = self.kind {
+            let new = match self.state {
+                MailboxState::New(count) => count,
+                MailboxState::Quiet | MailboxState::Trouble(_) => 0,
+            };
+            let template = if accounts == 1 {
+                Msg::VolumesMailboxesSummaryOne
+            } else {
+                Msg::VolumesMailboxesSummaryOther
+            };
+            return fill_template(
+                lang.text(template),
+                &[
+                    ("{accounts}", &format::grouped(accounts as u64)),
+                    ("{new}", &format::grouped(new as u64)),
+                ],
+            );
+        }
+        match &self.state {
+            MailboxState::Quiet => self.address.clone(),
+            MailboxState::New(count) => format!(
+                "{} \u{b7} {}",
+                self.address,
+                fill_template(
+                    lang.text(Msg::VolumesMailboxNew),
+                    &[("{count}", &format::grouped(*count as u64))],
+                )
+            ),
+            MailboxState::Trouble(word) => format!("{} \u{b7} {word}", self.address),
+        }
+    }
 }
 
 /// A server as the menu lists it: a saved one, or one connected now.
@@ -241,7 +311,9 @@ pub fn view<'a, Message: Clone + 'a>(
                     row.path.to_string_lossy().into_owned(),
                     row.present,
                 ),
-                Line::Mailbox(index, row) => (index, row.name.clone(), row.address.clone(), true),
+                Line::Mailbox(index, row) => {
+                    (index, row.shown_name(lang), row.shown_detail(lang), true)
+                }
                 Line::Server(index, row) => {
                     let name = if row.connected {
                         format!("{} ({})", row.label, lang.text(Msg::VolumesServerConnected))
@@ -293,4 +365,51 @@ pub fn view<'a, Message: Clone + 'a>(
         NO_HINTS
     })
     .into_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(state: MailboxState) -> MailboxRow {
+        MailboxRow {
+            kind: MailboxKind::Folder,
+            account: "firma".into(),
+            folder: "INBOX".into(),
+            name: "Firma".into(),
+            address: "marc@firma.test".into(),
+            state,
+        }
+    }
+
+    #[test]
+    fn an_account_in_trouble_carries_its_state_word_after_the_address() {
+        let detail =
+            row(MailboxState::Trouble("Passwort abgelehnt".into())).shown_detail(Language::German);
+
+        assert_eq!(detail, "marc@firma.test \u{b7} Passwort abgelehnt");
+    }
+
+    #[test]
+    fn an_account_with_new_mail_says_how_many() {
+        assert_eq!(
+            row(MailboxState::New(4)).shown_detail(Language::German),
+            "marc@firma.test \u{b7} 4 neu"
+        );
+        assert_eq!(
+            row(MailboxState::Quiet).shown_detail(Language::German),
+            "marc@firma.test"
+        );
+    }
+
+    #[test]
+    fn the_row_of_all_inboxes_counts_accounts_and_new_mails() {
+        let mut all = row(MailboxState::New(23));
+        all.kind = MailboxKind::AllInboxes { accounts: 3 };
+        assert_eq!(all.shown_detail(Language::German), "3 Konten \u{b7} 23 neu");
+        assert_eq!(all.shown_name(Language::German), "Alle Posteingänge");
+
+        all.kind = MailboxKind::AllInboxes { accounts: 1 };
+        assert_eq!(all.shown_detail(Language::German), "1 Konto \u{b7} 23 neu");
+    }
 }

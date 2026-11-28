@@ -70,6 +70,9 @@ fn account_table(account: &MailAccount) -> toml_edit::Table {
     if account.skip_attachments {
         entry.insert("skip_attachments", toml_edit::value(true));
     }
+    if account.paused {
+        entry.insert("paused", toml_edit::value(true));
+    }
     let preset = account.kind.preset();
     if preset.as_ref().map(|(imap, _)| imap) != Some(&account.imap) {
         entry.insert("imap", server_table(&account.imap));
@@ -106,6 +109,7 @@ mod tests {
             folders: vec!["INBOX".to_owned()],
             since: MailSince::Months(6),
             skip_attachments: true,
+            paused: true,
         }
     }
 
@@ -125,6 +129,7 @@ mod tests {
             folders: Vec::new(),
             since: MailSince::All,
             skip_attachments: false,
+            paused: false,
         }
     }
 

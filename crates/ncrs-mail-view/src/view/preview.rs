@@ -25,7 +25,7 @@ use crate::source::{AttachmentItem, AttachmentProblem};
 use crate::state::State;
 use crate::texts::fill;
 
-const PREVIEW_ID: &str = "mail-preview";
+use crate::update::PREVIEW_ID;
 
 fn entry_of(attachment: &AttachmentItem) -> FileEntry {
     FileEntry {

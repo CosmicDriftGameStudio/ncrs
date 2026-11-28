@@ -16,7 +16,7 @@ use ncrs_ui_kit::kit::{self, Check, Tone};
 
 use crate::message::{Message, SuggestMessage};
 use crate::rules_page::conditions_short;
-use crate::suggest::{MailTab, Suggest, SuggestPhase};
+use crate::suggest::{Evidence, MailTab, Suggest, SuggestPhase};
 use crate::ui::suggest::{failure_line, model_note};
 
 fn send(message: SuggestMessage) -> Message {
@@ -168,8 +168,9 @@ fn new_list<'a>(
         palette,
     ));
     let kinds = KindCatalog::default();
+    let mut list = Column::new().spacing(GAP_S);
     for (at, item) in found.fresh.iter().enumerate() {
-        body = body.push(rule_row(
+        list = list.push(rule_row(
             state,
             at,
             item,
@@ -178,12 +179,23 @@ fn new_list<'a>(
             lang,
             palette,
         ));
-        if at == state.cursor {
-            body = body.push(why(item, target_name, lang, palette));
-        }
     }
-    body
+    let mut split = Row::new()
+        .push(container(list).width(Length::FillPortion(LIST_PORTION)))
+        .spacing(GAP_M);
+    if let Some(item) = found.fresh.get(state.cursor) {
+        split = split.push(
+            container(why(item, target_name, lang, palette))
+                .width(Length::FillPortion(PANE_PORTION)),
+        );
+    }
+    body.push(split)
 }
+
+/// The list takes the left part of the dialog, the reasoning of the row under
+/// the cursor the right one.
+const LIST_PORTION: u16 = 3;
+const PANE_PORTION: u16 = 2;
 
 fn rule_row<'a>(
     state: &Suggest,
@@ -205,13 +217,12 @@ fn rule_row<'a>(
         ))
         .push(container(kit::dim(item.key.account.clone(), palette)).width(Length::Fill))
         .push(kit::dim(
-            fill_template(
-                lang.text(Msg::MailSuggestEvidence),
-                &[
-                    ("{matching}", &item.matching.to_string()),
-                    ("{total}", &item.total.to_string()),
-                ],
-            ),
+            lang.text(match Evidence::of(item.matching, item.total) {
+                Evidence::Sure => Msg::MailSuggestEvidenceSure,
+                Evidence::Check => Msg::MailSuggestEvidenceCheck,
+                Evidence::TooUnsure => Msg::MailSuggestEvidenceTooUnsure,
+            })
+            .to_owned(),
             palette,
         ))
         .push(kit::button(

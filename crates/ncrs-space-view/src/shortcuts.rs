@@ -100,6 +100,14 @@ impl Shortcut {
         }
     }
 
+    /// A second key it ships with: Cmd+O shows the folder of the decide pane in the panel.
+    pub fn extra_chord(self, command: Modifiers) -> Option<Chord> {
+        match self {
+            Self::ShowInPanel => Some((command, Key::Character("o".into()))),
+            _ => None,
+        }
+    }
+
     pub fn label(self, keys: &SpaceKeys) -> String {
         keys.label(self)
     }

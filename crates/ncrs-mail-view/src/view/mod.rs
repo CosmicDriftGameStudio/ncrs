@@ -25,7 +25,7 @@ use crate::ctx::ViewCtx;
 use crate::menu::menu_items;
 use crate::message::Message;
 use crate::shortcuts::Shortcut;
-use crate::state::{DeleteAsk, MovePicker, RowMenu, State};
+use crate::state::{DeleteAsk, MovePicker, Pane, RowMenu, State};
 use crate::texts::{failure_text, fill};
 
 const TAB_SUBJECT_CHARS: usize = 28;
@@ -145,11 +145,17 @@ fn panels<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     } else {
         list::view(state, ctx)
     };
+    let plain_preview = container(kit::panel_frame(preview::page(state, ctx, false), palette))
+        .width(Length::FillPortion(1));
+    let preview_frame = if state.focus() == Pane::Preview {
+        plain_preview.style(theme::outlined_in(palette.accent))
+    } else {
+        plain_preview
+    };
     row![
         container(kit::panel_frame(left, palette)).width(Length::FillPortion(1)),
         theme::vertical_rule(palette.border_inactive),
-        container(kit::panel_frame(preview::page(state, ctx, false), palette))
-            .width(Length::FillPortion(1)),
+        preview_frame,
     ]
     .height(Length::Fill)
     .into()
@@ -159,14 +165,25 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
     confirm_dialog(
         Confirm {
             title: ctx.lang.text(Msg::MailViewDeleteTitle).to_owned(),
-            body: fill(
-                ctx.lang,
-                Msg::MailViewDeleteBody,
-                &[
-                    ("{subject}", &ask.subject),
-                    ("{account}", &ask.account_label),
-                ],
-            ),
+            body: if ask.mails.len() > 1 {
+                fill(
+                    ctx.lang,
+                    Msg::MailViewDeleteManyBody,
+                    &[
+                        ("{count}", &ask.mails.len().to_string()),
+                        ("{account}", &ask.account_label),
+                    ],
+                )
+            } else {
+                fill(
+                    ctx.lang,
+                    Msg::MailViewDeleteBody,
+                    &[
+                        ("{subject}", &ask.subject),
+                        ("{account}", &ask.account_label),
+                    ],
+                )
+            },
             list: None,
             cancel: ConfirmButton {
                 label: ctx.lang.text(Msg::DialogCancel),
@@ -249,7 +266,11 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             None => compose::page(state, form, ctx),
         }
     } else if state.is_reading() {
-        kit::panel_frame(preview::page(state, ctx, true), ctx.palette)
+        let page = preview::page(state, ctx, true);
+        match notice::trouble(state, ctx) {
+            Some(trouble) => kit::panel_frame(column![trouble, page], ctx.palette),
+            None => kit::panel_frame(page, ctx.palette),
+        }
     } else {
         panels(state, ctx)
     };

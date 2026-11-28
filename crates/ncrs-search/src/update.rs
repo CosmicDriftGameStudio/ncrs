@@ -189,6 +189,7 @@ pub fn update(
         // A list taken while the search runs would hold only the hits so far.
         SearchMessage::OpenHitList(_) if view.running => only(Task::none()),
         SearchMessage::OpenHitList(side) => (Task::none(), Some(Action::OpenHitList(side))),
+        SearchMessage::OpenAccounts => (Task::none(), Some(Action::OpenAccounts)),
         SearchMessage::IndexRan { generation, result } => {
             let Some(filters) = view
                 .filters
@@ -474,6 +475,23 @@ mod tests {
         let action = send(&mut search, SearchMessage::RowActivated(0), &ctx(false));
 
         assert_eq!(action, Some(Action::ActivateCursor));
+    }
+
+    #[test]
+    fn the_link_of_the_empty_mail_search_opens_the_accounts() {
+        let mut search = search_with_mails(Origin::Mails);
+
+        let action = send(&mut search, SearchMessage::OpenAccounts, &ctx(false));
+
+        assert_eq!(action, Some(Action::OpenAccounts));
+    }
+
+    #[test]
+    fn an_account_that_is_still_reading_is_named_while_mails_are_searched() {
+        let mut search = search_with_mails(Origin::Mails);
+        search.set_mail_unfinished(vec!["Privat".to_owned()]);
+
+        assert_eq!(view(&search).mail_unfinished, ["Privat".to_owned()]);
     }
 
     #[test]

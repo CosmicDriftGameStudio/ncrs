@@ -90,6 +90,8 @@ pub struct Fake {
     pub drafts: Mutex<Vec<ncrs_mail::Outgoing>>,
     pub send_failure: Mutex<Option<ncrs_mail::SendFailure>>,
     pub contacts: Vec<AddressHint>,
+    /// Names every attachment of every mail this way, as a hostile sender would.
+    pub attachment_name: Mutex<Option<String>>,
 }
 
 fn mailbox(
@@ -331,6 +333,7 @@ impl Fake {
             sent: Mutex::new(Vec::new()),
             drafts: Mutex::new(Vec::new()),
             send_failure: Mutex::new(None),
+            attachment_name: Mutex::new(None),
             contacts: vec![AddressHint {
                 name: "Steuerbüro Lange".to_owned(),
                 address: "kanzlei@lange.example".to_owned(),
@@ -362,6 +365,14 @@ impl MailSource for Fake {
             .flatten()
             .find(|candidate| candidate.id == mail)
             .map(body_of)
+            .map(|mut body| {
+                if let Some(name) = self.attachment_name.lock().unwrap().clone() {
+                    for attachment in &mut body.attachments {
+                        attachment.file_name = name.clone();
+                    }
+                }
+                body
+            })
             .ok_or(SourceError::NotFound)
     }
 

@@ -7,6 +7,7 @@ use iced::{Element, Size};
 use ncrs_config::config::{MailKind, MailSecurity, MailSince};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::credential_dialog::{form_block, form_line, CredentialForm};
+use ncrs_ui_kit::format::{grouped, size_shown};
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{
     self, dim, enter_button, error_line, labelled_checkbox, paragraph, secret_field, text_field,
@@ -18,6 +19,7 @@ use ncrs_ui_kit::setting_rows::switch;
 use ncrs_ui_kit::theme::spacing;
 
 use super::{error_text, AccountCard, AccountField, AccountsMessage, Phase, SINCE_CHOICES};
+use crate::facts::MailAccountFacts;
 use crate::message::SettingsMessage;
 
 type Message = SettingsMessage;
@@ -36,6 +38,8 @@ fn field_id(field: AccountField) -> &'static str {
         AccountField::User => "mail-account-user",
         AccountField::Host => "mail-account-host",
         AccountField::Port => "mail-account-port",
+        AccountField::SmtpHost => "mail-account-smtp-host",
+        AccountField::SmtpPort => "mail-account-smtp-port",
         AccountField::Password => "mail-account-password",
     }
 }
@@ -72,6 +76,9 @@ pub fn card_dialog<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
+    if card.connected {
+        return connected_dialog(card, window, lang, palette);
+    }
     let enter = enter_message(card);
     let text_line = |label: Msg, field: AccountField, placeholder: &str| {
         form_line(
@@ -127,27 +134,37 @@ pub fn card_dialog<'a>(
             AccountField::Port,
             "",
         ));
-        lines.push(segment_choice(
-            SegmentChoice {
-                title: lang.text(Msg::SettingsAccountsFieldSecurity),
-                options: vec![
-                    SegmentOption {
-                        label: lang.text(Msg::SettingsAccountsSecurityTls),
-                        count: None,
-                        on_press: send(AccountsMessage::Security(MailSecurity::Tls)),
-                    },
-                    SegmentOption {
-                        label: lang.text(Msg::SettingsAccountsSecurityStarttls),
-                        count: None,
-                        on_press: send(AccountsMessage::Security(MailSecurity::StartTls)),
-                    },
-                ],
-                selected: usize::from(card.security == MailSecurity::StartTls),
-                key_hint: None,
-                focused: false,
-            },
+        lines.push(security_choice(
+            card.security,
+            AccountsMessage::Security,
+            lang,
             palette,
         ));
+        lines.push(dim(lang.text(Msg::SettingsAccountsOutgoingTitle), palette));
+        lines.push(form_line(
+            lang.text(Msg::SettingsAccountsFieldHost),
+            text_field(
+                &card.host,
+                card.field(AccountField::SmtpHost),
+                field_id(AccountField::SmtpHost),
+                Some(|typed: String| send(AccountsMessage::Typed(AccountField::SmtpHost, typed))),
+                enter.clone(),
+                palette,
+            ),
+            palette,
+        ));
+        lines.push(text_line(
+            Msg::SettingsAccountsFieldPort,
+            AccountField::SmtpPort,
+            "",
+        ));
+        lines.push(security_choice(
+            card.smtp_security,
+            AccountsMessage::SmtpSecurity,
+            lang,
+            palette,
+        ));
+        lines.push(dim(lang.text(Msg::SettingsAccountsOutgoingNote), palette));
     }
     if card.kind != MailKind::Outlook {
         let placeholder = if card.editing.is_some() {
@@ -218,6 +235,64 @@ pub fn card_dialog<'a>(
     .view(window, lang, palette)
 }
 
+/// The step after Save of a new mailbox: connected, the first sync starts,
+/// Enter shows the settings of the account.
+fn connected_dialog<'a>(
+    card: &'a AccountCard,
+    window: Size,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let open = card.announce.clone().map(AccountsMessage::OpenAccount);
+    CredentialForm {
+        title: title_of(card, lang),
+        lines: vec![paragraph(
+            fill_template(
+                lang.text(Msg::SettingsAccountsConnectedFirstSync),
+                &[("{address}", card.address.trim())],
+            ),
+            palette,
+        )],
+        buttons: vec![enter_button(
+            lang.text(Msg::SettingsAccountsOpenAccount),
+            open.map(send),
+            Tone::Primary,
+            palette,
+        )],
+        cancel: send(AccountsMessage::Close),
+    }
+    .view(window, lang, palette)
+}
+
+fn security_choice<'a>(
+    selected: MailSecurity,
+    choose: fn(MailSecurity) -> AccountsMessage,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    segment_choice(
+        SegmentChoice {
+            title: lang.text(Msg::SettingsAccountsFieldSecurity),
+            options: vec![
+                SegmentOption {
+                    label: lang.text(Msg::SettingsAccountsSecurityTls),
+                    count: None,
+                    on_press: send(choose(MailSecurity::Tls)),
+                },
+                SegmentOption {
+                    label: lang.text(Msg::SettingsAccountsSecurityStarttls),
+                    count: None,
+                    on_press: send(choose(MailSecurity::StartTls)),
+                },
+            ],
+            selected: usize::from(selected == MailSecurity::StartTls),
+            key_hint: None,
+            focused: false,
+        },
+        palette,
+    )
+}
+
 /// The label of a period of the choice.
 pub fn since_label(since: MailSince) -> Msg {
     match since {
@@ -240,6 +315,12 @@ fn status_lines<'a>(
         Phase::SigningIn => {
             lines.push(paragraph(lang.text(Msg::SettingsAccountsWaiting), palette));
             lines.push(dim(lang.text(Msg::SettingsAccountsWaitingNote), palette));
+            lines.push(kit::button(
+                lang.text(Msg::SettingsAccountsCopyLink),
+                Some(send(AccountsMessage::CopyLink)),
+                Tone::Secondary,
+                palette,
+            ));
         }
         Phase::Idle => {}
     }
@@ -342,22 +423,42 @@ fn buttons<'a>(card: &AccountCard, lang: Language, palette: &Palette) -> Vec<Ele
     buttons
 }
 
+/// What goes with the mailbox: the rules, the links of files, the index
+/// entries. Without figures from the app the short question stands.
+pub fn remove_question_text(
+    name: &str,
+    counts: Option<&MailAccountFacts>,
+    lang: Language,
+) -> String {
+    match counts {
+        Some(facts) => fill_template(
+            lang.text(Msg::SettingsAccountsRemoveQuestionCounts),
+            &[
+                ("{name}", name),
+                ("{rules}", &facts.rules.to_string()),
+                ("{files}", &facts.filed_files.to_string()),
+                ("{mails}", &grouped(facts.mails)),
+                ("{size}", &size_shown(facts.bytes, lang)),
+            ],
+        ),
+        None => fill_template(
+            lang.text(Msg::SettingsAccountsRemoveQuestion),
+            &[("{name}", name)],
+        ),
+    }
+}
+
 /// The question before a mailbox goes: its password or sign-in leaves the keychain.
 pub fn remove_dialog<'a>(
     name: &str,
+    counts: Option<&MailAccountFacts>,
     window: Size,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
     Frame::new(
         lang.text(Msg::SettingsAccountsRemoveTitle),
-        paragraph(
-            fill_template(
-                lang.text(Msg::SettingsAccountsRemoveQuestion),
-                &[("{name}", name)],
-            ),
-            palette,
-        ),
+        paragraph(remove_question_text(name, counts, lang), palette),
         DialogSize::Small,
         window,
         lang,

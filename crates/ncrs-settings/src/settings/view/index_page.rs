@@ -219,6 +219,18 @@ fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
             view.palette,
         ));
     }
+    if !crate::accounts::saved_accounts(view.state).is_empty() {
+        rows.push(SettingRow::adding_buttons(
+            Some(lang.text(Msg::SettingsIndexMailNote).to_owned()),
+            None,
+            vec![RowButton::new(
+                lang.text(Msg::SettingsIndexMailOpen),
+                Some(SettingsMessage::Select(SettingsFeature::Servers)),
+                Tone::Secondary,
+            )],
+            view.palette,
+        ));
+    }
     rows.extend(only_read.iter().map(|(location, _)| {
         folder_row(
             location,

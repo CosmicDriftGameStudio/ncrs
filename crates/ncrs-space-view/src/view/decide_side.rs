@@ -17,7 +17,7 @@ use crate::decide::{DecideArea, DecideMessage, DecideState, DECIDE_SIDE_ID};
 use crate::message::Message;
 use crate::rows::GROUP_ORDER;
 use crate::state::State;
-use crate::texts::{group_title, row_name};
+use crate::texts::{fill_count, group_title, row_name};
 
 pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
@@ -32,6 +32,10 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
             size_shown(state.group_bytes(group), ctx.lang),
             palette,
         ));
+        if group == Group::Worktrees && state.group_rows(group).count() > 1 {
+            list = list.push(merged_worktrees(pane, state, ctx, biggest));
+            continue;
+        }
         for row in state.group_rows(group) {
             let is_open = row.path == pane.folder();
             let look = if is_open {
@@ -70,4 +74,37 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
             .width(Length::Fill),
     ]
     .into()
+}
+
+/// The merged worktrees are one line of the side list, as long as none of them is open here.
+fn merged_worktrees<'a>(
+    pane: &'a DecideState,
+    state: &'a State,
+    ctx: ViewCtx<'a>,
+    biggest: u64,
+) -> Element<'a, Message> {
+    let bytes = state.group_bytes(Group::Worktrees);
+    let first = state
+        .group_rows(Group::Worktrees)
+        .next()
+        .map(|row| row.path.clone());
+    side_row(
+        SideRow {
+            name: fill_count(
+                Msg::SpaceSideWorktrees,
+                state.group_rows(Group::Worktrees).count(),
+                ctx.lang,
+            ),
+            size_text: size_shown(bytes, ctx.lang),
+            fraction: (bytes as f32 / biggest.max(1) as f32).min(1.0),
+            color: group_color(Group::Worktrees, ctx.palette),
+            look: SideLook::Normal,
+            focused: pane.area() == DecideArea::Side
+                && state
+                    .group_rows(Group::Worktrees)
+                    .any(|row| row.path == pane.side_cursor()),
+            on_press: first.map(|path| Message::Decide(DecideMessage::SidePressed(path))),
+        },
+        ctx.palette,
+    )
 }

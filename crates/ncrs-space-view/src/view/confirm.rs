@@ -22,6 +22,9 @@ use crate::shortcuts::Shortcut;
 use crate::state::State;
 use crate::texts::{fill_count_size, fill_plural, fill_size, row_check, row_name};
 
+/// The rows of the list that show before it scrolls.
+const CONFIRM_ROWS_SHOWN: f32 = 6.0;
+
 fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
@@ -107,7 +110,7 @@ pub fn dialog<'a>(
     let mut list = column![confirm_list(
         lines(ask, state, ctx),
         Some(sum),
-        size::LIST_BOX_HEIGHT,
+        CONFIRM_ROWS_SHOWN * size::SIZE_ROW,
         palette,
     )]
     .spacing(spacing::M);

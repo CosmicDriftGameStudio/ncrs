@@ -1,14 +1,14 @@
-//! The top of the tab: title with the measured line, the bar of the drive with its legend,
-//! and the buttons for what the groups hold.
+//! The head of the tab, one line: the drive with its bar cut by group, how full it is, the
+//! chips of the groups, and at the right the filter and the buttons. After a run only the
+//! measure button and the filter stay.
 
-use iced::widget::{column, container, row, Space};
+use iced::widget::{container, row, Space};
 use iced::{alignment, Color, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
 use ncrs_ui_kit::color_chip::color_chip;
 use ncrs_ui_kit::format::{clock_minutes, size_shown};
 use ncrs_ui_kit::kit::{self, text_field, Tone};
-use ncrs_ui_kit::meter::{meter_by_level, meter_level_from, Meter};
 use ncrs_ui_kit::page_text::{page_heading, page_line};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::stacked_bar::{stacked_bar, stacked_bar_striped, BarSegment};
@@ -19,8 +19,11 @@ use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::shortcuts::Shortcut;
 use crate::state::{ResultState, State};
-use crate::texts::{fill_size, percent_of};
+use crate::texts::fill_size;
 use crate::update::FILTER_ID;
+
+/// The bar of the drive in the head.
+const DRIVE_BAR_WIDTH: f32 = 240.0;
 
 /// After a run the newer measure says when the numbers are from; else the measure of the list.
 fn measured_text(state: &State, ctx: ViewCtx<'_>) -> String {
@@ -36,72 +39,31 @@ fn measured_text(state: &State, ctx: ViewCtx<'_>) -> String {
     }
 }
 
-pub fn title<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let palette = ctx.palette;
+/// When the numbers are from, or how far the measure is: the right end of the status bar.
+pub fn status_info(state: &State, ctx: ViewCtx<'_>) -> String {
     let info = state.measuring().map_or_else(
         || measured_text(state, ctx),
         |measuring| fill_size(Msg::SpaceMeasuring, measuring.bytes, ctx.lang),
     );
-    let heading = state
-        .scan()
-        .map(|scan| scan.volume_name.as_str())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| ctx.lang.text(Msg::SpaceHeading));
     let partial = state.scan().is_some_and(|scan| scan.partial) && !state.is_measuring();
-    let filter = text_field(
-        ctx.lang.text(Msg::SpaceFilterPlaceholder),
-        state.filter(),
-        FILTER_ID,
-        Some(Message::FilterChanged),
-        Message::FilterSubmitted,
-        palette,
-    );
-    let rescan = kit::key_button(
-        ctx.lang.text(Msg::SpaceRescan),
-        &ctx.keys.label(Shortcut::Rescan),
-        (state.running().is_none()).then_some(Message::Rescan),
-        Tone::Secondary,
-        palette,
-    );
-    let mut line = row![
-        page_heading(heading, palette),
-        page_line(info, font_size::BODY, palette.dim_text),
-    ];
     if partial {
-        line = line.push(page_line(
-            ctx.lang.text(Msg::SpaceMeasuredPartly),
-            font_size::BODY,
-            palette.dim_text,
-        ));
+        format!("{info} \u{b7} {}", ctx.lang.text(Msg::SpaceMeasuredPartly))
+    } else {
+        info
     }
-    container(
-        line.push(Space::new().width(Length::Fill))
-            .push(rescan)
-            .push(container(filter).width(size::FIELD_WIDE))
-            .spacing(spacing::L)
-            .align_y(alignment::Vertical::Center),
-    )
-    .padding([0.0, spacing::XXL])
-    .height(size::HEADER)
-    .center_y(size::HEADER)
-    .into()
 }
 
-/// The meter of the drive, its bar cut by group, and the legend.
-pub fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+/// The bar of the drive cut by group, how full it is, the chips of the groups and what is free
+/// after the cleanup.
+fn drive_parts<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Message>> {
     let palette = ctx.palette;
     let Some(scan) = state.scan() else {
-        return Space::new().into();
+        return Vec::new();
     };
     let volume = state.volume_now().unwrap_or(scan.volume);
     let total = volume.total;
     let free = volume.available.min(total);
     let used = total - free;
-    let percent = percent_of(used, total);
-    let value = fill_template(
-        ctx.lang.text(Msg::SpaceResultPercentUsed),
-        &[("{percent}", &percent.to_string())],
-    );
     let detail = fill_template(
         ctx.lang.text(Msg::SpaceUsedOf),
         &[
@@ -109,16 +71,6 @@ pub fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             ("{total}", &size_shown(total, ctx.lang)),
             ("{free}", &size_shown(free, ctx.lang)),
         ],
-    );
-    let gauge = meter_by_level(
-        Meter {
-            title: ctx.lang.text(Msg::SpaceDriveLabel),
-            value: &value,
-            fraction: used as f32 / total.max(1) as f32,
-            level: meter_level_from(percent as f32, f32::from(ctx.warn_from_percent)),
-            detail: &detail,
-        },
-        palette,
     );
     let groups = [Group::Safe, Group::Worktrees, Group::Decide, Group::InUse];
     let group_sizes: Vec<u64> = groups
@@ -157,7 +109,7 @@ pub fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         Msg::SpaceLegendDecide,
         Msg::SpaceLegendInUse,
     ];
-    let mut legend: Vec<Element<'a, Message>> = groups
+    let mut chips: Vec<Element<'a, Message>> = groups
         .iter()
         .zip(labels)
         .zip(&group_sizes)
@@ -172,40 +124,10 @@ pub fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             )
         })
         .collect();
-    legend.push(color_chip(
-        &legend_text(Msg::SpaceLegendRest, used.saturating_sub(counted)),
-        ncrs_ui_kit::theme::space::rest(palette),
-        None::<Message>,
-    ));
-    legend.push(color_chip(
-        &legend_text(Msg::SpaceLegendFree, free),
-        palette.dim_text,
-        None::<Message>,
-    ));
-    let after_cleanup = free
-        .saturating_add(state.open_ticked_bytes(Group::Safe))
-        .saturating_add(if ctx.store_build {
-            0
-        } else {
-            state.open_ticked_bytes(Group::Worktrees)
-        });
-    let mut figures = row![color_chip(
-        &fill_size(Msg::SpaceFreeNow, free, ctx.lang),
-        palette.text,
-        None::<Message>,
-    )]
-    .spacing(spacing::XS);
-    if after_cleanup > free && state.result().is_none() {
-        figures = figures.push(color_chip(
-            &fill_size(Msg::SpaceFreeAfter, after_cleanup, ctx.lang),
-            group_color(Group::Safe, palette),
-            None::<Message>,
-        ));
-    }
     let bar = match state.result() {
         Some(done) => {
             let parts = result_parts(state, done, total, palette);
-            legend = parts
+            chips = parts
                 .iter()
                 .filter(|(_, bytes, _)| *bytes > 0)
                 .map(|(label, bytes, color)| {
@@ -216,84 +138,123 @@ pub fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         }
         None => stacked_bar(&segments, palette),
     };
-    container(
-        column![
-            row![gauge, figures]
-                .spacing(spacing::XL)
-                .align_y(alignment::Vertical::Center),
-            bar,
-            row(legend).spacing(spacing::XS),
-        ]
-        .spacing(spacing::M),
-    )
-    .padding([spacing::M, spacing::XXL])
-    .into()
-}
-
-/// The buttons for what the ticked rows hold.
-pub fn actions<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let palette = ctx.palette;
-    let idle = !state.is_measuring() && state.running().is_none();
-    let safe_ticked = state.open_ticked_count(Group::Safe);
-    let worktrees_ticked = state.open_ticked_count(Group::Worktrees);
-    let delete_label = if safe_ticked > 0 {
-        fill_size(
-            Msg::SpaceDeleteAllSafe,
-            state.open_ticked_bytes(Group::Safe),
-            ctx.lang,
-        )
-    } else {
-        ctx.lang.text(Msg::SpaceDeleteAllSafePlain).to_owned()
-    };
-    let mut line = row![kit::key_button(
-        &delete_label,
-        &ctx.keys.label(Shortcut::DeleteSafe),
-        (idle && safe_ticked > 0).then_some(Message::DeleteSafe),
-        Tone::Danger,
-        palette,
-    )]
-    .spacing(spacing::L)
-    .align_y(alignment::Vertical::Center);
-    if !ctx.store_build {
-        let worktrees_label = if worktrees_ticked > 0 {
-            fill_size(
-                Msg::SpaceRemoveWorktrees,
-                state.open_ticked_bytes(Group::Worktrees),
-                ctx.lang,
-            )
+    let mut parts: Vec<Element<'a, Message>> = vec![
+        container(bar).width(DRIVE_BAR_WIDTH).into(),
+        page_line(detail, font_size::SMALL, palette.dim_text),
+        row(chips).spacing(spacing::XS).into(),
+    ];
+    let after_cleanup = free
+        .saturating_add(state.open_ticked_bytes(Group::Safe))
+        .saturating_add(if ctx.store_build {
+            0
         } else {
-            ctx.lang.text(Msg::SpaceRemoveWorktreesPlain).to_owned()
-        };
-        line = line.push(kit::key_button(
-            &worktrees_label,
-            &ctx.keys.label(Shortcut::RemoveWorktrees),
-            (idle && worktrees_ticked > 0).then_some(Message::RemoveWorktrees),
-            Tone::DangerOutline,
-            palette,
+            state.open_ticked_bytes(Group::Worktrees)
+        });
+    if after_cleanup > free && state.result().is_none() {
+        parts.push(color_chip(
+            &fill_size(Msg::SpaceFreeAfter, after_cleanup, ctx.lang),
+            group_color(Group::Safe, palette),
+            None::<Message>,
         ));
     }
+    parts
+}
+
+/// The head: drive, bar, chips, and at the right the filter and the buttons.
+pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let palette = ctx.palette;
+    let in_result = state.result().is_some();
+    let idle = !state.is_measuring() && state.running().is_none();
+    let heading = state
+        .scan()
+        .map(|scan| scan.volume_name.as_str())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| ctx.lang.text(Msg::SpaceHeading));
+    let mut line = row![page_heading(heading, palette)]
+        .spacing(spacing::L)
+        .align_y(alignment::Vertical::Center);
+    for part in drive_parts(state, ctx) {
+        line = line.push(part);
+    }
+    line = line.push(Space::new().width(Length::Fill));
     if let Some(running) = state.running() {
         let fraction = running.done as f32 / running.total.max(1) as f32;
         line = line.push(container(kit::progress_bar(fraction, palette)).width(size::FIELD_WIDE));
     }
-    line = line
-        .push(Space::new().width(Length::Fill))
-        .push(kit::button(
-            ctx.lang.text(Msg::SpaceRulesOpen),
-            Some(Message::ShowRules),
-            Tone::Secondary,
+    line = line.push(
+        container(text_field(
+            ctx.lang.text(Msg::SpaceFilterPlaceholder),
+            state.filter(),
+            FILTER_ID,
+            Some(Message::FilterChanged),
+            Message::FilterSubmitted,
             palette,
         ))
-        .push(kit::key_button(
-            ctx.lang.text(Msg::SpaceAsk),
-            &ctx.keys.label(Shortcut::AskHermes),
-            Some(Message::AskHermes),
-            Tone::Secondary,
-            palette,
-        ));
+        .width(size::FIELD_WIDE),
+    );
+    line = line.push(kit::key_button(
+        ctx.lang.text(Msg::SpaceRescan),
+        &ctx.keys.label(Shortcut::Rescan),
+        (state.running().is_none()).then_some(Message::Rescan),
+        Tone::Secondary,
+        palette,
+    ));
+    if !in_result {
+        let safe_ticked = state.open_ticked_count(Group::Safe);
+        let delete_label = if safe_ticked > 0 {
+            fill_size(
+                Msg::SpaceDeleteAllSafe,
+                state.open_ticked_bytes(Group::Safe),
+                ctx.lang,
+            )
+        } else {
+            ctx.lang.text(Msg::SpaceDeleteAllSafePlain).to_owned()
+        };
+        if !ctx.store_build {
+            let worktrees_ticked = state.open_ticked_count(Group::Worktrees);
+            let worktrees_label = if worktrees_ticked > 0 {
+                fill_size(
+                    Msg::SpaceRemoveWorktrees,
+                    state.open_ticked_bytes(Group::Worktrees),
+                    ctx.lang,
+                )
+            } else {
+                ctx.lang.text(Msg::SpaceRemoveWorktreesPlain).to_owned()
+            };
+            line = line.push(kit::key_button(
+                &worktrees_label,
+                &ctx.keys.label(Shortcut::RemoveWorktrees),
+                (idle && worktrees_ticked > 0).then_some(Message::RemoveWorktrees),
+                Tone::DangerOutline,
+                palette,
+            ));
+        }
+        line = line
+            .push(kit::button(
+                ctx.lang.text(Msg::SpaceRulesOpen),
+                Some(Message::ShowRules),
+                Tone::Secondary,
+                palette,
+            ))
+            .push(kit::key_button(
+                ctx.lang.text(Msg::SpaceAsk),
+                &ctx.keys.label(Shortcut::AskHermes),
+                Some(Message::AskHermes),
+                Tone::Secondary,
+                palette,
+            ))
+            .push(kit::key_button(
+                &delete_label,
+                &ctx.keys.label(Shortcut::DeleteSafe),
+                (idle && safe_ticked > 0).then_some(Message::DeleteSafe),
+                Tone::Primary,
+                palette,
+            ));
+    }
     container(line)
-        .padding([spacing::M, spacing::XXL])
-        .height(size::HEADER + spacing::XL)
+        .padding([0.0, spacing::XXL])
+        .height(size::HEADER)
+        .center_y(size::HEADER)
         .into()
 }
 

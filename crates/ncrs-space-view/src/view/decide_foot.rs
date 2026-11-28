@@ -80,7 +80,8 @@ fn summary(pane: &DecideState, state: &State, ctx: ViewCtx<'_>) -> String {
     ncrs_i18n::fill_template(
         ctx.lang.text(Msg::SpaceDecideSummary),
         &[
-            ("{count}", &pane.chosen_count().to_string()),
+            ("{chosen}", &pane.groups_chosen().to_string()),
+            ("{groups}", &pane.groups().len().to_string()),
             ("{free}", &size_shown(free, ctx.lang)),
         ],
     )

@@ -20,7 +20,6 @@ use iced::widget::{column, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
-use ncrs_ui_kit::format::size_shown;
 use ncrs_ui_kit::kit::scrim;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
@@ -36,12 +35,12 @@ use crate::message::Message;
 use crate::rows::Item;
 use crate::shortcuts::Shortcut;
 use crate::state::State;
-use crate::texts::{fill_size, percent_of};
+use crate::texts::fill_size;
 
 /// Where the menu opens horizontally; its height follows the row of the cursor.
 const MENU_X: f32 = 280.0;
-/// The head, the drive, the actions and the rule above the list.
-const LIST_TOP: f32 = 32.0 + 1.0 + 70.0 + 40.0;
+/// The head with its rule above the list.
+const LIST_TOP: f32 = 32.0 + 1.0;
 /// The status bar.
 const BELOW_LIST: f32 = 22.0;
 
@@ -153,6 +152,7 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
         return hints;
     }
     let mut hints = vec![
+        ("\u{2191}\u{2193}".to_owned(), Msg::SpaceKeyChoose),
         (own(Shortcut::DeleteSafe), Msg::SpaceKeyDeleteSafe),
         (space_key, Msg::SpaceKeyToggle),
         ("\u{21b5}".to_owned(), Msg::SpaceKeyDetails),
@@ -162,7 +162,7 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     ];
     if !ctx.store_build {
         hints.insert(
-            1,
+            2,
             (own(Shortcut::RemoveWorktrees), Msg::SpaceKeyRemoveWorktrees),
         );
     }
@@ -179,7 +179,7 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         Some(failure) => PageStatusLine::Failure(failure),
         None => PageStatusLine::Keys(&labelled),
     };
-    let right = chosen_text(state, ctx).or_else(|| free_text(state, ctx));
+    let right = chosen_text(state, ctx).or_else(|| Some(head::status_info(state, ctx)));
     let mode = if state.confirm().is_some() {
         Msg::SpaceStatusConfirm
     } else {
@@ -194,22 +194,6 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskHermes),
         ctx.palette,
     )
-}
-
-/// What is free on the drive, at the right of the status bar when nothing is chosen.
-fn free_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
-    let volume = state.volume_now()?;
-    let free = volume.available.min(volume.total);
-    Some(fill_template(
-        ctx.lang.text(Msg::SpaceStatusFree),
-        &[
-            ("{free}", &size_shown(free, ctx.lang)),
-            (
-                "{percent}",
-                &percent_of(volume.total - free, volume.total).to_string(),
-            ),
-        ],
-    ))
 }
 
 fn chosen_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
@@ -232,10 +216,8 @@ fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         return rules::view(ctx);
     }
     let mut page = column![
-        head::title(state, ctx),
+        head::view(state, ctx),
         theme::horizontal_rule(palette.border_inactive),
-        head::drive(state, ctx),
-        head::actions(state, ctx),
     ];
     if let Some(done) = state.result() {
         page = page.push(result::banner(state, done, ctx));

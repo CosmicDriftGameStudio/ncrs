@@ -243,7 +243,7 @@ pub fn update(
         | SettingsMessage::UsageLoaded(..)) => own_server::update(settings, own, ctx),
         SettingsMessage::Change(change) => write_setting(settings, change, ctx),
         SettingsMessage::Accounts(accounts_message) => {
-            accounts::update(settings, accounts_message, ctx)
+            accounts::update(settings, accounts_message, ctx, actions)
         }
         SettingsMessage::Columns(edit) => columns_edit(settings, edit, ctx),
         SettingsMessage::Notes(edit) => notes::update(settings, edit, ctx, actions),

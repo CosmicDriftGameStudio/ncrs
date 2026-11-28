@@ -9,15 +9,21 @@ use iced::futures::StreamExt as _;
 use iced::{Subscription, Task};
 use ncrs_index::DocumentId;
 use ncrs_ui_kit::confirm::ConfirmFocus;
+use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_page_to_edge};
 use ncrs_ui_kit::row_scroll::{focused_row_into_view, row_in_window, FOCUSED_ROW_ID};
 
 use crate::action::Action;
 use crate::compose::{self, Message as ComposeMessage};
 use crate::ctx::Ctx;
+use ncrs_i18n::Msg;
+
 use crate::menu::{menu_items, next_enabled, MenuItem};
 use crate::message::{Done, Message, RowEntry, Scope};
 use crate::source::{MailEvent, MailItem, MailRef, MailSource, SourceError};
-use crate::state::{DeleteAsk, Failure, Mode, MovePicker, RowMenu, State};
+use crate::state::{
+    DeleteAsk, Failure, Mode, MovePicker, Pane, PickerPurpose, RowMenu, SaveConflict, State,
+    CONFLICT_KEEP_BOTH, CONFLICT_REPLACE, CONFLICT_SKIP,
+};
 
 pub type Outcome = (Task<Message>, Vec<Action>);
 
@@ -26,7 +32,11 @@ pub const LIST_ID: &str = "mail-list";
 /// The scrollable of the mail read big.
 pub const READ_ID: &str = "mail-read";
 
+/// The scrollable of the mail in the other panel.
+pub const PREVIEW_ID: &str = "mail-preview";
+
 const PAGE_ROWS: usize = 12;
+const SCROLL_STEP: f32 = 48.0;
 
 fn quiet(task: Task<Message>) -> Outcome {
     (task, Vec::new())
@@ -213,7 +223,21 @@ pub fn open_reading(mail: MailRef, ctx: &Ctx) -> (State, Task<Message>) {
         Mode::Reading,
     );
     state.pending_cursor = Some(mail.id);
+    state.back_to_list = true;
     (state, job_task(ctx, Job::Boxes))
+}
+
+/// The menu for a file that came and left by mail: which of its mails to show. Each mail comes
+/// with the line that names it.
+fn which_mail_picker(mails: Vec<(MailRef, String)>) -> MovePicker {
+    MovePicker {
+        purpose: PickerPurpose::WhichMail(mails.iter().map(|(mail, _)| mail.clone()).collect()),
+        folders: mails
+            .into_iter()
+            .map(|(mail, line)| (mail.id.number().to_string(), line))
+            .collect(),
+        cursor: 0,
+    }
 }
 
 #[derive(Clone)]
@@ -368,22 +392,33 @@ fn offline_failure(state: &State, account: &str) -> Option<Failure> {
     })
 }
 
+/// The mail is on the server and its account answers: it can be deleted or moved.
+fn can_act_on(state: &State, item: &MailItem) -> bool {
+    item.gone_since.is_none() && state.account_state(&item.account).is_ready()
+}
+
+/// Why nothing happens to a mail that cannot be acted on.
+fn refusal(state: &State, item: &MailItem) -> Failure {
+    if item.gone_since.is_some() {
+        return Failure::Source(SourceError::NotFound);
+    }
+    offline_failure(state, &item.account).unwrap_or(Failure::Source(SourceError::NotFound))
+}
+
 fn ask_delete(state: &mut State) -> Outcome {
-    let Some(item) = state.current() else {
+    let targets: Vec<MailItem> = state.targets().into_iter().cloned().collect();
+    let actionable: Vec<&MailItem> = targets
+        .iter()
+        .filter(|item| can_act_on(state, item))
+        .collect();
+    let Some(first) = actionable.first() else {
+        state.failure = targets.first().map(|item| refusal(state, item));
         return nothing();
     };
-    if item.gone_since.is_some() {
-        state.failure = Some(Failure::Source(SourceError::NotFound));
-        return nothing();
-    }
-    if let Some(failure) = offline_failure(state, &item.account) {
-        state.failure = Some(failure);
-        return nothing();
-    }
     let question = DeleteAsk {
-        mail: item.reference(),
-        subject: item.subject.clone(),
-        account_label: item.account_label.clone(),
+        mails: actionable.iter().map(|item| item.reference()).collect(),
+        subject: first.subject.clone(),
+        account_label: first.account_label.clone(),
         focus: ConfirmFocus::Cancel,
     };
     state.failure = None;
@@ -392,28 +427,27 @@ fn ask_delete(state: &mut State) -> Outcome {
 }
 
 fn ask_move(state: &mut State) -> Outcome {
-    let Some(item) = state.current() else {
+    let targets: Vec<MailItem> = state.targets().into_iter().cloned().collect();
+    let Some(first) = targets.iter().find(|item| can_act_on(state, item)) else {
+        state.failure = targets.first().map(|item| refusal(state, item));
         return nothing();
     };
-    if item.gone_since.is_some() {
-        state.failure = Some(Failure::Source(SourceError::NotFound));
-        return nothing();
-    }
-    if let Some(failure) = offline_failure(state, &item.account) {
-        state.failure = Some(failure);
-        return nothing();
-    }
+    let mails: Vec<MailRef> = targets
+        .iter()
+        .filter(|item| item.account == first.account && can_act_on(state, item))
+        .map(MailItem::reference)
+        .collect();
     let folders: Vec<(String, String)> = state
         .mailboxes
         .iter()
-        .filter(|mailbox| mailbox.account == item.account && mailbox.folder != item.folder)
+        .filter(|mailbox| mailbox.account == first.account && mailbox.folder != first.folder)
         .map(|mailbox| (mailbox.folder.clone(), mailbox.folder_label.clone()))
         .collect();
     if folders.is_empty() {
         return nothing();
     }
     let picker = MovePicker {
-        mail: item.reference(),
+        purpose: PickerPurpose::Move(mails),
         folders,
         cursor: 0,
     };
@@ -424,16 +458,131 @@ fn ask_move(state: &mut State) -> Outcome {
 
 fn accept_delete(state: &mut State, ctx: &Ctx) -> Outcome {
     match state.confirm.take() {
-        Some(ask) => quiet(job_task(ctx, Job::Delete(ask.mail))),
+        Some(ask) => quiet(Task::batch(
+            ask.mails
+                .into_iter()
+                .map(|mail| job_task(ctx, Job::Delete(mail))),
+        )),
         None => nothing(),
     }
 }
 
-fn pick_folder(state: &mut State, folder: String, ctx: &Ctx) -> Outcome {
-    match state.move_picker.take() {
-        Some(picker) => quiet(job_task(ctx, Job::Move(picker.mail, folder))),
-        None => nothing(),
+/// An entry of the menu over the list was chosen; what it means depends on what the menu asked.
+fn pick_folder(state: &mut State, key: String, ctx: &Ctx) -> Outcome {
+    let Some(picker) = state.move_picker.take() else {
+        return nothing();
+    };
+    match picker.purpose {
+        PickerPurpose::Move(mails) => quiet(Task::batch(
+            mails
+                .into_iter()
+                .map(|mail| job_task(ctx, Job::Move(mail, key.clone()))),
+        )),
+        PickerPurpose::SaveConflict(conflict) => resolve_conflict(conflict, &key),
+        PickerPurpose::WhichMail(mails) => show_chosen_mail(state, mails, &key, ctx),
     }
+}
+
+fn resolve_conflict(conflict: SaveConflict, choice: &str) -> Outcome {
+    let SaveConflict {
+        mail,
+        parts: all_parts,
+        existing,
+        clashing_parts,
+    } = conflict;
+    let (parts, replace) = match choice {
+        CONFLICT_REPLACE => (all_parts, existing),
+        CONFLICT_SKIP => (
+            all_parts
+                .into_iter()
+                .filter(|part| !clashing_parts.contains(part))
+                .collect(),
+            Vec::new(),
+        ),
+        _ => (all_parts, Vec::new()),
+    };
+    if parts.is_empty() {
+        return nothing();
+    }
+    ask(Action::SaveAttachments {
+        mail,
+        parts,
+        replace,
+    })
+}
+
+fn show_chosen_mail(state: &mut State, mails: Vec<MailRef>, key: &str, ctx: &Ctx) -> Outcome {
+    let Some(mail) = mails
+        .into_iter()
+        .find(|mail| mail.id.number().to_string() == key)
+    else {
+        return nothing();
+    };
+    let outcome = choose_scope(
+        state,
+        Scope::Folder {
+            account: mail.account.clone(),
+            folder: mail.folder.clone(),
+        },
+        ctx,
+    );
+    state.pending_cursor = Some(mail.id);
+    state.mode = Mode::Reading;
+    state.back_to_list = true;
+    outcome
+}
+
+fn previewing(state: &State) -> bool {
+    state.mode == Mode::List && state.focus == Pane::Preview && !state.boxes_open
+}
+
+/// The keys of the list scroll the mail in the other panel while it has the focus.
+fn scroll_preview(message: &Message, ctx: &Ctx) -> Outcome {
+    let page = (ctx.window.height * 0.7).max(SCROLL_STEP);
+    quiet(match message {
+        Message::Up => scroll_page_by(PREVIEW_ID, -SCROLL_STEP),
+        Message::Down => scroll_page_by(PREVIEW_ID, SCROLL_STEP),
+        Message::PageUp => scroll_page_by(PREVIEW_ID, -page),
+        Message::PageDown => scroll_page_by(PREVIEW_ID, page),
+        Message::First => scroll_page_to_edge(PREVIEW_ID, false),
+        _ => scroll_page_to_edge(PREVIEW_ID, true),
+    })
+}
+
+fn switch_pane(state: &mut State) -> Outcome {
+    if state.mode == Mode::List && !state.boxes_open && state.current().is_some() {
+        state.focus = match state.focus {
+            Pane::List => Pane::Preview,
+            Pane::Preview => Pane::List,
+        };
+    }
+    nothing()
+}
+
+fn toggle_mark(state: &mut State, ctx: &Ctx) -> Outcome {
+    if state.mode != Mode::List || state.boxes_open {
+        return nothing();
+    }
+    let Some(id) = state.current().map(|item| item.id) else {
+        return nothing();
+    };
+    match state.marked.iter().position(|marked| *marked == id) {
+        Some(place) => {
+            state.marked.remove(place);
+        }
+        None => state.marked.push(id),
+    }
+    move_cursor(state, 1, ctx)
+}
+
+/// Enter or F3 on a mail: it is read big, and Esc comes back to this list on this mail.
+fn open_big(state: &mut State) -> Outcome {
+    if state.current().is_some() {
+        state.mode = Mode::Reading;
+        state.back_to_list = true;
+        state.focus = Pane::List;
+    }
+    nothing()
 }
 
 pub fn choose_scope(state: &mut State, scope: Scope, ctx: &Ctx) -> Outcome {
@@ -445,6 +594,8 @@ pub fn choose_scope(state: &mut State, scope: Scope, ctx: &Ctx) -> Outcome {
     state.sync = None;
     state.failure = None;
     state.pending_cursor = None;
+    state.marked.clear();
+    state.focus = Pane::List;
     quiet(start_list(state, ctx))
 }
 
@@ -459,9 +610,10 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
             None => nothing(),
         };
     }
-    match (state.mode, state.current()) {
-        (Mode::List, Some(item)) => ask(Action::OpenBig(item.reference())),
-        (Mode::List, None) => plan_source(&state.scope, ctx)
+    let has_mail = state.current().is_some();
+    match (state.mode, has_mail) {
+        (Mode::List, true) => open_big(state),
+        (Mode::List, false) => plan_source(&state.scope, ctx)
             .map_or_else(nothing, |source| ask(Action::OpenFilingPlan(source))),
         _ => nothing(),
     }
@@ -481,26 +633,95 @@ fn escape(state: &mut State) -> Outcome {
         state.boxes_open = false;
         return nothing();
     }
+    if state.mode == Mode::Reading && state.back_to_list {
+        state.mode = Mode::List;
+        state.back_to_list = false;
+        return nothing();
+    }
     ask(Action::Closed)
 }
 
-fn save_attachments(state: &State) -> Outcome {
+/// F5: the marked mails hand over all their attachments; one mail hands over the parts Hermes
+/// can read, and asks first when a file with the name of one is in the folder already.
+fn save_attachments(state: &mut State, ctx: &Ctx) -> Outcome {
+    if !state.marked.is_empty() {
+        let actions: Vec<Action> = state
+            .targets()
+            .into_iter()
+            .filter(|item| item.attachments > 0 && item.gone_since.is_none())
+            .map(|item| Action::SaveAttachments {
+                mail: item.reference(),
+                parts: Vec::new(),
+                replace: Vec::new(),
+            })
+            .collect();
+        return (Task::none(), actions);
+    }
     let (Some(item), Some(body)) = (state.current(), state.body()) else {
         return nothing();
     };
-    let parts: Vec<String> = body
+    let wanted: Vec<&crate::source::AttachmentItem> = body
         .attachments
         .iter()
         .filter(|attachment| attachment.problem.is_none())
-        .map(|attachment| attachment.part.clone())
         .collect();
-    if parts.is_empty() {
+    if wanted.is_empty() {
         return nothing();
     }
-    ask(Action::SaveAttachments {
-        mail: item.reference(),
-        parts,
-    })
+    let parts: Vec<String> = wanted
+        .iter()
+        .map(|attachment| attachment.part.clone())
+        .collect();
+    let clashing: Vec<(String, std::path::PathBuf)> =
+        ctx.save_folder.as_ref().map_or_else(Vec::new, |folder| {
+            wanted
+                .iter()
+                .map(|attachment| {
+                    (
+                        attachment.part.clone(),
+                        folder.join(crate::live::clean_attachment_name(&attachment.file_name)),
+                    )
+                })
+                .filter(|(_, path)| path.exists())
+                .collect()
+        });
+    let mail = item.reference();
+    if clashing.is_empty() {
+        return ask(Action::SaveAttachments {
+            mail,
+            parts,
+            replace: Vec::new(),
+        });
+    }
+    let name = clashing
+        .first()
+        .and_then(|(_, path)| path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (clashing_parts, existing): (Vec<String>, Vec<std::path::PathBuf>) =
+        clashing.into_iter().unzip();
+    let label = |msg: Msg| crate::texts::fill(ctx.lang, msg, &[("{name}", &name)]);
+    state.move_picker = Some(MovePicker {
+        purpose: PickerPurpose::SaveConflict(SaveConflict {
+            mail,
+            parts,
+            existing,
+            clashing_parts,
+        }),
+        folders: vec![
+            (
+                CONFLICT_REPLACE.to_owned(),
+                label(Msg::MailViewConflictReplace),
+            ),
+            (
+                CONFLICT_KEEP_BOTH.to_owned(),
+                label(Msg::MailViewConflictKeepBoth),
+            ),
+            (CONFLICT_SKIP.to_owned(), label(Msg::MailViewConflictSkip)),
+        ],
+        cursor: 0,
+    });
+    nothing()
 }
 
 fn listed(
@@ -521,6 +742,13 @@ fn listed(
                 .or_else(|| state.current().map(|item| item.id));
             let before = state.current().map(|item| item.id);
             state.items = items;
+            let kept: Vec<DocumentId> = state
+                .marked
+                .iter()
+                .copied()
+                .filter(|id| state.items.iter().any(|item| item.id == *id))
+                .collect();
+            state.marked = kept;
             state.cursor = keep
                 .and_then(|id| state.items.iter().position(|item| item.id == id))
                 .unwrap_or_else(|| state.cursor.min(state.items.len().saturating_sub(1)));
@@ -596,6 +824,7 @@ fn finished(
         (Done::Deleted | Done::Moved, Ok(())) => {
             state.failure = None;
             state.items.retain(|item| item.id != mail.id);
+            state.marked.retain(|id| *id != mail.id);
             state.cursor = state.cursor.min(state.items.len().saturating_sub(1));
             let reload = job_task(ctx, Job::Boxes);
             quiet(Task::batch([reload, load_body(state, ctx)]))
@@ -748,6 +977,24 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             }
             nothing()
         }
+        Message::Up
+        | Message::Down
+        | Message::PageUp
+        | Message::PageDown
+        | Message::First
+        | Message::Last
+            if previewing(state) =>
+        {
+            scroll_preview(&message, ctx)
+        }
+        Message::WhichMail(mails) => {
+            if mails.len() > 1 {
+                state.move_picker = Some(which_mail_picker(mails));
+            }
+            nothing()
+        }
+        Message::SwitchPane => switch_pane(state),
+        Message::ToggleMark => toggle_mark(state, ctx),
         Message::Up | Message::PreviousMail => move_cursor(state, -1, ctx),
         Message::Down | Message::NextMail => move_cursor(state, 1, ctx),
         Message::PageUp => move_cursor(state, -(PAGE_ROWS as isize), ctx),
@@ -757,21 +1004,18 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::Enter => enter(state, ctx),
         Message::Escape => escape(state),
         Message::Noop => nothing(),
-        Message::RowPressed(index) => set_cursor(state, index, ctx),
-        Message::RowOpened(index) => {
-            let outcome = set_cursor(state, index, ctx);
-            match state.current().map(MailItem::reference) {
-                Some(mail) => (outcome.0, vec![Action::OpenBig(mail)]),
-                None => outcome,
-            }
+        Message::RowPressed(index) => {
+            state.focus = Pane::List;
+            set_cursor(state, index, ctx)
         }
-        Message::OpenBig => match state.current() {
-            Some(item) => ask(Action::OpenBig(item.reference())),
-            None => nothing(),
-        },
+        Message::RowOpened(index) => {
+            let (task, _) = set_cursor(state, index, ctx);
+            (task, open_big(state).1)
+        }
+        Message::OpenBig => open_big(state),
         Message::Delete => ask_delete(state),
         Message::Move => ask_move(state),
-        Message::SaveAttachments => save_attachments(state),
+        Message::SaveAttachments => save_attachments(state, ctx),
         Message::Reply => compose::open_reply(state, false, ctx),
         Message::ReplyAll => compose::open_reply(state, true, ctx),
         Message::Compose(inner) => compose::update(state, inner, ctx),
@@ -781,6 +1025,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::StartHermes => ask(Action::AskHermes(None)),
         Message::ToggleBoxes => {
             state.boxes_open = !state.boxes_open;
+            state.focus = Pane::List;
             state.boxes_cursor = state
                 .scopes()
                 .iter()

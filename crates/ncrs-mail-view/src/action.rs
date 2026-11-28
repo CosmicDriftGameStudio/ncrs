@@ -16,11 +16,14 @@ pub enum Action {
     PickAttachment,
     /// Hermes writes the text of the form from these facts.
     AskHermesForText(crate::compose::ComposeFacts),
-    /// Read the mail in a tab of its own.
-    OpenBig(MailRef),
     /// Fetch these attachments (all of the mail when `parts` is empty) into the folder of
-    /// the other panel; the app picks the folder and calls the source.
-    SaveAttachments { mail: MailRef, parts: Vec<String> },
+    /// the other panel; the app picks the folder and calls the source. The files in `replace`
+    /// are removed first, so the attachment takes their name.
+    SaveAttachments {
+        mail: MailRef,
+        parts: Vec<String>,
+        replace: Vec<PathBuf>,
+    },
     /// Open Settings on the Accounts page; `account` is the one that needs attention.
     OpenAccounts { account: Option<String> },
     /// Open the rule form for a new rule made from this mail.

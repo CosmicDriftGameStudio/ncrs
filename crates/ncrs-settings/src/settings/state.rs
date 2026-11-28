@@ -103,6 +103,8 @@ pub struct SettingsState {
     pub account: Option<crate::accounts::AccountCard>,
     /// The id of the mailbox the user is asked about removing.
     pub account_to_remove: Option<String>,
+    /// The row of the table of mailboxes whose settings are shown below it.
+    pub selected_account: Option<String>,
     /// Why the last change of the folder lists was refused, worded.
     pub folder_note: Option<String>,
     /// What the app read for the Index page; `None` until it did.
@@ -184,6 +186,7 @@ impl SettingsState {
             model_to_remove: None,
             account: None,
             account_to_remove: None,
+            selected_account: None,
             folder_note: None,
             loaded: None,
             facts_requested: false,
@@ -609,7 +612,14 @@ impl SettingsState {
             self.terminal_own = false;
         }
         if matches!(change, SettingChange::MailAccounts(_)) {
-            self.close_dialog();
+            self.account_to_remove = None;
+            match self.account.as_mut() {
+                Some(card) if card.announce.is_some() => {
+                    card.connected = true;
+                    card.write_note = None;
+                }
+                _ => self.close_dialog(),
+            }
         }
         if matches!(change, SettingChange::Locations(_)) {
             self.folder_note = None;

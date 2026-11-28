@@ -171,10 +171,13 @@ impl App {
                 self.space_progress = None;
                 self.space_chat_confirm = false;
                 if std::mem::take(&mut self.space_chat_run) {
-                    self.update_hermes_chat(HermesChatMessage::SpaceRunDone(log))
-                } else {
-                    Task::none()
+                    return self.update_hermes_chat(HermesChatMessage::SpaceRunDone(log));
                 }
+                // A run started in the tab: the chat docks beside the result and sums it up.
+                let opened = self.update_hermes_chat(HermesChatMessage::Open);
+                self.shown_tab = ShownTab::Space;
+                let summed = self.update_hermes_chat(HermesChatMessage::SpaceRunDone(log));
+                Task::batch([opened, summed])
             }
             Ask::SetJobProgress(tick) => {
                 if std::mem::take(&mut self.space_chat_confirm) {

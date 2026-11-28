@@ -238,6 +238,8 @@ impl App {
         if !self.search.open {
             return Task::none();
         }
+        self.search
+            .set_mail_unfinished(self.mail_first_sync_names());
         let ctx = self.search_ctx();
         // Using the view makes its panel the active one, unless the keys it
         // asks for are not its own.
@@ -265,6 +267,9 @@ impl App {
             ncrs_search::Action::OpenContextMenu => {
                 self.open_search_context_menu();
                 Task::none()
+            }
+            ncrs_search::Action::OpenAccounts => {
+                self.show_setting(crate::messages::SettingsFeature::Servers, None)
             }
             ncrs_search::Action::ShowMail(id) => Task::done(Message::ShowMail(id)),
             ncrs_search::Action::HandToReports { unsaved, report } => {

@@ -171,6 +171,85 @@ mod ui_tests {
     }
 
     #[test]
+    fn mail_two_marked() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        send(&mut state, Message::ToggleMark, &app);
+        send(&mut state, Message::ToggleMark, &app);
+        assert!(matches_picture(&state, &app, "tests/snapshots/mail-marked"));
+    }
+
+    #[test]
+    fn mail_delete_question_for_marked_mails() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        send(&mut state, Message::ToggleMark, &app);
+        send(&mut state, Message::ToggleMark, &app);
+        send(&mut state, Message::Delete, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-delete-marked"
+        ));
+    }
+
+    #[test]
+    fn mail_preview_has_the_focus() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        send(&mut state, Message::SwitchPane, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-preview-focus"
+        ));
+    }
+
+    #[test]
+    fn mail_save_conflict_menu() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("Abschlag_2026-12.pdf"), b"old").unwrap();
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, mut app) = tab_on(
+            Scope::Folder {
+                account: PRIVAT.to_owned(),
+                folder: INBOX.to_owned(),
+            },
+            &fake,
+        );
+        app.save_folder = Some(folder.path().to_path_buf());
+        go_to(&mut state, 12, &fake, &app);
+        send(&mut state, Message::SaveAttachments, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-save-conflict"
+        ));
+    }
+
+    #[test]
+    fn mail_which_mail_menu() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        let mails = vec![
+            (
+                state.items()[1].reference(),
+                "Telekom Deutschland · Ihre Rechnung für November · privat".to_owned(),
+            ),
+            (
+                state.items()[3].reference(),
+                "Steuerbüro Lange · Rückfragen zur Steuererklärung · privat".to_owned(),
+            ),
+        ];
+        send(&mut state, Message::WhichMail(mails), &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-which-mail"
+        ));
+    }
+
+    #[test]
     fn mail_first_sync() {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app) = tab_on(

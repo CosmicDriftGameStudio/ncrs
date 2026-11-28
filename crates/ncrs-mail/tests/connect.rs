@@ -102,6 +102,7 @@ fn account() -> MailAccount {
         folders: Vec::new(),
         since: MailSince::All,
         skip_attachments: false,
+        paused: false,
     }
 }
 

@@ -7,7 +7,7 @@ pub mod app_scheme;
 pub mod jobs;
 pub mod view;
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ncrs_ai::Secret;
 use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer, MailSince};
@@ -25,6 +25,8 @@ pub enum AccountField {
     User,
     Host,
     Port,
+    SmtpHost,
+    SmtpPort,
     Password,
 }
 
@@ -36,6 +38,7 @@ pub enum AccountsMessage {
     Close,
     Typed(AccountField, String),
     Security(MailSecurity),
+    SmtpSecurity(MailSecurity),
     Since(MailSince),
     ToggleFolder(usize),
     ToggleAttachments,
@@ -55,6 +58,15 @@ pub enum AccountsMessage {
     AskRemove(String),
     CancelRemove,
     ConfirmRemove,
+    /// Puts the address of the browser sign-in on the clipboard.
+    CopyLink,
+    /// After connecting: shows the settings of the new account.
+    OpenAccount(String),
+    /// A row of the table of mailboxes.
+    Select(String),
+    TogglePause(String),
+    OpenInPanel(String),
+    ShowSuggestions(String),
 }
 
 /// The months each segment of the period choice stands for.
@@ -69,6 +81,7 @@ pub const SINCE_CHOICES: [MailSince; 4] = [
 pub const GOOGLE_APP_PASSWORDS_URL: &str = "https://myaccount.google.com/apppasswords";
 
 const DEFAULT_IMAP_PORT: &str = "993";
+const DEFAULT_SMTP_PORT: &str = "465";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
@@ -95,6 +108,29 @@ impl PartialEq for WaitHandle {
     }
 }
 
+/// The address of the browser sign-in, set by the job once it is known. It
+/// carries a one-time state, so it is never printed.
+#[derive(Clone, Default)]
+pub struct SignInLink(pub Arc<Mutex<Option<String>>>);
+
+impl SignInLink {
+    pub fn get(&self) -> Option<String> {
+        self.0.lock().ok()?.clone()
+    }
+}
+
+impl std::fmt::Debug for SignInLink {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("SignInLink(..)")
+    }
+}
+
+impl PartialEq for SignInLink {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AccountCard {
     /// The account that is changed; none for a new one.
@@ -106,6 +142,10 @@ pub struct AccountCard {
     pub host: String,
     pub port: String,
     pub security: MailSecurity,
+    /// Empty: the outgoing server is the incoming one.
+    pub smtp_host: String,
+    pub smtp_port: String,
+    pub smtp_security: MailSecurity,
     pub password: Secret,
     /// The sign-in of Outlook, kept here until the account is saved.
     pub refresh_token: Option<Secret>,
@@ -120,6 +160,11 @@ pub struct AccountCard {
     /// An answer of an earlier check or sign-in carries an older number.
     pub generation: u64,
     pub wait: WaitHandle,
+    pub link: SignInLink,
+    /// Set by Save for a new account: the id the write is for.
+    pub announce: Option<String>,
+    /// The account is saved and its first sync starts.
+    pub connected: bool,
 }
 
 impl AccountCard {
@@ -133,6 +178,9 @@ impl AccountCard {
             host: String::new(),
             port: DEFAULT_IMAP_PORT.to_owned(),
             security: MailSecurity::Tls,
+            smtp_host: String::new(),
+            smtp_port: DEFAULT_SMTP_PORT.to_owned(),
+            smtp_security: MailSecurity::Tls,
             password: Secret::new(String::new()),
             refresh_token: None,
             folders: None,
@@ -143,6 +191,9 @@ impl AccountCard {
             write_note: None,
             generation: 0,
             wait: WaitHandle(Arc::new(Notify::new())),
+            link: SignInLink::default(),
+            announce: None,
+            connected: false,
         }
     }
 
@@ -167,7 +218,29 @@ impl AccountCard {
             security: account.imap.security,
             since: account.since,
             skip_attachments: account.skip_attachments,
-            ..Self::new(account.kind)
+            ..Self::with_smtp_of(Self::new(account.kind), account)
+        }
+    }
+
+    /// The outgoing server of a saved IMAP account; a saved account without
+    /// one keeps the defaults, so saving it again gives it a server.
+    fn with_smtp_of(card: Self, account: &MailAccount) -> Self {
+        let Some(smtp) = account
+            .smtp
+            .as_ref()
+            .filter(|_| account.kind == MailKind::Imap)
+        else {
+            return card;
+        };
+        Self {
+            smtp_host: if smtp.host == account.imap.host {
+                String::new()
+            } else {
+                smtp.host.clone()
+            },
+            smtp_port: smtp.port.to_string(),
+            smtp_security: smtp.security,
+            ..card
         }
     }
 
@@ -192,14 +265,23 @@ impl AccountCard {
         }
         let (imap, smtp) = match self.kind.preset() {
             Some((imap, smtp)) => (imap, Some(smtp)),
-            None => (
-                MailServer {
+            None => {
+                let imap = MailServer {
                     host: self.host.trim().to_owned(),
                     port: self.port.trim().parse().ok()?,
                     security: self.security,
-                },
-                self.editing.as_ref().and_then(|saved| saved.smtp.clone()),
-            ),
+                };
+                let smtp_host = match self.smtp_host.trim() {
+                    "" => imap.host.clone(),
+                    own => own.to_owned(),
+                };
+                let smtp = MailServer {
+                    host: smtp_host,
+                    port: self.smtp_port.trim().parse().ok()?,
+                    security: self.smtp_security,
+                };
+                (imap, Some(smtp))
+            }
         };
         if imap.host.is_empty() {
             return None;
@@ -230,6 +312,7 @@ impl AccountCard {
             folders,
             since: self.since,
             skip_attachments: self.skip_attachments,
+            paused: self.editing.as_ref().is_some_and(|saved| saved.paused),
         })
     }
 
@@ -305,6 +388,8 @@ impl AccountCard {
             AccountField::User => self.user = text,
             AccountField::Host => self.host = text,
             AccountField::Port => self.port = text,
+            AccountField::SmtpHost => self.smtp_host = text,
+            AccountField::SmtpPort => self.smtp_port = text,
             AccountField::Password => self.password = Secret::new(text),
         }
     }
@@ -316,6 +401,8 @@ impl AccountCard {
             AccountField::User => &self.user,
             AccountField::Host => &self.host,
             AccountField::Port => &self.port,
+            AccountField::SmtpHost => &self.smtp_host,
+            AccountField::SmtpPort => &self.smtp_port,
             AccountField::Password => self.password.expose(),
         }
     }

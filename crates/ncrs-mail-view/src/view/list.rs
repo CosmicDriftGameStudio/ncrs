@@ -116,7 +116,7 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 status: item.status,
                 state: row_state,
                 mark: Selection {
-                    tagged: false,
+                    tagged: state.is_marked(item.id),
                     cursor: is_cursor,
                 },
                 lang: ctx.lang,
@@ -159,13 +159,20 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     ]
     .spacing(spacing::XS);
     let has_plan = has_plan(state, ctx);
-    let mut head_line = row![
-        titles,
-        Space::new().width(Length::Fill),
-        kit::dim(ctx.lang.text(Msg::MailViewSortNewest), palette),
-    ]
-    .spacing(spacing::L)
-    .align_y(alignment::Vertical::Center);
+    let mut head_line = row![titles, Space::new().width(Length::Fill)]
+        .spacing(spacing::L)
+        .align_y(alignment::Vertical::Center);
+    if !state.marked().is_empty() {
+        head_line = head_line.push(kit::dim(
+            fill(
+                ctx.lang,
+                Msg::MailViewHeadMarked,
+                &[("{count}", &state.marked().len().to_string())],
+            ),
+            palette,
+        ));
+    }
+    head_line = head_line.push(kit::dim(ctx.lang.text(Msg::MailViewSortNewest), palette));
     if has_plan {
         let show_plan = ctx.lang.text(Msg::MailViewShowPlan);
         head_line = head_line.push(if state.current().is_none() {

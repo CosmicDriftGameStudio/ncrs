@@ -214,7 +214,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         }
         M::OpenDrive(folder) => open_drive(state, folder),
         M::AskWhyDiskFull => (Task::none(), Some(Action::AskWhyDiskFull)),
-        M::OpenSpace => (Task::none(), Some(Action::OpenSpace)),
+        M::OpenSpace => (Task::none(), Some(Action::AskWhyDiskFull)),
         M::DriveFocus => {
             state.drive_focus = match state.drive_focus {
                 Some(_) => None,

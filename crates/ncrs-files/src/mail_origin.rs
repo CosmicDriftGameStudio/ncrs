@@ -25,11 +25,34 @@ pub struct MailSent {
     pub date: String,
 }
 
-/// What the index knows of a file and mail; at least one of the two is set.
+/// Who filed the file, from the record of the run that did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailFiled {
+    /// The day as year-month-day.
+    pub date: String,
+    pub rule: Option<String>,
+    /// `Some` for a run of mail: it filed by itself or after the user's OK.
+    pub automatic: Option<bool>,
+}
+
+/// What the index knows of a file, its mail and its filing; at least one of
+/// the three is set.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailOrigin {
     pub received: Option<MailReceived>,
     pub sent: Option<MailSent>,
+    pub filed: Option<MailFiled>,
+}
+
+fn filed_text(filed: &MailFiled, lang: Language) -> String {
+    let date = iso_day_in(&filed.date, lang);
+    let (template, rule) = match (&filed.rule, filed.automatic) {
+        (Some(rule), Some(true)) => (Msg::PanelFooterFiledAutomatic, rule.as_str()),
+        (Some(rule), Some(false)) => (Msg::PanelFooterFiledWithOk, rule.as_str()),
+        (Some(rule), None) => (Msg::PanelFooterFiledByRule, rule.as_str()),
+        (None, _) => (Msg::PanelFooterFiled, ""),
+    };
+    fill_template(lang.text(template), &[("{date}", &date), ("{rule}", rule)])
 }
 
 /// The line under the panel with what the file under the cursor says about its mail.
@@ -38,6 +61,9 @@ pub fn footer_with_mail(line: String, mail: Option<&MailOrigin>, lang: Language)
         return line;
     };
     let mut footer = line;
+    if let Some(filed) = &origin.filed {
+        footer = format!("{footer}  \u{b7}  {}", filed_text(filed, lang));
+    }
     if let Some(received) = &origin.received {
         let from_mail = fill_template(
             lang.text(Msg::PanelFooterFromMail),
@@ -96,6 +122,16 @@ impl Panels {
             .selected_entry()
             .filter(|entry| !entry.is_dir && !entry.is_parent)
             .map(|entry| entry.path.as_path())
+    }
+
+    /// Whether the file came by mail or went by mail: it gets the letter mark
+    /// in the Hermes column. A file that was only filed has none.
+    pub fn has_mail_mark(&self, path: &Path) -> bool {
+        self.mail_origins
+            .known
+            .get(path)
+            .and_then(Option::as_ref)
+            .is_some_and(|origin| origin.received.is_some() || origin.sent.is_some())
     }
 
     pub fn mail_origin_of_cursor(&self) -> Option<&MailOrigin> {
@@ -164,6 +200,7 @@ mod tests {
                 date: "2026-11-27".into(),
             }),
             sent: None,
+            filed: None,
         };
         panels
             .mail_origins
@@ -180,12 +217,64 @@ mod tests {
                 recipient: "Steuerbüro Lange".into(),
                 date: "2026-11-27".into(),
             }),
+            filed: None,
         };
         let line = footer_with_mail("a.pdf".into(), Some(&origin), Language::German);
         assert_eq!(
             line,
             "a.pdf  ·  Per Mail gesendet an Steuerbüro Lange · 27.11.2026"
         );
+    }
+
+    fn filed(rule: Option<&str>, automatic: Option<bool>) -> MailOrigin {
+        MailOrigin {
+            received: None,
+            sent: None,
+            filed: Some(MailFiled {
+                date: "2026-11-27".into(),
+                rule: rule.map(str::to_owned),
+                automatic,
+            }),
+        }
+    }
+
+    #[test]
+    fn the_footer_names_the_rule_that_filed_the_file_and_how() {
+        let line =
+            |origin: &MailOrigin| footer_with_mail("a.pdf".into(), Some(origin), Language::German);
+
+        assert_eq!(
+            line(&filed(Some("Stadtwerke Nord"), Some(true))),
+            "a.pdf  ·  Eingeordnet 27.11.2026 · Regel Stadtwerke Nord, automatisch"
+        );
+        assert_eq!(
+            line(&filed(Some("Stadtwerke Nord"), Some(false))),
+            "a.pdf  ·  Eingeordnet 27.11.2026 · Regel Stadtwerke Nord, mit deinem OK"
+        );
+        assert_eq!(line(&filed(None, None)), "a.pdf  ·  Eingeordnet 27.11.2026");
+    }
+
+    #[test]
+    fn a_file_that_came_or_went_by_mail_gets_the_mark_but_a_merely_filed_one_does_not() {
+        let mut panels = panels();
+        let path = PathBuf::from("/data/a.pdf");
+        panels
+            .mail_origins
+            .record(path.clone(), Some(filed(None, None)));
+        assert!(!panels.has_mail_mark(&path));
+
+        panels.mail_origins.record(
+            path.clone(),
+            Some(MailOrigin {
+                received: Some(MailReceived {
+                    sender: "Stadtwerke Nord".into(),
+                    date: "2026-11-27".into(),
+                }),
+                sent: None,
+                filed: None,
+            }),
+        );
+        assert!(panels.has_mail_mark(&path));
     }
 
     #[test]

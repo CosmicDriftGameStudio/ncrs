@@ -397,4 +397,46 @@ mod tests {
             Some(Entry::Hermes { .. })
         ));
     }
+
+    // The reference image is made on macOS, where the CI runs the picture tests.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_space_card_with_its_three_buttons() {
+        use chrono::{Local, TimeZone as _};
+        use iced_test::Simulator;
+        use ncrs_hermes_chat::{view, ViewCtx};
+        use ncrs_ui_kit::palette::ThemePreset;
+        use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
+
+        let mut talk = asks_to_measure(
+            "warum ist die platte voll",
+            r#"{"intent":"space","ask":"why"}"#,
+        );
+        talk.model
+            .push_notes(Ok(vec!["Vermutlich alte Sicherungen.".to_owned()]));
+        let measured = scan(&talk);
+        talk.send(Message::SpaceMeasured(measured));
+        assert_eq!(talk.labels().len(), 3);
+
+        let palette = ThemePreset::Cosmic.palette();
+        let ctx = ViewCtx {
+            disk_warning: None,
+            lang: LANG,
+            palette: &palette,
+            now: Local.with_ymd_and_hms(2031, 1, 1, 12, 0, 0).unwrap(),
+        };
+        let mut simulator = Simulator::with_size(
+            iced::Settings {
+                default_font: ncrs_ui_kit::APP_FONT,
+                ..iced::Settings::default()
+            },
+            iced::Size::new(1740.0, 1130.0),
+            view(&talk.state, ctx).map(|message: Message| message),
+        );
+        assert!(simulator
+            .snapshot(&iced::Theme::Dark)
+            .unwrap()
+            .matches_reference_image("tests/snapshots/space-card-three-buttons")
+            .unwrap());
+    }
 }

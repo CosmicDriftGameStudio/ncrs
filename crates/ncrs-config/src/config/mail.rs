@@ -44,6 +44,9 @@ pub struct MailAccountSection {
     pub since: Option<Spanned<String>>,
     #[serde(default)]
     pub skip_attachments: bool,
+    /// The account is not synced while this is set.
+    #[serde(default)]
+    pub paused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -187,6 +190,8 @@ pub struct MailAccount {
     pub folders: Vec<String>,
     pub since: MailSince,
     pub skip_attachments: bool,
+    /// The sync of this account is held; nothing is read until it is off.
+    pub paused: bool,
 }
 
 /// An id for a new account: the address in the letters an id may hold, made
@@ -326,6 +331,7 @@ fn resolve_account(entry: &MailAccountSection) -> Result<MailAccount, FilingErro
             .collect(),
         since,
         skip_attachments: entry.skip_attachments,
+        paused: entry.paused,
     })
 }
 

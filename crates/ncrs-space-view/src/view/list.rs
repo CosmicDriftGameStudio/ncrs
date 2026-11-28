@@ -5,7 +5,7 @@ use iced::widget::{column, container, mouse_area, row, Space};
 use iced::{alignment, Color, Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::decide::DecideKind;
-use ncrs_space::Group;
+use ncrs_space::{CatalogId, Group};
 use ncrs_ui_kit::folded_row::folded_row;
 use ncrs_ui_kit::format::{shown_path, size_shown};
 use ncrs_ui_kit::git_state::RunOutcome;
@@ -36,11 +36,87 @@ pub fn group_color(group: Group, palette: &Palette) -> Color {
     }
 }
 
-/// The column of the buttons exists only when a row of the list has one: a row a run skipped.
+/// The column of the buttons exists only when a row of the list has one: a row a run skipped,
+/// or, outside a result, a folder the user decides about.
 fn has_actions(state: &State) -> bool {
-    state
-        .result()
-        .is_some_and(|done| done.log.rows.iter().any(|row| row.outcome.is_err()))
+    match state.result() {
+        Some(done) => done.log.rows.iter().any(|row| row.outcome.is_err()),
+        None => state
+            .rows()
+            .iter()
+            .any(|row| row.group == Group::Decide && row.can_trash()),
+    }
+}
+
+/// The folders of the merged Rust-build row, after the shared folder they lie in.
+fn build_folders(row: &DisplayRow, ctx: ViewCtx<'_>) -> String {
+    let names: Vec<String> = row
+        .members
+        .iter()
+        .filter_map(|path| path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .collect();
+    let shared = row.path.parent().unwrap_or(&row.path);
+    format!("{}/{}", shown_path(shared, ctx.home), names.join(", "))
+}
+
+/// The folders under the merged Rust-build row: listed once opened, else one line that opens them.
+fn build_parts<'a>(
+    row: &'a DisplayRow,
+    state: &'a State,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
+    let entries = state
+        .scan()
+        .map(|scan| scan.entries.as_slice())
+        .unwrap_or_default();
+    let parts: Vec<(String, u64)> = row
+        .entries
+        .iter()
+        .filter_map(|place| entries.get(*place))
+        .map(|entry| (row_part_name(&entry.path), entry.size.bytes))
+        .collect();
+    if !state.builds_expanded {
+        return folded_row(
+            &fill_count_size(Msg::SpaceGroupMoreBuilds, parts.len(), row.bytes, ctx.lang),
+            "\u{2192}",
+            ctx.lang.text(Msg::SpaceGroupExpand),
+            Message::ExpandBuilds,
+            ctx.palette,
+        );
+    }
+    let in_result = state.result().is_some();
+    column(parts.into_iter().map(|(name, bytes)| {
+        size_row_ext(
+            SizeRow {
+                check: None,
+                name,
+                path: String::new(),
+                size_text: size_shown(bytes, ctx.lang),
+                fraction: bytes as f32 / row.bytes.max(1) as f32,
+                color: group_color(row.group, ctx.palette),
+                reason: String::new(),
+                outcome: None,
+                cursor: false,
+                on_press: None,
+                on_toggle: None,
+            },
+            SizeRowExt {
+                check_column: !in_result,
+                action_column: has_actions(state),
+                ..SizeRowExt::default()
+            },
+            ctx.palette,
+        )
+    }))
+    .into()
+}
+
+fn row_part_name(path: &std::path::Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 fn one_row<'a>(
@@ -68,6 +144,9 @@ fn one_row<'a>(
             String::new(),
             Some(branch.clone()),
         ),
+        RowKind::Catalog(CatalogId::CargoTargetHome) => {
+            (row_name(row, ctx.lang), build_folders(row, ctx), None)
+        }
         _ => (
             row_name(row, ctx.lang),
             shown_path(&row.path, ctx.home),
@@ -82,12 +161,12 @@ fn one_row<'a>(
     let mut reason = row_reason(row, ctx.lang);
     let mut outcome = None;
     if let Some(result) = state.result() {
-        match result.logged(&row.path).map(|logged| &logged.outcome) {
+        match result.outcome_of(row) {
             Some(Ok(freed)) => {
                 ext.gone = true;
                 outcome = Some((
                     RunOutcome::Updated,
-                    fill_size(Msg::SpaceResultRowDeleted, *freed, ctx.lang),
+                    fill_size(Msg::SpaceResultRowDeleted, freed, ctx.lang),
                 ));
             }
             Some(Err(skip)) => {
@@ -112,6 +191,12 @@ fn one_row<'a>(
         }
     } else {
         ext.check = row_check(row, ctx.processes_known, ctx.lang);
+        if row.group == Group::Decide && row.can_trash() {
+            ext.action = Some((
+                ctx.lang.text(Msg::SpaceViewDetails).to_owned(),
+                Message::RowOpened(row.path.clone()),
+            ));
+        }
     }
     ext.action_column = has_actions(state);
     let built = size_row_ext(
@@ -278,6 +363,9 @@ fn group_view<'a>(
         let hidden: Vec<&DisplayRow> = rows.iter().skip(shown).copied().collect();
         for row in rows.into_iter().take(shown) {
             body = body.push(one_row(row, biggest, state, ctx));
+            if row.kind == RowKind::Catalog(CatalogId::CargoTargetHome) && !in_result {
+                body = body.push(build_parts(row, state, ctx));
+            }
         }
         if !hidden.is_empty() {
             let hidden_bytes = hidden
@@ -422,7 +510,7 @@ fn column_header<'a>(state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             reason: word(Msg::SpaceColumnWhat),
             check: Some(word(Msg::SpaceColumnCheck)),
             size: word(Msg::SpaceColumnUsed),
-            action_column: false,
+            action_column: has_actions(state),
         }
     };
     container(size_row_header(header, ctx.palette))

@@ -30,6 +30,8 @@ pub struct DisplayRow {
     pub bytes: u64,
     /// The places in `Scan::entries` the row stands for.
     pub entries: Vec<usize>,
+    /// The folders of those entries: what a run logs for the row, one line each.
+    pub members: Vec<PathBuf>,
     pub modified: Option<SystemTime>,
     pub held_by: Vec<Holder>,
     pub partial: bool,
@@ -90,6 +92,7 @@ pub fn rows_of(scan: &Scan, home: &Path, store_build: bool) -> Vec<DisplayRow> {
                     row.modified = row.modified.max(entry.modified);
                     row.partial |= entry.size.partial;
                     row.entries.push(place);
+                    row.members.push(entry.path.clone());
                 }
                 None => rows.push(row_of(downloads.clone(), RowKind::Downloads, entry, place)),
             }
@@ -108,12 +111,16 @@ pub fn rows_of(scan: &Scan, home: &Path, store_build: bool) -> Vec<DisplayRow> {
         };
         rows.push(row_of(entry.path.clone(), kind, entry, place));
     }
-    rows.sort_by(|left, right| {
+    let (homes, mut others): (Vec<DisplayRow>, Vec<DisplayRow>) = rows
+        .into_iter()
+        .partition(|row| row.kind == RowKind::Catalog(CatalogId::CargoTargetHome));
+    others.extend(merge_old_builds(homes));
+    others.sort_by(|left, right| {
         rank(left.group)
             .cmp(&rank(right.group))
             .then(right.bytes.cmp(&left.bytes))
     });
-    rows
+    others
 }
 
 fn is_removed_in_store_build(entry: &Entry) -> bool {
@@ -130,10 +137,27 @@ fn row_of(path: PathBuf, kind: RowKind, entry: &Entry, place: usize) -> DisplayR
         kind,
         bytes: entry.size.bytes,
         entries: vec![place],
+        members: vec![entry.path.clone()],
         modified: entry.modified,
         held_by: entry.held_by.clone(),
         partial: entry.size.partial,
     }
+}
+
+/// The Rust builds of old worktrees are one row, with the sum of their sizes; its path is the
+/// first folder, so no other row has it too; a run still deletes and logs every folder of it.
+fn merge_old_builds(homes: Vec<DisplayRow>) -> Option<DisplayRow> {
+    let mut parts = homes.into_iter();
+    let mut merged = parts.next()?;
+    for part in parts {
+        merged.bytes = merged.bytes.saturating_add(part.bytes);
+        merged.modified = merged.modified.max(part.modified);
+        merged.held_by.extend(part.held_by);
+        merged.partial |= part.partial;
+        merged.entries.extend(part.entries);
+        merged.members.extend(part.members);
+    }
+    Some(merged)
 }
 
 /// The filter is a part of the name or of the path, in any case.

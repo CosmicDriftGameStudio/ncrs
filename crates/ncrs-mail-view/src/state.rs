@@ -1,6 +1,7 @@
 //! What the mail tab remembers: the mailboxes, the list, the cursor and what lies over them.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use ncrs_index::DocumentId;
 use ncrs_ui_kit::confirm::ConfirmFocus;
@@ -12,22 +13,58 @@ use crate::source::{
 };
 use crate::texts::Shown;
 
-/// The question before a mail goes to the trash.
+/// The question before mails go to the trash: the marked ones, or the one under the cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeleteAsk {
-    pub mail: MailRef,
+    pub mails: Vec<MailRef>,
+    /// Subject of the first mail.
     pub subject: String,
     pub account_label: String,
     pub focus: ConfirmFocus,
 }
 
-/// The folders a mail can be moved to: those of its own account.
+/// What F5 found in the folder: files that carry the name of an attachment already.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveConflict {
+    pub mail: MailRef,
+    /// The parts that go to the folder.
+    pub parts: Vec<String>,
+    /// The files that are there already.
+    pub existing: Vec<PathBuf>,
+    /// The parts whose file is there already.
+    pub clashing_parts: Vec<String>,
+}
+
+/// What the entries of the menu over the list stand for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PickerPurpose {
+    /// The folders these mails can be moved to: those of their own account.
+    Move(Vec<MailRef>),
+    /// Replace, keep both or skip: a file with the name of an attachment is already there.
+    SaveConflict(SaveConflict),
+    /// A file came and left by mail: which of its mails to show.
+    WhichMail(Vec<MailRef>),
+}
+
+/// The menu over the list. The entries are `(key, label)`: a folder, a choice or a mail.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MovePicker {
-    pub mail: MailRef,
-    /// `(folder, label)`.
+    pub purpose: PickerPurpose,
     pub folders: Vec<(String, String)>,
     pub cursor: usize,
+}
+
+/// The keys of the entries of a [`PickerPurpose::SaveConflict`] menu.
+pub const CONFLICT_REPLACE: &str = "replace";
+pub const CONFLICT_KEEP_BOTH: &str = "keep-both";
+pub const CONFLICT_SKIP: &str = "skip";
+
+/// Which of the two panels takes the arrow keys: the list or the mail in the other panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Pane {
+    #[default]
+    List,
+    Preview,
 }
 
 /// The menu of a mail row, open over the list: the entry the cursor is on.
@@ -84,6 +121,11 @@ pub struct State {
     pub row_menu: Option<RowMenu>,
     pub boxes_open: bool,
     pub boxes_cursor: usize,
+    /// Esc leaves the mail read big for the list it was opened from.
+    pub back_to_list: bool,
+    pub focus: Pane,
+    /// The mails marked with Space, in the order they were marked.
+    pub marked: Vec<DocumentId>,
     pub failure: Option<Failure>,
     /// What the status bar says about a call that worked, until the next key.
     pub notice: Option<String>,
@@ -114,6 +156,9 @@ impl State {
             row_menu: None,
             boxes_open: false,
             boxes_cursor: 0,
+            back_to_list: false,
+            focus: Pane::List,
+            marked: Vec::new(),
             failure: None,
             compose: None,
             shown: Shown::default(),
@@ -146,6 +191,33 @@ impl State {
 
     pub fn compose(&self) -> Option<&Compose> {
         self.compose.as_ref()
+    }
+
+    pub fn marked(&self) -> &[DocumentId] {
+        &self.marked
+    }
+
+    pub fn is_marked(&self, id: DocumentId) -> bool {
+        self.marked.contains(&id)
+    }
+
+    pub fn focus(&self) -> Pane {
+        self.focus
+    }
+
+    /// What F5, F6 and F8 act on: the marked mails that are in the list, else the one under
+    /// the cursor.
+    pub fn targets(&self) -> Vec<&MailItem> {
+        let marked: Vec<&MailItem> = self
+            .items
+            .iter()
+            .filter(|item| self.marked.contains(&item.id))
+            .collect();
+        if marked.is_empty() {
+            self.current().into_iter().collect()
+        } else {
+            marked
+        }
     }
 
     pub fn is_reading(&self) -> bool {

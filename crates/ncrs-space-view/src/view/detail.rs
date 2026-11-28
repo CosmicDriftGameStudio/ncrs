@@ -8,8 +8,10 @@ use ncrs_space::Group;
 use ncrs_ui_kit::format::{shown_path, size_shown};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_text::page_line;
+use ncrs_ui_kit::stacked_bar::{stacked_bar, BarSegment};
 use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 
+use super::list::group_color;
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::rows::DisplayRow;
@@ -36,6 +38,19 @@ fn row_pane<'a>(row: &'a DisplayRow, state: &'a State, ctx: ViewCtx<'a>) -> Elem
             ("{percent}", &percent_of(row.bytes, total).to_string()),
         ],
     );
+    let share_bar = stacked_bar(
+        &[
+            BarSegment {
+                portion: row.bytes,
+                color: group_color(row.group, palette),
+            },
+            BarSegment {
+                portion: total.saturating_sub(row.bytes),
+                color: theme::space::rest(palette),
+            },
+        ],
+        palette,
+    );
     let last_used = row
         .modified
         .map_or_else(|| "\u{2013}".to_owned(), |when| ago_text(ctx.now, when));
@@ -51,7 +66,13 @@ fn row_pane<'a>(row: &'a DisplayRow, state: &'a State, ctx: ViewCtx<'a>) -> Elem
             group_title(row.group, ctx.lang),
             ctx
         ),
-        fact(ctx.lang.text(Msg::SpaceColumnSize), share, ctx),
+        page_line(
+            size_shown(row.bytes, ctx.lang),
+            font_size::FIGURE,
+            palette.text
+        ),
+        share_bar,
+        page_line(share, font_size::SMALL, palette.dim_text),
         fact(ctx.lang.text(Msg::SpaceDetailLastUsed), last_used, ctx),
     ]
     .spacing(spacing::M);

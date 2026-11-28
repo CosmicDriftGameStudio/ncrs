@@ -175,6 +175,9 @@ pub struct SearchView {
     /// What the last file search found, kept while the origin has no files so
     /// the choice can still say how many there were.
     pub files_found: Option<usize>,
+    /// The names of the mail accounts that are still reading their first
+    /// mails: what they have is searched, older mail is not there yet.
+    pub mail_unfinished: Vec<String>,
 }
 
 impl SearchView {
@@ -210,6 +213,7 @@ impl SearchView {
             origin: Origin::default(),
             mail: MailFilters::default(),
             files_found: None,
+            mail_unfinished: Vec::new(),
         }
     }
 

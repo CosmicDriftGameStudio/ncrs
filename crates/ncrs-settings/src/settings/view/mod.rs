@@ -1,4 +1,5 @@
 mod accounts_page;
+mod accounts_table;
 mod ai_page;
 mod columns_page;
 mod favourites_page;

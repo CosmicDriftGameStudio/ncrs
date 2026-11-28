@@ -211,6 +211,7 @@ impl App {
                             )
                         }),
                         date_format: self.columns.date_format,
+                        mail_trouble: self.mail_trouble_line(),
                     },
                     self.status_error(),
                     self.search_status(),

@@ -346,6 +346,14 @@ impl DecideState {
             .fold(0, |sum: u64, entry| sum.saturating_add(entry.item.size))
     }
 
+    /// How many groups have something chosen, all or some of it.
+    pub fn groups_chosen(&self) -> usize {
+        self.groups
+            .iter()
+            .filter(|group| self.group_check(group) != Check::Off)
+            .count()
+    }
+
     /// Whether all, some or none of the group is chosen.
     pub fn group_check(&self, group: &DecideGroup) -> Check {
         let chosen = group

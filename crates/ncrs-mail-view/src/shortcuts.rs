@@ -284,6 +284,8 @@ pub fn mail_key(
         Key::Named(Named::Home) => Some(Message::First),
         Key::Named(Named::End) => Some(Message::Last),
         Key::Named(Named::Enter) => Some(Message::Enter),
+        Key::Named(Named::Tab) if !mode.boxes_open => Some(Message::SwitchPane),
+        Key::Named(Named::Space) => Some(Message::ToggleMark),
         _ => None,
     }
 }

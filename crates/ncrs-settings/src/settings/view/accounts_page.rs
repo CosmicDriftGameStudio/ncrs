@@ -1,9 +1,9 @@
 //! The Accounts page: the mailboxes on top, the saved SFTP servers below them.
 
+use super::accounts_table::{chosen, detail_rows, table_row, total_row};
 use super::*;
-use crate::accounts::view::since_label;
 use crate::accounts::{saved_accounts, AccountsMessage};
-use ncrs_config::config::{MailAccount, MailKind, MailSince};
+use ncrs_config::config::MailKind;
 use ncrs_ui_kit::setting_rows::RowButton;
 
 fn send(message: AccountsMessage) -> Message {
@@ -45,26 +45,25 @@ const KINDS: [MailKind; 3] = [MailKind::Outlook, MailKind::Gmail, MailKind::Imap
 fn mail_group<'a>(view: &SettingsView<'a>) -> Group<'a> {
     let (lang, palette) = (view.lang, view.palette);
     let accounts = saved_accounts(view.state);
-    let listed = |row: SettingRow<'a>| SettingRow {
-        in_command_list: true,
-        ..row
-    };
     let mut group = if accounts.is_empty() {
         let tiles = KINDS
             .into_iter()
             .map(|kind| {
                 let (title, note, add) = kind_texts(kind);
-                listed(SettingRow::listed_buttons(
-                    lang.text(title).to_owned(),
-                    Some(lang.text(note).to_owned()),
-                    None,
-                    vec![RowButton::new(
-                        lang.text(add),
-                        Some(send(AccountsMessage::Add(kind))),
-                        Tone::Secondary,
-                    )],
-                    palette,
-                ))
+                SettingRow {
+                    in_command_list: true,
+                    ..SettingRow::listed_buttons(
+                        lang.text(title).to_owned(),
+                        Some(lang.text(note).to_owned()),
+                        None,
+                        vec![RowButton::new(
+                            lang.text(add),
+                            Some(send(AccountsMessage::Add(kind))),
+                            Tone::Secondary,
+                        )],
+                        palette,
+                    )
+                }
             })
             .collect();
         Group::headed(
@@ -85,32 +84,23 @@ fn mail_group<'a>(view: &SettingsView<'a>) -> Group<'a> {
                 )
             })
             .collect();
-        let rows = accounts
-            .iter()
-            .map(|account| {
-                listed(SettingRow::listed_buttons(
-                    account.name.clone(),
-                    Some(summary(account, lang)),
-                    None,
-                    vec![
-                        RowButton::new(
-                            lang.text(Msg::SettingsAccountsDetails),
-                            Some(send(AccountsMessage::Edit(account.id.clone()))),
-                            Tone::Secondary,
-                        ),
-                        RowButton::new(
-                            lang.text(Msg::SettingsServersRemove),
-                            Some(send(AccountsMessage::AskRemove(account.id.clone()))),
-                            Tone::Secondary,
-                        ),
-                    ],
-                    palette,
-                ))
-            })
-            .collect();
+        let selected = view.state.selected_account.as_deref();
+        let mut rows = Vec::new();
+        if let Some(current) = chosen(&accounts, selected) {
+            rows.push(table_row(view, &accounts, &current.id));
+            rows.extend(total_row(view));
+            rows.extend(detail_rows(view, current));
+        }
+        let note = fill_template(
+            lang.text(Msg::SettingsAccountsMailNote),
+            &[
+                ("{count}", &accounts.len().to_string()),
+                ("{new}", &view.facts.mail.new_mails().to_string()),
+            ],
+        );
         Group::headed(
             lang.text(Msg::SettingsAccountsMailTitle),
-            None,
+            Some(&note),
             adds,
             rows,
             palette,
@@ -118,41 +108,4 @@ fn mail_group<'a>(view: &SettingsView<'a>) -> Group<'a> {
     };
     group.intro = Some(lang.text(Msg::SettingsAccountsMailIntro).to_owned());
     group
-}
-
-/// Address, kind, folders, period and, when they are off, the attachments.
-fn summary(account: &MailAccount, lang: Language) -> String {
-    let kind = match account.kind {
-        MailKind::Outlook => Msg::SettingsAccountsKindOutlook,
-        MailKind::Gmail => Msg::SettingsAccountsKindGmail,
-        MailKind::Imap => Msg::SettingsAccountsKindImap,
-    };
-    let folders = match account.folders.len() {
-        0 => lang.text(Msg::SettingsAccountsFoldersAll).to_owned(),
-        1 => lang.text(Msg::SettingsAccountsFoldersOne).to_owned(),
-        count => fill_template(
-            lang.text(Msg::SettingsAccountsFoldersSome),
-            &[("{count}", &count.to_string())],
-        ),
-    };
-    let since = match account.since {
-        MailSince::Months(1) => lang.text(Msg::SettingsAccountsSinceOneMonth).to_owned(),
-        MailSince::Months(months) if ![6, 12, 24].contains(&months) => fill_template(
-            lang.text(Msg::SettingsAccountsSinceMonths),
-            &[("{count}", &months.to_string())],
-        ),
-        known => lang.text(since_label(known)).to_owned(),
-    };
-    let mut parts = Vec::new();
-    if account.name != account.address {
-        parts.push(account.address.clone());
-    }
-    parts.extend([lang.text(kind).to_owned(), folders, since]);
-    if account.skip_attachments {
-        parts.push(
-            lang.text(Msg::SettingsAccountsAttachmentsSkipped)
-                .to_owned(),
-        );
-    }
-    parts.join(" \u{b7} ")
 }

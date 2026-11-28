@@ -6,15 +6,20 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ncrs_ai::Secret;
-use ncrs_config::config::{self, MailKind};
+use ncrs_config::config::{self, MailKind, MailSecurity};
 use ncrs_config::file_list_tags::FileListTags;
 use ncrs_config::keymap::Keymap;
 use ncrs_i18n::Language;
 use ncrs_mail::{FolderName, InMemoryMailSecrets, MailError, MailSecrets, SecretKind};
 
+use super::accounts::with_pause_toggled;
 use super::update;
-use crate::accounts::{error_text, AccountField, AccountsMessage, OutlookTokens, Phase};
+use crate::accounts::view::remove_question_text;
+use crate::accounts::{
+    error_text, saved_accounts, AccountField, AccountsMessage, OutlookTokens, Phase,
+};
 use crate::ctx::{Ctx, Services};
+use crate::facts::{MailAccountFacts, MailFacts};
 use crate::message::{Message, SettingChange, SettingsMessage};
 use crate::settings::SettingsState;
 use crate::state::Settings;
@@ -253,4 +258,107 @@ async fn closing_the_dialog_with_a_wait_running_cancels_it() {
     world.send(AccountsMessage::SignIn);
     world.send(AccountsMessage::Close);
     assert!(world.settings.page.as_ref().unwrap().account.is_none());
+}
+
+const GMAIL_ACCOUNT: &str =
+    "[[mail.account]]\nid = \"me@example.com\"\naddress = \"me@example.com\"\nkind = \"gmail\"\n";
+
+#[tokio::test]
+async fn a_new_imap_account_carries_an_outgoing_server() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::Add(MailKind::Imap));
+    world.type_into(AccountField::Address, ADDRESS);
+    world.type_into(AccountField::Host, "mail.firm.example");
+    let smtp = world
+        .card()
+        .account(ADDRESS)
+        .unwrap()
+        .smtp
+        .expect("an IMAP account needs an outgoing server to send");
+    assert_eq!((smtp.host.as_str(), smtp.port), ("mail.firm.example", 465));
+
+    world.type_into(AccountField::SmtpHost, "smtp.firm.example");
+    world.type_into(AccountField::SmtpPort, "587");
+    world.send(AccountsMessage::SmtpSecurity(MailSecurity::StartTls));
+    let changed = world.card().account(ADDRESS).unwrap().smtp.unwrap();
+    assert_eq!(
+        (changed.host.as_str(), changed.port, changed.security),
+        ("smtp.firm.example", 587, MailSecurity::StartTls)
+    );
+}
+
+#[tokio::test]
+async fn a_new_gmail_account_carries_the_gmail_outgoing_server() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::Add(MailKind::Gmail));
+    world.type_into(AccountField::Address, ADDRESS);
+    let smtp = world.card().account(ADDRESS).unwrap().smtp.unwrap();
+    assert_eq!((smtp.host.as_str(), smtp.port), ("smtp.gmail.com", 465));
+}
+
+#[tokio::test]
+async fn pausing_an_account_sets_its_flag_in_the_file() {
+    let world = World::saved(GMAIL_ACCOUNT);
+    let state = world.settings.page.as_ref().unwrap();
+    let paused = with_pause_toggled(saved_accounts(state), ADDRESS).unwrap();
+    assert!(paused[0].paused);
+    let written =
+        crate::write::write_setting_change(&world.config_path, SettingChange::MailAccounts(paused))
+            .unwrap();
+    assert!(written.mail_accounts[0].paused);
+    let resumed = with_pause_toggled(written.mail_accounts.clone(), ADDRESS).unwrap();
+    assert!(!resumed[0].paused);
+    assert!(with_pause_toggled(resumed, "nobody").is_none());
+}
+
+#[tokio::test]
+async fn the_remove_question_carries_the_counts() {
+    let mut world = World::saved(GMAIL_ACCOUNT);
+    world.send(AccountsMessage::AskRemove(ADDRESS.to_owned()));
+    assert_eq!(
+        world
+            .settings
+            .page
+            .as_ref()
+            .unwrap()
+            .account_to_remove
+            .as_deref(),
+        Some(ADDRESS)
+    );
+    let facts = MailFacts {
+        accounts: vec![MailAccountFacts {
+            id: ADDRESS.to_owned(),
+            rules: 7,
+            filed_files: 12,
+            mails: 640,
+            bytes: 300_000_000,
+            ..MailAccountFacts::default()
+        }],
+    };
+    let words = remove_question_text("Work", facts.of(ADDRESS), Language::English);
+    for count in ["7", "12", "640"] {
+        assert!(words.contains(count), "{count} missing in: {words}");
+    }
+    let short = remove_question_text("Work", None, Language::English);
+    assert!(!short.contains("640"));
+}
+
+#[tokio::test]
+async fn connecting_a_new_account_offers_to_set_it_up_and_enter_opens_it() {
+    let mut world = World::saved("");
+    world.checked_gmail();
+    let account = world.card().account(ADDRESS).unwrap();
+    world.send(AccountsMessage::Save);
+    assert!(
+        !world.card().connected,
+        "nothing is connected before the write"
+    );
+    let change = SettingChange::MailAccounts(vec![account]);
+    let result = crate::write::write_setting_change(&world.config_path, change.clone());
+    world.send_settings(SettingsMessage::Written { change, result });
+    assert!(world.card().connected);
+    world.send(AccountsMessage::OpenAccount(ADDRESS.to_owned()));
+    let page = world.settings.page.as_ref().unwrap();
+    assert!(page.account.is_none());
+    assert_eq!(page.selected_account.as_deref(), Some(ADDRESS));
 }

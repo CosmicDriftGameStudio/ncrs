@@ -14,6 +14,8 @@ pub enum Action {
     OpenContextMenu,
     /// Enter on a mail: the mail view opens on it.
     ShowMail(DocumentId),
+    /// The Accounts page of the settings, from the empty mail search.
+    OpenAccounts,
     /// The system folder dialog, starting in this folder. Its answer comes
     /// back as `SearchMessage::FolderPicked`.
     PickFolder(PathBuf),

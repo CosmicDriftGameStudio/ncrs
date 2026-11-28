@@ -77,8 +77,8 @@ pub use locations::{resolve_locations, LocationStatus, ResolvedLocation};
 pub use mail_activity::{undo_activity_run, ActivityUndo};
 pub use messages::{FilingMessage, OpenOutcome, WorkOutcome};
 pub use readers::{
-    ActivityReader, ColumnReader, DocumentFinder, FileMail, FileMailFinder, FoundDocument,
-    HermesCountsReader, NoteLinkFinder, TextSource,
+    ActivityReader, ColumnReader, DocumentFinder, FileMail, FileMailFinder, FiledRecord,
+    FoundDocument, HermesCountsReader, NoteLinkFinder, TextSource,
 };
 use recovery_marker::{clear_unconfirmed, is_unconfirmed, mark_unconfirmed};
 pub use secrets::{SecretText, ShownRecoveryKey};

@@ -206,6 +206,10 @@ impl App {
             }
             Ask::AskWhyDiskFull => self.update_hermes_chat(ncrs_hermes_chat::Message::SpaceAsked),
             Ask::ReadTextlessAgain => self.read_textless_again(),
+            Ask::OpenMailInPanel(account) => self.open_inbox_of(&account),
+            Ask::ShowMailSuggestions(_) => self.run_hermes_flow(|hermes, hermes_ctx| {
+                ncrs_hermes_ui::open_suggest_mail(hermes, hermes_ctx)
+            }),
             Ask::RefreshAiModel => {
                 if let Some(module) = self.hermes.filing.as_ref() {
                     module.refresh_ai_model();

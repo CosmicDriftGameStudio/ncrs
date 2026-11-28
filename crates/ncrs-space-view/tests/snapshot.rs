@@ -216,4 +216,44 @@ mod ui_tests {
             "tests/snapshots/space-decide"
         ));
     }
+
+    #[test]
+    fn the_result_hides_the_delete_and_remove_buttons_of_the_head() {
+        use ncrs_i18n::Msg;
+        let app = ctx();
+        let (mut state, _) = tab(crowded_scan(true), &app);
+        let safe_bytes = state.open_ticked_bytes(ncrs_space::Group::Safe);
+        assert!(safe_bytes > 0);
+        let delete = ncrs_i18n::fill_template(
+            Language::English.text(Msg::SpaceDeleteAllSafe),
+            &[(
+                "{size}",
+                &ncrs_ui_kit::format::size_shown(safe_bytes, Language::English),
+            )],
+        );
+        assert!(with_simulator(&state, &app, |simulator| simulator
+            .find(delete.as_str())
+            .is_ok()));
+        send(&mut state, Message::DeleteSafe, &app);
+        send(&mut state, Message::ConfirmAccept, &app);
+        let run = state.running().unwrap().run;
+        send(
+            &mut state,
+            Message::RunFinished(ncrs_space_view::Finished {
+                run,
+                log: log_of(Vec::new()),
+                free_after: None,
+                log_error: None,
+            }),
+            &app,
+        );
+        assert!(state.result().is_some());
+        assert!(!with_simulator(&state, &app, |simulator| simulator
+            .find(delete.as_str())
+            .is_ok()));
+        let rescan = Language::English.text(Msg::SpaceRescan);
+        assert!(with_simulator(&state, &app, |simulator| simulator
+            .find(rescan)
+            .is_ok()));
+    }
 }

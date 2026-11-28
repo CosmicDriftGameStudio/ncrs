@@ -285,6 +285,8 @@ pub struct Activity<'a, M> {
     pub test_folder: Option<String>,
     /// How the date of the entry under the cursor is written.
     pub date_format: ncrs_core::DateFormat,
+    /// The mail account that is out of reach, in the error colour at the right end.
+    pub mail_trouble: Option<String>,
 }
 
 /// The tooltip of the version: the newer release when the update check
@@ -378,6 +380,7 @@ pub fn view<'a, M: Clone + 'a>(
         space_free,
         test_folder,
         date_format,
+        mail_trouble,
     } = activity;
     let path_width = path_width_of(panel, &path_bar_input);
     let path = path_bar(panel, lang, palette, path_bar_input);
@@ -651,6 +654,8 @@ pub fn view<'a, M: Clone + 'a>(
         ));
     }
 
+    bar = bar.extend(mail_trouble.map(|trouble| mail_trouble_note(trouble, palette)));
+
     container(column![
         theme::horizontal_rule(palette.border_inactive),
         container(bar).width(Length::Fill).height(Length::Fill),
@@ -662,6 +667,17 @@ pub fn view<'a, M: Clone + 'a>(
 }
 
 /// The cursor file's name, then what Hermes says about it.
+fn mail_trouble_note<'a, M: 'a>(trouble: String, palette: &Palette) -> Element<'a, M> {
+    container(
+        text(trouble)
+            .size(font_size::SMALL)
+            .color(palette.error)
+            .wrapping(text::Wrapping::None),
+    )
+    .padding([0.0, FIELD_PADDING_X])
+    .into()
+}
+
 fn hermes_details<'a, M: 'a>(name: &str, line: String, palette: &Palette) -> Element<'a, M> {
     let small = |content: String| {
         text(content)

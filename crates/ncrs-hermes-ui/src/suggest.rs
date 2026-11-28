@@ -144,7 +144,8 @@ impl Suggest {
             Found::File(_) => 1,
             Found::Mail(mail) => mail.fresh.len(),
         };
-        self.ticks = vec![true; count];
+        // Nothing is ticked beforehand: the user takes what she looked at.
+        self.ticks = vec![false; count];
         self.cursor = 0;
         self.found = Some(found);
         self.phase = SuggestPhase::Done;
@@ -267,6 +268,28 @@ impl Suggest {
     }
 }
 
+/// How far the mails of a sender back the proposed rule.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Evidence {
+    Sure,
+    Check,
+    TooUnsure,
+}
+
+impl Evidence {
+    /// At least nine of ten mails lie the way the rule says: sure; seven of
+    /// ten: check it; less: too unsure to take as it is.
+    pub fn of(matching: u32, total: u32) -> Self {
+        if total == 0 || matching * 10 < total * 7 {
+            Self::TooUnsure
+        } else if matching * 10 < total * 9 {
+            Self::Check
+        } else {
+            Self::Sure
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum SuggestMessage {
     Loaded {
@@ -353,14 +376,24 @@ mod tests {
     }
 
     #[test]
-    fn everything_is_ticked_at_first_and_an_unticked_one_is_not_taken() {
+    fn nothing_is_ticked_at_first_and_only_a_ticked_one_is_taken() {
         let mut state = done(&["a", "b", "c"]);
+        assert_eq!(state.ticked_count(), 0);
+        assert!(state.ticked().is_empty());
+
         state.toggle(1);
 
         let taken: Vec<_> = state.ticked().into_iter().map(|item| item.name).collect();
+        assert_eq!(taken, ["b"]);
+        assert_eq!(state.ticked_count(), 1);
+    }
 
-        assert_eq!(taken, ["a", "c"]);
-        assert_eq!(state.ticked_count(), 2);
+    #[test]
+    fn the_evidence_reads_sure_check_or_too_unsure() {
+        assert_eq!(Evidence::of(48, 50), Evidence::Sure);
+        assert_eq!(Evidence::of(8, 10), Evidence::Check);
+        assert_eq!(Evidence::of(5, 10), Evidence::TooUnsure);
+        assert_eq!(Evidence::of(0, 0), Evidence::TooUnsure);
     }
 
     #[test]

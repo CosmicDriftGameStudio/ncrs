@@ -32,9 +32,13 @@ pub use source::{
     AccountState, AddressHint, AttachmentItem, AttachmentProblem, MailBody, MailEvent, MailItem,
     MailRef, MailSource, Mailbox, SourceError, SyncProgress,
 };
-pub use state::{DeleteAsk, Failure, Mode, MovePicker, RowMenu, State};
-pub use texts::source_error_text;
+pub use state::{
+    DeleteAsk, Failure, Mode, MovePicker, Pane, PickerPurpose, RowMenu, SaveConflict, State,
+    CONFLICT_KEEP_BOTH, CONFLICT_REPLACE, CONFLICT_SKIP,
+};
+pub use texts::{source_error_text, state_word};
 pub use update::{
-    list_job, open, open_reading, run_job, subscription, update, Job, Outcome, LIST_ID, READ_ID,
+    list_job, open, open_reading, run_job, subscription, update, Job, Outcome, LIST_ID, PREVIEW_ID,
+    READ_ID,
 };
 pub use view::{tab_title, view};

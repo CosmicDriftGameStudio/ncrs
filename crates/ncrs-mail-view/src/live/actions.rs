@@ -210,13 +210,18 @@ fn forget_place(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> 
 /// What the downloaded-file mark names as the origin of an attachment: no host, no login.
 const MAIL_ORIGIN: &str = "imap:";
 
+/// The name a sender's attachment name gets on the disk: one plain file name, no folders.
+pub fn clean_attachment_name(name: &str) -> String {
+    Path::new(name)
+        .file_name()
+        .and_then(|part| ncrs_intake::sanitise_value(&part.to_string_lossy()))
+        .unwrap_or_else(|| "attachment".to_owned())
+}
+
 /// Writes `bytes` under a cleaned `name` in `folder`: `name`, then `name (2).ext`, `name (3).ext`.
 /// The name comes from the sender; `create_new` never follows or replaces what is already there.
 fn write_free(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
-    let clean = Path::new(name)
-        .file_name()
-        .and_then(|part| ncrs_intake::sanitise_value(&part.to_string_lossy()))
-        .unwrap_or_else(|| "attachment".to_owned());
+    let clean = clean_attachment_name(name);
     let stem = Path::new(&clean)
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned())

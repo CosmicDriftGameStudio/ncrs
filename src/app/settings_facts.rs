@@ -7,7 +7,9 @@ pub(in crate::app) use ncrs_hermes_ui::documents_facts::ai_detail;
 use ncrs_hermes_ui::documents_facts::read_documents_facts;
 use ncrs_i18n::Msg;
 use ncrs_pipeline::RunnerState;
-use ncrs_settings::facts::{AiState, DocumentsFacts, LoadedFacts};
+use ncrs_settings::facts::{
+    AiState, DocumentsFacts, LoadedFacts, MailAccountFacts, MailFacts, MailLearning, MailSyncState,
+};
 use ncrs_settings::folders::AddAs;
 
 /// How often the Index page may read its facts again while filing runs.
@@ -32,7 +34,15 @@ impl App {
                 counts.archive_documents_with_text,
             ),
         };
+        let learning = match tile {
+            crate::hermes_overview::AiTile::Off => MailLearning::HermesOff,
+            crate::hermes_overview::AiTile::NotLoaded
+            | crate::hermes_overview::AiTile::Downloading { .. }
+            | crate::hermes_overview::AiTile::Failed(_) => MailLearning::ModelMissing,
+            _ => MailLearning::StartsAfterSync,
+        };
         DocumentsFacts {
+            mail: self.mail_facts(&learning),
             documents,
             understood,
             work_left: !paused && with_text > understood,
@@ -70,6 +80,42 @@ impl App {
                 crate::hermes_overview::AiTile::Failed(_) => AiState::Failed,
             },
         }
+    }
+
+    /// What the open Mail tab knows of each account: the counts of its folders and the sync that
+    /// is running. Without an open tab the counts are zero.
+    fn mail_facts(&self, learning: &MailLearning) -> MailFacts {
+        let accounts = self
+            .mail_accounts
+            .iter()
+            .map(|account| {
+                let mut facts = MailAccountFacts {
+                    id: account.id.clone(),
+                    learning: learning.clone(),
+                    ..MailAccountFacts::default()
+                };
+                let Some(mail) = self.mail.as_ref() else {
+                    return facts;
+                };
+                for mailbox in mail
+                    .mailboxes
+                    .iter()
+                    .filter(|mailbox| mailbox.account == account.id)
+                {
+                    facts.mails += mailbox.total as u64;
+                    facts.new_mails += mailbox.unread as u64;
+                }
+                if let Some(sync) = mail.sync().filter(|sync| sync.account == account.id) {
+                    facts.sync = MailSyncState::Reading {
+                        done: sync.done as u64,
+                        total: sync.of as u64,
+                        minutes_left: None,
+                    };
+                }
+                facts
+            })
+            .collect();
+        MailFacts { accounts }
     }
 
     /// Reads what the open Index page shows in the background, once per change

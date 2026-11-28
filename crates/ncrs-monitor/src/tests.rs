@@ -858,10 +858,10 @@ fn the_home_folder_belongs_to_the_deepest_mount_that_holds_it() {
 }
 
 #[test]
-fn make_space_asks_the_app_to_open_the_platz_tab() {
+fn make_space_asks_hermes_why_the_drive_is_full() {
     let mut state = open_state(snapshot());
     let (_, action) = update(&mut state, MonitorMessage::OpenSpace, &ctx());
-    assert_eq!(action, Some(Action::OpenSpace));
+    assert_eq!(action, Some(Action::AskWhyDiskFull));
 }
 
 #[tokio::test]

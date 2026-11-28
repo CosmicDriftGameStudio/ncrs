@@ -209,7 +209,7 @@ fn result_row<'a>(
         [first, ..] => fill_template(
             lang.text(Msg::ActivityPageUndoStayed),
             &[
-                ("{count}", &format::grouped(result.stayed.len() as u64)),
+                ("{files}", &files_text(result.stayed.len(), lang)),
                 ("{file}", &file_name(first)),
                 ("{folder}", &folder_of(first)),
             ],
@@ -220,7 +220,7 @@ fn result_row<'a>(
             "{text} {}",
             fill_template(
                 lang.text(Msg::ActivityPageUndoMailsLeft),
-                &[("{count}", &format::grouped(result.mails_left as u64))],
+                &[("{mails}", &mails_text(result.mails_left, lang))],
             )
         );
     }
@@ -475,15 +475,42 @@ pub fn undo_dialog<'a>(
     )
 }
 
+fn counted(one: Msg, other: Msg, count: usize, lang: Language) -> String {
+    fill_template(
+        lang.text(if count == 1 { one } else { other }),
+        &[("{count}", &format::grouped(count as u64))],
+    )
+}
+
+/// "1 Mail" / "2 Mails".
+pub fn mails_text(count: usize, lang: Language) -> String {
+    counted(Msg::CountedMailsOne, Msg::CountedMailsOther, count, lang)
+}
+
+/// "1 Datei" / "2 Dateien".
+pub fn files_text(count: usize, lang: Language) -> String {
+    counted(Msg::CountedFilesOne, Msg::CountedFilesOther, count, lang)
+}
+
+/// "1 eingeordnete Datei" / "2 eingeordnete Dateien".
+pub fn filed_files_text(count: usize, lang: Language) -> String {
+    counted(
+        Msg::CountedFiledFilesOne,
+        Msg::CountedFiledFilesOther,
+        count,
+        lang,
+    )
+}
+
 /// What the undo does, before it does it.
 pub fn undo_preview(state: &ActivityPage, batch: &ActivityBatch, lang: Language) -> String {
-    let files = format::grouped(batch.moves.len() as u64);
     let Some(mail_run) = &batch.mail else {
         return fill_template(
             lang.text(Msg::ActivityUndoPreviewFiles),
-            &[("{count}", &files)],
+            &[("{files}", &files_text(batch.moves.len(), lang))],
         );
     };
+    let files = filed_files_text(batch.moves.len(), lang);
     let mut places: Vec<String> = Vec::new();
     let mut moved: u64 = 0;
     for mail in &mail_run.mails {
@@ -509,7 +536,7 @@ pub fn undo_preview(state: &ActivityPage, batch: &ActivityBatch, lang: Language)
     fill_template(
         lang.text(Msg::ActivityUndoPreviewMail),
         &[
-            ("{mails}", &format::grouped(moved)),
+            ("{mails}", &mails_text(moved as usize, lang)),
             ("{places}", &places.join(", ")),
             ("{files}", &files),
         ],
@@ -570,6 +597,17 @@ mod tests {
 
     use super::*;
     use crate::hermes_status::StateWord;
+
+    #[test]
+    fn the_counted_nouns_use_the_singular_for_one_and_the_plural_for_two() {
+        let de = Language::German;
+        assert_eq!(mails_text(1, de), "1 Mail");
+        assert_eq!(mails_text(2, de), "2 Mails");
+        assert_eq!(files_text(1, de), "1 Datei");
+        assert_eq!(files_text(2, de), "2 Dateien");
+        assert_eq!(filed_files_text(1, de), "1 eingeordnete Datei");
+        assert_eq!(filed_files_text(2, de), "2 eingeordnete Dateien");
+    }
 
     fn idle() -> HermesStatus {
         HermesStatus {

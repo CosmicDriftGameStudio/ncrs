@@ -97,6 +97,8 @@ pub enum SearchMessage {
     ReportUpdated(Result<(), String>),
     /// The hits of the search as a list in the panel on this side.
     OpenHitList(PanelSide),
+    /// "Konten öffnen" under the empty list of the mail search.
+    OpenAccounts,
 }
 
 impl SearchMessage {

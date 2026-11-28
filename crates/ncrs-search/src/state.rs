@@ -94,6 +94,15 @@ impl Search {
         self.view.as_ref().is_some_and(|view| view.in_files)
     }
 
+    /// The mail accounts that are still reading their first mails, by the
+    /// name the user gave them. Does nothing while the view does not exist
+    /// yet; the app calls it again when the search opens.
+    pub fn set_mail_unfinished(&mut self, accounts: Vec<String>) {
+        if let Some(view) = self.view.as_mut() {
+            view.mail_unfinished = accounts;
+        }
+    }
+
     /// The rows of the search after its filters changed what they offer.
     pub fn refresh_rows(&mut self, ctx: &Ctx) {
         self.resize(ctx.window_size, ctx.favourites_bar_height);

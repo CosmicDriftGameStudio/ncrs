@@ -10,7 +10,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use crate::action::Action;
 use crate::state::Panels;
 use crate::volumes::VolumeMenu;
-use crate::volumes_view::{FavouriteRow, MailboxRow, ServerRow};
+use crate::volumes_view::{FavouriteRow, MailboxKind, MailboxRow, ServerRow};
 
 /// What the app reads for the drive menu, off the UI thread: listing the
 /// drives and looking at the favourites touches the disks.
@@ -233,9 +233,12 @@ impl Panels {
             .selected_mailbox()
             .and_then(|index| menu.mailboxes.get(index))
         {
-            return vec![Action::OpenMailbox {
-                account: row.account.clone(),
-                folder: row.folder.clone(),
+            return vec![match row.kind {
+                MailboxKind::AllInboxes { .. } => Action::OpenAllInboxes,
+                MailboxKind::Folder => Action::OpenMailbox {
+                    account: row.account.clone(),
+                    folder: row.folder.clone(),
+                },
             }];
         }
         let target: PathBuf = match menu.volumes.get(menu.selected) {
@@ -334,14 +337,29 @@ mod local_folder_target_tests {
 mod mailbox_row_tests {
     use super::*;
     use crate::panel::PanelState;
+    use crate::volumes_view::MailboxState;
 
     fn mailbox(account: &str, folder: &str) -> MailboxRow {
         MailboxRow {
+            kind: MailboxKind::Folder,
             account: account.into(),
             folder: folder.into(),
             name: account.into(),
             address: format!("{account}@example.test"),
+            state: MailboxState::Quiet,
         }
+    }
+
+    #[test]
+    fn choosing_all_inboxes_opens_the_mail_tab_on_them() {
+        let mut all = mailbox("", "");
+        all.kind = MailboxKind::AllInboxes { accounts: 2 };
+        let mut panels = panels_with_menu(vec![all, mailbox("privat", "INBOX")]);
+
+        assert_eq!(
+            panels.go_to_selected_volume(Language::English),
+            vec![Action::OpenAllInboxes]
+        );
     }
 
     fn panels_with_menu(mailboxes: Vec<MailboxRow>) -> Panels {

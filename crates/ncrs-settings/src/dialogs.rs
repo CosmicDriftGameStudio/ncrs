@@ -70,7 +70,11 @@ pub fn open_dialog<'a>(view: &SettingsView<'a>, window: Size) -> Option<Element<
             .map(|account| account.name)
             .unwrap_or_default();
         return Some(crate::accounts::view::remove_dialog(
-            &name, window, lang, palette,
+            &name,
+            view.facts.mail.of(id),
+            window,
+            lang,
+            palette,
         ));
     }
     state

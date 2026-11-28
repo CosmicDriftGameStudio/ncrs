@@ -33,10 +33,7 @@ fn skipped_rows(state: &State, done: &ResultState) -> usize {
     state
         .rows()
         .iter()
-        .filter(|row| {
-            done.logged(&row.path)
-                .is_some_and(|logged| logged.outcome.is_err())
-        })
+        .filter(|row| matches!(done.outcome_of(row), Some(Err(_))))
         .count()
 }
 
