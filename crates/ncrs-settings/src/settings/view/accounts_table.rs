@@ -14,8 +14,17 @@ use ncrs_ui_kit::data_table::{data_table, SortMark, TableCell, TableColumn, Tabl
 use ncrs_ui_kit::format::{grouped, size_shown};
 use ncrs_ui_kit::setting_rows::{RowButton, RowLayout};
 
-/// The shares of the width the seven columns take.
-const COLUMN_SHARES: [u16; 7] = [2, 3, 2, 3, 3, 3, 4];
+/// How wide the seven columns are: the address takes what is left, the
+/// short cells have a fixed width.
+const COLUMN_WIDTHS: [Length; 7] = [
+    Length::Fill,
+    Length::Fixed(106.0),
+    Length::Fixed(96.0),
+    Length::Fixed(64.0),
+    Length::Fixed(64.0),
+    Length::Fixed(90.0),
+    Length::Fixed(44.0),
+];
 
 fn send(message: AccountsMessage) -> Message {
     SettingsMessage::Accounts(message)
@@ -145,10 +154,10 @@ fn state_text(
     }
 }
 
-fn column(title: Msg, share: u16, lang: Language) -> TableColumn<Message> {
+fn column(title: Msg, width: Length, lang: Language) -> TableColumn<Message> {
     TableColumn {
         title: lang.text(title).to_owned(),
-        width: Length::FillPortion(share),
+        width,
         align_right: false,
         sort: SortMark::None,
         on_press: None,
@@ -180,8 +189,8 @@ pub fn table_row<'a>(
     ];
     let columns: Vec<TableColumn<Message>> = titles
         .into_iter()
-        .zip(COLUMN_SHARES)
-        .map(|(title, share)| column(title, share, lang))
+        .zip(COLUMN_WIDTHS)
+        .map(|(title, width)| column(title, width, lang))
         .collect();
     let rows = accounts
         .iter()

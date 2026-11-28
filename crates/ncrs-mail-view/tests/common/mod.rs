@@ -497,6 +497,7 @@ pub fn ctx_of(fake: &Arc<Fake>) -> Ctx {
     let mut ctx = Ctx::new(Language::English, source);
     ctx.now = now();
     ctx.since = since();
+    ctx.home = std::path::PathBuf::from("/Users/marc");
     ctx
 }
 

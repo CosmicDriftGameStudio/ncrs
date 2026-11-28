@@ -30,6 +30,8 @@ pub struct Ctx {
     pub save_folder: Option<std::path::PathBuf>,
     /// Senders that may load remote images without asking (`[mail] images_always`).
     pub images_always: Vec<String>,
+    /// Written `~` in the paths the tab shows.
+    pub home: std::path::PathBuf,
 }
 
 impl Ctx {
@@ -44,6 +46,7 @@ impl Ctx {
             filing_access: None,
             save_folder: None,
             images_always: Vec::new(),
+            home: ncrs_fs::home_dir(),
         }
     }
 }

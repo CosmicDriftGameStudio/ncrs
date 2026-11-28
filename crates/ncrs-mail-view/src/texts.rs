@@ -5,7 +5,7 @@
 use std::time::SystemTime;
 
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::format::{clock_minutes, day_in, mail_day, size_shown, time};
+use ncrs_ui_kit::format::{clock_minutes, day_in, home_relative, mail_day, size_shown, time};
 
 use crate::ctx::Ctx;
 use crate::source::{AccountState, Mailbox, SourceError};
@@ -161,7 +161,7 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
                         fill(
                             lang,
                             Msg::MailViewAttachmentFiled,
-                            &[("{path}", &path.display().to_string())],
+                            &[("{path}", &home_relative(path, &ctx.home))],
                         )
                     })
             })

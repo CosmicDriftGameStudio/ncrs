@@ -397,6 +397,15 @@ mod tests {
                 | Msg::SettingsAccountsSecurityTls
                 | Msg::SettingsAccountsSecurityStarttls
                 | Msg::MailViewKeyHermes
+                // "OK" and "Browser" are the German words too.
+                | Msg::MailViewFilingConfirm
+                | Msg::MailViewColumnHermes
+                | Msg::FilingViewMailAttachmentPlace
+                | Msg::FilingViewMailProblemServer
+                | Msg::MailViewComposeCc
+                | Msg::MailViewComposeBcc
+                | Msg::MailViewComposeText
+                | Msg::SettingsAccountsAuthOutlook
                 // The same words in German: Details, Name, Server, Port, Mail.
                 | Msg::SettingsAccountsDetails
                 | Msg::SettingsAccountsFieldName

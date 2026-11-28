@@ -5389,24 +5389,6 @@
       "de": "Details"
     },
     {
-      "key": "settings.accounts.kind_outlook",
-      "context": "Part of the description line of an Outlook mailbox row on the Accounts page of the settings tab: the kind of account and how it signs in.",
-      "en": "Outlook · browser sign-in",
-      "de": "Outlook · Browser-Anmeldung"
-    },
-    {
-      "key": "settings.accounts.kind_gmail",
-      "context": "Part of the description line of a Gmail mailbox row on the Accounts page of the settings tab: the kind of account and how it signs in.",
-      "en": "Gmail · app password",
-      "de": "Gmail · App-Passwort"
-    },
-    {
-      "key": "settings.accounts.kind_imap",
-      "context": "Part of the description line of an IMAP mailbox row on the Accounts page of the settings tab: the kind of account and how it signs in.",
-      "en": "IMAP · app password",
-      "de": "IMAP · App-Passwort"
-    },
-    {
       "key": "settings.accounts.folders_all",
       "context": "Part of the description line of a mailbox row on the Accounts page of the settings tab when ncrs reads every folder of the mailbox.",
       "en": "all folders",
@@ -5459,12 +5441,6 @@
       "context": "Part of a mailbox row on the Accounts page of the settings tab for a period the config file sets by hand to exactly one month.",
       "en": "1 month",
       "de": "1 Monat"
-    },
-    {
-      "key": "settings.accounts.attachments_skipped",
-      "context": "Part of the description line of a mailbox row on the Accounts page of the settings tab when the attachments of its mails are not read into the index.",
-      "en": "attachments not read",
-      "de": "Anhänge nicht gelesen"
     },
     {
       "key": "settings.accounts.title_outlook",
@@ -5709,20 +5685,20 @@
     {
       "key": "settings.accounts.auth_outlook",
       "context": "Cell of the Login column of the table of mailboxes for an Outlook account: how it signs in.",
-      "en": "Browser · Outlook",
-      "de": "Browser · Outlook"
+      "en": "Browser",
+      "de": "Browser"
     },
     {
       "key": "settings.accounts.auth_gmail",
       "context": "Cell of the Login column of the table of mailboxes for a Gmail account: it signs in with an app password.",
-      "en": "App password · Gmail",
-      "de": "App-Passwort · Gmail"
+      "en": "App password",
+      "de": "App-Passwort"
     },
     {
       "key": "settings.accounts.auth_imap",
       "context": "Cell of the Login column of the table of mailboxes for an own (IMAP) account: it signs in with an app password.",
-      "en": "App password · IMAP",
-      "de": "App-Passwort · IMAP"
+      "en": "App password",
+      "de": "App-Passwort"
     },
     {
       "key": "settings.accounts.range_from",
@@ -16057,12 +16033,6 @@
       "de": "{used} von {total} belegt · {free} frei"
     },
     {
-      "key": "space.free_now",
-      "context": "Chip in the header of the Platz tab: how much of the drive is free now. {size} is a size such as 78 GB.",
-      "en": "{size} free",
-      "de": "{size} frei"
-    },
-    {
       "key": "space.free_after",
       "context": "Chip in the header of the Platz tab: how much would be free if everything safe were deleted. {size} is a size such as 213 GB.",
       "en": "{size} free after cleanup",
@@ -17105,12 +17075,6 @@
       "context": "The reason shown after 'The drive could not be measured:' when the measuring ended without a result and was not stopped by the user.",
       "en": "the measuring did not finish",
       "de": "die Messung wurde nicht fertig"
-    },
-    {
-      "key": "space.status_free",
-      "context": "Status bar text of the Platz tab. {free} is the free space, {percent} the used share.",
-      "en": "{free} free · {percent} % used",
-      "de": "{free} frei · {percent} % belegt"
     },
     {
       "key": "space.status_selected",
@@ -20069,12 +20033,6 @@
       "context": "Line of a proposed mail rule: the mail folder the mail is moved to after it was filed. Takes the folder.",
       "en": "Mail afterwards → {folder}",
       "de": "Mail danach → {folder}"
-    },
-    {
-      "key": "mail_suggest.evidence",
-      "context": "Right side of a proposed mail rule: how many of the mails of the sender lie the way the rule says. Takes both numbers.",
-      "en": "Evidence {matching} of {total}",
-      "de": "Beleg {matching} von {total}"
     },
     {
       "key": "mail_suggest.why",

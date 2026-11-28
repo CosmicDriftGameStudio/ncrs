@@ -414,6 +414,8 @@ mod tests {
         );
         talk.model
             .push_notes(Ok(vec!["Vermutlich alte Sicherungen.".to_owned()]));
+        // The picture shows the folder of the worktrees, so home must not be a temp path.
+        talk.ctx.home = std::path::PathBuf::from("/Users/test");
         let measured = scan(&talk);
         talk.send(Message::SpaceMeasured(measured));
         assert_eq!(talk.labels().len(), 3);
