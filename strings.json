@@ -19313,6 +19313,156 @@
       "context": "Mail tab: button in the header of a folder that is a source of the filing. It opens the plan for the attachments of its mails.",
       "en": "Show plan",
       "de": "Plan zeigen"
+    },
+    {
+      "key": "mail.view.menu_read",
+      "context": "Mail tab: entry of the menu of a mail row (right click or tap of Option); reads the mail big in a tab of its own.",
+      "en": "Read",
+      "de": "Lesen"
+    },
+    {
+      "key": "mail.view.menu_move",
+      "context": "Mail tab: entry of the menu of a mail row; it asks for the folder the mail moves to, hence the dots.",
+      "en": "Move…",
+      "de": "Verschieben…"
+    },
+    {
+      "key": "mail.view.menu_delete",
+      "context": "Mail tab: entry of the menu of a mail row; moves the mail to the trash after a question.",
+      "en": "Delete",
+      "de": "Löschen"
+    },
+    {
+      "key": "mail.view.menu_rule",
+      "context": "Mail tab: entry of the menu of a mail row; opens the form for a new filing rule that starts from this mail, hence the dots.",
+      "en": "Rule from this mail…",
+      "de": "Regel daraus…"
+    },
+    {
+      "key": "mail_suggest.open",
+      "context": "Button in the header of the group of targets on the page Einsortieren, shown only when a mailbox is a source: opens the dialog in which Hermes proposes filing rules learned from mail that was filed before.",
+      "en": "Suggest rules from mail",
+      "de": "Regeln aus Mail vorschlagen"
+    },
+    {
+      "key": "mail_suggest.line",
+      "context": "Grey line under the title of the dialog that proposes rules from mail. Takes the number of mail accounts, the date of the oldest mail read and the number of mails read.",
+      "en": "All inboxes · {accounts} accounts · learned since {date} from {mails} mails",
+      "de": "Alle Posteingänge · {accounts} Konten · gelernt seit {date} aus {mails} Mails"
+    },
+    {
+      "key": "mail_suggest.tab_new",
+      "context": "Tab of the dialog that proposes rules from mail: the proposals not decided yet. Takes their count.",
+      "en": "New {count}",
+      "de": "Neu {count}"
+    },
+    {
+      "key": "mail_suggest.tab_taken",
+      "context": "Tab of the dialog that proposes rules from mail: the proposals the user took over as rules. Takes their count.",
+      "en": "Taken {count}",
+      "de": "Übernommen {count}"
+    },
+    {
+      "key": "mail_suggest.tab_dismissed",
+      "context": "Tab of the dialog that proposes rules from mail: the proposals the user turned down. Takes their count.",
+      "en": "Turned down {count}",
+      "de": "Verworfen {count}"
+    },
+    {
+      "key": "mail_suggest.intro",
+      "context": "Line above the list of proposed mail rules. Takes the number of rules that exist already and the number of senders no rule covers.",
+      "en": "{rules} rules exist already. No rule covers these {senders} senders:",
+      "de": "{rules} Regeln sind da. Diese {senders} Absender deckt keine Regel ab:"
+    },
+    {
+      "key": "mail_suggest.none",
+      "context": "Shown in the dialog that proposes rules from mail when no sender qualifies: a sender needs at least three mails of which nearly all were filed into the same target.",
+      "en": "No sender qualifies yet. A sender needs at least three mails whose attachments were nearly all filed into the same target.",
+      "de": "Noch kein Absender passt. Ein Absender braucht mindestens drei Mails, deren Anhänge fast alle im selben Ziel abgelegt wurden."
+    },
+    {
+      "key": "mail_suggest.if",
+      "context": "Line of a proposed mail rule: its condition. Takes the conditions as text.",
+      "en": "If {conditions}",
+      "de": "Wenn {conditions}"
+    },
+    {
+      "key": "mail_suggest.then",
+      "context": "Line of a proposed mail rule: where the attachments go. Takes the target and the filing pattern.",
+      "en": "Then {target} {pattern}",
+      "de": "Dann {target} {pattern}"
+    },
+    {
+      "key": "mail_suggest.then_move",
+      "context": "Line of a proposed mail rule: the mail folder the mail is moved to after it was filed. Takes the folder.",
+      "en": "Mail afterwards → {folder}",
+      "de": "Mail danach → {folder}"
+    },
+    {
+      "key": "mail_suggest.evidence",
+      "context": "Right side of a proposed mail rule: how many of the mails of the sender lie the way the rule says. Takes both numbers.",
+      "en": "Evidence {matching} of {total}",
+      "de": "Beleg {matching} von {total}"
+    },
+    {
+      "key": "mail_suggest.why",
+      "context": "Reasoning of a proposed mail rule, under the row that has the cursor. Takes the number of mails that lie like the rule says, all mails of the sender, the sender, the target and the folders of the target the attachments are in.",
+      "en": "{matching} of {total} mails from {sender} have their attachments filed in {target}, in {folders}.",
+      "de": "{matching} von {total} Mails von {sender} haben ihre Anhänge in {target} abgelegt, in {folders}."
+    },
+    {
+      "key": "mail_suggest.misfit_head",
+      "context": "Heading in the reasoning of a proposed mail rule over the mails of the sender that do not fit it. Takes their count; shown in capitals.",
+      "en": "Does not fit ({count})",
+      "de": "Passt nicht ({count})"
+    },
+    {
+      "key": "mail_suggest.misfit_no_attachment",
+      "context": "End of the line of a mail that does not fit a proposed rule: it has no attachment.",
+      "en": "no attachment",
+      "de": "kein Anhang"
+    },
+    {
+      "key": "mail_suggest.misfit_not_filed",
+      "context": "End of the line of a mail that does not fit a proposed rule: its attachment was not filed into the target of the rule.",
+      "en": "attachment not filed in this target",
+      "de": "Anhang nicht in diesem Ziel abgelegt"
+    },
+    {
+      "key": "mail_suggest.examples_head",
+      "context": "Heading in the reasoning of a proposed mail rule over some mails that fit it. Takes how many are shown and how many fit; shown in capitals.",
+      "en": "Examples {shown} of {total}",
+      "de": "Beispiele {shown} von {total}"
+    },
+    {
+      "key": "mail_suggest.with_ok",
+      "context": "Note at the foot of the dialog that proposes mail rules: rules taken over ask for an OK before they file mail. \"mit OK\" is the name of that stage of a mail rule.",
+      "en": "Rules you take over start “with OK”.",
+      "de": "Übernommene Regeln starten „mit OK“."
+    },
+    {
+      "key": "mail_suggest.none_taken",
+      "context": "Shown on the tab of taken proposals of the mail rules dialog when it is empty.",
+      "en": "No proposal taken yet.",
+      "de": "Noch nichts übernommen."
+    },
+    {
+      "key": "mail_suggest.none_dismissed",
+      "context": "Shown on the tab of turned down proposals of the mail rules dialog when it is empty.",
+      "en": "No proposal turned down.",
+      "de": "Nichts verworfen."
+    },
+    {
+      "key": "mail_suggest.restore",
+      "context": "Button on a turned down mail rule proposal: it is proposed again the next time.",
+      "en": "Suggest again",
+      "de": "Wieder vorschlagen"
+    },
+    {
+      "key": "mail_suggest.never",
+      "context": "Button on a turned down mail rule proposal: the sender is never proposed again and no longer listed.",
+      "en": "Never suggest",
+      "de": "Nie mehr vorschlagen"
     }
   ]
 }

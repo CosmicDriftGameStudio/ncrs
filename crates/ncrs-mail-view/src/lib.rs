@@ -5,6 +5,7 @@
 mod action;
 mod ctx;
 mod live;
+mod menu;
 mod message;
 mod shortcuts;
 mod source;
@@ -16,7 +17,8 @@ mod view;
 pub use action::Action;
 pub use ctx::{Ctx, ViewCtx};
 pub use live::LiveSource;
-pub use message::{Done, Message, Scope};
+pub use menu::{menu_items, MenuItem};
+pub use message::{Done, Message, RowEntry, Scope};
 pub use shortcuts::{
     commands, mail_key, message_of_command, KeyMode, MailKeys, MailKeysError, Shortcut,
 };
@@ -24,7 +26,7 @@ pub use source::{
     AccountState, AttachmentItem, AttachmentProblem, MailBody, MailEvent, MailItem, MailRef,
     MailSource, Mailbox, SourceError, SyncProgress,
 };
-pub use state::{DeleteAsk, Failure, MovePicker, State};
+pub use state::{DeleteAsk, Failure, Mode, MovePicker, RowMenu, State};
 pub use texts::source_error_text;
 pub use update::{
     list_job, open, open_reading, run_job, subscription, update, Job, Outcome, LIST_ID, READ_ID,

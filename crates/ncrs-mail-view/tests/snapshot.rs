@@ -25,6 +25,7 @@ mod ui_tests {
         SyncProgress, ViewCtx,
     };
     use ncrs_ui_kit::palette::ThemePreset;
+    use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
     use crate::common::{
@@ -61,6 +62,34 @@ mod ui_tests {
             .unwrap()
             .matches_reference_image(reference)
             .unwrap()
+    }
+
+    /// Where the marked row lies in the window, as the app measures it.
+    fn marked_row(state: &State) -> Option<iced::Rectangle> {
+        let palette = ThemePreset::Cosmic.palette();
+        let keys = MailKeys::defaults_for(true);
+        let ctx = ViewCtx {
+            lang: Language::English,
+            palette: &palette,
+            window: WINDOW,
+            keys: &keys,
+            now: now(),
+            since: since(),
+            disk_warning: None,
+            plan_sources: &[],
+        };
+        let mut simulator = Simulator::with_size(
+            iced::Settings {
+                default_font: ncrs_ui_kit::APP_FONT,
+                ..iced::Settings::default()
+            },
+            WINDOW,
+            view(state, ctx).map(|message: Message| message),
+        );
+        let target = simulator
+            .find(iced::advanced::widget::Id::new(FOCUSED_ROW_ID))
+            .ok()?;
+        Some(target.bounds())
     }
 
     #[test]
@@ -101,6 +130,22 @@ mod ui_tests {
         answer(&mut state, list, &fake, &app);
         read_current(&mut state, &fake, &app);
         assert!(matches_picture(&state, &app, "tests/snapshots/mail-read"));
+    }
+
+    #[test]
+    fn mail_row_menu() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        go_to(&mut state, 3, &fake, &app);
+        send(&mut state, Message::OpenMenuKey, &app);
+        let row = marked_row(&state);
+        assert!(row.is_some());
+        send(&mut state, Message::RowMeasured(row), &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-row-menu"
+        ));
     }
 
     #[test]

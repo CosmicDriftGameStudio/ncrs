@@ -606,6 +606,7 @@ pub(in crate::app) fn mail_page_key(
     let mode = ncrs_mail_view::KeyMode {
         confirm_open: prompt.mail_confirm,
         move_open: prompt.mail_move,
+        row_menu_open: prompt.mail_menu,
         boxes_open: prompt.mail_boxes,
     };
     if let Some(message) = ncrs_mail_view::mail_key(&prompt.mail_keys, key, key_modifiers, mode) {

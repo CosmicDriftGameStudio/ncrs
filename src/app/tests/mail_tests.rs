@@ -2,6 +2,7 @@
 //! accounts that change under an open tab.
 
 use crate::app::*;
+use iced::{event, keyboard, Event};
 
 fn command_alt() -> Modifiers {
     Modifiers::COMMAND | Modifiers::ALT
@@ -41,4 +42,30 @@ async fn new_accounts_replace_the_old_ones_and_open_nothing() {
     drop(app.replace_mail_accounts(Vec::new()));
     assert!(app.mail_accounts.is_empty());
     assert!(app.mail.is_none());
+}
+
+#[tokio::test]
+async fn a_tap_of_option_alone_opens_the_menu_of_the_mail_row() {
+    let mut app = App::with_fixed_panels();
+    app.mail = Some(ncrs_mail_view::State::new(
+        ncrs_mail_view::Scope::AllInboxes,
+        ncrs_mail_view::Mode::List,
+    ));
+    app.shown_tab = ShownTab::Mail;
+    app.publish_key_state();
+    let held = |held: Modifiers| Event::Keyboard(keyboard::Event::ModifiersChanged(held));
+    assert_eq!(
+        app.input
+            .lock()
+            .handle(&held(Modifiers::ALT), event::Status::Ignored),
+        None
+    );
+    let tapped = app
+        .input
+        .lock()
+        .handle(&held(Modifiers::empty()), event::Status::Ignored);
+    assert_eq!(
+        tapped,
+        Some(Message::Mail(ncrs_mail_view::Message::OpenMenuKey))
+    );
 }

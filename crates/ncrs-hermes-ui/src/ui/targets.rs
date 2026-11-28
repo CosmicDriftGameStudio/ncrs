@@ -16,7 +16,7 @@ use ncrs_ui_kit::hermes_kit as page_kit;
 use ncrs_ui_kit::kit::{Check, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, RuleNote, SettingRow};
 
-use crate::message::{Message, RulesMessage};
+use crate::message::{Message, RulesMessage, SuggestMessage};
 use crate::rules_page::{conditions_short, hits_text, rule_title, RulesPage};
 use crate::source_dialog::MailAccountChoice;
 use crate::target_dialog::{target_name, TargetsMessage};
@@ -56,14 +56,22 @@ pub fn group<'a>(
             container("").into(),
         ));
     }
+    let mut head_buttons = vec![RowButton::new(
+        lang.text(Msg::SortingAddTarget),
+        Some(send(TargetsMessage::Add)),
+        Tone::Secondary,
+    )];
+    if !filing.mail_sources.is_empty() {
+        head_buttons.push(RowButton::new(
+            lang.text(Msg::MailSuggestOpen),
+            Some(Message::Suggest(SuggestMessage::OpenMail)),
+            Tone::Secondary,
+        ));
+    }
     Group::headed(
         lang.text(Msg::SortingTargetsTitle),
         Some(lang.text(Msg::SortingTargetsNote)),
-        vec![RowButton::new(
-            lang.text(Msg::SortingAddTarget),
-            Some(send(TargetsMessage::Add)),
-            Tone::Secondary,
-        )],
+        head_buttons,
         rows,
         palette,
     )

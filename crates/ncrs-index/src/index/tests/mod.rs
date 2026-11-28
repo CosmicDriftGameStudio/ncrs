@@ -6,6 +6,7 @@ mod ids_not_reused;
 mod keys;
 mod mail_move_migration;
 mod mail_origin_migration;
+mod mail_rule_suggestion_migration;
 mod releases;
 mod rule_mail_migration;
 mod schema_and_stats;

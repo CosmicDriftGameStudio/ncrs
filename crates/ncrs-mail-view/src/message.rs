@@ -15,6 +15,17 @@ pub enum Scope {
     },
 }
 
+/// What the menu of a mail row offers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowEntry {
+    Read,
+    Move,
+    Delete,
+    SaveAttachments,
+    ShowPlan,
+    RuleFromMail,
+}
+
 /// What a finished call on a mail was for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Done {
@@ -66,6 +77,14 @@ pub enum Message {
     MenuEnter,
     MenuCursor(usize),
     MenuPicked(String),
+    /// The key for the menu of the row under the cursor (a tap of Option).
+    OpenMenuKey,
+    /// A right click on the row at this place.
+    OpenMenuAt(usize),
+    RowMenuPicked(RowEntry),
+    /// Measure the marked row, for the place of its menu.
+    MeasureRow,
+    RowMeasured(Option<iced::Rectangle>),
     CloseMenu,
     Event(MailEvent),
     BoxesLoaded(Result<Vec<Mailbox>, SourceError>),

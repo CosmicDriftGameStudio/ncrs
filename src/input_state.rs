@@ -125,6 +125,9 @@ pub struct InputState {
     /// The Platz tab is up and neither the filter, its menu nor its confirm has the keys: an
     /// Option tap opens the menu of the row.
     pub space_menu_key: bool,
+    /// The Mail tab is up and neither the delete question, the folder choice, the mailboxes nor
+    /// its row menu has the keys: an Option tap opens the menu of the row.
+    pub mail_menu_key: bool,
     /// The same for the Git tab.
     pub git_menu_key: bool,
     /// A row is held with the left button: the pointer and the button decide
@@ -281,7 +284,11 @@ impl InputState {
                     return (nothing_else_up && self.git_menu_key)
                         .then_some(Message::GitView(git, ncrs_git_view::Message::OpenMenuKey));
                 }
-                if self.viewer || self.notes || self.filing || self.mail {
+                if self.mail {
+                    return (nothing_else_up && self.mail_menu_key)
+                        .then_some(Message::Mail(ncrs_mail_view::Message::OpenMenuKey));
+                }
+                if self.viewer || self.notes || self.filing {
                     return None;
                 }
                 if self.monitor {

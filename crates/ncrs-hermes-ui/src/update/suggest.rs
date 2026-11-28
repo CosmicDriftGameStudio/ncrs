@@ -9,7 +9,7 @@ use iced::Task;
 use ncrs_core::INDEX_NOT_OPEN;
 use ncrs_filing::filing::Phase;
 use ncrs_filing::sorting::{self, SuggestError, Suggested};
-use ncrs_index::{Rule, RuleId, RuleOrigin, TargetId};
+use ncrs_index::{MailSuggestionKey, Rule, RuleId, RuleOrigin, RuleStage, TargetId};
 use ncrs_intake::SortSource;
 
 use super::Outcome;
@@ -19,7 +19,7 @@ use crate::message::{Message, RulesMessage};
 use crate::rule_form::{RuleForm, RuleFormTarget};
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
-use crate::suggest::{Editing, Found, Suggest, SuggestFor, SuggestMessage};
+use crate::suggest::{Editing, Found, MailTab, Suggest, SuggestFor, SuggestMessage};
 
 fn send(message: SuggestMessage) -> Message {
     Message::Suggest(message)
@@ -50,6 +50,15 @@ pub fn open_rule(hermes: &mut Hermes, source: SortSource, path: PathBuf, ctx: &C
         Suggest::new(SuggestFor::File { source, path }, 0),
         ctx,
     )
+}
+
+/// "Hermes: Regeln vorschlagen" while mail sources exist: the rules the mail
+/// filed before tells.
+pub fn open_mail(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Outcome {
+    if hermes.filing_config.mail_sources.is_empty() {
+        return (Task::none(), Vec::new());
+    }
+    open(hermes, Suggest::new(SuggestFor::Mail, 0), ctx)
 }
 
 fn open(hermes: &mut Hermes, dialog: Suggest, ctx: &Ctx<'_>) -> Outcome {
@@ -122,6 +131,12 @@ fn start(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
         return Task::none();
     };
     let model_of = model_of(hermes);
+    let mail_sources: Vec<_> = hermes
+        .filing_config
+        .mail_sources
+        .iter()
+        .map(|setting| setting.source.clone())
+        .collect();
     Task::perform(
         tokio::task::spawn_blocking(move || {
             let model = model_of();
@@ -136,6 +151,10 @@ fn start(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
                     Some(&stop),
                 )
                 .map(Found::Target),
+                SuggestFor::Mail => {
+                    sorting::suggest_mail_rules(&sorting_access, asked, &mail_sources, Some(&stop))
+                        .map(|found| Found::Mail(Box::new(found)))
+                }
                 SuggestFor::File { source, path } => {
                     sorting::suggest_rule_for(&sorting_access, asked, &source, &path, Some(&stop))
                         .map(|found| Found::File(Box::new(found)))
@@ -240,7 +259,103 @@ fn handle(
             close(hermes);
             Task::none()
         }
+        SuggestMessage::OpenMail => {
+            let (task, _) = open_mail(hermes, ctx);
+            task
+        }
+        SuggestMessage::NextTab => {
+            if let Some(state) = hermes
+                .suggest
+                .as_mut()
+                .filter(|state| state.mail().is_some())
+            {
+                show_tab(state, state.mail_tab.next());
+            }
+            Task::none()
+        }
+        SuggestMessage::ShowTab(tab) => {
+            if let Some(state) = hermes.suggest.as_mut() {
+                show_tab(state, tab);
+            }
+            Task::none()
+        }
+        SuggestMessage::Restore(at) => decide_dismissed(hermes, at, Decision::Restore, ctx),
+        SuggestMessage::Never(at) => decide_dismissed(hermes, at, Decision::Never, ctx),
+        SuggestMessage::MailDecided { generation, result } => {
+            let Some(state) = hermes
+                .suggest
+                .as_mut()
+                .filter(|s| s.generation == generation)
+            else {
+                return Task::none();
+            };
+            match result {
+                Ok(()) => {
+                    state.restart();
+                    start(hermes, ctx)
+                }
+                Err(detail) => {
+                    state.problem = Some(detail);
+                    Task::none()
+                }
+            }
+        }
     }
+}
+
+fn show_tab(state: &mut Suggest, tab: MailTab) {
+    state.mail_tab = tab;
+    state.cursor = 0;
+}
+
+#[derive(Clone, Copy)]
+enum Decision {
+    Restore,
+    Never,
+}
+
+/// "Wieder vorschlagen" and "Nie mehr vorschlagen" on a turned down sender;
+/// the list is made anew afterwards.
+fn decide_dismissed(
+    hermes: &mut Hermes,
+    at: usize,
+    decision: Decision,
+    ctx: &Ctx<'_>,
+) -> Task<Message> {
+    let Some(state) = hermes.suggest.as_ref() else {
+        return Task::none();
+    };
+    let Some(decided) = state
+        .mail()
+        .and_then(|found| found.dismissed.get(at))
+        .cloned()
+    else {
+        return Task::none();
+    };
+    let generation = state.generation;
+    let Some(access) = hermes
+        .filing
+        .as_ref()
+        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
+    else {
+        return Task::none();
+    };
+    let key: MailSuggestionKey = decided.key;
+    Task::perform(
+        tokio::task::spawn_blocking(move || {
+            match decision {
+                Decision::Restore => sorting::suggest_mail_again(&access, &key),
+                Decision::Never => sorting::never_suggest_mail(&access, &key, &decided.name),
+            }
+            .map_err(|error| error.to_string())
+        }),
+        move |joined| {
+            send(SuggestMessage::MailDecided {
+                generation,
+                result: joined.unwrap_or_else(|join| Err(join.to_string())),
+            })
+        },
+    )
 }
 
 fn move_cursor(hermes: &mut Hermes, delta: isize) -> Task<Message> {
@@ -273,6 +388,9 @@ fn edit(hermes: &mut Hermes, at: usize) -> Task<Message> {
     let Some(state) = hermes.suggest.as_ref() else {
         return Task::none();
     };
+    if state.mail().is_some() {
+        return edit_mail(hermes, at);
+    }
     let (Some(target), Some(suggested)) = (
         state.target(),
         state
@@ -298,6 +416,46 @@ fn edit(hermes: &mut Hermes, at: usize) -> Task<Message> {
         .open_form(form);
     if let Some(edited_state) = hermes.suggest.as_mut() {
         edited_state.editing = Some(Editing {
+            at,
+            rules_before: None,
+        });
+    }
+    after_rules(hermes);
+    if fresh {
+        reload_rules(hermes)
+    } else {
+        Task::none()
+    }
+}
+
+/// "Ändern…" on a mail rule: the form starts with its conditions, pattern and
+/// the folder the mail moves to, "mit OK".
+fn edit_mail(hermes: &mut Hermes, at: usize) -> Task<Message> {
+    let Some(suggestion) = hermes
+        .suggest
+        .as_ref()
+        .and_then(|state| state.mail_fresh().get(at).cloned())
+    else {
+        return Task::none();
+    };
+    let rule = Rule {
+        id: RuleId::unused_in(&[]),
+        position: 1,
+        origin: RuleOrigin::Suggestion,
+        target: suggestion.target,
+        spec: suggestion.spec,
+    };
+    let mut form = RuleForm::from_suggestion(&rule);
+    form.target = RuleFormTarget::New;
+    form.mail_move_to = suggestion.move_to_folder.unwrap_or_default();
+    form.stage = RuleStage::WithOk;
+    let fresh = hermes.rules.is_none();
+    hermes
+        .rules
+        .get_or_insert_with(RulesPage::new)
+        .open_form(form);
+    if let Some(state) = hermes.suggest.as_mut() {
+        state.editing = Some(Editing {
             at,
             rules_before: None,
         });
@@ -348,6 +506,29 @@ fn reject(hermes: &mut Hermes, at: usize, ctx: &Ctx<'_>) -> Task<Message> {
     let Some(state) = hermes.suggest.as_mut() else {
         return Task::none();
     };
+    if let Some(turned_down) = state.mail_fresh().get(at).cloned() {
+        let generation = state.generation;
+        state.remove(at);
+        let Some(access) = hermes
+            .filing
+            .as_ref()
+            .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
+        else {
+            return Task::none();
+        };
+        return Task::perform(
+            tokio::task::spawn_blocking(move || {
+                sorting::dismiss_mail_suggestions(&access, &[turned_down])
+                    .map_err(|error| error.to_string())
+            }),
+            move |joined| {
+                send(SuggestMessage::Rejected {
+                    generation,
+                    result: joined.unwrap_or_else(|join| Err(join.to_string())),
+                })
+            },
+        );
+    }
     let (Some(target), Some(suggested)) = (state.target(), state.items().get(at).cloned()) else {
         return Task::none();
     };
@@ -377,6 +558,9 @@ fn adopt(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
     let Some(state) = hermes.suggest.as_mut().filter(|state| !state.saving) else {
         return Task::none();
     };
+    if state.mail().is_some() {
+        return adopt_mail(hermes, ctx);
+    }
     let (Some(target), true) = (state.target(), state.found.is_some()) else {
         return Task::none();
     };
@@ -396,6 +580,46 @@ fn adopt(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
     state.problem = None;
     Task::perform(
         tokio::task::spawn_blocking(move || sorting::adopt(&access, &target, &take).map(|_| ())),
+        move |joined| {
+            send(SuggestMessage::Adopted {
+                generation,
+                result: joined
+                    .map_err(|join| join.to_string())
+                    .and_then(|done| done.map_err(|error| error.to_string())),
+            })
+        },
+    )
+}
+
+/// "n Regeln übernehmen": the ticked rules of the list of new ones.
+fn adopt_mail(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
+    let Some(state) = hermes
+        .suggest
+        .as_mut()
+        .filter(|state| !state.saving && state.mail_tab == MailTab::New)
+    else {
+        return Task::none();
+    };
+    let take = state.mail_ticked();
+    if take.is_empty() {
+        return Task::none();
+    }
+    let generation = state.generation;
+    let Some(access) = hermes
+        .filing
+        .as_ref()
+        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
+    else {
+        return Task::none();
+    };
+    if let Some(saving) = hermes.suggest.as_mut() {
+        saving.saving = true;
+        saving.problem = None;
+    }
+    Task::perform(
+        tokio::task::spawn_blocking(move || {
+            sorting::adopt_mail_suggestions(&access, &take).map(|_| ())
+        }),
         move |joined| {
             send(SuggestMessage::Adopted {
                 generation,

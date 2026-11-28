@@ -637,6 +637,8 @@ pub struct PromptKeyState {
     pub mail_confirm: bool,
     /// The Mail tab has the folder choice for a move up.
     pub mail_move: bool,
+    /// The Mail tab has the menu of a row up.
+    pub mail_menu: bool,
     /// The Mail tab has the list of mailboxes open.
     pub mail_boxes: bool,
     /// The keys of the Mail tab, shared like the keymap.
@@ -747,6 +749,7 @@ impl Default for PromptKeyState {
             mail: false,
             mail_confirm: false,
             mail_move: false,
+            mail_menu: false,
             mail_boxes: false,
             mail_keys: Arc::default(),
             space: false,

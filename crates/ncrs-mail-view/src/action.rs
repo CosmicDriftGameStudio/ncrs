@@ -21,6 +21,8 @@ pub enum Action {
     SaveAttachments { mail: MailRef, parts: Vec<String> },
     /// Open Settings on the Accounts page; `account` is the one that needs attention.
     OpenAccounts { account: Option<String> },
+    /// Open the rule form for a new rule made from this mail.
+    RuleFromMail(MailRef),
     /// Open the filing tab on the plan for this mailbox.
     OpenFilingPlan(MailSortSource),
     /// Nothing is left to leave with Esc: the app may close the tab.

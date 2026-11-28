@@ -18,6 +18,7 @@ use ncrs_index_types::kinds;
 mod locations;
 mod mail;
 mod mail_filing;
+mod mail_suggestion;
 mod migrations;
 mod model;
 mod names;
@@ -56,6 +57,10 @@ pub use mail::{
     InsertedMail, MailAttachmentInfo, MailHeader, MailHit, MailInFolder, MailQuery, NewMail,
 };
 pub use mail_filing::{MailMove, NewMailMove};
+pub use mail_suggestion::{
+    MailAttachmentHash, MailSuggestionKey, MailSuggestionRecord, MailSuggestionState,
+    SuggestionMail,
+};
 pub use model::{amount_digits, amount_text, MINOR_UNITS_PER_UNIT};
 pub use model::{iban_is_valid, is_iban_separator, is_tax_id_separator, tag_name};
 pub use model::{

@@ -9,13 +9,14 @@ use iced::futures::StreamExt as _;
 use iced::{Subscription, Task};
 use ncrs_index::DocumentId;
 use ncrs_ui_kit::confirm::ConfirmFocus;
-use ncrs_ui_kit::row_scroll::focused_row_into_view;
+use ncrs_ui_kit::row_scroll::{focused_row_into_view, row_in_window, FOCUSED_ROW_ID};
 
 use crate::action::Action;
 use crate::ctx::Ctx;
-use crate::message::{Done, Message, Scope};
+use crate::menu::{menu_items, next_enabled, MenuItem};
+use crate::message::{Done, Message, RowEntry, Scope};
 use crate::source::{MailEvent, MailItem, MailRef, MailSource, SourceError};
-use crate::state::{DeleteAsk, Failure, Mode, MovePicker, State};
+use crate::state::{DeleteAsk, Failure, Mode, MovePicker, RowMenu, State};
 
 pub type Outcome = (Task<Message>, Vec<Action>);
 
@@ -433,7 +434,10 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
 }
 
 fn escape(state: &mut State) -> Outcome {
-    if state.confirm.take().is_some() || state.move_picker.take().is_some() {
+    if state.confirm.take().is_some()
+        || state.move_picker.take().is_some()
+        || state.row_menu.take().is_some()
+    {
         return nothing();
     }
     if state.boxes_open {
@@ -618,6 +622,57 @@ fn boxes_loaded(
     }
 }
 
+fn row_menu_items(state: &State, ctx: &Ctx) -> Vec<MenuItem> {
+    menu_items(state.current(), plan_source(&state.scope, ctx).is_some())
+}
+
+fn open_row_menu(state: &mut State, ctx: &Ctx) -> Outcome {
+    let free = state.mode == Mode::List
+        && !state.boxes_open
+        && state.confirm.is_none()
+        && state.move_picker.is_none();
+    if !free || state.current().is_none() {
+        return nothing();
+    }
+    let items = row_menu_items(state, ctx);
+    let cursor = items.iter().position(|item| item.enabled).unwrap_or(0);
+    state.row_menu = Some(RowMenu { cursor, row: None });
+    quiet(measure_row())
+}
+
+fn measure_row() -> Task<Message> {
+    row_in_window(LIST_ID, FOCUSED_ROW_ID).map(Message::RowMeasured)
+}
+
+fn step_row_menu(state: &mut State, step: isize, ctx: &Ctx) {
+    let items = row_menu_items(state, ctx);
+    if let Some(menu) = state.row_menu.as_mut() {
+        menu.cursor = next_enabled(&items, menu.cursor, step);
+    }
+}
+
+fn pick_row_entry(state: &mut State, entry: RowEntry, ctx: &Ctx) -> Outcome {
+    state.row_menu = None;
+    match (entry.command(), state.current()) {
+        (Some(command), _) => apply(state, command, ctx),
+        (None, Some(item)) => ask(Action::RuleFromMail(item.reference())),
+        (None, None) => nothing(),
+    }
+}
+
+fn enter_row_menu(state: &mut State, ctx: &Ctx) -> Outcome {
+    let cursor = state.row_menu.map_or(0, |menu| menu.cursor);
+    let picked = row_menu_items(state, ctx)
+        .into_iter()
+        .nth(cursor)
+        .filter(|item| item.enabled)
+        .map(|item| item.entry);
+    match picked {
+        Some(entry) => pick_row_entry(state, entry, ctx),
+        None => nothing(),
+    }
+}
+
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     let outcome = apply(state, message, ctx);
     crate::texts::refresh(state, ctx);
@@ -705,6 +760,45 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             }
             None => nothing(),
         },
+        Message::OpenMenuKey => open_row_menu(state, ctx),
+        Message::OpenMenuAt(index) => {
+            let (task, actions) = set_cursor(state, index, ctx);
+            let opened = open_row_menu(state, ctx).0;
+            // The marked row moves with the next layout, so it is measured after it.
+            let measured = if state.row_menu.is_some() {
+                Task::done(Message::MeasureRow)
+            } else {
+                Task::none()
+            };
+            (Task::batch([task, opened.discard(), measured]), actions)
+        }
+        Message::RowMenuPicked(entry) => pick_row_entry(state, entry, ctx),
+        Message::MeasureRow => quiet(measure_row()),
+        Message::RowMeasured(row) => {
+            if let Some(menu) = state.row_menu.as_mut() {
+                menu.row = row;
+            }
+            nothing()
+        }
+        Message::MenuUp | Message::MenuDown if state.row_menu.is_some() => {
+            step_row_menu(
+                state,
+                if matches!(message, Message::MenuUp) {
+                    -1
+                } else {
+                    1
+                },
+                ctx,
+            );
+            nothing()
+        }
+        Message::MenuCursor(index) if state.row_menu.is_some() => {
+            if let Some(menu) = state.row_menu.as_mut() {
+                menu.cursor = index;
+            }
+            nothing()
+        }
+        Message::MenuEnter if state.row_menu.is_some() => enter_row_menu(state, ctx),
         Message::MenuUp | Message::MenuDown => {
             if let Some(picker) = state.move_picker.as_mut() {
                 let last = picker.folders.len().saturating_sub(1);
@@ -736,6 +830,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::MenuPicked(folder) => pick_folder(state, folder, ctx),
         Message::CloseMenu => {
+            state.row_menu = None;
             state.move_picker = None;
             nothing()
         }

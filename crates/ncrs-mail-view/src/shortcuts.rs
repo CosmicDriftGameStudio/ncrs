@@ -189,6 +189,7 @@ impl MailKeys {
 pub struct KeyMode {
     pub confirm_open: bool,
     pub move_open: bool,
+    pub row_menu_open: bool,
     pub boxes_open: bool,
 }
 
@@ -212,7 +213,7 @@ pub fn mail_key(
             _ => None,
         };
     }
-    if mode.move_open {
+    if mode.move_open || mode.row_menu_open {
         if !modifiers.is_empty() {
             return None;
         }

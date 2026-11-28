@@ -15,7 +15,7 @@ mod common;
 use std::sync::Arc;
 
 use ncrs_mail_view::{
-    open_reading, run_job, Action, Failure, Job, MailRef, Message, Scope, SourceError,
+    open_reading, run_job, Action, Failure, Job, MailRef, Message, RowEntry, Scope, SourceError,
 };
 
 use common::{
@@ -244,4 +244,64 @@ fn run_job_reports_what_the_source_said() {
             ..
         }
     ));
+}
+
+#[test]
+fn the_row_menu_walks_with_the_arrows_and_asks_the_delete_question() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(&mut state, Message::OpenMenuKey, &ctx);
+    assert_eq!(state.row_menu().unwrap().cursor, 0);
+    send(&mut state, Message::MenuDown, &ctx);
+    send(&mut state, Message::MenuDown, &ctx);
+    assert_eq!(state.row_menu().unwrap().cursor, 2);
+    send(&mut state, Message::MenuEnter, &ctx);
+    assert!(state.row_menu().is_none());
+    assert!(state.confirm().is_some());
+}
+
+#[test]
+fn a_right_click_puts_the_cursor_on_the_row_and_opens_its_menu() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(&mut state, Message::OpenMenuAt(3), &ctx);
+    assert_eq!(state.cursor(), 3);
+    assert!(state.row_menu().is_some());
+}
+
+#[test]
+fn escape_closes_the_row_menu_before_the_tab() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(&mut state, Message::OpenMenuKey, &ctx);
+    assert_eq!(send(&mut state, Message::Escape, &ctx), vec![]);
+    assert!(state.row_menu().is_none());
+    assert_eq!(
+        send(&mut state, Message::Escape, &ctx),
+        vec![Action::Closed]
+    );
+}
+
+#[test]
+fn the_entries_of_the_row_menu_run_the_commands_of_the_tab() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let mail = state.current().unwrap().reference();
+    send(&mut state, Message::OpenMenuKey, &ctx);
+    assert_eq!(
+        send(&mut state, Message::RowMenuPicked(RowEntry::Read), &ctx),
+        vec![Action::OpenBig(mail.clone())]
+    );
+    send(&mut state, Message::OpenMenuKey, &ctx);
+    assert_eq!(
+        send(
+            &mut state,
+            Message::RowMenuPicked(RowEntry::RuleFromMail),
+            &ctx
+        ),
+        vec![Action::RuleFromMail(mail)]
+    );
+    send(&mut state, Message::OpenMenuKey, &ctx);
+    send(&mut state, Message::RowMenuPicked(RowEntry::Move), &ctx);
+    assert!(state.move_picker().is_some());
 }

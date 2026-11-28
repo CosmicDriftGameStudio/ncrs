@@ -5,6 +5,8 @@
 
 mod access;
 mod mail_sorting;
+mod mail_suggest;
+mod mail_suggest_store;
 mod plan_run;
 mod questions;
 mod read_unknown;
@@ -22,6 +24,14 @@ pub use mail_sorting::{
     automatic_entries, plan_mail, run_mail, undo_mail_run, AttachmentRow, MailOutcome, MailPlan,
     MailPlanRow, MailRunAttachment, MailRunEntry, MailRunReport, MailRunRequest, MailServer,
     MailServerError, MailUndoReport,
+};
+pub use mail_suggest::{
+    sender_parts, suggest_mail_rules, MailDecided, MailExample, MailMisfit, MailSuggestion,
+    MailSuggestions, MisfitReason,
+};
+pub use mail_suggest_store::{
+    adopt_mail_suggestions, dismiss_mail_suggestions, mark_mail_suggestion_taken,
+    never_suggest_mail, suggest_mail_again,
 };
 pub use plan_run::{
     plan, plan_with_rules, PlanError, PlanFiles, PlanRequest, PlanRow, RowPlace, RowState,

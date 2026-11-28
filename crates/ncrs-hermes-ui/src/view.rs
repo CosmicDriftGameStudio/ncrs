@@ -21,9 +21,9 @@ use crate::rules_page::RulesPage;
 use crate::state::Hermes;
 use crate::ui::{
     activity as activity_ui, automatic_ask as automatic_ask_ui, confirm_again as confirm_again_ui,
-    filing_status as filing_status_ui, rules as rules_ui, saved_queries as saved_queries_ui,
-    sorting as sorting_ui, source_dialog as source_dialog_ui, suggest as suggest_ui,
-    tags as tags_ui, target_dialog as target_dialog_ui,
+    filing_status as filing_status_ui, mail_suggest as mail_suggest_ui, rules as rules_ui,
+    saved_queries as saved_queries_ui, sorting as sorting_ui, source_dialog as source_dialog_ui,
+    suggest as suggest_ui, tags as tags_ui, target_dialog as target_dialog_ui,
 };
 
 /// What drawing the Hermes pages reads from the app.
@@ -177,6 +177,18 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
                     path: shown_path(&target.path, ctx.home),
                 })
             });
+            if matches!(state.subject, crate::suggest::SuggestFor::Mail) {
+                let named = |id: &ncrs_index::TargetId| {
+                    targets
+                        .iter()
+                        .position(|listed| &listed.target.id == id)
+                        .and_then(|at| {
+                            Some(format!("T{} {}", at + 1, targets.get(at)?.target.name))
+                        })
+                        .unwrap_or_else(|| id.as_str().to_owned())
+                };
+                return mail_suggest_ui::dialog(state, &named, window, lang, palette);
+            }
             let built_in = KindCatalog::default();
             let kinds = hermes.rules.as_ref().map_or(&built_in, RulesPage::kinds);
             suggest_ui::dialog(state, target.as_ref(), kinds, window, lang, palette)

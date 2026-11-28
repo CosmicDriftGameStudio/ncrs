@@ -24,8 +24,8 @@ use ncrs_ui_kit::format::size_shown;
 use ncrs_ui_kit::kit::scrim;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
-    menu_rows_height, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
-    POPUP_MENU_WIDTH,
+    menu_rows_height, popup_layer, popup_menu_rows, popup_under_row, MenuRow, PopupEntry,
+    RightPress, RowAnchor, POPUP_MENU_WIDTH,
 };
 use ncrs_ui_kit::theme::{self, size};
 
@@ -92,16 +92,18 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
             Item::Row(_) => size::SIZE_ROW,
         };
     }
-    let viewport = (ctx.window.height - LIST_TOP - BELOW_LIST).max(size::SIZE_ROW);
-    let in_view = (content_top - state.list_scroll).clamp(0.0, viewport - size::SIZE_ROW);
-    let row_top = LIST_TOP + in_view;
-    let below = row_top + size::SIZE_ROW;
-    let y = if below + height > ctx.window.height {
-        (row_top - height).max(0.0)
-    } else {
-        below
-    };
-    Point::new(MENU_X, y)
+    popup_under_row(
+        RowAnchor {
+            window_height: ctx.window.height,
+            list_top: LIST_TOP,
+            below_list: BELOW_LIST,
+            row_height: size::SIZE_ROW,
+            row_offset: content_top,
+            scroll: state.list_scroll,
+        },
+        MENU_X,
+        height,
+    )
 }
 
 fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {

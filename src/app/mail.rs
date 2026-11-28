@@ -271,6 +271,9 @@ impl App {
             }
             Ask::AskHermes(_) => self.update_hermes_chat(HermesChatMessage::Open),
             Ask::OpenFilingPlan(source) => self.open_mail_filing_plan(source),
+            Ask::RuleFromMail(mail) => self.run_hermes_flow(|hermes, hermes_ctx| {
+                ncrs_hermes_ui::open_rule_form(hermes, None, Some(mail.id), None, hermes_ctx)
+            }),
             Ask::OpenBig(mail) => {
                 let (state, task) = ncrs_mail_view::open_reading(mail, ctx);
                 self.mail = Some(state);

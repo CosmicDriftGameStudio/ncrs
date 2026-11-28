@@ -83,7 +83,7 @@ pub fn target_removal_key(key: &Key) -> Option<Message> {
 }
 
 /// The rules Hermes proposes: the arrows move, Space ticks, Enter takes the
-/// ticked ones over.
+/// ticked ones over, Tab goes to the next list of the mail rules.
 pub fn suggest_dialog_key(key: &Key) -> Option<Message> {
     use crate::message::SuggestMessage;
     let message = match key.as_ref() {
@@ -92,6 +92,7 @@ pub fn suggest_dialog_key(key: &Key) -> Option<Message> {
         Key::Named(Named::Space) => SuggestMessage::ToggleCursor,
         Key::Named(Named::Enter) => SuggestMessage::Adopt,
         Key::Named(Named::Escape) => SuggestMessage::Close,
+        Key::Named(Named::Tab) => SuggestMessage::NextTab,
         _ => return None,
     };
     Some(Message::Suggest(message))

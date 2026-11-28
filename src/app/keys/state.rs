@@ -41,6 +41,11 @@ impl App {
             .shown_git_tab()
             .filter(|_| !self.blocking_overlay_is_open());
         input.repos_menu_key = input.repos && !state.repos_text && !state.repos_menu;
+        input.mail_menu_key = input.mail
+            && !state.mail_confirm
+            && !state.mail_move
+            && !state.mail_boxes
+            && !state.mail_menu;
         input.space_menu_key =
             input.space && !state.space_filter && !state.space_menu && !state.space_confirm;
         input.git_menu_key = input.git.is_some() && state.git_context.takes_menu_key();
@@ -126,6 +131,7 @@ impl App {
         let mail_state = self.mail.as_ref().filter(|_| mail);
         let mail_confirm = mail_state.is_some_and(|state| state.confirm().is_some());
         let mail_move = mail_state.is_some_and(|state| state.move_picker().is_some());
+        let mail_menu = mail_state.is_some_and(|state| state.row_menu().is_some());
         let mail_boxes = mail_state.is_some_and(|state| state.boxes_open());
         let space = self.space_shown();
         let space_filter = space
@@ -213,6 +219,7 @@ impl App {
             mail,
             mail_confirm,
             mail_move,
+            mail_menu,
             mail_boxes,
             space,
             space_filter,

@@ -5,6 +5,7 @@ use iced::widget::{column, container, row, Column, Space};
 use iced::{alignment, Element, Length, Padding};
 use ncrs_core::Selection;
 use ncrs_i18n::Msg;
+use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::file_row::RowClick;
 use ncrs_ui_kit::format::day_in;
 use ncrs_ui_kit::kit::{self, Tone};
@@ -86,7 +87,7 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             MailRowState::Stale
         };
         let is_cursor = index == state.cursor();
-        let built = mail_row(
+        let row = mail_row(
             MailRow {
                 marks: MailMarks {
                     unread: item.unread,
@@ -113,6 +114,7 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 RowClick::Open => Message::RowOpened(index),
             },
         );
+        let built = context_area(row, Message::OpenMenuAt(index));
         list = list.push(if is_cursor {
             container(built).id(FOCUSED_ROW_ID).into()
         } else {
@@ -120,6 +122,18 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         });
     }
     page_scroll_padded(LIST_ID, list.into(), Padding::ZERO)
+}
+
+/// The open folder is a source of the filing that is not paused.
+pub(in crate::view) fn has_plan(state: &State, ctx: ViewCtx<'_>) -> bool {
+    match state.scope() {
+        Scope::Folder { account, folder } => ctx
+            .plan_sources
+            .iter()
+            .filter(|setting| setting.paused.is_none() && !setting.source.targets.is_empty())
+            .any(|setting| setting.source.account == *account && setting.source.folder == *folder),
+        Scope::AllInboxes => false,
+    }
 }
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -130,14 +144,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         kit::dim(counts, palette),
     ]
     .spacing(spacing::XS);
-    let has_plan = match state.scope() {
-        Scope::Folder { account, folder } => ctx
-            .plan_sources
-            .iter()
-            .filter(|setting| setting.paused.is_none() && !setting.source.targets.is_empty())
-            .any(|setting| setting.source.account == *account && setting.source.folder == *folder),
-        Scope::AllInboxes => false,
-    };
+    let has_plan = has_plan(state, ctx);
     let mut head_line =
         row![titles, Space::new().width(Length::Fill)].align_y(alignment::Vertical::Center);
     if has_plan {

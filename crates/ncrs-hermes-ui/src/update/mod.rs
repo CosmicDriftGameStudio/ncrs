@@ -46,7 +46,10 @@ pub use self::filing_job::{run_filing_work, run_filing_work_after};
 pub use self::lifecycle::SavedFilingApplies;
 pub use self::mail_runs::mail_changed;
 pub use self::status::{open_filing_status_page, request_hermes_counts, update_filing_status};
-pub use self::suggest::{open_rule as open_suggest_rule, open_scheme as open_suggest_scheme};
+pub use self::suggest::{
+    open_mail as open_suggest_mail, open_rule as open_suggest_rule,
+    open_scheme as open_suggest_scheme,
+};
 pub use self::targets::open_dialog_then_suggest as open_target_dialog;
 
 pub type Outcome = (Task<Message>, Vec<Action>);

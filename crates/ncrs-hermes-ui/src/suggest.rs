@@ -6,7 +6,9 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use ncrs_filing::sorting::{RuleForFile, SuggestError, Suggested, Suggestions};
+use ncrs_filing::sorting::{
+    MailSuggestion, MailSuggestions, RuleForFile, SuggestError, Suggested, Suggestions,
+};
 use ncrs_index::TargetId;
 use ncrs_intake::SortSource;
 
@@ -17,6 +19,27 @@ pub enum SuggestFor {
     Target(TargetId),
     /// The one rule a file without a rule needs.
     File { source: SortSource, path: PathBuf },
+    /// The rules of the senders whose mail was filed before.
+    Mail,
+}
+
+/// The three lists of the dialog of the mail rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MailTab {
+    #[default]
+    New,
+    Taken,
+    Dismissed,
+}
+
+impl MailTab {
+    pub fn next(self) -> Self {
+        match self {
+            Self::New => Self::Taken,
+            Self::Taken => Self::Dismissed,
+            Self::Dismissed => Self::New,
+        }
+    }
 }
 
 /// What the background work found.
@@ -24,6 +47,7 @@ pub enum SuggestFor {
 pub enum Found {
     Target(Suggestions),
     File(Box<RuleForFile>),
+    Mail(Box<MailSuggestions>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +87,8 @@ pub struct Suggest {
     pub saving: bool,
     pub problem: Option<String>,
     pub editing: Option<Editing>,
+    /// The list of the mail dialog that is shown.
+    pub mail_tab: MailTab,
 }
 
 impl Default for Suggest {
@@ -91,6 +117,7 @@ impl Suggest {
             saving: false,
             problem: None,
             editing: None,
+            mail_tab: MailTab::New,
         }
     }
 
@@ -106,6 +133,7 @@ impl Suggest {
         let again = self.again + 1;
         *self = Self {
             wish: self.wish.take(),
+            mail_tab: self.mail_tab,
             ..Self::new(self.subject.clone(), again)
         };
     }
@@ -114,6 +142,7 @@ impl Suggest {
         let count = match &found {
             Found::Target(suggestions) => suggestions.items.len(),
             Found::File(_) => 1,
+            Found::Mail(mail) => mail.fresh.len(),
         };
         self.ticks = vec![true; count];
         self.cursor = 0;
@@ -129,6 +158,36 @@ impl Suggest {
         match &self.found {
             Some(Found::Target(suggestions)) => &suggestions.items,
             _ => &[],
+        }
+    }
+
+    pub fn mail(&self) -> Option<&MailSuggestions> {
+        match &self.found {
+            Some(Found::Mail(found)) => Some(found),
+            _ => None,
+        }
+    }
+
+    pub fn mail_fresh(&self) -> &[MailSuggestion] {
+        self.mail().map_or(&[], |found| &found.fresh)
+    }
+
+    /// The ticked rules of the mail dialog.
+    pub fn mail_ticked(&self) -> Vec<MailSuggestion> {
+        self.mail_fresh()
+            .iter()
+            .zip(&self.ticks)
+            .filter(|(_, tick)| **tick)
+            .map(|(item, _)| item.clone())
+            .collect()
+    }
+
+    /// How many rows the list that is shown has.
+    pub fn visible_len(&self) -> usize {
+        match (&self.found, self.mail_tab) {
+            (Some(Found::Mail(found)), MailTab::Taken) => found.taken.len(),
+            (Some(Found::Mail(found)), MailTab::Dismissed) => found.dismissed.len(),
+            _ => self.ticks.len(),
         }
     }
 
@@ -150,6 +209,9 @@ impl Suggest {
     }
 
     pub fn toggle(&mut self, at: usize) {
+        if self.mail().is_some() && self.mail_tab != MailTab::New {
+            return;
+        }
         if let Some(tick) = self.ticks.get_mut(at) {
             *tick = !*tick;
             self.cursor = at;
@@ -157,7 +219,7 @@ impl Suggest {
     }
 
     pub fn move_cursor(&mut self, delta: isize) {
-        let last = self.ticks.len().saturating_sub(1);
+        let last = self.visible_len().saturating_sub(1);
         self.cursor = self.cursor.saturating_add_signed(delta).min(last);
     }
 
@@ -167,12 +229,24 @@ impl Suggest {
         match (&self.found, &self.subject) {
             (Some(Found::File(found)), _) => Some(found.target.clone()),
             (_, SuggestFor::Target(target)) => Some(target.clone()),
+            (_, SuggestFor::Mail) => {
+                let editing = self.editing.as_ref()?;
+                Some(self.mail_fresh().get(editing.at)?.target.clone())
+            }
             (_, SuggestFor::File { .. }) => None,
         }
     }
 
     /// Drops a proposal the user took into the rule form.
     pub fn remove(&mut self, at: usize) {
+        if let Some(Found::Mail(found)) = self.found.as_mut() {
+            if at < found.fresh.len() {
+                found.fresh.remove(at);
+                self.ticks.remove(at);
+                self.move_cursor(0);
+            }
+            return;
+        }
         if let Some(Found::Target(suggestions)) = self.found.as_mut() {
             if at < suggestions.items.len() {
                 suggestions.items.remove(at);
@@ -222,6 +296,20 @@ pub enum SuggestMessage {
     },
     /// Esc and "liegen lassen".
     Close,
+    /// "Hermes: Regeln vorschlagen" for the mail.
+    OpenMail,
+    /// Tab: the next list of the mail dialog.
+    NextTab,
+    ShowTab(MailTab),
+    /// "Wieder vorschlagen" on the n-th turned down sender.
+    Restore(usize),
+    /// "Nie mehr vorschlagen" on the n-th turned down sender.
+    Never(usize),
+    /// A turned down sender was restored or hidden for good.
+    MailDecided {
+        generation: u64,
+        result: Result<(), String>,
+    },
 }
 
 #[cfg(test)]
@@ -300,5 +388,30 @@ mod tests {
         assert_ne!(state.generation, generation);
         assert!(stop.load(Ordering::Relaxed));
         assert_eq!((state.again, &state.phase), (1, &SuggestPhase::Running));
+    }
+}
+
+#[cfg(test)]
+mod mail_tests {
+    use super::*;
+
+    #[test]
+    fn tabs_walk_round_and_only_the_new_list_is_ticked() {
+        assert_eq!(MailTab::New.next().next().next(), MailTab::New);
+        let mut state = Suggest::new(SuggestFor::Mail, 0);
+        state.loaded(Found::Mail(Box::new(MailSuggestions {
+            fresh: Vec::new(),
+            taken: Vec::new(),
+            dismissed: Vec::new(),
+            accounts: 0,
+            mails_read: 0,
+            learned_since: None,
+            rules_existing: 0,
+            model: ncrs_filing::sorting::ModelNote::Used,
+        })));
+        state.ticks = vec![true];
+        state.mail_tab = MailTab::Dismissed;
+        state.toggle(0);
+        assert_eq!(state.ticks, [true]);
     }
 }

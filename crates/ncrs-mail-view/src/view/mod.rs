@@ -15,14 +15,16 @@ use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::kit::{self, scrim, Tone};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
-    popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress, POPUP_MENU_WIDTH,
+    menu_rows_height, popup_at_row, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
+    POPUP_MENU_WIDTH,
 };
 use ncrs_ui_kit::theme;
 
 use crate::ctx::ViewCtx;
+use crate::menu::menu_items;
 use crate::message::Message;
 use crate::shortcuts::Shortcut;
-use crate::state::{DeleteAsk, MovePicker, State};
+use crate::state::{DeleteAsk, MovePicker, RowMenu, State};
 use crate::texts::{failure_text, fill};
 
 const TAB_SUBJECT_CHARS: usize = 28;
@@ -175,6 +177,40 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
     )
 }
 
+fn row_menu<'a>(menu: RowMenu, state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let mut rows = Vec::new();
+    for (index, item) in menu_items(state.current(), list::has_plan(state, ctx))
+        .into_iter()
+        .enumerate()
+    {
+        if item.starts_group {
+            rows.push(MenuRow::Separator);
+        }
+        let entry = PopupEntry {
+            label: ctx.lang.text(item.label).to_owned(),
+            key: item
+                .key
+                .map(|shortcut| ctx.keys.label(shortcut))
+                .filter(|label| !label.is_empty()),
+            is_selected: index == menu.cursor,
+            on_press: item.enabled.then_some(Message::RowMenuPicked(item.entry)),
+            on_hover: item.enabled.then_some(Message::MenuCursor(index)),
+        };
+        rows.push(if item.is_danger {
+            MenuRow::Danger(entry)
+        } else {
+            MenuRow::Entry(entry)
+        });
+    }
+    let height = menu_rows_height(&rows);
+    let origin = match menu.row {
+        Some(row) => popup_at_row(row.y, row.height, ctx.window.height, MENU_ORIGIN.x, height),
+        None => MENU_ORIGIN,
+    };
+    let popup = popup_menu_rows(rows, POPUP_MENU_WIDTH, origin, ctx.palette);
+    popup_layer(popup, Some(Message::CloseMenu), RightPress::Dismiss)
+}
+
 fn move_menu<'a>(picker: &'a MovePicker, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let rows = picker
         .folders
@@ -208,6 +244,8 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         layers = layers.push(scrim(delete_dialog(ask, ctx)));
     } else if let Some(picker) = state.move_picker() {
         layers = layers.push(move_menu(picker, ctx));
+    } else if let Some(menu) = state.row_menu() {
+        layers = layers.push(row_menu(*menu, state, ctx));
     }
     layers.into()
 }

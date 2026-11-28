@@ -24,6 +24,7 @@ use crate::reading_support::ReadProgress;
 
 mod filing;
 mod mail;
+mod mail_suggest;
 mod planning;
 mod suggest;
 mod watching;

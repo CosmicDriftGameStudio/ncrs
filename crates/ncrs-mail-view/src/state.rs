@@ -29,6 +29,14 @@ pub struct MovePicker {
     pub cursor: usize,
 }
 
+/// The menu of a mail row, open over the list: the entry the cursor is on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RowMenu {
+    pub cursor: usize,
+    /// Where the row the menu belongs to lies in the window, once the list was measured.
+    pub row: Option<iced::Rectangle>,
+}
+
 /// What the status bar says about a call that did not work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
@@ -66,6 +74,7 @@ pub struct State {
     pub sync: Option<SyncProgress>,
     pub confirm: Option<DeleteAsk>,
     pub move_picker: Option<MovePicker>,
+    pub row_menu: Option<RowMenu>,
     pub boxes_open: bool,
     pub boxes_cursor: usize,
     pub failure: Option<Failure>,
@@ -89,6 +98,7 @@ impl State {
             sync: None,
             confirm: None,
             move_picker: None,
+            row_menu: None,
             boxes_open: false,
             boxes_cursor: 0,
             failure: None,
@@ -134,6 +144,10 @@ impl State {
 
     pub fn move_picker(&self) -> Option<&MovePicker> {
         self.move_picker.as_ref()
+    }
+
+    pub fn row_menu(&self) -> Option<&RowMenu> {
+        self.row_menu.as_ref()
     }
 
     pub fn boxes_open(&self) -> bool {
