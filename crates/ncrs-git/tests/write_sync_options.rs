@@ -175,3 +175,33 @@ fn a_hanging_remote_is_killed_at_the_timeout() {
     );
     assert!(started.elapsed() < Duration::from_secs(20));
 }
+
+#[test]
+fn a_silent_http_remote_ends_long_before_the_overall_timeout() {
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (accepted, _keep_open) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let _ = accepted.send(stream);
+        }
+    });
+    let (_origin, repo) = with_origin();
+    repo.sh(&[
+        "remote",
+        "set-url",
+        "origin",
+        &format!("http://127.0.0.1:{port}/repo"),
+    ]);
+    repo.sh(&["config", "http.proxy", ""]);
+    let git = Git::open_unattended(repo.path())
+        .unwrap()
+        .with_stall_limit(Duration::from_secs(3));
+    let started = Instant::now();
+    let result = git.fetch(None);
+    assert!(
+        matches!(result, Err(ActionError::NetworkFailed { .. })),
+        "{result:?}"
+    );
+    assert!(started.elapsed() < Duration::from_secs(30));
+}

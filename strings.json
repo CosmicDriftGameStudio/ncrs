@@ -17831,6 +17831,12 @@
       "context": "Verb after a key in the Hermes chat footer: opens the Platz tab.",
       "en": "overview",
       "de": "Übersicht"
+    },
+    {
+      "key": "repos.cleanup_waiting_for",
+      "context": "Line in the clean-up pane of the Repos tab while the repositories are fetched and read: git is still working on this one repository. {repo} is its name.",
+      "en": "Waiting for {repo} …",
+      "de": "Wartet auf {repo} …"
     }
   ]
 }

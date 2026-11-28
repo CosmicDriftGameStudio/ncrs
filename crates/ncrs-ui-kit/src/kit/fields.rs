@@ -319,6 +319,18 @@ pub fn counted_text_field<'a, M: Clone + 'a>(
     .into()
 }
 
+/// iced types the letter of a ⌘ shortcut it does not know (⌘Z writes "z" on
+/// macOS). Ctrl+Alt stays: on Windows that is AltGr, which types `@`, `€`, ….
+fn binding_without_shortcut_letters<M>(
+    press: text_editor::KeyPress,
+) -> Option<text_editor::Binding<M>> {
+    let is_shortcut = press.modifiers.command() && !press.modifiers.alt();
+    match text_editor::Binding::from_key_press(press) {
+        Some(text_editor::Binding::Insert(_)) if is_shortcut => None,
+        binding => binding,
+    }
+}
+
 /// A field for a longer text that wraps and takes lines, set in the monospace
 /// font, as a note is edited. It fills the room it is given.
 pub fn text_area<'a, M: Clone + 'a>(
@@ -343,6 +355,7 @@ pub fn text_area_hinted<'a, M: Clone + 'a>(
         .id(id)
         .placeholder(placeholder.to_owned())
         .on_action(on_action)
+        .key_binding(binding_without_shortcut_letters)
         .font(crate::APP_FONT)
         .size(font_size::BODY)
         .padding(spacing::L)
@@ -366,4 +379,40 @@ pub fn text_area_hinted<'a, M: Clone + 'a>(
             }
         })
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::keyboard::{self, key, Key, Modifiers};
+    use iced::widget::text_editor::{Binding, KeyPress, Status};
+
+    use super::binding_without_shortcut_letters;
+
+    fn press(letter: &str, modifiers: Modifiers) -> Option<Binding<()>> {
+        binding_without_shortcut_letters(KeyPress {
+            key: Key::Character(letter.into()),
+            modified_key: Key::Character(letter.into()),
+            physical_key: key::Physical::Code(key::Code::KeyZ),
+            modifiers,
+            text: Some(letter.into()),
+            status: Status::Focused { is_hovered: false },
+        })
+    }
+
+    #[test]
+    fn a_command_shortcut_types_no_letter_but_plain_keys_and_alt_gr_still_type() {
+        assert!(press("z", keyboard::Modifiers::COMMAND).is_none());
+        assert!(matches!(
+            press("z", Modifiers::empty()),
+            Some(Binding::Insert('z'))
+        ));
+        assert!(matches!(
+            press("@", Modifiers::CTRL | Modifiers::ALT),
+            Some(Binding::Insert('@'))
+        ));
+        assert!(matches!(
+            press("v", Modifiers::COMMAND),
+            Some(Binding::Paste)
+        ));
+    }
 }
