@@ -138,6 +138,12 @@ pub struct Config {
     /// The `[notes]` section: where the notes tab keeps its files.
     #[serde(default)]
     pub notes: NotesSection,
+    /// The `[mail]` section as written; `load` checks it into `mail_accounts`.
+    #[serde(default, rename = "mail")]
+    pub mail_section: MailSection,
+    /// The mail accounts, in the order of the file.
+    #[serde(skip)]
+    pub mail_accounts: Vec<MailAccount>,
     /// The `[keys]` section as written; `load` turns it into `keymap`.
     #[serde(default)]
     pub keys: KeySection,
@@ -276,6 +282,8 @@ mod error;
 mod git_writes;
 pub mod instance_lock;
 mod loading;
+mod mail;
+mod mail_writes;
 mod paths;
 mod repos_writes;
 mod resolving;
@@ -293,6 +301,11 @@ pub use self::git_writes::{git_settings, write_git};
 pub use self::loading::from_text;
 use self::loading::*;
 pub use self::loading::{load, read_source};
+pub use self::mail::{
+    derive_mail_account_id, MailAccount, MailAccountSection, MailKind, MailSection, MailSecurity,
+    MailServer, MailServerSection, MailSince,
+};
+pub use self::mail_writes::{with_mail_accounts, write_mail_accounts};
 use self::paths::*;
 pub use self::paths::{
     data_dir_override, default_global_ssh_known_hosts_path, default_index_path,

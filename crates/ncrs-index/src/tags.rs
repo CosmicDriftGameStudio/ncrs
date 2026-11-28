@@ -151,7 +151,7 @@ impl Index {
              FROM document d
              LEFT JOIN sender s ON s.id = d.sender_id
              LEFT JOIN document_kind k ON k.id = d.kind_id
-             WHERE d.missing_since IS NULL",
+             WHERE d.missing_since IS NULL AND d.origin_kind = 'file'",
         )?;
         let rows = documents.query_map([], |row| {
             Ok([
@@ -173,7 +173,7 @@ impl Index {
             "SELECT t.name FROM document_tag dt
              JOIN document d ON d.id = dt.document_id
              JOIN tag t ON t.id = dt.tag_id
-             WHERE dt.automatic = 0 AND d.missing_since IS NULL",
+             WHERE dt.automatic = 0 AND d.missing_since IS NULL AND d.origin_kind = 'file'",
         )?;
         for name in own_rows.query_map([], |row| row.get::<_, String>(0))? {
             own.add(Some(name?));
@@ -311,7 +311,7 @@ impl Index {
 fn document_id_of(conn: &Connection, hash: &ContentHash) -> Result<Option<i64>, IndexError> {
     Ok(conn
         .query_row(
-            "SELECT id FROM document WHERE hash = ?1",
+            "SELECT id FROM document WHERE hash = ?1 AND origin_kind = 'file'",
             [hash.0.as_slice()],
             |row| row.get(0),
         )

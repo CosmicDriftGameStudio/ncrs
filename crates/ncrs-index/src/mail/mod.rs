@@ -1,0 +1,399 @@
+//! Mails and the text of their attachments as documents of their own origin.
+//! They never show up in the readers of files: those filter on
+//! `origin_kind = 'file'`.
+
+use chrono::{DateTime, Utc};
+use rusqlite::{params, Connection, OptionalExtension as _};
+
+use crate::documents::write_document_text;
+use crate::error::IndexError;
+use crate::index::Index;
+use crate::model::{
+    corrupt, timestamp_from_column, ContentHash, DocumentId, MailPlace, MailSyncState,
+};
+
+mod types;
+pub use types::{InsertedMail, MailAttachmentInfo, MailHeader, MailInFolder, NewMail};
+
+#[cfg(test)]
+mod tests;
+
+const HEADER_COLUMNS: &str = "h.document_id, h.account, h.message_id, h.sender, h.recipients,
+    h.subject, h.sent_at, h.flags, h.gone_since";
+
+struct HeaderRow {
+    id: i64,
+    account: String,
+    message_id: Option<String>,
+    sender: String,
+    recipients: String,
+    subject: String,
+    sent_at: Option<i64>,
+    flags: String,
+    gone_since: Option<i64>,
+}
+
+impl HeaderRow {
+    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            id: row.get(0)?,
+            account: row.get(1)?,
+            message_id: row.get(2)?,
+            sender: row.get(3)?,
+            recipients: row.get(4)?,
+            subject: row.get(5)?,
+            sent_at: row.get(6)?,
+            flags: row.get(7)?,
+            gone_since: row.get(8)?,
+        })
+    }
+
+    fn into_header(self) -> Result<MailHeader, IndexError> {
+        Ok(MailHeader {
+            id: DocumentId::new(self.id),
+            account: self.account,
+            message_id: self.message_id,
+            sender: self.sender,
+            recipients: self.recipients,
+            subject: self.subject,
+            sent_at: self
+                .sent_at
+                .map(|seconds| timestamp_from_column("mail_header.sent_at", seconds))
+                .transpose()?,
+            flags: self.flags,
+            gone_since: self
+                .gone_since
+                .map(|seconds| timestamp_from_column("mail_header.gone_since", seconds))
+                .transpose()?,
+        })
+    }
+}
+
+fn headers(
+    conn: &Connection,
+    sql: &str,
+    params: impl rusqlite::Params,
+) -> Result<Vec<MailHeader>, IndexError> {
+    let mut statement = conn.prepare(sql)?;
+    let rows = statement
+        .query_map(params, HeaderRow::read)?
+        .collect::<Result<Vec<_>, _>>()?;
+    rows.into_iter().map(HeaderRow::into_header).collect()
+}
+
+fn searchable_text(mail: &NewMail) -> String {
+    format!("{}\n{}\n\n{}", mail.subject, mail.sender, mail.text)
+}
+
+fn require_mail(conn: &Connection, id: DocumentId) -> Result<(), IndexError> {
+    let found = conn
+        .query_row(
+            "SELECT 1 FROM mail_header WHERE document_id = ?1",
+            [id.get()],
+            |_| Ok(()),
+        )
+        .optional()?;
+    found.ok_or(IndexError::DocumentNotFound(id))
+}
+
+fn insert_location(conn: &Connection, id: DocumentId, place: &MailPlace) -> Result<(), IndexError> {
+    conn.execute(
+        "INSERT OR IGNORE INTO mail_location (document_id, account, folder, uidvalidity, uid)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            id.get(),
+            place.account,
+            place.folder,
+            place.uidvalidity,
+            place.uid
+        ],
+    )?;
+    Ok(())
+}
+
+impl Index {
+    /// A hash that is already indexed gets only the new place, so a mail under
+    /// two labels stays one document.
+    pub fn insert_mail(&mut self, mail: &NewMail) -> Result<InsertedMail, IndexError> {
+        let tx = self.conn_mut().transaction()?;
+        let existing: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM document WHERE hash = ?1 AND origin_kind = 'mail'",
+                [mail.hash.0.as_slice()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(raw) = existing {
+            let id = DocumentId::new(raw);
+            insert_location(&tx, id, &mail.place)?;
+            tx.commit()?;
+            return Ok(InsertedMail { id, is_new: false });
+        }
+        tx.execute(
+            "INSERT INTO document (hash, path, source, received_at, status, origin_kind)
+             VALUES (?1, NULL, 'mail', ?2, 'new', 'mail')",
+            params![mail.hash.0.as_slice(), mail.received_at.timestamp()],
+        )?;
+        let id = DocumentId::new(tx.last_insert_rowid());
+        tx.execute(
+            "INSERT INTO mail_header
+                 (document_id, account, message_id, sender, recipients, subject, sent_at, flags)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                id.get(),
+                mail.place.account,
+                mail.message_id,
+                mail.sender,
+                mail.recipients,
+                mail.subject,
+                mail.sent_at.map(|sent| sent.timestamp()),
+                mail.flags,
+            ],
+        )?;
+        insert_location(&tx, id, &mail.place)?;
+        write_document_text(&tx, id, &searchable_text(mail))?;
+        tx.commit()?;
+        Ok(InsertedMail { id, is_new: true })
+    }
+
+    pub fn add_location(&self, mail: DocumentId, place: &MailPlace) -> Result<(), IndexError> {
+        require_mail(self.connection(), mail)?;
+        insert_location(self.connection(), mail, place)
+    }
+
+    /// Hangs the attachment on the mail. The attachment document is found by
+    /// its hash, so the same bytes in another mail reuse it; its text is
+    /// replaced by `text`. Only text and hash are kept, not the file.
+    pub fn link_attachment(
+        &mut self,
+        mail: DocumentId,
+        part: &str,
+        file_name: &str,
+        hash: &ContentHash,
+        text: &str,
+    ) -> Result<DocumentId, IndexError> {
+        let tx = self.conn_mut().transaction()?;
+        require_mail(&tx, mail)?;
+        let existing: Option<i64> = tx
+            .query_row(
+                "SELECT id FROM document WHERE hash = ?1 AND origin_kind = 'attachment'",
+                [hash.0.as_slice()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let attachment = match existing {
+            Some(raw) => DocumentId::new(raw),
+            None => {
+                tx.execute(
+                    "INSERT INTO document (hash, path, source, received_at, status, origin_kind)
+                     SELECT ?1, NULL, 'mail', received_at, 'new', 'attachment'
+                     FROM document WHERE id = ?2",
+                    params![hash.0.as_slice(), mail.get()],
+                )?;
+                DocumentId::new(tx.last_insert_rowid())
+            }
+        };
+        write_document_text(&tx, attachment, text)?;
+        tx.execute(
+            "INSERT INTO mail_attachment (mail_document_id, part, attachment_document_id, file_name)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (mail_document_id, part) DO UPDATE SET
+                 attachment_document_id = excluded.attachment_document_id,
+                 file_name = excluded.file_name",
+            params![mail.get(), part, attachment.get(), file_name],
+        )?;
+        tx.commit()?;
+        Ok(attachment)
+    }
+
+    /// Remembers the first time the server was found to have lost the mail.
+    pub fn mark_gone(&self, mail: DocumentId, at: DateTime<Utc>) -> Result<(), IndexError> {
+        let changed = self.connection().execute(
+            "UPDATE mail_header SET gone_since = coalesce(gone_since, ?2) WHERE document_id = ?1",
+            params![mail.get(), at.timestamp()],
+        )?;
+        if changed == 0 {
+            return Err(IndexError::DocumentNotFound(mail));
+        }
+        Ok(())
+    }
+
+    pub fn clear_gone(&self, mail: DocumentId) -> Result<(), IndexError> {
+        let changed = self.connection().execute(
+            "UPDATE mail_header SET gone_since = NULL WHERE document_id = ?1",
+            [mail.get()],
+        )?;
+        if changed == 0 {
+            return Err(IndexError::DocumentNotFound(mail));
+        }
+        Ok(())
+    }
+
+    /// Every mail with a place in the folder, gone ones included, in uid order.
+    pub fn mails_in(&self, account: &str, folder: &str) -> Result<Vec<MailInFolder>, IndexError> {
+        let mut statement = self.connection().prepare(&format!(
+            "SELECT {HEADER_COLUMNS}, l.uidvalidity, l.uid
+             FROM mail_header h JOIN mail_location l ON l.document_id = h.document_id
+             WHERE l.account = ?1 AND l.folder = ?2
+             ORDER BY l.uidvalidity, l.uid"
+        ))?;
+        let rows = statement
+            .query_map([account, folder], |row| {
+                Ok((
+                    HeaderRow::read(row)?,
+                    row.get::<_, u32>(9)?,
+                    row.get::<_, u32>(10)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(|(header, uidvalidity, uid)| {
+                Ok(MailInFolder {
+                    header: header.into_header()?,
+                    place: MailPlace {
+                        account: account.to_owned(),
+                        folder: folder.to_owned(),
+                        uidvalidity,
+                        uid,
+                    },
+                })
+            })
+            .collect()
+    }
+
+    /// A mail gone from the server is found as well.
+    pub fn mail_by_message_id(
+        &self,
+        account: &str,
+        message_id: &str,
+    ) -> Result<Option<MailHeader>, IndexError> {
+        let found = headers(
+            self.connection(),
+            &format!(
+                "SELECT {HEADER_COLUMNS} FROM mail_header h
+                 WHERE h.account = ?1 AND h.message_id = ?2
+                 ORDER BY h.document_id LIMIT 1"
+            ),
+            [account, message_id],
+        )?;
+        Ok(found.into_iter().next())
+    }
+
+    pub fn mail_places(&self, mail: DocumentId) -> Result<Vec<MailPlace>, IndexError> {
+        let mut statement = self.connection().prepare(
+            "SELECT account, folder, uidvalidity, uid FROM mail_location
+             WHERE document_id = ?1 ORDER BY account, folder, uidvalidity, uid",
+        )?;
+        let places = statement
+            .query_map([mail.get()], |row| {
+                Ok(MailPlace {
+                    account: row.get(0)?,
+                    folder: row.get(1)?,
+                    uidvalidity: row.get(2)?,
+                    uid: row.get(3)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(places)
+    }
+
+    pub fn attachments_of(&self, mail: DocumentId) -> Result<Vec<MailAttachmentInfo>, IndexError> {
+        let mut statement = self.connection().prepare(
+            "SELECT part, file_name, attachment_document_id FROM mail_attachment
+             WHERE mail_document_id = ?1 ORDER BY part",
+        )?;
+        let attachments = statement
+            .query_map([mail.get()], |row| {
+                Ok(MailAttachmentInfo {
+                    part: row.get(0)?,
+                    file_name: row.get(1)?,
+                    document: DocumentId::new(row.get(2)?),
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(attachments)
+    }
+
+    /// The mails that carried the bytes of the file, found by hash, so a moved
+    /// file keeps its mails. Oldest first.
+    pub fn mails_for_file(&self, file: DocumentId) -> Result<Vec<MailHeader>, IndexError> {
+        headers(
+            self.connection(),
+            &format!(
+                "SELECT DISTINCT {HEADER_COLUMNS}
+                 FROM document f
+                 JOIN document a ON a.hash = f.hash AND a.origin_kind = 'attachment'
+                 JOIN mail_attachment m ON m.attachment_document_id = a.id
+                 JOIN mail_header h ON h.document_id = m.mail_document_id
+                 WHERE f.id = ?1 AND f.origin_kind = 'file'
+                 ORDER BY h.sent_at IS NULL, h.sent_at, h.document_id"
+            ),
+            [file.get()],
+        )
+    }
+
+    pub fn mail_sync_state(
+        &self,
+        account: &str,
+        folder: &str,
+    ) -> Result<Option<MailSyncState>, IndexError> {
+        let found = self
+            .connection()
+            .query_row(
+                "SELECT uidvalidity, last_uid, modseq FROM mail_sync_state
+                 WHERE account = ?1 AND folder = ?2",
+                [account, folder],
+                |row| {
+                    Ok((
+                        row.get::<_, u32>(0)?,
+                        row.get::<_, u32>(1)?,
+                        row.get::<_, Option<i64>>(2)?,
+                    ))
+                },
+            )
+            .optional()?;
+        found
+            .map(|(uidvalidity, last_uid, stored_modseq)| {
+                let modseq = stored_modseq
+                    .map(|raw| {
+                        u64::try_from(raw).map_err(|_negative| {
+                            corrupt("mail_sync_state.modseq", &raw.to_string())
+                        })
+                    })
+                    .transpose()?;
+                Ok(MailSyncState {
+                    account: account.to_owned(),
+                    folder: folder.to_owned(),
+                    uidvalidity,
+                    last_uid,
+                    modseq,
+                })
+            })
+            .transpose()
+    }
+
+    pub fn save_mail_sync_state(&self, state: &MailSyncState) -> Result<(), IndexError> {
+        let modseq = state
+            .modseq
+            .map(|value| {
+                i64::try_from(value)
+                    .map_err(|_too_large| corrupt("mail_sync_state.modseq", &value.to_string()))
+            })
+            .transpose()?;
+        self.connection().execute(
+            "INSERT INTO mail_sync_state (account, folder, uidvalidity, last_uid, modseq)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (account, folder) DO UPDATE SET
+                 uidvalidity = excluded.uidvalidity, last_uid = excluded.last_uid,
+                 modseq = excluded.modseq",
+            params![
+                state.account,
+                state.folder,
+                state.uidvalidity,
+                state.last_uid,
+                modseq
+            ],
+        )?;
+        Ok(())
+    }
+}

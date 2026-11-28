@@ -16,6 +16,7 @@ mod key;
 mod key_store;
 use ncrs_index_types::kinds;
 mod locations;
+mod mail;
 mod migrations;
 mod model;
 mod names;
@@ -49,15 +50,16 @@ pub use key_store::{FileKeyStore, InMemoryKeyStore, KeyStore, KeyringKeyStore};
 pub use kinds::{
     CustomKind, KindCatalog, KindEntry, KindLanguage, KindSkip, Kinds, MAX_FREE_KIND_CHARS,
 };
+pub use mail::{InsertedMail, MailAttachmentInfo, MailHeader, MailInFolder, NewMail};
 pub use model::{amount_digits, amount_text, MINOR_UNITS_PER_UNIT};
 pub use model::{iban_is_valid, is_iban_separator, is_tax_id_separator, tag_name};
 pub use model::{
     Amount, BatchId, Combinator, Condition, ConditionKind, ContentHash, Currency, Document,
     DocumentFields, DocumentId, DocumentSource, DocumentStatus, Field, FieldOrigin, FieldOrigins,
-    FileStamp, HermesCounts, NewDocument, QuerySpec, ReviewEntry, ReviewEntryId, ReviewReason,
-    Rule, RuleConditions, RuleEvidence, RuleId, RuleOrigin, RuleSpec, RuleSuggestion, SavedQuery,
-    SavedQueryId, SenderAlias, SenderAliasKind, SenderAliasState, SenderAliases, StatusCounts,
-    SubtreePattern, TargetId,
+    FileStamp, HermesCounts, MailPlace, MailSyncState, NewDocument, Origin, QuerySpec, ReviewEntry,
+    ReviewEntryId, ReviewReason, Rule, RuleConditions, RuleEvidence, RuleId, RuleOrigin, RuleSpec,
+    RuleSuggestion, SavedQuery, SavedQueryId, SenderAlias, SenderAliasKind, SenderAliasState,
+    SenderAliases, StatusCounts, SubtreePattern, TargetId,
 };
 pub use query_hit::QueryHit;
 pub use regex_limits::compile_bounded_regex;

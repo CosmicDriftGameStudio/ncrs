@@ -240,7 +240,7 @@ impl Index {
         require_document(&tx, id)?;
         let holder_id: Option<i64> = tx
             .query_row(
-                "SELECT id FROM document WHERE hash = ?1 AND id != ?2",
+                "SELECT id FROM document WHERE hash = ?1 AND id != ?2 AND origin_kind = 'file'",
                 params![hash.0.as_slice(), id.get()],
                 |row| row.get(0),
             )

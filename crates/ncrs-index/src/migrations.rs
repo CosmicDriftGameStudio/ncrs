@@ -43,6 +43,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("migrations/035_duplicate_path_in_archive.sql"),
     include_str!("migrations/036_resolve_reviews_of_filed_documents.sql"),
     include_str!("migrations/037_targets_and_backlog.sql"),
+    include_str!("migrations/038_mail_origin.sql"),
 ];
 
 /// All pending steps run in one transaction together with the bump of

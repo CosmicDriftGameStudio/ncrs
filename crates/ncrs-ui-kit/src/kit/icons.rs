@@ -35,10 +35,13 @@ pub enum Icon {
     GitBranch,
     GitBranchPlus,
     Broom,
+    Mail,
+    Paperclip,
+    Reply,
 }
 
 impl Icon {
-    pub const ALL: [Self; 26] = [
+    pub const ALL: [Self; 29] = [
         Self::Clock,
         Self::Loader,
         Self::CircleCheck,
@@ -65,6 +68,9 @@ impl Icon {
         Self::GitBranch,
         Self::GitBranchPlus,
         Self::Broom,
+        Self::Mail,
+        Self::Paperclip,
+        Self::Reply,
     ];
 
     pub(super) const fn bytes(self) -> &'static [u8] {
@@ -101,6 +107,9 @@ impl Icon {
             Self::GitBranch => include_bytes!("../../../../assets/icons/git-branch.svg"),
             Self::GitBranchPlus => include_bytes!("../../../../assets/icons/git-branch-plus.svg"),
             Self::Broom => include_bytes!("../../../../assets/icons/broom.svg"),
+            Self::Mail => include_bytes!("../../../../assets/icons/mail.svg"),
+            Self::Paperclip => include_bytes!("../../../../assets/icons/paperclip.svg"),
+            Self::Reply => include_bytes!("../../../../assets/icons/reply.svg"),
         }
     }
 

@@ -411,6 +411,7 @@ pub struct HermesCell<'a, M> {
     angle: f32,
     tags: ShownTags,
     panel_width: f32,
+    mail_label: Option<String>,
     _message: std::marker::PhantomData<&'a M>,
 }
 
@@ -445,8 +446,17 @@ impl<'a, M: 'a> HermesCell<'a, M> {
             angle,
             tags,
             panel_width,
+            mail_label: None,
             _message: std::marker::PhantomData,
         }
+    }
+
+    /// Marks the file as one that came from or belongs to a mail; `label` is
+    /// what the mark says on hover.
+    #[must_use]
+    pub fn with_mail_mark(mut self, label: String) -> Self {
+        self.mail_label = Some(label);
+        self
     }
 
     fn tags(&self) -> &ShownTags {
@@ -572,10 +582,24 @@ impl<'a, M: 'a> HermesCell<'a, M> {
     /// The trailing cell, always [`HERMES_COLUMN_WIDTH`] wide and cut at its
     /// edge, so it never moves the size and date columns.
     fn status(self) -> Element<'a, M> {
-        let inner: Element<'a, M> = match &self.content {
+        let state: Element<'a, M> = match &self.content {
             HermesContent::None => Space::new().into(),
             HermesContent::File(state) => self.state_icon(*state, true),
             HermesContent::Folder(summary) => self.summary(summary.as_ref()),
+        };
+        let inner: Element<'a, M> = match self.mail_label.clone() {
+            Some(label) => row![
+                hint(
+                    kit::icon(Icon::Mail, self.palette.dim_text),
+                    label,
+                    &self.palette
+                ),
+                state,
+            ]
+            .spacing(ICON_COUNT_GAP)
+            .align_y(alignment::Vertical::Center)
+            .into(),
+            None => state,
         };
         container(inner)
             .padding(iced::Padding::ZERO.left(HERMES_CELL_GAP))
@@ -585,16 +609,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
     }
 
     fn state_icon(&self, state: HermesFileState, with_hint: bool) -> Element<'a, M> {
-        let color = theme::hermes_state_color(&self.palette, state);
-        let glyph = match state {
-            HermesFileState::Unread => kit::icon(Icon::Clock, color),
-            HermesFileState::Planned => kit::icon(Icon::CircleArrowRight, color),
-            HermesFileState::Reading => kit::icon_rotated(Icon::Loader, color, self.angle),
-            HermesFileState::Filed => kit::icon(Icon::CircleCheck, color),
-            HermesFileState::Inquiry => kit::icon(Icon::CircleHelp, color),
-            HermesFileState::Error => kit::icon(Icon::TriangleAlert, color),
-            HermesFileState::Excluded => kit::icon(Icon::Ban, color),
-        };
+        let glyph = state_glyph(state, &self.palette, self.angle);
         if with_hint {
             hint(
                 glyph,
@@ -687,6 +702,24 @@ fn display_name(entry: &FileEntry) -> String {
         format!("/{name}")
     } else {
         name
+    }
+}
+
+/// The icon of a Hermes state in its color; `angle` turns the spinner of a file being read.
+pub fn state_glyph<'a, M: 'a>(
+    state: HermesFileState,
+    palette: &Palette,
+    angle: f32,
+) -> Element<'a, M> {
+    let color = theme::hermes_state_color(palette, state);
+    match state {
+        HermesFileState::Unread => kit::icon(Icon::Clock, color),
+        HermesFileState::Planned => kit::icon(Icon::CircleArrowRight, color),
+        HermesFileState::Reading => kit::icon_rotated(Icon::Loader, color, angle),
+        HermesFileState::Filed => kit::icon(Icon::CircleCheck, color),
+        HermesFileState::Inquiry => kit::icon(Icon::CircleHelp, color),
+        HermesFileState::Error => kit::icon(Icon::TriangleAlert, color),
+        HermesFileState::Excluded => kit::icon(Icon::Ban, color),
     }
 }
 

@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 ncrs-config = { path = "../ncrs-config", version = "0.0.0" }
+ncrs-i18n = { path = "../ncrs-i18n", version = "0.0.0" }
 # runtime-tokio only: the default brings async-std as a second runtime.
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
 # ring like rustls elsewhere in the tree; the default aws-lc-rs is a second C library.
@@ -30,6 +31,17 @@ zeroize.workspace = true
 [features]
 # The App Store build: its own keychain service.
 sandbox = []
+# A plain (unencrypted) connection for the tests of the fake server; never in the app.
+test-support = []
+
+
+[dev-dependencies]
+# Turns on `test-support` for the integration tests: the plain connection to the fake server.
+ncrs-mail = { path = ".", version = "0.0.0", features = ["test-support"] }
+# The guard that stops a test from reaching the user's keychain.
+ncrs-fs = { path = "../ncrs-fs", version = "0.0.0", features = ["test-support"] }
+# A paused clock: the timeouts of the tests run without waiting.
+tokio = { version = "1", features = ["rt", "macros", "net", "time", "io-util", "test-util"] }
 
 [lints]
 workspace = true

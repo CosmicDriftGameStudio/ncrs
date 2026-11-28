@@ -9,8 +9,8 @@ use crate::error::IndexError;
 use crate::kinds::KindCatalog;
 
 pub use ncrs_index_types::{
-    amount_digits, amount_text, tag_name, Amount, ConditionKind, Currency, StatusCounts, TargetId,
-    MINOR_UNITS_PER_UNIT,
+    amount_digits, amount_text, tag_name, Amount, ConditionKind, Currency, MailPlace,
+    MailSyncState, Origin, StatusCounts, TargetId, MINOR_UNITS_PER_UNIT,
 };
 
 macro_rules! id_newtype {
@@ -459,6 +459,7 @@ pub struct QuerySpec {
     pub tags: BTreeSet<String>,
     /// Words that all occur in the full text.
     pub full_text: Option<String>,
+    pub origin: Origin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

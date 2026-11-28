@@ -1,0 +1,198 @@
+//! One row of a mail list: two lines in the grid of a file row.
+
+use iced::widget::text::Wrapping;
+use iced::widget::{button, column, container, mouse_area, row, text, Space};
+use iced::{alignment, Color, Element, Font, Length};
+use ncrs_core::Selection;
+use ncrs_i18n::Language;
+
+use crate::file_row::{state_glyph, tag_star, RowClick};
+use crate::hermes_state::{state_label, HermesFileState};
+use crate::kit::{self, Icon};
+use crate::layout::{HERMES_CELL_GAP, HERMES_COLUMN_WIDTH};
+use crate::palette::Palette;
+use crate::theme::{self, font_size, size, spacing};
+use crate::{APP_FONT, APP_FONT_BOLD};
+
+const SENDER_PORTION: u16 = 2;
+const SUBJECT_PORTION: u16 = 3;
+const DOT_DIAMETER: f32 = 7.0;
+const DOT_SLOT: f32 = 14.0;
+const MARK_GAP: f32 = 2.0;
+const SPINNER_REST: f32 = 0.0;
+
+/// What the mark column of a row says.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MailMarks {
+    pub unread: bool,
+    pub answered: bool,
+    pub attachments: u32,
+}
+
+/// How a row stands against the server: gone from it, or its account cannot
+/// be reached right now.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum MailRowState {
+    #[default]
+    Normal,
+    Deleted,
+    Stale,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct MailRow<'a> {
+    pub marks: MailMarks,
+    pub sender: &'a str,
+    pub subject: &'a str,
+    pub account: &'a str,
+    pub date: &'a str,
+    /// The second line: what Hermes did or waits for.
+    pub detail: &'a str,
+    pub status: Option<HermesFileState>,
+    pub state: MailRowState,
+    pub mark: Selection,
+    pub lang: Language,
+}
+
+fn mark_column<'a, M: 'a>(
+    marks: MailMarks,
+    deleted: bool,
+    ink: Color,
+    dot: Color,
+) -> Element<'a, M> {
+    let dot_slot: Element<'a, M> = if marks.unread {
+        crate::badge_dot::badge_dot(dot, DOT_DIAMETER)
+    } else {
+        Space::new().into()
+    };
+    let reply_slot: Element<'a, M> = if marks.answered {
+        kit::icon(Icon::Reply, ink)
+    } else {
+        Space::new().into()
+    };
+    let clip_slot: Element<'a, M> = if deleted {
+        kit::icon(Icon::Trash, ink)
+    } else if marks.attachments > 0 {
+        row![
+            kit::icon(Icon::Paperclip, ink),
+            text(marks.attachments.to_string())
+                .size(font_size::SMALL)
+                .color(ink)
+                .wrapping(Wrapping::None),
+        ]
+        .align_y(alignment::Vertical::Center)
+        .into()
+    } else {
+        Space::new().into()
+    };
+    row![
+        container(dot_slot)
+            .width(DOT_SLOT)
+            .align_x(alignment::Horizontal::Center),
+        container(reply_slot).width(size::ICON),
+        clip_slot,
+    ]
+    .spacing(MARK_GAP)
+    .align_y(alignment::Vertical::Center)
+    .width(size::MAIL_MARK_COLUMN)
+    .into()
+}
+
+pub fn mail_row<'a, M: Clone + 'a>(
+    mail: MailRow<'a>,
+    panel_active: bool,
+    palette: &Palette,
+    on_click: impl Fn(RowClick) -> M,
+) -> Element<'a, M> {
+    let highlighted = mail.mark.cursor && panel_active;
+    let faded = mail.state != MailRowState::Normal && !highlighted;
+    let ink = if faded {
+        palette.dim_text
+    } else {
+        theme::row_text_color(palette, false, highlighted, mail.mark.tagged, panel_active)
+    };
+    let quiet = if highlighted { ink } else { palette.dim_text };
+    let dot = if highlighted {
+        ink
+    } else {
+        palette.primary_button().0
+    };
+    let sender_font = if mail.marks.unread {
+        APP_FONT_BOLD
+    } else {
+        APP_FONT
+    };
+    let line = |content: &str, font: Font, color: Color| -> Element<'a, M> {
+        text(content.to_owned())
+            .size(font_size::FILE)
+            .font(font)
+            .color(color)
+            .wrapping(Wrapping::None)
+            .into()
+    };
+    let flexible = |content: Element<'a, M>, portion: u16| {
+        container(content)
+            .width(Length::FillPortion(portion))
+            .clip(true)
+    };
+    let fixed = |content: Element<'a, M>, width: f32| container(content).width(width).clip(true);
+    let first_line = row![
+        flexible(line(mail.sender, sender_font, ink), SENDER_PORTION),
+        flexible(line(mail.subject, APP_FONT, ink), SUBJECT_PORTION),
+        fixed(
+            line(mail.account, APP_FONT, quiet),
+            size::MAIL_ACCOUNT_COLUMN
+        ),
+        fixed(line(mail.date, APP_FONT, quiet), size::MAIL_DATE_COLUMN),
+    ]
+    .spacing(size::COLUMN_GAP);
+    let second_line = container(
+        text(mail.detail.to_owned())
+            .size(font_size::SMALL)
+            .color(quiet)
+            .wrapping(Wrapping::None),
+    )
+    .width(Length::Fill)
+    .clip(true);
+    let status: Element<'a, M> = match mail.status {
+        Some(state) => kit::tooltip(
+            state_glyph(state, palette, SPINNER_REST),
+            state_label(state, mail.lang).to_owned(),
+            iced::widget::tooltip::Position::Top,
+            palette,
+        ),
+        None => Space::new().into(),
+    };
+    let content = row![
+        tag_star(
+            mail.mark,
+            panel_active,
+            palette,
+            size::MAIL_ROW,
+            on_click(RowClick::Tag)
+        ),
+        mark_column(mail.marks, mail.state == MailRowState::Deleted, quiet, dot),
+        column![first_line, second_line]
+            .spacing(spacing::XS)
+            .width(Length::Fill),
+        container(status)
+            .padding(iced::Padding::ZERO.left(HERMES_CELL_GAP))
+            .width(HERMES_COLUMN_WIDTH)
+            .clip(true),
+    ]
+    .align_y(alignment::Vertical::Center);
+    let clicks = mouse_area(content.width(Length::Fill))
+        .on_press(on_click(RowClick::Cursor))
+        .on_double_click(on_click(RowClick::Open));
+    button(clicks)
+        .padding([0.0, spacing::CELL_PADDING_X])
+        .height(size::MAIL_ROW)
+        .width(Length::Fill)
+        .style(theme::row(
+            palette,
+            mail.mark.tagged,
+            mail.mark.cursor,
+            panel_active,
+        ))
+        .into()
+}

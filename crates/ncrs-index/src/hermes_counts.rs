@@ -24,7 +24,8 @@ impl Index {
         let excluded = is_excluded_sql("d.path");
         let mut statement = self.connection().prepare(&format!(
             "{EXCLUDED_FOLDERS_CTE} SELECT d.path FROM document d
-             WHERE d.has_text = 0 AND d.missing_since IS NULL AND NOT {excluded}
+             WHERE d.has_text = 0 AND d.missing_since IS NULL AND d.origin_kind = 'file'
+               AND NOT {excluded}
              ORDER BY d.path"
         ))?;
         let paths = statement
@@ -95,7 +96,7 @@ impl Index {
                 "{EXCLUDED_FOLDERS_CTE} SELECT COUNT(*) FROM review_entry r
                  JOIN document d ON d.id = r.document_id
                  WHERE r.resolved_at IS NULL AND d.missing_since IS NULL
-                   AND d.has_text = 0 AND NOT {excluded}"
+                   AND d.origin_kind = 'file' AND d.has_text = 0 AND NOT {excluded}"
             ),
             [],
         )?;
@@ -108,7 +109,7 @@ impl Index {
             &format!(
                 "{EXCLUDED_FOLDERS_CTE} SELECT COUNT(*) FROM filed_inbox_path f
                  JOIN document d ON d.id = f.document_id
-                 WHERE d.missing_since IS NULL AND d.status = '{}'
+                 WHERE d.missing_since IS NULL AND d.origin_kind = 'file' AND d.status = '{}'
                    AND NOT {excluded_copy}",
                 DocumentStatus::Filed.as_str()
             ),
@@ -119,7 +120,7 @@ impl Index {
                 "{EXCLUDED_FOLDERS_CTE} SELECT COUNT(*) FROM review_entry r
                  JOIN document d ON d.id = r.document_id
                  WHERE r.resolved_at IS NULL AND d.missing_since IS NULL
-                   AND NOT {excluded}"
+                   AND d.origin_kind = 'file' AND NOT {excluded}"
             ),
             [],
         )?;
@@ -130,12 +131,14 @@ impl Index {
             open_reviews_without_text,
             confirmed_rules: self.count("SELECT COUNT(*) FROM rule WHERE confirmed = 1", [])?,
             archive_documents: self.count(
-                "SELECT COUNT(*) FROM document WHERE source = 'archive' AND missing_since IS NULL",
+                "SELECT COUNT(*) FROM document
+                 WHERE source = 'archive' AND origin_kind = 'file' AND missing_since IS NULL",
                 [],
             )?,
             archive_documents_with_text: self.count(
                 "SELECT COUNT(*) FROM document
-                 WHERE source = 'archive' AND missing_since IS NULL AND has_text = 1",
+                 WHERE source = 'archive' AND origin_kind = 'file' AND missing_since IS NULL
+                   AND has_text = 1",
                 [],
             )?,
         })
@@ -144,7 +147,7 @@ impl Index {
     fn status_counts(&self, source: DocumentSource) -> Result<StatusCounts, IndexError> {
         let mut statement = self.connection().prepare(
             "SELECT status, COUNT(*) FROM document
-             WHERE source = ?1 AND missing_since IS NULL GROUP BY status",
+             WHERE source = ?1 AND origin_kind = 'file' AND missing_since IS NULL GROUP BY status",
         )?;
         let rows = statement.query_map(params![source.as_str()], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))

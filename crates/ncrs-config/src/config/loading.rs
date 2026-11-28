@@ -184,6 +184,12 @@ pub fn parse_config(source: &str, path: &Path, home: Option<&Path>) -> Result<Co
             line: line_at(source.as_bytes(), err.span.start),
             reason: err.reason,
         })?;
+    config.mail_accounts = crate::config::mail::resolve_mail_accounts(&config.mail_section)
+        .map_err(|err| ConfigError::Invalid {
+            path: path.to_path_buf(),
+            line: line_at(source.as_bytes(), err.span.start),
+            reason: err.reason,
+        })?;
     let (kinds, skips) = resolve_kinds(&config.kind_sections);
     config.kinds = kinds;
     config.kind_warning = (!skips.is_empty()).then(|| KindWarning {

@@ -17831,6 +17831,24 @@
       "context": "Verb after a key in the Hermes chat footer: opens the Platz tab.",
       "en": "overview",
       "de": "Übersicht"
+    },
+    {
+      "key": "mail.login_page.done",
+      "context": "Text of the web page the browser shows after the user signed in to a mail account (Outlook). The page is opened by the system browser, not by ncrs.",
+      "en": "You are signed in. You can close this tab and go back to ncrs.",
+      "de": "Du bist angemeldet. Du kannst diesen Tab schließen und zu ncrs zurückgehen."
+    },
+    {
+      "key": "mail.login_page.failed",
+      "context": "Text of the web page the browser shows when the sign-in to a mail account did not work or was refused.",
+      "en": "The sign-in did not work. Go back to ncrs and try again.",
+      "de": "Die Anmeldung hat nicht geklappt. Geh zurück zu ncrs und versuche es noch einmal."
+    },
+    {
+      "key": "mail.login_page.not_found",
+      "context": "Text of the web page the browser shows when something other than the sign-in answer asks the local sign-in address, for example a favicon.",
+      "en": "Not found.",
+      "de": "Nicht gefunden."
     }
   ]
 }

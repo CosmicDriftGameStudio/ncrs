@@ -4,6 +4,7 @@
 
 mod decide;
 mod lists;
+mod mail;
 mod panes;
 mod platz;
 mod repos;

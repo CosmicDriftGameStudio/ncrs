@@ -486,6 +486,7 @@ impl SearchFilters {
             kind: selection.kind.clone(),
             tags,
             full_text: (!text.is_empty()).then(|| text.to_owned()),
+            ..QuerySpec::default()
         }
     }
 
