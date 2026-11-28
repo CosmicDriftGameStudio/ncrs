@@ -82,6 +82,9 @@ fn kind_of(failure: SendFailure) -> SendFailureKind {
         SendFailure::Unreachable(host) => SendFailureKind::Unreachable(host),
         SendFailure::TooLarge => SendFailureKind::TooLarge,
         SendFailure::Rejected(reason) => SendFailureKind::Rejected(reason),
+        SendFailure::AccountMissing => SendFailureKind::AccountMissing,
+        SendFailure::NoIndex => SendFailureKind::NoIndex,
+        SendFailure::Interrupted => SendFailureKind::Interrupted,
         SendFailure::Other(reason) => SendFailureKind::Other(reason),
     }
 }

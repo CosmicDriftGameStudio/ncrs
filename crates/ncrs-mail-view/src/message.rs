@@ -66,6 +66,8 @@ pub enum Message {
     /// Tab while the question about the draft is open.
     ComposeSwitchAsk,
     AskHermes,
+    /// The button of the notice about the missing index.
+    StartHermes,
     ToggleBoxes,
     ChooseScope(Scope),
     OpenAccounts,

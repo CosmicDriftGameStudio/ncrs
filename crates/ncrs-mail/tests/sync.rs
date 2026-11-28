@@ -96,7 +96,7 @@ struct Fixture {
     index: Index,
     server: FakeImap,
     chain: Arc<TextChain>,
-    _stop_sender: watch::Sender<bool>,
+    stop_sender: watch::Sender<bool>,
     stop: StopSignal,
 }
 
@@ -109,7 +109,7 @@ async fn fixture() -> Fixture {
         index,
         server: FakeImap::start().await,
         chain: Arc::new(TextChain::new().with_source(StubPdfReader)),
-        _stop_sender: stop_sender,
+        stop_sender: stop_sender,
         stop,
     }
 }
@@ -455,4 +455,101 @@ async fn an_account_that_skips_attachments_keeps_the_mail_and_no_attachment() {
     assert_eq!(report.added, 1);
     let id = fixture.only_mail("INBOX");
     assert!(fixture.index.attachments_of(id).unwrap().is_empty());
+}
+
+fn numbered_mails(count: u32) -> Vec<FakeMail> {
+    (1..=count)
+        .map(|uid| {
+            fake_mail(
+                uid,
+                &plain_mail(
+                    &format!("m{uid}@example.org"),
+                    &format!("Mail {uid}"),
+                    "text",
+                ),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn the_newest_mails_are_fetched_first() {
+    let mut fixture = fixture().await;
+    fixture
+        .server
+        .set_folder("INBOX", folder(7, numbered_mails(30)));
+
+    fixture.sync(&account(MailKind::Imap, false), "INBOX").await;
+
+    let fetched: Vec<String> = fixture
+        .server
+        .take_log()
+        .into_iter()
+        .filter(|command| command.contains("BODY.PEEK[]"))
+        .filter_map(|command| {
+            command
+                .strip_prefix("UID FETCH ")
+                .and_then(|rest| rest.split(' ').next())
+                .map(str::to_owned)
+        })
+        .collect();
+    assert_eq!(fetched.len(), 2);
+    assert!(fetched[0].starts_with("30,29,"), "{fetched:?}");
+    assert!(fetched[1].ends_with(",2,1"), "{fetched:?}");
+}
+
+#[tokio::test]
+async fn an_interrupted_run_and_a_new_run_store_every_mail_exactly_once() {
+    let mut fixture = fixture().await;
+    fixture
+        .server
+        .set_folder("INBOX", folder(7, numbered_mails(30)));
+    let imap = account(MailKind::Imap, false);
+    let mut session = open_session_plain(
+        fixture.server.address(),
+        &imap,
+        &Credential::AppPassword("pw"),
+        WAIT,
+    )
+    .await
+    .unwrap();
+    let stopper = &fixture.stop_sender;
+    let mut options = RunOptions {
+        now: the_time(),
+        on_progress: &mut |_progress: Progress| {
+            stopper.send(true).unwrap();
+        },
+    };
+    let interrupted = sync_folder_at(
+        &mut session,
+        &imap,
+        "INBOX",
+        &mut fixture.index,
+        &fixture.chain,
+        &fixture.stop,
+        &mut options,
+    )
+    .await
+    .unwrap();
+    assert!(interrupted.interrupted);
+    assert_eq!(fixture.index.mails_in("anna", "INBOX").unwrap().len(), 25);
+    assert!(fixture
+        .index
+        .mail_sync_state("anna", "INBOX")
+        .unwrap()
+        .is_none());
+    fixture.stop_sender.send(false).unwrap();
+
+    let resumed = fixture.sync(&imap, "INBOX").await;
+
+    assert_eq!(resumed.added, 5);
+    let mut uids: Vec<u32> = fixture
+        .index
+        .mails_in("anna", "INBOX")
+        .unwrap()
+        .iter()
+        .map(|entry| entry.place.uid)
+        .collect();
+    uids.sort_unstable();
+    assert_eq!(uids, (1..=30).collect::<Vec<u32>>());
 }

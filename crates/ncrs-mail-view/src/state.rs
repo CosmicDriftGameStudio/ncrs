@@ -64,6 +64,8 @@ pub struct State {
     pub mode: Mode,
     pub scope: Scope,
     pub mailboxes: Vec<Mailbox>,
+    /// The mailboxes could not be read because the index does not exist yet.
+    pub no_index: bool,
     pub items: Vec<MailItem>,
     pub cursor: usize,
     /// The mail that gets the cursor once the list is there.
@@ -91,6 +93,7 @@ impl State {
             mode,
             scope,
             mailboxes: Vec::new(),
+            no_index: false,
             items: Vec::new(),
             cursor: 0,
             pending_cursor: None,

@@ -277,6 +277,7 @@ fn address_row<'a>(
         Field::Bcc => &form.bcc,
         Field::Subject => &form.subject,
     };
+    let editable = !form.is_sent();
     let suggestions = if form.suggest_field == field {
         form.shown
             .suggestions
@@ -297,7 +298,9 @@ fn address_row<'a>(
             id: iced::widget::Id::new(id),
             suggestions,
             chosen: Some(form.suggestion_chosen),
-            on_input: Box::new(move |typed| ComposeMessage::Input(field, typed)),
+            on_input: editable.then(|| -> Box<dyn Fn(String) -> ComposeMessage> {
+                Box::new(move |typed| ComposeMessage::Input(field, typed))
+            }),
             on_submit: ComposeMessage::Submitted(field),
             on_pick: Box::new(ComposeMessage::SuggestionPicked),
         },
@@ -312,7 +315,8 @@ fn subject_row<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMe
             "",
             &form.subject,
             iced::widget::Id::new(ID_SUBJECT),
-            Some(|typed: String| ComposeMessage::Input(Field::Subject, typed)),
+            (!form.is_sent())
+                .then_some(|typed: String| ComposeMessage::Input(Field::Subject, typed)),
             ComposeMessage::Submitted(Field::Subject),
             ctx.palette,
         ),
@@ -417,11 +421,11 @@ fn text_block<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMes
     .align_y(alignment::Vertical::Center);
     let mut block = column![
         title,
-        container(kit::text_area_hinted(
+        container(kit::text_area_sending(
             &form.editor.0,
             ID_TEXT,
-            "",
-            ComposeMessage::Edited,
+            (!form.is_sent()).then_some(ComposeMessage::Edited),
+            ComposeMessage::Send,
             palette,
         ))
         .height(Length::Fixed(TEXT_HEIGHT)),

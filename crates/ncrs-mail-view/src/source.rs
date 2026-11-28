@@ -17,6 +17,8 @@ pub enum SourceError {
         host: String,
     },
     NotFound,
+    /// The document index does not exist yet; only Hermes creates it.
+    NoIndex,
     /// The server or the index said something else; its words are shown as they are.
     Failed(String),
     /// The worker that ran the call ended before it answered.
@@ -55,9 +57,10 @@ impl AccountState {
                 host: host.clone(),
                 since: now,
             },
-            SourceError::NotFound | SourceError::Failed(_) | SourceError::Interrupted => {
-                self.clone()
-            }
+            SourceError::NotFound
+            | SourceError::NoIndex
+            | SourceError::Failed(_)
+            | SourceError::Interrupted => self.clone(),
         }
     }
 }

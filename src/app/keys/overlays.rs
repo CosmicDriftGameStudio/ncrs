@@ -247,23 +247,9 @@ fn settings_list_key(
 /// page or a card that stands over pages.
 pub(in crate::app) fn is_page_spanning(message: &Message) -> bool {
     *message == Message::Quit
-        || [
-            KeyAction::CommandPalette,
-            KeyAction::SystemMonitor,
-            KeyAction::Settings,
-            KeyAction::HermesChat,
-            KeyAction::NextTab,
-            KeyAction::PreviousTab,
-            KeyAction::KeyBindings,
-            KeyAction::FilingStatus,
-            KeyAction::Rules,
-            KeyAction::SavedQueries,
-            KeyAction::Repos,
-            KeyAction::Space,
-            KeyAction::Mail,
-        ]
-        .into_iter()
-        .any(|action| *message == action.message())
+        || crate::menu::PAGE_SPANNING_ACTIONS
+            .into_iter()
+            .any(|action| *message == action.message())
 }
 
 /// The tab shows no panel, so the panel keys do nothing. Of the bindings the

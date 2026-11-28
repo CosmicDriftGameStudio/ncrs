@@ -46,6 +46,12 @@ pub enum SendFailure {
     TooLarge,
     /// The server's own words.
     Rejected(String),
+    /// The account of the mail is not set up (any more).
+    AccountMissing,
+    /// The document index does not exist yet.
+    NoIndex,
+    /// The call ended before it was answered.
+    Interrupted,
     Other(String),
 }
 

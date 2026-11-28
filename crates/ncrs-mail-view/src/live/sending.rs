@@ -14,9 +14,10 @@ fn failure_of(error: SourceError) -> SendFailure {
         SourceError::PasswordRejected => SendFailure::PasswordRejected,
         SourceError::SignInExpired => SendFailure::SignInExpired,
         SourceError::Unreachable { host } => SendFailure::Unreachable(host),
-        SourceError::NotFound => SendFailure::Other("the account is not set up".to_owned()),
+        SourceError::NotFound => SendFailure::AccountMissing,
+        SourceError::NoIndex => SendFailure::NoIndex,
         SourceError::Failed(reason) => SendFailure::Other(reason),
-        SourceError::Interrupted => SendFailure::Other("interrupted".to_owned()),
+        SourceError::Interrupted => SendFailure::Interrupted,
     }
 }
 

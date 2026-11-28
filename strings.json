@@ -5395,6 +5395,12 @@
       "de": "{count} Monate"
     },
     {
+      "key": "settings.accounts.since_one_month",
+      "context": "Part of a mailbox row on the Accounts page of the settings tab for a period the config file sets by hand to exactly one month.",
+      "en": "1 month",
+      "de": "1 Monat"
+    },
+    {
       "key": "settings.accounts.attachments_skipped",
       "context": "Part of the description line of a mailbox row on the Accounts page of the settings tab when the attachments of its mails are not read into the index.",
       "en": "attachments not read",
@@ -18320,15 +18326,63 @@
     },
     {
       "key": "mail.view.head_all",
-      "context": "Line under the title of the mail list when all inboxes are shown. {accounts} is the number of accounts, {unread} the number of new mails, {since} the day from which mail is read.",
-      "en": "{accounts} accounts · {unread} new · since {since}",
-      "de": "{accounts} Konten · {unread} neu · ab {since}"
+      "context": "Line under the title of the mail list when all inboxes are shown. {accounts} is the number of accounts (already worded, e.g. '2 accounts'), {unread} the number of new mails, {since} says how far back mail is read (e.g. 'since Jan 1 2026' or 'all mails').",
+      "en": "{accounts} · {unread} new · {since}",
+      "de": "{accounts} · {unread} neu · {since}"
+    },
+    {
+      "key": "mail.view.accounts_one",
+      "context": "Part of the line under the title of the mail list: exactly one mail account.",
+      "en": "1 account",
+      "de": "1 Konto"
+    },
+    {
+      "key": "mail.view.accounts_many",
+      "context": "Part of the line under the title of the mail list: several mail accounts. {count} is the number of accounts, two or more.",
+      "en": "{count} accounts",
+      "de": "{count} Konten"
+    },
+    {
+      "key": "mail.view.since_day",
+      "context": "Says how far back mail is read, in the line under the title of the mail list and in the box over a folder that is loading. {day} is a date.",
+      "en": "since {day}",
+      "de": "ab {day}"
+    },
+    {
+      "key": "mail.view.since_all",
+      "context": "Says how far back mail is read when the account reads every mail, in the line under the title of the mail list and in the box over a folder that is loading.",
+      "en": "all mails",
+      "de": "alle Mails"
     },
     {
       "key": "mail.view.head_folder",
-      "context": "Line under the title of the mail list when one folder is shown. {address} is the mail address of the account, {unread} the number of new mails, {since} the day from which mail is read.",
-      "en": "{address} · {unread} new · since {since}",
-      "de": "{address} · {unread} neu · ab {since}"
+      "context": "Line under the title of the mail list when one folder is shown. {address} is the mail address of the account, {unread} the number of new mails, {since} says how far back mail is read (e.g. 'since Jan 1 2026' or 'all mails').",
+      "en": "{address} · {unread} new · {since}",
+      "de": "{address} · {unread} neu · {since}"
+    },
+    {
+      "key": "mail.view.no_index_title",
+      "context": "Title of the box that replaces the mail list and the mail form when the document index does not exist yet. The index is the database on this computer where ncrs keeps the mails.",
+      "en": "Mail needs the document index",
+      "de": "Mail braucht den Dokumentenindex"
+    },
+    {
+      "key": "mail.view.no_index_detail",
+      "context": "Explanation in the box that replaces the mail list and the mail form when the document index does not exist yet. Hermes is the ncrs assistant that sets up the index.",
+      "en": "ncrs keeps your mails in the index on this computer. Hermes creates it when it starts; you choose whether it is encrypted.",
+      "de": "ncrs bewahrt deine Mails im Index auf diesem Computer auf. Hermes legt ihn beim Start an; du entscheidest, ob er verschlüsselt ist."
+    },
+    {
+      "key": "mail.view.no_index_start",
+      "context": "Button in the box about the missing document index: opens Hermes, the ncrs assistant, which creates the index.",
+      "en": "Start Hermes",
+      "de": "Hermes starten"
+    },
+    {
+      "key": "mail.view.failure_account_missing",
+      "context": "Reason shown when a mail could not be sent because its account is not set up (any more).",
+      "en": "The account is not set up.",
+      "de": "Das Konto ist nicht eingerichtet."
     },
     {
       "key": "mail.view.empty_folder",
@@ -18476,9 +18530,9 @@
     },
     {
       "key": "mail.view.sync_title",
-      "context": "Title of the box over the list of a folder that is read for the first time. {folder} is the folder name, {since} the day from which mail is read.",
-      "en": "{folder} is still loading · since {since}",
-      "de": "{folder} lädt noch · ab {since}"
+      "context": "Title of the box over the list of a folder that is read for the first time. {folder} is the folder name, {since} says how far back mail is read (e.g. 'since Jan 1 2026' or 'all mails').",
+      "en": "{folder} is still loading · {since}",
+      "de": "{folder} lädt noch · {since}"
     },
     {
       "key": "mail.view.sync_counts",
@@ -18491,6 +18545,12 @@
       "context": "Last line of the box over a folder that is read for the first time. {since} is the day from which mail is read.",
       "en": "Older mails back to {since} are added below.",
       "de": "Ältere Mails bis {since} kommen unten dazu."
+    },
+    {
+      "key": "mail.view.sync_older_all",
+      "context": "Last line of the box over a folder that is read for the first time, when the account reads every mail.",
+      "en": "All older mails are added below.",
+      "de": "Alle älteren Mails kommen unten dazu."
     },
     {
       "key": "mail.view.delete_title",
@@ -19592,9 +19652,9 @@
     },
     {
       "key": "mail.view.compose_head_detail",
-      "context": "Line under the heading of the mail form. {to} is the recipient, {count} the number of files, {size} their size",
-      "en": "To {to} · {count} files · {size}",
-      "de": "An {to} · {count} Dateien · {size}"
+      "context": "Line under the heading of the mail form. {to} is the recipient, {files} the number of files already worded (e.g. "1 file", "3 files"), {size} their size",
+      "en": "To {to} · {files} · {size}",
+      "de": "An {to} · {files} · {size}"
     },
     {
       "key": "mail.view.compose_head_detail_plain",
@@ -19670,9 +19730,9 @@
     },
     {
       "key": "mail.view.compose_attachments_total",
-      "context": "Next to the attachments heading. {count} files, {size} together",
-      "en": "{count} files · {size} together",
-      "de": "{count} Dateien · zusammen {size}"
+      "context": "Next to the attachments heading. {files} is the number of files already worded (e.g. \"1 file\", \"3 files\"), {size} their size together",
+      "en": "{files} · {size} together",
+      "de": "{files} · zusammen {size}"
     },
     {
       "key": "mail.view.compose_add_file",
@@ -19723,10 +19783,22 @@
       "de": "Wird gesendet … {done} von {total} KB"
     },
     {
+      "key": "mail.view.files_one",
+      "context": "Number of files in the mail form: exactly one file.",
+      "en": "1 file",
+      "de": "1 Datei"
+    },
+    {
+      "key": "mail.view.files_many",
+      "context": "Number of files in the mail form: none or several. {count} is the number.",
+      "en": "{count} files",
+      "de": "{count} Dateien"
+    },
+    {
       "key": "mail.view.compose_sending_detail",
-      "context": "Line while the mail goes out. {count} files to {to}",
-      "en": "{count} files to {to}",
-      "de": "{count} Dateien an {to}"
+      "context": "Line while the mail goes out and after it was sent. {files} is the number of files already worded (e.g. \"1 file\"), {to} the recipient",
+      "en": "{files} to {to}",
+      "de": "{files} an {to}"
     },
     {
       "key": "mail.view.compose_sent",

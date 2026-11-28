@@ -23,7 +23,8 @@ pub struct AddressField<'a, M> {
     pub suggestions: Vec<Suggestion<'a>>,
     /// The proposal the arrow keys stand on.
     pub chosen: Option<usize>,
-    pub on_input: Box<dyn Fn(String) -> M + 'a>,
+    /// `None`: the field takes no typing and is shown disabled.
+    pub on_input: Option<Box<dyn Fn(String) -> M + 'a>>,
     pub on_submit: M,
     pub on_pick: Box<dyn Fn(usize) -> M + 'a>,
 }
@@ -57,7 +58,7 @@ pub fn address_field<'a, M: Clone + 'a>(
             field.placeholder,
             field.value,
             field.id,
-            Some(field.on_input),
+            field.on_input,
             field.on_submit,
             palette,
         ),

@@ -57,7 +57,8 @@ impl App {
             _ => return Task::none(),
         };
         let outcome = self.with_hermes(|hermes, ctx| ncrs_hermes_ui::update(hermes, page, ctx));
-        outcome.map_or_else(Task::none, |ran| self.run_hermes_outcome(ran))
+        let ran = outcome.map_or_else(Task::none, |ran| self.run_hermes_outcome(ran));
+        Task::batch([ran, self.restart_mail_once_the_index_exists()])
     }
 
     pub(in crate::app) fn open_saved_queries(&mut self) -> Task<Message> {

@@ -32,6 +32,9 @@ pub enum SendFailureKind {
     Unreachable(String),
     TooLarge,
     Rejected(String),
+    AccountMissing,
+    NoIndex,
+    Interrupted,
     Other(String),
 }
 

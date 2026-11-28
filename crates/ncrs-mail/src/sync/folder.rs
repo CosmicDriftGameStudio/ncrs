@@ -110,8 +110,11 @@ pub async fn sync_folder_at(
         }
     }
 
+    // Newest first, so the inbox fills from the top. The state is saved only after a complete run:
+    // an interrupted run leaves the older mails unfetched and the next run takes the unknown ones.
     let pending: Vec<&Listed> = listing
         .iter()
+        .rev()
         .filter(|entry| {
             entry.uid > resumed_from
                 && !known_by_uid.contains_key(&entry.uid)
@@ -146,8 +149,6 @@ pub async fn sync_folder_at(
             }
         }
         done += batch.len();
-        let reached = batch.last().map_or(resumed_from, |entry| entry.uid);
-        save_state(index, account, folder, validity, reached)?;
         (options.on_progress)(Progress {
             folder: folder.to_owned(),
             done,
@@ -347,14 +348,44 @@ fn flag_text<'a>(flags: impl Iterator<Item = Flag<'a>>) -> String {
         .join(" ")
 }
 
+/// imap-proto hands a quoted string over with its escapes still in it (`\\Inbox`, `\"`).
+fn unescaped(label: &str) -> String {
+    let mut text = String::with_capacity(label.len());
+    let mut chars = label.chars().peekable();
+    while let Some(character) = chars.next() {
+        match chars.peek() {
+            Some(&next) if character == '\\' && (next == '\\' || next == '"') => {
+                text.push(next);
+                chars.next();
+            }
+            _ => text.push(character),
+        }
+    }
+    text
+}
+
 /// The folder a Gmail label stands for: the system labels carry a backslash.
-fn label_folder(label: &str) -> String {
-    match label {
+fn label_folder(raw: &str) -> String {
+    let label = unescaped(raw);
+    match label.as_str() {
         "\\Inbox" => "INBOX".to_owned(),
         "\\Sent" => "[Gmail]/Sent Mail".to_owned(),
         "\\Draft" => "[Gmail]/Drafts".to_owned(),
         "\\Important" => "[Gmail]/Important".to_owned(),
         "\\Starred" => "[Gmail]/Starred".to_owned(),
-        other => other.to_owned(),
+        _ => label,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::label_folder;
+
+    #[test]
+    fn labels_come_out_as_the_folder_they_stand_for() {
+        assert_eq!(label_folder(r"\\Inbox"), "INBOX");
+        assert_eq!(label_folder(r"\Inbox"), "INBOX");
+        assert_eq!(label_folder(r"\\Sent"), "[Gmail]/Sent Mail");
+        assert_eq!(label_folder(r#"Muy \"Importante\""#), r#"Muy "Importante""#);
     }
 }

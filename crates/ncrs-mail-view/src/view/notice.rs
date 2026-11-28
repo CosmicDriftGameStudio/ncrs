@@ -11,7 +11,7 @@ use ncrs_ui_kit::theme::{self, font_size, spacing};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::state::State;
-use crate::texts::{fill, folder_label, trouble_title};
+use crate::texts::{fill, folder_label, reads_everything, since_phrase, trouble_title};
 
 pub fn trouble<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
     let palette = ctx.palette;
@@ -42,7 +42,16 @@ pub fn trouble<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Messag
 pub fn syncing<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
     let palette = ctx.palette;
     let progress = state.sync()?;
-    let since = day_in(Some(ctx.since), ctx.lang);
+    let since = since_phrase(ctx.since, ctx.lang);
+    let older = if reads_everything(ctx.since) {
+        ctx.lang.text(Msg::MailViewSyncOlderAll).to_owned()
+    } else {
+        fill(
+            ctx.lang,
+            Msg::MailViewSyncOlder,
+            &[("{since}", &day_in(Some(ctx.since), ctx.lang))],
+        )
+    };
     let fraction = if progress.of == 0 {
         0.0
     } else {
@@ -76,10 +85,7 @@ pub fn syncing<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Messag
             ),
             palette,
         ),
-        kit::dim(
-            fill(ctx.lang, Msg::MailViewSyncOlder, &[("{since}", &since)]),
-            palette,
-        ),
+        kit::dim(older, palette),
     ]
     .spacing(spacing::M);
     Some(framed(content.into(), palette.border_inactive))
@@ -95,4 +101,28 @@ fn framed<'a>(content: Element<'a, Message>, outline: iced::Color) -> Element<'a
     .padding([0.0, spacing::L])
     .width(Length::Fill)
     .into()
+}
+
+/// Shown in place of the list and of the form while the index does not exist.
+pub fn no_index<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
+    if !state.no_index {
+        return None;
+    }
+    let palette = ctx.palette;
+    let content = column![
+        bold_line(
+            ctx.lang.text(Msg::MailViewNoIndexTitle),
+            font_size::BODY,
+            palette.text,
+        ),
+        kit::dim(ctx.lang.text(Msg::MailViewNoIndexDetail), palette),
+        kit::button(
+            ctx.lang.text(Msg::MailViewNoIndexStart),
+            Some(Message::StartHermes),
+            Tone::Primary,
+            palette,
+        ),
+    ]
+    .spacing(spacing::M);
+    Some(framed(content.into(), palette.border_inactive))
 }

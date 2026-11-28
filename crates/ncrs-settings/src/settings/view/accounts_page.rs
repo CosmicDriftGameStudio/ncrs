@@ -136,6 +136,7 @@ fn summary(account: &MailAccount, lang: Language) -> String {
         ),
     };
     let since = match account.since {
+        MailSince::Months(1) => lang.text(Msg::SettingsAccountsSinceOneMonth).to_owned(),
         MailSince::Months(months) if ![6, 12, 24].contains(&months) => fill_template(
             lang.text(Msg::SettingsAccountsSinceMonths),
             &[("{count}", &months.to_string())],

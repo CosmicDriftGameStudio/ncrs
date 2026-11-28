@@ -343,6 +343,7 @@ pub fn note_error(state: &mut State, account: Option<&str>, error: SourceError, 
         SourceError::PasswordRejected
         | SourceError::SignInExpired
         | SourceError::Unreachable { .. } => {}
+        SourceError::NoIndex => state.no_index = true,
         SourceError::NotFound | SourceError::Failed(_) | SourceError::Interrupted => {
             state.failure = Some(Failure::Source(error));
         }
@@ -638,6 +639,7 @@ fn boxes_loaded(
 ) -> Outcome {
     match result {
         Ok(mailboxes) => {
+            state.no_index = false;
             let first = state.mailboxes.is_empty();
             state.mailboxes = mailboxes;
             state.account_states.clear();
@@ -646,6 +648,10 @@ fn boxes_loaded(
             } else {
                 nothing()
             }
+        }
+        Err(SourceError::NoIndex) => {
+            state.no_index = true;
+            nothing()
         }
         Err(error) => {
             state.failure = Some(Failure::Source(error));
@@ -744,6 +750,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::ComposeEnterAsk => compose::enter_ask(state, ctx),
         Message::ComposeSwitchAsk => compose::switch_ask_focus(state),
         Message::AskHermes => ask(Action::AskHermes(state.current().map(MailItem::reference))),
+        Message::StartHermes => ask(Action::AskHermes(None)),
         Message::ToggleBoxes => {
             state.boxes_open = !state.boxes_open;
             state.boxes_cursor = state

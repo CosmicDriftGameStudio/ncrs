@@ -87,3 +87,38 @@ async fn sending_files_by_mail_without_an_index_leaves_the_tab_closed() {
     drop(app.update(Message::SendByMail));
     assert!(app.mail.is_none());
 }
+
+fn app_with_mail_tab() -> App {
+    let mut app = App::with_fixed_panels();
+    app.mail = Some(ncrs_mail_view::State::new(
+        ncrs_mail_view::Scope::AllInboxes,
+        ncrs_mail_view::Mode::List,
+    ));
+    app.shown_tab = ShownTab::Mail;
+    app.publish_key_state();
+    app
+}
+
+#[tokio::test]
+async fn the_mail_tab_keeps_its_function_keys_from_the_panel_commands() {
+    let app = app_with_mail_tab();
+    for (key, modifiers) in [
+        (Key::Named(Named::F1), Modifiers::ALT),
+        (Key::Named(Named::F3), Modifiers::empty()),
+        (Key::Named(Named::F5), Modifiers::empty()),
+        (Key::Named(Named::F6), Modifiers::empty()),
+        (Key::Named(Named::F8), Modifiers::empty()),
+    ] {
+        let pressed = route_key(&app.prompt_key_state(), key.clone(), modifiers);
+        assert!(
+            matches!(pressed, Some(Message::Mail(_))),
+            "{key:?} {modifiers:?}: {pressed:?}"
+        );
+    }
+    let availability = app.menu_state().availability;
+    assert!(!availability.enables(KeyAction::DriveMenuLeft));
+    assert!(!availability.enables(KeyAction::Copy));
+    assert!(!availability.enables(KeyAction::Move));
+    assert!(!availability.enables(KeyAction::Delete));
+    assert!(availability.enables(KeyAction::Quit));
+}

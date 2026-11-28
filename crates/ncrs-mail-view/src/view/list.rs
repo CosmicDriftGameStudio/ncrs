@@ -7,7 +7,6 @@ use ncrs_core::Selection;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::file_row::RowClick;
-use ncrs_ui_kit::format::day_in;
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::mail_kit::{mail_row, MailMarks, MailRow, MailRowState};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
@@ -20,11 +19,11 @@ use crate::ctx::ViewCtx;
 use crate::message::{Message, Scope};
 use crate::source::AccountState;
 use crate::state::State;
-use crate::texts::{fill, folder_label, path_text};
+use crate::texts::{accounts_phrase, fill, folder_label, path_text, since_phrase};
 use crate::update::LIST_ID;
 
 fn title_and_counts(state: &State, ctx: ViewCtx<'_>) -> (String, String) {
-    let since = day_in(Some(ctx.since), ctx.lang);
+    let since = since_phrase(ctx.since, ctx.lang);
     match state.scope() {
         Scope::AllInboxes => {
             let unread: usize = state
@@ -39,7 +38,10 @@ fn title_and_counts(state: &State, ctx: ViewCtx<'_>) -> (String, String) {
                     ctx.lang,
                     Msg::MailViewHeadAll,
                     &[
-                        ("{accounts}", &state.scope_accounts().len().to_string()),
+                        (
+                            "{accounts}",
+                            &accounts_phrase(state.scope_accounts().len(), ctx.lang),
+                        ),
                         ("{unread}", &unread.to_string()),
                         ("{since}", &since),
                     ],
@@ -163,7 +165,9 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     if let Some(trouble) = notice::trouble(state, ctx) {
         page = page.push(trouble);
     }
-    if state.items().is_empty() {
+    if let Some(missing) = notice::no_index(state, ctx) {
+        page = page.push(missing);
+    } else if state.items().is_empty() {
         let words = if state.is_loading() {
             Msg::MailViewLoading
         } else {

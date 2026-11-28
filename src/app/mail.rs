@@ -412,6 +412,16 @@ impl App {
         }
     }
 
+    /// The Mail tab that waits for the index (Hermes makes it) is started again once it is there.
+    pub(in crate::app) fn restart_mail_once_the_index_exists(&mut self) -> Task<Message> {
+        let waiting = self.mail.as_ref().is_some_and(|state| state.no_index);
+        let exists = self.hermes.index_path.as_deref().is_some_and(Path::exists);
+        if waiting && exists {
+            return self.replace_mail_accounts(self.mail_accounts.clone());
+        }
+        Task::none()
+    }
+
     /// The accounts changed: the source is built anew, and an open tab starts over on it.
     pub(in crate::app) fn replace_mail_accounts(
         &mut self,

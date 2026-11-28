@@ -210,3 +210,65 @@ fn hermes_text_asks_the_app_with_the_facts_of_the_form() {
         matches!(actions.as_slice(), [Action::AskHermesForText(facts)] if facts.attachment_names == ["ncrs-compose-test-bescheid.txt"])
     );
 }
+
+#[test]
+fn the_proposals_close_when_the_address_is_typed_in_full_or_the_focus_moves_on() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let _focus = start_files(&mut state, vec![a_file()], &ctx);
+    type_into(
+        &mut state,
+        ComposeMessage::Input(ncrs_mail_view::ComposeField::To, "steu".to_owned()),
+        &ctx,
+    );
+    answer(&mut state, Job::Suggest("steu".to_owned()), &fake, &ctx);
+    assert_eq!(state.compose().unwrap().suggestions.len(), 1);
+    type_into(
+        &mut state,
+        ComposeMessage::Input(ncrs_mail_view::ComposeField::Subject, "Hallo".to_owned()),
+        &ctx,
+    );
+    assert!(state.compose().unwrap().suggestions.is_empty());
+
+    type_into(
+        &mut state,
+        ComposeMessage::Input(
+            ncrs_mail_view::ComposeField::To,
+            "kanzlei@lange.example".to_owned(),
+        ),
+        &ctx,
+    );
+    answer(
+        &mut state,
+        Job::Suggest("kanzlei@lange.example".to_owned()),
+        &fake,
+        &ctx,
+    );
+    assert!(state.compose().unwrap().suggestions.is_empty());
+}
+
+#[test]
+fn the_send_key_sends_from_the_text_too() {
+    let keys = ncrs_mail_view::MailKeys::default();
+    let command = if cfg!(target_os = "macos") {
+        iced::keyboard::Modifiers::LOGO
+    } else {
+        iced::keyboard::Modifiers::CTRL
+    };
+    let mode = ncrs_mail_view::KeyMode {
+        confirm_open: false,
+        move_open: false,
+        row_menu_open: false,
+        boxes_open: false,
+        compose_open: true,
+        draft_ask_open: false,
+        suggestions_open: false,
+    };
+    let pressed = ncrs_mail_view::mail_key(
+        &keys,
+        &iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter),
+        command,
+        mode,
+    );
+    assert_eq!(pressed, Some(Message::Compose(ComposeMessage::Send)));
+}

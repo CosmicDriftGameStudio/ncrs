@@ -147,6 +147,7 @@ fn typed(form: &mut Compose, field: Field, value: String, ctx: &Ctx) -> Outcome 
     *field_mut(form, field) = value;
     touch(form);
     if field == Field::Subject {
+        form.suggestions.clear();
         return nothing();
     }
     form.suggest_field = field;
@@ -216,9 +217,12 @@ fn source_error_of(failure: &SendFailureKind) -> Option<SourceError> {
         SendFailureKind::PasswordRejected => Some(SourceError::PasswordRejected),
         SendFailureKind::SignInExpired => Some(SourceError::SignInExpired),
         SendFailureKind::Unreachable(host) => Some(SourceError::Unreachable { host: host.clone() }),
-        SendFailureKind::TooLarge | SendFailureKind::Rejected(_) | SendFailureKind::Other(_) => {
-            None
-        }
+        SendFailureKind::TooLarge
+        | SendFailureKind::Rejected(_)
+        | SendFailureKind::AccountMissing
+        | SendFailureKind::NoIndex
+        | SendFailureKind::Interrupted
+        | SendFailureKind::Other(_) => None,
     }
 }
 
@@ -228,6 +232,7 @@ fn finished(state: &mut State, result: SendResult, ctx: &Ctx) -> Outcome {
     };
     match result {
         SendResult::Sent { at, sent_folder } => {
+            form.suggestions.clear();
             form.phase = Phase::Sent {
                 at,
                 folder: sent_folder,
@@ -343,6 +348,7 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
         ComposeMessage::Edited(action) => {
             if let Some(form) = state.compose.as_mut() {
                 let edits = action.is_edit();
+                form.suggestions.clear();
                 form.editor.0.perform(action);
                 if edits {
                     touch(form);
@@ -386,7 +392,10 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
         ComposeMessage::Suggested { prefix, hints } => {
             if let Some(form) = state.compose.as_mut() {
                 if fragment(field_text(form, form.suggest_field)) == prefix {
-                    form.suggestions = hints;
+                    let typed_in_full = hints
+                        .iter()
+                        .any(|hint| hint.address.eq_ignore_ascii_case(&prefix));
+                    form.suggestions = if typed_in_full { Vec::new() } else { hints };
                     form.suggestion_chosen = 0;
                 }
             }

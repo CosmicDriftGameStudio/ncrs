@@ -230,7 +230,28 @@ pub enum Availability {
     /// field pastes and copies text, not files, and Cmd+A selects its text.
     /// Cmd+Z there must not bring back a trashed file.
     EditingText(KeyScope),
+    /// A page with keys of its own is up (the Mail tab): only the actions that reach past a
+    /// page stay enabled, so the system does not take F1, F3, F5 … from the page.
+    PageKeys,
 }
+
+/// The actions that work on every page: quitting, the command list and every key that opens
+/// another page or a card over pages.
+pub const PAGE_SPANNING_ACTIONS: [KeyAction; 13] = [
+    KeyAction::CommandPalette,
+    KeyAction::SystemMonitor,
+    KeyAction::Settings,
+    KeyAction::HermesChat,
+    KeyAction::NextTab,
+    KeyAction::PreviousTab,
+    KeyAction::KeyBindings,
+    KeyAction::FilingStatus,
+    KeyAction::Rules,
+    KeyAction::SavedQueries,
+    KeyAction::Repos,
+    KeyAction::Space,
+    KeyAction::Mail,
+];
 
 impl Availability {
     pub fn enables(self, action: KeyAction) -> bool {
@@ -239,6 +260,7 @@ impl Availability {
         }
         match self {
             Self::Blocked => false,
+            Self::PageKeys => PAGE_SPANNING_ACTIONS.contains(&action),
             Self::Open(scope) => action.works_in(scope),
             Self::EditingText(scope) => {
                 action.works_in(scope)
@@ -498,6 +520,15 @@ mod tests {
                 command.action.name()
             );
         }
+    }
+
+    #[test]
+    fn a_page_with_keys_of_its_own_keeps_only_the_page_spanning_actions() {
+        let page = Availability::PageKeys;
+        assert!(!page.enables(KeyAction::DriveMenuLeft));
+        assert!(!page.enables(KeyAction::Copy));
+        assert!(page.enables(KeyAction::Quit));
+        assert!(page.enables(KeyAction::Settings));
     }
 
     #[test]

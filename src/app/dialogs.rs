@@ -54,6 +54,8 @@ impl App {
         };
         let availability = if self.overlay_is_open() {
             Availability::Blocked
+        } else if self.mail_shown() {
+            Availability::PageKeys
         } else if self.text_field_has_keys() {
             Availability::EditingText(scope)
         } else {

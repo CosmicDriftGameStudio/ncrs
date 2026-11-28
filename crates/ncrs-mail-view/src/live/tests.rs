@@ -149,3 +149,75 @@ fn an_action_without_a_secret_says_the_password_is_missing() {
     );
     assert_eq!(fixture.source.list("privat", "INBOX").unwrap().len(), 3);
 }
+
+fn gmail_account() -> MailAccount {
+    MailAccount {
+        kind: MailKind::Gmail,
+        ..account("privat")
+    }
+}
+
+fn progress_in(folder: &str) -> ncrs_mail::SyncEvent {
+    ncrs_mail::SyncEvent::Progress {
+        folder: folder.to_owned(),
+        done: 3,
+        total: 9,
+    }
+}
+
+fn changed_in(folder: &str) -> ncrs_mail::SyncEvent {
+    ncrs_mail::SyncEvent::Changed {
+        folder: folder.to_owned(),
+    }
+}
+
+#[test]
+fn gmail_all_mail_progress_and_changes_count_for_the_watched_inbox() {
+    let gmail = gmail_account();
+    assert_eq!(
+        super::event_of(progress_in("[Gmail]/All Mail"), &gmail, "INBOX"),
+        Some(crate::source::MailEvent::Progress(
+            crate::source::SyncProgress {
+                account: "privat".to_owned(),
+                folder: "INBOX".to_owned(),
+                done: 3,
+                of: 9,
+            }
+        ))
+    );
+    assert_eq!(
+        super::event_of(changed_in("[Gmail]/All Mail"), &gmail, "INBOX"),
+        Some(crate::source::MailEvent::Changed {
+            account: "privat".to_owned(),
+            folder: "INBOX".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn an_imap_account_still_drops_the_events_of_other_folders() {
+    let imap = account("privat");
+    assert_eq!(
+        super::event_of(progress_in("Rechnungen"), &imap, "INBOX"),
+        None
+    );
+    assert_eq!(
+        super::event_of(changed_in("Rechnungen"), &imap, "INBOX"),
+        None
+    );
+    assert!(super::event_of(changed_in("INBOX"), &imap, "INBOX").is_some());
+}
+
+#[test]
+fn a_missing_index_is_told_apart_from_other_failures() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = LiveSource::new(
+        vec![account("privat")],
+        dir.path().join("index.db"),
+        Arc::new(InMemoryKeyStore::empty()),
+        Arc::new(InMemoryMailSecrets::new()),
+        Arc::new(TextChain::new()),
+    );
+    assert_eq!(source.mailboxes(), Err(SourceError::NoIndex));
+    assert_eq!(source.address_suggestions("a"), Err(SourceError::NoIndex));
+}

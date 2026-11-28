@@ -214,7 +214,7 @@ fn the_segment_choice_and_the_address_field_look_the_same() {
                 },
             ],
             chosen: Some(0),
-            on_input: Box::new(|_| ()),
+            on_input: Some(Box::new(|_| ())),
             on_submit: (),
             on_pick: Box::new(|_| ()),
         },

@@ -52,6 +52,9 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     if state.confirm().is_some() {
         return vec![(ESCAPE_KEY.to_owned(), Msg::DialogCancel)];
     }
+    if state.compose().is_some_and(|form| form.is_sent()) {
+        return vec![(ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose)];
+    }
     if state.compose().is_some() {
         return vec![
             (compose::send_key_label(), Msg::MailViewComposeSend),
@@ -240,7 +243,10 @@ fn move_menu<'a>(picker: &'a MovePicker, ctx: ViewCtx<'a>) -> Element<'a, Messag
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let body = if let Some(form) = state.compose() {
-        compose::page(state, form, ctx)
+        match notice::no_index(state, ctx) {
+            Some(missing) => kit::panel_frame(missing, ctx.palette),
+            None => compose::page(state, form, ctx),
+        }
     } else if state.is_reading() {
         kit::panel_frame(preview::page(state, ctx, true), ctx.palette)
     } else {

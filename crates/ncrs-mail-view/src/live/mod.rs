@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use iced::futures::stream::BoxStream;
 use iced::futures::StreamExt as _;
-use ncrs_config::config::MailAccount;
+use ncrs_config::config::{MailAccount, MailKind};
 use ncrs_index::{DocumentId, Index, IndexError, KeyStore};
 use ncrs_intake::TextChain;
 use ncrs_mail::{MailSecrets, StopSignal, SyncEvent};
@@ -80,7 +80,10 @@ fn open_index(path: &Path, store: &dyn KeyStore) -> Result<Index, IndexError> {
 }
 
 fn index_failed(error: IndexError) -> SourceError {
-    SourceError::Failed(error.to_string())
+    match error {
+        IndexError::NotFound => SourceError::NoIndex,
+        other => SourceError::Failed(other.to_string()),
+    }
 }
 
 /// Stops the sync of the watch when its stream is dropped.
@@ -92,24 +95,32 @@ impl Drop for StopOnDrop {
     }
 }
 
+/// Gmail syncs `All Mail` only and the inbox is a label of it, so what the sync reads there
+/// counts for every folder the tab watches.
+fn is_watched(account: &MailAccount, read: &str, watched: &str) -> bool {
+    account.kind == MailKind::Gmail || read == watched
+}
+
 fn event_of(event: SyncEvent, account: &MailAccount, folder: &str) -> Option<MailEvent> {
     match event {
         SyncEvent::Progress {
             folder: read,
             done,
             total,
-        } => (read == folder).then(|| {
+        } => is_watched(account, &read, folder).then(|| {
             MailEvent::Progress(SyncProgress {
                 account: account.id.clone(),
-                folder: read,
+                folder: folder.to_owned(),
                 done,
                 of: total,
             })
         }),
-        SyncEvent::Changed { folder: changed } => (changed == folder).then(|| MailEvent::Changed {
-            account: account.id.clone(),
-            folder: changed,
-        }),
+        SyncEvent::Changed { folder: changed } => {
+            is_watched(account, &changed, folder).then(|| MailEvent::Changed {
+                account: account.id.clone(),
+                folder: folder.to_owned(),
+            })
+        }
         SyncEvent::Failed(error) => Some(MailEvent::Failed {
             account: account.id.clone(),
             error: source_error(&error, account),

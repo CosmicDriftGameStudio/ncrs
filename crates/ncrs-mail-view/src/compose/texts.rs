@@ -50,6 +50,9 @@ fn failure_reason(failure: &SendFailureKind, lang: Language) -> String {
         SendFailureKind::Rejected(reason) => {
             fill(lang, Msg::MailViewComposeRejected, &[("{reason}", reason)])
         }
+        SendFailureKind::AccountMissing => lang.text(Msg::MailViewFailureAccountMissing).to_owned(),
+        SendFailureKind::NoIndex => lang.text(Msg::MailViewNoIndexTitle).to_owned(),
+        SendFailureKind::Interrupted => lang.text(Msg::MailViewFailureInterrupted).to_owned(),
         SendFailureKind::Other(reason) => reason.clone(),
     }
 }
@@ -59,12 +62,24 @@ fn clock_of(at: i64) -> String {
     clock_minutes(Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)))
 }
 
+fn files_phrase(count: usize, lang: Language) -> String {
+    if count == 1 {
+        lang.text(Msg::MailViewFilesOne).to_owned()
+    } else {
+        fill(
+            lang,
+            Msg::MailViewFilesMany,
+            &[("{count}", &count.to_string())],
+        )
+    }
+}
+
 fn files_detail(form: &Compose, lang: Language, to: &str) -> String {
     fill(
         lang,
         Msg::MailViewComposeSendingDetail,
         &[
-            ("{count}", &form.attachments.len().to_string()),
+            ("{files}", &files_phrase(form.attachments.len(), lang)),
             ("{to}", to),
         ],
     )
@@ -93,7 +108,7 @@ fn editing_words(form: &Compose, lang: Language) -> (String, String) {
             Msg::MailViewComposeHeadDetail,
             &[
                 ("{to}", &to),
-                ("{count}", &form.attachments.len().to_string()),
+                ("{files}", &files_phrase(form.attachments.len(), lang)),
                 ("{size}", &size_shown(form.attachments_size(), lang)),
             ],
         )
@@ -224,7 +239,7 @@ fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
             lang,
             Msg::MailViewComposeAttachmentsTotal,
             &[
-                ("{count}", &form.attachments.len().to_string()),
+                ("{files}", &files_phrase(form.attachments.len(), lang)),
                 ("{size}", &size_shown(form.attachments_size(), lang)),
             ],
         ),

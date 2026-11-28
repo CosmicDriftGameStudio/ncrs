@@ -148,6 +148,7 @@ pub fn failure_text(failure: &Failure, lang: Language) -> String {
         Failure::Source(SourceError::NotFound) => {
             lang.text(Msg::MailViewFailureNotFound).to_owned()
         }
+        Failure::Source(SourceError::NoIndex) => lang.text(Msg::MailViewNoIndexTitle).to_owned(),
         Failure::Source(SourceError::PasswordRejected) => {
             lang.text(Msg::MailViewStatePassword).to_owned()
         }
@@ -160,5 +161,34 @@ pub fn failure_text(failure: &Failure, lang: Language) -> String {
         Failure::Source(SourceError::Interrupted) => {
             lang.text(Msg::MailViewFailureInterrupted).to_owned()
         }
+    }
+}
+
+/// The app passes the epoch when an account reads every mail.
+pub fn reads_everything(since: SystemTime) -> bool {
+    since == SystemTime::UNIX_EPOCH
+}
+
+pub fn since_phrase(since: SystemTime, lang: Language) -> String {
+    if reads_everything(since) {
+        lang.text(Msg::MailViewSinceAll).to_owned()
+    } else {
+        fill(
+            lang,
+            Msg::MailViewSinceDay,
+            &[("{day}", &day_in(Some(since), lang))],
+        )
+    }
+}
+
+pub fn accounts_phrase(count: usize, lang: Language) -> String {
+    if count == 1 {
+        lang.text(Msg::MailViewAccountsOne).to_owned()
+    } else {
+        fill(
+            lang,
+            Msg::MailViewAccountsMany,
+            &[("{count}", &count.to_string())],
+        )
     }
 }
