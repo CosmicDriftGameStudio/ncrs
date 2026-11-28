@@ -11,7 +11,7 @@ use iced::widget::{column, container, row, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
-use ncrs_ui_kit::format::ellipsize_end;
+use ncrs_ui_kit::format::{ellipsize_end, estimated_text_width};
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::kit::{self, scrim, Tone};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
@@ -257,7 +257,17 @@ fn move_menu<'a>(picker: &'a MovePicker, ctx: ViewCtx<'a>) -> Element<'a, Messag
             })
         })
         .collect();
-    let menu = popup_menu_rows(rows, POPUP_MENU_WIDTH, MENU_ORIGIN, ctx.palette);
+    // A label longer than the kit's menu (the save conflict's "keep both") widens the menu.
+    let longest = picker
+        .folders
+        .iter()
+        .map(|(_, label)| label.chars().count())
+        .max()
+        .unwrap_or(0);
+    let width = POPUP_MENU_WIDTH.max(
+        estimated_text_width(longest, theme::font_size::ROW) + 4.0 * theme::spacing::CELL_PADDING_X,
+    );
+    let menu = popup_menu_rows(rows, width, MENU_ORIGIN, ctx.palette);
     popup_layer(menu, Some(Message::CloseMenu), RightPress::Dismiss)
 }
 
