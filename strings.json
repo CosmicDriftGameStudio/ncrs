@@ -19841,6 +19841,12 @@
       "context": "Line above the quoted mail when its date is unknown. {sender} who sent it",
       "en": "{sender} wrote:",
       "de": "{sender} schrieb:"
+    },
+    {
+      "key": "repos.cleanup_waiting_for",
+      "context": "Line in the clean-up pane of the Repos tab while the repositories are fetched and read: git is still working on this one repository. {repo} is its name.",
+      "en": "Waiting for {repo} …",
+      "de": "Wartet auf {repo} …"
     }
   ]
 }

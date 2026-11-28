@@ -39,7 +39,9 @@ pub fn cleanable(path: PathBuf, stop: Arc<AtomicBool>) -> Task<Message> {
 }
 
 fn scan_blocking(path: &Path, stop: &Arc<AtomicBool>) -> Result<Scan, String> {
-    let git = Git::open_unattended(path).map_err(|error| error_line(&error))?;
+    let git = Git::open_unattended(path)
+        .map_err(|error| error_line(&error))?
+        .with_timeout(std::time::Duration::from_secs(180));
     let tips_before = remote_tips(path, stop).unwrap_or_default();
     let fetch_error = git.fetch(None).err().map(|error| error_line(&error));
     let overview = refs(path, stop).map_err(|error| error.to_string())?;

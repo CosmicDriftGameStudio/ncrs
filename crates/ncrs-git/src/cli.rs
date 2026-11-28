@@ -252,14 +252,18 @@ const UNATTENDED_PUSH_PROTOCOLS: &str = "https:http:ssh:git";
 /// `-c` settings of an unattended call: no command transport, no background
 /// maintenance that a fetch would start (it runs the repository's own gc hooks),
 /// and nothing in submodules: their config is not checked for commands.
-const UNATTENDED_SETTINGS: [&str; 6] = [
+const UNATTENDED_SETTINGS: [&str; 7] = [
     "protocol.ext.allow=never",
     "maintenance.auto=false",
     "gc.auto=0",
     "submodule.recurse=false",
     "fetch.recurseSubmodules=false",
     "push.recurseSubmodules=no",
+    "http.lowSpeedLimit=1",
 ];
+/// How long an unattended http transfer may stay below one byte per second
+/// before git gives up; slow but working transfers are never cut.
+const DEFAULT_STALL_LIMIT: Duration = Duration::from_secs(60);
 /// How long an unattended call may take before its git is killed.
 const UNATTENDED_TIMEOUT: Duration = Duration::from_secs(300);
 /// What a killed git's pipes may still deliver; a child of git (ssh) can hold them open.
@@ -276,6 +280,7 @@ pub struct Git {
     reading_without: Option<Vec<String>>,
     prompts: Prompts,
     timeout: Option<Duration>,
+    stall_limit: Duration,
 }
 
 #[cfg(windows)]
@@ -295,6 +300,7 @@ impl Git {
                 reading_without: None,
                 prompts: Prompts::Plain,
                 timeout: None,
+                stall_limit: DEFAULT_STALL_LIMIT,
             }),
             GitCli::NotFound => Err(ActionError::GitNotFound),
         }
@@ -337,6 +343,13 @@ impl Git {
     #[must_use]
     pub fn with_timeout(mut self, limit: Duration) -> Self {
         self.timeout = Some(limit);
+        self
+    }
+
+    /// An unattended http call whose remote stays silent for `limit` fails like a network error.
+    #[must_use]
+    pub fn with_stall_limit(mut self, limit: Duration) -> Self {
+        self.stall_limit = limit;
         self
     }
 
@@ -384,7 +397,7 @@ impl Git {
                     .env("GCM_INTERACTIVE", "never")
                     .env(
                         "GIT_SSH_COMMAND",
-                        "ssh -o BatchMode=yes -o ConnectTimeout=15",
+                        "ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=2",
                     );
             }
         }
@@ -404,6 +417,12 @@ impl Git {
             .args(["-c", "core.fsmonitor=false"]);
         for setting in self.extra_settings() {
             command.args(["-c", setting]);
+        }
+        if self.is_unattended() {
+            command.args([
+                "-c",
+                &format!("http.lowSpeedTime={}", self.stall_limit.as_secs().max(1)),
+            ]);
         }
         self.apply_prompts(&mut command);
         if self.is_unattended() && args.first() == Some(&"push") {
@@ -557,6 +576,7 @@ mod tests {
             reading_without: None,
             prompts,
             timeout: None,
+            stall_limit: DEFAULT_STALL_LIMIT,
         };
         let mut command = Command::new("git");
         git.apply_prompts(&mut command);
@@ -594,6 +614,11 @@ mod tests {
         assert_eq!(value(&settings, "SSH_ASKPASS_REQUIRE"), Some("never"));
         assert!(value(&settings, "GIT_SSH_COMMAND")
             .is_some_and(|found| found.contains("BatchMode=yes")));
+        assert!(value(&settings, "GIT_SSH_COMMAND")
+            .is_some_and(|found| found.contains("ServerAliveInterval")));
+        assert!(UNATTENDED_SETTINGS
+            .iter()
+            .any(|setting| setting.starts_with("http.lowSpeedLimit")));
         assert!(!settings.contains_key("NCRS_ASKPASS"));
     }
 
@@ -610,6 +635,7 @@ mod tests {
             reading_without: None,
             prompts: Prompts::Unattended,
             timeout: None,
+            stall_limit: DEFAULT_STALL_LIMIT,
         };
         let given = git.extra_settings();
         for wanted in [

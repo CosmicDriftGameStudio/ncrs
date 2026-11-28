@@ -228,6 +228,7 @@ pub enum Availability {
     /// A text field has the focus: what it types stays its own. The clipboard
     /// chords are disabled, so the system hands them to the window and the
     /// field pastes and copies text, not files, and Cmd+A selects its text.
+    /// Cmd+Z there must not bring back a trashed file.
     EditingText(KeyScope),
 }
 
@@ -243,7 +244,10 @@ impl Availability {
                 action.works_in(scope)
                     && !matches!(
                         action,
-                        KeyAction::Paste | KeyAction::CopyFiles | KeyAction::TagAll
+                        KeyAction::Paste
+                            | KeyAction::CopyFiles
+                            | KeyAction::TagAll
+                            | KeyAction::RestoreLastDeletion
                     )
             }
         }
