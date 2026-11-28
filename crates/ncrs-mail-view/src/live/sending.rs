@@ -18,6 +18,7 @@ fn failure_of(error: SourceError) -> SendFailure {
         SourceError::NoIndex => SendFailure::NoIndex,
         SourceError::Failed(reason) => SendFailure::Other(reason),
         SourceError::Interrupted => SendFailure::Interrupted,
+        SourceError::KeychainRefused => SendFailure::Other("keychain".to_owned()),
     }
 }
 

@@ -298,3 +298,49 @@ fn the_entries_of_the_row_menu_run_the_commands_of_the_tab() {
     send(&mut state, Message::RowMenuPicked(RowEntry::Move), &ctx);
     assert!(state.move_picker().is_some());
 }
+
+#[test]
+fn a_keychain_refusal_stops_the_account_with_a_box_and_try_again_starts_the_watch_over() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(
+        &mut state,
+        Message::Event(ncrs_mail_view::MailEvent::Failed {
+            account: PRIVAT.to_owned(),
+            error: SourceError::KeychainRefused,
+        }),
+        &ctx,
+    );
+    let (account, stopped) = state.trouble().unwrap();
+    assert_eq!(account, PRIVAT);
+    assert!(matches!(
+        stopped,
+        ncrs_mail_view::AccountState::KeychainRefused { .. }
+    ));
+    assert!(state.failure().is_none());
+    let before = state.watch_round;
+    send(&mut state, Message::Retry, &ctx);
+    assert_eq!(state.watch_round, before + 1);
+    assert!(state.trouble().is_none());
+}
+
+#[test]
+fn saved_attachments_say_the_file_and_the_folder_and_several_say_how_many() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let folder = std::path::PathBuf::from("/tmp/Downloads");
+    send(
+        &mut state,
+        Message::Saved(Ok(vec![folder.join("Vertrag-Test.txt")])),
+        &ctx,
+    );
+    assert_eq!(state.notice(), Some("Saved Vertrag-Test.txt to Downloads"));
+    send(
+        &mut state,
+        Message::Saved(Ok(vec![folder.join("a.pdf"), folder.join("b.pdf")])),
+        &ctx,
+    );
+    assert_eq!(state.notice(), Some("Saved 2 files to Downloads"));
+    send(&mut state, Message::Down, &ctx);
+    assert_eq!(state.notice(), None);
+}

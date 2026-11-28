@@ -19,6 +19,8 @@ pub enum SourceError {
     NotFound,
     /// The document index does not exist yet; only Hermes creates it.
     NoIndex,
+    /// The system keychain did not hand over the password (the user said no, or it is locked).
+    KeychainRefused,
     /// The server or the index said something else; its words are shown as they are.
     Failed(String),
     /// The worker that ran the call ended before it answered.
@@ -40,6 +42,9 @@ pub enum AccountState {
         host: String,
         since: SystemTime,
     },
+    KeychainRefused {
+        since: SystemTime,
+    },
 }
 
 impl AccountState {
@@ -53,6 +58,7 @@ impl AccountState {
         match error {
             SourceError::PasswordRejected => Self::PasswordRejected { since: now },
             SourceError::SignInExpired => Self::SignInExpired { since: now },
+            SourceError::KeychainRefused => Self::KeychainRefused { since: now },
             SourceError::Unreachable { host } => Self::Unreachable {
                 host: host.clone(),
                 since: now,

@@ -14,9 +14,9 @@ pub fn source_error(error: &MailError, account: &MailAccount) -> SourceError {
         MailError::Unreachable | MailError::TimedOut => SourceError::Unreachable {
             host: account.imap.host.clone(),
         },
-        MailError::LoginCancelled
-        | MailError::Protocol(_)
-        | MailError::Keychain(_)
-        | MailError::Index(_) => SourceError::Failed(error.to_string()),
+        MailError::Keychain(_) => SourceError::KeychainRefused,
+        MailError::LoginCancelled | MailError::Protocol(_) | MailError::Index(_) => {
+            SourceError::Failed(error.to_string())
+        }
     }
 }

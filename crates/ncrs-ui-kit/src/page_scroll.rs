@@ -25,6 +25,23 @@ pub fn page_scroll_padded<'a, M: 'a>(
     page_scrollable(id, content, padding).into()
 }
 
+/// [`page_scroll_padded`] whose bar floats in the right margin, so a column head above the page
+/// lines up with the columns whether the bar is shown or not.
+pub fn page_scroll_floating<'a, M: 'a>(
+    id: &'static str,
+    content: Element<'a, M>,
+    padding: Padding,
+) -> Element<'a, M> {
+    page_scrollable(id, content, padding)
+        .direction(Direction::Vertical(
+            Scrollbar::new()
+                .width(SCROLLBAR_WIDTH)
+                .scroller_width(SCROLLBAR_WIDTH)
+                .margin(SCROLLBAR_MARGIN),
+        ))
+        .into()
+}
+
 /// [`page_scroll`] that reports how far down the user has scrolled it, in
 /// pixels. A scroll by task (`scroll_to`, [`scroll_page_by`]) is not reported.
 pub fn page_scroll_tracked<'a, M: 'a>(

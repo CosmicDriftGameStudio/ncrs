@@ -121,9 +121,10 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let failure = state
         .failure()
         .map(|failure| failure_text(failure, ctx.lang));
-    let line = match failure.as_deref() {
-        Some(words) => PageStatusLine::Failure(words),
-        None => PageStatusLine::Keys(&labelled),
+    let line = match (failure.as_deref(), state.notice()) {
+        (Some(words), _) => PageStatusLine::Failure(words),
+        (None, Some(words)) => PageStatusLine::Notice(words),
+        (None, None) => PageStatusLine::Keys(&labelled),
     };
     let right = right_text(state, ctx);
     page_status_bar(

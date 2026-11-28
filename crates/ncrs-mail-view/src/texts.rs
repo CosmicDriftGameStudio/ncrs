@@ -5,7 +5,7 @@
 use std::time::SystemTime;
 
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::format::{clock_minutes, day_in, size_shown, time};
+use ncrs_ui_kit::format::{clock_minutes, day_in, mail_day, size_shown, time};
 
 use crate::ctx::Ctx;
 use crate::source::{AccountState, Mailbox, SourceError};
@@ -61,7 +61,7 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
         .items
         .iter()
         .map(|item| RowText {
-            date: day_in(item.sent_at, lang),
+            date: mail_day(item.sent_at, ctx.now, lang),
             detail: if item.gone_since.is_some() {
                 gone_text(item.gone_since, lang)
             } else {
@@ -117,6 +117,11 @@ pub fn trouble_title(state: &AccountState, lang: Language) -> String {
             Msg::MailViewTroubleUnreachable,
             &[("{host}", host), ("{time}", &clock_minutes(Some(*since)))],
         ),
+        AccountState::KeychainRefused { since } => fill(
+            lang,
+            Msg::MailViewTroubleKeychain,
+            &[("{time}", &clock_minutes(Some(*since)))],
+        ),
     }
 }
 
@@ -127,7 +132,34 @@ pub fn state_word(state: &AccountState) -> Option<Msg> {
         AccountState::PasswordRejected { .. } => Some(Msg::MailViewStatePassword),
         AccountState::SignInExpired { .. } => Some(Msg::MailViewStateSignIn),
         AccountState::Unreachable { .. } => Some(Msg::MailViewStateUnreachable),
+        AccountState::KeychainRefused { .. } => Some(Msg::MailViewStateKeychain),
     }
+}
+
+/// "Saved Vertrag.txt to Downloads" for one file, "Saved 3 files to Downloads" for more.
+pub fn saved_text(files: &[std::path::PathBuf], lang: Language) -> String {
+    let name_of = |path: &std::path::PathBuf| {
+        path.file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
+    };
+    let folder = files
+        .first()
+        .and_then(|path| path.parent())
+        .and_then(|parent| parent.file_name())
+        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+    let what = match files {
+        [only] => name_of(only),
+        many => fill(
+            lang,
+            Msg::MailViewFilesMany,
+            &[("{count}", &many.len().to_string())],
+        ),
+    };
+    fill(
+        lang,
+        Msg::MailViewSaved,
+        &[("{files}", &what), ("{folder}", &folder)],
+    )
 }
 
 /// The words for an error of the source, for the status bar; never its Debug form.
@@ -154,6 +186,9 @@ pub fn failure_text(failure: &Failure, lang: Language) -> String {
         }
         Failure::Source(SourceError::SignInExpired) => {
             lang.text(Msg::MailViewStateSignIn).to_owned()
+        }
+        Failure::Source(SourceError::KeychainRefused) => {
+            lang.text(Msg::MailViewStateKeychain).to_owned()
         }
         Failure::Source(SourceError::Unreachable { .. }) => {
             lang.text(Msg::MailViewStateUnreachable).to_owned()

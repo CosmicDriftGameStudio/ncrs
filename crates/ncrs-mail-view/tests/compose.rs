@@ -272,3 +272,33 @@ fn the_send_key_sends_from_the_text_too() {
     );
     assert_eq!(pressed, Some(Message::Compose(ComposeMessage::Send)));
 }
+
+#[test]
+fn after_sending_a_reply_the_fields_are_read_only_and_the_sent_folder_is_one_key_away() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    read_current(&mut state, &fake, &ctx);
+    send(&mut state, Message::Reply, &ctx);
+    type_into(&mut state, ComposeMessage::Send, &ctx);
+    let outgoing = sending(&state).unwrap();
+    let finished = run_send(fake.as_ref(), &outgoing, |_, _| {});
+    send(&mut state, finished, &ctx);
+    let subject = state.compose().unwrap().subject.clone();
+    assert!(state.compose().unwrap().is_sent());
+    assert!(!state.compose().unwrap().is_open_for_edits());
+    type_into(
+        &mut state,
+        ComposeMessage::Input(ncrs_mail_view::ComposeField::Subject, "changed".to_owned()),
+        &ctx,
+    );
+    assert_eq!(state.compose().unwrap().subject, subject);
+    type_into(&mut state, ComposeMessage::OpenSent, &ctx);
+    assert!(state.compose().is_none());
+    assert_eq!(
+        state.scope(),
+        &Scope::Folder {
+            account: PRIVAT.to_owned(),
+            folder: "Sent".to_owned()
+        }
+    );
+}

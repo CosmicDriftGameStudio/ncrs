@@ -482,11 +482,6 @@ impl App {
             Message::ShowMailOfFile(path) => self.show_mail_of_file(&path),
             Message::OpenMailbox { account, folder } => self.open_mailbox(account, folder),
             Message::MailLookedUp(found) => self.mail_looked_up(found),
-            Message::MailSaved(text) => self.show_notice(text),
-            Message::MailSaveFailed(reason) => {
-                self.set_status_error(&reason);
-                Task::none()
-            }
             Message::OpenSpace => self.open_space(),
             Message::CloseSpace => {
                 self.close_space();

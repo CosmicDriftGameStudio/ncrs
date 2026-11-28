@@ -8,8 +8,10 @@ use ncrs_i18n::Msg;
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::file_row::RowClick;
 use ncrs_ui_kit::kit::{self, Tone};
-use ncrs_ui_kit::mail_kit::{mail_row, MailMarks, MailRow, MailRowState};
-use ncrs_ui_kit::page_scroll::page_scroll_padded;
+use ncrs_ui_kit::mail_kit::{
+    mail_column_titles, mail_row, MailColumnTitles, MailMarks, MailRow, MailRowState,
+};
+use ncrs_ui_kit::page_scroll::page_scroll_floating;
 use ncrs_ui_kit::page_text::bold_line;
 use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::theme::{font_size, spacing};
@@ -77,7 +79,13 @@ fn title_and_counts(state: &State, ctx: ViewCtx<'_>) -> (String, String) {
     }
 }
 
+/// The account column shows when mails of several accounts are listed together.
+fn shows_account(state: &State) -> bool {
+    matches!(state.scope(), Scope::AllInboxes) && state.scope_accounts().len() > 1
+}
+
 fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let with_account = shows_account(state);
     let mut list = Column::new();
     for (index, item) in state.items().iter().enumerate() {
         let shown = state.shown.rows.get(index);
@@ -98,7 +106,11 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 },
                 sender: &item.sender,
                 subject: &item.subject,
-                account: &item.account_label,
+                account: if with_account {
+                    &item.account_label
+                } else {
+                    ""
+                },
                 date: shown.map_or("", |text| text.date.as_str()),
                 detail: shown.map_or("", |text| text.detail.as_str()),
                 status: item.status,
@@ -123,7 +135,7 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             built
         });
     }
-    page_scroll_padded(LIST_ID, list.into(), Padding::ZERO)
+    page_scroll_floating(LIST_ID, list.into(), Padding::ZERO)
 }
 
 /// The open folder is a source of the filing that is not paused.
@@ -147,8 +159,13 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     ]
     .spacing(spacing::XS);
     let has_plan = has_plan(state, ctx);
-    let mut head_line =
-        row![titles, Space::new().width(Length::Fill)].align_y(alignment::Vertical::Center);
+    let mut head_line = row![
+        titles,
+        Space::new().width(Length::Fill),
+        kit::dim(ctx.lang.text(Msg::MailViewSortNewest), palette),
+    ]
+    .spacing(spacing::L)
+    .align_y(alignment::Vertical::Center);
     if has_plan {
         let show_plan = ctx.lang.text(Msg::MailViewShowPlan);
         head_line = head_line.push(if state.current().is_none() {
@@ -168,13 +185,31 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     if let Some(missing) = notice::no_index(state, ctx) {
         page = page.push(missing);
     } else if state.items().is_empty() {
-        let words = if state.is_loading() {
-            Msg::MailViewLoading
-        } else {
-            Msg::MailViewEmptyFolder
-        };
-        page = page.push(container(kit::dim(ctx.lang.text(words), palette)).padding(spacing::L));
+        // The box over the list says why it is empty.
+        if state.trouble().is_none() {
+            let words = if state.is_loading() {
+                Msg::MailViewLoading
+            } else {
+                Msg::MailViewEmptyFolder
+            };
+            page =
+                page.push(container(kit::dim(ctx.lang.text(words), palette)).padding(spacing::L));
+        }
     } else {
+        page = page.push(mail_column_titles(
+            MailColumnTitles {
+                sender: ctx.lang.text(Msg::MailViewColumnSender),
+                subject: ctx.lang.text(Msg::MailViewColumnSubject),
+                account: if shows_account(state) {
+                    ctx.lang.text(Msg::MailViewColumnAccount)
+                } else {
+                    ""
+                },
+                date: ctx.lang.text(Msg::MailViewColumnDate),
+                hermes: ctx.lang.text(Msg::MailViewColumnHermes),
+            },
+            palette,
+        ));
         page = page.push(rows(state, ctx));
     }
     page.height(Length::Fill).into()

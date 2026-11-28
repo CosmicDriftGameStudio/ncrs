@@ -55,6 +55,16 @@ impl App {
         let availability = if self.overlay_is_open() {
             Availability::Blocked
         } else if self.mail_shown() {
+            if self
+                .mail
+                .as_ref()
+                .is_some_and(|state| state.compose().is_some())
+            {
+                Availability::Form
+            } else {
+                Availability::PageKeys
+            }
+        } else if self.hermes_chat_shown() || self.settings_shown() || self.notes_shown() {
             Availability::PageKeys
         } else if self.text_field_has_keys() {
             Availability::EditingText(scope)

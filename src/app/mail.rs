@@ -356,9 +356,6 @@ impl App {
     ) -> Task<Message> {
         let folder = self.panel(self.panels.active.other()).path.clone();
         let source = Arc::clone(&ctx.source);
-        let saved_text = self.lang.text(Msg::MailAppSaved).to_owned();
-        let failed_text = self.lang.text(Msg::MailAppSaveFailed).to_owned();
-        let lang = self.lang;
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
@@ -372,27 +369,15 @@ impl App {
                     } else {
                         parts
                     };
-                    for part in &wanted {
-                        source.fetch_attachment(&mail, part, &folder)?;
-                    }
-                    Ok::<_, ncrs_mail_view::SourceError>(wanted.len())
+                    wanted
+                        .iter()
+                        .map(|part| source.fetch_attachment(&mail, part, &folder))
+                        .collect::<Result<Vec<_>, _>>()
                 })
                 .await
                 .unwrap_or_else(|err| Err(ncrs_mail_view::SourceError::Failed(err.to_string())))
             },
-            move |result| match result {
-                Ok(count) => Message::MailSaved(ncrs_i18n::fill_template(
-                    &saved_text,
-                    &[("{count}", &count.to_string())],
-                )),
-                Err(error) => {
-                    let reason = ncrs_mail_view::source_error_text(&error, lang);
-                    Message::MailSaveFailed(ncrs_i18n::fill_template(
-                        &failed_text,
-                        &[("{reason}", &reason)],
-                    ))
-                }
-            },
+            |result| Message::Mail(ncrs_mail_view::Message::Saved(result)),
         )
     }
 

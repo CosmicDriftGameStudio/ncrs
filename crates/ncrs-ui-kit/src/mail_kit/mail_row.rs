@@ -9,13 +9,11 @@ use ncrs_i18n::Language;
 use crate::file_row::{state_glyph, tag_star, RowClick};
 use crate::hermes_state::{state_label, HermesFileState};
 use crate::kit::{self, Icon};
-use crate::layout::{HERMES_CELL_GAP, HERMES_COLUMN_WIDTH};
+use crate::layout::{HERMES_CELL_GAP, HERMES_COLUMN_WIDTH, TAG_COLUMN_WIDTH};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
 use crate::{APP_FONT, APP_FONT_BOLD};
 
-const SENDER_PORTION: u16 = 2;
-const SUBJECT_PORTION: u16 = 5;
 const DOT_DIAMETER: f32 = 7.0;
 const DOT_SLOT: f32 = 14.0;
 const MARK_GAP: f32 = 2.0;
@@ -44,6 +42,7 @@ pub struct MailRow<'a> {
     pub marks: MailMarks,
     pub sender: &'a str,
     pub subject: &'a str,
+    /// The short account name; empty leaves the column out (one account, or one folder).
     pub account: &'a str,
     pub date: &'a str,
     /// The second line: what Hermes did or waits for.
@@ -136,16 +135,24 @@ pub fn mail_row<'a, 'text, M: Clone + 'a>(
             .clip(true)
     };
     let fixed = |content: Element<'a, M>, width: f32| container(content).width(width).clip(true);
-    let first_line = row![
-        flexible(line(mail.sender, sender_font, ink), SENDER_PORTION),
-        flexible(line(mail.subject, APP_FONT, ink), SUBJECT_PORTION),
+    let mut first_line = row![
         fixed(
-            line(mail.account, APP_FONT, quiet),
-            size::MAIL_ACCOUNT_COLUMN
+            line(mail.sender, sender_font, ink),
+            size::MAIL_SENDER_COLUMN
         ),
-        fixed(line(mail.date, APP_FONT, quiet), size::MAIL_DATE_COLUMN),
+        flexible(line(mail.subject, APP_FONT, ink), 1),
     ]
     .spacing(size::COLUMN_GAP);
+    if !mail.account.is_empty() {
+        first_line = first_line.push(fixed(
+            line(mail.account, APP_FONT, quiet),
+            size::MAIL_ACCOUNT_COLUMN,
+        ));
+    }
+    first_line = first_line.push(
+        fixed(line(mail.date, APP_FONT, quiet), size::MAIL_DATE_COLUMN)
+            .align_x(alignment::Horizontal::Right),
+    );
     let second_line = container(
         text(mail.detail.to_owned())
             .size(font_size::SMALL)
@@ -184,7 +191,7 @@ pub fn mail_row<'a, 'text, M: Clone + 'a>(
     let clicks = mouse_area(content.width(Length::Fill))
         .on_press(on_click(RowClick::Cursor))
         .on_double_click(on_click(RowClick::Open));
-    button(clicks)
+    let built = button(clicks)
         .padding([0.0, spacing::CELL_PADDING_X])
         .height(size::MAIL_ROW)
         .width(Length::Fill)
@@ -193,6 +200,60 @@ pub fn mail_row<'a, 'text, M: Clone + 'a>(
             mail.mark.tagged,
             mail.mark.cursor,
             panel_active,
-        ))
+        ));
+    column![built, theme::horizontal_rule(palette.border_inactive)].into()
+}
+
+/// The titles over a mail list, in the columns of [`mail_row`].
+#[derive(Debug, Clone, Copy)]
+pub struct MailColumnTitles<'a> {
+    pub sender: &'a str,
+    pub subject: &'a str,
+    /// Empty leaves the column out, as in the rows.
+    pub account: &'a str,
+    pub date: &'a str,
+    pub hermes: &'a str,
+}
+
+pub fn mail_column_titles<'a, M: 'a>(
+    titles: MailColumnTitles<'_>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let title = |content: &str| -> Element<'a, M> {
+        text(content.to_owned())
+            .size(font_size::SMALL)
+            .color(palette.dim_text)
+            .wrapping(Wrapping::None)
+            .into()
+    };
+    let fixed = |content: Element<'a, M>, width: f32| container(content).width(width).clip(true);
+    let mut cells = row![
+        Space::new().width(TAG_COLUMN_WIDTH + size::MAIL_MARK_COLUMN),
+        row![
+            fixed(title(titles.sender), size::MAIL_SENDER_COLUMN),
+            container(title(titles.subject))
+                .width(Length::Fill)
+                .clip(true),
+        ]
+        .spacing(size::COLUMN_GAP)
+        .width(Length::Fill),
+    ];
+    let mut columns = row![].spacing(size::COLUMN_GAP);
+    if !titles.account.is_empty() {
+        columns = columns.push(fixed(title(titles.account), size::MAIL_ACCOUNT_COLUMN));
+    }
+    columns = columns.push(
+        fixed(title(titles.date), size::MAIL_DATE_COLUMN).align_x(alignment::Horizontal::Right),
+    );
+    cells = cells.push(columns).push(
+        container(title(titles.hermes))
+            .padding(iced::Padding::ZERO.left(HERMES_CELL_GAP))
+            .width(HERMES_COLUMN_WIDTH)
+            .clip(true),
+    );
+    container(cells.align_y(alignment::Vertical::Center))
+        .padding([0.0, spacing::CELL_PADDING_X])
+        .height(size::COLUMN_HEADER)
+        .width(Length::Fill)
         .into()
 }

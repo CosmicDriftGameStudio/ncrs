@@ -40,6 +40,7 @@ fn source_failed(error: &SourceError) -> MailServerError {
         | SourceError::SignInExpired
         | SourceError::Unreachable { .. }
         | SourceError::NoIndex
+        | SourceError::KeychainRefused
         | SourceError::Interrupted => MailServerError::Unreachable(format!("{error:?}")),
         SourceError::Failed(reason) => MailServerError::Failed(reason.clone()),
     }

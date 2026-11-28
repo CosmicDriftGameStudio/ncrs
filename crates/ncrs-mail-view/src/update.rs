@@ -220,6 +220,7 @@ pub fn open_reading(mail: MailRef, ctx: &Ctx) -> (State, Task<Message>) {
 struct Watch {
     account: String,
     folder: String,
+    round: u32,
     source: Arc<dyn MailSource>,
 }
 
@@ -227,6 +228,7 @@ impl Hash for Watch {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.account.hash(state);
         self.folder.hash(state);
+        self.round.hash(state);
     }
 }
 
@@ -257,6 +259,7 @@ pub fn subscription(state: &State, ctx: &Ctx) -> Subscription<Message> {
             Watch {
                 account,
                 folder,
+                round: state.watch_round,
                 source: Arc::clone(&ctx.source),
             },
             watch_stream,
@@ -342,6 +345,7 @@ pub fn note_error(state: &mut State, account: Option<&str>, error: SourceError, 
     match error {
         SourceError::PasswordRejected
         | SourceError::SignInExpired
+        | SourceError::KeychainRefused
         | SourceError::Unreachable { .. } => {}
         SourceError::NoIndex => state.no_index = true,
         SourceError::NotFound | SourceError::Failed(_) | SourceError::Interrupted => {
@@ -718,8 +722,32 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     outcome
 }
 
+fn is_background(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::Event(_)
+            | Message::BoxesLoaded(_)
+            | Message::Listed { .. }
+            | Message::BodyLoaded { .. }
+            | Message::Finished { .. }
+            | Message::Saved(_)
+            | Message::MeasureRow
+            | Message::RowMeasured(_)
+    )
+}
+
 fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
+    if !is_background(&message) {
+        state.notice = None;
+    }
     match message {
+        Message::Saved(result) => {
+            match result {
+                Ok(files) => state.notice = Some(crate::texts::saved_text(&files, ctx.lang)),
+                Err(error) => state.failure = Some(Failure::Source(error)),
+            }
+            nothing()
+        }
         Message::Up | Message::PreviousMail => move_cursor(state, -1, ctx),
         Message::Down | Message::NextMail => move_cursor(state, 1, ctx),
         Message::PageUp => move_cursor(state, -(PAGE_ROWS as isize), ctx),
@@ -774,6 +802,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::Retry => {
             state.failure = None;
             state.account_states.clear();
+            state.watch_round += 1;
             quiet(job_task(ctx, Job::Boxes))
         }
         Message::ConfirmAccept => accept_delete(state, ctx),

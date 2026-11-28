@@ -337,6 +337,25 @@ pub fn day_in(time: Option<SystemTime>, lang: Language) -> String {
     written
 }
 
+/// The date column of a mail list: `HH:MM` for today, day and month for this year, the ISO day
+/// before that. Empty when unknown.
+pub fn mail_day(time: Option<SystemTime>, now: SystemTime, lang: Language) -> String {
+    let (Some(at), Some(today)) = (time.and_then(local_time), local_time(now)) else {
+        return String::new();
+    };
+    if at.date_naive() == today.date_naive() {
+        return at.format("%H:%M").to_string();
+    }
+    if at.year() != today.year() {
+        return at.format("%Y-%m-%d").to_string();
+    }
+    let mut written = String::new();
+    match write!(written, "{}", at.format(lang.text(Msg::FormatDateDayMonth))) {
+        Ok(()) => written,
+        Err(_) => at.format("%m-%d").to_string(),
+    }
+}
+
 /// A day written as `year-month-day`, in the way [`day_in`] writes days; text that
 /// is no such day stays as it is.
 pub fn iso_day_in(day: &str, lang: Language) -> String {

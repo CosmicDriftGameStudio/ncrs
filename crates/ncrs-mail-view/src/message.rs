@@ -110,4 +110,6 @@ pub enum Message {
         what: Done,
         result: Result<(), SourceError>,
     },
+    /// The attachments the app fetched into a folder: the files, or why it failed.
+    Saved(Result<Vec<std::path::PathBuf>, SourceError>),
 }

@@ -9823,6 +9823,12 @@
       "de": "%d.%m. %H:%M"
     },
     {
+      "key": "format.date_day_month",
+      "context": "chrono format pattern, keep the % codes. The date column of the mail list for a mail of this year: day and month only. English example: Nov 27; German: 27.11.",
+      "en": "%b %-d",
+      "de": "%d.%m."
+    },
+    {
       "key": "format.date_short_with_year",
       "context": "chrono format pattern, keep the % codes. The Short date in a file panel for a time before this year: day, month and year, without the time. English example: Nov 5 2025; German: 05.11.2025.",
       "en": "%b %-d %Y",
@@ -18475,6 +18481,12 @@
       "de": "Passwort abgelehnt seit {time}"
     },
     {
+      "key": "mail.view.trouble_keychain",
+      "context": "Title of the box over the mail list when the system keychain did not hand over the password of the account, for example because the user declined the prompt. {time} is the clock time since when.",
+      "en": "ncrs could not read the password from the keychain since {time}",
+      "de": "ncrs konnte das Passwort seit {time} nicht aus dem Schlüsselbund lesen"
+    },
+    {
       "key": "mail.view.trouble_sign_in",
       "context": "Title of the box over the mail list when the browser sign-in of the account (Outlook) has run out. {time} is the clock time since when.",
       "en": "Sign-in expired since {time}",
@@ -18661,6 +18673,12 @@
       "de": "Passwort abgelehnt"
     },
     {
+      "key": "mail.view.state_keychain",
+      "context": "Dim word after the account name in the mailbox list, and status bar message: the system keychain did not hand over the password of the account.",
+      "en": "Keychain refused the password",
+      "de": "Schlüsselbund hat das Passwort nicht herausgegeben"
+    },
+    {
       "key": "mail.view.state_sign_in",
       "context": "Dim word after the account name in the mailbox list: the browser sign-in has run out.",
       "en": "Sign-in expired",
@@ -18709,16 +18727,46 @@
       "de": "Zu dieser Datei kennt der Index keine E-Mail."
     },
     {
-      "key": "mail.app.saved",
-      "context": "Short notice in the status bar after attachments of a mail were saved into the folder of the other panel. {count} is the number of saved files.",
-      "en": "Saved {count} attachment(s) in the other panel.",
-      "de": "{count} Anhang/Anhänge im anderen Panel gespeichert."
+      "key": "mail.view.column_sender",
+      "context": "Title of the sender column over the mail list.",
+      "en": "From",
+      "de": "Von"
     },
     {
-      "key": "mail.app.save_failed",
-      "context": "Status bar error when saving the attachments of a mail failed. {reason} is the text of the server or the index, or a short name of the problem.",
-      "en": "Saving the attachments failed: {reason}",
-      "de": "Anhänge speichern fehlgeschlagen: {reason}"
+      "key": "mail.view.column_subject",
+      "context": "Title of the subject column over the mail list.",
+      "en": "Subject",
+      "de": "Betreff"
+    },
+    {
+      "key": "mail.view.column_account",
+      "context": "Title of the account column over the mail list; shown only when several accounts are listed together.",
+      "en": "Account",
+      "de": "Konto"
+    },
+    {
+      "key": "mail.view.column_date",
+      "context": "Title of the date column over the mail list.",
+      "en": "Date",
+      "de": "Datum"
+    },
+    {
+      "key": "mail.view.column_hermes",
+      "context": "Title of the column over the mail list that shows what Hermes did with a mail (second line of each row, and the state icon).",
+      "en": "Hermes",
+      "de": "Hermes"
+    },
+    {
+      "key": "mail.view.sort_newest",
+      "context": "Dim text in the head of the mail list: the list is sorted by date, newest first.",
+      "en": "Date ↓",
+      "de": "Datum ↓"
+    },
+    {
+      "key": "mail.view.saved",
+      "context": "Status bar notice in the Mail tab after attachments were saved into the folder of the other panel. {files} is the file name for one file, or the number of files like '3 files'. {folder} is the name of the folder.",
+      "en": "Saved {files} to {folder}",
+      "de": "{files} in {folder} gespeichert"
     },
     {
       "key": "search.origin_label",

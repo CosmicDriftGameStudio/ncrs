@@ -259,6 +259,7 @@ impl App {
                 if let Some(written) = text {
                     ncrs_mail_view::set_compose_text(state, written);
                 }
+                self.hermes_chat.open = false;
                 self.shown_tab = ShownTab::Mail;
                 Task::none()
             }

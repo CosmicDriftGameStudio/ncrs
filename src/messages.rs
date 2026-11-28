@@ -199,8 +199,6 @@ pub enum Message {
     /// The index answered which mail to open.
     MailLookedUp(Option<ncrs_mail_view::MailRef>),
     /// The attachments are saved; the text is the notice.
-    MailSaved(String),
-    MailSaveFailed(String),
     // --- The Platz tab, what takes the space on the drive ---
     Space(ncrs_space_view::Message),
     OpenSpace,

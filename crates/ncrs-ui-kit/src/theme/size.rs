@@ -81,10 +81,12 @@ pub const HERMES_DOCK: f32 = 420.0;
 /// A row of a mail list: sender and subject, and below them what Hermes did with the mail.
 pub const MAIL_ROW: f32 = 44.0;
 /// The column of the mail marks (new, answered, attachments) in front of the sender.
-pub const MAIL_MARK_COLUMN: f32 = 64.0;
+pub const MAIL_MARK_COLUMN: f32 = 52.0;
+/// The sender column of a mail list: about 24 characters.
+pub const MAIL_SENDER_COLUMN: f32 = 210.0;
 /// The account column of a mail list.
-pub const MAIL_ACCOUNT_COLUMN: f32 = 90.0;
+pub const MAIL_ACCOUNT_COLUMN: f32 = 76.0;
 /// The date column of a mail list.
-pub const MAIL_DATE_COLUMN: f32 = 110.0;
+pub const MAIL_DATE_COLUMN: f32 = 96.0;
 /// The bar that shows how many of the checked mails a rule fits.
 pub const EVIDENCE_BAR: f32 = 120.0;

@@ -109,7 +109,7 @@ async fn fixture() -> Fixture {
         index,
         server: FakeImap::start().await,
         chain: Arc::new(TextChain::new().with_source(StubPdfReader)),
-        stop_sender: stop_sender,
+        stop_sender,
         stop,
     }
 }

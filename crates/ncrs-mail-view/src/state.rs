@@ -74,6 +74,8 @@ pub struct State {
     /// The text of a deleted mail is shown only after the user asked for it.
     pub stored_shown: bool,
     pub generation: u64,
+    /// Counts the retries: a sync that gave up starts again when the number changes.
+    pub watch_round: u32,
     pub loading: bool,
     pub account_states: HashMap<String, AccountState>,
     pub sync: Option<SyncProgress>,
@@ -83,6 +85,8 @@ pub struct State {
     pub boxes_open: bool,
     pub boxes_cursor: usize,
     pub failure: Option<Failure>,
+    /// What the status bar says about a call that worked, until the next key.
+    pub notice: Option<String>,
     pub compose: Option<Compose>,
     pub shown: Shown,
 }
@@ -100,6 +104,8 @@ impl State {
             body: None,
             stored_shown: false,
             generation: 0,
+            notice: None,
+            watch_round: 0,
             loading: false,
             account_states: HashMap::new(),
             sync: None,
@@ -164,6 +170,10 @@ impl State {
 
     pub fn boxes_open(&self) -> bool {
         self.boxes_open
+    }
+
+    pub fn notice(&self) -> Option<&str> {
+        self.notice.as_deref()
     }
 
     pub fn failure(&self) -> Option<&Failure> {

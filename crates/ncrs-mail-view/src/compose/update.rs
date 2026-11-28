@@ -342,11 +342,11 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
         }
         ComposeMessage::FromChosen(account) => choose_account(state, account),
         ComposeMessage::Input(field, value) => match state.compose.as_mut() {
-            Some(form) => typed(form, field, value, ctx),
-            None => nothing(),
+            Some(form) if !form.is_sent() => typed(form, field, value, ctx),
+            _ => nothing(),
         },
         ComposeMessage::Edited(action) => {
-            if let Some(form) = state.compose.as_mut() {
+            if let Some(form) = state.compose.as_mut().filter(|form| !form.is_sent()) {
                 let edits = action.is_edit();
                 form.suggestions.clear();
                 form.editor.0.perform(action);
