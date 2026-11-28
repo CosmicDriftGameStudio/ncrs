@@ -47,6 +47,7 @@ impl ContextActionMessage for ContextAction {
             // The panels ask the app with the path of the file under the cursor
             // (`Action::RunContextEntry` in `src/app/panels.rs`); no key sends it.
             ContextAction::MailForFile => Message::ShowMailOfFile(PathBuf::new()),
+            ContextAction::SendByMail => Message::SendByMail,
         }
     }
 }

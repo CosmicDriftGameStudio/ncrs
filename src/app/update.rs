@@ -38,6 +38,7 @@ pub(in crate::app) fn archive_refusal(panel: &PanelState, message: &Message) -> 
         | Message::ComputeFolderSizes
         | Message::OpenSearch
         | Message::NoteOnFile
+        | Message::SendByMail
         | Message::ShowMailOfFile(_)
         | Message::ExtractHere
         | Message::AddFavourite
@@ -91,6 +92,7 @@ pub(in crate::app) fn remote_refusal(panel: &PanelState, message: &Message) -> O
         | Message::OpenSearch
         | Message::Panel(PanelMessage::ShowPackageContents)
         | Message::NoteOnFile
+        | Message::SendByMail
         | Message::ShowMailOfFile(_)
         | Message::ExtractHere
         | Message::AddFavourite
@@ -516,6 +518,7 @@ impl App {
             Message::OpenGitFile(view) => self.open_git_file(view),
             Message::FilingView(filing_message) => self.update_filing_tab(filing_message),
             Message::NoteOnFile => self.note_on_file(),
+            Message::SendByMail => self.send_by_mail(),
             Message::HandedOver(requests) => self.open_handed_over(requests),
             Message::Updates(updates_message) => self.update_updates(updates_message),
             Message::Store(store_message) => self.update_store(store_message),

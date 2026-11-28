@@ -161,6 +161,40 @@ impl App {
         self.start_mail(|ctx| ncrs_mail_view::open(Scope::Folder { account, folder }, ctx))
     }
 
+    /// "Per Mail senden…": these files go into the form of the Mail tab, which opens for them.
+    pub(in crate::app) fn send_files_by_mail(&mut self, files: Vec<PathBuf>) -> Task<Message> {
+        let Some(ctx) = self.mail_ctx() else {
+            return self.start_mail(|fresh| ncrs_mail_view::open_files(files, fresh));
+        };
+        let Some(state) = self.mail.as_mut() else {
+            return self.start_mail(|fresh| ncrs_mail_view::open_files(files, fresh));
+        };
+        let task = ncrs_mail_view::start_files(state, files, &ctx);
+        self.shown_tab = ShownTab::Mail;
+        task.map(Message::Mail)
+    }
+
+    /// ⌘⇧M: the marked files, or the one under the cursor, by mail.
+    pub(in crate::app) fn send_by_mail(&mut self) -> Task<Message> {
+        if self.overlay_is_open() {
+            return Task::none();
+        }
+        let panel = self.active_panel();
+        if panel.is_virtual() {
+            return Task::none();
+        }
+        let files: Vec<PathBuf> = panel
+            .action_entries()
+            .into_iter()
+            .filter(|entry| !entry.is_dir && !entry.is_parent)
+            .map(|entry| panel.path.join(&entry.name))
+            .collect();
+        if files.is_empty() {
+            return Task::none();
+        }
+        self.send_files_by_mail(files)
+    }
+
     pub(in crate::app) fn close_mail(&mut self) {
         let was_open = self.open_pages();
         self.mail = None;
@@ -280,8 +314,33 @@ impl App {
                 task.map(Message::Mail)
             }
             Ask::SaveAttachments { mail, parts } => self.save_mail_attachments(mail, parts, ctx),
-            // ponytail: the reply form comes with the writing mode (wave 4).
-            Ask::Compose { .. } => Task::none(),
+            Ask::PickAttachment => (self.pick_file)(crate::system_dialogs::FilePick::Attachment)
+                .map(|picked| {
+                    Message::Mail(ncrs_mail_view::Message::Compose(
+                        ncrs_mail_view::ComposeMessage::AttachmentPicked(picked),
+                    ))
+                }),
+            Ask::AskHermesForText(form) => {
+                let opened = self.update_hermes_chat(HermesChatMessage::Open);
+                if !self.hermes_chat.open {
+                    return opened;
+                }
+                self.shown_tab = ShownTab::Hermes;
+                let chat_ctx = self.hermes_chat_ctx();
+                let facts = ncrs_hermes_chat::MailDraftFacts {
+                    account: form.account,
+                    from: form.from,
+                    to: form.to,
+                    subject: form.subject,
+                    replied_text: form.replied_text,
+                    attachment_names: form.attachment_names,
+                    has_text: form.has_text,
+                };
+                let drafting =
+                    ncrs_hermes_chat::start_mail_draft(&mut self.hermes_chat, facts, &chat_ctx)
+                        .map(Message::HermesChat);
+                Task::batch([opened, drafting])
+            }
             Ask::Closed => {
                 self.close_mail();
                 Task::none()

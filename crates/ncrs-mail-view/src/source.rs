@@ -138,9 +138,22 @@ pub struct AttachmentItem {
 pub struct MailBody {
     pub id: DocumentId,
     pub from: String,
+    /// Everyone the mail went to, To and Cc together, as the index keeps them.
     pub to: String,
     pub text: String,
     pub attachments: Vec<AttachmentItem>,
+    /// What an answer refers to.
+    pub message_id: Option<String>,
+    pub references: Vec<String>,
+    pub sent_at: Option<SystemTime>,
+}
+
+/// A recipient proposed from the mails that came in before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddressHint {
+    pub name: String,
+    pub address: String,
+    pub mails: u64,
 }
 
 /// How far the first read of a folder has come.
@@ -186,6 +199,17 @@ pub trait MailSource: Send + Sync + fmt::Debug {
     /// Moves the mail to another folder of the same account.
     fn move_to(&self, mail: &MailRef, folder: &str) -> Result<(), SourceError>;
     fn mark_seen(&self, mail: &MailRef) -> Result<(), SourceError>;
+    /// Sends the mail; `progress` is told `(bytes handed over, bytes in all)`. A failed send
+    /// leaves the mail as a draft where the account keeps drafts.
+    fn send(
+        &self,
+        outgoing: &ncrs_mail::Outgoing,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<ncrs_mail::Sent, ncrs_mail::NotSent>;
+    /// Puts the mail into the drafts of the account; returns the folder.
+    fn save_draft(&self, outgoing: &ncrs_mail::Outgoing) -> Result<String, SourceError>;
+    /// Addresses of earlier mails that start with or contain `prefix`, the most mails first.
+    fn address_suggestions(&self, prefix: &str) -> Result<Vec<AddressHint>, SourceError>;
     /// Events of the sync of one folder, for as long as the stream is polled.
     fn watch(&self, account: &str, folder: &str) -> BoxStream<'static, MailEvent>;
 }

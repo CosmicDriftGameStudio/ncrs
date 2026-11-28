@@ -21,8 +21,8 @@ mod ui_tests {
     use iced_test::Simulator;
     use ncrs_i18n::Language;
     use ncrs_mail_view::{
-        open_reading, view, Ctx, Job, MailEvent, MailKeys, MailRef, Message, Scope, State,
-        SyncProgress, ViewCtx,
+        open_reading, start_files, view, ComposeField, ComposeMessage, Ctx, Job, MailEvent,
+        MailKeys, MailRef, Message, Scope, State, SyncProgress, ViewCtx,
     };
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
@@ -212,6 +212,152 @@ mod ui_tests {
             &state,
             &app,
             "tests/snapshots/mail-trouble"
+        ));
+    }
+
+    fn files_in(names: &[(&str, usize)]) -> Vec<std::path::PathBuf> {
+        let folder = std::env::temp_dir().join("ncrs-mail-snapshot-files");
+        std::fs::create_dir_all(&folder).unwrap();
+        names
+            .iter()
+            .map(|(name, size)| {
+                let path = folder.join(name);
+                std::fs::write(&path, vec![b'x'; *size]).unwrap();
+                path
+            })
+            .collect()
+    }
+
+    fn compose_message(state: &mut State, message: ComposeMessage, app: &Ctx) {
+        send(state, Message::Compose(message), app);
+    }
+
+    fn files_form(fake: &Arc<Fake>) -> (State, Ctx) {
+        let (mut state, app) = all_inboxes(fake);
+        let files = files_in(&[
+            ("Bescheid_Einkommensteuer_2025.pdf", 482_000),
+            ("Rechnung_R0023318.pdf", 96_300),
+            ("Kontoauszug_Oktober.pdf", 1_240_000),
+        ]);
+        let _focus = start_files(&mut state, files, &app);
+        compose_message(
+            &mut state,
+            ComposeMessage::Input(
+                ComposeField::To,
+                "Steuerbüro Lange <kanzlei@lange.example>, ".to_owned(),
+            ),
+            &app,
+        );
+        compose_message(
+            &mut state,
+            ComposeMessage::Input(
+                ComposeField::Subject,
+                "Unterlagen für die Steuererklärung 2025".to_owned(),
+            ),
+            &app,
+        );
+        (state, app)
+    }
+
+    #[test]
+    fn mail_reply_form() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        go_to(&mut state, 6, &fake, &app);
+        send(&mut state, Message::Reply, &app);
+        compose_message(
+            &mut state,
+            ComposeMessage::Edited(iced::widget::text_editor::Action::Edit(
+                iced::widget::text_editor::Edit::Paste(Arc::new(
+                    "Guten Tag,\n\nvielen Dank für Ihre Rückfrage.".to_owned(),
+                )),
+            )),
+            &app,
+        );
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-compose-reply"
+        ));
+    }
+
+    #[test]
+    fn mail_files_form_with_proposals() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = files_form(&fake);
+        compose_message(
+            &mut state,
+            ComposeMessage::Input(ComposeField::To, "steu".to_owned()),
+            &app,
+        );
+        answer(&mut state, Job::Suggest("steu".to_owned()), &fake, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-compose-files"
+        ));
+    }
+
+    #[test]
+    fn mail_form_sending() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = files_form(&fake);
+        compose_message(&mut state, ComposeMessage::Send, &app);
+        compose_message(
+            &mut state,
+            ComposeMessage::SendProgress {
+                done: 700_000,
+                total: 1_818_300,
+            },
+            &app,
+        );
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-compose-sending"
+        ));
+    }
+
+    #[test]
+    fn mail_form_sent() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = files_form(&fake);
+        compose_message(&mut state, ComposeMessage::Send, &app);
+        let outgoing = ncrs_mail_view::sending(&state).unwrap();
+        let finished = ncrs_mail_view::run_send(fake.as_ref(), &outgoing, |_, _| {});
+        send(&mut state, finished, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-compose-sent"
+        ));
+    }
+
+    #[test]
+    fn mail_form_not_sent() {
+        let fake = Arc::new(Fake::crowded());
+        *fake.send_failure.lock().unwrap() = Some(ncrs_mail::SendFailure::TooLarge);
+        let (mut state, app) = files_form(&fake);
+        compose_message(&mut state, ComposeMessage::Send, &app);
+        let outgoing = ncrs_mail_view::sending(&state).unwrap();
+        let finished = ncrs_mail_view::run_send(fake.as_ref(), &outgoing, |_, _| {});
+        send(&mut state, finished, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-compose-not-sent"
+        ));
+    }
+
+    #[test]
+    fn mail_form_keep_draft_question() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = files_form(&fake);
+        send(&mut state, Message::Escape, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-compose-ask"
         ));
     }
 }

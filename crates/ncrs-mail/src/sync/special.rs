@@ -13,6 +13,7 @@ use super::session::ImapSession;
 pub enum SpecialFolder {
     Trash,
     Drafts,
+    Sent,
     /// Gmail's `All Mail`, where every mail is once.
     AllMail,
 }
@@ -23,6 +24,7 @@ impl SpecialFolder {
             (self, attribute),
             (Self::Trash, NameAttribute::Trash)
                 | (Self::Drafts, NameAttribute::Drafts)
+                | (Self::Sent, NameAttribute::Sent)
                 | (Self::AllMail, NameAttribute::All)
         )
     }
@@ -46,6 +48,7 @@ pub async fn list_selectable(
             let purposes = [
                 SpecialFolder::Trash,
                 SpecialFolder::Drafts,
+                SpecialFolder::Sent,
                 SpecialFolder::AllMail,
             ]
             .into_iter()

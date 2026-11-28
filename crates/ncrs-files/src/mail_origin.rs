@@ -12,9 +12,23 @@ use crate::state::Panels;
 
 /// The newest mail a file came from, as the footer names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MailOrigin {
+pub struct MailReceived {
     pub sender: String,
     pub date: String,
+}
+
+/// Who got the file by mail from ncrs, and when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailSent {
+    pub recipient: String,
+    pub date: String,
+}
+
+/// What the index knows of a file and mail; at least one of the two is set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailOrigin {
+    pub received: Option<MailReceived>,
+    pub sent: Option<MailSent>,
 }
 
 /// The line under the panel with what the file under the cursor says about its mail.
@@ -22,11 +36,22 @@ pub fn footer_with_mail(line: String, mail: Option<&MailOrigin>, lang: Language)
     let Some(origin) = mail else {
         return line;
     };
-    let from_mail = fill_template(
-        lang.text(Msg::PanelFooterFromMail),
-        &[("{sender}", &origin.sender), ("{date}", &origin.date)],
-    );
-    format!("{line}  ·  {from_mail}")
+    let mut footer = line;
+    if let Some(received) = &origin.received {
+        let from_mail = fill_template(
+            lang.text(Msg::PanelFooterFromMail),
+            &[("{sender}", &received.sender), ("{date}", &received.date)],
+        );
+        footer = format!("{footer}  ·  {from_mail}");
+    }
+    if let Some(sent) = &origin.sent {
+        let sent_by_mail = fill_template(
+            lang.text(Msg::PanelFooterSentByMail),
+            &[("{recipient}", &sent.recipient), ("{date}", &sent.date)],
+        );
+        footer = format!("{footer}  ·  {sent_by_mail}");
+    }
+    footer
 }
 
 #[derive(Debug, Default)]
@@ -127,14 +152,33 @@ mod tests {
     fn the_answer_shows_while_the_cursor_stays_on_the_file() {
         let mut panels = panels();
         let origin = MailOrigin {
-            sender: "Stadtwerke Nord".into(),
-            date: "2026-11-27".into(),
+            received: Some(MailReceived {
+                sender: "Stadtwerke Nord".into(),
+                date: "2026-11-27".into(),
+            }),
+            sent: None,
         };
         panels
             .mail_origins
             .record(PathBuf::from("/data/a.pdf"), Some(origin.clone()));
         assert_eq!(panels.mail_origin_of_cursor(), Some(&origin));
         assert_eq!(panels.mail_origin_request(), None);
+    }
+
+    #[test]
+    fn a_sent_file_names_its_recipient_in_the_footer() {
+        let origin = MailOrigin {
+            received: None,
+            sent: Some(MailSent {
+                recipient: "Steuerbüro Lange".into(),
+                date: "27.11.2026".into(),
+            }),
+        };
+        let line = footer_with_mail("a.pdf".into(), Some(&origin), Language::German);
+        assert_eq!(
+            line,
+            "a.pdf  ·  Per Mail gesendet an Steuerbüro Lange · 27.11.2026"
+        );
     }
 
     #[test]

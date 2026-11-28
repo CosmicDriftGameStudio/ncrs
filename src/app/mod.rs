@@ -641,6 +641,12 @@ pub struct PromptKeyState {
     pub mail_menu: bool,
     /// The Mail tab has the list of mailboxes open.
     pub mail_boxes: bool,
+    /// The Mail tab has the form that writes a mail up.
+    pub mail_compose: bool,
+    /// The form asks whether to keep the draft.
+    pub mail_draft_ask: bool,
+    /// The form shows proposals for an address.
+    pub mail_suggestions: bool,
     /// The keys of the Mail tab, shared like the keymap.
     pub mail_keys: Arc<ncrs_mail_view::MailKeys>,
     /// The Platz tab is up: its keys move in the list and Escape goes back.
@@ -751,6 +757,9 @@ impl Default for PromptKeyState {
             mail_move: false,
             mail_menu: false,
             mail_boxes: false,
+            mail_compose: false,
+            mail_draft_ask: false,
+            mail_suggestions: false,
             mail_keys: Arc::default(),
             space: false,
             space_filter: false,

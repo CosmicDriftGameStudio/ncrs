@@ -10813,6 +10813,12 @@
       "de": "Notiz zur Datei"
     },
     {
+      "key": "action.send_by_mail",
+      "context": "Entry of the command list and of the context menu of a file that runs the key action send_by_mail: it opens the mail form with the marked files as attachments. The shortcut is shown next to it.",
+      "en": "Send by mail…",
+      "de": "Per Mail senden…"
+    },
+    {
       "key": "notes.search_placeholder",
       "context": "Notes tab: placeholder of the search field above the tree; the search looks through the text of all notes.",
       "en": "Search notes",
@@ -19463,6 +19469,378 @@
       "context": "Button on a turned down mail rule proposal: the sender is never proposed again and no longer listed.",
       "en": "Never suggest",
       "de": "Nie mehr vorschlagen"
+    },
+    {
+      "key": "panel_footer.sent_by_mail",
+      "context": "Added to the line under a file panel while the cursor is on a file that was sent by mail from ncrs. {recipient} is the recipient as the user saw it, {date} the day it was sent as day.month.year.",
+      "en": "Sent by mail to {recipient} · {date}",
+      "de": "Per Mail gesendet an {recipient} · {date}"
+    },
+    {
+      "key": "hermes_chat.mail_ask_reply",
+      "context": "Hermes chat (F2): after the user asked Hermes to write the text of a reply from the send form of the mail tab; Hermes asks what the reply should say.",
+      "en": "What should the reply say? A few words are enough.",
+      "de": "Was soll in der Antwort stehen? Ein paar Worte genügen."
+    },
+    {
+      "key": "hermes_chat.mail_ask_new",
+      "context": "Hermes chat (F2): after the user asked Hermes to write the text of a mail that carries files from the send form of the mail tab; Hermes asks what the mail should say.",
+      "en": "What should the mail say? A few words are enough.",
+      "de": "Was soll in der Mail stehen? Ein paar Worte genügen."
+    },
+    {
+      "key": "hermes_chat.mail_title_reply",
+      "context": "Hermes chat (F2): title of a chat in which Hermes writes the text of a reply. {name} is the person the reply goes to.",
+      "en": "Reply to {name}",
+      "de": "Antwort an {name}"
+    },
+    {
+      "key": "hermes_chat.mail_title_new",
+      "context": "Hermes chat (F2): title of a chat in which Hermes writes the text of a mail with files. {name} is the person the mail goes to.",
+      "en": "Mail to {name}",
+      "de": "Mail an {name}"
+    },
+    {
+      "key": "hermes_chat.mail_card_intro_reply",
+      "context": "Hermes chat (F2): Hermes shows the text it wrote for a reply; the card follows. Editing and sending happen in the send form of the mail tab.",
+      "en": "My suggestion for the reply. It is edited and sent in the send form.",
+      "de": "Mein Vorschlag für die Antwort. Bearbeitet und gesendet wird in der Sendemaske."
+    },
+    {
+      "key": "hermes_chat.mail_card_intro_new",
+      "context": "Hermes chat (F2): Hermes shows the text it wrote for a mail with files; the card follows. Editing and sending happen in the send form of the mail tab.",
+      "en": "My suggestion for the text of the mail. It is edited and sent in the send form.",
+      "de": "Mein Vorschlag für den Text der Mail. Bearbeitet und gesendet wird in der Sendemaske."
+    },
+    {
+      "key": "hermes_chat.mail_card_title_reply",
+      "context": "Hermes chat (F2): first line of the card with a suggested reply. {subject} is the subject of the reply.",
+      "en": "Reply · {subject}",
+      "de": "Antwort · {subject}"
+    },
+    {
+      "key": "hermes_chat.mail_card_title_new",
+      "context": "Hermes chat (F2): first line of the card with a suggested text for a mail with files. {subject} is the subject of the mail.",
+      "en": "Mail with files · {subject}",
+      "de": "Mail mit Dateien · {subject}"
+    },
+    {
+      "key": "hermes_chat.mail_card_from",
+      "context": "Hermes chat (F2): label before the sender account in the card with a suggested mail text.",
+      "en": "From",
+      "de": "Von"
+    },
+    {
+      "key": "hermes_chat.mail_card_to",
+      "context": "Hermes chat (F2): label before the recipient in the card with a suggested mail text.",
+      "en": "To",
+      "de": "An"
+    },
+    {
+      "key": "hermes_chat.mail_card_attachment",
+      "context": "Hermes chat (F2): label before the names of the attached files in the card with a suggested mail text.",
+      "en": "Attached",
+      "de": "Anhang"
+    },
+    {
+      "key": "hermes_chat.mail_open_compose",
+      "context": "Hermes chat (F2): primary button under the suggested mail text; puts the text into the send form of the mail tab and goes there.",
+      "en": "Open in send form",
+      "de": "In Sendemaske öffnen"
+    },
+    {
+      "key": "hermes_chat.mail_open_form",
+      "context": "Hermes chat (F2): button that goes back to the send form of the mail tab without a text from Hermes.",
+      "en": "Open send form",
+      "de": "Sendemaske öffnen"
+    },
+    {
+      "key": "hermes_chat.mail_replace_question",
+      "context": "Hermes chat (F2): Hermes asks before it puts its text into the send form, because the person already wrote text there. Two buttons follow.",
+      "en": "The send form already holds text from you. Replace it?",
+      "de": "In der Sendemaske steht schon Text von dir. Text ersetzen?"
+    },
+    {
+      "key": "hermes_chat.mail_replace",
+      "context": "Hermes chat (F2): button that replaces the text in the send form with the text of Hermes.",
+      "en": "Replace text",
+      "de": "Text ersetzen"
+    },
+    {
+      "key": "hermes_chat.mail_keep",
+      "context": "Hermes chat (F2): button that keeps the text the person wrote in the send form and goes back there.",
+      "en": "Keep mine",
+      "de": "Behalten"
+    },
+    {
+      "key": "hermes_chat.mail_no_model",
+      "context": "Hermes chat (F2): this build has no built-in language model, so Hermes cannot write a mail text; the send form works without it.",
+      "en": "This version has no language model, so I cannot write the text. The send form works without it.",
+      "de": "In dieser Version gibt es kein Sprachmodell, ich kann den Text nicht schreiben. Die Sendemaske geht auch ohne."
+    },
+    {
+      "key": "mail.view.compose_title_new",
+      "context": "Heading of the mail form when files are sent by mail",
+      "en": "New mail",
+      "de": "Neue Mail"
+    },
+    {
+      "key": "mail.view.compose_title_reply",
+      "context": "Heading of the mail form for an answer. {name} is the person who is answered",
+      "en": "Reply to {name}",
+      "de": "Antwort an {name}"
+    },
+    {
+      "key": "mail.view.compose_head_detail",
+      "context": "Line under the heading of the mail form. {to} is the recipient, {count} the number of files, {size} their size",
+      "en": "To {to} · {count} files · {size}",
+      "de": "An {to} · {count} Dateien · {size}"
+    },
+    {
+      "key": "mail.view.compose_head_detail_plain",
+      "context": "Line under the heading of the mail form when there is no file. {to} is the recipient",
+      "en": "To {to}",
+      "de": "An {to}"
+    },
+    {
+      "key": "mail.view.compose_nobody",
+      "context": "Recipient shown while no address is typed yet",
+      "en": "nobody yet",
+      "de": "noch niemand"
+    },
+    {
+      "key": "mail.view.compose_send",
+      "context": "Button that sends the mail",
+      "en": "Send",
+      "de": "Senden"
+    },
+    {
+      "key": "mail.view.compose_save_draft",
+      "context": "Button that puts the mail into the drafts folder",
+      "en": "Save as draft",
+      "de": "Als Entwurf"
+    },
+    {
+      "key": "mail.view.compose_discard_button",
+      "context": "Button that throws the mail away after asking",
+      "en": "Discard…",
+      "de": "Verwerfen…"
+    },
+    {
+      "key": "mail.view.compose_hermes_text",
+      "context": "Button that lets Hermes write the text of the mail",
+      "en": "Hermes writes the text",
+      "de": "Hermes schreibt den Text"
+    },
+    {
+      "key": "mail.view.compose_subject",
+      "context": "Label of the subject field of the mail form",
+      "en": "Subject",
+      "de": "Betreff"
+    },
+    {
+      "key": "mail.view.compose_cc",
+      "context": "Label of the carbon copy field",
+      "en": "Cc",
+      "de": "Cc"
+    },
+    {
+      "key": "mail.view.compose_bcc",
+      "context": "Label of the blind carbon copy field",
+      "en": "Bcc",
+      "de": "Bcc"
+    },
+    {
+      "key": "mail.view.compose_show_cc",
+      "context": "Button that shows the Cc and Bcc fields",
+      "en": "Add Cc and Bcc",
+      "de": "Cc und Bcc dazu"
+    },
+    {
+      "key": "mail.view.compose_hide_cc",
+      "context": "Button that hides the Cc and Bcc fields",
+      "en": "Hide Cc and Bcc",
+      "de": "Cc und Bcc weg"
+    },
+    {
+      "key": "mail.view.compose_attachments",
+      "context": "Heading over the files that go with the mail",
+      "en": "Attachments",
+      "de": "Anhänge"
+    },
+    {
+      "key": "mail.view.compose_attachments_total",
+      "context": "Next to the attachments heading. {count} files, {size} together",
+      "en": "{count} files · {size} together",
+      "de": "{count} Dateien · zusammen {size}"
+    },
+    {
+      "key": "mail.view.compose_add_file",
+      "context": "Button that picks another file for the mail",
+      "en": "Add a file…",
+      "de": "Datei hinzufügen…"
+    },
+    {
+      "key": "mail.view.compose_text",
+      "context": "Heading over the text field of the mail form",
+      "en": "Text",
+      "de": "Text"
+    },
+    {
+      "key": "mail.view.compose_plain_text",
+      "context": "Note next to the text heading: the mail goes out as plain text",
+      "en": "plain text",
+      "de": "reiner Text"
+    },
+    {
+      "key": "mail.view.compose_suggestion_one",
+      "context": "A proposal for an address. {name} is the person",
+      "en": "{name} · 1 mail",
+      "de": "{name} · 1 Mail"
+    },
+    {
+      "key": "mail.view.compose_suggestion_many",
+      "context": "A proposal for an address. {name} is the person, {count} how many mails there are with them",
+      "en": "{name} · {count} mails",
+      "de": "{name} · {count} Mails"
+    },
+    {
+      "key": "mail.view.compose_no_recipient",
+      "context": "Error when the mail has no recipient",
+      "en": "Type an address under To first.",
+      "de": "Zuerst unter An eine Adresse eintragen."
+    },
+    {
+      "key": "mail.view.compose_bad_address",
+      "context": "Error when a recipient is no address. {address} is what was typed",
+      "en": "“{address}” is not an e-mail address.",
+      "de": "„{address}“ ist keine E-Mail-Adresse."
+    },
+    {
+      "key": "mail.view.compose_sending",
+      "context": "Head while the mail goes out. {done} and {total} are kilobytes",
+      "en": "Sending… {done} of {total} KB",
+      "de": "Wird gesendet … {done} von {total} KB"
+    },
+    {
+      "key": "mail.view.compose_sending_detail",
+      "context": "Line while the mail goes out. {count} files to {to}",
+      "en": "{count} files to {to}",
+      "de": "{count} Dateien an {to}"
+    },
+    {
+      "key": "mail.view.compose_sent",
+      "context": "Head after the mail went out. {time} is the clock time, {path} the folder it was put in",
+      "en": "Sent at {time}, a copy is in {path}",
+      "de": "Gesendet um {time}, eine Kopie liegt in {path}"
+    },
+    {
+      "key": "mail.view.compose_sent_word",
+      "context": "Name of the sent folder when the server did not name it",
+      "en": "Sent",
+      "de": "Gesendet"
+    },
+    {
+      "key": "mail.view.compose_drafts_word",
+      "context": "Name of the drafts folder when the server did not name it",
+      "en": "Drafts",
+      "de": "Entwürfe"
+    },
+    {
+      "key": "mail.view.compose_not_sent",
+      "context": "Head when the mail did not go out. {reason} says why",
+      "en": "Not sent: {reason}",
+      "de": "Nicht gesendet: {reason}"
+    },
+    {
+      "key": "mail.view.compose_draft_lies",
+      "context": "Line that says where the draft lies. {path} is account and folder",
+      "en": "The draft is in {path}",
+      "de": "Der Entwurf liegt in {path}"
+    },
+    {
+      "key": "mail.view.compose_stays",
+      "context": "Line when the mail did not go out and no draft could be saved",
+      "en": "What you wrote stays here.",
+      "de": "Was du geschrieben hast, bleibt hier stehen."
+    },
+    {
+      "key": "mail.view.compose_too_large",
+      "context": "Reason: the server refuses a mail this big",
+      "en": "the mail is too big for the server",
+      "de": "die Mail ist für den Server zu groß"
+    },
+    {
+      "key": "mail.view.compose_rejected",
+      "context": "Reason: the server refused the mail. {reason} is its answer",
+      "en": "the server refused it ({reason})",
+      "de": "der Server hat sie abgelehnt ({reason})"
+    },
+    {
+      "key": "mail.view.compose_send_again",
+      "context": "Button that sends the mail once more",
+      "en": "Send again",
+      "de": "Nochmal senden"
+    },
+    {
+      "key": "mail.view.compose_open_sent",
+      "context": "Button that opens the sent folder",
+      "en": "Show in Sent",
+      "de": "In Gesendet zeigen"
+    },
+    {
+      "key": "mail.view.compose_open_accounts",
+      "context": "Button that opens the account settings",
+      "en": "Open accounts",
+      "de": "Konten öffnen"
+    },
+    {
+      "key": "mail.view.compose_ask_title",
+      "context": "Title of the question when the form is left with text in it",
+      "en": "Keep the draft?",
+      "de": "Entwurf behalten?"
+    },
+    {
+      "key": "mail.view.compose_ask_body",
+      "context": "Question when the form is left. {to} is the recipient, {path} the drafts folder",
+      "en": "The mail to {to} is not sent. It can wait as a draft in {path}.",
+      "de": "Die Mail an {to} ist nicht gesendet. Sie kann als Entwurf in {path} warten."
+    },
+    {
+      "key": "mail.view.compose_keep",
+      "context": "Button: keep the mail as a draft",
+      "en": "Keep as draft",
+      "de": "Als Entwurf behalten"
+    },
+    {
+      "key": "mail.view.compose_discard",
+      "context": "Button: throw the mail away",
+      "en": "Discard",
+      "de": "Verwerfen"
+    },
+    {
+      "key": "mail.view.compose_discard_title",
+      "context": "Title of the question before the mail is thrown away",
+      "en": "Discard the mail?",
+      "de": "Mail verwerfen?"
+    },
+    {
+      "key": "mail.view.compose_discard_body",
+      "context": "Question before the mail is thrown away. {to} is the recipient",
+      "en": "The mail to {to} is thrown away and cannot be brought back.",
+      "de": "Die Mail an {to} wird verworfen und lässt sich nicht zurückholen."
+    },
+    {
+      "key": "mail.view.compose_quote_header",
+      "context": "Line above the quoted mail. {date} {time} when it was sent, {sender} who sent it",
+      "en": "On {date} at {time}, {sender} wrote:",
+      "de": "Am {date} um {time} schrieb {sender}:"
+    },
+    {
+      "key": "mail.view.compose_quote_header_undated",
+      "context": "Line above the quoted mail when its date is unknown. {sender} who sent it",
+      "en": "{sender} wrote:",
+      "de": "{sender} schrieb:"
     }
   ]
 }

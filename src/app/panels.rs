@@ -576,15 +576,14 @@ impl App {
                 Message::Files(MenuMessage::MailOriginFound {
                     path: path.clone(),
                     origin: found.map(|mail| ncrs_files::MailOrigin {
-                        sender: mail.sender,
-                        date: mail
-                            .sent_at
-                            .map(|sent| {
-                                sent.with_timezone(&chrono::Local)
-                                    .format("%Y-%m-%d")
-                                    .to_string()
-                            })
-                            .unwrap_or_default(),
+                        received: mail.received.map(|received| ncrs_files::MailReceived {
+                            sender: received.sender,
+                            date: local_date(received.sent_at, "%Y-%m-%d"),
+                        }),
+                        sent: mail.sent.map(|sent| ncrs_files::MailSent {
+                            recipient: sent.recipient,
+                            date: local_date(sent.sent_at, "%Y-%m-%d"),
+                        }),
                     }),
                 })
             },
@@ -810,4 +809,15 @@ fn mailbox_rows(
                 })
         })
         .collect()
+}
+
+/// The day in the user's time zone; empty when the mail has no date.
+fn local_date(at: Option<chrono::DateTime<chrono::Utc>>, format: &str) -> String {
+    at.map(|moment| {
+        moment
+            .with_timezone(&chrono::Local)
+            .format(format)
+            .to_string()
+    })
+    .unwrap_or_default()
 }

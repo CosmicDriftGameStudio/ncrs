@@ -45,6 +45,7 @@ impl App {
             && !state.mail_confirm
             && !state.mail_move
             && !state.mail_boxes
+            && !state.mail_compose
             && !state.mail_menu;
         input.space_menu_key =
             input.space && !state.space_filter && !state.space_menu && !state.space_confirm;
@@ -133,6 +134,10 @@ impl App {
         let mail_move = mail_state.is_some_and(|state| state.move_picker().is_some());
         let mail_menu = mail_state.is_some_and(|state| state.row_menu().is_some());
         let mail_boxes = mail_state.is_some_and(|state| state.boxes_open());
+        let mail_form = mail_state.and_then(|state| state.compose());
+        let mail_compose = mail_form.is_some();
+        let mail_draft_ask = mail_form.is_some_and(|form| form.ask.is_some());
+        let mail_suggestions = mail_form.is_some_and(|form| !form.suggestions.is_empty());
         let space = self.space_shown();
         let space_filter = space
             && self
@@ -221,6 +226,9 @@ impl App {
             mail_move,
             mail_menu,
             mail_boxes,
+            mail_compose,
+            mail_draft_ask,
+            mail_suggestions,
             space,
             space_filter,
             space_menu,

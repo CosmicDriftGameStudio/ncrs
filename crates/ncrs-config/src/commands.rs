@@ -221,7 +221,7 @@ fn menu_place_of(action: KeyAction) -> MenuPlace {
         | KeyAction::Repos
         | KeyAction::Space
         | KeyAction::Mail => at(2),
-        KeyAction::CompareFolders => at(1).dialog(),
+        KeyAction::CompareFolders | KeyAction::SendByMail => at(1).dialog(),
         KeyAction::SortByName
         | KeyAction::SortByModified
         | KeyAction::SortBySize
@@ -358,6 +358,7 @@ fn command_without_place(action: KeyAction) -> Option<Command> {
         KeyAction::SystemMonitor => Command::plain(action, View, Msg::ActionSystemMonitor),
         KeyAction::Notes => Command::plain(action, Go, Msg::ActionNotes),
         KeyAction::NoteOnFile => Command::plain(action, File, Msg::ActionNoteOnFile),
+        KeyAction::SendByMail => Command::plain(action, File, Msg::ActionSendByMail),
         KeyAction::GitView => Command::plain(action, File, Msg::ActionGitView),
         KeyAction::GitFileHistory => Command::plain(action, File, Msg::ActionGitFileHistory),
         KeyAction::GitFileBlame => Command::plain(action, File, Msg::ActionGitFileBlame),

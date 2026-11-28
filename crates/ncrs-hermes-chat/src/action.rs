@@ -41,6 +41,11 @@ pub enum Action {
     SpaceRun(SpaceRunKind),
     /// Opens the Platz tab on the decide pane of this folder.
     SpaceDecide(SpaceDecideTarget),
+    /// Goes back to the send form of the mail tab; `text` is what Hermes
+    /// wrote for it, `None` leaves the text of the form as it is.
+    OpenCompose {
+        text: Option<String>,
+    },
 }
 
 /// A folder of the Platz tab the user decides about.

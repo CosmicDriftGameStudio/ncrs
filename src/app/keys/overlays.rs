@@ -608,6 +608,9 @@ pub(in crate::app) fn mail_page_key(
         move_open: prompt.mail_move,
         row_menu_open: prompt.mail_menu,
         boxes_open: prompt.mail_boxes,
+        compose_open: prompt.mail_compose,
+        draft_ask_open: prompt.mail_draft_ask,
+        suggestions_open: prompt.mail_suggestions,
     };
     if let Some(message) = ncrs_mail_view::mail_key(&prompt.mail_keys, key, key_modifiers, mode) {
         return Some(Message::Mail(message));

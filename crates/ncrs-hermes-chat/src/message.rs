@@ -69,6 +69,8 @@ pub enum Message {
     SpaceDescribed(Result<Vec<String>, String>),
     /// The run of the Platz tab that the chat asked for; sent by the app.
     SpaceRunDone(Arc<RunLog>),
+    /// The text the model wrote for a mail, or why there is none.
+    MailDrafted(Result<String, ncrs_ai::ModelProblem>),
 }
 
 impl Message {
@@ -90,6 +92,7 @@ impl Message {
                 | Self::SpaceMeasureFailed(_)
                 | Self::SpaceDescribed(_)
                 | Self::SpaceRunDone(_)
+                | Self::MailDrafted(_)
         )
     }
 }

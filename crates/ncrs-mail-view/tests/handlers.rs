@@ -203,18 +203,11 @@ fn a_rejected_password_leads_to_the_accounts_page() {
 }
 
 #[test]
-fn reply_and_hermes_name_the_mail_under_the_cursor() {
+fn hermes_names_the_mail_under_the_cursor() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     read_current(&mut state, &fake, &ctx);
     let mail = state.current().unwrap().reference();
-    assert_eq!(
-        send(&mut state, Message::ReplyAll, &ctx),
-        vec![Action::Compose {
-            reply_to: mail.clone(),
-            all: true
-        }]
-    );
     assert_eq!(
         send(&mut state, Message::AskHermes, &ctx),
         vec![Action::AskHermes(Some(mail))]

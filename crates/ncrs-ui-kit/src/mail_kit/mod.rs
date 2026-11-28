@@ -3,6 +3,7 @@
 //! stages and of sending.
 
 mod address_field;
+mod draft_dialog;
 mod mail_header;
 mod mail_row;
 mod rule_stage;
@@ -10,6 +11,7 @@ mod segment_choice;
 mod send_progress;
 
 pub use address_field::*;
+pub use draft_dialog::*;
 pub use mail_header::*;
 pub use mail_row::*;
 pub use rule_stage::*;

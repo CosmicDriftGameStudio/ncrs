@@ -138,5 +138,8 @@ pub fn read(index: &Index, mail: DocumentId) -> Result<MailBody, SourceError> {
         to: header.recipients,
         text,
         attachments,
+        message_id: header.message_id,
+        references: Vec::new(),
+        sent_at: header.sent_at.map(SystemTime::from),
     })
 }

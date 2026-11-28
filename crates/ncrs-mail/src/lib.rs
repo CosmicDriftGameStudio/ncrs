@@ -11,6 +11,7 @@ pub mod pkce;
 mod query;
 pub mod random;
 pub mod secrets;
+mod send;
 pub mod sync;
 pub mod token;
 mod transport;
@@ -26,11 +27,14 @@ pub use pkce::{challenge_for, random_state, Pkce};
 pub use random::{RandomSource, SystemRandom};
 pub use secrets::{InMemoryMailSecrets, KeyringMailSecrets, MailSecrets, SecretKind};
 #[cfg(feature = "test-support")]
+pub use send::send_plain;
+pub use send::{save_draft, send, Address, NotSent, Outgoing, SendFailure, Sent};
+#[cfg(feature = "test-support")]
 pub use sync::open_session_plain;
 pub use sync::{
-    append_draft, fetch_attachment, find_special_folder, list_selectable, mark_seen, move_to,
-    open_session, sync_folder, sync_folder_at, to_trash, watch, AttachmentFailure, ImapSession,
-    Progress, RunOptions, SpecialFolder, StopSignal, SyncEvent, SyncReport,
+    append_draft, append_sent, fetch_attachment, find_special_folder, list_selectable, mark_seen,
+    move_to, open_session, sync_folder, sync_folder_at, to_trash, watch, AttachmentFailure,
+    ImapSession, Progress, RunOptions, SpecialFolder, StopSignal, SyncEvent, SyncReport,
 };
 pub use token::{parse_token_response, TokenSet};
 pub use transport::Transport;

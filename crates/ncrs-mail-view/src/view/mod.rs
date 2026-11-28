@@ -20,6 +20,7 @@ use ncrs_ui_kit::popup_menu::{
 };
 use ncrs_ui_kit::theme;
 
+use crate::compose;
 use crate::ctx::ViewCtx;
 use crate::menu::menu_items;
 use crate::message::Message;
@@ -50,6 +51,13 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     let own = |shortcut: Shortcut| (ctx.keys.label(shortcut), shortcut.label_message());
     if state.confirm().is_some() {
         return vec![(ESCAPE_KEY.to_owned(), Msg::DialogCancel)];
+    }
+    if state.compose().is_some() {
+        return vec![
+            (compose::send_key_label(), Msg::MailViewComposeSend),
+            ("F2".to_owned(), Msg::MailViewComposeHermesText),
+            (ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose),
+        ];
     }
     if state.is_reading() {
         return vec![
@@ -231,7 +239,9 @@ fn move_menu<'a>(picker: &'a MovePicker, ctx: ViewCtx<'a>) -> Element<'a, Messag
 }
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let body = if state.is_reading() {
+    let body = if let Some(form) = state.compose() {
+        compose::page(state, form, ctx)
+    } else if state.is_reading() {
         kit::panel_frame(preview::page(state, ctx, true), ctx.palette)
     } else {
         panels(state, ctx)
@@ -240,7 +250,12 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .width(Length::Fill)
         .height(Length::Fill);
     let mut layers = stack![page];
-    if let Some(ask) = state.confirm() {
+    if let Some(dialog) = state
+        .compose()
+        .and_then(|form| compose::ask_dialog(state, form, ctx))
+    {
+        layers = layers.push(scrim(dialog));
+    } else if let Some(ask) = state.confirm() {
         layers = layers.push(scrim(delete_dialog(ask, ctx)));
     } else if let Some(picker) = state.move_picker() {
         layers = layers.push(move_menu(picker, ctx));

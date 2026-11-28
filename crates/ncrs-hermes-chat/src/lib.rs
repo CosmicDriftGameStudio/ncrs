@@ -18,6 +18,7 @@ mod view;
 
 mod fallback;
 mod learn;
+mod mail_draft;
 mod named_folders;
 mod rule_flow;
 mod space_card;
@@ -32,12 +33,13 @@ pub use chat_list_update::ListMessage;
 pub use chat_store::{ChatId, ChatStatus};
 pub use ctx::{Availability, Ctx};
 pub use keys::{chat_key, ChatKey};
+pub use mail_draft::{start_mail_draft, MailDraftFacts, MailSession};
 pub use message::Message;
 pub use rule_flow::{RuleAnswer, RuleAsk};
 pub use space_card::{SpaceBand, SpaceCard, SpaceLegend, SpaceRow};
 pub use state::{
-    AreaRow, AreasCard, Chip, ChipReply, CountRow, Entry, FolderMention, LevelsCard, Part, State,
-    Step,
+    AreaRow, AreasCard, Chip, ChipReply, CountRow, Entry, FolderMention, LevelsCard, MailCard,
+    Part, State, Step,
 };
 pub use texts::problem_text;
 pub use update::{card_key_message, update};

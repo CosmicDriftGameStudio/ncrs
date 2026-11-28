@@ -54,7 +54,7 @@ pub use action::Action;
 pub use ctx::{ColumnSettings, Ctx, HermesCellOf, ViewCtx};
 pub use favourites_bar::{FavouriteMenu, FavouritesBarMessage};
 pub use header_menu::{header_menu_view, HeaderMenu};
-pub use mail_origin::MailOrigin;
+pub use mail_origin::{MailOrigin, MailReceived, MailSent};
 pub use menu_message::MenuMessage;
 pub use message::PanelMessage;
 pub use state::Panels;

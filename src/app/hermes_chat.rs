@@ -251,6 +251,17 @@ impl App {
             ncrs_hermes_chat::Action::OpenSpace => self.open_space(),
             ncrs_hermes_chat::Action::SpaceRun(kind) => self.run_space_for_chat(kind),
             ncrs_hermes_chat::Action::SpaceDecide(target) => self.show_space_decide(target),
+            ncrs_hermes_chat::Action::OpenCompose { text } => {
+                let Some(state) = self.mail.as_mut().filter(|state| state.compose().is_some())
+                else {
+                    return Task::none();
+                };
+                if let Some(written) = text {
+                    ncrs_mail_view::set_compose_text(state, written);
+                }
+                self.shown_tab = ShownTab::Mail;
+                Task::none()
+            }
         }
     }
 

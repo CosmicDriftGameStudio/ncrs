@@ -6,7 +6,7 @@ use iced::{Element, Length, Task};
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::hermes_kit::{
     areas_card, chat_chip_keyed, chat_header, chat_input, chat_list, chat_page, chat_text,
-    chip_row, day_mark, folder_mention, hermes_bubble, levels_card, user_bubble,
+    chip_row, day_mark, folder_mention, hermes_bubble, levels_card, mail_draft_card, user_bubble,
     user_folder_bubble, working_bubble, AreaLine, ChatInput,
 };
 use ncrs_ui_kit::page_status_bar::{
@@ -159,6 +159,7 @@ fn part<'a>(
         ),
         Part::Folder(mention) => folder_mention(&mention.name, &mention.path, ctx.palette),
         Part::Space(card) => crate::space_card::view(card, actions.take(), ctx.palette),
+        Part::MailDraft(card) => mail_draft_card(&card.title, &card.facts, &card.text, ctx.palette),
     }
 }
 

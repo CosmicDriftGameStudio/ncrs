@@ -12,6 +12,7 @@ use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::row_scroll::{focused_row_into_view, row_in_window, FOCUSED_ROW_ID};
 
 use crate::action::Action;
+use crate::compose::{self, Message as ComposeMessage};
 use crate::ctx::Ctx;
 use crate::menu::{menu_items, next_enabled, MenuItem};
 use crate::message::{Done, Message, RowEntry, Scope};
@@ -63,6 +64,13 @@ pub enum Job {
     Delete(MailRef),
     Move(MailRef, String),
     Seen(MailRef),
+    /// Proposals for the address typed in the form.
+    Suggest(String),
+    /// "Als Entwurf": the mail of the form goes to the drafts folder.
+    Draft {
+        outgoing: ncrs_mail::Outgoing,
+        then_close: bool,
+    },
 }
 
 /// Runs a job and says what came of it. The tab runs it on a worker; a test runs it in place.
@@ -104,6 +112,17 @@ pub fn run_job(source: &dyn MailSource, job: Job) -> Message {
                 result,
             }
         }
+        Job::Suggest(prefix) => {
+            let hints = source.address_suggestions(&prefix).unwrap_or_default();
+            Message::Compose(ComposeMessage::Suggested { prefix, hints })
+        }
+        Job::Draft {
+            outgoing,
+            then_close,
+        } => Message::Compose(ComposeMessage::DraftSaved {
+            result: source.save_draft(&outgoing),
+            then_close,
+        }),
     }
 }
 
@@ -150,6 +169,14 @@ fn failed_message(job: &Job, error: SourceError) -> Message {
         Job::Delete(mail) => finished_with(mail, Done::Deleted, error),
         Job::Move(mail, _) => finished_with(mail, Done::Moved, error),
         Job::Seen(mail) => finished_with(mail, Done::Seen, error),
+        Job::Suggest(prefix) => Message::Compose(ComposeMessage::Suggested {
+            prefix: prefix.clone(),
+            hints: Vec::new(),
+        }),
+        Job::Draft { then_close, .. } => Message::Compose(ComposeMessage::DraftSaved {
+            result: Err(error),
+            then_close: *then_close,
+        }),
     }
 }
 
@@ -161,7 +188,7 @@ fn finished_with(mail: &MailRef, what: Done, error: SourceError) -> Message {
     }
 }
 
-fn job_task(ctx: &Ctx, job: Job) -> Task<Message> {
+pub fn job_task(ctx: &Ctx, job: Job) -> Task<Message> {
     let source = Arc::clone(&ctx.source);
     let fallback = failed_message(&job, SourceError::Interrupted);
     Task::perform(
@@ -301,7 +328,7 @@ fn jump(state: &mut State, to_end: bool, ctx: &Ctx) -> Outcome {
     set_cursor(state, target, ctx)
 }
 
-fn note_error(state: &mut State, account: Option<&str>, error: SourceError, ctx: &Ctx) {
+pub fn note_error(state: &mut State, account: Option<&str>, error: SourceError, ctx: &Ctx) {
     let named = account.map(str::to_owned).or_else(|| {
         state
             .scope_accounts()
@@ -404,7 +431,7 @@ fn pick_folder(state: &mut State, folder: String, ctx: &Ctx) -> Outcome {
     }
 }
 
-fn choose_scope(state: &mut State, scope: Scope, ctx: &Ctx) -> Outcome {
+pub fn choose_scope(state: &mut State, scope: Scope, ctx: &Ctx) -> Outcome {
     state.scope = scope;
     state.boxes_open = false;
     state.items.clear();
@@ -434,6 +461,9 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
 }
 
 fn escape(state: &mut State) -> Outcome {
+    if state.compose.is_some() {
+        return compose::escape(state);
+    }
     if state.confirm.take().is_some()
         || state.move_picker.take().is_some()
         || state.row_menu.take().is_some()
@@ -676,6 +706,7 @@ fn enter_row_menu(state: &mut State, ctx: &Ctx) -> Outcome {
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     let outcome = apply(state, message, ctx);
     crate::texts::refresh(state, ctx);
+    compose::refresh(state, ctx.lang);
     outcome
 }
 
@@ -705,13 +736,11 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::Delete => ask_delete(state),
         Message::Move => ask_move(state),
         Message::SaveAttachments => save_attachments(state),
-        Message::Reply | Message::ReplyAll => match state.current() {
-            Some(item) => ask(Action::Compose {
-                reply_to: item.reference(),
-                all: matches!(message, Message::ReplyAll),
-            }),
-            None => nothing(),
-        },
+        Message::Reply => compose::open_reply(state, false, ctx),
+        Message::ReplyAll => compose::open_reply(state, true, ctx),
+        Message::Compose(inner) => compose::update(state, inner, ctx),
+        Message::ComposeEnterAsk => compose::enter_ask(state, ctx),
+        Message::ComposeSwitchAsk => compose::switch_ask_focus(state),
         Message::AskHermes => ask(Action::AskHermes(state.current().map(MailItem::reference))),
         Message::ToggleBoxes => {
             state.boxes_open = !state.boxes_open;

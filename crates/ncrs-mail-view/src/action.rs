@@ -12,8 +12,10 @@ pub enum Action {
     ShowFile(PathBuf),
     /// Open the Hermes chat on the mail under the cursor.
     AskHermes(Option<MailRef>),
-    /// Open the reply form; `all` answers every recipient.
-    Compose { reply_to: MailRef, all: bool },
+    /// Pick a file for the form to send; the answer comes back as `Message::Compose(AttachmentPicked)`.
+    PickAttachment,
+    /// Hermes writes the text of the form from these facts.
+    AskHermesForText(crate::compose::ComposeFacts),
     /// Read the mail in a tab of its own.
     OpenBig(MailRef),
     /// Fetch these attachments (all of the mail when `parts` is empty) into the folder of

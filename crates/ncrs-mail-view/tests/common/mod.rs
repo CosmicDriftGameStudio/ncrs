@@ -22,9 +22,9 @@ use iced::futures::StreamExt as _;
 use ncrs_i18n::Language;
 use ncrs_index::DocumentId;
 use ncrs_mail_view::{
-    list_job, open, run_job, update, AccountState, Action, AttachmentItem, AttachmentProblem, Ctx,
-    Job, MailBody, MailEvent, MailItem, MailRef, MailSource, Mailbox, Message, Scope, SourceError,
-    State,
+    list_job, open, run_job, update, AccountState, Action, AddressHint, AttachmentItem,
+    AttachmentProblem, Ctx, Job, MailBody, MailEvent, MailItem, MailRef, MailSource, Mailbox,
+    Message, Scope, SourceError, State,
 };
 use ncrs_ui_kit::hermes_state::HermesFileState;
 
@@ -86,6 +86,10 @@ pub struct Fake {
     pub items: HashMap<(String, String), Vec<MailItem>>,
     pub calls: Mutex<Vec<Call>>,
     pub delete_error: Mutex<Option<SourceError>>,
+    pub sent: Mutex<Vec<ncrs_mail::Outgoing>>,
+    pub drafts: Mutex<Vec<ncrs_mail::Outgoing>>,
+    pub send_failure: Mutex<Option<ncrs_mail::SendFailure>>,
+    pub contacts: Vec<AddressHint>,
 }
 
 fn mailbox(
@@ -206,6 +210,9 @@ fn body_of(item: &MailItem) -> MailBody {
         to: "privat@outlook.de".to_owned(),
         text: BODIES.get(kind).copied().unwrap_or_default().to_owned(),
         attachments: attachments_of(kind),
+        message_id: Some(format!("<mail-{}@example.test>", item.id.number())),
+        references: Vec::new(),
+        sent_at: item.sent_at,
     }
 }
 
@@ -321,6 +328,14 @@ impl Fake {
             items,
             calls: Mutex::new(Vec::new()),
             delete_error: Mutex::new(None),
+            sent: Mutex::new(Vec::new()),
+            drafts: Mutex::new(Vec::new()),
+            send_failure: Mutex::new(None),
+            contacts: vec![AddressHint {
+                name: "Steuerbüro Lange".to_owned(),
+                address: "kanzlei@lange.example".to_owned(),
+                mails: 14,
+            }],
         }
     }
 
@@ -382,6 +397,43 @@ impl MailSource for Fake {
 
     fn watch(&self, _account: &str, _folder: &str) -> BoxStream<'static, MailEvent> {
         iced::futures::stream::empty().boxed()
+    }
+
+    fn send(
+        &self,
+        outgoing: &ncrs_mail::Outgoing,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<ncrs_mail::Sent, ncrs_mail::NotSent> {
+        progress(1, 2);
+        progress(2, 2);
+        if let Some(failure) = self.send_failure.lock().unwrap().clone() {
+            return Err(ncrs_mail::NotSent {
+                failure,
+                draft_folder: Some("Drafts".to_owned()),
+            });
+        }
+        self.sent.lock().unwrap().push(outgoing.clone());
+        Ok(ncrs_mail::Sent {
+            at: 1_790_000_100,
+            sent_folder: Some("Sent".to_owned()),
+        })
+    }
+
+    fn save_draft(&self, outgoing: &ncrs_mail::Outgoing) -> Result<String, SourceError> {
+        self.drafts.lock().unwrap().push(outgoing.clone());
+        Ok("Drafts".to_owned())
+    }
+
+    fn address_suggestions(&self, prefix: &str) -> Result<Vec<AddressHint>, SourceError> {
+        Ok(self
+            .contacts
+            .iter()
+            .filter(|hint| {
+                hint.name.to_lowercase().contains(&prefix.to_lowercase())
+                    || hint.address.contains(prefix)
+            })
+            .cloned()
+            .collect())
     }
 }
 

@@ -72,6 +72,7 @@ fn changes_files(message: &Message) -> bool {
         | Message::ExtractHere
         | Message::PermissionsPrompt
         | Message::NoteOnFile
+        | Message::SendByMail
         | Message::Panel(PanelMessage::RenameStart)
         | Message::Ops(OpsMessage::FileDropped(_))
         | Message::FilingView(ncrs_filing_view::Message::File(_))

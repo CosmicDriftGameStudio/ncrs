@@ -38,6 +38,7 @@ use reply_sampler::ReplySampler;
 mod backends;
 mod chat_session;
 mod check;
+mod draft;
 mod lazy;
 mod reply_sampler;
 mod rule_session;

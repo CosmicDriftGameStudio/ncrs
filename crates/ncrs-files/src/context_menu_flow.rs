@@ -105,6 +105,7 @@ impl MenuFacts {
                 | ContextAction::ExtractHere
                 | ContextAction::Pack
                 | ContextAction::MailForFile
+                | ContextAction::SendByMail
                 | ContextAction::RemoveFromList => false,
             };
         }
@@ -135,8 +136,12 @@ impl MenuFacts {
                         !entry.is_dir && !entry.is_parent && is_archive_name(&entry.name)
                     })
             }
-            ContextAction::Pack => self.has_sources && !panel.is_virtual(),
-            ContextAction::MailForFile => panels.mail_origin_of_cursor().is_some(),
+            ContextAction::Pack | ContextAction::SendByMail => {
+                self.has_sources && !panel.is_virtual()
+            }
+            ContextAction::MailForFile => panels
+                .mail_origin_of_cursor()
+                .is_some_and(|origin| origin.received.is_some()),
             ContextAction::Rename => cursor_row.is_some_and(|entry| !entry.is_parent),
             ContextAction::NewFolder | ContextAction::CompareFolders => true,
             ContextAction::GitView => panels

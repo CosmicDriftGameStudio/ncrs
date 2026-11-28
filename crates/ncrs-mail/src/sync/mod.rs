@@ -17,7 +17,7 @@ mod special;
 mod store;
 mod watch;
 
-pub use actions::{append_draft, fetch_attachment, mark_seen, move_to, to_trash};
+pub use actions::{append_draft, append_sent, fetch_attachment, mark_seen, move_to, to_trash};
 pub use folder::{sync_folder, sync_folder_at};
 #[cfg(feature = "test-support")]
 pub use session::open_session_plain;

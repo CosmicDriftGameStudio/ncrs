@@ -69,3 +69,21 @@ async fn a_tap_of_option_alone_opens_the_menu_of_the_mail_row() {
         Some(Message::Mail(ncrs_mail_view::Message::OpenMenuKey))
     );
 }
+
+#[tokio::test]
+async fn the_key_for_sending_files_by_mail_asks_for_the_form() {
+    let app = App::with_fixed_panels();
+    let pressed = route_key(
+        &app.prompt_key_state(),
+        Key::Character("e".into()),
+        Modifiers::COMMAND | Modifiers::ALT,
+    );
+    assert_eq!(pressed, Some(Message::SendByMail));
+}
+
+#[tokio::test]
+async fn sending_files_by_mail_without_an_index_leaves_the_tab_closed() {
+    let mut app = App::with_fixed_panels();
+    drop(app.update(Message::SendByMail));
+    assert!(app.mail.is_none());
+}

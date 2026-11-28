@@ -45,6 +45,7 @@ pub fn entry_text(entry: &Entry) -> String {
                     .collect::<Vec<_>>()
                     .join(" "),
                 Part::Folder(mention) => format!("{} ({})", mention.name, mention.path),
+                Part::MailDraft(card) => card.text.clone(),
             })
             .collect::<Vec<_>>()
             .join(" "),

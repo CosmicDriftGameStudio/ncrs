@@ -8,8 +8,9 @@ use ncrs_index::{DocumentFields, Kinds, RuleSpec};
 
 use super::*;
 use crate::chat::{
-    chat_user_message, folder_notes_message, parse_chat_reply, parse_folder_notes, ChatIntent,
-    ChatModel, ChatTurn, FolderFacts, CHAT_SYSTEM_PROMPT, FOLDER_NOTES_PROMPT,
+    chat_user_message, draft_user_message, folder_notes_message, parse_chat_reply, parse_draft,
+    parse_folder_notes, ChatIntent, ChatModel, ChatTurn, DraftRequest, FolderFacts,
+    CHAT_SYSTEM_PROMPT, DRAFT_SYSTEM_PROMPT, FOLDER_NOTES_PROMPT,
 };
 use crate::rules::{
     annotated_paths, parse_generate, parse_levels, parse_revision, prefix_text, repair_note_for,
@@ -192,6 +193,15 @@ impl ChatModel for OpenAiCompatible {
             &[ConsentPurpose::Folders],
         )?;
         parse_folder_notes(&raw, folders.len())
+    }
+
+    fn draft_mail(&self, request: &DraftRequest) -> Result<String, AiError> {
+        let raw = self.ask_for_json(
+            DRAFT_SYSTEM_PROMPT,
+            &draft_user_message(request),
+            &[ConsentPurpose::Mail],
+        )?;
+        parse_draft(&raw)
     }
 
     /// A server is there when it is asked; nothing is loaded here.

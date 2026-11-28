@@ -27,6 +27,8 @@ pub enum FilePick {
     ThemeFile,
     /// The key file of an SFTP login: starts in `~/.ssh`.
     KeyFile,
+    /// A file that goes with a mail: starts where the dialog likes.
+    Attachment,
 }
 
 /// Opens the system file dialog for `pick` and yields the file picked, or
@@ -52,6 +54,7 @@ pub fn pick_file_with_system_dialog(pick: FilePick) -> Task<Option<PathBuf>> {
             }
         }
         FilePick::ThemeFile => plain_dialog.add_filter("JSON", &["json"]),
+        FilePick::Attachment => plain_dialog,
         FilePick::KeyFile => plain_dialog.set_directory(ncrs_fs::home_dir().join(".ssh")),
     };
     Task::perform(dialog.pick_file(), |chosen| {

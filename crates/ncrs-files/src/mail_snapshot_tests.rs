@@ -13,7 +13,7 @@ use ncrs_i18n::Language;
 use ncrs_ui_kit::palette::ThemePreset;
 
 use crate::ctx::{ColumnSettings, ViewCtx};
-use crate::mail_origin::MailOrigin;
+use crate::mail_origin::{MailOrigin, MailReceived};
 use crate::panel::PanelState;
 use crate::view::view;
 use crate::volumes_view::{self, MailboxRow, MenuMessages, MenuRows};
@@ -42,8 +42,11 @@ fn the_footer_names_the_mail_a_file_came_from() {
     }];
     let noted = std::collections::HashSet::new();
     let origin = MailOrigin {
-        sender: "Stadtwerke Nord".into(),
-        date: "2026-11-27".into(),
+        received: Some(MailReceived {
+            sender: "Stadtwerke Nord".into(),
+            date: "2026-11-27".into(),
+        }),
+        sent: None,
     };
     let mut simulator = Simulator::with_size(
         settings(),

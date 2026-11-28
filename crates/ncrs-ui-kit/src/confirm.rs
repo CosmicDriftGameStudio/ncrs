@@ -54,7 +54,7 @@ impl<M> std::fmt::Debug for Confirm<'_, M> {
     }
 }
 
-fn dialog_button<'a, M: Clone + 'a>(
+pub fn dialog_button<'a, M: Clone + 'a>(
     button: ConfirmButton<'_>,
     on_press: M,
     tone: Tone,
@@ -68,7 +68,7 @@ fn dialog_button<'a, M: Clone + 'a>(
 
 /// The 1 px focus outline around the button that has the keys; the other keeps the
 /// room of the outline, so the buttons do not move.
-fn focus_ring<'a, M: 'a>(
+pub fn focus_ring<'a, M: 'a>(
     button: Element<'a, M>,
     focused: bool,
     palette: &Palette,

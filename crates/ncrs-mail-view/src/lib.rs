@@ -3,6 +3,7 @@
 //! crate only knows the [`MailSource`] port the app plugs it into.
 
 mod action;
+mod compose;
 mod ctx;
 mod live;
 mod menu;
@@ -15,6 +16,11 @@ mod update;
 mod view;
 
 pub use action::Action;
+pub use compose::{
+    compose_facts, open_files, run_send, sending, set_compose_text, start_files, Compose,
+    ComposeFacts, Field as ComposeField, Message as ComposeMessage, Phase as ComposePhase,
+    SendFailureKind, SendResult,
+};
 pub use ctx::{Ctx, ViewCtx};
 pub use live::LiveSource;
 pub use menu::{menu_items, MenuItem};
@@ -23,8 +29,8 @@ pub use shortcuts::{
     commands, mail_key, message_of_command, KeyMode, MailKeys, MailKeysError, Shortcut,
 };
 pub use source::{
-    AccountState, AttachmentItem, AttachmentProblem, MailBody, MailEvent, MailItem, MailRef,
-    MailSource, Mailbox, SourceError, SyncProgress,
+    AccountState, AddressHint, AttachmentItem, AttachmentProblem, MailBody, MailEvent, MailItem,
+    MailRef, MailSource, Mailbox, SourceError, SyncProgress,
 };
 pub use state::{DeleteAsk, Failure, Mode, MovePicker, RowMenu, State};
 pub use texts::source_error_text;

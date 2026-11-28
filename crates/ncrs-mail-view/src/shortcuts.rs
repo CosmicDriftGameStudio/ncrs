@@ -5,6 +5,7 @@ use iced::keyboard::{Key, Modifiers};
 use ncrs_config::keymap::{Chord, ChordTable, ChordTableError, KeyOverride, TabActions};
 use ncrs_i18n::{Language, Msg};
 
+use crate::compose::Message as ComposeMessage;
 use crate::message::Message;
 
 /// Why `[keys.mail]` cannot be applied: the place of the line in the overrides, and what is
@@ -191,6 +192,48 @@ pub struct KeyMode {
     pub move_open: bool,
     pub row_menu_open: bool,
     pub boxes_open: bool,
+    pub compose_open: bool,
+    pub draft_ask_open: bool,
+    pub suggestions_open: bool,
+}
+
+/// The keys while the form is open: the fields take every other key themselves.
+fn compose_key(key: &Key, modifiers: Modifiers, mode: KeyMode) -> Option<Message> {
+    let command = if cfg!(target_os = "macos") {
+        Modifiers::LOGO
+    } else {
+        Modifiers::CTRL
+    };
+    if mode.draft_ask_open {
+        if !modifiers.is_empty() {
+            return None;
+        }
+        return match key.as_ref() {
+            Key::Named(Named::Tab | Named::ArrowLeft | Named::ArrowRight) => {
+                Some(Message::ComposeSwitchAsk)
+            }
+            Key::Named(Named::Enter) => Some(Message::ComposeEnterAsk),
+            _ => None,
+        };
+    }
+    match key.as_ref() {
+        Key::Named(Named::Enter) if modifiers == command => {
+            Some(Message::Compose(ComposeMessage::Send))
+        }
+        Key::Named(Named::F2) if modifiers.is_empty() => {
+            Some(Message::Compose(ComposeMessage::HermesText))
+        }
+        Key::Named(Named::Tab) if modifiers.is_empty() => {
+            Some(Message::Compose(ComposeMessage::NextField))
+        }
+        Key::Named(Named::ArrowUp) if modifiers.is_empty() && mode.suggestions_open => {
+            Some(Message::Compose(ComposeMessage::SuggestionUp))
+        }
+        Key::Named(Named::ArrowDown) if modifiers.is_empty() && mode.suggestions_open => {
+            Some(Message::Compose(ComposeMessage::SuggestionDown))
+        }
+        _ => None,
+    }
 }
 
 /// The message of a press. Escape is not here: the app sends [`Message::Escape`] whatever
@@ -201,6 +244,9 @@ pub fn mail_key(
     modifiers: Modifiers,
     mode: KeyMode,
 ) -> Option<Message> {
+    if mode.compose_open {
+        return compose_key(key, modifiers, mode);
+    }
     if mode.confirm_open {
         if !modifiers.is_empty() {
             return None;

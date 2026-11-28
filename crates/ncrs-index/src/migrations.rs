@@ -47,6 +47,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("migrations/039_rule_mail.sql"),
     include_str!("migrations/040_mail_move.sql"),
     include_str!("migrations/041_mail_rule_suggestion.sql"),
+    include_str!("migrations/042_sent_by_mail.sql"),
 ];
 
 /// All pending steps run in one transaction together with the bump of
@@ -247,5 +248,18 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(open, [2]);
+    }
+
+    #[test]
+    fn the_sent_by_mail_table_comes_with_the_last_step() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let (before, _) = MIGRATIONS.split_at(41);
+        run_migrations(&mut conn, before).unwrap();
+        assert!(!table_exists(&conn, "sent_by_mail"));
+
+        run_migrations(&mut conn, MIGRATIONS).unwrap();
+
+        assert!(table_exists(&conn, "sent_by_mail"));
+        assert_eq!(version(&conn), 42);
     }
 }

@@ -115,6 +115,7 @@ key_actions! {
     SavedQueries => "saved_queries",
     Notes => "notes",
     NoteOnFile => "note_on_file",
+    SendByMail => "send_by_mail",
     GitView => "git_view",
     GitFileHistory => "git_file_history",
     GitFileBlame => "git_file_blame",
@@ -243,6 +244,7 @@ impl KeyAction {
             | Self::SavedQueries
             | Self::Notes
             | Self::NoteOnFile
+            | Self::SendByMail
             | Self::SearchDocuments
             | Self::GitView
             | Self::GitFileHistory
@@ -475,6 +477,7 @@ impl KeyAction {
             | Self::ComputeFolderSizes
             | Self::AddFavourite
             | Self::NoteOnFile
+            | Self::SendByMail
             | Self::GitView
             | Self::GitFileHistory
             | Self::GitFileBlame
@@ -594,6 +597,7 @@ impl KeyAction {
             | Self::ComputeFolderSizes
             | Self::AddFavourite
             | Self::NoteOnFile
+            | Self::SendByMail
             | Self::GitView
             | Self::GitFileHistory
             | Self::GitFileBlame

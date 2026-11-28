@@ -292,3 +292,33 @@ pub fn folder_mention<'a, M: 'a>(name: &str, path: &str, palette: &Palette) -> E
         palette,
     )
 }
+
+const MAIL_LABEL_WIDTH: f32 = 72.0;
+
+/// The text of a mail Hermes wrote, under a title and the facts of the mail
+/// (`label`, `value`); the text keeps its line breaks.
+pub fn mail_draft_card<'a, M: 'a>(
+    title: &str,
+    facts: &[(String, String)],
+    body: &str,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let mut column = Column::new()
+        .push(card_text(title, palette.text, Wrapping::Word, true))
+        .spacing(GAP_XS);
+    for (label, value) in facts {
+        column = column.push(
+            Row::new()
+                .push(
+                    container(card_text(label, palette.dim_text, Wrapping::None, false))
+                        .width(Length::Fixed(MAIL_LABEL_WIDTH)),
+                )
+                .push(
+                    container(card_text(value, palette.text, Wrapping::WordOrGlyph, false))
+                        .width(Length::Fill),
+                ),
+        );
+    }
+    column = column.push(card_text(body, palette.text, Wrapping::Word, false));
+    card(column.into(), palette)
+}

@@ -123,6 +123,7 @@ impl KeyActionMessage for KeyAction {
             Self::SavedQueries => Message::HermesPage(HermesPage::SavedQueries),
             Self::Notes => Message::OpenNotes,
             Self::NoteOnFile => Message::NoteOnFile,
+            Self::SendByMail => Message::SendByMail,
             Self::GitView => Message::OpenGitView,
             Self::GitFileHistory => Message::OpenGitFile(GitFileView::History),
             Self::GitFileBlame => Message::OpenGitFile(GitFileView::Blame),

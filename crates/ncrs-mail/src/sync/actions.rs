@@ -85,6 +85,18 @@ pub async fn append_draft(session: &mut ImapSession, raw: &[u8]) -> Result<Strin
     Ok(drafts)
 }
 
+/// Files a sent message in the folder the server marks as sent, as read; returns that folder.
+pub async fn append_sent(session: &mut ImapSession, raw: &[u8]) -> Result<String, MailError> {
+    let sent = find_special_folder(session, SpecialFolder::Sent)
+        .await?
+        .ok_or_else(|| MailError::Protocol("the server has no sent folder".to_owned()))?;
+    session
+        .append(&sent, Some("(\\Seen)"), None, raw)
+        .await
+        .map_err(protocol_error)?;
+    Ok(sent)
+}
+
 /// The bytes of one attachment, fetched from the server when it is needed. `part` is the part
 /// number the index holds for the attachment.
 pub async fn fetch_attachment(

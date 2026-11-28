@@ -18,6 +18,7 @@ use ncrs_index_types::kinds;
 mod locations;
 mod mail;
 mod mail_filing;
+mod mail_sent;
 mod mail_suggestion;
 mod migrations;
 mod model;
@@ -57,6 +58,7 @@ pub use mail::{
     InsertedMail, MailAttachmentInfo, MailHeader, MailHit, MailInFolder, MailQuery, NewMail,
 };
 pub use mail_filing::{MailMove, NewMailMove};
+pub use mail_sent::AddressSuggestion;
 pub use mail_suggestion::{
     MailAttachmentHash, MailSuggestionKey, MailSuggestionRecord, MailSuggestionState,
     SuggestionMail,

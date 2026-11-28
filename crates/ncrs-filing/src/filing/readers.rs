@@ -337,10 +337,24 @@ impl FilingModule {
 
 /// The newest mail a file was an attachment of.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FileMail {
+pub struct ReceivedMail {
     /// The name of the sender, or the address when the header has no name.
     pub sender: String,
     pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// Who got the file by mail from ncrs, and when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentMail {
+    pub recipient: String,
+    pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// What the index knows of a file and mail; at least one of the two is set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileMail {
+    pub received: Option<ReceivedMail>,
+    pub sent: Option<SentMail>,
 }
 
 /// Looks up which mail a file came from, on a blocking thread like
@@ -370,10 +384,18 @@ impl FileMailFinder {
         let mails = index
             .mails_for_file(document.id)
             .map_err(|err| err.to_string())?;
-        Ok(mails.into_iter().next_back().map(|mail| FileMail {
+        let received = mails.into_iter().next_back().map(|mail| ReceivedMail {
             sender: sender_name(&mail.sender),
             sent_at: mail.sent_at,
-        }))
+        });
+        let sent = index
+            .sent_by_mail(document.id)
+            .map_err(|err| err.to_string())?
+            .map(|(recipient, at)| SentMail {
+                recipient,
+                sent_at: chrono::DateTime::from_timestamp(at, 0),
+            });
+        Ok((received.is_some() || sent.is_some()).then_some(FileMail { received, sent }))
     }
 }
 

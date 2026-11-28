@@ -2,6 +2,7 @@
 
 use ncrs_index::DocumentId;
 
+use crate::compose::Message as ComposeMessage;
 use crate::source::{MailBody, MailEvent, MailItem, MailRef, Mailbox, SourceError};
 
 /// What the list shows.
@@ -58,6 +59,12 @@ pub enum Message {
     SaveAttachments,
     Reply,
     ReplyAll,
+    /// What happens in the form that writes a mail.
+    Compose(ComposeMessage),
+    /// Enter while the question about the draft is open.
+    ComposeEnterAsk,
+    /// Tab while the question about the draft is open.
+    ComposeSwitchAsk,
     AskHermes,
     ToggleBoxes,
     ChooseScope(Scope),

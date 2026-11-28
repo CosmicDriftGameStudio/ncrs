@@ -5,6 +5,7 @@ mod actions;
 mod errors;
 mod filing_server;
 mod reading;
+mod sending;
 #[cfg(test)]
 mod tests;
 
@@ -20,7 +21,8 @@ use ncrs_intake::TextChain;
 use ncrs_mail::{MailSecrets, StopSignal, SyncEvent};
 
 use crate::source::{
-    MailBody, MailEvent, MailItem, MailRef, MailSource, Mailbox, SourceError, SyncProgress,
+    AddressHint, MailBody, MailEvent, MailItem, MailRef, MailSource, Mailbox, SourceError,
+    SyncProgress,
 };
 
 use errors::source_error;
@@ -147,6 +149,22 @@ impl MailSource for LiveSource {
 
     fn mark_seen(&self, mail: &MailRef) -> Result<(), SourceError> {
         actions::mark_seen(self, mail)
+    }
+
+    fn send(
+        &self,
+        outgoing: &ncrs_mail::Outgoing,
+        progress: &mut (dyn FnMut(u64, u64) + Send),
+    ) -> Result<ncrs_mail::Sent, ncrs_mail::NotSent> {
+        sending::send(self, outgoing, progress)
+    }
+
+    fn save_draft(&self, outgoing: &ncrs_mail::Outgoing) -> Result<String, SourceError> {
+        sending::save_draft(self, outgoing)
+    }
+
+    fn address_suggestions(&self, prefix: &str) -> Result<Vec<AddressHint>, SourceError> {
+        sending::address_suggestions(self, prefix)
     }
 
     fn watch(&self, account: &str, folder: &str) -> BoxStream<'static, MailEvent> {

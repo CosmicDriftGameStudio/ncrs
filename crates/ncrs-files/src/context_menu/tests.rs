@@ -9,12 +9,14 @@ use ncrs_ui_kit::layout::{MENU_SUB_WIDTH, MENU_WIDTH};
 
 const WINDOW: Size = Size::new(1200.0, 760.0);
 
-/// The menu of an ordinary row: the bundle entry is left out and the mail entry is greyed out.
+/// The menu of an ordinary row: the bundle entry is left out and the mail entries are greyed out.
 fn menu_with(disabled: &[ContextAction]) -> ContextMenu {
     ContextMenu::new(Point::new(10.0, 10.0), WINDOW, |action| {
         !matches!(
             action,
-            ContextAction::ShowPackageContents | ContextAction::MailForFile
+            ContextAction::ShowPackageContents
+                | ContextAction::MailForFile
+                | ContextAction::SendByMail
         ) && !disabled.contains(&action)
     })
 }
@@ -32,7 +34,7 @@ fn the_menu_has_the_six_groups_with_separators() {
         .filter(|entry| **entry == MenuEntry::Separator)
         .count();
     assert_eq!(separators, 5);
-    assert_eq!(menu.entries().len(), 22 + 5);
+    assert_eq!(menu.entries().len(), 23 + 5);
     assert_eq!(selected_action(&menu), ContextAction::Open);
 }
 
@@ -167,7 +169,7 @@ fn only_usable_entries_can_be_highlighted() {
     let mut menu = menu_with(&[ContextAction::View]);
     menu.select(1);
     assert_eq!(selected_action(&menu), ContextAction::Open);
-    menu.select(6);
+    menu.select(7);
     assert_eq!(selected_action(&menu), ContextAction::Copy);
     let separator = menu
         .entries()

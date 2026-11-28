@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use ncrs_index::DocumentId;
 use ncrs_ui_kit::confirm::ConfirmFocus;
 
+use crate::compose::Compose;
 use crate::message::Scope;
 use crate::source::{
     AccountState, MailBody, MailItem, MailRef, Mailbox, SourceError, SyncProgress,
@@ -54,6 +55,8 @@ pub enum Mode {
     List,
     /// One mail read big, in a tab of its own.
     Reading,
+    /// The form that writes a mail, in place of the panels.
+    Compose,
 }
 
 #[derive(Debug, Clone)]
@@ -78,6 +81,7 @@ pub struct State {
     pub boxes_open: bool,
     pub boxes_cursor: usize,
     pub failure: Option<Failure>,
+    pub compose: Option<Compose>,
     pub shown: Shown,
 }
 
@@ -102,6 +106,7 @@ impl State {
             boxes_open: false,
             boxes_cursor: 0,
             failure: None,
+            compose: None,
             shown: Shown::default(),
         }
     }
@@ -128,6 +133,10 @@ impl State {
 
     pub fn body(&self) -> Option<&MailBody> {
         self.body.as_ref()
+    }
+
+    pub fn compose(&self) -> Option<&Compose> {
+        self.compose.as_ref()
     }
 
     pub fn is_reading(&self) -> bool {

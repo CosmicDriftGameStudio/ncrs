@@ -31,6 +31,10 @@ ureq = { workspace = true }
 jsonc-parser = { workspace = true }
 # Reads a mail: headers, the text part (HTML turned into text), attachments.
 mail-parser = { version = "1.0.2", features = ["full_encoding"] }
+# Sends: SMTP with the message handed over as built (no `builder`, never `dkim`).
+lettre = { version = "0.11.24", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "ring", "webpki-roots"] }
+# Writes the message: headers, text, attachments.
+mail-builder = { version = "2.0.1", default-features = false }
 keyring = "4.2"
 zeroize.workspace = true
 

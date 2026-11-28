@@ -231,6 +231,8 @@ pub enum Message {
     FilingView(ncrs_filing_view::Message),
     /// The note on the file under the cursor, made when there is none.
     NoteOnFile,
+    /// The files under the cursor or marked, sent by mail from the form of the Mail tab.
+    SendByMail,
     // --- Paths other programs hand to ncrs ---
     /// What was found in the inbox of the second starts and, on macOS, the
     /// files the system opened ncrs with, oldest first.

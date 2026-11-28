@@ -46,11 +46,13 @@ pub enum ContextAction {
     Pack,
     /// Only for a file that came from a mail: shows that mail.
     MailForFile,
+    /// Sends the marked files by mail.
+    SendByMail,
 }
 
 impl ContextAction {
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: [ContextAction; 27] = [
+    pub const ALL: [ContextAction; 28] = [
         ContextAction::Open,
         ContextAction::ShowPackageContents,
         ContextAction::View,
@@ -78,6 +80,7 @@ impl ContextAction {
         ContextAction::ExtractHere,
         ContextAction::Pack,
         ContextAction::MailForFile,
+        ContextAction::SendByMail,
     ];
 
     /// Whether a panel inside an archive may run the entry; see
@@ -108,6 +111,7 @@ impl ContextAction {
             | ContextAction::ExtractHere
             | ContextAction::Pack
             | ContextAction::MailForFile
+            | ContextAction::SendByMail
             | ContextAction::GitView
             | ContextAction::GitHistory
             | ContextAction::GitBlame
@@ -142,6 +146,7 @@ impl ContextAction {
             | ContextAction::ExtractHere
             | ContextAction::Pack
             | ContextAction::MailForFile
+            | ContextAction::SendByMail
             | ContextAction::GitView
             | ContextAction::GitHistory
             | ContextAction::GitBlame
@@ -178,6 +183,7 @@ impl ContextAction {
             ContextAction::ExtractHere => Msg::ContextMenuExtractHere,
             ContextAction::Pack => Msg::ContextMenuPack,
             ContextAction::MailForFile => Msg::ContextMenuMailForFile,
+            ContextAction::SendByMail => Msg::ActionSendByMail,
         }
     }
 }
@@ -190,6 +196,7 @@ pub const GROUPS: [&[ContextAction]; 6] = [
         ContextAction::Edit,
         ContextAction::OpenTerminal,
         ContextAction::MailForFile,
+        ContextAction::SendByMail,
     ],
     &[
         ContextAction::Copy,
