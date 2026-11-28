@@ -1,0 +1,171 @@
+//! The mail tab at the window size Marc works in, rendered headless: the list of all inboxes
+//! with the preview, the mailboxes, a mail read big, a folder read for the first time and an
+//! account whose password the server rejected.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::tests_outside_test_module,
+    reason = "test code: a failing assertion is the signal; an integration test file: the tests are the file"
+)]
+
+mod common;
+
+// The CI runs `ui_tests` only on macOS, where the reference images were made.
+mod ui_tests {
+    use std::sync::Arc;
+
+    use iced::Size;
+    use iced_test::Simulator;
+    use ncrs_i18n::Language;
+    use ncrs_mail_view::{
+        open_reading, view, Ctx, Job, MailEvent, MailKeys, MailRef, Message, Scope, State,
+        SyncProgress, ViewCtx,
+    };
+    use ncrs_ui_kit::palette::ThemePreset;
+    use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
+
+    use crate::common::{
+        all_inboxes, answer, ctx_of, go_to, id, now, read_current, send, since, tab_on, Fake,
+        FIRMA, GMAIL, INBOX, PRIVAT,
+    };
+
+    const WINDOW: Size = Size::new(1740.0, 1130.0);
+
+    fn matches_picture(state: &State, app: &Ctx, reference: &str) -> bool {
+        let palette = ThemePreset::Cosmic.palette();
+        let keys = MailKeys::defaults_for(true);
+        let ctx = ViewCtx {
+            lang: Language::English,
+            palette: &palette,
+            window: WINDOW,
+            keys: &keys,
+            now: now(),
+            since: since(),
+            disk_warning: None,
+        };
+        let _ = app;
+        let mut simulator = Simulator::with_size(
+            iced::Settings {
+                default_font: ncrs_ui_kit::APP_FONT,
+                ..iced::Settings::default()
+            },
+            WINDOW,
+            view(state, ctx).map(|message: Message| message),
+        );
+        simulator
+            .snapshot(&iced::Theme::Dark)
+            .unwrap()
+            .matches_reference_image(reference)
+            .unwrap()
+    }
+
+    #[test]
+    fn mail_main_with_two_accounts() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        assert!(state.items().len() >= 30);
+        go_to(&mut state, 3, &fake, &app);
+        assert!(matches_picture(&state, &app, "tests/snapshots/mail-main"));
+    }
+
+    #[test]
+    fn mail_mailboxes_open() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        send(&mut state, Message::ToggleBoxes, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-mailboxes"
+        ));
+    }
+
+    #[test]
+    fn mail_read_big() {
+        let fake = Arc::new(Fake::crowded());
+        let app = ctx_of(&fake);
+        let (mut state, _task) = open_reading(
+            MailRef {
+                id: id(8),
+                account: PRIVAT.to_owned(),
+                folder: INBOX.to_owned(),
+            },
+            &app,
+        );
+        answer(&mut state, Job::Boxes, &fake, &app);
+        let list = ncrs_mail_view::list_job(&state);
+        answer(&mut state, list, &fake, &app);
+        read_current(&mut state, &fake, &app);
+        assert!(matches_picture(&state, &app, "tests/snapshots/mail-read"));
+    }
+
+    #[test]
+    fn mail_deleted_on_the_server() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = tab_on(
+            Scope::Folder {
+                account: PRIVAT.to_owned(),
+                folder: INBOX.to_owned(),
+            },
+            &fake,
+        );
+        go_to(&mut state, 40, &fake, &app);
+        assert!(matches_picture(&state, &app, "tests/snapshots/mail-gone"));
+    }
+
+    #[test]
+    fn mail_delete_question() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        send(&mut state, Message::Delete, &app);
+        assert!(matches_picture(&state, &app, "tests/snapshots/mail-delete"));
+    }
+
+    #[test]
+    fn mail_first_sync() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = tab_on(
+            Scope::Folder {
+                account: GMAIL.to_owned(),
+                folder: INBOX.to_owned(),
+            },
+            &fake,
+        );
+        send(
+            &mut state,
+            Message::Event(MailEvent::Progress(SyncProgress {
+                account: GMAIL.to_owned(),
+                folder: INBOX.to_owned(),
+                done: 412,
+                of: 1_840,
+            })),
+            &app,
+        );
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-first-sync"
+        ));
+    }
+
+    #[test]
+    fn mail_trouble_password_rejected() {
+        let fake = Arc::new(Fake::crowded());
+        let (state, app) = tab_on(
+            Scope::Folder {
+                account: FIRMA.to_owned(),
+                folder: INBOX.to_owned(),
+            },
+            &fake,
+        );
+        assert!(state.trouble().is_some());
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-trouble"
+        ));
+    }
+}

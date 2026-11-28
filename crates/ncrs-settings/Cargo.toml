@@ -32,6 +32,8 @@ ncrs-fs = { path = "../ncrs-fs", version = "0.0.0" }
 ncrs-handoff = { path = "../ncrs-handoff", version = "0.0.0" }
 ncrs-i18n = { path = "../ncrs-i18n", version = "0.0.0" }
 ncrs-intake = { path = "../ncrs-intake", version = "0.0.0" }
+# The mailboxes of the Accounts page: the check of the connection, the sign-in and the keychain.
+ncrs-mail = { path = "../ncrs-mail", version = "0.0.0" }
 ncrs-pipeline = { path = "../ncrs-pipeline", version = "0.0.0" }
 # The names of the catalog entries the Platz page switches on and off.
 ncrs-space = { path = "../ncrs-space", version = "0.0.0" }

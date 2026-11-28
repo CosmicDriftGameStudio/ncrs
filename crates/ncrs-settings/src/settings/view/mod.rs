@@ -1,3 +1,4 @@
+mod accounts_page;
 mod ai_page;
 mod columns_page;
 mod favourites_page;
@@ -13,6 +14,7 @@ mod system_page;
 mod type_rows;
 mod usage_page;
 
+use accounts_page::accounts_groups;
 use ai_page::ai_groups;
 use columns_page::columns_groups;
 use favourites_page::favourites_groups;
@@ -366,7 +368,7 @@ fn groups_of<'a>(feature: SettingsFeature, view: &SettingsView<'a>) -> Vec<Group
         SettingsFeature::Language => language_groups(view),
         SettingsFeature::Programs => programs_groups(view),
         SettingsFeature::Keys => keys_groups(view),
-        SettingsFeature::Servers => servers_groups(view),
+        SettingsFeature::Servers => accounts_groups(view),
         SettingsFeature::Columns => columns_groups(view),
         SettingsFeature::Favourites => favourites_groups(view),
         SettingsFeature::Notes => notes_groups(view),
@@ -620,5 +622,7 @@ pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
 
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
+#[cfg(test)]
+mod accounts_snapshots;
 #[cfg(test)]
 mod tests;

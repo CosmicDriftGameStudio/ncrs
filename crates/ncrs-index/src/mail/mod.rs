@@ -206,6 +206,36 @@ impl Index {
         Ok(attachment)
     }
 
+    /// The flags the server shows for the mail now, as the sync wrote them.
+    pub fn update_flags(&self, mail: DocumentId, flags: &str) -> Result<(), IndexError> {
+        let changed = self.connection().execute(
+            "UPDATE mail_header SET flags = ?2 WHERE document_id = ?1",
+            params![mail.get(), flags],
+        )?;
+        if changed == 0 {
+            return Err(IndexError::DocumentNotFound(mail));
+        }
+        Ok(())
+    }
+
+    /// Takes one place off the mail, for example a label the server removed.
+    /// The mail and its text stay.
+    pub fn remove_location(&self, mail: DocumentId, place: &MailPlace) -> Result<(), IndexError> {
+        self.connection().execute(
+            "DELETE FROM mail_location
+             WHERE document_id = ?1 AND account = ?2 AND folder = ?3
+               AND uidvalidity = ?4 AND uid = ?5",
+            params![
+                mail.get(),
+                place.account,
+                place.folder,
+                place.uidvalidity,
+                place.uid
+            ],
+        )?;
+        Ok(())
+    }
+
     /// Remembers the first time the server was found to have lost the mail.
     pub fn mark_gone(&self, mail: DocumentId, at: DateTime<Utc>) -> Result<(), IndexError> {
         let changed = self.connection().execute(

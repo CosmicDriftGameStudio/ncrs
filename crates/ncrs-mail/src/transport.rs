@@ -73,6 +73,7 @@ impl AsyncWrite for Transport {
 
 /// Connects to `server`. With `Tls` the greeting is still to be read; after
 /// STARTTLS it was read before the upgrade, and the flag says so.
+#[derive(Debug)]
 pub struct Opened {
     pub transport: Transport,
     pub greeting_read: bool,

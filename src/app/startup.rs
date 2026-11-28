@@ -643,6 +643,7 @@ impl App {
             tag_exceptions: TagExceptions::new(),
             fetch_extension: open_vsx::fetch_extension,
             install_theme: ncrs_settings::theme_fetch::install::install_picked_theme,
+            mail_secrets: std::sync::Arc::new(ncrs_mail::KeyringMailSecrets::new()),
             about: None,
             find_third_party_licenses: ncrs_settings::about::installed_third_party_licenses,
             app_version: env!("NCRS_DISPLAY_VERSION"),

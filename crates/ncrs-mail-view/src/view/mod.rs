@@ -1,0 +1,213 @@
+//! The mail tab: the mailbox list or the mail list on the left, the mail under the cursor in
+//! the other panel, or one mail read big; the question and the folder menu lie over it.
+
+mod boxes;
+mod list;
+mod notice;
+mod preview;
+
+use iced::widget::{column, container, row, stack};
+use iced::{Element, Length, Point};
+use ncrs_i18n::Msg;
+use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
+use ncrs_ui_kit::format::ellipsize_end;
+use ncrs_ui_kit::frame::DialogSize;
+use ncrs_ui_kit::kit::{self, scrim, Tone};
+use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
+use ncrs_ui_kit::popup_menu::{
+    popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress, POPUP_MENU_WIDTH,
+};
+use ncrs_ui_kit::theme;
+
+use crate::ctx::ViewCtx;
+use crate::message::Message;
+use crate::shortcuts::Shortcut;
+use crate::state::{DeleteAsk, MovePicker, State};
+use crate::texts::{failure_text, fill};
+
+const TAB_SUBJECT_CHARS: usize = 28;
+const MENU_ORIGIN: Point = Point { x: 280.0, y: 140.0 };
+const ESCAPE_KEY: &str = "Esc";
+
+/// The title of the tab.
+pub fn tab_title(state: &State, ctx: ViewCtx<'_>) -> String {
+    match (state.is_reading(), state.current()) {
+        (true, Some(item)) => fill(
+            ctx.lang,
+            Msg::MailViewTabTitleMail,
+            &[(
+                "{subject}",
+                &ellipsize_end(&item.subject, TAB_SUBJECT_CHARS),
+            )],
+        ),
+        _ => ctx.lang.text(Msg::MailViewTabTitle).to_owned(),
+    }
+}
+
+fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
+    let own = |shortcut: Shortcut| (ctx.keys.label(shortcut), shortcut.label_message());
+    if state.confirm().is_some() {
+        return vec![(ESCAPE_KEY.to_owned(), Msg::DialogCancel)];
+    }
+    if state.is_reading() {
+        return vec![
+            own(Shortcut::NextMail),
+            own(Shortcut::PreviousMail),
+            own(Shortcut::Delete),
+            own(Shortcut::Move),
+            own(Shortcut::SaveAttachments),
+            own(Shortcut::Reply),
+            own(Shortcut::AskHermes),
+            (ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose),
+        ];
+    }
+    vec![
+        own(Shortcut::OpenBig),
+        own(Shortcut::SaveAttachments),
+        own(Shortcut::Move),
+        own(Shortcut::Delete),
+        own(Shortcut::Reply),
+        own(Shortcut::AskHermes),
+        own(Shortcut::Mailboxes),
+    ]
+}
+
+fn right_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
+    if state.is_reading() {
+        let current = state.current()?;
+        let place = state
+            .items()
+            .iter()
+            .position(|item| item.id == current.id)?
+            + 1;
+        return Some(fill(
+            ctx.lang,
+            Msg::MailViewStatusPosition,
+            &[
+                ("{place}", &place.to_string()),
+                ("{count}", &state.items().len().to_string()),
+            ],
+        ));
+    }
+    Some(fill(
+        ctx.lang,
+        Msg::MailViewStatusCounts,
+        &[
+            ("{count}", &state.items().len().to_string()),
+            ("{unread}", &state.unread_total().to_string()),
+        ],
+    ))
+}
+
+fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let hints = key_hints(state, ctx);
+    let labelled: Vec<(&str, &str)> = hints
+        .iter()
+        .map(|(key, msg)| (key.as_str(), ctx.lang.text(*msg)))
+        .collect();
+    let failure = state
+        .failure()
+        .map(|failure| failure_text(failure, ctx.lang));
+    let line = match failure.as_deref() {
+        Some(words) => PageStatusLine::Failure(words),
+        None => PageStatusLine::Keys(&labelled),
+    };
+    let right = right_text(state, ctx);
+    page_status_bar(
+        PageStatusBar {
+            mode: ctx.lang.text(Msg::MailViewMode),
+            line,
+            right: right.as_deref(),
+        },
+        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskHermes),
+        ctx.palette,
+    )
+}
+
+fn panels<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let palette = ctx.palette;
+    let left = if state.boxes_open() {
+        boxes::view(state, ctx)
+    } else {
+        list::view(state, ctx)
+    };
+    row![
+        container(kit::panel_frame(left, palette)).width(Length::FillPortion(1)),
+        theme::vertical_rule(palette.border_inactive),
+        container(kit::panel_frame(preview::page(state, ctx, false), palette))
+            .width(Length::FillPortion(1)),
+    ]
+    .height(Length::Fill)
+    .into()
+}
+
+fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    confirm_dialog(
+        Confirm {
+            title: ctx.lang.text(Msg::MailViewDeleteTitle).to_owned(),
+            body: fill(
+                ctx.lang,
+                Msg::MailViewDeleteBody,
+                &[
+                    ("{subject}", &ask.subject),
+                    ("{account}", &ask.account_label),
+                ],
+            ),
+            list: None,
+            cancel: ConfirmButton {
+                label: ctx.lang.text(Msg::DialogCancel),
+                key: Some(ESCAPE_KEY.to_owned()),
+            },
+            confirm: ConfirmButton {
+                label: ctx.lang.text(Msg::MailViewDeleteConfirm),
+                key: None,
+            },
+            tone: Tone::Danger,
+            focus: ask.focus,
+            on_cancel: Message::ConfirmCancel,
+            on_confirm: Message::ConfirmAccept,
+            window: ctx.window,
+            lang: ctx.lang,
+            size: DialogSize::Large,
+            hint: Some(ctx.lang.text(Msg::MailViewConfirmHint).to_owned()),
+        },
+        ctx.palette,
+    )
+}
+
+fn move_menu<'a>(picker: &'a MovePicker, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let rows = picker
+        .folders
+        .iter()
+        .enumerate()
+        .map(|(index, (folder, label))| {
+            MenuRow::Entry(PopupEntry {
+                label: label.clone(),
+                key: None,
+                is_selected: index == picker.cursor,
+                on_press: Some(Message::MenuPicked(folder.clone())),
+                on_hover: Some(Message::MenuCursor(index)),
+            })
+        })
+        .collect();
+    let menu = popup_menu_rows(rows, POPUP_MENU_WIDTH, MENU_ORIGIN, ctx.palette);
+    popup_layer(menu, Some(Message::CloseMenu), RightPress::Dismiss)
+}
+
+pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let body = if state.is_reading() {
+        kit::panel_frame(preview::page(state, ctx, true), ctx.palette)
+    } else {
+        panels(state, ctx)
+    };
+    let page = column![container(body).height(Length::Fill), status_bar(state, ctx)]
+        .width(Length::Fill)
+        .height(Length::Fill);
+    let mut layers = stack![page];
+    if let Some(ask) = state.confirm() {
+        layers = layers.push(scrim(delete_dialog(ask, ctx)));
+    } else if let Some(picker) = state.move_picker() {
+        layers = layers.push(move_menu(picker, ctx));
+    }
+    layers.into()
+}

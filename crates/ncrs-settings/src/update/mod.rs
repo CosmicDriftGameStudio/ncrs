@@ -1,6 +1,9 @@
 //! The state changes of the settings. What reaches outside them comes back as
 //! actions.
 
+mod accounts;
+#[cfg(test)]
+mod accounts_tests;
 #[cfg(test)]
 mod consent_tests;
 mod documents;

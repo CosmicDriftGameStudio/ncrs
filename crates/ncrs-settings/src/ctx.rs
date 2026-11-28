@@ -7,7 +7,9 @@ use ncrs_config::keymap::Keymap;
 use ncrs_i18n::Language;
 
 use ncrs_ai::Secret;
+use ncrs_mail::{FolderName, MailError, MailSecrets};
 
+use crate::accounts::{CheckJob, OutlookJob, OutlookTokens};
 use crate::ai_model::{DownloadError as AiDownloadError, DownloadJob};
 use crate::ai_server::{AiCheckJob, AiCheckResult};
 use crate::key_bindings::GitShortcut;
@@ -37,6 +39,8 @@ pub struct Ctx<'a> {
     pub usage_log: Option<PathBuf>,
     /// The Git actions with their keys, for the shortcuts dialog to list.
     pub git_shortcuts: Vec<GitShortcut>,
+    /// Where the passwords and sign-ins of the mailboxes are kept.
+    pub mail_secrets: Arc<dyn MailSecrets>,
     pub services: Services,
 }
 
@@ -52,4 +56,10 @@ pub struct Services {
     /// Keeps the API key of the own server: the endpoint, whether the App
     /// Store build runs, the key.
     pub store_ai_key: fn(&str, bool, &Secret) -> Result<(), String>,
+    /// "Check connection" of a mailbox: the folders the server lists.
+    pub check_mail: fn(&CheckJob) -> Result<Vec<FolderName>, MailError>,
+    /// The sign-in of Outlook in the browser.
+    pub sign_in_outlook: fn(&OutlookJob) -> Result<OutlookTokens, MailError>,
+    /// Opens an address in the browser.
+    pub open_link: fn(&str) -> Result<(), String>,
 }

@@ -91,7 +91,11 @@ impl App {
                 download_ai_model: self.download_ai_model,
                 check_ai_server: ncrs_settings::check_ai_server,
                 store_ai_key: ncrs_settings::store_ai_key,
+                check_mail: ncrs_settings::accounts::jobs::check_connection,
+                sign_in_outlook: ncrs_settings::accounts::jobs::sign_in_outlook,
+                open_link: ncrs_settings::accounts::jobs::open_link,
             },
+            mail_secrets: std::sync::Arc::clone(&self.mail_secrets),
         }
     }
 
@@ -446,6 +450,8 @@ impl App {
                 Task::none()
             }
             SettingChange::Servers(_) => self.take_over_servers(config.servers),
+            // ponytail: the mail tab reads the accounts from the config once it is wired.
+            SettingChange::MailAccounts(_) => Task::none(),
             SettingChange::Repos(settings) => {
                 let searches_alike = self.repos_settings.searches_like(&settings);
                 self.repos_settings = settings;

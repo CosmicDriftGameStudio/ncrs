@@ -485,6 +485,9 @@ pub struct App {
     /// Writes the picked theme and switches it on, on a blocking thread.
     /// Injected so tests write no files.
     install_theme: fn(&Pick, &Path) -> Result<Box<Installed>, FetchError>,
+    /// Where the passwords and tokens of the mail accounts are kept. Injected
+    /// so tests never touch the system keychain.
+    mail_secrets: std::sync::Arc<dyn ncrs_mail::MailSecrets>,
     /// The about card, while it is up.
     about: Option<AboutCard>,
     /// Finds the file with the third-party licenses of this installation.

@@ -1,0 +1,155 @@
+//! The mail list: its title and counts, the box over it when an account is in trouble or still
+//! loading, and one kit row per mail.
+
+use iced::widget::{column, container, Column};
+use iced::{Element, Length, Padding};
+use ncrs_core::Selection;
+use ncrs_i18n::Msg;
+use ncrs_ui_kit::file_row::RowClick;
+use ncrs_ui_kit::format::day_in;
+use ncrs_ui_kit::kit;
+use ncrs_ui_kit::mail_kit::{mail_row, MailMarks, MailRow, MailRowState};
+use ncrs_ui_kit::page_scroll::page_scroll_padded;
+use ncrs_ui_kit::page_text::bold_line;
+use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
+use ncrs_ui_kit::theme::{font_size, spacing};
+
+use super::notice;
+use crate::ctx::ViewCtx;
+use crate::message::{Message, Scope};
+use crate::source::AccountState;
+use crate::state::State;
+use crate::texts::{fill, folder_label, path_text};
+use crate::update::LIST_ID;
+
+fn title_and_counts(state: &State, ctx: ViewCtx<'_>) -> (String, String) {
+    let since = day_in(Some(ctx.since), ctx.lang);
+    match state.scope() {
+        Scope::AllInboxes => {
+            let unread: usize = state
+                .mailboxes()
+                .iter()
+                .filter(|mailbox| mailbox.is_inbox)
+                .map(|mailbox| mailbox.unread)
+                .sum();
+            (
+                ctx.lang.text(Msg::MailViewAllInboxes).to_owned(),
+                fill(
+                    ctx.lang,
+                    Msg::MailViewHeadAll,
+                    &[
+                        ("{accounts}", &state.scope_accounts().len().to_string()),
+                        ("{unread}", &unread.to_string()),
+                        ("{since}", &since),
+                    ],
+                ),
+            )
+        }
+        Scope::Folder { account, folder } => {
+            let mailbox = state.mailbox_of(account, folder);
+            let account_label =
+                mailbox.map_or(account.as_str(), |found| found.account_label.as_str());
+            (
+                path_text(
+                    account_label,
+                    folder_label(state.mailboxes(), account, folder),
+                ),
+                fill(
+                    ctx.lang,
+                    Msg::MailViewHeadFolder,
+                    &[
+                        (
+                            "{address}",
+                            mailbox.map_or("", |found| found.address.as_str()),
+                        ),
+                        (
+                            "{unread}",
+                            &mailbox.map_or(0, |found| found.unread).to_string(),
+                        ),
+                        ("{since}", &since),
+                    ],
+                ),
+            )
+        }
+    }
+}
+
+fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let mut list = Column::new();
+    for (index, item) in state.items().iter().enumerate() {
+        let shown = state.shown.rows.get(index);
+        let row_state = if item.gone_since.is_some() {
+            MailRowState::Deleted
+        } else if state.account_state(&item.account) == AccountState::Ready {
+            MailRowState::Normal
+        } else {
+            MailRowState::Stale
+        };
+        let is_cursor = index == state.cursor();
+        let built = mail_row(
+            MailRow {
+                marks: MailMarks {
+                    unread: item.unread,
+                    answered: item.answered,
+                    attachments: item.attachments,
+                },
+                sender: &item.sender,
+                subject: &item.subject,
+                account: &item.account_label,
+                date: shown.map_or("", |text| text.date.as_str()),
+                detail: shown.map_or("", |text| text.detail.as_str()),
+                status: item.status,
+                state: row_state,
+                mark: Selection {
+                    tagged: false,
+                    cursor: is_cursor,
+                },
+                lang: ctx.lang,
+            },
+            true,
+            ctx.palette,
+            move |click| match click {
+                RowClick::Tag | RowClick::Cursor => Message::RowPressed(index),
+                RowClick::Open => Message::RowOpened(index),
+            },
+        );
+        list = list.push(if is_cursor {
+            container(built).id(FOCUSED_ROW_ID).into()
+        } else {
+            built
+        });
+    }
+    page_scroll_padded(LIST_ID, list.into(), Padding::ZERO)
+}
+
+pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let palette = ctx.palette;
+    let (title, counts) = title_and_counts(state, ctx);
+    let head = container(
+        column![
+            bold_line(title, font_size::TITLE, palette.text),
+            kit::dim(counts, palette),
+        ]
+        .spacing(spacing::XS),
+    )
+    .padding(spacing::L)
+    .width(Length::Fill);
+    let mut page = column![head];
+    if let Some(sync) = notice::syncing(state, ctx) {
+        page = page.push(sync);
+    }
+    if let Some(trouble) = notice::trouble(state, ctx) {
+        page = page.push(trouble);
+    }
+    if state.items().is_empty() {
+        let words = if state.is_loading() {
+            Msg::MailViewLoading
+        } else {
+            Msg::MailViewEmptyFolder
+        };
+        page = page.push(container(kit::dim(ctx.lang.text(words), palette)).padding(spacing::L));
+    } else {
+        page = page.push(rows(state, ctx));
+    }
+    page.height(Length::Fill).into()
+}

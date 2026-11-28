@@ -21,6 +21,8 @@ pub enum MailError {
     Protocol(String),
     /// The system keychain failed.
     Keychain(String),
+    /// The index could not be read or written.
+    Index(String),
 }
 
 impl fmt::Display for MailError {
@@ -35,6 +37,7 @@ impl fmt::Display for MailError {
             Self::NotConfigured => f.write_str("this build is not set up for the provider"),
             Self::Protocol(reason) => write!(f, "unexpected answer: {reason}"),
             Self::Keychain(reason) => write!(f, "keychain: {reason}"),
+            Self::Index(reason) => write!(f, "index: {reason}"),
         }
     }
 }

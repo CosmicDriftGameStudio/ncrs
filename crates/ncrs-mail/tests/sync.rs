@@ -1,0 +1,458 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::tests_outside_test_module,
+    clippy::indexing_slicing,
+    reason = "test code: a failing assertion is the signal; an integration test file: the tests are the file"
+)]
+
+mod common;
+
+use std::fs::File;
+use std::io::Read as _;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
+use chrono::{DateTime, TimeZone as _, Utc};
+use tempfile::TempDir;
+use tokio::sync::watch;
+
+use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer, MailSince};
+use ncrs_index::{DocumentId, Index};
+use ncrs_intake::{Extracted, TextChain, TextError, TextSource};
+use ncrs_mail::{
+    open_session_plain, sync_folder_at, Credential, Progress, RunOptions, StopSignal, SyncReport,
+};
+
+use common::{fake_mail, FakeFolder, FakeImap, FakeMail};
+
+const WAIT: Duration = Duration::from_secs(30);
+const ALL_MAIL: &str = "[Gmail]/All Mail";
+
+/// Reads the `.pdf` attachments of the tests: the bytes are the text, unless they say the file is
+/// encrypted.
+#[derive(Debug)]
+struct StubPdfReader;
+
+impl TextSource for StubPdfReader {
+    fn extract(&self, path: &Path) -> Result<Extracted, TextError> {
+        let file = File::open(path).map_err(|error| TextError::Io {
+            path: path.to_path_buf(),
+            reason: error.to_string(),
+        })?;
+        self.extract_open(path, &file)
+    }
+
+    fn extract_open(&self, path: &Path, file: &File) -> Result<Extracted, TextError> {
+        if path.extension().and_then(|extension| extension.to_str()) != Some("pdf") {
+            return Ok(Extracted::NotApplicable);
+        }
+        let mut text = String::new();
+        (&*file)
+            .read_to_string(&mut text)
+            .map_err(|error| TextError::Io {
+                path: path.to_path_buf(),
+                reason: error.to_string(),
+            })?;
+        if text.contains("ENCRYPTED") {
+            return Err(TextError::Unreadable {
+                path: path.to_path_buf(),
+                reason: "a password is needed".to_owned(),
+            });
+        }
+        Ok(Extracted::Text(text))
+    }
+}
+
+fn the_time() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()
+}
+
+fn account(kind: MailKind, skip_attachments: bool) -> MailAccount {
+    MailAccount {
+        id: "anna".to_owned(),
+        name: "Anna".to_owned(),
+        address: "anna@example.org".to_owned(),
+        user: "anna.login".to_owned(),
+        kind,
+        imap: MailServer {
+            host: "127.0.0.1".to_owned(),
+            port: 143,
+            security: MailSecurity::Tls,
+        },
+        smtp: None,
+        folders: Vec::new(),
+        since: MailSince::All,
+        skip_attachments,
+    }
+}
+
+struct Fixture {
+    _dir: TempDir,
+    index: Index,
+    server: FakeImap,
+    chain: Arc<TextChain>,
+    _stop_sender: watch::Sender<bool>,
+    stop: StopSignal,
+}
+
+async fn fixture() -> Fixture {
+    let dir = TempDir::new().unwrap();
+    let index = Index::create_plain(&dir.path().join("index.db")).unwrap();
+    let (stop_sender, stop) = watch::channel(false);
+    Fixture {
+        _dir: dir,
+        index,
+        server: FakeImap::start().await,
+        chain: Arc::new(TextChain::new().with_source(StubPdfReader)),
+        _stop_sender: stop_sender,
+        stop,
+    }
+}
+
+impl Fixture {
+    async fn sync(&mut self, account: &MailAccount, folder: &str) -> SyncReport {
+        let mut session = open_session_plain(
+            self.server.address(),
+            account,
+            &Credential::AppPassword("pw"),
+            WAIT,
+        )
+        .await
+        .unwrap();
+        let mut options = RunOptions {
+            now: the_time(),
+            on_progress: &mut |_progress: Progress| {},
+        };
+        sync_folder_at(
+            &mut session,
+            account,
+            folder,
+            &mut self.index,
+            &self.chain,
+            &self.stop,
+            &mut options,
+        )
+        .await
+        .unwrap()
+    }
+
+    fn only_mail(&self, folder: &str) -> DocumentId {
+        let found = self.index.mails_in("anna", folder).unwrap();
+        assert_eq!(found.len(), 1, "one mail expected in {folder}");
+        found[0].header.id
+    }
+}
+
+fn plain_mail(message_id: &str, subject: &str, body: &str) -> Vec<u8> {
+    format!(
+        "From: Ada <ada@example.org>\r\nTo: anna@example.org\r\nSubject: {subject}\r\n\
+         Message-ID: <{message_id}>\r\nDate: Mon, 20 Jul 2026 10:00:00 +0000\r\n\
+         Content-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n"
+    )
+    .into_bytes()
+}
+
+fn mail_with_attachment(message_id: &str, file_name: &str, content: &[u8]) -> Vec<u8> {
+    format!(
+        "From: Ada <ada@example.org>\r\nTo: anna@example.org\r\nSubject: With {file_name}\r\n\
+         Message-ID: <{message_id}>\r\nDate: Mon, 20 Jul 2026 10:00:00 +0000\r\n\
+         MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n\
+         --b1\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nSee the attachment.\r\n\
+         --b1\r\nContent-Type: application/pdf; name=\"{file_name}\"\r\n\
+         Content-Disposition: attachment; filename=\"{file_name}\"\r\n\
+         Content-Transfer-Encoding: base64\r\n\r\n{}\r\n--b1--\r\n",
+        STANDARD.encode(content)
+    )
+    .into_bytes()
+}
+
+fn folder(validity: u32, mails: Vec<FakeMail>) -> FakeFolder {
+    FakeFolder { validity, mails }
+}
+
+#[tokio::test]
+async fn a_new_mail_comes_in_and_is_never_marked_as_read() {
+    let mut fixture = fixture().await;
+    fixture.server.set_folder(
+        "INBOX",
+        folder(
+            7,
+            vec![fake_mail(
+                1,
+                &plain_mail("m1@example.org", "Rent", "Please pay the rent"),
+            )],
+        ),
+    );
+
+    let report = fixture.sync(&account(MailKind::Imap, false), "INBOX").await;
+
+    assert_eq!(report.added, 1);
+    let id = fixture.only_mail("INBOX");
+    let header = &fixture.index.mails_in("anna", "INBOX").unwrap()[0].header;
+    assert_eq!(header.subject, "Rent");
+    assert_eq!(header.sender, "Ada <ada@example.org>");
+    assert_eq!(header.flags, "\\Seen");
+    assert_eq!(header.message_id.as_deref(), Some("m1@example.org"));
+    let text = fixture.index.document_text(id).unwrap().unwrap();
+    assert!(text.contains("Please pay the rent"));
+    let log = fixture.server.take_log();
+    assert!(log.iter().any(|command| command.contains("BODY.PEEK[]")));
+    assert!(log.iter().all(|command| !command.contains("STORE")));
+    assert!(log
+        .iter()
+        .all(|command| !command.contains("BODY[]") || command.contains("PEEK")));
+}
+
+#[tokio::test]
+async fn a_second_run_fetches_nothing_twice_and_a_later_mail_only_once() {
+    let mut fixture = fixture().await;
+    let first = fake_mail(1, &plain_mail("m1@example.org", "One", "first"));
+    fixture
+        .server
+        .set_folder("INBOX", folder(7, vec![first.clone()]));
+    let imap = account(MailKind::Imap, false);
+    fixture.sync(&imap, "INBOX").await;
+    fixture.server.take_log();
+
+    let again = fixture.sync(&imap, "INBOX").await;
+
+    assert!(!again.changed());
+    let log = fixture.server.take_log();
+    assert!(
+        log.iter().all(|command| !command.contains("BODY.PEEK[]")),
+        "{log:?}"
+    );
+
+    let second = fake_mail(2, &plain_mail("m2@example.org", "Two", "second"));
+    fixture
+        .server
+        .set_folder("INBOX", folder(7, vec![first, second]));
+    let later = fixture.sync(&imap, "INBOX").await;
+
+    assert_eq!(later.added, 1);
+    let later_log = fixture.server.take_log();
+    assert!(later_log
+        .iter()
+        .any(|command| command == "UID FETCH 2 (UID INTERNALDATE BODY.PEEK[])"));
+    assert_eq!(fixture.index.mails_in("anna", "INBOX").unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_renumbered_folder_is_matched_again_without_a_second_document() {
+    let mut fixture = fixture().await;
+    let raw = plain_mail("m1@example.org", "Rent", "Please pay the rent");
+    fixture
+        .server
+        .set_folder("INBOX", folder(7, vec![fake_mail(1, &raw)]));
+    let imap = account(MailKind::Imap, false);
+    fixture.sync(&imap, "INBOX").await;
+    let id = fixture.only_mail("INBOX");
+
+    fixture
+        .server
+        .set_folder("INBOX", folder(8, vec![fake_mail(4, &raw)]));
+    let report = fixture.sync(&imap, "INBOX").await;
+
+    assert!(report.uidvalidity_changed);
+    assert_eq!(report.added, 0);
+    assert_eq!(report.known, 1);
+    assert_eq!(fixture.only_mail("INBOX"), id);
+    let places = fixture.index.mail_places(id).unwrap();
+    assert_eq!(places.len(), 1);
+    assert_eq!((places[0].uidvalidity, places[0].uid), (8, 4));
+    let state = fixture
+        .index
+        .mail_sync_state("anna", "INBOX")
+        .unwrap()
+        .unwrap();
+    assert_eq!((state.uidvalidity, state.last_uid), (8, 4));
+    assert_eq!(report.gone, 0);
+}
+
+#[tokio::test]
+async fn a_gmail_mail_with_two_labels_is_one_document_with_a_place_per_label() {
+    let mut fixture = fixture().await;
+    let mut labelled = fake_mail(5, &plain_mail("g1@example.org", "Invoice", "Invoice 4711"));
+    labelled.labels = vec!["\\Inbox".to_owned(), "Rechnungen".to_owned()];
+    fixture
+        .server
+        .set_folder(ALL_MAIL, folder(3, vec![labelled.clone()]));
+    let gmail = account(MailKind::Gmail, false);
+
+    let report = fixture.sync(&gmail, ALL_MAIL).await;
+
+    assert_eq!(report.added, 1);
+    let id = fixture.only_mail(ALL_MAIL);
+    assert_eq!(fixture.only_mail("INBOX"), id);
+    assert_eq!(fixture.only_mail("Rechnungen"), id);
+    let folders: Vec<String> = fixture
+        .index
+        .mail_places(id)
+        .unwrap()
+        .into_iter()
+        .map(|place| place.folder)
+        .collect();
+    assert_eq!(folders, ["INBOX", "Rechnungen", ALL_MAIL]);
+
+    labelled.labels = vec!["\\Inbox".to_owned()];
+    fixture
+        .server
+        .set_folder(ALL_MAIL, folder(3, vec![labelled]));
+    let relabelled = fixture.sync(&gmail, ALL_MAIL).await;
+
+    assert!(!relabelled.changed());
+    assert!(fixture
+        .index
+        .mails_in("anna", "Rechnungen")
+        .unwrap()
+        .is_empty());
+    assert_eq!(fixture.only_mail("INBOX"), id);
+}
+
+#[tokio::test]
+async fn a_mail_that_vanishes_is_marked_gone_and_its_text_stays() {
+    let mut fixture = fixture().await;
+    fixture.server.set_folder(
+        "INBOX",
+        folder(
+            7,
+            vec![
+                fake_mail(
+                    1,
+                    &plain_mail("m1@example.org", "Rent", "Please pay the rent"),
+                ),
+                fake_mail(2, &plain_mail("m2@example.org", "Stays", "still here")),
+            ],
+        ),
+    );
+    let imap = account(MailKind::Imap, false);
+    fixture.sync(&imap, "INBOX").await;
+
+    fixture.server.set_folder(
+        "INBOX",
+        folder(
+            7,
+            vec![fake_mail(
+                2,
+                &plain_mail("m2@example.org", "Stays", "still here"),
+            )],
+        ),
+    );
+    let report = fixture.sync(&imap, "INBOX").await;
+
+    assert_eq!(report.gone, 1);
+    let lost = fixture
+        .index
+        .mail_by_message_id("anna", "m1@example.org")
+        .unwrap()
+        .unwrap();
+    assert_eq!(lost.gone_since, Some(the_time()));
+    let text = fixture.index.document_text(lost.id).unwrap().unwrap();
+    assert!(text.contains("Please pay the rent"));
+    let kept = fixture
+        .index
+        .mail_by_message_id("anna", "m2@example.org")
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.gone_since, None);
+}
+
+#[tokio::test]
+async fn a_pdf_attachment_gives_its_text_and_the_same_one_in_another_mail_is_one_document() {
+    let mut fixture = fixture().await;
+    let pdf = b"%PDF-stub the rent is due";
+    fixture.server.set_folder(
+        "INBOX",
+        folder(
+            7,
+            vec![
+                fake_mail(1, &mail_with_attachment("a1@example.org", "rent.pdf", pdf)),
+                fake_mail(2, &mail_with_attachment("a2@example.org", "again.pdf", pdf)),
+            ],
+        ),
+    );
+
+    let report = fixture.sync(&account(MailKind::Imap, false), "INBOX").await;
+
+    assert_eq!(report.added, 2);
+    assert!(report.attachment_failures.is_empty());
+    let first = fixture
+        .index
+        .mail_by_message_id("anna", "a1@example.org")
+        .unwrap()
+        .unwrap();
+    let second = fixture
+        .index
+        .mail_by_message_id("anna", "a2@example.org")
+        .unwrap()
+        .unwrap();
+    let first_attachment = fixture.index.attachments_of(first.id).unwrap();
+    let second_attachment = fixture.index.attachments_of(second.id).unwrap();
+    assert_eq!(first_attachment.len(), 1);
+    assert_eq!(first_attachment[0].file_name, "rent.pdf");
+    assert_eq!(first_attachment[0].document, second_attachment[0].document);
+    let text = fixture
+        .index
+        .document_text(first_attachment[0].document)
+        .unwrap()
+        .unwrap();
+    assert!(text.contains("the rent is due"));
+}
+
+#[tokio::test]
+async fn an_attachment_that_cannot_be_read_is_reported_and_the_mail_is_in_anyway() {
+    let mut fixture = fixture().await;
+    fixture.server.set_folder(
+        "INBOX",
+        folder(
+            7,
+            vec![fake_mail(
+                1,
+                &mail_with_attachment("e1@example.org", "locked.pdf", b"%PDF ENCRYPTED"),
+            )],
+        ),
+    );
+
+    let report = fixture.sync(&account(MailKind::Imap, false), "INBOX").await;
+
+    assert_eq!(report.added, 1);
+    assert_eq!(report.attachment_failures.len(), 1);
+    assert_eq!(report.attachment_failures[0].file_name, "locked.pdf");
+    let id = fixture.only_mail("INBOX");
+    let text = fixture.index.document_text(id).unwrap().unwrap();
+    assert!(text.contains("See the attachment."));
+    let attachments = fixture.index.attachments_of(id).unwrap();
+    assert_eq!(attachments.len(), 1);
+    let attachment_text = fixture
+        .index
+        .document_text(attachments[0].document)
+        .unwrap()
+        .unwrap_or_default();
+    assert!(attachment_text.trim().is_empty());
+}
+
+#[tokio::test]
+async fn an_account_that_skips_attachments_keeps_the_mail_and_no_attachment() {
+    let mut fixture = fixture().await;
+    fixture.server.set_folder(
+        "INBOX",
+        folder(
+            7,
+            vec![fake_mail(
+                1,
+                &mail_with_attachment("s1@example.org", "rent.pdf", b"%PDF-stub text"),
+            )],
+        ),
+    );
+
+    let report = fixture.sync(&account(MailKind::Imap, true), "INBOX").await;
+
+    assert_eq!(report.added, 1);
+    let id = fixture.only_mail("INBOX");
+    assert!(fixture.index.attachments_of(id).unwrap().is_empty());
+}

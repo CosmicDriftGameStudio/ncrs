@@ -15,7 +15,7 @@ use crate::theme::{self, font_size, size, spacing};
 use crate::{APP_FONT, APP_FONT_BOLD};
 
 const SENDER_PORTION: u16 = 2;
-const SUBJECT_PORTION: u16 = 3;
+const SUBJECT_PORTION: u16 = 5;
 const DOT_DIAMETER: f32 = 7.0;
 const DOT_SLOT: f32 = 14.0;
 const MARK_GAP: f32 = 2.0;

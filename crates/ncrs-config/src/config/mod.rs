@@ -165,6 +165,9 @@ pub struct Config {
     /// The `[keys.space]` table, read for its keys; the Platz tab says which names are actions.
     #[serde(skip)]
     pub space_keys: TabKeys,
+    /// The `[keys.mail]` table, read for its keys; the mail tab says which names are actions.
+    #[serde(skip)]
+    pub mail_keys: TabKeys,
     /// The `[space]` section as written; `load` checks it into `space`.
     #[serde(default, rename = "space")]
     pub space_section: SpaceSection,

@@ -6,7 +6,7 @@
 
 use std::fmt;
 use std::fs::File;
-use std::io::{Seek as _, SeekFrom};
+use std::io::{Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 
 use crate::reading_marker::ReadingMarker;
@@ -224,6 +224,21 @@ impl TextChain {
         self.read_guarded(path, Some(file))
     }
 
+    /// [`Self::read`] for bytes that are not a file on disk, such as a mail
+    /// attachment. `name` picks the kind by its extension and keys the crash
+    /// marker, so it should be stable for the same bytes.
+    pub fn read_bytes(&self, name: &str, bytes: &[u8]) -> Result<ChainReading, TextError> {
+        let path = Path::new(name);
+        let io_error = |err: std::io::Error| TextError::Io {
+            path: path.to_path_buf(),
+            reason: err.to_string(),
+        };
+        let mut file = tempfile::tempfile().map_err(io_error)?;
+        file.write_all(bytes).map_err(io_error)?;
+        file.seek(SeekFrom::Start(0)).map_err(io_error)?;
+        self.read_open(path, &file)
+    }
+
     fn read_guarded(&self, path: &Path, file: Option<&File>) -> Result<ChainReading, TextError> {
         let Some(marker) = &self.marker else {
             return self.read_sources(path, file);
@@ -305,7 +320,7 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::test_support::{image_only_pdf, pdf_text, write};
+    use crate::test_support::{image_only_pdf, pdf_text, text_pdf, write};
 
     #[derive(Debug)]
     struct FixedImageSource(Result<Option<String>, TextError>);
@@ -484,6 +499,36 @@ mod tests {
                 })
             );
         }
+    }
+
+    #[test]
+    fn bytes_are_read_by_the_kind_their_name_gives() {
+        use crate::office::PlainText;
+
+        let chain = TextChain::new().with_source(PlainText);
+
+        assert_eq!(
+            chain.read_bytes("note.txt", b"from memory"),
+            Ok(ChainReading::Text("from memory".to_owned()))
+        );
+        assert_eq!(
+            chain.read_bytes("blob.dat", b"from memory"),
+            Ok(ChainReading::NoText {
+                recognition_ran: false
+            })
+        );
+    }
+
+    #[test]
+    fn a_pdf_is_read_from_bytes_like_a_file() {
+        let chain = TextChain::new().with_source(pdf_text());
+
+        let reading = chain.read_bytes("invoice.pdf", &text_pdf("Invoice 4711"));
+
+        assert!(
+            matches!(&reading, Ok(ChainReading::Text(text)) if text.contains("Invoice 4711")),
+            "{reading:?}"
+        );
     }
 
     #[test]

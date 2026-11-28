@@ -31,7 +31,7 @@ pub const FILING_SECTION: &str = "[modules.filing]";
 pub const AI_PAGE_SECTIONS: &str = "[hermes], [modules.filing.ai]";
 pub const OPEN_SECTION: &str = "[open]";
 pub const KEYS_SECTION: &str = "[keys]";
-pub const SERVERS_SECTION: &str = "[[servers]]";
+pub const SERVERS_SECTION: &str = "[[mail.account]] [[servers]]";
 pub const SYSTEM_SECTION: &str = "[system]";
 pub const NOTES_SECTION: &str = "[notes]";
 /// Where the Git page keeps its values.
@@ -99,6 +99,10 @@ pub struct SettingsState {
     pub terminal_own: bool,
     /// The model the user is asked about removing.
     pub model_to_remove: Option<ModelKind>,
+    /// The mailbox dialog of the Accounts page, while it is open.
+    pub account: Option<crate::accounts::AccountCard>,
+    /// The id of the mailbox the user is asked about removing.
+    pub account_to_remove: Option<String>,
     /// Why the last change of the folder lists was refused, worded.
     pub folder_note: Option<String>,
     /// What the app read for the Index page; `None` until it did.
@@ -178,6 +182,8 @@ impl SettingsState {
             integration: ncrs_handoff::integration::State::default(),
             terminal_own: false,
             model_to_remove: None,
+            account: None,
+            account_to_remove: None,
             folder_note: None,
             loaded: None,
             facts_requested: false,
@@ -198,11 +204,16 @@ impl SettingsState {
     /// The question before a model is removed is up; Escape closes it and not
     /// the page.
     pub fn dialog_is_open(&self) -> bool {
-        self.model_to_remove.is_some()
+        self.model_to_remove.is_some() || self.account.is_some() || self.account_to_remove.is_some()
     }
 
     pub fn close_dialog(&mut self) {
         self.model_to_remove = None;
+        self.account_to_remove = None;
+        if let Some(card) = self.account.as_mut() {
+            card.cancel_wait();
+        }
+        self.account = None;
     }
 
     /// Brings a page, or one row of it, into view: the row's label becomes the
@@ -597,6 +608,9 @@ impl SettingsState {
         ) {
             self.terminal_own = false;
         }
+        if matches!(change, SettingChange::MailAccounts(_)) {
+            self.close_dialog();
+        }
         if matches!(change, SettingChange::Locations(_)) {
             self.folder_note = None;
             self.facts_requested = false;
@@ -609,6 +623,13 @@ impl SettingsState {
     /// field, or its row is on a page that is not shown (a write that was
     /// started on the way out of it), so the failure goes to the status bar.
     pub fn refused(&mut self, change: &SettingChange, failure: String) -> bool {
+        if matches!(change, SettingChange::MailAccounts(_)) {
+            if let Some(card) = self.account.as_mut() {
+                card.write_note = Some(failure);
+                return true;
+            }
+            return false;
+        }
         if matches!(change, SettingChange::Locations(_)) {
             self.folder_note = Some(failure);
             return self.feature == SettingsFeature::Index;
@@ -650,6 +671,7 @@ fn fields_of(change: &SettingChange) -> Vec<SettingField> {
         | SettingChange::HermesChatKeepDays(_)
         | SettingChange::VscodeTheme(_)
         | SettingChange::Servers(_)
+        | SettingChange::MailAccounts(_)
         | SettingChange::OpenRules(_)
         | SettingChange::Locations(_)
         | SettingChange::FileListTags(_)

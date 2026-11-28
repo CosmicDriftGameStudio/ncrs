@@ -11,6 +11,10 @@ publish = false
 [dependencies]
 ncrs-config = { path = "../ncrs-config", version = "0.0.0" }
 ncrs-i18n = { path = "../ncrs-i18n", version = "0.0.0" }
+ncrs-index = { path = "../ncrs-index", version = "0.0.0" }
+# The text chain that reads attachments, the same one that reads files.
+ncrs-intake = { path = "../ncrs-intake", version = "0.0.0" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # runtime-tokio only: the default brings async-std as a second runtime.
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
 # ring like rustls elsewhere in the tree; the default aws-lc-rs is a second C library.
@@ -38,6 +42,7 @@ test-support = []
 
 
 [dev-dependencies]
+tempfile = "3.27"
 # Turns on `test-support` for the integration tests: the plain connection to the fake server.
 ncrs-mail = { path = ".", version = "0.0.0", features = ["test-support"] }
 # The guard that stops a test from reaching the user's keychain.

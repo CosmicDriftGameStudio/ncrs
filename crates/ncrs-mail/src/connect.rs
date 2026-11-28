@@ -69,7 +69,7 @@ pub async fn test_connection_plain(
     .await
 }
 
-async fn within<T>(
+pub async fn within<T>(
     timeout: Duration,
     work: impl Future<Output = Result<T, MailError>>,
 ) -> Result<T, MailError> {
@@ -78,11 +78,12 @@ async fn within<T>(
         .unwrap_or(Err(MailError::TimedOut))
 }
 
-async fn list_folders(
+/// Reads the greeting if it is still to be read and signs in.
+pub async fn start_session(
     opened: Opened,
     account: &MailAccount,
     credential: &Credential<'_>,
-) -> Result<ConnectionInfo, MailError> {
+) -> Result<async_imap::Session<Transport>, MailError> {
     let mut client = Client::new(opened.transport);
     if !opened.greeting_read {
         match client.read_response().await {
@@ -90,7 +91,15 @@ async fn list_folders(
             Ok(None) | Err(_) => return Err(MailError::Unreachable),
         }
     }
-    let mut session = sign_in(client, account, credential).await?;
+    sign_in(client, account, credential).await
+}
+
+async fn list_folders(
+    opened: Opened,
+    account: &MailAccount,
+    credential: &Credential<'_>,
+) -> Result<ConnectionInfo, MailError> {
+    let mut session = start_session(opened, account, credential).await?;
     let names: Vec<FolderName> = {
         let stream = session
             .list(Some(""), Some("*"))
@@ -157,7 +166,7 @@ fn sign_in_error(error: ImapError, when_refused: MailError) -> MailError {
     }
 }
 
-fn protocol_error(error: ImapError) -> MailError {
+pub fn protocol_error(error: ImapError) -> MailError {
     match error {
         ImapError::Io(_) | ImapError::ConnectionLost => MailError::Unreachable,
         other => MailError::Protocol(other.to_string()),

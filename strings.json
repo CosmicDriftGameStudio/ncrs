@@ -5210,15 +5210,15 @@
     },
     {
       "key": "settings.feature_servers",
-      "context": "Entry of the feature list on the settings tab: the saved SFTP servers.",
-      "en": "Servers",
-      "de": "Server"
+      "context": "Entry of the feature list on the settings tab: the connected mailboxes and the saved SFTP servers.",
+      "en": "Accounts",
+      "de": "Konten"
     },
     {
       "key": "settings.feature_servers_intro",
       "context": "Line under the heading of the servers page on the settings tab. The servers are saved in the config file without their passwords; a password is kept in the keychain only if the user asked for it.",
-      "en": "SFTP servers you can open from the drive menu. Passwords stay in the keychain, never in the config.",
-      "de": "SFTP-Server, die sich im Laufwerksmenü öffnen lassen. Passwörter bleiben im Schlüsselbund, nie in der Konfiguration."
+      "en": "Mailboxes and SFTP servers. Passwords and sign-ins stay in the keychain, never in the config.",
+      "de": "Postfächer und SFTP-Server. Passwörter und Anmeldungen bleiben im Schlüsselbund, nie in der Konfiguration."
     },
     {
       "key": "settings.servers_add",
@@ -5243,6 +5243,426 @@
       "context": "Row on the servers page of the settings tab while no server is saved.",
       "en": "No saved servers",
       "de": "Keine gespeicherten Server"
+    },
+    {
+      "key": "settings.accounts.mail_title",
+      "context": "Heading of the group of mail accounts on the Accounts page of the settings tab, above the list of mailboxes ncrs reads.",
+      "en": "Mailboxes",
+      "de": "Postfächer"
+    },
+    {
+      "key": "settings.accounts.mail_intro",
+      "context": "Sentence under the heading of the mailboxes on the Accounts page of the settings tab. Tells the person that ncrs only reads mail and changes nothing on the server without their OK.",
+      "en": "ncrs only reads. Nothing is marked as read, moved or deleted until you say OK.",
+      "de": "ncrs liest nur. Nichts wird als gelesen markiert, verschoben oder gelöscht, bevor du OK sagst."
+    },
+    {
+      "key": "settings.accounts.empty",
+      "context": "Line on the Accounts page of the settings tab while no mailbox is connected, above the three tiles that connect one.",
+      "en": "No mailbox yet",
+      "de": "Noch kein Postfach"
+    },
+    {
+      "key": "settings.accounts.sftp_title",
+      "context": "Heading of the group of saved SFTP servers on the Accounts page of the settings tab, under the mailboxes.",
+      "en": "SFTP servers",
+      "de": "SFTP-Server"
+    },
+    {
+      "key": "settings.accounts.tile_outlook",
+      "context": "Title of the tile on the Accounts page of the settings tab that connects an Outlook or Microsoft 365 mailbox. Product names stay as they are.",
+      "en": "Outlook / Microsoft 365",
+      "de": "Outlook / Microsoft 365"
+    },
+    {
+      "key": "settings.accounts.tile_outlook_note",
+      "context": "Second line of the Outlook tile on the Accounts page of the settings tab: how the person signs in.",
+      "en": "Sign in in the browser",
+      "de": "Anmeldung im Browser"
+    },
+    {
+      "key": "settings.accounts.tile_gmail",
+      "context": "Title of the tile on the Accounts page of the settings tab that connects a Gmail mailbox. Gmail takes an app password, not the Google password.",
+      "en": "Gmail with app password",
+      "de": "Gmail mit App-Passwort"
+    },
+    {
+      "key": "settings.accounts.tile_gmail_note",
+      "context": "Second line of the Gmail tile on the Accounts page of the settings tab: where the app password comes from.",
+      "en": "App password from your Google account",
+      "de": "App-Passwort aus deinem Google-Konto"
+    },
+    {
+      "key": "settings.accounts.tile_imap",
+      "context": "Title of the tile on the Accounts page of the settings tab that connects any other mailbox that speaks IMAP, for example one at the person's company.",
+      "en": "Other mailbox (IMAP)",
+      "de": "Anderes Postfach (IMAP)"
+    },
+    {
+      "key": "settings.accounts.tile_imap_note",
+      "context": "Second line of the IMAP tile on the Accounts page of the settings tab: what the person has to enter.",
+      "en": "Server and app password",
+      "de": "Server und App-Passwort"
+    },
+    {
+      "key": "settings.accounts.add_outlook",
+      "context": "Button in the heading of the mailboxes on the Accounts page of the settings tab that connects another Outlook mailbox. The ellipsis says a dialog follows.",
+      "en": "Add Outlook…",
+      "de": "Outlook hinzufügen …"
+    },
+    {
+      "key": "settings.accounts.add_gmail",
+      "context": "Button in the heading of the mailboxes on the Accounts page of the settings tab that connects another Gmail mailbox. The ellipsis says a dialog follows.",
+      "en": "Add Gmail…",
+      "de": "Gmail hinzufügen …"
+    },
+    {
+      "key": "settings.accounts.add_imap",
+      "context": "Button in the heading of the mailboxes on the Accounts page of the settings tab that connects another mailbox over IMAP. The ellipsis says a dialog follows.",
+      "en": "Add IMAP…",
+      "de": "IMAP hinzufügen …"
+    },
+    {
+      "key": "settings.accounts.details",
+      "context": "Button of a mailbox row on the Accounts page of the settings tab that opens its settings: folders, period, attachments and the new sign-in.",
+      "en": "Details",
+      "de": "Details"
+    },
+    {
+      "key": "settings.accounts.kind_outlook",
+      "context": "Part of the description line of an Outlook mailbox row on the Accounts page of the settings tab: the kind of account and how it signs in.",
+      "en": "Outlook · browser sign-in",
+      "de": "Outlook · Browser-Anmeldung"
+    },
+    {
+      "key": "settings.accounts.kind_gmail",
+      "context": "Part of the description line of a Gmail mailbox row on the Accounts page of the settings tab: the kind of account and how it signs in.",
+      "en": "Gmail · app password",
+      "de": "Gmail · App-Passwort"
+    },
+    {
+      "key": "settings.accounts.kind_imap",
+      "context": "Part of the description line of an IMAP mailbox row on the Accounts page of the settings tab: the kind of account and how it signs in.",
+      "en": "IMAP · app password",
+      "de": "IMAP · App-Passwort"
+    },
+    {
+      "key": "settings.accounts.folders_all",
+      "context": "Part of the description line of a mailbox row on the Accounts page of the settings tab when ncrs reads every folder of the mailbox.",
+      "en": "all folders",
+      "de": "alle Ordner"
+    },
+    {
+      "key": "settings.accounts.folders_some",
+      "context": "Part of the description line of a mailbox row on the Accounts page of the settings tab: how many folders ncrs reads, two or more. Takes the number.",
+      "en": "{count} folders",
+      "de": "{count} Ordner"
+    },
+    {
+      "key": "settings.accounts.folders_one",
+      "context": "Part of the description line of a mailbox row on the Accounts page of the settings tab when ncrs reads exactly one folder.",
+      "en": "1 folder",
+      "de": "1 Ordner"
+    },
+    {
+      "key": "settings.accounts.since_6m",
+      "context": "Segment of the period choice in the mailbox dialog and part of a mailbox row on the Accounts page: mails of the last six months are read.",
+      "en": "6 months",
+      "de": "6 Monate"
+    },
+    {
+      "key": "settings.accounts.since_1y",
+      "context": "Segment of the period choice in the mailbox dialog and part of a mailbox row on the Accounts page: mails of the last year are read.",
+      "en": "1 year",
+      "de": "1 Jahr"
+    },
+    {
+      "key": "settings.accounts.since_2y",
+      "context": "Segment of the period choice in the mailbox dialog and part of a mailbox row on the Accounts page: mails of the last two years are read. The default.",
+      "en": "2 years",
+      "de": "2 Jahre"
+    },
+    {
+      "key": "settings.accounts.since_all",
+      "context": "Segment of the period choice in the mailbox dialog and part of a mailbox row on the Accounts page: every mail of the mailbox is read, however old.",
+      "en": "All",
+      "de": "Alles"
+    },
+    {
+      "key": "settings.accounts.since_months",
+      "context": "Part of a mailbox row on the Accounts page of the settings tab for a period the config file sets by hand that is none of the four choices. Takes the number of months.",
+      "en": "{count} months",
+      "de": "{count} Monate"
+    },
+    {
+      "key": "settings.accounts.attachments_skipped",
+      "context": "Part of the description line of a mailbox row on the Accounts page of the settings tab when the attachments of its mails are not read into the index.",
+      "en": "attachments not read",
+      "de": "Anhänge nicht gelesen"
+    },
+    {
+      "key": "settings.accounts.title_outlook",
+      "context": "Title of the dialog that connects an Outlook mailbox, opened from the Accounts page of the settings tab.",
+      "en": "Outlook / Microsoft 365",
+      "de": "Outlook / Microsoft 365"
+    },
+    {
+      "key": "settings.accounts.title_gmail",
+      "context": "Title of the dialog that connects a Gmail mailbox, opened from the Accounts page of the settings tab.",
+      "en": "Gmail with app password",
+      "de": "Gmail mit App-Passwort"
+    },
+    {
+      "key": "settings.accounts.title_imap",
+      "context": "Title of the dialog that connects any other mailbox over IMAP, opened from the Accounts page of the settings tab.",
+      "en": "Other mailbox (IMAP)",
+      "de": "Anderes Postfach (IMAP)"
+    },
+    {
+      "key": "settings.accounts.title_edit",
+      "context": "Title of the dialog with the settings of a connected mailbox. Takes the name of the mailbox.",
+      "en": "Mailbox {name}",
+      "de": "Postfach {name}"
+    },
+    {
+      "key": "settings.accounts.field_name",
+      "context": "Label of the field for the display name of a mailbox in its dialog. Short, it stands in a column of labels.",
+      "en": "Name",
+      "de": "Name"
+    },
+    {
+      "key": "settings.accounts.field_address",
+      "context": "Label of the field for the mail address in the mailbox dialog. Short, it stands in a column of labels.",
+      "en": "Address",
+      "de": "Adresse"
+    },
+    {
+      "key": "settings.accounts.field_user",
+      "context": "Label of the field for the user name to sign in with in the IMAP mailbox dialog. Short, it stands in a column of labels.",
+      "en": "User",
+      "de": "Benutzer"
+    },
+    {
+      "key": "settings.accounts.field_host",
+      "context": "Label of the field for the IMAP server name in the IMAP mailbox dialog. Short, it stands in a column of labels.",
+      "en": "Server",
+      "de": "Server"
+    },
+    {
+      "key": "settings.accounts.field_port",
+      "context": "Label of the field for the port of the IMAP server in the IMAP mailbox dialog. Short, it stands in a column of labels.",
+      "en": "Port",
+      "de": "Port"
+    },
+    {
+      "key": "settings.accounts.field_security",
+      "context": "Label of the choice between an encrypted connection from the start and one that is upgraded, in the IMAP mailbox dialog. Short, it stands in a column of labels.",
+      "en": "Encryption",
+      "de": "Verschlüsselung"
+    },
+    {
+      "key": "settings.accounts.field_password",
+      "context": "Label of the field for the app password in the mailbox dialog. The password is shown as dots. Short, it stands in a column of labels.",
+      "en": "App password",
+      "de": "App-Passwort"
+    },
+    {
+      "key": "settings.accounts.field_folders",
+      "context": "Label of the list of folders to read in the mailbox dialog, shown after the connection was checked. Short, it stands in a column of labels.",
+      "en": "Folders",
+      "de": "Ordner"
+    },
+    {
+      "key": "settings.accounts.field_since",
+      "context": "Label of the choice of how far back ncrs reads in the mailbox dialog. Short, it stands in a column of labels.",
+      "en": "Period",
+      "de": "Zeitraum"
+    },
+    {
+      "key": "settings.accounts.field_attachments",
+      "context": "Label of the switch in the mailbox dialog that decides whether the attachments of the mails are read into the index. Short, it stands in a column of labels.",
+      "en": "Attachments",
+      "de": "Anhänge"
+    },
+    {
+      "key": "settings.accounts.attachments_note",
+      "context": "Line next to the attachments switch in the mailbox dialog: what the switch does when it is on.",
+      "en": "Read attachments into the index with the mail",
+      "de": "Anhänge mit der Mail in den Index lesen"
+    },
+    {
+      "key": "settings.accounts.security_tls",
+      "context": "Segment of the encryption choice in the IMAP mailbox dialog: the connection is encrypted from the start. Technical term, kept as is.",
+      "en": "SSL/TLS",
+      "de": "SSL/TLS"
+    },
+    {
+      "key": "settings.accounts.security_starttls",
+      "context": "Segment of the encryption choice in the IMAP mailbox dialog: the connection starts plain and is upgraded. Technical term, kept as is.",
+      "en": "STARTTLS",
+      "de": "STARTTLS"
+    },
+    {
+      "key": "settings.accounts.password_kept",
+      "context": "Placeholder of the app password field in the dialog of a connected mailbox: the password is in the keychain already and a new one replaces it.",
+      "en": "Kept in the keychain, type a new one to replace it",
+      "de": "Liegt im Schlüsselbund, tippe ein neues zum Ersetzen"
+    },
+    {
+      "key": "settings.accounts.hint_outlook",
+      "context": "Hint in the Outlook dialog: the sign-in happens in the browser and ncrs never sees the password. The address is needed first because the sign-in page is filled with it.",
+      "en": "Outlook signs in in your browser, ncrs never sees your password. Type your address first.",
+      "de": "Outlook meldet im Browser an, ncrs sieht dein Passwort nie. Tippe zuerst deine Adresse ein."
+    },
+    {
+      "key": "settings.accounts.hint_gmail",
+      "context": "Hint in the Gmail dialog: Gmail takes an app password, and how to get one. The servers are filled in already.",
+      "en": "The servers are set. Turn on 2-step verification at Google, create an app password named ncrs and paste its 16 characters here.",
+      "de": "Die Server sind eingetragen. Bei Google die Bestätigung in zwei Schritten einschalten, ein App-Passwort namens ncrs anlegen und die 16 Zeichen hier einfügen."
+    },
+    {
+      "key": "settings.accounts.hint_imap",
+      "context": "Hint in the IMAP mailbox dialog: the password is an app password made at the provider, and where it is kept.",
+      "en": "Create an app password at your provider. It stays in the keychain, never in the config.",
+      "de": "Ein App-Passwort legst du beim Anbieter an. Es bleibt im Schlüsselbund, nie in der Konfiguration."
+    },
+    {
+      "key": "settings.accounts.open_google",
+      "context": "Button in the Gmail dialog that opens the page of the Google account where an app password is made, in the browser.",
+      "en": "Open the page at Google",
+      "de": "Seite bei Google öffnen"
+    },
+    {
+      "key": "settings.accounts.check",
+      "context": "Button in the mailbox dialog that signs in with what was typed and lists the folders, to see that the account works. Nothing is saved yet.",
+      "en": "Check connection",
+      "de": "Verbindung prüfen"
+    },
+    {
+      "key": "settings.accounts.checking",
+      "context": "Label of the check button in the mailbox dialog while the connection is being checked. The ellipsis says it takes a moment.",
+      "en": "Checking…",
+      "de": "Prüfe …"
+    },
+    {
+      "key": "settings.accounts.sign_in",
+      "context": "Button in the Outlook dialog that opens the browser to sign in to the Microsoft account.",
+      "en": "Sign in in the browser",
+      "de": "Im Browser anmelden"
+    },
+    {
+      "key": "settings.accounts.waiting",
+      "context": "Line in the Outlook dialog while ncrs waits for the person to finish signing in in the browser. The ellipsis says it is waiting.",
+      "en": "Signing in in the browser…",
+      "de": "Im Browser anmelden …"
+    },
+    {
+      "key": "settings.accounts.waiting_note",
+      "context": "Line under the waiting line in the Outlook dialog: the browser was opened and the dialog goes on by itself after the sign-in. Cancel stops the waiting.",
+      "en": "Browser opened, ncrs waits for the sign-in. It goes on here by itself.",
+      "de": "Browser geöffnet, ncrs wartet auf die Anmeldung. Danach geht es hier von selbst weiter."
+    },
+    {
+      "key": "settings.accounts.sign_in_again",
+      "context": "Button in the dialog of a connected mailbox that signs in again: the browser for Outlook, a new app password for the others.",
+      "en": "Sign in again",
+      "de": "Neu anmelden"
+    },
+    {
+      "key": "settings.accounts.connected",
+      "context": "Line in the mailbox dialog after the connection was checked and worked. Takes the address and how many folders the server has.",
+      "en": "Connected · {address} · {count} folders found",
+      "de": "Verbunden · {address} · {count} Ordner gefunden"
+    },
+    {
+      "key": "settings.accounts.folders_unknown",
+      "context": "Line in the dialog of a connected mailbox before the folders were listed: which folders are read now and how to choose.",
+      "en": "Every folder is read. Check the connection to choose folders.",
+      "de": "Alle Ordner werden gelesen. Prüfe die Verbindung, um Ordner zu wählen."
+    },
+    {
+      "key": "settings.accounts.folders_none",
+      "context": "Line in the mailbox dialog when every folder was unticked: at least one is needed before the mailbox can be saved.",
+      "en": "Choose at least one folder.",
+      "de": "Wähle mindestens einen Ordner."
+    },
+    {
+      "key": "settings.accounts.save",
+      "context": "Button in the mailbox dialog that saves the mailbox in the config and the password or sign-in in the keychain.",
+      "en": "Save",
+      "de": "Speichern"
+    },
+    {
+      "key": "settings.accounts.remove_title",
+      "context": "Title of the question before a mailbox is removed on the Accounts page of the settings tab.",
+      "en": "Remove mailbox",
+      "de": "Postfach entfernen"
+    },
+    {
+      "key": "settings.accounts.remove_question",
+      "context": "Question before a mailbox is removed on the Accounts page of the settings tab. Takes the name of the mailbox. The password or sign-in leaves the keychain.",
+      "en": "Remove {name}? ncrs stops reading it and deletes its password or sign-in from the keychain.",
+      "de": "{name} entfernen? ncrs liest es nicht mehr und löscht Passwort oder Anmeldung aus dem Schlüsselbund."
+    },
+    {
+      "key": "settings.accounts.error_password_rejected",
+      "context": "Error in the mailbox dialog when the mail server refused the user name or app password. Takes the server name. Says what to try.",
+      "en": "Password rejected. {host} did not accept this user name and app password. Many providers need a separate app password instead of your normal one.",
+      "de": "Passwort abgelehnt. {host} hat diesen Benutzernamen und das App-Passwort nicht akzeptiert. Viele Anbieter verlangen ein eigenes App-Passwort statt deines normalen Passworts."
+    },
+    {
+      "key": "settings.accounts.error_unreachable",
+      "context": "Error in the mailbox dialog when no connection to the mail server could be made. Takes the server name. Says what to check.",
+      "en": "{host} cannot be reached: it did not answer. Check server and port; in a company network it is often only reachable over VPN.",
+      "de": "{host} ist nicht erreichbar: keine Antwort. Prüfe Server und Port; im Firmennetz ist er oft nur über VPN erreichbar."
+    },
+    {
+      "key": "settings.accounts.error_cancelled",
+      "context": "Error in the Outlook dialog when the sign-in in the browser was closed before it finished.",
+      "en": "The sign-in was cancelled.",
+      "de": "Die Anmeldung wurde abgebrochen."
+    },
+    {
+      "key": "settings.accounts.error_denied",
+      "context": "Error in the Outlook dialog when the person or Microsoft refused access in the browser. Says what to do next.",
+      "en": "Access was refused in the browser. Sign in again and allow ncrs to read your mail.",
+      "de": "Der Zugriff wurde im Browser abgelehnt. Melde dich neu an und erlaube ncrs, deine Mail zu lesen."
+    },
+    {
+      "key": "settings.accounts.error_timed_out",
+      "context": "Error in the mailbox dialog when the server or the sign-in did not answer in time. Says to try again.",
+      "en": "The answer took too long. Try again in a moment.",
+      "de": "Die Antwort kam zu spät. Versuche es gleich noch einmal."
+    },
+    {
+      "key": "settings.accounts.error_expired",
+      "context": "Error in the mailbox dialog when the saved Outlook sign-in no longer works. Says to sign in again.",
+      "en": "Sign-in expired. Sign in again.",
+      "de": "Anmeldung abgelaufen. Melde dich neu an."
+    },
+    {
+      "key": "settings.accounts.error_not_configured",
+      "context": "Error in the Outlook dialog when this build of ncrs has no Microsoft client ID, so the sign-in cannot start. Says that Outlook is not enabled yet.",
+      "en": "Outlook is not enabled in this version of ncrs yet.",
+      "de": "Outlook ist in dieser Version von ncrs noch nicht freigeschaltet."
+    },
+    {
+      "key": "settings.accounts.error_protocol",
+      "context": "Error in the mailbox dialog when the server or the sign-in answered something ncrs did not expect. Takes the technical detail in English.",
+      "en": "Unexpected answer: {detail}",
+      "de": "Unerwartete Antwort: {detail}"
+    },
+    {
+      "key": "settings.accounts.error_index",
+      "context": "Error in the mailbox dialog when the mails could not be written into the index while they were matched. Takes no detail, the detail goes to the log.",
+      "en": "The index could not be written.",
+      "de": "Der Index konnte nicht geschrieben werden."
+    },
+    {
+      "key": "settings.accounts.error_keychain",
+      "context": "Error in the mailbox dialog when the system keychain refused to keep or read the password. Takes the technical detail from the system.",
+      "en": "The keychain refused access: {detail}",
+      "de": "Der Schlüsselbund hat den Zugriff abgelehnt: {detail}"
     },
     {
       "key": "action.about",
@@ -17849,6 +18269,336 @@
       "context": "Text of the web page the browser shows when something other than the sign-in answer asks the local sign-in address, for example a favicon.",
       "en": "Not found.",
       "de": "Nicht gefunden."
+    },
+    {
+      "key": "mail.view.tab_title",
+      "context": "Title of the mail tab when it shows the mail list. One word, noun.",
+      "en": "Mail",
+      "de": "Mail"
+    },
+    {
+      "key": "mail.view.tab_title_mail",
+      "context": "Title of a tab that reads one mail. {subject} is the subject of the mail, shortened.",
+      "en": "Mail: {subject}",
+      "de": "Mail: {subject}"
+    },
+    {
+      "key": "mail.view.mode",
+      "context": "Mode word at the left end of the status bar of the mail tab. One word.",
+      "en": "Mail",
+      "de": "Mail"
+    },
+    {
+      "key": "mail.view.all_inboxes",
+      "context": "Name of the list that shows the inbox of every mail account together, and its entry in the mailbox list.",
+      "en": "All inboxes",
+      "de": "Alle Posteingänge"
+    },
+    {
+      "key": "mail.view.boxes",
+      "context": "Head of the group in the mailbox list that holds the list of all inboxes. Plural noun.",
+      "en": "Mailboxes",
+      "de": "Postfächer"
+    },
+    {
+      "key": "mail.view.head_all",
+      "context": "Line under the title of the mail list when all inboxes are shown. {accounts} is the number of accounts, {unread} the number of new mails, {since} the day from which mail is read.",
+      "en": "{accounts} accounts · {unread} new · since {since}",
+      "de": "{accounts} Konten · {unread} neu · ab {since}"
+    },
+    {
+      "key": "mail.view.head_folder",
+      "context": "Line under the title of the mail list when one folder is shown. {address} is the mail address of the account, {unread} the number of new mails, {since} the day from which mail is read.",
+      "en": "{address} · {unread} new · since {since}",
+      "de": "{address} · {unread} neu · ab {since}"
+    },
+    {
+      "key": "mail.view.empty_folder",
+      "context": "Shown in the mail list when the folder holds no mail.",
+      "en": "No mails in this folder.",
+      "de": "Keine Mails in diesem Ordner."
+    },
+    {
+      "key": "mail.view.loading",
+      "context": "Shown in the mail list while it is being read from the index.",
+      "en": "Reading the list …",
+      "de": "Liste wird gelesen …"
+    },
+    {
+      "key": "mail.view.preview_empty",
+      "context": "Shown in the preview panel of the mail tab when no mail is chosen.",
+      "en": "No mail chosen. The mail under the cursor is shown here.",
+      "de": "Keine Mail gewählt. Hier steht die Mail unter dem Cursor."
+    },
+    {
+      "key": "mail.view.fact_from",
+      "context": "Label before the sender in the head of a mail.",
+      "en": "From",
+      "de": "Von"
+    },
+    {
+      "key": "mail.view.fact_to",
+      "context": "Label before the recipients in the head of a mail.",
+      "en": "To",
+      "de": "An"
+    },
+    {
+      "key": "mail.view.fact_date",
+      "context": "Label before the date in the head of a mail.",
+      "en": "Date",
+      "de": "Datum"
+    },
+    {
+      "key": "mail.view.fact_account",
+      "context": "Label before the account and folder in the head of a mail.",
+      "en": "Account",
+      "de": "Konto"
+    },
+    {
+      "key": "mail.view.attachments_title",
+      "context": "Title over the attachments of a mail. {count} is how many, {size} their total size such as 184 KB.",
+      "en": "Attachments ({count}) · {size}",
+      "de": "Anhänge ({count}) · {size}"
+    },
+    {
+      "key": "mail.view.attachment_encrypted",
+      "context": "Box under an attachment that Hermes could not read because it is encrypted or protected. {name} is the file name.",
+      "en": "Attachment encrypted, not readable: {name}",
+      "de": "Anhang verschlüsselt, nicht lesbar: {name}"
+    },
+    {
+      "key": "mail.view.no_text",
+      "context": "Shown where the text of a mail would be when the mail has none.",
+      "en": "This mail has no text.",
+      "de": "Diese Mail hat keinen Text."
+    },
+    {
+      "key": "mail.view.gone_title",
+      "context": "Title of the box over a mail the server no longer has, and second line of its row in the list. {date} is the day it was found missing.",
+      "en": "Deleted on the server {date}",
+      "de": "Am Server gelöscht {date}"
+    },
+    {
+      "key": "mail.view.gone_body",
+      "context": "Text of the box over a mail the server no longer has: what stays.",
+      "en": "Header and text stay in the index.",
+      "de": "Kopf und Text bleiben im Index."
+    },
+    {
+      "key": "mail.view.read_stored",
+      "context": "Button in the box over a mail the server no longer has: shows the text kept in the index.",
+      "en": "Read stored text",
+      "de": "Gespeicherten Text lesen"
+    },
+    {
+      "key": "mail.view.show_file",
+      "context": "Button next to an attachment that Hermes filed: shows the file on the disk.",
+      "en": "Show file",
+      "de": "Datei zeigen"
+    },
+    {
+      "key": "mail.view.trouble_password",
+      "context": "Title of the box over the mail list when the server did not accept the password. {time} is the clock time since when.",
+      "en": "Password rejected since {time}",
+      "de": "Passwort abgelehnt seit {time}"
+    },
+    {
+      "key": "mail.view.trouble_sign_in",
+      "context": "Title of the box over the mail list when the browser sign-in of the account (Outlook) has run out. {time} is the clock time since when.",
+      "en": "Sign-in expired since {time}",
+      "de": "Anmeldung abgelaufen seit {time}"
+    },
+    {
+      "key": "mail.view.trouble_unreachable",
+      "context": "Title of the box over the mail list when the server does not answer. {host} is the server name, {time} the clock time of the last try.",
+      "en": "{host} does not answer · as of {time}",
+      "de": "{host} antwortet nicht · Stand {time}"
+    },
+    {
+      "key": "mail.view.trouble_note",
+      "context": "Second line of the box over the mail list when an account cannot be reached: what still works and what does not.",
+      "en": "List and text come from the index. Moving and deleting work again once the account is back.",
+      "de": "Liste und Text kommen aus dem Index. Verschieben und Löschen gehen erst wieder, wenn das Konto wieder erreichbar ist."
+    },
+    {
+      "key": "mail.view.open_accounts",
+      "context": "Button in the box over the mail list: opens the Accounts page of the settings.",
+      "en": "Open accounts",
+      "de": "Konten öffnen"
+    },
+    {
+      "key": "mail.view.retry",
+      "context": "Button in the box over the mail list: tries to reach the server again.",
+      "en": "Try again",
+      "de": "Erneut versuchen"
+    },
+    {
+      "key": "mail.view.failure_offline",
+      "context": "Status bar message when the user moves or deletes a mail of an account that cannot be reached. {account} is the account name.",
+      "en": "Not possible: {account} cannot be reached. This works again once there is a connection.",
+      "de": "Geht nicht: {account} ist nicht erreichbar. Das geht erst wieder mit Verbindung."
+    },
+    {
+      "key": "mail.view.failure_failed",
+      "context": "Status bar message when the mail server or the index refused an action on a mail. {reason} is its own wording.",
+      "en": "The mail action failed: {reason}",
+      "de": "Die Aktion an der Mail ist fehlgeschlagen: {reason}"
+    },
+    {
+      "key": "mail.view.failure_not_found",
+      "context": "Status bar message when a mail is not there any more on the server.",
+      "en": "The server does not have this mail any more.",
+      "de": "Der Server hat diese Mail nicht mehr."
+    },
+    {
+      "key": "mail.view.failure_interrupted",
+      "context": "Status bar message when a mail action ended before it was answered.",
+      "en": "The action was interrupted. Try again.",
+      "de": "Die Aktion wurde unterbrochen. Versuche es noch einmal."
+    },
+    {
+      "key": "mail.view.sync_title",
+      "context": "Title of the box over the list of a folder that is read for the first time. {folder} is the folder name, {since} the day from which mail is read.",
+      "en": "{folder} is still loading · since {since}",
+      "de": "{folder} lädt noch · ab {since}"
+    },
+    {
+      "key": "mail.view.sync_counts",
+      "context": "Progress line in the box over the list of a folder that is read for the first time. {done} mails are read of {of}.",
+      "en": "So far {done} of {of} mails",
+      "de": "Bisher {done} von {of} Mails"
+    },
+    {
+      "key": "mail.view.sync_older",
+      "context": "Last line of the box over a folder that is read for the first time. {since} is the day from which mail is read.",
+      "en": "Older mails back to {since} are added below.",
+      "de": "Ältere Mails bis {since} kommen unten dazu."
+    },
+    {
+      "key": "mail.view.delete_title",
+      "context": "Title of the question before a mail is moved to the trash of its mailbox.",
+      "en": "Move this mail to the trash?",
+      "de": "Diese Mail in den Papierkorb legen?"
+    },
+    {
+      "key": "mail.view.delete_body",
+      "context": "Text of the question before a mail is moved to the trash. {subject} is its subject, {account} the account name.",
+      "en": "“{subject}” goes to the trash of the mailbox {account}. The text stays in the index.",
+      "de": "„{subject}“ kommt in den Papierkorb des Postfachs {account}. Der Text bleibt im Index."
+    },
+    {
+      "key": "mail.view.delete_confirm",
+      "context": "Label of the button that moves the mail to the trash.",
+      "en": "Delete",
+      "de": "Löschen"
+    },
+    {
+      "key": "mail.view.confirm_hint",
+      "context": "Hint under the question before a mail is deleted.",
+      "en": "Tab switches the button, Enter presses it, Esc cancels.",
+      "de": "Tab wechselt den Knopf, Enter drückt ihn, Esc bricht ab."
+    },
+    {
+      "key": "mail.view.key_open",
+      "context": "Verb after a key in the status bar and name in the command list: reads the mail big in a tab of its own.",
+      "en": "Read big",
+      "de": "Groß lesen"
+    },
+    {
+      "key": "mail.view.key_save",
+      "context": "Verb after a key in the status bar and name in the command list: saves the attachments into the folder of the other panel.",
+      "en": "Save attachments",
+      "de": "Anhänge speichern"
+    },
+    {
+      "key": "mail.view.key_move",
+      "context": "Verb after a key in the status bar and name in the command list: moves the mail to another folder.",
+      "en": "Move",
+      "de": "Verschieben"
+    },
+    {
+      "key": "mail.view.key_delete",
+      "context": "Verb after a key in the status bar and name in the command list: moves the mail to the trash.",
+      "en": "Delete",
+      "de": "Löschen"
+    },
+    {
+      "key": "mail.view.key_reply",
+      "context": "Verb after a key in the status bar, name in the command list and label of a button: answers the sender.",
+      "en": "Reply",
+      "de": "Antworten"
+    },
+    {
+      "key": "mail.view.key_reply_all",
+      "context": "Name in the command list and label of a button: answers every recipient.",
+      "en": "Reply all",
+      "de": "Allen antworten"
+    },
+    {
+      "key": "mail.view.key_hermes",
+      "context": "Verb after a key in the status bar, name in the command list and label of a button: asks Hermes about the mail.",
+      "en": "Hermes",
+      "de": "Hermes"
+    },
+    {
+      "key": "mail.view.key_next",
+      "context": "Verb after a key in the status bar and name in the command list: goes to the next mail.",
+      "en": "Next mail",
+      "de": "Nächste Mail"
+    },
+    {
+      "key": "mail.view.key_previous",
+      "context": "Verb after a key in the status bar and name in the command list: goes to the previous mail.",
+      "en": "Previous mail",
+      "de": "Vorige Mail"
+    },
+    {
+      "key": "mail.view.key_mailboxes",
+      "context": "Verb after a key in the status bar and name in the command list: chooses the mailbox on the left.",
+      "en": "Mailboxes",
+      "de": "Postfächer"
+    },
+    {
+      "key": "mail.view.key_scroll",
+      "context": "Verb after the arrow keys in the status bar: scrolls the mail.",
+      "en": "Scroll",
+      "de": "Blättern"
+    },
+    {
+      "key": "mail.view.key_close",
+      "context": "Verb after Esc in the status bar of the mail tab: closes the tab.",
+      "en": "Close",
+      "de": "Schließen"
+    },
+    {
+      "key": "mail.view.status_counts",
+      "context": "Right end of the status bar of the mail list. {count} is the number of mails, {unread} how many are new.",
+      "en": "{count} mails · {unread} new",
+      "de": "{count} Mails · {unread} neu"
+    },
+    {
+      "key": "mail.view.status_position",
+      "context": "Right end of the status bar of a mail read big. {place} is the place of the mail in its list, {count} the length of the list.",
+      "en": "Mail {place} of {count}",
+      "de": "Mail {place} von {count}"
+    },
+    {
+      "key": "mail.view.state_password",
+      "context": "Dim word after the account name in the mailbox list: the server rejected the password.",
+      "en": "Password rejected",
+      "de": "Passwort abgelehnt"
+    },
+    {
+      "key": "mail.view.state_sign_in",
+      "context": "Dim word after the account name in the mailbox list: the browser sign-in has run out.",
+      "en": "Sign-in expired",
+      "de": "Anmeldung abgelaufen"
+    },
+    {
+      "key": "mail.view.state_unreachable",
+      "context": "Dim word after the account name in the mailbox list: the server does not answer.",
+      "en": "Not reachable",
+      "de": "Nicht erreichbar"
     }
   ]
 }

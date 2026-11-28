@@ -1,0 +1,191 @@
+//! The port the tab reads mail through. The app plugs the real connection in; tests plug in a fake.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
+
+use iced::futures::stream::BoxStream;
+use ncrs_index::DocumentId;
+use ncrs_ui_kit::hermes_state::HermesFileState;
+
+/// Why a call to the server or the index did not work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SourceError {
+    PasswordRejected,
+    SignInExpired,
+    Unreachable {
+        host: String,
+    },
+    NotFound,
+    /// The server or the index said something else; its words are shown as they are.
+    Failed(String),
+    /// The worker that ran the call ended before it answered.
+    Interrupted,
+}
+
+/// How an account stands against its server.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum AccountState {
+    #[default]
+    Ready,
+    PasswordRejected {
+        since: SystemTime,
+    },
+    SignInExpired {
+        since: SystemTime,
+    },
+    Unreachable {
+        host: String,
+        since: SystemTime,
+    },
+}
+
+impl AccountState {
+    pub fn is_ready(&self) -> bool {
+        matches!(self, Self::Ready)
+    }
+
+    /// The state a failed call leaves the account in; errors that say nothing about the
+    /// connection leave it as it was.
+    pub fn after(&self, error: &SourceError, now: SystemTime) -> Self {
+        match error {
+            SourceError::PasswordRejected => Self::PasswordRejected { since: now },
+            SourceError::SignInExpired => Self::SignInExpired { since: now },
+            SourceError::Unreachable { host } => Self::Unreachable {
+                host: host.clone(),
+                since: now,
+            },
+            SourceError::NotFound | SourceError::Failed(_) | SourceError::Interrupted => {
+                self.clone()
+            }
+        }
+    }
+}
+
+/// One folder of an account (a Gmail label is a folder) with its counts.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mailbox {
+    /// What the index calls the account.
+    pub account: String,
+    pub account_label: String,
+    pub address: String,
+    /// What the index calls the folder.
+    pub folder: String,
+    pub folder_label: String,
+    pub is_inbox: bool,
+    pub total: usize,
+    pub unread: usize,
+    pub state: AccountState,
+}
+
+/// Where a mail is: enough to act on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailRef {
+    pub id: DocumentId,
+    pub account: String,
+    pub folder: String,
+}
+
+/// One row of the mail list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailItem {
+    pub id: DocumentId,
+    pub account: String,
+    pub account_label: String,
+    pub folder: String,
+    pub sender: String,
+    pub subject: String,
+    pub sent_at: Option<SystemTime>,
+    pub unread: bool,
+    pub answered: bool,
+    pub attachments: u32,
+    /// Set when the server no longer has the mail; header and text stay in the index.
+    pub gone_since: Option<SystemTime>,
+    /// The second line: what Hermes did or waits for, already worded.
+    pub detail: String,
+    pub status: Option<HermesFileState>,
+}
+
+impl MailItem {
+    pub fn reference(&self) -> MailRef {
+        MailRef {
+            id: self.id,
+            account: self.account.clone(),
+            folder: self.folder.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AttachmentProblem {
+    /// The file is encrypted or protected: Hermes could not read it.
+    Encrypted,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttachmentItem {
+    /// The part of the message, which names the attachment to fetch.
+    pub part: String,
+    pub file_name: String,
+    pub size: u64,
+    pub problem: Option<AttachmentProblem>,
+    /// Where Hermes filed it on the disk.
+    pub filed_as: Option<PathBuf>,
+}
+
+/// A mail as it is read: the head, the text and the attachments.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailBody {
+    pub id: DocumentId,
+    pub from: String,
+    pub to: String,
+    pub text: String,
+    pub attachments: Vec<AttachmentItem>,
+}
+
+/// How far the first read of a folder has come.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncProgress {
+    pub account: String,
+    pub folder: String,
+    pub done: usize,
+    pub of: usize,
+}
+
+/// What the sync of a folder tells while the tab is open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MailEvent {
+    Progress(SyncProgress),
+    /// Mails came, went or changed: the list is read again.
+    Changed {
+        account: String,
+        folder: String,
+    },
+    Failed {
+        account: String,
+        error: SourceError,
+    },
+}
+
+/// What the tab needs from the mail backend. Every call may block; the tab runs them off the
+/// interface thread.
+pub trait MailSource: Send + Sync + fmt::Debug {
+    fn mailboxes(&self) -> Result<Vec<Mailbox>, SourceError>;
+    fn list(&self, account: &str, folder: &str) -> Result<Vec<MailItem>, SourceError>;
+    /// The text and the attachments of a mail.
+    fn read(&self, mail: DocumentId) -> Result<MailBody, SourceError>;
+    /// Fetches the attachment from the server and writes it into `folder`; returns the file.
+    fn fetch_attachment(
+        &self,
+        mail: &MailRef,
+        part: &str,
+        folder: &Path,
+    ) -> Result<PathBuf, SourceError>;
+    /// Moves the mail to the trash of its mailbox.
+    fn delete(&self, mail: &MailRef) -> Result<(), SourceError>;
+    /// Moves the mail to another folder of the same account.
+    fn move_to(&self, mail: &MailRef, folder: &str) -> Result<(), SourceError>;
+    fn mark_seen(&self, mail: &MailRef) -> Result<(), SourceError>;
+    /// Events of the sync of one folder, for as long as the stream is polled.
+    fn watch(&self, account: &str, folder: &str) -> BoxStream<'static, MailEvent>;
+}

@@ -1,0 +1,355 @@
+//! The long-running sync of one account: everything once, then wait on the inbox (IDLE, or a poll
+//! for a server without IDLE) and read what came. A lost connection is made again with a growing
+//! pause. Runs on its own task, not on the job queue; the events come as a stream.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_imap::extensions::idle::IdleResponse;
+use chrono::Utc;
+use futures_util::Stream;
+use ncrs_config::config::{MailAccount, MailKind};
+use ncrs_index::{Index, IndexError};
+use ncrs_intake::TextChain;
+use tokio::sync::mpsc;
+use zeroize::Zeroizing;
+
+use crate::connect::{protocol_error, Credential};
+use crate::error::MailError;
+use crate::folder_name::FolderName;
+use crate::oauth::OAuthClient;
+use crate::secrets::{MailSecrets, SecretKind};
+
+use super::folder::sync_folder_at;
+use super::session::{open_session, ImapSession};
+use super::special::{list_selectable, SpecialFolder};
+use super::{index_error, is_stopped, Progress, RunOptions, StopSignal, SyncReport};
+
+const POLL_EVERY: Duration = Duration::from_secs(5 * 60);
+const FIRST_RETRY: Duration = Duration::from_secs(5);
+const LONGEST_RETRY: Duration = Duration::from_secs(5 * 60);
+const EVENT_BACKLOG: usize = 64;
+const INBOX: &str = "INBOX";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SyncEvent {
+    Progress {
+        folder: String,
+        done: usize,
+        total: usize,
+    },
+    /// The folder got new, known or lost mails.
+    Changed { folder: String },
+    /// A run failed. A sign-in that was refused ends the sync; anything else is tried again.
+    Failed(MailError),
+}
+
+/// Starts the sync of `account` on a task of the running tokio runtime and returns its events. It
+/// ends when `stop` turns `true`, when the stream is dropped, or when the sign-in is refused.
+/// `open_index` is called once for every connection.
+pub fn watch<F>(
+    account: MailAccount,
+    secrets: Arc<dyn MailSecrets>,
+    text_chain: Arc<TextChain>,
+    open_index: F,
+    stop: StopSignal,
+) -> impl Stream<Item = SyncEvent> + Send + 'static
+where
+    F: Fn() -> Result<Index, IndexError> + Send + Sync + 'static,
+{
+    let (events, event_stream) = mpsc::channel(EVENT_BACKLOG);
+    tokio::spawn(run(account, secrets, text_chain, open_index, stop, events));
+    futures_util::stream::unfold(event_stream, |mut pending| async move {
+        pending.recv().await.map(|event| (event, pending))
+    })
+}
+
+async fn run<F>(
+    account: MailAccount,
+    secrets: Arc<dyn MailSecrets>,
+    text_chain: Arc<TextChain>,
+    open_index: F,
+    mut stop: StopSignal,
+    events: mpsc::Sender<SyncEvent>,
+) where
+    F: Fn() -> Result<Index, IndexError> + Send + Sync + 'static,
+{
+    let mut pause = FIRST_RETRY;
+    while !is_stopped(&stop) {
+        let outcome = connected_run(
+            &account,
+            &secrets,
+            &text_chain,
+            &open_index,
+            &mut stop,
+            &events,
+            &mut pause,
+        )
+        .await;
+        let Err(error) = outcome else {
+            return;
+        };
+        let gives_up = ends_the_sync(&error);
+        if events.send(SyncEvent::Failed(error)).await.is_err() || gives_up {
+            return;
+        }
+        if sleep_or_stop(pause, &mut stop).await {
+            return;
+        }
+        pause = pause.saturating_mul(2).min(LONGEST_RETRY);
+    }
+}
+
+/// Trying again would only lock the account or repeat the refusal.
+fn ends_the_sync(error: &MailError) -> bool {
+    matches!(
+        error,
+        MailError::PasswordRejected
+            | MailError::LoginExpired
+            | MailError::AccessDenied
+            | MailError::NotConfigured
+            | MailError::Keychain(_)
+    )
+}
+
+/// `true` when the stop came during the wait.
+async fn sleep_or_stop(duration: Duration, stop: &mut StopSignal) -> bool {
+    tokio::select! {
+        () = tokio::time::sleep(duration) => false,
+        _changed = stop.changed() => true,
+    }
+}
+
+enum Secret {
+    Password(Zeroizing<String>),
+    Token(Zeroizing<String>),
+}
+
+impl Secret {
+    fn credential(&self) -> Credential<'_> {
+        match self {
+            Self::Password(password) => Credential::AppPassword(password.as_str()),
+            Self::Token(token) => Credential::AccessToken(token.as_str()),
+        }
+    }
+}
+
+async fn resolve_secret(
+    account: &MailAccount,
+    secrets: &Arc<dyn MailSecrets>,
+) -> Result<Secret, MailError> {
+    let shared_secrets = Arc::clone(secrets);
+    let id = account.id.clone();
+    let kind = account.kind;
+    tokio::task::spawn_blocking(move || match kind {
+        MailKind::Outlook => {
+            let refresh = shared_secrets
+                .get(&id, SecretKind::RefreshToken)?
+                .ok_or(MailError::LoginExpired)?;
+            let tokens = OAuthClient::microsoft()?.refresh(&refresh)?;
+            if let Some(rotated) = &tokens.refresh_token {
+                shared_secrets.set(&id, SecretKind::RefreshToken, rotated)?;
+            }
+            Ok(Secret::Token(tokens.access_token))
+        }
+        MailKind::Gmail | MailKind::Imap => shared_secrets
+            .get(&id, SecretKind::AppPassword)?
+            .map(Secret::Password)
+            .ok_or(MailError::PasswordRejected),
+    })
+    .await
+    .unwrap_or(Err(MailError::Unreachable))
+}
+
+/// One connection: every folder once, then waiting and reading again until the stop. `Ok` means
+/// stopped; an error means the connection is to be made again.
+async fn connected_run<F>(
+    account: &MailAccount,
+    secrets: &Arc<dyn MailSecrets>,
+    text_chain: &Arc<TextChain>,
+    open_index: &F,
+    stop: &mut StopSignal,
+    events: &mpsc::Sender<SyncEvent>,
+    pause: &mut Duration,
+) -> Result<(), MailError>
+where
+    F: Fn() -> Result<Index, IndexError>,
+{
+    let mut index = open_index().map_err(index_error)?;
+    let secret = resolve_secret(account, secrets).await?;
+    let mut session = open_session(account, &secret.credential()).await?;
+    let folders = folders_to_sync(&mut session, account).await?;
+    let mut run = Run {
+        account,
+        text_chain,
+        events,
+        stop,
+    };
+    run.sync_all(&mut session, &mut index, &folders).await?;
+    *pause = FIRST_RETRY;
+
+    let can_idle = session
+        .capabilities()
+        .await
+        .map_err(protocol_error)?
+        .has_str("IDLE");
+    while !is_stopped(run.stop) {
+        let woke = if can_idle {
+            let (back, woke) = idle_inbox(session, run.stop).await?;
+            session = back;
+            woke
+        } else if sleep_or_stop(POLL_EVERY, run.stop).await {
+            Wake::Stopped
+        } else {
+            Wake::Poll
+        };
+        match woke {
+            Wake::Stopped => break,
+            Wake::NewData => {
+                let inbox: Vec<String> = folders
+                    .iter()
+                    .filter(|folder| folder.as_str() == INBOX || account.kind == MailKind::Gmail)
+                    .cloned()
+                    .collect();
+                run.sync_all(&mut session, &mut index, &inbox).await?;
+            }
+            Wake::Poll => run.sync_all(&mut session, &mut index, &folders).await?,
+        }
+    }
+    // The server may drop the line first; everything is in the index already.
+    let _signed_out = session.logout().await;
+    Ok(())
+}
+
+enum Wake {
+    /// The inbox said something.
+    NewData,
+    /// Nothing was said for a while (IDLE timed out, or the poll time passed).
+    Poll,
+    Stopped,
+}
+
+struct Run<'a> {
+    account: &'a MailAccount,
+    text_chain: &'a Arc<TextChain>,
+    events: &'a mpsc::Sender<SyncEvent>,
+    stop: &'a mut StopSignal,
+}
+
+impl Run<'_> {
+    /// A folder that fails for its own reason is reported and skipped; a lost connection ends the
+    /// run.
+    async fn sync_all(
+        &mut self,
+        session: &mut ImapSession,
+        index: &mut Index,
+        folders: &[String],
+    ) -> Result<(), MailError> {
+        for folder in folders {
+            if is_stopped(self.stop) {
+                return Ok(());
+            }
+            let events = self.events.clone();
+            let mut options = RunOptions {
+                now: Utc::now(),
+                on_progress: &mut |progress: Progress| {
+                    let _dropped_when_full = events.try_send(SyncEvent::Progress {
+                        folder: progress.folder,
+                        done: progress.done,
+                        total: progress.total,
+                    });
+                },
+            };
+            let reported = sync_folder_at(
+                session,
+                self.account,
+                folder,
+                index,
+                self.text_chain,
+                self.stop,
+                &mut options,
+            )
+            .await;
+            match reported {
+                Ok(report) => self.announce(folder, &report).await?,
+                Err(error @ (MailError::Unreachable | MailError::TimedOut)) => return Err(error),
+                Err(error) => self.send(SyncEvent::Failed(error)).await?,
+            }
+        }
+        Ok(())
+    }
+
+    async fn announce(&self, folder: &str, report: &SyncReport) -> Result<(), MailError> {
+        if report.changed() {
+            self.send(SyncEvent::Changed {
+                folder: folder.to_owned(),
+            })
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// A listener that is gone ends the sync: there is nobody to read the mails for.
+    async fn send(&self, event: SyncEvent) -> Result<(), MailError> {
+        self.events
+            .send(event)
+            .await
+            .map_err(|_closed| MailError::Unreachable)
+    }
+}
+
+/// The folders to read: those the account names (by the server's name or the shown one), else
+/// every folder; for Gmail only `All Mail`, where every mail is once.
+async fn folders_to_sync(
+    session: &mut ImapSession,
+    account: &MailAccount,
+) -> Result<Vec<String>, MailError> {
+    let listed = list_selectable(session).await?;
+    if account.kind == MailKind::Gmail {
+        return listed
+            .into_iter()
+            .find(|(_name, purposes)| purposes.contains(&SpecialFolder::AllMail))
+            .map(|(name, _purposes)| vec![name.raw])
+            .ok_or_else(|| MailError::Protocol("the server has no All Mail folder".to_owned()));
+    }
+    let chosen = |name: &FolderName| {
+        account.folders.is_empty()
+            || account
+                .folders
+                .iter()
+                .any(|wanted| *wanted == name.raw || *wanted == name.display)
+    };
+    Ok(listed
+        .into_iter()
+        .map(|(name, _purposes)| name)
+        .filter(chosen)
+        .map(|name| name.raw)
+        .collect())
+}
+
+/// Waits on the inbox until it says something, the wait times out, or the stop comes.
+async fn idle_inbox(
+    mut session: ImapSession,
+    stop: &mut StopSignal,
+) -> Result<(ImapSession, Wake), MailError> {
+    session.examine(INBOX).await.map_err(protocol_error)?;
+    let mut handle = session.idle();
+    handle.init().await.map_err(protocol_error)?;
+    let answer = {
+        let (waiting, interrupt) = handle.wait();
+        let answer = tokio::select! {
+            result = waiting => Some(result),
+            _changed = stop.changed() => None,
+        };
+        drop(interrupt);
+        answer
+    };
+    let back = handle.done().await.map_err(protocol_error)?;
+    let woke = match answer {
+        None => Wake::Stopped,
+        Some(Ok(IdleResponse::NewData(_))) => Wake::NewData,
+        Some(Ok(IdleResponse::Timeout | IdleResponse::ManualInterrupt)) => Wake::Poll,
+        Some(Err(error)) => return Err(protocol_error(error)),
+    };
+    Ok((back, woke))
+}

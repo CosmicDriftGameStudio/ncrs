@@ -265,6 +265,24 @@ fn a_mail_gone_from_the_server_keeps_its_header_and_text() {
 }
 
 #[test]
+fn flags_are_replaced_and_places_are_taken_off() {
+    let (_dir, mut index) = plain_index();
+    let id = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    index.add_location(id, &place("Label", 1)).unwrap();
+
+    index.update_flags(id, "\\Seen \\Answered").unwrap();
+    index.remove_location(id, &place("Label", 1)).unwrap();
+
+    let found = index.mails_in("work", "INBOX").unwrap();
+    assert_eq!(found[0].header.flags, "\\Seen \\Answered");
+    assert_eq!(index.mail_places(id).unwrap(), [place("INBOX", 1)]);
+    assert!(matches!(
+        index.update_flags(DocumentId::new(999), ""),
+        Err(IndexError::DocumentNotFound(_))
+    ));
+}
+
+#[test]
 fn the_mails_of_a_file_are_found_by_its_hash_also_after_it_was_moved() {
     let (_dir, mut index) = plain_index();
     let file = index.insert_document(&new_document(SHARED_SEED)).unwrap();

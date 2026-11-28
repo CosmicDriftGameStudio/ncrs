@@ -1,0 +1,127 @@
+//! What the user does to a mail on the server. The caller names the place of the mail; for a Gmail
+//! account that is the place in `All Mail`, because the uid of a label place is the one of
+//! `All Mail`.
+
+use futures_util::TryStreamExt as _;
+use ncrs_index::MailPlace;
+
+use crate::connect::protocol_error;
+use crate::error::MailError;
+
+use super::read_mail::part_bytes;
+use super::session::ImapSession;
+use super::special::{find_special_folder, SpecialFolder};
+
+pub async fn mark_seen(session: &mut ImapSession, folder: &str, uid: u32) -> Result<(), MailError> {
+    session.select(folder).await.map_err(protocol_error)?;
+    store_flags(session, uid, "+FLAGS (\\Seen)").await
+}
+
+/// `MOVE` where the server has it, else a copy, a `\Deleted` mark and an expunge.
+pub async fn move_to(
+    session: &mut ImapSession,
+    from_folder: &str,
+    uid: u32,
+    to_folder: &str,
+) -> Result<(), MailError> {
+    session.select(from_folder).await.map_err(protocol_error)?;
+    let capabilities = session.capabilities().await.map_err(protocol_error)?;
+    let has_move = capabilities.has_str("MOVE");
+    let has_uid_expunge = capabilities.has_str("UIDPLUS");
+    let uid_text = uid.to_string();
+    if has_move {
+        return session
+            .uid_mv(&uid_text, to_folder)
+            .await
+            .map_err(protocol_error);
+    }
+    session
+        .uid_copy(&uid_text, to_folder)
+        .await
+        .map_err(protocol_error)?;
+    store_flags(session, uid, "+FLAGS (\\Deleted)").await?;
+    if has_uid_expunge {
+        let _gone: Vec<_> = session
+            .uid_expunge(&uid_text)
+            .await
+            .map_err(protocol_error)?
+            .try_collect()
+            .await
+            .map_err(protocol_error)?;
+    } else {
+        let _gone: Vec<_> = session
+            .expunge()
+            .await
+            .map_err(protocol_error)?
+            .try_collect()
+            .await
+            .map_err(protocol_error)?;
+    }
+    Ok(())
+}
+
+/// Moves the mail to the folder the server marks as trash.
+pub async fn to_trash(
+    session: &mut ImapSession,
+    from_folder: &str,
+    uid: u32,
+) -> Result<(), MailError> {
+    let trash = find_special_folder(session, SpecialFolder::Trash)
+        .await?
+        .ok_or_else(|| MailError::Protocol("the server has no trash folder".to_owned()))?;
+    move_to(session, from_folder, uid, &trash).await
+}
+
+/// Saves `raw` (an RFC 822 message) as a draft in the folder the server marks for drafts; returns
+/// that folder.
+pub async fn append_draft(session: &mut ImapSession, raw: &[u8]) -> Result<String, MailError> {
+    let drafts = find_special_folder(session, SpecialFolder::Drafts)
+        .await?
+        .ok_or_else(|| MailError::Protocol("the server has no drafts folder".to_owned()))?;
+    session
+        .append(&drafts, Some("(\\Draft \\Seen)"), None, raw)
+        .await
+        .map_err(protocol_error)?;
+    Ok(drafts)
+}
+
+/// The bytes of one attachment, fetched from the server when it is needed. `part` is the part
+/// number the index holds for the attachment.
+pub async fn fetch_attachment(
+    session: &mut ImapSession,
+    place: &MailPlace,
+    part: &str,
+) -> Result<Vec<u8>, MailError> {
+    let mailbox = session
+        .examine(&place.folder)
+        .await
+        .map_err(protocol_error)?;
+    if mailbox.uid_validity != Some(place.uidvalidity) {
+        return Err(MailError::Protocol(
+            "the folder was renumbered since the mail was read".to_owned(),
+        ));
+    }
+    let fetches: Vec<_> = session
+        .uid_fetch(place.uid.to_string(), "(UID BODY.PEEK[])")
+        .await
+        .map_err(protocol_error)?
+        .try_collect()
+        .await
+        .map_err(protocol_error)?;
+    fetches
+        .iter()
+        .find_map(|fetch| fetch.body())
+        .and_then(|raw| part_bytes(raw, part))
+        .ok_or_else(|| MailError::Protocol("the server has no such attachment".to_owned()))
+}
+
+async fn store_flags(session: &mut ImapSession, uid: u32, change: &str) -> Result<(), MailError> {
+    let _changed: Vec<_> = session
+        .uid_store(uid.to_string(), change)
+        .await
+        .map_err(protocol_error)?
+        .try_collect()
+        .await
+        .map_err(protocol_error)?;
+    Ok(())
+}

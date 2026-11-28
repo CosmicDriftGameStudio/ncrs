@@ -117,6 +117,7 @@ impl App {
             tag_exceptions: TagExceptions::new(),
             fetch_extension: |_| Err(FetchError::NoConnection("no network in tests".to_owned())),
             install_theme: |_, _| Err(FetchError::NoConfigPath),
+            mail_secrets: std::sync::Arc::new(ncrs_mail::InMemoryMailSecrets::new()),
             about: None,
             find_third_party_licenses: || None,
             app_version: "1.2.3",

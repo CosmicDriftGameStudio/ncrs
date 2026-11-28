@@ -91,6 +91,6 @@ pub use take_in::{
 };
 pub use text::{
     ChainReading, Extracted, ImageTextSource, ImageTextWithFallback, PageImage, TextChain,
-    TextError, TextSource,
+    TextError, TextSource, MAX_TEXT_BYTES,
 };
 pub use watcher::{LocationWatcher, WatchEvent};

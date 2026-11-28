@@ -6,7 +6,7 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::font;
 
-use super::{documents, keys, models, notes, own_server, theme};
+use super::{accounts, documents, keys, models, notes, own_server, theme};
 use crate::action::Action;
 use crate::ai_model::InstallOutcome;
 use crate::ctx::Ctx;
@@ -242,6 +242,9 @@ pub fn update(
         | SettingsMessage::UsagePeriod(_)
         | SettingsMessage::UsageLoaded(..)) => own_server::update(settings, own, ctx),
         SettingsMessage::Change(change) => write_setting(settings, change, ctx),
+        SettingsMessage::Accounts(accounts_message) => {
+            accounts::update(settings, accounts_message, ctx)
+        }
         SettingsMessage::Columns(edit) => columns_edit(settings, edit, ctx),
         SettingsMessage::Notes(edit) => notes::update(settings, edit, ctx, actions),
         SettingsMessage::Store(button) => {
@@ -361,6 +364,15 @@ fn written(
         Ok(config) => {
             settings.failure = None;
             let mut keeping = Task::none();
+            if let (SettingChange::MailAccounts(kept), Some(state)) =
+                (&change, settings.page.as_ref())
+            {
+                if let Err(error) =
+                    accounts::forget_removed(&crate::accounts::saved_accounts(state), kept, ctx)
+                {
+                    settings.failure = Some(crate::accounts::error_text(&error, "", ctx.lang));
+                }
+            }
             if let Some(state) = settings.page.as_mut() {
                 state.written(&change, &config);
                 if let SettingChange::AiProvider(AiProviderChoice::Http { endpoint, .. }) = &change

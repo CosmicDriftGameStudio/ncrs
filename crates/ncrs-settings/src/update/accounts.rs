@@ -1,0 +1,330 @@
+//! The mailbox dialog and the removal of a mailbox. The password and the
+//! sign-in go into the keychain when the mailbox is saved and leave it when it
+//! is removed; the config only learns the account.
+
+use std::sync::Arc;
+
+use iced::Task;
+use ncrs_ai::Secret;
+use ncrs_config::config::{derive_mail_account_id, MailAccount, MailKind};
+use ncrs_mail::{MailError, SecretKind};
+
+use crate::accounts::{
+    saved_accounts, AccountCard, AccountsMessage, CheckJob, Login, OutlookJob, OutlookTokens,
+    Phase, GOOGLE_APP_PASSWORDS_URL,
+};
+use crate::ctx::Ctx;
+use crate::message::{Message, SettingChange, SettingsMessage};
+use crate::state::Settings;
+use crate::write::write_setting;
+
+pub fn update(settings: &mut Settings, message: AccountsMessage, ctx: &Ctx<'_>) -> Task<Message> {
+    match message {
+        AccountsMessage::Add(kind) => {
+            if let Some(state) = settings.page.as_mut() {
+                state.account = Some(AccountCard::new(kind));
+            }
+            Task::none()
+        }
+        AccountsMessage::Edit(id) => {
+            if let Some(state) = settings.page.as_mut() {
+                state.account = saved_accounts(state)
+                    .iter()
+                    .find(|account| account.id == id)
+                    .map(AccountCard::editing);
+            }
+            Task::none()
+        }
+        AccountsMessage::Close | AccountsMessage::CancelRemove => {
+            if let Some(state) = settings.page.as_mut() {
+                state.close_dialog();
+            }
+            Task::none()
+        }
+        AccountsMessage::Typed(field, text) => {
+            with_card(settings, |card| card.set_field(field, text));
+            Task::none()
+        }
+        AccountsMessage::Security(security) => {
+            with_card(settings, |card| card.security = security);
+            Task::none()
+        }
+        AccountsMessage::Since(since) => {
+            with_card(settings, |card| card.since = since);
+            Task::none()
+        }
+        AccountsMessage::ToggleFolder(index) => {
+            with_card(settings, |card| {
+                if let Some(folder) = card
+                    .folders
+                    .as_mut()
+                    .and_then(|listed| listed.get_mut(index))
+                {
+                    folder.on = !folder.on;
+                }
+            });
+            Task::none()
+        }
+        AccountsMessage::ToggleAttachments => {
+            with_card(settings, |card| {
+                card.skip_attachments = !card.skip_attachments
+            });
+            Task::none()
+        }
+        AccountsMessage::OpenGoogle => {
+            if let Err(reason) = (ctx.services.open_link)(GOOGLE_APP_PASSWORDS_URL) {
+                with_card(settings, |card| {
+                    card.error = Some(MailError::Protocol(reason))
+                });
+            }
+            Task::none()
+        }
+        AccountsMessage::Check => check(settings, ctx),
+        AccountsMessage::SignIn => sign_in(settings, ctx),
+        AccountsMessage::CancelWait => {
+            with_card(settings, AccountCard::cancel_wait);
+            Task::none()
+        }
+        AccountsMessage::Checked { generation, result } => {
+            with_card(settings, |card| {
+                if card.generation != generation || card.phase != Phase::Checking {
+                    return;
+                }
+                card.phase = Phase::Idle;
+                match result {
+                    Ok(listed) => card.list_folders(listed),
+                    Err(error) => card.error = Some(error),
+                }
+            });
+            Task::none()
+        }
+        AccountsMessage::SignedIn { generation, result } => {
+            signed_in(settings, generation, result, ctx)
+        }
+        AccountsMessage::Save => save(settings, ctx),
+        AccountsMessage::AskRemove(id) => {
+            if let Some(state) = settings.page.as_mut() {
+                state.account_to_remove = Some(id);
+            }
+            Task::none()
+        }
+        AccountsMessage::ConfirmRemove => remove(settings, ctx),
+    }
+}
+
+fn with_card(settings: &mut Settings, edit: impl FnOnce(&mut AccountCard)) {
+    if let Some(card) = settings
+        .page
+        .as_mut()
+        .and_then(|state| state.account.as_mut())
+    {
+        edit(card);
+    }
+}
+
+fn accounts_message(message: AccountsMessage) -> Message {
+    Message::Settings(SettingsMessage::Accounts(message))
+}
+
+/// Starts the check of the card with `login`.
+fn start_check(card: &mut AccountCard, login: Login, ctx: &Ctx<'_>) -> Task<Message> {
+    let id = card
+        .editing
+        .as_ref()
+        .map_or("check", |saved| saved.id.as_str())
+        .to_owned();
+    let Some(account) = card.account(&id) else {
+        return Task::none();
+    };
+    card.phase = Phase::Checking;
+    card.error = None;
+    card.generation = card.generation.wrapping_add(1);
+    let generation = card.generation;
+    let job = CheckJob { account, login };
+    let check = ctx.services.check_mail;
+    Task::perform(
+        tokio::task::spawn_blocking(move || check(&job)),
+        move |joined| {
+            accounts_message(AccountsMessage::Checked {
+                generation,
+                result: joined.unwrap_or_else(|join| Err(MailError::Protocol(join.to_string()))),
+            })
+        },
+    )
+}
+
+fn check(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
+    let Some(card) = settings
+        .page
+        .as_mut()
+        .and_then(|state| state.account.as_mut())
+    else {
+        return Task::none();
+    };
+    if !card.can_check() {
+        return Task::none();
+    }
+    let chosen = if card.password_typed() {
+        Some(card.password.clone())
+    } else {
+        card.editing.as_ref().and_then(|saved| {
+            ctx.mail_secrets
+                .get(&saved.id, SecretKind::AppPassword)
+                .ok()
+                .flatten()
+                .map(|kept| Secret::new(kept.to_string()))
+        })
+    };
+    match chosen {
+        Some(password) => start_check(card, Login::AppPassword(password), ctx),
+        None => {
+            card.error = Some(MailError::PasswordRejected);
+            Task::none()
+        }
+    }
+}
+
+fn sign_in(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
+    let Some(card) = settings
+        .page
+        .as_mut()
+        .and_then(|state| state.account.as_mut())
+    else {
+        return Task::none();
+    };
+    if !card.can_sign_in() {
+        return Task::none();
+    }
+    card.phase = Phase::SigningIn;
+    card.error = None;
+    card.generation = card.generation.wrapping_add(1);
+    card.wait = crate::accounts::WaitHandle(Default::default());
+    let generation = card.generation;
+    let job = OutlookJob {
+        address: card.address.trim().to_owned(),
+        language: ctx.lang,
+        cancel: Arc::clone(&card.wait.0),
+    };
+    let sign_in = ctx.services.sign_in_outlook;
+    Task::perform(
+        tokio::task::spawn_blocking(move || sign_in(&job)),
+        move |joined| {
+            accounts_message(AccountsMessage::SignedIn {
+                generation,
+                result: joined.unwrap_or_else(|join| Err(MailError::Protocol(join.to_string()))),
+            })
+        },
+    )
+}
+
+/// The browser came back: the refresh token waits for Save, the access token
+/// goes to the check that lists the folders.
+fn signed_in(
+    settings: &mut Settings,
+    generation: u64,
+    result: Result<OutlookTokens, MailError>,
+    ctx: &Ctx<'_>,
+) -> Task<Message> {
+    let Some(card) = settings
+        .page
+        .as_mut()
+        .and_then(|state| state.account.as_mut())
+    else {
+        return Task::none();
+    };
+    if card.generation != generation || card.phase != Phase::SigningIn {
+        return Task::none();
+    }
+    match result {
+        Ok(tokens) => {
+            card.refresh_token = Some(tokens.refresh);
+            card.phase = Phase::Idle;
+            start_check(card, Login::AccessToken(tokens.access), ctx)
+        }
+        Err(error) => {
+            card.phase = Phase::Idle;
+            card.error = Some(error);
+            Task::none()
+        }
+    }
+}
+
+fn save(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
+    let Some(state) = settings.page.as_mut() else {
+        return Task::none();
+    };
+    let mut accounts = saved_accounts(state);
+    let Some(card) = state.account.as_mut() else {
+        return Task::none();
+    };
+    let needs_login = card.editing.is_none() && card.kind == MailKind::Outlook;
+    if !card.can_save() || (needs_login && card.refresh_token.is_none()) {
+        return Task::none();
+    }
+    let id = match &card.editing {
+        Some(saved) => saved.id.clone(),
+        None => {
+            let taken: Vec<&str> = accounts.iter().map(|account| account.id.as_str()).collect();
+            derive_mail_account_id(&card.address, &taken)
+        }
+    };
+    let Some(account) = card.account(&id) else {
+        return Task::none();
+    };
+    if let Err(error) = keep_secrets(card, &id, ctx) {
+        card.error = Some(error);
+        return Task::none();
+    }
+    card.error = None;
+    card.write_note = None;
+    match accounts.iter_mut().find(|known| known.id == id) {
+        Some(known) => *known = account,
+        None => accounts.push(account),
+    }
+    write_setting(settings, SettingChange::MailAccounts(accounts), ctx)
+}
+
+fn keep_secrets(card: &AccountCard, id: &str, ctx: &Ctx<'_>) -> Result<(), MailError> {
+    if card.password_typed() {
+        ctx.mail_secrets
+            .set(id, SecretKind::AppPassword, card.password.expose())?;
+    }
+    if let Some(refresh) = &card.refresh_token {
+        ctx.mail_secrets
+            .set(id, SecretKind::RefreshToken, refresh.expose())?;
+    }
+    Ok(())
+}
+
+/// Takes the mailbox out of the config; its secrets go once the file is written.
+fn remove(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
+    let Some(state) = settings.page.as_mut() else {
+        return Task::none();
+    };
+    let Some(id) = state.account_to_remove.take() else {
+        return Task::none();
+    };
+    let kept: Vec<MailAccount> = saved_accounts(state)
+        .into_iter()
+        .filter(|account| account.id != id)
+        .collect();
+    write_setting(settings, SettingChange::MailAccounts(kept), ctx)
+}
+
+/// The secrets of the accounts a written list no longer has. A secret left
+/// behind is harmless, an account without its password is not, so this runs
+/// only after the write.
+pub fn forget_removed(
+    before: &[MailAccount],
+    kept: &[MailAccount],
+    ctx: &Ctx<'_>,
+) -> Result<(), MailError> {
+    before
+        .iter()
+        .filter(|old| !kept.iter().any(|account| account.id == old.id))
+        .try_for_each(|old| {
+            [SecretKind::AppPassword, SecretKind::RefreshToken]
+                .into_iter()
+                .try_for_each(|kind| ctx.mail_secrets.forget(&old.id, kind))
+        })
+}

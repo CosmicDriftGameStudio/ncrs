@@ -1,2 +1,29 @@
 //! The mail tab: the mailboxes of every account, a mail list with the preview in the other panel,
-//! a mail read in full with its attachments. The connection itself lives in `ncrs-mail`.
+//! a mail read in full with its attachments. The connection itself lives in `ncrs-mail`; this
+//! crate only knows the [`MailSource`] port the app plugs it into.
+
+mod action;
+mod ctx;
+mod message;
+mod shortcuts;
+mod source;
+mod state;
+mod texts;
+mod update;
+mod view;
+
+pub use action::Action;
+pub use ctx::{Ctx, ViewCtx};
+pub use message::{Done, Message, Scope};
+pub use shortcuts::{
+    commands, mail_key, message_of_command, KeyMode, MailKeys, MailKeysError, Shortcut,
+};
+pub use source::{
+    AccountState, AttachmentItem, AttachmentProblem, MailBody, MailEvent, MailItem, MailRef,
+    MailSource, Mailbox, SourceError, SyncProgress,
+};
+pub use state::{DeleteAsk, Failure, MovePicker, State};
+pub use update::{
+    list_job, open, open_reading, run_job, subscription, update, Job, Outcome, LIST_ID, READ_ID,
+};
+pub use view::{tab_title, view};

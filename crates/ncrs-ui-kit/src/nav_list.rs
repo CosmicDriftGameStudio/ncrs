@@ -82,9 +82,14 @@ fn head<'a, M: 'a>(group: &NavGroup<M>, palette: &Palette) -> Element<'a, M> {
             .color(palette.dim_text)
             .wrapping(Wrapping::None)
     };
-    let mut line = row![dim(group.head.to_uppercase())].spacing(spacing::XS);
+    let mut line = row![dim(group.head.to_uppercase())].spacing(spacing::M);
     if let Some(mark) = &group.mark {
-        line = line.push(dim(mark.clone()));
+        line = line.push(
+            text(format!("\u{b7} {mark}"))
+                .size(font_size::SMALL)
+                .color(palette.error)
+                .wrapping(Wrapping::None),
+        );
     }
     container(line)
         .padding(Padding {

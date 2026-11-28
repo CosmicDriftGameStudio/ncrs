@@ -1,15 +1,16 @@
 //! The dialog in which git asks for a login: a user name, a password or
 //! passphrase (shown as dots), or a yes or no.
 
-use iced::widget::column;
-use iced::{Element, Size};
+use iced::widget::text::Wrapping;
+use iced::widget::{column, container, row, text};
+use iced::{alignment, Element, Size};
 use ncrs_core::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
 
 use crate::format::ellipsize_end;
 use crate::frame::{DialogSize, Frame};
 use crate::kit::{button, dim, enter_button, paragraph, secret_field, text_field, Tone};
-use crate::theme::spacing;
+use crate::theme::{font_size, size, spacing};
 
 /// The id of the answer field.
 pub const CREDENTIAL_ID: &str = "git-credential";
@@ -145,6 +146,83 @@ impl<'a, M: Clone + 'a, F: Fn(String) -> M + 'a> CredentialDialog<'a, M, F> {
             palette,
         )
         .buttons(buttons)
+        .on_close(self.cancel)
+        .into_element()
+    }
+}
+
+/// A labelled line of a form: the label in the column of labels, the control
+/// next to it.
+pub fn form_line<'a, M: Clone + 'a>(
+    label: &str,
+    control: Element<'a, M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    row![
+        container(
+            text(label.to_owned())
+                .size(font_size::BODY)
+                .color(palette.dim_text)
+                .wrapping(Wrapping::None)
+        )
+        .width(size::FORM_LABEL),
+        control,
+    ]
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center)
+    .into()
+}
+
+/// Like [`form_line`], with the label at the top, for a control of several lines.
+pub fn form_block<'a, M: Clone + 'a>(
+    label: &str,
+    control: Element<'a, M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    row![
+        container(
+            text(label.to_owned())
+                .size(font_size::BODY)
+                .color(palette.dim_text)
+                .wrapping(Wrapping::None)
+        )
+        .width(size::FORM_LABEL),
+        control,
+    ]
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Top)
+    .into()
+}
+
+/// The dialog with several fields: a login that is more than one question,
+/// like the account of a mailbox. The caller builds the lines (see
+/// [`form_line`]) and the buttons; the frame is the one of the single question.
+pub struct CredentialForm<'a, M> {
+    pub title: String,
+    pub lines: Vec<Element<'a, M>>,
+    pub buttons: Vec<Element<'a, M>>,
+    pub cancel: M,
+}
+
+impl<M> std::fmt::Debug for CredentialForm<'_, M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CredentialForm")
+            .field("title", &self.title)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a, M: Clone + 'a> CredentialForm<'a, M> {
+    pub fn view(self, window: Size, lang: Language, palette: &Palette) -> Element<'a, M> {
+        Frame::new(
+            self.title,
+            column(self.lines).spacing(spacing::XS),
+            DialogSize::Medium,
+            window,
+            lang,
+            palette,
+        )
+        .buttons(self.buttons)
         .on_close(self.cancel)
         .into_element()
     }

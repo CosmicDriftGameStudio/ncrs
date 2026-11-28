@@ -29,6 +29,9 @@ fn services() -> Services {
         download_ai_model: |_| panic!("no download in this test"),
         check_ai_server: |_| panic!("no request in this test"),
         store_ai_key: |_, _, _| panic!("no keychain in this test"),
+        check_mail: |_| panic!("no mail server in this test"),
+        sign_in_outlook: |_| panic!("no browser in this test"),
+        open_link: |_| panic!("no browser in this test"),
     }
 }
 
@@ -73,6 +76,7 @@ impl World {
             hermes_on: true,
             usage_log: None,
             git_shortcuts: Vec::new(),
+            mail_secrets: Arc::new(ncrs_mail::InMemoryMailSecrets::new()),
             services: services(),
         };
         let (task, actions) = update(&mut self.settings, Message::Settings(message), &ctx);

@@ -64,6 +64,9 @@ pub enum SettingChange {
     AiProvider(AiProviderChoice),
     /// The whole list of saved SFTP servers, as it is to be written.
     Servers(Vec<ServerEntry>),
+    /// The whole list of `[[mail.account]]`, as it is to be written. The
+    /// passwords and sign-ins are in the keychain, not here.
+    MailAccounts(Vec<ncrs_config::config::MailAccount>),
     /// The whole list of `[[open.by_type]]` rules, as it is to be written.
     OpenRules(Vec<ncrs_fs::OpenRule>),
     /// One whole list of the user's own names, accounts or tax numbers.
@@ -258,6 +261,8 @@ pub enum SettingsMessage {
     WithdrawAiConsent(ncrs_ai::ConsentPurpose),
     /// Save on the AI page: address, model and key together.
     SaveServer,
+    /// The mailbox dialog and the question before a mailbox is removed.
+    Accounts(crate::accounts::AccountsMessage),
     /// The key was kept in the keychain, or why not.
     AiKeyStored(Result<(), String>),
     /// The period of the Usage page, in days.
