@@ -11,7 +11,7 @@ use ncrs_intake::{canonical_path, LocationTransfer, OnNoText, OnSeveralTargets, 
 
 use ncrs_config::config::Filing;
 
-use crate::source_dialog::SourceField;
+use crate::source_dialog::{MailAccountChoice, SourceField, SourceMedium};
 
 /// Runs listed before "Show all".
 pub const RUNS_SHOWN: usize = 3;
@@ -24,6 +24,8 @@ pub struct SortingPage {
     pub all_runs: bool,
     /// The source whose folder is being chosen again.
     pub repick: Option<PathBuf>,
+    /// The mail accounts of the config, to name the mail sources.
+    pub accounts: Vec<MailAccountChoice>,
 }
 
 /// Why a source does something, or nothing, right now.
@@ -103,6 +105,13 @@ pub enum SortingMessage {
     AddSource,
     ChangeSource(usize),
     RemoveSource(usize),
+    /// The mail source at this place of `Filing.mail_sources`.
+    ChangeMailSource(usize),
+    RemoveMailSource(usize),
+    SetMedium(SourceMedium),
+    /// The id of the account.
+    SetMailAccount(String),
+    MailFolder(String),
     /// "Choose folder again": the entry keeps everything but its folder.
     RepickSource(usize),
     /// The files of the source that wait for an answer, in the plan.

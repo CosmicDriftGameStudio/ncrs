@@ -20,10 +20,10 @@ use crate::message::{FilingStatusMessage, HermesPage, Message};
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
 use crate::ui::{
-    activity as activity_ui, confirm_again as confirm_again_ui, filing_status as filing_status_ui,
-    rules as rules_ui, saved_queries as saved_queries_ui, sorting as sorting_ui,
-    source_dialog as source_dialog_ui, suggest as suggest_ui, tags as tags_ui,
-    target_dialog as target_dialog_ui,
+    activity as activity_ui, automatic_ask as automatic_ask_ui, confirm_again as confirm_again_ui,
+    filing_status as filing_status_ui, rules as rules_ui, saved_queries as saved_queries_ui,
+    sorting as sorting_ui, source_dialog as source_dialog_ui, suggest as suggest_ui,
+    tags as tags_ui, target_dialog as target_dialog_ui,
 };
 
 /// What drawing the Hermes pages reads from the app.
@@ -216,6 +216,9 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
             .tags
             .as_ref()
             .and_then(|state| tags_ui::dialog(state, window, lang, palette)),
+        hermes.automatic.current().map(|ask| {
+            automatic_ask_ui::question(ask, hermes.rules.as_ref(), window, lang, palette)
+        }),
     ]
     .into_iter()
     .flatten()

@@ -5,10 +5,11 @@ use std::path::Path;
 
 use iced::widget::{container, Row};
 use iced::{alignment, Element};
-use ncrs_config::config::{Filing, SourceSetting};
+use ncrs_config::config::{Filing, MailSourceSetting, PauseReason, SourceSetting};
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_intake::{LocationTransfer, OnNoText};
+use ncrs_index::TargetId;
+use ncrs_intake::{LocationTransfer, MailSortSource, OnNoText};
 use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::hermes_kit::{self as page_kit, ChipKind, GAP_S, GAP_XS};
 use ncrs_ui_kit::kit::{self, Tone};
@@ -16,6 +17,7 @@ use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
 use crate::message::Message;
 use crate::sorting_page::{SortingMessage, SortingPage, SourceState};
+use crate::source_dialog::MailAccountChoice;
 use crate::target_dialog::target_name;
 
 fn send(message: SortingMessage) -> Message {
@@ -38,6 +40,13 @@ pub fn group<'a>(
             source_row(index, setting, state, filing, home, lang, palette)
         })
         .collect();
+    rows.extend(
+        filing
+            .mail_sources
+            .iter()
+            .enumerate()
+            .map(|(index, setting)| mail_row(index, setting, page, filing, lang, palette)),
+    );
     if rows.is_empty() {
         rows.push(SettingRow::text(
             lang.text(Msg::SortingSourcesEmpty).to_owned(),
@@ -106,7 +115,55 @@ fn source_row<'a>(
     SettingRow::listed_columns(
         name,
         Some(shown_path(&source.path, home)),
-        |colors| route(setting, filing, colors),
+        |colors| route(&source.include, &source.targets, filing, colors),
+        Some(status),
+        buttons,
+        palette,
+    )
+}
+
+/// "Work › Invoices": the name of the account, else its id, and the folder.
+pub fn mail_source_label(source: &MailSortSource, accounts: &[MailAccountChoice]) -> String {
+    let account = accounts
+        .iter()
+        .find(|listed| listed.id == source.account)
+        .map_or(source.account.as_str(), |listed| listed.name.as_str());
+    format!("{account} › {}", source.folder)
+}
+
+/// A mailbox that attachments are filed from: its folder as the name, the
+/// account below it.
+fn mail_row<'a>(
+    index: usize,
+    setting: &MailSourceSetting,
+    page: &SortingPage,
+    filing: &Filing,
+    lang: Language,
+    palette: &Palette,
+) -> SettingRow<'a, Message> {
+    let source = &setting.source;
+    let status = match &setting.paused {
+        Some(PauseReason::UnknownAccount(_)) => lang.text(Msg::SortingStateNoAccount).to_owned(),
+        Some(PauseReason::InvalidGlob(_)) => lang.text(Msg::SortingStateGlobError).to_owned(),
+        Some(_) => lang.text(Msg::SortingStatePaused).to_owned(),
+        None => lang.text(Msg::SortingMailSummary).to_owned(),
+    };
+    let buttons = vec![
+        RowButton::new(
+            lang.text(Msg::SortingChange),
+            Some(send(SortingMessage::ChangeMailSource(index))),
+            Tone::Secondary,
+        ),
+        RowButton::new(
+            lang.text(Msg::SortingRemove),
+            Some(send(SortingMessage::RemoveMailSource(index))),
+            Tone::Secondary,
+        ),
+    ];
+    SettingRow::listed_columns(
+        mail_source_label(source, &page.accounts),
+        None,
+        |colors| route(&source.include, &source.targets, filing, colors),
         Some(status),
         buttons,
         palette,
@@ -114,21 +171,19 @@ fn source_row<'a>(
 }
 
 /// "[*.pdf] → [T1 Documents] [T2 Firm]".
-fn route<'a>(setting: &SourceSetting, filing: &Filing, palette: &Palette) -> Element<'a, Message> {
-    let source = &setting.source;
+fn route<'a>(
+    include: &str,
+    target_ids: &[TargetId],
+    filing: &Filing,
+    palette: &Palette,
+) -> Element<'a, Message> {
     let mut line = Row::new()
         .spacing(GAP_S)
         .align_y(alignment::Vertical::Center);
-    if !source.include.is_empty() {
-        line = line.push(page_kit::chip(
-            &source.include,
-            ChipKind::Automatic,
-            None,
-            palette,
-        ));
+    if !include.is_empty() {
+        line = line.push(page_kit::chip(include, ChipKind::Automatic, None, palette));
     }
-    let targets: Vec<Element<'a, Message>> = source
-        .targets
+    let targets: Vec<Element<'a, Message>> = target_ids
         .iter()
         .filter_map(|id| {
             let at = filing

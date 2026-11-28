@@ -4,6 +4,7 @@
 
 pub mod action;
 pub mod activity_page;
+pub mod automatic_ask;
 pub mod condition_editor;
 pub mod ctx;
 pub mod cursor_roles;

@@ -2,11 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
-use ncrs_config::config::{same_folder, Filing, SourceSetting};
+use ncrs_config::config::{same_folder, Filing, MailAccount, MailSourceSetting, SourceSetting};
 use ncrs_filing::sorting::is_on_own_volume;
 use ncrs_fs::search::PathFilter;
 use ncrs_index::TargetId;
-use ncrs_intake::{LocationMode, LocationTransfer, OnNoText, OnSeveralTargets, SortSource};
+use ncrs_intake::{
+    LocationMode, LocationTransfer, MailSortSource, OnNoText, OnSeveralTargets, SortSource,
+};
 
 use crate::sorting_page::{own_volume_to_save, typed_path};
 
@@ -16,9 +18,41 @@ pub enum SourceDialogKind {
     Once,
 }
 
+/// What the source reads from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceMedium {
+    Folder,
+    Mailbox,
+}
+
+/// A mail account as the dialog offers it: stored by `id`, shown by `name`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailAccountChoice {
+    pub id: String,
+    pub name: String,
+    pub folders: Vec<String>,
+}
+
+impl MailAccountChoice {
+    pub fn of_all(accounts: &[MailAccount]) -> Vec<Self> {
+        accounts
+            .iter()
+            .map(|account| Self {
+                id: account.id.clone(),
+                name: account.name.clone(),
+                folders: account.folders.clone(),
+            })
+            .collect()
+    }
+}
+
 /// The fields the keyboard walks through, in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceField {
+    /// Folder or mailbox; only in a dialog of a watched source.
+    Medium,
+    Account,
+    MailFolder,
     Folder,
     Include,
     Exclude,
@@ -41,20 +75,25 @@ pub enum FolderCheck {
 }
 
 /// The fields of a dialog that lists this many targets.
-fn fields(targets: usize) -> Vec<SourceField> {
-    let mut fields = vec![
-        SourceField::Folder,
-        SourceField::Include,
-        SourceField::Exclude,
-    ];
+fn fields(kind: SourceDialogKind, medium: SourceMedium, targets: usize) -> Vec<SourceField> {
+    let mut fields = Vec::new();
+    if kind == SourceDialogKind::Watched {
+        fields.push(SourceField::Medium);
+    }
+    match medium {
+        SourceMedium::Folder => fields.push(SourceField::Folder),
+        SourceMedium::Mailbox => fields.extend([SourceField::Account, SourceField::MailFolder]),
+    }
+    fields.extend([SourceField::Include, SourceField::Exclude]);
     fields.extend((0..targets).map(SourceField::Target));
-    fields.extend([
-        SourceField::AddTarget,
-        SourceField::When,
-        SourceField::Files,
-        SourceField::NoText,
-        SourceField::Several,
-    ]);
+    fields.extend([SourceField::AddTarget, SourceField::When]);
+    if medium == SourceMedium::Folder {
+        fields.extend([
+            SourceField::Files,
+            SourceField::NoText,
+            SourceField::Several,
+        ]);
+    }
     fields
 }
 
@@ -64,6 +103,8 @@ pub enum SourceProblem {
     FolderMissing,
     InsideTarget,
     NoTarget,
+    NoAccount,
+    NoMailFolder,
     /// The pattern as typed, and the field it is in.
     Glob {
         field: SourceField,
@@ -75,6 +116,14 @@ pub enum SourceProblem {
 #[derive(Debug, Clone)]
 pub struct SourceDialog {
     pub kind: SourceDialogKind,
+    pub medium: SourceMedium,
+    /// The configured mail accounts, as of the last message of the page.
+    pub accounts: Vec<MailAccountChoice>,
+    /// The id of the chosen account.
+    pub mail_account: Option<String>,
+    pub mail_folder: String,
+    /// Account and folder of the mail source this edits; `None` for a new one.
+    pub replacing_mail: Option<(String, String)>,
     /// The folder of the source this edits; `None` for a new one.
     pub replacing: Option<PathBuf>,
     /// What is saved for the folder of the source this edits.
@@ -107,6 +156,11 @@ impl SourceDialog {
         });
         let mut dialog = Self {
             kind,
+            medium: SourceMedium::Folder,
+            accounts: Vec::new(),
+            mail_account: None,
+            mail_folder: String::new(),
+            replacing_mail: None,
             replacing: None,
             own_volume: None,
             folder: folder
@@ -130,6 +184,85 @@ impl SourceDialog {
         dialog
     }
 
+    /// The dialog of an existing mail source, filled in.
+    pub fn for_mail_source(
+        setting: &MailSourceSetting,
+        accounts: Vec<MailAccountChoice>,
+        filing: &Filing,
+    ) -> Self {
+        let source = &setting.source;
+        let mut dialog = Self::new(SourceDialogKind::Watched, None, filing);
+        dialog.medium = SourceMedium::Mailbox;
+        dialog.accounts = accounts;
+        dialog.mail_account = Some(source.account.clone());
+        dialog.mail_folder.clone_from(&source.folder);
+        dialog.replacing_mail = Some((source.account.clone(), source.folder.clone()));
+        dialog.include.clone_from(&source.include);
+        dialog.exclude.clone_from(&source.exclude);
+        dialog.targets.clone_from(&source.targets);
+        dialog.watch = source.watch;
+        dialog.focus = SourceField::MailFolder;
+        dialog
+    }
+
+    /// Takes the accounts the app has now; an account that is gone from the
+    /// config stays chosen, so the draft shows the problem.
+    pub fn refresh_accounts(&mut self, accounts: Vec<MailAccountChoice>) {
+        self.accounts = accounts;
+    }
+
+    /// The other medium. A mailbox starts with the first account when none is
+    /// chosen.
+    pub fn set_medium(&mut self, medium: SourceMedium) {
+        if self.kind == SourceDialogKind::Once {
+            return;
+        }
+        self.medium = medium;
+        if medium == SourceMedium::Mailbox && self.mail_account.is_none() {
+            self.choose_account(self.accounts.first().map(|account| account.id.clone()));
+        }
+    }
+
+    /// Another account: a folder the account does not list is replaced by its
+    /// first one.
+    pub fn choose_account(&mut self, id: Option<String>) {
+        self.mail_account = id;
+        let listed = self.chosen_folders();
+        if !listed.is_empty() && !listed.contains(&self.mail_folder) {
+            self.mail_folder = listed.first().cloned().unwrap_or_default();
+        }
+    }
+
+    /// The folders the chosen account lists; empty when it lists none, then
+    /// the folder is typed.
+    pub fn chosen_folders(&self) -> Vec<String> {
+        self.chosen_account()
+            .map(|account| account.folders.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn chosen_account(&self) -> Option<&MailAccountChoice> {
+        let id = self.mail_account.as_deref()?;
+        self.accounts.iter().find(|account| account.id == id)
+    }
+
+    /// The mail source the draft stands for; `None` while no account or
+    /// folder is named.
+    pub fn mail_source(&self) -> Option<MailSortSource> {
+        let folder = self.mail_folder.trim();
+        if folder.is_empty() {
+            return None;
+        }
+        Some(MailSortSource {
+            account: self.mail_account.clone()?,
+            folder: folder.to_owned(),
+            include: self.include.trim().to_owned(),
+            exclude: self.exclude.trim().to_owned(),
+            targets: self.targets.clone(),
+            watch: self.watch,
+        })
+    }
+
     fn take_over(&mut self, setting: &SourceSetting) {
         let source = &setting.source;
         self.replacing = Some(source.path.clone());
@@ -144,7 +277,7 @@ impl SourceDialog {
     }
 
     pub fn move_focus(&mut self, forward: bool, targets: usize) {
-        let fields = fields(targets);
+        let fields = fields(self.kind, self.medium, targets);
         let at = fields
             .iter()
             .position(|field| *field == self.focus)
@@ -162,6 +295,23 @@ impl SourceDialog {
             *value = if *value == one { other } else { one };
         }
         match self.focus {
+            SourceField::Medium => self.set_medium(match self.medium {
+                SourceMedium::Folder => SourceMedium::Mailbox,
+                SourceMedium::Mailbox => SourceMedium::Folder,
+            }),
+            SourceField::Account => self.choose_account(next_of(
+                self.accounts.iter().map(|account| account.id.as_str()),
+                self.mail_account.as_deref(),
+            )),
+            SourceField::MailFolder => {
+                let folders = self.chosen_folders();
+                if let Some(next) = next_of(
+                    folders.iter().map(String::as_str),
+                    Some(self.mail_folder.as_str()),
+                ) {
+                    self.mail_folder = next;
+                }
+            }
             SourceField::When if self.kind == SourceDialogKind::Watched => self.watch = !self.watch,
             SourceField::Files => flip(
                 &mut self.transfer,
@@ -215,14 +365,24 @@ impl SourceDialog {
     /// once the disk answered.
     pub fn problems(&self, filing: &Filing) -> Vec<SourceProblem> {
         let mut problems = Vec::new();
-        match &self.folder_check {
-            FolderCheck::Missing if !self.folder.trim().is_empty() => {
-                problems.push(SourceProblem::FolderMissing);
+        match self.medium {
+            SourceMedium::Folder => match &self.folder_check {
+                FolderCheck::Missing if !self.folder.trim().is_empty() => {
+                    problems.push(SourceProblem::FolderMissing);
+                }
+                FolderCheck::Found(path) if self.watch && inside_a_target(path, filing) => {
+                    problems.push(SourceProblem::InsideTarget);
+                }
+                FolderCheck::Looking | FolderCheck::Missing | FolderCheck::Found(_) => {}
+            },
+            SourceMedium::Mailbox => {
+                if self.chosen_account().is_none() {
+                    problems.push(SourceProblem::NoAccount);
+                }
+                if self.mail_folder.trim().is_empty() {
+                    problems.push(SourceProblem::NoMailFolder);
+                }
             }
-            FolderCheck::Found(path) if self.watch && inside_a_target(path, filing) => {
-                problems.push(SourceProblem::InsideTarget);
-            }
-            FolderCheck::Looking | FolderCheck::Missing | FolderCheck::Found(_) => {}
         }
         if self.targets.is_empty() {
             problems.push(SourceProblem::NoTarget);
@@ -239,9 +399,11 @@ impl SourceDialog {
     }
 
     pub fn can_be_saved(&self, filing: &Filing) -> bool {
-        !self.saving
-            && matches!(self.folder_check, FolderCheck::Found(_))
-            && self.problems(filing).is_empty()
+        let place_is_known = match self.medium {
+            SourceMedium::Folder => matches!(self.folder_check, FolderCheck::Found(_)),
+            SourceMedium::Mailbox => true,
+        };
+        !self.saving && place_is_known && self.problems(filing).is_empty()
     }
 
     /// Watched, the folder holds a target or a folder of the index: the pipeline
@@ -280,6 +442,15 @@ impl SourceDialog {
             several: self.several,
         }
     }
+}
+
+/// The entry after `current` in `listed`, round; the first one when `current`
+/// is not there. `None` for an empty list.
+fn next_of<'a>(listed: impl Iterator<Item = &'a str>, current: Option<&str>) -> Option<String> {
+    let all: Vec<&str> = listed.collect();
+    let at = current.and_then(|name| all.iter().position(|entry| *entry == name));
+    let next = at.map_or(0, |found| (found + 1) % all.len());
+    all.get(next).map(|entry| (*entry).to_owned())
 }
 
 fn target_ids(filing: &Filing) -> impl Iterator<Item = &TargetId> {
@@ -493,13 +664,133 @@ mod tests {
     fn tab_walks_the_fields_round_and_arrows_flip_the_focused_choice() {
         let mut draft = SourceDialog::new(SourceDialogKind::Watched, None, &Filing::default());
         draft.move_focus(false, 0);
+        assert_eq!(draft.focus, SourceField::Medium);
+        draft.move_focus(false, 0);
         assert_eq!(draft.focus, SourceField::Several);
         draft.step_choice();
         assert_eq!(draft.several, OnSeveralTargets::CopyToAll);
         draft.move_focus(true, 0);
+        assert_eq!(draft.focus, SourceField::Medium);
+        draft.move_focus(true, 0);
         assert_eq!(draft.focus, SourceField::Folder);
         draft.step_choice();
         assert!(draft.watch, "a text field has no choice to flip");
+    }
+
+    fn two_accounts() -> Vec<MailAccountChoice> {
+        vec![
+            MailAccountChoice {
+                id: "work".to_owned(),
+                name: "Work".to_owned(),
+                folders: vec!["INBOX".to_owned(), "Invoices".to_owned()],
+            },
+            MailAccountChoice {
+                id: "home".to_owned(),
+                name: "Home".to_owned(),
+                folders: Vec::new(),
+            },
+        ]
+    }
+
+    fn mailbox_draft(filing: &Filing) -> SourceDialog {
+        let mut draft = SourceDialog::new(SourceDialogKind::Watched, None, filing);
+        draft.refresh_accounts(two_accounts());
+        draft.set_medium(SourceMedium::Mailbox);
+        draft
+    }
+
+    #[test]
+    fn a_mailbox_draft_starts_with_the_first_account_and_its_first_folder() {
+        let draft = mailbox_draft(&Filing::default());
+        assert_eq!(draft.mail_account.as_deref(), Some("work"));
+        assert_eq!(draft.mail_folder, "INBOX");
+    }
+
+    #[test]
+    fn a_mailbox_draft_needs_an_account_a_folder_and_a_target_but_no_folder_on_disk() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let (filing, id) = filing_with_target(&dir.path().join("docs"));
+        let mut draft = mailbox_draft(&filing);
+        assert_eq!(draft.problems(&filing), vec![SourceProblem::NoTarget]);
+        draft.toggle_target(&id);
+        assert!(draft.can_be_saved(&filing));
+        draft.mail_folder = "  ".to_owned();
+        assert_eq!(draft.problems(&filing), vec![SourceProblem::NoMailFolder]);
+        draft.mail_account = Some("gone".to_owned());
+        assert!(draft.problems(&filing).contains(&SourceProblem::NoAccount));
+        assert!(draft.mail_source().is_none());
+    }
+
+    #[test]
+    fn an_account_without_listed_folders_leaves_the_folder_to_be_typed() {
+        let mut draft = mailbox_draft(&Filing::default());
+        draft.choose_account(Some("home".to_owned()));
+        assert!(draft.chosen_folders().is_empty());
+        draft.mail_folder = "Archive/2025".to_owned();
+        draft.focus = SourceField::MailFolder;
+        draft.step_choice();
+        assert_eq!(draft.mail_folder, "Archive/2025");
+    }
+
+    #[test]
+    fn the_arrows_step_through_the_accounts_and_the_folders_of_one() {
+        let mut draft = mailbox_draft(&Filing::default());
+        draft.focus = SourceField::MailFolder;
+        draft.step_choice();
+        assert_eq!(draft.mail_folder, "Invoices");
+        draft.focus = SourceField::Account;
+        draft.step_choice();
+        assert_eq!(draft.mail_account.as_deref(), Some("home"));
+        draft.step_choice();
+        assert_eq!(draft.mail_account.as_deref(), Some("work"));
+        assert_eq!(draft.mail_folder, "Invoices");
+    }
+
+    #[test]
+    fn a_once_dialog_cannot_be_a_mailbox() {
+        let mut draft = SourceDialog::new(SourceDialogKind::Once, None, &Filing::default());
+        draft.refresh_accounts(two_accounts());
+        draft.set_medium(SourceMedium::Mailbox);
+        assert_eq!(draft.medium, SourceMedium::Folder);
+    }
+
+    #[test]
+    fn saving_a_mailbox_draft_writes_the_mail_source_and_an_edit_opens_it_filled_in() {
+        use ncrs_config::config::upsert_mail_source_with_home;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let docs = dir.path().join("docs");
+        std::fs::create_dir_all(&docs).expect("folder");
+        let config_path = dir.path().join("config.toml");
+        let (id, config) =
+            add_sort_target_with_home(&config_path, "Docs", &docs, None, Some(dir.path()))
+                .expect("a target in the config");
+        let mut draft = mailbox_draft(&config.filing);
+        draft.toggle_target(&id);
+        draft.include = "*.pdf".to_owned();
+        draft.exclude = "logo*".to_owned();
+        draft.watch = false;
+        let source = draft.mail_source().expect("a complete draft");
+        upsert_mail_source_with_home(&config_path, &source, Some(dir.path())).expect("written");
+
+        let read = load(&config_path).expect("read back").filing;
+        assert_eq!(read.mail_sources.len(), 1);
+        let written = &read.mail_sources[0];
+        assert_eq!(written.source.account, "work");
+        assert_eq!(written.source.folder, "INBOX");
+        assert_eq!(written.source.include, "*.pdf");
+        assert_eq!(written.source.exclude, "logo*");
+        assert_eq!(written.source.targets, vec![id]);
+        assert!(!written.source.watch);
+
+        let reopened = SourceDialog::for_mail_source(written, two_accounts(), &read);
+        assert_eq!(reopened.medium, SourceMedium::Mailbox);
+        assert_eq!(reopened.mail_account.as_deref(), Some("work"));
+        assert_eq!(reopened.mail_folder, "INBOX");
+        assert_eq!(reopened.include, "*.pdf");
+        assert_eq!(
+            reopened.replacing_mail,
+            Some(("work".to_owned(), "INBOX".to_owned()))
+        );
     }
 
     #[test]

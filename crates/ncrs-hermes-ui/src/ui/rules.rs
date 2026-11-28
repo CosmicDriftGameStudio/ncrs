@@ -8,7 +8,7 @@ use ncrs_config::config::{Filing, TargetSetting};
 use ncrs_config::palette::Palette;
 use ncrs_filing::rules_work::{SortTryRow, SortTryState};
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{DocumentFields, Kinds};
+use ncrs_index::{DocumentFields, Kinds, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_intake::{render_pattern_in, FILING_PLACEHOLDERS};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
@@ -34,6 +34,7 @@ const TARGET_DROPDOWN_WIDTH: f32 = 320.0;
 pub const NAME_FIELD_ID: &str = "rule-form-name";
 pub const TAG_FIELD_ID: &str = "rule-form-tag";
 const PATTERN_FIELD_ID: &str = "rule-form-pattern";
+pub const MAIL_MOVE_FIELD_ID: &str = "rule-form-mail-move";
 
 fn send(message: RulesMessage) -> Message {
     Message::Rules(message)
@@ -64,9 +65,11 @@ pub fn dialog<'a>(
     if state.is_confirming_delete() {
         return Some(delete_dialog(state, window, lang, palette));
     }
-    state
-        .form()
-        .map(|form| form_dialog(state, form, filing, window, lang, palette))
+    let form = state.form()?;
+    if form.confirming_automatic {
+        return Some(automatic_dialog(form, window, lang, palette));
+    }
+    Some(form_dialog(state, form, filing, window, lang, palette))
 }
 
 /// The question whether the rule in the form is removed; `None` while that
@@ -258,6 +261,12 @@ fn form_rows<'a>(
     rows.push(destination_row(form, filing, lang, palette));
     rows.push(pattern_row(form, lang, palette));
     rows.push(tags_row(form, lang, palette));
+    rows.push(page_kit::section(
+        lang.text(Msg::RulesFormMailSection),
+        palette,
+    ));
+    rows.push(mail_move_row(form, lang, palette));
+    rows.push(stage_row(form, lang, palette));
     rows
 }
 
@@ -275,6 +284,113 @@ fn full_width<'a>(
         column = column.push(extra);
     }
     column.into()
+}
+
+/// "Mail danach verschieben nach": the folder of the mail account; the mail is
+/// never deleted.
+fn mail_move_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {
+    page_kit::form_row(
+        lang.text(Msg::RulesFormMailMoveTo),
+        page_kit::text_field(
+            lang.text(Msg::RulesFormMailMoveToPlaceholder),
+            &form.mail_move_to,
+            MAIL_MOVE_FIELD_ID,
+            Some(|typed| send_form(RuleFormMessage::MailMoveTo(typed))),
+            send_form(RuleFormMessage::Save),
+            palette,
+        ),
+        Some(page_kit::hint(
+            lang.text(Msg::RulesFormMailMoveToHint).to_owned(),
+            palette,
+        )),
+        palette,
+    )
+}
+
+/// "Stufe": with OK, or by itself.
+fn stage_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {
+    let note = match form.stage {
+        RuleStage::WithOk => fill_template(
+            lang.text(Msg::RulesFormStageProgress),
+            &[
+                (
+                    "{done}",
+                    &form
+                        .unchanged_oks
+                        .min(UNCHANGED_OKS_FOR_AUTOMATIC)
+                        .to_string(),
+                ),
+                ("{of}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string()),
+            ],
+        ),
+        RuleStage::Automatic => lang.text(Msg::RulesFormStageAutomaticNote).to_owned(),
+    };
+    page_kit::form_row(
+        lang.text(Msg::RulesFormStage),
+        kit::focusable_segmented(
+            &[
+                (
+                    lang.text(Msg::RulesStageWithOk),
+                    send_form(RuleFormMessage::SetStage(RuleStage::WithOk)),
+                ),
+                (
+                    lang.text(Msg::RulesStageAutomatic),
+                    send_form(RuleFormMessage::SetStage(RuleStage::Automatic)),
+                ),
+            ],
+            usize::from(form.stage == RuleStage::Automatic),
+            true,
+            false,
+            palette,
+        ),
+        Some(page_kit::hint(note, palette)),
+        palette,
+    )
+}
+
+/// "Trotzdem automatisch": the rule has fewer OKs behind it than Hermes wants
+/// before it runs by itself.
+fn automatic_dialog<'a>(
+    form: &RuleForm,
+    window: Size,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let question = fill_template(
+        lang.text(Msg::RulesAutomaticConfirmQuestion),
+        &[
+            ("{done}", &form.unchanged_oks.to_string()),
+            ("{of}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string()),
+        ],
+    );
+    Frame::new(
+        lang.text(Msg::RulesAutomaticConfirmTitle),
+        Column::new().push(kit::paragraph(question, palette)),
+        DialogSize::Small,
+        window,
+        lang,
+        palette,
+    )
+    .buttons(vec![
+        kit::button(
+            lang.text(Msg::RulesCancel),
+            Some(send_form(RuleFormMessage::CancelAutomatic)),
+            Tone::Secondary,
+            palette,
+        ),
+        kit::button(
+            lang.text(Msg::RulesAutomaticConfirmAnyway),
+            Some(send_form(RuleFormMessage::ConfirmAutomatic)),
+            Tone::Primary,
+            palette,
+        ),
+    ])
+    .on_close(send_form(RuleFormMessage::CancelAutomatic))
+    .hints(KeyHints {
+        enter: false,
+        tab: false,
+    })
+    .into_element()
 }
 
 fn tags_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {

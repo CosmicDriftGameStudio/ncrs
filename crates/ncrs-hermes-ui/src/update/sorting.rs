@@ -5,7 +5,10 @@ use std::sync::Arc;
 
 use iced::widget::operation;
 use iced::Task;
-use ncrs_config::config::{remove_sort_source, upsert_sort_source, Filing, FilingWriteError};
+use ncrs_config::config::{
+    remove_mail_source, remove_sort_source, upsert_mail_source, upsert_sort_source, Filing,
+    FilingWriteError,
+};
 use ncrs_filing::sorting::is_on_own_volume;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_index::BatchId;
@@ -18,11 +21,14 @@ use crate::documents_facts::run_facts;
 use crate::message::Message;
 use crate::sorting_page::{own_volume_to_save, source_state, Loaded, SortingMessage, SortingPage};
 use crate::source_dialog::{
-    look_up_folder, FolderCheck, SourceDialog, SourceDialogKind, SourceField,
+    look_up_folder, FolderCheck, MailAccountChoice, SourceDialog, SourceDialogKind, SourceField,
+    SourceMedium,
 };
 use crate::state::Hermes;
 use crate::target_dialog::{TargetDialog, TargetsMessage};
-use crate::ui::source_dialog::{EXCLUDE_FIELD_ID, FOLDER_FIELD_ID, INCLUDE_FIELD_ID};
+use crate::ui::source_dialog::{
+    EXCLUDE_FIELD_ID, FOLDER_FIELD_ID, INCLUDE_FIELD_ID, MAIL_FOLDER_FIELD_ID,
+};
 
 /// Runs the history can list.
 const RUNS_LISTED_AT_MOST: usize = 50;
@@ -144,6 +150,12 @@ pub fn update(
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
+    if let Some(dialog) = hermes.source_dialog.as_mut() {
+        dialog.refresh_accounts(MailAccountChoice::of_all(ctx.mail_accounts));
+    }
+    if let Some(page) = hermes.sorting.as_mut() {
+        page.accounts = MailAccountChoice::of_all(ctx.mail_accounts);
+    }
     match message {
         SortingMessage::Loaded(result) => {
             match (*result, hermes.sorting.as_mut()) {
@@ -166,6 +178,38 @@ pub fn update(
             open_dialog(hermes, folder, SourceDialogKind::Watched)
         }
         SortingMessage::RemoveSource(index) => remove(hermes, index, ctx, actions),
+        SortingMessage::ChangeMailSource(index) => {
+            if let Some(setting) = hermes.filing_config.mail_sources.get(index) {
+                hermes.source_dialog = Some(SourceDialog::for_mail_source(
+                    setting,
+                    MailAccountChoice::of_all(ctx.mail_accounts),
+                    &hermes.filing_config,
+                ));
+            }
+            Task::none()
+        }
+        SortingMessage::RemoveMailSource(index) => remove_mail(hermes, index, ctx, actions),
+        SortingMessage::SetMedium(medium) => {
+            if let Some(dialog) = hermes.source_dialog.as_mut() {
+                dialog.set_medium(medium);
+                dialog.focus = SourceField::Medium;
+            }
+            Task::none()
+        }
+        SortingMessage::SetMailAccount(id) => {
+            if let Some(dialog) = hermes.source_dialog.as_mut() {
+                dialog.choose_account(Some(id));
+                dialog.focus = SourceField::Account;
+            }
+            Task::none()
+        }
+        SortingMessage::MailFolder(text) => {
+            if let Some(dialog) = hermes.source_dialog.as_mut() {
+                dialog.mail_folder = text;
+                dialog.focus = SourceField::MailFolder;
+            }
+            Task::none()
+        }
         SortingMessage::RepickSource(index) => {
             let folder = hermes
                 .filing_config
@@ -303,7 +347,13 @@ fn move_focus(hermes: &mut Hermes, forward: bool) -> Task<Message> {
         SourceField::Folder => operation::focus(FOLDER_FIELD_ID),
         SourceField::Include => operation::focus(INCLUDE_FIELD_ID),
         SourceField::Exclude => operation::focus(EXCLUDE_FIELD_ID),
-        SourceField::Target(_)
+        SourceField::MailFolder if dialog.chosen_folders().is_empty() => {
+            operation::focus(MAIL_FOLDER_FIELD_ID)
+        }
+        SourceField::Medium
+        | SourceField::Account
+        | SourceField::MailFolder
+        | SourceField::Target(_)
         | SourceField::AddTarget
         | SourceField::When
         | SourceField::Files
@@ -415,6 +465,9 @@ fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<M
     if !dialog.can_be_saved(&hermes.filing_config) {
         return Task::none();
     }
+    if dialog.medium == SourceMedium::Mailbox {
+        return save_mail(hermes, ctx, actions);
+    }
     let Some(config_path) = config_path(ctx, actions) else {
         return Task::none();
     };
@@ -428,6 +481,50 @@ fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<M
         source.path = ncrs_intake::canonical_path(&source.path).unwrap_or(source.path);
         upsert_sort_source(&config_path, &source, draft.replacing.as_deref())
     })
+}
+
+/// An edit that moved the source to another account or folder removes the old
+/// entry first.
+fn save_mail(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
+    let Some(dialog) = hermes.source_dialog.as_mut() else {
+        return Task::none();
+    };
+    let Some(source) = dialog.mail_source() else {
+        return Task::none();
+    };
+    let replacing = dialog.replacing_mail.clone();
+    let Some(config_path) = config_path(ctx, actions) else {
+        return Task::none();
+    };
+    dialog.saving = true;
+    write_task(move || {
+        if let Some((account, folder)) = replacing
+            .filter(|(account, folder)| *account != source.account || *folder != source.folder)
+        {
+            remove_mail_source(&config_path, &account, &folder)?;
+        }
+        upsert_mail_source(&config_path, &source)
+    })
+}
+
+fn remove_mail(
+    hermes: &Hermes,
+    index: usize,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
+    let Some(source) = hermes
+        .filing_config
+        .mail_sources
+        .get(index)
+        .map(|setting| setting.source.clone())
+    else {
+        return Task::none();
+    };
+    let Some(config_path) = config_path(ctx, actions) else {
+        return Task::none();
+    };
+    write_task(move || remove_mail_source(&config_path, &source.account, &source.folder))
 }
 
 fn show_plan(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
@@ -626,6 +723,7 @@ mod tests {
             trash: Bin(ncrs_fs::system_trash(None)),
             filing_tab_source: None,
             config_path: None,
+            mail_accounts: &[],
             home: &nowhere,
             filing_status_shortcut: None,
             active_panel_path: &nowhere,
@@ -701,5 +799,54 @@ mod tests {
         step(&mut hermes, SortingMessage::Enter);
 
         assert!(hermes.target_dialog.is_none());
+    }
+
+    #[test]
+    fn the_medium_choice_switches_the_dialog_to_a_mailbox_and_back() {
+        let mut hermes = hermes_with_dialog(&["main"]);
+
+        step(
+            &mut hermes,
+            SortingMessage::SetMedium(SourceMedium::Mailbox),
+        );
+        let mailbox = hermes.source_dialog.as_ref().expect("dialog");
+        assert_eq!(mailbox.medium, SourceMedium::Mailbox);
+        assert_eq!(mailbox.focus, SourceField::Medium);
+
+        step(
+            &mut hermes,
+            SortingMessage::MailFolder("Invoices".to_owned()),
+        );
+        let chosen = hermes.source_dialog.as_ref().expect("dialog");
+        assert_eq!(chosen.mail_folder, "Invoices");
+        assert_eq!(chosen.focus, SourceField::MailFolder);
+
+        step(&mut hermes, SortingMessage::SetMedium(SourceMedium::Folder));
+        let back = hermes.source_dialog.as_ref().expect("dialog");
+        assert_eq!(back.medium, SourceMedium::Folder);
+    }
+
+    #[test]
+    fn a_mailbox_draft_without_an_account_is_not_saved() {
+        let mut hermes = hermes_with_dialog(&["main"]);
+        step(
+            &mut hermes,
+            SortingMessage::SetMedium(SourceMedium::Mailbox),
+        );
+        step(
+            &mut hermes,
+            SortingMessage::MailFolder("Invoices".to_owned()),
+        );
+        step(
+            &mut hermes,
+            SortingMessage::ToggleTarget(TargetId::new("main").expect("id")),
+        );
+
+        step(&mut hermes, SortingMessage::Save);
+
+        assert!(hermes
+            .source_dialog
+            .as_ref()
+            .is_some_and(|dialog| !dialog.saving));
     }
 }

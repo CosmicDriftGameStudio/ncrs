@@ -7088,9 +7088,9 @@
     },
     {
       "key": "condition_editor.help",
-      "context": "Help text under the conditions of the rule form. Names the kinds of the first dropdown as the user sees them.",
-      "en": "“firma-a” also matches firma-a-gmbh. The first field offers: Tag, Word in the text, Sender address, Account (IBAN), Tax number, Folder. “has not” excludes.",
-      "de": "„firma-a“ passt auch auf firma-a-gmbh. Auswahl im ersten Feld: Schlagwort, Wort im Text, Absenderadresse, Konto (IBAN), Steuernummer, Ordner. „hat nicht“ schließt aus."
+      "context": "Help text under the conditions of the rule form: how a value matches and what has not does.",
+      "en": "“firma-a” also matches firma-a-gmbh. “has not” excludes.",
+      "de": "„firma-a“ passt auch auf firma-a-gmbh. „hat nicht“ schließt aus."
     },
     {
       "key": "rules.joiner_all_not",
@@ -11561,6 +11561,18 @@
       "context": "Source dialog: warning under the choice Watch, when a target or a folder of the index lies inside the chosen folder. New files in the folder are then not read and filed by themselves, only with the plan.",
       "en": "A target or a folder of the index lies inside this folder: new files are not filed by themselves, they appear in the plan.",
       "de": "In diesem Ordner liegt ein Ziel oder ein Ordner des Index: Neue Dateien werden nicht von selbst einsortiert, sie erscheinen im Plan."
+    },
+    {
+      "key": "sorting.hint_existing_stay_mail",
+      "context": "Source dialog, mailbox source: hint under the choice Watch. Mails that are in the mailbox folder already are not filed by themselves; they show up in the plan.",
+      "en": "Mails that are in the mailbox folder already stay; they appear in the plan.",
+      "de": "Mails, die schon im Postfach liegen, bleiben liegen und erscheinen im Plan."
+    },
+    {
+      "key": "sorting.hint_attachment_names",
+      "context": "Source dialog, mailbox source: hint under the fields Include and Exclude. The patterns are matched against the names of the attachments, not the mails.",
+      "en": "Matched against the names of the attachments.",
+      "de": "Gilt für die Namen der Anhänge."
     },
     {
       "key": "sorting.hint_existing_stay",
@@ -18797,6 +18809,186 @@
       "context": "Condition in a rule sentence on the rules page: the rule asks that the mail does not lie in one folder of its mail account. Takes the folder. Reads after “If” or after “and” / “or”.",
       "en": "the mail does not lie in the mail folder “{value}”",
       "de": "die Mail nicht im Mail-Ordner „{value}“ liegt"
+    },
+    {
+      "key": "sorting.field_medium",
+      "context": "Label of the choice in the source dialog: what the source files from, a folder on disk or a mailbox.",
+      "en": "Source type",
+      "de": "Art der Quelle"
+    },
+    {
+      "key": "sorting.medium_folder",
+      "context": "Choice in the source dialog: the source is a folder on disk. Short.",
+      "en": "Folder",
+      "de": "Ordner"
+    },
+    {
+      "key": "sorting.medium_mailbox",
+      "context": "Choice in the source dialog: the source is a folder of a mail account, the attachments of its mails are filed. Short.",
+      "en": "Mailbox",
+      "de": "Postfach"
+    },
+    {
+      "key": "sorting.field_account",
+      "context": "Label of the field in the source dialog for a mailbox: which mail account.",
+      "en": "Account",
+      "de": "Konto"
+    },
+    {
+      "key": "sorting.field_mail_folder",
+      "context": "Label of the field in the source dialog for a mailbox: the folder inside the mail account, for example Inbox.",
+      "en": "Mail folder",
+      "de": "Mail-Ordner"
+    },
+    {
+      "key": "sorting.no_accounts",
+      "context": "Shown in the source dialog for a mailbox when no mail account is set up yet.",
+      "en": "No mail account yet. Add one in the settings under Mail.",
+      "de": "Noch kein Mail-Konto. Lege eines in den Einstellungen unter Mail an."
+    },
+    {
+      "key": "sorting.problem_no_account",
+      "context": "Error under the account field of the source dialog: the chosen account does not exist (any more).",
+      "en": "This account is not set up.",
+      "de": "Dieses Konto ist nicht eingerichtet."
+    },
+    {
+      "key": "sorting.problem_no_mail_folder",
+      "context": "Hint under the mail folder field of the source dialog: no folder is named yet.",
+      "en": "Name the folder of the mailbox, for example Inbox.",
+      "de": "Nenne den Ordner im Postfach, zum Beispiel Inbox."
+    },
+    {
+      "key": "sorting.state_no_account",
+      "context": "Status of a mailbox source in the list of sources: its account is not in the settings any more, so nothing is filed from it.",
+      "en": "Paused: the account is gone",
+      "de": "Pausiert: das Konto fehlt"
+    },
+    {
+      "key": "sorting.mail_summary",
+      "context": "Status of a mailbox source that works in the list of sources: marks the row as a mailbox, not a folder.",
+      "en": "Mailbox",
+      "de": "Postfach"
+    },
+    {
+      "key": "rules.form_mail_section",
+      "context": "Heading of the part of the rule dialog that is about mail.",
+      "en": "For mail",
+      "de": "Für Mails"
+    },
+    {
+      "key": "rules.form_mail_move_to",
+      "context": "Label of the field in the rule dialog: the folder in the mail account that a mail is moved to after its attachments were filed.",
+      "en": "Move mail to",
+      "de": "Mail verschieben"
+    },
+    {
+      "key": "rules.form_mail_move_to_placeholder",
+      "context": "Placeholder of the field for the folder the mail is moved to; an example folder name.",
+      "en": "Folder, for example Filed",
+      "de": "Ordner, zum Beispiel Abgelegt"
+    },
+    {
+      "key": "rules.form_mail_move_to_hint",
+      "context": "Note under the field for the folder the mail is moved to. A rule never deletes mail.",
+      "en": "Empty leaves the mail where it is. Mail is never deleted.",
+      "de": "Leer lässt die Mail, wo sie ist. Mails werden nie gelöscht."
+    },
+    {
+      "key": "rules.form_stage",
+      "context": "Label of the choice in the rule dialog: whether the rule asks for an OK each time or runs by itself.",
+      "en": "Stage",
+      "de": "Stufe"
+    },
+    {
+      "key": "rules.stage_with_ok",
+      "context": "Choice of the stage of a rule: every plan of the rule waits for the user's OK.",
+      "en": "With OK",
+      "de": "Mit OK"
+    },
+    {
+      "key": "rules.stage_automatic",
+      "context": "Choice of the stage of a rule: the rule runs by itself without asking. Also the label on the dots of a rule that does.",
+      "en": "Automatic",
+      "de": "Automatisch"
+    },
+    {
+      "key": "rules.form_stage_progress",
+      "context": "Note under the stage choice and label of the dots under a rule in the list. {done} is how many times in a row the user confirmed the plan of the rule without a change, {of} how many are needed before Hermes offers to run it by itself.",
+      "en": "OK {done} of {of}",
+      "de": "OK {done} von {of}"
+    },
+    {
+      "key": "rules.form_stage_automatic_note",
+      "context": "Note under the stage choice when the rule runs by itself.",
+      "en": "The rule files by itself, without asking.",
+      "de": "Die Regel sortiert von selbst ein, ohne zu fragen."
+    },
+    {
+      "key": "rules.mail_moves_to",
+      "context": "Line under a rule in the list: the mail goes to this folder of its account after filing. {folder} is the folder name.",
+      "en": "Mail afterwards → {folder}",
+      "de": "Mail danach → {folder}"
+    },
+    {
+      "key": "rules.automatic_confirm_title",
+      "context": "Title of the question when the user sets a rule to automatic that has few OKs behind it.",
+      "en": "Automatic already?",
+      "de": "Schon automatisch?"
+    },
+    {
+      "key": "rules.automatic_confirm_question",
+      "context": "Question when the user sets a rule to automatic before Hermes would offer it. {done} is the OKs in a row without a change so far, {of} how many Hermes wants.",
+      "en": "You confirmed this rule {done} times in a row without a change; Hermes would wait for {of}. It then files without asking. Set it to automatic anyway?",
+      "de": "Du hast diese Regel {done} Mal hintereinander ohne Änderung bestätigt; Hermes würde bis {of} warten. Sie sortiert dann ein, ohne zu fragen. Trotzdem auf automatisch stellen?"
+    },
+    {
+      "key": "rules.automatic_confirm_anyway",
+      "context": "Button of the question when the user sets a rule to automatic early: do it anyway.",
+      "en": "Automatic anyway",
+      "de": "Trotzdem automatisch"
+    },
+    {
+      "key": "rules.automatic_ask_title",
+      "context": "Title of the question Hermes asks when a rule of mail was confirmed often enough without a change.",
+      "en": "Automatic from now on?",
+      "de": "Ab jetzt automatisch?"
+    },
+    {
+      "key": "rules.times_three",
+      "context": "Number of times in a sentence: exactly three, one word.",
+      "en": "three times",
+      "de": "dreimal"
+    },
+    {
+      "key": "rules.times_n",
+      "context": "Number of times in a sentence, for every number but three. {count} is the number.",
+      "en": "{count} times",
+      "de": "{count}-mal"
+    },
+    {
+      "key": "rules.automatic_ask_question",
+      "context": "Question that Hermes asks. {rule} is the name of the rule, {times} how often in a row the user confirmed its plan without a change (see rules.times_three and rules.times_n).",
+      "en": "You confirmed “{rule}” {times} in a row without a change. Should it file by itself from now on?",
+      "de": "„{rule}“ hast du {times} ohne Änderung bestätigt. Soll sie ab jetzt von selbst einsortieren?"
+    },
+    {
+      "key": "rules.automatic_ask_this_rule",
+      "context": "Stands for the name of a rule in the question about running by itself when the name is not known. Lower case, in the middle of a sentence.",
+      "en": "this rule",
+      "de": "diese Regel"
+    },
+    {
+      "key": "rules.automatic_ask_later",
+      "context": "Button of the question whether a rule may run by itself: not now, keep asking for an OK.",
+      "en": "Not now",
+      "de": "Noch nicht"
+    },
+    {
+      "key": "rules.automatic_ask_yes",
+      "context": "Button of the question whether a rule may run by itself: yes, from now on without asking.",
+      "en": "Yes, automatic",
+      "de": "Ja, automatisch"
     }
   ]
 }

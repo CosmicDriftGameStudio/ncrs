@@ -18,12 +18,15 @@ use ncrs_ui_kit::kit::{self, Check, Tone};
 
 use crate::message::Message;
 use crate::sorting_page::SortingMessage;
-use crate::source_dialog::{SourceDialog, SourceDialogKind, SourceField, SourceProblem};
+use crate::source_dialog::{
+    SourceDialog, SourceDialogKind, SourceField, SourceMedium, SourceProblem,
+};
 use crate::target_dialog::{target_name, TargetsMessage};
 
 pub const FOLDER_FIELD_ID: &str = "source-dialog-folder";
 pub const INCLUDE_FIELD_ID: &str = "source-dialog-include";
 pub const EXCLUDE_FIELD_ID: &str = "source-dialog-exclude";
+pub const MAIL_FOLDER_FIELD_ID: &str = "source-dialog-mail-folder";
 
 fn send(message: SortingMessage) -> Message {
     Message::Sorting(message)
@@ -42,37 +45,61 @@ pub fn view<'a>(
     let submit = send(SortingMessage::Save);
     let mut body = Column::new().spacing(GAP_S);
 
-    let folder_field = Row::new()
-        .spacing(GAP_S)
-        .align_y(alignment::Vertical::Center)
-        .push(noticed(
-            SourceField::Folder,
-            page_kit::text_field(
-                "",
-                &dialog.folder,
-                FOLDER_FIELD_ID,
-                Some(|typed| send(SortingMessage::FolderText(typed))),
-                submit.clone(),
-                palette,
-            ),
-        ))
-        .push(kit::button(
-            lang.text(Msg::SettingsChoose),
-            Some(send(SortingMessage::PickFolder)),
-            Tone::Secondary,
+    let mailbox = dialog.medium == SourceMedium::Mailbox;
+    if !once {
+        body = body.push(choice_row(
+            lang.text(Msg::SortingFieldMedium),
+            [
+                (
+                    Msg::SortingMediumFolder,
+                    SortingMessage::SetMedium(SourceMedium::Folder),
+                ),
+                (
+                    Msg::SortingMediumMailbox,
+                    SortingMessage::SetMedium(SourceMedium::Mailbox),
+                ),
+            ],
+            usize::from(mailbox),
+            dialog.focus == SourceField::Medium,
+            lang,
             palette,
         ));
-    body = body.push(page_kit::form_row(
-        lang.text(Msg::SortingFieldFolder),
-        folder_field.into(),
-        problem_line(&problems, lang, palette, |problem| {
-            matches!(
-                problem,
-                SourceProblem::FolderMissing | SourceProblem::InsideTarget
-            )
-        }),
-        palette,
-    ));
+    }
+    if mailbox {
+        body = mailbox_rows(body, dialog, &problems, submit.clone(), lang, palette);
+    } else {
+        let folder_field = Row::new()
+            .spacing(GAP_S)
+            .align_y(alignment::Vertical::Center)
+            .push(noticed(
+                SourceField::Folder,
+                page_kit::text_field(
+                    "",
+                    &dialog.folder,
+                    FOLDER_FIELD_ID,
+                    Some(|typed| send(SortingMessage::FolderText(typed))),
+                    submit.clone(),
+                    palette,
+                ),
+            ))
+            .push(kit::button(
+                lang.text(Msg::SettingsChoose),
+                Some(send(SortingMessage::PickFolder)),
+                Tone::Secondary,
+                palette,
+            ));
+        body = body.push(page_kit::form_row(
+            lang.text(Msg::SortingFieldFolder),
+            folder_field.into(),
+            problem_line(&problems, lang, palette, |problem| {
+                matches!(
+                    problem,
+                    SourceProblem::FolderMissing | SourceProblem::InsideTarget
+                )
+            }),
+            palette,
+        ));
+    }
     let glob_problem = |at: SourceField| {
         problem_line(
             &problems,
@@ -94,7 +121,7 @@ pub fn view<'a>(
                 palette,
             ),
         ),
-        glob_problem(SourceField::Include),
+        glob_problem(SourceField::Include).or_else(|| attachment_hint(dialog, lang, palette)),
         palette,
     ));
     body = body.push(page_kit::form_row(
@@ -110,7 +137,7 @@ pub fn view<'a>(
                 palette,
             ),
         ),
-        glob_problem(SourceField::Exclude),
+        glob_problem(SourceField::Exclude).or_else(|| attachment_hint(dialog, lang, palette)),
         palette,
     ));
     body = body.push(page_kit::form_row(
@@ -142,6 +169,9 @@ pub fn view<'a>(
         when_hints(dialog, filing, lang, palette),
         palette,
     ));
+    if mailbox {
+        return finish(body, dialog, filing, home, window, lang, palette);
+    }
     body = body.push(choice_row(
         lang.text(Msg::SortingFieldFiles),
         [
@@ -193,7 +223,105 @@ pub fn view<'a>(
         lang,
         palette,
     ));
+    finish(body, dialog, filing, home, window, lang, palette)
+}
 
+fn mailbox_rows<'a>(
+    body: Column<'a, Message>,
+    dialog: &SourceDialog,
+    problems: &[SourceProblem],
+    submit: Message,
+    lang: Language,
+    palette: &Palette,
+) -> Column<'a, Message> {
+    let accounts: Vec<(&str, Message)> = dialog
+        .accounts
+        .iter()
+        .map(|account| {
+            (
+                account.name.as_str(),
+                send(SortingMessage::SetMailAccount(account.id.clone())),
+            )
+        })
+        .collect();
+    let chosen = dialog
+        .accounts
+        .iter()
+        .position(|account| Some(&account.id) == dialog.mail_account.as_ref());
+    let account_field: Element<'a, Message> = if accounts.is_empty() {
+        page_kit::hint(lang.text(Msg::SortingNoAccounts).to_owned(), palette)
+    } else {
+        kit::focusable_segmented(
+            &accounts,
+            chosen.unwrap_or(usize::MAX),
+            true,
+            dialog.focus == SourceField::Account,
+            palette,
+        )
+    };
+    let listed = dialog.chosen_folders();
+    let folder_field: Element<'a, Message> = if listed.is_empty() {
+        noticed(
+            SourceField::MailFolder,
+            page_kit::text_field(
+                "",
+                &dialog.mail_folder,
+                MAIL_FOLDER_FIELD_ID,
+                Some(|typed| send(SortingMessage::MailFolder(typed))),
+                submit,
+                palette,
+            ),
+        )
+    } else {
+        let folders: Vec<(&str, Message)> = listed
+            .iter()
+            .map(|name| {
+                (
+                    name.as_str(),
+                    send(SortingMessage::MailFolder(name.clone())),
+                )
+            })
+            .collect();
+        let at = listed
+            .iter()
+            .position(|name| *name == dialog.mail_folder)
+            .unwrap_or(usize::MAX);
+        kit::focusable_segmented(
+            &folders,
+            at,
+            true,
+            dialog.focus == SourceField::MailFolder,
+            palette,
+        )
+    };
+    body.push(page_kit::form_row(
+        lang.text(Msg::SortingFieldAccount),
+        account_field,
+        problem_line(problems, lang, palette, |problem| {
+            matches!(problem, SourceProblem::NoAccount)
+        }),
+        palette,
+    ))
+    .push(page_kit::form_row(
+        lang.text(Msg::SortingFieldMailFolder),
+        folder_field,
+        problem_line(problems, lang, palette, |problem| {
+            matches!(problem, SourceProblem::NoMailFolder)
+        }),
+        palette,
+    ))
+}
+
+fn finish<'a>(
+    body: Column<'a, Message>,
+    dialog: &SourceDialog,
+    filing: &Filing,
+    home: &Path,
+    window: Size,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let once = dialog.kind == SourceDialogKind::Once;
     let cancel = kit::button(
         lang.text(Msg::DialogCancel),
         Some(send(SortingMessage::Cancel)),
@@ -231,7 +359,11 @@ pub fn view<'a>(
         palette,
     );
     let folder = dialog.path(home);
-    let subject = if once {
+    let subject = if dialog.medium == SourceMedium::Mailbox {
+        dialog
+            .chosen_account()
+            .map(|account| format!("{} / {}", account.name, dialog.mail_folder))
+    } else if once {
         folder_below_its_parent(&folder)
     } else {
         folder_name(&folder)
@@ -250,6 +382,15 @@ pub fn view<'a>(
         .into_element()
 }
 
+fn attachment_hint<'a>(
+    dialog: &SourceDialog,
+    lang: Language,
+    palette: &Palette,
+) -> Option<Element<'a, Message>> {
+    (dialog.medium == SourceMedium::Mailbox)
+        .then(|| page_kit::hint(lang.text(Msg::SortingHintAttachmentNames), palette))
+}
+
 fn when_hints<'a>(
     dialog: &SourceDialog,
     filing: &Filing,
@@ -257,8 +398,12 @@ fn when_hints<'a>(
     palette: &Palette,
 ) -> Option<Element<'a, Message>> {
     let is_new = dialog.watch && dialog.replacing.is_none();
-    let existing_stay =
-        is_new.then(|| kit::paragraph(lang.text(Msg::SortingHintExistingStay).to_owned(), palette));
+    let stay_text = lang.text(if dialog.medium == SourceMedium::Mailbox {
+        Msg::SortingHintExistingStayMail
+    } else {
+        Msg::SortingHintExistingStay
+    });
+    let existing_stay = is_new.then(|| kit::paragraph(stay_text.to_owned(), palette));
     let not_read = dialog
         .is_not_read_by_itself(filing)
         .then(|| kit::warning_line(lang.text(Msg::SortingHintHoldsTarget).to_owned(), palette));
@@ -366,6 +511,8 @@ fn problem_line<'a>(
         SourceProblem::FolderMissing => lang.text(Msg::SortingProblemFolderMissing).to_owned(),
         SourceProblem::InsideTarget => lang.text(Msg::SortingProblemInsideTarget).to_owned(),
         SourceProblem::NoTarget => lang.text(Msg::SortingProblemNoTarget).to_owned(),
+        SourceProblem::NoAccount => lang.text(Msg::SortingProblemNoAccount).to_owned(),
+        SourceProblem::NoMailFolder => lang.text(Msg::SortingProblemNoMailFolder).to_owned(),
         SourceProblem::Glob { pattern, .. } => fill_template(
             lang.text(Msg::SortingGlobProblem),
             &[("{pattern}", pattern)],

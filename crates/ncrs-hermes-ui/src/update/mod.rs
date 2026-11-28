@@ -85,7 +85,8 @@ pub fn closing(hermes: &Hermes) {
 
 /// A dialog of the page is up, and the next Escape closes it.
 pub fn dialog_is_open(hermes: &Hermes) -> bool {
-    hermes.source_dialog.is_some()
+    hermes.automatic.is_asking()
+        || hermes.source_dialog.is_some()
         || hermes.target_dialog.is_some()
         || hermes.target_removal.is_some()
         || hermes.suggest.is_some()
@@ -115,6 +116,10 @@ fn dialog_holds_unsaved_input(hermes: &Hermes) -> bool {
 pub fn close_dialog(hermes: &mut Hermes) -> Option<Task<Message>> {
     if !dialog_is_open(hermes) {
         return None;
+    }
+    // The question about a rule running by itself lies over everything.
+    if hermes.automatic.take_current().is_some() {
+        return Some(Task::none());
     }
     // The dialog of a target opens over the one of a source and goes first.
     if hermes.target_dialog.take().is_some()

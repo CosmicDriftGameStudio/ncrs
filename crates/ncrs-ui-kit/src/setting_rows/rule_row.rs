@@ -2,10 +2,11 @@
 
 use crate::palette::Palette;
 use iced::widget::text::Wrapping;
-use iced::widget::{container, responsive, row, text};
+use iced::widget::{column, container, responsive, row, text};
 use iced::{alignment, Color, Element, Length};
 
 use crate::format::fit_end;
+use crate::mail_kit::stage_dots;
 use crate::theme::{font_size, spacing};
 
 use super::{button_row, ink, pressable, status_text, RowButton, RowLayout, SettingRow};
@@ -27,13 +28,23 @@ pub struct RuleCells {
     pub hits: String,
 }
 
+/// The second line of a rule: dots filled `done` of `of`, then the label.
+#[derive(Debug, Clone)]
+pub struct RuleNote {
+    pub done: usize,
+    pub of: usize,
+    pub label: String,
+}
+
 impl<'a, M: Clone + 'a> SettingRow<'a, M> {
     /// A rule of a target on one line: the tick, the texts in columns that
     /// stand at the same place in every rule, and the buttons. A text that is
-    /// too long for its column is cut.
+    /// too long for its column is cut. `note` draws a second line under the
+    /// condition, in the same column.
     pub fn listed_rule(
         tick: RowButton<M>,
         cells: &RuleCells,
+        note: Option<&RuleNote>,
         buttons: Vec<RowButton<M>>,
         palette: &Palette,
     ) -> Self {
@@ -50,10 +61,9 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
                     Length::Fixed(RULE_NAME_WIDTH),
                     colors.text,
                 ),
-                cell(
-                    cells.condition.clone(),
-                    Length::FillPortion(RULE_CONDITION_PORTION),
-                    colors.dim_text,
+                condition_column(
+                    cell(cells.condition.clone(), Length::Fill, colors.dim_text,),
+                    note.map(|shown| stage_dots(shown.done, shown.of, &shown.label, &colors)),
                 ),
                 cell(
                     cells.pattern.clone(),
@@ -84,6 +94,19 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         }
         .with_buttons(presses, build)
     }
+}
+
+fn condition_column<'a, M: 'a>(
+    condition: Element<'a, M>,
+    note: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    let mut lines = column![condition].spacing(spacing::XS);
+    if let Some(shown) = note {
+        lines = lines.push(shown);
+    }
+    container(lines)
+        .width(Length::FillPortion(RULE_CONDITION_PORTION))
+        .into()
 }
 
 /// A text on one line, cut to the width the cell gets.

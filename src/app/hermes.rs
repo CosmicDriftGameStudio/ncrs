@@ -126,6 +126,7 @@ impl App {
             trash: ncrs_hermes_ui::Bin(Arc::clone(&self.trash)),
             filing_tab_source: ncrs_filing_view::busy_source(&self.filing_view),
             config_path: self.config_path.as_deref(),
+            mail_accounts: &self.mail_accounts,
             home: &self.home,
             now: self.wall_clock.now(),
             panels: [

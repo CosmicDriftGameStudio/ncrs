@@ -7,6 +7,7 @@ use ncrs_filing::filing::{FilingModule, Phase};
 use ncrs_index::KeyStore;
 
 use crate::activity_page::ActivityPage;
+use crate::automatic_ask::AutomaticQueue;
 use crate::filing_status::FilingStatus;
 use crate::hermes_column::{ColumnStage, HermesColumn};
 use crate::message::HermesPage;
@@ -30,6 +31,8 @@ pub struct Hermes {
     pub confirm_again: Option<Vec<PathBuf>>,
     pub sorting: Option<SortingPage>,
     pub source_dialog: Option<SourceDialog>,
+    /// The questions whether a rule of mail may run by itself.
+    pub automatic: AutomaticQueue,
     /// Which look at the folder of the source dialog is the last one.
     pub source_check: u64,
     pub target_dialog: Option<TargetDialog>,

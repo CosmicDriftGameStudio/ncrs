@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use ncrs_config::config::MailAccount;
 use ncrs_config::file_list_tags::FileListTags;
 use ncrs_core::PanelSide;
 use ncrs_i18n::Language;
@@ -36,6 +37,8 @@ pub struct Ctx<'a> {
     /// The source folder of the "Ablegen" tab while it plans or files.
     pub filing_tab_source: Option<&'a Path>,
     pub config_path: Option<&'a Path>,
+    /// The `[[mail.account]]` entries the dialogs of mail sources offer.
+    pub mail_accounts: &'a [MailAccount],
     /// What a leading `~` in a path stands for.
     pub home: &'a Path,
     /// The key that opens the status page, worded for a notice.

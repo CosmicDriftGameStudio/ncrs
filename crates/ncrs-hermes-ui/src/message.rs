@@ -10,7 +10,9 @@ use ncrs_filing::filing::FilingMessage;
 use ncrs_filing::query_work::{ExportSummary, QueryHit};
 use ncrs_filing::rules_work::{DocumentForRule, RulesLoad, SortTry};
 use ncrs_filing::tags_work::{TagsFailure, TagsLoaded};
-use ncrs_index::{HermesCounts, IncludeOutcome, RuleId, SavedQuery, SavedQueryId};
+use ncrs_index::{
+    HermesCounts, IncludeOutcome, RuleId, RuleMail, RuleStage, SavedQuery, SavedQueryId,
+};
 use ncrs_pipeline::Load;
 
 use crate::condition_editor::ConditionEdit;
@@ -254,6 +256,21 @@ pub enum RulesMessage {
         generation: u64,
         result: Result<RulesLoad, String>,
     },
+    /// A rule of mail was confirmed `oks` times in a row without a change:
+    /// asks whether it may run by itself from now on. Questions queue.
+    AskAutomatic {
+        rule: RuleId,
+        oks: u32,
+    },
+    /// The answer of that question: yes sets the rule to automatic.
+    AutomaticAnswer(bool),
+    /// The write of a yes is done.
+    AutomaticSet(Result<(), String>),
+    /// The mail part of every rule (the same generation as `Loaded`).
+    MailsLoaded {
+        generation: u64,
+        result: Result<Vec<(RuleId, RuleMail)>, String>,
+    },
     /// The switch of the rule at this position.
     ToggleAt(usize),
     /// Moves the rule at this position up (`-1`) or down (`1`) in the order.
@@ -304,6 +321,13 @@ pub enum RuleFormMessage {
     OpenTagInput,
     AddTag,
     RemoveTag(String),
+    /// The folder of the mail account the mail is moved to after filing.
+    MailMoveTo(String),
+    /// "Stufe": switching to automatic may ask first.
+    SetStage(RuleStage),
+    /// "Trotzdem automatisch" and its way back.
+    ConfirmAutomatic,
+    CancelAutomatic,
     Save,
     Cancel,
     /// The work of the generation is done. Dropped when the page was closed

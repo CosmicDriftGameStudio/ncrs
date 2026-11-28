@@ -25,7 +25,7 @@ pub fn groups<'a>(
 ) -> Vec<Group<'a, Message>> {
     vec![
         sources::group(state, filing, home, lang, palette),
-        targets::group(rules, filing, home, lang, palette),
+        targets::group(rules, (filing, &state.accounts), home, lang, palette),
         history_group(state, lang, palette),
     ]
 }

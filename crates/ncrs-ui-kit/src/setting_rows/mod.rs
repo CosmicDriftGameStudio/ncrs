@@ -14,7 +14,7 @@ use crate::theme::{self, font_size, size, spacing};
 use ncrs_i18n::{Language, Msg};
 
 mod rule_row;
-pub use rule_row::RuleCells;
+pub use rule_row::{RuleCells, RuleNote};
 
 /// How much of the cursor ink a hint keeps on the cursor fill.
 const HINT_ON_CURSOR_ALPHA: f32 = 0.7;
