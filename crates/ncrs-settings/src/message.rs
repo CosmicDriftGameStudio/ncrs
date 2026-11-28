@@ -273,6 +273,8 @@ pub enum SettingsMessage {
     TogglePause,
     /// The app read the facts the Index page shows.
     FactsLoaded(LoadedFacts),
+    /// The app read the mailbox figures from the index.
+    MailFactsLoaded(Vec<crate::facts::MailAccountFacts>),
     /// The drives of this computer, measured after the tab opened.
     DrivesLoaded(Vec<DriveRow>),
     /// A key of the Platz page that works on the folder list under the cursor.

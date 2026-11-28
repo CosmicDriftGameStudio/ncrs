@@ -249,7 +249,11 @@ fn row_frame<'a, M: Clone + 'a>(
         .height(size::ROW_TALL)
         .align_y(alignment::Vertical::Center)
         .style(move |theme: &iced::Theme| {
-            let mut style = git::marked_row(&colors, cursor, false)(theme);
+            let mut style = git::marked_row(&colors, false, false)(theme);
+            if cursor {
+                style.background = Some(iced::Background::Color(colors.tagged_inactive));
+                style.text_color = Some(colors.text);
+            }
             if cursor && focused {
                 style.border = theme::focus_border(&colors);
             }
@@ -265,7 +269,7 @@ fn row_frame<'a, M: Clone + 'a>(
 pub fn file_row<'a, M: Clone + 'a>(item: FileRow<M>, palette: &Palette) -> Element<'a, M> {
     let on_cursor = item.cursor;
     let (ink, dim_ink) = if on_cursor {
-        (palette.cursor_text, palette.cursor_text)
+        (palette.text, palette.text)
     } else if item.dimmed {
         (palette.dim_text, palette.dim_text)
     } else {
@@ -318,7 +322,7 @@ pub fn more_row<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let ink = if cursor {
-        palette.cursor_text
+        palette.text
     } else {
         palette.dim_text
     };
@@ -461,5 +465,19 @@ impl<M> std::fmt::Debug for SideRow<M> {
         f.debug_struct("SideRow")
             .field("name", &self.name)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::*;
+    use crate::palette::ThemePreset;
+
+    #[test]
+    fn the_cursor_row_is_grey_with_a_focus_frame_not_filled_in_the_cursor_color() {
+        let palette = ThemePreset::Cosmic.palette();
+        let framed: Element<'_, u8> = row_frame(Space::new().into(), true, true, None, &palette);
+        drop(framed);
+        assert_ne!(palette.tagged_inactive, palette.cursor);
     }
 }

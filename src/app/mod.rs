@@ -277,6 +277,8 @@ pub struct App {
     mail: Option<ncrs_mail_view::State>,
     /// The mailboxes of the config.
     mail_accounts: Vec<ncrs_config::config::MailAccount>,
+    /// `[mail] images_always`: senders whose mails load remote images without asking.
+    mail_images_always: Vec<String>,
     /// What the Mail tab reads and acts through; built on first use, dropped when the accounts change.
     mail_source: Option<Arc<dyn ncrs_mail_view::MailSource>>,
     /// The keys of the Platz tab: the built-in ones, or those of `[keys.space]`.
@@ -683,6 +685,8 @@ pub struct PromptKeyState {
     pub confirm_again: bool,
     /// The dialog of Hermes that has the keys, if one is up.
     pub hermes_dialog: HermesDialogKeys,
+    /// The activity page is the settings page on show: Enter on it follows what waits.
+    pub activity_page: bool,
     /// Whether the operation is running; keys are ignored then.
     pub busy: bool,
     /// The name typed so far.
@@ -778,6 +782,7 @@ impl Default for PromptKeyState {
             context_submenu: false,
             confirm_again: false,
             hermes_dialog: HermesDialogKeys::default(),
+            activity_page: false,
             busy: false,
             typed: Arc::default(),
         }

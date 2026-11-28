@@ -7,8 +7,9 @@ use ncrs_intake::{hash_path, MailSortSource};
 
 use super::*;
 use crate::sorting::mail_sorting::{
-    automatic_entries, plan_mail, run_mail, undo_mail_run, AttachmentRow, MailOutcome, MailPlan,
-    MailPlanRow, MailRunAttachment, MailRunEntry, MailRunRequest, MailServer, MailServerError,
+    automatic_entries, plan_mail, run_mail, undo_mail_item, undo_mail_run, AttachmentRow,
+    MailOutcome, MailPlan, MailPlanRow, MailRunAttachment, MailRunEntry, MailRunRequest,
+    MailServer, MailServerError,
 };
 
 const ACCOUNT: &str = "work";
@@ -547,6 +548,45 @@ fn an_undo_takes_the_file_away_and_moves_the_mail_back() {
     // A second undo has nothing left to move.
     let again = undo_mail_run(&setup.access, &server, report.run.unwrap()).unwrap();
     assert_eq!(again.mails_moved_back, 0);
+}
+
+#[test]
+fn undoing_one_mail_moves_only_that_mail_back_and_leaves_the_run_open() {
+    let setup = Setup::new();
+    let mut server = FakeServer::default();
+    let rule = invoice_rule(&setup);
+    setup.index(|index| index.set_rule_mail_move_to(rule, Some("Filed")).unwrap());
+    let first = add_mail(
+        &setup,
+        &mut server,
+        1,
+        "Invoice one",
+        &[("x.txt", "Ref A1 pay")],
+    );
+    add_mail(
+        &setup,
+        &mut server,
+        2,
+        "Invoice two",
+        &[("y.txt", "Ref A2 pay")],
+    );
+    let plan = plan_of(&setup, &mail_source("INBOX", &["t1"]));
+    let report = run_plan(&setup, &server, &request_of_plan(&plan, &[], false));
+    let run = report.run.unwrap();
+    assert!(setup.path("T1/Invoices/A1.txt").exists());
+    assert!(setup.path("T1/Invoices/A2.txt").exists());
+
+    let undone = undo_mail_item(&setup.access, &server, run, first).unwrap();
+
+    assert_eq!((undone.files.undone, undone.files.left), (1, 0));
+    assert_eq!(undone.mails_moved_back, 1);
+    assert!(!setup.path("T1/Invoices/A1.txt").exists());
+    assert!(setup.path("T1/Invoices/A2.txt").exists());
+    setup.index(|index| {
+        assert!(index.batch_info(run).unwrap().unwrap().undone_at.is_none());
+        let moves = index.mail_moves_of(run).unwrap();
+        assert_eq!(moves.iter().filter(|moved| moved.is_undone).count(), 1);
+    });
 }
 
 #[test]

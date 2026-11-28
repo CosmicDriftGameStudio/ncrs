@@ -41,6 +41,7 @@ use ncrs_config::config::Filing;
 use ncrs_filing::filing::FilingMessage;
 use ncrs_index::{DocumentId, TargetId};
 
+pub use self::activity::enter_has_work;
 pub use self::column::{refresh_hermes_column, request_hermes_column};
 pub use self::filing_job::{run_filing_work, run_filing_work_after};
 pub use self::lifecycle::SavedFilingApplies;

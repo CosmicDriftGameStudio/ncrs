@@ -48,6 +48,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("migrations/040_mail_move.sql"),
     include_str!("migrations/041_mail_rule_suggestion.sql"),
     include_str!("migrations/042_sent_by_mail.sql"),
+    include_str!("migrations/043_mail_synced_at.sql"),
 ];
 
 /// All pending steps run in one transaction together with the bump of
@@ -260,6 +261,6 @@ mod tests {
         run_migrations(&mut conn, MIGRATIONS).unwrap();
 
         assert!(table_exists(&conn, "sent_by_mail"));
-        assert_eq!(version(&conn), 42);
+        assert_eq!(version(&conn) as usize, MIGRATIONS.len());
     }
 }

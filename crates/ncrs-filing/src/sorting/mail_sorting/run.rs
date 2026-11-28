@@ -11,8 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use ncrs_fs::transfer::Progress;
 use ncrs_index::{
-    BatchId, BatchKind, DocumentId, Index, MailMove, MailPlace, NewMailMove, RuleId, RuleStage,
-    TargetId, Transfer, UNCHANGED_OKS_FOR_AUTOMATIC,
+    BatchId, BatchKind, DocumentId, Index, JournalItem, MailMove, MailPlace, NewMailMove, RuleId,
+    RuleStage, TargetId, Transfer, UNCHANGED_OKS_FOR_AUTOMATIC,
 };
 use ncrs_intake::{canonical_path, hash_path};
 
@@ -20,7 +20,7 @@ use super::{
     MailOutcome, MailRunAttachment, MailRunEntry, MailRunReport, MailRunRequest, MailServer,
     MailServerError, MailUndoReport,
 };
-use crate::chat_work::undo_run;
+use crate::chat_work::{undo_run, undo_run_matching};
 use crate::execute::{open_run_batch, run_one, ExecutionItem, ItemOutcome, RunPlaces, SkipReason};
 use crate::sorting::access::{text, SortingAccess};
 use crate::sorting::ready::TargetState;
@@ -104,6 +104,74 @@ pub fn undo_mail_run(
         }
     }
     Ok(report)
+}
+
+/// Takes one mail of the run back: the files its attachments wrote go, then the
+/// mail goes to its folder again. The other mails of the run stay as they are;
+/// the run counts as undone once nothing of it is left.
+pub fn undo_mail_item(
+    access: &SortingAccess,
+    server: &dyn MailServer,
+    batch: BatchId,
+    mail: DocumentId,
+) -> Result<MailUndoReport, String> {
+    let _work = access.index_work.begin();
+    let (run, files) = access.with_index(|index| {
+        let run = index
+            .batch_info(batch)
+            .map_err(text)?
+            .and_then(|info| info.run)
+            .unwrap_or(batch);
+        let written = files_of_mail(index, run, batch, mail)?;
+        let only = |item: &JournalItem| written.contains(&item.to);
+        let files = undo_run_matching(index, access.trash.as_ref(), batch, Some(&only))?;
+        Ok((run, files))
+    })?;
+    let moves = access.with_index(|index| index.mail_moves_of(run).map_err(text))?;
+    let mut report = MailUndoReport {
+        files,
+        ..MailUndoReport::default()
+    };
+    for moved in moves
+        .into_iter()
+        .filter(|found| found.mail == mail && !found.is_undone)
+    {
+        match move_back(access, server, &moved)? {
+            Ok(()) => report.mails_moved_back += 1,
+            Err(reason) => report.mails_left.push((moved.mail, reason)),
+        }
+    }
+    Ok(report)
+}
+
+/// Where the attachments of `mail` were written by the batches of the run.
+fn files_of_mail(
+    index: &Index,
+    run: BatchId,
+    batch: BatchId,
+    mail: DocumentId,
+) -> Result<Vec<PathBuf>, String> {
+    let mut batches = index.batches_of_run(run).map_err(text)?;
+    if batches.is_empty() {
+        batches.push(batch);
+    }
+    let mut written = Vec::new();
+    for part in batches {
+        for item in index.journal_items(part).map_err(text)? {
+            let Some(document) = item.document_id else {
+                continue;
+            };
+            let belongs = index
+                .mails_with_attachment(document)
+                .map_err(text)?
+                .iter()
+                .any(|header| header.id == mail);
+            if belongs {
+                written.push(item.to);
+            }
+        }
+    }
+    Ok(written)
 }
 
 /// The outer error is the index; the inner one is why this mail stays.

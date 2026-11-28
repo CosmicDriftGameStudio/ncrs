@@ -23,9 +23,13 @@ pub struct Ctx {
     pub since: SystemTime,
     /// The folders that are set up as sources for filing and not paused.
     pub plan_sources: Vec<MailSortSource>,
+    /// The filing, to read which rules would move a mail; `None` while it is not set up.
+    pub filing_access: Option<ncrs_filing::sorting::SortingAccess>,
     /// The folder F5 saves attachments into: the folder of the other file panel. `None` when no
     /// panel can take them.
     pub save_folder: Option<std::path::PathBuf>,
+    /// Senders that may load remote images without asking (`[mail] images_always`).
+    pub images_always: Vec<String>,
 }
 
 impl Ctx {
@@ -37,7 +41,9 @@ impl Ctx {
             now: SystemTime::UNIX_EPOCH,
             since: SystemTime::UNIX_EPOCH,
             plan_sources: Vec::new(),
+            filing_access: None,
             save_folder: None,
+            images_always: Vec::new(),
         }
     }
 }
@@ -55,6 +61,8 @@ pub struct ViewCtx<'a> {
     pub since: SystemTime,
     /// The used share of the drive, once it is past the warn level.
     pub disk_warning: Option<u8>,
+    /// The key that opens the Platz tab, resolved; empty when it has none.
+    pub space_key: &'a str,
     /// As `Ctx::plan_sources`.
     pub plan_sources: &'a [ncrs_config::config::MailSourceSetting],
 }

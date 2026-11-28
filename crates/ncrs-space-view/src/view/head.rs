@@ -2,7 +2,7 @@
 //! chips of the groups, and at the right the filter and the buttons. After a run only the
 //! measure button and the filter stay.
 
-use iced::widget::{container, row, Space};
+use iced::widget::{container, row};
 use iced::{alignment, Color, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
@@ -23,7 +23,10 @@ use crate::texts::fill_size;
 use crate::update::FILTER_ID;
 
 /// The bar of the drive in the head.
-const DRIVE_BAR_WIDTH: f32 = 240.0;
+const DRIVE_BAR_WIDTH: f32 = 180.0;
+
+/// The filter stays narrow so the buttons keep their room on the first line.
+const FILTER_WIDTH: f32 = 220.0;
 
 /// After a run the newer measure says when the numbers are from; else the measure of the list.
 fn measured_text(state: &State, ctx: ViewCtx<'_>) -> String {
@@ -176,7 +179,6 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     for part in drive_parts(state, ctx) {
         line = line.push(part);
     }
-    line = line.push(Space::new().width(Length::Fill));
     if let Some(running) = state.running() {
         let fraction = running.done as f32 / running.total.max(1) as f32;
         line = line.push(container(kit::progress_bar(fraction, palette)).width(size::FIELD_WIDE));
@@ -190,7 +192,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             Message::FilterSubmitted,
             palette,
         ))
-        .width(size::FIELD_WIDE),
+        .width(FILTER_WIDTH),
     );
     line = line.push(kit::key_button(
         ctx.lang.text(Msg::SpaceRescan),
@@ -251,10 +253,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 palette,
             ));
     }
-    container(line)
-        .padding([0.0, spacing::XXL])
-        .height(size::HEADER)
-        .center_y(size::HEADER)
+    // A narrow window wraps the head onto a second line; no button is cut off.
+    container(line.wrap().vertical_spacing(spacing::XS))
+        .padding([spacing::XS, spacing::XXL])
+        .width(Length::Fill)
         .into()
 }
 

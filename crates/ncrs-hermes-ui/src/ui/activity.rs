@@ -10,16 +10,17 @@ use iced::{Element, Size};
 use ncrs_config::palette::Palette;
 use ncrs_filing::filing::{ActivityBatch, ActivityMail};
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::BatchKind;
+use ncrs_index::{BatchKind, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
-use ncrs_ui_kit::kit::{self, Tone};
-use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
+use ncrs_ui_kit::kit::{self, Check, Tone};
+use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, SettingRow};
 use ncrs_ui_kit::theme::spacing;
 
+use super::targets::mail_note;
 use crate::activity_page::{ActivityPage, RuleQuestion};
 use crate::hermes_status::{waiting_text, HermesStatus};
-use crate::message::{ActivityMessage, Message};
+use crate::message::{ActivityMessage, Message, RulesMessage};
 
 /// A run lists this many files; the rest is a count.
 const MAX_FILES_SHOWN: usize = 50;
@@ -51,7 +52,7 @@ pub fn groups<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Vec<Group<'a, Message>> {
-    vec![
+    let mut groups = vec![
         Group {
             intro: None,
             title: lang.text(Msg::ActivityPageGroupNow).to_owned(),
@@ -62,7 +63,59 @@ pub fn groups<'a>(
             title: lang.text(Msg::ActivityPageGroupJournal).to_owned(),
             rows: journal_rows(state, lang, palette),
         },
-    ]
+    ];
+    if !state.stages().is_empty() {
+        groups.push(Group {
+            intro: Some(fill_template(
+                lang.text(Msg::ActivityPageStagesNote),
+                &[("{count}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string())],
+            )),
+            title: lang.text(Msg::ActivityPageGroupStages).to_owned(),
+            rows: stage_rows(state, lang, palette),
+        });
+    }
+    groups
+}
+
+/// One row per rule that works on mail: the stage dots of the rules page, and
+/// "Automatisch" asks the question of the 3 OKs for a rule that is not yet.
+fn stage_rows<'a>(
+    state: &ActivityPage,
+    lang: Language,
+    palette: &Palette,
+) -> Vec<SettingRow<'a, Message>> {
+    state
+        .stages()
+        .iter()
+        .map(|stage| {
+            let is_automatic = stage.mail.stage == RuleStage::Automatic;
+            let cells = RuleCells {
+                name: stage.name.clone(),
+                condition: String::new(),
+                pattern: String::new(),
+                hits: String::new(),
+            };
+            let buttons = if is_automatic {
+                Vec::new()
+            } else {
+                vec![RowButton::new(
+                    lang.text(Msg::RulesStageAutomatic),
+                    Some(Message::Rules(RulesMessage::AskAutomatic {
+                        rule: stage.rule,
+                        oks: stage.mail.unchanged_oks,
+                    })),
+                    Tone::Secondary,
+                )]
+            };
+            SettingRow::listed_rule(
+                RowButton::check(if is_automatic { Check::On } else { Check::Off }, None),
+                &cells,
+                Some(&mail_note(&stage.mail, lang)),
+                buttons,
+                palette,
+            )
+        })
+        .collect()
 }
 
 /// The status line, with the numbers that have a page of their own as links.
@@ -81,6 +134,13 @@ fn now_row<'a>(
     let link = |count: usize, text: String, message: ActivityMessage| {
         (count > 0).then(|| RowButton::new(text, Some(send(message)), Tone::Secondary))
     };
+    let show_plan = (known.waiting > 0).then(|| {
+        RowButton::new(
+            lang.text(Msg::ActivityPageShowPlan),
+            Some(send(ActivityMessage::OpenWaiting)),
+            Tone::Primary,
+        )
+    });
     let links = [
         link(
             known.waiting,
@@ -95,6 +155,7 @@ fn now_row<'a>(
             ),
             ActivityMessage::OpenReadErrors,
         ),
+        show_plan,
     ]
     .into_iter()
     .flatten()
@@ -361,6 +422,18 @@ fn mail_row<'a>(
             Tone::Secondary,
         ));
     }
+    if !batch.undone && !mail.is_undone {
+        buttons.push(RowButton::new(
+            lang.text(Msg::ActivityPageUndo),
+            (!state.is_undoing()).then(|| {
+                send(ActivityMessage::AskUndoMail {
+                    run: batch.run,
+                    mail: mail.mail,
+                })
+            }),
+            Tone::Secondary,
+        ));
+    }
     SettingRow::listed_buttons(
         format!("{} \u{b7} {}", mail.sender, mail.subject),
         Some(parts.join(" \u{b7} ")),
@@ -473,6 +546,75 @@ pub fn undo_dialog<'a>(
         })
         .into_element(),
     )
+}
+
+/// The question before one mail of a run is taken back.
+pub fn undo_mail_dialog<'a>(
+    state: &ActivityPage,
+    window: Size,
+    lang: Language,
+    palette: &Palette,
+) -> Option<Element<'a, Message>> {
+    let (_, mail) = state.asked_mail()?;
+    let heading = format!("{} \u{b7} {}", mail.sender, mail.subject);
+    let body = column![
+        kit::paragraph(heading, palette),
+        kit::paragraph(undo_mail_preview(state, mail, lang), palette),
+    ]
+    .spacing(spacing::LINE_GAP);
+    let cancel = send(ActivityMessage::CancelUndo);
+    Some(
+        Frame::new(
+            lang.text(Msg::ActivityUndoMailTitle),
+            body,
+            DialogSize::Small,
+            window,
+            lang,
+            palette,
+        )
+        .buttons(vec![
+            kit::button(
+                lang.text(Msg::DialogCancel),
+                Some(cancel.clone()),
+                Tone::Secondary,
+                palette,
+            ),
+            kit::enter_button(
+                lang.text(Msg::ActivityPageUndo),
+                Some(send(ActivityMessage::ConfirmUndo)),
+                Tone::Primary,
+                palette,
+            ),
+        ])
+        .on_close(cancel)
+        .hints(KeyHints {
+            enter: true,
+            tab: false,
+        })
+        .into_element(),
+    )
+}
+
+/// What the undo of one mail does, before it does it.
+pub fn undo_mail_preview(state: &ActivityPage, mail: &ActivityMail, lang: Language) -> String {
+    let files = filed_files_text(mail.files.len(), lang);
+    let account = state.account_name(&mail.account);
+    match mail.moved.as_ref().filter(|found| !found.is_back) {
+        Some(away) => fill_template(
+            lang.text(Msg::ActivityUndoPreviewMailItemBack),
+            &[
+                (
+                    "{place}",
+                    &format!("{account} \u{203a} {}", away.from_folder),
+                ),
+                ("{files}", &files),
+            ],
+        ),
+        None => fill_template(
+            lang.text(Msg::ActivityUndoPreviewMailItemStays),
+            &[("{place}", account), ("{files}", &files)],
+        ),
+    }
 }
 
 fn counted(one: Msg, other: Msg, count: usize, lang: Language) -> String {
@@ -645,10 +787,11 @@ mod tests {
             ..idle()
         }));
 
-        assert!(rows[0]
-            .key
-            .as_ref()
-            .is_some_and(|key| *key == RowKey::Buttons(vec![send(ActivityMessage::OpenWaiting)])));
+        assert!(rows[0].key.as_ref().is_some_and(|key| *key
+            == RowKey::Buttons(vec![
+                send(ActivityMessage::OpenWaiting),
+                send(ActivityMessage::OpenWaiting)
+            ])));
     }
 
     #[test]

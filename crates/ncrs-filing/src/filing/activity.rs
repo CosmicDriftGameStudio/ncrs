@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 
 use ncrs_index::{
-    BatchId, BatchInfo, BatchKind, DocumentId, Index, JournalItem, JournalState, RuleId,
+    BatchId, BatchInfo, BatchKind, DocumentId, Index, JournalItem, JournalState, RuleId, RuleMail,
+    RuleStage,
 };
 
 /// One run that moved files: what started it, when it ended and what it
@@ -46,6 +47,9 @@ pub struct ActivityMail {
     /// The attachments the run wrote.
     pub files: Vec<PathBuf>,
     pub moved: Option<ActivityMailMove>,
+    /// Its files are taken back and it is back in its folder: nothing of it
+    /// is left to take back.
+    pub is_undone: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +64,7 @@ pub struct ActivityMailMove {
 pub(in crate::filing) struct GroupedRun {
     pub activity: ActivityBatch,
     pub documents: Vec<(DocumentId, PathBuf)>,
+    pub undone_files: Vec<PathBuf>,
 }
 
 pub(in crate::filing) fn grouped_by_run(
@@ -83,6 +88,7 @@ pub(in crate::filing) fn grouped_by_run(
                     mail: None,
                 },
                 documents: Vec::new(),
+                undone_files: Vec::new(),
             });
         }
         let Some(group) = grouped.iter_mut().find(|group| group.activity.run == run) else {
@@ -95,6 +101,9 @@ pub(in crate::filing) fn grouped_by_run(
             if item.state == JournalState::UndoSkipped {
                 group.activity.stayed.push(item.to.clone());
             }
+            if item.state == JournalState::Undone {
+                group.undone_files.push(item.to.clone());
+            }
             if let Some(document) = item.document_id {
                 group.documents.push((document, item.to.clone()));
             }
@@ -106,7 +115,12 @@ pub(in crate::filing) fn grouped_by_run(
 
 impl GroupedRun {
     pub(in crate::filing) fn finish(mut self, index: &Index) -> Result<ActivityBatch, String> {
-        self.activity.mail = mail_run(index, self.activity.run, &self.documents)?;
+        self.activity.mail = mail_run(
+            index,
+            self.activity.run,
+            &self.documents,
+            &self.undone_files,
+        )?;
         if self.activity.moves.is_empty() {
             // No file to take back: the run is undone when its mails are back.
             if let Some(mail) = &self.activity.mail {
@@ -129,6 +143,7 @@ fn mail_run(
     index: &Index,
     run: BatchId,
     documents: &[(DocumentId, PathBuf)],
+    undone_files: &[PathBuf],
 ) -> Result<Option<MailRun>, String> {
     let failed = |err: ncrs_index::IndexError| err.to_string();
     let Some(automatic) = index.mail_run_is_automatic(run).map_err(failed)? else {
@@ -147,6 +162,7 @@ fn mail_run(
                     account: header.account,
                     files: vec![path.clone()],
                     moved: None,
+                    is_undone: false,
                 }),
             }
         }
@@ -164,6 +180,7 @@ fn mail_run(
                 account: header.account,
                 files: Vec::new(),
                 moved: None,
+                is_undone: false,
             });
         }
     }
@@ -176,6 +193,10 @@ fn mail_run(
                 to_folder: moved.to_folder.clone(),
                 is_back: moved.is_undone,
             });
+        let files_are_back = listed.files.iter().all(|file| undone_files.contains(file));
+        let is_back = listed.moved.as_ref().is_none_or(|moved| moved.is_back);
+        listed.is_undone =
+            files_are_back && is_back && (!listed.files.is_empty() || listed.moved.is_some());
     }
     let mut rules = Vec::new();
     for rule in index.mail_run_rules(run).map_err(failed)? {
@@ -188,4 +209,33 @@ fn mail_run(
         mails,
         rules,
     }))
+}
+
+/// A rule that works on mail, with how far it is from running by itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ActivityRuleStage {
+    pub rule: RuleId,
+    pub name: String,
+    pub mail: RuleMail,
+}
+
+/// The rules that work on mail: they move mails, wait for OKs or run by
+/// themselves.
+pub(in crate::filing) fn mail_rule_stages(index: &Index) -> Result<Vec<ActivityRuleStage>, String> {
+    let failed = |err: ncrs_index::IndexError| err.to_string();
+    let mut stages = Vec::new();
+    for rule in index.rules().map_err(failed)? {
+        let mail = index.rule_mail(rule.id).map_err(failed)?;
+        let works_on_mail = mail.move_to_folder.is_some()
+            || mail.stage == RuleStage::Automatic
+            || mail.unchanged_oks > 0;
+        if works_on_mail {
+            stages.push(ActivityRuleStage {
+                rule: rule.id,
+                name: rule.spec.name.unwrap_or(rule.spec.filing_pattern),
+                mail,
+            });
+        }
+    }
+    Ok(stages)
 }

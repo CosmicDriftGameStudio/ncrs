@@ -421,6 +421,7 @@ mod tests {
         let palette = ThemePreset::Cosmic.palette();
         let ctx = ViewCtx {
             disk_warning: None,
+            space_key: "",
             lang: LANG,
             palette: &palette,
             now: Local.with_ymd_and_hms(2031, 1, 1, 12, 0, 0).unwrap(),

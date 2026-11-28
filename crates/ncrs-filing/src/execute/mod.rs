@@ -502,16 +502,18 @@ pub struct UndoReport {
 /// again, and the batch counts as undone only when none is left. Then the folders the run
 /// created are removed if they are empty, deepest first.
 pub fn undo(index: &Index, batch: BatchId, roots: &[PathBuf]) -> Result<UndoReport, ExecuteError> {
-    undo_with_trash(index, batch, roots, None)
+    undo_with_trash(index, batch, roots, None, None)
 }
 
 /// `undo`, with the trash a trash batch is put back from. A trash batch
-/// without one leaves all its items.
+/// without one leaves all its items. With `only`, just the items it accepts go
+/// back; the batch counts as undone once no item is left to go back at all.
 pub fn undo_with_trash(
     index: &Index,
     batch: BatchId,
     roots: &[PathBuf],
     trash: Option<&dyn ncrs_fs::Trash>,
+    only: Option<&dyn Fn(&JournalItem) -> bool>,
 ) -> Result<UndoReport, ExecuteError> {
     let recorded = index.batch_info(batch)?;
     let transfer = recorded
@@ -532,6 +534,7 @@ pub fn undo_with_trash(
         .iter()
         .rev()
         .filter(|item| matches!(item.state, JournalState::Moved | JournalState::UndoSkipped))
+        .filter(|item| only.is_none_or(|accepts| accepts(item)))
     {
         let undone = match transfer {
             Transfer::Move => undo_item(index, item, &all_roots)?,
@@ -564,7 +567,11 @@ pub fn undo_with_trash(
         // Fails when the folder is not empty, which is what keeps it.
         let _best_effort = fs::remove_dir(&folder);
     }
-    if report.left == 0 {
+    let none_waits = index
+        .journal_items(batch)?
+        .iter()
+        .all(|item| !matches!(item.state, JournalState::Moved | JournalState::UndoSkipped));
+    if none_waits {
         index.mark_batch_undone(batch)?;
     }
     Ok(report)

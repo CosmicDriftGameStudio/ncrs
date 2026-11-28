@@ -29,6 +29,8 @@ pub enum Message {
     NextField,
     AddAttachment,
     AttachmentPicked(Option<PathBuf>),
+    /// F5 in the other panel: its marked files go into the form that is open.
+    AttachFiles(Vec<PathBuf>),
     RemoveAttachment(usize),
     Send,
     SendProgress {

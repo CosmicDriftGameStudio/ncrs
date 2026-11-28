@@ -138,6 +138,7 @@ impl App {
         }
         tasks.push(self.sync_hermes_page());
         tasks.push(self.load_documents_facts());
+        tasks.push(self.load_mail_facts());
         Task::batch(tasks)
     }
 
@@ -409,6 +410,7 @@ impl App {
             notice: self.notice.as_deref(),
             space_free,
             disk_warning: self.disk_warning_percent(),
+            space_key: self.monitor.space.key.as_str(),
             platz_keys: state.feature == ncrs_config::SettingsFeature::Space,
             lang: self.lang,
             palette: &self.palette,

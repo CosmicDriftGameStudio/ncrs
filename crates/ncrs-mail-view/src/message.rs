@@ -21,6 +21,7 @@ pub enum Scope {
 pub enum RowEntry {
     Read,
     Move,
+    File,
     Delete,
     SaveAttachments,
     ShowPlan,
@@ -33,6 +34,8 @@ pub enum Done {
     Deleted,
     Moved,
     Seen,
+    /// A deleted or moved mail was put back.
+    Restored,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -62,6 +65,25 @@ pub enum Message {
     OpenBig,
     Delete,
     Move,
+    /// "Einsortieren…": the marked mails, or the one under the cursor, go to a place.
+    File,
+    /// The filing says which rules would move the mails of the question that is open.
+    FilingSuggested {
+        round: u64,
+        result: Result<Vec<crate::source::FilingSuggestion>, crate::source::SourceError>,
+    },
+    /// "Regel vorschlagen lassen": the rule form for a rule made from the mail.
+    SuggestRule,
+    /// Takes back the last delete or move.
+    Undo,
+    /// "Ansicht | Quelltext" of the mail read big: `true` shows the source.
+    ShowSource(bool),
+    /// "Einmal laden": the remote images of this mail.
+    LoadImagesOnce,
+    /// "Für <Absender> immer": every mail of the sender may load remote images.
+    LoadImagesAlways,
+    /// "Regel ansehen": opens the rule that filed the mail.
+    ShowRule,
     SaveAttachments,
     Reply,
     ReplyAll,
@@ -109,7 +131,7 @@ pub enum Message {
     },
     BodyLoaded {
         id: DocumentId,
-        result: Result<MailBody, SourceError>,
+        result: Result<Box<MailBody>, SourceError>,
     },
     Finished {
         mail: MailRef,

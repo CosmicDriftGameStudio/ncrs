@@ -33,6 +33,7 @@ impl App {
             mail_keys: Arc::default(),
             mail: None,
             mail_accounts: Vec::new(),
+            mail_images_always: Vec::new(),
             mail_source: None,
             space_keys: Arc::default(),
             space: None,

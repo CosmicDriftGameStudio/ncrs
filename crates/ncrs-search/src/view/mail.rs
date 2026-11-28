@@ -6,9 +6,11 @@ use iced::widget::container;
 use iced::{alignment, Element, Length};
 use ncrs_core::Selection;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::Origin;
+use ncrs_index::{amount_text, Origin};
 use ncrs_ui_kit::file_row::RowClick;
+use ncrs_ui_kit::format::ellipsize_middle;
 use ncrs_ui_kit::hermes_kit::MenuItem;
+use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::mail_kit::{
     mail_row, segment_choice, MailMarks, MailRow, MailRowState, SegmentChoice, SegmentOption,
 };
@@ -121,6 +123,59 @@ fn mail_date(sent: DateTime<Utc>) -> String {
     sent.format("%Y-%m-%d").to_string()
 }
 
+const PATH_CHARS: usize = 60;
+
+/// The second line of a mail hit: the text around the words, what Hermes
+/// recognised on its attachment, the attachment and where it was filed to.
+fn hermes_detail(found: &FoundMail, lang: Language) -> String {
+    let hit = &found.hit;
+    let mut parts: Vec<String> = Vec::new();
+    if !found.snippet.is_empty() {
+        parts.push(found.snippet.clone());
+    }
+    if let Some(recognised) = &hit.recognised {
+        let facts: Vec<String> = [
+            recognised.kind.clone(),
+            recognised
+                .date
+                .map(|date| date.format("%Y-%m-%d").to_string()),
+            recognised.amount.as_ref().map(amount_text),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if !facts.is_empty() {
+            parts.push(fill_template(
+                lang.text(Msg::SearchMailRecognised),
+                &[("{facts}", &facts.join(" \u{b7} "))],
+            ));
+        }
+    }
+    if !hit.attachment_names.is_empty() {
+        let names = hit.attachment_names.join(", ");
+        parts.push(match hit.attachment_names.len() {
+            1 => fill_template(
+                lang.text(Msg::SearchMailAttachmentOne),
+                &[("{names}", &names)],
+            ),
+            count => fill_template(
+                lang.text(Msg::SearchMailAttachmentOther),
+                &[("{count}", &count.to_string()), ("{names}", &names)],
+            ),
+        });
+    }
+    if let Some(path) = &hit.filed_to {
+        parts.push(fill_template(
+            lang.text(Msg::SearchMailFiledTo),
+            &[(
+                "{path}",
+                &ellipsize_middle(&path.display().to_string(), PATH_CHARS),
+            )],
+        ));
+    }
+    parts.join(" \u{b7} ")
+}
+
 /// One mail as the kit's mail row: sender, subject, mailbox and date, and
 /// under them the text around the words, or that the server no longer has it.
 /// The row is as high as a file row so the list scrolls in whole rows.
@@ -140,7 +195,8 @@ pub fn mail_result_row<'a>(
             &[("{date}", &mail_date(since))],
         )
     });
-    let detail = gone.as_deref().unwrap_or(&found.snippet);
+    let hermes_line = hermes_detail(found, lang);
+    let detail = gone.as_deref().unwrap_or(&hermes_line);
     let row = mail_row(
         MailRow {
             marks: MailMarks::default(),
@@ -149,7 +205,7 @@ pub fn mail_result_row<'a>(
             account: &hit.folder,
             date: &date,
             detail,
-            status: None,
+            status: hit.filed_to.is_some().then_some(HermesFileState::Filed),
             state: if gone.is_some() {
                 MailRowState::Deleted
             } else {
@@ -173,4 +229,53 @@ pub fn mail_result_row<'a>(
         .width(Length::Fill)
         .align_y(alignment::Vertical::Center)
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use ncrs_index::{DocumentId, MailRecognised};
+
+    use super::*;
+
+    fn found(filed_to: Option<&str>) -> FoundMail {
+        FoundMail {
+            hit: ncrs_index::MailHit {
+                id: DocumentId::from_number(1),
+                account: "work".to_owned(),
+                folder: "INBOX".to_owned(),
+                sender: "Ada".to_owned(),
+                subject: "Invoice".to_owned(),
+                sent_at: None,
+                gone_since: None,
+                snippet: None,
+                attachment_names: vec!["bill.pdf".to_owned()],
+                filed_to: filed_to.map(PathBuf::from),
+                recognised: Some(MailRecognised {
+                    kind: Some("Invoice".to_owned()),
+                    amount: None,
+                    date: None,
+                }),
+            },
+            snippet: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_mail_hit_names_what_was_recognised_its_attachment_and_where_it_was_filed() {
+        let line = hermes_detail(&found(Some("/docs/bill.pdf")), Language::English);
+
+        assert!(line.contains("Invoice"), "{line}");
+        assert!(line.contains("bill.pdf"), "{line}");
+        assert!(line.contains("/docs/bill.pdf"), "{line}");
+    }
+
+    #[test]
+    fn a_mail_hit_that_was_not_filed_says_nothing_about_a_place() {
+        let line = hermes_detail(&found(None), Language::English);
+
+        assert!(!line.contains("/docs"), "{line}");
+        assert!(line.contains("bill.pdf"), "{line}");
+    }
 }

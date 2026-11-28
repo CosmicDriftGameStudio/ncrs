@@ -153,10 +153,15 @@ pub fn crowded_scan(processes_known: bool) -> Arc<Scan> {
             u64::div_euclid((place as u64 + 1) * GIB, 2),
         ));
     }
+    entries.push(catalog(
+        "/Users/marc/.cargo-target/ncrs",
+        CatalogId::CargoTarget,
+        9 * GIB,
+    ));
     for place in 0..24 {
         entries.push(catalog(
             &format!("/Users/marc/.cargo-target/ncrs-{place}"),
-            CatalogId::CargoTarget,
+            CatalogId::CargoTargetHome,
             u64::div_euclid((place + 2) * GIB, 3),
         ));
     }

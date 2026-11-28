@@ -1,11 +1,15 @@
+use std::path::PathBuf;
+
 use rusqlite::params_from_iter;
 use rusqlite::types::Value;
 
-use super::types::{MailHit, MailQuery};
+use super::types::{MailHit, MailQuery, MailRecognised};
 use crate::documents::match_query;
 use crate::error::IndexError;
 use crate::index::Index;
-use crate::model::{timestamp_from_column, DocumentId};
+use crate::model::{
+    currency_from_column, date_from_column, timestamp_from_column, Amount, DocumentId,
+};
 
 struct HitRow {
     id: i64,
@@ -46,6 +50,9 @@ impl HitRow {
                 .map(|seconds| timestamp_from_column("mail_header.gone_since", seconds))
                 .transpose()?,
             snippet: None,
+            attachment_names: Vec::new(),
+            filed_to: None,
+            recognised: None,
         })
     }
 }
@@ -108,7 +115,61 @@ impl Index {
             self.text_snippets(&ids, &query.text)?.into_iter().collect();
         for hit in &mut hits {
             hit.snippet = snippets.remove(&hit.id);
+            self.read_attachments_into(hit)?;
         }
         Ok(hits)
+    }
+
+    /// Fills the attachment names, where they were filed to and what Hermes
+    /// recognised on them.
+    fn read_attachments_into(&self, hit: &mut MailHit) -> Result<(), IndexError> {
+        let mut statement = self.connection().prepare(
+            "SELECT a.file_name, k.name, d.amount_minor, d.currency, d.document_date,
+                    (SELECT i.to_path FROM execution_item i
+                     WHERE i.document_id = a.attachment_document_id AND i.state = 'moved'
+                     ORDER BY i.batch_id DESC LIMIT 1)
+             FROM mail_attachment a
+             JOIN document d ON d.id = a.attachment_document_id
+             LEFT JOIN document_kind k ON k.id = d.kind_id
+             WHERE a.mail_document_id = ?1
+             ORDER BY a.part",
+        )?;
+        let rows = statement
+            .query_map([hit.id.get()], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Option<String>>(1)?,
+                    row.get::<_, Option<i64>>(2)?,
+                    row.get::<_, Option<String>>(3)?,
+                    row.get::<_, Option<String>>(4)?,
+                    row.get::<_, Option<String>>(5)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        for (name, kind, minor_units, currency, date, filed_to) in rows {
+            hit.attachment_names.push(name);
+            if hit.filed_to.is_none() {
+                hit.filed_to = filed_to.map(PathBuf::from);
+            }
+            if hit.recognised.is_some() {
+                continue;
+            }
+            let amount = match (minor_units, currency) {
+                (Some(minor), Some(code)) => Some(Amount {
+                    minor_units: minor,
+                    currency: currency_from_column(&code)?,
+                }),
+                _ => None,
+            };
+            let parsed_date = date.as_deref().map(date_from_column).transpose()?;
+            if kind.is_some() || amount.is_some() || parsed_date.is_some() {
+                hit.recognised = Some(MailRecognised {
+                    kind,
+                    amount,
+                    date: parsed_date,
+                });
+            }
+        }
+        Ok(())
     }
 }

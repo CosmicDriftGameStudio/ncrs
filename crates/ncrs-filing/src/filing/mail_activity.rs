@@ -4,7 +4,7 @@
 use ncrs_index::{BatchId, DocumentId, JournalState, RuleId, RuleStage};
 
 use super::*;
-use crate::sorting::{undo_mail_run, MailServer, SortingAccess};
+use crate::sorting::{undo_mail_item, undo_mail_run, MailServer, SortingAccess};
 
 /// What taking a run back came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -89,4 +89,23 @@ fn stayed_files(access: &SortingAccess, run: BatchId) -> Result<Vec<PathBuf>, St
         );
     }
     Ok(stayed)
+}
+
+/// Takes one mail of a run back; the run stays open while other mails are
+/// still filed. No question about the rules follows: the run is not taken back.
+pub fn undo_activity_mail(
+    access: &SortingAccess,
+    server: &dyn MailServer,
+    run: BatchId,
+    mail: DocumentId,
+) -> Result<ActivityUndo, String> {
+    let report = undo_mail_item(access, server, run, mail)?;
+    Ok(ActivityUndo {
+        undone: report.files.undone,
+        left: report.files.left,
+        mails_moved_back: report.mails_moved_back,
+        mails_left: report.mails_left,
+        stayed: stayed_files(access, run)?,
+        ask_rules: Vec::new(),
+    })
 }

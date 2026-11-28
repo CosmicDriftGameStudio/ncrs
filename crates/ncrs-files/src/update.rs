@@ -11,6 +11,7 @@ use ncrs_i18n::Language;
 use ncrs_ui_kit::column_header::{column_spans, ColumnSpan};
 
 use crate::action::Action;
+use crate::context_menu::HermesAction;
 use crate::ctx::Ctx;
 use crate::folder_size::walk_task;
 use crate::header_drag::{self, HeaderPhase, HeaderPress};
@@ -252,6 +253,7 @@ pub fn update(
         PanelMessage::RowContext { side, index } => {
             actions.push(Action::ContextMenuAt { side, index });
         }
+        PanelMessage::WrongFiled => actions.push(Action::RunHermesEntry(HermesAction::Inspect)),
         PanelMessage::PanelEntered(side) => panels.hovered = Some(side),
         PanelMessage::PanelExited(side) => {
             if panels.hovered == Some(side) {

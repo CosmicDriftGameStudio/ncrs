@@ -183,7 +183,7 @@ fn target_rows<'a>(
 
 /// The line under a rule that works on mail: how far it is from running by
 /// itself and where the mail goes afterwards.
-fn mail_note(mail: &RuleMail, lang: Language) -> RuleNote {
+pub(in crate::ui) fn mail_note(mail: &RuleMail, lang: Language) -> RuleNote {
     let (done, label) = match mail.stage {
         RuleStage::Automatic => (
             UNCHANGED_OKS_FOR_AUTOMATIC as usize,

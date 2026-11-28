@@ -128,7 +128,13 @@ impl App {
         ctx.now = std::time::SystemTime::now();
         ctx.since = since_of(&self.mail_accounts, ctx.now);
         ctx.plan_sources = self.mail_plan_sources();
+        ctx.filing_access = self
+            .hermes
+            .filing
+            .as_ref()
+            .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
         ctx.save_folder = self.mail_save_folder();
+        ctx.images_always.clone_from(&self.mail_images_always);
         Some(ctx)
     }
 
@@ -155,6 +161,7 @@ impl App {
             now,
             since: since_of(&self.mail_accounts, now),
             disk_warning: self.disk_warning_percent(),
+            space_key: self.monitor.space.key.as_str(),
             plan_sources,
         }
     }
@@ -288,6 +295,36 @@ impl App {
         self.send_files_by_mail(files)
     }
 
+    /// A mail form is open behind the panels: F5 there attaches instead of copying.
+    pub(in crate::app) fn mail_form_waits_for_files(&self) -> bool {
+        self.shown_tab == ShownTab::Panels
+            && !self.overlay_is_open()
+            && self
+                .mail
+                .as_ref()
+                .is_some_and(|mail| mail.compose().is_some())
+    }
+
+    /// F5 with a mail form open: the marked files (or the one under the cursor) go into it.
+    pub(in crate::app) fn attach_files_to_mail_form(&mut self) -> Task<Message> {
+        let panel = self.active_panel();
+        if panel.is_virtual() {
+            return Task::none();
+        }
+        let files: Vec<PathBuf> = panel
+            .action_entries()
+            .into_iter()
+            .filter(|entry| !entry.is_dir && !entry.is_parent)
+            .map(|entry| panel.path.join(&entry.name))
+            .collect();
+        if files.is_empty() {
+            return Task::none();
+        }
+        self.update_mail(ncrs_mail_view::Message::Compose(
+            ncrs_mail_view::ComposeMessage::AttachFiles(files),
+        ))
+    }
+
     pub(in crate::app) fn close_mail(&mut self) {
         let was_open = self.open_pages();
         self.mail = None;
@@ -417,6 +454,18 @@ impl App {
                 self.show_setting(crate::messages::SettingsFeature::Servers, None)
             }
             Ask::AskHermes(_) => self.update_hermes_chat(HermesChatMessage::Open),
+            Ask::AllowImagesFrom(sender) => {
+                // The tab keeps the sender for this session; the file keeps it for the next.
+                if let Some(path) = self.config_path.as_deref() {
+                    let _written = ncrs_config::config::write_images_allowed(path, &sender);
+                }
+                if !self.mail_images_always.contains(&sender) {
+                    self.mail_images_always.push(sender);
+                }
+                Task::none()
+            }
+            // Nothing in Hermes opens a rule by its id yet; the arm waits for that entry point.
+            Ask::OpenRule(_) => self.update_hermes_chat(HermesChatMessage::Open),
             Ask::OpenFilingPlan(source) => self.open_mail_filing_plan(source),
             Ask::RuleFromMail(mail) => self.run_hermes_flow(|hermes, hermes_ctx| {
                 ncrs_hermes_ui::open_rule_form(hermes, None, Some(mail.id), None, hermes_ctx)

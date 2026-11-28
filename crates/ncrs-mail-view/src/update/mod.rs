@@ -15,13 +15,15 @@ use ncrs_ui_kit::row_scroll::{focused_row_into_view, row_in_window, FOCUSED_ROW_
 use crate::action::Action;
 use crate::compose::{self, Message as ComposeMessage};
 use crate::ctx::Ctx;
+mod filing_ask;
+pub use filing_ask::{FilingAsk, FilingOption, FilingRow};
 use ncrs_i18n::Msg;
 
 use crate::menu::{menu_items, next_enabled, MenuItem};
 use crate::message::{Done, Message, RowEntry, Scope};
 use crate::source::{MailEvent, MailItem, MailRef, MailSource, SourceError};
 use crate::state::{
-    DeleteAsk, Failure, Mode, MovePicker, Pane, PickerPurpose, RowMenu, SaveConflict, State,
+    DeleteAsk, Failure, Mode, MovePicker, Pane, PickerPurpose, RowMenu, SaveConflict, State, Undo,
     CONFLICT_KEEP_BOTH, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 
@@ -73,9 +75,17 @@ pub enum Job {
     Body(DocumentId),
     Delete(MailRef),
     Move(MailRef, String),
+    /// Puts a mail back; the second is where it lies now, `None` for the trash.
+    Restore(MailRef, Option<String>),
     Seen(MailRef),
     /// Proposals for the address typed in the form.
     Suggest(String),
+    /// The rules of the filing that would move these mails.
+    Filing {
+        round: u64,
+        mails: Vec<MailRef>,
+        facts: crate::source::FilingFacts,
+    },
     /// "Als Entwurf": the mail of the form goes to the drafts folder.
     Draft {
         outgoing: ncrs_mail::Outgoing,
@@ -96,7 +106,7 @@ pub fn run_job(source: &dyn MailSource, job: Job) -> Message {
         },
         Job::Body(id) => Message::BodyLoaded {
             id,
-            result: source.read(id),
+            result: source.read(id).map(Box::new),
         },
         Job::Delete(mail) => {
             let result = source.delete(&mail);
@@ -114,6 +124,14 @@ pub fn run_job(source: &dyn MailSource, job: Job) -> Message {
                 result,
             }
         }
+        Job::Restore(mail, now_in) => {
+            let result = source.restore(&mail, now_in.as_deref());
+            Message::Finished {
+                mail,
+                what: Done::Restored,
+                result,
+            }
+        }
         Job::Seen(mail) => {
             let result = source.mark_seen(&mail);
             Message::Finished {
@@ -122,6 +140,14 @@ pub fn run_job(source: &dyn MailSource, job: Job) -> Message {
                 result,
             }
         }
+        Job::Filing {
+            round,
+            mails,
+            facts,
+        } => Message::FilingSuggested {
+            round,
+            result: source.suggest_filing(&mails, &facts),
+        },
         Job::Suggest(prefix) => {
             let hints = source.address_suggestions(&prefix).unwrap_or_default();
             Message::Compose(ComposeMessage::Suggested { prefix, hints })
@@ -179,6 +205,11 @@ fn failed_message(job: &Job, error: SourceError) -> Message {
         Job::Delete(mail) => finished_with(mail, Done::Deleted, error),
         Job::Move(mail, _) => finished_with(mail, Done::Moved, error),
         Job::Seen(mail) => finished_with(mail, Done::Seen, error),
+        Job::Restore(mail, _) => finished_with(mail, Done::Restored, error),
+        Job::Filing { round, .. } => Message::FilingSuggested {
+            round: *round,
+            result: Err(error),
+        },
         Job::Suggest(prefix) => Message::Compose(ComposeMessage::Suggested {
             prefix: prefix.clone(),
             hints: Vec::new(),
@@ -458,13 +489,77 @@ fn ask_move(state: &mut State) -> Outcome {
 
 fn accept_delete(state: &mut State, ctx: &Ctx) -> Outcome {
     match state.confirm.take() {
-        Some(ask) => quiet(Task::batch(
-            ask.mails
-                .into_iter()
-                .map(|mail| job_task(ctx, Job::Delete(mail))),
-        )),
+        Some(ask) => {
+            state.undo = Some(Undo {
+                what: Done::Deleted,
+                mails: Vec::new(),
+                now_in: None,
+            });
+            quiet(Task::batch(
+                ask.mails
+                    .into_iter()
+                    .map(|mail| job_task(ctx, Job::Delete(mail))),
+            ))
+        }
         None => nothing(),
     }
+}
+
+/// The key that takes back a delete or move, as the notice names it.
+fn undo_key() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "\u{2318}Z"
+    } else {
+        "Ctrl+Z"
+    }
+}
+
+/// ⌘Z: every mail of the last delete or move goes back to the folder it came from.
+fn undo(state: &mut State, ctx: &Ctx) -> Outcome {
+    let Some(last) = state.undo.take() else {
+        return nothing();
+    };
+    quiet(Task::batch(last.mails.into_iter().map(|mail| {
+        job_task(ctx, Job::Restore(mail, last.now_in.clone()))
+    })))
+}
+
+/// A delete or move went through: the mail is part of what ⌘Z takes back, and the notice says so.
+fn remember_undo(state: &mut State, mail: &MailRef, what: Done, ctx: &Ctx) {
+    let Some(last) = state.undo.as_mut().filter(|last| last.what == what) else {
+        return;
+    };
+    last.mails.push(mail.clone());
+    let notice = match &last.now_in {
+        None => crate::texts::fill(
+            ctx.lang,
+            Msg::MailViewNoticeDeleted,
+            &[("{key}", undo_key())],
+        ),
+        Some(folder) => {
+            let label = crate::texts::folder_label(&state.mailboxes, &mail.account, folder);
+            crate::texts::fill(
+                ctx.lang,
+                Msg::MailViewNoticeMoved,
+                &[("{folder}", label), ("{key}", undo_key())],
+            )
+        }
+    };
+    state.notice = Some(notice);
+}
+
+/// The mails go to `folder`; the undo notice knows where they went.
+fn move_mails(state: &mut State, mails: Vec<MailRef>, folder: String, ctx: &Ctx) -> Outcome {
+    state.undo = Some(Undo {
+        what: Done::Moved,
+        mails: Vec::new(),
+        now_in: Some(folder.clone()),
+    });
+    quiet(Task::batch(
+        mails
+            .into_iter()
+            .map(|mail| job_task(ctx, Job::Move(mail, folder.clone()))),
+    ))
 }
 
 /// An entry of the menu over the list was chosen; what it means depends on what the menu asked.
@@ -473,11 +568,7 @@ fn pick_folder(state: &mut State, key: String, ctx: &Ctx) -> Outcome {
         return nothing();
     };
     match picker.purpose {
-        PickerPurpose::Move(mails) => quiet(Task::batch(
-            mails
-                .into_iter()
-                .map(|mail| job_task(ctx, Job::Move(mail, key.clone()))),
-        )),
+        PickerPurpose::Move(mails) => move_mails(state, mails, key, ctx),
         PickerPurpose::SaveConflict(conflict) => resolve_conflict(conflict, &key),
         PickerPurpose::WhichMail(mails) => show_chosen_mail(state, mails, &key, ctx),
     }
@@ -624,6 +715,7 @@ fn escape(state: &mut State) -> Outcome {
         return compose::escape(state);
     }
     if state.confirm.take().is_some()
+        || filing_ask::close(state)
         || state.move_picker.take().is_some()
         || state.row_menu.take().is_some()
     {
@@ -821,17 +913,26 @@ fn finished(
 ) -> Outcome {
     match (what, result) {
         (Done::Seen, _) => nothing(),
+        (Done::Restored, Ok(())) => {
+            state.failure = None;
+            state.notice = Some(ctx.lang.text(Msg::MailViewNoticeRestored).to_owned());
+            quiet(Task::batch([
+                job_task(ctx, Job::Boxes),
+                start_list(state, ctx),
+            ]))
+        }
+        (Done::Deleted | Done::Moved | Done::Restored, Err(error)) => {
+            note_error(state, Some(&mail.account), error, ctx);
+            nothing()
+        }
         (Done::Deleted | Done::Moved, Ok(())) => {
             state.failure = None;
+            remember_undo(state, mail, what, ctx);
             state.items.retain(|item| item.id != mail.id);
             state.marked.retain(|id| *id != mail.id);
             state.cursor = state.cursor.min(state.items.len().saturating_sub(1));
             let reload = job_task(ctx, Job::Boxes);
             quiet(Task::batch([reload, load_body(state, ctx)]))
-        }
-        (Done::Deleted | Done::Moved, Err(error)) => {
-            note_error(state, Some(&mail.account), error, ctx);
-            nothing()
         }
     }
 }
@@ -944,7 +1045,21 @@ fn enter_row_menu(state: &mut State, ctx: &Ctx) -> Outcome {
     }
 }
 
+/// The address of a sender as the head writes it: `Name <a@b.example>` or just `a@b.example`.
+pub fn sender_address(from: &str) -> String {
+    let inner = from
+        .rsplit_once('<')
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .map_or(from, |(address, _)| address);
+    inner.trim().to_lowercase()
+}
+
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
+    for sender in &ctx.images_always {
+        if !state.images_always.contains(sender) {
+            state.images_always.push(sender.clone());
+        }
+    }
     let outcome = apply(state, message, ctx);
     crate::texts::refresh(state, ctx);
     compose::refresh(state, ctx.lang);
@@ -1015,6 +1130,40 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::OpenBig => open_big(state),
         Message::Delete => ask_delete(state),
         Message::Move => ask_move(state),
+        Message::File => filing_ask::open(state, ctx),
+        Message::FilingSuggested { round, result } => {
+            filing_ask::suggested(state, round, result, ctx)
+        }
+        Message::SuggestRule => state
+            .current()
+            .map(MailItem::reference)
+            .map_or_else(nothing, |mail| ask(Action::RuleFromMail(mail))),
+        Message::ShowRule => state
+            .body()
+            .and_then(|body| body.filing.as_ref())
+            .and_then(|filing| filing.rule)
+            .map_or_else(nothing, |rule| ask(Action::OpenRule(rule))),
+        Message::Undo => undo(state, ctx),
+        Message::ShowSource(shown) => {
+            state.show_source = shown;
+            nothing()
+        }
+        Message::LoadImagesOnce => {
+            state.images_once = state.current().map(|item| item.id);
+            nothing()
+        }
+        Message::LoadImagesAlways => {
+            let address = state.body().map(|body| sender_address(&body.from));
+            match address.filter(|sender| !sender.is_empty()) {
+                Some(sender) => {
+                    if !state.images_always.contains(&sender) {
+                        state.images_always.push(sender.clone());
+                    }
+                    ask(Action::AllowImagesFrom(sender))
+                }
+                None => nothing(),
+            }
+        }
         Message::SaveAttachments => save_attachments(state, ctx),
         Message::Reply => compose::open_reply(state, false, ctx),
         Message::ReplyAll => compose::open_reply(state, true, ctx),
@@ -1111,6 +1260,11 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             nothing()
         }
         Message::MenuEnter if state.row_menu.is_some() => enter_row_menu(state, ctx),
+        Message::MenuUp | Message::MenuDown | Message::MenuCursor(_) | Message::MenuEnter
+            if state.filing.is_some() =>
+        {
+            filing_ask::menu_key(state, &message, ctx)
+        }
         Message::MenuUp | Message::MenuDown => {
             if let Some(picker) = state.move_picker.as_mut() {
                 let last = picker.folders.len().saturating_sub(1);
@@ -1143,13 +1297,14 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::MenuPicked(folder) => pick_folder(state, folder, ctx),
         Message::CloseMenu => {
             state.row_menu = None;
+            state.filing = None;
             state.move_picker = None;
             nothing()
         }
         Message::Event(mail_event) => event(state, mail_event, ctx),
         Message::BoxesLoaded(result) => boxes_loaded(state, result, ctx),
         Message::Listed { generation, result } => listed(state, generation, result, ctx),
-        Message::BodyLoaded { id, result } => body_loaded(state, id, result, ctx),
+        Message::BodyLoaded { id, result } => body_loaded(state, id, result.map(|body| *body), ctx),
         Message::Finished { mail, what, result } => finished(state, &mail, what, result, ctx),
     }
 }

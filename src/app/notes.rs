@@ -17,6 +17,7 @@ impl App {
         .unwrap_or_default();
         let ctx = ncrs_notes::ViewCtx {
             disk_warning: self.disk_warning_percent(),
+            space_key: self.monitor.space.key.as_str(),
             lang: self.lang,
             palette: &self.palette,
             home: &self.home,

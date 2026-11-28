@@ -293,6 +293,9 @@ impl App {
             // A raw key press. Routed here rather than in the subscription,
             // because that one cannot see whether a prompt is open.
             // --- copy / move ---
+            Message::Transfer(TransferKind::Copy) if self.mail_form_waits_for_files() => {
+                self.attach_files_to_mail_form()
+            }
             Message::Transfer(kind) => self.open_transfer_dialog(kind),
 
             Message::ModifiersChanged(modifiers) => {

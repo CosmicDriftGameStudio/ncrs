@@ -12,6 +12,7 @@ impl App {
     pub(in crate::app) fn viewer_area(&self) -> Container<'_, Message> {
         let ctx = ncrs_viewer::ViewCtx {
             disk_warning: self.disk_warning_percent(),
+            space_key: self.monitor.space.key.as_str(),
             lang: self.lang,
             palette: &self.palette,
             home: &self.home,

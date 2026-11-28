@@ -44,14 +44,14 @@ pub use source_dialog::SourceDialogKind;
 pub use state::{Hermes, KeyStoreHandle};
 pub use update::{
     apply_ai_change, apply_saved_filing, change_protection, close_dialog, closing,
-    continuous_filed, dialog_is_open, exclude_from_hermes, filing_restarted, leave_pages,
-    mail_changed, open_filing_status_page, open_rule_form, open_source_dialog, open_suggest_mail,
-    open_suggest_rule, open_suggest_scheme, open_target_dialog, read_paths_again,
-    refresh_hermes_column, request_hermes_column, request_hermes_counts, restart_hermes_module,
-    role_save_failed, run_filing_work, run_filing_work_after, show_page, start_filing_module,
-    update, update_activity, update_filing, update_filing_status, update_hermes_column,
-    update_hermes_overview, update_rules, update_saved_queries, update_sorting, update_tags,
-    Outcome, SavedFilingApplies,
+    continuous_filed, dialog_is_open, enter_has_work, exclude_from_hermes, filing_restarted,
+    leave_pages, mail_changed, open_filing_status_page, open_rule_form, open_source_dialog,
+    open_suggest_mail, open_suggest_rule, open_suggest_scheme, open_target_dialog,
+    read_paths_again, refresh_hermes_column, request_hermes_column, request_hermes_counts,
+    restart_hermes_module, role_save_failed, run_filing_work, run_filing_work_after, show_page,
+    start_filing_module, update, update_activity, update_filing, update_filing_status,
+    update_hermes_column, update_hermes_overview, update_rules, update_saved_queries,
+    update_sorting, update_tags, Outcome, SavedFilingApplies,
 };
 pub use view::{
     confirm_again_dialog, dialogs, filing_badge, hermes_line, hermes_status, overview_facts,

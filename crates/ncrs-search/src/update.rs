@@ -443,6 +443,9 @@ mod tests {
             sent_at: None,
             gone_since: None,
             snippet: None,
+            attachment_names: Vec::new(),
+            filed_to: None,
+            recognised: None,
         }]);
         shown.origin = origin;
         search

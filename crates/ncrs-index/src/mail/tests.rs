@@ -417,6 +417,22 @@ fn the_account_and_the_folder_narrow_the_mails() {
 }
 
 #[test]
+fn a_hit_names_its_attachments_and_has_none_to_recognise_before_they_are_read() {
+    let (_dir, mut index) = plain_index();
+    let id = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    let hash = ContentHash([SHARED_SEED; 32]);
+    index
+        .link_attachment(id, "2", "bill.pdf", &hash, 10, "bill text")
+        .unwrap();
+
+    let hits = index.search_mails(&query("rent")).unwrap();
+
+    assert_eq!(hits[0].attachment_names, ["bill.pdf"]);
+    assert_eq!(hits[0].filed_to, None);
+    assert_eq!(hits[0].recognised, None);
+}
+
+#[test]
 fn a_mail_gone_from_the_server_is_found_and_says_since_when() {
     let (_dir, mut index) = plain_index();
     let id = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;

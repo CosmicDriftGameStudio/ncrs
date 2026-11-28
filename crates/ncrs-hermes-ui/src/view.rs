@@ -235,6 +235,10 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
         hermes
             .activity
             .as_ref()
+            .and_then(|state| activity_ui::undo_mail_dialog(state, window, lang, palette)),
+        hermes
+            .activity
+            .as_ref()
             .and_then(|state| state.question())
             .map(|ask| activity_ui::rule_dialog(ask, window, lang, palette)),
         hermes.automatic.current().map(|ask| {

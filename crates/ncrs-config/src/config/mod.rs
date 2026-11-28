@@ -306,8 +306,9 @@ pub use self::loading::from_text;
 use self::loading::*;
 pub use self::loading::{load, read_source};
 pub use self::mail::{
-    derive_mail_account_id, MailAccount, MailAccountSection, MailKind, MailSection, MailSecurity,
-    MailServer, MailServerSection, MailSince,
+    derive_mail_account_id, with_images_allowed, write_images_allowed, MailAccount,
+    MailAccountSection, MailKind, MailSection, MailSecurity, MailServer, MailServerSection,
+    MailSince,
 };
 pub use self::mail_sorting::{
     pause_unknown_accounts, resolve_mail_sources, MailSourceEntry, MailSourceSetting,

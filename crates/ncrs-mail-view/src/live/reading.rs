@@ -6,6 +6,7 @@ use ncrs_config::config::MailAccount;
 use ncrs_index::{DocumentId, Index, IndexError, MailHeader};
 use ncrs_mail::decode_mailbox_name;
 
+use super::filing_facts::{earlier_from, filing_of, state_of};
 use crate::source::{AccountState, AttachmentItem, MailBody, MailItem, Mailbox, SourceError};
 
 const INBOX: &str = "INBOX";
@@ -113,6 +114,23 @@ fn header_of(index: &Index, mail: DocumentId) -> Result<MailHeader, SourceError>
     Err(SourceError::NotFound)
 }
 
+/// Headers and text as the index keeps them: no raw message is stored, so this is what can be
+/// shown of the source.
+fn source_text_of(header: &MailHeader, text: &str) -> String {
+    let mut lines = vec![
+        format!("From: {}", header.sender),
+        format!("To: {}", header.recipients),
+        format!("Subject: {}", header.subject),
+    ];
+    if let Some(sent) = header.sent_at {
+        lines.push(format!("Date: {}", sent.to_rfc2822()));
+    }
+    if let Some(id) = &header.message_id {
+        lines.push(format!("Message-ID: {id}"));
+    }
+    format!("{}\n\n{text}", lines.join("\n"))
+}
+
 pub fn read(index: &Index, mail: DocumentId) -> Result<MailBody, SourceError> {
     let header = header_of(index, mail)?;
     let text = index
@@ -120,18 +138,23 @@ pub fn read(index: &Index, mail: DocumentId) -> Result<MailBody, SourceError> {
         .map_err(failed)?
         .map(|stored| body_text(&stored))
         .unwrap_or_default();
-    let attachments = index
-        .attachments_of(mail)
-        .map_err(failed)?
-        .into_iter()
-        .map(|attachment| AttachmentItem {
+    let mut attachments = Vec::new();
+    for attachment in index.attachments_of(mail).map_err(failed)? {
+        let filed = index
+            .filed_copy_of_attachment(attachment.document)
+            .map_err(failed)?;
+        attachments.push(AttachmentItem {
             part: attachment.part,
             file_name: attachment.file_name,
             size: attachment.size,
             problem: None,
-            filed_as: None,
-        })
-        .collect();
+            filed_state: filed.as_ref().and_then(|file| state_of(file.status)),
+            filed_as: filed.map(|file| file.path),
+        });
+    }
+    let filing = filing_of(index, mail)?;
+    let earlier = earlier_from(index, &header)?;
+    let source_text = source_text_of(&header, &text);
     Ok(MailBody {
         id: mail,
         from: header.sender,
@@ -141,5 +164,9 @@ pub fn read(index: &Index, mail: DocumentId) -> Result<MailBody, SourceError> {
         message_id: header.message_id,
         references: Vec::new(),
         sent_at: header.sent_at.map(SystemTime::from),
+        filing,
+        earlier,
+        source_text,
+        remote_images: 0,
     })
 }

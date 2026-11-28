@@ -20,8 +20,14 @@ impl App {
                         &self.kinds,
                     );
                     let (lang, palette) = (self.lang, self.palette);
+                    let panels = &self.panels;
                     Box::new(move |entry: &fs::FileEntry| {
-                        panel::hermes_cell_of(entry, column, lang, &palette)
+                        let cell = panel::hermes_cell_of(entry, column, lang, &palette);
+                        if panels.has_mail_mark(&entry.path) {
+                            cell.with_mail_mark(lang.text(Msg::PanelMailMarkHint).to_owned())
+                        } else {
+                            cell
+                        }
                     }) as ncrs_files::HermesCellOf<'_>
                 });
             ncrs_files::view(

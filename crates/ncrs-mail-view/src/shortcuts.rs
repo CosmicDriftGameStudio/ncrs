@@ -24,6 +24,7 @@ pub enum Shortcut {
     NextMail,
     PreviousMail,
     Mailboxes,
+    Undo,
 }
 
 impl Shortcut {
@@ -38,6 +39,7 @@ impl Shortcut {
         Self::NextMail,
         Self::PreviousMail,
         Self::Mailboxes,
+        Self::Undo,
     ];
 
     /// The name of the action in `[keys.mail]`.
@@ -53,6 +55,7 @@ impl Shortcut {
             Self::NextMail => "next_mail",
             Self::PreviousMail => "previous_mail",
             Self::Mailboxes => "mailboxes",
+            Self::Undo => "undo",
         }
     }
 
@@ -86,6 +89,7 @@ impl Shortcut {
             Self::NextMail => named(Modifiers::ALT, Named::ArrowDown),
             Self::PreviousMail => named(Modifiers::ALT, Named::ArrowUp),
             Self::Mailboxes => named(Modifiers::ALT, Named::F1),
+            Self::Undo => (command, Key::Character("z".into())),
         }
     }
 
@@ -101,6 +105,7 @@ impl Shortcut {
             Self::NextMail => Msg::MailViewKeyNext,
             Self::PreviousMail => Msg::MailViewKeyPrevious,
             Self::Mailboxes => Msg::MailViewKeyMailboxes,
+            Self::Undo => Msg::MailViewKeyUndo,
         }
     }
 
@@ -116,6 +121,7 @@ impl Shortcut {
             Self::NextMail => Message::NextMail,
             Self::PreviousMail => Message::PreviousMail,
             Self::Mailboxes => Message::ToggleBoxes,
+            Self::Undo => Message::Undo,
         }
     }
 }

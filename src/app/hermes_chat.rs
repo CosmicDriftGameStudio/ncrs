@@ -335,6 +335,7 @@ impl App {
             &self.hermes_chat,
             ncrs_hermes_chat::ViewCtx {
                 disk_warning: self.disk_warning_percent(),
+                space_key: self.monitor.space.key.as_str(),
                 lang: self.lang,
                 palette: &self.palette,
                 now: chrono::Local::now(),

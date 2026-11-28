@@ -1,0 +1,79 @@
+//! What the index says Hermes did with a mail: the run that moved it, the file its attachments
+//! became on the disk, what was recognised in them and the mails the sender wrote before.
+
+use std::time::{Duration, SystemTime};
+
+use ncrs_index::{amount_text, DocumentStatus, Index, IndexError, MailHeader};
+use ncrs_ui_kit::hermes_state::HermesFileState;
+
+use crate::source::{EarlierMail, MailFiling, Recognized, SourceError};
+
+const EARLIER_MAILS: usize = 5;
+
+fn failed(error: IndexError) -> SourceError {
+    SourceError::Failed(error.to_string())
+}
+
+pub fn state_of(status: DocumentStatus) -> Option<HermesFileState> {
+    match status {
+        DocumentStatus::New => None,
+        DocumentStatus::Planned => Some(HermesFileState::Planned),
+        DocumentStatus::InReview => Some(HermesFileState::Inquiry),
+        DocumentStatus::Filed => Some(HermesFileState::Filed),
+    }
+}
+
+/// The run that filed the mail and what was recognised in its filed attachments; `None` when
+/// the index knows neither.
+pub fn filing_of(
+    index: &Index,
+    mail: ncrs_index::DocumentId,
+) -> Result<Option<MailFiling>, SourceError> {
+    let run = index.latest_filing_run_of_mail(mail).map_err(failed)?;
+    let mut recognized = Recognized::default();
+    let mut waiting = false;
+    for attachment in index.attachments_of(mail).map_err(failed)? {
+        let Some(file) = index
+            .filed_copy_of_attachment(attachment.document)
+            .map_err(failed)?
+        else {
+            continue;
+        };
+        waiting |= file.status == DocumentStatus::InReview;
+        if recognized.is_empty() {
+            recognized = Recognized {
+                kind: file.fields.kind.clone(),
+                amount: file.fields.amount.as_ref().map(amount_text),
+                date: file.fields.date.map(|date| date.to_string()),
+            };
+        }
+    }
+    if run.is_none() && recognized.is_empty() && !waiting {
+        return Ok(None);
+    }
+    Ok(Some(MailFiling {
+        filed_at: run.as_ref().and_then(|found| {
+            u64::try_from(found.started_at)
+                .ok()
+                .map(|seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
+        }),
+        automatic: run.as_ref().and_then(|found| found.automatic),
+        rule: run.as_ref().and_then(|found| found.rule),
+        rule_name: run.and_then(|found| found.rule_name),
+        recognized: (!recognized.is_empty()).then_some(recognized),
+        waiting,
+    }))
+}
+
+pub fn earlier_from(index: &Index, header: &MailHeader) -> Result<Vec<EarlierMail>, SourceError> {
+    Ok(index
+        .earlier_mails_from(&header.sender, header.id, EARLIER_MAILS)
+        .map_err(failed)?
+        .into_iter()
+        .map(|earlier| EarlierMail {
+            id: earlier.id,
+            subject: earlier.subject,
+            sent_at: earlier.sent_at.map(SystemTime::from),
+        })
+        .collect())
+}

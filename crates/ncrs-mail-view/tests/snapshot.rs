@@ -20,9 +20,11 @@ mod ui_tests {
     use iced::Size;
     use iced_test::Simulator;
     use ncrs_i18n::Language;
+    use ncrs_index::{RuleId, RuleStage};
     use ncrs_mail_view::{
-        open_reading, start_files, view, ComposeField, ComposeMessage, Ctx, Job, MailEvent,
-        MailKeys, MailRef, Message, Scope, State, SyncProgress, ViewCtx,
+        open_reading, start_files, view, ComposeField, ComposeMessage, Ctx, FilingFacts,
+        FilingSuggestion, Job, MailEvent, MailKeys, MailRef, Message, Scope, State, SyncProgress,
+        ViewCtx,
     };
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
@@ -30,7 +32,7 @@ mod ui_tests {
 
     use crate::common::{
         all_inboxes, answer, ctx_of, go_to, id, now, read_current, send, since, tab_on, Fake,
-        FIRMA, GMAIL, INBOX, PRIVAT,
+        FIRMA, GMAIL, INBOX, INVOICES, PRIVAT,
     };
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
@@ -46,6 +48,7 @@ mod ui_tests {
             now: now(),
             since: since(),
             disk_warning: None,
+            space_key: "",
             plan_sources: &[],
         };
         let _ = app;
@@ -76,6 +79,7 @@ mod ui_tests {
             now: now(),
             since: since(),
             disk_warning: None,
+            space_key: "",
             plan_sources: &[],
         };
         let mut simulator = Simulator::with_size(
@@ -130,6 +134,37 @@ mod ui_tests {
         answer(&mut state, list, &fake, &app);
         read_current(&mut state, &fake, &app);
         assert!(matches_picture(&state, &app, "tests/snapshots/mail-read"));
+    }
+
+    #[test]
+    fn mail_filing_ask() {
+        let fake = Arc::new(Fake::crowded());
+        fake.suggestions.lock().unwrap().push(FilingSuggestion {
+            mail: id(12),
+            rule: RuleId::unused_in(&[]),
+            rule_name: "Stadtwerke".to_owned(),
+            folder: INVOICES.to_owned(),
+            stage: RuleStage::WithOk,
+            unchanged_oks: 2,
+        });
+        let (mut state, app) = all_inboxes(&fake);
+        go_to(&mut state, 12, &fake, &app);
+        send(&mut state, Message::File, &app);
+        let ask = state.filing().unwrap();
+        let job = Job::Filing {
+            round: ask.round,
+            mails: ask.mails.clone(),
+            facts: FilingFacts {
+                access: None,
+                sources: Vec::new(),
+            },
+        };
+        answer(&mut state, job, &fake, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-filing-ask"
+        ));
     }
 
     #[test]

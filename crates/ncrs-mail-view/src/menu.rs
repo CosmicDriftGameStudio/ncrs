@@ -24,6 +24,7 @@ impl RowEntry {
         match self {
             Self::Read => Some(Message::OpenBig),
             Self::Move => Some(Message::Move),
+            Self::File => Some(Message::File),
             Self::Delete => Some(Message::Delete),
             Self::SaveAttachments => Some(Message::SaveAttachments),
             Self::ShowPlan => Some(Message::ShowPlan),
@@ -62,6 +63,13 @@ pub fn menu_items(item: Option<&MailItem>, has_plan: bool) -> Vec<MenuItem> {
             Some(Shortcut::Move),
             on_server,
             true,
+        ),
+        entry(
+            RowEntry::File,
+            Msg::MailViewFileMail,
+            None,
+            on_server,
+            false,
         ),
         entry(
             RowEntry::Delete,

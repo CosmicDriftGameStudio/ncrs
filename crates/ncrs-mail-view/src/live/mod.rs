@@ -4,9 +4,11 @@
 mod actions;
 pub use actions::clean_attachment_name;
 mod errors;
+mod filing_facts;
 mod filing_server;
 mod reading;
 mod sending;
+mod suggest;
 #[cfg(test)]
 mod tests;
 
@@ -22,8 +24,8 @@ use ncrs_intake::TextChain;
 use ncrs_mail::{MailSecrets, StopSignal, SyncEvent};
 
 use crate::source::{
-    AddressHint, MailBody, MailEvent, MailItem, MailRef, MailSource, Mailbox, SourceError,
-    SyncProgress,
+    AddressHint, FilingFacts, FilingSuggestion, MailBody, MailEvent, MailItem, MailRef, MailSource,
+    Mailbox, SourceError, SyncProgress,
 };
 
 use errors::source_error;
@@ -159,8 +161,20 @@ impl MailSource for LiveSource {
         actions::move_to(self, mail, folder)
     }
 
+    fn restore(&self, mail: &MailRef, now_in: Option<&str>) -> Result<(), SourceError> {
+        actions::restore(self, mail, now_in)
+    }
+
     fn mark_seen(&self, mail: &MailRef) -> Result<(), SourceError> {
         actions::mark_seen(self, mail)
+    }
+
+    fn suggest_filing(
+        &self,
+        mails: &[MailRef],
+        facts: &FilingFacts,
+    ) -> Result<Vec<FilingSuggestion>, SourceError> {
+        suggest::suggest(mails, facts)
     }
 
     fn send(

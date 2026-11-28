@@ -42,7 +42,13 @@ impl App {
             _ => MailLearning::StartsAfterSync,
         };
         DocumentsFacts {
-            mail: self.mail_facts(&learning),
+            mail: self.mail_facts(
+                &learning,
+                state
+                    .mail_facts
+                    .as_deref()
+                    .filter(|known| !known.is_empty()),
+            ),
             documents,
             understood,
             work_left: !paused && with_text > understood,
@@ -82,27 +88,35 @@ impl App {
         }
     }
 
-    /// What the open Mail tab knows of each account: the counts of its folders and the sync that
-    /// is running. Without an open tab the counts are zero.
-    fn mail_facts(&self, learning: &MailLearning) -> MailFacts {
+    /// What the index and the open Mail tab know of each account: the counts, the last sync and
+    /// the rules from the index, the unread mails and the running sync from the tab.
+    fn mail_facts(
+        &self,
+        learning: &MailLearning,
+        from_index: Option<&[MailAccountFacts]>,
+    ) -> MailFacts {
         let accounts = self
             .mail_accounts
             .iter()
             .map(|account| {
-                let mut facts = MailAccountFacts {
-                    id: account.id.clone(),
-                    learning: learning.clone(),
-                    ..MailAccountFacts::default()
-                };
+                let mut facts = from_index
+                    .and_then(|known| known.iter().find(|facts| facts.id == account.id))
+                    .cloned()
+                    .unwrap_or_default();
+                facts.id = account.id.clone();
+                facts.learning = learning.clone();
                 let Some(mail) = self.mail.as_ref() else {
                     return facts;
                 };
+                let counted = from_index.is_some();
                 for mailbox in mail
                     .mailboxes
                     .iter()
                     .filter(|mailbox| mailbox.account == account.id)
                 {
-                    facts.mails += mailbox.total as u64;
+                    if !counted {
+                        facts.mails += mailbox.total as u64;
+                    }
                     facts.new_mails += mailbox.unread as u64;
                 }
                 if let Some(sync) = mail.sync().filter(|sync| sync.account == account.id) {
@@ -116,6 +130,40 @@ impl App {
             })
             .collect();
         MailFacts { accounts }
+    }
+
+    /// Reads the figures of the mailboxes from the index in the background, once per change of the
+    /// mailbox list, for the pages that show them.
+    pub(in crate::app) fn load_mail_facts(&mut self) -> Task<Message> {
+        let (Some(index_path), Some(store)) = (
+            self.hermes.index_path.clone(),
+            self.hermes
+                .key_store
+                .as_ref()
+                .map(|handle| std::sync::Arc::clone(&handle.0)),
+        ) else {
+            return Task::none();
+        };
+        let Some(state) = self.settings.page.as_mut() else {
+            return Task::none();
+        };
+        if state.mail_facts_requested
+            || !matches!(
+                state.feature,
+                SettingsFeature::Servers | SettingsFeature::Index
+            )
+        {
+            return Task::none();
+        }
+        state.mail_facts_requested = true;
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || read_mail_facts(&index_path, store.as_ref()))
+                    .await
+                    .unwrap_or_default()
+            },
+            |facts| Message::Settings(SettingsMessage::MailFactsLoaded(facts)),
+        )
     }
 
     /// Reads what the open Index page shows in the background, once per change
@@ -204,5 +252,75 @@ impl App {
                 result,
             })
         })
+    }
+}
+
+/// The figures of the mailboxes as the pages word them.
+pub(in crate::app) fn mail_facts_from_stats(
+    stats: Vec<ncrs_index::MailAccountStats>,
+) -> Vec<MailAccountFacts> {
+    let day = |at: chrono::DateTime<chrono::Utc>| {
+        at.with_timezone(&chrono::Local)
+            .format("%Y-%m-%d")
+            .to_string()
+    };
+    stats
+        .into_iter()
+        .map(|stat| MailAccountFacts {
+            id: stat.account,
+            mails: stat.mails,
+            with_attachments: stat.with_attachments,
+            bytes: stat.bytes,
+            since_day: stat.oldest.map(day),
+            last_sync: stat.last_sync.map(|at| {
+                at.with_timezone(&chrono::Local)
+                    .format("%Y-%m-%d %H:%M")
+                    .to_string()
+            }),
+            rules: stat.rules,
+            filed_files: stat.filed_files,
+            ..MailAccountFacts::default()
+        })
+        .collect()
+}
+
+fn read_mail_facts(
+    index_path: &std::path::Path,
+    store: &dyn ncrs_index::KeyStore,
+) -> Vec<MailAccountFacts> {
+    ncrs_index::Index::open(index_path, store)
+        .and_then(|index| index.mail_account_stats())
+        .map(mail_facts_from_stats)
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn facts_of_the_index_carry_counts_sync_and_rules_of_each_account() {
+        let at = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let facts = mail_facts_from_stats(vec![ncrs_index::MailAccountStats {
+            account: "marc@gmail.com".to_owned(),
+            mails: 12_400,
+            with_attachments: 900,
+            bytes: 3_000_000_000,
+            rules: 4,
+            filed_files: 31,
+            last_sync: Some(at),
+            oldest: Some(at),
+        }]);
+        let [one] = facts.as_slice() else {
+            panic!("one account expected");
+        };
+        assert_eq!(one.id, "marc@gmail.com");
+        assert_eq!((one.mails, one.with_attachments), (12_400, 900));
+        assert_eq!((one.rules, one.filed_files), (4, 31));
+        assert!(one
+            .last_sync
+            .as_deref()
+            .is_some_and(|time| time.contains("2023-11")));
+        assert!(one.since_day.is_some());
     }
 }

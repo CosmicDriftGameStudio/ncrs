@@ -7,7 +7,7 @@ use ncrs_index::DocumentId;
 use ncrs_ui_kit::confirm::ConfirmFocus;
 
 use crate::compose::Compose;
-use crate::message::Scope;
+use crate::message::{Done, Scope};
 use crate::source::{
     AccountState, MailBody, MailItem, MailRef, Mailbox, SourceError, SyncProgress,
 };
@@ -44,6 +44,17 @@ pub enum PickerPurpose {
     SaveConflict(SaveConflict),
     /// A file came and left by mail: which of its mails to show.
     WhichMail(Vec<MailRef>),
+}
+
+/// The last delete or move, which ⌘Z takes back.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Undo {
+    pub what: Done,
+    /// The mails that left their folder, as far as the server said yes; each `folder` is the
+    /// one it came from.
+    pub mails: Vec<MailRef>,
+    /// Where they lie now; `None` for the trash.
+    pub now_in: Option<String>,
 }
 
 /// The menu over the list. The entries are `(key, label)`: a folder, a choice or a mail.
@@ -118,6 +129,8 @@ pub struct State {
     pub sync: Option<SyncProgress>,
     pub confirm: Option<DeleteAsk>,
     pub move_picker: Option<MovePicker>,
+    pub filing: Option<crate::update::FilingAsk>,
+    pub filing_round: u64,
     pub row_menu: Option<RowMenu>,
     pub boxes_open: bool,
     pub boxes_cursor: usize,
@@ -131,6 +144,13 @@ pub struct State {
     pub notice: Option<String>,
     pub compose: Option<Compose>,
     pub shown: Shown,
+    pub undo: Option<Undo>,
+    /// The mail read big shows its source instead of the text.
+    pub show_source: bool,
+    /// The mail whose remote images were loaded once.
+    pub images_once: Option<DocumentId>,
+    /// Senders (addresses) whose remote images load without asking.
+    pub images_always: Vec<String>,
 }
 
 impl State {
@@ -153,6 +173,8 @@ impl State {
             sync: None,
             confirm: None,
             move_picker: None,
+            filing: None,
+            filing_round: 0,
             row_menu: None,
             boxes_open: false,
             boxes_cursor: 0,
@@ -162,6 +184,10 @@ impl State {
             failure: None,
             compose: None,
             shown: Shown::default(),
+            undo: None,
+            show_source: false,
+            images_once: None,
+            images_always: Vec::new(),
         }
     }
 
@@ -230,6 +256,10 @@ impl State {
 
     pub fn confirm(&self) -> Option<&DeleteAsk> {
         self.confirm.as_ref()
+    }
+
+    pub fn filing(&self) -> Option<&crate::update::FilingAsk> {
+        self.filing.as_ref()
     }
 
     pub fn move_picker(&self) -> Option<&MovePicker> {

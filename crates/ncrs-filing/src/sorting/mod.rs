@@ -21,9 +21,9 @@ mod watched;
 
 pub use access::SortingAccess;
 pub use mail_sorting::{
-    automatic_entries, plan_mail, run_mail, undo_mail_run, AttachmentRow, MailOutcome, MailPlan,
-    MailPlanRow, MailRunAttachment, MailRunEntry, MailRunReport, MailRunRequest, MailServer,
-    MailServerError, MailUndoReport,
+    automatic_entries, plan_mail, run_mail, undo_mail_item, undo_mail_run, AttachmentRow,
+    MailOutcome, MailPlan, MailPlanRow, MailRunAttachment, MailRunEntry, MailRunReport,
+    MailRunRequest, MailServer, MailServerError, MailUndoReport,
 };
 pub use mail_suggest::{
     sender_parts, suggest_mail_rules, MailDecided, MailExample, MailMisfit, MailSuggestion,

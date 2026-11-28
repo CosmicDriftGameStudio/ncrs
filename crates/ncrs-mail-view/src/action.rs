@@ -28,6 +28,11 @@ pub enum Action {
     OpenAccounts { account: Option<String> },
     /// Open the rule form for a new rule made from this mail.
     RuleFromMail(MailRef),
+    /// Open the rule that filed a mail in Hermes.
+    OpenRule(ncrs_index::RuleId),
+    /// Remember that mails of this sender (an address) may load remote images: the app writes
+    /// it to `[mail] images_always`.
+    AllowImagesFrom(String),
     /// Open the filing tab on the plan for this mailbox.
     OpenFilingPlan(MailSortSource),
     /// Nothing is left to leave with Esc: the app may close the tab.

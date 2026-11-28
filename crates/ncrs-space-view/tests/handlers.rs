@@ -949,6 +949,28 @@ fn the_rust_builds_of_old_worktrees_are_one_row_with_the_sum() {
 }
 
 #[test]
+fn the_crowded_drive_folds_the_old_builds_and_keeps_the_projects_own_build() {
+    let ctx = ctx();
+    let (state, _) = tab(common::crowded_scan(true), &ctx);
+    let of = |id: CatalogId| -> Vec<_> {
+        state
+            .rows()
+            .iter()
+            .filter(|row| row.kind == RowKind::Catalog(id))
+            .cloned()
+            .collect()
+    };
+    let old = of(CatalogId::CargoTargetHome);
+    assert_eq!(old.len(), 1, "one folded row for the old builds");
+    assert_eq!(old[0].members.len(), 24);
+    let expected: u64 = (0..24)
+        .map(|place: u64| u64::div_euclid((place + 2) * GIB, 3))
+        .sum();
+    assert_eq!(old[0].bytes, expected);
+    assert_eq!(of(CatalogId::CargoTarget).len(), 1);
+}
+
+#[test]
 fn a_run_that_deleted_every_folder_of_the_merged_row_marks_it_deleted() {
     let ctx = ctx();
     let (mut state, _) = tab(old_builds_scan(), &ctx);

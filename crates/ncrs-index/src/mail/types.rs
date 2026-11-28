@@ -1,6 +1,8 @@
-use chrono::{DateTime, Utc};
+use std::path::PathBuf;
 
-use crate::model::{ContentHash, DocumentId, MailPlace};
+use chrono::{DateTime, NaiveDate, Utc};
+
+use crate::model::{Amount, ContentHash, DocumentId, MailPlace};
 
 /// A mail as the sync reads it from a server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,4 +84,19 @@ pub struct MailHit {
     pub gone_since: Option<DateTime<Utc>>,
     /// The text around the words, marked as `Index::text_snippets` marks it.
     pub snippet: Option<String>,
+    /// The file names of its attachments, in the order of the mail.
+    pub attachment_names: Vec<String>,
+    /// Where the attachment was filed to, as far as a run of filing recorded it.
+    pub filed_to: Option<PathBuf>,
+    /// What Hermes read from the attachment: the kind, amount and date of the
+    /// first attachment that has any of them.
+    pub recognised: Option<MailRecognised>,
+}
+
+/// The fields Hermes recognised on an attachment of a mail.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MailRecognised {
+    pub kind: Option<String>,
+    pub amount: Option<Amount>,
+    pub date: Option<NaiveDate>,
 }

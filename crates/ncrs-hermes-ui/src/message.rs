@@ -361,6 +361,16 @@ pub enum ActivityMessage {
     ToggleRun(ncrs_index::BatchId),
     /// "Rückgängig" on a run: the question with the preview opens.
     AskUndo(ncrs_index::BatchId),
+    /// "Rückgängig" on one mail of a run: the question with the preview opens.
+    AskUndoMail {
+        run: ncrs_index::BatchId,
+        mail: ncrs_index::DocumentId,
+    },
+    /// The stage of each rule that works on mail, read with the runs.
+    StagesLoaded {
+        generation: u64,
+        result: Result<Vec<ncrs_filing::filing::ActivityRuleStage>, String>,
+    },
     CancelUndo,
     ConfirmUndo,
     /// The undo of the generation is done. Dropped when the page was closed

@@ -225,6 +225,7 @@ pub fn update(
         | SettingsMessage::AddOwnDetail(_)
         | SettingsMessage::TogglePause
         | SettingsMessage::FactsLoaded(_)
+        | SettingsMessage::MailFactsLoaded(_)
         | SettingsMessage::OpenAiModel
         | SettingsMessage::AskRemoveModel(_)
         | SettingsMessage::CancelRemoveModel

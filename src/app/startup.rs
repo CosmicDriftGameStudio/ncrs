@@ -332,6 +332,7 @@ impl App {
                 self.apply_space_keys(&config.space_keys);
                 self.apply_mail_keys(&config.mail_keys);
                 self.mail_accounts = config.mail_accounts;
+                self.mail_images_always = config.mail_section.images_always;
                 self.mail_source = None;
                 self.refresh_space_facts();
                 self.monitor.set_settings(config.system);
@@ -548,6 +549,7 @@ impl App {
             mail_keys: Arc::default(),
             mail: None,
             mail_accounts: Vec::new(),
+            mail_images_always: Vec::new(),
             mail_source: None,
             space_keys: Arc::default(),
             space: None,

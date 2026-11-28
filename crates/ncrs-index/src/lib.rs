@@ -17,8 +17,10 @@ mod key_store;
 use ncrs_index_types::kinds;
 mod locations;
 mod mail;
+mod mail_account_stats;
 mod mail_filing;
 mod mail_sent;
+mod mail_state;
 mod mail_suggestion;
 mod migrations;
 mod model;
@@ -55,10 +57,13 @@ pub use kinds::{
     CustomKind, KindCatalog, KindEntry, KindLanguage, KindSkip, Kinds, MAX_FREE_KIND_CHARS,
 };
 pub use mail::{
-    InsertedMail, MailAttachmentInfo, MailHeader, MailHit, MailInFolder, MailQuery, NewMail,
+    InsertedMail, MailAttachmentInfo, MailHeader, MailHit, MailInFolder, MailQuery, MailRecognised,
+    NewMail,
 };
+pub use mail_account_stats::MailAccountStats;
 pub use mail_filing::{MailMove, NewMailMove};
 pub use mail_sent::AddressSuggestion;
+pub use mail_state::MailFilingRun;
 pub use mail_suggestion::{
     MailAttachmentHash, MailSuggestionKey, MailSuggestionRecord, MailSuggestionState,
     SuggestionMail,

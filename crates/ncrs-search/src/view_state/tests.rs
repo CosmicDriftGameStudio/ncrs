@@ -448,6 +448,9 @@ fn mail_hit(id: i64, account: &str, folder: &str) -> ncrs_index::MailHit {
         sent_at: None,
         gone_since: None,
         snippet: None,
+        attachment_names: Vec::new(),
+        filed_to: None,
+        recognised: None,
     }
 }
 

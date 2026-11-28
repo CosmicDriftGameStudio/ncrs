@@ -12,7 +12,7 @@ use ncrs_config::config::{MailAccount, MailKind, MailSince};
 use ncrs_config::SettingsFeature;
 use ncrs_ui_kit::data_table::{data_table, SortMark, TableCell, TableColumn, TableRow};
 use ncrs_ui_kit::format::{grouped, size_shown};
-use ncrs_ui_kit::setting_rows::RowButton;
+use ncrs_ui_kit::setting_rows::{RowButton, RowLayout};
 
 /// The shares of the width the seven columns take.
 const COLUMN_SHARES: [u16; 7] = [2, 3, 2, 3, 3, 3, 4];
@@ -208,7 +208,7 @@ pub fn table_row<'a>(
         })
         .collect();
     SettingRow {
-        list_indent: Some(0.0),
+        layout: RowLayout::Bare,
         ..SettingRow::text(String::new(), None, data_table(&columns, rows, palette))
     }
 }

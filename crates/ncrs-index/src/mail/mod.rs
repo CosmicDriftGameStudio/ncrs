@@ -15,7 +15,8 @@ use crate::model::{
 mod search;
 mod types;
 pub use types::{
-    InsertedMail, MailAttachmentInfo, MailHeader, MailHit, MailInFolder, MailQuery, NewMail,
+    InsertedMail, MailAttachmentInfo, MailHeader, MailHit, MailInFolder, MailQuery, MailRecognised,
+    NewMail,
 };
 
 #[cfg(test)]
@@ -451,17 +452,18 @@ impl Index {
             })
             .transpose()?;
         self.connection().execute(
-            "INSERT INTO mail_sync_state (account, folder, uidvalidity, last_uid, modseq)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO mail_sync_state (account, folder, uidvalidity, last_uid, modseq, synced_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT (account, folder) DO UPDATE SET
                  uidvalidity = excluded.uidvalidity, last_uid = excluded.last_uid,
-                 modseq = excluded.modseq",
+                 modseq = excluded.modseq, synced_at = excluded.synced_at",
             params![
                 state.account,
                 state.folder,
                 state.uidvalidity,
                 state.last_uid,
-                modseq
+                modseq,
+                chrono::Utc::now().timestamp()
             ],
         )?;
         Ok(())

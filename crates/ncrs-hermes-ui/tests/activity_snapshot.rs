@@ -69,6 +69,7 @@ mod ui_tests {
                     to_folder: "Filed".to_owned(),
                     is_back: back,
                 }),
+                is_undone: back,
             })
             .collect()
     }

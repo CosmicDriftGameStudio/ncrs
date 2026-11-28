@@ -164,6 +164,32 @@ pub fn move_to(source: &LiveSource, mail: &MailRef, folder: &str) -> Result<(), 
     forget_place(source, mail)
 }
 
+/// Puts the mail back where `mail` says it was: it is found by its Message-ID in `now_in`, or
+/// in the trash. The sync brings it back into the index.
+pub fn restore(
+    source: &LiveSource,
+    mail: &MailRef,
+    now_in: Option<&str>,
+) -> Result<(), SourceError> {
+    let account = source.account(&mail.account)?;
+    let message_id = source
+        .index()?
+        .mail_header(mail.id)
+        .map_err(|error| SourceError::Failed(error.to_string()))?
+        .and_then(|header| header.message_id)
+        .ok_or(SourceError::NotFound)?;
+    let secret = secret_of(source, account).map_err(|error| source_error(&error, account))?;
+    block_on(async {
+        let mut session = open_session(account, &secret.credential()).await?;
+        let from = match now_in {
+            Some(folder) => folder.to_owned(),
+            None => ncrs_mail::trash_folder(&mut session).await?,
+        };
+        ncrs_mail::restore(&mut session, &from, &message_id, &mail.folder).await
+    })?
+    .map_err(|error| source_error(&error, account))
+}
+
 pub fn mark_seen(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> {
     on_server(source, mail, async |target| {
         ncrs_mail::mark_seen(&mut target.session, &target.place.folder, target.place.uid).await

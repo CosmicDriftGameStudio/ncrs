@@ -19,7 +19,7 @@ mod plan;
 mod run;
 
 pub use plan::{automatic_entries, plan_mail};
-pub use run::{run_mail, undo_mail_run};
+pub use run::{run_mail, undo_mail_item, undo_mail_run};
 
 /// What the live connection of the app does for the filing; the filing itself
 /// knows no mail protocol.

@@ -326,6 +326,19 @@ fn choose_account(state: &mut State, account: String) -> Outcome {
     nothing()
 }
 
+fn attach_files(state: &mut State, paths: &[std::path::PathBuf]) -> Outcome {
+    if let Some(form) = state
+        .compose
+        .as_mut()
+        .filter(|form| form.is_open_for_edits())
+    {
+        for path in paths {
+            add_file(form, path);
+        }
+    }
+    nothing()
+}
+
 pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome {
     if state.compose.is_none() {
         return nothing();
@@ -415,6 +428,7 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
             }
             nothing()
         }
+        ComposeMessage::AttachFiles(paths) => attach_files(state, &paths),
         ComposeMessage::RemoveAttachment(index) => {
             if let Some(form) = state.compose.as_mut() {
                 if index < form.attachments.len() {

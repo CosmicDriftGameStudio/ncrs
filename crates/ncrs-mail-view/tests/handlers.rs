@@ -439,7 +439,8 @@ fn the_row_menu_walks_with_the_arrows_and_asks_the_delete_question() {
     assert_eq!(state.row_menu().unwrap().cursor, 0);
     send(&mut state, Message::MenuDown, &ctx);
     send(&mut state, Message::MenuDown, &ctx);
-    assert_eq!(state.row_menu().unwrap().cursor, 2);
+    send(&mut state, Message::MenuDown, &ctx);
+    assert_eq!(state.row_menu().unwrap().cursor, 3);
     send(&mut state, Message::MenuEnter, &ctx);
     assert!(state.row_menu().is_none());
     assert!(state.confirm().is_some());

@@ -56,6 +56,15 @@ impl ActivityReader {
     }
 }
 
+impl ActivityReader {
+    /// The rules that work on mail, each with its stage.
+    pub fn read_rule_stages(self) -> Result<Vec<ActivityRuleStage>, String> {
+        let guard = lock(&self.slot);
+        let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
+        mail_rule_stages(index)
+    }
+}
+
 /// Reads what one panel's Hermes column needs, on a blocking thread like
 /// [`HermesCountsReader`].
 pub struct ColumnReader {

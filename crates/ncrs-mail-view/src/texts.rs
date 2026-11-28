@@ -27,6 +27,58 @@ pub struct Shown {
     pub attachments_title: String,
     /// "Deleted on the server {date}" for the mail under the cursor.
     pub gone_title: String,
+    /// "Eingeordnet 14:02 · automatisch · Regel Telekom"; empty when no run is recorded.
+    pub state_line: String,
+    /// "Erkannt: Rechnung · 64,00 EUR · 2026-11-27"; empty when the index has nothing.
+    pub recognized_line: String,
+    /// "Eingeordnet → /pfad" per attachment of the body; empty where Hermes has not filed it.
+    pub attachment_targets: Vec<String>,
+    /// "Frühere Mails von {sender}".
+    pub earlier_title: String,
+    pub earlier_lines: Vec<String>,
+    /// The address "Für … immer" names.
+    pub images_sender: String,
+}
+
+fn state_line_of(filing: &crate::source::MailFiling, lang: Language) -> String {
+    let Some(at) = filing.filed_at else {
+        return String::new();
+    };
+    let mut line = fill(
+        lang,
+        Msg::MailViewStateFiled,
+        &[("{time}", &time(Some(at)))],
+    );
+    let how = match filing.automatic {
+        Some(true) => Some(Msg::MailViewStateAutomatic),
+        Some(false) => Some(Msg::MailViewStateWithOk),
+        None => None,
+    };
+    if let Some(manner) = how {
+        line.push_str(" \u{b7} ");
+        line.push_str(lang.text(manner));
+    }
+    if let Some(name) = &filing.rule_name {
+        line.push_str(" \u{b7} ");
+        line.push_str(&fill(lang, Msg::MailViewStateRule, &[("{name}", name)]));
+    }
+    line
+}
+
+fn recognized_line_of(filing: &crate::source::MailFiling, lang: Language) -> String {
+    let Some(found) = &filing.recognized else {
+        return String::new();
+    };
+    let details: Vec<&str> = [&found.kind, &found.amount, &found.date]
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    fill(
+        lang,
+        Msg::MailViewRecognized,
+        &[("{details}", &details.join(" \u{b7} "))],
+    )
 }
 
 pub fn fill(lang: Language, msg: Msg, values: &[(&str, &str)]) -> String {
@@ -94,6 +146,40 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
                 ("{size}", &size_shown(total, lang)),
             ],
         );
+        if let Some(filing) = &body.filing {
+            shown.state_line = state_line_of(filing, lang);
+            shown.recognized_line = recognized_line_of(filing, lang);
+        }
+        shown.attachment_targets = body
+            .attachments
+            .iter()
+            .map(|attachment| {
+                attachment
+                    .filed_as
+                    .as_ref()
+                    .map_or_else(String::new, |path| {
+                        fill(
+                            lang,
+                            Msg::MailViewAttachmentFiled,
+                            &[("{path}", &path.display().to_string())],
+                        )
+                    })
+            })
+            .collect();
+        let sender = crate::update::sender_address(&body.from);
+        shown.earlier_title = fill(lang, Msg::MailViewEarlierTitle, &[("{sender}", &sender)]);
+        shown.earlier_lines = body
+            .earlier
+            .iter()
+            .map(|earlier| {
+                format!(
+                    "{} \u{b7} {}",
+                    earlier.subject,
+                    mail_day(earlier.sent_at, ctx.now, lang)
+                )
+            })
+            .collect();
+        shown.images_sender = sender;
     }
     state.shown = shown;
 }

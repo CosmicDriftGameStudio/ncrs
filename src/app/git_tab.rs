@@ -74,6 +74,7 @@ impl App {
     pub(in crate::app) fn git_area(&self) -> Container<'_, Message> {
         let ctx = ncrs_git_view::ViewCtx {
             disk_warning: self.disk_warning_percent(),
+            space_key: self.monitor.space.key.as_str(),
             lang: self.lang,
             palette: &self.palette,
             date_format: self.columns.date_format,

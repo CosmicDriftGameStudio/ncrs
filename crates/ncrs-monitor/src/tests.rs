@@ -513,6 +513,7 @@ fn view_ctx() -> ViewCtx<'static> {
     static PALETTE: std::sync::OnceLock<ncrs_ui_kit::palette::Palette> = std::sync::OnceLock::new();
     ViewCtx {
         disk_warning: None,
+        space_key: "",
         lang: Language::English,
         palette: PALETTE.get_or_init(|| ThemePreset::DEFAULT.palette()),
         window_size: WINDOW,
@@ -606,6 +607,7 @@ fn the_rows_fill_the_page_without_a_cut_off_row() {
         );
         let page = ViewCtx {
             disk_warning: None,
+            space_key: "",
             window_size: window,
             ..view_ctx()
         };

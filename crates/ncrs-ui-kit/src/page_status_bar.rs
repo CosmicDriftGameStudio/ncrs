@@ -43,6 +43,8 @@ pub struct DiskWarning<M> {
     pub percent: u8,
     pub lang: ncrs_i18n::Language,
     pub on_press: M,
+    /// The key that opens the Platz tab, shown at the end of the hint; empty when it has none.
+    pub key: String,
 }
 
 impl<M> DiskWarning<M> {
@@ -52,17 +54,35 @@ impl<M> DiskWarning<M> {
             percent: used_percent,
             lang,
             on_press,
+            key: String::new(),
         })
+    }
+
+    /// The warning with the key of the Platz tab (for example `⌘⌥P`) in its text.
+    #[must_use]
+    pub fn with_key(mut self, key: &str) -> Self {
+        self.key = key.to_owned();
+        self
     }
 }
 
 fn disk_segment<M>(warning: DiskWarning<M>) -> WarningSegment<M> {
     let lang = warning.lang;
     WarningSegment {
-        text: ncrs_i18n::fill_template(
-            lang.text(ncrs_i18n::Msg::StatusDiskHint),
-            &[("{percent}", &warning.percent.to_string())],
-        ),
+        text: if warning.key.is_empty() {
+            ncrs_i18n::fill_template(
+                lang.text(ncrs_i18n::Msg::StatusDiskHint),
+                &[("{percent}", &warning.percent.to_string())],
+            )
+        } else {
+            ncrs_i18n::fill_template(
+                lang.text(ncrs_i18n::Msg::StatusDiskHintKey),
+                &[
+                    ("{percent}", &warning.percent.to_string()),
+                    ("{key}", &warning.key),
+                ],
+            )
+        },
         tooltip: Some(lang.text(ncrs_i18n::Msg::StatusDiskHintTooltip).to_owned()),
         on_press: warning.on_press,
     }
@@ -211,4 +231,17 @@ pub fn page_status_bar<'a, M: Clone + 'a>(
     .width(Length::Fill)
     .style(theme::statusbar(palette))
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_disk_warning_shows_the_key_of_the_platz_tab_when_it_has_one() {
+        let warning = DiskWarning::of(Some(91), ncrs_i18n::Language::English, ()).unwrap();
+        assert!(!disk_segment(warning.clone()).text.contains('\u{2318}'));
+        let keyed = disk_segment(warning.with_key("\u{2318}\u{2325}P"));
+        assert!(keyed.text.contains("\u{2318}\u{2325}P"), "{}", keyed.text);
+    }
 }

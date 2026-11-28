@@ -4339,6 +4339,66 @@
       "de": "Einsortieren…"
     },
     {
+      "key": "mail.view.filing_title",
+      "context": "Title of the question that asks where the marked mails go.",
+      "en": "File mail",
+      "de": "Mail einsortieren"
+    },
+    {
+      "key": "mail.view.filing_body",
+      "context": "Question over the list of places for one mail. {subject} is its subject.",
+      "en": "Where should \"{subject}\" go?",
+      "de": "Wohin soll \"{subject}\"?"
+    },
+    {
+      "key": "mail.view.filing_body_many",
+      "context": "Question over the list of places for several marked mails. {count} is their number.",
+      "en": "Where should these {count} mails go?",
+      "de": "Wohin sollen diese {count} Mails?"
+    },
+    {
+      "key": "mail.view.filing_loading",
+      "context": "Text of the question where the mails go while Hermes still looks for a place.",
+      "en": "Looking for a place…",
+      "de": "Suche nach einem Ort…"
+    },
+    {
+      "key": "mail.view.filing_none",
+      "context": "Text of the question where the mails go when no rule of Hermes fits them.",
+      "en": "No rule fits yet. Choose a place or make a rule from the mail.",
+      "de": "Noch passt keine Regel. Wähle einen Ort oder mach eine Regel aus der Mail."
+    },
+    {
+      "key": "mail.view.filing_trust",
+      "context": "Small text after a rule in the list of places: how many OKs in a row left its plan as it was, of the number after which it files by itself. {count} and {total} are numbers.",
+      "en": "{count} of {total} OKs",
+      "de": "{count} von {total} OKs"
+    },
+    {
+      "key": "mail.view.filing_automatic",
+      "context": "Small text after a rule in the list of places: the rule files by itself, without asking.",
+      "en": "automatic",
+      "de": "automatisch"
+    },
+    {
+      "key": "mail.view.filing_choose",
+      "context": "Line in the list of places: opens the folders of the account to pick one.",
+      "en": "Choose a place…",
+      "de": "Ort wählen…"
+    },
+    {
+      "key": "mail.view.filing_make_rule",
+      "context": "Line in the list of places: opens the rule form with a rule made from the mail.",
+      "en": "Make a rule from this mail…",
+      "de": "Regel aus dieser Mail machen…"
+    },
+    {
+      "key": "mail.view.filing_confirm",
+      "context": "Button of the question where the mails go: moves them to the line under the cursor.",
+      "en": "OK",
+      "de": "OK"
+    },
+    {
       "key": "hermes_menu.watch_source",
       "context": "Entry of the Hermes submenu of the context menu; acts on the folder under the cursor. Opens the dialog that makes the folder a source: Hermes watches it and files new files. The ellipsis says a dialog follows.",
       "en": "Watch as source…",
@@ -18847,6 +18907,132 @@
       "de": "Datei zeigen"
     },
     {
+      "key": "mail.view.state_filed",
+      "context": "First part of the state line of a mail that Hermes filed, over the mail text. {time} is the clock time of the run.",
+      "en": "Filed {time}",
+      "de": "Eingeordnet {time}"
+    },
+    {
+      "key": "mail.view.state_automatic",
+      "context": "State line of a filed mail: Hermes did it by itself, without asking.",
+      "en": "automatically",
+      "de": "automatisch"
+    },
+    {
+      "key": "mail.view.state_with_ok",
+      "context": "State line of a filed mail: Hermes did it after the user said OK.",
+      "en": "with your OK",
+      "de": "mit deinem OK"
+    },
+    {
+      "key": "mail.view.state_rule",
+      "context": "State line of a filed mail: the rule that filed it. {name} is the name the user gave the rule.",
+      "en": "rule {name}",
+      "de": "Regel {name}"
+    },
+    {
+      "key": "mail.view.show_rule",
+      "context": "Button next to the state line of a filed mail: opens the rule that filed it in Hermes.",
+      "en": "Show rule",
+      "de": "Regel ansehen"
+    },
+    {
+      "key": "mail.view.recognized",
+      "context": "Line under the state line: what Hermes recognised in the attachment. {details} is the document kind, the amount and the date, separated by dots.",
+      "en": "Recognized: {details}",
+      "de": "Erkannt: {details}"
+    },
+    {
+      "key": "mail.view.attachment_filed",
+      "context": "Line under an attachment that Hermes filed: where the file lies. {path} is the full path of the file.",
+      "en": "Filed → {path}",
+      "de": "Eingeordnet → {path}"
+    },
+    {
+      "key": "mail.view.earlier_title",
+      "context": "Heading over the list of earlier mails of the same sender, under a mail read big. {sender} is the sender address.",
+      "en": "Earlier mails from {sender}",
+      "de": "Frühere Mails von {sender}"
+    },
+    {
+      "key": "mail.view.tab_view",
+      "context": "Switch over a mail read big: the mail as text. The other side is the source.",
+      "en": "View",
+      "de": "Ansicht"
+    },
+    {
+      "key": "mail.view.tab_source",
+      "context": "Switch over a mail read big: the headers and the text as the index keeps them, read-only.",
+      "en": "Source",
+      "de": "Quelltext"
+    },
+    {
+      "key": "mail.view.waiting_title",
+      "context": "Title of the box over a mail whose filing waits for the user to decide.",
+      "en": "Waiting for you",
+      "de": "Wartet auf dich"
+    },
+    {
+      "key": "mail.view.waiting_body",
+      "context": "Text of the box over a mail whose filing waits for the user: the two ways out are the buttons below.",
+      "en": "Hermes is not sure where this mail belongs. Choose a place, or let Hermes propose a rule.",
+      "de": "Hermes ist nicht sicher, wohin diese Mail gehört. Wähle einen Ort oder lass Hermes eine Regel vorschlagen."
+    },
+    {
+      "key": "mail.view.file_mail",
+      "context": "Button and entry of the mail menu: moves the marked mails, or the one under the cursor, to a folder of the account.",
+      "en": "File…",
+      "de": "Einsortieren…"
+    },
+    {
+      "key": "mail.view.suggest_rule",
+      "context": "Button in the box of a mail that waits for the user: opens the rule form with a rule made from this mail.",
+      "en": "Let Hermes propose a rule",
+      "de": "Regel vorschlagen lassen"
+    },
+    {
+      "key": "mail.view.images_blocked",
+      "context": "Notice under a mail that would load images from the internet: they are not loaded until the user says so.",
+      "en": "Remote images are blocked.",
+      "de": "Externe Bilder sind blockiert."
+    },
+    {
+      "key": "mail.view.images_once",
+      "context": "Button in the notice about blocked remote images: loads them for this mail only.",
+      "en": "Load once",
+      "de": "Einmal laden"
+    },
+    {
+      "key": "mail.view.images_always",
+      "context": "Button in the notice about blocked remote images: loads them for every mail of this sender from now on. {sender} is the sender address.",
+      "en": "Always for {sender}",
+      "de": "Für {sender} immer"
+    },
+    {
+      "key": "mail.view.notice_deleted",
+      "context": "Status bar after mails went to the trash. {key} is the key that takes it back.",
+      "en": "Deleted · {key} to undo",
+      "de": "Gelöscht · {key} rückgängig"
+    },
+    {
+      "key": "mail.view.notice_moved",
+      "context": "Status bar after mails were moved. {folder} is the folder they went to, {key} the key that takes it back.",
+      "en": "Moved to {folder} · {key}",
+      "de": "Verschoben nach {folder} · {key}"
+    },
+    {
+      "key": "mail.view.notice_restored",
+      "context": "Status bar after a deleted or moved mail was put back.",
+      "en": "Put back",
+      "de": "Zurückgelegt"
+    },
+    {
+      "key": "mail.view.key_undo",
+      "context": "Name of the key that takes back the last delete or move of mail, in the command list and key settings.",
+      "en": "Undo",
+      "de": "Rückgängig"
+    },
+    {
       "key": "mail.view.trouble_password",
       "context": "Title of the box over the mail list when the server did not accept the password. {time} is the clock time since when.",
       "en": "Password rejected since {time}",
@@ -20495,6 +20681,78 @@
       "context": "A count of filed files (put in a target by a rule) other than one, inside a sentence. {count} is the number.",
       "en": "{count} filed files",
       "de": "{count} eingeordnete Dateien"
+    },
+    {
+      "key": "activity_page.show_plan",
+      "context": "Button in the Now part of the Hermes activity page: opens the plan of what waits for the user. The symbol after the text is the Enter key.",
+      "en": "Show plan ⏎",
+      "de": "Plan zeigen ⏎"
+    },
+    {
+      "key": "activity_page.group_stages",
+      "context": "Title of the group on the Hermes activity page that shows how far each rule has come on the way to filing mail by itself.",
+      "en": "Stage per rule",
+      "de": "Stufe je Regel"
+    },
+    {
+      "key": "activity_page.stages_note",
+      "context": "Explanation under the title of the stage group on the activity page. {count} is how many OKs in the plan without a change a rule needs before it may ask to become automatic.",
+      "en": "Suggestion → with OK → automatic. Automatic asks after {count} OKs in the plan without a change.",
+      "de": "Vorschlag → mit OK → automatisch. Automatisch fragt nach {count} OK im Plan ohne Änderung."
+    },
+    {
+      "key": "activity_undo.mail_title",
+      "context": "Title of the dialog on the activity page that asks whether one mail of a run should be undone.",
+      "en": "Undo this mail?",
+      "de": "Mail rückgängig machen?"
+    },
+    {
+      "key": "activity_undo.preview_mail_item_back",
+      "context": "Line of the undo dialog for one mail that is moved back on the server. {place} is the mail folder it returns to, {files} the files of it that are removed from the disk.",
+      "en": "Back to {place}. Removed: {files}.",
+      "de": "Zurück nach {place}. Entfernt: {files}."
+    },
+    {
+      "key": "activity_undo.preview_mail_item_stays",
+      "context": "Line of the undo dialog for one mail that stays where it is on the server. {place} is the mail account, {files} the files of it that are removed from the disk.",
+      "en": "The mail stays in the account {place}. Removed: {files}.",
+      "de": "Die Mail bleibt im Konto {place}. Entfernt: {files}."
+    },
+    {
+      "key": "search.mail_recognised",
+      "context": "Part of the second line of a mail in the Search results: what Hermes recognised on the attachment. {facts} is kind, date and amount, separated by dots.",
+      "en": "Recognised: {facts}",
+      "de": "Erkannt: {facts}"
+    },
+    {
+      "key": "search.mail_attachment_one",
+      "context": "Part of the second line of a mail in the Search results: the one attachment. {names} is its file name.",
+      "en": "Attachment {names}",
+      "de": "Anhang {names}"
+    },
+    {
+      "key": "search.mail_attachment_other",
+      "context": "Part of the second line of a mail in the Search results: several attachments. {count} is the number, {names} the file names separated by commas.",
+      "en": "{count} attachments: {names}",
+      "de": "{count} Anhänge: {names}"
+    },
+    {
+      "key": "search.mail_filed_to",
+      "context": "Part of the second line of a mail in the Search results: where Hermes filed the attachment. {path} is the shortened path of the file.",
+      "en": "Filed to {path}",
+      "de": "Abgelegt in {path}"
+    },
+    {
+      "key": "panel.mail_mark_hint",
+      "context": "Tooltip of the small letter symbol in the Hermes column of a file panel: the file came by mail or was sent by mail.",
+      "en": "Came or went by mail",
+      "de": "Per Mail gekommen oder gesendet"
+    },
+    {
+      "key": "panel.wrong_filed",
+      "context": "Button in the footer of a file panel for a file that Hermes filed: says the file was put in the wrong place and opens the filing view for it. The ellipsis shows that a view opens.",
+      "en": "Filed wrongly…",
+      "de": "Falsch abgelegt…"
     }
   ]
 }

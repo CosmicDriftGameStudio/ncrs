@@ -262,6 +262,9 @@ mod tests {
             sent_at: Some(Utc.with_ymd_and_hms(2026, 5, 1, 8, 0, 0).unwrap()),
             gone_since: None,
             snippet: None,
+            attachment_names: Vec::new(),
+            filed_to: None,
+            recognised: None,
         }
     }
 

@@ -32,9 +32,10 @@ pub use send::{save_draft, send, Address, NotSent, Outgoing, SendFailure, Sent};
 #[cfg(feature = "test-support")]
 pub use sync::open_session_plain;
 pub use sync::{
-    append_draft, append_sent, fetch_attachment, find_special_folder, list_selectable, mark_seen,
-    move_to, open_session, sync_folder, sync_folder_at, to_trash, watch, AttachmentFailure,
-    ImapSession, Progress, RunOptions, SpecialFolder, StopSignal, SyncEvent, SyncReport,
+    append_draft, append_sent, fetch_attachment, find_special_folder, find_uid_by_message_id,
+    list_selectable, mark_seen, move_to, open_session, restore, sync_folder, sync_folder_at,
+    to_trash, trash_folder, watch, AttachmentFailure, ImapSession, Progress, RunOptions,
+    SpecialFolder, StopSignal, SyncEvent, SyncReport,
 };
 pub use token::{parse_token_response, TokenSet};
 pub use transport::Transport;

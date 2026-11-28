@@ -261,6 +261,7 @@ fn the_disk_warning_segment_looks_the_same() {
         Some(DiskWarning {
             percent: 92,
             lang: Language::English,
+            key: String::new(),
             on_press: (),
         }),
         &p,

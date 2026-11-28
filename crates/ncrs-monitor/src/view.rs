@@ -539,7 +539,8 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
             line,
             right: Some(&every),
         },
-        DiskWarning::of(ctx.disk_warning, ctx.lang, MonitorMessage::AskWhyDiskFull),
+        DiskWarning::of(ctx.disk_warning, ctx.lang, MonitorMessage::AskWhyDiskFull)
+            .map(|warning| warning.with_key(ctx.space_key)),
         palette,
     )
 }

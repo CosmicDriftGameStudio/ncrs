@@ -4,7 +4,7 @@
 
 use iced::Task;
 use ncrs_core::INDEX_NOT_OPEN;
-use ncrs_filing::filing::{undo_activity_run, FilingModule};
+use ncrs_filing::filing::{undo_activity_mail, undo_activity_run, ActivityUndo, FilingModule};
 use ncrs_filing::sorting::MailServer;
 use ncrs_i18n::Msg;
 use ncrs_index::RuleStage;
@@ -15,6 +15,16 @@ use crate::activity_page::{ActivityPage, MAX_BATCHES};
 use crate::ctx::Ctx;
 use crate::message::{ActivityMessage, HermesPage, Message};
 use crate::state::Hermes;
+
+/// Enter on the activity page has something to do: a question is up, or items wait for the user
+/// ("Plan zeigen"). Otherwise the key stays with the button that has the focus.
+pub fn enter_has_work(hermes: &Hermes) -> bool {
+    hermes
+        .activity
+        .as_ref()
+        .is_some_and(ActivityPage::dialog_is_open)
+        || hermes.filing_status.waiting() > 0
+}
 
 pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
     if hermes.activity.is_some() {
@@ -44,15 +54,30 @@ fn read(hermes: &Hermes) -> Option<Task<Message>> {
         .filing
         .as_ref()
         .and_then(FilingModule::activity_reader)?;
-    Some(Task::perform(
-        tokio::task::spawn_blocking(move || reader.read(MAX_BATCHES)),
-        move |joined| {
-            Message::Activity(ActivityMessage::Loaded {
-                generation,
-                result: joined.unwrap_or_else(|err| Err(err.to_string())),
-            })
-        },
-    ))
+    let stages_reader = hermes
+        .filing
+        .as_ref()
+        .and_then(FilingModule::activity_reader)?;
+    Some(Task::batch([
+        Task::perform(
+            tokio::task::spawn_blocking(move || reader.read(MAX_BATCHES)),
+            move |joined| {
+                Message::Activity(ActivityMessage::Loaded {
+                    generation,
+                    result: joined.unwrap_or_else(|err| Err(err.to_string())),
+                })
+            },
+        ),
+        Task::perform(
+            tokio::task::spawn_blocking(move || stages_reader.read_rule_stages()),
+            move |joined| {
+                Message::Activity(ActivityMessage::StagesLoaded {
+                    generation,
+                    result: joined.unwrap_or_else(|err| Err(err.to_string())),
+                })
+            },
+        ),
+    ]))
 }
 
 pub fn update(
@@ -86,6 +111,18 @@ pub fn update(
                 page.ask_undo(run);
             }
         }
+        ActivityMessage::AskUndoMail { run, mail } => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.ask_undo_mail(run, mail);
+            }
+        }
+        ActivityMessage::StagesLoaded { generation, result } => {
+            if generation == hermes.activity_generation {
+                if let (Some(page), Ok(stages)) = (hermes.activity.as_mut(), result) {
+                    page.set_stages(stages);
+                }
+            }
+        }
         ActivityMessage::CancelUndo => {
             if let Some(page) = hermes.activity.as_mut() {
                 page.cancel_undo();
@@ -93,14 +130,17 @@ pub fn update(
         }
         ActivityMessage::ConfirmUndo => return confirm_undo(hermes, ctx, actions),
         ActivityMessage::Enter => {
-            let asking = hermes
-                .activity
-                .as_ref()
-                .is_some_and(|page| page.asked_batch().is_some());
+            let open_page = hermes.activity.as_ref();
+            let asking = open_page
+                .is_some_and(|shown| shown.asked_batch().is_some() || shown.asked_mail().is_some());
+            let has_question = open_page.is_some_and(|shown| shown.question().is_some());
             return if asking {
                 confirm_undo(hermes, ctx, actions)
-            } else {
+            } else if has_question {
                 return_rule_to_ok(hermes, actions)
+            } else {
+                open_waiting(hermes, actions);
+                Task::none()
             };
         }
         ActivityMessage::Undone { generation, result } => {
@@ -134,7 +174,11 @@ fn confirm_undo(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -
     let Some(page) = hermes.activity.as_mut() else {
         return Task::none();
     };
-    let is_mail_run = page.asked_batch().is_some_and(|batch| batch.mail.is_some());
+    let asked_mail = page
+        .asked_mail()
+        .map(|(batch, mail)| (batch.run, mail.mail));
+    let is_mail_run =
+        asked_mail.is_some() || page.asked_batch().is_some_and(|batch| batch.mail.is_some());
     let server = ctx.mail_server.clone();
     if is_mail_run && server.is_none() {
         page.cancel_undo();
@@ -152,10 +196,28 @@ fn confirm_undo(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -
         actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
         return Task::none();
     };
+    let generation = hermes.activity_generation;
+    let done = move |joined: Result<Result<ActivityUndo, String>, tokio::task::JoinError>| {
+        Message::Activity(ActivityMessage::Undone {
+            generation,
+            result: joined.unwrap_or_else(|err| Err(err.to_string())),
+        })
+    };
+    if asked_mail.is_some() {
+        let Some((run, mail)) = page.begin_undo_mail() else {
+            return Task::none();
+        };
+        return Task::perform(
+            tokio::task::spawn_blocking(move || match server.as_deref() {
+                Some(found) => undo_activity_mail(&access, found, run, mail),
+                None => Err(INDEX_NOT_OPEN.to_owned()),
+            }),
+            done,
+        );
+    }
     let Some(run) = page.begin_undo() else {
         return Task::none();
     };
-    let generation = hermes.activity_generation;
     Task::perform(
         tokio::task::spawn_blocking(move || {
             let server_ref: Option<&dyn MailServer> = if is_mail_run {
@@ -165,12 +227,7 @@ fn confirm_undo(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -
             };
             undo_activity_run(&access, server_ref, run)
         }),
-        move |joined| {
-            Message::Activity(ActivityMessage::Undone {
-                generation,
-                result: joined.unwrap_or_else(|err| Err(err.to_string())),
-            })
-        },
+        done,
     )
 }
 

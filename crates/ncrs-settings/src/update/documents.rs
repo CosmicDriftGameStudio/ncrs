@@ -120,6 +120,9 @@ pub fn update(
                 state.facts_in_flight = false;
             })
         }
+        SettingsMessage::MailFactsLoaded(facts) => {
+            page_flag(settings, |state| state.mail_facts = Some(facts))
+        }
         SettingsMessage::TogglePause => {
             actions.push(Action::TogglePause);
             Task::none()

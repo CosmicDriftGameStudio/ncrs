@@ -137,3 +137,45 @@ async fn store_flags(session: &mut ImapSession, uid: u32, change: &str) -> Resul
         .map_err(protocol_error)?;
     Ok(())
 }
+
+/// The uid the mail with this Message-ID has in `folder`; `None` when it is not there.
+pub async fn find_uid_by_message_id(
+    session: &mut ImapSession,
+    folder: &str,
+    message_id: &str,
+) -> Result<Option<u32>, MailError> {
+    session.select(folder).await.map_err(protocol_error)?;
+    let clean: String = message_id
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect::<String>()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    let found = session
+        .uid_search(format!("HEADER Message-ID \"{clean}\""))
+        .await
+        .map_err(protocol_error)?;
+    Ok(found.into_iter().max())
+}
+
+/// Moves the mail with this Message-ID from `from_folder` back to `to_folder`. A server with
+/// UIDPLUS names the new uid after a move, but not every move path reports it; the search by
+/// Message-ID works the same for all of them.
+pub async fn restore(
+    session: &mut ImapSession,
+    from_folder: &str,
+    message_id: &str,
+    to_folder: &str,
+) -> Result<(), MailError> {
+    let uid = find_uid_by_message_id(session, from_folder, message_id)
+        .await?
+        .ok_or_else(|| MailError::Protocol("the mail is not in that folder any more".to_owned()))?;
+    move_to(session, from_folder, uid, to_folder).await
+}
+
+/// The folder the server marks as trash.
+pub async fn trash_folder(session: &mut ImapSession) -> Result<String, MailError> {
+    find_special_folder(session, SpecialFolder::Trash)
+        .await?
+        .ok_or_else(|| MailError::Protocol("the server has no trash folder".to_owned()))
+}

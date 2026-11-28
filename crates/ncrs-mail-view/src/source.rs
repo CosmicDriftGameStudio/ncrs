@@ -140,6 +140,45 @@ pub struct AttachmentItem {
     pub problem: Option<AttachmentProblem>,
     /// Where Hermes filed it on the disk.
     pub filed_as: Option<PathBuf>,
+    /// What Hermes did with the file; `None` when the index does not know the file.
+    pub filed_state: Option<HermesFileState>,
+}
+
+/// What the index recognised in a filed attachment.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Recognized {
+    pub kind: Option<String>,
+    /// Amount with currency, as the field shows it.
+    pub amount: Option<String>,
+    pub date: Option<String>,
+}
+
+impl Recognized {
+    pub fn is_empty(&self) -> bool {
+        self.kind.is_none() && self.amount.is_none() && self.date.is_none()
+    }
+}
+
+/// What Hermes did with a mail, as far as the index recorded it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MailFiling {
+    /// When the run that moved the mail began.
+    pub filed_at: Option<SystemTime>,
+    /// `Some(true)` filed by itself, `Some(false)` after the user's OK, `None` unknown.
+    pub automatic: Option<bool>,
+    pub rule: Option<ncrs_index::RuleId>,
+    pub rule_name: Option<String>,
+    pub recognized: Option<Recognized>,
+    /// A question about one of its files waits for the user.
+    pub waiting: bool,
+}
+
+/// An earlier mail of the same sender.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EarlierMail {
+    pub id: DocumentId,
+    pub subject: String,
+    pub sent_at: Option<SystemTime>,
 }
 
 /// A mail as it is read: the head, the text and the attachments.
@@ -155,6 +194,13 @@ pub struct MailBody {
     pub message_id: Option<String>,
     pub references: Vec<String>,
     pub sent_at: Option<SystemTime>,
+    pub filing: Option<MailFiling>,
+    /// Up to five mails the sender wrote before, newest first.
+    pub earlier: Vec<EarlierMail>,
+    /// Headers and text as the index keeps them, for the source view.
+    pub source_text: String,
+    /// How many remote images the mail would load.
+    pub remote_images: u32,
 }
 
 /// A recipient proposed from the mails that came in before.
@@ -207,7 +253,17 @@ pub trait MailSource: Send + Sync + fmt::Debug {
     fn delete(&self, mail: &MailRef) -> Result<(), SourceError>;
     /// Moves the mail to another folder of the same account.
     fn move_to(&self, mail: &MailRef, folder: &str) -> Result<(), SourceError>;
+    /// Puts a mail back into `mail.folder` after a move or a delete. The mail lies in `now_in`
+    /// now, or in the trash when that is `None`; it is found there by its Message-ID.
+    fn restore(&self, mail: &MailRef, now_in: Option<&str>) -> Result<(), SourceError>;
     fn mark_seen(&self, mail: &MailRef) -> Result<(), SourceError>;
+    /// The rules of the filing that would move these mails, from the plan of their folders. A
+    /// mail of a folder that is no filing source has none.
+    fn suggest_filing(
+        &self,
+        mails: &[MailRef],
+        facts: &FilingFacts,
+    ) -> Result<Vec<FilingSuggestion>, SourceError>;
     /// Sends the mail; `progress` is told `(bytes handed over, bytes in all)`. A failed send
     /// leaves the mail as a draft where the account keeps drafts.
     fn send(
@@ -221,4 +277,25 @@ pub trait MailSource: Send + Sync + fmt::Debug {
     fn address_suggestions(&self, prefix: &str) -> Result<Vec<AddressHint>, SourceError>;
     /// Events of the sync of one folder, for as long as the stream is polled.
     fn watch(&self, account: &str, folder: &str) -> BoxStream<'static, MailEvent>;
+}
+
+/// What the plan of a folder needs besides the mails: the access to the filing and the folders
+/// that are filing sources. Without access there is nothing to suggest.
+#[derive(Debug, Clone)]
+pub struct FilingFacts {
+    pub access: Option<ncrs_filing::sorting::SortingAccess>,
+    pub sources: Vec<ncrs_intake::MailSortSource>,
+}
+
+/// A rule that would move a mail: where it goes and how far the rule is trusted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilingSuggestion {
+    pub mail: DocumentId,
+    pub rule: ncrs_index::RuleId,
+    pub rule_name: String,
+    /// The folder of the account the rule moves the mail to.
+    pub folder: String,
+    pub stage: ncrs_index::RuleStage,
+    /// OKs in a row that left the plan of the rule as it was.
+    pub unchanged_oks: u32,
 }

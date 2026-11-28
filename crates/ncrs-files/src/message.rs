@@ -137,6 +137,8 @@ pub enum PanelMessage {
         side: PanelSide,
         index: usize,
     },
+    /// The footer button of a filed file: the file is in the wrong place.
+    WrongFiled,
     /// The pointer entered a panel.
     PanelEntered(PanelSide),
     /// The pointer left a panel.

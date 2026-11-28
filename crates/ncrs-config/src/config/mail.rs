@@ -15,6 +15,46 @@ const KEY_ALL: &str = "all";
 pub struct MailSection {
     #[serde(default)]
     pub account: Vec<MailAccountSection>,
+    /// Senders whose mails may load remote images without asking, as their address.
+    #[serde(default)]
+    pub images_always: Vec<String>,
+}
+
+const IMAGES_ALWAYS_KEY: &str = "images_always";
+
+/// `source` with `sender` among the senders `[mail] images_always` lets load remote images;
+/// the text is unchanged when the sender is there already.
+pub fn with_images_allowed(
+    source: &str,
+    path: &Path,
+    sender: &str,
+) -> Result<String, FilingWriteError> {
+    let mut document = parse_document(source, path)?;
+    let mail = sub_table(document.as_table_mut(), "mail", true)
+        .ok_or_else(|| not_a_table(path, "mail"))?;
+    let mut senders: Vec<String> = mail
+        .get(IMAGES_ALWAYS_KEY)
+        .and_then(toml_edit::Item::as_array)
+        .map(|array| {
+            array
+                .iter()
+                .filter_map(|value| value.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    if !senders.iter().any(|known| known == sender) {
+        senders.push(sender.to_owned());
+    }
+    let array: toml_edit::Array = senders.iter().map(String::as_str).collect();
+    mail.insert(IMAGES_ALWAYS_KEY, toml_edit::value(array));
+    Ok(document.to_string())
+}
+
+/// Lets mails of `sender` load remote images from now on; returns the config read back.
+pub fn write_images_allowed(path: &Path, sender: &str) -> Result<Config, FilingWriteError> {
+    write_edited(path, home_from_env().as_deref(), |source| {
+        with_images_allowed(source, path, sender)
+    })
 }
 
 /// One `[[mail.account]]` table, unchecked.

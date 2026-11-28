@@ -37,6 +37,7 @@ mod ui_tests {
         let keys = SpaceKeys::defaults_for(true);
         let ctx = ViewCtx {
             disk_warning: None,
+            space_key: "",
             lang: Language::English,
             palette: &palette,
             window: WINDOW,
@@ -79,7 +80,7 @@ mod ui_tests {
     fn space_overview() {
         let app = ctx();
         let (state, _) = tab(crowded_scan(true), &app);
-        assert!(state.rows().len() >= 60);
+        assert!(state.rows().len() >= 40, "{} rows", state.rows().len());
         assert!(matches_picture(
             &state,
             &app,

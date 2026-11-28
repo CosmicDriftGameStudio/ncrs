@@ -9,7 +9,7 @@ use ncrs_ui_kit::file_row::{file_row, tag_star, RowClick, RowExtras, SizeProgres
 use ncrs_ui_kit::git_mark::{git_legend, GitCell};
 use ncrs_ui_kit::kit::panel_frame;
 use ncrs_ui_kit::palette::Palette;
-use ncrs_ui_kit::panel_footer::panel_footer;
+use ncrs_ui_kit::panel_footer::panel_footer_with_button;
 use ncrs_ui_kit::rename_row::{rename_row, RenameRow};
 
 use crate::ctx::ViewCtx;
@@ -161,12 +161,15 @@ pub fn view<'a>(state: &'a PanelState, ctx: ViewCtx<'a>) -> Element<'a, PanelMes
                 }),
             ),
             Column::with_children(rows).height(Length::Fill).clip(true),
-            panel_footer(
+            panel_footer_with_button(
                 footer_with_mail(
                     footer_text(&panel_totals(state), lang),
                     ctx.mail_origin,
                     lang
                 ),
+                ctx.mail_origin
+                    .is_some_and(|origin| origin.filed.is_some())
+                    .then(|| (lang.text(Msg::PanelWrongFiled), PanelMessage::WrongFiled)),
                 palette
             ),
         ]

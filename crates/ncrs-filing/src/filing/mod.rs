@@ -61,8 +61,8 @@ type IndexSlot = Arc<Mutex<Option<Index>>>;
 type SettleNote = Arc<Mutex<Option<String>>>;
 
 use crate::index_slot::try_lock;
-use activity::grouped_by_run;
-pub use activity::{ActivityBatch, ActivityMail, ActivityMailMove, MailRun};
+use activity::{grouped_by_run, mail_rule_stages};
+pub use activity::{ActivityBatch, ActivityMail, ActivityMailMove, ActivityRuleStage, MailRun};
 #[cfg(feature = "local-ai")]
 pub use ai::shared_local_model;
 pub use ai::AiStatus;
@@ -74,7 +74,7 @@ use index_ops::{
 };
 pub use locations::lies_within;
 pub use locations::{resolve_locations, LocationStatus, ResolvedLocation};
-pub use mail_activity::{undo_activity_run, ActivityUndo};
+pub use mail_activity::{undo_activity_mail, undo_activity_run, ActivityUndo};
 pub use messages::{FilingMessage, OpenOutcome, WorkOutcome};
 pub use readers::{
     ActivityReader, ColumnReader, DocumentFinder, FileMail, FileMailFinder, FiledRecord,

@@ -149,6 +149,39 @@ host = \"mail.firm.example\"
     }
 
     #[test]
+    fn the_table_has_one_row_for_each_mailbox() {
+        let state = state_of(THREE_ACCOUNTS);
+        let filing = Filing::default();
+        let palette = ThemePreset::DEFAULT.palette();
+        let view = SettingsView {
+            state: &state,
+            preset: ThemePreset::DEFAULT,
+            vscode_theme: None,
+            filing: &filing,
+            servers: &[],
+            protection: None,
+            home: Path::new("/home/test"),
+            keys_changed: 0,
+            updates_listed: true,
+            entitlement: ncrs_store::Entitlement::Unrestricted,
+            facts: DocumentsFacts::default(),
+            favourites: FavouritesFacts::default(),
+            repos_scan: ReposScanFacts::default(),
+            lang: Language::English,
+            palette: &palette,
+        };
+        let content = iced::widget::container(page(Some(SettingsFeature::Servers), &view))
+            .max_width(ncrs_ui_kit::layout::SETTINGS_PAGE_MAX_WIDTH);
+        let mut simulator = Simulator::with_size(iced::Settings::default(), WINDOW, content);
+        for name in ["marc@outlook.com", "Private", "marc@firm.example"] {
+            assert!(
+                simulator.find(name).is_ok(),
+                "no table row for the mailbox {name}"
+            );
+        }
+    }
+
+    #[test]
     fn a_rejected_password_shows_in_the_dialog() {
         let mut card = checked_gmail_card();
         card.folders = None;

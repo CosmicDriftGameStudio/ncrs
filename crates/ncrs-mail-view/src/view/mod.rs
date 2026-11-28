@@ -2,6 +2,7 @@
 //! the other panel, or one mail read big; the question and the folder menu lie over it.
 
 mod boxes;
+mod filing;
 mod list;
 mod notice;
 mod preview;
@@ -133,7 +134,8 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             line,
             right: right.as_deref(),
         },
-        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskHermes),
+        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskHermes)
+            .map(|warning| warning.with_key(ctx.space_key)),
         ctx.palette,
     )
 }
@@ -285,6 +287,8 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         layers = layers.push(scrim(dialog));
     } else if let Some(ask) = state.confirm() {
         layers = layers.push(scrim(delete_dialog(ask, ctx)));
+    } else if let Some(ask) = state.filing() {
+        layers = layers.push(scrim(filing::dialog(ask, state, ctx)));
     } else if let Some(picker) = state.move_picker() {
         layers = layers.push(move_menu(picker, ctx));
     } else if let Some(menu) = state.row_menu() {

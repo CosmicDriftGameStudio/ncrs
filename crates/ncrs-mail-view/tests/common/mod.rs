@@ -23,8 +23,8 @@ use ncrs_i18n::Language;
 use ncrs_index::DocumentId;
 use ncrs_mail_view::{
     list_job, open, run_job, update, AccountState, Action, AddressHint, AttachmentItem,
-    AttachmentProblem, Ctx, Job, MailBody, MailEvent, MailItem, MailRef, MailSource, Mailbox,
-    Message, Scope, SourceError, State,
+    AttachmentProblem, Ctx, FilingFacts, FilingSuggestion, Job, MailBody, MailEvent, MailItem,
+    MailRef, MailSource, Mailbox, Message, Scope, SourceError, State,
 };
 use ncrs_ui_kit::hermes_state::HermesFileState;
 
@@ -78,6 +78,7 @@ pub enum Call {
     Delete(MailRef),
     Move(MailRef, String),
     Seen(MailRef),
+    Restore(MailRef, Option<String>),
 }
 
 #[derive(Debug)]
@@ -92,6 +93,8 @@ pub struct Fake {
     pub contacts: Vec<AddressHint>,
     /// Names every attachment of every mail this way, as a hostile sender would.
     pub attachment_name: Mutex<Option<String>>,
+    /// What the filing would answer: one rule per mail, as the plan of its folder says.
+    pub suggestions: Mutex<Vec<FilingSuggestion>>,
 }
 
 fn mailbox(
@@ -176,6 +179,7 @@ fn pdf(part: &str, name: &str, size: u64) -> AttachmentItem {
         size,
         problem: None,
         filed_as: None,
+        filed_state: None,
     }
 }
 
@@ -185,6 +189,7 @@ fn attachments_of(kind: usize) -> Vec<AttachmentItem> {
             filed_as: Some(PathBuf::from(
                 "/Users/marc/Documents/Rechnungen/2026/2026-11-27 Stadtwerke Nord Abschlag Dezember.pdf",
             )),
+            filed_state: Some(HermesFileState::Filed),
             ..pdf("2", "Abschlag_2026-12.pdf", 184_000)
         }],
         1 => vec![pdf("2", "Rechnung_2026-11.pdf", 121_000)],
@@ -215,6 +220,21 @@ fn body_of(item: &MailItem) -> MailBody {
         message_id: Some(format!("<mail-{}@example.test>", item.id.number())),
         references: Vec::new(),
         sent_at: item.sent_at,
+        filing: (kind == 0).then(|| ncrs_mail_view::MailFiling {
+            filed_at: Some(now()),
+            automatic: Some(true),
+            rule: None,
+            rule_name: Some("Stadtwerke".to_owned()),
+            recognized: Some(ncrs_mail_view::Recognized {
+                kind: Some("Rechnung".to_owned()),
+                amount: Some("64,00 EUR".to_owned()),
+                date: None,
+            }),
+            waiting: false,
+        }),
+        earlier: Vec::new(),
+        source_text: String::new(),
+        remote_images: 0,
     }
 }
 
@@ -334,6 +354,7 @@ impl Fake {
             drafts: Mutex::new(Vec::new()),
             send_failure: Mutex::new(None),
             attachment_name: Mutex::new(None),
+            suggestions: Mutex::new(Vec::new()),
             contacts: vec![AddressHint {
                 name: "Steuerbüro Lange".to_owned(),
                 address: "kanzlei@lange.example".to_owned(),
@@ -401,9 +422,32 @@ impl MailSource for Fake {
         Ok(())
     }
 
+    fn restore(&self, mail: &MailRef, now_in: Option<&str>) -> Result<(), SourceError> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(Call::Restore(mail.clone(), now_in.map(str::to_owned)));
+        Ok(())
+    }
+
     fn mark_seen(&self, mail: &MailRef) -> Result<(), SourceError> {
         self.calls.lock().unwrap().push(Call::Seen(mail.clone()));
         Ok(())
+    }
+
+    fn suggest_filing(
+        &self,
+        mails: &[MailRef],
+        _facts: &FilingFacts,
+    ) -> Result<Vec<FilingSuggestion>, SourceError> {
+        Ok(self
+            .suggestions
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|suggestion| mails.iter().any(|mail| mail.id == suggestion.mail))
+            .cloned()
+            .collect())
     }
 
     fn watch(&self, _account: &str, _folder: &str) -> BoxStream<'static, MailEvent> {

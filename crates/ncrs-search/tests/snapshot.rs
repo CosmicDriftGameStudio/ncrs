@@ -21,7 +21,8 @@ mod ui_tests {
     use iced_test::Simulator;
     use ncrs_i18n::Language;
     use ncrs_index::{
-        DocumentId, KindCatalog, MailHit, Origin, SNIPPET_MARK_END, SNIPPET_MARK_START,
+        DocumentId, KindCatalog, MailHit, MailRecognised, Origin, SNIPPET_MARK_END,
+        SNIPPET_MARK_START,
     };
     use ncrs_search::engine::{LineMatch, SearchTotals};
     use ncrs_search::filters::SearchFilters;
@@ -67,6 +68,14 @@ mod ui_tests {
             snippet: Some(format!(
                 "Please transfer the {SNIPPET_MARK_START}rent{SNIPPET_MARK_END} for November to the usual account"
             )),
+            attachment_names: vec![format!("rent-{day:02}.pdf")],
+            filed_to: day.is_multiple_of(2)
+                .then(|| PathBuf::from(format!("/Users/marc/Documents/Housing/rent-{day:02}.pdf"))),
+            recognised: day.is_multiple_of(2).then(|| MailRecognised {
+                kind: Some("Invoice".to_owned()),
+                amount: None,
+                date: None,
+            }),
         }
     }
 

@@ -269,6 +269,11 @@ pub(in crate::app) fn settings_key(
     if matches!(key.as_ref(), Key::Named(Named::Escape)) {
         return None;
     }
+    if prompt.activity_page && key_modifiers.is_empty() {
+        if let Some(message) = ncrs_hermes_ui::keys::activity_dialog_key(key) {
+            return Some(Message::from(message));
+        }
+    }
     if let Some(focus_key) = settings_focus_key(key, key_modifiers) {
         return Some(Message::Settings(SettingsMessage::FocusKey(focus_key)));
     }

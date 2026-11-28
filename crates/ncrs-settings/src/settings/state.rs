@@ -31,7 +31,7 @@ pub const FILING_SECTION: &str = "[modules.filing]";
 pub const AI_PAGE_SECTIONS: &str = "[hermes], [modules.filing.ai]";
 pub const OPEN_SECTION: &str = "[open]";
 pub const KEYS_SECTION: &str = "[keys]";
-pub const SERVERS_SECTION: &str = "[[mail.account]] [[servers]]";
+pub const SERVERS_SECTION: &str = "[[servers]]";
 pub const SYSTEM_SECTION: &str = "[system]";
 pub const NOTES_SECTION: &str = "[notes]";
 /// Where the Git page keeps its values.
@@ -113,6 +113,10 @@ pub struct SettingsState {
     pub facts_requested: bool,
     /// A read of the facts is under way; the tick does not start another one.
     pub facts_in_flight: bool,
+    /// What the index holds per mailbox, for the Accounts and Index pages; `None` until read.
+    pub mail_facts: Option<Vec<crate::facts::MailAccountFacts>>,
+    /// The app was asked to read the mailbox figures.
+    pub mail_facts_requested: bool,
     /// The list of the Columns page that is edited while each panel has its own.
     pub columns_side: PanelSide,
     /// The monospace families found when the tab opened, for the font list.
@@ -191,6 +195,8 @@ impl SettingsState {
             loaded: None,
             facts_requested: false,
             facts_in_flight: false,
+            mail_facts: None,
+            mail_facts_requested: false,
             columns_side: PanelSide::Left,
             installed_fonts: Vec::new(),
             system_font: None,
@@ -612,6 +618,7 @@ impl SettingsState {
             self.terminal_own = false;
         }
         if matches!(change, SettingChange::MailAccounts(_)) {
+            self.mail_facts_requested = false;
             self.account_to_remove = None;
             match self.account.as_mut() {
                 Some(card) if card.announce.is_some() => {

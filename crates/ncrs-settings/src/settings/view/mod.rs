@@ -568,6 +568,8 @@ pub struct StatusBar<'a> {
     pub space_free: Option<String>,
     /// The used share of the drive, once it is past the warn level.
     pub disk_warning: Option<u8>,
+    /// The key that opens the Platz tab, resolved; empty when it has none.
+    pub space_key: &'a str,
     pub lang: Language,
     pub palette: &'a Palette,
 }
@@ -616,7 +618,8 @@ pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
             line,
             right: (!right.is_empty()).then_some(right.as_str()),
         },
-        DiskWarning::of(bar.disk_warning, lang, Message::AskWhyDiskFull),
+        DiskWarning::of(bar.disk_warning, lang, Message::AskWhyDiskFull)
+            .map(|warning| warning.with_key(bar.space_key)),
         bar.palette,
     )
 }

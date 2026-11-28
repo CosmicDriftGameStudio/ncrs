@@ -6,8 +6,8 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
-use ncrs_filing::filing::{ActivityBatch, ActivityUndo};
-use ncrs_index::{BatchId, RuleId};
+use ncrs_filing::filing::{ActivityBatch, ActivityMail, ActivityRuleStage, ActivityUndo};
+use ncrs_index::{BatchId, DocumentId, RuleId};
 
 /// How many runs the page lists.
 pub const MAX_BATCHES: usize = 20;
@@ -43,6 +43,10 @@ pub struct ActivityPage {
     accounts: Vec<(String, String)>,
     opened: Vec<BatchId>,
     asking: Option<BatchId>,
+    /// "Rückgängig" on one mail of a run: the run and the mail.
+    asking_mail: Option<(BatchId, DocumentId)>,
+    /// The rules that work on mail, with their stage.
+    stages: Vec<ActivityRuleStage>,
     /// An undo is under way.
     undoing: bool,
     result: Option<UndoResult>,
@@ -57,6 +61,8 @@ impl ActivityPage {
             accounts: Vec::new(),
             opened: Vec::new(),
             asking: None,
+            asking_mail: None,
+            stages: Vec::new(),
             undoing: false,
             result: None,
             questions: VecDeque::new(),
@@ -150,8 +156,51 @@ impl ActivityPage {
         self.batch(self.asking?)
     }
 
+    /// "Rückgängig" on one mail of a run that is still filed.
+    pub fn ask_undo_mail(&mut self, run: BatchId, mail: DocumentId) {
+        let is_filed = self
+            .batch(run)
+            .filter(|batch| !batch.undone)
+            .and_then(|batch| batch.mail.as_ref())
+            .and_then(|mail_run| mail_run.mails.iter().find(|listed| listed.mail == mail))
+            .is_some_and(|listed| !listed.is_undone);
+        if !self.undoing && is_filed {
+            self.asking_mail = Some((run, mail));
+            self.result = None;
+        }
+    }
+
+    /// The mail the question before an undo of one mail is about.
+    pub fn asked_mail(&self) -> Option<(&ActivityBatch, &ActivityMail)> {
+        let (run, mail) = self.asking_mail?;
+        let batch = self.batch(run)?;
+        let listed = batch
+            .mail
+            .as_ref()?
+            .mails
+            .iter()
+            .find(|listed| listed.mail == mail)?;
+        Some((batch, listed))
+    }
+
+    /// The question about one mail was answered with yes.
+    pub fn begin_undo_mail(&mut self) -> Option<(BatchId, DocumentId)> {
+        let asked = self.asking_mail.take()?;
+        self.undoing = true;
+        Some(asked)
+    }
+
     pub fn cancel_undo(&mut self) -> bool {
-        self.asking.take().is_some()
+        let mail = self.asking_mail.take().is_some();
+        self.asking.take().is_some() || mail
+    }
+
+    pub fn set_stages(&mut self, stages: Vec<ActivityRuleStage>) {
+        self.stages = stages;
+    }
+
+    pub fn stages(&self) -> &[ActivityRuleStage] {
+        &self.stages
     }
 
     /// The question was answered with yes: the run to take back.
@@ -195,7 +244,7 @@ impl ActivityPage {
     }
 
     pub fn dialog_is_open(&self) -> bool {
-        self.asking.is_some() || !self.questions.is_empty()
+        self.asking.is_some() || self.asking_mail.is_some() || !self.questions.is_empty()
     }
 }
 

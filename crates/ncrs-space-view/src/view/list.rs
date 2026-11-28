@@ -14,7 +14,7 @@ use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
-use ncrs_ui_kit::section_head::{section_head_with, SectionHead};
+use ncrs_ui_kit::section_head::{section_head_checked, SectionHead};
 use ncrs_ui_kit::size_row::{size_row_ext, size_row_header, SizeRow, SizeRowExt, SizeRowHeader};
 use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 
@@ -336,10 +336,7 @@ fn group_view<'a>(
         extras.push(page_line(hint, font_size::SMALL, ctx.palette.dim_text));
     }
     extras.push(page_line(sum_text, font_size::SMALL, ctx.palette.dim_text));
-    if let Some(tick) = head_box(group, state, ctx) {
-        extras.push(tick);
-    }
-    let head = section_head_with(
+    let head = section_head_checked(
         SectionHead {
             title: &title,
             count: rows.len(),
@@ -347,6 +344,7 @@ fn group_view<'a>(
             has_focus: state.cursor == Some(CursorKey::Head(group)),
             on_toggle: Message::HeadToggled(group),
         },
+        head_box(group, state, ctx),
         vec![row(extras)
             .spacing(spacing::XL)
             .align_y(alignment::Vertical::Center)

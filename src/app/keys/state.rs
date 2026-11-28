@@ -85,6 +85,9 @@ impl App {
             .is_some_and(ContextMenu::submenu_is_open);
         let confirm_again = self.hermes.confirm_again.is_some();
         let hermes_dialog = self.hermes_dialog_keys();
+        let activity_page = self.settings_shown()
+            && self.hermes.open_page() == Some(HermesPage::Activity)
+            && ncrs_hermes_ui::enter_has_work(&self.hermes);
         let path_editing =
             self.panels.path_field.is_some() || self.panels.renaming_side().is_some();
         let command_line = self.command_line.is_focused();
@@ -131,7 +134,8 @@ impl App {
         let mail = self.mail_shown();
         let mail_state = self.mail.as_ref().filter(|_| mail);
         let mail_confirm = mail_state.is_some_and(|state| state.confirm().is_some());
-        let mail_move = mail_state.is_some_and(|state| state.move_picker().is_some());
+        let mail_move = mail_state
+            .is_some_and(|state| state.move_picker().is_some() || state.filing().is_some());
         let mail_menu = mail_state.is_some_and(|state| state.row_menu().is_some());
         let mail_boxes = mail_state.is_some_and(|state| state.boxes_open());
         let mail_form = mail_state.and_then(|state| state.compose());
@@ -186,6 +190,7 @@ impl App {
             context_submenu,
             confirm_again,
             hermes_dialog,
+            activity_page,
             path_editing,
             command_line,
             search,
