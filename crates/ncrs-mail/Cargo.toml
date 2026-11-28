@@ -25,6 +25,8 @@ base64 = "0.22"
 httparse = "1.10"
 ureq = { workspace = true }
 jsonc-parser = { workspace = true }
+# Reads a mail: headers, the text part (HTML turned into text), attachments.
+mail-parser = { version = "1.0.2", features = ["full_encoding"] }
 keyring = "4.2"
 zeroize.workspace = true
 
