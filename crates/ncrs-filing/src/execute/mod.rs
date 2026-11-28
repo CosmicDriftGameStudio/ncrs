@@ -518,6 +518,7 @@ pub fn undo_with_trash(
         .as_ref()
         .map_or(Transfer::Move, |found| found.transfer);
     let sorting = run_steps::is_sorting(recorded.as_ref());
+    let is_mail_run = index.mail_run_is_automatic(batch)?.is_some();
     let mut all_roots = roots.to_vec();
     if let Some(found) = recorded {
         for recorded_root in [found.source_root, found.target_root].into_iter().flatten() {
@@ -534,6 +535,7 @@ pub fn undo_with_trash(
     {
         let undone = match transfer {
             Transfer::Move => undo_item(index, item, &all_roots)?,
+            Transfer::Copy if is_mail_run => undo_staged_copy_item(item, &all_roots)?,
             Transfer::Copy => undo_copy_item(index, item, &all_roots)?,
             Transfer::Trash => trash::undo_trash_item(item, trash, &all_roots),
         };
@@ -593,6 +595,32 @@ fn undo_copy_item(
         return Ok(Some(SkipReason::Failed(err.to_string())));
     }
     ask_again_about_filed_document(index, item)?;
+    Ok(None)
+}
+
+/// A copy of a run of mail comes out while it is still the planned content.
+/// The file it was copied from was a staged attachment and is gone by now, so
+/// only the copy is looked at.
+fn undo_staged_copy_item(
+    item: &JournalItem,
+    roots: &[PathBuf],
+) -> Result<Option<SkipReason>, ExecuteError> {
+    for root in roots.iter().filter(|root| item.to.starts_with(root)) {
+        match has_symlink_ancestor_under(root, &item.to) {
+            Ok(false) => {}
+            Ok(true) => return Ok(Some(SkipReason::LeavesLocation)),
+            Err(err) => return Ok(Some(SkipReason::Failed(err.to_string()))),
+        }
+    }
+    match hash_path(&item.to) {
+        Ok(hash) if hash == item.hash => {}
+        Ok(_) => return Ok(Some(SkipReason::SourceChanged)),
+        Err(err) if is_not_found(&err) => return Ok(Some(SkipReason::SourceMissing)),
+        Err(err) => return Ok(Some(SkipReason::Failed(err.to_string()))),
+    }
+    if let Err(err) = fs::remove_file(&item.to) {
+        return Ok(Some(SkipReason::Failed(err.to_string())));
+    }
     Ok(None)
 }
 

@@ -17,6 +17,7 @@ mod key_store;
 use ncrs_index_types::kinds;
 mod locations;
 mod mail;
+mod mail_filing;
 mod migrations;
 mod model;
 mod names;
@@ -54,6 +55,7 @@ pub use kinds::{
 pub use mail::{
     InsertedMail, MailAttachmentInfo, MailHeader, MailHit, MailInFolder, MailQuery, NewMail,
 };
+pub use mail_filing::{MailMove, NewMailMove};
 pub use model::{amount_digits, amount_text, MINOR_UNITS_PER_UNIT};
 pub use model::{iban_is_valid, is_iban_separator, is_tax_id_separator, tag_name};
 pub use model::{

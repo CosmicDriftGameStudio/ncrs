@@ -4,6 +4,7 @@
 //! ever decided by `ncrs_intake::decide`.
 
 mod access;
+mod mail_sorting;
 mod plan_run;
 mod questions;
 mod read_unknown;
@@ -17,6 +18,11 @@ mod suggest_store;
 mod watched;
 
 pub use access::SortingAccess;
+pub use mail_sorting::{
+    automatic_entries, plan_mail, run_mail, undo_mail_run, AttachmentRow, MailOutcome, MailPlan,
+    MailPlanRow, MailRunAttachment, MailRunEntry, MailRunReport, MailRunRequest, MailServer,
+    MailServerError, MailUndoReport,
+};
 pub use plan_run::{
     plan, plan_with_rules, PlanError, PlanFiles, PlanRequest, PlanRow, RowPlace, RowState,
     SortCounts, SortPlan, Taken,

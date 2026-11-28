@@ -4,6 +4,7 @@ mod field_origin_detected;
 mod filed_inbox_path;
 mod ids_not_reused;
 mod keys;
+mod mail_move_migration;
 mod mail_origin_migration;
 mod releases;
 mod rule_mail_migration;

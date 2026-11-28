@@ -5,7 +5,8 @@
 use std::path::{Path, PathBuf};
 
 use ncrs_index::{
-    DocumentFields, Field, FieldOrigin, FieldOrigins, Kinds, Rule, RuleId, SenderAliases, TargetId,
+    DocumentFields, Field, FieldOrigin, FieldOrigins, Kinds, MailFacts, Rule, RuleId,
+    SenderAliases, TargetId,
 };
 
 use super::model::{SortSource, SortTarget};
@@ -104,6 +105,29 @@ pub fn decide(
     targets: &[TargetRules<'_>],
     words: &Words<'_>,
 ) -> Decision {
+    decide_with_mail(subject, source, targets, words, None)
+}
+
+/// `decide` for an attachment or the text of a mail: the mail conditions see
+/// `mail`, and the folder and read-folder conditions, which belong to files,
+/// see nothing.
+pub fn decide_mail(
+    subject: &Subject<'_>,
+    source: &SortSource,
+    targets: &[TargetRules<'_>],
+    words: &Words<'_>,
+    mail: &MailFacts,
+) -> Decision {
+    decide_with_mail(subject, source, targets, words, Some(mail))
+}
+
+fn decide_with_mail(
+    subject: &Subject<'_>,
+    source: &SortSource,
+    targets: &[TargetRules<'_>],
+    words: &Words<'_>,
+    mail: Option<&MailFacts>,
+) -> Decision {
     let text = match subject.text {
         TextState::NotRead => return Decision::NotRead,
         TextState::Empty => return Decision::NoText,
@@ -114,9 +138,9 @@ pub fn decide(
     let condition_input = PlanInput {
         text,
         fields: &seen_by_conditions,
-        path: Some(subject.relative),
-        location: Some(&source.path),
-        mail: None,
+        path: mail.is_none().then_some(subject.relative),
+        location: mail.is_none().then_some(source.path.as_path()),
+        mail,
         sender_aliases: words.sender_aliases,
         manual_fields: subject.manual,
         kinds: words.kinds,

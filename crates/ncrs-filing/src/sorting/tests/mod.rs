@@ -23,6 +23,7 @@ use super::*;
 use crate::reading_support::ReadProgress;
 
 mod filing;
+mod mail;
 mod planning;
 mod suggest;
 mod watching;
