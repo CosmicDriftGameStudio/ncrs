@@ -352,6 +352,14 @@ fn warnings<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Vec<Element<'a, Message>
                     ));
                 }
             }
+            Some(RepoState::Running) if cleanup.phase == Phase::Reading => lines.push(page_line(
+                fill_template(
+                    ctx.lang.text(Msg::ReposCleanupWaitingFor),
+                    &[("{repo}", &name)],
+                ),
+                font_size::SMALL,
+                ctx.palette.dim_text,
+            )),
             _ => {}
         }
     }
