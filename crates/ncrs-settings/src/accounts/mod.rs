@@ -3,6 +3,7 @@
 //! has no widgets and no network; the view is [`view`], the real work is in
 //! [`jobs`]. Passwords and tokens are [`Secret`]s: nothing here prints them.
 
+pub mod app_scheme;
 pub mod jobs;
 pub mod view;
 

@@ -19028,9 +19028,9 @@
     },
     {
       "key": "activity_page.kind_mail",
-      "context": "Title of a run row on the activity page: a run that filed mail attachments (and moved their mails).",
-      "en": "Mail filing",
-      "de": "Mails einordnen"
+      "context": "Title of a run row on the activity page: a run that filed mail attachments (and moved their mails). Past tense like the other run titles.",
+      "en": "Mail filed",
+      "de": "Mails einsortiert"
     },
     {
       "key": "activity_page.mails_counted",
@@ -19586,9 +19586,9 @@
     },
     {
       "key": "mail.view.compose_title_reply",
-      "context": "Heading of the mail form for an answer. {name} is the person who is answered",
-      "en": "Reply to {name}",
-      "de": "Antwort an {name}"
+      "context": "Heading of the mail form for an answer. {subject} is the subject of the answer.",
+      "en": "Reply: {subject}",
+      "de": "Antwort: {subject}"
     },
     {
       "key": "mail.view.compose_head_detail",
@@ -19847,6 +19847,12 @@
       "context": "Line in the clean-up pane of the Repos tab while the repositories are fetched and read: git is still working on this one repository. {repo} is its name.",
       "en": "Waiting for {repo} …",
       "de": "Wartet auf {repo} …"
+    },
+    {
+      "key": "filing_view.mail_server_gone",
+      "context": "Filing tab for a mailbox: the reason given for one mail that could not be filed because it is no longer on the mail server. Follows the subject of the mail.",
+      "en": "the mail is gone from the server",
+      "de": "die Mail ist nicht mehr auf dem Server"
     }
   ]
 }

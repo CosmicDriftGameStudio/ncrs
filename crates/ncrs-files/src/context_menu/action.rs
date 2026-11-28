@@ -196,11 +196,11 @@ pub const GROUPS: [&[ContextAction]; 6] = [
         ContextAction::Edit,
         ContextAction::OpenTerminal,
         ContextAction::MailForFile,
-        ContextAction::SendByMail,
     ],
     &[
         ContextAction::Copy,
         ContextAction::Move,
+        ContextAction::SendByMail,
         ContextAction::Rename,
         ContextAction::Permissions,
         ContextAction::NewFolder,

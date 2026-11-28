@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_ui_kit::format::iso_day_in;
 
 use crate::action::Action;
 use crate::state::Panels;
@@ -40,14 +41,20 @@ pub fn footer_with_mail(line: String, mail: Option<&MailOrigin>, lang: Language)
     if let Some(received) = &origin.received {
         let from_mail = fill_template(
             lang.text(Msg::PanelFooterFromMail),
-            &[("{sender}", &received.sender), ("{date}", &received.date)],
+            &[
+                ("{sender}", &received.sender),
+                ("{date}", &iso_day_in(&received.date, lang)),
+            ],
         );
         footer = format!("{footer}  ·  {from_mail}");
     }
     if let Some(sent) = &origin.sent {
         let sent_by_mail = fill_template(
             lang.text(Msg::PanelFooterSentByMail),
-            &[("{recipient}", &sent.recipient), ("{date}", &sent.date)],
+            &[
+                ("{recipient}", &sent.recipient),
+                ("{date}", &iso_day_in(&sent.date, lang)),
+            ],
         );
         footer = format!("{footer}  ·  {sent_by_mail}");
     }
@@ -171,7 +178,7 @@ mod tests {
             received: None,
             sent: Some(MailSent {
                 recipient: "Steuerbüro Lange".into(),
-                date: "27.11.2026".into(),
+                date: "2026-11-27".into(),
             }),
         };
         let line = footer_with_mail("a.pdf".into(), Some(&origin), Language::German);

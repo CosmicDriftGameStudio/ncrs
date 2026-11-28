@@ -59,14 +59,19 @@ pub(in crate::compose) fn default_account(state: &State) -> String {
 }
 
 fn reply_subject(subject: &str) -> String {
-    let starts_with_prefix = subject
-        .trim_start()
+    format!("{REPLY_PREFIX} {}", subject_without_reply_prefix(subject))
+}
+
+/// The subject without a leading "Re:", trimmed.
+pub(in crate::compose) fn subject_without_reply_prefix(subject: &str) -> &str {
+    let trimmed = subject.trim();
+    let has_prefix = trimmed
         .get(..REPLY_PREFIX.len())
         .is_some_and(|start| start.eq_ignore_ascii_case(REPLY_PREFIX));
-    if starts_with_prefix {
-        subject.trim().to_owned()
+    if has_prefix {
+        trimmed[REPLY_PREFIX.len()..].trim_start()
     } else {
-        format!("{REPLY_PREFIX} {}", subject.trim())
+        trimmed
     }
 }
 

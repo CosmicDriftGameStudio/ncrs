@@ -337,6 +337,23 @@ pub fn day_in(time: Option<SystemTime>, lang: Language) -> String {
     written
 }
 
+/// A day written as `year-month-day`, in the way [`day_in`] writes days; text that
+/// is no such day stays as it is.
+pub fn iso_day_in(day: &str, lang: Language) -> String {
+    let Ok(parsed) = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") else {
+        return day.to_owned();
+    };
+    let mut written = String::new();
+    match write!(
+        written,
+        "{}",
+        parsed.format(lang.text(Msg::FormatDateShortWithYear))
+    ) {
+        Ok(()) => written,
+        Err(_) => day.to_owned(),
+    }
+}
+
 /// A time as a date column writes it. Empty when unknown.
 pub fn time_in(time: Option<SystemTime>, format: DateFormat, lang: Language) -> String {
     time.and_then(local_time)

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use iced::Task;
 use ncrs_core::INDEX_NOT_OPEN;
 use ncrs_filing::filing::Phase;
-use ncrs_filing::sorting::{self, SuggestError, Suggested};
+use ncrs_filing::sorting::{self, MailSuggestion, SuggestError, Suggested};
 use ncrs_index::{MailSuggestionKey, Rule, RuleId, RuleOrigin, RuleStage, TargetId};
 use ncrs_intake::SortSource;
 
@@ -471,34 +471,66 @@ fn edit_mail(hermes: &mut Hermes, at: usize) -> Task<Message> {
 /// Run after every message and every close of the rules page: how the form
 /// that "Ändern" opened ended. A rule more in the target means it was saved.
 pub fn after_rules(hermes: &mut Hermes) {
-    let Some(state) = hermes.suggest.as_mut() else {
-        return;
+    settle_edit(hermes);
+}
+
+/// [`after_rules`], and a mail proposal whose edited rule was saved is
+/// marked taken, so the sender is not proposed again.
+pub fn after_rules_marking(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
+    let Some(saved) = settle_edit(hermes) else {
+        return Task::none();
     };
-    let Some(target) = state.target() else {
-        return;
+    let Some(generation) = hermes.suggest.as_ref().map(|state| state.generation) else {
+        return Task::none();
     };
+    let Some(access) = hermes
+        .filing
+        .as_ref()
+        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
+    else {
+        return Task::none();
+    };
+    Task::perform(
+        tokio::task::spawn_blocking(move || {
+            sorting::mark_mail_suggestion_taken(&access, &saved).map_err(|error| error.to_string())
+        }),
+        move |joined| {
+            send(SuggestMessage::MailDecided {
+                generation,
+                result: joined.unwrap_or_else(|join| Err(join.to_string())),
+            })
+        },
+    )
+}
+
+/// The mail proposal whose edited rule was saved, taken out of the list.
+fn settle_edit(hermes: &mut Hermes) -> Option<MailSuggestion> {
+    let state = hermes.suggest.as_mut()?;
+    let target = state.target()?;
     let (Some(editing), Some(page)) = (state.editing.as_mut(), hermes.rules.as_ref()) else {
-        return;
+        return None;
     };
     if page.is_busy() {
-        return;
+        return None;
     }
     let count = page.rows_of(&target).count();
     if page.form().is_some() {
         editing.rules_before.get_or_insert(count);
-        return;
+        return None;
     }
     let saved = editing.rules_before.is_some_and(|before| count > before);
     let at = editing.at;
     state.editing = None;
     if !saved {
-        return;
+        return None;
     }
     if state.file_rule().is_some() {
         hermes.suggest = None;
-    } else {
-        state.remove(at);
+        return None;
     }
+    let taken = state.mail_fresh().get(at).cloned();
+    state.remove(at);
+    taken
 }
 
 /// "Verwerfen": the user turns the proposal down; it does not come back.

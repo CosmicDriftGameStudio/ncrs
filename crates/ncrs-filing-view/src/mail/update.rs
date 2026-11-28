@@ -1,7 +1,7 @@
 //! What a message does to the filing tab of a mailbox.
 
 use iced::Task;
-use ncrs_filing::sorting::{MailOutcome, MailRunReport, MailUndoReport};
+use ncrs_filing::sorting::{MailOutcome, MailRunReport, MailServerError, MailUndoReport};
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::{DocumentId, TargetId};
 use ncrs_intake::{canonical_path, LocationTransfer, MailSortSource};
@@ -352,10 +352,15 @@ fn outcome_of(session: &MailSession, report: &MailRunReport, lang: Language) -> 
             MailOutcome::ChangedSincePlan => outcome.changed += 1,
             MailOutcome::ServerFailed(error) => {
                 outcome.server_failed += 1;
-                outcome.problems.push(problem(
-                    Msg::FilingViewMailProblemServer,
-                    &error.to_string(),
-                ));
+                let reason = match error {
+                    MailServerError::Gone => lang.text(Msg::FilingViewMailServerGone).to_owned(),
+                    MailServerError::Unreachable(said) | MailServerError::Failed(said) => {
+                        said.clone()
+                    }
+                };
+                outcome
+                    .problems
+                    .push(problem(Msg::FilingViewMailProblemServer, &reason));
             }
             MailOutcome::MoveFailed(reason) => {
                 outcome.move_failed += 1;

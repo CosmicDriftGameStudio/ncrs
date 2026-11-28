@@ -169,7 +169,20 @@ fn only_usable_entries_can_be_highlighted() {
     let mut menu = menu_with(&[ContextAction::View]);
     menu.select(1);
     assert_eq!(selected_action(&menu), ContextAction::Open);
-    menu.select(7);
+    let copy = menu
+        .entries()
+        .iter()
+        .position(|entry| {
+            matches!(
+                entry,
+                MenuEntry::Item {
+                    action: ContextAction::Copy,
+                    ..
+                }
+            )
+        })
+        .unwrap();
+    menu.select(copy);
     assert_eq!(selected_action(&menu), ContextAction::Copy);
     let separator = menu
         .entries()

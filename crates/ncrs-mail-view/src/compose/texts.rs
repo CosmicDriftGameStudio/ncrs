@@ -22,12 +22,12 @@ fn account_label<'a>(state: &'a State, account: &'a str) -> &'a str {
         .map_or(account, |mailbox| mailbox.account_label.as_str())
 }
 
-/// Who the mail goes to, as the head names it.
+/// Who the mail goes to, as the head names it: the recipients that are parsed,
+/// never the half-typed rest of the field.
 pub(in crate::compose) fn recipient_label(form: &Compose, lang: Language) -> String {
     match parse_lenient(&form.to).into_iter().next() {
         Some(first) => first.name.unwrap_or(first.address),
-        None if form.to.trim().is_empty() => lang.text(Msg::MailViewComposeNobody).to_owned(),
-        None => form.to.trim().to_owned(),
+        None => lang.text(Msg::MailViewComposeNobody).to_owned(),
     }
 }
 
@@ -70,31 +70,42 @@ fn files_detail(form: &Compose, lang: Language, to: &str) -> String {
     )
 }
 
+/// What the head says while the form is edited; it stays above the progress of a send.
+fn editing_words(form: &Compose, lang: Language) -> (String, String) {
+    let to = recipient_label(form, lang);
+    let title = if form.is_reply() {
+        fill(
+            lang,
+            Msg::MailViewComposeTitleReply,
+            &[(
+                "{subject}",
+                super::open::subject_without_reply_prefix(&form.subject),
+            )],
+        )
+    } else {
+        lang.text(Msg::MailViewComposeTitleNew).to_owned()
+    };
+    let detail = if form.attachments.is_empty() {
+        fill(lang, Msg::MailViewComposeHeadDetailPlain, &[("{to}", &to)])
+    } else {
+        fill(
+            lang,
+            Msg::MailViewComposeHeadDetail,
+            &[
+                ("{to}", &to),
+                ("{count}", &form.attachments.len().to_string()),
+                ("{size}", &size_shown(form.attachments_size(), lang)),
+            ],
+        )
+    };
+    (title, detail)
+}
+
 /// Title and detail of the head for the phase the form is in.
 fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String) {
     let to = recipient_label(form, lang);
     match &form.phase {
-        Phase::Editing => {
-            let title = if form.is_reply() {
-                fill(lang, Msg::MailViewComposeTitleReply, &[("{name}", &to)])
-            } else {
-                lang.text(Msg::MailViewComposeTitleNew).to_owned()
-            };
-            let detail = if form.attachments.is_empty() {
-                fill(lang, Msg::MailViewComposeHeadDetailPlain, &[("{to}", &to)])
-            } else {
-                fill(
-                    lang,
-                    Msg::MailViewComposeHeadDetail,
-                    &[
-                        ("{to}", &to),
-                        ("{count}", &form.attachments.len().to_string()),
-                        ("{size}", &size_shown(form.attachments_size(), lang)),
-                    ],
-                )
-            };
-            (title, detail)
-        }
+        Phase::Editing => editing_words(form, lang),
         Phase::Sending { done, total } => (
             fill(
                 lang,
@@ -191,6 +202,7 @@ fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
         })
         .collect();
     let (head_title, head_detail) = head_words(state, form, lang);
+    let (form_title, form_detail) = editing_words(form, lang);
     let account_state = state.account_state(&form.account);
     let trouble = if account_state.is_ready() {
         String::new()
@@ -206,6 +218,8 @@ fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
         suggestions,
         head_title,
         head_detail,
+        form_title,
+        form_detail,
         attachments_total: fill(
             lang,
             Msg::MailViewComposeAttachmentsTotal,

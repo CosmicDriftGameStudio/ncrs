@@ -215,8 +215,8 @@ fn update_hermes_file(hermes: &mut Hermes, message: HermesFileMessage, ctx: &Ctx
 pub fn update_rules(hermes: &mut Hermes, message: RulesMessage, ctx: &Ctx<'_>) -> Outcome {
     let mut actions = Vec::new();
     let task = rules::update(hermes, message, ctx, &mut actions);
-    suggest::after_rules(hermes);
-    (task, actions)
+    let marking = suggest::after_rules_marking(hermes, ctx);
+    (Task::batch([task, marking]), actions)
 }
 
 /// Opens the rule dialog over whatever is shown; see `rules::open_rule_form`.

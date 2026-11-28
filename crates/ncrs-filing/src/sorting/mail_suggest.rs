@@ -264,7 +264,7 @@ pub fn suggest_mail_rules(
                     continue;
                 }
             };
-            let name = rule_name(&group.display, material, &docs);
+            let name = rule_name(&group.display, material, &docs, &kinds);
             let conditions = RuleConditions::all_of(vec![
                 Condition::new(ConditionKind::MailFrom, &group.key.sender),
                 Condition::new(ConditionKind::Account, &group.key.account),
@@ -440,15 +440,15 @@ fn docs_of(matching: &[&Filed<'_>], target: usize) -> Vec<usize> {
 
 /// "Amazon.de Rechnung": the sender and, when the documents agree on one,
 /// their kind.
-fn rule_name(display: &str, material: &Material, docs: &[usize]) -> String {
-    let mut kinds: BTreeMap<&str, usize> = BTreeMap::new();
+fn rule_name(display: &str, material: &Material, docs: &[usize], kinds: &Kinds) -> String {
+    let mut counted: BTreeMap<&str, usize> = BTreeMap::new();
     for doc in docs.iter().filter_map(|at| material.docs.get(*at)) {
         if let Some(kind) = doc.fields.kind.as_deref().filter(|kind| !kind.is_empty()) {
-            *kinds.entry(kind).or_default() += 1;
+            *counted.entry(kind).or_default() += 1;
         }
     }
-    match kinds.into_iter().max_by_key(|(_, count)| *count) {
-        Some((kind, _)) => format!("{display} {kind}"),
+    match counted.into_iter().max_by_key(|(_, count)| *count) {
+        Some((kind, _)) => format!("{display} {}", kinds.kind_word(kind)),
         None => display.to_owned(),
     }
 }

@@ -148,12 +148,12 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let mut head_line =
         row![titles, Space::new().width(Length::Fill)].align_y(alignment::Vertical::Center);
     if has_plan {
-        head_line = head_line.push(kit::button(
-            ctx.lang.text(Msg::MailViewShowPlan),
-            Some(Message::ShowPlan),
-            Tone::Secondary,
-            palette,
-        ));
+        let show_plan = ctx.lang.text(Msg::MailViewShowPlan);
+        head_line = head_line.push(if state.current().is_none() {
+            kit::enter_button(show_plan, Some(Message::ShowPlan), Tone::Secondary, palette)
+        } else {
+            kit::button(show_plan, Some(Message::ShowPlan), Tone::Secondary, palette)
+        });
     }
     let head = container(head_line).padding(spacing::L).width(Length::Fill);
     let mut page = column![head];

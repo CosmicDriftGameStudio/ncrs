@@ -87,3 +87,17 @@ async fn the_inbox_speaks_only_when_something_was_handed_over() {
     };
     assert_eq!(found, [Request::Open(folder)]);
 }
+
+#[test]
+fn only_the_sign_in_url_of_the_app_reaches_the_waiting_sign_in() {
+    let waiting = ncrs_settings::accounts::app_scheme::expect_redirect();
+    let delivered = crate::app::handoff::deliver_opened_urls(vec![
+        "https://example.com/?code=x".to_owned(),
+        "msauth.dev.cosmicdrift.ncrs://auth?code=abc&state=s".to_owned(),
+    ]);
+    assert_eq!(delivered, 1);
+    assert_eq!(
+        waiting.blocking_recv().unwrap(),
+        "msauth.dev.cosmicdrift.ncrs://auth?code=abc&state=s"
+    );
+}

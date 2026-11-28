@@ -142,7 +142,7 @@ fn journal_rows<'a>(
         )];
     }
     let mut rows = Vec::new();
-    rows.extend(summary_row(state, lang));
+    rows.extend(summary_row(state, lang, palette));
     rows.extend(result_row(state, lang, palette));
     for batch in state.batches() {
         rows.push(batch_row(state, batch, lang, palette));
@@ -161,7 +161,11 @@ fn seconds_to_time(seconds: i64) -> Option<SystemTime> {
 
 /// "Since <date>: n filed automatically, n with OK", over the mails of the
 /// runs that were not taken back.
-fn summary_row<'a>(state: &ActivityPage, lang: Language) -> Option<SettingRow<'a, Message>> {
+fn summary_row<'a>(
+    state: &ActivityPage,
+    lang: Language,
+    palette: &Palette,
+) -> Option<SettingRow<'a, Message>> {
     let (mut automatic, mut with_ok, mut any_mail_run): (u64, u64, bool) = (0, 0, false);
     for (batch, mail) in state
         .batches()
@@ -189,7 +193,7 @@ fn summary_row<'a>(state: &ActivityPage, lang: Language) -> Option<SettingRow<'a
                 ("{with_ok}", &format::grouped(with_ok)),
             ],
         );
-        SettingRow::adding(Some(text), None, Vec::new())
+        said(text, Vec::new(), palette)
     })
 }
 
@@ -329,7 +333,11 @@ fn mail_row<'a>(
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
     let mut parts = vec![state.account_name(&mail.account).to_owned()];
-    parts.extend(mail.files.iter().map(|path| file_name(path)));
+    parts.extend(
+        mail.files
+            .iter()
+            .map(|path| format!("{} \u{2192} {}", file_name(path), folder_of(path))),
+    );
     if let Some(moved) = &mail.moved {
         parts.push(if moved.is_back {
             format!(

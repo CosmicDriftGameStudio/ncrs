@@ -122,7 +122,13 @@ pub fn with_picked(text: &str, name: &str, address: &str) -> String {
 
 /// `Name <a@b>`, the name in quotes when it holds a separator; the bare address without a name.
 pub fn shown_recipient(raw_name: &str, address: &str) -> String {
-    let name = raw_name.trim();
+    // The name comes from a stranger's mail; a quote or angle bracket in it
+    // would let the parser read extra recipients out of it.
+    let cleaned: String = raw_name
+        .chars()
+        .filter(|character| !matches!(character, '"' | '\\' | '<' | '>') && !character.is_control())
+        .collect();
+    let name = cleaned.trim();
     if name.is_empty() {
         return address.to_owned();
     }
@@ -169,5 +175,13 @@ mod tests {
             "a@b.example, Steuerbüro Lange <kanzlei@lange.example>, "
         );
         assert_eq!(fragment("a@b.example, Steu"), "Steu");
+    }
+
+    #[test]
+    fn a_sender_name_cannot_smuggle_in_another_recipient() {
+        let shown = shown_recipient("x\", evil@attacker.example, \"", "kanzlei@lange.example");
+        let found = parse_list(&shown).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].address, "kanzlei@lange.example");
     }
 }

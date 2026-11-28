@@ -353,6 +353,8 @@ mod mail_ui_tests {
             &mut state,
             MailMessage::Ran(session_id, Ok(Box::new(report))),
         );
+        // The test has no index, so re-planning after the run would say so.
+        state.mail.as_mut().unwrap().error = None;
         picture(&state, "tests/snapshots/mail-result-cosmic");
     }
 

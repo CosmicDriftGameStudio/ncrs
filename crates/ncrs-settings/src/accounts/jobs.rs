@@ -62,13 +62,26 @@ pub fn sign_in_outlook(job: &OutlookJob) -> Result<OutlookTokens, MailError> {
         let mut random = SystemRandom;
         let sign_in = SignIn::begin(
             &client,
-            Redirect::Loopback,
+            redirect(),
             job.language,
             Some(&job.address),
             &mut random,
         )
         .await?;
+        #[cfg(all(target_os = "macos", feature = "sandbox"))]
+        let answer = super::app_scheme::expect_redirect();
         open_link(sign_in.url()).map_err(MailError::Protocol)?;
+        #[cfg(all(target_os = "macos", feature = "sandbox"))]
+        let code = {
+            let url = super::app_scheme::wait_for_redirect(
+                answer,
+                SIGN_IN_TIMEOUT,
+                job.cancel.notified(),
+            )
+            .await?;
+            sign_in.code_from_redirect_url(&url)?
+        };
+        #[cfg(not(all(target_os = "macos", feature = "sandbox")))]
         let code = sign_in
             .wait_for_code(SIGN_IN_TIMEOUT, job.cancel.notified())
             .await?;
@@ -83,6 +96,18 @@ pub fn sign_in_outlook(job: &OutlookJob) -> Result<OutlookTokens, MailError> {
         access: Secret::new(tokens.access_token.to_string()),
         refresh: Secret::new(refresh.to_string()),
     })
+}
+
+/// The App Store build may not listen on a port: the browser comes back
+/// through the app's own URL.
+#[cfg(all(target_os = "macos", feature = "sandbox"))]
+fn redirect() -> Redirect {
+    Redirect::AppScheme(super::app_scheme::REDIRECT_URI.to_owned())
+}
+
+#[cfg(not(all(target_os = "macos", feature = "sandbox")))]
+fn redirect() -> Redirect {
+    Redirect::Loopback
 }
 
 /// Opens `url` in the system's browser.

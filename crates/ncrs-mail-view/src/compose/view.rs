@@ -87,38 +87,67 @@ fn label_cell<'a>(label: &'a str, palette: &Palette) -> Element<'a, ComposeMessa
     .into()
 }
 
-fn buttons<'a>(ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> {
+fn buttons<'a>(ctx: ViewCtx<'a>, is_enabled: bool) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
+    let press = |message: ComposeMessage| is_enabled.then_some(message);
     row![
         kit::key_button(
             ctx.lang.text(Msg::MailViewComposeSend),
             &send_key_label(),
-            Some(ComposeMessage::Send),
+            press(ComposeMessage::Send),
             Tone::Primary,
             palette,
         ),
         kit::button(
             ctx.lang.text(Msg::MailViewComposeSaveDraft),
-            Some(ComposeMessage::SaveDraft),
+            press(ComposeMessage::SaveDraft),
             Tone::Secondary,
             palette,
         ),
         kit::button(
             ctx.lang.text(Msg::MailViewComposeDiscardButton),
-            Some(ComposeMessage::AskDiscard),
+            press(ComposeMessage::AskDiscard),
             Tone::DangerOutline,
             palette,
         ),
         kit::key_button(
             ctx.lang.text(Msg::MailViewComposeHermesText),
             HERMES_KEY,
-            Some(ComposeMessage::HermesText),
+            press(ComposeMessage::HermesText),
             Tone::Secondary,
             palette,
         ),
     ]
     .spacing(spacing::M)
     .into()
+}
+
+/// What the form is and for whom, with where its draft lies.
+fn titles<'a>(
+    state: &'a State,
+    form: &'a Compose,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, ComposeMessage> {
+    let palette = ctx.palette;
+    let mut head = column![
+        text(&form.shown.form_title)
+            .size(font_size::TITLE)
+            .font(APP_FONT_BOLD)
+            .wrapping(Wrapping::None),
+        kit::dim(&form.shown.form_detail, palette),
+    ]
+    .spacing(spacing::XS);
+    if form.draft_saved_in.is_some() {
+        head = head.push(kit::dim(
+            fill(
+                ctx.lang,
+                Msg::MailViewComposeDraftLies,
+                &[("{path}", &drafts_path(state, form, ctx.lang))],
+            ),
+            palette,
+        ));
+    }
+    head.into()
 }
 
 fn head<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> {
@@ -135,34 +164,22 @@ fn head<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a
         )
     };
     match &form.phase {
-        Phase::Editing => {
-            let mut head = column![
-                text(&form.shown.head_title)
-                    .size(font_size::TITLE)
-                    .font(APP_FONT_BOLD)
-                    .wrapping(Wrapping::None),
-                kit::dim(&form.shown.head_detail, palette),
-            ]
-            .spacing(spacing::XS);
-            if form.draft_saved_in.is_some() {
-                head = head.push(kit::dim(
-                    fill(
-                        ctx.lang,
-                        Msg::MailViewComposeDraftLies,
-                        &[("{path}", &drafts_path(state, form, ctx.lang))],
-                    ),
-                    palette,
-                ));
-            }
-            column![head, buttons(ctx)].spacing(spacing::M).into()
-        }
-        Phase::Sending { done, total } => progress(
-            SendPhase::Sending {
-                fraction: (*done as f32 / (*total).max(1) as f32).clamp(0.0, 1.0),
-                angle: 0.0,
-            },
-            Vec::new(),
-        ),
+        Phase::Editing => column![titles(state, form, ctx), buttons(ctx, true)]
+            .spacing(spacing::M)
+            .into(),
+        Phase::Sending { done, total } => column![
+            titles(state, form, ctx),
+            progress(
+                SendPhase::Sending {
+                    fraction: (*done as f32 / (*total).max(1) as f32).clamp(0.0, 1.0),
+                    angle: 0.0,
+                },
+                Vec::new(),
+            ),
+            buttons(ctx, false),
+        ]
+        .spacing(spacing::M)
+        .into(),
         Phase::Sent { .. } => progress(
             SendPhase::Sent,
             vec![kit::small_button(

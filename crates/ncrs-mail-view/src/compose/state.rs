@@ -110,6 +110,9 @@ pub struct Shown {
     pub suggestions: Vec<(String, String)>,
     pub head_title: String,
     pub head_detail: String,
+    /// What the head says while the form is edited, also shown above a send.
+    pub form_title: String,
+    pub form_detail: String,
     /// "{count} · together {size}".
     pub attachments_total: String,
     pub trouble: String,

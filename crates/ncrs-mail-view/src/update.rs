@@ -456,6 +456,8 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
     }
     match (state.mode, state.current()) {
         (Mode::List, Some(item)) => ask(Action::OpenBig(item.reference())),
+        (Mode::List, None) => plan_source(&state.scope, ctx)
+            .map_or_else(nothing, |source| ask(Action::OpenFilingPlan(source))),
         _ => nothing(),
     }
 }
