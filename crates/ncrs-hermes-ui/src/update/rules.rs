@@ -37,6 +37,15 @@ pub fn update(
                     Err(detail) => view.failed(detail),
                 }
             }
+            if let Some(rule) = hermes.rule_to_edit.take() {
+                let at = hermes
+                    .rules
+                    .as_ref()
+                    .and_then(|view| view.rows().iter().position(|listed| listed.rule.id == rule));
+                if let (Some(view), Some(index)) = (hermes.rules.as_mut(), at) {
+                    view.begin_edit(index);
+                }
+            }
             schedule_rule_try(hermes)
         }
         RulesMessage::AskAutomatic { rule, oks } => {

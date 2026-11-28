@@ -9,6 +9,7 @@ pub mod folders;
 pub mod footer;
 pub mod keys;
 pub mod left;
+pub mod mail;
 pub mod message;
 pub mod question;
 pub mod right;
@@ -23,10 +24,11 @@ pub mod view;
 pub use action::Action;
 pub use ctx::{Ctx, ViewCtx};
 pub use keys::{filing_key, key_facts, KeyFacts};
+pub use mail::{open_mail, MailMessage, MailSession, Server};
 pub use message::Message;
 pub use state::{
-    busy_source, is_running, question_is_open, stop, tab_title, Change, Link, Outcome, Row,
-    Session, State,
+    busy_source, is_open, is_running, question_is_open, stop, tab_title, Change, Link, Outcome,
+    Row, Session, State,
 };
 pub use update::{open, update};
 pub use view::view;

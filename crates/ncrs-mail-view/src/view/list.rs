@@ -1,13 +1,13 @@
 //! The mail list: its title and counts, the box over it when an account is in trouble or still
 //! loading, and one kit row per mail.
 
-use iced::widget::{column, container, Column};
-use iced::{Element, Length, Padding};
+use iced::widget::{column, container, row, Column, Space};
+use iced::{alignment, Element, Length, Padding};
 use ncrs_core::Selection;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::file_row::RowClick;
 use ncrs_ui_kit::format::day_in;
-use ncrs_ui_kit::kit;
+use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::mail_kit::{mail_row, MailMarks, MailRow, MailRowState};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::bold_line;
@@ -125,15 +125,30 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let (title, counts) = title_and_counts(state, ctx);
-    let head = container(
-        column![
-            bold_line(title, font_size::TITLE, palette.text),
-            kit::dim(counts, palette),
-        ]
-        .spacing(spacing::XS),
-    )
-    .padding(spacing::L)
-    .width(Length::Fill);
+    let titles = column![
+        bold_line(title, font_size::TITLE, palette.text),
+        kit::dim(counts, palette),
+    ]
+    .spacing(spacing::XS);
+    let has_plan = match state.scope() {
+        Scope::Folder { account, folder } => ctx
+            .plan_sources
+            .iter()
+            .filter(|setting| setting.paused.is_none() && !setting.source.targets.is_empty())
+            .any(|setting| setting.source.account == *account && setting.source.folder == *folder),
+        Scope::AllInboxes => false,
+    };
+    let mut head_line =
+        row![titles, Space::new().width(Length::Fill)].align_y(alignment::Vertical::Center);
+    if has_plan {
+        head_line = head_line.push(kit::button(
+            ctx.lang.text(Msg::MailViewShowPlan),
+            Some(Message::ShowPlan),
+            Tone::Secondary,
+            palette,
+        ));
+    }
+    let head = container(head_line).padding(spacing::L).width(Length::Fill);
     let mut page = column![head];
     if let Some(sync) = notice::syncing(state, ctx) {
         page = page.push(sync);

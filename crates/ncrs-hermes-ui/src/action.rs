@@ -92,6 +92,10 @@ pub enum Action {
         source: ncrs_intake::SortSource,
         once: bool,
     },
+    /// The mail opens in the mail tab.
+    ShowMail(ncrs_index::DocumentId),
+    /// Opens the filing tab on this mail source.
+    OpenMailPlan(ncrs_intake::MailSortSource),
     /// Asks for the folder of a source, starting at the path if there is one.
     PickSourceFolder(Option<PathBuf>),
     /// Asks for the folder of a target, starting at the path if there is one.

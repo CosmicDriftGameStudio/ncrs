@@ -18989,6 +18989,330 @@
       "context": "Button of the question whether a rule may run by itself: yes, from now on without asking.",
       "en": "Yes, automatic",
       "de": "Ja, automatisch"
+    },
+    {
+      "key": "status.mails_filed_automatically",
+      "context": "Notice in the status line after Hermes filed mails by itself. {count} is the number of mails.",
+      "en": "{count} mails filed automatically",
+      "de": "{count} Mails automatisch eingeordnet"
+    },
+    {
+      "key": "status.mail_automatic_failed",
+      "context": "Notice shown once when automatic filing of a mail folder failed. {account} is the mail account name, {folder} the mail folder, {reason} what went wrong.",
+      "en": "Automatic filing of {account} / {folder} failed: {reason}",
+      "de": "Automatisches Einordnen von {account} / {folder} ist fehlgeschlagen: {reason}"
+    },
+    {
+      "key": "activity_page.summary",
+      "context": "Top line of the activity journal. {date} is the time of the oldest run shown, {automatic} the mails filed by themselves, {with_ok} the mails filed after the user's OK.",
+      "en": "Since {date}: {automatic} filed automatically, {with_ok} with OK",
+      "de": "Seit {date}: {automatic} automatisch eingeordnet, {with_ok} mit OK"
+    },
+    {
+      "key": "activity_page.stage_automatic",
+      "context": "Added after the time of a mail run on the activity page: the run filed by itself, without asking.",
+      "en": "automatic",
+      "de": "automatisch"
+    },
+    {
+      "key": "activity_page.stage_with_ok",
+      "context": "Added after the time of a mail run on the activity page: the user confirmed the run before it filed.",
+      "en": "with OK",
+      "de": "mit OK"
+    },
+    {
+      "key": "activity_page.kind_mail",
+      "context": "Title of a run row on the activity page: a run that filed mail attachments (and moved their mails).",
+      "en": "Mail filing",
+      "de": "Mails einordnen"
+    },
+    {
+      "key": "activity_page.mails_counted",
+      "context": "Count of a mail run row on the activity page. {count} is the number of mails.",
+      "en": "{count} mails",
+      "de": "{count} Mails"
+    },
+    {
+      "key": "activity_page.fold",
+      "context": "Button on a run row of the activity page that hides the files or mails of the run.",
+      "en": "Fold",
+      "de": "Zuklappen"
+    },
+    {
+      "key": "activity_page.unfold",
+      "context": "Button on a run row of the activity page that shows the files or mails of the run.",
+      "en": "Unfold",
+      "de": "Aufklappen"
+    },
+    {
+      "key": "activity_page.undo",
+      "context": "Button on a run row of the activity page and in its confirmation: take the run back, files and mails return.",
+      "en": "Undo",
+      "de": "Rückgängig"
+    },
+    {
+      "key": "activity_page.show_mail",
+      "context": "Button on a mail of a run on the activity page: opens the mail in the mail tab.",
+      "en": "Show mail",
+      "de": "Mail zeigen"
+    },
+    {
+      "key": "activity_page.mail_back",
+      "context": "Shown in a mail row of an undone run: the mail went back to the folder that follows.",
+      "en": "back to",
+      "de": "zurück nach"
+    },
+    {
+      "key": "activity_page.undo_done",
+      "context": "Result line on the activity page after a run was taken back completely.",
+      "en": "Run undone.",
+      "de": "Lauf rückgängig gemacht."
+    },
+    {
+      "key": "activity_page.undo_stayed",
+      "context": "Result line after a run was taken back but files stayed where they are (changed since, or gone). {count} is the number of files, {file} the first file name, {folder} its folder.",
+      "en": "Run undone, but {count} file(s) stayed: {file} in {folder}",
+      "de": "Lauf rückgängig gemacht, aber {count} Datei(en) geblieben: {file} in {folder}"
+    },
+    {
+      "key": "activity_page.undo_mails_left",
+      "context": "Added to the result line when mails could not go back to their folder. {count} is the number of mails.",
+      "en": "{count} mail(s) could not be moved back.",
+      "de": "{count} Mail(s) konnten nicht zurückgelegt werden."
+    },
+    {
+      "key": "activity_undo.title",
+      "context": "Title of the question before a run is taken back on the activity page.",
+      "en": "Undo this run?",
+      "de": "Lauf rückgängig machen?"
+    },
+    {
+      "key": "activity_undo.preview_mail",
+      "context": "Preview in the undo question of a mail run. {mails} is the number of mails, {places} the accounts and folders they go back to, {files} the number of filed files that are removed.",
+      "en": "{mails} mail(s) go back to {places}; {files} filed file(s) are removed.",
+      "de": "{mails} Mail(s) gehen zurück nach {places}; {files} eingeordnete Datei(en) werden entfernt."
+    },
+    {
+      "key": "activity_undo.preview_mail_stays",
+      "context": "Preview in the undo question of a mail run whose mails were not moved. {files} is the number of filed files that are removed.",
+      "en": "The mails stay where they are; {files} filed file(s) are removed.",
+      "de": "Die Mails bleiben, wo sie sind; {files} eingeordnete Datei(en) werden entfernt."
+    },
+    {
+      "key": "activity_undo.preview_files",
+      "context": "Preview in the undo question of a run of files. {count} is the number of files that return to their place.",
+      "en": "{count} file(s) return to where they came from.",
+      "de": "{count} Datei(en) kommen an ihren alten Platz zurück."
+    },
+    {
+      "key": "activity_undo.no_mail_server",
+      "context": "Error when a mail run is taken back but no mail connection is available.",
+      "en": "The mail account is not connected, so the mails cannot go back.",
+      "de": "Das Mailkonto ist nicht verbunden, die Mails können nicht zurück."
+    },
+    {
+      "key": "activity_rule.question_title",
+      "context": "Title of the question after an automatic mail run was taken back. {rule} is the name of the rule that filed by itself.",
+      "en": "Rule {rule}: back to \"with OK\"?",
+      "de": "Regel {rule}: zurück auf „mit OK“?"
+    },
+    {
+      "key": "activity_rule.question_note",
+      "context": "Explains the question about a rule after its automatic run was undone: with OK the rule only proposes again and files after the user confirms.",
+      "en": "The rule filed by itself. With OK it only files after you confirm. Nothing changes until you answer.",
+      "de": "Die Regel hat selbst eingeordnet. Mit OK ordnet sie erst nach deiner Bestätigung ein. Ohne Antwort ändert sich nichts."
+    },
+    {
+      "key": "activity_rule.leave",
+      "context": "Button: keep the rule running automatically.",
+      "en": "Leave it",
+      "de": "So lassen"
+    },
+    {
+      "key": "activity_rule.change",
+      "context": "Button: open the rule form to change the rule.",
+      "en": "Change…",
+      "de": "Ändern…"
+    },
+    {
+      "key": "activity_rule.back_to_ok",
+      "context": "Button (with the Enter key): set the rule back to filing only after OK.",
+      "en": "Back to \"with OK\"",
+      "de": "Zurück auf „mit OK“"
+    },
+    {
+      "key": "filing_view.mail_tab_title",
+      "context": "Filing tab for a mailbox: title of the tab. {account} is the name of the mail account, {folder} the mail folder.",
+      "en": "Tidy up · {account} › {folder}",
+      "de": "Einsortieren · {account} › {folder}"
+    },
+    {
+      "key": "filing_view.mail_waiting",
+      "context": "Filing tab for a mailbox: heading over the mails that wait for the user's decision.",
+      "en": "Waiting for you",
+      "de": "Wartet auf dich"
+    },
+    {
+      "key": "filing_view.mail_empty",
+      "context": "Filing tab for a mailbox: the list is empty because no mail has attachments to file.",
+      "en": "No mail with attachments waits here.",
+      "de": "Hier wartet keine Mail mit Anhang."
+    },
+    {
+      "key": "filing_view.mail_automatic",
+      "context": "Filing tab for a mailbox: line under the list. {names} are the names of the rules that file by themselves and so are not in the plan.",
+      "en": "Automatic rules run on their own and are not in the plan: {names} · Activity",
+      "de": "Automatische Regeln laufen allein und stehen nicht im Plan: {names} · Aktivität"
+    },
+    {
+      "key": "filing_view.mail_rule",
+      "context": "Filing tab for a mailbox: second line of a mail. {rule} is the name of the rule, {target} the short name of the target (T1), {stage} how often the rule was confirmed.",
+      "en": "Rule {rule} → {target} · {stage}",
+      "de": "Regel {rule} → {target} · {stage}"
+    },
+    {
+      "key": "filing_view.mail_stage_ok",
+      "context": "Filing tab for a mailbox: how often a rule was confirmed in a row before it may run by itself. {done} is a number from 0 to 3.",
+      "en": "OK {done} of 3",
+      "de": "OK {done} von 3"
+    },
+    {
+      "key": "filing_view.mail_no_attachment",
+      "context": "Filing tab for a mailbox: the mail has no attachment, only the mail itself is moved.",
+      "en": "no attachment",
+      "de": "kein Anhang"
+    },
+    {
+      "key": "filing_view.mail_attachment_place",
+      "context": "Filing tab for a mailbox: where an attachment goes. {name} is its file name, {target} the short name of the target (T1), {path} the new path inside the target.",
+      "en": "{name} → {target} {path}",
+      "de": "{name} → {target} {path}"
+    },
+    {
+      "key": "filing_view.mail_attachment_there",
+      "context": "Filing tab for a mailbox: the attachment is in its place already. {name} is its file name.",
+      "en": "{name} = already there",
+      "de": "{name} = schon da"
+    },
+    {
+      "key": "filing_view.mail_attachment_taken",
+      "context": "Filing tab for a mailbox: the name of the attachment is used by another file in the target, so the mail stays. {name} is the path it would get.",
+      "en": "Name taken: {name} · stays",
+      "de": "Name vergeben: {name} · bleibt liegen"
+    },
+    {
+      "key": "filing_view.mail_chosen",
+      "context": "Filing tab for a mailbox: the user chose a target for the mail. {target} is the short name of the target (T1).",
+      "en": "→ {target} (chosen)",
+      "de": "→ {target} (gewählt)"
+    },
+    {
+      "key": "filing_view.mail_several",
+      "context": "Filing tab for a mailbox: several rules fit the attachments, the user has to pick.",
+      "en": "several targets fit",
+      "de": "mehrere Ziele passen"
+    },
+    {
+      "key": "filing_view.mail_only",
+      "context": "Filing tab for a mailbox: button for one of several targets. {place} is the mail account and folder the rule moves the mail to, or the target.",
+      "en": "Only {place}",
+      "de": "Nur {place}"
+    },
+    {
+      "key": "filing_view.mail_pick_target",
+      "context": "Filing tab for a mailbox: button that asks for a target folder; F6 is the key.",
+      "en": "Pick target… F6",
+      "de": "Ziel wählen… F6"
+    },
+    {
+      "key": "filing_view.mail_button_move",
+      "context": "Filing tab for a mailbox: button that files the mails. {count} is the number of mails. The key cap is added next to it.",
+      "en": "Move {count}",
+      "de": "{count} verschieben"
+    },
+    {
+      "key": "filing_view.mail_leave_all",
+      "context": "Filing tab for a mailbox: button that closes the tab and leaves every mail where it is. The key cap Esc is added next to it.",
+      "en": "Leave everything",
+      "de": "Alles liegen lassen"
+    },
+    {
+      "key": "filing_view.mail_no_server",
+      "context": "Filing tab for a mailbox: error line when the connection to the mail server is not there, so nothing is filed.",
+      "en": "The mail connection is not there. Nothing was filed.",
+      "de": "Die Mail-Verbindung ist nicht da. Es wurde nichts einsortiert."
+    },
+    {
+      "key": "filing_view.mail_figure_several",
+      "context": "Filing tab for a mailbox: count in the bar. {count} is the number of mails that fit several targets.",
+      "en": "{count} fit several targets",
+      "de": "{count} passen zu mehreren Zielen"
+    },
+    {
+      "key": "filing_view.mail_running",
+      "context": "Filing tab for a mailbox: progress in the bar. {done} of {total} mails.",
+      "en": "Filing {done} of {total}",
+      "de": "Einsortiere {done} von {total}"
+    },
+    {
+      "key": "filing_view.mail_filed",
+      "context": "Filing tab for a mailbox: result of a run. {count} is the number of mails that were filed.",
+      "en": "{count} filed",
+      "de": "{count} einsortiert"
+    },
+    {
+      "key": "filing_view.mail_changed",
+      "context": "Filing tab for a mailbox: result of a run. {count} mails were not filed because they changed since the plan or are not on the server any more.",
+      "en": "{count} changed since the plan or gone",
+      "de": "{count} seit dem Plan geändert oder nicht mehr da"
+    },
+    {
+      "key": "filing_view.mail_server_failed",
+      "context": "Filing tab for a mailbox: result of a run. {count} mails were not filed because the server did not answer or refused.",
+      "en": "{count} failed at the server",
+      "de": "{count} am Server gescheitert"
+    },
+    {
+      "key": "filing_view.mail_move_failed",
+      "context": "Filing tab for a mailbox: result of a run. {count} mails could not be moved to their folder; their attachments are filed.",
+      "en": "{count} not moved to the folder",
+      "de": "{count} nicht in den Ordner verschoben"
+    },
+    {
+      "key": "filing_view.mail_problem_server",
+      "context": "Filing tab for a mailbox: one mail that was not filed because of the server. {mail} is the subject, {reason} what the server said.",
+      "en": "{mail}: {reason}",
+      "de": "{mail}: {reason}"
+    },
+    {
+      "key": "filing_view.mail_problem_move",
+      "context": "Filing tab for a mailbox: one mail whose attachments are filed but which stays in its folder. {mail} is the subject, {reason} why it could not be moved.",
+      "en": "{mail}: not moved ({reason})",
+      "de": "{mail}: nicht verschoben ({reason})"
+    },
+    {
+      "key": "filing_view.mail_problem_incomplete",
+      "context": "Filing tab for a mailbox: one mail whose attachments were not all filed, so it stays. {mail} is the subject; {reason} is empty.",
+      "en": "{mail}: not filed completely, it stays",
+      "de": "{mail}: nicht ganz einsortiert, bleibt liegen"
+    },
+    {
+      "key": "filing_view.mail_undone",
+      "context": "Filing tab for a mailbox: result of taking a run back. {files} attachments were taken back, {mails} mails moved to their folder again.",
+      "en": "Taken back: {files} files, {mails} mails back in their folder",
+      "de": "Zurückgenommen: {files} Dateien, {mails} Mails wieder im Ordner"
+    },
+    {
+      "key": "filing_view.mail_undo_left",
+      "context": "Filing tab for a mailbox: after taking a run back. {count} mails could not go back to their folder.",
+      "en": "{count} mails could not go back to their folder",
+      "de": "{count} Mails konnten nicht in ihren Ordner zurück"
+    },
+    {
+      "key": "mail_view.show_plan",
+      "context": "Mail tab: button in the header of a folder that is a source of the filing. It opens the plan for the attachments of its mails.",
+      "en": "Show plan",
+      "de": "Plan zeigen"
     }
   ]
 }

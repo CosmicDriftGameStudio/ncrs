@@ -34,6 +34,17 @@ fn nothing() -> Outcome {
     quiet(Task::none())
 }
 
+/// The source of the filing plan of the open folder, when the folder is set up as one.
+fn plan_source(scope: &Scope, ctx: &Ctx) -> Option<ncrs_intake::MailSortSource> {
+    let Scope::Folder { account, folder } = scope else {
+        return None;
+    };
+    ctx.plan_sources
+        .iter()
+        .find(|source| source.account == *account && source.folder == *folder)
+        .cloned()
+}
+
 fn ask(action: Action) -> Outcome {
     (Task::none(), vec![action])
 }
@@ -660,6 +671,8 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::OpenAccounts => ask(Action::OpenAccounts {
             account: state.trouble().map(|(account, _)| account),
         }),
+        Message::ShowPlan => plan_source(&state.scope, ctx)
+            .map_or_else(nothing, |source| ask(Action::OpenFilingPlan(source))),
         Message::ShowFile(path) => ask(Action::ShowFile(path)),
         Message::ReadStored => {
             state.stored_shown = true;

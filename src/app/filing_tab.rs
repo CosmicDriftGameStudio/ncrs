@@ -13,6 +13,12 @@ impl App {
                 .filing
                 .as_ref()
                 .and_then(|module| module.sorting_access(Arc::clone(&self.trash))),
+            mail_server: self.mail_server().map(ncrs_filing_view::Server),
+            mail_accounts: self
+                .mail_accounts
+                .iter()
+                .map(|account| (account.id.clone(), account.name.clone()))
+                .collect(),
         }
     }
 
@@ -34,6 +40,17 @@ impl App {
         let was_open = self.open_pages();
         let ctx = self.filing_ctx();
         let task = ncrs_filing_view::open(&mut self.filing_view, source, once, &ctx)
+            .map(Message::FilingView);
+        self.follow_opened_pages(was_open);
+        self.shown_tab = ShownTab::Filing;
+        task
+    }
+
+    /// Opens the tab on the plan for the attachments of the mails of a mail folder.
+    pub fn open_mail_filing_plan(&mut self, source: ncrs_intake::MailSortSource) -> Task<Message> {
+        let was_open = self.open_pages();
+        let ctx = self.filing_ctx();
+        let task = ncrs_filing_view::open_mail(&mut self.filing_view, source, &ctx)
             .map(Message::FilingView);
         self.follow_opened_pages(was_open);
         self.shown_tab = ShownTab::Filing;
@@ -79,6 +96,23 @@ impl App {
                 self.run_hermes_flow(|hermes, ctx| {
                     ncrs_hermes_ui::open_suggest_rule(hermes, shown_source, path, ctx)
                 })
+            }
+            Ask::ShowMail(mail) => self.show_mail(mail),
+            // One question per rule, one after another, as for the rules a run of Hermes found.
+            Ask::AskAutomatic(asked) => {
+                let tasks: Vec<Task<Message>> = asked
+                    .into_iter()
+                    .map(|(rule, oks)| {
+                        self.run_hermes_flow(|hermes, ctx| {
+                            ncrs_hermes_ui::update_rules(
+                                hermes,
+                                ncrs_hermes_ui::RulesMessage::AskAutomatic { rule, oks },
+                                ctx,
+                            )
+                        })
+                    })
+                    .collect();
+                Task::batch(tasks)
             }
             Ask::Filed { .. } => self.reload_panels(),
         }

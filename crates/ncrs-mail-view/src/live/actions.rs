@@ -17,13 +17,13 @@ use super::errors::source_error;
 use super::LiveSource;
 use crate::source::{MailRef, SourceError};
 
-enum Secret {
+pub(in crate::live) enum Secret {
     Password(Zeroizing<String>),
     Token(Zeroizing<String>),
 }
 
 impl Secret {
-    fn credential(&self) -> ncrs_mail::Credential<'_> {
+    pub(in crate::live) fn credential(&self) -> ncrs_mail::Credential<'_> {
         match self {
             Self::Password(password) => ncrs_mail::Credential::AppPassword(password.as_str()),
             Self::Token(token) => ncrs_mail::Credential::AccessToken(token.as_str()),
@@ -31,7 +31,10 @@ impl Secret {
     }
 }
 
-fn secret_of(source: &LiveSource, account: &MailAccount) -> Result<Secret, MailError> {
+pub(in crate::live) fn secret_of(
+    source: &LiveSource,
+    account: &MailAccount,
+) -> Result<Secret, MailError> {
     match account.kind {
         MailKind::Outlook => {
             let refresh = source
@@ -55,7 +58,7 @@ fn secret_of(source: &LiveSource, account: &MailAccount) -> Result<Secret, MailE
 }
 
 /// Runs `work` to its end on the calling thread, which must not be one of the runtime's own.
-fn block_on<T>(work: impl Future<Output = T>) -> Result<T, SourceError> {
+pub(in crate::live) fn block_on<T>(work: impl Future<Output = T>) -> Result<T, SourceError> {
     if let Ok(handle) = tokio::runtime::Handle::try_current() {
         return Ok(handle.block_on(work));
     }

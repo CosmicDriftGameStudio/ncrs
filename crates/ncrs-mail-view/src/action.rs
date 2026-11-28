@@ -2,6 +2,8 @@
 
 use std::path::PathBuf;
 
+use ncrs_intake::MailSortSource;
+
 use crate::source::MailRef;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -19,6 +21,8 @@ pub enum Action {
     SaveAttachments { mail: MailRef, parts: Vec<String> },
     /// Open Settings on the Accounts page; `account` is the one that needs attention.
     OpenAccounts { account: Option<String> },
+    /// Open the filing tab on the plan for this mailbox.
+    OpenFilingPlan(MailSortSource),
     /// Nothing is left to leave with Esc: the app may close the tab.
     Closed,
 }

@@ -15,6 +15,7 @@ pub mod hermes_column;
 pub mod hermes_overview;
 pub mod hermes_status;
 pub mod keys;
+pub mod mail_watching;
 pub mod message;
 pub mod reading_again;
 pub mod rule_form;
@@ -44,7 +45,7 @@ pub use state::{Hermes, KeyStoreHandle};
 pub use update::{
     apply_ai_change, apply_saved_filing, change_protection, close_dialog, closing,
     continuous_filed, dialog_is_open, exclude_from_hermes, filing_restarted, leave_pages,
-    open_filing_status_page, open_rule_form, open_source_dialog, open_suggest_rule,
+    mail_changed, open_filing_status_page, open_rule_form, open_source_dialog, open_suggest_rule,
     open_suggest_scheme, open_target_dialog, read_paths_again, refresh_hermes_column,
     request_hermes_column, request_hermes_counts, restart_hermes_module, role_save_failed,
     run_filing_work, run_filing_work_after, show_page, start_filing_module, update,

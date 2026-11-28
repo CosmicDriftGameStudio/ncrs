@@ -16,6 +16,7 @@ use crate::ctx::Ctx;
 use crate::decide::{decide, Decided};
 use crate::folders::{list_target_folders, read_existing};
 use crate::left::link_of;
+use crate::mail;
 use crate::message::Message;
 use crate::question::Question;
 use crate::run::{carry_answer, carry_out, file_name, problems, Carried, Duplicates, RunProgress};
@@ -55,10 +56,13 @@ fn tried_target(state: &RowState) -> Option<&TargetId> {
 /// of a watched source. An open one is stopped, but one that is filing stays.
 /// Nothing is filed by opening.
 pub fn open(state: &mut State, source: SortSource, once: bool, ctx: &Ctx) -> Task<Message> {
-    if state.session.as_ref().is_some_and(Session::is_filing) {
+    if state.session.as_ref().is_some_and(Session::is_filing)
+        || state.mail.as_ref().is_some_and(mail::MailSession::is_busy)
+    {
         return Task::none();
     }
     crate::state::stop(state);
+    state.mail = None;
     let mut session = Session::new(source, once);
     // What is known is shown at once; the rest is read after that.
     let task = decide_again(&mut session, false, ctx);
@@ -85,6 +89,9 @@ fn decide_when_idle(session: &mut Session, ctx: &Ctx) -> Task<Message> {
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
+    if state.mail.is_some() {
+        return mail::update(state, message, ctx);
+    }
     match message {
         Message::Cancel => return cancel(state),
         // The files are where they are now, also when the tab has gone.

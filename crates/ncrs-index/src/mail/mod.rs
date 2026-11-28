@@ -374,6 +374,34 @@ impl Index {
         )
     }
 
+    pub fn mail_header(&self, mail: DocumentId) -> Result<Option<MailHeader>, IndexError> {
+        Ok(headers(
+            self.connection(),
+            &format!("SELECT {HEADER_COLUMNS} FROM mail_header h WHERE h.document_id = ?1"),
+            [mail.get()],
+        )?
+        .into_iter()
+        .next())
+    }
+
+    /// The mails that carry this attachment document, oldest first.
+    pub fn mails_with_attachment(
+        &self,
+        attachment: DocumentId,
+    ) -> Result<Vec<MailHeader>, IndexError> {
+        headers(
+            self.connection(),
+            &format!(
+                "SELECT DISTINCT {HEADER_COLUMNS}
+                 FROM mail_attachment m
+                 JOIN mail_header h ON h.document_id = m.mail_document_id
+                 WHERE m.attachment_document_id = ?1
+                 ORDER BY h.sent_at IS NULL, h.sent_at, h.document_id"
+            ),
+            [attachment.get()],
+        )
+    }
+
     pub fn mail_sync_state(
         &self,
         account: &str,

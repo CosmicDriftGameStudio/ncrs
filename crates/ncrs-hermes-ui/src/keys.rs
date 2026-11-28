@@ -23,6 +23,15 @@ pub fn confirm_again_key(key: &Key) -> Option<Message> {
     }
 }
 
+/// The questions of the activity page (before an undo, about a rule): Enter
+/// says yes; Escape closes them like any dialog of a page.
+pub fn activity_dialog_key(key: &Key) -> Option<Message> {
+    match key.as_ref() {
+        Key::Named(Named::Enter) => Some(Message::Activity(crate::message::ActivityMessage::Enter)),
+        _ => None,
+    }
+}
+
 /// What Escape sends while the question to begin again is up.
 pub fn hermes_card_close_message(facts: &KeyFacts) -> Option<Message> {
     facts.start_over_dialog.then_some(Message::HermesOverview(

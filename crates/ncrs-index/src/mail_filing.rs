@@ -7,7 +7,7 @@ use rusqlite::{params, OptionalExtension as _};
 
 use crate::error::IndexError;
 use crate::index::Index;
-use crate::model::{hash_from_column, BatchId, ContentHash, DocumentId, MailPlace};
+use crate::model::{hash_from_column, BatchId, ContentHash, DocumentId, MailPlace, RuleId};
 
 /// A move to record; the place after it is known when the server told it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,6 +71,33 @@ impl Index {
                 |row| row.get(0),
             )
             .optional()?)
+    }
+
+    /// The rules whose rows the run that began with `batch` filed.
+    pub fn record_mail_run_rules(
+        &self,
+        batch: BatchId,
+        rules: &[RuleId],
+    ) -> Result<(), IndexError> {
+        for rule in rules {
+            self.connection().execute(
+                "INSERT OR IGNORE INTO mail_run_rule (batch_id, rule_id) VALUES (?1, ?2)",
+                params![batch.get(), rule.get()],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The rules recorded for the run that began with `batch`; a rule removed
+    /// since is not among them.
+    pub fn mail_run_rules(&self, batch: BatchId) -> Result<Vec<RuleId>, IndexError> {
+        let mut statement = self
+            .connection()
+            .prepare("SELECT rule_id FROM mail_run_rule WHERE batch_id = ?1 ORDER BY rule_id")?;
+        let rules = statement
+            .query_map([batch.get()], |row| row.get::<_, i64>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rules.into_iter().map(RuleId::new).collect())
     }
 
     pub fn record_mail_move(&self, moved: &NewMailMove) -> Result<i64, IndexError> {
@@ -217,5 +244,19 @@ mod tests {
         index.mark_mail_move_undone(id).unwrap();
         let after = index.mail_moves_of(batch).unwrap();
         assert!(after[0].is_undone && !after[1].is_undone);
+    }
+
+    #[test]
+    fn the_rules_of_a_run_are_kept_once_each() {
+        let (_dir, mut index) = plain_index();
+        let batch = index
+            .begin_named_batch(BatchKind::Hermes, "mail", Transfer::Copy)
+            .unwrap();
+        let rule = index
+            .create_rule(&crate::test_support::rule_spec())
+            .unwrap();
+        assert!(index.mail_run_rules(batch).unwrap().is_empty());
+        index.record_mail_run_rules(batch, &[rule, rule]).unwrap();
+        assert_eq!(index.mail_run_rules(batch).unwrap(), vec![rule]);
     }
 }

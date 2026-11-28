@@ -274,6 +274,12 @@ pub enum Message {
     HermesPage(HermesPage),
     /// The background filing of the watched sources is done.
     ContinuousFiled(Result<Vec<ncrs_hermes_ui::SourceRun>, String>),
+    /// The automatic run of a watched mail source is done.
+    MailAutomaticDone {
+        account: String,
+        folder: String,
+        result: Result<usize, String>,
+    },
 
     // --- Quick Open (Cmd/Ctrl+P) ---
     QuickOpen(QuickOpenMessage),
@@ -474,6 +480,15 @@ impl From<ncrs_hermes_ui::Message> for Message {
             Hermes::Tags(inner) => Self::Tags(inner),
             Hermes::Activity(inner) => Self::Activity(inner),
             Hermes::ContinuousFiled(result) => Self::ContinuousFiled(result),
+            Hermes::MailAutomaticDone {
+                account,
+                folder,
+                result,
+            } => Self::MailAutomaticDone {
+                account,
+                folder,
+                result,
+            },
             Hermes::HermesColumn(inner) => Self::HermesColumn(inner),
             Hermes::HermesFile(inner) => Self::HermesFile(inner),
             Hermes::ToggleFileListTags => Self::Settings(SettingsMessage::ToggleFileListTags),

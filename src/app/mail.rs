@@ -38,18 +38,48 @@ fn find_mail(
 }
 
 impl App {
+    /// The live connection to the servers; it keeps no state of its own, so one is built where
+    /// it is needed.
+    fn live_mail_source(&self) -> Option<Arc<LiveSource>> {
+        let index_path = self.hermes.index_path.clone()?;
+        let store = Arc::clone(&self.hermes.key_store.as_ref()?.0);
+        let chain = Arc::new(ncrs_filing::filing::shipped_chain_beside(&index_path));
+        Some(Arc::new(LiveSource::new(
+            self.mail_accounts.clone(),
+            index_path,
+            store,
+            Arc::clone(&self.mail_secrets),
+            chain,
+        )))
+    }
+
+    /// What the filing asks when it fetches an attachment or moves a mail.
+    pub(in crate::app) fn mail_server(
+        &self,
+    ) -> Option<Arc<dyn ncrs_filing::sorting::MailServer + Send + Sync>> {
+        if self.mail_accounts.is_empty() {
+            return None;
+        }
+        let live: Arc<dyn ncrs_filing::sorting::MailServer + Send + Sync> =
+            self.live_mail_source()?;
+        Some(live)
+    }
+
+    /// The mail folders that are sources of the filing and not paused.
+    pub(in crate::app) fn mail_plan_sources(&self) -> Vec<ncrs_intake::MailSortSource> {
+        self.hermes
+            .filing_config
+            .mail_sources
+            .iter()
+            .filter(|setting| setting.paused.is_none() && !setting.source.targets.is_empty())
+            .map(|setting| setting.source.clone())
+            .collect()
+    }
+
     fn mail_source_ready(&mut self) -> Option<Arc<dyn MailSource>> {
         if self.mail_source.is_none() {
-            let index_path = self.hermes.index_path.clone()?;
-            let store = Arc::clone(&self.hermes.key_store.as_ref()?.0);
-            let chain = Arc::new(ncrs_filing::filing::shipped_chain_beside(&index_path));
-            self.mail_source = Some(Arc::new(LiveSource::new(
-                self.mail_accounts.clone(),
-                index_path,
-                store,
-                Arc::clone(&self.mail_secrets),
-                chain,
-            )));
+            let live: Arc<dyn MailSource> = self.live_mail_source()?;
+            self.mail_source = Some(live);
         }
         self.mail_source.clone()
     }
@@ -60,10 +90,14 @@ impl App {
         ctx.window = self.window_size;
         ctx.now = std::time::SystemTime::now();
         ctx.since = since_of(&self.mail_accounts, ctx.now);
+        ctx.plan_sources = self.mail_plan_sources();
         Some(ctx)
     }
 
-    pub(in crate::app) fn mail_view_ctx(&self) -> ncrs_mail_view::ViewCtx<'_> {
+    pub(in crate::app) fn mail_view_ctx<'a>(
+        &'a self,
+        plan_sources: &'a [ncrs_config::config::MailSourceSetting],
+    ) -> ncrs_mail_view::ViewCtx<'a> {
         let now = std::time::SystemTime::now();
         ncrs_mail_view::ViewCtx {
             lang: self.lang,
@@ -73,12 +107,17 @@ impl App {
             now,
             since: since_of(&self.mail_accounts, now),
             disk_warning: self.disk_warning_percent(),
+            plan_sources,
         }
     }
 
     pub(in crate::app) fn mail_area(&self) -> Container<'_, Message> {
         let content = match &self.mail {
-            Some(state) => ncrs_mail_view::view(state, self.mail_view_ctx()).map(Message::Mail),
+            Some(state) => ncrs_mail_view::view(
+                state,
+                self.mail_view_ctx(&self.hermes.filing_config.mail_sources),
+            )
+            .map(Message::Mail),
             None => Space::new().into(),
         };
         container(content).width(Length::Fill).height(Length::Fill)
@@ -190,14 +229,35 @@ impl App {
         let Some(ctx) = self.mail_ctx() else {
             return Task::none();
         };
+        let changed = match &message {
+            ncrs_mail_view::Message::Event(ncrs_mail_view::MailEvent::Changed {
+                account,
+                folder,
+            }) => Some((account.clone(), folder.clone())),
+            _ => None,
+        };
         let Some(state) = self.mail.as_mut() else {
             return Task::none();
         };
         let (task, actions) = ncrs_mail_view::update(state, message, &ctx);
-        let asked = actions
+        let asked: Vec<Task<Message>> = actions
             .into_iter()
-            .map(|action| self.run_mail_action(action, &ctx));
-        Task::batch(std::iter::once(task.map(Message::Mail)).chain(asked))
+            .map(|action| self.run_mail_action(action, &ctx))
+            .collect();
+        // The filing looks at what the sync brought in: rules that run by themselves go on.
+        let filing = changed.map(|(account, folder)| {
+            self.run_hermes_flow(|hermes, hermes_ctx| {
+                (
+                    ncrs_hermes_ui::mail_changed(hermes, &account, &folder, hermes_ctx),
+                    Vec::new(),
+                )
+            })
+        });
+        Task::batch(
+            std::iter::once(task.map(Message::Mail))
+                .chain(asked)
+                .chain(filing),
+        )
     }
 
     fn run_mail_action(&mut self, action: Ask, ctx: &ncrs_mail_view::Ctx) -> Task<Message> {
@@ -210,6 +270,7 @@ impl App {
                 self.show_setting(crate::messages::SettingsFeature::Servers, None)
             }
             Ask::AskHermes(_) => self.update_hermes_chat(HermesChatMessage::Open),
+            Ask::OpenFilingPlan(source) => self.open_mail_filing_plan(source),
             Ask::OpenBig(mail) => {
                 let (state, task) = ncrs_mail_view::open_reading(mail, ctx);
                 self.mail = Some(state);

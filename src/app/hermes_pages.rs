@@ -44,6 +44,15 @@ impl App {
             Message::Tags(inner) => Page::Tags(inner),
             Message::Activity(inner) => Page::Activity(inner),
             Message::ContinuousFiled(result) => Page::ContinuousFiled(result),
+            Message::MailAutomaticDone {
+                account,
+                folder,
+                result,
+            } => Page::MailAutomaticDone {
+                account,
+                folder,
+                result,
+            },
             Message::HermesColumn(inner) => Page::HermesColumn(inner),
             _ => return Task::none(),
         };

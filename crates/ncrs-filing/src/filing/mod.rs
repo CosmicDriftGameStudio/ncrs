@@ -61,6 +61,8 @@ type IndexSlot = Arc<Mutex<Option<Index>>>;
 type SettleNote = Arc<Mutex<Option<String>>>;
 
 use crate::index_slot::try_lock;
+use activity::grouped_by_run;
+pub use activity::{ActivityBatch, ActivityMail, ActivityMailMove, MailRun};
 #[cfg(feature = "local-ai")]
 pub use ai::shared_local_model;
 pub use ai::AiStatus;
@@ -72,10 +74,11 @@ use index_ops::{
 };
 pub use locations::lies_within;
 pub use locations::{resolve_locations, LocationStatus, ResolvedLocation};
+pub use mail_activity::{undo_activity_run, ActivityUndo};
 pub use messages::{FilingMessage, OpenOutcome, WorkOutcome};
 pub use readers::{
-    ActivityBatch, ActivityReader, ColumnReader, DocumentFinder, FileMail, FileMailFinder,
-    FoundDocument, HermesCountsReader, NoteLinkFinder, TextSource,
+    ActivityReader, ColumnReader, DocumentFinder, FileMail, FileMailFinder, FoundDocument,
+    HermesCountsReader, NoteLinkFinder, TextSource,
 };
 use recovery_marker::{clear_unconfirmed, is_unconfirmed, mark_unconfirmed};
 pub use secrets::{SecretText, ShownRecoveryKey};
@@ -88,12 +91,14 @@ pub use work::Work;
 use work::{lock, Job};
 
 mod access;
+mod activity;
 mod ai;
 mod card;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
 mod index_ops;
 mod locations;
+mod mail_activity;
 mod messages;
 mod pipeline;
 mod readers;

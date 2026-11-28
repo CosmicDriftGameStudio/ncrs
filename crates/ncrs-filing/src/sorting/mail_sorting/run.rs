@@ -54,6 +54,12 @@ pub fn run_mail<P: Progress>(
     let closed = job.close();
     let entries = result.map_err(RunError::Index)?;
     closed.map_err(RunError::Index)?;
+    if let Some(first) = job.batches.first() {
+        let rules = filed_rules(request, &entries);
+        access
+            .with_index(|index| index.record_mail_run_rules(first.id, &rules).map_err(text))
+            .map_err(RunError::Index)?;
+    }
     let ask_automatic = if request.automatic {
         Vec::new()
     } else {
@@ -151,6 +157,22 @@ fn present_mails(
         present.entry(mail.header.id).or_default().push(mail.place);
     }
     Ok(present)
+}
+
+/// The rules of the entries that filed, each once; the undo asks about them.
+fn filed_rules(request: &MailRunRequest, entries: &[(DocumentId, MailOutcome)]) -> Vec<RuleId> {
+    let mut rules: Vec<RuleId> = Vec::new();
+    for entry in &request.entries {
+        let filed = entries
+            .iter()
+            .any(|(mail, outcome)| *mail == entry.mail && is_filed(outcome));
+        if let (true, Some(rule)) = (filed, entry.rule) {
+            if !rules.contains(&rule) {
+                rules.push(rule);
+            }
+        }
+    }
+    rules
 }
 
 fn is_filed(outcome: &MailOutcome) -> bool {

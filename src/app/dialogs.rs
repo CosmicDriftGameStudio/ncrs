@@ -309,6 +309,13 @@ impl App {
             HermesDialogKeys::Closed
         } else if rule_dialog {
             HermesDialogKeys::Rule
+        } else if self
+            .hermes
+            .activity
+            .as_ref()
+            .is_some_and(|page| page.dialog_is_open())
+        {
+            HermesDialogKeys::Activity
         } else if self.hermes.target_removal.is_some() {
             HermesDialogKeys::TargetRemoval
         } else if self.hermes.target_dialog.is_some() {

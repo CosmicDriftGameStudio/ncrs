@@ -50,6 +50,8 @@ pub enum HermesDialogKeys {
     /// The dialog of a rule, apart from the one over the settings, which have
     /// keys for it.
     Rule,
+    /// A question of the activity page.
+    Activity,
 }
 
 impl PromptKeyState {

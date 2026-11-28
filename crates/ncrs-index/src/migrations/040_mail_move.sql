@@ -23,3 +23,11 @@ CREATE TABLE mail_move (
 );
 
 CREATE INDEX mail_move_by_batch ON mail_move (batch_id);
+
+-- The rules whose rows a run that ran by itself filed, so the history can ask
+-- what becomes of them when the run is taken back.
+CREATE TABLE mail_run_rule (
+    batch_id INTEGER NOT NULL REFERENCES execution_batch (id) ON DELETE CASCADE,
+    rule_id INTEGER NOT NULL REFERENCES rule (id) ON DELETE CASCADE,
+    PRIMARY KEY (batch_id, rule_id)
+);

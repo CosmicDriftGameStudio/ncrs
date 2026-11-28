@@ -208,7 +208,7 @@ impl App {
             monitor: self.monitor.is_open(),
             viewer: self.viewer.is_open(),
             notes: self.notes.is_open(),
-            filing: self.filing_view.session.is_some(),
+            filing: ncrs_filing_view::is_open(&self.filing_view),
             repos: self.repos.is_some(),
             space: self.space.is_some(),
             mail: self.mail.is_some(),
@@ -250,7 +250,7 @@ impl App {
     }
 
     pub(in crate::app) fn filing_shown(&self) -> bool {
-        self.filing_view.session.is_some() && self.shown_tab == ShownTab::Filing
+        ncrs_filing_view::is_open(&self.filing_view) && self.shown_tab == ShownTab::Filing
     }
 
     /// The chat is what the user sees and what takes the keys.
@@ -305,7 +305,7 @@ impl App {
             tabs.push(titlebar::PageTabState {
                 page: titlebar::PageTab::Mail(ncrs_mail_view::tab_title(
                     state,
-                    self.mail_view_ctx(),
+                    self.mail_view_ctx(&[]),
                 )),
                 active: self.shown_tab == ShownTab::Mail,
             });

@@ -1,34 +1,50 @@
-//! The activity page: reads the latest runs that moved files.
+//! The activity page: reads the latest runs, folds them open, takes a run
+//! back and asks what becomes of the rules of an automatic mail run that was
+//! taken back.
 
 use iced::Task;
 use ncrs_core::INDEX_NOT_OPEN;
-use ncrs_filing::filing::FilingModule;
+use ncrs_filing::filing::{undo_activity_run, FilingModule};
+use ncrs_filing::sorting::MailServer;
+use ncrs_i18n::Msg;
+use ncrs_index::RuleStage;
 
 use super::status::open_waiting;
 use crate::action::Action;
 use crate::activity_page::{ActivityPage, MAX_BATCHES};
+use crate::ctx::Ctx;
 use crate::message::{ActivityMessage, HermesPage, Message};
 use crate::state::Hermes;
 
-pub fn open(hermes: &mut Hermes, actions: &mut Vec<Action>) -> Task<Message> {
+pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
     if hermes.activity.is_some() {
         return Task::none();
     }
     actions.push(Action::CloseContextMenu);
     hermes.activity_generation = hermes.activity_generation.wrapping_add(1);
-    let generation = hermes.activity_generation;
-    hermes.activity = Some(ActivityPage::new());
-    let Some(reader) = hermes
-        .filing
-        .as_ref()
-        .and_then(FilingModule::activity_reader)
-    else {
+    let accounts = ctx
+        .mail_accounts
+        .iter()
+        .map(|account| (account.id.clone(), account.name.clone()))
+        .collect();
+    hermes.activity = Some(ActivityPage::new().with_accounts(accounts));
+    let task = read(hermes);
+    if task.is_none() {
         if let Some(page) = hermes.activity.as_mut() {
             page.failed(INDEX_NOT_OPEN.to_owned());
         }
-        return Task::none();
-    };
-    Task::perform(
+    }
+    task.unwrap_or_else(Task::none)
+}
+
+/// Reads the runs again, for the page that is up.
+fn read(hermes: &Hermes) -> Option<Task<Message>> {
+    let generation = hermes.activity_generation;
+    let reader = hermes
+        .filing
+        .as_ref()
+        .and_then(FilingModule::activity_reader)?;
+    Some(Task::perform(
         tokio::task::spawn_blocking(move || reader.read(MAX_BATCHES)),
         move |joined| {
             Message::Activity(ActivityMessage::Loaded {
@@ -36,12 +52,13 @@ pub fn open(hermes: &mut Hermes, actions: &mut Vec<Action>) -> Task<Message> {
                 result: joined.unwrap_or_else(|err| Err(err.to_string())),
             })
         },
-    )
+    ))
 }
 
 pub fn update(
     hermes: &mut Hermes,
     message: ActivityMessage,
+    ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     match message {
@@ -56,8 +73,155 @@ pub fn update(
             }
         }
         ActivityMessage::ShowFile(path) => actions.push(Action::RevealFile(path)),
+        ActivityMessage::ShowMail(mail) => actions.push(Action::ShowMail(mail)),
         ActivityMessage::OpenWaiting => open_waiting(hermes, actions),
         ActivityMessage::OpenReadErrors => actions.push(Action::ShowPage(HermesPage::Inspection)),
+        ActivityMessage::ToggleRun(run) => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.toggle(run);
+            }
+        }
+        ActivityMessage::AskUndo(run) => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.ask_undo(run);
+            }
+        }
+        ActivityMessage::CancelUndo => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.cancel_undo();
+            }
+        }
+        ActivityMessage::ConfirmUndo => return confirm_undo(hermes, ctx, actions),
+        ActivityMessage::Enter => {
+            let asking = hermes
+                .activity
+                .as_ref()
+                .is_some_and(|page| page.asked_batch().is_some());
+            return if asking {
+                confirm_undo(hermes, ctx, actions)
+            } else {
+                return_rule_to_ok(hermes, actions)
+            };
+        }
+        ActivityMessage::Undone { generation, result } => {
+            return undone(hermes, generation, result, actions);
+        }
+        ActivityMessage::ReturnRuleToOk => return return_rule_to_ok(hermes, actions),
+        ActivityMessage::ChangeRule => {
+            let asked = hermes
+                .activity
+                .as_mut()
+                .and_then(ActivityPage::take_question);
+            if let Some(question) = asked {
+                hermes.rule_to_edit = Some(question.rule);
+                actions.push(Action::ShowPage(HermesPage::Sorting));
+            }
+        }
+        ActivityMessage::LeaveRule => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.take_question();
+            }
+        }
+        ActivityMessage::RuleStageSet(result) => match result {
+            Ok(()) => actions.push(Action::RulesChanged),
+            Err(detail) => actions.push(Action::ShowError(detail)),
+        },
     }
     Task::none()
+}
+
+fn confirm_undo(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
+    let Some(page) = hermes.activity.as_mut() else {
+        return Task::none();
+    };
+    let is_mail_run = page.asked_batch().is_some_and(|batch| batch.mail.is_some());
+    let server = ctx.mail_server.clone();
+    if is_mail_run && server.is_none() {
+        page.cancel_undo();
+        actions.push(Action::ShowError(
+            ctx.lang.text(Msg::ActivityUndoNoMailServer).to_owned(),
+        ));
+        return Task::none();
+    }
+    let Some(access) = hermes
+        .filing
+        .as_ref()
+        .and_then(|module| module.sorting_access(std::sync::Arc::clone(&ctx.trash.0)))
+    else {
+        page.cancel_undo();
+        actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
+        return Task::none();
+    };
+    let Some(run) = page.begin_undo() else {
+        return Task::none();
+    };
+    let generation = hermes.activity_generation;
+    Task::perform(
+        tokio::task::spawn_blocking(move || {
+            let server_ref: Option<&dyn MailServer> = if is_mail_run {
+                server.as_deref().map(|found| -> &dyn MailServer { found })
+            } else {
+                None
+            };
+            undo_activity_run(&access, server_ref, run)
+        }),
+        move |joined| {
+            Message::Activity(ActivityMessage::Undone {
+                generation,
+                result: joined.unwrap_or_else(|err| Err(err.to_string())),
+            })
+        },
+    )
+}
+
+fn undone(
+    hermes: &mut Hermes,
+    generation: u64,
+    result: Result<ncrs_filing::filing::ActivityUndo, String>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
+    if generation != hermes.activity_generation {
+        return Task::none();
+    }
+    let Some(page) = hermes.activity.as_mut() else {
+        return Task::none();
+    };
+    match result {
+        Ok(report) => {
+            page.undone(&report);
+            actions.extend([Action::ReloadPanels, Action::RequestHermesCounts]);
+            read(hermes).unwrap_or_else(Task::none)
+        }
+        Err(detail) => {
+            page.undo_failed();
+            actions.push(Action::ShowError(detail));
+            Task::none()
+        }
+    }
+}
+
+/// "Zurück auf „mit OK“": the only way the page changes a stage, and only on
+/// this answer.
+fn return_rule_to_ok(hermes: &mut Hermes, actions: &mut Vec<Action>) -> Task<Message> {
+    let Some(question) = hermes
+        .activity
+        .as_mut()
+        .and_then(ActivityPage::take_question)
+    else {
+        return Task::none();
+    };
+    let Some(access) = hermes.filing.as_ref().and_then(FilingModule::rules_access) else {
+        actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
+        return Task::none();
+    };
+    Task::perform(
+        tokio::task::spawn_blocking(move || {
+            access.set_rule_stage(question.rule, RuleStage::WithOk)
+        }),
+        |joined| {
+            Message::Activity(ActivityMessage::RuleStageSet(
+                joined.unwrap_or_else(|join| Err(join.to_string())),
+            ))
+        },
+    )
 }

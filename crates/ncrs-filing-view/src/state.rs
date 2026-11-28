@@ -12,6 +12,7 @@ use ncrs_i18n::{Language, Msg};
 use ncrs_index::{ContentHash, DocumentId, RuleId, TargetId};
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource, SortTarget};
 
+use crate::mail::MailSession;
 use crate::question::Question;
 use crate::run::RunProgress;
 use crate::texts::say;
@@ -19,9 +20,15 @@ use crate::texts::say;
 /// Tells a session from an earlier one when work it started comes back.
 static NEXT_SESSION_ID: AtomicU64 = AtomicU64::new(1);
 
+pub fn next_session_id() -> u64 {
+    NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed)
+}
+
 #[derive(Debug, Default)]
 pub struct State {
     pub session: Option<Session>,
+    /// The tab open on a mailbox; never together with a session.
+    pub mail: Option<MailSession>,
 }
 
 /// A file of the source with what the rules make of it.
@@ -127,7 +134,7 @@ pub struct Session {
 impl Session {
     pub fn new(source: SortSource, once: bool) -> Self {
         Self {
-            id: NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed),
+            id: next_session_id(),
             source,
             once,
             targets: Vec::new(),
@@ -307,6 +314,10 @@ pub fn is_running(state: &State) -> bool {
         .session
         .as_ref()
         .is_some_and(|session| session.planning || session.is_filing())
+        || state
+            .mail
+            .as_ref()
+            .is_some_and(|mail| mail.planning || mail.is_busy())
 }
 
 /// Asks the planning and the run to end; the app calls it on quit.
@@ -314,6 +325,12 @@ pub fn stop(state: &State) {
     if let Some(session) = &state.session {
         session.stop.store(true, Ordering::Relaxed);
         if let Some(running) = &session.running {
+            running.stop();
+        }
+    }
+    if let Some(mail) = &state.mail {
+        mail.stop.store(true, Ordering::Relaxed);
+        if let Some(running) = &mail.running {
             running.stop();
         }
     }
@@ -327,6 +344,11 @@ pub fn busy_source(state: &State) -> Option<&Path> {
         .map(|session| session.source.path.as_path())
 }
 
+/// Something is open in the tab, a folder or a mailbox.
+pub fn is_open(state: &State) -> bool {
+    state.session.is_some() || state.mail.is_some()
+}
+
 /// A question lies over the tab and takes the keys.
 pub fn question_is_open(state: &State) -> bool {
     state
@@ -337,6 +359,16 @@ pub fn question_is_open(state: &State) -> bool {
 
 /// The title of the tab, `None` without a session.
 pub fn tab_title(state: &State, lang: Language) -> Option<String> {
+    if let Some(mail) = &state.mail {
+        return Some(say(
+            lang,
+            Msg::FilingViewMailTabTitle,
+            &[
+                ("account", mail.account_name()),
+                ("folder", &mail.source.folder),
+            ],
+        ));
+    }
     let session = state.session.as_ref()?;
     Some(say(
         lang,

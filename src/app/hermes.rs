@@ -127,6 +127,7 @@ impl App {
             filing_tab_source: ncrs_filing_view::busy_source(&self.filing_view),
             config_path: self.config_path.as_deref(),
             mail_accounts: &self.mail_accounts,
+            mail_server: self.mail_server(),
             home: &self.home,
             now: self.wall_clock.now(),
             panels: [
@@ -266,6 +267,8 @@ impl App {
                 Message::Targets(ncrs_hermes_ui::TargetsMessage::FolderPicked(folder))
             }),
             Ask::OpenPlan { source, once } => self.open_filing_plan(source, once),
+            Ask::OpenMailPlan(source) => self.open_mail_filing_plan(source),
+            Ask::ShowMail(mail) => self.show_mail(mail),
             Ask::RulesChanged => self.update_filing_tab(ncrs_filing_view::Message::RulesChanged),
             Ask::StartJobWithProgress(start) => {
                 self.start_job_with_progress(start.job, start.build)

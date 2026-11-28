@@ -4656,9 +4656,11 @@ dependencies = [
 name = "ncrs-filing-view"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "iced",
  "iced_test",
  "ncrs-config",
+ "ncrs-core",
  "ncrs-filing",
  "ncrs-fs",
  "ncrs-i18n",
@@ -4889,6 +4891,7 @@ dependencies = [
  "iced_test",
  "ncrs-config",
  "ncrs-core",
+ "ncrs-filing",
  "ncrs-i18n",
  "ncrs-index",
  "ncrs-intake",

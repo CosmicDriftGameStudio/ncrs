@@ -51,6 +51,8 @@ pub enum Message {
     ToggleBoxes,
     ChooseScope(Scope),
     OpenAccounts,
+    /// "Plan zeigen": the filing plan of the open folder.
+    ShowPlan,
     ShowFile(std::path::PathBuf),
     /// The text of a mail the server deleted is read from the index.
     ReadStored,

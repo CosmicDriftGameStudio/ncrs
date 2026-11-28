@@ -515,6 +515,46 @@ impl Index {
         Ok(batches)
     }
 
+    /// Like [`Self::recent_batches`] with the id of each batch, and a batch
+    /// that was taken back (wholly or in part) is among them, with the items
+    /// that were moved, moved back or left.
+    pub fn recent_activity(
+        &self,
+        limit: usize,
+    ) -> Result<Vec<(BatchId, BatchInfo, Vec<JournalItem>)>, IndexError> {
+        let mut statement = self.connection().prepare(
+            "SELECT id FROM execution_batch b
+             WHERE EXISTS (SELECT 1 FROM execution_item i
+                           WHERE i.batch_id = b.id
+                             AND i.state IN ('moved', 'undone', 'undo_skipped'))
+                OR EXISTS (SELECT 1 FROM mail_move m WHERE m.batch_id = b.id)
+             ORDER BY id DESC LIMIT ?1",
+        )?;
+        let ids = statement
+            .query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+                row.get::<_, i64>(0)
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut batches = Vec::new();
+        for id in ids.into_iter().map(BatchId::new) {
+            let Some(info) = self.batch_info(id)? else {
+                continue;
+            };
+            let shown = self
+                .journal_items(id)?
+                .into_iter()
+                .filter(|item| {
+                    matches!(
+                        item.state,
+                        JournalState::Moved | JournalState::Undone | JournalState::UndoSkipped
+                    )
+                })
+                .collect();
+            batches.push((id, info, shown));
+        }
+        Ok(batches)
+    }
+
     pub fn batch_kind(&self, batch: BatchId) -> Result<Option<BatchKind>, IndexError> {
         let found: Option<String> = self
             .connection()

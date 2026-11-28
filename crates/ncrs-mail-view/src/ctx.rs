@@ -5,6 +5,7 @@ use std::time::SystemTime;
 
 use iced::Size;
 use ncrs_i18n::Language;
+use ncrs_intake::MailSortSource;
 use ncrs_ui_kit::palette::Palette;
 
 use crate::shortcuts::MailKeys;
@@ -20,6 +21,8 @@ pub struct Ctx {
     pub now: SystemTime,
     /// How far back the index reads mail.
     pub since: SystemTime,
+    /// The folders that are set up as sources for filing and not paused.
+    pub plan_sources: Vec<MailSortSource>,
 }
 
 impl Ctx {
@@ -30,6 +33,7 @@ impl Ctx {
             window: Size::new(1740.0, 1130.0),
             now: SystemTime::UNIX_EPOCH,
             since: SystemTime::UNIX_EPOCH,
+            plan_sources: Vec::new(),
         }
     }
 }
@@ -47,4 +51,6 @@ pub struct ViewCtx<'a> {
     pub since: SystemTime,
     /// The used share of the drive, once it is past the warn level.
     pub disk_warning: Option<u8>,
+    /// As `Ctx::plan_sources`.
+    pub plan_sources: &'a [ncrs_config::config::MailSourceSetting],
 }

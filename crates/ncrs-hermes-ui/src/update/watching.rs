@@ -261,6 +261,7 @@ mod tests {
             filing_tab_source,
             config_path: None,
             mail_accounts: &[],
+            mail_server: None,
             home: &nowhere,
             filing_status_shortcut: None,
             active_panel_path: &nowhere,

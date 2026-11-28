@@ -425,6 +425,7 @@ fn a_run_files_the_attachment_and_moves_the_mail() {
         assert_eq!(filed.first().map(|found| found.place.uid), Some(101));
         let run = report.run.unwrap();
         assert_eq!(index.mail_run_is_automatic(run).unwrap(), Some(false));
+        assert_eq!(index.mail_run_rules(run).unwrap(), [rule]);
         assert!(!index.recent_batches(5).unwrap().is_empty());
     });
 }
@@ -557,7 +558,16 @@ fn a_mail_without_a_file_to_file_is_only_moved_and_moved_back() {
             }
         )]
     );
-    let undone = undo_mail_run(&setup.access, &server, report.run.unwrap()).unwrap();
+    let run = report.run.unwrap();
+    setup.index(|index| {
+        let shown = index.recent_activity(5).unwrap();
+        assert_eq!(
+            shown.iter().map(|(id, _, _)| *id).collect::<Vec<_>>(),
+            [run]
+        );
+        assert_eq!(index.mail_run_rules(run).unwrap(), [rule]);
+    });
+    let undone = undo_mail_run(&setup.access, &server, run).unwrap();
     assert_eq!(undone.mails_moved_back, 1);
 }
 

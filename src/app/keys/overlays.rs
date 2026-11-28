@@ -503,6 +503,14 @@ pub(in crate::app) fn hermes_dialog_key(
         HermesDialogKeys::TargetRemoval => {
             ncrs_hermes_ui::keys::target_removal_key(key).map(Message::from)
         }
+        HermesDialogKeys::Activity if key_modifiers.is_empty() => {
+            if is_escape {
+                Some(Message::Settings(SettingsMessage::Close))
+            } else {
+                ncrs_hermes_ui::keys::activity_dialog_key(key).map(Message::from)
+            }
+        }
+        HermesDialogKeys::Activity => None,
         // Closes the dialog on top, and keeps one that holds typed input.
         HermesDialogKeys::Rule => is_escape.then_some(Message::Settings(SettingsMessage::Close)),
     }

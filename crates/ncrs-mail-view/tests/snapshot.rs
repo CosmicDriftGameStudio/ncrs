@@ -45,6 +45,7 @@ mod ui_tests {
             now: now(),
             since: since(),
             disk_warning: None,
+            plan_sources: &[],
         };
         let _ = app;
         let mut simulator = Simulator::with_size(

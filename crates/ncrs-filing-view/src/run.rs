@@ -52,7 +52,8 @@ impl RunProgress {
     }
 }
 
-struct Shared(Arc<RunProgress>);
+#[derive(Debug)]
+pub struct Shared(pub Arc<RunProgress>);
 
 impl Progress for Shared {
     fn advanced(&mut self, done: usize, total: usize) -> io::Result<()> {
@@ -130,7 +131,7 @@ pub fn carry_answer(
     })
 }
 
-fn run_error_text(lang: Language, access: &SortingAccess, err: &RunError) -> String {
+pub fn run_error_text(lang: Language, access: &SortingAccess, err: &RunError) -> String {
     match err {
         RunError::Source(_) => lang.text(Msg::FilingViewErrorSource).to_owned(),
         RunError::Index(reason) => reason.clone(),

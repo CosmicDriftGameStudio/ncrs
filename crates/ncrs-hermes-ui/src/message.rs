@@ -39,6 +39,13 @@ pub enum Message {
     /// The background filing of the watched sources is done: what each one
     /// came to.
     ContinuousFiled(Result<Vec<SourceRun>, String>),
+    /// The automatic run of the watched mail source of this account folder is
+    /// done: how many mails it filed.
+    MailAutomaticDone {
+        account: String,
+        folder: String,
+        result: Result<usize, String>,
+    },
     HermesColumn(HermesColumnMessage),
     HermesFile(HermesFileMessage),
     /// The tags page offers to show the tags in the file list: the settings
@@ -346,6 +353,29 @@ pub enum ActivityMessage {
         result: Result<Vec<ActivityBatch>, String>,
     },
     ShowFile(PathBuf),
+    /// The mail of a row of a mail run is shown in the mail tab.
+    ShowMail(ncrs_index::DocumentId),
     OpenWaiting,
     OpenReadErrors,
+    /// Folds the run open or shut.
+    ToggleRun(ncrs_index::BatchId),
+    /// "Rückgängig" on a run: the question with the preview opens.
+    AskUndo(ncrs_index::BatchId),
+    CancelUndo,
+    ConfirmUndo,
+    /// The undo of the generation is done. Dropped when the page was closed
+    /// or opened again meanwhile.
+    Undone {
+        generation: u64,
+        result: Result<ncrs_filing::filing::ActivityUndo, String>,
+    },
+    /// The question about the rule of an undone run: back to "with OK".
+    ReturnRuleToOk,
+    /// The question about the rule: change it in its form.
+    ChangeRule,
+    /// The question about the rule: leave it as it is.
+    LeaveRule,
+    RuleStageSet(Result<(), String>),
+    /// Enter in the dialog that is up.
+    Enter,
 }

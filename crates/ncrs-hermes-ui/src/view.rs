@@ -216,6 +216,15 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
             .tags
             .as_ref()
             .and_then(|state| tags_ui::dialog(state, window, lang, palette)),
+        hermes
+            .activity
+            .as_ref()
+            .and_then(|state| activity_ui::undo_dialog(state, window, lang, palette)),
+        hermes
+            .activity
+            .as_ref()
+            .and_then(|state| state.question())
+            .map(|ask| activity_ui::rule_dialog(ask, window, lang, palette)),
         hermes.automatic.current().map(|ask| {
             automatic_ask_ui::question(ask, hermes.rules.as_ref(), window, lang, palette)
         }),

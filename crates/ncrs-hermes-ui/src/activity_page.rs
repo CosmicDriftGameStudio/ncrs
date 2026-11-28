@@ -1,7 +1,13 @@
-//! State of the activity page: the latest runs that moved files. No widgets
+//! State of the activity page: the latest runs that moved files, which of them
+//! are folded open, the question before an undo, what the last undo came to and
+//! the questions about the rules of a mail run that was taken back. No widgets
 //! and no tasks; the view is `ui::activity`.
 
-use ncrs_filing::filing::ActivityBatch;
+use std::collections::VecDeque;
+use std::path::PathBuf;
+
+use ncrs_filing::filing::{ActivityBatch, ActivityUndo};
+use ncrs_index::{BatchId, RuleId};
 
 /// How many runs the page lists.
 pub const MAX_BATCHES: usize = 20;
@@ -13,10 +19,34 @@ enum Reading {
     Failed(String),
 }
 
+/// What taking a run back came to, as the page tells it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UndoResult {
+    /// The files that stayed where they are.
+    pub stayed: Vec<PathBuf>,
+    /// Mails that could not go back to their folder.
+    pub mails_left: usize,
+}
+
+/// "Rule <name>: back to "with OK"?"
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleQuestion {
+    pub rule: RuleId,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActivityPage {
     reading: Reading,
     utc_times: bool,
+    /// The mail accounts, `(id, name)`: a mail run names the account it filed.
+    accounts: Vec<(String, String)>,
+    opened: Vec<BatchId>,
+    asking: Option<BatchId>,
+    /// An undo is under way.
+    undoing: bool,
+    result: Option<UndoResult>,
+    questions: VecDeque<RuleQuestion>,
 }
 
 impl ActivityPage {
@@ -24,6 +54,12 @@ impl ActivityPage {
         Self {
             reading: Reading::Loading,
             utc_times: false,
+            accounts: Vec::new(),
+            opened: Vec::new(),
+            asking: None,
+            undoing: false,
+            result: None,
+            questions: VecDeque::new(),
         }
     }
 
@@ -32,6 +68,19 @@ impl ActivityPage {
     pub fn in_utc(mut self) -> Self {
         self.utc_times = true;
         self
+    }
+
+    pub fn with_accounts(mut self, accounts: Vec<(String, String)>) -> Self {
+        self.accounts = accounts;
+        self
+    }
+
+    /// The name the user gave the account; its id when it is not known.
+    pub fn account_name<'a>(&'a self, id: &'a str) -> &'a str {
+        self.accounts
+            .iter()
+            .find(|(known, _)| known == id)
+            .map_or(id, |(_, name)| name.as_str())
     }
 
     pub fn time_text(&self, at: Option<std::time::SystemTime>) -> String {
@@ -71,10 +120,147 @@ impl ActivityPage {
             Reading::Loading | Reading::Failed(_) => &[],
         }
     }
+
+    pub fn batch(&self, run: BatchId) -> Option<&ActivityBatch> {
+        self.batches().iter().find(|batch| batch.run == run)
+    }
+
+    pub fn toggle(&mut self, run: BatchId) {
+        match self.opened.iter().position(|open| *open == run) {
+            Some(at) => {
+                self.opened.remove(at);
+            }
+            None => self.opened.push(run),
+        }
+    }
+
+    pub fn is_folded_open(&self, run: BatchId) -> bool {
+        self.opened.contains(&run)
+    }
+
+    /// "Rückgängig" on a run: the question with its preview opens.
+    pub fn ask_undo(&mut self, run: BatchId) {
+        if !self.undoing && self.batch(run).is_some_and(|batch| !batch.undone) {
+            self.asking = Some(run);
+            self.result = None;
+        }
+    }
+
+    pub fn asked_batch(&self) -> Option<&ActivityBatch> {
+        self.batch(self.asking?)
+    }
+
+    pub fn cancel_undo(&mut self) -> bool {
+        self.asking.take().is_some()
+    }
+
+    /// The question was answered with yes: the run to take back.
+    pub fn begin_undo(&mut self) -> Option<BatchId> {
+        let run = self.asking.take()?;
+        self.undoing = true;
+        Some(run)
+    }
+
+    pub fn is_undoing(&self) -> bool {
+        self.undoing
+    }
+
+    pub fn undone(&mut self, report: &ActivityUndo) {
+        self.undoing = false;
+        self.result = Some(UndoResult {
+            stayed: report.stayed.clone(),
+            mails_left: report.mails_left.len(),
+        });
+        self.questions
+            .extend(report.ask_rules.iter().map(|(rule, name)| RuleQuestion {
+                rule: *rule,
+                name: name.clone(),
+            }));
+    }
+
+    pub fn undo_failed(&mut self) {
+        self.undoing = false;
+    }
+
+    pub fn result(&self) -> Option<&UndoResult> {
+        self.result.as_ref()
+    }
+
+    pub fn question(&self) -> Option<&RuleQuestion> {
+        self.questions.front()
+    }
+
+    pub fn take_question(&mut self) -> Option<RuleQuestion> {
+        self.questions.pop_front()
+    }
+
+    pub fn dialog_is_open(&self) -> bool {
+        self.asking.is_some() || !self.questions.is_empty()
+    }
 }
 
 impl Default for ActivityPage {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ncrs_index::BatchKind;
+
+    use super::*;
+
+    fn run(number: i64, undone: bool) -> ActivityBatch {
+        ActivityBatch {
+            kind: BatchKind::Hermes,
+            run: BatchId::from_number(number),
+            at: 0,
+            undone,
+            undone_at: None,
+            moves: Vec::new(),
+            stayed: Vec::new(),
+            mail: None,
+        }
+    }
+
+    fn page() -> ActivityPage {
+        let mut page = ActivityPage::new();
+        page.loaded(vec![run(1, false), run(2, true)]);
+        page
+    }
+
+    #[test]
+    fn only_a_run_that_is_not_undone_can_be_asked_about() {
+        let mut page = page();
+        page.ask_undo(BatchId::from_number(2));
+        assert!(!page.dialog_is_open());
+        page.ask_undo(BatchId::from_number(1));
+        assert!(page.dialog_is_open());
+        assert!(page.cancel_undo());
+        assert!(!page.dialog_is_open());
+    }
+
+    #[test]
+    fn an_undone_run_asks_per_rule_and_leaving_it_changes_nothing_else() {
+        let mut page = page();
+        page.ask_undo(BatchId::from_number(1));
+        assert_eq!(page.begin_undo(), Some(BatchId::from_number(1)));
+        let rule = RuleId::unused_in(&[]);
+        page.undone(&ActivityUndo {
+            undone: 1,
+            left: 0,
+            mails_moved_back: 1,
+            mails_left: Vec::new(),
+            stayed: Vec::new(),
+            ask_rules: vec![(rule, "Rechnungen".to_owned())],
+        });
+        assert!(!page.is_undoing());
+        assert_eq!(page.question().map(|asked| asked.rule), Some(rule));
+        assert_eq!(
+            page.take_question().map(|asked| asked.name).as_deref(),
+            Some("Rechnungen")
+        );
+        assert!(!page.dialog_is_open());
     }
 }

@@ -10,6 +10,7 @@ use crate::activity_page::ActivityPage;
 use crate::automatic_ask::AutomaticQueue;
 use crate::filing_status::FilingStatus;
 use crate::hermes_column::{ColumnStage, HermesColumn};
+use crate::mail_watching::MailWatching;
 use crate::message::HermesPage;
 use crate::reading_again::ReadingAgain;
 use crate::rules_page::RulesPage;
@@ -46,6 +47,9 @@ pub struct Hermes {
     pub tags_generation: u64,
     pub activity: Option<ActivityPage>,
     pub activity_generation: u64,
+    /// The rule the activity page asked to change: its form opens when the
+    /// rules are read.
+    pub rule_to_edit: Option<ncrs_index::RuleId>,
     /// What the filing status page and the status bar show of the pipeline.
     pub filing_status: FilingStatus,
     /// What the index says about the files and folders the panels show.
@@ -70,6 +74,8 @@ pub struct Hermes {
     pub pipeline: Option<ncrs_pipeline::Runner>,
     /// What the watched sources are to be filed from next.
     pub watching: Watching,
+    /// The watched mail sources that are being filed by themselves.
+    pub mail_watching: MailWatching,
     /// The module is being rebuilt after an AI setting changed: its
     /// generation and the filing config it starts with.
     pub filing_restart: Option<(u64, Filing)>,
