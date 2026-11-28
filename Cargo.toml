@@ -99,6 +99,8 @@ ncrs-palette = { path = "crates/ncrs-palette", version = "0.0.0" }
 ncrs-settings = { path = "crates/ncrs-settings", version = "0.0.0" }
 # Mail accounts: the keychain entries of their passwords and tokens.
 ncrs-mail = { path = "crates/ncrs-mail", version = "0.0.0" }
+# The Mail tab: mailboxes, mail list with preview, reading, attachments.
+ncrs-mail-view = { path = "crates/ncrs-mail-view", version = "0.0.0" }
 # Paths other programs hand to ncrs: the command line, a second start, the file manager D-Bus service.
 ncrs-handoff = { path = "crates/ncrs-handoff", version = "0.0.0" }
 # The SFTP connect feature: the connect dialog, the host key question and the keychain passwords.

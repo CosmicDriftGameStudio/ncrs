@@ -330,7 +330,9 @@ impl Index {
         let mut conditions: Vec<String> = Vec::new();
         let mut values: Vec<Value> = Vec::new();
         match spec.origin {
-            Origin::Files => conditions.push("d.origin_kind = 'file'".to_owned()),
+            Origin::Files | Origin::All => conditions.push("d.origin_kind = 'file'".to_owned()),
+            // Mails have no path; `Index::search_mails` asks for them.
+            Origin::Mails => return Ok(None),
         }
         if let Some(year) = spec.year {
             let (Some(from), Some(until)) = (

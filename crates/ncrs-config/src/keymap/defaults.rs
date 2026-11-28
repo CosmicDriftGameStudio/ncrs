@@ -335,6 +335,11 @@ pub fn default_bindings_for(mac: bool) -> Vec<(KeyAction, Binding)> {
             A::Space,
             Binding::with_modifiers(Character("p".into()), Modifiers::ALT | command),
         ),
+        // The Mail tab, M for mail; Cmd+Alt+M, Ctrl+Alt+M elsewhere.
+        (
+            A::Mail,
+            Binding::with_modifiers(Character("m".into()), Modifiers::ALT | command),
+        ),
         // The toggles of the search fields, as in VS Code. On a Mac Option types
         // other characters, so these are only found through the physical key.
         (

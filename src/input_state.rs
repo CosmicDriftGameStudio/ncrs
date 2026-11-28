@@ -118,6 +118,8 @@ pub struct InputState {
     /// The Repos tab is up and neither a field nor its menu has the keys: an
     /// Option tap opens the menu of the row, as in the panels.
     pub repos_menu_key: bool,
+    /// The Mail tab is up with nothing over it: Escape is its own.
+    pub mail: bool,
     /// The Platz tab is up with nothing over it: Escape is its own.
     pub space: bool,
     /// The Platz tab is up and neither the filter, its menu nor its confirm has the keys: an
@@ -187,6 +189,7 @@ impl InputState {
             ),
             (self.notes, Message::Notes(ncrs_notes::Message::Escape)),
             (self.repos, Message::Repos(ncrs_repos::Message::Escape)),
+            (self.mail, Message::Mail(ncrs_mail_view::Message::Escape)),
             (self.space, Message::Space(ncrs_space_view::Message::Escape)),
             (
                 self.git.is_some(),
@@ -278,7 +281,7 @@ impl InputState {
                     return (nothing_else_up && self.git_menu_key)
                         .then_some(Message::GitView(git, ncrs_git_view::Message::OpenMenuKey));
                 }
-                if self.viewer || self.notes || self.filing {
+                if self.viewer || self.notes || self.filing || self.mail {
                     return None;
                 }
                 if self.monitor {
@@ -557,7 +560,7 @@ mod tests {
     #[test]
     fn every_overlay_escape_closes_also_blocks_the_tap() {
         type OpenOverlay = fn(&mut InputState);
-        let overlays: [(&str, OpenOverlay); 16] = [
+        let overlays: [(&str, OpenOverlay); 17] = [
             ("monitor_filter", |input| {
                 input.monitor = true;
                 input.monitor_filter = true;
@@ -578,6 +581,7 @@ mod tests {
             ("settings", |input| input.settings = true),
             ("notes", |input| input.notes = true),
             ("repos", |input| input.repos = true),
+            ("mail", |input| input.mail = true),
             ("space", |input| input.space = true),
             ("filing_renaming", |input| {
                 input.filing = true;

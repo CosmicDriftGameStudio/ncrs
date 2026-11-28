@@ -65,6 +65,7 @@ pub fn update(
             select,
             archive,
         } => {
+            panels.mail_origins.forget_misses();
             let sorted_by_claim = fill_cached_folder_sizes(
                 panels,
                 side,
@@ -415,6 +416,7 @@ pub fn update(
         }
         PanelMessage::RenameSubmit => actions.extend(panels.confirm_rename()),
     }
+    actions.extend(panels.mail_origin_request());
     (task, actions)
 }
 

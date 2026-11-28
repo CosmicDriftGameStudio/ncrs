@@ -54,6 +54,7 @@ pub fn nav<'a>(
                 groups.push(NavGroup {
                     head: lang.text(group_label(group)).to_owned(),
                     mark: group_mark(group).map(|mark| lang.text(mark).to_owned()),
+                    mark_alarm: false,
                     items: vec![item],
                 });
                 last_group = Some(group);

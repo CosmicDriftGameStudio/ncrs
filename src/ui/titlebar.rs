@@ -28,6 +28,7 @@ pub const NOTES_TAB_ID: &str = "title-tab-notes";
 pub const FILING_TAB_ID: &str = "title-tab-filing";
 pub const REPOS_TAB_ID: &str = "title-tab-repos";
 pub const SPACE_TAB_ID: &str = "title-tab-space";
+pub const MAIL_TAB_ID: &str = "title-tab-mail";
 pub const GIT_TAB_ID: &str = "title-tab-git";
 pub const HERMES_TAB_ID: &str = "title-tab-hermes";
 /// Characters of room the cross of a hit list tab takes from its title.
@@ -77,6 +78,8 @@ pub enum PageTab {
     Repos,
     /// The Platz tab: what takes the space on the drive; the name of the measured drive, once there is one.
     Space(Option<String>),
+    /// The Mail tab; the title is already worded.
+    Mail(String),
     /// The filing tab; the title is already worded.
     Filing(String),
     /// A Git tab; the title is already worded, the name is the repository alone.
@@ -265,6 +268,13 @@ pub fn view<'a>(bar: &TitleBar<'a>) -> Element<'a, Message> {
                 SPACE_TAB_ID,
                 open.active,
                 (ShownTab::Space, Message::CloseSpace),
+                fit,
+            ),
+            PageTab::Mail(title) => page_tab(
+                title,
+                MAIL_TAB_ID,
+                open.active,
+                (ShownTab::Mail, Message::CloseMail),
                 fit,
             ),
             PageTab::Git(id, title, name) => page_tab_named(

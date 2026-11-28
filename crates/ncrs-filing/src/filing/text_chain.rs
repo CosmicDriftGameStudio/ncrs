@@ -35,6 +35,15 @@ pub(in crate::filing) fn shipped_text_chain(
     )
 }
 
+/// The chain the app reads files with, for readers outside the filing module such as the
+/// mail sync; the OCR models are looked for next to `index_path`.
+pub fn shipped_chain_beside(index_path: &Path) -> TextChain {
+    shipped_text_chain(
+        ocr_models_dir(index_path).unwrap_or_else(|| PathBuf::from(OCR_MODELS_FOLDER)),
+    )
+    .0
+}
+
 #[cfg(target_os = "macos")]
 pub(in crate::filing) fn shipped_image_source(
     ocr_models_dir: PathBuf,

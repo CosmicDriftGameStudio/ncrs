@@ -14,6 +14,7 @@ use ncrs_ui_kit::file_row::HermesCell;
 use ncrs_ui_kit::palette::Palette;
 
 use crate::folder_size::FolderSizeRun;
+use crate::mail_origin::MailOrigin;
 use crate::message::PanelMessage;
 
 /// The `[columns]` setting as the panels read it.
@@ -131,6 +132,8 @@ pub struct ViewCtx<'a> {
     pub header_drag: Option<HeaderDrag>,
     /// The size run that is on: its folders show progress in the Size cell.
     pub size_run: Option<&'a FolderSizeRun>,
+    /// The mail the file under the cursor came from; the footer names it.
+    pub mail_origin: Option<&'a MailOrigin>,
 }
 
 impl std::fmt::Debug for ViewCtx<'_> {

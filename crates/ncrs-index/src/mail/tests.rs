@@ -67,6 +67,7 @@ fn a_file_a_mail_and_an_attachment_with_one_hash() -> Shared {
             "2",
             "rent.pdf",
             &ContentHash([SHARED_SEED; 32]),
+            10,
             "",
         )
         .unwrap();
@@ -154,6 +155,7 @@ fn a_file_may_have_the_hash_of_an_attachment_that_was_indexed_first() {
             "2",
             "rent.pdf",
             &ContentHash([SHARED_SEED; 32]),
+            10,
             "text",
         )
         .unwrap();
@@ -178,10 +180,10 @@ fn the_same_pdf_in_two_mails_is_one_attachment_document_and_two_links() {
     let hash = ContentHash([SHARED_SEED; 32]);
 
     let in_first = index
-        .link_attachment(first, "2", "bill.pdf", &hash, "bill text")
+        .link_attachment(first, "2", "bill.pdf", &hash, 10, "bill text")
         .unwrap();
     let in_second = index
-        .link_attachment(second, "3", "copy.pdf", &hash, "bill text")
+        .link_attachment(second, "3", "copy.pdf", &hash, 10, "bill text")
         .unwrap();
 
     assert_eq!(in_first, in_second);
@@ -290,13 +292,13 @@ fn the_mails_of_a_file_are_found_by_its_hash_also_after_it_was_moved() {
     let second = index.insert_mail(&mail(2, "INBOX", 2)).unwrap().id;
     let hash = ContentHash([SHARED_SEED; 32]);
     index
-        .link_attachment(first, "2", "a.pdf", &hash, "")
+        .link_attachment(first, "2", "a.pdf", &hash, 10, "")
         .unwrap();
     index
-        .link_attachment(first, "3", "b.pdf", &hash, "")
+        .link_attachment(first, "3", "b.pdf", &hash, 10, "")
         .unwrap();
     index
-        .link_attachment(second, "2", "c.pdf", &hash, "")
+        .link_attachment(second, "2", "c.pdf", &hash, 10, "")
         .unwrap();
 
     let before: Vec<_> = index
@@ -362,4 +364,100 @@ fn a_place_for_a_document_that_is_no_mail_is_refused() {
         index.add_location(file, &place("INBOX", 1)),
         Err(IndexError::DocumentNotFound(missing)) if missing == file
     ));
+}
+
+fn query(text: &str) -> MailQuery {
+    MailQuery {
+        text: text.to_owned(),
+        limit: 50,
+        ..MailQuery::default()
+    }
+}
+
+#[test]
+fn a_word_of_the_body_finds_the_mail_with_its_header_and_snippet() {
+    let (_dir, mut index) = plain_index();
+    let id = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    index.insert_mail(&mail(2, "Archive", 2)).unwrap();
+
+    let hits = index.search_mails(&query("rent")).unwrap();
+
+    assert_eq!(hits.len(), 2);
+    let found = hits.iter().find(|hit| hit.id == id).unwrap();
+    assert_eq!(found.account, "work");
+    assert_eq!(found.folder, "INBOX");
+    assert_eq!(found.subject, "Invoice 1");
+    assert!(found.snippet.as_deref().unwrap().contains("rent"));
+    assert_eq!(hits[0].subject, "Invoice 2", "newest first");
+    assert!(index.search_mails(&query("   ")).unwrap().is_empty());
+    assert!(index.search_mails(&query("unrelated")).unwrap().is_empty());
+}
+
+#[test]
+fn the_account_and_the_folder_narrow_the_mails() {
+    let (_dir, mut index) = plain_index();
+    let inbox = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    index.insert_mail(&mail(2, "Archive", 2)).unwrap();
+    index.add_location(inbox, &place("Label", 5)).unwrap();
+
+    let by_folder = MailQuery {
+        folder: Some("Label".to_owned()),
+        ..query("rent")
+    };
+    let in_label = index.search_mails(&by_folder).unwrap();
+    assert_eq!(in_label.len(), 1);
+    assert_eq!(in_label[0].id, inbox);
+    assert_eq!(in_label[0].folder, "Label");
+
+    let other_account = MailQuery {
+        account: Some("home".to_owned()),
+        ..query("rent")
+    };
+    assert!(index.search_mails(&other_account).unwrap().is_empty());
+}
+
+#[test]
+fn a_mail_gone_from_the_server_is_found_and_says_since_when() {
+    let (_dir, mut index) = plain_index();
+    let id = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    let at = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+    index.mark_gone(id, at).unwrap();
+
+    let hits = index.search_mails(&query("rent")).unwrap();
+
+    assert_eq!(hits[0].gone_since, Some(at));
+}
+
+#[test]
+fn a_mail_never_shows_up_when_the_origin_is_files() {
+    let (_dir, mut index) = plain_index();
+    index.insert_mail(&mail(1, "INBOX", 1)).unwrap();
+    let by_text = |origin| QuerySpec {
+        full_text: Some("rent".to_owned()),
+        origin,
+        ..QuerySpec::default()
+    };
+
+    for origin in [
+        ncrs_index_types::Origin::Files,
+        ncrs_index_types::Origin::All,
+        ncrs_index_types::Origin::Mails,
+    ] {
+        assert!(index.run_query(&by_text(origin)).unwrap().is_empty());
+        assert_eq!(index.count_query(&by_text(origin)).unwrap(), 0);
+    }
+}
+
+#[test]
+fn an_attachment_keeps_the_size_it_was_linked_with() {
+    let (_dir, mut index) = plain_index();
+    let mail_id = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    index
+        .link_attachment(mail_id, "2", "bill.pdf", &ContentHash([9; 32]), 4096, "")
+        .unwrap();
+
+    let attachments = index.attachments_of(mail_id).unwrap();
+
+    assert_eq!(attachments.len(), 1);
+    assert_eq!(attachments[0].size, 4096);
 }

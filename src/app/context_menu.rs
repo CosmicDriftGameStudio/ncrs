@@ -21,6 +21,10 @@ impl App {
                 }
                 Task::none()
             }
+            MenuMessage::MailOriginFound { path, origin } => {
+                self.panels.mail_origins.record(path, origin);
+                Task::none()
+            }
             context_menu_message => self.update_context_menu(context_menu_message),
         }
     }

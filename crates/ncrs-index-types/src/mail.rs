@@ -17,9 +17,23 @@ pub struct MailSyncState {
     pub modseq: Option<u64>,
 }
 
-/// Which documents a query looks at.
+/// Which documents a search looks at. A saved query stays on files.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Origin {
+    All,
     #[default]
     Files,
+    Mails,
+}
+
+impl Origin {
+    pub const CHOICES: [Origin; 3] = [Origin::All, Origin::Files, Origin::Mails];
+
+    pub fn includes_files(self) -> bool {
+        matches!(self, Self::All | Self::Files)
+    }
+
+    pub fn includes_mails(self) -> bool {
+        matches!(self, Self::All | Self::Mails)
+    }
 }

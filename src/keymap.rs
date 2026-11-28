@@ -128,6 +128,7 @@ impl KeyActionMessage for KeyAction {
             Self::GitFileBlame => Message::OpenGitFile(GitFileView::Blame),
             Self::Repos => Message::OpenRepos,
             Self::Space => Message::OpenSpace,
+            Self::Mail => Message::OpenMail,
             Self::SearchDocuments => Message::OpenSearch,
             Self::FetchTheme => Message::ThemeFetch(ThemeFetchMessage::Open),
             Self::Settings => Message::Settings(SettingsMessage::Toggle),

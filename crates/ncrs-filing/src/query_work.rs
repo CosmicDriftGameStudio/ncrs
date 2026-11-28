@@ -153,6 +153,13 @@ impl ncrs_index::SearchIndex for QueryAccess {
         })
     }
 
+    fn search_mails(
+        &self,
+        query: &ncrs_index::MailQuery,
+    ) -> Result<Vec<ncrs_index::MailHit>, String> {
+        self.with_index(|index| index.search_mails(query))
+    }
+
     /// Overwrites the criteria of the query `id` and keeps its name.
     fn replace_spec(&self, id: SavedQueryId, spec: &QuerySpec) -> Result<(), String> {
         self.with_index(|index| {

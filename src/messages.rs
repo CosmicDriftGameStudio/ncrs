@@ -184,6 +184,23 @@ pub enum Message {
     Repos(ncrs_repos::Message),
     OpenRepos,
     CloseRepos,
+    // --- The Mail tab, the mailboxes and the mail of every account ---
+    Mail(ncrs_mail_view::Message),
+    OpenMail,
+    CloseMail,
+    /// Opens the mail of this document in the Mail tab, read big.
+    ShowMail(ncrs_index::DocumentId),
+    /// Opens the newest mail the index knows for this file, or says there is none.
+    ShowMailOfFile(PathBuf),
+    OpenMailbox {
+        account: String,
+        folder: String,
+    },
+    /// The index answered which mail to open.
+    MailLookedUp(Option<ncrs_mail_view::MailRef>),
+    /// The attachments are saved; the text is the notice.
+    MailSaved(String),
+    MailSaveFailed(String),
     // --- The Platz tab, what takes the space on the drive ---
     Space(ncrs_space_view::Message),
     OpenSpace,
@@ -348,6 +365,7 @@ pub enum ShownTab {
     Git(GitTabId),
     Repos,
     Space,
+    Mail,
     Filing,
     Hermes,
 }

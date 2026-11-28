@@ -98,8 +98,8 @@ fn mark_column<'a, M: 'a>(
     .into()
 }
 
-pub fn mail_row<'a, M: Clone + 'a>(
-    mail: MailRow<'a>,
+pub fn mail_row<'a, 'text, M: Clone + 'a>(
+    mail: MailRow<'text>,
     panel_active: bool,
     palette: &Palette,
     on_click: impl Fn(RowClick) -> M,

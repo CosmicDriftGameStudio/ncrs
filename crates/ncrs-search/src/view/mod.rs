@@ -23,14 +23,18 @@ use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use crate::ctx::{TogglePress, ToggleShortcuts, ViewCtx};
 use crate::engine::{LineMatch, SearchError};
-use crate::filters::{Facet, FacetValue, SearchFilters};
+use crate::filters::{Facet, FacetValue, MailFilters, SearchFilters};
 use crate::message::SearchMessage;
 use crate::view_state::{FileResult, SearchField, SearchView};
+
+mod mail;
+use mail::{mail_filter_controls, mail_result_row, mails_summary, mails_to_filter, origin_row};
 
 pub const NAMES_ID: &str = "search-names";
 pub const QUERY_ID: &str = "search-query";
 pub const EXCLUDE_ID: &str = "search-exclude";
 pub const FOLDER_ID: &str = "search-folder";
+pub const ORIGIN_ID: &str = "search-origin";
 
 pub fn field_id(field: SearchField) -> &'static str {
     match field {
@@ -38,6 +42,7 @@ pub fn field_id(field: SearchField) -> &'static str {
         SearchField::Folder => FOLDER_ID,
         SearchField::Query => QUERY_ID,
         SearchField::Exclude => EXCLUDE_ID,
+        SearchField::Origin => ORIGIN_ID,
     }
 }
 
@@ -58,15 +63,16 @@ pub fn view<'a>(
         shortcuts,
         toggle_for_press,
     } = ctx;
-    let rows = search
-        .results
-        .iter()
-        .enumerate()
-        .skip(search.scroll_offset)
-        .take(visible_rows)
-        .filter_map(|(index, result)| result_row(search, result, index, is_active, lang, palette));
+    let listed =
+        search.scroll_offset..(search.scroll_offset + visible_rows).min(search.row_count());
+    let rows = listed.filter_map(|index| match search.results.get(index) {
+        Some(result) => result_row(search, result, index, is_active, lang, palette),
+        None => search
+            .mail_at(index)
+            .map(|found| mail_result_row(search, found, index, is_active, lang, palette)),
+    });
 
-    let body: Element<'a, SearchMessage> = if search.results.is_empty() {
+    let body: Element<'a, SearchMessage> = if search.row_count() == 0 {
         container(
             text(empty_text(search, lang))
                 .size(font_size::ROW)
@@ -164,7 +170,7 @@ fn header<'a>(
             palette,
         )
     };
-    let label_width = label_column_width(lang);
+    let label_width = label_column_width(lang, search.filters.is_some());
     let labelled = |label: Msg, input: Element<'a, SearchMessage>| {
         row![
             text(lang.text(label))
@@ -282,7 +288,14 @@ fn header<'a>(
     match search.filters.as_ref() {
         Some(filters) => {
             fields = fields
-                .push(filter_row(filters, lang, palette))
+                .push(
+                    container(labelled(
+                        Msg::SearchOriginLabel,
+                        origin_row(search, lang, palette),
+                    ))
+                    .height(FIELD_ROW_HEIGHT),
+                )
+                .push(filter_row(filters, mails_to_filter(search), lang, palette))
                 .push(filter_hint(filters, lang, palette))
                 .push(summary_row(search, filters, status, lang, palette));
         }
@@ -329,7 +342,7 @@ fn hit_list_row<'a>(
 /// A filter of the row: what it is called, what is chosen and what it offers.
 struct FilterControl {
     label: Msg,
-    facet: Facet,
+    clear: SearchMessage,
     chosen: Option<String>,
     items: Vec<MenuItem<SearchMessage>>,
 }
@@ -360,7 +373,7 @@ fn filter_controls(filters: &SearchFilters, lang: Language) -> Vec<FilterControl
     vec![
         FilterControl {
             label: Msg::DocumentSearchFacetTags,
-            facet: Facet::Tags,
+            clear: SearchMessage::ClearFacet(Facet::Tags),
             chosen: chosen_tags,
             items: counts
                 .tags
@@ -376,7 +389,7 @@ fn filter_controls(filters: &SearchFilters, lang: Language) -> Vec<FilterControl
         },
         FilterControl {
             label: Msg::DocumentSearchFacetKind,
-            facet: Facet::Kind,
+            clear: SearchMessage::ClearFacet(Facet::Kind),
             chosen: selection
                 .kind
                 .as_deref()
@@ -395,7 +408,7 @@ fn filter_controls(filters: &SearchFilters, lang: Language) -> Vec<FilterControl
         },
         FilterControl {
             label: Msg::DocumentSearchFacetYear,
-            facet: Facet::Year,
+            clear: SearchMessage::ClearFacet(Facet::Year),
             chosen: selection.year.map(|year| year.to_string()),
             items: counts
                 .years
@@ -405,7 +418,7 @@ fn filter_controls(filters: &SearchFilters, lang: Language) -> Vec<FilterControl
         },
         FilterControl {
             label: Msg::DocumentSearchFacetSender,
-            facet: Facet::Sender,
+            clear: SearchMessage::ClearFacet(Facet::Sender),
             chosen: selection.sender.clone(),
             items: counts
                 .senders
@@ -415,7 +428,7 @@ fn filter_controls(filters: &SearchFilters, lang: Language) -> Vec<FilterControl
         },
         FilterControl {
             label: Msg::DocumentSearchFacetRecipient,
-            facet: Facet::Recipient,
+            clear: SearchMessage::ClearFacet(Facet::Recipient),
             chosen: selection.recipient.clone(),
             items: counts
                 .recipients
@@ -428,19 +441,24 @@ fn filter_controls(filters: &SearchFilters, lang: Language) -> Vec<FilterControl
     ]
 }
 
-/// The five filters, always: one without values is shown dimmed.
+/// The five filters of the files, always: one without values is shown dimmed.
+/// Account and mailbox come after them while mails are listed.
 fn filter_row<'a>(
     filters: &'a SearchFilters,
+    mail: Option<&MailFilters>,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, SearchMessage> {
-    Row::with_children(filter_controls(filters, lang).into_iter().map(|control| {
+    let controls = filter_controls(filters, lang)
+        .into_iter()
+        .chain(mail.map(mail_filter_controls).unwrap_or_default());
+    Row::with_children(controls.map(|control| {
         hermes_kit::filter(
             lang.text(control.label),
             control.chosen.as_deref(),
             &control.items,
             Length::FillPortion(1),
-            SearchMessage::ClearFacet(control.facet),
+            control.clear,
             palette,
         )
     }))
@@ -454,9 +472,11 @@ fn filter_row<'a>(
 const UI_FONT_ADVANCE_EM: f32 = 0.62;
 
 /// The width the longest label of the fields needs in `lang`, and a gap.
-fn label_column_width(lang: Language) -> f32 {
+fn label_column_width(lang: Language, origin_shown: bool) -> f32 {
+    let origin = origin_shown.then_some(Msg::SearchOriginLabel);
     let widest = [Msg::SearchExcludeLabel, Msg::SearchFolderLabel]
         .into_iter()
+        .chain(origin)
         .map(|label| {
             let text = lang.text(label);
             let advance =
@@ -564,7 +584,12 @@ fn status_line(search: &SearchView, lang: Language, palette: &Palette) -> (Strin
     if let Some(error) = search.error.as_ref() {
         return (error_text(error, lang), palette.error);
     }
-    if let Some(problem) = search.filters.as_ref().and_then(SearchFilters::problem) {
+    if let Some(problem) = search
+        .filters
+        .as_ref()
+        .and_then(SearchFilters::problem)
+        .or_else(|| search.mail.problem())
+    {
         let shown = if problem == ncrs_core::INDEX_NOT_OPEN {
             lang.text(Msg::IndexNotOpen).to_owned()
         } else {
@@ -580,8 +605,9 @@ fn status_line(search: &SearchView, lang: Language, palette: &Palette) -> (Strin
         let text = fill_template(lang.text(Msg::SearchRunning), &[("{scanned}", &scanned)]);
         return (text, palette.dim_text);
     }
+    let mails = mails_summary(search, lang);
     let Some(totals) = search.totals else {
-        return (String::new(), palette.dim_text);
+        return (mails.unwrap_or_default(), palette.dim_text);
     };
     let files = totals.files.to_string();
     let mut line = if search.is_name_search() {
@@ -615,6 +641,10 @@ fn status_line(search: &SearchView, lang: Language, palette: &Palette) -> (Strin
             &[("{count}", &search.not_shown.to_string())],
         ));
     }
+    if let Some(listed) = mails {
+        line.push_str(" · ");
+        line.push_str(&listed);
+    }
     (line, palette.dim_text)
 }
 
@@ -624,7 +654,8 @@ fn empty_text(search: &SearchView, lang: Language) -> String {
         return lang.text(Msg::SearchFolderMissing).to_owned();
     }
     let nothing_asked = search.names.trim().is_empty() && search.content_text().is_empty();
-    if nothing_asked || search.running || search.totals.is_none() {
+    let files_pending = search.totals.is_none() && search.origin.includes_files();
+    if nothing_asked || search.running || files_pending || search.mail.is_busy() {
         let hint = if nothing_asked && search.in_files {
             lang.text(Msg::SearchHintInFiles)
         } else if nothing_asked {
@@ -633,6 +664,8 @@ fn empty_text(search: &SearchView, lang: Language) -> String {
             ""
         };
         hint.to_owned()
+    } else if !search.origin.includes_files() {
+        lang.text(Msg::SearchNoMails).to_owned()
     } else {
         fill_template(
             lang.text(Msg::SearchNoResultsInFolder),

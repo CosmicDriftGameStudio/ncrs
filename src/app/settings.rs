@@ -450,8 +450,7 @@ impl App {
                 Task::none()
             }
             SettingChange::Servers(_) => self.take_over_servers(config.servers),
-            // ponytail: the mail tab reads the accounts from the config once it is wired.
-            SettingChange::MailAccounts(_) => Task::none(),
+            SettingChange::MailAccounts(accounts) => self.replace_mail_accounts(accounts),
             SettingChange::Repos(settings) => {
                 let searches_alike = self.repos_settings.searches_like(&settings);
                 self.repos_settings = settings;

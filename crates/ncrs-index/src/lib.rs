@@ -50,7 +50,9 @@ pub use key_store::{FileKeyStore, InMemoryKeyStore, KeyStore, KeyringKeyStore};
 pub use kinds::{
     CustomKind, KindCatalog, KindEntry, KindLanguage, KindSkip, Kinds, MAX_FREE_KIND_CHARS,
 };
-pub use mail::{InsertedMail, MailAttachmentInfo, MailHeader, MailInFolder, NewMail};
+pub use mail::{
+    InsertedMail, MailAttachmentInfo, MailHeader, MailHit, MailInFolder, MailQuery, NewMail,
+};
 pub use model::{amount_digits, amount_text, MINOR_UNITS_PER_UNIT};
 pub use model::{iban_is_valid, is_iban_separator, is_tax_id_separator, tag_name};
 pub use model::{

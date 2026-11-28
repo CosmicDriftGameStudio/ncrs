@@ -12,6 +12,7 @@ use crate::context_menu::ContextMenu;
 use crate::folder_size::{FolderSizeRun, FolderSizes};
 use crate::header_drag::HeaderPress;
 use crate::header_menu::HeaderMenu;
+use crate::mail_origin::MailOrigins;
 use crate::panel::PanelState;
 use crate::panel_drag::{self, PanelDrag};
 use crate::volumes::VolumeMenu;
@@ -79,6 +80,8 @@ pub struct Panels {
     pub volume_menu_request: u64,
     /// The folders pinned in the drive menu.
     pub favourites: Vec<PathBuf>,
+    /// Which files came from a mail, as the app looked them up.
+    pub mail_origins: MailOrigins,
 }
 
 impl Panels {
@@ -101,6 +104,7 @@ impl Panels {
             path_check_id: 0,
             volume_menu_request: 0,
             favourites: Vec::new(),
+            mail_origins: MailOrigins::default(),
         }
     }
 

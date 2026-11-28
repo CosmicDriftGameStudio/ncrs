@@ -35,6 +35,7 @@ impl App {
         input.filing_renaming = input.filing && state.filing_keys.renaming;
         input.filing_question = input.filing && state.filing_keys.question;
         input.repos = self.repos_shown() && !self.blocking_overlay_is_open();
+        input.mail = self.mail_shown() && !self.blocking_overlay_is_open();
         input.space = self.space_shown() && !self.blocking_overlay_is_open();
         input.git = self
             .shown_git_tab()
@@ -121,6 +122,11 @@ impl App {
         let repos = self.repos_shown();
         let repos_text = repos && self.repos.as_ref().is_some_and(|state| state.takes_text());
         let repos_menu = repos && self.repos.as_ref().is_some_and(|state| state.menu_open());
+        let mail = self.mail_shown();
+        let mail_state = self.mail.as_ref().filter(|_| mail);
+        let mail_confirm = mail_state.is_some_and(|state| state.confirm().is_some());
+        let mail_move = mail_state.is_some_and(|state| state.move_picker().is_some());
+        let mail_boxes = mail_state.is_some_and(|state| state.boxes_open());
         let space = self.space_shown();
         let space_filter = space
             && self
@@ -155,6 +161,7 @@ impl App {
             git_keys: Arc::clone(&self.git_keys),
             repos_keys: Arc::clone(&self.repos_keys),
             space_keys: Arc::clone(&self.space_keys),
+            mail_keys: Arc::clone(&self.mail_keys),
             job_running,
             config_error,
             delete_dialog,
@@ -203,6 +210,10 @@ impl App {
             repos,
             repos_text,
             repos_menu,
+            mail,
+            mail_confirm,
+            mail_move,
+            mail_boxes,
             space,
             space_filter,
             space_menu,

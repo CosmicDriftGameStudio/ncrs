@@ -74,15 +74,15 @@ pub use locations::lies_within;
 pub use locations::{resolve_locations, LocationStatus, ResolvedLocation};
 pub use messages::{FilingMessage, OpenOutcome, WorkOutcome};
 pub use readers::{
-    ActivityBatch, ActivityReader, ColumnReader, DocumentFinder, FoundDocument, HermesCountsReader,
-    NoteLinkFinder, TextSource,
+    ActivityBatch, ActivityReader, ColumnReader, DocumentFinder, FileMail, FileMailFinder,
+    FoundDocument, HermesCountsReader, NoteLinkFinder, TextSource,
 };
 use recovery_marker::{clear_unconfirmed, is_unconfirmed, mark_unconfirmed};
 pub use secrets::{SecretText, ShownRecoveryKey};
 use state::{next_generation, own_details};
 pub use state::{HeldReason, KeyError, KeyProblem, Phase, ProtectionNote};
 use text_chain::shipped_text_chain;
-pub use text_chain::{ai_models_dir, ocr_models_dir};
+pub use text_chain::{ai_models_dir, ocr_models_dir, shipped_chain_beside};
 use update::random_group;
 pub use work::Work;
 use work::{lock, Job};

@@ -1,5 +1,6 @@
 use iced::widget::operation;
 use iced::Task;
+use ncrs_index::Origin;
 use ncrs_ui_kit::focus::release_focus;
 
 use crate::action::Action;
@@ -8,7 +9,7 @@ use crate::filters::SearchFilters;
 use crate::message::SearchMessage;
 use crate::state::Search;
 use crate::view::{field_id, NAMES_ID, QUERY_ID};
-use crate::view_state::{resolve_folder, SearchField};
+use crate::view_state::{resolve_folder, SearchField, SearchView};
 
 /// Tagging comes from the keys only, and the keys are the panel's when the
 /// other one is active. The toggles are not guarded the same way: a click on
@@ -31,11 +32,18 @@ pub fn activates_panel(message: &SearchMessage) -> bool {
         SearchMessage::Events { .. }
             | SearchMessage::IndexRan { .. }
             | SearchMessage::SnippetsLoaded { .. }
+            | SearchMessage::MailsRan { .. }
             | SearchMessage::ReportUpdated(_)
             | SearchMessage::Debounced(_)
             | SearchMessage::Close
             | SearchMessage::Scrolled(_)
     )
+}
+
+/// Enter or a double click: a mail opens in the mail view, a file is shown.
+fn cursor_activation(view: &SearchView) -> Action {
+    view.cursor_mail()
+        .map_or(Action::ActivateCursor, Action::ShowMail)
 }
 
 pub fn update(
@@ -218,6 +226,55 @@ pub fn update(
             }
             only(Task::none())
         }
+        SearchMessage::MailsRan { generation, result } => {
+            if view.mail.is_current(generation) {
+                match result {
+                    Ok(hits) => view.mail.ran(hits),
+                    Err(detail) => view.mail.failed(detail),
+                }
+                view.ensure_visible(rows);
+                search.refresh_rows(ctx);
+            }
+            only(Task::none())
+        }
+        SearchMessage::SetOrigin(origin) => {
+            view.focused = SearchField::Origin;
+            only(Task::batch([
+                search.origin_changed(origin, ctx),
+                release_focus(),
+            ]))
+        }
+        SearchMessage::OriginStep(step) => {
+            if view.focused != SearchField::Origin {
+                return only(Task::none());
+            }
+            let at = Origin::CHOICES
+                .iter()
+                .position(|origin| *origin == view.origin)
+                .unwrap_or_default();
+            let next = Origin::CHOICES
+                .get(at.saturating_add_signed(step))
+                .copied()
+                .unwrap_or(view.origin);
+            only(search.origin_changed(next, ctx))
+        }
+        SearchMessage::FocusOrigin => {
+            if view.filters.is_none() {
+                return only(Task::none());
+            }
+            view.focused = SearchField::Origin;
+            only(search.focus_field())
+        }
+        SearchMessage::ToggleMailFacet(value) => {
+            view.mail.toggle(value);
+            view.ensure_visible(rows);
+            only(Task::none())
+        }
+        SearchMessage::ClearMailFacet(facet) => {
+            view.mail.clear(facet);
+            view.ensure_visible(rows);
+            only(Task::none())
+        }
         SearchMessage::ToggleFacet(value) => {
             if let Some(filters) = view.filters.as_mut() {
                 filters.toggle(value);
@@ -300,18 +357,23 @@ pub fn update(
             view.last(rows);
             only(Task::none())
         }
-        SearchMessage::Activate => (Task::none(), Some(Action::ActivateCursor)),
+        SearchMessage::Activate => (Task::none(), Some(cursor_activation(view))),
         SearchMessage::RowClicked(index) => {
             view.select_row(index, rows);
             only(release_focus())
         }
         SearchMessage::RowActivated(index) => {
             view.select_row(index, rows);
-            (Task::none(), Some(Action::ActivateCursor))
+            (Task::none(), Some(cursor_activation(view)))
         }
         SearchMessage::ToggleTagAt(index) => {
             view.select_row(index, rows);
             view.tag_and_move(0, rows);
+            only(release_focus())
+        }
+        // The menu is the files'; a mail has none yet.
+        SearchMessage::ContextAt(index) if view.mail_at(index).is_some() => {
+            view.select_row(index, rows);
             only(release_focus())
         }
         SearchMessage::ContextAt(index) => {
@@ -337,7 +399,6 @@ mod tests {
     use iced::Size;
 
     use super::*;
-    use crate::view_state::SearchView;
 
     fn ctx(side_is_remote: bool) -> Ctx {
         Ctx {
@@ -365,6 +426,111 @@ mod tests {
 
     fn view(search: &Search) -> &SearchView {
         search.view.as_ref().unwrap()
+    }
+
+    fn search_with_mails(origin: Origin) -> Search {
+        let from = std::env::temp_dir();
+        let mut search = open_search(&from);
+        let shown = search.view.as_mut().unwrap();
+        shown.mail.ask("rent");
+        shown.mail.ran(vec![ncrs_index::MailHit {
+            id: ncrs_index::DocumentId::from_number(5),
+            account: "work".to_owned(),
+            folder: "INBOX".to_owned(),
+            sender: "Ada".to_owned(),
+            subject: "Rent".to_owned(),
+            sent_at: None,
+            gone_since: None,
+            snippet: None,
+        }]);
+        shown.origin = origin;
+        search
+    }
+
+    #[test]
+    fn enter_and_a_double_click_on_a_mail_ask_for_the_mail_view() {
+        let mut search = search_with_mails(Origin::Mails);
+
+        let by_row = send(&mut search, SearchMessage::RowActivated(0), &ctx(false));
+        let by_key = send(&mut search, SearchMessage::Activate, &ctx(false));
+
+        let expected = Some(Action::ShowMail(ncrs_index::DocumentId::from_number(5)));
+        assert_eq!(by_row, expected);
+        assert_eq!(by_key, expected);
+    }
+
+    #[test]
+    fn a_file_row_is_still_shown_in_the_other_panel() {
+        let mut search = search_with_mails(Origin::All);
+        let shown = search.view.as_mut().unwrap();
+        shown.begin(1);
+        shown.apply_event(crate::engine::SearchEvent::File {
+            path: std::path::PathBuf::from("/root/a.txt"),
+            lines: Vec::new(),
+            size: 0,
+            modified: None,
+        });
+
+        let action = send(&mut search, SearchMessage::RowActivated(0), &ctx(false));
+
+        assert_eq!(action, Some(Action::ActivateCursor));
+    }
+
+    #[test]
+    fn a_mail_row_opens_no_file_menu() {
+        let mut search = search_with_mails(Origin::Mails);
+
+        let action = send(&mut search, SearchMessage::ContextAt(0), &ctx(false));
+
+        assert_eq!(action, None);
+        assert_eq!(view(&search).cursor, Some(0));
+    }
+
+    #[test]
+    fn the_origin_is_chosen_and_stepped_by_the_arrows_only_while_it_has_the_keys() {
+        let mut search = open_search(&std::env::temp_dir());
+
+        send(&mut search, SearchMessage::OriginStep(1), &ctx(false));
+        assert_eq!(view(&search).origin, Origin::Files, "names have the keys");
+
+        send(
+            &mut search,
+            SearchMessage::SetOrigin(Origin::Files),
+            &ctx(false),
+        );
+        assert_eq!(view(&search).focused, SearchField::Origin);
+        send(&mut search, SearchMessage::OriginStep(1), &ctx(false));
+        assert_eq!(view(&search).origin, Origin::Mails);
+        send(&mut search, SearchMessage::OriginStep(1), &ctx(false));
+        assert_eq!(view(&search).origin, Origin::Mails, "stops at the end");
+        send(&mut search, SearchMessage::OriginStep(-1), &ctx(false));
+        send(&mut search, SearchMessage::OriginStep(-1), &ctx(false));
+        assert_eq!(view(&search).origin, Origin::All);
+        send(&mut search, SearchMessage::OriginStep(-1), &ctx(false));
+        assert_eq!(view(&search).origin, Origin::All, "stops at the start");
+    }
+
+    #[test]
+    fn choosing_mails_only_stops_the_walk_and_empties_the_file_rows() {
+        let mut search = search_with_mails(Origin::All);
+        let shown = search.view.as_mut().unwrap();
+        shown.begin(1);
+        shown.apply_event(crate::engine::SearchEvent::File {
+            path: std::path::PathBuf::from("/root/a.txt"),
+            lines: Vec::new(),
+            size: 0,
+            modified: None,
+        });
+
+        send(
+            &mut search,
+            SearchMessage::SetOrigin(Origin::Mails),
+            &ctx(false),
+        );
+
+        assert!(view(&search).results.is_empty());
+        assert!(search.handle.is_none());
+        assert_eq!(view(&search).files_counted(), Some(1));
     }
 
     #[test]

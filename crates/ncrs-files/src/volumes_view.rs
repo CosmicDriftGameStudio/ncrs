@@ -46,6 +46,15 @@ impl FavouriteRow {
     }
 }
 
+/// A folder of a mail account as the menu lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailboxRow {
+    pub account: String,
+    pub folder: String,
+    pub name: String,
+    pub address: String,
+}
+
 /// A server as the menu lists it: a saved one, or one connected now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerRow {
@@ -91,6 +100,7 @@ enum Line<'a> {
     Drive(usize, &'a Volume),
     Heading(Msg),
     Favourite(usize, &'a FavouriteRow),
+    Mailbox(usize, &'a MailboxRow),
     Server(usize, &'a ServerRow),
     /// The rule above the trash row.
     Divider,
@@ -103,6 +113,7 @@ impl Line<'_> {
         match self {
             Self::Drive(index, _)
             | Self::Favourite(index, _)
+            | Self::Mailbox(index, _)
             | Self::Server(index, _)
             | Self::Trash(index, _) => Some(*index),
             Self::Heading(_) | Self::Divider => None,
@@ -115,6 +126,7 @@ impl Line<'_> {
 pub struct MenuRows<'a> {
     pub volumes: &'a [Volume],
     pub favourites: &'a [FavouriteRow],
+    pub mailboxes: &'a [MailboxRow],
     pub servers: &'a [ServerRow],
     /// The last row: the trash, named for what this build can show of it.
     pub trash: Option<Msg>,
@@ -145,6 +157,7 @@ pub fn view<'a, Message: Clone + 'a>(
     let MenuRows {
         volumes,
         favourites,
+        mailboxes,
         servers,
         trash,
     } = listed;
@@ -169,9 +182,19 @@ pub fn view<'a, Message: Clone + 'a>(
                 .map(|(index, row)| Line::Favourite(volumes.len() + index, row)),
         );
     }
+    if !mailboxes.is_empty() {
+        lines.push(Line::Heading(Msg::VolumesMailboxesHeading));
+        let before = volumes.len() + favourites.len();
+        lines.extend(
+            mailboxes
+                .iter()
+                .enumerate()
+                .map(|(index, row)| Line::Mailbox(before + index, row)),
+        );
+    }
     if !servers.is_empty() {
         lines.push(Line::Heading(Msg::VolumesServersHeading));
-        let before = volumes.len() + favourites.len();
+        let before = volumes.len() + favourites.len() + mailboxes.len();
         lines.extend(
             servers
                 .iter()
@@ -182,7 +205,7 @@ pub fn view<'a, Message: Clone + 'a>(
     if let Some(label) = trash {
         lines.push(Line::Divider);
         lines.push(Line::Trash(
-            volumes.len() + favourites.len() + servers.len(),
+            volumes.len() + favourites.len() + mailboxes.len() + servers.len(),
             label,
         ));
     }
@@ -218,6 +241,7 @@ pub fn view<'a, Message: Clone + 'a>(
                     row.path.to_string_lossy().into_owned(),
                     row.present,
                 ),
+                Line::Mailbox(index, row) => (index, row.name.clone(), row.address.clone(), true),
                 Line::Server(index, row) => {
                     let name = if row.connected {
                         format!("{} ({})", row.label, lang.text(Msg::VolumesServerConnected))
@@ -246,7 +270,7 @@ pub fn view<'a, Message: Clone + 'a>(
     let on_favourite = !favourites.is_empty()
         && (volumes.len()..volumes.len() + favourites.len()).contains(&selected);
     let on_connected_server = selected
-        .checked_sub(volumes.len() + favourites.len())
+        .checked_sub(volumes.len() + favourites.len() + mailboxes.len())
         .and_then(|index| servers.get(index))
         .is_some_and(|row| row.connected);
     Frame::new(

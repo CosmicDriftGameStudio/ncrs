@@ -4516,6 +4516,7 @@ dependencies = [
  "ncrs-intake",
  "ncrs-jobs",
  "ncrs-mail",
+ "ncrs-mail-view",
  "ncrs-monitor",
  "ncrs-notes",
  "ncrs-ops",
@@ -4883,15 +4884,19 @@ dependencies = [
 name = "ncrs-mail-view"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "iced",
  "iced_test",
  "ncrs-config",
  "ncrs-core",
  "ncrs-i18n",
  "ncrs-index",
+ "ncrs-intake",
  "ncrs-mail",
  "ncrs-ui-kit",
+ "tempfile",
  "tokio",
+ "zeroize",
 ]
 
 [[package]]
@@ -5061,6 +5066,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "iced",
+ "iced_test",
  "ncrs-core",
  "ncrs-fs",
  "ncrs-i18n",

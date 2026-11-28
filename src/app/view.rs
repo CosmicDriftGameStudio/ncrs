@@ -39,6 +39,10 @@ impl App {
                     noted: &self.notes.noted,
                     header_drag: self.panels.header_drag_view(side),
                     size_run: self.panels.folder_size_run.as_ref(),
+                    mail_origin: self
+                        .panels
+                        .mail_origin_of_cursor()
+                        .filter(|_| self.panels.active == side),
                 },
             )
             .map(Message::Panel)
@@ -105,6 +109,8 @@ impl App {
 
         let below_title_bar = if self.filing_shown() {
             self.filing_area()
+        } else if self.mail_shown() {
+            self.mail_area()
         } else if self.space_shown() {
             self.space_area()
         } else if self.repos_shown() {

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use ncrs_core::PanelSide;
-use ncrs_index::{QuerySpec, SavedQueryId};
+use ncrs_index::{DocumentId, QuerySpec, SavedQueryId};
 
 /// What the search asks the app for, because it reaches outside the search.
 /// The app runs it right after `update`.
@@ -12,6 +12,8 @@ pub enum Action {
     /// Shows the file under the cursor in the other panel.
     ActivateCursor,
     OpenContextMenu,
+    /// Enter on a mail: the mail view opens on it.
+    ShowMail(DocumentId),
     /// The system folder dialog, starting in this folder. Its answer comes
     /// back as `SearchMessage::FolderPicked`.
     PickFolder(PathBuf),

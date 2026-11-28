@@ -211,6 +211,7 @@ impl App {
             filing: self.filing_view.session.is_some(),
             repos: self.repos.is_some(),
             space: self.space.is_some(),
+            mail: self.mail.is_some(),
             git: self.git_tabs.ids(),
             hermes: self.hermes_chat.open,
         }
@@ -242,6 +243,10 @@ impl App {
 
     pub(in crate::app) fn space_shown(&self) -> bool {
         self.space.is_some() && self.shown_tab == ShownTab::Space
+    }
+
+    pub(in crate::app) fn mail_shown(&self) -> bool {
+        self.mail.is_some() && self.shown_tab == ShownTab::Mail
     }
 
     pub(in crate::app) fn filing_shown(&self) -> bool {
@@ -294,6 +299,15 @@ impl App {
                         .filter(|name| !name.is_empty()),
                 ),
                 active: self.shown_tab == ShownTab::Space,
+            });
+        }
+        if let Some(state) = &self.mail {
+            tabs.push(titlebar::PageTabState {
+                page: titlebar::PageTab::Mail(ncrs_mail_view::tab_title(
+                    state,
+                    self.mail_view_ctx(),
+                )),
+                active: self.shown_tab == ShownTab::Mail,
             });
         }
         for (id, state) in self.git_tabs.iter() {

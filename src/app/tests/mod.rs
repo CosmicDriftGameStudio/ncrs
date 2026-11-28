@@ -113,6 +113,7 @@ mod about_tests;
 // lint is meant for the production paths.
 #[cfg(test)]
 mod grant_tests;
+mod mail_tests;
 #[cfg(test)]
 mod open_file_tests;
 #[cfg(test)]

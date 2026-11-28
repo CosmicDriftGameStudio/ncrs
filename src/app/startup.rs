@@ -330,6 +330,9 @@ impl App {
                 self.apply_repos_keys(&config.repos_keys);
                 self.space_settings = config.space;
                 self.apply_space_keys(&config.space_keys);
+                self.apply_mail_keys(&config.mail_keys);
+                self.mail_accounts = config.mail_accounts;
+                self.mail_source = None;
                 self.refresh_space_facts();
                 self.monitor.set_settings(config.system);
                 self.update_check = config.check_for_updates;
@@ -542,6 +545,10 @@ impl App {
             repos_keys: Arc::default(),
             repos: None,
             repos_settings: ncrs_config::repos::ReposSettings::default(),
+            mail_keys: Arc::default(),
+            mail: None,
+            mail_accounts: Vec::new(),
+            mail_source: None,
             space_keys: Arc::default(),
             space: None,
             space_settings: ncrs_config::space::SpaceSettings::default(),

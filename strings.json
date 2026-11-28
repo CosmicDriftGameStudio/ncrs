@@ -18559,12 +18559,6 @@
       "de": "Postfächer"
     },
     {
-      "key": "mail.view.key_scroll",
-      "context": "Verb after the arrow keys in the status bar: scrolls the mail.",
-      "en": "Scroll",
-      "de": "Blättern"
-    },
-    {
       "key": "mail.view.key_close",
       "context": "Verb after Esc in the status bar of the mail tab: closes the tab.",
       "en": "Close",
@@ -18599,6 +18593,114 @@
       "context": "Dim word after the account name in the mailbox list: the server does not answer.",
       "en": "Not reachable",
       "de": "Nicht erreichbar"
+    },
+    {
+      "key": "context_menu.mail_for_file",
+      "context": "Entry of the context menu of a file in a file panel; shown only for a file that was saved from a mail attachment. It opens the mail the file came from.",
+      "en": "Show the mail",
+      "de": "Mail dazu zeigen"
+    },
+    {
+      "key": "panel_footer.from_mail",
+      "context": "Added to the line under a file panel while the cursor is on a file that came from a mail attachment. {sender} is the name of the sender, {date} the date of the mail as year-month-day.",
+      "en": "Came by mail from {sender}, {date}",
+      "de": "Kam per Mail von {sender}, {date}"
+    },
+    {
+      "key": "volumes.mailboxes_heading",
+      "context": "Heading in the drive menu (Alt+F1 / Alt+F2) above the mail folders the user chose to read, one row per account and folder.",
+      "en": "Mailboxes",
+      "de": "Postfächer"
+    },
+    {
+      "key": "action.mail",
+      "context": "Entry of the command list that runs the key action mail: it opens the Mail tab with the mailboxes of the user. Noun, one word; the entry sits in the Go group next to the other tabs.",
+      "en": "Mail",
+      "de": "E-Mail"
+    },
+    {
+      "key": "mail.app.no_index",
+      "context": "Status bar error when the user opens the Mail tab but the document index is not ready, so no mail can be read. The index is the app's own store of documents and mail.",
+      "en": "Mail needs the index, which is not ready yet.",
+      "de": "E-Mail braucht den Index, der noch nicht bereit ist."
+    },
+    {
+      "key": "mail.app.no_mail",
+      "context": "Short notice in the status bar when the user asked for the mail a file came from, but the index knows no mail for that file.",
+      "en": "The index knows no mail for this file.",
+      "de": "Zu dieser Datei kennt der Index keine E-Mail."
+    },
+    {
+      "key": "mail.app.saved",
+      "context": "Short notice in the status bar after attachments of a mail were saved into the folder of the other panel. {count} is the number of saved files.",
+      "en": "Saved {count} attachment(s) in the other panel.",
+      "de": "{count} Anhang/Anhänge im anderen Panel gespeichert."
+    },
+    {
+      "key": "mail.app.save_failed",
+      "context": "Status bar error when saving the attachments of a mail failed. {reason} is the text of the server or the index, or a short name of the problem.",
+      "en": "Saving the attachments failed: {reason}",
+      "de": "Anhänge speichern fehlgeschlagen: {reason}"
+    },
+    {
+      "key": "search.origin_label",
+      "context": "Title of the choice in the Search view that decides whether files, mails or both are searched. Ends with a colon, kept short: the label column is narrow.",
+      "en": "Origin:",
+      "de": "Herkunft:"
+    },
+    {
+      "key": "search.origin_all",
+      "context": "Segment of the Origin choice in the Search view: files and mails together. The number of hits follows the label, so no number here.",
+      "en": "All",
+      "de": "Alle"
+    },
+    {
+      "key": "search.origin_files",
+      "context": "Segment of the Origin choice in the Search view: only files on disk. The number of hits follows the label, so no number here.",
+      "en": "Files",
+      "de": "Dateien"
+    },
+    {
+      "key": "search.origin_mails",
+      "context": "Segment of the Origin choice in the Search view: only mails from the connected mail accounts. The number of hits follows the label, so no number here.",
+      "en": "Mails",
+      "de": "Mails"
+    },
+    {
+      "key": "search.facet_account",
+      "context": "Name of the filter in the Search view that narrows the mails found to one mail account. Shown on a dropdown button, one word.",
+      "en": "Account",
+      "de": "Konto"
+    },
+    {
+      "key": "search.facet_mailbox",
+      "context": "Name of the filter in the Search view that narrows the mails found to one mailbox (folder) such as Inbox. Shown on a dropdown button, one word.",
+      "en": "Mailbox",
+      "de": "Postfach"
+    },
+    {
+      "key": "search.summary_mails",
+      "context": "Part of the summary line of the Search view: how many mails are listed. Takes the number; the plural form, used for 0 and from 2.",
+      "en": "{count} mails",
+      "de": "{count} Mails"
+    },
+    {
+      "key": "search.summary_mails_one",
+      "context": "Part of the summary line of the Search view when exactly one mail is listed. Takes the number.",
+      "en": "{count} mail",
+      "de": "{count} Mail"
+    },
+    {
+      "key": "search.no_mails",
+      "context": "Shown in the empty result list of the Search view when only mails are searched and none matches.",
+      "en": "No mails found.",
+      "de": "Keine Mails gefunden."
+    },
+    {
+      "key": "search.mail_gone",
+      "context": "Second line of a mail in the Search results when the mail server no longer has the mail but ncrs kept its sender, subject and date. Takes the date as YYYY-MM-DD.",
+      "en": "Deleted on the server {date}",
+      "de": "Auf dem Server gelöscht am {date}"
     }
   ]
 }

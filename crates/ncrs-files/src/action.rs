@@ -77,6 +77,15 @@ pub enum Action {
     ShowNotice(String),
     /// Shows `text` as the error of the status bar.
     ShowError(String),
+    /// The cursor stopped on a file the app has not looked up yet: asks the
+    /// index which mail it came from and answers with
+    /// [`crate::MenuMessage::MailOriginFound`].
+    LookUpMailOrigin(PathBuf),
+    /// A mailbox of the drive menu: opens the mail tab on it.
+    OpenMailbox {
+        account: String,
+        folder: String,
+    },
     /// The trash row of the drive menu: shows the trash on `side`.
     OpenTrash(PanelSide),
     /// A server closed from its row in the drive menu.

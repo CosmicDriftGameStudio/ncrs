@@ -52,5 +52,13 @@ pub fn search_key(key: &Key, modifiers: Modifiers, facts: SearchKeyFacts) -> Opt
     if facts.bound_untyped {
         return Some(SearchKey::Bound);
     }
+    // Only the origin choice reads these; `update` ignores them elsewhere.
+    if modifiers.is_empty() {
+        match key.as_ref() {
+            Key::Named(Named::ArrowLeft) => return message(SearchMessage::OriginStep(-1)),
+            Key::Named(Named::ArrowRight) => return message(SearchMessage::OriginStep(1)),
+            _ => {}
+        }
+    }
     message(SearchMessage::AppendToQuery(facts.type_ahead?))
 }

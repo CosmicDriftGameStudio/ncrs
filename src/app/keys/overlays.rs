@@ -260,6 +260,7 @@ pub(in crate::app) fn is_page_spanning(message: &Message) -> bool {
             KeyAction::SavedQueries,
             KeyAction::Repos,
             KeyAction::Space,
+            KeyAction::Mail,
         ]
         .into_iter()
         .any(|action| *message == action.message())
@@ -586,6 +587,25 @@ pub(in crate::app) fn space_page_key(
     bound.filter(is_page_spanning)
 }
 
+/// The Mail tab is up: it takes its own keys; of the bindings only the ones that switch
+/// pages or quit pass.
+pub(in crate::app) fn mail_page_key(
+    prompt: &PromptKeyState,
+    key: &Key,
+    key_modifiers: Modifiers,
+    scope: KeyScope,
+) -> Option<Message> {
+    let mode = ncrs_mail_view::KeyMode {
+        confirm_open: prompt.mail_confirm,
+        move_open: prompt.mail_move,
+        boxes_open: prompt.mail_boxes,
+    };
+    if let Some(message) = ncrs_mail_view::mail_key(&prompt.mail_keys, key, key_modifiers, mode) {
+        return Some(Message::Mail(message));
+    }
+    bound_message(&prompt.keymap, key, key_modifiers, scope).filter(is_page_spanning)
+}
+
 pub(in crate::app) fn viewer_or_monitor_key(
     prompt: &PromptKeyState,
     key: &Key,
@@ -594,6 +614,8 @@ pub(in crate::app) fn viewer_or_monitor_key(
 ) -> Option<Message> {
     if prompt.filing {
         filing_page_key(prompt, key, key_modifiers, scope)
+    } else if prompt.mail {
+        mail_page_key(prompt, key, key_modifiers, scope)
     } else if prompt.space {
         space_page_key(prompt, key, key_modifiers, scope)
     } else if prompt.repos {

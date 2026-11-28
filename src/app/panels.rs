@@ -154,6 +154,9 @@ impl App {
     /// F3 / F4: the row under the cursor goes to the external program. Tags
     /// are ignored, as in classic dual-panel file managers.
     pub(in crate::app) fn open_external(&mut self, kind: fs::OpenKind) -> Task<Message> {
+        if let Some(mail) = self.open_search_view().and_then(SearchView::cursor_mail) {
+            return self.update(Message::ShowMail(mail));
+        }
         let source = match self.open_search_view() {
             Some(search) => {
                 OpenSource::Search(search.cursor_target().filter(|(path, _)| !path.is_dir()))
@@ -536,6 +539,7 @@ impl App {
             })
             .collect();
         let favourites = self.panels.favourites.clone();
+        let mailboxes = mailbox_rows(&self.mail_accounts);
         move || ncrs_files::VolumeFacts {
             volumes: list_volumes(),
             saved_servers,
@@ -548,7 +552,43 @@ impl App {
                     path,
                 })
                 .collect(),
+            mailboxes,
         }
+    }
+
+    /// Asks the index, off the UI thread, which mail the file came from. Without
+    /// a ready index the file simply shows no mail.
+    fn look_up_mail_origin(&mut self, path: PathBuf) -> Task<Message> {
+        let Some(finder) = self
+            .hermes
+            .filing
+            .as_ref()
+            .and_then(FilingModule::file_mail_finder)
+        else {
+            self.panels.mail_origins.record(path, None);
+            return Task::none();
+        };
+        let asked = path.clone();
+        Task::perform(
+            tokio::task::spawn_blocking(move || finder.of(&asked)),
+            move |joined| {
+                let found = joined.ok().and_then(Result::ok).flatten();
+                Message::Files(MenuMessage::MailOriginFound {
+                    path: path.clone(),
+                    origin: found.map(|mail| ncrs_files::MailOrigin {
+                        sender: mail.sender,
+                        date: mail
+                            .sent_at
+                            .map(|sent| {
+                                sent.with_timezone(&chrono::Local)
+                                    .format("%Y-%m-%d")
+                                    .to_string()
+                            })
+                            .unwrap_or_default(),
+                    }),
+                })
+            },
+        )
     }
 
     pub(in crate::app) fn saved_server_ids(&self) -> Vec<fs::remote::ServerId> {
@@ -606,7 +646,17 @@ impl App {
                 from,
                 new_name,
             } => self.with_ops(|ops, ctx| ncrs_ops::start_rename(ops, side, from, new_name, ctx)),
+            Action::RunContextEntry(ContextAction::MailForFile) => {
+                let Some(path) = self.panels.mail_cursor_file().map(Path::to_path_buf) else {
+                    return Task::none();
+                };
+                self.update(Message::ShowMailOfFile(path))
+            }
             Action::RunContextEntry(entry) => self.update(entry.message()),
+            Action::LookUpMailOrigin(path) => self.look_up_mail_origin(path),
+            Action::OpenMailbox { account, folder } => {
+                self.update(Message::OpenMailbox { account, folder })
+            }
             Action::RunHermesEntry(entry) => self.update(entry.message()),
             Action::ActivateSearchResult => self.update(Message::Search(SearchMessage::Activate)),
             Action::CloseMenuOfReloaded(side) => {
@@ -735,4 +785,29 @@ impl App {
         });
         self.run_remote_outcome(outcome)
     }
+}
+
+/// One row of the drive menu per folder of each mail account: the account name
+/// alone for an account with one folder, else `account › folder`.
+fn mailbox_rows(
+    accounts: &[ncrs_config::config::MailAccount],
+) -> Vec<ncrs_files::volumes_view::MailboxRow> {
+    accounts
+        .iter()
+        .flat_map(|account| {
+            account
+                .folders
+                .iter()
+                .map(|folder| ncrs_files::volumes_view::MailboxRow {
+                    account: account.id.clone(),
+                    folder: folder.clone(),
+                    name: if account.folders.len() == 1 {
+                        account.name.clone()
+                    } else {
+                        format!("{} › {folder}", account.name)
+                    },
+                    address: account.address.clone(),
+                })
+        })
+        .collect()
 }

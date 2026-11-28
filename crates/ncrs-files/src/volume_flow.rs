@@ -10,7 +10,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use crate::action::Action;
 use crate::state::Panels;
 use crate::volumes::VolumeMenu;
-use crate::volumes_view::{FavouriteRow, ServerRow};
+use crate::volumes_view::{FavouriteRow, MailboxRow, ServerRow};
 
 /// What the app reads for the drive menu, off the UI thread: listing the
 /// drives and looking at the favourites touches the disks.
@@ -24,6 +24,8 @@ pub struct VolumeFacts {
     pub trash: Option<Msg>,
     /// The pinned folders, each with whether it is there.
     pub favourites: Vec<FavouriteRow>,
+    /// One row per folder of each mail account.
+    pub mailboxes: Vec<MailboxRow>,
 }
 
 /// The servers the drive menu lists: the saved ones in the order of the
@@ -87,11 +89,16 @@ impl Panels {
         }
         let favourites = facts.favourites;
         let servers = server_rows(facts.saved_servers, &facts.connected);
-        if facts.volumes.is_empty() && favourites.is_empty() && servers.is_empty() {
+        if facts.volumes.is_empty()
+            && favourites.is_empty()
+            && facts.mailboxes.is_empty()
+            && servers.is_empty()
+        {
             return;
         }
         let mut menu = VolumeMenu::new(side, facts.volumes, &self.panel(side).path)
             .with_favourites(favourites)
+            .with_mailboxes(facts.mailboxes)
             .with_servers(servers)
             .with_trash(facts.trash);
         if on_favourites {
@@ -100,7 +107,8 @@ impl Panels {
         // A panel on a server opens the menu on that server.
         if let Some(current) = self.panel(side).remote() {
             if let Some(index) = menu.servers.iter().position(|row| row.server == current) {
-                menu.selected = menu.volumes.len() + menu.favourites.len() + index;
+                menu.selected =
+                    menu.volumes.len() + menu.favourites.len() + menu.mailboxes.len() + index;
             }
         }
         self.volume_menu = Some(menu);
@@ -221,6 +229,15 @@ impl Panels {
         if menu.selected_trash() {
             return vec![Action::OpenTrash(menu.side)];
         }
+        if let Some(row) = menu
+            .selected_mailbox()
+            .and_then(|index| menu.mailboxes.get(index))
+        {
+            return vec![Action::OpenMailbox {
+                account: row.account.clone(),
+                folder: row.folder.clone(),
+            }];
+        }
         let target: PathBuf = match menu.volumes.get(menu.selected) {
             Some(volume) => volume.path.clone(),
             None if menu.selected_server().is_some() => {
@@ -310,5 +327,63 @@ mod local_folder_target_tests {
         let mut panels = panels_with(Vec::new());
         panels.left.archive = Some(PathBuf::from("/data/a.zip"));
         assert_eq!(panels.local_folder_target(), None);
+    }
+}
+
+#[cfg(test)]
+mod mailbox_row_tests {
+    use super::*;
+    use crate::panel::PanelState;
+
+    fn mailbox(account: &str, folder: &str) -> MailboxRow {
+        MailboxRow {
+            account: account.into(),
+            folder: folder.into(),
+            name: account.into(),
+            address: format!("{account}@example.test"),
+        }
+    }
+
+    fn panels_with_menu(mailboxes: Vec<MailboxRow>) -> Panels {
+        let mut panels = Panels::new(
+            PanelState::new(PathBuf::from("/data")),
+            PanelState::new(PathBuf::from("/other")),
+            PanelSide::Left,
+        );
+        panels.open_volume_menu_on(
+            PanelSide::Left,
+            false,
+            false,
+            VolumeFacts {
+                mailboxes,
+                ..VolumeFacts::default()
+            },
+        );
+        panels
+    }
+
+    #[test]
+    fn a_menu_with_only_mailboxes_opens() {
+        assert!(panels_with_menu(vec![mailbox("privat", "INBOX")])
+            .volume_menu
+            .is_some());
+        assert!(panels_with_menu(Vec::new()).volume_menu.is_none());
+    }
+
+    #[test]
+    fn choosing_a_mailbox_opens_it() {
+        let mut panels =
+            panels_with_menu(vec![mailbox("privat", "INBOX"), mailbox("gmail", "Work")]);
+        if let Some(menu) = panels.volume_menu.as_mut() {
+            menu.selected = 1;
+        }
+        assert_eq!(
+            panels.go_to_selected_volume(Language::English),
+            vec![Action::OpenMailbox {
+                account: "gmail".into(),
+                folder: "Work".into(),
+            }]
+        );
+        assert!(panels.volume_menu.is_none());
     }
 }

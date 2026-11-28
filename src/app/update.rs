@@ -38,6 +38,7 @@ pub(in crate::app) fn archive_refusal(panel: &PanelState, message: &Message) -> 
         | Message::ComputeFolderSizes
         | Message::OpenSearch
         | Message::NoteOnFile
+        | Message::ShowMailOfFile(_)
         | Message::ExtractHere
         | Message::AddFavourite
         | Message::RemoveFavourite
@@ -90,6 +91,7 @@ pub(in crate::app) fn remote_refusal(panel: &PanelState, message: &Message) -> O
         | Message::OpenSearch
         | Message::Panel(PanelMessage::ShowPackageContents)
         | Message::NoteOnFile
+        | Message::ShowMailOfFile(_)
         | Message::ExtractHere
         | Message::AddFavourite
         | Message::RemoveFavourite
@@ -468,6 +470,21 @@ impl App {
                 Task::none()
             }
             Message::Space(space_message) => self.update_space(space_message),
+            Message::Mail(mail_message) => self.update_mail(mail_message),
+            Message::OpenMail => self.open_mail(),
+            Message::CloseMail => {
+                self.close_mail();
+                Task::none()
+            }
+            Message::ShowMail(id) => self.show_mail(id),
+            Message::ShowMailOfFile(path) => self.show_mail_of_file(&path),
+            Message::OpenMailbox { account, folder } => self.open_mailbox(account, folder),
+            Message::MailLookedUp(found) => self.mail_looked_up(found),
+            Message::MailSaved(text) => self.show_notice(text),
+            Message::MailSaveFailed(reason) => {
+                self.set_status_error(&reason);
+                Task::none()
+            }
             Message::OpenSpace => self.open_space(),
             Message::CloseSpace => {
                 self.close_space();

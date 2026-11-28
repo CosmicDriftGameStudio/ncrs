@@ -1,0 +1,175 @@
+//! The mail source of the app: the list and the text come from the index, what the user does
+//! to a mail goes to the server over IMAP, and the watch is the sync of `ncrs-mail`.
+
+mod actions;
+mod errors;
+mod reading;
+#[cfg(test)]
+mod tests;
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use iced::futures::stream::BoxStream;
+use iced::futures::StreamExt as _;
+use ncrs_config::config::MailAccount;
+use ncrs_index::{DocumentId, Index, IndexError, KeyStore};
+use ncrs_intake::TextChain;
+use ncrs_mail::{MailSecrets, StopSignal, SyncEvent};
+
+use crate::source::{
+    MailBody, MailEvent, MailItem, MailRef, MailSource, Mailbox, SourceError, SyncProgress,
+};
+
+use errors::source_error;
+
+/// Everything the source needs to reach the index and the servers. The accounts are those of
+/// the config; a change of them builds a new source.
+pub struct LiveSource {
+    accounts: Vec<MailAccount>,
+    index_path: PathBuf,
+    key_store: Arc<dyn KeyStore + Send + Sync>,
+    secrets: Arc<dyn MailSecrets>,
+    text_chain: Arc<TextChain>,
+}
+
+impl fmt::Debug for LiveSource {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LiveSource")
+            .field("accounts", &self.accounts.len())
+            .field("index_path", &self.index_path)
+            .finish_non_exhaustive()
+    }
+}
+
+impl LiveSource {
+    pub fn new(
+        accounts: Vec<MailAccount>,
+        index_path: PathBuf,
+        key_store: Arc<dyn KeyStore + Send + Sync>,
+        secrets: Arc<dyn MailSecrets>,
+        text_chain: Arc<TextChain>,
+    ) -> Self {
+        Self {
+            accounts,
+            index_path,
+            key_store,
+            secrets,
+            text_chain,
+        }
+    }
+
+    fn account(&self, id: &str) -> Result<&MailAccount, SourceError> {
+        self.accounts
+            .iter()
+            .find(|account| account.id == id)
+            .ok_or(SourceError::NotFound)
+    }
+
+    fn index(&self) -> Result<Index, SourceError> {
+        open_index(&self.index_path, self.key_store.as_ref()).map_err(index_failed)
+    }
+}
+
+fn open_index(path: &Path, store: &dyn KeyStore) -> Result<Index, IndexError> {
+    Index::open(path, store)
+}
+
+fn index_failed(error: IndexError) -> SourceError {
+    SourceError::Failed(error.to_string())
+}
+
+/// Stops the sync of the watch when its stream is dropped.
+struct StopOnDrop(tokio::sync::watch::Sender<bool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        let _ignored = self.0.send(true);
+    }
+}
+
+fn event_of(event: SyncEvent, account: &MailAccount, folder: &str) -> Option<MailEvent> {
+    match event {
+        SyncEvent::Progress {
+            folder: read,
+            done,
+            total,
+        } => (read == folder).then(|| {
+            MailEvent::Progress(SyncProgress {
+                account: account.id.clone(),
+                folder: read,
+                done,
+                of: total,
+            })
+        }),
+        SyncEvent::Changed { folder: changed } => (changed == folder).then(|| MailEvent::Changed {
+            account: account.id.clone(),
+            folder: changed,
+        }),
+        SyncEvent::Failed(error) => Some(MailEvent::Failed {
+            account: account.id.clone(),
+            error: source_error(&error, account),
+        }),
+    }
+}
+
+impl MailSource for LiveSource {
+    fn mailboxes(&self) -> Result<Vec<Mailbox>, SourceError> {
+        reading::mailboxes(&self.accounts, &self.index()?)
+    }
+
+    fn list(&self, account: &str, folder: &str) -> Result<Vec<MailItem>, SourceError> {
+        reading::list(self.account(account)?, folder, &self.index()?)
+    }
+
+    fn read(&self, mail: DocumentId) -> Result<MailBody, SourceError> {
+        reading::read(&self.index()?, mail)
+    }
+
+    fn fetch_attachment(
+        &self,
+        mail: &MailRef,
+        part: &str,
+        folder: &Path,
+    ) -> Result<PathBuf, SourceError> {
+        actions::fetch_attachment(self, mail, part, folder)
+    }
+
+    fn delete(&self, mail: &MailRef) -> Result<(), SourceError> {
+        actions::delete(self, mail)
+    }
+
+    fn move_to(&self, mail: &MailRef, folder: &str) -> Result<(), SourceError> {
+        actions::move_to(self, mail, folder)
+    }
+
+    fn mark_seen(&self, mail: &MailRef) -> Result<(), SourceError> {
+        actions::mark_seen(self, mail)
+    }
+
+    fn watch(&self, account: &str, folder: &str) -> BoxStream<'static, MailEvent> {
+        let Ok(found) = self.account(account) else {
+            return iced::futures::stream::empty().boxed();
+        };
+        let watched = found.clone();
+        let watched_folder = folder.to_owned();
+        let (stop, signal): (_, StopSignal) = tokio::sync::watch::channel(false);
+        let guard = StopOnDrop(stop);
+        let path = self.index_path.clone();
+        let store = Arc::clone(&self.key_store);
+        let events = ncrs_mail::watch(
+            watched.clone(),
+            Arc::clone(&self.secrets),
+            Arc::clone(&self.text_chain),
+            move || open_index(&path, store.as_ref()),
+            signal,
+        );
+        events
+            .filter_map(move |event| {
+                let _alive = &guard;
+                std::future::ready(event_of(event, &watched, &watched_folder))
+            })
+            .boxed()
+    }
+}

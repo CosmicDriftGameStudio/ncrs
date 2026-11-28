@@ -12,8 +12,11 @@ use crate::model::{
     corrupt, timestamp_from_column, ContentHash, DocumentId, MailPlace, MailSyncState,
 };
 
+mod search;
 mod types;
-pub use types::{InsertedMail, MailAttachmentInfo, MailHeader, MailInFolder, NewMail};
+pub use types::{
+    InsertedMail, MailAttachmentInfo, MailHeader, MailHit, MailInFolder, MailQuery, NewMail,
+};
 
 #[cfg(test)]
 mod tests;
@@ -170,6 +173,7 @@ impl Index {
         part: &str,
         file_name: &str,
         hash: &ContentHash,
+        size: u64,
         text: &str,
     ) -> Result<DocumentId, IndexError> {
         let tx = self.conn_mut().transaction()?;
@@ -185,10 +189,14 @@ impl Index {
             Some(raw) => DocumentId::new(raw),
             None => {
                 tx.execute(
-                    "INSERT INTO document (hash, path, source, received_at, status, origin_kind)
-                     SELECT ?1, NULL, 'mail', received_at, 'new', 'attachment'
+                    "INSERT INTO document (hash, path, source, received_at, status, origin_kind, file_size)
+                     SELECT ?1, NULL, 'mail', received_at, 'new', 'attachment', ?3
                      FROM document WHERE id = ?2",
-                    params![hash.0.as_slice(), mail.get()],
+                    params![
+                        hash.0.as_slice(),
+                        mail.get(),
+                        i64::try_from(size).unwrap_or(i64::MAX)
+                    ],
                 )?;
                 DocumentId::new(tx.last_insert_rowid())
             }
@@ -329,8 +337,9 @@ impl Index {
 
     pub fn attachments_of(&self, mail: DocumentId) -> Result<Vec<MailAttachmentInfo>, IndexError> {
         let mut statement = self.connection().prepare(
-            "SELECT part, file_name, attachment_document_id FROM mail_attachment
-             WHERE mail_document_id = ?1 ORDER BY part",
+            "SELECT a.part, a.file_name, a.attachment_document_id, d.file_size
+             FROM mail_attachment a JOIN document d ON d.id = a.attachment_document_id
+             WHERE a.mail_document_id = ?1 ORDER BY a.part",
         )?;
         let attachments = statement
             .query_map([mail.get()], |row| {
@@ -338,6 +347,9 @@ impl Index {
                     part: row.get(0)?,
                     file_name: row.get(1)?,
                     document: DocumentId::new(row.get(2)?),
+                    size: row
+                        .get::<_, Option<i64>>(3)?
+                        .map_or(0, |bytes| u64::try_from(bytes).unwrap_or(0)),
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;

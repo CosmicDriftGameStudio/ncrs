@@ -13,6 +13,7 @@ use ncrs_ui_kit::panel_footer::panel_footer;
 use ncrs_ui_kit::rename_row::{rename_row, RenameRow};
 
 use crate::ctx::ViewCtx;
+use crate::mail_origin::footer_with_mail;
 use crate::message::PanelMessage;
 use crate::panel::PanelState;
 use crate::panel_totals::{footer_text, panel_totals};
@@ -160,7 +161,14 @@ pub fn view<'a>(state: &'a PanelState, ctx: ViewCtx<'a>) -> Element<'a, PanelMes
                 }),
             ),
             Column::with_children(rows).height(Length::Fill).clip(true),
-            panel_footer(footer_text(&panel_totals(state), lang), palette),
+            panel_footer(
+                footer_with_mail(
+                    footer_text(&panel_totals(state), lang),
+                    ctx.mail_origin,
+                    lang
+                ),
+                palette
+            ),
         ]
         .extend(git_legend_of(state, lang, palette)),
         palette,

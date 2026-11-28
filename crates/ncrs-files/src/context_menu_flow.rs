@@ -104,6 +104,7 @@ impl MenuFacts {
                 | ContextAction::NoteOnFile
                 | ContextAction::ExtractHere
                 | ContextAction::Pack
+                | ContextAction::MailForFile
                 | ContextAction::RemoveFromList => false,
             };
         }
@@ -135,6 +136,7 @@ impl MenuFacts {
                     })
             }
             ContextAction::Pack => self.has_sources && !panel.is_virtual(),
+            ContextAction::MailForFile => panels.mail_origin_of_cursor().is_some(),
             ContextAction::Rename => cursor_row.is_some_and(|entry| !entry.is_parent),
             ContextAction::NewFolder | ContextAction::CompareFolders => true,
             ContextAction::GitView => panels

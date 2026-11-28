@@ -1,8 +1,10 @@
 //! What the drive menu and the context menu of a panel row send to the app.
 
+use std::path::PathBuf;
+
 use ncrs_core::PanelSide;
 
-use crate::VolumeFacts;
+use crate::{MailOrigin, VolumeFacts};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MenuMessage {
@@ -15,6 +17,11 @@ pub enum MenuMessage {
         side: PanelSide,
         on_favourites: bool,
         facts: VolumeFacts,
+    },
+    /// The index answered which mail `path` came from; `None` when none.
+    MailOriginFound {
+        path: PathBuf,
+        origin: Option<MailOrigin>,
     },
     /// Right click (or Ctrl+click on a Mac) on a row: open the menu at the pointer.
     ContextMenuAt {

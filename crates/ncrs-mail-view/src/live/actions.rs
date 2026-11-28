@@ -1,0 +1,250 @@
+//! What the user does to a mail: the server is asked first, the index follows when it said yes.
+//! Every call blocks; the tab runs it off the interface thread.
+
+use std::fs;
+use std::future::Future;
+use std::path::{Path, PathBuf};
+
+use ncrs_config::config::{MailAccount, MailKind};
+use ncrs_index::{Index, MailPlace};
+use ncrs_mail::{
+    find_special_folder, open_session, ImapSession, MailError, OAuthClient, SecretKind,
+    SpecialFolder,
+};
+use zeroize::Zeroizing;
+
+use super::errors::source_error;
+use super::LiveSource;
+use crate::source::{MailRef, SourceError};
+
+enum Secret {
+    Password(Zeroizing<String>),
+    Token(Zeroizing<String>),
+}
+
+impl Secret {
+    fn credential(&self) -> ncrs_mail::Credential<'_> {
+        match self {
+            Self::Password(password) => ncrs_mail::Credential::AppPassword(password.as_str()),
+            Self::Token(token) => ncrs_mail::Credential::AccessToken(token.as_str()),
+        }
+    }
+}
+
+fn secret_of(source: &LiveSource, account: &MailAccount) -> Result<Secret, MailError> {
+    match account.kind {
+        MailKind::Outlook => {
+            let refresh = source
+                .secrets
+                .get(&account.id, SecretKind::RefreshToken)?
+                .ok_or(MailError::LoginExpired)?;
+            let tokens = OAuthClient::microsoft()?.refresh(&refresh)?;
+            if let Some(rotated) = &tokens.refresh_token {
+                source
+                    .secrets
+                    .set(&account.id, SecretKind::RefreshToken, rotated)?;
+            }
+            Ok(Secret::Token(tokens.access_token))
+        }
+        MailKind::Gmail | MailKind::Imap => source
+            .secrets
+            .get(&account.id, SecretKind::AppPassword)?
+            .map(Secret::Password)
+            .ok_or(MailError::PasswordRejected),
+    }
+}
+
+/// Runs `work` to its end on the calling thread, which must not be one of the runtime's own.
+fn block_on<T>(work: impl Future<Output = T>) -> Result<T, SourceError> {
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        return Ok(handle.block_on(work));
+    }
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map(|runtime| runtime.block_on(work))
+        .map_err(|error| SourceError::Failed(error.to_string()))
+}
+
+/// A signed-in session of the account of `mail` and the place of the mail the server knows.
+struct Target {
+    session: ImapSession,
+    place: MailPlace,
+}
+
+fn place_of(
+    index: &Index,
+    mail: &MailRef,
+    account: &MailAccount,
+) -> Result<Vec<MailPlace>, SourceError> {
+    let places = index
+        .mail_places(mail.id)
+        .map_err(|error| SourceError::Failed(error.to_string()))?;
+    let own: Vec<MailPlace> = places
+        .into_iter()
+        .filter(|place| place.account == account.id)
+        .collect();
+    if own.is_empty() {
+        return Err(SourceError::NotFound);
+    }
+    Ok(own)
+}
+
+async fn connect(
+    source: &LiveSource,
+    mail: &MailRef,
+    places: Vec<MailPlace>,
+    secret: &Secret,
+) -> Result<Target, MailError> {
+    let account = source
+        .accounts
+        .iter()
+        .find(|account| account.id == mail.account)
+        .ok_or(MailError::NotConfigured)?
+        .clone();
+    let mut session = open_session(&account, &secret.credential()).await?;
+    let mut chosen = places
+        .iter()
+        .find(|place| place.folder == mail.folder)
+        .or_else(|| places.first())
+        .cloned()
+        .ok_or_else(|| MailError::Protocol("the mail has no place".to_owned()))?;
+    if account.kind == MailKind::Gmail {
+        // The uid of a label place is the one in `All Mail`, where the action is done.
+        if let Some(all_mail) = find_special_folder(&mut session, SpecialFolder::AllMail).await? {
+            if let Some(place) = places.iter().find(|place| place.folder == all_mail) {
+                chosen = place.clone();
+            }
+        }
+    }
+    Ok(Target {
+        session,
+        place: chosen,
+    })
+}
+
+/// Opens the session for `mail` and runs `act` on it; a refused sign-in or a lost connection
+/// comes back in the words of the tab.
+fn on_server<T>(
+    source: &LiveSource,
+    mail: &MailRef,
+    act: impl AsyncFnOnce(&mut Target) -> Result<T, MailError>,
+) -> Result<T, SourceError> {
+    let account = source.account(&mail.account)?;
+    let index = source.index()?;
+    let places = place_of(&index, mail, account)?;
+    let secret = secret_of(source, account).map_err(|error| source_error(&error, account))?;
+    block_on(async {
+        let mut target = connect(source, mail, places, &secret).await?;
+        act(&mut target).await
+    })?
+    .map_err(|error| source_error(&error, account))
+}
+
+pub fn delete(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> {
+    on_server(source, mail, async |target| {
+        ncrs_mail::to_trash(&mut target.session, &target.place.folder, target.place.uid).await
+    })?;
+    forget_place(source, mail)
+}
+
+pub fn move_to(source: &LiveSource, mail: &MailRef, folder: &str) -> Result<(), SourceError> {
+    on_server(source, mail, async |target| {
+        ncrs_mail::move_to(
+            &mut target.session,
+            &target.place.folder,
+            target.place.uid,
+            folder,
+        )
+        .await
+    })?;
+    forget_place(source, mail)
+}
+
+pub fn mark_seen(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> {
+    on_server(source, mail, async |target| {
+        ncrs_mail::mark_seen(&mut target.session, &target.place.folder, target.place.uid).await
+    })?;
+    let index = source.index()?;
+    let flags = seen_flags(&index, mail)?;
+    index
+        .update_flags(mail.id, &flags)
+        .map_err(|error| SourceError::Failed(error.to_string()))
+}
+
+fn seen_flags(index: &Index, mail: &MailRef) -> Result<String, SourceError> {
+    let found = index
+        .mails_in(&mail.account, &mail.folder)
+        .map_err(|error| SourceError::Failed(error.to_string()))?
+        .into_iter()
+        .find(|candidate| candidate.header.id == mail.id)
+        .ok_or(SourceError::NotFound)?;
+    let flags = found.header.flags;
+    if flags.split_whitespace().any(|flag| flag == "\\Seen") {
+        return Ok(flags);
+    }
+    Ok(format!("{flags} \\Seen").trim().to_owned())
+}
+
+/// The mail left the folder on the server; the list must not show it there until the next sync
+/// says what it found.
+fn forget_place(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> {
+    let index = source.index()?;
+    let places = index
+        .mail_places(mail.id)
+        .map_err(|error| SourceError::Failed(error.to_string()))?;
+    for place in places
+        .iter()
+        .filter(|place| place.account == mail.account && place.folder == mail.folder)
+    {
+        index
+            .remove_location(mail.id, place)
+            .map_err(|error| SourceError::Failed(error.to_string()))?;
+    }
+    Ok(())
+}
+
+/// A file name that is free in `folder`: `name`, then `name (2).ext`, `name (3).ext`.
+fn free_name(folder: &Path, name: &str) -> PathBuf {
+    let clean = Path::new(name)
+        .file_name()
+        .map_or_else(|| "attachment".into(), ToOwned::to_owned);
+    let first = folder.join(&clean);
+    if !first.exists() {
+        return first;
+    }
+    let stem = Path::new(&clean)
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let extension = Path::new(&clean)
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default();
+    (2..)
+        .map(|number| folder.join(format!("{stem} ({number}){extension}")))
+        .find(|candidate| !candidate.exists())
+        .unwrap_or(first)
+}
+
+pub fn fetch_attachment(
+    source: &LiveSource,
+    mail: &MailRef,
+    part: &str,
+    folder: &Path,
+) -> Result<PathBuf, SourceError> {
+    let name = source
+        .index()?
+        .attachments_of(mail.id)
+        .map_err(|error| SourceError::Failed(error.to_string()))?
+        .into_iter()
+        .find(|attachment| attachment.part == part)
+        .map(|attachment| attachment.file_name)
+        .ok_or(SourceError::NotFound)?;
+    let bytes = on_server(source, mail, async |target| {
+        ncrs_mail::fetch_attachment(&mut target.session, &target.place, part).await
+    })?;
+    let path = free_name(folder, &name);
+    fs::write(&path, bytes).map_err(|error| SourceError::Failed(error.to_string()))?;
+    Ok(path)
+}

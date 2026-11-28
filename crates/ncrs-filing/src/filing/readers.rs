@@ -373,3 +373,93 @@ impl FilingModule {
         }
     }
 }
+
+/// The newest mail a file was an attachment of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileMail {
+    /// The name of the sender, or the address when the header has no name.
+    pub sender: String,
+    pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// Looks up which mail a file came from, on a blocking thread like
+/// [`ColumnReader`].
+pub struct FileMailFinder {
+    slot: IndexSlot,
+}
+
+impl fmt::Debug for FileMailFinder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FileMailFinder").finish_non_exhaustive()
+    }
+}
+
+impl FileMailFinder {
+    /// `None` when the index does not know the file or no mail it came from.
+    pub fn of(self, path: &Path) -> Result<Option<FileMail>, String> {
+        let guard = lock(&self.slot);
+        let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
+        let Some(document) = index
+            .document_by_path(path)
+            .map_err(|err| err.to_string())?
+            .filter(|document| document.missing_since.is_none())
+        else {
+            return Ok(None);
+        };
+        let mails = index
+            .mails_for_file(document.id)
+            .map_err(|err| err.to_string())?;
+        Ok(mails.into_iter().next_back().map(|mail| FileMail {
+            sender: sender_name(&mail.sender),
+            sent_at: mail.sent_at,
+        }))
+    }
+}
+
+/// `Name <address>` shows as `Name`; a bare address stays as it is.
+fn sender_name(header: &str) -> String {
+    let name = header
+        .split('<')
+        .next()
+        .unwrap_or(header)
+        .trim()
+        .trim_matches('"')
+        .trim();
+    if name.is_empty() {
+        header.trim().trim_matches(['<', '>']).to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+impl FilingModule {
+    /// Like [`Self::note_link_finder`]: looks at the phase only.
+    pub fn file_mail_finder(&self) -> Option<FileMailFinder> {
+        match self.phase {
+            Phase::Ready => Some(FileMailFinder {
+                slot: Arc::clone(&self.index),
+            }),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod sender_name_tests {
+    use super::sender_name;
+
+    #[test]
+    fn the_name_is_shown_without_the_address() {
+        assert_eq!(
+            sender_name("Stadtwerke Nord <rechnung@stadtwerke-nord.example>"),
+            "Stadtwerke Nord"
+        );
+        assert_eq!(sender_name("\"Lange, Büro\" <a@b.example>"), "Lange, Büro");
+    }
+
+    #[test]
+    fn a_bare_address_stays() {
+        assert_eq!(sender_name("<a@b.example>"), "a@b.example");
+        assert_eq!(sender_name("a@b.example"), "a@b.example");
+    }
+}

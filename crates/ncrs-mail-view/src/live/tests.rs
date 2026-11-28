@@ -1,0 +1,151 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    reason = "test code: a failing assertion is the signal"
+)]
+
+use std::sync::Arc;
+
+use chrono::{TimeZone as _, Utc};
+use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer, MailSince};
+use ncrs_index::{ContentHash, InMemoryKeyStore, Index, MailPlace, NewMail};
+use ncrs_intake::TextChain;
+use ncrs_mail::InMemoryMailSecrets;
+
+use super::LiveSource;
+use crate::source::{MailRef, MailSource as _, SourceError};
+
+fn account(id: &str) -> MailAccount {
+    MailAccount {
+        id: id.to_owned(),
+        name: "Privat".to_owned(),
+        address: "privat@example.test".to_owned(),
+        user: "privat@example.test".to_owned(),
+        kind: MailKind::Imap,
+        imap: MailServer {
+            host: "imap.example.test".to_owned(),
+            port: 993,
+            security: MailSecurity::Tls,
+        },
+        smtp: None,
+        folders: vec!["INBOX".to_owned(), "Rechnungen".to_owned()],
+        since: MailSince::All,
+        skip_attachments: false,
+    }
+}
+
+fn new_mail(seed: u8, folder: &str, uid: u32, flags: &str) -> NewMail {
+    NewMail {
+        hash: ContentHash([seed; 32]),
+        place: MailPlace {
+            account: "privat".to_owned(),
+            folder: folder.to_owned(),
+            uidvalidity: 1,
+            uid,
+        },
+        message_id: Some(format!("<{seed}@example.test>")),
+        sender: "Stadtwerke <kontakt@example.test>".to_owned(),
+        recipients: "privat@example.test".to_owned(),
+        subject: format!("Rechnung {seed}"),
+        sent_at: Some(
+            Utc.with_ymd_and_hms(2026, 11, u32::from(seed), 8, 0, 0)
+                .unwrap(),
+        ),
+        flags: flags.to_owned(),
+        received_at: Utc.with_ymd_and_hms(2026, 11, 20, 8, 0, 0).unwrap(),
+        text: "Abbuchung am 05.12.".to_owned(),
+    }
+}
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    source: LiveSource,
+    first: ncrs_index::DocumentId,
+}
+
+fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("index.db");
+    let mut index = Index::create_plain(&path).unwrap();
+    let first = index.insert_mail(&new_mail(1, "INBOX", 10, "")).unwrap().id;
+    index
+        .insert_mail(&new_mail(2, "INBOX", 11, "\\Seen \\Answered"))
+        .unwrap();
+    let gone = index.insert_mail(&new_mail(3, "INBOX", 12, "")).unwrap().id;
+    index.mark_gone(gone, Utc::now()).unwrap();
+    index
+        .insert_mail(&new_mail(4, "Rechnungen", 1, "\\Seen"))
+        .unwrap();
+    drop(index);
+    let source = LiveSource::new(
+        vec![account("privat")],
+        path,
+        Arc::new(InMemoryKeyStore::empty()),
+        Arc::new(InMemoryMailSecrets::new()),
+        Arc::new(TextChain::new()),
+    );
+    Fixture {
+        _dir: dir,
+        source,
+        first,
+    }
+}
+
+#[test]
+fn mailboxes_count_the_mails_the_server_still_has() {
+    let fixture = fixture();
+    let boxes = fixture.source.mailboxes().unwrap();
+    assert_eq!(boxes.len(), 2);
+    let inbox = &boxes[0];
+    assert!(inbox.is_inbox);
+    assert_eq!((inbox.total, inbox.unread), (2, 1));
+    assert_eq!(boxes[1].folder_label, "Rechnungen");
+    assert_eq!((boxes[1].total, boxes[1].unread), (1, 0));
+}
+
+#[test]
+fn the_list_carries_flags_and_the_gone_mail() {
+    let fixture = fixture();
+    let items = fixture.source.list("privat", "INBOX").unwrap();
+    assert_eq!(items.len(), 3);
+    assert!(items[0].unread && !items[0].answered);
+    assert!(!items[1].unread && items[1].answered);
+    assert!(items[2].gone_since.is_some());
+    assert_eq!(
+        fixture.source.list("nobody", "INBOX"),
+        Err(SourceError::NotFound)
+    );
+}
+
+#[test]
+fn reading_gives_the_text_without_the_search_lines() {
+    let fixture = fixture();
+    let body = fixture.source.read(fixture.first).unwrap();
+    assert_eq!(body.text, "Abbuchung am 05.12.");
+    assert_eq!(body.from, "Stadtwerke <kontakt@example.test>");
+    assert_eq!(body.to, "privat@example.test");
+}
+
+#[test]
+fn an_action_without_a_secret_says_the_password_is_missing() {
+    let fixture = fixture();
+    let mail = MailRef {
+        id: fixture.first,
+        account: "privat".to_owned(),
+        folder: "INBOX".to_owned(),
+    };
+    assert_eq!(
+        fixture.source.delete(&mail),
+        Err(SourceError::PasswordRejected)
+    );
+    let unknown = MailRef {
+        account: "nobody".to_owned(),
+        ..mail
+    };
+    assert_eq!(
+        fixture.source.mark_seen(&unknown),
+        Err(SourceError::NotFound)
+    );
+    assert_eq!(fixture.source.list("privat", "INBOX").unwrap().len(), 3);
+}

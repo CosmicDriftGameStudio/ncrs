@@ -91,6 +91,7 @@ pub async fn store_mail(
     }
     for attachment in attachments_of(&body.raw) {
         let attachment_hash = hash_of(&attachment.bytes);
+        let attachment_len = attachment.bytes.len() as u64;
         let (text, failure) = read_attachment(
             context.text_chain,
             &read_name(&attachment_hash, &attachment.file_name),
@@ -103,6 +104,7 @@ pub async fn store_mail(
                 &attachment.part,
                 &attachment.file_name,
                 &attachment_hash,
+                attachment_len,
                 &text,
             )
             .map_err(index_error)?;

@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
 use ncrs_core::PanelSide;
-use ncrs_index::QueryHit;
+use ncrs_index::{MailHit, Origin, QueryHit};
 
 use crate::engine::SearchEvent;
-use crate::filters::{Facet, FacetValue};
+use crate::filters::{Facet, FacetValue, MailFacet, MailFacetValue};
 
 /// Everything the search view sends. Its own enum so the panel messages stay
 /// the panels': the same key means "move the cursor" in both.
@@ -70,6 +70,21 @@ pub enum SearchMessage {
         generation: u64,
         result: Result<Vec<(PathBuf, String)>, String>,
     },
+    /// The mails of the words, from the index. Dropped like `IndexRan`.
+    MailsRan {
+        generation: u64,
+        result: Result<Vec<MailHit>, String>,
+    },
+    /// The origin was clicked: files, mails or both.
+    SetOrigin(Origin),
+    /// An arrow key while the origin has the keys: the neighbour of the
+    /// origin chosen.
+    OriginStep(isize),
+    /// The keys go to the choice of the origin.
+    FocusOrigin,
+    /// Chooses the account or mailbox of the mails, or drops it when chosen.
+    ToggleMailFacet(MailFacetValue),
+    ClearMailFacet(MailFacet),
     /// Chooses the value of a filter, or drops it when it is chosen.
     ToggleFacet(FacetValue),
     /// The cross of a filter: drops what is chosen of that facet.

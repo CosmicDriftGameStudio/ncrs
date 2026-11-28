@@ -55,4 +55,31 @@ pub struct MailAttachmentInfo {
     pub file_name: String,
     /// The attachment document, shared by every mail that carries the same bytes.
     pub document: DocumentId,
+    /// In bytes; 0 for an attachment indexed before the size was kept.
+    pub size: u64,
+}
+
+/// What a full text search over the mails asks.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MailQuery {
+    /// Words that all occur in subject, sender or body; blank finds nothing.
+    pub text: String,
+    pub account: Option<String>,
+    /// A mail with a place in this folder.
+    pub folder: Option<String>,
+    pub limit: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailHit {
+    pub id: DocumentId,
+    pub account: String,
+    /// The first folder the mail is in; empty when it has no place any more.
+    pub folder: String,
+    pub sender: String,
+    pub subject: String,
+    pub sent_at: Option<DateTime<Utc>>,
+    pub gone_since: Option<DateTime<Utc>>,
+    /// The text around the words, marked as `Index::text_snippets` marks it.
+    pub snippet: Option<String>,
 }

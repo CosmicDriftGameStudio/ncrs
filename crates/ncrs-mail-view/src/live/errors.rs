@@ -1,0 +1,22 @@
+//! What the mail backend says, in the words the tab knows.
+
+use ncrs_config::config::MailAccount;
+use ncrs_mail::MailError;
+
+use crate::source::SourceError;
+
+pub fn source_error(error: &MailError, account: &MailAccount) -> SourceError {
+    match error {
+        MailError::PasswordRejected => SourceError::PasswordRejected,
+        MailError::LoginExpired | MailError::AccessDenied | MailError::NotConfigured => {
+            SourceError::SignInExpired
+        }
+        MailError::Unreachable | MailError::TimedOut => SourceError::Unreachable {
+            host: account.imap.host.clone(),
+        },
+        MailError::LoginCancelled
+        | MailError::Protocol(_)
+        | MailError::Keychain(_)
+        | MailError::Index(_) => SourceError::Failed(error.to_string()),
+    }
+}

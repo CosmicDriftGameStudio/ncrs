@@ -171,6 +171,7 @@ mod hermes;
 mod hermes_chat;
 mod hermes_pages;
 mod keys;
+mod mail;
 mod monitor;
 mod notes;
 mod ops;
@@ -270,6 +271,14 @@ pub struct App {
     repos: Option<ncrs_repos::State>,
     /// `[repos]` of the config.
     repos_settings: ncrs_config::repos::ReposSettings,
+    /// The keys of the Mail tab: the built-in ones, or those of `[keys.mail]`.
+    mail_keys: Arc<ncrs_mail_view::MailKeys>,
+    /// The Mail tab, open or not.
+    mail: Option<ncrs_mail_view::State>,
+    /// The mailboxes of the config.
+    mail_accounts: Vec<ncrs_config::config::MailAccount>,
+    /// What the Mail tab reads and acts through; built on first use, dropped when the accounts change.
+    mail_source: Option<Arc<dyn ncrs_mail_view::MailSource>>,
     /// The keys of the Platz tab: the built-in ones, or those of `[keys.space]`.
     space_keys: Arc<ncrs_space_view::SpaceKeys>,
     /// The Platz tab, open or not.
@@ -622,6 +631,16 @@ pub struct PromptKeyState {
     pub repos_menu: bool,
     /// The keys of the Repos tab, shared like the keymap.
     pub repos_keys: Arc<ncrs_repos::ReposKeys>,
+    /// The Mail tab is up: its keys move in the list and Escape goes back.
+    pub mail: bool,
+    /// The Mail tab has the delete question up.
+    pub mail_confirm: bool,
+    /// The Mail tab has the folder choice for a move up.
+    pub mail_move: bool,
+    /// The Mail tab has the list of mailboxes open.
+    pub mail_boxes: bool,
+    /// The keys of the Mail tab, shared like the keymap.
+    pub mail_keys: Arc<ncrs_mail_view::MailKeys>,
     /// The Platz tab is up: its keys move in the list and Escape goes back.
     pub space: bool,
     /// The Platz tab has the filter with the keyboard.
@@ -671,6 +690,7 @@ impl PromptKeyState {
             || self.filing
             || self.repos
             || self.space
+            || self.mail
             || self.git.is_some()
     }
 }
@@ -724,6 +744,11 @@ impl Default for PromptKeyState {
             repos_text: false,
             repos_menu: false,
             repos_keys: Arc::default(),
+            mail: false,
+            mail_confirm: false,
+            mail_move: false,
+            mail_boxes: false,
+            mail_keys: Arc::default(),
             space: false,
             space_filter: false,
             space_menu: false,

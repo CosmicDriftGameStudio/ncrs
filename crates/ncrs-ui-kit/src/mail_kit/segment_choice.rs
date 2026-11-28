@@ -51,18 +51,27 @@ pub fn segment_choice<'a, M: Clone + 'a>(
         .zip(&choice.options)
         .map(|(label, option)| (label.as_str(), option.on_press.clone()))
         .collect();
-    let mut line = row![
-        container(
-            text(choice.title.to_owned())
-                .size(font_size::BODY)
-                .color(palette.dim_text)
-                .wrapping(Wrapping::None)
-        )
-        .width(size::FORM_LABEL),
-        kit::focusable_segmented(&segments, choice.selected, true, choice.focused, palette),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
+    let mut line = row![]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
+    if !choice.title.is_empty() {
+        line = line.push(
+            container(
+                text(choice.title.to_owned())
+                    .size(font_size::BODY)
+                    .color(palette.dim_text)
+                    .wrapping(Wrapping::None),
+            )
+            .width(size::FORM_LABEL),
+        );
+    }
+    line = line.push(kit::focusable_segmented(
+        &segments,
+        choice.selected,
+        true,
+        choice.focused,
+        palette,
+    ));
     if let Some(key) = choice.key_hint {
         line = line.push(kit::key_cap(key, palette));
     }

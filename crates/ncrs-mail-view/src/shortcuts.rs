@@ -168,6 +168,11 @@ impl MailKeys {
         Ok(Self { table })
     }
 
+    /// The keys of one action, the one shown first.
+    pub fn chords(&self, shortcut: Shortcut) -> &[Chord] {
+        self.table.chords(shortcut.index())
+    }
+
     pub fn pressed(&self, key: &Key, modifiers: Modifiers) -> Option<Shortcut> {
         let index = self.table.pressed(key, modifiers)?;
         Shortcut::ALL.get(index).copied()

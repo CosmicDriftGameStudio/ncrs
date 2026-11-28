@@ -48,6 +48,7 @@ impl App {
                     volumes_view::MenuRows {
                         volumes: &menu.volumes,
                         favourites: &menu.favourites,
+                        mailboxes: &menu.mailboxes,
                         servers: &menu.servers,
                         trash: menu.trash,
                     },

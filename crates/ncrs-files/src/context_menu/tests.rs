@@ -1,14 +1,21 @@
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
 
+use super::menu::next_usable_index;
 use super::*;
+use iced::{Point, Size};
+use ncrs_i18n::Msg;
+use ncrs_ui_kit::layout::{MENU_SUB_WIDTH, MENU_WIDTH};
 
 const WINDOW: Size = Size::new(1200.0, 760.0);
 
-/// The menu of an ordinary row: the bundle entry is left out.
+/// The menu of an ordinary row: the bundle entry is left out and the mail entry is greyed out.
 fn menu_with(disabled: &[ContextAction]) -> ContextMenu {
     ContextMenu::new(Point::new(10.0, 10.0), WINDOW, |action| {
-        action != ContextAction::ShowPackageContents && !disabled.contains(&action)
+        !matches!(
+            action,
+            ContextAction::ShowPackageContents | ContextAction::MailForFile
+        ) && !disabled.contains(&action)
     })
 }
 
@@ -25,7 +32,7 @@ fn the_menu_has_the_six_groups_with_separators() {
         .filter(|entry| **entry == MenuEntry::Separator)
         .count();
     assert_eq!(separators, 5);
-    assert_eq!(menu.entries().len(), 21 + 5);
+    assert_eq!(menu.entries().len(), 22 + 5);
     assert_eq!(selected_action(&menu), ContextAction::Open);
 }
 
@@ -160,7 +167,7 @@ fn only_usable_entries_can_be_highlighted() {
     let mut menu = menu_with(&[ContextAction::View]);
     menu.select(1);
     assert_eq!(selected_action(&menu), ContextAction::Open);
-    menu.select(5);
+    menu.select(6);
     assert_eq!(selected_action(&menu), ContextAction::Copy);
     let separator = menu
         .entries()
@@ -417,4 +424,26 @@ fn show_package_contents_follows_open_only_where_it_applies() {
         entries_where(false),
         [ContextAction::Open, ContextAction::View]
     );
+}
+
+#[test]
+fn the_mail_entry_is_greyed_out_for_a_file_that_came_from_no_mail() {
+    let state_where = |from_mail: bool| {
+        ContextMenu::new(Point::new(10.0, 10.0), WINDOW, |action| {
+            action != ContextAction::MailForFile || from_mail
+        })
+        .entries()
+        .iter()
+        .find_map(|entry| match entry {
+            MenuEntry::Item {
+                action: ContextAction::MailForFile,
+                enabled,
+            } => Some(*enabled),
+            _ => None,
+        })
+    };
+    assert_eq!(state_where(true), Some(true));
+    assert_eq!(state_where(false), Some(false));
+    assert!(!ContextAction::MailForFile.allowed_on_server());
+    assert!(!ContextAction::MailForFile.allowed_in_archive());
 }

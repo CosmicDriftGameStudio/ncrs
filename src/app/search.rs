@@ -266,6 +266,7 @@ impl App {
                 self.open_search_context_menu();
                 Task::none()
             }
+            ncrs_search::Action::ShowMail(id) => Task::done(Message::ShowMail(id)),
             ncrs_search::Action::HandToReports { unsaved, report } => {
                 let draft = unsaved.map(|spec| Draft {
                     name: String::new(),

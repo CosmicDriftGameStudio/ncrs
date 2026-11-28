@@ -120,6 +120,7 @@ key_actions! {
     GitFileBlame => "git_file_blame",
     Repos => "repos",
     Space => "space",
+    Mail => "mail",
     SearchDocuments => "search_documents",
     FetchTheme => "fetch_theme",
     Settings => "settings",
@@ -248,6 +249,7 @@ impl KeyAction {
             | Self::GitFileBlame
             | Self::Repos
             | Self::Space
+            | Self::Mail
             | Self::FileListTagsToggle
             | Self::FileListTagsChoose
             | Self::FetchTheme
@@ -440,6 +442,7 @@ impl KeyAction {
             | Self::Notes
             | Self::Repos
             | Self::Space
+            | Self::Mail
             | Self::FileListTagsToggle
             | Self::FileListTagsChoose
             | Self::FetchTheme
@@ -557,6 +560,7 @@ impl KeyAction {
             | Self::Notes
             | Self::Repos
             | Self::Space
+            | Self::Mail
             | Self::FileListTagsToggle
             | Self::FileListTagsChoose
             | Self::FetchTheme

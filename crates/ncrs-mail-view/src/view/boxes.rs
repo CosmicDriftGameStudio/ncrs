@@ -23,6 +23,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let mut groups = vec![NavGroup {
         head: ctx.lang.text(Msg::MailViewBoxes).to_owned(),
         mark: None,
+        mark_alarm: false,
         items: vec![NavItem {
             label: ctx.lang.text(Msg::MailViewAllInboxes).to_owned(),
             suffix: count_suffix(unread_in_inboxes),
@@ -62,6 +63,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             head: first.map_or_else(String::new, |found| found.account_label.clone()),
             mark: state_word(&state.account_state(account))
                 .map(|word| ctx.lang.text(word).to_owned()),
+            mark_alarm: true,
             items,
         });
     }

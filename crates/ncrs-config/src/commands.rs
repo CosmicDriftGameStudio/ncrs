@@ -219,7 +219,8 @@ fn menu_place_of(action: KeyAction) -> MenuPlace {
         | KeyAction::GitFileHistory
         | KeyAction::GitFileBlame
         | KeyAction::Repos
-        | KeyAction::Space => at(2),
+        | KeyAction::Space
+        | KeyAction::Mail => at(2),
         KeyAction::CompareFolders => at(1).dialog(),
         KeyAction::SortByName
         | KeyAction::SortByModified
@@ -362,6 +363,7 @@ fn command_without_place(action: KeyAction) -> Option<Command> {
         KeyAction::GitFileBlame => Command::plain(action, File, Msg::ActionGitFileBlame),
         KeyAction::Repos => Command::plain(action, Go, Msg::ActionRepos),
         KeyAction::Space => Command::plain(action, Go, Msg::ActionSpace),
+        KeyAction::Mail => Command::plain(action, Go, Msg::ActionMail),
         KeyAction::FileListTagsToggle => {
             Command::plain(action, View, Msg::ActionFileListTagsToggle)
         }

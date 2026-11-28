@@ -389,6 +389,22 @@ mod tests {
                 // The same word in German: Name, Details.
                 | Msg::GitViewNewBranchName
                 | Msg::GitViewNoticeDetails
+                // "Mails" is the German word too.
+                | Msg::SearchOriginMails
+                // Product and protocol names.
+                | Msg::SettingsAccountsTileOutlook
+                | Msg::SettingsAccountsTitleOutlook
+                | Msg::SettingsAccountsSecurityTls
+                | Msg::SettingsAccountsSecurityStarttls
+                | Msg::MailViewKeyHermes
+                // The same words in German: Details, Name, Server, Port, Mail.
+                | Msg::SettingsAccountsDetails
+                | Msg::SettingsAccountsFieldName
+                | Msg::SettingsAccountsFieldHost
+                | Msg::SettingsAccountsFieldPort
+                | Msg::MailViewTabTitle
+                | Msg::MailViewTabTitleMail
+                | Msg::MailViewMode
                 // The same word, in a field that asks for a piece of text.
                 | Msg::FilingPiecesNameTextPlaceholder
                 | Msg::MarkerDir

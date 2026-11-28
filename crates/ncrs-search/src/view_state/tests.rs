@@ -437,3 +437,114 @@ fn a_batch_is_merged_into_the_sorted_results_and_replaces_a_path_seen_before() {
     assert_eq!(paths(&view), ["/root/a", "/root/b", "/root/c"]);
     assert_eq!(view.results[1].lines.len(), 2);
 }
+
+fn mail_hit(id: i64, account: &str, folder: &str) -> ncrs_index::MailHit {
+    ncrs_index::MailHit {
+        id: DocumentId::from_number(id),
+        account: account.to_owned(),
+        folder: folder.to_owned(),
+        sender: "Ada".to_owned(),
+        subject: format!("Mail {id}"),
+        sent_at: None,
+        gone_since: None,
+        snippet: None,
+    }
+}
+
+fn view_with_mails(origin: Origin) -> SearchView {
+    let mut view = view_with(vec![found("/root/a.txt", &[1]), found("/root/b.txt", &[2])]);
+    view.mail.ask("rent");
+    view.mail.ran(vec![
+        mail_hit(7, "work", "INBOX"),
+        mail_hit(8, "home", "INBOX"),
+        mail_hit(9, "work", "Archive"),
+    ]);
+    view.origin = origin;
+    view
+}
+
+#[test]
+fn the_mails_are_listed_after_the_files_when_the_origin_has_mails() {
+    let view = view_with_mails(Origin::All);
+
+    assert_eq!(view.row_count(), 5);
+    assert!(view.mail_at(1).is_none(), "row 1 is a file");
+    assert_eq!(view.mail_at(2).unwrap().hit.id, DocumentId::from_number(7));
+    assert_eq!(view.mail_at(4).unwrap().hit.id, DocumentId::from_number(9));
+    assert!(view.mail_at(5).is_none());
+}
+
+#[test]
+fn only_the_files_are_listed_for_the_origin_files() {
+    let view = view_with_mails(Origin::Files);
+
+    assert_eq!(view.row_count(), 2);
+    assert_eq!(view.mail_count(), 0);
+    assert!(view.mail_at(2).is_none());
+}
+
+#[test]
+fn the_cursor_walks_onto_the_mails_and_names_the_one_it_is_on() {
+    let mut view = view_with_mails(Origin::All);
+
+    view.select_row(1, 10);
+    assert_eq!(view.cursor_mail(), None);
+    view.move_cursor(1, 10);
+    assert_eq!(view.cursor_mail(), Some(DocumentId::from_number(7)));
+    view.last(10);
+    assert_eq!(view.cursor_mail(), Some(DocumentId::from_number(9)));
+    assert_eq!(view.cursor_target(), None, "a mail is no file to act on");
+    assert!(view.action_files().is_empty());
+}
+
+#[test]
+fn the_cursor_stays_on_its_mail_when_files_stream_in() {
+    let mut view = view_with_mails(Origin::All);
+    view.select_row(3, 10);
+
+    view.apply_event(found("/root/c.txt", &[1]));
+
+    assert_eq!(view.cursor_mail(), Some(DocumentId::from_number(8)));
+}
+
+#[test]
+fn the_account_facet_narrows_the_listed_mails_and_the_rows() {
+    let mut view = view_with_mails(Origin::Mails);
+    view.clear_results();
+
+    view.mail
+        .toggle(crate::filters::MailFacetValue::Account("work".to_owned()));
+
+    assert_eq!(view.row_count(), 2);
+    assert_eq!(view.mail_at(1).unwrap().hit.id, DocumentId::from_number(9));
+}
+
+#[test]
+fn leaving_the_files_out_keeps_their_number_for_the_origin_choice() {
+    let mut view = view_with_mails(Origin::All);
+    assert_eq!(view.files_counted(), Some(2));
+
+    view.choose_origin(Origin::Mails);
+    view.clear_results();
+
+    assert_eq!(view.files_counted(), Some(2));
+    view.choose_origin(Origin::Files);
+    assert_eq!(view.files_counted(), Some(0));
+}
+
+#[test]
+fn the_mails_are_searched_for_the_names_unless_the_text_in_files_is_on() {
+    let mut view = SearchView::new(PathBuf::from("/root"));
+    view.names = "*.pdf; rent".to_owned();
+    assert_eq!(view.mail_words(), ".pdf  rent");
+
+    view.in_files = true;
+    view.query = "deposit".to_owned();
+    assert_eq!(view.mail_words(), "deposit");
+}
+
+#[test]
+fn the_choice_of_the_origin_is_not_on_the_alt_f7_round() {
+    assert_eq!(SearchField::Origin.next(false), SearchField::Names);
+    assert_eq!(SearchField::Exclude.next(false), SearchField::Names);
+}

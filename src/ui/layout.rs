@@ -86,10 +86,10 @@ mod tests {
             search_visible_rows(window, 0.0, false, false, SEARCH_CONTENT_ROW_HEIGHT),
             6
         );
-        // (634 - 252) / 44 = 8.7 and (634 - 252) / 66 = 5.8
+        // (634 - 284) / 44 = 7.95 and (634 - 284) / 66 = 5.3
         assert_eq!(
             search_visible_rows(window, 0.0, true, false, HIT_LIST_ROW_HEIGHT),
-            8
+            7
         );
         assert_eq!(
             search_visible_rows(window, 0.0, true, false, SEARCH_CONTENT_ROW_HEIGHT),

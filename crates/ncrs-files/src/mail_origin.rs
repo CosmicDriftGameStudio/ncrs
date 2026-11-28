@@ -1,0 +1,148 @@
+//! Which files came from a mail: looked up by the app in the index when the
+//! cursor stops on a file, kept here so that the menu and the footer never ask
+//! the index while drawing.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use ncrs_i18n::{fill_template, Language, Msg};
+
+use crate::action::Action;
+use crate::state::Panels;
+
+/// The newest mail a file came from, as the footer names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailOrigin {
+    pub sender: String,
+    pub date: String,
+}
+
+/// The line under the panel with what the file under the cursor says about its mail.
+pub fn footer_with_mail(line: String, mail: Option<&MailOrigin>, lang: Language) -> String {
+    let Some(origin) = mail else {
+        return line;
+    };
+    let from_mail = fill_template(
+        lang.text(Msg::PanelFooterFromMail),
+        &[("{sender}", &origin.sender), ("{date}", &origin.date)],
+    );
+    format!("{line}  ·  {from_mail}")
+}
+
+#[derive(Debug, Default)]
+pub struct MailOrigins {
+    /// `None`: the index knows no mail for the file.
+    known: HashMap<PathBuf, Option<MailOrigin>>,
+    asked: HashSet<PathBuf>,
+}
+
+impl MailOrigins {
+    pub fn record(&mut self, path: PathBuf, origin: Option<MailOrigin>) {
+        self.asked.remove(&path);
+        self.known.insert(path, origin);
+    }
+
+    /// Forgets the "no mail" answers, so that a mail synced since is found.
+    pub fn forget_misses(&mut self) {
+        self.known.retain(|_, origin| origin.is_some());
+    }
+
+    fn is_unasked(&self, path: &Path) -> bool {
+        !self.known.contains_key(path) && !self.asked.contains(path)
+    }
+}
+
+impl Panels {
+    /// The file under the cursor of the active panel when it lies on a local
+    /// disk: the only kind of file that can have come from a mail.
+    pub fn mail_cursor_file(&self) -> Option<&Path> {
+        let panel = self.active_panel();
+        if panel.is_virtual() {
+            return None;
+        }
+        panel
+            .selected_entry()
+            .filter(|entry| !entry.is_dir && !entry.is_parent)
+            .map(|entry| entry.path.as_path())
+    }
+
+    pub fn mail_origin_of_cursor(&self) -> Option<&MailOrigin> {
+        let path = self.mail_cursor_file()?;
+        self.mail_origins.known.get(path)?.as_ref()
+    }
+
+    /// The question for the app while the cursor stands on a file nobody has
+    /// asked about yet.
+    pub fn mail_origin_request(&mut self) -> Option<Action> {
+        let path = self.mail_cursor_file()?.to_path_buf();
+        if !self.mail_origins.is_unasked(&path) {
+            return None;
+        }
+        self.mail_origins.asked.insert(path.clone());
+        Some(Action::LookUpMailOrigin(path))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::panel::PanelState;
+    use ncrs_core::{FileEntry, PanelSide};
+
+    fn entry(name: &str) -> FileEntry {
+        FileEntry {
+            name: name.into(),
+            path: Path::new("/data").join(name),
+            is_dir: false,
+            is_symlink: false,
+            is_parent: false,
+            size: 0,
+            modified: None,
+            folder_size: None,
+            details: Default::default(),
+        }
+    }
+
+    fn panels() -> Panels {
+        let mut left = PanelState::new(PathBuf::from("/data"));
+        left.entries = vec![entry("a.pdf")];
+        Panels::new(
+            left,
+            PanelState::new(PathBuf::from("/other")),
+            PanelSide::Left,
+        )
+    }
+
+    #[test]
+    fn a_file_is_asked_about_once() {
+        let mut panels = panels();
+        assert_eq!(
+            panels.mail_origin_request(),
+            Some(Action::LookUpMailOrigin(PathBuf::from("/data/a.pdf")))
+        );
+        assert_eq!(panels.mail_origin_request(), None);
+    }
+
+    #[test]
+    fn the_answer_shows_while_the_cursor_stays_on_the_file() {
+        let mut panels = panels();
+        let origin = MailOrigin {
+            sender: "Stadtwerke Nord".into(),
+            date: "2026-11-27".into(),
+        };
+        panels
+            .mail_origins
+            .record(PathBuf::from("/data/a.pdf"), Some(origin.clone()));
+        assert_eq!(panels.mail_origin_of_cursor(), Some(&origin));
+        assert_eq!(panels.mail_origin_request(), None);
+    }
+
+    #[test]
+    fn a_file_without_a_mail_has_no_origin() {
+        let mut panels = panels();
+        panels
+            .mail_origins
+            .record(PathBuf::from("/data/a.pdf"), None);
+        assert_eq!(panels.mail_origin_of_cursor(), None);
+    }
+}

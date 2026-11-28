@@ -130,6 +130,11 @@ pub fn state_word(state: &AccountState) -> Option<Msg> {
     }
 }
 
+/// The words for an error of the source, for the status bar; never its Debug form.
+pub fn source_error_text(error: &SourceError, lang: Language) -> String {
+    failure_text(&Failure::Source(error.clone()), lang)
+}
+
 pub fn failure_text(failure: &Failure, lang: Language) -> String {
     match failure {
         Failure::Offline { account_label } => fill(
@@ -143,11 +148,17 @@ pub fn failure_text(failure: &Failure, lang: Language) -> String {
         Failure::Source(SourceError::NotFound) => {
             lang.text(Msg::MailViewFailureNotFound).to_owned()
         }
-        Failure::Source(
-            SourceError::Interrupted
-            | SourceError::PasswordRejected
-            | SourceError::SignInExpired
-            | SourceError::Unreachable { .. },
-        ) => lang.text(Msg::MailViewFailureInterrupted).to_owned(),
+        Failure::Source(SourceError::PasswordRejected) => {
+            lang.text(Msg::MailViewStatePassword).to_owned()
+        }
+        Failure::Source(SourceError::SignInExpired) => {
+            lang.text(Msg::MailViewStateSignIn).to_owned()
+        }
+        Failure::Source(SourceError::Unreachable { .. }) => {
+            lang.text(Msg::MailViewStateUnreachable).to_owned()
+        }
+        Failure::Source(SourceError::Interrupted) => {
+            lang.text(Msg::MailViewFailureInterrupted).to_owned()
+        }
     }
 }
