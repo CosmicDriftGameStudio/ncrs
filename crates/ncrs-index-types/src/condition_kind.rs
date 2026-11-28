@@ -23,10 +23,20 @@ pub enum ConditionKind {
     Kind,
     /// The document's current path lies under this read folder (the value is its absolute path).
     ReadFolder,
+    /// The subject of the mail (substring, without regard to case).
+    Subject,
+    /// The sender of the mail, name or address (substring, without regard to case).
+    MailFrom,
+    /// The file name of the attachment (glob, without regard to case).
+    AttachmentName,
+    /// The mail account the mail lies in (equal, without regard to case).
+    Account,
+    /// The mail folder the mail lies in (equal, without regard to case).
+    MailFolder,
 }
 
 impl ConditionKind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 17] = [
         Self::Substring,
         Self::Word,
         Self::Regex,
@@ -39,6 +49,11 @@ impl ConditionKind {
         Self::Tag,
         Self::Kind,
         Self::ReadFolder,
+        Self::Subject,
+        Self::MailFrom,
+        Self::AttachmentName,
+        Self::Account,
+        Self::MailFolder,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -55,6 +70,11 @@ impl ConditionKind {
             Self::Tag => "tag",
             Self::Kind => "kind",
             Self::ReadFolder => "read_folder",
+            Self::Subject => "subject",
+            Self::MailFrom => "mail_from",
+            Self::AttachmentName => "attachment_name",
+            Self::Account => "account",
+            Self::MailFolder => "mail_folder",
         }
     }
 }

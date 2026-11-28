@@ -13,8 +13,8 @@ use ncrs_intake::{OnNoText, OnSeveralTargets, SortSource, SortTarget};
 /// What a source without images excludes, as the old `images = false` did.
 pub const IMAGE_EXCLUDE: &str = "*.jpg;*.jpeg;*.png;*.heic;*.tif;*.tiff";
 
-const WHEN_WATCH: &str = "watch";
-const WHEN_ONCE: &str = "once";
+pub const WHEN_WATCH: &str = "watch";
+pub const WHEN_ONCE: &str = "once";
 const FILES_COPY: &str = "copy";
 const FILES_MOVE: &str = "move";
 const ASK: &str = "ask";
@@ -81,6 +81,8 @@ pub enum PauseReason {
     UnknownValue(String),
     /// A watched source in or equal to this target would feed itself.
     WatchedInTarget(TargetId),
+    /// The mail source names an account that is not in `[[mail.account]]`.
+    UnknownAccount(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,13 +101,14 @@ pub struct SourceSetting {
 pub struct Sorting {
     pub targets: Vec<TargetSetting>,
     pub sources: Vec<SourceSetting>,
+    pub mail_sources: Vec<MailSourceSetting>,
     pub dropped: Vec<String>,
 }
 
 /// Whether the file says anything about sources or targets; an empty list
 /// counts. Only then `locations` stops being the source of them.
 pub fn sorting_is_in_file(section: &FilingSection) -> bool {
-    section.sources.is_some() || section.targets.is_some()
+    section.sources.is_some() || section.targets.is_some() || section.mail_sources.is_some()
 }
 
 /// Targets and sources of the file, or derived from `listed` (the old
@@ -121,6 +124,7 @@ pub fn resolve_sorting(
         sorting_of_locations(listed)
     };
     pause_what_breaks_the_rules(&mut sorting);
+    sorting.mail_sources = resolve_mail_sources(section, &sorting.targets);
     sorting
 }
 

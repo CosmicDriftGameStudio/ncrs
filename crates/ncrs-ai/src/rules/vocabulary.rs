@@ -6,7 +6,30 @@ use ncrs_index::{Combinator, ConditionKind};
 pub const COMBINATORS: [Combinator; 2] = [Combinator::AllOf, Combinator::AnyOf];
 
 /// The condition kinds the model may write; `ReadFolder` is only set by the chat chips.
-pub const MODEL_CONDITIONS: [ConditionKind; 11] = [
+pub const MODEL_CONDITIONS: [ConditionKind; 16] = [
+    ConditionKind::Substring,
+    ConditionKind::Word,
+    ConditionKind::Regex,
+    ConditionKind::Sender,
+    ConditionKind::SenderAddress,
+    ConditionKind::Iban,
+    ConditionKind::TaxId,
+    ConditionKind::Recipient,
+    ConditionKind::Folder,
+    ConditionKind::Tag,
+    ConditionKind::Kind,
+    ConditionKind::Subject,
+    ConditionKind::MailFrom,
+    ConditionKind::AttachmentName,
+    ConditionKind::Account,
+    ConditionKind::MailFolder,
+];
+
+/// The kinds of `MODEL_CONDITIONS` that read the text or the place of a file.
+/// The matrix of cases files fixture documents, which are no mails, so the mail
+/// kinds are not in it.
+#[cfg(test)]
+pub const DOCUMENT_CONDITIONS: [ConditionKind; 11] = [
     ConditionKind::Substring,
     ConditionKind::Word,
     ConditionKind::Regex,
@@ -36,7 +59,12 @@ const fn is_written_by_model(kind: ConditionKind) -> bool {
         | ConditionKind::Recipient
         | ConditionKind::Folder
         | ConditionKind::Tag
-        | ConditionKind::Kind => true,
+        | ConditionKind::Kind
+        | ConditionKind::Subject
+        | ConditionKind::MailFrom
+        | ConditionKind::AttachmentName
+        | ConditionKind::Account
+        | ConditionKind::MailFolder => true,
         ConditionKind::ReadFolder => false,
     }
 }
@@ -59,6 +87,15 @@ pub fn condition_meaning(kind: ConditionKind) -> &'static str {
         ConditionKind::Tag => "the document has this tag",
         ConditionKind::Kind => "the document is of this kind (invoice, contract, ...)",
         ConditionKind::ReadFolder => "the document lies under the read folder with this path",
+        ConditionKind::Subject => "the subject of the mail contains the value, in any case",
+        ConditionKind::MailFrom => {
+            "the sender of the mail, name or address, contains the value, in any case"
+        }
+        ConditionKind::AttachmentName => {
+            "the file name of the attachment fits the value, a pattern like *.pdf"
+        }
+        ConditionKind::Account => "the mail lies in the mail account with this id",
+        ConditionKind::MailFolder => "the mail lies in the mail folder with this name",
     }
 }
 

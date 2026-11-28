@@ -8,6 +8,7 @@ pub(in crate::filing_plan::tests) fn plan_all(rules: &[Rule]) -> Planning {
             fields: &DocumentFields::default(),
             path: None,
             location: None,
+            mail: None,
             sender_aliases: &SenderAliases::default(),
             manual_fields: &[],
             kinds: &Kinds::built_in(KindLanguage::English),

@@ -23,6 +23,11 @@ pub fn condition_kind_name(kind: ConditionKind) -> Msg {
         ConditionKind::Tag => Msg::ConditionKindTag,
         ConditionKind::Kind => Msg::ConditionKindKind,
         ConditionKind::ReadFolder => Msg::ConditionKindReadFolder,
+        ConditionKind::Subject => Msg::ConditionKindSubject,
+        ConditionKind::MailFrom => Msg::ConditionKindMailFrom,
+        ConditionKind::AttachmentName => Msg::ConditionKindAttachmentName,
+        ConditionKind::Account => Msg::ConditionKindAccount,
+        ConditionKind::MailFolder => Msg::ConditionKindMailFolder,
     }
 }
 

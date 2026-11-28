@@ -18,13 +18,13 @@ use std::path::{Path, PathBuf};
 
 use chrono::Datelike as _;
 use ncrs_index::{
-    Combinator, Condition, ConditionKind, DocumentFields, Field, Kinds, ReviewReason, Rule,
-    RuleConditions, RuleId, RuleSpec, SenderAliases,
+    Combinator, Condition, ConditionKind, DocumentFields, Field, Kinds, MailFacts, ReviewReason,
+    Rule, RuleConditions, RuleId, RuleSpec, SenderAliases,
 };
 
 use crate::conditions::{
-    folder_holds, iban_holds, recipient_holds, sender_address_holds, tax_id_holds, word_holds,
-    SearchText,
+    attachment_name_holds, folder_holds, iban_holds, recipient_holds, sender_address_holds,
+    tax_id_holds, word_holds, SearchText,
 };
 use crate::extract::{compile, extract_amount, extract_date, extract_number};
 use crate::sanitise::{is_plain_literal, sanitise_value, stays_below};
@@ -39,6 +39,9 @@ pub struct PlanInput<'a> {
     /// Where the document lies now, in the inbox or the archive; `None` when
     /// the caller has no path, which makes a folder condition unusable.
     pub path: Option<&'a Path>,
+    /// The mail the document is or comes from; `None` for a file, which makes
+    /// every mail condition unusable.
+    pub mail: Option<&'a MailFacts>,
     /// The root of the read or archive location the document lies under;
     /// `None` when the caller does not know it, which makes a read-folder
     /// condition unusable.
@@ -212,6 +215,23 @@ fn condition_outcome(
         ConditionKind::Recipient => recipient_holds(input.text, &condition.value),
         ConditionKind::Folder => folder_holds(input.path?, &condition.value)?,
         ConditionKind::ReadFolder => input.location? == Path::new(condition.value.trim()),
+        ConditionKind::Subject => {
+            contains_condition_holds(&input.mail?.subject.to_lowercase(), &condition.value)
+        }
+        ConditionKind::MailFrom => {
+            contains_condition_holds(&input.mail?.from.to_lowercase(), &condition.value)
+        }
+        ConditionKind::AttachmentName => {
+            attachment_name_holds(input.mail?.attachment_name.as_deref()?, &condition.value)?
+        }
+        ConditionKind::Account => input
+            .mail?
+            .account
+            .eq_ignore_ascii_case(condition.value.trim()),
+        ConditionKind::MailFolder => input
+            .mail?
+            .folder
+            .eq_ignore_ascii_case(condition.value.trim()),
         ConditionKind::Tag => input
             .fields
             .all_tags(&input.kinds.catalog)

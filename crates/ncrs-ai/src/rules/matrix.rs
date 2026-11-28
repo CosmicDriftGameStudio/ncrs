@@ -15,7 +15,7 @@ use ncrs_index::{
 use ncrs_intake::{render_pattern_in, FILING_PLACEHOLDERS};
 
 pub use super::fixtures::{archive_kinds, fixtures, spaced, Fixture};
-use super::vocabulary::{COMBINATORS, MODEL_CONDITIONS};
+use super::vocabulary::{COMBINATORS, DOCUMENT_CONDITIONS};
 
 /// The file name separators; case number `n` of the file name axis takes the
 /// `n`th, round and round.
@@ -339,6 +339,11 @@ fn condition_value(kind: ConditionKind, fixture: &Fixture, language: Language) -
             .to_owned(),
         ConditionKind::Tag => fixture.tag.to_owned(),
         ConditionKind::ReadFolder => fixture.folder.to_owned(),
+        ConditionKind::Subject => fixture.keyword.to_owned(),
+        ConditionKind::MailFrom => sender,
+        ConditionKind::AttachmentName => "*.pdf".to_owned(),
+        ConditionKind::Account => "work".to_owned(),
+        ConditionKind::MailFolder => "INBOX".to_owned(),
         ConditionKind::Kind => {
             let stored = fixture.fields.kind.clone().unwrap_or_default();
             Kinds::built_in(language.kind_language())
@@ -424,6 +429,36 @@ fn condition_phrase(kind: ConditionKind, negated: bool, language: Language, valu
             "the document lies in the read folder \"V\"",
             "the document does not lie in the read folder \"V\"",
         ],
+        ConditionKind::Subject => [
+            "der Betreff der Mail \"V\" enthält",
+            "der Betreff der Mail \"V\" nicht enthält",
+            "the subject of the mail contains \"V\"",
+            "the subject of the mail does not contain \"V\"",
+        ],
+        ConditionKind::MailFrom => [
+            "der Absender der Mail \"V\" enthält",
+            "der Absender der Mail \"V\" nicht enthält",
+            "the sender of the mail contains \"V\"",
+            "the sender of the mail does not contain \"V\"",
+        ],
+        ConditionKind::AttachmentName => [
+            "der Name des Anhangs zu V passt",
+            "der Name des Anhangs nicht zu V passt",
+            "the name of the attachment fits V",
+            "the name of the attachment does not fit V",
+        ],
+        ConditionKind::Account => [
+            "die Mail im Konto \"V\" liegt",
+            "die Mail nicht im Konto \"V\" liegt",
+            "the mail lies in the account \"V\"",
+            "the mail does not lie in the account \"V\"",
+        ],
+        ConditionKind::MailFolder => [
+            "die Mail im Mail-Ordner \"V\" liegt",
+            "die Mail nicht im Mail-Ordner \"V\" liegt",
+            "the mail lies in the mail folder \"V\"",
+            "the mail does not lie in the mail folder \"V\"",
+        ],
     };
     let template = match (language, negated) {
         (Language::German, false) => german,
@@ -490,7 +525,7 @@ fn condition_case(index: usize, list: Vec<Condition>, combinator: Combinator) ->
 fn condition_cases() -> Vec<Case> {
     let documents = fixtures();
     let mut cases = Vec::new();
-    for kind in MODEL_CONDITIONS {
+    for kind in DOCUMENT_CONDITIONS {
         for negated in [false, true] {
             let index = cases.len();
             let language = Language::alternating(index);
@@ -503,8 +538,8 @@ fn condition_cases() -> Vec<Case> {
             cases.push(condition_case(index, vec![condition], Combinator::AllOf));
         }
     }
-    for (first_position, first) in MODEL_CONDITIONS.into_iter().enumerate() {
-        for second in MODEL_CONDITIONS.into_iter().skip(first_position + 1) {
+    for (first_position, first) in DOCUMENT_CONDITIONS.into_iter().enumerate() {
+        for second in DOCUMENT_CONDITIONS.into_iter().skip(first_position + 1) {
             for combinator in COMBINATORS {
                 let index = cases.len();
                 let language = Language::alternating(index);
@@ -720,7 +755,7 @@ mod tests {
     #[test]
     fn the_counts_follow_from_the_constants() {
         let placeholders = FILING_PLACEHOLDERS.len();
-        let kinds = MODEL_CONDITIONS.len();
+        let kinds = DOCUMENT_CONDITIONS.len();
         let selections = placeholders
             + placeholders * (placeholders - 1)
             + placeholders * (placeholders - 1) * (placeholders - 2);

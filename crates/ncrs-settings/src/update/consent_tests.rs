@@ -122,7 +122,7 @@ fn remote_with(lines: &str) -> String {
 fn remote_agreed() -> String {
     remote_with(&format!(
         "consented_inbox = [\"{FAR_ORIGIN}\"]\nconsented_archive = [\"{FAR_ORIGIN}\"]\n\
-         consented_folders = [\"{FAR_ORIGIN}\"]\n"
+         consented_folders = [\"{FAR_ORIGIN}\"]\nconsented_mail = [\"{FAR_ORIGIN}\"]\n"
     ))
 }
 

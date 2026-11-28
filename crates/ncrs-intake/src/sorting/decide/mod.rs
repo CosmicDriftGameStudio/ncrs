@@ -116,6 +116,7 @@ pub fn decide(
         fields: &seen_by_conditions,
         path: Some(subject.relative),
         location: Some(&source.path),
+        mail: None,
         sender_aliases: words.sender_aliases,
         manual_fields: subject.manual,
         kinds: words.kinds,

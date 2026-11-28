@@ -194,6 +194,7 @@ pub fn parse_config(source: &str, path: &Path, home: Option<&Path>) -> Result<Co
             line: line_at(source.as_bytes(), err.span.start),
             reason: err.reason,
         })?;
+    pause_unknown_accounts(&mut config.filing.mail_sources, &config.mail_accounts);
     let (kinds, skips) = resolve_kinds(&config.kind_sections);
     config.kinds = kinds;
     config.kind_warning = (!skips.is_empty()).then(|| KindWarning {

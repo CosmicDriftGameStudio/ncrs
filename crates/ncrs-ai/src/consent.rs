@@ -12,10 +12,12 @@ pub enum ConsentPurpose {
     Archive,
     /// Folder structure and file names.
     Folders,
+    /// Mail text, sender and subject, read to sort and to write replies.
+    Mail,
 }
 
 impl ConsentPurpose {
-    pub const ALL: [Self; 3] = [Self::Inbox, Self::Archive, Self::Folders];
+    pub const ALL: [Self; 4] = [Self::Inbox, Self::Archive, Self::Folders, Self::Mail];
 }
 
 /// The servers (`scheme://host[:port]`) the user agreed to, for each kind of
@@ -25,6 +27,7 @@ pub struct ConsentedOrigins {
     pub inbox: Vec<String>,
     pub archive: Vec<String>,
     pub folders: Vec<String>,
+    pub mail: Vec<String>,
 }
 
 impl ConsentedOrigins {
@@ -33,7 +36,8 @@ impl ConsentedOrigins {
         Self {
             inbox: origins.clone(),
             archive: origins.clone(),
-            folders: origins,
+            folders: origins.clone(),
+            mail: origins,
         }
     }
 
@@ -42,6 +46,7 @@ impl ConsentedOrigins {
             ConsentPurpose::Inbox => &self.inbox,
             ConsentPurpose::Archive => &self.archive,
             ConsentPurpose::Folders => &self.folders,
+            ConsentPurpose::Mail => &self.mail,
         }
     }
 
@@ -50,6 +55,7 @@ impl ConsentedOrigins {
             ConsentPurpose::Inbox => &mut self.inbox,
             ConsentPurpose::Archive => &mut self.archive,
             ConsentPurpose::Folders => &mut self.folders,
+            ConsentPurpose::Mail => &mut self.mail,
         }
     }
 
@@ -84,6 +90,7 @@ impl ConsentGivenInSettings {
                 inbox: normalize(&origins.inbox),
                 archive: normalize(&origins.archive),
                 folders: normalize(&origins.folders),
+                mail: normalize(&origins.mail),
             },
         }
     }
@@ -131,6 +138,7 @@ mod tests {
             inbox: vec!["https://ai.example.com".to_owned()],
             archive: Vec::new(),
             folders: vec!["https://ai.example.com".to_owned()],
+            mail: Vec::new(),
         });
         let source = Path::new("inbox");
         let granted = |purpose| ledger.granted("https://ai.example.com", source, purpose);

@@ -17,6 +17,17 @@ pub struct MailSyncState {
     pub modseq: Option<u64>,
 }
 
+/// What the mail conditions of a rule look at. `attachment_name` is `None` when the
+/// document is the mail text itself.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailFacts {
+    pub account: String,
+    pub folder: String,
+    pub from: String,
+    pub subject: String,
+    pub attachment_name: Option<String>,
+}
+
 /// Which documents a search looks at. A saved query stays on files.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Origin {

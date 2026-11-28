@@ -227,6 +227,10 @@ impl Index {
         }
         replace_conditions(&tx, id.get(), &spec.conditions.list)?;
         replace_rule_tags(&tx, id, &spec.tags)?;
+        tx.execute(
+            "UPDATE rule_mail SET unchanged_oks = 0 WHERE rule_id = ?1",
+            [id.get()],
+        )?;
         tx.commit()?;
         Ok(())
     }

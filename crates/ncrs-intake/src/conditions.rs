@@ -4,6 +4,7 @@
 use std::path::{Component, Path};
 use std::sync::LazyLock;
 
+use ncrs_fs::search::PathFilter;
 use ncrs_index::{compile_bounded_regex, is_iban_separator, is_tax_id_separator};
 use regex::Regex;
 
@@ -186,6 +187,14 @@ fn addressee_block(text: &str) -> Option<String> {
 
 pub fn recipient_holds(text: &str, value: &str) -> bool {
     addressee_block(text).is_some_and(|block| word_condition_holds(&block, value))
+}
+
+/// Whether the attachment name is taken by the globs in `value` (`;` separated,
+/// as for the files of a source). `None` when a glob is invalid.
+pub fn attachment_name_holds(name: &str, value: &str) -> Option<bool> {
+    let root = Path::new("/");
+    let filter = PathFilter::new(root.to_path_buf(), value, "", false).ok()?;
+    Some(filter.admits_file(&root.join(name.replace(['/', '\\'], "_"))))
 }
 
 /// `None` when the value names no folder at all.

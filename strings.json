@@ -18701,6 +18701,102 @@
       "context": "Second line of a mail in the Search results when the mail server no longer has the mail but ncrs kept its sender, subject and date. Takes the date as YYYY-MM-DD.",
       "en": "Deleted on the server {date}",
       "de": "Auf dem Server gelöscht am {date}"
+    },
+    {
+      "key": "condition_kind.subject",
+      "context": "Kind of a condition: the subject line of the mail contains the value. Only for mails.",
+      "en": "Subject of the mail",
+      "de": "Betreff"
+    },
+    {
+      "key": "condition_kind.mail_from",
+      "context": "Kind of a condition: the sender of the mail, name or address, contains the value. Only for mails.",
+      "en": "Sender of the mail",
+      "de": "Absender der Mail"
+    },
+    {
+      "key": "condition_kind.attachment_name",
+      "context": "Kind of a condition: the file name of the attachment fits the pattern, for example *.pdf. Only for mails.",
+      "en": "Name of the attachment",
+      "de": "Name des Anhangs"
+    },
+    {
+      "key": "condition_kind.account",
+      "context": "Kind of a condition: the mail lies in this mail account. Only for mails.",
+      "en": "Mail account",
+      "de": "Konto"
+    },
+    {
+      "key": "condition_kind.mail_folder",
+      "context": "Kind of a condition: the mail lies in this folder of its mail account. Only for mails.",
+      "en": "Mail folder",
+      "de": "Mail-Ordner"
+    },
+    {
+      "key": "settings.ai_consent_purpose_mail",
+      "context": "Label of one of four agreements about sending data to an AI server on another computer: the text, sender and subject of mails, which the model reads to sort them and to write replies.",
+      "en": "Server: mails",
+      "de": "Server: Mails"
+    },
+    {
+      "key": "rules.sentence_subject",
+      "context": "Condition in a rule sentence on the rules page: the rule asks that the subject of a mail contains a text. Takes the value. Reads after “If” or after “and” / “or”.",
+      "en": "the subject of the mail contains “{value}”",
+      "de": "der Betreff der Mail „{value}“ enthält"
+    },
+    {
+      "key": "rules.sentence_subject_not",
+      "context": "Condition in a rule sentence on the rules page: the rule asks that the subject of a mail does not contain a text. Takes the value. Reads after “If” or after “and” / “or”.",
+      "en": "the subject of the mail does not contain “{value}”",
+      "de": "der Betreff der Mail „{value}“ nicht enthält"
+    },
+    {
+      "key": "rules.sentence_mail_from",
+      "context": "Condition in a rule sentence on the rules page: the rule asks that the sender of a mail, name or address, contains a text. Takes the value. Reads after “If” or after “and” / “or”.",
+      "en": "the sender of the mail contains “{value}”",
+      "de": "der Absender der Mail „{value}“ enthält"
+    },
+    {
+      "key": "rules.sentence_mail_from_not",
+      "context": "Condition in a rule sentence on the rules page: the rule asks that the sender of a mail does not contain a text. Takes the value. Reads after “If” or after “and” / “or”.",
+      "en": "the sender of the mail does not contain “{value}”",
+      "de": "der Absender der Mail „{value}“ nicht enthält"
+    },
+    {
+      "key": "rules.sentence_attachment_name",
+      "context": "Condition in a rule sentence on the rules page: the rule asks that the file name of a mail attachment fits a pattern such as *.pdf. Takes the pattern. Reads after “If” or after “and” / “or”.",
+      "en": "the name of the attachment fits “{value}”",
+      "de": "der Name des Anhangs zu „{value}“ passt"
+    },
+    {
+      "key": "rules.sentence_attachment_name_not",
+      "context": "Condition in a rule sentence on the rules page: the rule asks that the file name of a mail attachment does not fit a pattern such as *.pdf. Takes the pattern. Reads after “If” or after “and” / “or”.",
+      "en": "the name of the attachment does not fit “{value}”",
+      "de": "der Name des Anhangs nicht zu „{value}“ passt"
+    },
+    {
+      "key": "rules.sentence_account",
+      "context": "Condition in a rule sentence on the rules page: the rule asks that the mail lies in one mail account. Takes the account. Reads after “If” or after “and” / “or”.",
+      "en": "the mail lies in the account “{value}”",
+      "de": "die Mail im Konto „{value}“ liegt"
+    },
+    {
+      "key": "rules.sentence_account_not",
+      "context": "Condition in a rule sentence on the rules page: the rule asks that the mail does not lie in one mail account. Takes the account. Reads after “If” or after “and” / “or”.",
+      "en": "the mail does not lie in the account “{value}”",
+      "de": "die Mail nicht im Konto „{value}“ liegt"
+    },
+    {
+      "key": "rules.sentence_mail_folder",
+      "context": "Condition in a rule sentence on the rules page: the rule asks that the mail lies in one folder of its mail account. Takes the folder. Reads after “If” or after “and” / “or”.",
+      "en": "the mail lies in the mail folder “{value}”",
+      "de": "die Mail im Mail-Ordner „{value}“ liegt"
+    },
+    {
+      "key": "rules.sentence_mail_folder_not",
+      "context": "Condition in a rule sentence on the rules page: the rule asks that the mail does not lie in one folder of its mail account. Takes the folder. Reads after “If” or after “and” / “or”.",
+      "en": "the mail does not lie in the mail folder “{value}”",
+      "de": "die Mail nicht im Mail-Ordner „{value}“ liegt"
     }
   ]
 }

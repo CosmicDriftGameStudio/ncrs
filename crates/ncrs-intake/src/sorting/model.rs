@@ -53,3 +53,18 @@ pub struct SortSource {
     /// As `SortTarget::own_volume`.
     pub own_volume: Option<bool>,
 }
+
+/// A folder of a mail account whose mails are taken from. The globs name the
+/// attachments that are taken; none means all of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailSortSource {
+    /// The id of the account in `[[mail.account]]`.
+    pub account: String,
+    pub folder: String,
+    /// Globs on attachment names as in the search dialog, `;` separated.
+    pub include: String,
+    pub exclude: String,
+    /// Empty: the source is paused, never "all targets".
+    pub targets: Vec<TargetId>,
+    pub watch: bool,
+}

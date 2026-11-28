@@ -11,6 +11,7 @@ struct SetupFolders {
 mod columns;
 mod continuous;
 mod loading_and_filing;
+mod mail_sorting;
 mod open_rules;
 mod paths_and_servers;
 mod sorting;

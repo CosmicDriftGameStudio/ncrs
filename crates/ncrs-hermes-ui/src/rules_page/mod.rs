@@ -340,6 +340,16 @@ fn condition_template(kind: ConditionKind, negated: bool) -> Msg {
         (ConditionKind::Kind, true) => Msg::RulesSentenceKindNot,
         (ConditionKind::ReadFolder, false) => Msg::RulesSentenceReadFolder,
         (ConditionKind::ReadFolder, true) => Msg::RulesSentenceReadFolderNot,
+        (ConditionKind::Subject, false) => Msg::RulesSentenceSubject,
+        (ConditionKind::Subject, true) => Msg::RulesSentenceSubjectNot,
+        (ConditionKind::MailFrom, false) => Msg::RulesSentenceMailFrom,
+        (ConditionKind::MailFrom, true) => Msg::RulesSentenceMailFromNot,
+        (ConditionKind::AttachmentName, false) => Msg::RulesSentenceAttachmentName,
+        (ConditionKind::AttachmentName, true) => Msg::RulesSentenceAttachmentNameNot,
+        (ConditionKind::Account, false) => Msg::RulesSentenceAccount,
+        (ConditionKind::Account, true) => Msg::RulesSentenceAccountNot,
+        (ConditionKind::MailFolder, false) => Msg::RulesSentenceMailFolder,
+        (ConditionKind::MailFolder, true) => Msg::RulesSentenceMailFolderNot,
     }
 }
 
