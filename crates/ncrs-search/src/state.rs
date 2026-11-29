@@ -228,7 +228,7 @@ impl Search {
             return Task::none();
         };
         let Some(access) = ctx.index.clone().filter(|_| view.filters.is_some()) else {
-            view.mail.clear_answer();
+            view.clear_mail_answer();
             return Task::none();
         };
         let words = view.mail_words();
@@ -330,6 +330,28 @@ impl Search {
             move |joined| {
                 let result = joined.unwrap_or_else(|join| Err(join.to_string()));
                 SearchMessage::SnippetsLoaded { generation, result }
+            },
+        )
+    }
+
+    /// Asks the index, in one lookup, where the file rows in view came from
+    /// and whether Hermes filed them; rows asked before are not asked again.
+    pub fn request_provenance(&mut self, ctx: &Ctx) -> Task<SearchMessage> {
+        let rows = self.rows;
+        let Some(access) = ctx.index.clone() else {
+            return Task::none();
+        };
+        let Some(view) = self.view.as_mut() else {
+            return Task::none();
+        };
+        let paths = view.provenance_to_ask(rows);
+        if paths.is_empty() {
+            return Task::none();
+        }
+        Task::perform(
+            tokio::task::spawn_blocking(move || access.provenance(&paths)),
+            |joined| {
+                SearchMessage::ProvenanceLoaded(joined.unwrap_or_else(|join| Err(join.to_string())))
             },
         )
     }

@@ -120,7 +120,7 @@ impl Shortcut {
             Self::AskHermes => Message::AskHermes,
             Self::NextMail => Message::NextMail,
             Self::PreviousMail => Message::PreviousMail,
-            Self::Mailboxes => Message::ToggleBoxes,
+            Self::Mailboxes => Message::OpenMailboxes,
             Self::Undo => Message::Undo,
         }
     }
@@ -197,7 +197,6 @@ pub struct KeyMode {
     pub confirm_open: bool,
     pub move_open: bool,
     pub row_menu_open: bool,
-    pub boxes_open: bool,
     pub compose_open: bool,
     pub draft_ask_open: bool,
     pub suggestions_open: bool,
@@ -273,6 +272,9 @@ pub fn mail_key(
             Key::Named(Named::ArrowUp) => Some(Message::MenuUp),
             Key::Named(Named::ArrowDown) => Some(Message::MenuDown),
             Key::Named(Named::Enter) => Some(Message::MenuEnter),
+            Key::Named(Named::ArrowLeft) => Some(Message::MenuSide(-1)),
+            Key::Named(Named::ArrowRight | Named::Tab) => Some(Message::MenuSide(1)),
+            Key::Named(Named::Space) => Some(Message::MenuSpace),
             _ => None,
         };
     }
@@ -290,7 +292,7 @@ pub fn mail_key(
         Key::Named(Named::Home) => Some(Message::First),
         Key::Named(Named::End) => Some(Message::Last),
         Key::Named(Named::Enter) => Some(Message::Enter),
-        Key::Named(Named::Tab) if !mode.boxes_open => Some(Message::SwitchPane),
+        Key::Named(Named::Tab) => Some(Message::SwitchPane),
         Key::Named(Named::Space) => Some(Message::ToggleMark),
         _ => None,
     }

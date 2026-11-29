@@ -46,7 +46,7 @@ pub struct SaveConflict {
 pub enum PickerPurpose {
     /// The folders these mails can be moved to: those of their own account.
     Move(Vec<MailRef>),
-    /// Replace, keep both or skip: a file with the name of an attachment is already there.
+    /// Cancel, keep the old file or replace it: a file with the name of an attachment is already there.
     SaveConflict(SaveConflict),
     /// A file came and left by mail: which of its mails to show.
     WhichMail(Vec<MailRef>),
@@ -72,9 +72,9 @@ pub struct MovePicker {
 }
 
 /// The keys of the entries of a [`PickerPurpose::SaveConflict`] menu.
-pub const CONFLICT_REPLACE: &str = "replace";
-pub const CONFLICT_KEEP_BOTH: &str = "keep-both";
+pub const CONFLICT_CANCEL: &str = "cancel";
 pub const CONFLICT_SKIP: &str = "skip";
+pub const CONFLICT_REPLACE: &str = "replace";
 /// Switches "for all files" on or off; the menu stays open.
 pub const CONFLICT_ALL: &str = "all";
 /// The number of choices before the "for all files" entry, which is the place of that entry.
@@ -137,15 +137,20 @@ pub struct State {
     pub loading: bool,
     pub account_states: HashMap<String, AccountState>,
     pub sync: Option<SyncProgress>,
+    /// Mails the filing moved by itself today.
+    pub filed_today: usize,
+    /// When a sync last brought something into the folders.
+    pub synced_at: Option<std::time::SystemTime>,
     pub confirm: Option<DeleteAsk>,
     pub move_picker: Option<MovePicker>,
     pub filing: Option<crate::update::FilingAsk>,
     pub filing_round: u64,
+    pub target_pick: Option<crate::update::TargetPick>,
     pub row_menu: Option<RowMenu>,
-    pub boxes_open: bool,
-    pub boxes_cursor: usize,
     /// Esc leaves the mail read big for the list it was opened from.
     pub back_to_list: bool,
+    /// The row of "Frühere Mails" that Enter opens on the page of a mail read big.
+    pub earlier_cursor: usize,
     pub focus: Pane,
     /// The mails marked with Space, in the order they were marked.
     pub marked: Vec<DocumentId>,
@@ -153,6 +158,8 @@ pub struct State {
     /// What the status bar says about a call that worked, until the next key.
     pub notice: Option<String>,
     pub compose: Option<Compose>,
+    /// Answers that did not go out, until they are sent or opened.
+    pub outbox: Vec<crate::compose::Outbox>,
     pub shown: Shown,
     pub undo: Option<Undo>,
     /// The mail read big shows its source instead of the text.
@@ -174,6 +181,7 @@ impl State {
             cursor: 0,
             pending_cursor: None,
             body: None,
+            earlier_cursor: 0,
             stored_shown: false,
             generation: 0,
             notice: None,
@@ -181,18 +189,20 @@ impl State {
             loading: false,
             account_states: HashMap::new(),
             sync: None,
+            filed_today: 0,
+            synced_at: None,
             confirm: None,
             move_picker: None,
             filing: None,
             filing_round: 0,
+            target_pick: None,
             row_menu: None,
-            boxes_open: false,
-            boxes_cursor: 0,
             back_to_list: false,
             focus: Pane::List,
             marked: Vec::new(),
             failure: None,
             compose: None,
+            outbox: Vec::new(),
             shown: Shown::default(),
             undo: None,
             show_source: false,
@@ -209,8 +219,16 @@ impl State {
         &self.items
     }
 
+    pub fn synced_at(&self) -> Option<std::time::SystemTime> {
+        self.synced_at
+    }
+
     pub fn mailboxes(&self) -> &[Mailbox] {
         &self.mailboxes
+    }
+
+    pub fn earlier_cursor(&self) -> usize {
+        self.earlier_cursor
     }
 
     pub fn cursor(&self) -> usize {
@@ -272,6 +290,10 @@ impl State {
         self.filing.as_ref()
     }
 
+    pub fn target_pick(&self) -> Option<&crate::update::TargetPick> {
+        self.target_pick.as_ref()
+    }
+
     pub fn move_picker(&self) -> Option<&MovePicker> {
         self.move_picker.as_ref()
     }
@@ -280,16 +302,16 @@ impl State {
         self.row_menu.as_ref()
     }
 
-    pub fn boxes_open(&self) -> bool {
-        self.boxes_open
-    }
-
     pub fn notice(&self) -> Option<&str> {
         self.notice.as_deref()
     }
 
     pub fn failure(&self) -> Option<&Failure> {
         self.failure.as_ref()
+    }
+
+    pub fn filed_today(&self) -> usize {
+        self.filed_today
     }
 
     pub fn sync(&self) -> Option<&SyncProgress> {

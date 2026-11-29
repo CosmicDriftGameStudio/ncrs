@@ -1,5 +1,6 @@
 //! What a message does to the form, and the calls that go to the mail source.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use iced::futures::StreamExt as _;
@@ -8,16 +9,16 @@ use iced::Task;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::mail_kit::DraftFocus;
 
-use super::addresses::{fragment, with_picked};
+use super::addresses::{fragment, split_complete, whole_recipient, with_picked};
 use super::message::Message as ComposeMessage;
 use super::open::{add_file, compose_facts};
 use super::outgoing::{build, run_send, Problem};
-use super::state::{Ask, Compose, Field, Phase, SendFailureKind, SendResult};
+use super::state::{Ask, Compose, Field, Phase, Recipient, SendFailureKind, SendResult};
 use super::view::{ID_TEXT, ID_TO};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{Message, Scope};
-use crate::source::SourceError;
+use crate::source::{AddressHint, SourceError};
 use crate::state::{Failure, State};
 use crate::texts::fill;
 use crate::update::{choose_scope, job_task, note_error, Job, Outcome};
@@ -48,7 +49,7 @@ fn touch(form: &mut Compose) {
 
 pub(in crate::compose) fn field_text(form: &Compose, field: Field) -> &str {
     match field {
-        Field::To => &form.to,
+        Field::To => &form.to_input,
         Field::Cc => &form.cc,
         Field::Bcc => &form.bcc,
         Field::Subject => &form.subject,
@@ -57,14 +58,26 @@ pub(in crate::compose) fn field_text(form: &Compose, field: Field) -> &str {
 
 fn field_mut(form: &mut Compose, field: Field) -> &mut String {
     match field {
-        Field::To => &mut form.to,
+        Field::To => &mut form.to_input,
         Field::Cc => &mut form.cc,
         Field::Bcc => &mut form.bcc,
         Field::Subject => &mut form.subject,
     }
 }
 
+/// Leaves the form. An answer that failed to send stays in the outbox, with its text.
 fn close(state: &mut State) -> Outcome {
+    if let Some(form) = state.compose.take() {
+        state.mode = form.back;
+        if matches!(form.phase, Phase::NotSent { .. }) {
+            super::outbox::keep(state, form);
+        }
+    }
+    nothing()
+}
+
+/// Throws the form away.
+fn discard(state: &mut State) -> Outcome {
     if let Some(form) = state.compose.take() {
         state.mode = form.back;
     }
@@ -79,7 +92,8 @@ pub fn escape(state: &mut State) -> Outcome {
     if form.ask.take().is_some() || form.is_sending() {
         return nothing();
     }
-    if form.dirty && !form.is_sent() {
+    let failed = matches!(form.phase, Phase::NotSent { .. });
+    if form.dirty && !form.is_sent() && !failed {
         form.ask = Some(Ask {
             can_keep: true,
             focus: DraftFocus::Keep,
@@ -135,16 +149,46 @@ fn pick(form: &mut Compose, index: usize) {
         return;
     };
     let field = form.suggest_field;
-    let picked = with_picked(field_text(form, field), &hint.name, &hint.address);
-    *field_mut(form, field) = picked;
+    if field == Field::To {
+        form.to.push(Recipient {
+            name: (!hint.name.trim().is_empty()).then(|| hint.name.trim().to_owned()),
+            address: hint.address,
+        });
+        form.to_input.clear();
+    } else {
+        let picked = with_picked(field_text(form, field), &hint.name, &hint.address);
+        *field_mut(form, field) = picked;
+    }
     form.suggestions.clear();
     form.suggestion_chosen = 0;
     touch(form);
 }
 
+/// Backspace in an empty "An" input takes the last chip back into the input.
+fn backspace_in_empty_to(form: &mut Compose, field: Field, value: &str) -> bool {
+    let removes =
+        field == Field::To && value.is_empty() && form.to_input.is_empty() && !form.to.is_empty();
+    if removes {
+        form.to.pop();
+    }
+    removes
+}
+
 fn typed(form: &mut Compose, field: Field, value: String, ctx: &Ctx) -> Outcome {
-    let wanted = fragment(&value).to_owned();
-    *field_mut(form, field) = value;
+    if backspace_in_empty_to(form, field, &value) {
+        touch(form);
+        form.suggestions.clear();
+        return nothing();
+    }
+    let text = if field == Field::To {
+        let (chips, rest) = split_complete(&value);
+        form.to.extend(chips);
+        rest
+    } else {
+        value
+    };
+    let wanted = fragment(&text).to_owned();
+    *field_mut(form, field) = text;
     touch(form);
     if field == Field::Subject {
         form.suggestions.clear();
@@ -188,7 +232,7 @@ fn send_task(ctx: &Ctx, outgoing: ncrs_mail::Outgoing) -> Task<Message> {
     Task::run(started.flatten(), |message| message)
 }
 
-fn send(state: &mut State, ctx: &Ctx) -> Outcome {
+pub(in crate::compose) fn send(state: &mut State, ctx: &Ctx) -> Outcome {
     let Some(form) = state.compose.as_mut() else {
         return nothing();
     };
@@ -232,12 +276,16 @@ fn finished(state: &mut State, result: SendResult, ctx: &Ctx) -> Outcome {
     };
     match result {
         SendResult::Sent { at, sent_folder } => {
+            let answered = form.reply_to.clone();
             form.suggestions.clear();
             form.phase = Phase::Sent {
                 at,
                 folder: sent_folder,
             };
             form.dirty = false;
+            if let Some(mail) = answered {
+                super::outbox::forget(state, &mail);
+            }
         }
         SendResult::NotSent {
             failure,
@@ -249,6 +297,7 @@ fn finished(state: &mut State, result: SendResult, ctx: &Ctx) -> Outcome {
                 state.account_states.insert(account, after);
             }
             if let Some(form_again) = state.compose.as_mut() {
+                form_again.draft_at = Some(ctx.now);
                 form_again.phase = Phase::NotSent {
                     failure,
                     draft_folder,
@@ -287,6 +336,7 @@ fn draft_saved(
         Ok(folder) => {
             if let Some(form) = state.compose.as_mut() {
                 form.draft_saved_in = Some(folder);
+                form.draft_at = Some(ctx.now);
                 form.dirty = false;
             }
             if then_close {
@@ -320,6 +370,7 @@ fn choose_account(state: &mut State, account: String) -> Outcome {
     if let Some(form) = state.compose.as_mut() {
         if form.is_open_for_edits() && (works || form.account == account) {
             form.account = account;
+            form.from_open = false;
             touch(form);
         }
     }
@@ -363,7 +414,20 @@ fn submitted(state: &mut State, field: Field) -> Outcome {
         }
         picks
     });
-    if picking {
+    let chipped = !picking
+        && field == Field::To
+        && state.compose.as_mut().is_some_and(|form| {
+            let chip = whole_recipient(&form.to_input);
+            let made = chip.is_some();
+            form.to.extend(chip);
+            if made {
+                form.to_input.clear();
+                form.suggestions.clear();
+                touch(form);
+            }
+            made
+        });
+    if picking || chipped {
         nothing()
     } else {
         quiet(operation::focus_next())
@@ -374,6 +438,40 @@ fn step_suggestion(state: &mut State, step: isize) -> Outcome {
     if let Some(form) = state.compose.as_mut() {
         let last = form.suggestions.len().saturating_sub(1);
         form.suggestion_chosen = form.suggestion_chosen.saturating_add_signed(step).min(last);
+    }
+    nothing()
+}
+
+fn suggested(state: &mut State, prefix: &str, hints: Vec<AddressHint>) -> Outcome {
+    if let Some(form) = state.compose.as_mut() {
+        if fragment(field_text(form, form.suggest_field)) == prefix {
+            let typed_in_full = hints
+                .iter()
+                .any(|hint| hint.address.eq_ignore_ascii_case(prefix));
+            form.suggestions = if typed_in_full { Vec::new() } else { hints };
+            form.suggestion_chosen = 0;
+        }
+    }
+    nothing()
+}
+
+fn filed_in(state: &mut State, places: Vec<(PathBuf, String)>) -> Outcome {
+    if let Some(form) = state.compose.as_mut() {
+        for (path, folder) in places {
+            for file in form.attachments.iter_mut().filter(|file| file.path == path) {
+                file.filed_in = Some(folder.clone());
+            }
+        }
+    }
+    nothing()
+}
+
+fn remove_attachment(state: &mut State, index: usize) -> Outcome {
+    if let Some(form) = state.compose.as_mut() {
+        if index < form.attachments.len() {
+            form.attachments.remove(index);
+            touch(form);
+        }
     }
     nothing()
 }
@@ -413,14 +511,22 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
             }
             nothing()
         }
-        ComposeMessage::Suggested { prefix, hints } => {
+        ComposeMessage::Suggested { prefix, hints } => suggested(state, &prefix, hints),
+        ComposeMessage::ToggleFrom => {
             if let Some(form) = state.compose.as_mut() {
-                if fragment(field_text(form, form.suggest_field)) == prefix {
-                    let typed_in_full = hints
-                        .iter()
-                        .any(|hint| hint.address.eq_ignore_ascii_case(&prefix));
-                    form.suggestions = if typed_in_full { Vec::new() } else { hints };
-                    form.suggestion_chosen = 0;
+                form.from_open = form.is_open_for_edits() && !form.from_open;
+            }
+            nothing()
+        }
+        ComposeMessage::RemoveRecipient(index) => {
+            if let Some(form) = state
+                .compose
+                .as_mut()
+                .filter(|form| form.is_open_for_edits())
+            {
+                if index < form.to.len() {
+                    form.to.remove(index);
+                    touch(form);
                 }
             }
             nothing()
@@ -431,7 +537,17 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
             }
             nothing()
         }
-        ComposeMessage::NextField => quiet(operation::focus_next()),
+        ComposeMessage::NextField => {
+            quiet(operation::is_focused(Id::new(ID_TEXT)).map(|in_text| {
+                Message::Compose(if in_text {
+                    ComposeMessage::LeaveForm
+                } else {
+                    ComposeMessage::FocusNext
+                })
+            }))
+        }
+        ComposeMessage::FocusNext => quiet(operation::focus_next()),
+        ComposeMessage::LeaveForm => ask_app(Action::LeaveForm),
         ComposeMessage::AddAttachment => ask_app(Action::PickAttachment),
         ComposeMessage::AttachmentPicked(picked) => {
             if let (Some(form), Some(path)) = (state.compose.as_mut(), picked) {
@@ -440,25 +556,8 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
             nothing()
         }
         ComposeMessage::AttachFiles(paths) => attach_files(state, &paths),
-        ComposeMessage::FiledIn(places) => {
-            if let Some(form) = state.compose.as_mut() {
-                for (path, folder) in places {
-                    for file in form.attachments.iter_mut().filter(|file| file.path == path) {
-                        file.filed_in = Some(folder.clone());
-                    }
-                }
-            }
-            nothing()
-        }
-        ComposeMessage::RemoveAttachment(index) => {
-            if let Some(form) = state.compose.as_mut() {
-                if index < form.attachments.len() {
-                    form.attachments.remove(index);
-                    touch(form);
-                }
-            }
-            nothing()
-        }
+        ComposeMessage::FiledIn(places) => filed_in(state, places),
+        ComposeMessage::RemoveAttachment(index) => remove_attachment(state, index),
         ComposeMessage::Send => send(state, ctx),
         ComposeMessage::SendProgress { done, total } => {
             if let Some(form) = state.compose.as_mut() {
@@ -488,7 +587,7 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
             nothing()
         }
         ComposeMessage::Keep => draft(state, ctx, true),
-        ComposeMessage::Discard => close(state),
+        ComposeMessage::Discard => discard(state),
         ComposeMessage::AskCancel => {
             if let Some(form) = state.compose.as_mut() {
                 form.ask = None;

@@ -1,30 +1,35 @@
 //! The mail list: its title and counts, the box over it when an account is in trouble or still
 //! loading, and one kit row per mail.
 
-use iced::widget::{column, container, row, Column, Space};
-use iced::{alignment, Element, Length, Padding};
+use iced::widget::{column, container, Column};
+use iced::{Element, Length, Padding};
 use ncrs_core::Selection;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::file_row::RowClick;
-use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::format::day_in;
+use ncrs_ui_kit::hermes_state::HermesFileState;
+use ncrs_ui_kit::kit;
 use ncrs_ui_kit::mail_kit::{
-    mail_column_titles, mail_row_fitted, MailColumnTitles, MailMarks, MailRow, MailRowState,
+    mail_column_titles, mail_hint_row, mail_list_footer, mail_list_head, mail_row_fitted,
+    MailColumnTitles, MailHintRow, MailListFooter, MailListHead, MailMarks, MailRow, MailRowState,
 };
 use ncrs_ui_kit::page_scroll::page_scroll_floating;
-use ncrs_ui_kit::page_text::bold_line;
 use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
-use ncrs_ui_kit::theme::{font_size, spacing};
+use ncrs_ui_kit::theme::spacing;
 
 use super::notice;
 use crate::ctx::ViewCtx;
 use crate::message::{Message, Scope};
 use crate::source::AccountState;
+use crate::state::Pane;
 use crate::state::State;
-use crate::texts::{accounts_phrase, fill, folder_label, path_text, since_phrase};
+use crate::texts::{
+    accounts_phrase, fill, folder_label, path_text, reads_everything, since_phrase,
+};
 use crate::update::LIST_ID;
 
-fn title_and_counts(state: &State, ctx: ViewCtx<'_>) -> (String, String) {
+pub(in crate::view) fn title_and_counts(state: &State, ctx: ViewCtx<'_>) -> (String, String) {
     let since = since_phrase(ctx.since, ctx.lang);
     match state.scope() {
         Scope::AllInboxes => {
@@ -114,6 +119,8 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 },
                 date: shown.map_or("", |text| text.date.as_str()),
                 detail: shown.map_or("", |text| text.detail.as_str()),
+                state_note: shown.map_or("", |text| text.note.as_str()),
+                stand: shown.map_or("", |text| text.stand.as_str()),
                 status: item.status,
                 state: row_state,
                 mark: Selection {
@@ -161,49 +168,124 @@ pub(in crate::view) fn has_plan(state: &State, ctx: ViewCtx<'_>) -> bool {
     }
 }
 
+/// The account trouble strip stands over the list of the broken account's own folder only.
+fn trouble_strip<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
+    match state.scope() {
+        Scope::Folder { .. } => notice::trouble(state, ctx),
+        Scope::AllInboxes => None,
+    }
+}
+
+fn count_of(state: &State, status: HermesFileState) -> usize {
+    state
+        .items()
+        .iter()
+        .filter(|item| item.status == Some(status))
+        .count()
+}
+
+fn hint_row<'a>(state: &State, ctx: ViewCtx<'a>, plan: bool) -> Option<Element<'a, Message>> {
+    let planned = count_of(state, HermesFileState::Planned);
+    let waiting = count_of(state, HermesFileState::Inquiry);
+    if planned + waiting == 0 {
+        return None;
+    }
+    let words = |count: usize, msg: Msg| {
+        if count == 0 {
+            String::new()
+        } else {
+            fill(ctx.lang, msg, &[("{count}", &count.to_string())])
+        }
+    };
+    Some(mail_hint_row(
+        MailHintRow {
+            planned: &words(planned, Msg::MailViewHintPlanned),
+            waiting: &words(waiting, Msg::MailViewHintWaiting),
+            plan_link: plan.then_some((
+                ctx.lang.text(Msg::MailViewShowPlan),
+                notice::ENTER_KEY,
+                Message::ShowPlan,
+            )),
+        },
+        ctx.palette,
+    ))
+}
+
+fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let current = state.current();
+    let shown = state.shown.rows.get(state.cursor());
+    let file = state.body().and_then(|body| {
+        body.attachments
+            .iter()
+            .find_map(|part| part.filed_as.clone())
+    });
+    let right = if state.sync().is_some() {
+        if reads_everything(ctx.since) {
+            ctx.lang.text(Msg::MailViewSyncOlderAll).to_owned()
+        } else {
+            fill(
+                ctx.lang,
+                Msg::MailViewSyncOlder,
+                &[("{since}", &day_in(Some(ctx.since), ctx.lang))],
+            )
+        }
+    } else if state.marked().is_empty() {
+        String::new()
+    } else {
+        fill(
+            ctx.lang,
+            Msg::MailViewHeadMarked,
+            &[("{count}", &state.marked().len().to_string())],
+        )
+    };
+    mail_list_footer(
+        MailListFooter {
+            state: current.and_then(|item| item.status),
+            note: shown.map_or("", |text| text.note.as_str()),
+            detail: shown.map_or("", |text| text.detail.as_str()),
+            file_link: file.map(|path| {
+                (
+                    ctx.lang.text(Msg::MailViewFooterShowFile),
+                    Message::ShowFile(path),
+                )
+            }),
+            marked: &right,
+            lang: ctx.lang,
+        },
+        ctx.palette,
+    )
+}
+
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let (title, counts) = title_and_counts(state, ctx);
-    let titles = column![
-        bold_line(title, font_size::TITLE, palette.text),
-        kit::dim(counts, palette),
-    ]
-    .spacing(spacing::XS);
-    let has_plan = has_plan(state, ctx);
-    let mut head_line = row![titles, Space::new().width(Length::Fill)]
-        .spacing(spacing::L)
-        .align_y(alignment::Vertical::Center);
-    if !state.marked().is_empty() {
-        head_line = head_line.push(kit::dim(
-            fill(
-                ctx.lang,
-                Msg::MailViewHeadMarked,
-                &[("{count}", &state.marked().len().to_string())],
-            ),
-            palette,
-        ));
-    }
-    head_line = head_line.push(kit::dim(ctx.lang.text(Msg::MailViewSortNewest), palette));
-    if has_plan {
-        let show_plan = ctx.lang.text(Msg::MailViewShowPlan);
-        head_line = head_line.push(if state.current().is_none() {
-            kit::enter_button(show_plan, Some(Message::ShowPlan), Tone::Secondary, palette)
-        } else {
-            kit::button(show_plan, Some(Message::ShowPlan), Tone::Secondary, palette)
-        });
-    }
-    let head = container(head_line).padding(spacing::L).width(Length::Fill);
+    let loading = if state.sync().is_some() {
+        fill(
+            ctx.lang,
+            Msg::MailViewLoadingChip,
+            &[("{since}", &since_phrase(ctx.since, ctx.lang))],
+        )
+    } else {
+        String::new()
+    };
+    let head = mail_list_head(
+        MailListHead {
+            title: &title,
+            counts: &counts,
+            loading: &loading,
+            right: ctx.lang.text(Msg::MailViewSortNewest),
+            active: state.focus() == Pane::List,
+        },
+        palette,
+    );
     let mut page = column![head];
-    if let Some(sync) = notice::syncing(state, ctx) {
-        page = page.push(sync);
-    }
-    if let Some(trouble) = notice::trouble(state, ctx) {
+    if let Some(trouble) = trouble_strip(state, ctx) {
         page = page.push(trouble);
     }
     if let Some(missing) = notice::no_index(state, ctx) {
         page = page.push(missing);
     } else if state.items().is_empty() {
-        // The box over the list says why it is empty.
+        // The strip over the list says why it is empty.
         if state.trouble().is_none() {
             let words = if state.is_loading() {
                 Msg::MailViewLoading
@@ -214,6 +296,9 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 page.push(container(kit::dim(ctx.lang.text(words), palette)).padding(spacing::L));
         }
     } else {
+        if let Some(hint) = hint_row(state, ctx, has_plan(state, ctx)) {
+            page = page.push(hint);
+        }
         page = page.push(mail_column_titles(
             MailColumnTitles {
                 sender: ctx.lang.text(Msg::MailViewColumnSender),
@@ -229,6 +314,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             palette,
         ));
         page = page.push(rows(state, ctx));
+        page = page.push(footer(state, ctx));
     }
     page.height(Length::Fill).into()
 }

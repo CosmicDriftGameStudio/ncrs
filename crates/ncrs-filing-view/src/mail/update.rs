@@ -8,10 +8,13 @@ use ncrs_intake::{canonical_path, LocationTransfer, MailSortSource};
 use ncrs_ui_kit::row_scroll::row_into_view;
 
 use super::message::{Decided, MailMessage};
-use super::state::{Change, Link, MailSession, Outcome};
+use super::row_words::mail_note;
+use super::state::{AutomaticQuestion, Change, Link, MailSession, Outcome};
+use super::texts::rule_target;
 use super::work::{plan_task, run_task, undo_task};
 use crate::action::Action;
 use crate::ctx::Ctx;
+use crate::folders::names_in;
 use crate::message::Message;
 use crate::scroll::{LEFT_ROW_ID, LEFT_SCROLL_ID, RIGHT_ROW_ID, RIGHT_SCROLL_ID};
 use crate::state::{Session, State};
@@ -64,6 +67,13 @@ fn plan_when_idle(session: &mut MailSession, ctx: &Ctx) -> Task<Message> {
 /// What a message does while the tab shows a mailbox.
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
     if message == Message::Cancel {
+        if let Some(session) = state
+            .mail
+            .as_mut()
+            .filter(|session| !session.questions.is_empty())
+        {
+            return answer_question(session, false);
+        }
         return cancel(state);
     }
     let Some(session) = state.mail.as_mut() else {
@@ -93,6 +103,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
         Message::PickFolder => pick_folder(session),
         Message::FolderPicked(folder) => folder_picked(session, folder, ctx),
         Message::Stay => toggle_selected(session),
+        Message::File(_) if !session.questions.is_empty() => answer_question(session, true),
         Message::File(_) => only(file(session, ctx)),
         _ => nothing(),
     }
@@ -132,10 +143,28 @@ fn mail_update(session: &mut MailSession, message: MailMessage, ctx: &Ctx) -> St
         MailMessage::Ran(id, result) => ran(session, id, result, ctx),
         MailMessage::Undo => only(undo(session, ctx)),
         MailMessage::Undone(id, result) => undone(session, id, result, ctx),
-        MailMessage::AskAutomatic(asked) => (
-            Task::none(),
-            (!asked.is_empty()).then_some(Action::AskAutomatic(asked)),
-        ),
+        MailMessage::Automatic(yes) => answer_question(session, yes),
+        MailMessage::ToggleOnlyNew => {
+            session.only_new = !session.only_new;
+            nothing()
+        }
+        MailMessage::ToggleTarget(target) => {
+            if !session.flipped_targets.remove(&target) {
+                session.flipped_targets.insert(target);
+            }
+            nothing()
+        }
+        MailMessage::ToggleTag(mail) => {
+            if !session.tagged.remove(&mail) {
+                session.tagged.insert(mail);
+            }
+            nothing()
+        }
+        MailMessage::OpenActivity => (Task::none(), Some(Action::OpenActivity)),
+        MailMessage::SetBlocked(blocked) => {
+            session.blocked = blocked;
+            nothing()
+        }
         MailMessage::Noop => nothing(),
     }
 }
@@ -169,6 +198,9 @@ fn planned(
     session.targets = decided.targets;
     session.rule_names = decided.rule_names;
     session.moves = decided.moves;
+    session.existing = decided.existing;
+    session.target_folders = decided.target_folders;
+    session.today = std::time::SystemTime::now();
     drop_old_changes(session);
     if first || session.selected.is_none() {
         session.selected = session.order().first().copied();
@@ -296,6 +328,22 @@ fn pick_folder(session: &MailSession) -> Step {
     )
 }
 
+/// A folder the user picked was not in the plan: its files are read so the tree shows them.
+fn read_existing(session: &mut MailSession, target: &TargetId, below: &std::path::Path) {
+    let Some(root) = session
+        .targets
+        .iter()
+        .find(|known| known.id == *target)
+        .map(|known| known.path.clone())
+    else {
+        return;
+    };
+    session
+        .existing
+        .entry((target.clone(), below.to_path_buf()))
+        .or_insert_with(|| names_in(&root.join(below)));
+}
+
 fn folder_picked(session: &mut MailSession, folder: Option<std::path::PathBuf>, ctx: &Ctx) -> Step {
     let (Some(picked), Some(mail)) = (folder, session.selected) else {
         return nothing();
@@ -309,7 +357,10 @@ fn folder_picked(session: &mut MailSession, folder: Option<std::path::PathBuf>, 
         })
         .min_by_key(|(_, relative)| relative.components().count());
     match found {
-        Some((target, below)) => change(session, mail, pick(target, Some(below))),
+        Some((target, below)) => {
+            read_existing(session, &target, &below);
+            change(session, mail, pick(target, Some(below)))
+        }
         None => {
             session.error = Some(ctx.lang.text(Msg::FilingViewErrorOutside).to_owned());
             nothing()
@@ -349,7 +400,17 @@ fn outcome_of(session: &MailSession, report: &MailRunReport, lang: Language) -> 
             |msg: Msg, reason: &str| say(lang, msg, &[("mail", &subject), ("reason", reason)]);
         match result {
             MailOutcome::Filed { .. } => outcome.filed += 1,
-            MailOutcome::ChangedSincePlan => outcome.changed += 1,
+            MailOutcome::ChangedSincePlan => {
+                outcome.changed += 1;
+                let who = session.row(*mail).map_or_else(String::new, |row| {
+                    format!("{} \u{b7} {}", row.facts.from, row.facts.subject)
+                });
+                outcome.problems.push(say(
+                    lang,
+                    Msg::FilingViewMailProblemChanged,
+                    &[("mail", &who)],
+                ));
+            }
             MailOutcome::ServerFailed(error) => {
                 outcome.server_failed += 1;
                 let reason = match error {
@@ -405,7 +466,12 @@ fn ran(
     let task = plan_again(session, ctx);
     let (plan, waits) = session.listed();
     let left = (plan.len() + waits.len()).saturating_sub(filed);
-    let asked = report.ask_automatic.clone();
+    let questions: Vec<AutomaticQuestion> = report
+        .ask_automatic
+        .iter()
+        .map(|(rule, oks)| automatic_question(session, *rule, *oks, ctx.lang))
+        .collect();
+    session.questions.extend(questions);
     let filed_action = (report.run.is_some()).then(|| Action::Filed {
         source: std::path::PathBuf::new(),
         transfer: LocationTransfer::Copy,
@@ -413,12 +479,49 @@ fn ran(
         left,
         batch: report.run,
     });
-    let ask = if asked.is_empty() {
-        Task::none()
-    } else {
-        Task::done(Message::Mail(MailMessage::AskAutomatic(asked)))
-    };
-    (Task::batch([task, ask]), filed_action)
+    (task, filed_action)
+}
+
+fn automatic_question(
+    session: &MailSession,
+    rule: ncrs_index::RuleId,
+    oks: u32,
+    lang: Language,
+) -> AutomaticQuestion {
+    let detail = session
+        .rows
+        .iter()
+        .find(|row| row.rule == Some(rule))
+        .map(|row| {
+            let target = rule_target(session, row);
+            let mail = mail_note(session, row, lang);
+            format!(
+                "{} \u{2192} {target} \u{b7} {mail}",
+                session.rule_name(rule)
+            )
+        })
+        .unwrap_or_default();
+    AutomaticQuestion {
+        rule,
+        oks,
+        name: session.rule_name(rule).to_owned(),
+        detail,
+    }
+}
+
+/// The first question is answered; a yes makes the rule automatic.
+fn answer_question(session: &mut MailSession, yes: bool) -> Step {
+    if session.questions.is_empty() {
+        return nothing();
+    }
+    let asked = session.questions.remove(0);
+    (
+        Task::none(),
+        yes.then_some(Action::MakeAutomatic {
+            rule: asked.rule,
+            oks: asked.oks,
+        }),
+    )
 }
 
 fn undo(session: &mut MailSession, ctx: &Ctx) -> Task<Message> {

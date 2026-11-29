@@ -48,6 +48,7 @@ fn status_bar<'a>(app: &'a App, failure: Option<&'a str>) -> iced::Element<'a, M
             test_folder: None,
             date_format: ncrs_core::DateFormat::Iso,
             mail_trouble: None,
+            mail: None,
         },
         failure,
         None,

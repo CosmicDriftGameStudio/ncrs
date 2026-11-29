@@ -224,6 +224,7 @@ fn account(kind: MailKind) -> MailAccount {
         folders: Vec::new(),
         since: MailSince::All,
         skip_attachments: false,
+        learn: true,
         paused: false,
     }
 }

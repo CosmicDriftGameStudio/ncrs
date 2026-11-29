@@ -248,8 +248,12 @@ impl App {
         {
             self.panels.active = self.search.side;
         }
+        if let Some(view) = self.search.view.as_mut() {
+            view.now = std::time::SystemTime::now();
+        }
         let (task, asked) = ncrs_search::update(&mut self.search, message, &ctx);
         let mapped = task.map(Message::Search);
+
         match asked {
             Some(action) => Task::batch([mapped, self.run_search_action(action)]),
             None => mapped,

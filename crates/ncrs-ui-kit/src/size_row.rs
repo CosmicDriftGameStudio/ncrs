@@ -2,10 +2,10 @@
 //! folder, the reason, the size. Used by the Platz tab for every group.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, mouse_area, row, text, Space};
+use iced::widget::{column, container, mouse_area, rich_text, row, span, text, Space};
 use iced::{alignment, Color, Element, Length};
 
-use crate::format::ellipsize_middle;
+use crate::format::{ellipsize_end, ellipsize_middle};
 use crate::git_rows::{ref_chip, RefChipKind};
 use crate::git_state::RunOutcome;
 use crate::kit::{self, icon, Check};
@@ -13,9 +13,16 @@ use crate::layout::SIZE_COLUMN_WIDTH;
 use crate::palette::Palette;
 use crate::theme::git;
 use crate::theme::{self, font_size, size, spacing};
+use crate::APP_FONT_BOLD;
 
 /// What fits under the name before the folder is cut in the middle.
 const PATH_CHARS: usize = 60;
+
+/// How many characters of the note under a row show; the rest is an ellipsis.
+const NOTE_CHARS: usize = 56;
+
+/// How many characters of a check that stays on one line show; the rest is an ellipsis.
+const CHECK_LINE_CHARS: usize = 32;
 const TICK_CELL: f32 = 28.0;
 const BAR_PORTIONS: u16 = 1000;
 const BAR_HEIGHT: f32 = 8.0;
@@ -56,25 +63,16 @@ fn filled_portions(fraction: f32) -> u16 {
 }
 
 /// The bar of a row against the biggest of the list.
-pub fn size_bar<'a, M: 'a>(fraction: f32, color: Color, palette: &Palette) -> Element<'a, M> {
-    bar_of(fraction, color, false, palette)
+pub fn size_bar<'a, M: 'a>(fraction: f32, color: Color) -> Element<'a, M> {
+    bar_of(fraction, color, false)
 }
 
 /// A bar for what is gone: the filled part is cut into stripes.
-pub fn size_bar_hatched<'a, M: 'a>(
-    fraction: f32,
-    color: Color,
-    palette: &Palette,
-) -> Element<'a, M> {
-    bar_of(fraction, color, true, palette)
+pub fn size_bar_hatched<'a, M: 'a>(fraction: f32, color: Color) -> Element<'a, M> {
+    bar_of(fraction, color, true)
 }
 
-fn bar_of<'a, M: 'a>(
-    fraction: f32,
-    color: Color,
-    hatched: bool,
-    palette: &Palette,
-) -> Element<'a, M> {
+fn bar_of<'a, M: 'a>(fraction: f32, color: Color, hatched: bool) -> Element<'a, M> {
     let filled = filled_portions(fraction);
     let part = |portion: u16, tint: Color| {
         container("")
@@ -102,10 +100,7 @@ fn bar_of<'a, M: 'a>(
         }
     }
     if filled < BAR_PORTIONS {
-        bar = bar.push(part(
-            BAR_PORTIONS - filled,
-            palette.border_inactive.scale_alpha(0.4),
-        ));
+        bar = bar.push(Space::new().width(Length::FillPortion(BAR_PORTIONS - filled)));
     }
     container(bar).width(size::SIZE_BAR_WIDTH).into()
 }
@@ -139,7 +134,7 @@ impl CheckTone {
         match self {
             Self::Ok => palette.success,
             Self::Decide => theme::space::decide(),
-            Self::Blocked => palette.error,
+            Self::Blocked => palette.dim_text,
         }
     }
 }
@@ -158,6 +153,12 @@ pub struct SizeRowExt<M> {
     pub action: Option<(String, M)>,
     /// The row has the cell for the button, empty without `action`.
     pub action_column: bool,
+    /// The folder stands after the name on the same line.
+    pub inline_path: bool,
+    /// A dim second line under the name; the row is then two lines high.
+    pub note: Option<String>,
+    /// The layout of a result: mark, name, folder, bar with size, then what became of the row.
+    pub result_layout: bool,
 }
 
 impl<M> Default for SizeRowExt<M> {
@@ -169,7 +170,41 @@ impl<M> Default for SizeRowExt<M> {
             gone: false,
             action: None,
             action_column: false,
+            inline_path: false,
+            note: None,
+            result_layout: false,
         }
+    }
+}
+
+/// The height of a row with the folder after the name and no second line.
+pub const SIZE_ROW_COMPACT: f32 = 28.0;
+
+/// How high a row is: compact when it has no second line to show.
+pub fn size_row_height(inline_path: bool, has_note: bool) -> f32 {
+    if inline_path && !has_note {
+        SIZE_ROW_COMPACT
+    } else {
+        size::SIZE_ROW
+    }
+}
+
+/// The size, in bold; struck through and dim when the thing is gone.
+fn size_cell<'a, M: 'a>(words: String, ink: Color, gone: bool) -> Element<'a, M> {
+    if gone {
+        rich_text::<(), M, iced::Theme, iced::Renderer>([span(words)
+            .color(ink)
+            .strikethrough(true)])
+        .size(font_size::BODY)
+        .wrapping(Wrapping::None)
+        .into()
+    } else {
+        text(words)
+            .size(font_size::BODY)
+            .font(APP_FONT_BOLD)
+            .color(ink)
+            .wrapping(Wrapping::None)
+            .into()
     }
 }
 
@@ -182,7 +217,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
     ext: SizeRowExt<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let (ink, dim_ink) = if item.cursor {
+    let (ink, dim_ink) = if item.cursor && !ext.result_layout {
         (palette.cursor_text, palette.cursor_text)
     } else if ext.gone {
         (palette.dim_text, palette.dim_text)
@@ -203,32 +238,108 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         .into(),
         None => line(item.name, font_size::BODY, ink),
     };
-    let names = column![
-        name_line,
-        line(
-            ellipsize_middle(&item.path, PATH_CHARS),
-            font_size::SMALL,
-            dim_ink
-        ),
-    ];
+    let has_note = ext.note.is_some();
+    let path_line = line(
+        ellipsize_middle(&item.path, PATH_CHARS),
+        font_size::SMALL,
+        dim_ink,
+    );
+    let names: Element<'a, M> = if ext.result_layout {
+        name_line
+    } else if ext.inline_path {
+        let first = row![name_line, path_line]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center);
+        match ext.note {
+            Some(note) => column![
+                first,
+                line(ellipsize_end(&note, NOTE_CHARS), font_size::SMALL, dim_ink)
+            ]
+            .into(),
+            None => first.into(),
+        }
+    } else {
+        column![name_line, path_line].into()
+    };
+    let row_height = size_row_height(ext.inline_path || ext.result_layout, has_note);
+    let mark_kind = item.outcome.as_ref().map(|(kind, _)| *kind);
     let reason: Element<'a, M> = match item.outcome {
         Some((outcome, words)) => {
             let outcome_ink = outcome.color(palette);
             row![
-                icon(outcome.icon(), outcome_ink),
-                wrapped_line(words, font_size::SMALL, outcome_ink)
+                outcome_glyph(outcome, ext.result_layout, outcome_ink),
+                if ext.result_layout {
+                    line(words, font_size::SMALL, outcome_ink)
+                } else {
+                    wrapped_line(words, font_size::SMALL, outcome_ink)
+                }
             ]
             .spacing(spacing::XS)
             .align_y(alignment::Vertical::Center)
             .into()
         }
+        None if ext.result_layout => line(item.reason, font_size::SMALL, dim_ink),
         None => wrapped_line(item.reason, font_size::SMALL, dim_ink),
     };
     let bar = if ext.gone {
-        size_bar_hatched(item.fraction, item.color, palette)
+        size_bar_hatched(item.fraction, item.color)
     } else {
-        size_bar(item.fraction, item.color, palette)
+        size_bar(item.fraction, item.color)
     };
+    if ext.result_layout {
+        let mark: Element<'a, M> = match mark_kind {
+            Some(kind) => outcome_glyph(kind, true, kind.color(palette)),
+            None => Space::new().into(),
+        };
+        let folder = line(
+            ellipsize_middle(&item.path, PATH_CHARS),
+            font_size::SMALL,
+            dim_ink,
+        );
+        let mut cells = row![
+            container(mark).width(TICK_CELL),
+            container(names)
+                .width(Length::FillPortion(size::SIZE_NAME_PORTION))
+                .clip(true),
+            container(folder)
+                .width(Length::FillPortion(size::SIZE_NAME_PORTION))
+                .clip(true),
+            row![
+                bar,
+                container(size_cell(item.size_text, ink, ext.gone))
+                    .width(SIZE_COLUMN_WIDTH)
+                    .align_x(alignment::Horizontal::Right),
+            ]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center),
+            container(reason)
+                .width(Length::FillPortion(size::SIZE_REASON_PORTION))
+                .clip(true),
+        ]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
+        if ext.action_column {
+            let cell: Element<'a, M> = match ext.action {
+                Some((label, message)) => {
+                    kit::button(&label, Some(message), kit::Tone::Secondary, palette)
+                }
+                None => Space::new().into(),
+            };
+            cells = cells.push(
+                container(cell)
+                    .width(size::SIZE_ACTION_WIDTH)
+                    .align_x(alignment::Horizontal::Right),
+            );
+        }
+        return finish_row(
+            cells,
+            row_height,
+            item.cursor,
+            ext.result_layout,
+            item.on_press,
+            palette,
+        );
+    }
     let mut cells = row![
         container(tick).width(TICK_CELL),
         bar,
@@ -249,11 +360,24 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
                 } else {
                     tone.ink(palette)
                 };
-                let shown = match tone {
-                    CheckTone::Ok => format!("\u{2713} {words}"),
-                    CheckTone::Decide | CheckTone::Blocked => words,
-                };
-                wrapped_line(shown, font_size::SMALL, tint)
+                match tone {
+                    CheckTone::Ok => row![
+                        line("\u{2713}".to_owned(), font_size::SMALL, tint),
+                        line(
+                            ellipsize_end(&words, CHECK_LINE_CHARS),
+                            font_size::SMALL,
+                            ink
+                        )
+                    ]
+                    .spacing(spacing::XS)
+                    .into(),
+                    CheckTone::Decide => wrapped_line(words, font_size::SMALL, tint),
+                    CheckTone::Blocked => line(
+                        ellipsize_end(&words, CHECK_LINE_CHARS),
+                        font_size::SMALL,
+                        tint,
+                    ),
+                }
             }
             None => Space::new().into(),
         };
@@ -264,7 +388,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         );
     }
     cells = cells.push(
-        container(line(item.size_text, font_size::BODY, ink))
+        container(size_cell(item.size_text, ink, ext.gone))
             .width(SIZE_COLUMN_WIDTH)
             .align_x(alignment::Horizontal::Right),
     );
@@ -281,15 +405,44 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
                 .align_x(alignment::Horizontal::Right),
         );
     }
+    finish_row(
+        cells,
+        row_height,
+        item.cursor,
+        ext.result_layout,
+        item.on_press,
+        palette,
+    )
+}
+
+/// `quiet`: the cursor row stays grey with the focus frame, as in the decide list, instead of the
+/// cursor fill.
+fn finish_row<'a, M: Clone + 'a>(
+    cells: iced::widget::Row<'a, M>,
+    row_height: f32,
+    cursor: bool,
+    quiet: bool,
+    on_press: Option<M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let colors = *palette;
     let framed = container(cells)
         .padding([0.0, spacing::XL])
         .width(Length::Fill)
         // Fixed: the list's scroll and menu maths count rows of exactly this height; two wrapped lines fit.
-        .height(size::SIZE_ROW)
+        .height(row_height)
         .clip(true)
         .align_y(alignment::Vertical::Center)
-        .style(git::marked_row(palette, item.cursor, false));
-    match item.on_press {
+        .style(move |theme: &iced::Theme| {
+            if cursor && quiet {
+                let mut style = git::marked_row(&colors, false, false)(theme);
+                style.background = Some(iced::Background::Color(colors.tagged_inactive));
+                style.border = theme::focus_border(&colors);
+                return style;
+            }
+            git::marked_row(&colors, cursor, false)(theme)
+        });
+    match on_press {
         Some(message) => mouse_area(framed).on_press(message).into(),
         None => framed.into(),
     }
@@ -345,12 +498,73 @@ pub fn size_row_header<'a, M: 'a>(header: SizeRowHeader, palette: &Palette) -> E
     .into()
 }
 
+/// The words over the columns of a row in the result layout.
+#[derive(Debug, Clone)]
+pub struct ResultRowHeader {
+    pub name: String,
+    pub folder: String,
+    pub size: String,
+    pub result: String,
+    pub action_column: bool,
+}
+
+pub fn result_row_header<'a, M: 'a>(header: ResultRowHeader, palette: &Palette) -> Element<'a, M> {
+    let label = |words: String| -> Element<'a, M> {
+        text(words.to_uppercase())
+            .size(font_size::SMALL)
+            .color(palette.dim_text)
+            .wrapping(Wrapping::None)
+            .into()
+    };
+    let mut cells = row![
+        Space::new().width(TICK_CELL),
+        container(label(header.name)).width(Length::FillPortion(size::SIZE_NAME_PORTION)),
+        container(label(header.folder)).width(Length::FillPortion(size::SIZE_NAME_PORTION)),
+        container(label(header.size)).width(size::SIZE_BAR_WIDTH + spacing::M + SIZE_COLUMN_WIDTH),
+        container(label(header.result)).width(Length::FillPortion(size::SIZE_REASON_PORTION)),
+    ]
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center);
+    if header.action_column {
+        cells = cells.push(Space::new().width(size::SIZE_ACTION_WIDTH));
+    }
+    column![
+        container(cells)
+            .padding([0.0, spacing::XL])
+            .width(Length::Fill)
+            .height(size::COLUMN_HEADER)
+            .align_y(alignment::Vertical::Center),
+        theme::horizontal_rule(palette.border_inactive),
+    ]
+    .into()
+}
+
 impl<M> std::fmt::Debug for SizeRowExt<M> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("SizeRowExt")
             .field("gone", &self.gone)
             .finish_non_exhaustive()
     }
+}
+
+/// The mark of an outcome: a bare glyph in the result layout (the board's ✓ and pause), an icon
+/// elsewhere. Text glyphs only where they are no color emoji on a Mac.
+fn outcome_glyph<'a, M: 'a>(outcome: RunOutcome, bare: bool, ink: Color) -> Element<'a, M> {
+    if !bare {
+        return icon(outcome.icon(), ink);
+    }
+    let glyph = match outcome {
+        RunOutcome::Running => "\u{2026}",
+        RunOutcome::Updated | RunOutcome::AlreadyCurrent => "\u{2713}",
+        RunOutcome::Skipped => "\u{2016}",
+        RunOutcome::Failed => "\u{2717}",
+    };
+    text(glyph)
+        .size(font_size::SMALL)
+        .font(APP_FONT_BOLD)
+        .color(ink)
+        .wrapping(Wrapping::None)
+        .into()
 }
 
 #[cfg(test)]

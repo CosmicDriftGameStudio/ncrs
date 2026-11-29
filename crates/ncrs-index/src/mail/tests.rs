@@ -322,6 +322,59 @@ fn the_mails_of_a_file_are_found_by_its_hash_also_after_it_was_moved() {
 }
 
 #[test]
+fn the_origins_of_many_files_come_in_one_lookup_with_the_newest_mail_each() {
+    let (_dir, mut index) = plain_index();
+    let file = index.insert_document(&new_document(SHARED_SEED)).unwrap();
+    let alone = index.insert_document(&new_document(1)).unwrap();
+    let older = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    let newer = index.insert_mail(&mail(2, "INBOX", 2)).unwrap().id;
+    let hash = ContentHash([SHARED_SEED; 32]);
+    index
+        .link_attachment(older, "2", "a.pdf", &hash, 10, "")
+        .unwrap();
+    index
+        .link_attachment(newer, "2", "a.pdf", &hash, 10, "")
+        .unwrap();
+    let path_of = |id| index.document(id).unwrap().unwrap().path;
+    let (with_mail, without_mail) = (path_of(file), path_of(alone));
+
+    let origins = index
+        .mail_origins_of_paths(&[with_mail.clone(), without_mail, "/not/indexed".into()])
+        .unwrap();
+
+    assert_eq!(origins.len(), 1);
+    assert_eq!(
+        origins[&with_mail],
+        index.mail_origin_of_file(file).unwrap().unwrap()
+    );
+}
+
+#[test]
+fn a_file_knows_the_newest_mail_it_came_with() {
+    let (_dir, mut index) = plain_index();
+    let file = index.insert_document(&new_document(SHARED_SEED)).unwrap();
+    let alone = index.insert_document(&new_document(1)).unwrap();
+    let older = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    let newer = index.insert_mail(&mail(2, "INBOX", 2)).unwrap().id;
+    let hash = ContentHash([SHARED_SEED; 32]);
+    index
+        .link_attachment(older, "2", "a.pdf", &hash, 10, "")
+        .unwrap();
+    index
+        .link_attachment(newer, "2", "a.pdf", &hash, 10, "")
+        .unwrap();
+
+    let origin = index.mail_origin_of_file(file).unwrap().unwrap();
+
+    assert_eq!(origin.sender, "Ada <ada@example.org>");
+    assert_eq!(
+        origin.sent_at,
+        Some(Utc.with_ymd_and_hms(2026, 5, 2, 8, 0, 0).unwrap())
+    );
+    assert_eq!(index.mail_origin_of_file(alone).unwrap(), None);
+}
+
+#[test]
 fn a_file_without_a_mail_has_none_and_a_mail_id_is_no_file() {
     let (_dir, mut index) = plain_index();
     let file = index.insert_document(&new_document(1)).unwrap();
@@ -476,4 +529,46 @@ fn an_attachment_keeps_the_size_it_was_linked_with() {
 
     assert_eq!(attachments.len(), 1);
     assert_eq!(attachments[0].size, 4096);
+}
+
+#[test]
+fn a_hit_carries_the_size_of_its_attachments_and_their_tags() {
+    let (_dir, mut index) = plain_index();
+    let id = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    let hash = ContentHash([SHARED_SEED; 32]);
+    index
+        .link_attachment(id, "2", "bill.pdf", &hash, 1_500, "bill text")
+        .unwrap();
+    index
+        .connection()
+        .execute_batch(
+            "INSERT INTO tag (name, name_key) VALUES ('Strom', 'strom');
+             INSERT INTO document_tag (document_id, tag_id, automatic)
+             SELECT attachment_document_id, (SELECT id FROM tag WHERE name = 'Strom'), 1
+             FROM mail_attachment;",
+        )
+        .unwrap();
+
+    let hits = index.search_mails(&query("rent")).unwrap();
+
+    assert_eq!(hits[0].size, Some(1_500));
+    assert_eq!(hits[0].tags, ["Strom"]);
+}
+
+#[test]
+fn only_a_mail_the_server_lost_can_be_removed_from_the_index() {
+    let (_dir, mut index) = plain_index();
+    let kept = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    let lost = index.insert_mail(&mail(2, "INBOX", 2)).unwrap().id;
+    index
+        .mark_gone(lost, Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap())
+        .unwrap();
+
+    assert!(!index.remove_gone_mail(kept).unwrap());
+    assert!(index.remove_gone_mail(lost).unwrap());
+    assert!(!index.remove_gone_mail(lost).unwrap());
+
+    let found = index.search_mails(&query("rent")).unwrap();
+    assert_eq!(found.iter().map(|hit| hit.id).collect::<Vec<_>>(), [kept]);
+    assert!(index.mail_places(lost).unwrap().is_empty());
 }

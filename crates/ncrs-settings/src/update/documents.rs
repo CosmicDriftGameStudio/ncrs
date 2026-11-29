@@ -16,6 +16,8 @@ use crate::facts::ModelKind;
 use crate::folders::{self, AddAs};
 use crate::message::{AiModelMessage, Message, SettingChange, SettingsMessage};
 use crate::model_removal::remove_model_files;
+use crate::settings::view::{space_list_target, space_without, ListTarget};
+use crate::settings::{SettingsState, SpaceSelection};
 use crate::state::Settings;
 use crate::write::write_setting;
 
@@ -31,6 +33,20 @@ pub fn update(
             Task::none()
         }
         SettingsMessage::SpaceListKey(key) => space_list_key(settings, key, ctx, actions),
+        SettingsMessage::SelectSpaceFolder { kind, position } => page_flag(settings, |state| {
+            state.space_selected = Some(SpaceSelection { kind, position })
+        }),
+        SettingsMessage::RemoveSelectedSpaceFolder(kind) => {
+            let of_list = settings
+                .page
+                .as_ref()
+                .and_then(|state| state.space_selected)
+                .filter(|chosen| chosen.kind == kind);
+            match of_list {
+                Some(selected) => remove_space_folder(settings, ctx, selected),
+                None => Task::none(),
+            }
+        }
         SettingsMessage::FolderPicked { path: None, .. } => Task::none(),
         SettingsMessage::FolderPicked {
             kind,
@@ -226,7 +242,7 @@ fn space_list_key(
 ) -> Task<Message> {
     use crate::focus::Area;
     use crate::message::SpaceListKey;
-    use crate::settings::view::space_list_target;
+
     let Some(state) = settings.page.as_ref() else {
         return Task::none();
     };
@@ -245,6 +261,7 @@ fn space_list_key(
         &current,
         &state.space_drives,
         state.sandboxed,
+        ctx.home,
     ) else {
         return Task::none();
     };
@@ -253,15 +270,69 @@ fn space_list_key(
             actions.push(Action::PickFolder(target.kind));
             Task::none()
         }
-        (SpaceListKey::Remove, Some(position)) => change_space(settings, ctx, |before| {
-            let mut next = before.clone();
-            match target.kind {
-                AddAs::SpaceRegenerable => next.own_regenerable.remove(position),
-                _ => next.never_touch.remove(position),
-            };
-            next
-        }),
+        (SpaceListKey::Remove, Some(position)) => remove_space_folder(
+            settings,
+            ctx,
+            SpaceSelection {
+                kind: target.kind,
+                position,
+            },
+        ),
         (SpaceListKey::Remove, None) => Task::none(),
+    }
+}
+
+/// Writes the settings without the selected entry; the selection goes, as the places move up.
+fn remove_space_folder(
+    settings: &mut Settings,
+    ctx: &Ctx<'_>,
+    selected: SpaceSelection,
+) -> Task<Message> {
+    if let Some(state) = settings.page.as_mut() {
+        state.space_selected = None;
+    }
+    change_space(settings, ctx, |before| {
+        space_without(before, selected.kind, selected.position, ctx.home)
+    })
+}
+
+/// `current` with the names of `drives` added to the drives it knows.
+pub(in crate::update) fn with_drives_remembered(
+    current: &SpaceSettings,
+    drives: &[crate::message::DriveRow],
+) -> SpaceSettings {
+    let mut next = current.clone();
+    for drive in drives {
+        if !next.known_drives.contains(&drive.name) {
+            next.known_drives.push(drive.name.clone());
+        }
+    }
+    next
+}
+
+/// Keeps the folder under the keyboard focus as the selection, so that the "Remove" button, which
+/// takes the focus itself when it is clicked, still knows it.
+pub(in crate::update) fn track_space_selection(state: &mut SettingsState, home: &std::path::Path) {
+    use crate::focus::Area;
+    if state.feature != ncrs_config::SettingsFeature::Space || state.focus.area != Area::Rows {
+        return;
+    }
+    let Some(current) = state.config().map(|config| config.space.clone()) else {
+        return;
+    };
+    let target = space_list_target(
+        state.focus.row,
+        &current,
+        &state.space_drives,
+        state.sandboxed,
+        home,
+    );
+    if let Some(ListTarget {
+        kind,
+        folder: Some(position),
+    }) = target
+    {
+        state.space_selected = Some(SpaceSelection { kind, position });
     }
 }
 

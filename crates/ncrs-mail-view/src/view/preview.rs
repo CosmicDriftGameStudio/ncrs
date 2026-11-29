@@ -5,15 +5,20 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use iced::widget::{column, container, row, Column, Row};
-use iced::{Element, Length, Padding};
+use iced::{alignment, Element, Length, Padding};
+use ncrs_core::tags::ShownTags;
 use ncrs_core::{EntryDetails, FileEntry, Selection};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::column_header::ColumnLayout;
 use ncrs_ui_kit::compare_cell::CompareCell;
-use ncrs_ui_kit::file_row::{file_row, RowClick, RowExtras, SizeProgress};
+use ncrs_ui_kit::file_row::{
+    file_row, HermesCell, HermesContent, RowClick, RowExtras, SizeProgress,
+};
 use ncrs_ui_kit::git_mark::GitCell;
-use ncrs_ui_kit::kit::{self, Tone};
-use ncrs_ui_kit::mail_kit::{mail_header, MailFact, MailHeader};
+use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
+use ncrs_ui_kit::hermes_state_line::{hermes_state_line, HermesStateLine, StateWord};
+use ncrs_ui_kit::kit::{self, Icon, Tone};
+use ncrs_ui_kit::mail_kit::{mail_header, mail_list_head, MailFact, MailHeader, MailListHead};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::{page_paragraph, page_source};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
@@ -22,7 +27,7 @@ use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::shortcuts::Shortcut;
 use crate::source::{AttachmentItem, AttachmentProblem, MailBody};
-use crate::state::State;
+use crate::state::{Pane, State};
 use crate::texts::fill;
 
 use crate::update::PREVIEW_ID;
@@ -61,7 +66,17 @@ fn attachment<'a>(
         RowExtras {
             columns: ColumnLayout::standard(ctx.lang),
             special: None,
-            hermes: None,
+            hermes: item.filed_state.map(|state| {
+                HermesCell::new(
+                    HermesContent::File(state),
+                    None,
+                    ctx.lang,
+                    palette,
+                    0.0,
+                    ShownTags::default(),
+                    ctx.window.width / 2.0,
+                )
+            }),
             compare: CompareCell::default(),
             hit_scope: None,
             third_line: None,
@@ -71,29 +86,59 @@ fn attachment<'a>(
         },
     );
     let mut block = Column::new().push(listed);
-    if !target.is_empty() {
-        block = block.push(container(kit::dim(target, palette)).padding([spacing::XS, spacing::M]));
-    }
-    if let Some(path) = &item.filed_as {
-        block = block.push(
-            container(kit::small_button(
-                ctx.lang.text(Msg::MailViewShowFile),
-                Some(Message::ShowFile(path.clone())),
-                Tone::Secondary,
-                palette,
-            ))
-            .padding([spacing::XS, spacing::M]),
-        );
-    }
-    if item.problem == Some(AttachmentProblem::Encrypted) {
-        block = block.push(kit::warning_box(
-            fill(
-                ctx.lang,
-                Msg::MailViewAttachmentEncrypted,
-                &[("{name}", &item.file_name)],
-            ),
+    let word = state_label(HermesFileState::Filed, ctx.lang);
+    let mut target_line = Row::new()
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
+    let has_target = !target.is_empty() || item.filed_as.is_some();
+    if let Some(rest) = target.strip_prefix(word) {
+        target_line = target_line.push(hermes_state_line(
+            HermesStateLine {
+                word: StateWord::File(HermesFileState::Filed),
+                note: rest,
+                detail: "",
+                with_icon: false,
+                word_ink: None,
+                detail_ink: palette.dim_text,
+                font: font_size::SMALL,
+                lang: ctx.lang,
+            },
             palette,
         ));
+    } else if !target.is_empty() {
+        target_line = target_line.push(kit::dim(target, palette));
+    }
+    if let Some(path) = &item.filed_as {
+        target_line = target_line.push(kit::text_link(
+            ctx.lang.text(Msg::MailViewShowFile),
+            Message::ShowFile(path.clone()),
+            palette,
+        ));
+    }
+    if has_target {
+        block = block.push(container(target_line).padding([spacing::XS, spacing::M]));
+    }
+    if item.problem == Some(AttachmentProblem::Encrypted) {
+        block = block.push(
+            container(
+                row![
+                    kit::icon(Icon::TriangleAlert, palette.error),
+                    kit::error_line(
+                        fill(
+                            ctx.lang,
+                            Msg::MailViewAttachmentEncrypted,
+                            &[("{name}", &item.file_name)],
+                        ),
+                        palette,
+                    ),
+                ]
+                .spacing(spacing::M)
+                .align_y(alignment::Vertical::Center),
+            )
+            .padding(spacing::M)
+            .width(Length::Fill)
+            .style(theme::outlined_in(palette.error)),
+        );
     }
     block.into()
 }
@@ -220,6 +265,43 @@ fn waiting_box<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .into()
 }
 
+/// The answer to this mail did not go out: it stays as a draft, and can be sent again.
+fn outbox_box<'a>(words: crate::OutboxWords, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let palette = ctx.palette;
+    let mut links = Row::new()
+        .spacing(spacing::M)
+        .push(kit::dim(words.reply_line, palette));
+    links = links.push(kit::text_link(
+        ctx.lang.text(Msg::MailViewOutboxOpenDraft),
+        Message::OutboxOpenDraft,
+        palette,
+    ));
+    if words.needs_account {
+        links = links.push(kit::text_link(
+            ctx.lang.text(Msg::MailViewComposeOpenAccounts),
+            Message::OpenAccounts,
+            palette,
+        ));
+    }
+    let head = row![
+        kit::icon(Icon::TriangleAlert, palette.error),
+        container(kit::error_line(words.headline, palette)).width(Length::Fill),
+        kit::small_button(
+            ctx.lang.text(Msg::MailViewComposeSendAgain),
+            Some(Message::OutboxResend),
+            Tone::Secondary,
+            palette,
+        ),
+    ]
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center);
+    container(column![head, links].spacing(spacing::XS))
+        .padding(spacing::M)
+        .width(Length::Fill)
+        .style(theme::outlined_in(palette.error))
+        .into()
+}
+
 /// The mail would load remote images and neither "once" nor "always" was said.
 fn images_blocked(state: &State, body: &MailBody) -> bool {
     let sender = crate::update::sender_address(&body.from);
@@ -285,20 +367,24 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
     let mut facts = vec![MailFact {
         label: ctx.lang.text(Msg::MailViewFactFrom),
         value: body.map_or(item.sender.as_str(), |loaded| loaded.from.as_str()),
+        chip: "",
     }];
     if let Some(loaded) = body {
         facts.push(MailFact {
             label: ctx.lang.text(Msg::MailViewFactTo),
             value: &loaded.to,
+            chip: "",
         });
     }
     facts.push(MailFact {
         label: ctx.lang.text(Msg::MailViewFactDate),
         value: &state.shown.date,
+        chip: "",
     });
     facts.push(MailFact {
         label: ctx.lang.text(Msg::MailViewFactAccount),
         value: &state.shown.account_line,
+        chip: if big { "" } else { &item.account_label },
     });
     let attachments = body.map_or_else(Vec::new, |loaded| {
         loaded
@@ -315,7 +401,20 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
             })
             .collect()
     });
-    let mut page = column![
+    let mut page = Column::new();
+    if !big {
+        page = page.push(mail_list_head(
+            MailListHead {
+                title: &item.subject,
+                counts: &state.shown.account_line,
+                loading: "",
+                right: ctx.lang.text(Msg::MailViewPreviewViewLabel),
+                active: state.focus() == Pane::Preview,
+            },
+            palette,
+        ));
+    }
+    page = page.push(column![
         mail_header(
             MailHeader {
                 subject: &item.subject,
@@ -326,7 +425,7 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
             palette,
         ),
         theme::horizontal_rule(palette.border_inactive),
-    ];
+    ]);
     let mut text_block = Column::new().spacing(spacing::M).padding(spacing::L);
     if big {
         text_block = text_block
@@ -334,10 +433,22 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
             .push(source_toggle(state, ctx));
     }
     if let Some(filing) = body.and_then(|loaded| loaded.filing.as_ref()) {
-        text_block = text_block.push(filing_lines(state, filing.rule.is_some(), ctx));
+        let lines = filing_lines(state, filing.rule.is_some(), ctx);
+        text_block = text_block.push(if big {
+            lines
+        } else {
+            container(lines)
+                .padding(spacing::M)
+                .width(Length::Fill)
+                .style(theme::outlined_in(palette.border_inactive))
+                .into()
+        });
         if filing.waiting {
             text_block = text_block.push(waiting_box(ctx));
         }
+    }
+    if let Some(words) = crate::outbox_words(state, ctx.lang) {
+        text_block = text_block.push(outbox_box(words, ctx));
     }
     if item.gone_since.is_some() {
         text_block = text_block.push(gone_box(state, ctx));
@@ -364,6 +475,9 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
         None => {
             text_block = text_block.push(kit::dim(ctx.lang.text(Msg::MailViewLoading), palette));
         }
+    }
+    if !big {
+        text_block = text_block.push(kit::dim(ctx.lang.text(Msg::MailViewPreviewHint), palette));
     }
     page = page.push(text_block);
     let id = if big {

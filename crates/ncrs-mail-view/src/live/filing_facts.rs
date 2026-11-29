@@ -66,14 +66,43 @@ pub fn filing_of(
 }
 
 pub fn earlier_from(index: &Index, header: &MailHeader) -> Result<Vec<EarlierMail>, SourceError> {
-    Ok(index
+    let mut mails = Vec::new();
+    for earlier in index
         .earlier_mails_from(&header.sender, header.id, EARLIER_MAILS)
         .map_err(failed)?
-        .into_iter()
-        .map(|earlier| EarlierMail {
+    {
+        let place = index
+            .mail_places(earlier.id)
+            .map_err(failed)?
+            .into_iter()
+            .next();
+        let mut filed_state = None;
+        let mut filed_file = None;
+        if let Some(attachment) = index.attachments_of(earlier.id).map_err(failed)?.first() {
+            if let Some(file) = index
+                .filed_copy_of_attachment(attachment.document)
+                .map_err(failed)?
+            {
+                filed_state = state_of(file.status);
+                filed_file = file
+                    .path
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned());
+            }
+        }
+        mails.push(EarlierMail {
             id: earlier.id,
             subject: earlier.subject,
             sent_at: earlier.sent_at.map(SystemTime::from),
-        })
-        .collect())
+            account: place
+                .as_ref()
+                .map(|spot| spot.account.clone())
+                .unwrap_or_default(),
+            folder: place.map(|spot| spot.folder).unwrap_or_default(),
+            filed_state,
+            filed_file,
+            gone_since: earlier.gone_since.map(SystemTime::from),
+        });
+    }
+    Ok(mails)
 }

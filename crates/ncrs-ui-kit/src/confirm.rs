@@ -1,8 +1,8 @@
 //! The question before something is deleted: what goes, in a list, and two
 //! buttons. It opens on Cancel, so Enter alone never deletes anything.
 
-use iced::widget::column;
-use iced::{Element, Size};
+use iced::widget::{column, row};
+use iced::{Element, Length, Size};
 use ncrs_i18n::Language;
 
 use crate::frame::{DialogSize, Frame, KeyHints};
@@ -88,6 +88,55 @@ pub fn focus_ring<'a, M: 'a>(
             ..container::Style::default()
         })
         .into()
+}
+
+/// The confirm of the design boards: a header band with "Esc", the buttons right-aligned at the
+/// bottom of the content and the hint right-aligned under them.
+pub fn confirm_dialog_banded<'a, M: Clone + 'a>(
+    confirm: Confirm<'a, M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let mut content = column![kit::paragraph(confirm.body, palette)].spacing(spacing::M);
+    if let Some(list) = confirm.list {
+        content = content.push(list);
+    }
+    let cancel = focus_ring(
+        dialog_button(
+            confirm.cancel,
+            confirm.on_cancel.clone(),
+            Tone::Secondary,
+            palette,
+        ),
+        confirm.focus == ConfirmFocus::Cancel,
+        palette,
+    );
+    let accept = focus_ring(
+        dialog_button(confirm.confirm, confirm.on_confirm, confirm.tone, palette),
+        confirm.focus == ConfirmFocus::Confirm,
+        palette,
+    );
+    let mut bottom = column![row![cancel, accept].spacing(spacing::M)]
+        .spacing(spacing::XS)
+        .align_x(iced::Alignment::End);
+    if let Some(hint) = confirm.hint {
+        bottom = bottom.push(kit::dim_line(hint, palette));
+    }
+    content = content.push(
+        container(bottom)
+            .width(Length::Fill)
+            .align_x(iced::alignment::Horizontal::Right),
+    );
+    Frame::new(
+        confirm.title,
+        content,
+        confirm.size,
+        confirm.window,
+        confirm.lang,
+        palette,
+    )
+    .banded()
+    .on_close(confirm.on_cancel)
+    .into_element()
 }
 
 pub fn confirm_dialog<'a, M: Clone + 'a>(

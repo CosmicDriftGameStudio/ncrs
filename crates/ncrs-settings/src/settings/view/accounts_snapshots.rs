@@ -9,14 +9,15 @@ mod ui_tests {
     use ncrs_config::config::{Filing, MailKind, ServerEntry};
     use ncrs_config::SettingsFeature;
     use ncrs_i18n::Language;
-    use ncrs_mail::{FolderName, MailError};
+    use ncrs_mail::MailError;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
     use ncrs_ui_kit::theme;
 
     use crate::accounts::{AccountCard, AccountField};
     use crate::facts::{
-        DocumentsFacts, FavouritesFacts, MailAccountFacts, MailFacts, MailSyncState, ReposScanFacts,
+        DocumentsFacts, FavouritesFacts, MailAccountFacts, MailFacts, MailFolderFact, MailLearning,
+        MailSyncState, ReposScanFacts,
     };
     use crate::settings::view::{page, SettingsView};
     use crate::settings::SettingsState;
@@ -25,27 +26,28 @@ mod ui_tests {
 
     const THREE_ACCOUNTS: &str = "\
 [[mail.account]]
-id = \"marc@outlook.com\"
-address = \"marc@outlook.com\"
+id = \"privat@outlook.de\"
+name = \"Privat\"
+address = \"privat@outlook.de\"
 kind = \"outlook\"
+folders = [\"Posteingang\", \"Versicherung\", \"Steuer\", \"Entwürfe\", \"Rechnungen\", \"Verträge\", \"Gesendet\"]
 
 [[mail.account]]
-id = \"marc@gmail.com\"
-name = \"Private\"
-address = \"marc@gmail.com\"
+id = \"name.privat@gmail.com\"
+name = \"Gmail\"
+address = \"name.privat@gmail.com\"
 kind = \"gmail\"
-folders = [\"INBOX\", \"Sent\"]
-since = \"1y\"
+folders = [\"Posteingang\", \"Belege\", \"Gesendet\", \"Reisen\"]
 
 [[mail.account]]
-id = \"marc@firm.example\"
-address = \"marc@firm.example\"
+id = \"rechnungen@firma.example\"
+name = \"Firma\"
+address = \"rechnungen@firma.example\"
 kind = \"imap\"
-skip_attachments = true
-since = \"all\"
+folders = [\"INBOX\", \"Rechnungen\", \"Gesendet\"]
 
 [mail.account.imap]
-host = \"mail.firm.example\"
+host = \"mail.firma.example\"
 ";
 
     fn state_of(source: &str) -> SettingsState {
@@ -56,32 +58,75 @@ host = \"mail.firm.example\"
         )
     }
 
-    /// One mailbox up to date, one reading its first mail, one the server turned away.
+    fn folder(name: &str, mails: u64) -> MailFolderFact {
+        MailFolderFact {
+            name: name.to_owned(),
+            label: name.to_owned(),
+            mails,
+        }
+    }
+
+    /// The mailboxes of the board: Privat 7 of 9 folders, Gmail 4 of 7 labels, Firma refused.
     fn three_account_facts() -> DocumentsFacts {
-        let account = |id: &str, sync: MailSyncState| MailAccountFacts {
-            id: id.to_owned(),
-            mails: 1200,
-            bytes: 48_000_000,
-            sync,
-            since_day: Some("2024-03-01".to_owned()),
-            ..MailAccountFacts::default()
+        let learning = MailLearning::Running {
+            since: "02.10.".to_owned(),
+            proposals: 17,
+            taken: 9,
+            with_ok: 6,
+            automatic: 3,
+            new: 4,
+            server: None,
+        };
+        let account = |id: &str, mails: u64, bytes: u64, with_attachments: u64, new_mails: u64| {
+            MailAccountFacts {
+                id: id.to_owned(),
+                mails,
+                bytes,
+                with_attachments,
+                new_mails,
+                last_sync: Some("14:19".to_owned()),
+                since_day: Some("27.11.2024".to_owned()),
+                learning: learning.clone(),
+                ..MailAccountFacts::default()
+            }
         };
         DocumentsFacts {
             mail: MailFacts {
                 accounts: vec![
-                    account("marc@outlook.com", MailSyncState::Current),
-                    account(
-                        "marc@gmail.com",
-                        MailSyncState::Reading {
-                            done: 400,
-                            total: 1200,
-                            minutes_left: Some(3),
-                        },
-                    ),
-                    account(
-                        "marc@firm.example",
-                        MailSyncState::Failed(MailError::PasswordRejected),
-                    ),
+                    MailAccountFacts {
+                        folders_total: 9,
+                        folders: vec![
+                            folder("Posteingang", 1363),
+                            folder("Versicherung", 88),
+                            folder("Steuer", 61),
+                            folder("Entwürfe", 12),
+                            folder("Papierkorb", 57),
+                            folder("Rechnungen", 412),
+                            folder("Verträge", 37),
+                            folder("Gesendet", 903),
+                            folder("Spam", 312),
+                        ],
+                        ..account("privat@outlook.de", 2876, 1_700_000_000, 1020, 14)
+                    },
+                    MailAccountFacts {
+                        folders_total: 7,
+                        folders: vec![
+                            folder("Posteingang", 1380),
+                            folder("Belege", 402),
+                            folder("Familie", 236),
+                            folder("Papierkorb", 31),
+                            folder("Gesendet", 418),
+                            folder("Reisen", 186),
+                            folder("Spam", 94),
+                        ],
+                        ..account("name.privat@gmail.com", 2204, 1_100_000_000, 650, 6)
+                    },
+                    MailAccountFacts {
+                        folders_total: 5,
+                        last_sync: Some("13:58".to_owned()),
+                        sync: MailSyncState::Failed(MailError::PasswordRejected),
+                        ..account("rechnungen@firma.example", 640, 300_000_000, 260, 0)
+                    },
                 ],
             },
             ..DocumentsFacts::default()
@@ -90,15 +135,9 @@ host = \"mail.firm.example\"
 
     fn checked_gmail_card() -> AccountCard {
         let mut card = AccountCard::new(MailKind::Gmail);
-        card.set_field(AccountField::Name, "Private".to_owned());
-        card.set_field(AccountField::Address, "marc@gmail.com".to_owned());
+        card.set_field(AccountField::Name, "Gmail".to_owned());
+        card.set_field(AccountField::Address, "name.privat@gmail.com".to_owned());
         card.set_field(AccountField::Password, "abcdefghijklmnop".to_owned());
-        card.list_folders(
-            ["INBOX", "Sent", "Drafts", "Archive", "Receipts"]
-                .into_iter()
-                .map(FolderName::from_raw)
-                .collect(),
-        );
         card
     }
 
@@ -152,7 +191,7 @@ host = \"mail.firm.example\"
             facts,
             favourites: FavouritesFacts::default(),
             repos_scan: ReposScanFacts::default(),
-            lang: Language::English,
+            lang: Language::German,
             palette: &palette,
         };
         if dialog {
@@ -160,7 +199,7 @@ host = \"mail.firm.example\"
             matches_image(content, name);
         } else {
             let framed = iced::widget::container(page(Some(SettingsFeature::Servers), &view))
-                .max_width(ncrs_ui_kit::layout::SETTINGS_PAGE_MAX_WIDTH)
+                .max_width(ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH)
                 .padding(ncrs_ui_kit::theme::spacing::XXL);
             matches_image(framed.into(), name);
         }
@@ -172,7 +211,7 @@ host = \"mail.firm.example\"
     }
 
     #[test]
-    fn the_gmail_dialog_after_the_check_lists_the_folders() {
+    fn the_gmail_dialog_has_two_fields_and_the_steps() {
         let mut state = state_of("");
         state.account = Some(checked_gmail_card());
         shot(&state, &[], true, "settings-accounts-gmail-folders");
@@ -217,13 +256,13 @@ host = \"mail.firm.example\"
             facts: DocumentsFacts::default(),
             favourites: FavouritesFacts::default(),
             repos_scan: ReposScanFacts::default(),
-            lang: Language::English,
+            lang: Language::German,
             palette: &palette,
         };
         let content = iced::widget::container(page(Some(SettingsFeature::Servers), &view))
-            .max_width(ncrs_ui_kit::layout::SETTINGS_PAGE_MAX_WIDTH);
+            .max_width(ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH);
         let mut simulator = Simulator::with_size(iced::Settings::default(), WINDOW, content);
-        for name in ["marc@outlook.com", "Private", "marc@firm.example"] {
+        for name in ["Privat", "Gmail", "Firma"] {
             assert!(
                 simulator.find(name).is_ok(),
                 "no table row for the mailbox {name}"
@@ -231,10 +270,176 @@ host = \"mail.firm.example\"
         }
     }
 
+    fn imap_card() -> AccountCard {
+        let mut card = AccountCard::new(MailKind::Imap);
+        card.set_field(AccountField::Host, "mail.firma.example".to_owned());
+        card.set_field(AccountField::User, "rechnungen@firma.example".to_owned());
+        card.set_field(AccountField::Address, "rechnungen@firma.example".to_owned());
+        card.set_field(AccountField::Password, "abcdefghijklmnop".to_owned());
+        card
+    }
+
+    fn imap_shot(error: Option<MailError>, name: &str) {
+        let mut card = imap_card();
+        card.error = error;
+        let mut state = state_of("");
+        state.account = Some(card);
+        shot(&state, &[], true, name);
+    }
+
+    #[test]
+    fn the_imap_dialog_has_incoming_and_outgoing_parts() {
+        imap_shot(None, "settings-accounts-imap");
+    }
+
+    #[test]
+    fn the_imap_dialog_marks_a_refused_password() {
+        imap_shot(
+            Some(MailError::PasswordRejected),
+            "settings-accounts-imap-rejected",
+        );
+    }
+
+    #[test]
+    fn the_imap_dialog_says_when_the_server_does_not_answer() {
+        imap_shot(
+            Some(MailError::Unreachable),
+            "settings-accounts-imap-unreachable",
+        );
+    }
+
+    #[test]
+    fn the_outlook_sign_in_waits_in_a_row_under_the_tiles() {
+        let mut card = AccountCard::new(MailKind::Outlook);
+        card.set_field(AccountField::Address, "privat@outlook.de".to_owned());
+        card.phase = crate::accounts::Phase::SigningIn;
+        let mut state = state_of("");
+        state.account = Some(card);
+        shot(&state, &[], false, "settings-accounts-browser-wait");
+    }
+
+    #[test]
+    fn the_three_ways_an_outlook_sign_in_fails() {
+        let palette = ThemePreset::DEFAULT.palette();
+        let framed = iced::widget::container(crate::accounts::connect_view::every_sign_in_failure(
+            Language::German,
+            &palette,
+        ))
+        .max_width(ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH)
+        .padding(ncrs_ui_kit::theme::spacing::XXL);
+        matches_image(framed.into(), "settings-accounts-sign-in-failures");
+    }
+
+    fn table_shot(
+        selected: &str,
+        facts: DocumentsFacts,
+        prepare: impl FnOnce(&mut SettingsState),
+        name: &str,
+    ) {
+        let mut state = state_of(THREE_ACCOUNTS);
+        state.selected_account = Some(selected.to_owned());
+        prepare(&mut state);
+        shot_with(&state, &[], facts, false, name);
+    }
+
+    #[test]
+    fn a_gmail_mailbox_reads_labels_and_counts_a_mail_once() {
+        table_shot(
+            "name.privat@gmail.com",
+            three_account_facts(),
+            |_| {},
+            "settings-accounts-gmail-labels",
+        );
+    }
+
+    #[test]
+    fn a_refused_password_is_put_right_in_the_details() {
+        table_shot(
+            "rechnungen@firma.example",
+            three_account_facts(),
+            |state| {
+                let account = crate::accounts::saved_accounts(state)
+                    .into_iter()
+                    .find(|account| account.id == "rechnungen@firma.example")
+                    .unwrap();
+                let mut card = AccountCard::editing(&account);
+                card.inline = true;
+                card.set_field(AccountField::Password, "abcdefghijklmnop".to_owned());
+                state.account = Some(card);
+            },
+            "settings-accounts-trouble-repair",
+        );
+    }
+
+    #[test]
+    fn an_expired_outlook_sign_in_offers_to_sign_in_again() {
+        let mut facts = three_account_facts();
+        facts.mail.accounts[0].sync = MailSyncState::Failed(MailError::LoginExpired);
+        table_shot(
+            "privat@outlook.de",
+            facts,
+            |_| {},
+            "settings-accounts-trouble-expired",
+        );
+    }
+
+    #[test]
+    fn hermes_off_leaves_the_learning_box_empty() {
+        let mut facts = three_account_facts();
+        facts.mail.accounts[1].learning = MailLearning::HermesOff;
+        table_shot(
+            "name.privat@gmail.com",
+            facts,
+            |_| {},
+            "settings-accounts-learn-hermes-off",
+        );
+    }
+
+    #[test]
+    fn a_missing_model_leaves_the_learning_box_empty() {
+        let mut facts = three_account_facts();
+        facts.mail.accounts[1].learning = MailLearning::ModelMissing;
+        table_shot(
+            "name.privat@gmail.com",
+            facts,
+            |_| {},
+            "settings-accounts-learn-model-missing",
+        );
+    }
+
+    #[test]
+    fn learning_on_an_own_server_names_it() {
+        let mut facts = three_account_facts();
+        facts.mail.accounts[1].learning = MailLearning::Running {
+            since: "02.10.".to_owned(),
+            proposals: 17,
+            taken: 9,
+            with_ok: 6,
+            automatic: 3,
+            new: 4,
+            server: Some("ki.heimnetz.example".to_owned()),
+        };
+        table_shot(
+            "name.privat@gmail.com",
+            facts,
+            |_| {},
+            "settings-accounts-learn-running",
+        );
+    }
+
+    #[test]
+    fn removing_a_mailbox_says_what_goes_with_it() {
+        let mut facts = three_account_facts();
+        facts.mail.accounts[2].rules = 3;
+        facts.mail.accounts[2].filed_files = 12;
+        let mut state = state_of(THREE_ACCOUNTS);
+        state.account_to_remove = Some("rechnungen@firma.example".to_owned());
+        shot_with(&state, &[], facts, true, "settings-accounts-remove");
+    }
+
     #[test]
     fn a_rejected_password_shows_in_the_dialog() {
         let mut card = checked_gmail_card();
-        card.folders = None;
         card.error = Some(MailError::PasswordRejected);
         let mut state = state_of("");
         state.account = Some(card);

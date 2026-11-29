@@ -4,6 +4,7 @@
 //! [`jobs`]. Passwords and tokens are [`Secret`]s: nothing here prints them.
 
 pub mod app_scheme;
+pub mod connect_view;
 pub mod jobs;
 pub mod view;
 
@@ -44,6 +45,7 @@ pub enum AccountsMessage {
     ToggleAttachments,
     OpenGoogle,
     Check,
+    Connect,
     SignIn,
     CancelWait,
     Checked {
@@ -67,6 +69,18 @@ pub enum AccountsMessage {
     TogglePause(String),
     OpenInPanel(String),
     ShowSuggestions(String),
+    /// The folders an account reads, set from its row; an empty list reads all.
+    SetFolders(String, Vec<String>),
+    /// How far back an account reads, set from its row.
+    SetSince(String, MailSince),
+    /// Whether an account leaves the attachments out of the index, set from its row.
+    SetSkipAttachments(String, bool),
+    /// Whether Hermes proposes rules from the mail of an account, set from its row.
+    SetLearn(String, bool),
+    /// A letter typed into the repair row of an account whose sign-in fails.
+    RepairTyped(String, String),
+    /// The check box "same as incoming" of the outgoing server of an IMAP mailbox.
+    OutgoingSame(bool),
 }
 
 /// The months each segment of the period choice stands for.
@@ -165,6 +179,10 @@ pub struct AccountCard {
     pub announce: Option<String>,
     /// The account is saved and its first sync starts.
     pub connected: bool,
+    /// "Verbinden" of a new mailbox with a password: the check that follows saves it too.
+    pub connect_after_check: bool,
+    /// The card is the repair row in the details of the account, not a dialog.
+    pub inline: bool,
 }
 
 impl AccountCard {
@@ -194,6 +212,8 @@ impl AccountCard {
             link: SignInLink::default(),
             announce: None,
             connected: false,
+            connect_after_check: false,
+            inline: false,
         }
     }
 
@@ -241,6 +261,17 @@ impl AccountCard {
             smtp_port: smtp.port.to_string(),
             smtp_security: smtp.security,
             ..card
+        }
+    }
+
+    /// With `same` the outgoing mail goes through the incoming server; without it the server field
+    /// starts with the incoming one.
+    pub fn set_outgoing_same(&mut self, same: bool) {
+        if same {
+            self.smtp_host.clear();
+            self.smtp_port = DEFAULT_SMTP_PORT.to_owned();
+        } else if self.smtp_host.trim().is_empty() {
+            self.smtp_host = self.host.clone();
         }
     }
 
@@ -312,6 +343,7 @@ impl AccountCard {
             folders,
             since: self.since,
             skip_attachments: self.skip_attachments,
+            learn: self.editing.as_ref().is_none_or(|saved| saved.learn),
             paused: self.editing.as_ref().is_some_and(|saved| saved.paused),
         })
     }

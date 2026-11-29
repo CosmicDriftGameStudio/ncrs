@@ -20,7 +20,8 @@ mod filing_ask;
 mod jobs;
 mod moves;
 mod row_menu;
-use attachments::save_attachments;
+mod target_pick;
+use attachments::{conflict_side, conflict_toggle_all, save_attachments};
 pub use filing_ask::{FilingAsk, FilingOption, FilingRow};
 pub use jobs::{job_task, run_job, Job};
 use moves::{
@@ -29,6 +30,7 @@ use moves::{
 };
 use ncrs_i18n::Msg;
 use row_menu::{enter_row_menu, measure_row, open_row_menu, pick_row_entry, step_row_menu};
+pub use target_pick::TargetPick;
 
 use crate::message::{Done, Message, Scope};
 use crate::source::{MailEvent, MailItem, MailRef, MailSource, SourceError};
@@ -173,6 +175,7 @@ fn scroll_to_cursor() -> Task<Message> {
 }
 
 fn load_body(state: &mut State, ctx: &Ctx) -> Task<Message> {
+    state.earlier_cursor = 0;
     state.body = None;
     state.stored_shown = false;
     match state.current() {
@@ -192,24 +195,11 @@ fn set_cursor(state: &mut State, index: usize, ctx: &Ctx) -> Outcome {
 }
 
 fn move_cursor(state: &mut State, delta: isize, ctx: &Ctx) -> Outcome {
-    if state.boxes_open {
-        let last = state.scopes().len().saturating_sub(1);
-        state.boxes_cursor = state.boxes_cursor.saturating_add_signed(delta).min(last);
-        return nothing();
-    }
     let target = state.cursor.saturating_add_signed(delta);
     set_cursor(state, target, ctx)
 }
 
 fn jump(state: &mut State, to_end: bool, ctx: &Ctx) -> Outcome {
-    if state.boxes_open {
-        state.boxes_cursor = if to_end {
-            state.scopes().len().saturating_sub(1)
-        } else {
-            0
-        };
-        return nothing();
-    }
     let target = if to_end {
         state.items.len().saturating_sub(1)
     } else {
@@ -277,7 +267,7 @@ fn show_chosen_mail(state: &mut State, mails: Vec<MailRef>, key: &str, ctx: &Ctx
 }
 
 fn previewing(state: &State) -> bool {
-    state.mode == Mode::List && state.focus == Pane::Preview && !state.boxes_open
+    state.mode == Mode::List && state.focus == Pane::Preview
 }
 
 /// The keys of the list scroll the mail in the other panel while it has the focus.
@@ -294,7 +284,7 @@ fn scroll_preview(message: &Message, ctx: &Ctx) -> Outcome {
 }
 
 fn switch_pane(state: &mut State) -> Outcome {
-    if state.mode == Mode::List && !state.boxes_open && state.current().is_some() {
+    if state.mode == Mode::List && state.current().is_some() {
         state.focus = match state.focus {
             Pane::List => Pane::Preview,
             Pane::Preview => Pane::List,
@@ -304,7 +294,7 @@ fn switch_pane(state: &mut State) -> Outcome {
 }
 
 fn toggle_mark(state: &mut State, ctx: &Ctx) -> Outcome {
-    if state.mode != Mode::List || state.boxes_open {
+    if state.mode != Mode::List {
         return nothing();
     }
     let Some(id) = state.current().map(|item| item.id) else {
@@ -331,7 +321,6 @@ fn open_big(state: &mut State) -> Outcome {
 
 pub fn choose_scope(state: &mut State, scope: Scope, ctx: &Ctx) -> Outcome {
     state.scope = scope;
-    state.boxes_open = false;
     state.items.clear();
     state.cursor = 0;
     state.body = None;
@@ -343,24 +332,36 @@ pub fn choose_scope(state: &mut State, scope: Scope, ctx: &Ctx) -> Outcome {
     quiet(start_list(state, ctx))
 }
 
-fn show_boxes_cursor_scope(state: &State) -> Option<Scope> {
-    state.scopes().into_iter().nth(state.boxes_cursor)
-}
-
 fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
-    if state.boxes_open {
-        return match show_boxes_cursor_scope(state) {
-            Some(scope) => choose_scope(state, scope, ctx),
-            None => nothing(),
-        };
-    }
     let has_mail = state.current().is_some();
     match (state.mode, has_mail) {
         (Mode::List, true) => open_big(state),
         (Mode::List, false) => plan_source(&state.scope, ctx)
             .map_or_else(nothing, |source| ask(Action::OpenFilingPlan(source))),
+        (Mode::Reading, _) => open_earlier(state, state.earlier_cursor),
         _ => nothing(),
     }
+}
+
+/// The page of a mail read big shows the table of earlier mails: the arrows walk it.
+fn reading_earlier(state: &State) -> bool {
+    state.mode == Mode::Reading && state.body().is_some_and(|body| !body.earlier.is_empty())
+}
+
+fn move_earlier(state: &mut State, delta: isize) -> Outcome {
+    let last = state
+        .body()
+        .map_or(0, |body| body.earlier.len().saturating_sub(1));
+    state.earlier_cursor = state.earlier_cursor.saturating_add_signed(delta).min(last);
+    nothing()
+}
+
+/// The earlier mail of the sender at `place` is read in this tab.
+fn open_earlier(state: &State, place: usize) -> Outcome {
+    state
+        .body()
+        .and_then(|body| body.earlier.get(place))
+        .map_or_else(nothing, |earlier| ask(Action::ShowMail(earlier.id)))
 }
 
 fn escape(state: &mut State) -> Outcome {
@@ -369,13 +370,10 @@ fn escape(state: &mut State) -> Outcome {
     }
     if state.confirm.take().is_some()
         || filing_ask::close(state)
+        || state.target_pick.take().is_some()
         || state.move_picker.take().is_some()
         || state.row_menu.take().is_some()
     {
-        return nothing();
-    }
-    if state.boxes_open {
-        state.boxes_open = false;
         return nothing();
     }
     if state.mode == Mode::Reading && state.back_to_list {
@@ -462,6 +460,7 @@ fn body_loaded(
     match result {
         Ok(body) => {
             state.body = Some(body);
+            state.earlier_cursor = 0;
             match mark_seen_locally(state) {
                 Some(mail) => quiet(job_task(ctx, Job::Seen(mail))),
                 None => nothing(),
@@ -522,6 +521,7 @@ fn event(state: &mut State, event: MailEvent, ctx: &Ctx) -> Outcome {
             nothing()
         }
         MailEvent::Changed { account, folder } => {
+            state.synced_at = Some(ctx.now);
             let boxes = job_task(ctx, Job::Boxes);
             if reads_folder(state, &account, &folder) {
                 quiet(Task::batch([boxes, start_list(state, ctx)]))
@@ -536,6 +536,17 @@ fn event(state: &mut State, event: MailEvent, ctx: &Ctx) -> Outcome {
     }
 }
 
+/// Local midnight of the day of `now`.
+fn start_of_day(now: std::time::SystemTime) -> std::time::SystemTime {
+    use chrono::{DateTime, Local};
+    let local: DateTime<Local> = now.into();
+    local
+        .date_naive()
+        .and_hms_opt(0, 0, 0)
+        .and_then(|midnight| midnight.and_local_timezone(Local).earliest())
+        .map_or(now, std::time::SystemTime::from)
+}
+
 fn boxes_loaded(
     state: &mut State,
     result: Result<Vec<crate::source::Mailbox>, SourceError>,
@@ -547,10 +558,11 @@ fn boxes_loaded(
             let first = state.mailboxes.is_empty();
             state.mailboxes = mailboxes;
             state.account_states.clear();
+            let filed = job_task(ctx, Job::FiledToday(start_of_day(ctx.now)));
             if first {
-                quiet(start_list(state, ctx))
+                quiet(Task::batch([start_list(state, ctx), filed]))
             } else {
-                nothing()
+                quiet(filed)
             }
         }
         Err(SourceError::NoIndex) => {
@@ -590,13 +602,66 @@ fn is_background(message: &Message) -> bool {
         message,
         Message::Event(_)
             | Message::BoxesLoaded(_)
+            | Message::FiledToday(_)
             | Message::Listed { .. }
             | Message::BodyLoaded { .. }
             | Message::Finished { .. }
+            | Message::FiledOnce { .. }
             | Message::Saved(_)
             | Message::MeasureRow
             | Message::RowMeasured(_)
     )
+}
+
+fn show_which_mail(state: &mut State, mails: Vec<(MailRef, String)>) -> Outcome {
+    if mails.len() > 1 {
+        let named = mails
+            .into_iter()
+            .map(|(mail, line)| {
+                let label = state
+                    .mailboxes()
+                    .iter()
+                    .find(|mailbox| mailbox.account == mail.account)
+                    .map_or(mail.account.as_str(), |mailbox| {
+                        mailbox.account_label.as_str()
+                    });
+                let labelled = format!("{line} · {label}");
+                (mail, labelled)
+            })
+            .collect();
+        state.move_picker = Some(which_mail_picker(named));
+    }
+    nothing()
+}
+
+fn allow_images_always(state: &mut State) -> Outcome {
+    let address = state.body().map(|body| sender_address(&body.from));
+    match address.filter(|sender| !sender.is_empty()) {
+        Some(sender) => {
+            if !state.images_always.contains(&sender) {
+                state.images_always.push(sender.clone());
+            }
+            ask(Action::AllowImagesFrom(sender))
+        }
+        None => nothing(),
+    }
+}
+
+fn saved(
+    state: &mut State,
+    result: Result<Vec<std::path::PathBuf>, SourceError>,
+    ctx: &Ctx,
+) -> Outcome {
+    match result {
+        Ok(files) => state.notice = Some(crate::texts::saved_text(&files, ctx.lang)),
+        Err(error) => state.failure = Some(Failure::Source(error)),
+    }
+    nothing()
+}
+
+fn open_row(state: &mut State, index: usize, ctx: &Ctx) -> Outcome {
+    let (load, _) = set_cursor(state, index, ctx);
+    (load, open_big(state).1)
 }
 
 fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
@@ -604,13 +669,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         state.notice = None;
     }
     match message {
-        Message::Saved(result) => {
-            match result {
-                Ok(files) => state.notice = Some(crate::texts::saved_text(&files, ctx.lang)),
-                Err(error) => state.failure = Some(Failure::Source(error)),
-            }
-            nothing()
-        }
+        Message::Saved(result) => saved(state, result, ctx),
         Message::Up
         | Message::Down
         | Message::PageUp
@@ -621,28 +680,11 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         {
             scroll_preview(&message, ctx)
         }
-        Message::WhichMail(mails) => {
-            if mails.len() > 1 {
-                let named = mails
-                    .into_iter()
-                    .map(|(mail, line)| {
-                        let label = state
-                            .mailboxes()
-                            .iter()
-                            .find(|mailbox| mailbox.account == mail.account)
-                            .map_or(mail.account.as_str(), |mailbox| {
-                                mailbox.account_label.as_str()
-                            });
-                        let labelled = format!("{line} · {label}");
-                        (mail, labelled)
-                    })
-                    .collect();
-                state.move_picker = Some(which_mail_picker(named));
-            }
-            nothing()
-        }
+        Message::WhichMail(mails) => show_which_mail(state, mails),
         Message::SwitchPane => switch_pane(state),
         Message::ToggleMark => toggle_mark(state, ctx),
+        Message::Up if reading_earlier(state) => move_earlier(state, -1),
+        Message::Down if reading_earlier(state) => move_earlier(state, 1),
         Message::Up | Message::PreviousMail => move_cursor(state, -1, ctx),
         Message::Down | Message::NextMail => move_cursor(state, 1, ctx),
         Message::PageUp => move_cursor(state, -(PAGE_ROWS as isize), ctx),
@@ -656,10 +698,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             state.focus = Pane::List;
             set_cursor(state, index, ctx)
         }
-        Message::RowOpened(index) => {
-            let (task, _) = set_cursor(state, index, ctx);
-            (task, open_big(state).1)
-        }
+        Message::RowOpened(index) => open_row(state, index, ctx),
         Message::OpenBig => open_big(state),
         Message::Delete => ask_delete(state),
         Message::Move => ask_move(state),
@@ -685,36 +724,20 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             state.images_once = state.current().map(|item| item.id);
             nothing()
         }
-        Message::LoadImagesAlways => {
-            let address = state.body().map(|body| sender_address(&body.from));
-            match address.filter(|sender| !sender.is_empty()) {
-                Some(sender) => {
-                    if !state.images_always.contains(&sender) {
-                        state.images_always.push(sender.clone());
-                    }
-                    ask(Action::AllowImagesFrom(sender))
-                }
-                None => nothing(),
-            }
-        }
+        Message::LoadImagesAlways => allow_images_always(state),
         Message::SaveAttachments => save_attachments(state, ctx),
         Message::Reply => compose::open_reply(state, false, ctx),
         Message::ReplyAll => compose::open_reply(state, true, ctx),
         Message::Compose(inner) => compose::update(state, inner, ctx),
         Message::ComposeEnterAsk => compose::enter_ask(state, ctx),
+        Message::OutboxResend => compose::resend(state, ctx),
+        Message::OutboxOpenDraft => compose::open_draft(state),
         Message::ComposeSwitchAsk => compose::switch_ask_focus(state),
+        Message::ShowActivity => ask(Action::ShowActivity),
+        Message::OpenEarlier(place) => open_earlier(state, place),
         Message::AskHermes => ask(Action::AskHermes(state.current().map(MailItem::reference))),
         Message::StartHermes => ask(Action::AskHermes(None)),
-        Message::ToggleBoxes => {
-            state.boxes_open = !state.boxes_open;
-            state.focus = Pane::List;
-            state.boxes_cursor = state
-                .scopes()
-                .iter()
-                .position(|scope| *scope == state.scope)
-                .unwrap_or_default();
-            nothing()
-        }
+        Message::OpenMailboxes => ask(Action::OpenMailboxMenu),
         Message::ChooseScope(scope) => choose_scope(state, scope, ctx),
         Message::OpenAccounts => ask(Action::OpenAccounts {
             account: state.trouble().map(|(account, _)| account),
@@ -793,11 +816,21 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             nothing()
         }
         Message::MenuEnter if state.row_menu.is_some() => enter_row_menu(state, ctx),
+        Message::TargetPick(inner) => target_pick::update(state, inner),
+        Message::FiledOnce { mail, result } => target_pick::filed(state, &mail, result, ctx),
+        Message::MenuUp | Message::MenuDown | Message::MenuEnter if state.target_pick.is_some() => {
+            target_pick::key(state, &message)
+        }
+        Message::MenuRow(index) if state.filing.is_some() => {
+            filing_ask::hover(state, index);
+            filing_ask::enter(state, ctx)
+        }
         Message::MenuUp | Message::MenuDown | Message::MenuCursor(_) | Message::MenuEnter
             if state.filing.is_some() =>
         {
             filing_ask::menu_key(state, &message, ctx)
         }
+        Message::MenuRow(_) => nothing(),
         Message::MenuUp | Message::MenuDown => {
             if let Some(picker) = state.move_picker.as_mut() {
                 let last = picker.folders.len().saturating_sub(1);
@@ -828,14 +861,21 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             }
         }
         Message::MenuPicked(folder) => pick_folder(state, folder, ctx),
+        Message::MenuSide(delta) => conflict_side(state, delta),
+        Message::MenuSpace => conflict_toggle_all(state),
         Message::CloseMenu => {
             state.row_menu = None;
             state.filing = None;
+            state.target_pick = None;
             state.move_picker = None;
             nothing()
         }
         Message::Event(mail_event) => event(state, mail_event, ctx),
         Message::BoxesLoaded(result) => boxes_loaded(state, result, ctx),
+        Message::FiledToday(count) => {
+            state.filed_today = count;
+            nothing()
+        }
         Message::Listed { generation, result } => listed(state, generation, result, ctx),
         Message::BodyLoaded { id, result } => body_loaded(state, id, result.map(|body| *body), ctx),
         Message::Finished { mail, what, result } => finished(state, &mail, what, result, ctx),

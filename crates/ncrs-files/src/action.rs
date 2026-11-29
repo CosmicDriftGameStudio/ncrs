@@ -81,6 +81,17 @@ pub enum Action {
     /// index which mail it came from and answers with
     /// [`crate::MenuMessage::MailOriginFound`].
     LookUpMailOrigin(PathBuf),
+    /// A mail of the box that answers "Show the mail", by its id in the index: the app opens
+    /// it and reads the text the index keeps.
+    ShowStoredMail(i64),
+    /// The box for a mail in a label that is not read: the settings page of that account.
+    OpenMailLabels(String),
+    /// The box for a mail the server no longer has: takes the stored copy out of the index.
+    RemoveGoneMail(i64),
+    /// The box for an account that does not answer: the accounts page of the settings.
+    OpenMailAccounts,
+    /// The box for a file without a mail: the form that sends the marked files by mail.
+    SendByMail,
     /// A mailbox of the drive menu: opens the mail tab on it.
     OpenMailbox {
         account: String,

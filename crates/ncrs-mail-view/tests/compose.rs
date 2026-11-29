@@ -52,7 +52,8 @@ fn a_reply_opens_the_form_with_the_sender_and_a_reply_subject() {
     send(&mut state, Message::Reply, &ctx);
     let form = state.compose().unwrap();
     assert_eq!(state.mode, Mode::Compose);
-    assert!(form.to.contains("kontakt@example.test"));
+    assert_eq!(form.to.len(), 1);
+    assert_eq!(form.to[0].address, "kontakt@example.test");
     assert_eq!(form.subject, format!("Re: {subject}"));
     assert_eq!(form.account, PRIVAT);
 }
@@ -193,7 +194,8 @@ fn typing_an_address_asks_the_source_for_proposals() {
         .compose()
         .unwrap()
         .to
-        .contains("kanzlei@lange.example"));
+        .iter()
+        .any(|recipient| recipient.address == "kanzlei@lange.example"));
 }
 
 #[test]
@@ -259,7 +261,6 @@ fn the_send_key_sends_from_the_text_too() {
         confirm_open: false,
         move_open: false,
         row_menu_open: false,
-        boxes_open: false,
         compose_open: true,
         draft_ask_open: false,
         suggestions_open: false,
@@ -301,4 +302,132 @@ fn after_sending_a_reply_the_fields_are_read_only_and_the_sent_folder_is_one_key
             folder: "Sent".to_owned()
         }
     );
+}
+
+fn failed_reply(fake: &Arc<Fake>) -> (ncrs_mail_view::State, ncrs_mail_view::Ctx) {
+    *fake.send_failure.lock().unwrap() = Some(SendFailure::TooLarge);
+    let (mut state, ctx) = tab_on(privat_inbox(), fake);
+    read_current(&mut state, fake, &ctx);
+    send(&mut state, Message::Reply, &ctx);
+    type_into(
+        &mut state,
+        ComposeMessage::Edited(iced::widget::text_editor::Action::Edit(
+            iced::widget::text_editor::Edit::Paste(Arc::new("Vielen Dank, passt.".to_owned())),
+        )),
+        &ctx,
+    );
+    type_into(&mut state, ComposeMessage::Send, &ctx);
+    let outgoing = sending(&state).unwrap();
+    let finished = run_send(fake.as_ref(), &outgoing, |_, _| {});
+    send(&mut state, finished, &ctx);
+    assert!(
+        matches!(state.compose().unwrap().phase, ComposePhase::NotSent { .. }),
+        "a failed send stays open as not sent"
+    );
+    send(&mut state, Message::Escape, &ctx);
+    (state, ctx)
+}
+
+#[test]
+fn a_reply_that_failed_to_send_stays_in_the_outbox_and_the_mail_shows_the_box() {
+    let fake = Arc::new(Fake::crowded());
+    let (state, _ctx) = failed_reply(&fake);
+    assert!(state.compose().is_none());
+    assert_eq!(state.outbox.len(), 1);
+    let words = ncrs_mail_view::outbox_words(&state, ncrs_i18n::Language::German).unwrap();
+    assert!(words.headline.starts_with("Nicht gesendet: "));
+    assert!(words.headline.contains("Entwurf bleibt"));
+    assert!(words.reply_line.starts_with("Deine Antwort an "));
+}
+
+#[test]
+fn send_again_from_the_box_sends_the_answer_and_empties_the_outbox() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = failed_reply(&fake);
+    *fake.send_failure.lock().unwrap() = None;
+    send(&mut state, Message::OutboxResend, &ctx);
+    assert!(state.outbox.is_empty());
+    assert!(state.compose().unwrap().is_sending());
+    let outgoing = sending(&state).unwrap();
+    assert!(outgoing.text.starts_with("Vielen Dank, passt."));
+    let finished = run_send(fake.as_ref(), &outgoing, |_, _| {});
+    send(&mut state, finished, &ctx);
+    assert!(state.compose().unwrap().is_sent());
+    assert!(state.outbox.is_empty());
+    assert_eq!(fake.sent.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn open_draft_from_the_box_opens_the_form_with_the_text() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = failed_reply(&fake);
+    send(&mut state, Message::OutboxOpenDraft, &ctx);
+    let form = state.compose().unwrap();
+    assert_eq!(state.mode, Mode::Compose);
+    assert!(matches!(form.phase, ComposePhase::Editing));
+    assert_eq!(form.text(), "Vielen Dank, passt.");
+    assert!(state.outbox.is_empty());
+}
+
+#[test]
+fn a_comma_or_enter_makes_a_chip_and_backspace_in_the_empty_input_takes_the_last_one_back() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let _focus = start_files(&mut state, vec![a_file()], &ctx);
+    let to = ncrs_mail_view::ComposeField::To;
+    type_into(
+        &mut state,
+        ComposeMessage::Input(
+            to,
+            "Steuerbüro Lange <kanzlei@lange.example>, b@c.example, Mei".to_owned(),
+        ),
+        &ctx,
+    );
+    let with_chips = state.compose().unwrap();
+    assert_eq!(with_chips.to.len(), 2);
+    assert_eq!(with_chips.to[0].name.as_deref(), Some("Steuerbüro Lange"));
+    assert_eq!(with_chips.to_input, "Mei");
+
+    type_into(
+        &mut state,
+        ComposeMessage::Input(to, "d@e.example".to_owned()),
+        &ctx,
+    );
+    type_into(&mut state, ComposeMessage::Submitted(to), &ctx);
+    let with_three = state.compose().unwrap();
+    assert_eq!(with_three.to.len(), 3);
+    assert!(with_three.to_input.is_empty());
+
+    type_into(&mut state, ComposeMessage::Input(to, String::new()), &ctx);
+    let with_two = state.compose().unwrap();
+    assert_eq!(
+        with_two.to.len(),
+        2,
+        "Backspace in the empty input removes the last chip"
+    );
+    assert_eq!(with_two.to[1].address, "b@c.example");
+
+    type_into(&mut state, ComposeMessage::RemoveRecipient(0), &ctx);
+    assert_eq!(state.compose().unwrap().to.len(), 1);
+}
+
+#[test]
+fn the_chips_and_the_typed_rest_all_go_out() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let _focus = start_files(&mut state, vec![a_file()], &ctx);
+    let to = ncrs_mail_view::ComposeField::To;
+    type_into(
+        &mut state,
+        ComposeMessage::Input(to, "a@b.example, c@d.example".to_owned()),
+        &ctx,
+    );
+    type_into(&mut state, ComposeMessage::Send, &ctx);
+    let outgoing = sending(&state).unwrap();
+    let addresses: Vec<&str> = outgoing
+        .to
+        .iter()
+        .map(|recipient| recipient.address.as_str())
+        .collect();
+    assert_eq!(addresses, ["a@b.example", "c@d.example"]);
 }

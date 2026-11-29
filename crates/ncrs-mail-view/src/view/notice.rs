@@ -1,94 +1,64 @@
-//! The boxes over the mail list: an account in trouble, a folder that is read for the first time.
+//! The strip over the mail list of an account that cannot be reached, and the box that says
+//! the index does not exist.
 
-use iced::widget::{column, container, row};
+use iced::widget::{column, container};
 use iced::{Element, Length};
 use ncrs_i18n::Msg;
-use ncrs_ui_kit::format::day_in;
+use ncrs_ui_kit::format::clock_minutes;
 use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::mail_kit::{mail_trouble_strip, TroubleStrip};
 use ncrs_ui_kit::page_text::bold_line;
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use crate::ctx::ViewCtx;
 use crate::message::Message;
+use crate::source::AccountState;
 use crate::state::State;
-use crate::texts::{fill, folder_label, reads_everything, since_phrase, trouble_title};
+use crate::texts::{fill, trouble_since, trouble_title};
+
+pub const ENTER_KEY: &str = "\u{23ce}";
 
 pub fn trouble<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
-    let palette = ctx.palette;
-    let (_, account_state) = state.trouble()?;
-    let content = column![
-        kit::error_line(trouble_title(&account_state, ctx.lang), palette),
-        kit::dim(ctx.lang.text(Msg::MailViewTroubleNote), palette),
-        row![
-            kit::button(
-                ctx.lang.text(Msg::MailViewOpenAccounts),
-                Some(Message::OpenAccounts),
-                Tone::Primary,
-                palette,
-            ),
-            kit::button(
-                ctx.lang.text(Msg::MailViewRetry),
-                Some(Message::Retry),
-                Tone::Secondary,
-                palette,
-            ),
-        ]
-        .spacing(spacing::M),
-    ]
-    .spacing(spacing::M);
-    Some(framed(content.into(), palette.error))
-}
-
-pub fn syncing<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
-    let palette = ctx.palette;
-    let progress = state.sync()?;
-    let since = since_phrase(ctx.since, ctx.lang);
-    let older = if reads_everything(ctx.since) {
-        ctx.lang.text(Msg::MailViewSyncOlderAll).to_owned()
+    let (account, account_state) = state.trouble()?;
+    let title = trouble_title(&account_state, ctx.lang);
+    let label = state
+        .mailboxes()
+        .iter()
+        .find(|mailbox| mailbox.account == account)
+        .map_or(account.as_str(), |mailbox| mailbox.account_label.as_str());
+    let time = clock_minutes(trouble_since(&account_state));
+    let password = matches!(account_state, AccountState::PasswordRejected { .. });
+    let note = fill(
+        ctx.lang,
+        if password {
+            Msg::MailViewTroubleNotePassword
+        } else {
+            Msg::MailViewTroubleNote
+        },
+        &[("{time}", &time), ("{account}", label)],
+    );
+    let reason = if password {
+        ctx.lang.text(Msg::MailViewTroubleReasonPassword)
     } else {
-        fill(
-            ctx.lang,
-            Msg::MailViewSyncOlder,
-            &[("{since}", &day_in(Some(ctx.since), ctx.lang))],
+        ""
+    };
+    let link = if matches!(account_state, AccountState::Unreachable { .. }) {
+        (ctx.lang.text(Msg::MailViewRetry), Message::Retry)
+    } else {
+        (
+            ctx.lang.text(Msg::MailViewOpenAccounts),
+            Message::OpenAccounts,
         )
     };
-    let fraction = if progress.of == 0 {
-        0.0
-    } else {
-        progress.done as f32 / progress.of as f32
-    };
-    let content = column![
-        bold_line(
-            fill(
-                ctx.lang,
-                Msg::MailViewSyncTitle,
-                &[
-                    (
-                        "{folder}",
-                        folder_label(state.mailboxes(), &progress.account, &progress.folder),
-                    ),
-                    ("{since}", &since),
-                ],
-            ),
-            font_size::BODY,
-            palette.text,
-        ),
-        kit::progress_bar(fraction, palette),
-        kit::dim(
-            fill(
-                ctx.lang,
-                Msg::MailViewSyncCounts,
-                &[
-                    ("{done}", &progress.done.to_string()),
-                    ("{of}", &progress.of.to_string()),
-                ],
-            ),
-            palette,
-        ),
-        kit::dim(older, palette),
-    ]
-    .spacing(spacing::M);
-    Some(framed(content.into(), palette.border_inactive))
+    Some(mail_trouble_strip(
+        TroubleStrip {
+            title: &title,
+            reason,
+            link: Some((link.0, ENTER_KEY, link.1)),
+            note: &note,
+        },
+        ctx.palette,
+    ))
 }
 
 fn framed<'a>(content: Element<'a, Message>, outline: iced::Color) -> Element<'a, Message> {

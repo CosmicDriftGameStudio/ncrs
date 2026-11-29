@@ -13,6 +13,8 @@ use crate::APP_FONT_BOLD;
 pub struct MailFact<'a> {
     pub label: &'a str,
     pub value: &'a str,
+    /// A neutral chip before the value (the account); empty leaves it out.
+    pub chip: &'a str,
 }
 
 pub struct MailHeader<'a, M> {
@@ -41,6 +43,27 @@ pub fn mail_header<'a, M: Clone + 'a>(
         .font(APP_FONT_BOLD)
         .wrapping(Wrapping::Word);
     let facts = column(header.facts.into_iter().map(|fact| {
+        let value: Element<'a, M> = if fact.chip.is_empty() {
+            text(fact.value.to_owned())
+                .size(font_size::BODY)
+                .wrapping(Wrapping::Word)
+                .into()
+        } else {
+            row![
+                crate::hermes_kit::chip(
+                    fact.chip,
+                    crate::hermes_kit::ChipKind::Automatic,
+                    None::<M>,
+                    palette
+                ),
+                text(fact.value.to_owned())
+                    .size(font_size::BODY)
+                    .wrapping(Wrapping::Word),
+            ]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center)
+            .into()
+        };
         row![
             container(
                 text(fact.label.to_owned())
@@ -49,9 +72,7 @@ pub fn mail_header<'a, M: Clone + 'a>(
                     .wrapping(Wrapping::None)
             )
             .width(size::FACT_LABEL),
-            text(fact.value.to_owned())
-                .size(font_size::BODY)
-                .wrapping(Wrapping::Word),
+            value,
         ]
         .align_y(alignment::Vertical::Top)
         .into()
@@ -64,9 +85,8 @@ pub fn mail_header<'a, M: Clone + 'a>(
         head = head
             .push(theme::horizontal_rule(palette.border_inactive))
             .push(
-                text(header.attachments_title.to_uppercase())
+                text(header.attachments_title)
                     .size(font_size::SMALL)
-                    .font(APP_FONT_BOLD)
                     .color(palette.dim_text)
                     .wrapping(Wrapping::None),
             )

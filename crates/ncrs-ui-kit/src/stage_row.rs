@@ -1,0 +1,192 @@
+//! A rule on the activity page: name and account chip, the stage as "mit OK | automatisch", the
+//! count of OKs without a change, and under it what comes next in one dim line.
+
+use iced::widget::text::Wrapping;
+use iced::widget::{column, container, row, text, Space};
+use iced::{alignment, Element, Length};
+
+use crate::activity_rows::{state_chip, ChipTone};
+use crate::hermes_state::HermesFileState;
+use crate::kit::{self, Icon};
+use crate::list_kit::segmented_some_unavailable;
+use crate::palette::Palette;
+use crate::setting_rows::{RowLayout, SettingRow};
+use crate::theme::{self, font_size, spacing};
+
+const FILLED_DOT: char = '\u{25cf}';
+const EMPTY_DOT: char = '\u{25cb}';
+const NAME_WIDTH: f32 = 150.0;
+
+/// Which stage is on, and what each side does when pressed. A side with no message is not
+/// available and shows dimmed.
+#[derive(Debug)]
+pub struct StageControl<'a, M> {
+    pub with_ok_label: &'a str,
+    pub automatic_label: &'a str,
+    pub automatic_is_on: bool,
+    pub on_with_ok: Option<M>,
+    pub on_automatic: Option<M>,
+    /// "OK 2 von 3"; shown with its dots.
+    pub counter: Option<StageCounter>,
+}
+
+#[derive(Debug)]
+pub struct StageCounter {
+    pub label: String,
+    pub done: usize,
+    pub of: usize,
+}
+
+/// How a note reads: dim, in the yellow of a question that waits, or red for trouble.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoteInk {
+    Dim,
+    Warning,
+    Error,
+}
+
+fn ink_of(ink: NoteInk, palette: &Palette) -> iced::Color {
+    match ink {
+        NoteInk::Dim => palette.dim_text,
+        NoteInk::Warning => theme::hermes_state_color(palette, HermesFileState::Inquiry),
+        NoteInk::Error => palette.error,
+    }
+}
+
+pub fn dots(done: usize, of: usize) -> String {
+    (0..of)
+        .map(|at| if at < done { FILLED_DOT } else { EMPTY_DOT })
+        .collect()
+}
+
+pub fn stage_control<'a, M: Clone + 'a>(
+    control: StageControl<'a, M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let choice = segmented_some_unavailable(
+        &[
+            (control.with_ok_label, control.on_with_ok),
+            (control.automatic_label, control.on_automatic),
+        ],
+        usize::from(control.automatic_is_on),
+        palette,
+    );
+    let mut line = row![choice]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
+    if let Some(counter) = control.counter {
+        line = line.push(
+            text(format!(
+                "{} {}",
+                counter.label,
+                dots(counter.done, counter.of)
+            ))
+            .size(font_size::BODY)
+            .color(palette.dim_text)
+            .wrapping(Wrapping::None),
+        );
+    }
+    line.into()
+}
+
+/// One rule: the texts around a [`StageControl`].
+#[derive(Debug)]
+pub struct StageRow<'a, M> {
+    pub name: String,
+    pub account: Option<String>,
+    pub control: StageControl<'a, M>,
+    /// Right of the control: "48 Treffer", "1 rückgängig", the reason a rule is locked.
+    pub trailing: Option<(String, NoteInk)>,
+    pub explanation: String,
+    pub explanation_ink: NoteInk,
+    /// The rule must not run by itself: its "automatisch" is dimmed.
+    pub is_locked: bool,
+}
+
+/// `keys` are the messages the keyboard reaches on the row, in order.
+pub fn stage_row<'a, M: Clone + 'a>(
+    stage: StageRow<'a, M>,
+    keys: Vec<M>,
+    palette: &Palette,
+) -> SettingRow<'a, M> {
+    let build = |_marked: Option<usize>| {
+        let mut first = row![container(
+            text(stage.name.clone())
+                .size(font_size::BODY)
+                .color(if stage.is_locked {
+                    palette.dim_text
+                } else {
+                    palette.text
+                })
+                .wrapping(Wrapping::None)
+        )
+        .width(NAME_WIDTH)]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
+        if let Some(account) = &stage.account {
+            first = first.push(state_chip(account, ChipTone::Plain, palette));
+        }
+        first = first
+            .push(Space::new().width(Length::Fill))
+            .push(stage_control(
+                StageControl {
+                    with_ok_label: stage.control.with_ok_label,
+                    automatic_label: stage.control.automatic_label,
+                    automatic_is_on: stage.control.automatic_is_on,
+                    on_with_ok: stage.control.on_with_ok.clone(),
+                    on_automatic: stage
+                        .control
+                        .on_automatic
+                        .clone()
+                        .filter(|_| !stage.is_locked),
+                    counter: stage.control.counter.as_ref().map(|counter| StageCounter {
+                        label: counter.label.clone(),
+                        done: counter.done,
+                        of: counter.of,
+                    }),
+                },
+                palette,
+            ));
+        if stage.is_locked {
+            first = first.push(kit::icon(Icon::Lock, palette.dim_text));
+        }
+        if let Some((note, ink)) = &stage.trailing {
+            first = first.push(
+                text(note.clone())
+                    .size(font_size::BODY)
+                    .color(ink_of(*ink, palette))
+                    .wrapping(Wrapping::None),
+            );
+        }
+        column![
+            first,
+            text(stage.explanation.clone())
+                .size(font_size::BODY)
+                .color(ink_of(stage.explanation_ink, palette))
+                .wrapping(Wrapping::Word)
+        ]
+        .spacing(spacing::XS)
+        .into()
+    };
+    SettingRow {
+        layout: RowLayout::Bare,
+        list_indent: Some(0.0),
+        ..SettingRow::text(
+            stage.name.clone(),
+            Some(stage.explanation.clone()),
+            build(None),
+        )
+    }
+    .with_buttons(keys, build)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::dots;
+
+    #[test]
+    fn the_dots_fill_as_far_as_the_oks_came() {
+        assert_eq!(dots(2, 3), "\u{25cf}\u{25cf}\u{25cb}");
+        assert_eq!(dots(0, 3), "\u{25cb}\u{25cb}\u{25cb}");
+    }
+}

@@ -15,9 +15,11 @@ use super::plan_run::RowState;
 use super::ready::WaitReason;
 use super::run::PlaceOutcome;
 
+mod once;
 mod plan;
 mod run;
 
+pub use once::{file_mail_once, FileOnceError};
 pub use plan::{automatic_entries, plan_mail};
 pub use run::{run_mail, undo_mail_item, undo_mail_run};
 
@@ -125,8 +127,12 @@ pub struct MailRunAttachment {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MailOutcome {
     /// Every attachment reached all its places; `moved` when the mail went on
-    /// to the folder of the rule.
-    Filed { files: usize, moved: bool },
+    /// to the folder of the rule. `placed` are the files as they now lie in the targets.
+    Filed {
+        files: usize,
+        moved: bool,
+        placed: Vec<PathBuf>,
+    },
     /// The mail or an attachment is not what the plan saw. Nothing was written.
     ChangedSincePlan,
     /// The first place that was not filed; places before it may be. The mail

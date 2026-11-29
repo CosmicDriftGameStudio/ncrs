@@ -578,14 +578,14 @@ impl App {
                     origin: found.map(|mail| ncrs_files::MailOrigin {
                         received: mail.received.map(|received| ncrs_files::MailReceived {
                             sender: received.sender,
-                            date: local_date(received.sent_at, "%Y-%m-%d"),
+                            at: received.sent_at.map(std::time::SystemTime::from),
                         }),
                         sent: mail.sent.map(|sent| ncrs_files::MailSent {
                             recipient: sent.recipient,
-                            date: local_date(sent.sent_at, "%Y-%m-%d"),
+                            at: sent.sent_at.map(std::time::SystemTime::from),
                         }),
                         filed: mail.filed.map(|filed| ncrs_files::MailFiled {
-                            date: local_date(filed.filed_at, "%Y-%m-%d"),
+                            at: filed.filed_at.map(std::time::SystemTime::from),
                             rule: filed.rule,
                             automatic: filed.automatic,
                         }),
@@ -654,8 +654,16 @@ impl App {
                 let Some(path) = self.panels.mail_cursor_file().map(Path::to_path_buf) else {
                     return Task::none();
                 };
-                self.update(Message::ShowMailOfFile(path))
+                self.show_mail_box_of_file(&path)
             }
+            Action::ShowStoredMail(id) => {
+                self.show_mail_from_file(ncrs_index::DocumentId::from_number(id))
+            }
+            Action::OpenMailLabels(_) | Action::OpenMailAccounts => {
+                self.show_setting(crate::messages::SettingsFeature::Servers, None)
+            }
+            Action::RemoveGoneMail(id) => self.remove_gone_mail(id),
+            Action::SendByMail => self.update(Message::SendByMail),
             Action::RunContextEntry(entry) => self.update(entry.message()),
             Action::LookUpMailOrigin(path) => self.look_up_mail_origin(path),
             Action::OpenMailbox { account, folder } => {
@@ -790,15 +798,4 @@ impl App {
         });
         self.run_remote_outcome(outcome)
     }
-}
-
-/// The day in the user's time zone; empty when the mail has no date.
-fn local_date(at: Option<chrono::DateTime<chrono::Utc>>, format: &str) -> String {
-    at.map(|moment| {
-        moment
-            .with_timezone(&chrono::Local)
-            .format(format)
-            .to_string()
-    })
-    .unwrap_or_default()
 }

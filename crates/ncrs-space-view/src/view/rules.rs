@@ -5,7 +5,9 @@ use iced::{alignment, Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::{catalog_msgs, CatalogId, Group};
 use ncrs_ui_kit::color_chip::color_chip;
-use ncrs_ui_kit::info_card::{card_note, card_text, dot_line, info_card, key_row};
+use ncrs_ui_kit::info_card::{
+    card_note, card_text, check_line, dot_line, info_card, key_row, text_with_note,
+};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::{page_heading, page_line};
@@ -24,14 +26,26 @@ fn catalog_name(id: CatalogId, ctx: ViewCtx<'_>) -> String {
         .to_owned()
 }
 
-fn entry<'a>(name: String, hint_msg: Option<Msg>, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let mut line = row![card_text(name, ctx.palette)]
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center);
-    if let Some(hint) = hint_msg {
-        line = line.push(card_note(ctx.lang.text(hint), ctx.palette));
+/// The running text of a line, with a dim hint flowing on behind it.
+fn noted<'a>(name: String, hint: Option<String>, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    match hint {
+        Some(words) => text_with_note(name, words, ctx.palette),
+        None => card_text(name, ctx.palette),
     }
-    dot_line(line.into(), ctx.palette)
+}
+
+fn entry<'a>(name: String, hint_msg: Option<Msg>, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let hint = hint_msg.map(|msg| ctx.lang.text(msg).to_owned());
+    dot_line(noted(name, hint, ctx), ctx.palette)
+}
+
+/// A passed check with its dim hint behind it.
+fn check_entry<'a>(name: Msg, hint_msg: Option<Msg>, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let hint = hint_msg.map(|msg| ctx.lang.text(msg).to_owned());
+    check_line(
+        noted(ctx.lang.text(name).to_owned(), hint, ctx),
+        ctx.palette,
+    )
 }
 
 fn os_block<'a>(
@@ -40,7 +54,11 @@ fn os_block<'a>(
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     column![
-        page_line(ctx.lang.text(os), font_size::SMALL, ctx.palette.dim_text),
+        page_line(
+            ctx.lang.text(os).to_uppercase(),
+            font_size::SMALL,
+            ctx.palette.dim_text
+        ),
         column(entries).spacing(spacing::XS),
     ]
     .spacing(spacing::XS)
@@ -62,6 +80,13 @@ fn safe_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ),
     ];
     let mac = vec![
+        entry(
+            ctx.lang
+                .text(Msg::SpaceCatalogXdgCache)
+                .replace("{name}", "~/Library/Caches"),
+            Some(Msg::SpaceRulesHintKnownTools),
+            ctx,
+        ),
         entry(catalog_name(CatalogId::DerivedData, ctx), None, ctx),
         entry(
             catalog_name(CatalogId::UnavailableSimulators, ctx),
@@ -70,13 +95,23 @@ fn safe_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ),
         entry(catalog_name(CatalogId::Homebrew, ctx), None, ctx),
     ];
-    let linux = vec![entry(
-        ctx.lang
-            .text(Msg::SpaceCatalogXdgCache)
-            .replace("{name}", "~/.cache"),
-        Some(Msg::SpaceRulesHintKnownTools),
-        ctx,
-    )];
+    let linux = vec![
+        entry(
+            ctx.lang
+                .text(Msg::SpaceCatalogXdgCache)
+                .replace("{name}", "~/.cache"),
+            Some(Msg::SpaceRulesHintKnownTools),
+            ctx,
+        ),
+        dot_line(
+            noted(
+                catalog_name(CatalogId::CargoRegistryCache, ctx),
+                Some("~/.cargo/registry/cache".to_owned()),
+                ctx,
+            ),
+            palette,
+        ),
+    ];
     let windows = vec![entry(
         catalog_name(CatalogId::WinTempOld, ctx),
         Some(Msg::SpaceRulesHintOlderWeek),
@@ -84,10 +119,11 @@ fn safe_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     )];
     let lines = vec![
         card_text(ctx.lang.text(Msg::SpaceRulesSafeText), palette),
-        os_block(Msg::SpaceRulesOsAll, everywhere, ctx),
         os_block(Msg::SpaceRulesOsMacos, mac, ctx),
         os_block(Msg::SpaceRulesOsLinux, linux, ctx),
         os_block(Msg::SpaceRulesOsWindows, windows, ctx),
+        os_block(Msg::SpaceRulesOsAll, everywhere, ctx),
+        theme::horizontal_rule(palette.border_inactive),
         card_note(ctx.lang.text(Msg::SpaceRulesExactPaths), palette),
     ];
     info_card(
@@ -100,7 +136,7 @@ fn safe_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
 
 fn checks_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let check = |what: Msg, hint: Option<Msg>| entry(ctx.lang.text(what).to_owned(), hint, ctx);
+    let check = |what: Msg, hint: Option<Msg>| check_entry(what, hint, ctx);
     let lines = vec![
         card_text(ctx.lang.text(Msg::SpaceRulesChecksText), palette),
         check(Msg::SpaceRulesCheckTool, Some(Msg::SpaceRulesCheckToolHint)),
@@ -117,7 +153,7 @@ fn checks_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     ];
     info_card(
         ctx.lang.text(Msg::SpaceRulesChecksHead),
-        None,
+        Some(group_color(Group::Worktrees, palette)),
         lines,
         palette,
     )
@@ -127,7 +163,7 @@ fn how_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     info_card(
         ctx.lang.text(Msg::SpaceRulesHowHead),
-        None,
+        Some(palette.accent),
         vec![
             card_text(ctx.lang.text(Msg::SpaceRulesHowSafe), palette),
             card_text(ctx.lang.text(Msg::SpaceRulesHowOwn), palette),
@@ -140,7 +176,7 @@ fn hermes_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     info_card(
         ctx.lang.text(Msg::SpaceRulesHermesHead),
-        Some(group_color(Group::Decide, palette)),
+        Some(palette.error),
         vec![
             card_text(ctx.lang.text(Msg::SpaceRulesHermesText), palette),
             dot_line(
@@ -160,7 +196,7 @@ fn never_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     info_card(
         ctx.lang.text(Msg::SpaceRulesNeverHead),
-        Some(group_color(Group::InUse, palette)),
+        Some(group_color(Group::Decide, palette)),
         vec![
             dot_line(
                 card_text(ctx.lang.text(Msg::SpaceRulesNeverOwn), palette),
@@ -218,7 +254,12 @@ fn keys_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ctx.lang.text(Msg::SpaceRulesKeyCommands),
         palette,
     ));
-    info_card(ctx.lang.text(Msg::SpaceRulesKeysHead), None, lines, palette)
+    info_card(
+        ctx.lang.text(Msg::SpaceRulesKeysHead),
+        Some(palette.accent),
+        lines,
+        palette,
+    )
 }
 
 /// The colours of the bars and what they stand for.
@@ -270,17 +311,15 @@ pub fn view<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     ]
     .align_y(alignment::Vertical::Center);
     let cards = row![
-        column![safe_card(ctx), how_card(ctx)]
+        column![safe_card(ctx)]
             .spacing(spacing::XL)
             .width(Length::FillPortion(1)),
-        column![
-            checks_card(ctx),
-            hermes_card(ctx),
-            never_card(ctx),
-            keys_card(ctx)
-        ]
-        .spacing(spacing::XL)
-        .width(Length::FillPortion(1)),
+        column![checks_card(ctx), how_card(ctx), hermes_card(ctx)]
+            .spacing(spacing::XL)
+            .width(Length::FillPortion(1)),
+        column![never_card(ctx), keys_card(ctx)]
+            .spacing(spacing::XL)
+            .width(Length::FillPortion(1)),
     ]
     .spacing(spacing::XL);
     column![

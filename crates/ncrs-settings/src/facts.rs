@@ -43,6 +43,16 @@ pub enum MailLearning {
     },
 }
 
+/// One folder of a mailbox as the Accounts page lists it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MailFolderFact {
+    /// What the server calls the folder; the config lists it by this name.
+    pub name: String,
+    /// What the folder is called on screen.
+    pub label: String,
+    pub mails: u64,
+}
+
 /// What the index and the rules hold for one mailbox.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MailAccountFacts {
@@ -50,6 +60,10 @@ pub struct MailAccountFacts {
     pub mails: u64,
     pub with_attachments: u64,
     pub bytes: u64,
+    /// The size of the attachments in the index, part of `bytes`.
+    pub attachment_bytes: u64,
+    /// The size of the mail text in the index, part of `bytes`.
+    pub text_bytes: u64,
     pub new_mails: u64,
     /// The first day of the period, worded.
     pub since_day: Option<String>,
@@ -61,6 +75,10 @@ pub struct MailAccountFacts {
     /// Files that came from a mail of this account.
     pub filed_files: usize,
     pub learning: MailLearning,
+    /// The folders of the mailbox; empty while the app does not know the server's list.
+    pub folders: Vec<MailFolderFact>,
+    /// How many folders the server has; 0 while unknown.
+    pub folders_total: usize,
 }
 
 /// The mailboxes as the Accounts and Index pages show them.

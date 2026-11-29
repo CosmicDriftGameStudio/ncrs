@@ -119,18 +119,23 @@ pub(in crate::update) fn remember_undo(state: &mut State, mail: &MailRef, what: 
         return;
     };
     last.mails.push(mail.clone());
+    let count = last.mails.len().to_string();
     let notice = match &last.now_in {
         None => crate::texts::fill(
             ctx.lang,
             Msg::MailViewNoticeDeleted,
-            &[("{key}", undo_key())],
+            &[("{count}", &count), ("{key}", undo_key())],
         ),
         Some(folder) => {
             let label = crate::texts::folder_label(&state.mailboxes, &mail.account, folder);
             crate::texts::fill(
                 ctx.lang,
                 Msg::MailViewNoticeMoved,
-                &[("{folder}", label), ("{key}", undo_key())],
+                &[
+                    ("{count}", &count),
+                    ("{folder}", label),
+                    ("{key}", undo_key()),
+                ],
             )
         }
     };
@@ -163,7 +168,7 @@ pub(in crate::update) fn pick_folder(state: &mut State, key: String, ctx: &Ctx) 
     };
     match picker.purpose {
         PickerPurpose::Move(mails) => move_mails(state, mails, key, ctx),
-        PickerPurpose::SaveConflict(conflict) => resolve_conflict(state, conflict, &key, ctx),
+        PickerPurpose::SaveConflict(conflict) => resolve_conflict(state, conflict, &key),
         PickerPurpose::WhichMail(mails) => show_chosen_mail(state, mails, &key, ctx),
     }
 }

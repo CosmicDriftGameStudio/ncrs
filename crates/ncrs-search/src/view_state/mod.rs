@@ -2,21 +2,24 @@
 //! the results as they stream in, and the cursor in them. No widgets and no
 //! tasks; `App` runs the engine and `ui::search` draws this.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use iced::mouse::ScrollDelta;
 
 use ncrs_core::FileEntry;
-use ncrs_index::{DocumentId, Origin};
+use ncrs_index::{DocumentId, FileProvenance, Origin};
 use ncrs_ui_kit::layout::{HIT_LIST_ROW_HEIGHT, SEARCH_CONTENT_ROW_HEIGHT};
 
 use crate::engine::{
     stays_on_file_system, LineMatch, PathFilter, SearchError, SearchEvent, SearchQuery,
     SearchTotals,
 };
-use crate::filters::{FoundMail, MailFilters, SearchFilters};
+use crate::filters::{MailFilters, SearchFilters};
+
+mod rows;
+pub use rows::RowRef;
 
 /// The line number of a snippet from the index, which does not know lines;
 /// real lines count from 1.
@@ -141,13 +144,21 @@ pub struct SearchView {
     pub focused: SearchField,
     /// Kept sorted by path, whatever order the files arrive in.
     pub results: Vec<FileResult>,
+    /// The list as shown: the files and the mails in one order. Rebuilt by
+    /// `rebuild_rows` whenever the results, the mails or the origin change.
+    pub rows: Vec<RowRef>,
+    /// What the index knows of where the files in view came from and whether
+    /// Hermes filed them, by path.
+    pub provenance: HashMap<PathBuf, FileProvenance>,
+    /// The paths the provenance was asked for, so a file is looked up once.
+    pub provenance_asked: HashSet<PathBuf>,
     /// The rows have a third line: set once per result set, so the row height
     /// does not change while results stream in.
     pub third_line: bool,
     /// The files F5, F6 and F8 act on. By path, as in the panels, so a result
     /// that sorts in front does not shift a tag onto another file.
     pub tagged: HashSet<PathBuf>,
-    /// Index in `results`.
+    /// Row number in the list.
     pub cursor: Option<usize>,
     /// Until the user moves the cursor it stays on the first row, however many
     /// files sort in front of it; afterwards it stays on the item it is on.
@@ -178,6 +189,9 @@ pub struct SearchView {
     /// The names of the mail accounts that are still reading their first
     /// mails: what they have is searched, older mail is not there yet.
     pub mail_unfinished: Vec<String>,
+    /// The clock the dates of the rows are written against; the app sets it
+    /// before each message, so drawing reads no clock.
+    pub now: SystemTime,
 }
 
 impl SearchView {
@@ -196,6 +210,9 @@ impl SearchView {
             regex: false,
             focused: SearchField::Names,
             results: Vec::new(),
+            rows: Vec::new(),
+            provenance: HashMap::new(),
+            provenance_asked: HashSet::new(),
             third_line: false,
             tagged: HashSet::new(),
             cursor: None,
@@ -214,6 +231,7 @@ impl SearchView {
             mail: MailFilters::default(),
             files_found: None,
             mail_unfinished: Vec::new(),
+            now: SystemTime::now(),
         }
     }
 
@@ -273,11 +291,7 @@ impl SearchView {
             })
             .collect();
         let not_shown = admitted.count();
-        let kept_on = self
-            .cursor
-            .and_then(|file| self.results.get(file))
-            .map(|result| result.path.clone());
-        let mail_offset = self.cursor_mail_offset();
+        let kept_on = self.cursor_key();
         let busy = filters.is_busy();
         let matches = results.iter().map(|result| result.lines.len()).sum();
         self.totals = Some(SearchTotals {
@@ -289,6 +303,7 @@ impl SearchView {
             truncated: false,
         });
         self.results = results;
+        self.rebuild_rows();
         self.third_line = true;
         self.not_shown = not_shown;
         self.error = None;
@@ -299,16 +314,15 @@ impl SearchView {
             .map(|result| result.path.as_path())
             .collect();
         self.tagged.retain(|path| present.contains(path.as_path()));
-        self.cursor = kept_on
-            .and_then(|path| self.results.iter().position(|result| result.path == path))
-            .or_else(|| mail_offset.map(|offset| self.results.len() + offset))
+        self.cursor = self
+            .position_of(kept_on)
             .or_else(|| (self.row_count() > 0).then_some(0));
         self.ensure_visible(visible_rows);
     }
 
-    /// The rows of the list: the files, then the mails of the origin.
+    /// The rows of the list: the files and the mails of the origin.
     pub fn row_count(&self) -> usize {
-        self.results.len() + self.mail_count()
+        self.rows.len()
     }
 
     /// The mails listed: none unless the origin has mails.
@@ -320,22 +334,9 @@ impl SearchView {
         }
     }
 
-    /// The mail row at `index` of the list.
-    pub fn mail_at(&self, index: usize) -> Option<&FoundMail> {
-        if !self.origin.includes_mails() {
-            return None;
-        }
-        self.mail.shown_at(index.checked_sub(self.results.len())?)
-    }
-
     /// The mail under the cursor, when the cursor is on a mail row.
     pub fn cursor_mail(&self) -> Option<DocumentId> {
         self.mail_at(self.cursor?).map(|found| found.hit.id)
-    }
-
-    /// How far into the mails the cursor is, when it is on one.
-    fn cursor_mail_offset(&self) -> Option<usize> {
-        self.cursor?.checked_sub(self.results.len())
     }
 
     /// How many files the origin choice says: live while files are searched,
@@ -356,7 +357,12 @@ impl SearchView {
         if origin.includes_files() {
             self.files_found = None;
         }
+        let kept_on = self.cursor_key();
         self.origin = origin;
+        self.rebuild_rows();
+        if let Some(position) = self.position_of(kept_on) {
+            self.cursor = Some(position);
+        }
     }
 
     /// The words the mails are searched for: the text in files, else what is
@@ -444,7 +450,7 @@ impl SearchView {
         self.select_row(usize::MAX, visible_rows);
     }
 
-    /// Puts the cursor on file `index` (clamped) and scrolls it into view.
+    /// Puts the cursor on row `index` (clamped) and scrolls it into view.
     pub fn select_row(&mut self, index: usize, visible_rows: usize) {
         let Some(last) = self.row_count().checked_sub(1) else {
             return;
@@ -507,6 +513,9 @@ impl SearchView {
     /// Forgets the results of the search before, keeping what the user set.
     pub fn clear_results(&mut self) {
         self.results.clear();
+        self.rebuild_rows();
+        self.provenance_asked.clear();
+        self.provenance.clear();
         self.third_line = false;
         self.tagged.clear();
         self.cursor = None;
@@ -579,11 +588,7 @@ impl SearchView {
         if incoming.is_empty() {
             return;
         }
-        let kept_on = self
-            .cursor
-            .and_then(|file| self.results.get(file))
-            .map(|result| result.path.clone());
-        let mail_offset = self.cursor_mail_offset();
+        let kept_on = self.cursor_key();
         let mut merged: BTreeMap<PathBuf, FileResult> = std::mem::take(&mut self.results)
             .into_iter()
             .map(|result| (result.path.clone(), result))
@@ -592,14 +597,9 @@ impl SearchView {
             merged.insert(found.path.clone(), found);
         }
         self.results = merged.into_values().collect();
+        self.rebuild_rows();
         self.cursor = if self.cursor_moved_by_user {
-            kept_on
-                .and_then(|path| {
-                    self.results
-                        .binary_search_by(|result| result.path.cmp(&path))
-                        .ok()
-                })
-                .or_else(|| mail_offset.map(|offset| self.results.len() + offset))
+            self.position_of(kept_on)
         } else {
             (self.row_count() > 0).then_some(0)
         };
@@ -643,8 +643,7 @@ impl SearchView {
     }
 
     pub fn is_tagged(&self, file: usize) -> bool {
-        self.results
-            .get(file)
+        self.file_at(file)
             .is_some_and(|result| self.tagged.contains(&result.path))
     }
 
@@ -654,9 +653,9 @@ impl SearchView {
         let Some(file) = self.cursor else {
             return;
         };
-        if let Some(result) = self.results.get(file) {
-            if !self.tagged.remove(&result.path) {
-                self.tagged.insert(result.path.clone());
+        if let Some(path) = self.file_at(file).map(|result| result.path.clone()) {
+            if !self.tagged.remove(&path) {
+                self.tagged.insert(path);
             }
         }
         let neighbour = file.checked_add_signed(delta.signum());
@@ -674,7 +673,7 @@ impl SearchView {
     /// The file under the cursor, and where its first match is for an editor
     /// to open it at.
     pub fn cursor_target(&self) -> Option<(PathBuf, Option<u64>)> {
-        let result = self.results.get(self.cursor?)?;
+        let result = self.file_at(self.cursor?)?;
         let line = result
             .first_match()
             .map(|first| first.number)

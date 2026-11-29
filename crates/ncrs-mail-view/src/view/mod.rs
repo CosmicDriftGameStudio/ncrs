@@ -1,16 +1,19 @@
 //! The mail tab: the mailbox list or the mail list on the left, the mail under the cursor in
 //! the other panel, or one mail read big; the question and the folder menu lie over it.
 
-mod boxes;
+mod body;
 mod filing;
 mod list;
 mod notice;
 mod preview;
+mod read;
+mod target_pick;
 
 use iced::widget::{column, container, row, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
+use ncrs_ui_kit::conflict_dialog::{conflict_dialog, ConflictDialog};
 use ncrs_ui_kit::format::{ellipsize_end, estimated_text_width, grouped};
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::hermes_state::HermesFileState;
@@ -25,9 +28,13 @@ use ncrs_ui_kit::theme;
 use crate::compose;
 use crate::ctx::ViewCtx;
 use crate::menu::menu_items;
-use crate::message::Message;
+use crate::message::{Message, Scope};
 use crate::shortcuts::Shortcut;
-use crate::state::{DeleteAsk, MovePicker, Pane, PickerPurpose, RowMenu, State};
+use crate::source::AccountState;
+use crate::state::{
+    DeleteAsk, MovePicker, Pane, PickerPurpose, RowMenu, SaveConflict, State, CONFLICT_ALL,
+    CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
+};
 use crate::texts::{failure_text, fill};
 
 const TAB_SUBJECT_CHARS: usize = 28;
@@ -76,15 +83,75 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
             (ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose),
         ];
     }
+    Vec::new()
+}
+
+/// The place the list shows, as the status bar words it: "Postfächer › Alle Posteingänge".
+pub fn place_text(state: &State, ctx: ViewCtx<'_>) -> String {
+    let (title, _) = list::title_and_counts(state, ctx);
+    fill(ctx.lang, Msg::MailViewStatusPlace, &[("{place}", &title)])
+}
+
+/// "heute 1 automatisch eingeordnet"; `None` while nothing was filed today.
+pub fn filed_today_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
+    (state.filed_today() > 0).then(|| {
+        fill(
+            ctx.lang,
+            Msg::MailViewStatusFiledToday,
+            &[("{count}", &state.filed_today().to_string())],
+        )
+    })
+}
+
+/// "Abgleich 14:19 · Privat · Gmail": when the accounts were last read, and which are in reach.
+pub fn sync_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(at) = state.synced_at() {
+        parts.push(fill(
+            ctx.lang,
+            Msg::MailViewStatusSynced,
+            &[("{time}", &ncrs_ui_kit::format::clock_minutes(Some(at)))],
+        ));
+    }
+    for mailbox in state.mailboxes() {
+        let reachable = mailbox.state == AccountState::Ready;
+        if reachable && !parts.contains(&mailbox.account_label) {
+            parts.push(mailbox.account_label.clone());
+        }
+    }
+    (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
+}
+
+/// The keys at the right end of the function key bar: what the bar's numbers do not say.
+pub fn side_hints(ctx: ViewCtx<'_>) -> Vec<(String, String)> {
     vec![
-        own(Shortcut::OpenBig),
-        own(Shortcut::SaveAttachments),
-        own(Shortcut::Move),
-        own(Shortcut::Delete),
-        own(Shortcut::Reply),
-        own(Shortcut::AskHermes),
-        own(Shortcut::Mailboxes),
+        (
+            ctx.keys.label(Shortcut::Reply),
+            ctx.lang.text(Msg::MailViewKeyReply).to_owned(),
+        ),
+        (
+            "\u{2325}".to_owned(),
+            ctx.lang.text(Msg::MailViewHintMenu).to_owned(),
+        ),
+        (
+            ctx.lang.text(Msg::MailViewHintSpaceKey).to_owned(),
+            ctx.lang.text(Msg::MailViewHintMark).to_owned(),
+        ),
+        (
+            "Tab".to_owned(),
+            ctx.lang.text(Msg::MailViewHintOtherPanel).to_owned(),
+        ),
     ]
+}
+
+/// F6 and F8 change the mailbox: they are drawn faint while the account cannot be reached.
+pub fn writes_are_refused(state: &State) -> bool {
+    let folder_in_trouble =
+        matches!(state.scope(), Scope::Folder { .. }) && state.trouble().is_some();
+    let mail_in_trouble = state
+        .current()
+        .is_some_and(|item| !state.account_state(&item.account).is_ready());
+    folder_in_trouble || mail_in_trouble
 }
 
 fn right_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
@@ -148,7 +215,7 @@ fn right_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
     ))
 }
 
-fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+pub fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let hints = key_hints(state, ctx);
     let labelled: Vec<(&str, &str)> = hints
         .iter()
@@ -157,15 +224,17 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let failure = state
         .failure()
         .map(|failure| failure_text(failure, ctx.lang));
+    let place = place_text(state, ctx);
     let line = match (failure.as_deref(), state.notice()) {
         (Some(words), _) => PageStatusLine::Failure(words),
         (None, Some(words)) => PageStatusLine::Notice(words),
+        (None, None) if labelled.is_empty() => PageStatusLine::Notice(&place),
         (None, None) => PageStatusLine::Keys(&labelled),
     };
     let right = right_text(state, ctx);
     page_status_bar(
         PageStatusBar {
-            mode: ctx.lang.text(Msg::MailViewMode),
+            mode: ctx.lang.text(Msg::StatusModeLeft),
             line,
             right: right.as_deref(),
         },
@@ -175,24 +244,39 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     )
 }
 
-fn panels<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+/// The mail list, the content of one file panel side.
+pub fn list_view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    container(kit::panel_frame(list::view(state, ctx), ctx.palette))
+        .width(Length::FillPortion(1))
+        .into()
+}
+
+/// The mail under the cursor, the content of the other side.
+pub fn preview_view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let left = if state.boxes_open() {
-        boxes::view(state, ctx)
-    } else {
-        list::view(state, ctx)
-    };
-    let plain_preview = container(kit::panel_frame(preview::page(state, ctx, false), palette))
+    let plain = container(kit::panel_frame(preview::page(state, ctx, false), palette))
         .width(Length::FillPortion(1));
-    let preview_frame = if state.focus() == Pane::Preview {
-        plain_preview.style(theme::outlined_in(palette.accent))
+    if state.focus() == Pane::Preview {
+        plain.style(theme::outlined_in(palette.accent)).into()
     } else {
-        plain_preview
-    };
+        plain.into()
+    }
+}
+
+/// One mail read big (F3), with the trouble strip of its account above it.
+pub fn read_view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let page = read::page(state, ctx);
+    match notice::trouble(state, ctx) {
+        Some(trouble) => kit::panel_frame(column![trouble, page], ctx.palette),
+        None => kit::panel_frame(page, ctx.palette),
+    }
+}
+
+fn panels<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     row![
-        container(kit::panel_frame(left, palette)).width(Length::FillPortion(1)),
-        theme::vertical_rule(palette.border_inactive),
-        preview_frame,
+        list_view(state, ctx),
+        theme::vertical_rule(ctx.palette.border_inactive),
+        side_other(state, ctx),
     ]
     .height(Length::Fill)
     .into()
@@ -201,7 +285,15 @@ fn panels<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     confirm_dialog(
         Confirm {
-            title: ctx.lang.text(Msg::MailViewDeleteTitle).to_owned(),
+            title: if ask.mails.len() > 1 {
+                fill(
+                    ctx.lang,
+                    Msg::MailViewDeleteTitleMany,
+                    &[("{count}", &ask.mails.len().to_string())],
+                )
+            } else {
+                ctx.lang.text(Msg::DeleteTitleTrash).to_owned()
+            },
             body: if ask.mails.len() > 1 {
                 fill(
                     ctx.lang,
@@ -227,7 +319,7 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
                 key: Some(ESCAPE_KEY.to_owned()),
             },
             confirm: ConfirmButton {
-                label: ctx.lang.text(Msg::MailViewDeleteConfirm),
+                label: ctx.lang.text(Msg::DeleteConfirmTrash),
                 key: None,
             },
             tone: Tone::Danger,
@@ -305,29 +397,6 @@ fn move_menu<'a>(
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let mut rows: Vec<MenuRow<Message>> = Vec::new();
-    let save_conflict = match &picker.purpose {
-        PickerPurpose::SaveConflict(conflict) => Some(conflict),
-        PickerPurpose::Move(_) | PickerPurpose::WhichMail(_) => None,
-    };
-    let mut title_chars = 0;
-    if let Some(conflict) = save_conflict {
-        let name = conflict
-            .existing
-            .first()
-            .and_then(|path| path.file_name())
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let title = format!("{} · {name}", ctx.lang.text(Msg::ConflictSubtitle));
-        title_chars = title.chars().count();
-        rows.push(MenuRow::Entry(PopupEntry {
-            label: title,
-            key: None,
-            is_selected: false,
-            on_press: None,
-            on_hover: None,
-        }));
-        rows.push(MenuRow::Separator);
-    }
     rows.extend(
         picker
             .folders
@@ -343,24 +412,12 @@ fn move_menu<'a>(
                 })
             }),
     );
-    if save_conflict.is_some() {
-        rows.push(MenuRow::Separator);
-        rows.push(MenuRow::Entry(PopupEntry {
-            label: ctx.lang.text(Msg::MailViewKeyClose).to_owned(),
-            key: Some(ESCAPE_KEY.to_owned()),
-            is_selected: false,
-            on_press: Some(Message::CloseMenu),
-            on_hover: None,
-        }));
-    }
-    // A label longer than the kit's menu (the save conflict's "keep both") widens the menu.
     let longest = picker
         .folders
         .iter()
         .map(|(_, label)| label.chars().count())
         .max()
-        .unwrap_or(0)
-        .max(title_chars);
+        .unwrap_or(0);
     let width = POPUP_MENU_WIDTH.max(
         estimated_text_width(longest, theme::font_size::ROW) + 4.0 * theme::spacing::CELL_PADDING_X,
     );
@@ -378,38 +435,126 @@ fn move_menu<'a>(
     popup_layer(menu, Some(Message::CloseMenu), RightPress::Dismiss)
 }
 
-pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+/// The known file dialog of the panels, asked for the attachment that finds its name taken. The
+/// entries of the picker are its buttons in order, then the "for all files" box.
+fn save_conflict_dialog<'a>(
+    conflict: &SaveConflict,
+    picker: &MovePicker,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
+    let name = conflict
+        .existing
+        .first()
+        .and_then(|path| path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    conflict_dialog(
+        ConflictDialog {
+            name: &name,
+            all: conflict.for_all,
+            folder: false,
+            focus: picker.cursor,
+            on_cancel: Message::MenuPicked(CONFLICT_CANCEL.to_owned()),
+            on_keep: Message::MenuPicked(CONFLICT_SKIP.to_owned()),
+            on_overwrite: Message::MenuPicked(CONFLICT_REPLACE.to_owned()),
+            on_toggle_all: Message::MenuPicked(CONFLICT_ALL.to_owned()),
+        },
+        ctx.lang,
+        ctx.palette,
+        ctx.window,
+    )
+}
+
+/// The tab without its bars: the app draws its own function key bar and status bar below.
+pub fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let body = if let Some(form) = state.compose() {
         match notice::no_index(state, ctx) {
             Some(missing) => kit::panel_frame(missing, ctx.palette),
             None => compose::page(state, form, ctx),
         }
     } else if state.is_reading() {
-        let page = preview::page(state, ctx, true);
-        match notice::trouble(state, ctx) {
-            Some(trouble) => kit::panel_frame(column![trouble, page], ctx.palette),
-            None => kit::panel_frame(page, ctx.palette),
-        }
+        read_view(state, ctx)
     } else {
         panels(state, ctx)
     };
-    let page = column![container(body).height(Length::Fill), status_bar(state, ctx)]
-        .width(Length::Fill)
-        .height(Length::Fill);
+    let page = container(body).width(Length::Fill).height(Length::Fill);
     let mut layers = stack![page];
+    if let Some(over) = overlay(state, ctx) {
+        layers = layers.push(over);
+    }
+    layers.into()
+}
+
+/// What lies over the window: a question, a menu. The plan of "Einsortieren…" is no overlay while
+/// the panels show the list; it fills the panel beside it (see [`side_other`]).
+pub fn overlay<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
     if let Some(dialog) = state
         .compose()
         .and_then(|form| compose::ask_dialog(state, form, ctx))
     {
-        layers = layers.push(scrim(dialog));
-    } else if let Some(ask) = state.confirm() {
-        layers = layers.push(scrim(delete_dialog(ask, ctx)));
-    } else if let Some(ask) = state.filing() {
-        layers = layers.push(scrim(filing::dialog(ask, state, ctx)));
-    } else if let Some(picker) = state.move_picker() {
-        layers = layers.push(move_menu(picker, state, ctx));
-    } else if let Some(menu) = state.row_menu() {
-        layers = layers.push(row_menu(*menu, state, ctx));
+        return Some(scrim(dialog));
     }
-    layers.into()
+    if let Some(ask) = state.confirm() {
+        return Some(scrim(delete_dialog(ask, ctx)));
+    }
+    if let Some(pick) = state.target_pick() {
+        return Some(scrim(target_pick::dialog(pick, ctx)));
+    }
+    if let Some(ask) = state.filing().filter(|_| state.is_reading()) {
+        return Some(scrim(filing::dialog(ask, state, ctx)));
+    }
+    if let Some(picker) = state.move_picker() {
+        if let PickerPurpose::SaveConflict(conflict) = &picker.purpose {
+            return Some(scrim(save_conflict_dialog(conflict, picker, ctx)));
+        }
+        return Some(move_menu(picker, state, ctx));
+    }
+    state.row_menu().map(|menu| row_menu(*menu, state, ctx))
+}
+
+/// The side that holds the list: the mail list, or the form while one is open.
+pub fn side_list<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    match state.compose() {
+        Some(form) => match notice::no_index(state, ctx) {
+            Some(missing) => kit::panel_frame(missing, ctx.palette),
+            None => compose::page(state, form, ctx),
+        },
+        None => list_view(state, ctx),
+    }
+}
+
+/// The other side: the mail under the cursor, or the plan of "Einsortieren…" while it is asked.
+/// While a form is open the other side stays a file panel, so this is not asked then.
+pub fn side_other<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    match state.filing() {
+        Some(ask) => filing::plan_panel(ask, state, ctx),
+        None => preview_view(state, ctx),
+    }
+}
+
+/// The titles of the two panel tabs: the list side and the other side.
+pub fn side_titles(state: &State, ctx: ViewCtx<'_>) -> (String, String) {
+    let list = if state.compose().is_some() {
+        ctx.lang.text(Msg::MailViewTabTitle).to_owned()
+    } else {
+        list::title_and_counts(state, ctx).0
+    };
+    let subject = state
+        .current()
+        .map_or("", |item| item.subject.as_str())
+        .to_owned();
+    let other = fill(
+        ctx.lang,
+        Msg::MailViewPreviewTab,
+        &[("{subject}", &ellipsize_end(&subject, TAB_SUBJECT_CHARS))],
+    );
+    (list, other)
+}
+
+/// The tab with a status bar of its own; the app puts [`body`] between its own bars instead.
+pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    column![body(state, ctx), status_bar(state, ctx)]
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into()
 }

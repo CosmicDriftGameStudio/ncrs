@@ -234,6 +234,13 @@ pub struct ActivityRuleStage {
     pub rule: RuleId,
     pub name: String,
     pub mail: RuleMail,
+    /// The account the rule filed most mail from; `None` before its first run.
+    pub account: Option<String>,
+    /// The mails its runs moved, and of them the ones an undo moved back.
+    pub filed_mails: u64,
+    pub taken_back: u64,
+    /// When (unix seconds) the rule switched to running by itself, if the index kept it.
+    pub automatic_since: Option<i64>,
 }
 
 /// The rules that work on mail: they move mails, wait for OKs or run by
@@ -247,12 +254,218 @@ pub(in crate::filing) fn mail_rule_stages(index: &Index) -> Result<Vec<ActivityR
             || mail.stage == RuleStage::Automatic
             || mail.unchanged_oks > 0;
         if works_on_mail {
+            let tally = index.rule_mail_tally(rule.id).map_err(failed)?;
             stages.push(ActivityRuleStage {
                 rule: rule.id,
                 name: rule.spec.name.unwrap_or(rule.spec.filing_pattern),
                 mail,
+                account: tally.account,
+                filed_mails: tally.filed_mails,
+                taken_back: tally.taken_back,
+                automatic_since: index.rule_automatic_since(rule.id).map_err(failed)?,
             });
         }
     }
     Ok(stages)
+}
+
+#[cfg(test)]
+mod tests {
+    use ncrs_index::{ContentHash, NewJournalItem};
+    use tempfile::TempDir;
+
+    use super::*;
+
+    fn index() -> (TempDir, Index) {
+        let dir = TempDir::new().unwrap();
+        let index = Index::create_plain(&dir.path().join("index.db")).unwrap();
+        (dir, index)
+    }
+
+    fn item(from: &str, to: &str, seed: u8) -> NewJournalItem {
+        NewJournalItem {
+            from: PathBuf::from(from),
+            to: PathBuf::from(to),
+            hash: ContentHash([seed; 32]),
+            document_id: None,
+            duplicate: false,
+            state: JournalState::Pending,
+            reason: None,
+        }
+    }
+
+    /// One batch with one moved file.
+    fn moved_batch(index: &Index, kind: BatchKind, from: &str, to: &str, seed: u8) -> BatchId {
+        let batch = index.begin_batch(kind).unwrap();
+        let seq = index
+            .add_journal_item(batch, &item(from, to, seed))
+            .unwrap();
+        index
+            .set_journal_state(batch, seq, JournalState::Moved, None)
+            .unwrap();
+        index.finish_batch(batch).unwrap();
+        batch
+    }
+
+    fn runs(index: &Index) -> Vec<ActivityBatch> {
+        grouped_by_run(index.recent_activity(10).unwrap())
+            .into_iter()
+            .map(|group| group.finish(index).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn a_run_lists_what_it_moved_newest_run_first() {
+        let (_dir, index) = index();
+        moved_batch(&index, BatchKind::Reorganisation, "/a/x", "/b/x", 1);
+        moved_batch(&index, BatchKind::Filing, "/d/p", "/e/p", 2);
+
+        let shown = runs(&index);
+
+        assert_eq!(shown.len(), 2);
+        assert_eq!(shown[0].kind, BatchKind::Filing);
+        assert_eq!(
+            shown[0].moves,
+            [(PathBuf::from("/d/p"), PathBuf::from("/e/p"))]
+        );
+        assert_eq!(shown[1].kind, BatchKind::Reorganisation);
+        assert!(shown.iter().all(|run| !run.undone && run.mail.is_none()));
+    }
+
+    #[test]
+    fn a_run_taken_back_shows_as_undone_with_its_time() {
+        let (_dir, index) = index();
+        let batch = moved_batch(&index, BatchKind::Filing, "/a/x", "/b/x", 1);
+        index
+            .set_journal_state(batch, 0, JournalState::Undone, None)
+            .unwrap();
+        index.mark_batch_undone(batch).unwrap();
+
+        let shown = runs(&index);
+
+        assert!(shown[0].undone);
+        assert!(shown[0].undone_at.is_some());
+        assert!(shown[0].stayed.is_empty());
+    }
+
+    #[test]
+    fn a_file_an_undo_left_behind_is_named_and_the_run_still_counts_as_taken_back() {
+        let (_dir, index) = index();
+        let batch = index.begin_batch(BatchKind::Filing).unwrap();
+        for (seq, (to, state)) in [
+            ("/b/gone", JournalState::Undone),
+            ("/b/stayed", JournalState::UndoSkipped),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let at = index
+                .add_journal_item(batch, &item("/a/f", to, u8::try_from(seq).unwrap()))
+                .unwrap();
+            index.set_journal_state(batch, at, state, None).unwrap();
+        }
+        index.finish_batch(batch).unwrap();
+
+        let shown = runs(&index);
+
+        assert_eq!(shown[0].stayed, [PathBuf::from("/b/stayed")]);
+        assert!(shown[0].undone);
+    }
+
+    #[test]
+    fn a_run_with_a_file_still_moved_is_not_undone() {
+        let (_dir, index) = index();
+        let batch = index.begin_batch(BatchKind::Filing).unwrap();
+        for (to, state) in [
+            ("/b/one", JournalState::Undone),
+            ("/b/two", JournalState::Moved),
+        ] {
+            let at = index.add_journal_item(batch, &item("/a/f", to, 3)).unwrap();
+            index.set_journal_state(batch, at, state, None).unwrap();
+        }
+        index.finish_batch(batch).unwrap();
+
+        assert!(!runs(&index)[0].undone);
+    }
+
+    #[test]
+    fn mail_rule_stages_list_only_rules_that_work_on_mail() {
+        let (_dir, index) = index();
+
+        assert!(mail_rule_stages(&index).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_rule_that_filed_mail_shows_its_account_and_its_counts() {
+        use std::collections::BTreeSet;
+
+        use chrono::{TimeZone as _, Utc};
+        use ncrs_index::{
+            Condition, ConditionKind, MailPlace, NewMail, NewMailMove, RuleConditions, RuleSpec,
+            Transfer,
+        };
+
+        let (_dir, mut index) = index();
+        let rule = index
+            .create_rule(&RuleSpec {
+                name: Some("Stadtwerke".to_owned()),
+                conditions: RuleConditions::all_of(vec![Condition::new(
+                    ConditionKind::Word,
+                    "Abschlag",
+                )]),
+                extract_number: None,
+                extract_date: None,
+                extract_amount: None,
+                kind: None,
+                tags: BTreeSet::new(),
+                filing_pattern: "{year}".to_owned(),
+                confirmed: true,
+                enabled: true,
+            })
+            .unwrap();
+        index.set_rule_stage(rule, RuleStage::Automatic).unwrap();
+        let place = MailPlace {
+            account: "privat".to_owned(),
+            folder: "INBOX".to_owned(),
+            uidvalidity: 1,
+            uid: 1,
+        };
+        let mail = index
+            .insert_mail(&NewMail {
+                hash: ContentHash([4; 32]),
+                place,
+                message_id: None,
+                sender: "a@example.org".to_owned(),
+                recipients: "me@example.org".to_owned(),
+                subject: "Abschlag".to_owned(),
+                sent_at: None,
+                flags: String::new(),
+                received_at: Utc.with_ymd_and_hms(2026, 11, 27, 8, 0, 0).unwrap(),
+                text: "Abschlag".to_owned(),
+            })
+            .unwrap()
+            .id;
+        let batch = index
+            .begin_named_batch(BatchKind::Hermes, "mail", Transfer::Copy)
+            .unwrap();
+        index.record_mail_run_rules(batch, &[rule]).unwrap();
+        let moved = NewMailMove {
+            batch,
+            mail,
+            account: "privat".to_owned(),
+            from_folder: "INBOX".to_owned(),
+            to_folder: "Rechnungen".to_owned(),
+            to: None,
+        };
+        let first = index.record_mail_move(&moved).unwrap();
+        index.record_mail_move(&moved).unwrap();
+        index.mark_mail_move_undone(first).unwrap();
+
+        let stages = mail_rule_stages(&index).unwrap();
+
+        assert_eq!(stages.len(), 1);
+        assert_eq!(stages[0].account.as_deref(), Some("privat"));
+        assert_eq!((stages[0].filed_mails, stages[0].taken_back), (2, 1));
+        assert!(stages[0].automatic_since.is_some_and(|since| since > 0));
+    }
 }

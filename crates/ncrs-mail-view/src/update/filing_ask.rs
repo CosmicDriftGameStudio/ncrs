@@ -4,9 +4,7 @@
 use iced::Task;
 use ncrs_index::{RuleId, RuleStage};
 
-use super::{
-    ask_move, can_act_on, job_task, move_mails, note_error, nothing, quiet, refusal, Job, Outcome,
-};
+use super::{can_act_on, job_task, move_mails, note_error, nothing, quiet, refusal, Job, Outcome};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::Message;
@@ -172,7 +170,7 @@ fn step(state: &mut State, delta: isize) {
     }
 }
 
-fn hover(state: &mut State, index: usize) {
+pub fn hover(state: &mut State, index: usize) {
     if let Some(ask) = state.filing.as_mut() {
         ask.cursor = index.min(ask.rows().len().saturating_sub(1));
     }
@@ -189,7 +187,7 @@ pub fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
             Some(option) => move_mails(state, option.mails.clone(), option.folder.clone(), ctx),
             None => nothing(),
         },
-        FilingRow::Choose => ask_move(state),
+        FilingRow::Choose => super::target_pick::open(state, ask, ctx),
         FilingRow::RuleFromMail => match ask.mails.first() {
             Some(mail) => ask_action(Action::RuleFromMail(mail.clone())),
             None => nothing(),

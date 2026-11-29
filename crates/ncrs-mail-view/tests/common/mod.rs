@@ -36,7 +36,7 @@ pub const INVOICES: &str = "Rechnungen";
 
 const SENDERS_AND_SUBJECTS: [(&str, &str); 12] = [
     ("Stadtwerke Nord", "Ihre Abschlagsrechnung Dezember"),
-    ("Telekom Deutschland", "Ihre Rechnung für November"),
+    ("Telekom", "Ihre Rechnung für November"),
     (
         "Sparkasse Hamburg",
         "Kontoauszug Oktober liegt für Sie bereit",
@@ -46,9 +46,9 @@ const SENDERS_AND_SUBJECTS: [(&str, &str); 12] = [
         "Befund und Rückruf: bitte Termin für Übermorgen bestätigen",
     ),
     ("Vodafone", "Ihre Vodafone-Rechnung ist da"),
-    ("Allianz Versicherung", "Ihre Beitragsrechnung"),
+    ("Allianz", "Ihre Beitragsrechnung"),
     ("Steuerbüro Lange", "Rückfragen zur Steuererklärung 2025"),
-    ("Hetzner Online", "Rechnung R0023318"),
+    ("Hetzner", "Rechnung R0023318"),
     (
         "Deutsche Bahn",
         "Ihre Buchungsbestätigung: Hamburg – München",
@@ -62,7 +62,7 @@ const SENDERS_AND_SUBJECTS: [(&str, &str); 12] = [
 ];
 
 pub fn now() -> SystemTime {
-    SystemTime::UNIX_EPOCH + Duration::from_secs(1_790_000_000)
+    SystemTime::UNIX_EPOCH + Duration::from_secs(1_795_785_600)
 }
 
 pub fn since() -> SystemTime {
@@ -111,6 +111,12 @@ fn mailbox(
         account: account.to_owned(),
         account_label: label.to_owned(),
         address: address.to_owned(),
+        provider: match account {
+            GMAIL => "Gmail",
+            FIRMA => "IMAP",
+            _ => "Outlook",
+        }
+        .to_owned(),
         folder: folder.to_owned(),
         folder_label: folder_label.to_owned(),
         is_inbox,
@@ -120,19 +126,11 @@ fn mailbox(
     }
 }
 
-/// The rule that files the mails of a sender: named after the company, as the rules are.
-fn rule_of(sender: &str) -> &str {
-    let mut words = sender.split_whitespace();
-    match words.next() {
-        Some("Deutsche") => words.next().unwrap_or(sender),
-        Some(first) => first,
-        None => sender,
-    }
-}
-
 fn item(account: &str, label: &str, folder: &str, number: i64, age_hours: u64) -> MailItem {
     let (sender, subject) = SENDERS_AND_SUBJECTS[(number as usize) % SENDERS_AND_SUBJECTS.len()];
     let place = number as usize;
+    let sent_at = now() - Duration::from_secs(age_hours * 3_600);
+    let (status, note, detail) = hermes_of(kind_of(sender), sent_at);
     MailItem {
         id: id(number),
         account: account.to_owned(),
@@ -140,25 +138,85 @@ fn item(account: &str, label: &str, folder: &str, number: i64, age_hours: u64) -
         folder: folder.to_owned(),
         sender: sender.to_owned(),
         subject: subject.to_owned(),
-        sent_at: Some(now() - Duration::from_secs(age_hours * 3_600)),
+        sent_at: Some(sent_at),
         unread: place.is_multiple_of(7),
         answered: place.is_multiple_of(11),
         attachments: attachments_of(kind_of(sender)).len() as u32,
         gone_since: None,
-        detail: match place % 4 {
-            0 => format!(
-                "Recognized: invoice · 64.00 € · rule {} → ~/Documents/Rechnungen/2026",
-                rule_of(sender)
-            ),
-            1 => "Waiting for you: fits two targets".to_owned(),
-            _ => String::new(),
-        },
-        status: match place % 5 {
-            0 => Some(HermesFileState::Filed),
-            1 => Some(HermesFileState::Planned),
-            2 => Some(HermesFileState::Inquiry),
-            _ => None,
-        },
+        note: note.to_owned(),
+        detail,
+        status: Some(status),
+    }
+}
+
+/// What Hermes says about the mails of a sender, from the Mailboxes board: the state and the
+/// words behind its state word come from here and nowhere else, so they never contradict.
+fn hermes_of(kind: usize, sent_at: SystemTime) -> (HermesFileState, &'static str, String) {
+    let clock = ncrs_ui_kit::format::clock_minutes(Some(sent_at));
+    match kind {
+        0 => (
+            HermesFileState::Filed,
+            "",
+            "Regel Stadtwerke Nord → ~/Documents/Rechnungen/2026 · Mail nach Privat › Rechnungen"
+                .to_owned(),
+        ),
+        1 => (
+            HermesFileState::Filed,
+            "",
+            "Erkannt: Rechnung · 64,00 € · Regel Telekom → ~/Documents/Rechnungen/2026 · Mail bleibt im Posteingang"
+                .to_owned(),
+        ),
+        2 => (
+            HermesFileState::Filed,
+            "",
+            "Regel Sparkasse → ~/Documents/Kontoauszüge/2026 · Mail bleibt im Posteingang"
+                .to_owned(),
+        ),
+        3 => (
+            HermesFileState::Error,
+            ": Anhang verschlüsselt, nicht lesbar",
+            "Befund_2026-11-20.pdf · steht unter Lesefehler"
+                .to_owned(),
+        ),
+        4 => (
+            HermesFileState::Planned,
+            "",
+            "Regel Vodafone (mit OK, OK 2 von 3) → ~/Documents/Rechnungen/2026 · im Plan"
+                .to_owned(),
+        ),
+        5 => (
+            HermesFileState::Planned,
+            "",
+            "Regel Allianz (mit OK, OK 2 von 3) → ~/Documents/Versicherung · im Plan".to_owned(),
+        ),
+        6 => (HermesFileState::Unread, "", format!("kam um {clock}")),
+        7 => (
+            HermesFileState::Filed,
+            "",
+            "→ ~/Documents/Rechnungen/2026/2026-11-21 Hetzner Rechnung R0023318.pdf".to_owned(),
+        ),
+        8 => (
+            HermesFileState::Planned,
+            "",
+            "Regel Deutsche Bahn (mit OK, OK 1 von 3) → ~/Documents/Reisen/2026 · im Plan"
+                .to_owned(),
+        ),
+        9 => (
+            HermesFileState::Reading,
+            "",
+            "Text kommt in den Index".to_owned(),
+        ),
+        10 => (
+            HermesFileState::Planned,
+            "",
+            "Regel Finanzamt Hamburg (mit OK, OK 0 von 3) → ~/Documents/Steuer/2025 · im Plan"
+                .to_owned(),
+        ),
+        _ => (
+            HermesFileState::Inquiry,
+            ": keine Regel passt",
+            "Antwort nicht gesendet, liegt in Entwürfe".to_owned(),
+        ),
     }
 }
 
@@ -250,16 +308,31 @@ fn body_of(item: &MailItem) -> MailBody {
                     id: id(24),
                     subject: "Ihre Abschlagsrechnung November".to_owned(),
                     sent_at: Some(now() - Duration::from_secs(30 * 24 * 3_600)),
+                    account: PRIVAT.to_owned(),
+                    folder: INVOICES.to_owned(),
+                    filed_state: Some(ncrs_ui_kit::hermes_state::HermesFileState::Filed),
+                    filed_file: Some("Abschlag.pdf".to_owned()),
+                    gone_since: None,
                 },
                 ncrs_mail_view::EarlierMail {
                     id: id(36),
                     subject: "Ihre Abschlagsrechnung Oktober".to_owned(),
                     sent_at: Some(now() - Duration::from_secs(60 * 24 * 3_600)),
+                    account: PRIVAT.to_owned(),
+                    folder: INVOICES.to_owned(),
+                    filed_state: Some(ncrs_ui_kit::hermes_state::HermesFileState::Filed),
+                    filed_file: Some("Abschlag.pdf".to_owned()),
+                    gone_since: None,
                 },
                 ncrs_mail_view::EarlierMail {
                     id: id(48),
                     subject: "Jahresabrechnung 2025".to_owned(),
                     sent_at: Some(now() - Duration::from_secs(150 * 24 * 3_600)),
+                    account: PRIVAT.to_owned(),
+                    folder: INVOICES.to_owned(),
+                    filed_state: Some(ncrs_ui_kit::hermes_state::HermesFileState::Filed),
+                    filed_file: Some("Abschlag.pdf".to_owned()),
+                    gone_since: None,
                 },
             ]
         } else {
@@ -287,7 +360,7 @@ impl Fake {
                 INBOX,
                 "Posteingang",
                 true,
-                (45, 14),
+                (2_876, 14),
                 ready.clone(),
             ),
             mailbox(
@@ -317,7 +390,7 @@ impl Fake {
                 INBOX,
                 "Posteingang",
                 true,
-                (18, 6),
+                (2_204, 6),
                 ready.clone(),
             ),
             mailbox(
@@ -347,7 +420,7 @@ impl Fake {
                 INBOX,
                 "Posteingang",
                 true,
-                (5, 3),
+                (640, 3),
                 rejected,
             ),
         ];
@@ -526,7 +599,7 @@ impl MailSource for Fake {
 
 pub fn ctx_of(fake: &Arc<Fake>) -> Ctx {
     let source: Arc<dyn MailSource> = Arc::clone(fake) as Arc<dyn MailSource>;
-    let mut ctx = Ctx::new(Language::English, source);
+    let mut ctx = Ctx::new(Language::German, source);
     ctx.now = now();
     ctx.since = since();
     ctx.home = std::path::PathBuf::from("/Users/marc");

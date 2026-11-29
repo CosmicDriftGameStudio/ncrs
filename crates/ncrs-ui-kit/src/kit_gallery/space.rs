@@ -175,6 +175,7 @@ fn the_space_card_looks_the_same() {
         label: label.to_owned(),
         size: size.to_owned(),
         color,
+        outlined: false,
     };
     let row = |name: &str, path: &str, size: &str, group: &str, color, hint: &str, selected| {
         SpaceCardRow {

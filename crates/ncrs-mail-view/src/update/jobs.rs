@@ -14,6 +14,8 @@ use crate::source::{MailItem, MailRef, MailSource, SourceError};
 #[derive(Debug, Clone)]
 pub enum Job {
     Boxes,
+    /// How many mails the filing moved by itself since this time.
+    FiledToday(std::time::SystemTime),
     List {
         generation: u64,
         /// `(account, folder)` of every folder the list shows.
@@ -44,6 +46,7 @@ pub enum Job {
 pub fn run_job(source: &dyn MailSource, job: Job) -> Message {
     match job {
         Job::Boxes => Message::BoxesLoaded(source.mailboxes()),
+        Job::FiledToday(since) => Message::FiledToday(source.automatic_filed_since(since)),
         Job::List {
             generation,
             folders,
@@ -141,6 +144,7 @@ pub(in crate::update) fn list_folders(
 pub(in crate::update) fn failed_message(job: &Job, error: SourceError) -> Message {
     match job {
         Job::Boxes => Message::BoxesLoaded(Err(error)),
+        Job::FiledToday(_) => Message::FiledToday(0),
         Job::List { generation, .. } => Message::Listed {
             generation: *generation,
             result: Err(error),

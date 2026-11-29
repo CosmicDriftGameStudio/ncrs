@@ -12,6 +12,10 @@ pub enum Action {
     ShowFile(PathBuf),
     /// Open the Hermes chat on the mail under the cursor.
     AskHermes(Option<MailRef>),
+    /// Open the activity page of Hermes.
+    ShowActivity,
+    /// Read this mail (an earlier one of the sender) in this tab.
+    ShowMail(ncrs_index::DocumentId),
     /// Pick a file for the form to send; the answer comes back as `Message::Compose(AttachmentPicked)`.
     PickAttachment,
     /// Hermes writes the text of the form from these facts.
@@ -33,8 +37,19 @@ pub enum Action {
     /// Remember that mails of this sender (an address) may load remote images: the app writes
     /// it to `[mail] images_always`.
     AllowImagesFrom(String),
+    /// File the attachments of the mail into the target without a rule; the mail goes to
+    /// `move_after` afterwards when it is set. The answer comes back as `Message::FiledOnce`.
+    FileMailTo {
+        mail: MailRef,
+        target: ncrs_index::TargetId,
+        move_after: Option<String>,
+    },
     /// Open the filing tab on the plan for this mailbox.
     OpenFilingPlan(MailSortSource),
+    /// Open the drive menu, whose Mailboxes group lists the folders to read.
+    OpenMailboxMenu,
+    /// Tab from the last field of the form: the keyboard goes to the other panel.
+    LeaveForm,
     /// Nothing is left to leave with Esc: the app may close the tab.
     Closed,
 }

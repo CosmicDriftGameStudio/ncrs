@@ -787,32 +787,31 @@ mod ui_tests {
 
     #[test]
     fn the_platz_page_at_marcs_window_size() {
-        let size = Size::new(1740.0, 1900.0);
-        let home = Path::new("/home/test");
-        let mut never_touch_folders = ncrs_config::space::default_never_touch(home);
-        never_touch_folders.push(home.join("Documents/Tax"));
-        let never_touch: Vec<String> = never_touch_folders
-            .iter()
-            .map(|folder| format!("'{}'", folder.display()))
-            .collect();
-        let mut state = state_of(&format!(
-            "[space]\nwarn_drives = [\"Macintosh HD\", \"Backup\"]\ncatalog_off = []\nown_regenerable = [\"/home/test/work/build-cache\"]\nnever_touch = [{}]\n",
-            never_touch.join(", ")
+        assert!(platz_page_matches(
+            false,
+            "tests/snapshots/settings-platz-page.png"
         ));
-        state.space_drives = vec![
-            DriveRow {
-                name: "Macintosh HD".to_owned(),
-                total: 994_000_000_000,
-                used: 874_000_000_000,
-                is_home: true,
-            },
-            DriveRow {
-                name: "Work SSD".to_owned(),
-                total: 2_000_000_000_000,
-                used: 600_000_000_000,
-                is_home: false,
-            },
-        ];
+    }
+
+    #[test]
+    fn the_platz_page_of_the_app_store_build() {
+        assert!(platz_page_matches(
+            true,
+            "tests/snapshots/settings-platz-page-store.png"
+        ));
+    }
+
+    fn platz_page_matches(sandboxed: bool, reference: &str) -> bool {
+        let size = Size::new(1740.0, 1130.0);
+        let home = Path::new("/Users/test");
+        let mut state = state_of("[space]\nwarn_drives = [\"Macintosh HD\"]\nknown_drives = [\"Macintosh HD\", \"Archiv\"]\nnever_touch = [\x27/Users/test/Backups\x27, \x27/Users/test/Documents\x27, \x27/Users/test/Dropbox\x27]\n");
+        state.sandboxed = sandboxed;
+        state.space_drives = vec![DriveRow {
+            name: "Macintosh HD".to_owned(),
+            total: 926_000_000_000,
+            used: 814_000_000_000,
+            is_home: true,
+        }];
         let filing = Filing::default();
         let palette = ThemePreset::DEFAULT.palette();
         let view = SettingsView {
@@ -822,18 +821,18 @@ mod ui_tests {
             filing: &filing,
             servers: &[],
             protection: None,
-            home: Path::new("/home/test"),
+            home,
             keys_changed: 0,
             updates_listed: true,
             entitlement: ncrs_store::Entitlement::Unrestricted,
             facts: DocumentsFacts::default(),
             favourites: FavouritesFacts::default(),
             repos_scan: ReposScanFacts::default(),
-            lang: Language::English,
+            lang: Language::German,
             palette: &palette,
         };
         let framed = iced::widget::container(page(Some(SettingsFeature::Space), &view))
-            .max_width(ncrs_ui_kit::layout::SETTINGS_PAGE_MAX_WIDTH)
+            .max_width(ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH)
             .padding(ncrs_ui_kit::theme::spacing::XXL);
         let content = iced::widget::container(framed)
             .width(iced::Length::Fill)
@@ -847,11 +846,10 @@ mod ui_tests {
             size,
             content,
         );
-        let matches = simulator
+        simulator
             .snapshot(&iced::Theme::Dark)
             .unwrap()
-            .matches_reference_image("tests/snapshots/settings-platz-page.png")
-            .unwrap();
-        assert!(matches, "the Platz page differs from its image");
+            .matches_reference_image(reference)
+            .unwrap()
     }
 }

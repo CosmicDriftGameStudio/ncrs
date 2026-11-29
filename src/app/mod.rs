@@ -163,6 +163,7 @@ mod compare;
 mod context_menu;
 mod dialogs;
 mod favourites_bar;
+mod files_mail;
 mod filing_tab;
 mod git_tab;
 mod git_tabs;
@@ -172,6 +173,7 @@ mod hermes_chat;
 mod hermes_pages;
 mod keys;
 mod mail;
+mod mail_filing;
 mod monitor;
 mod notes;
 mod ops;
@@ -275,6 +277,10 @@ pub struct App {
     mail_keys: Arc<ncrs_mail_view::MailKeys>,
     /// The Mail tab, open or not.
     mail: Option<ncrs_mail_view::State>,
+    /// The side whose panel holds the mail list; the other side shows the preview.
+    mail_side: PanelSide,
+    /// Hermes stands in the panel opposite the mail list, inside the mail view.
+    mail_hermes_pane: bool,
     /// The mailboxes of the config.
     mail_accounts: Vec<ncrs_config::config::MailAccount>,
     /// `[mail] images_always`: senders whose mails load remote images without asking.
@@ -567,6 +573,8 @@ pub struct PromptKeyState {
     pub search: bool,
     /// The Hermes chat is up: its field types, Escape and F2 close it.
     pub hermes_chat: bool,
+    /// The chat is the pane beside the mail, not a tab: Tab and Escape lead back to the mail.
+    pub hermes_pane: bool,
     /// The trash view is up, so the cursor keys move in its rows and Enter
     /// restores.
     pub trash: bool,
@@ -642,7 +650,6 @@ pub struct PromptKeyState {
     /// The Mail tab has the menu of a row up.
     pub mail_menu: bool,
     /// The Mail tab has the list of mailboxes open.
-    pub mail_boxes: bool,
     /// The Mail tab has the form that writes a mail up.
     pub mail_compose: bool,
     /// The form asks whether to keep the draft.
@@ -673,6 +680,8 @@ pub struct PromptKeyState {
     pub start_over_dialog: bool,
     /// The drive menu is up, so keys move its highlight.
     pub volume_menu: bool,
+    /// The box that tells what is with the mail of a file is up: Enter, Escape and the arrows are its.
+    pub mail_box: bool,
     /// The column menu over a panel header is up: arrows and Enter are its.
     pub header_menu: bool,
     /// The context menu is up, so keys move its highlight.
@@ -724,6 +733,7 @@ impl Default for PromptKeyState {
             command_line: false,
             search: false,
             hermes_chat: false,
+            hermes_pane: false,
             trash: false,
             hit_list: false,
             quick_open: false,
@@ -760,7 +770,6 @@ impl Default for PromptKeyState {
             mail_confirm: false,
             mail_move: false,
             mail_menu: false,
-            mail_boxes: false,
             mail_compose: false,
             mail_draft_ask: false,
             mail_suggestions: false,
@@ -776,6 +785,7 @@ impl Default for PromptKeyState {
             quit_dialog: false,
             start_over_dialog: false,
             volume_menu: false,
+            mail_box: false,
             header_menu: false,
             context_menu: false,
             favourite_menu: false,

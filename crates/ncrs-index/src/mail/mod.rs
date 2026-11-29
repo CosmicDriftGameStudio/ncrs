@@ -2,6 +2,9 @@
 //! They never show up in the readers of files: those filter on
 //! `origin_kind = 'file'`.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
+
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection, OptionalExtension as _};
 
@@ -11,6 +14,7 @@ use crate::index::Index;
 use crate::model::{
     corrupt, timestamp_from_column, ContentHash, DocumentId, MailPlace, MailSyncState,
 };
+use crate::query_hit::MailOrigin;
 
 mod search;
 mod types;
@@ -21,6 +25,9 @@ pub use types::{
 
 #[cfg(test)]
 mod tests;
+
+/// Paths asked in one query, well below the limit of variables of SQLite.
+const LOOKUP_CHUNK: usize = 500;
 
 const HEADER_COLUMNS: &str = "h.document_id, h.account, h.message_id, h.sender, h.recipients,
     h.subject, h.sent_at, h.flags, h.gone_since";
@@ -245,6 +252,20 @@ impl Index {
         Ok(())
     }
 
+    /// Removes a mail the server lost, with its header, text and places. A
+    /// mail the server still has stays; returns whether one was removed. The
+    /// attachments stay: their files are the user's.
+    pub fn remove_gone_mail(&self, mail: DocumentId) -> Result<bool, IndexError> {
+        let removed = self.connection().execute(
+            "DELETE FROM document
+             WHERE id = ?1 AND origin_kind = 'mail'
+               AND EXISTS (SELECT 1 FROM mail_header h
+                           WHERE h.document_id = document.id AND h.gone_since IS NOT NULL)",
+            [mail.get()],
+        )?;
+        Ok(removed > 0)
+    }
+
     /// Remembers the first time the server was found to have lost the mail.
     pub fn mark_gone(&self, mail: DocumentId, at: DateTime<Utc>) -> Result<(), IndexError> {
         let changed = self.connection().execute(
@@ -373,6 +394,62 @@ impl Index {
             ),
             [file.get()],
         )
+    }
+
+    /// The newest mail the file was an attachment of, if any.
+    pub fn mail_origin_of_file(&self, file: DocumentId) -> Result<Option<MailOrigin>, IndexError> {
+        Ok(self
+            .mails_for_file(file)?
+            .into_iter()
+            .next_back()
+            .map(|header| MailOrigin {
+                sender: header.sender,
+                sent_at: header.sent_at,
+            }))
+    }
+
+    /// The newest mail each file was an attachment of, for all of `paths` in
+    /// one go; a file without a mail, or not in the index, is not in the
+    /// answer. Same pick as [`Index::mail_origin_of_file`].
+    pub fn mail_origins_of_paths(
+        &self,
+        paths: &[PathBuf],
+    ) -> Result<HashMap<PathBuf, MailOrigin>, IndexError> {
+        let mut found = HashMap::new();
+        for chunk in paths.chunks(LOOKUP_CHUNK) {
+            let texts: Vec<&str> = chunk.iter().filter_map(|path| path.to_str()).collect();
+            if texts.is_empty() {
+                continue;
+            }
+            let marks = vec!["?"; texts.len()].join(",");
+            let mut statement = self.connection().prepare(&format!(
+                "SELECT f.path, h.sender, h.sent_at
+                 FROM document f
+                 JOIN document a ON a.hash = f.hash AND a.origin_kind = 'attachment'
+                 JOIN mail_attachment m ON m.attachment_document_id = a.id
+                 JOIN mail_header h ON h.document_id = m.mail_document_id
+                 WHERE f.path IN ({marks}) AND f.origin_kind = 'file'
+                   AND f.missing_since IS NULL
+                 ORDER BY h.sent_at IS NULL, h.sent_at, h.document_id"
+            ))?;
+            let rows = statement
+                .query_map(rusqlite::params_from_iter(texts), |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Option<i64>>(2)?,
+                    ))
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            for (path, sender, sent_seconds) in rows {
+                let sent_at = sent_seconds
+                    .map(|seconds| timestamp_from_column("mail_header.sent_at", seconds))
+                    .transpose()?;
+                // Oldest first: a later row is a newer mail and wins.
+                found.insert(PathBuf::from(path), MailOrigin { sender, sent_at });
+            }
+        }
+        Ok(found)
     }
 
     pub fn mail_header(&self, mail: DocumentId) -> Result<Option<MailHeader>, IndexError> {

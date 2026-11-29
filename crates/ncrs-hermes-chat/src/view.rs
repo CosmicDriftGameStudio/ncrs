@@ -255,6 +255,15 @@ fn stored_entry<'a>(line: &Line, ctx: ViewCtx<'_>) -> Element<'a, Message> {
 }
 
 pub fn view<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
+    chat_view(state, ctx, false)
+}
+
+/// The chat as a pane inside another page: the page has its own bottom bar.
+pub fn pane_view<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
+    chat_view(state, ctx, true)
+}
+
+fn chat_view<'a>(state: &State, ctx: ViewCtx<'_>, pane: bool) -> Element<'a, Message> {
     let lang = ctx.lang;
     let (name, tagline) = match state.chats.title_of_shown() {
         Some(title) => (
@@ -322,12 +331,15 @@ pub fn view<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
         }
     };
     let list = chat_list(list_props(state, ctx), ctx.palette);
-    column![
+    let body = column![
         Row::new().push(list).push(page).height(Length::Fill),
         hint_bar(&keys_line(ctx.lang), ctx.palette),
-        status_bar(state, ctx),
-    ]
-    .into()
+    ];
+    if pane {
+        body.into()
+    } else {
+        body.push(status_bar(state, ctx)).into()
+    }
 }
 
 #[cfg(test)]

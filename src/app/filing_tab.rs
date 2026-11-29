@@ -54,7 +54,7 @@ impl App {
             .map(Message::FilingView);
         self.follow_opened_pages(was_open);
         self.shown_tab = ShownTab::Filing;
-        task
+        Task::batch([task, self.sync_blocked_accounts()])
     }
 
     pub(in crate::app) fn update_filing_tab(
@@ -75,6 +75,7 @@ impl App {
     pub(in crate::app) fn run_filing_action(&mut self, action: Ask) -> Task<Message> {
         match action {
             Ask::Close => Task::none(),
+            Ask::OpenActivity => self.show_hermes_page(HermesPage::Activity),
             Ask::PickFolder { start } => self.pick_granted_folder(Some(start), |folder| {
                 Message::FilingView(ncrs_filing_view::Message::FolderPicked(folder))
             }),
@@ -98,21 +99,23 @@ impl App {
                 })
             }
             Ask::ShowMail(mail) => self.show_mail(mail),
-            // One question per rule, one after another, as for the rules a run of Hermes found.
-            Ask::AskAutomatic(asked) => {
-                let tasks: Vec<Task<Message>> = asked
-                    .into_iter()
-                    .map(|(rule, oks)| {
-                        self.run_hermes_flow(|hermes, ctx| {
-                            ncrs_hermes_ui::update_rules(
-                                hermes,
-                                ncrs_hermes_ui::RulesMessage::AskAutomatic { rule, oks },
-                                ctx,
-                            )
-                        })
-                    })
-                    .collect();
-                Task::batch(tasks)
+            // The tab asked and got a yes: the rule goes through the same answer as on the activity page.
+            Ask::MakeAutomatic { rule, oks } => {
+                let asked = self.run_hermes_flow(|hermes, ctx| {
+                    ncrs_hermes_ui::update_rules(
+                        hermes,
+                        ncrs_hermes_ui::RulesMessage::AskAutomatic { rule, oks },
+                        ctx,
+                    )
+                });
+                let answered = self.run_hermes_flow(|hermes, ctx| {
+                    ncrs_hermes_ui::update_rules(
+                        hermes,
+                        ncrs_hermes_ui::RulesMessage::AutomaticAnswer(true),
+                        ctx,
+                    )
+                });
+                Task::batch([asked, answered])
             }
             Ask::Filed { .. } => self.reload_panels(),
         }

@@ -20,11 +20,11 @@ mod ui_tests {
     use iced::Size;
     use iced_test::Simulator;
     use ncrs_i18n::Language;
-    use ncrs_index::{RuleId, RuleStage};
+    use ncrs_index::{RuleId, RuleStage, TargetId};
     use ncrs_mail_view::{
         open_reading, start_files, view, ComposeField, ComposeMessage, Ctx, FilingFacts,
-        FilingSuggestion, Job, MailEvent, MailKeys, MailRef, Message, Scope, State, SyncProgress,
-        ViewCtx,
+        FilingSuggestion, FilingTarget, Job, MailEvent, MailKeys, MailRef, Message, Scope, State,
+        SyncProgress, ViewCtx,
     };
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
@@ -49,10 +49,64 @@ mod ui_tests {
         reference: &str,
         home: &std::path::Path,
     ) -> bool {
+        matches_rendered(state, app, reference, home, view)
+    }
+
+    /// The mail form as one panel of the window shows it: the file panel takes the other half.
+    fn matches_compose(state: &State, app: &Ctx, reference: &str, home: &std::path::Path) -> bool {
+        let panel = Size::new(1000.0, 1130.0);
         let palette = ThemePreset::Cosmic.palette();
         let keys = MailKeys::defaults_for(true);
         let ctx = ViewCtx {
-            lang: Language::English,
+            lang: Language::German,
+            palette: &palette,
+            window: panel,
+            keys: &keys,
+            now: now(),
+            since: since(),
+            disk_warning: None,
+            space_key: "",
+            home,
+            plan_sources: &[],
+        };
+        let _ = app;
+        let mut simulator = Simulator::with_size(
+            iced::Settings {
+                default_font: ncrs_ui_kit::APP_FONT,
+                ..iced::Settings::default()
+            },
+            panel,
+            view(state, ctx).map(|message: Message| message),
+        );
+        simulator
+            .snapshot(&iced::Theme::Dark)
+            .unwrap()
+            .matches_reference_image(reference)
+            .unwrap()
+    }
+
+    /// The plan beside the list, as the panel shows it.
+    fn matches_plan_panel(state: &State, app: &Ctx, reference: &str) -> bool {
+        matches_rendered(
+            state,
+            app,
+            reference,
+            std::path::Path::new("/Users/marc"),
+            ncrs_mail_view::side_other,
+        )
+    }
+
+    fn matches_rendered(
+        state: &State,
+        app: &Ctx,
+        reference: &str,
+        home: &std::path::Path,
+        render: for<'a> fn(&'a State, ViewCtx<'a>) -> iced::Element<'a, Message>,
+    ) -> bool {
+        let palette = ThemePreset::Cosmic.palette();
+        let keys = MailKeys::defaults_for(true);
+        let ctx = ViewCtx {
+            lang: Language::German,
             palette: &palette,
             window: WINDOW,
             keys: &keys,
@@ -70,7 +124,7 @@ mod ui_tests {
                 ..iced::Settings::default()
             },
             WINDOW,
-            view(state, ctx).map(|message: Message| message),
+            render(state, ctx).map(|message: Message| message),
         );
         simulator
             .snapshot(&iced::Theme::Dark)
@@ -84,7 +138,7 @@ mod ui_tests {
         let palette = ThemePreset::Cosmic.palette();
         let keys = MailKeys::defaults_for(true);
         let ctx = ViewCtx {
-            lang: Language::English,
+            lang: Language::German,
             palette: &palette,
             window: WINDOW,
             keys: &keys,
@@ -119,10 +173,12 @@ mod ui_tests {
     }
 
     #[test]
-    fn mail_mailboxes_open() {
+    fn mail_mailboxes() {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app) = all_inboxes(&fake);
-        send(&mut state, Message::ToggleBoxes, &app);
+        send(&mut state, Message::ToggleMark, &app);
+        send(&mut state, Message::ToggleMark, &app);
+        go_to(&mut state, 12, &fake, &app);
         assert!(matches_picture(
             &state,
             &app,
@@ -201,6 +257,118 @@ mod ui_tests {
             &app,
             "tests/snapshots/mail-filing-ask"
         ));
+        assert!(matches_plan_panel(
+            &state,
+            &app,
+            "tests/snapshots/mail-filing-plan"
+        ));
+    }
+
+    fn plan_answered(fake: &Arc<Fake>, state: &mut State, app: &Ctx) {
+        let ask = state.filing().unwrap();
+        let job = Job::Filing {
+            round: ask.round,
+            mails: ask.mails.clone(),
+            facts: FilingFacts {
+                access: None,
+                sources: Vec::new(),
+            },
+        };
+        answer(state, job, fake, app);
+    }
+
+    #[test]
+    fn mail_filing_plan_no_rule() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        go_to(&mut state, 12, &fake, &app);
+        send(&mut state, Message::File, &app);
+        plan_answered(&fake, &mut state, &app);
+        assert!(matches_plan_panel(
+            &state,
+            &app,
+            "tests/snapshots/mail-filing-plan-no-rule"
+        ));
+    }
+
+    #[test]
+    fn mail_filing_plan_several_mails() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        send(&mut state, Message::ToggleMark, &app);
+        send(&mut state, Message::ToggleMark, &app);
+        send(&mut state, Message::ToggleMark, &app);
+        send(&mut state, Message::File, &app);
+        let first = state.filing().unwrap().mails[0].id;
+        fake.suggestions.lock().unwrap().push(FilingSuggestion {
+            mail: first,
+            rule: RuleId::unused_in(&[]),
+            rule_name: "Deutsche Bahn".to_owned(),
+            folder: INVOICES.to_owned(),
+            stage: RuleStage::WithOk,
+            unchanged_oks: 1,
+        });
+        plan_answered(&fake, &mut state, &app);
+        assert!(matches_plan_panel(
+            &state,
+            &app,
+            "tests/snapshots/mail-filing-plan-several"
+        ));
+    }
+
+    #[test]
+    fn mail_filing_choose_target() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        go_to(&mut state, 12, &fake, &app);
+        send(&mut state, Message::File, &app);
+        plan_answered(&fake, &mut state, &app);
+        send(&mut state, Message::MenuRow(0), &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-filing-choose-target"
+        ));
+    }
+
+    #[test]
+    fn mail_filing_pick_target() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, mut app) = all_inboxes(&fake);
+        let target = |id: &str, path: &str, folder: Option<&str>| FilingTarget {
+            id: TargetId::new(id).unwrap(),
+            name: id.to_owned(),
+            path: std::path::PathBuf::from(path),
+            mail_folder: folder.map(str::to_owned),
+        };
+        app.filing_targets = vec![
+            target("konten", "/Users/marc/Documents/Kontoauszüge", None),
+            target(
+                "rechnungen",
+                "/Users/marc/Documents/Rechnungen",
+                Some(INVOICES),
+            ),
+            target("reisen", "/Users/marc/Documents/Reisen", None),
+            target("steuer", "/Users/marc/Documents/Steuer", None),
+            target("versicherung", "/Users/marc/Documents/Versicherung", None),
+            target(
+                "nebenkosten",
+                "/Users/marc/Documents/Wohnung/Nebenkosten",
+                Some(INVOICES),
+            ),
+        ];
+        go_to(&mut state, 12, &fake, &app);
+        send(&mut state, Message::File, &app);
+        plan_answered(&fake, &mut state, &app);
+        send(&mut state, Message::MenuRow(0), &app);
+        for _ in 0..5 {
+            send(&mut state, Message::MenuDown, &app);
+        }
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-filing-pick-target"
+        ));
     }
 
     #[test]
@@ -247,6 +415,7 @@ mod ui_tests {
         let (mut state, app) = all_inboxes(&fake);
         send(&mut state, Message::ToggleMark, &app);
         send(&mut state, Message::ToggleMark, &app);
+        read_current(&mut state, &fake, &app);
         assert!(matches_picture(&state, &app, "tests/snapshots/mail-marked"));
     }
 
@@ -388,17 +557,37 @@ mod ui_tests {
         let files = files_in(
             home.path(),
             &[
-                ("Bescheid_Einkommensteuer_2025.pdf", 482_000),
-                ("Rechnung_R0023318.pdf", 96_300),
-                ("Kontoauszug_Oktober.pdf", 1_240_000),
+                ("2026-10-22 Sparkasse Kontoauszug Oktober.pdf", 398_000),
+                ("2026-11-22 Sparkasse Kontoauszug November.pdf", 402_000),
+                ("2026-11-21 Hetzner Rechnung R0023318.pdf", 61_000),
             ],
         );
-        let _focus = start_files(&mut state, files, &app);
+        let _focus = start_files(&mut state, files[..2].to_vec(), &app);
+        compose_message(
+            &mut state,
+            ComposeMessage::FiledIn(
+                files[..2]
+                    .iter()
+                    .map(|path| (path.clone(), "Kontoauszüge".to_owned()))
+                    .collect(),
+            ),
+            &app,
+        );
+        compose_message(
+            &mut state,
+            ComposeMessage::AttachFiles(files[2..].to_vec()),
+            &app,
+        );
+        compose_message(
+            &mut state,
+            ComposeMessage::FiledIn(vec![(files[2].clone(), "Rechnungen".to_owned())]),
+            &app,
+        );
         compose_message(
             &mut state,
             ComposeMessage::Input(
                 ComposeField::To,
-                "Steuerbüro Lange <kanzlei@lange.example>, ".to_owned(),
+                "Steuerbüro Lange <kanzlei@lange-steuer.example>, ".to_owned(),
             ),
             &app,
         );
@@ -406,8 +595,17 @@ mod ui_tests {
             &mut state,
             ComposeMessage::Input(
                 ComposeField::Subject,
-                "Unterlagen für die Steuererklärung 2025".to_owned(),
+                "Kontoauszüge Oktober und November, Hetzner-Rechnung R0023318".to_owned(),
             ),
+            &app,
+        );
+        compose_message(
+            &mut state,
+            ComposeMessage::Edited(iced::widget::text_editor::Action::Edit(
+                iced::widget::text_editor::Edit::Paste(Arc::new(
+                    "Guten Tag,\n\nanbei wie besprochen die Kontoauszüge der Sparkasse für Oktober und November und die Hetzner-Rechnung R0023318 vom 21.11. für die Buchhaltung.\n\nViele Grüße".to_owned(),
+                )),
+            )),
             &app,
         );
         (state, app, home)
@@ -428,10 +626,11 @@ mod ui_tests {
             )),
             &app,
         );
-        assert!(matches_picture(
+        assert!(matches_compose(
             &state,
             &app,
-            "tests/snapshots/mail-compose-reply"
+            "tests/snapshots/mail-compose-reply",
+            std::path::Path::new("/Users/marc")
         ));
     }
 
@@ -445,7 +644,7 @@ mod ui_tests {
             &app,
         );
         answer(&mut state, Job::Suggest("steu".to_owned()), &fake, &app);
-        assert!(matches_picture_at(
+        assert!(matches_compose(
             &state,
             &app,
             "tests/snapshots/mail-compose-files",
@@ -466,7 +665,7 @@ mod ui_tests {
             },
             &app,
         );
-        assert!(matches_picture_at(
+        assert!(matches_compose(
             &state,
             &app,
             "tests/snapshots/mail-compose-sending",
@@ -482,7 +681,7 @@ mod ui_tests {
         let outgoing = ncrs_mail_view::sending(&state).unwrap();
         let finished = ncrs_mail_view::run_send(fake.as_ref(), &outgoing, |_, _| {});
         send(&mut state, finished, &app);
-        assert!(matches_picture_at(
+        assert!(matches_compose(
             &state,
             &app,
             "tests/snapshots/mail-compose-sent",
@@ -499,7 +698,7 @@ mod ui_tests {
         let outgoing = ncrs_mail_view::sending(&state).unwrap();
         let finished = ncrs_mail_view::run_send(fake.as_ref(), &outgoing, |_, _| {});
         send(&mut state, finished, &app);
-        assert!(matches_picture_at(
+        assert!(matches_compose(
             &state,
             &app,
             "tests/snapshots/mail-compose-not-sent",
@@ -512,11 +711,43 @@ mod ui_tests {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app, home) = files_form(&fake);
         send(&mut state, Message::Escape, &app);
-        assert!(matches_picture_at(
+        assert!(matches_compose(
             &state,
             &app,
             "tests/snapshots/mail-compose-ask",
             home.path()
+        ));
+    }
+
+    #[test]
+    fn mail_form_from_list_open() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app, home) = files_form(&fake);
+        compose_message(&mut state, ComposeMessage::ToggleFrom, &app);
+        assert!(matches_compose(
+            &state,
+            &app,
+            "tests/snapshots/mail-compose-from-open",
+            home.path()
+        ));
+    }
+
+    #[test]
+    fn mail_reply_not_sent_box_on_the_answered_mail() {
+        let fake = Arc::new(Fake::crowded());
+        *fake.send_failure.lock().unwrap() = Some(ncrs_mail::SendFailure::TooLarge);
+        let (mut state, app) = all_inboxes(&fake);
+        go_to(&mut state, 6, &fake, &app);
+        send(&mut state, Message::Reply, &app);
+        compose_message(&mut state, ComposeMessage::Send, &app);
+        let outgoing = ncrs_mail_view::sending(&state).unwrap();
+        let finished = ncrs_mail_view::run_send(fake.as_ref(), &outgoing, |_, _| {});
+        send(&mut state, finished, &app);
+        send(&mut state, Message::Escape, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-outbox-box"
         ));
     }
 }

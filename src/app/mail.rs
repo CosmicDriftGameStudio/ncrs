@@ -1,7 +1,13 @@
 use crate::app::*;
+use iced::widget::column;
 use ncrs_mail_view::{Action as Ask, LiveSource, MailRef, MailSource, Scope};
 
 const DAYS_PER_MONTH: u64 = 30;
+
+/// F4 (edit), F7 (new folder) and F9 (Hermes menu) do nothing on a mail list.
+const MAIL_UNUSED_FUNCTION_KEYS: [usize; 3] = [3, 6, 8];
+/// F6 (move) and F8 (delete) change the mailbox.
+const MAIL_WRITING_FUNCTION_KEYS: [usize; 2] = [5, 7];
 
 /// How far back the index reads: the widest `since` of the accounts.
 fn since_of(
@@ -103,13 +109,16 @@ impl App {
         let index_path = self.hermes.index_path.clone()?;
         let store = Arc::clone(&self.hermes.key_store.as_ref()?.0);
         let chain = Arc::new(ncrs_filing::filing::shipped_chain_beside(&index_path));
-        Some(Arc::new(LiveSource::new(
-            self.mail_accounts.clone(),
-            index_path,
-            store,
-            Arc::clone(&self.mail_secrets),
-            chain,
-        )))
+        Some(Arc::new(
+            LiveSource::new(
+                self.mail_accounts.clone(),
+                index_path,
+                store,
+                Arc::clone(&self.mail_secrets),
+                chain,
+            )
+            .with_language(self.lang),
+        ))
     }
 
     /// What the filing asks when it fetches an attachment or moves a mail.
@@ -155,6 +164,8 @@ impl App {
             .filing
             .as_ref()
             .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
+        ctx.filing_targets =
+            super::mail_filing::filing_targets_of(&self.hermes.filing_config.targets);
         ctx.save_folder = self.mail_save_folder();
         ctx.home.clone_from(&self.home);
         ctx.images_always.clone_from(&self.mail_images_always);
@@ -163,8 +174,13 @@ impl App {
 
     /// The folder of the other file panel; when that one shows no folder (a search or a page of
     /// Hermes), the folder of the active panel.
-    fn mail_save_folder(&self) -> Option<PathBuf> {
-        [self.panels.active.other(), self.panels.active]
+    pub(in crate::app) fn mail_save_folder(&self) -> Option<PathBuf> {
+        let list_side = if self.mail.is_some() {
+            self.mail_side
+        } else {
+            self.panels.active
+        };
+        [list_side.other(), list_side]
             .into_iter()
             .map(|side| self.panel(side))
             .find(|panel| !panel.is_virtual())
@@ -190,16 +206,106 @@ impl App {
         }
     }
 
+    /// The mail tab between the app's own bars: the function keys with the mail meanings, and the
+    /// status bar of the mail.
     pub(in crate::app) fn mail_area(&self) -> Container<'_, Message> {
-        let content = match &self.mail {
-            Some(state) => ncrs_mail_view::view(
-                state,
-                self.mail_view_ctx(&self.hermes.filing_config.mail_sources),
-            )
-            .map(Message::Mail),
-            None => Space::new().into(),
+        let Some(state) = &self.mail else {
+            return container(Space::new())
+                .width(Length::Fill)
+                .height(Length::Fill);
         };
-        container(content).width(Length::Fill).height(Length::Fill)
+        let ctx = self.mail_view_ctx(&self.hermes.filing_config.mail_sources);
+        container(column![
+            container(ncrs_mail_view::body(state, ctx).map(Message::Mail))
+                .width(Length::Fill)
+                .height(Length::Fill),
+            self.hinted_function_keys(state, ctx),
+            ncrs_mail_view::status_bar(state, ctx).map(Message::Mail),
+        ])
+        .width(Length::Fill)
+        .height(Length::Fill)
+    }
+
+    /// The function key bar with the mail meanings and the hints at its right end.
+    fn hinted_function_keys<'a>(
+        &'a self,
+        state: &ncrs_mail_view::State,
+        ctx: ncrs_mail_view::ViewCtx<'a>,
+    ) -> Element<'a, Message> {
+        let mut keys = self.function_keys;
+        for slot in MAIL_UNUSED_FUNCTION_KEYS {
+            if let Some(unused) = keys.get_mut(slot) {
+                *unused = None;
+            }
+        }
+        let mut dimmed = [false; ncrs_ui_kit::layout::FUNCTION_KEY_COUNT];
+        if ncrs_mail_view::writes_are_refused(state) {
+            for slot in MAIL_WRITING_FUNCTION_KEYS {
+                if let Some(refused) = dimmed.get_mut(slot) {
+                    *refused = true;
+                }
+            }
+        }
+        let side_hints = ncrs_mail_view::side_hints(ctx);
+        let side: Vec<ncrs_ui_kit::fkeys_hinted::SideHint<'_>> = side_hints
+            .iter()
+            .map(|(key, label)| ncrs_ui_kit::fkeys_hinted::SideHint { key, label })
+            .collect();
+        ncrs_ui_kit::fkeys_hinted::view_hinted(&keys, &dimmed, &side, &self.palette)
+    }
+
+    /// The bar under mail panels; `None` when the active panel shows no mail.
+    pub(in crate::app) fn mail_function_keys(&self) -> Option<Element<'_, Message>> {
+        if !self.mail_owns_side(self.panels.active) {
+            return None;
+        }
+        let state = self.mail.as_ref()?;
+        let ctx = self.mail_view_ctx(&self.hermes.filing_config.mail_sources);
+        Some(self.hinted_function_keys(state, ctx))
+    }
+
+    /// The panel of `side` with the mail list, the preview or the form in it.
+    pub(in crate::app) fn mail_side_view(&self, side: PanelSide) -> Element<'_, Message> {
+        let Some(state) = &self.mail else {
+            return Space::new().into();
+        };
+        let ctx = self.mail_view_ctx(&self.hermes.filing_config.mail_sources);
+        let view = if side == self.mail_side {
+            ncrs_mail_view::side_list(state, ctx)
+        } else {
+            ncrs_mail_view::side_other(state, ctx)
+        };
+        view.map(Message::Mail)
+    }
+
+    /// The list is in the panels, the page shows what the state is in: a read mail has its own
+    /// page, and with a list the keyboard follows the pane the state focuses.
+    pub(in crate::app) fn sync_mail_panels(&mut self, had_form: bool) {
+        let Some(state) = self.mail.as_ref() else {
+            return;
+        };
+        let reading = state.is_reading();
+        let form = state.compose().is_some();
+        let on_preview = state.focus() == ncrs_mail_view::Pane::Preview;
+        if reading && self.shown_tab == ShownTab::Panels {
+            self.shown_tab = ShownTab::Mail;
+        } else if !reading && self.shown_tab == ShownTab::Mail {
+            self.shown_tab = ShownTab::Panels;
+        }
+        if !self.mail_sides() {
+            return;
+        }
+        if form {
+            if !had_form {
+                self.panels.active = self.mail_side;
+            }
+        } else {
+            self.panels.active = if on_preview {
+                self.mail_side.other()
+            } else {
+                self.mail_side
+            };
+        }
     }
 
     fn start_mail(
@@ -218,15 +324,21 @@ impl App {
         };
         let was_open = self.open_pages();
         let (state, task) = start(&ctx);
+        self.mail_side = self.panels.active;
         self.mail = Some(state);
         self.follow_opened_pages(was_open);
-        self.shown_tab = ShownTab::Mail;
+        self.shown_tab = ShownTab::Panels;
+        self.sync_mail_panels(false);
         task.map(Message::Mail)
     }
 
     pub(in crate::app) fn open_mail(&mut self) -> Task<Message> {
         if self.mail.is_some() {
-            self.shown_tab = ShownTab::Mail;
+            self.shown_tab = if self.mail_is_read() {
+                ShownTab::Mail
+            } else {
+                ShownTab::Panels
+            };
             return Task::none();
         }
         self.start_mail(|ctx| ncrs_mail_view::open(Scope::AllInboxes, ctx))
@@ -294,7 +406,9 @@ impl App {
             return self.start_mail(|fresh| ncrs_mail_view::open_files(files, fresh));
         };
         let task = ncrs_mail_view::start_files(state, files, &ctx);
-        self.shown_tab = ShownTab::Mail;
+        self.shown_tab = ShownTab::Panels;
+        self.mail_side = PanelSide::Left;
+        self.panels.active = PanelSide::Left;
         task.map(Message::Mail)
     }
 
@@ -323,6 +437,8 @@ impl App {
     pub(in crate::app) fn mail_form_waits_for_files(&self) -> bool {
         self.shown_tab == ShownTab::Panels
             && !self.overlay_is_open()
+            && !self.hermes_pane_focused()
+            && !self.mail_owns_side(self.panels.active)
             && self
                 .mail
                 .as_ref()
@@ -375,13 +491,18 @@ impl App {
 
     pub(in crate::app) fn close_mail(&mut self) {
         let was_open = self.open_pages();
+        self.mail_hermes_pane = false;
         self.mail = None;
+        if self.shown_tab == ShownTab::Mail {
+            self.shown_tab = ShownTab::Panels;
+        }
         self.follow_opened_pages(was_open);
     }
 
     fn look_up_mail(
         &mut self,
         find: impl FnOnce(&ncrs_index::Index) -> Option<ncrs_index::DocumentId> + Send + 'static,
+        answer: fn(Option<MailRef>) -> Message,
     ) -> Task<Message> {
         let (Some(index_path), Some(store)) = (
             self.hermes.index_path.clone(),
@@ -399,12 +520,31 @@ impl App {
                     .ok()
                     .flatten()
             },
-            Message::MailLookedUp,
+            answer,
         )
     }
 
     pub(in crate::app) fn show_mail(&mut self, id: ncrs_index::DocumentId) -> Task<Message> {
-        self.look_up_mail(move |_| Some(id))
+        self.look_up_mail(move |_| Some(id), Message::MailLookedUp)
+    }
+
+    /// The mail the box of a file points at: Esc leaves it for the file, not for the mail list.
+    pub(in crate::app) fn show_mail_from_file(
+        &mut self,
+        id: ncrs_index::DocumentId,
+    ) -> Task<Message> {
+        self.look_up_mail(move |_| Some(id), Message::MailFromFileLookedUp)
+    }
+
+    pub(in crate::app) fn mail_from_file_looked_up(
+        &mut self,
+        found: Option<MailRef>,
+    ) -> Task<Message> {
+        let task = self.mail_looked_up(found);
+        if let Some(state) = self.mail.as_mut() {
+            state.back_to_list = false;
+        }
+        task
     }
 
     /// The mail a file came with or left with. When it did both, the newest is read and a menu
@@ -458,6 +598,9 @@ impl App {
         &mut self,
         message: ncrs_mail_view::Message,
     ) -> Task<Message> {
+        if message == ncrs_mail_view::Message::SwitchPane && self.hermes_pane_focused() {
+            return self.leave_hermes_pane();
+        }
         let Some(ctx) = self.mail_ctx() else {
             return Task::none();
         };
@@ -468,10 +611,22 @@ impl App {
             }) => Some((account.clone(), folder.clone())),
             _ => None,
         };
+        let placed_files = matches!(
+            &message,
+            ncrs_mail_view::Message::FiledOnce { result: Ok(placed), .. } if !placed.is_empty()
+        );
         let Some(state) = self.mail.as_mut() else {
             return Task::none();
         };
+        let had_form = state.compose().is_some();
         let (task, actions) = ncrs_mail_view::update(state, message, &ctx);
+        self.sync_mail_panels(had_form);
+        let blocked = self.sync_blocked_accounts();
+        let reloaded = if placed_files {
+            self.reload_panels()
+        } else {
+            Task::none()
+        };
         let asked: Vec<Task<Message>> = actions
             .into_iter()
             .map(|action| self.run_mail_action(action, &ctx))
@@ -486,7 +641,8 @@ impl App {
             })
         });
         Task::batch(
-            std::iter::once(task.map(Message::Mail))
+            [task.map(Message::Mail), blocked, reloaded]
+                .into_iter()
                 .chain(asked)
                 .chain(filing),
         )
@@ -501,6 +657,8 @@ impl App {
             Ask::OpenAccounts { .. } => {
                 self.show_setting(crate::messages::SettingsFeature::Servers, None)
             }
+            Ask::ShowActivity => self.show_hermes_page(HermesPage::Activity),
+            Ask::ShowMail(id) => self.show_mail(id),
             Ask::AskHermes(_) => self.update_hermes_chat(HermesChatMessage::Open),
             Ask::AllowImagesFrom(sender) => {
                 // The tab keeps the sender for this session; the file keeps it for the next.
@@ -534,7 +692,6 @@ impl App {
                 if !self.hermes_chat.open {
                     return opened;
                 }
-                self.shown_tab = ShownTab::Hermes;
                 let chat_ctx = self.hermes_chat_ctx();
                 let facts = ncrs_hermes_chat::MailDraftFacts {
                     account: form.account,
@@ -549,6 +706,16 @@ impl App {
                     ncrs_hermes_chat::start_mail_draft(&mut self.hermes_chat, facts, &chat_ctx)
                         .map(Message::HermesChat);
                 Task::batch([opened, drafting])
+            }
+            Ask::FileMailTo {
+                mail,
+                target,
+                move_after,
+            } => self.file_mail_once(mail, target, move_after),
+            Ask::OpenMailboxMenu => self.request_volume_menu(self.mail_side, false),
+            Ask::LeaveForm => {
+                self.panels.active = self.mail_side.other();
+                Task::none()
             }
             Ask::Closed => {
                 self.close_mail();

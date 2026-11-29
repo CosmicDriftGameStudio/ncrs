@@ -58,7 +58,11 @@ pub fn remove_model_dialog<'a>(
 /// The dialog the open page asks for, if any.
 pub fn open_dialog<'a>(view: &SettingsView<'a>, window: Size) -> Option<Element<'a, Message>> {
     let (state, lang, palette) = (view.state, view.lang, view.palette);
-    if let Some(card) = &state.account {
+    if let Some(card) = state
+        .account
+        .as_ref()
+        .filter(|card| !card.inline && !crate::accounts::connect_view::is_waiting_for_browser(card))
+    {
         return Some(crate::accounts::view::card_dialog(
             card, window, lang, palette,
         ));

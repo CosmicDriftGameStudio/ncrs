@@ -99,12 +99,32 @@ impl Index {
     pub fn set_rule_stage(&self, id: RuleId, stage: RuleStage) -> Result<(), IndexError> {
         require_rule(self.connection(), id)?;
         self.connection().execute(
-            "INSERT INTO rule_mail (rule_id, stage) VALUES (?1, ?2)
+            "INSERT INTO rule_mail (rule_id, stage, automatic_since)
+                 VALUES (?1, ?2, CASE ?2 WHEN ?3 THEN NULL ELSE CAST(strftime('%s', 'now') AS INTEGER) END)
              ON CONFLICT (rule_id) DO UPDATE SET stage = excluded.stage,
-                 unchanged_oks = CASE excluded.stage WHEN ?3 THEN 0 ELSE unchanged_oks END",
+                 unchanged_oks = CASE excluded.stage WHEN ?3 THEN 0 ELSE unchanged_oks END,
+                 automatic_since = CASE
+                     WHEN excluded.stage = ?3 THEN NULL
+                     WHEN stage = excluded.stage THEN automatic_since
+                     ELSE excluded.automatic_since
+                 END",
             params![id.get(), stage.as_str(), STAGE_WITH_OK],
         )?;
         Ok(())
+    }
+
+    /// When (unix seconds) the rule last switched to running by itself; `None` while it waits
+    /// for OK, and for a rule that was automatic before this was kept.
+    pub fn rule_automatic_since(&self, id: RuleId) -> Result<Option<i64>, IndexError> {
+        let since: Option<Option<i64>> = self
+            .connection()
+            .query_row(
+                "SELECT automatic_since FROM rule_mail WHERE rule_id = ?1",
+                [id.get()],
+                |row| row.get(0),
+            )
+            .optional()?;
+        Ok(since.flatten())
     }
 
     /// Adds one to the OKs in a row that left the plan unchanged and returns
@@ -140,6 +160,19 @@ mod tests {
             .create_rule_in(&rule_spec(), RuleOrigin::Hand, &TargetId::main())
             .unwrap();
         (dir, index, id)
+    }
+
+    #[test]
+    fn a_rule_remembers_when_it_switched_to_automatic() {
+        let (_dir, index, id) = index_with_rule();
+        assert_eq!(index.rule_automatic_since(id).unwrap(), None);
+        index.set_rule_stage(id, RuleStage::Automatic).unwrap();
+        let since = index.rule_automatic_since(id).unwrap().unwrap();
+        assert!(since > 0);
+        index.set_rule_stage(id, RuleStage::Automatic).unwrap();
+        assert_eq!(index.rule_automatic_since(id).unwrap(), Some(since));
+        index.set_rule_stage(id, RuleStage::WithOk).unwrap();
+        assert_eq!(index.rule_automatic_since(id).unwrap(), None);
     }
 
     #[test]

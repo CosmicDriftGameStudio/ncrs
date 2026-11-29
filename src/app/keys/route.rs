@@ -1,5 +1,6 @@
 use crate::app::*;
 use crate::messages::MenuMessage;
+use ncrs_files::MailBoxMessage;
 
 fn delete_dialog_key(
     prompt: &PromptKeyState,
@@ -126,6 +127,17 @@ fn modal_key(
                 .filter(|message| *message == Message::Quit)
                 .filter(|_| is_not_typed_by_text_field(&key, key_modifiers)),
         },
+        Modal::MailBox => match key.as_ref() {
+            Key::Named(Named::Escape) => Some(Message::MailBox(MailBoxMessage::Close)),
+            Key::Named(Named::Enter) => Some(Message::MailBox(MailBoxMessage::Confirm)),
+            Key::Named(Named::ArrowUp) if key_modifiers.is_empty() => {
+                Some(Message::MailBox(MailBoxMessage::Move(-1)))
+            }
+            Key::Named(Named::ArrowDown) if key_modifiers.is_empty() => {
+                Some(Message::MailBox(MailBoxMessage::Move(1)))
+            }
+            _ => None,
+        },
         Modal::Prompt => prompt_key(prompt, &key),
     }
 }
@@ -212,6 +224,9 @@ fn hermes_chat_key(
             .filter(|_| is_not_typed_by_text_field(key, key_modifiers))
     };
     if matches!(key.as_ref(), Key::Named(Named::Tab)) {
+        if prompt.hermes_pane && (key_modifiers.is_empty() || key_modifiers == Modifiers::SHIFT) {
+            return Some(Message::Mail(ncrs_mail_view::Message::SwitchPane));
+        }
         if let Some(message) = page_tab_message(key_modifiers) {
             return Some(message);
         }

@@ -9,6 +9,7 @@ use ncrs_i18n::Language;
 use crate::file_row::{state_glyph, tag_star, RowClick};
 use crate::format::{ellipsize_end, MONOSPACE_EM};
 use crate::hermes_state::{state_label, HermesFileState};
+use crate::hermes_state_line::{hermes_state_line, HermesStateLine, StateWord};
 use crate::kit::{self, Icon};
 use crate::layout::{HERMES_CELL_GAP, HERMES_COLUMN_WIDTH, TAG_COLUMN_WIDTH};
 use crate::palette::Palette;
@@ -47,15 +48,20 @@ pub struct MailRow<'a> {
     /// The short account name; empty leaves the column out (one account, or one folder).
     pub account: &'a str,
     pub date: &'a str,
-    /// The second line: what Hermes did or waits for.
+    /// The second line behind the state word: what Hermes did or waits for.
     pub detail: &'a str,
+    /// Written in the colour of the state right after the word, with its separator: `: passt in zwei Ziele`.
+    pub state_note: &'a str,
+    /// `Stand 13:58` at the right end of line 2 of a row from an account that cannot be reached; empty otherwise.
+    pub stand: &'a str,
+    /// `None` reads as not read yet: line 2 always starts with a state word.
     pub status: Option<HermesFileState>,
     pub state: MailRowState,
     pub mark: Selection,
     pub lang: Language,
 }
 
-fn mark_column<'a, M: 'a>(
+pub(in crate::mail_kit) fn mark_column<'a, M: 'a>(
     marks: MailMarks,
     deleted: bool,
     ink: Color,
@@ -192,7 +198,12 @@ pub fn mail_row_fitted<'a, 'text, M: Clone + 'a>(
     .spacing(size::COLUMN_GAP);
     if !mail.account.is_empty() {
         first_line = first_line.push(fixed(
-            line(mail.account, APP_FONT, quiet),
+            crate::hermes_kit::chip(
+                mail.account,
+                crate::hermes_kit::ChipKind::Automatic,
+                None::<M>,
+                palette,
+            ),
             size::MAIL_ACCOUNT_COLUMN,
         ));
     }
@@ -200,23 +211,37 @@ pub fn mail_row_fitted<'a, 'text, M: Clone + 'a>(
         fixed(line(mail.date, APP_FONT, quiet), size::MAIL_DATE_COLUMN)
             .align_x(alignment::Horizontal::Right),
     );
-    let second_line = container(
-        text(mail.detail.to_owned())
-            .size(font_size::SMALL)
-            .color(quiet)
-            .wrapping(Wrapping::None),
-    )
+    let shown_state = mail.status.unwrap_or(HermesFileState::Unread);
+    let second_text = container(hermes_state_line(
+        HermesStateLine {
+            word: StateWord::File(shown_state),
+            note: mail.state_note,
+            detail: mail.detail,
+            with_icon: false,
+            word_ink: highlighted.then_some(ink),
+            detail_ink: quiet,
+            font: font_size::SMALL,
+            lang: mail.lang,
+        },
+        palette,
+    ))
     .width(Length::Fill)
     .clip(true);
-    let status: Element<'a, M> = match mail.status {
-        Some(state) => kit::tooltip(
-            state_glyph(state, palette, SPINNER_REST),
-            state_label(state, mail.lang).to_owned(),
-            iced::widget::tooltip::Position::Top,
-            palette,
-        ),
-        None => Space::new().into(),
-    };
+    let second_line = row![
+        second_text,
+        text(mail.stand.to_owned())
+            .size(font_size::SMALL)
+            .color(quiet)
+            .wrapping(Wrapping::None)
+    ]
+    .align_y(alignment::Vertical::Center)
+    .width(Length::Fill);
+    let status: Element<'a, M> = kit::tooltip(
+        state_glyph(shown_state, palette, SPINNER_REST),
+        state_label(shown_state, mail.lang).to_owned(),
+        iced::widget::tooltip::Position::Top,
+        palette,
+    );
     let content = row![
         tag_star(
             mail.mark,

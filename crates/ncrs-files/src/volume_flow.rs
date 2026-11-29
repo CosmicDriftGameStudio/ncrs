@@ -233,6 +233,7 @@ impl Panels {
             .selected_mailbox()
             .and_then(|index| menu.mailboxes.get(index))
         {
+            self.active = menu.side;
             return vec![match row.kind {
                 MailboxKind::AllInboxes { .. } => Action::OpenAllInboxes,
                 MailboxKind::Folder => Action::OpenMailbox {

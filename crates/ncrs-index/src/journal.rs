@@ -1,6 +1,7 @@
 //! The journal of moves the app made in the archive: what was moved from
 //! where to where, so it can be reconciled after an interruption and undone.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
@@ -9,6 +10,9 @@ use rusqlite::{params, OptionalExtension as _};
 use crate::error::IndexError;
 use crate::index::Index;
 use crate::model::{corrupt, hash_from_column, BatchId, ContentHash, DocumentId};
+
+/// Paths asked in one query, well below the limit of variables of SQLite.
+const FILED_LOOKUP_CHUNK: usize = 500;
 
 fn utf8(path: &Path) -> Result<&str, IndexError> {
     path.to_str()
@@ -441,6 +445,30 @@ impl Index {
         rows.into_iter().map(item_of).collect()
     }
 
+    /// Which of `paths` a run of filing or reorganising moved a file to and
+    /// did not take back, for all of them in one query.
+    pub fn filed_paths(&self, paths: &[PathBuf]) -> Result<HashSet<PathBuf>, IndexError> {
+        let mut filed = HashSet::new();
+        for chunk in paths.chunks(FILED_LOOKUP_CHUNK) {
+            let texts: Vec<&str> = chunk.iter().filter_map(|path| path.to_str()).collect();
+            if texts.is_empty() {
+                continue;
+            }
+            let marks = vec!["?"; texts.len()].join(",");
+            let mut statement = self.connection().prepare(&format!(
+                "SELECT DISTINCT to_path FROM execution_item
+                 WHERE state = 'moved' AND to_path IN ({marks})"
+            ))?;
+            let rows = statement
+                .query_map(rusqlite::params_from_iter(texts), |row| {
+                    row.get::<_, String>(0)
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            filed.extend(rows.into_iter().map(PathBuf::from));
+        }
+        Ok(filed)
+    }
+
     /// Sorted by path.
     pub fn created_dirs(&self, batch: BatchId) -> Result<Vec<PathBuf>, IndexError> {
         let mut statement = self
@@ -646,6 +674,39 @@ mod tests {
         assert_eq!(items[1].state, JournalState::Skipped);
         assert_eq!(items[1].reason.as_deref(), Some("changed"));
         assert_eq!(items[1].hash, ContentHash([2; 32]));
+    }
+
+    #[test]
+    fn filed_paths_names_the_files_a_run_moved_there_and_did_not_take_back() {
+        let (_dir, index) = encrypted_index();
+        let batch = index.begin_batch(BatchKind::Filing).unwrap();
+        let kept = index
+            .add_journal_item(batch, &pending("/in/a", "/docs/a", 1))
+            .unwrap();
+        let undone = index
+            .add_journal_item(batch, &pending("/in/b", "/docs/b", 2))
+            .unwrap();
+        index
+            .add_journal_item(batch, &pending("/in/c", "/docs/c", 3))
+            .unwrap();
+        index
+            .set_journal_state(batch, kept, JournalState::Moved, None)
+            .unwrap();
+        index
+            .set_journal_state(batch, undone, JournalState::Undone, None)
+            .unwrap();
+
+        let filed = index
+            .filed_paths(&[
+                PathBuf::from("/docs/a"),
+                PathBuf::from("/docs/b"),
+                PathBuf::from("/docs/c"),
+                PathBuf::from("/docs/never"),
+            ])
+            .unwrap();
+
+        assert_eq!(filed, HashSet::from([PathBuf::from("/docs/a")]));
+        assert!(index.filed_paths(&[]).unwrap().is_empty());
     }
 
     #[test]

@@ -212,6 +212,7 @@ fn route(state: &mut State, message: Message, ctx: &Ctx) -> Option<Action> {
             if is_busy(state) {
                 return None;
             }
+            drop_lone_greeting(state);
             chips::user(state, text(ctx.lang, Msg::HermesChatSpaceQuestion));
             space::ask_measure(state, ctx)
         }
@@ -548,6 +549,14 @@ pub fn say_off(state: &mut State, ctx: &Ctx) {
         text(ctx.lang, Msg::HermesChatOff),
         vec![chip(ctx, Msg::HermesChatTurnOn, ChipReply::TurnOn, true)],
     );
+}
+
+/// A chat that opened only to ask about the drive does not start with the filing greeting.
+fn drop_lone_greeting(state: &mut State) {
+    if state.step == Step::Greeting && state.thread.len() == 1 {
+        state.thread.clear();
+        state.step = Step::Idle;
+    }
 }
 
 pub fn open_thread(state: &mut State, ctx: &Ctx) {

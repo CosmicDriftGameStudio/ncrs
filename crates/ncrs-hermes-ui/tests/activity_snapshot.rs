@@ -24,38 +24,79 @@ mod ui_tests {
         ActivityBatch, ActivityMail, ActivityMailMove, ActivityRuleStage, ActivityUndo, MailRun,
     };
     use ncrs_hermes_ui::activity_page::ActivityPage;
+    use ncrs_hermes_ui::automatic_ask::AutomaticAsk;
     use ncrs_hermes_ui::filing_status::SourceQuestions;
     use ncrs_hermes_ui::{dialogs, page_content, Hermes, HermesPage, Message, ViewCtx};
     use ncrs_i18n::Language;
-    use ncrs_index::{BatchId, BatchKind, DocumentId, RuleId, RuleMail, RuleStage};
+    use ncrs_index::{
+        BatchId, BatchKind, Condition, ConditionKind, DocumentId, Index, RuleConditions, RuleId,
+        RuleMail, RuleSpec, RuleStage,
+    };
     use ncrs_pipeline::{RunnerState, Snapshot};
     use ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
+    use std::collections::BTreeSet;
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
     const HOME: &str = "/home/anna";
     const DAY: i64 = 86_400;
     const NOW: i64 = 1_790_000_000;
-    const ACCOUNTS: [(&str, &str); 3] = [("w", "Work"), ("p", "Private"), ("s", "School")];
+    const ACCOUNTS: [(&str, &str); 3] = [("p", "Privat"), ("g", "Gmail"), ("f", "Firma")];
     const SENDERS: [&str; 6] = [
-        "Ada Lovelace",
-        "Stadtwerke",
-        "Finanzamt",
-        "Dr. Weber",
-        "Versicherung",
-        "Schule",
+        "Stadtwerke Nord",
+        "Telekom",
+        "Sparkasse",
+        "Vodafone",
+        "Allianz",
+        "Deutsche Bahn",
     ];
     const SUBJECTS: [&str; 6] = [
-        "Invoice May",
-        "Jahresabrechnung",
-        "Bescheid 2025",
-        "Befund",
-        "Police 4711",
-        "Elternbrief",
+        "Abschlag Dezember",
+        "Auftragsbestaetigung MagentaZuhause",
+        "Kontoauszug November",
+        "Rechnung November",
+        "Versicherungsschein",
+        "Fahrkarte Hamburg",
     ];
 
+    const RULE_NAMES: [&str; 5] = [
+        "Stadtwerke Nord",
+        "Sparkasse Kontoauszüge",
+        "Deutsche Bahn",
+        "Telekom",
+        "Vodafone",
+    ];
+
+    /// The `n`th id (from 1) an index hands out.
+    fn rule_id(n: i64) -> RuleId {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut index = Index::create_plain(&dir.path().join("index.db")).unwrap();
+        let spec = RuleSpec {
+            name: Some("probe".to_owned()),
+            conditions: RuleConditions::all_of(vec![Condition::new(ConditionKind::Word, "probe")]),
+            extract_number: None,
+            extract_date: None,
+            extract_amount: None,
+            kind: None,
+            tags: BTreeSet::new(),
+            filing_pattern: "{year}/{sender}".to_owned(),
+            confirmed: true,
+            enabled: true,
+        };
+        let mut last = None;
+        for _ in 0..n {
+            last = Some(index.create_rule(&spec).unwrap());
+        }
+        last.unwrap()
+    }
+
+    fn rule_of_run(run: i64) -> (RuleId, String) {
+        let at = (run + 3).rem_euclid(5);
+        (rule_id(at + 1), RULE_NAMES[at as usize].to_owned())
+    }
+
     fn file(name: &str) -> PathBuf {
-        Path::new(HOME).join("Documents/Mail").join(name)
+        Path::new(HOME).join("Documents/Rechnungen/2026").join(name)
     }
 
     fn mails(count: usize, first: i64, back: bool) -> Vec<ActivityMail> {
@@ -67,8 +108,8 @@ mod ui_tests {
                 account: ACCOUNTS[at % ACCOUNTS.len()].0.to_owned(),
                 files: vec![file(&format!("{}-{at}.pdf", SUBJECTS[at % SUBJECTS.len()]))],
                 moved: Some(ActivityMailMove {
-                    from_folder: "INBOX".to_owned(),
-                    to_folder: "Filed".to_owned(),
+                    from_folder: "Posteingang".to_owned(),
+                    to_folder: "Rechnungen".to_owned(),
                     is_back: back,
                 }),
                 is_undone: back,
@@ -98,7 +139,7 @@ mod ui_tests {
             mail: Some(MailRun {
                 automatic,
                 mails,
-                rules: vec![(RuleId::unused_in(&[]), "Rechnungen".to_owned())],
+                rules: vec![rule_of_run(run)],
             }),
         }
     }
@@ -143,11 +184,21 @@ mod ui_tests {
     }
 
     fn stages() -> Vec<ActivityRuleStage> {
-        let stage = |name: &str, stage: RuleStage, oks: u32| {
-            let rule = RuleId::unused_in(&[]);
+        let stage = |rule_number: i64,
+                     name: &str,
+                     account: &str,
+                     stage: RuleStage,
+                     oks: u32,
+                     filed_mails: u64,
+                     taken_back: u64| {
+            let rule = rule_id(rule_number);
             ActivityRuleStage {
                 rule,
                 name: name.to_owned(),
+                account: Some(account.to_owned()),
+                filed_mails,
+                taken_back,
+                automatic_since: (stage == RuleStage::Automatic).then_some(1_762_300_800),
                 mail: RuleMail {
                     move_to_folder: None,
                     stage,
@@ -156,23 +207,35 @@ mod ui_tests {
             }
         };
         vec![
-            stage("Stadtwerke Nord", RuleStage::Automatic, 5),
-            stage("Sparkasse Kontoauszüge", RuleStage::WithOk, 3),
-            stage("Deutsche Bahn", RuleStage::WithOk, 1),
-            stage("Telekom", RuleStage::WithOk, 2),
+            stage(1, "Stadtwerke Nord", "p", RuleStage::Automatic, 5, 48, 0),
+            stage(
+                2,
+                "Sparkasse Kontoauszüge",
+                "p",
+                RuleStage::WithOk,
+                3,
+                21,
+                0,
+            ),
+            stage(3, "Deutsche Bahn", "g", RuleStage::WithOk, 1, 4, 0),
+            stage(4, "Telekom", "p", RuleStage::WithOk, 2, 12, 1),
+            stage(5, "Vodafone", "f", RuleStage::WithOk, 2, 7, 0),
         ]
     }
 
     fn page(step: impl FnOnce(&mut ActivityPage)) -> Hermes {
-        let mut page = ActivityPage::new().in_utc().with_accounts(
-            ACCOUNTS
-                .iter()
-                .map(|(id, name)| ((*id).to_owned(), (*name).to_owned()))
-                .collect(),
-        );
+        let mut page = ActivityPage::new()
+            .in_utc()
+            .with_now(std::time::UNIX_EPOCH + std::time::Duration::from_secs(NOW as u64))
+            .with_accounts(
+                ACCOUNTS
+                    .iter()
+                    .map(|(id, name)| ((*id).to_owned(), (*name).to_owned()))
+                    .collect(),
+            );
         page.loaded(batches());
         page.set_stages(stages());
-        page.set_mailbox_trouble(vec!["Work: Passwort abgelehnt".to_owned()]);
+        page.set_mailbox_trouble(vec!["Firma: Passwort abgelehnt".to_owned()]);
         step(&mut page);
         let mut hermes = Hermes {
             activity: Some(page),
@@ -262,12 +325,43 @@ mod ui_tests {
                     left: 1,
                     mails_moved_back: 6,
                     mails_left: Vec::new(),
-                    stayed: vec![file("Invoice May-0.pdf")],
+                    stayed: vec![file("Abschlag Dezember-0.pdf")],
                     ask_rules: Vec::new(),
                 });
             }),
             "activity-undo-result",
         );
+    }
+
+    #[test]
+    fn the_question_before_one_mail_is_taken_back_picture() {
+        picture(
+            &page(|page| {
+                page.toggle(BatchId::from_number(8));
+                page.ask_undo_mail(BatchId::from_number(8), DocumentId::from_number(801));
+            }),
+            "activity-undo-mail-question",
+        );
+    }
+
+    #[test]
+    fn the_question_whether_a_rule_may_run_by_itself_picture() {
+        let mut hermes = page(|_| {});
+        hermes.automatic.push(AutomaticAsk {
+            rule: rule_id(2),
+            oks: 3,
+        });
+        picture(&hermes, "activity-automatic-ask");
+    }
+
+    #[test]
+    fn the_question_before_a_rule_was_confirmed_often_enough_picture() {
+        let mut hermes = page(|_| {});
+        hermes.automatic.push(AutomaticAsk {
+            rule: rule_id(3),
+            oks: 1,
+        });
+        picture(&hermes, "activity-automatic-ask-early");
     }
 
     #[test]
@@ -280,7 +374,7 @@ mod ui_tests {
                     mails_moved_back: 6,
                     mails_left: Vec::new(),
                     stayed: Vec::new(),
-                    ask_rules: vec![(RuleId::unused_in(&[]), "Rechnungen".to_owned())],
+                    ask_rules: vec![(rule_id(4), "Telekom".to_owned())],
                 });
             }),
             "activity-rule-question",

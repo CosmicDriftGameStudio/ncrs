@@ -89,6 +89,27 @@ pub struct Suggest {
     pub editing: Option<Editing>,
     /// The list of the mail dialog that is shown.
     pub mail_tab: MailTab,
+    /// The question whether rules that delete mail are really taken is up.
+    pub confirming_delete: bool,
+    /// Account id and the name the user gave it, for the chip of a proposal.
+    pub account_names: Vec<(String, String)>,
+}
+
+/// The answer to the question about rules that delete mail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeleteAnswer {
+    Cancel,
+    OthersOnly,
+    All,
+}
+
+/// What "Regeln übernehmen" does with the ticked mail rules.
+#[derive(Debug, Clone, PartialEq)]
+pub enum MailTake {
+    Nothing,
+    /// A ticked rule deletes mail: the dialog asks first.
+    AskFirst,
+    Save(Vec<MailSuggestion>),
 }
 
 impl Default for Suggest {
@@ -118,7 +139,62 @@ impl Suggest {
             problem: None,
             editing: None,
             mail_tab: MailTab::New,
+            confirming_delete: false,
+            account_names: Vec::new(),
         }
+    }
+
+    /// The name of the account for its chip; the id when it is not known.
+    pub fn account_name<'s>(&'s self, id: &'s str) -> &'s str {
+        self.account_names
+            .iter()
+            .find(|(known, _)| known == id)
+            .map_or(id, |(_, name)| name.as_str())
+    }
+
+    /// The ticked rules; those that delete mail are not given before the user
+    /// confirmed them.
+    pub fn mail_take(&mut self) -> MailTake {
+        let ticked = self.mail_ticked();
+        if ticked.is_empty() {
+            return MailTake::Nothing;
+        }
+        if ticked.iter().any(MailSuggestion::deletes_mail) {
+            self.confirming_delete = true;
+            return MailTake::AskFirst;
+        }
+        MailTake::Save(ticked)
+    }
+
+    pub fn mail_take_after(&mut self, answer: DeleteAnswer) -> MailTake {
+        if !self.confirming_delete {
+            return MailTake::Nothing;
+        }
+        self.confirming_delete = false;
+        let ticked = self.mail_ticked();
+        match answer {
+            DeleteAnswer::Cancel => MailTake::Nothing,
+            DeleteAnswer::All => MailTake::Save(ticked),
+            DeleteAnswer::OthersOnly => {
+                let others: Vec<_> = ticked
+                    .into_iter()
+                    .filter(|rule| !rule.deletes_mail())
+                    .collect();
+                if others.is_empty() {
+                    MailTake::Nothing
+                } else {
+                    MailTake::Save(others)
+                }
+            }
+        }
+    }
+
+    /// The ticked rules that delete mail.
+    pub fn deleting_ticked(&self) -> Vec<MailSuggestion> {
+        self.mail_ticked()
+            .into_iter()
+            .filter(MailSuggestion::deletes_mail)
+            .collect()
     }
 
     /// Ends the work in the background; its answer is dropped.
@@ -297,6 +373,8 @@ pub enum SuggestMessage {
         result: Result<Box<Found>, SuggestError>,
     },
     Toggle(usize),
+    /// A click on a row of the mail dialog: the cursor goes there.
+    Select(usize),
     CursorUp,
     CursorDown,
     /// Space: ticks or unticks the proposal under the cursor.
@@ -313,6 +391,8 @@ pub enum SuggestMessage {
     Again,
     /// "n Regeln übernehmen" and "Regel anlegen", also Enter.
     Adopt,
+    /// A button of the question about rules that delete mail.
+    DeleteAnswer(DeleteAnswer),
     Adopted {
         generation: u64,
         result: Result<(), String>,
@@ -446,5 +526,109 @@ mod mail_tests {
         state.mail_tab = MailTab::Dismissed;
         state.toggle(0);
         assert_eq!(state.ticks, [true]);
+    }
+
+    fn mail_rule(name: &str, move_to: &str) -> MailSuggestion {
+        MailSuggestion {
+            key: ncrs_index::MailSuggestionKey {
+                account: "privat".to_owned(),
+                sender: format!("{name}@example.org"),
+            },
+            sender_name: name.to_owned(),
+            name: name.to_owned(),
+            target: TargetId::main(),
+            spec: ncrs_index::RuleSpec {
+                name: None,
+                conditions: ncrs_index::RuleConditions::all_of(Vec::new()),
+                extract_number: None,
+                extract_date: None,
+                extract_amount: None,
+                kind: None,
+                tags: std::collections::BTreeSet::new(),
+                filing_pattern: String::new(),
+                confirmed: false,
+                enabled: true,
+            },
+            move_to_folder: Some(move_to.to_owned()),
+            example: None,
+            filed_in: Vec::new(),
+            matching: 10,
+            total: 10,
+            examples: Vec::new(),
+            misfits: Vec::new(),
+        }
+    }
+
+    fn with_ticked(rules: Vec<MailSuggestion>) -> Suggest {
+        let mut state = Suggest::new(SuggestFor::Mail, 0);
+        state.loaded(Found::Mail(Box::new(MailSuggestions {
+            fresh: rules,
+            taken: Vec::new(),
+            dismissed: Vec::new(),
+            accounts: 1,
+            mails_read: 0,
+            learned_since: None,
+            rules_existing: 0,
+            model: ncrs_filing::sorting::ModelNote::Used,
+        })));
+        state.ticks = vec![true; state.mail_fresh().len()];
+        state
+    }
+
+    #[test]
+    fn a_rule_that_deletes_mail_is_not_taken_before_it_is_confirmed() {
+        let mut state = with_ticked(vec![
+            mail_rule("amazon", "Belege"),
+            mail_rule("heise", "Papierkorb"),
+        ]);
+
+        assert_eq!(state.mail_take(), MailTake::AskFirst);
+        assert!(state.confirming_delete);
+        assert_eq!(
+            state.mail_take_after(DeleteAnswer::Cancel),
+            MailTake::Nothing
+        );
+        assert!(!state.confirming_delete);
+        assert_eq!(state.mail_take_after(DeleteAnswer::All), MailTake::Nothing);
+    }
+
+    #[test]
+    fn the_answer_decides_whether_the_deleting_rule_is_taken_with_the_others() {
+        let mut state = with_ticked(vec![
+            mail_rule("amazon", "Belege"),
+            mail_rule("heise", "Papierkorb"),
+        ]);
+
+        state.mail_take();
+        let MailTake::Save(others) = state.mail_take_after(DeleteAnswer::OthersOnly) else {
+            panic!("the other rule is taken");
+        };
+        assert_eq!(others.len(), 1);
+        assert!(!others[0].deletes_mail());
+
+        state.mail_take();
+        let MailTake::Save(all) = state.mail_take_after(DeleteAnswer::All) else {
+            panic!("all rules are taken");
+        };
+        assert_eq!(all.len(), 2);
+    }
+
+    #[test]
+    fn rules_that_do_not_delete_are_taken_without_a_question() {
+        let mut state = with_ticked(vec![mail_rule("amazon", "Belege")]);
+
+        assert!(matches!(state.mail_take(), MailTake::Save(rules) if rules.len() == 1));
+        assert!(!state.confirming_delete);
+        state.ticks = vec![false];
+        assert_eq!(state.mail_take(), MailTake::Nothing);
+    }
+
+    #[test]
+    fn a_chip_shows_the_name_of_the_account_or_its_id() {
+        let mut state = Suggest::new(SuggestFor::Mail, 0);
+        state.account_names = vec![("privat".to_owned(), "Privat".to_owned())];
+
+        assert_eq!(state.account_name("privat"), "Privat");
+        assert_eq!(state.account_name("other"), "other");
     }
 }

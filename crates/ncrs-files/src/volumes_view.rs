@@ -12,6 +12,7 @@ use ncrs_fs::Volume;
 use ncrs_i18n::{fill_template, FuturamaName, Language, Msg};
 use ncrs_ui_kit::frame::{self, DialogSize, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::palette::Palette;
+use ncrs_ui_kit::place_row_alert::place_row_alert;
 use ncrs_ui_kit::theme::spacing;
 use ncrs_ui_kit::{format, kit};
 
@@ -120,7 +121,7 @@ impl MailboxRow {
                     &[("{count}", &format::grouped(*count as u64))],
                 )
             ),
-            MailboxState::Trouble(word) => format!("{} \u{b7} {word}", self.address),
+            MailboxState::Trouble(word) => format!("{word} \u{b7} {}", self.address),
         }
     }
 }
@@ -312,6 +313,18 @@ pub fn view<'a, Message: Clone + 'a>(
                     row.present,
                 ),
                 Line::Mailbox(index, row) => {
+                    if let MailboxState::Trouble(word) = &row.state {
+                        let alert = format::ellipsize_end(word, path_chars);
+                        let left = path_chars.saturating_sub(alert.chars().count());
+                        return place_row_alert(
+                            format::ellipsize_end(&row.shown_name(lang), name_chars),
+                            alert,
+                            format!(" \u{b7} {}", format::ellipsize_end(&row.address, left)),
+                            index == selected,
+                            on_click(index),
+                            palette,
+                        );
+                    }
                     (index, row.shown_name(lang), row.shown_detail(lang), true)
                 }
                 Line::Server(index, row) => {
@@ -383,11 +396,11 @@ mod tests {
     }
 
     #[test]
-    fn an_account_in_trouble_carries_its_state_word_after_the_address() {
+    fn an_account_in_trouble_carries_its_state_word_before_the_address() {
         let detail =
             row(MailboxState::Trouble("Passwort abgelehnt".into())).shown_detail(Language::German);
 
-        assert_eq!(detail, "marc@firma.test \u{b7} Passwort abgelehnt");
+        assert_eq!(detail, "Passwort abgelehnt \u{b7} marc@firma.test");
     }
 
     #[test]

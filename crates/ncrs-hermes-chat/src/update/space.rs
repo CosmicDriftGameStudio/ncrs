@@ -46,7 +46,7 @@ pub fn measured(state: &mut State, ctx: &Ctx, scan: &Arc<Scan>) {
         has_session_logs: built.has_session_logs,
         has_worktrees: built.worktree_bytes > 0,
     });
-    let shown = |bytes: u64| format::size_shown(bytes, ctx.lang);
+    let shown = |bytes: u64| format::size_compact(bytes, ctx.lang);
     let mut parts = vec![Part::Text(built.intro), Part::Space(built.card)];
     let mut chips = Vec::new();
     if built.safe_bytes > 0 {
@@ -177,7 +177,7 @@ fn skip_text(ctx: &Ctx, skip: &Skip) -> Option<String> {
 /// What the run of the Platz tab did, in a few sentences; the overview opens
 /// from the button.
 pub fn run_done(state: &mut State, ctx: &Ctx, log: &RunLog) {
-    let shown = |bytes: u64| format::size_shown(bytes, ctx.lang);
+    let shown = |bytes: u64| format::size_compact(bytes, ctx.lang);
     let freed = log.freed_bytes();
     let mut parts = Vec::new();
     let free_now = ncrs_os_probe::volume_space(&ctx.home).ok();

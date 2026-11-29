@@ -11,9 +11,9 @@ use ncrs_index::RuleStage;
 
 use super::status::open_waiting;
 use crate::action::Action;
-use crate::activity_page::{ActivityPage, MAX_BATCHES};
+use crate::activity_page::ActivityPage;
 use crate::ctx::Ctx;
-use crate::message::{ActivityMessage, HermesPage, Message};
+use crate::message::{ActivityMessage, HermesPage, Message, RulesMessage};
 use crate::state::Hermes;
 
 /// Enter on the activity page has something to do: a question is up, or items wait for the user
@@ -23,6 +23,7 @@ pub fn enter_has_work(hermes: &Hermes) -> bool {
         .activity
         .as_ref()
         .is_some_and(ActivityPage::dialog_is_open)
+        || hermes.automatic.is_asking()
         || hermes.filing_status.waiting() > 0
 }
 
@@ -48,8 +49,9 @@ pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Ta
 }
 
 /// Reads the runs again, for the page that is up.
-fn read(hermes: &Hermes) -> Option<Task<Message>> {
+pub(in crate::update) fn read(hermes: &Hermes) -> Option<Task<Message>> {
     let generation = hermes.activity_generation;
+    let limit = hermes.activity.as_ref().map_or(0, ActivityPage::limit);
     let reader = hermes
         .filing
         .as_ref()
@@ -60,7 +62,7 @@ fn read(hermes: &Hermes) -> Option<Task<Message>> {
         .and_then(FilingModule::activity_reader)?;
     Some(Task::batch([
         Task::perform(
-            tokio::task::spawn_blocking(move || reader.read(MAX_BATCHES)),
+            tokio::task::spawn_blocking(move || reader.read(limit)),
             move |joined| {
                 Message::Activity(ActivityMessage::Loaded {
                     generation,
@@ -139,6 +141,8 @@ pub fn update(
                 confirm_undo(hermes, ctx, actions)
             } else if has_question {
                 return_rule_to_ok(hermes, actions)
+            } else if hermes.automatic.is_asking() {
+                super::rules::update(hermes, RulesMessage::AutomaticAnswer(true), ctx, actions)
             } else {
                 open_waiting(hermes, actions);
                 Task::none()
@@ -163,8 +167,18 @@ pub fn update(
                 page.take_question();
             }
         }
+        ActivityMessage::ShowAll => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.show_all();
+            }
+            return read(hermes).unwrap_or_else(Task::none);
+        }
+        ActivityMessage::SetRuleWithOk(rule) => return set_rule_with_ok(hermes, rule, actions),
         ActivityMessage::RuleStageSet(result) => match result {
-            Ok(()) => actions.push(Action::RulesChanged),
+            Ok(()) => {
+                actions.push(Action::RulesChanged);
+                return read(hermes).unwrap_or_else(Task::none);
+            }
             Err(detail) => actions.push(Action::ShowError(detail)),
         },
     }
@@ -258,8 +272,7 @@ fn undone(
     }
 }
 
-/// "Zurück auf „mit OK“": the only way the page changes a stage, and only on
-/// this answer.
+/// "Zurück auf „mit OK“" on the question about a rule.
 fn return_rule_to_ok(hermes: &mut Hermes, actions: &mut Vec<Action>) -> Task<Message> {
     let Some(question) = hermes
         .activity
@@ -268,14 +281,21 @@ fn return_rule_to_ok(hermes: &mut Hermes, actions: &mut Vec<Action>) -> Task<Mes
     else {
         return Task::none();
     };
+    set_rule_with_ok(hermes, question.rule, actions)
+}
+
+/// The "mit OK" side of the stage of a rule: the rule asks for OK again, and its count starts anew.
+fn set_rule_with_ok(
+    hermes: &mut Hermes,
+    rule: ncrs_index::RuleId,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
     let Some(access) = hermes.filing.as_ref().and_then(FilingModule::rules_access) else {
         actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
         return Task::none();
     };
     Task::perform(
-        tokio::task::spawn_blocking(move || {
-            access.set_rule_stage(question.rule, RuleStage::WithOk)
-        }),
+        tokio::task::spawn_blocking(move || access.set_rule_stage(rule, RuleStage::WithOk)),
         |joined| {
             Message::Activity(ActivityMessage::RuleStageSet(
                 joined.unwrap_or_else(|join| Err(join.to_string())),

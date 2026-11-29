@@ -14,7 +14,7 @@ use crate::tree::folders_with_new;
 const FOLDER_DEPTH: usize = 3;
 
 /// The folders of `root`, relative to it, down to `FOLDER_DEPTH` levels.
-fn list_folders(root: &Path) -> BTreeSet<PathBuf> {
+pub fn list_folders(root: &Path) -> BTreeSet<PathBuf> {
     fn walk(root: &Path, relative: &Path, found: &mut BTreeSet<PathBuf>) {
         if relative.components().count() >= FOLDER_DEPTH {
             return;
@@ -39,7 +39,7 @@ fn list_folders(root: &Path) -> BTreeSet<PathBuf> {
 }
 
 /// The names of the files in `folder`, sorted, without the hidden ones.
-fn names_in(folder: &Path) -> Vec<String> {
+pub fn names_in(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()

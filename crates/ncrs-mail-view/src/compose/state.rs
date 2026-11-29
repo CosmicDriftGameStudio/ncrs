@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use iced::widget::text_editor;
 use ncrs_ui_kit::mail_kit::DraftFocus;
 
+pub use super::addresses::Recipient;
 use crate::source::{AddressHint, MailRef};
 use crate::state::Mode;
 
@@ -108,23 +109,36 @@ impl std::fmt::Debug for Editor {
     }
 }
 
+/// One account of the "Von" list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountChoice {
+    pub account: String,
+    pub chip: String,
+    pub address: String,
+    pub provider: String,
+    /// The short word why the account does not work; empty when it works.
+    pub trouble: String,
+}
+
 /// Words the kit holds by reference; `texts::refresh` keeps them current.
 #[derive(Debug, Clone, Default)]
 pub struct Shown {
-    /// `(account, label)` of every account the mail can leave from.
-    pub accounts: Vec<(String, String)>,
+    /// Every account the mail can leave from.
+    pub accounts: Vec<AccountChoice>,
     /// `(name and count, address)` of the proposals.
     pub suggestions: Vec<(String, String)>,
     pub head_title: String,
+    /// The coloured words after the title: the state of the send.
+    pub head_status: String,
     pub head_detail: String,
-    /// What the head says while the form is edited, also shown above a send.
-    pub form_title: String,
-    pub form_detail: String,
+    /// Dim, at the right end of the head.
+    pub head_right: String,
     /// "{count} · together {size}".
     pub attachments_total: String,
-    pub trouble: String,
     /// `(label, reason)` of the accounts the mail cannot leave from right now.
     pub unavailable: Vec<(String, String)>,
+    pub hint_keys: String,
+    pub hint_drafts: String,
 }
 
 #[derive(Debug, Clone)]
@@ -134,7 +148,10 @@ pub struct Compose {
     /// The mode of the tab to go back to.
     pub back: Mode,
     pub account: String,
-    pub to: String,
+    /// The recipients that are chips already.
+    pub to: Vec<Recipient>,
+    /// What is typed in the "An" input and is no chip yet.
+    pub to_input: String,
     pub cc: String,
     pub bcc: String,
     pub subject: String,
@@ -154,6 +171,10 @@ pub struct Compose {
     pub ask: Option<Ask>,
     /// The folder the draft was put in by "Als Entwurf".
     pub draft_saved_in: Option<String>,
+    /// When the draft was made, for the head and the not-sent box.
+    pub draft_at: Option<std::time::SystemTime>,
+    /// The list of accounts of the "Von" field is open.
+    pub from_open: bool,
     pub shown: Shown,
 }
 
@@ -163,7 +184,8 @@ impl Compose {
             reply_to: None,
             back,
             account: String::new(),
-            to: String::new(),
+            to: Vec::new(),
+            to_input: String::new(),
             cc: String::new(),
             bcc: String::new(),
             subject: String::new(),
@@ -181,6 +203,8 @@ impl Compose {
             phase: Phase::Editing,
             ask: None,
             draft_saved_in: None,
+            draft_at: None,
+            from_open: false,
             shown: Shown::default(),
         }
     }

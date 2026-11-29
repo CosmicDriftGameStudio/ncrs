@@ -38,10 +38,11 @@ pub enum Icon {
     Mail,
     Paperclip,
     Reply,
+    Lock,
 }
 
 impl Icon {
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 30] = [
         Self::Clock,
         Self::Loader,
         Self::CircleCheck,
@@ -71,6 +72,7 @@ impl Icon {
         Self::Mail,
         Self::Paperclip,
         Self::Reply,
+        Self::Lock,
     ];
 
     pub(super) const fn bytes(self) -> &'static [u8] {
@@ -110,6 +112,7 @@ impl Icon {
             Self::Mail => include_bytes!("../../../../assets/icons/mail.svg"),
             Self::Paperclip => include_bytes!("../../../../assets/icons/paperclip.svg"),
             Self::Reply => include_bytes!("../../../../assets/icons/reply.svg"),
+            Self::Lock => include_bytes!("../../../../assets/icons/lock.svg"),
         }
     }
 

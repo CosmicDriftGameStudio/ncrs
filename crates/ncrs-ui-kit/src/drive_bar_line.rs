@@ -1,0 +1,85 @@
+//! The line under a drive of the Monitor's drive table: a short bar, the
+//! percentage, how much of the drive is used, and an action at the right end.
+
+use iced::widget::text::Wrapping;
+use iced::widget::{container, row, text};
+use iced::{alignment, Color, Element, Length};
+
+use crate::meter::MeterLevel;
+use crate::palette::Palette;
+use crate::theme::{self, font_size, spacing};
+
+const BAR_WIDTH: f32 = 120.0;
+/// The bar next to a button: the detail text keeps its room.
+const BAR_WIDTH_WITH_ACTION: f32 = 64.0;
+const BAR_HEIGHT: f32 = 6.0;
+const PORTIONS: u16 = 100;
+
+pub struct DriveBarLine<'a, M> {
+    /// How full the drive is, `0.0` to `1.0`.
+    pub fraction: f32,
+    pub level: MeterLevel,
+    /// "92 %".
+    pub value: String,
+    /// "814 GB of 926 GB · 78 GB free".
+    pub detail: String,
+    /// A button at the right end, or nothing.
+    pub action: Option<Element<'a, M>>,
+}
+
+fn fill_color(level: MeterLevel, palette: &Palette) -> Color {
+    match level {
+        MeterLevel::Normal => palette.primary_button().0,
+        MeterLevel::Warning => theme::git::orange(),
+        MeterLevel::Critical => palette.error,
+    }
+}
+
+pub fn drive_bar_line<'a, M: 'a>(line: DriveBarLine<'a, M>, palette: &Palette) -> Element<'a, M> {
+    let filled = (line.fraction.clamp(0.0, 1.0) * f32::from(PORTIONS)).round() as u16;
+    let part = |portion: u16, tint: Color| {
+        container("")
+            .width(Length::FillPortion(portion))
+            .height(BAR_HEIGHT)
+            .style(theme::line(tint))
+    };
+    let mut bar = row![];
+    if filled > 0 {
+        bar = bar.push(part(filled, fill_color(line.level, palette)));
+    }
+    if filled < PORTIONS {
+        bar = bar.push(part(PORTIONS - filled, palette.border_inactive));
+    }
+    let label = |content: String, tint: Color, font: iced::Font| {
+        text(content)
+            .size(font_size::BODY)
+            .font(font)
+            .color(tint)
+            .wrapping(Wrapping::None)
+    };
+    let mut strip = row![
+        container(bar).width(if line.action.is_some() {
+            BAR_WIDTH_WITH_ACTION
+        } else {
+            BAR_WIDTH
+        }),
+        label(line.value, palette.text, crate::APP_FONT_BOLD),
+        container(label(line.detail, palette.dim_text, crate::APP_FONT))
+            .width(Length::Fill)
+            .clip(true),
+    ]
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center);
+    if let Some(action) = line.action {
+        strip = strip.push(action);
+    }
+    strip.into()
+}
+
+impl<M> std::fmt::Debug for DriveBarLine<'_, M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DriveBarLine")
+            .field("value", &self.value)
+            .finish_non_exhaustive()
+    }
+}

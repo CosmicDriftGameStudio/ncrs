@@ -4,6 +4,7 @@
 mod addresses;
 mod message;
 mod open;
+mod outbox;
 mod outgoing;
 mod state;
 mod texts;
@@ -12,6 +13,7 @@ mod view;
 
 pub use message::Message;
 pub use open::{compose_facts, open_files, set_compose_text, start_files, ComposeFacts};
+pub use outbox::{open_draft, outbox_words, resend, Outbox, OutboxWords};
 pub use outgoing::{run_send, sending};
 pub use state::{Compose, Field, Phase, SendFailureKind, SendResult};
 

@@ -12,6 +12,7 @@ use crate::context_menu::ContextMenu;
 use crate::folder_size::{FolderSizeRun, FolderSizes};
 use crate::header_drag::HeaderPress;
 use crate::header_menu::HeaderMenu;
+use crate::mail_box::MailBox;
 use crate::mail_origin::MailOrigins;
 use crate::panel::PanelState;
 use crate::panel_drag::{self, PanelDrag};
@@ -82,6 +83,8 @@ pub struct Panels {
     pub favourites: Vec<PathBuf>,
     /// Which files came from a mail, as the app looked them up.
     pub mail_origins: MailOrigins,
+    /// The box that answers "Show the mail" when the mail cannot just be opened.
+    pub mail_box: Option<MailBox>,
 }
 
 impl Panels {
@@ -105,6 +108,7 @@ impl Panels {
             volume_menu_request: 0,
             favourites: Vec::new(),
             mail_origins: MailOrigins::default(),
+            mail_box: None,
         }
     }
 

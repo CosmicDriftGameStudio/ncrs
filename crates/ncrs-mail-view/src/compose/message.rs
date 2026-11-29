@@ -25,8 +25,17 @@ pub enum Message {
         prefix: String,
         hints: Vec<AddressHint>,
     },
+    /// The cross of a chip in the "An" input.
+    RemoveRecipient(usize),
     ToggleCc,
+    /// The list of accounts of the "Von" field opens or closes.
+    ToggleFrom,
+    /// Tab: the next field, or the other panel from the text.
     NextField,
+    /// Tab from a field before the text: the next widget.
+    FocusNext,
+    /// Tab from the text, the last field: the keyboard goes to the other panel.
+    LeaveForm,
     AddAttachment,
     AttachmentPicked(Option<PathBuf>),
     /// F5 in the other panel: its marked files go into the form that is open.

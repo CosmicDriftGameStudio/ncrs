@@ -64,6 +64,13 @@ impl App {
                     },
                 ))
             }
+            Modal::MailBox => {
+                let open = self.panels.mail_box()?;
+                let send_key = self.keymap.shortcut_label(&Message::SendByMail);
+                scrim(
+                    ncrs_files::mail_box_view(open, send_key, lang, palette).map(Message::MailBox),
+                )
+            }
             Modal::Delete => {
                 let deletion = self.ops.delete_dialog.as_ref()?;
                 scrim(
@@ -238,6 +245,13 @@ impl App {
     /// The menu or dialog of the page that is up, below every overlay of the
     /// modal stack.
     pub(in crate::app) fn page_dialog_layer(&self) -> Option<Element<'_, Message>> {
+        if self.mail_sides() {
+            let state = self.mail.as_ref()?;
+            let ctx = self.mail_view_ctx(&self.hermes.filing_config.mail_sources);
+            if let Some(over) = ncrs_mail_view::overlay(state, ctx) {
+                return Some(over.map(Message::Mail));
+            }
+        }
         if let Some(menu) = ncrs_monitor::menu_view(&self.monitor, self.monitor_view_ctx()) {
             return Some(menu.map(Message::Monitor));
         }

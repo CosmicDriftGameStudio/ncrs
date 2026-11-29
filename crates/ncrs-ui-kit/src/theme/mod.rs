@@ -7,10 +7,12 @@ use iced::{Background, Border, Color, Element, Length, Theme};
 use crate::hermes_state::{FolderRole, HermesFileState};
 use crate::palette::{contrast_ratio, Palette};
 
+mod field_box;
 pub mod git;
 mod links;
 mod settings;
 pub mod space;
+pub use field_box::field_box;
 pub use links::{link_button, named_link_button};
 pub use settings::{feature_item, focused_setting, marked_setting};
 

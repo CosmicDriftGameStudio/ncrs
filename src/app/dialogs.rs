@@ -362,6 +362,7 @@ impl App {
             || self.ops.batch_rename.is_some()
             || self.start_over_dialog
             || self.panels.volume_menu.is_some()
+            || self.panels.mail_box().is_some()
             || self.favourite_menu.is_some()
             || self.quick_open.is_some()
             || self.command_palette.is_some()

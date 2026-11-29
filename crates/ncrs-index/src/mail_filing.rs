@@ -33,6 +33,15 @@ pub struct MailMove {
     pub is_undone: bool,
 }
 
+/// What the runs of one rule did to mail: the account it filed most from and how many
+/// mails it moved, of them how many an undo moved back.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RuleMailTally {
+    pub account: Option<String>,
+    pub filed_mails: u64,
+    pub taken_back: u64,
+}
+
 impl Index {
     /// The hash of an attachment document, which the readers of files do not
     /// return; `None` for an id that is no attachment.
@@ -73,6 +82,22 @@ impl Index {
             .optional()?)
     }
 
+    /// How many mails runs that ran by themselves moved since `since` (Unix seconds), not counting
+    /// the runs and moves that were taken back.
+    pub fn automatic_mail_moves_since(&self, since: i64) -> Result<usize, IndexError> {
+        let count: i64 = self.connection().query_row(
+            "SELECT count(DISTINCT mm.mail_document_id)
+             FROM mail_move mm
+             JOIN mail_run mr ON mr.batch_id = mm.batch_id
+             JOIN execution_batch eb ON eb.id = mm.batch_id
+             WHERE mr.automatic = 1 AND eb.started_at >= ?1
+               AND eb.undone_at IS NULL AND mm.moved_back_at IS NULL",
+            [since],
+            |row| row.get(0),
+        )?;
+        Ok(usize::try_from(count).unwrap_or_default())
+    }
+
     /// The rules whose rows the run that began with `batch` filed.
     pub fn record_mail_run_rules(
         &self,
@@ -98,6 +123,32 @@ impl Index {
             .query_map([batch.get()], |row| row.get::<_, i64>(0))?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rules.into_iter().map(RuleId::new).collect())
+    }
+
+    /// The mails the runs of `rule` moved, counted per account; the account with the most is
+    /// the account of the rule.
+    pub fn rule_mail_tally(&self, rule: RuleId) -> Result<RuleMailTally, IndexError> {
+        let mut statement = self.connection().prepare(
+            "SELECT m.account, COUNT(*), COALESCE(SUM(m.moved_back_at IS NOT NULL), 0)
+             FROM mail_move m JOIN mail_run_rule r ON r.batch_id = m.batch_id
+             WHERE r.rule_id = ?1
+             GROUP BY m.account ORDER BY COUNT(*) DESC, m.account",
+        )?;
+        let per_account = statement
+            .query_map([rule.get()], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        let count = |number: i64| u64::try_from(number).unwrap_or(0);
+        Ok(RuleMailTally {
+            account: per_account.first().map(|(account, _, _)| account.clone()),
+            filed_mails: per_account.iter().map(|(_, filed, _)| count(*filed)).sum(),
+            taken_back: per_account.iter().map(|(_, _, back)| count(*back)).sum(),
+        })
     }
 
     pub fn record_mail_move(&self, moved: &NewMailMove) -> Result<i64, IndexError> {
@@ -247,6 +298,34 @@ mod tests {
     }
 
     #[test]
+    fn only_moves_of_automatic_runs_since_the_day_start_count() {
+        let (_dir, mut index) = plain_index();
+        let mail = a_mail(&mut index);
+        let by_hand = index
+            .begin_named_batch(BatchKind::Hermes, "mail", Transfer::Copy)
+            .unwrap();
+        let by_itself = index
+            .begin_named_batch(BatchKind::Hermes, "mail", Transfer::Copy)
+            .unwrap();
+        index.record_mail_run(by_hand, false).unwrap();
+        index.record_mail_run(by_itself, true).unwrap();
+        for batch in [by_hand, by_itself] {
+            index
+                .record_mail_move(&NewMailMove {
+                    batch,
+                    mail,
+                    account: "work".to_owned(),
+                    from_folder: "INBOX".to_owned(),
+                    to_folder: "Filed".to_owned(),
+                    to: None,
+                })
+                .unwrap();
+        }
+        assert_eq!(index.automatic_mail_moves_since(0).unwrap(), 1);
+        assert_eq!(index.automatic_mail_moves_since(i64::MAX).unwrap(), 0);
+    }
+
+    #[test]
     fn the_rules_of_a_run_are_kept_once_each() {
         let (_dir, mut index) = plain_index();
         let batch = index
@@ -258,5 +337,43 @@ mod tests {
         assert!(index.mail_run_rules(batch).unwrap().is_empty());
         index.record_mail_run_rules(batch, &[rule, rule]).unwrap();
         assert_eq!(index.mail_run_rules(batch).unwrap(), vec![rule]);
+    }
+
+    #[test]
+    fn the_tally_of_a_rule_counts_its_moves_and_names_its_main_account() {
+        let (_dir, mut index) = plain_index();
+        let mail = a_mail(&mut index);
+        let batch = index
+            .begin_named_batch(BatchKind::Hermes, "mail", Transfer::Copy)
+            .unwrap();
+        let rule = index
+            .create_rule(&crate::test_support::rule_spec())
+            .unwrap();
+        assert_eq!(
+            index.rule_mail_tally(rule).unwrap(),
+            RuleMailTally::default()
+        );
+        index.record_mail_run_rules(batch, &[rule]).unwrap();
+        let moved = |account: &str| NewMailMove {
+            batch,
+            mail,
+            account: account.to_owned(),
+            from_folder: "INBOX".to_owned(),
+            to_folder: "Filed".to_owned(),
+            to: None,
+        };
+        let first = index.record_mail_move(&moved("work")).unwrap();
+        index.record_mail_move(&moved("work")).unwrap();
+        index.record_mail_move(&moved("home")).unwrap();
+        index.mark_mail_move_undone(first).unwrap();
+
+        assert_eq!(
+            index.rule_mail_tally(rule).unwrap(),
+            RuleMailTally {
+                account: Some("work".to_owned()),
+                filed_mails: 3,
+                taken_back: 1,
+            }
+        );
     }
 }

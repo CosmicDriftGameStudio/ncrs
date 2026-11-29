@@ -192,12 +192,16 @@ pub enum Message {
     ShowMail(ncrs_index::DocumentId),
     /// Opens the newest mail the index knows for this file, or says there is none.
     ShowMailOfFile(PathBuf),
+    /// A click or key in the box that tells what is with the mail of a file.
+    MailBox(ncrs_files::MailBoxMessage),
     OpenMailbox {
         account: String,
         folder: String,
     },
     /// The index answered which mail to open.
     MailLookedUp(Option<ncrs_mail_view::MailRef>),
+    /// The index answered which mail the box of a file points at.
+    MailFromFileLookedUp(Option<ncrs_mail_view::MailRef>),
     /// The attachments are saved; the text is the notice.
     // --- The Platz tab, what takes the space on the drive ---
     Space(ncrs_space_view::Message),

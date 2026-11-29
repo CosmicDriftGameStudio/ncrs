@@ -1,3 +1,4 @@
+mod accounts_detail;
 mod accounts_page;
 mod accounts_table;
 mod ai_page;
@@ -28,7 +29,7 @@ use notes_page::notes_groups;
 pub use page::focus_facts;
 use page::*;
 use space_page::space_groups;
-pub use space_page::space_list_target;
+pub use space_page::{space_list_target, space_without, ListTarget};
 use system_page::system_groups;
 use type_rows::by_type_group;
 use usage_page::usage_sections;
@@ -294,12 +295,12 @@ fn feature_config_place(feature: SettingsFeature) -> Option<&'static str> {
         SettingsFeature::Language => Some(LANGUAGE_KEY),
         SettingsFeature::Programs => Some(OPEN_SECTION),
         SettingsFeature::Keys => Some(KEYS_SECTION),
-        SettingsFeature::Servers => Some(SERVERS_SECTION),
+        SettingsFeature::Servers => Some(ACCOUNTS_SECTION),
         SettingsFeature::Columns => Some(COLUMNS_SECTION),
         SettingsFeature::Favourites => None,
         SettingsFeature::Notes => Some(NOTES_SECTION),
         SettingsFeature::Git => Some(REPOS_SECTION),
-        SettingsFeature::Space => Some(SPACE_SECTION),
+        SettingsFeature::Space => None,
         SettingsFeature::System => Some(SYSTEM_SECTION),
         SettingsFeature::Index => Some(FILING_SECTION),
         SettingsFeature::Ai => Some(AI_PAGE_SECTIONS),
@@ -522,7 +523,10 @@ pub fn view_with<'a, M: 'a>(
         }
         _ => page(shown, view).map(wrap),
     };
-    let max_width = if shown == Some(SettingsFeature::Hermes) {
+    let max_width = if matches!(
+        shown,
+        Some(SettingsFeature::Hermes | SettingsFeature::Servers | SettingsFeature::Space)
+    ) {
         SETTINGS_WIDE_PAGE_MAX_WIDTH
     } else {
         SETTINGS_PAGE_MAX_WIDTH

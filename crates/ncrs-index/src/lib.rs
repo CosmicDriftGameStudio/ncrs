@@ -60,8 +60,8 @@ pub use mail::{
     InsertedMail, MailAttachmentInfo, MailHeader, MailHit, MailInFolder, MailQuery, MailRecognised,
     NewMail,
 };
-pub use mail_account_stats::MailAccountStats;
-pub use mail_filing::{MailMove, NewMailMove};
+pub use mail_account_stats::{MailAccountStats, MailFolderStat};
+pub use mail_filing::{MailMove, NewMailMove, RuleMailTally};
 pub use mail_sent::AddressSuggestion;
 pub use mail_state::MailFilingRun;
 pub use mail_suggestion::{
@@ -78,8 +78,8 @@ pub use model::{
     RuleOrigin, RuleSpec, RuleSuggestion, SavedQuery, SavedQueryId, SenderAlias, SenderAliasKind,
     SenderAliasState, SenderAliases, StatusCounts, SubtreePattern, TargetId,
 };
-pub use query_hit::QueryHit;
+pub use query_hit::{MailOrigin, QueryHit};
 pub use regex_limits::compile_bounded_regex;
 pub use rule_mail::{RuleMail, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
-pub use search_index::SearchIndex;
+pub use search_index::{FileProvenance, SearchIndex};
 pub use tags::{TagGroup, TagTally};

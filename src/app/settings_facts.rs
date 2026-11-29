@@ -8,7 +8,8 @@ use ncrs_hermes_ui::documents_facts::read_documents_facts;
 use ncrs_i18n::Msg;
 use ncrs_pipeline::RunnerState;
 use ncrs_settings::facts::{
-    AiState, DocumentsFacts, LoadedFacts, MailAccountFacts, MailFacts, MailLearning, MailSyncState,
+    AiState, DocumentsFacts, LoadedFacts, MailAccountFacts, MailFacts, MailFolderFact,
+    MailLearning, MailSyncState,
 };
 use ncrs_settings::folders::AddAs;
 
@@ -271,6 +272,18 @@ pub(in crate::app) fn mail_facts_from_stats(
             mails: stat.mails,
             with_attachments: stat.with_attachments,
             bytes: stat.bytes,
+            attachment_bytes: stat.attachment_bytes,
+            text_bytes: stat.text_bytes,
+            folders_total: stat.folders.len(),
+            folders: stat
+                .folders
+                .into_iter()
+                .map(|folder| MailFolderFact {
+                    name: folder.name,
+                    label: folder.label,
+                    mails: folder.mails,
+                })
+                .collect(),
             since_day: stat.oldest.map(day),
             last_sync: stat.last_sync.map(|at| {
                 at.with_timezone(&chrono::Local)
@@ -306,6 +319,20 @@ mod tests {
             mails: 12_400,
             with_attachments: 900,
             bytes: 3_000_000_000,
+            text_bytes: 400_000_000,
+            attachment_bytes: 2_600_000_000,
+            folders: vec![
+                ncrs_index::MailFolderStat {
+                    name: "INBOX".to_owned(),
+                    label: "Posteingang".to_owned(),
+                    mails: 1_363,
+                },
+                ncrs_index::MailFolderStat {
+                    name: "Archiv".to_owned(),
+                    label: "Archiv".to_owned(),
+                    mails: 0,
+                },
+            ],
             rules: 4,
             filed_files: 31,
             last_sync: Some(at),
@@ -322,5 +349,14 @@ mod tests {
             .as_deref()
             .is_some_and(|time| time.contains("2023-11")));
         assert!(one.since_day.is_some());
+        assert_eq!(
+            (one.attachment_bytes, one.text_bytes),
+            (2_600_000_000, 400_000_000)
+        );
+        assert_eq!(one.folders_total, 2);
+        assert_eq!(
+            (one.folders[0].label.as_str(), one.folders[0].mails),
+            ("Posteingang", 1_363)
+        );
     }
 }

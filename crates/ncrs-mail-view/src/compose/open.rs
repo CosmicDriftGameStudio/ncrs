@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use iced::widget::text_editor;
 use iced::Task;
 use ncrs_i18n::{Language, Msg};
-use ncrs_ui_kit::format::{clock_minutes, day_in};
+use ncrs_ui_kit::format::{clock_minutes, day_with_weekday};
 
-use super::addresses::{bare_address, parse_lenient, shown_recipient, Parsed};
+use super::addresses::{bare_address, parse_lenient, shown_recipient, Recipient};
 use super::message::Message as ComposeMessage;
 use super::state::{Attachment, Compose, Editor, Phase, Quote};
 use crate::ctx::Ctx;
@@ -75,17 +75,13 @@ pub(in crate::compose) fn subject_without_reply_prefix(subject: &str) -> &str {
     }
 }
 
-fn name_of(parsed: &Parsed) -> &str {
-    parsed.name.as_deref().unwrap_or(&parsed.address)
-}
-
 fn quote_header(lang: Language, sent_at: Option<std::time::SystemTime>, sender: &str) -> String {
     match sent_at {
         Some(at) => fill(
             lang,
             Msg::MailViewComposeQuoteHeader,
             &[
-                ("{date}", &day_in(Some(at), lang)),
+                ("{date}", &day_with_weekday(Some(at), lang)),
                 ("{time}", &clock_minutes(Some(at))),
                 ("{sender}", sender),
             ],
@@ -98,7 +94,7 @@ fn quote_header(lang: Language, sent_at: Option<std::time::SystemTime>, sender: 
     }
 }
 
-fn recipients_text(found: &[Parsed]) -> String {
+pub(in crate::compose) fn recipients_text(found: &[Recipient]) -> String {
     found
         .iter()
         .map(|parsed| shown_recipient(parsed.name.as_deref().unwrap_or_default(), &parsed.address))
@@ -126,7 +122,7 @@ pub fn open_reply(state: &mut State, all: bool, ctx: &Ctx) -> Outcome {
         .first()
         .map(|sender| sender.address.to_lowercase())
         .unwrap_or_default();
-    let others: Vec<Parsed> = match (all, body) {
+    let others: Vec<Recipient> = match (all, body) {
         (true, Some(loaded)) => parse_lenient(&loaded.to)
             .into_iter()
             .filter(|parsed| {
@@ -138,16 +134,16 @@ pub fn open_reply(state: &mut State, all: bool, ctx: &Ctx) -> Outcome {
     };
     let sender_name = senders.first().map_or_else(
         || sender_text.to_owned(),
-        |sender| name_of(sender).to_owned(),
+        |sender| shown_recipient(sender.name.as_deref().unwrap_or_default(), &sender.address),
     );
     let mut form = Compose::new(state.mode);
     form.reply_to = Some(item.reference());
     form.account = item.account.clone();
-    form.to = if senders.is_empty() {
-        sender_text.to_owned()
+    if senders.is_empty() {
+        form.to_input = sender_text.to_owned();
     } else {
-        recipients_text(senders.get(..1).unwrap_or_default())
-    };
+        form.to = senders.into_iter().take(1).collect();
+    }
     form.show_cc = !others.is_empty();
     form.cc = recipients_text(&others);
     form.subject = reply_subject(&item.subject);
@@ -257,7 +253,11 @@ pub fn compose_facts(state: &State) -> Option<ComposeFacts> {
     Some(ComposeFacts {
         account: form.account.clone(),
         from,
-        to: form.to.trim().to_owned(),
+        to: [recipients_text(&form.to), form.to_input.trim().to_owned()]
+            .into_iter()
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(", "),
         subject: form.subject.trim().to_owned(),
         replied_text: form.replied_text.clone(),
         attachment_names: form

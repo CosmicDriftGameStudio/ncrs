@@ -113,6 +113,7 @@ fn suggestions(setup: &Setup, model: Option<&ScriptedChatModel>) -> MailSuggesti
         &setup.access,
         model.map(|scripted| scripted as &dyn ncrs_ai::ChatModel),
         &[mail_source()],
+        &[],
         None,
     )
     .unwrap()
@@ -321,4 +322,46 @@ fn a_rule_made_by_hand_from_a_suggestion_counts_as_taken() {
     assert!(after.fresh.is_empty());
     assert_eq!(after.taken.len(), 1);
     assert_eq!(after.taken[0].rule, None);
+}
+
+#[test]
+fn an_account_with_learning_off_gets_no_suggestions() {
+    let setup = Setup::new();
+    let hashes = filed_invoices(&setup);
+    shop_mails(&setup, &hashes);
+    let scripted = model();
+
+    let found = suggest_mail_rules(
+        &setup.access,
+        Some(&scripted as &dyn ncrs_ai::ChatModel),
+        &[mail_source()],
+        &[ACCOUNT.to_owned()],
+        None,
+    )
+    .unwrap();
+
+    assert!(found.fresh.is_empty(), "{found:?}");
+    assert_eq!((found.accounts, found.mails_read), (0, 0));
+}
+
+#[test]
+fn a_rule_that_moves_the_mail_to_the_trash_deletes_mail() {
+    let setup = Setup::new();
+    let hashes = filed_invoices(&setup);
+    shop_mails(&setup, &hashes);
+    let scripted = model();
+    let mut rule = suggestions(&setup, Some(&scripted)).fresh.remove(0);
+
+    assert!(!rule.deletes_mail());
+    for folder in [
+        "Papierkorb",
+        "[Gmail]/Trash",
+        "Deleted Items",
+        "INBOX.Trash",
+    ] {
+        rule.move_to_folder = Some(folder.to_owned());
+        assert!(rule.deletes_mail(), "{folder}");
+    }
+    rule.move_to_folder = None;
+    assert!(!rule.deletes_mail());
 }

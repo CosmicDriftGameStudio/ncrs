@@ -36,7 +36,7 @@ pub fn chat_page<'a, M: Clone + 'a>(
     scroll_id: &'static str,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let messages = scrollable(
+    let thread_scroll = scrollable(
         iced::widget::Column::with_children(thread)
             .spacing(GAP_M)
             .padding(THREAD_PADDING)
@@ -45,7 +45,12 @@ pub fn chat_page<'a, M: Clone + 'a>(
     .id(scroll_id)
     .anchor_bottom()
     .width(Length::Fill)
-    .height(Length::Fill);
+    .height(Length::Shrink);
+    // A short thread stands on the input, like in a messenger.
+    let messages = container(thread_scroll)
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_y(alignment::Vertical::Bottom);
     let mut footer = iced::widget::Column::new().spacing(GAP_S);
     if let Some(row) = chips {
         footer = footer.push(row);

@@ -2,7 +2,7 @@
 
 use ncrs_mail::{Address, Outgoing, SendFailure};
 
-use super::addresses::{parse_lenient, parse_list, Parsed};
+use super::addresses::{parse_lenient, parse_list, Recipient};
 use super::message::Message as ComposeMessage;
 use super::state::{Compose, SendFailureKind, SendResult};
 use crate::message::Message;
@@ -17,7 +17,7 @@ pub enum Problem {
     Invalid(String),
 }
 
-fn addresses(parsed: Vec<Parsed>) -> Vec<Address> {
+fn addresses(parsed: Vec<Recipient>) -> Vec<Address> {
     parsed
         .into_iter()
         .map(|recipient| Address {
@@ -33,6 +33,13 @@ fn recipients(text: &str, strict: bool) -> Result<Vec<Address>, Problem> {
     } else {
         Ok(addresses(parse_lenient(text)))
     }
+}
+
+/// The chips, then whatever is typed after them: that has to be a whole address on a send.
+fn to_recipients(compose: &Compose, strict: bool) -> Result<Vec<Address>, Problem> {
+    let mut found = addresses(compose.to.clone());
+    found.extend(recipients(&compose.to_input, strict)?);
+    Ok(found)
 }
 
 /// The text with the answered mail below it, every line of it behind "> ".
@@ -54,7 +61,7 @@ fn text_with_quote(compose: &Compose) -> String {
 
 /// `strict`: a send needs a valid recipient; a draft takes what is there.
 pub fn build(compose: &Compose, strict: bool) -> Result<Outgoing, Problem> {
-    let to = recipients(&compose.to, strict)?;
+    let to = to_recipients(compose, strict)?;
     if strict && to.is_empty() {
         return Err(Problem::NoRecipient);
     }

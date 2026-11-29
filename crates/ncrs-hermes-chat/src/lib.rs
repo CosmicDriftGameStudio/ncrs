@@ -43,4 +43,4 @@ pub use state::{
 };
 pub use texts::problem_text;
 pub use update::{card_key_message, update};
-pub use view::{focus_input, view, ViewCtx, INPUT_ID, SCROLL_ID};
+pub use view::{focus_input, pane_view, view, ViewCtx, INPUT_ID, SCROLL_ID};

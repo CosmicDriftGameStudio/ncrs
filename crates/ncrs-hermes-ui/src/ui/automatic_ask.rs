@@ -5,6 +5,8 @@ use iced::widget::Column;
 use iced::{Element, Size};
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_index::UNCHANGED_OKS_FOR_AUTOMATIC;
+use ncrs_ui_kit::activity_rows::{inline_question, InlineQuestion, QuestionTone};
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{self, Tone};
 
@@ -71,4 +73,66 @@ pub fn question<'a>(
 
 fn answer(yes: bool) -> Message {
     Message::Rules(RulesMessage::AutomaticAnswer(yes))
+}
+
+/// The same question under the rule on the activity page; before the rule was confirmed often
+/// enough it says so and offers "Trotzdem automatisch".
+pub fn inline<'a>(
+    ask: &AutomaticAsk,
+    rule_name: &str,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let enough = ask.oks >= UNCHANGED_OKS_FOR_AUTOMATIC;
+    let times = if ask.oks == 3 {
+        lang.text(Msg::RulesTimesThree).to_owned()
+    } else {
+        fill_template(
+            lang.text(Msg::RulesTimesN),
+            &[("{count}", &ask.oks.to_string())],
+        )
+    };
+    let (title, note, yes) = if enough {
+        (
+            fill_template(
+                lang.text(Msg::ActivityAskTitleConfirmed),
+                &[("{rule}", rule_name), ("{times}", &times)],
+            ),
+            Msg::ActivityAskNoteConfirmed,
+            Msg::ActivityAskYes,
+        )
+    } else {
+        (
+            fill_template(
+                lang.text(Msg::ActivityAskTitleEarly),
+                &[
+                    ("{rule}", rule_name),
+                    ("{done}", &ask.oks.to_string()),
+                    ("{of}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string()),
+                ],
+            ),
+            Msg::ActivityAskNoteEarly,
+            Msg::RulesAutomaticAskYes,
+        )
+    };
+    inline_question(
+        InlineQuestion {
+            tone: QuestionTone::Warning,
+            title,
+            detail: None,
+            lines: Vec::new(),
+            fine_print: Vec::new(),
+            note: Some(lang.text(note).to_owned()),
+            buttons: vec![
+                kit::button(
+                    lang.text(Msg::RulesAutomaticAskLater),
+                    Some(answer(false)),
+                    Tone::Secondary,
+                    palette,
+                ),
+                kit::enter_button(lang.text(yes), Some(answer(true)), Tone::Primary, palette),
+            ],
+        },
+        palette,
+    )
 }

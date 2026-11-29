@@ -240,6 +240,13 @@ pub enum SettingsMessage {
         result: Result<(), String>,
     },
     RemoveFolder(PathBuf),
+    /// A click or Enter on a folder of a list of the Platz page: the folder "Remove" works on.
+    SelectSpaceFolder {
+        kind: AddAs,
+        position: usize,
+    },
+    /// The "Remove" button of a list of the Platz page: removes the selected folder of that list.
+    RemoveSelectedSpaceFolder(AddAs),
     /// "Search now" on the Git page: the Repos tab scans the folders again.
     ScanRepos,
     /// The "+" next to the field of an own detail.

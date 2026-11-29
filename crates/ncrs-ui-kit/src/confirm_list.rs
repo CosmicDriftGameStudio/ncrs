@@ -13,10 +13,12 @@ use crate::theme::{self, font_size, spacing};
 use crate::APP_FONT_BOLD;
 
 /// What fits after the name before the folder is cut in the middle.
-const PATH_CHARS: usize = 34;
-const CHECK_CELL: f32 = 200.0;
-const LINE_HEIGHT: f32 = 40.0;
-const BAR_CELL: f32 = 110.0;
+const PATH_CHARS: usize = 40;
+/// The check text takes its own column so the name never gives way to it.
+const CHECK_CELL: f32 = 180.0;
+/// One line per thing: the name, then the dim folder.
+pub const LINE_HEIGHT: f32 = 28.0;
+const BAR_CELL: f32 = 96.0;
 
 #[derive(Debug, Clone)]
 pub struct ConfirmLine {
@@ -43,23 +45,21 @@ fn line_view<'a, M: 'a>(line: ConfirmLine, palette: &Palette) -> Element<'a, M> 
     };
     let check = line
         .check
-        .map_or_else(String::new, |check| format!("\u{2713} {check}"));
+        .map_or_else(String::new, |check| format!("{check} \u{2713}"));
     container(
         row![
-            container(column![
-                words(line.name, font_size::BODY, palette.text),
-                words(
-                    ellipsize_middle(&line.path, PATH_CHARS),
-                    font_size::SMALL,
-                    palette.dim_text,
-                ),
-            ])
-            .width(Length::FillPortion(3))
+            words(line.name, font_size::BODY, palette.text),
+            container(words(
+                ellipsize_middle(&line.path, PATH_CHARS),
+                font_size::SMALL,
+                palette.dim_text,
+            ))
+            .width(Length::Fill)
             .clip(true),
             container(words(check, font_size::SMALL, palette.success))
                 .width(CHECK_CELL)
-                .clip(true),
-            container(size_bar(line.fraction, line.color, palette)).width(BAR_CELL),
+                .align_x(alignment::Horizontal::Right),
+            container(size_bar(line.fraction, line.color)).width(BAR_CELL),
             container(words(line.size_text, font_size::BODY, palette.text))
                 .width(SIZE_COLUMN_WIDTH)
                 .align_x(alignment::Horizontal::Right),
@@ -88,6 +88,7 @@ pub fn confirm_list<'a, M: Clone + 'a>(
         left: spacing::M,
         right: spacing::XL,
     });
+    let sum_fill = iced::Background::Color(palette.panel);
     let mut inside = column![scrollable(body).height(scroll_height)];
     if let Some(shown_sum) = sum {
         inside = inside
@@ -107,7 +108,12 @@ pub fn confirm_list<'a, M: Clone + 'a>(
                     ]
                     .align_y(alignment::Vertical::Center),
                 )
-                .padding([spacing::XS, spacing::M]),
+                .padding([spacing::XS, spacing::M])
+                .width(Length::Fill)
+                .style(move |_| container::Style {
+                    background: Some(sum_fill),
+                    ..container::Style::default()
+                }),
             );
     }
     container(inside)

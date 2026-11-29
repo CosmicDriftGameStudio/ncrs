@@ -1,14 +1,15 @@
 //! The right half for a mailbox: a tree per target with the attachments that go there.
 
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
 
-use iced::widget::{column, row};
-use iced::Element;
+use iced::widget::{column, container, row};
+use iced::{alignment, Element, Length};
 use ncrs_i18n::Msg;
+use ncrs_index::TargetId;
 use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::hermes_kit::target_chip;
-use ncrs_ui_kit::kit::dim_line;
+use ncrs_ui_kit::kit::{checkbox, dim_line, one_line, Check};
 use ncrs_ui_kit::plan_rows::{marked_row, new_file_row, pane_scroll, plan_side_line, NewFileRow};
 use ncrs_ui_kit::theme::spacing;
 use ncrs_ui_kit::tree_list::{tree_row, TreeRow};
@@ -19,11 +20,16 @@ use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::scroll::{RIGHT_ROW_ID, RIGHT_SCROLL_ID};
 use crate::state::State;
+use crate::texts::count;
+use crate::tree::EXISTING_SHOWN;
+
+/// The steps of the tree a level is set in by.
+const LEVEL: usize = 2;
 
 /// What goes into one folder of a target: the new name, the name it had, and the mail.
 type Arrivals = Vec<(String, Option<String>, ncrs_index::DocumentId)>;
 
-fn arrivals(session: &MailSession, target: &ncrs_index::TargetId) -> BTreeMap<PathBuf, Arrivals> {
+fn arrivals(session: &MailSession, target: &TargetId) -> BTreeMap<PathBuf, Arrivals> {
     let mut folders: BTreeMap<PathBuf, Arrivals> = BTreeMap::new();
     for row in session.listed_rows() {
         for attachment in &row.attachments {
@@ -47,16 +53,106 @@ fn arrivals(session: &MailSession, target: &ncrs_index::TargetId) -> BTreeMap<Pa
     folders
 }
 
+/// The green `+3` at the end of a heading: how many files come new.
+fn new_trail(news: usize, ctx: ViewCtx<'_>) -> Vec<(String, iced::Color)> {
+    if news == 0 {
+        return Vec::new();
+    }
+    vec![(format!("+{news}"), ctx.palette.success)]
+}
+
 fn header<'a>(session: &MailSession, ctx: ViewCtx<'_>) -> Element<'a, Message> {
-    let mut line = row![dim_line(
+    let mut chips = row![dim_line(
         ctx.lang.text(Msg::SortingPlanTargets).to_owned(),
         ctx.palette
     )];
     for (index, target) in session.source_targets() {
         let label = format!("{} {}", session.target_number(&target.id), target.name);
-        line = line.push(target_chip(index, &label, ctx.palette));
+        chips = chips.push(target_chip(index, &label, ctx.palette));
     }
-    plan_side_line(line.spacing(spacing::XS).into())
+    let bar = row![container(
+        chips
+            .spacing(spacing::XS)
+            .align_y(alignment::Vertical::Center)
+    )
+    .width(Length::Fill)
+    .clip(true)]
+    .push(checkbox(
+        if session.only_new {
+            Check::On
+        } else {
+            Check::Off
+        },
+        Some(Message::Mail(MailMessage::ToggleOnlyNew)),
+        ctx.palette,
+    ))
+    .push(one_line(
+        ctx.lang.text(Msg::FilingViewOnlyNew).to_owned(),
+        ctx.palette,
+    ))
+    .spacing(spacing::XS)
+    .align_y(alignment::Vertical::Center);
+    plan_side_line(bar.into())
+}
+
+/// The folders of a target that are listed: the ones that get something, the root, and with
+/// the checkbox off every folder of the target.
+fn folders_listed(
+    session: &MailSession,
+    target: &TargetId,
+    new: &BTreeMap<PathBuf, Arrivals>,
+) -> BTreeSet<PathBuf> {
+    let others = session
+        .target_folders
+        .iter()
+        .filter(|(id, _)| !session.only_new && id == target)
+        .map(|(_, folder)| folder.clone());
+    new.keys()
+        .cloned()
+        .chain(others)
+        .chain([PathBuf::new()])
+        .collect()
+}
+
+fn there_rows<'a>(
+    session: &MailSession,
+    target: &TargetId,
+    folder: &Path,
+    depth: usize,
+    ctx: ViewCtx<'_>,
+) -> Vec<Element<'a, Message>> {
+    let names = session
+        .existing
+        .get(&(target.clone(), folder.to_path_buf()))
+        .map_or(&[][..], Vec::as_slice);
+    let dim_row = |label: String| {
+        tree_row(
+            TreeRow {
+                depth,
+                open: None,
+                label,
+                chosen: false,
+                dim: true,
+                lead: None,
+                trail: Vec::new(),
+                on_press: Message::Mail(MailMessage::Noop),
+            },
+            ctx.palette,
+        )
+    };
+    let mut rows: Vec<Element<'a, Message>> = names
+        .iter()
+        .take(EXISTING_SHOWN)
+        .map(|name| dim_row(name.clone()))
+        .collect();
+    if names.len() > EXISTING_SHOWN {
+        rows.push(dim_row(count(
+            ctx.lang,
+            Msg::FilingViewMoreThere,
+            names.len() - EXISTING_SHOWN,
+        )));
+    }
+    rows
 }
 
 pub fn right<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
@@ -65,10 +161,13 @@ pub fn right<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     };
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     for (_, target) in session.source_targets() {
+        let new = arrivals(session, &target.id);
+        let news: usize = new.values().map(Vec::len).sum();
+        let open = (news > 0) != session.flipped_targets.contains(&target.id);
         rows.push(tree_row(
             TreeRow {
                 depth: 0,
-                open: Some(true),
+                open: Some(open),
                 label: format!(
                     "{} {} \u{b7} {}",
                     session.target_number(&target.id),
@@ -78,23 +177,30 @@ pub fn right<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
                 chosen: false,
                 dim: false,
                 lead: None,
-                trail: Vec::new(),
-                on_press: Message::Mail(MailMessage::Noop),
+                trail: new_trail(news, ctx),
+                on_press: Message::Mail(MailMessage::ToggleTarget(target.id.clone())),
             },
             ctx.palette,
         ));
-        for (folder, files) in arrivals(session, &target.id) {
-            let depth = if folder.as_os_str().is_empty() { 1 } else { 2 };
-            if depth == 2 {
+        if !open {
+            continue;
+        }
+        let listed = folders_listed(session, &target.id, &new);
+        let mut unplaced = new;
+        for folder in listed {
+            let files = unplaced.remove(&folder).unwrap_or_default();
+            let in_folder = !folder.as_os_str().is_empty();
+            let file_depth = if in_folder { 2 * LEVEL } else { LEVEL };
+            if in_folder {
                 rows.push(tree_row(
                     TreeRow {
-                        depth: 2,
+                        depth: LEVEL,
                         open: Some(true),
                         label: folder.display().to_string(),
                         chosen: false,
                         dim: false,
                         lead: None,
-                        trail: Vec::new(),
+                        trail: new_trail(files.len(), ctx),
                         on_press: Message::Mail(MailMessage::Noop),
                     },
                     ctx.palette,
@@ -104,7 +210,7 @@ pub fn right<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
                 let chosen = session.selected == Some(mail);
                 let line = new_file_row(
                     NewFileRow {
-                        depth: depth + 2,
+                        depth: file_depth,
                         new_name,
                         old_name,
                         chosen,
@@ -119,6 +225,7 @@ pub fn right<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
                     line
                 });
             }
+            rows.extend(there_rows(session, &target.id, &folder, file_depth, ctx));
         }
     }
     column![header(session, ctx), pane_scroll(RIGHT_SCROLL_ID, rows)].into()

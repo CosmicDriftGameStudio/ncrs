@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use ncrs_mail_view::{
     open_reading, run_job, Action, Failure, Job, MailRef, Message, Pane, PickerPurpose, RowEntry,
-    Scope, SourceError, CONFLICT_ALL, CONFLICT_KEEP_BOTH, CONFLICT_REPLACE, CONFLICT_SKIP,
+    Scope, SourceError, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 
 use common::{
@@ -170,7 +170,18 @@ fn f5_asks_when_a_file_of_that_name_is_there_and_the_answer_decides() {
     assert!(send(&mut state, Message::SaveAttachments, &ctx).is_empty());
     let picker = state.move_picker().unwrap();
     assert!(matches!(picker.purpose, PickerPurpose::SaveConflict(_)));
-    assert_eq!(picker.folders.len(), 3);
+    let keys: Vec<&str> = picker.folders.iter().map(|(key, _)| key.as_str()).collect();
+    assert_eq!(
+        keys,
+        [
+            CONFLICT_CANCEL,
+            CONFLICT_SKIP,
+            CONFLICT_REPLACE,
+            CONFLICT_ALL
+        ],
+        "the buttons in the order of the dialog, then the box"
+    );
+    assert_eq!(picker.cursor, 0, "Enter cancels first, as on the board");
 
     let replaced = send(
         &mut state,
@@ -188,21 +199,19 @@ fn f5_asks_when_a_file_of_that_name_is_there_and_the_answer_decides() {
     send(&mut state, Message::SaveAttachments, &ctx);
     let kept = send(
         &mut state,
-        Message::MenuPicked(CONFLICT_KEEP_BOTH.to_owned()),
-        &ctx,
-    );
-    match kept.as_slice() {
-        [Action::SaveAttachments { replace, .. }] => assert!(replace.is_empty()),
-        other => panic!("expected one save action, got {other:?}"),
-    }
-
-    send(&mut state, Message::SaveAttachments, &ctx);
-    let skipped = send(
-        &mut state,
         Message::MenuPicked(CONFLICT_SKIP.to_owned()),
         &ctx,
     );
-    assert!(skipped.is_empty());
+    assert!(kept.is_empty(), "keeping the old file saves nothing");
+    assert!(state.move_picker().is_none());
+
+    send(&mut state, Message::SaveAttachments, &ctx);
+    let cancelled = send(
+        &mut state,
+        Message::MenuPicked(CONFLICT_CANCEL.to_owned()),
+        &ctx,
+    );
+    assert!(cancelled.is_empty());
     assert!(state.move_picker().is_none());
 }
 
@@ -526,13 +535,16 @@ fn saved_attachments_say_the_file_and_the_folder_and_several_say_how_many() {
         Message::Saved(Ok(vec![folder.join("Vertrag-Test.txt")])),
         &ctx,
     );
-    assert_eq!(state.notice(), Some("Saved Vertrag-Test.txt to Downloads"));
+    assert_eq!(
+        state.notice(),
+        Some("Vertrag-Test.txt in Downloads gespeichert")
+    );
     send(
         &mut state,
         Message::Saved(Ok(vec![folder.join("a.pdf"), folder.join("b.pdf")])),
         &ctx,
     );
-    assert_eq!(state.notice(), Some("Saved 2 files to Downloads"));
+    assert_eq!(state.notice(), Some("2 Dateien in Downloads gespeichert"));
     send(&mut state, Message::Down, &ctx);
     assert_eq!(state.notice(), None);
 }
@@ -552,7 +564,7 @@ fn two_clashing_files_are_asked_one_by_one_unless_for_all_is_on() {
     assert_eq!(state.move_picker().unwrap().folders.len(), 4);
     send(
         &mut state,
-        Message::MenuPicked(CONFLICT_KEEP_BOTH.to_owned()),
+        Message::MenuPicked(CONFLICT_REPLACE.to_owned()),
         &ctx,
     );
     assert!(
@@ -567,7 +579,7 @@ fn two_clashing_files_are_asked_one_by_one_unless_for_all_is_on() {
     match saved.as_slice() {
         [Action::SaveAttachments { parts, replace, .. }] => {
             assert_eq!(parts.len(), 1);
-            assert!(replace.is_empty());
+            assert_eq!(replace.len(), 1);
         }
         other => panic!("expected one save action, got {other:?}"),
     }
@@ -584,14 +596,14 @@ fn two_clashing_files_are_asked_one_by_one_unless_for_all_is_on() {
     );
     let once = send(
         &mut state,
-        Message::MenuPicked(CONFLICT_KEEP_BOTH.to_owned()),
+        Message::MenuPicked(CONFLICT_REPLACE.to_owned()),
         &ctx,
     );
     assert!(state.move_picker().is_none(), "asked once for both files");
     match once.as_slice() {
         [Action::SaveAttachments { parts, replace, .. }] => {
             assert_eq!(parts.len(), 2);
-            assert!(replace.is_empty());
+            assert_eq!(replace.len(), 2);
         }
         other => panic!("expected one save action, got {other:?}"),
     }
@@ -617,4 +629,63 @@ fn the_which_mail_menu_names_the_account_as_the_list_does() {
         .folders
         .iter()
         .all(|(_, line)| line.ends_with(" · Privat")));
+}
+
+#[test]
+fn the_mailboxes_key_asks_for_the_drive_menu_and_keeps_the_list() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = all_inboxes(&fake);
+    let scope = state.scope().clone();
+    let cursor = state.cursor();
+    assert_eq!(
+        send(&mut state, Message::OpenMailboxes, &ctx),
+        vec![Action::OpenMailboxMenu]
+    );
+    assert_eq!(state.scope(), &scope);
+    assert_eq!(state.cursor(), cursor);
+    assert_eq!(state.focus(), Pane::List);
+}
+
+#[test]
+fn the_conflict_dialog_walks_its_buttons_with_the_side_keys_and_space_ticks_for_all() {
+    use iced::keyboard::key::Named;
+    use iced::keyboard::{Key, Modifiers};
+
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("Abschlag_2026-12.pdf"), b"old").unwrap();
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
+    ctx.save_folder = Some(folder.path().to_path_buf());
+    go_to(&mut state, 12, &fake, &ctx);
+    send(&mut state, Message::SaveAttachments, &ctx);
+
+    let keys = ncrs_mail_view::MailKeys::default();
+    let mode = ncrs_mail_view::KeyMode {
+        move_open: true,
+        ..ncrs_mail_view::KeyMode::default()
+    };
+    let press = |named: Named| {
+        ncrs_mail_view::mail_key(&keys, &Key::Named(named), Modifiers::empty(), mode).unwrap()
+    };
+    let cursor_after = |target: &mut ncrs_mail_view::State, named: Named| {
+        send(target, press(named), &ctx);
+        let picker = target.move_picker().unwrap();
+        picker.cursor
+    };
+
+    assert_eq!(state.move_picker().unwrap().cursor, 0);
+    assert_eq!(cursor_after(&mut state, Named::ArrowRight), 1);
+    assert_eq!(cursor_after(&mut state, Named::Tab), 2);
+    assert_eq!(cursor_after(&mut state, Named::Tab), 0, "it wraps");
+    assert_eq!(cursor_after(&mut state, Named::ArrowLeft), 2, "and back");
+
+    let ticked = |target: &ncrs_mail_view::State| match &target.move_picker().unwrap().purpose {
+        PickerPurpose::SaveConflict(conflict) => conflict.for_all,
+        _ => panic!("the conflict dialog is gone"),
+    };
+    assert!(!ticked(&state));
+    assert_eq!(cursor_after(&mut state, Named::Space), 2, "the focus stays");
+    assert!(ticked(&state));
+    send(&mut state, press(Named::Space), &ctx);
+    assert!(!ticked(&state));
 }

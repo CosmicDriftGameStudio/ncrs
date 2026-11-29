@@ -32,6 +32,7 @@ fn account(id: &str) -> MailAccount {
         folders: vec!["INBOX".to_owned(), "Rechnungen".to_owned()],
         since: MailSince::All,
         skip_attachments: false,
+        learn: true,
         paused: false,
     }
 }
@@ -221,4 +222,62 @@ fn a_missing_index_is_told_apart_from_other_failures() {
     );
     assert_eq!(source.mailboxes(), Err(SourceError::NoIndex));
     assert_eq!(source.address_suggestions("a"), Err(SourceError::NoIndex));
+}
+
+#[test]
+fn a_mail_with_a_filed_attachment_says_where_the_file_lies() {
+    use ncrs_i18n::Language;
+    use ncrs_index::{
+        ContentHash, DocumentFields, DocumentSource, DocumentStatus, FieldOrigin, NewDocument,
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut index = Index::create_plain(&dir.path().join("index.db")).unwrap();
+    let mail = index.insert_mail(&new_mail(1, "INBOX", 10, "")).unwrap().id;
+    index.insert_mail(&new_mail(2, "INBOX", 11, "")).unwrap();
+    let hash = ContentHash([9; 32]);
+    index
+        .link_attachment(mail, "2", "Rechnung.pdf", &hash, 10, "Rechnung")
+        .unwrap();
+    let file = index
+        .insert_document(&NewDocument {
+            hash,
+            path: "/Users/m/Documents/Rechnungen/2026/2026-11-21 Rechnung.pdf".into(),
+            source: DocumentSource::Archive,
+            received_at: Utc.with_ymd_and_hms(2026, 11, 21, 8, 0, 0).unwrap(),
+            stamp: None,
+        })
+        .unwrap();
+    index
+        .set_document_status(file, DocumentStatus::Filed)
+        .unwrap();
+    index
+        .set_document_fields(
+            file,
+            &DocumentFields {
+                kind: Some("Rechnung".to_owned()),
+                ..DocumentFields::default()
+            },
+            |_| FieldOrigin::Manual,
+        )
+        .unwrap();
+    let items = super::reading::list(
+        &account("privat"),
+        "INBOX",
+        &index,
+        std::path::Path::new("/Users/m"),
+        Language::German,
+    )
+    .unwrap();
+    let filed = items.iter().find(|item| item.id == mail).unwrap();
+    assert_eq!(
+        filed.status,
+        Some(ncrs_ui_kit::hermes_state::HermesFileState::Filed)
+    );
+    assert_eq!(
+        filed.detail,
+        "Erkannt: Rechnung \u{b7} \u{2192} ~/Documents/Rechnungen/2026/2026-11-21 Rechnung.pdf"
+    );
+    let plain = items.iter().find(|item| item.id != mail).unwrap();
+    assert_eq!((plain.status, plain.detail.as_str()), (None, ""));
 }

@@ -15,10 +15,7 @@ pub(in crate::update) fn row_menu_items(state: &State, ctx: &Ctx) -> Vec<MenuIte
 }
 
 pub(in crate::update) fn open_row_menu(state: &mut State, ctx: &Ctx) -> Outcome {
-    let free = state.mode == Mode::List
-        && !state.boxes_open
-        && state.confirm.is_none()
-        && state.move_picker.is_none();
+    let free = state.mode == Mode::List && state.confirm.is_none() && state.move_picker.is_none();
     if !free || state.current().is_none() {
         return nothing();
     }

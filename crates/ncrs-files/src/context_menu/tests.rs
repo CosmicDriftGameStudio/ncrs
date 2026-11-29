@@ -26,15 +26,15 @@ fn selected_action(menu: &ContextMenu) -> ContextAction {
 }
 
 #[test]
-fn the_menu_has_the_six_groups_with_separators() {
+fn the_menu_has_the_seven_groups_with_separators() {
     let menu = menu_with(&[]);
     let separators = menu
         .entries()
         .iter()
         .filter(|entry| **entry == MenuEntry::Separator)
         .count();
-    assert_eq!(separators, 5);
-    assert_eq!(menu.entries().len(), 23 + 5);
+    assert_eq!(separators, 6);
+    assert_eq!(menu.entries().len(), 23 + 6);
     assert_eq!(selected_action(&menu), ContextAction::Open);
 }
 

@@ -394,19 +394,30 @@ impl Job<'_> {
             }
         }
         let mut files = 0;
+        let mut placed: Vec<PathBuf> = Vec::new();
         for (attachment, from) in &staged {
             for (target, relative) in &attachment.places {
                 match self.place(target, relative, from, attachment)? {
-                    PlaceOutcome::Done => files += 1,
+                    PlaceOutcome::Done => {
+                        files += 1;
+                        placed.extend(
+                            self.access
+                                .target(target)
+                                .map(|found| found.path.join(relative)),
+                        );
+                    }
                     problem => return Ok(MailOutcome::Incomplete(problem)),
                 }
             }
         }
         match &entry.move_to_folder {
-            Some(folder) if *folder != entry.place.folder => self.move_after(entry, folder, files),
+            Some(folder) if *folder != entry.place.folder => {
+                self.move_after(entry, folder, files, placed)
+            }
             _ => Ok(MailOutcome::Filed {
                 files,
                 moved: false,
+                placed,
             }),
         }
     }
@@ -489,6 +500,7 @@ impl Job<'_> {
         entry: &MailRunEntry,
         folder: &str,
         files: usize,
+        placed: Vec<PathBuf>,
     ) -> Result<MailOutcome, String> {
         let moved_to = match self.server.move_mail(&entry.place, folder) {
             Ok(place) => place,
@@ -513,7 +525,11 @@ impl Job<'_> {
                 })
                 .map_err(text)
         })?;
-        Ok(MailOutcome::Filed { files, moved: true })
+        Ok(MailOutcome::Filed {
+            files,
+            moved: true,
+            placed,
+        })
     }
 
     /// The first batch of the run; one that holds no files when a mail is only

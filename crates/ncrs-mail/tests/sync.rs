@@ -88,6 +88,7 @@ fn account(kind: MailKind, skip_attachments: bool) -> MailAccount {
         folders: Vec::new(),
         since: MailSince::All,
         skip_attachments,
+        learn: true,
         paused: false,
     }
 }

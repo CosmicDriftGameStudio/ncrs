@@ -18,6 +18,13 @@ use ncrs_ui_kit::font::SystemFont;
 use ncrs_ui_kit::palette::{parse_color, ColorRole};
 use ncrs_ui_kit::theme::spacing;
 
+/// A folder of one of the lists of the Platz page: the list and the entry's place in what it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpaceSelection {
+    pub kind: crate::folders::AddAs,
+    pub position: usize,
+}
+
 /// The id of the search field above the feature list.
 pub const SEARCH_FIELD_ID: &str = "settings-search";
 
@@ -31,7 +38,9 @@ pub const FILING_SECTION: &str = "[modules.filing]";
 pub const AI_PAGE_SECTIONS: &str = "[hermes], [modules.filing.ai]";
 pub const OPEN_SECTION: &str = "[open]";
 pub const KEYS_SECTION: &str = "[keys]";
-pub const SERVERS_SECTION: &str = "[[servers]]";
+
+/// Where the Accounts page keeps its values: the mailboxes and the servers.
+pub const ACCOUNTS_SECTION: &str = "[[mail]] \u{b7} [[servers]]";
 pub const SYSTEM_SECTION: &str = "[system]";
 pub const NOTES_SECTION: &str = "[notes]";
 /// Where the Git page keeps its values.
@@ -91,6 +100,8 @@ pub struct SettingsState {
     pub terminals: Vec<KnownTerminal>,
     /// The drives found after the tab opened, for the Platz page.
     pub space_drives: Vec<DriveRow>,
+    /// The folder of a Platz list that the "Remove" button works on.
+    pub space_selected: Option<SpaceSelection>,
     /// The Explorer menu and default folder opener switches as the system has
     /// them; read after the tab opened, changed by the switches.
     pub integration: ncrs_handoff::integration::State,
@@ -185,6 +196,7 @@ impl SettingsState {
             sandboxed,
             terminals: Vec::new(),
             space_drives: Vec::new(),
+            space_selected: None,
             integration: ncrs_handoff::integration::State::default(),
             terminal_own: false,
             model_to_remove: None,
@@ -213,7 +225,9 @@ impl SettingsState {
     /// The question before a model is removed is up; Escape closes it and not
     /// the page.
     pub fn dialog_is_open(&self) -> bool {
-        self.model_to_remove.is_some() || self.account.is_some() || self.account_to_remove.is_some()
+        self.model_to_remove.is_some()
+            || self.account.as_ref().is_some_and(|card| !card.inline)
+            || self.account_to_remove.is_some()
     }
 
     pub fn close_dialog(&mut self) {

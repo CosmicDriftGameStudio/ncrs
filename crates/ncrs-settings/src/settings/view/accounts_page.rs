@@ -1,17 +1,20 @@
 //! The Accounts page: the mailboxes on top, the saved SFTP servers below them.
 
-use super::accounts_table::{chosen, detail_rows, table_row, total_row};
+use super::accounts_detail::{detail_card_title, detail_rows};
+use super::accounts_table::{chosen, table_row, total_row};
 use super::*;
 use crate::accounts::{saved_accounts, AccountsMessage};
 use ncrs_config::config::MailKind;
-use ncrs_ui_kit::setting_rows::RowButton;
+use ncrs_ui_kit::choice_tiles::{choice_tiles, Tile};
+use ncrs_ui_kit::kit::Icon;
+use ncrs_ui_kit::setting_rows::{RowButton, RowLayout};
 
 fn send(message: AccountsMessage) -> Message {
     SettingsMessage::Accounts(message)
 }
 
 pub fn accounts_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
-    let mut groups = vec![mail_group(view)];
+    let mut groups = mail_groups(view);
     let mut servers = servers_groups(view);
     if let Some(first) = servers.first_mut() {
         first.title = view.lang.text(Msg::SettingsAccountsSftpTitle).to_owned();
@@ -40,37 +43,63 @@ fn kind_texts(kind: MailKind) -> (Msg, Msg, Msg) {
     }
 }
 
+/// While the browser is open for a new Outlook mailbox: the wait with its way out.
+fn browser_wait_row<'a>(view: &SettingsView<'a>) -> Option<SettingRow<'a>> {
+    view.state
+        .account
+        .as_ref()
+        .filter(|card| crate::accounts::connect_view::is_waiting_for_browser(card))?;
+    Some(SettingRow {
+        layout: RowLayout::Bare,
+        in_command_list: true,
+        ..SettingRow::text(
+            String::new(),
+            None,
+            crate::accounts::connect_view::browser_wait(view.lang, view.palette),
+        )
+    })
+}
+
 const KINDS: [MailKind; 3] = [MailKind::Outlook, MailKind::Gmail, MailKind::Imap];
 
-fn mail_group<'a>(view: &SettingsView<'a>) -> Group<'a> {
+fn mail_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let (lang, palette) = (view.lang, view.palette);
     let accounts = saved_accounts(view.state);
-    let mut group = if accounts.is_empty() {
+    let mut details = None;
+    let group = if accounts.is_empty() {
         let tiles = KINDS
             .into_iter()
             .map(|kind| {
-                let (title, note, add) = kind_texts(kind);
-                SettingRow {
-                    in_command_list: true,
-                    ..SettingRow::listed_buttons(
-                        lang.text(title).to_owned(),
-                        Some(lang.text(note).to_owned()),
-                        None,
-                        vec![RowButton::new(
-                            lang.text(add),
-                            Some(send(AccountsMessage::Add(kind))),
-                            Tone::Secondary,
-                        )],
-                        palette,
-                    )
+                let (title, note, _) = kind_texts(kind);
+                Tile {
+                    icon: Icon::Mail,
+                    title: lang.text(title).to_owned(),
+                    note: lang.text(note).to_owned(),
+                    on_press: send(AccountsMessage::Add(kind)),
                 }
             })
             .collect();
+        let intro = SettingRow {
+            in_command_list: true,
+            ..SettingRow::text(
+                lang.text(Msg::SettingsAccountsEmpty).to_owned(),
+                Some(lang.text(Msg::SettingsAccountsMailIntro).to_owned()),
+                iced::widget::Space::new().into(),
+            )
+        };
+        let choose = SettingRow {
+            layout: RowLayout::Bare,
+            in_command_list: true,
+            ..SettingRow::text(String::new(), None, choice_tiles(tiles, palette))
+        };
         Group::headed(
             lang.text(Msg::SettingsAccountsMailTitle),
-            Some(lang.text(Msg::SettingsAccountsEmpty)),
+            None,
             Vec::new(),
-            tiles,
+            [intro, choose]
+                .into_iter()
+                .chain(browser_wait_row(view))
+                .collect(),
             palette,
         )
     } else {
@@ -89,7 +118,22 @@ fn mail_group<'a>(view: &SettingsView<'a>) -> Group<'a> {
         if let Some(current) = chosen(&accounts, selected) {
             rows.push(table_row(view, &accounts, &current.id));
             rows.extend(total_row(view));
-            rows.extend(detail_rows(view, current));
+            rows.push(SettingRow {
+                in_command_list: true,
+                ..SettingRow::listed_buttons(
+                    lang.text(Msg::SettingsAccountsAddRowTitle).to_owned(),
+                    Some(lang.text(Msg::SettingsAccountsAddRowNote).to_owned()),
+                    None,
+                    adds,
+                    palette,
+                )
+            });
+            rows.extend(browser_wait_row(view));
+            details = Some(Group {
+                intro: None,
+                title: detail_card_title(view, current),
+                rows: detail_rows(view, current),
+            });
         }
         let note = fill_template(
             lang.text(Msg::SettingsAccountsMailNote),
@@ -101,11 +145,10 @@ fn mail_group<'a>(view: &SettingsView<'a>) -> Group<'a> {
         Group::headed(
             lang.text(Msg::SettingsAccountsMailTitle),
             Some(&note),
-            adds,
+            Vec::new(),
             rows,
             palette,
         )
     };
-    group.intro = Some(lang.text(Msg::SettingsAccountsMailIntro).to_owned());
-    group
+    std::iter::once(group).chain(details).collect()
 }

@@ -38,6 +38,17 @@ pub enum Done {
     Restored,
 }
 
+/// What the question "Ziel wählen…" takes besides the arrows, Enter and Esc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetPickMessage {
+    /// The target at this place of the tree.
+    Cursor(usize),
+    /// The folder at this place of the list under the check.
+    Folder(usize),
+    /// The check "Mail danach verschieben".
+    ToggleMove,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
     Up,
@@ -72,6 +83,13 @@ pub enum Message {
         round: u64,
         result: Result<Vec<crate::source::FilingSuggestion>, crate::source::SourceError>,
     },
+    /// What happens in the question "Ziel wählen…".
+    TargetPick(TargetPickMessage),
+    /// The app filed the attachments of a mail into a target: where the files lie now.
+    FiledOnce {
+        mail: MailRef,
+        result: Result<Vec<std::path::PathBuf>, SourceError>,
+    },
     /// "Regel vorschlagen lassen": the rule form for a rule made from the mail.
     SuggestRule,
     /// Takes back the last delete or move.
@@ -91,12 +109,21 @@ pub enum Message {
     Compose(ComposeMessage),
     /// Enter while the question about the draft is open.
     ComposeEnterAsk,
+    /// "Erneut senden" on the mail whose answer did not go out.
+    OutboxResend,
+    /// "Entwurf öffnen" on the mail whose answer did not go out.
+    OutboxOpenDraft,
     /// Tab while the question about the draft is open.
     ComposeSwitchAsk,
     AskHermes,
+    /// "Aktivität" in the state band of the mail read big.
+    ShowActivity,
+    /// A row of "Frühere Mails von …" (the place in the list): the mail is read in this tab.
+    OpenEarlier(usize),
     /// The button of the notice about the missing index.
     StartHermes,
-    ToggleBoxes,
+    /// Alt+F1: the drive menu, whose Mailboxes group chooses what the list shows.
+    OpenMailboxes,
     ChooseScope(Scope),
     OpenAccounts,
     /// "Plan zeigen": the filing plan of the open folder.
@@ -112,7 +139,13 @@ pub enum Message {
     MenuUp,
     MenuDown,
     MenuEnter,
+    /// Left, Right or Tab in a menu with buttons: the next (1) or the previous (-1) button.
+    MenuSide(i8),
+    /// Space in a menu with a box: ticks it.
+    MenuSpace,
     MenuCursor(usize),
+    /// A link of the plan: put the cursor on the row and take it.
+    MenuRow(usize),
     MenuPicked(String),
     /// The key for the menu of the row under the cursor (a tap of Option).
     OpenMenuKey,
@@ -125,6 +158,8 @@ pub enum Message {
     CloseMenu,
     Event(MailEvent),
     BoxesLoaded(Result<Vec<Mailbox>, SourceError>),
+    /// How many mails the filing moved by itself today.
+    FiledToday(usize),
     Listed {
         generation: u64,
         result: Result<Vec<MailItem>, SourceError>,

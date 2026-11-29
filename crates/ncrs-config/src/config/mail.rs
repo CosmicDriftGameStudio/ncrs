@@ -84,9 +84,16 @@ pub struct MailAccountSection {
     pub since: Option<Spanned<String>>,
     #[serde(default)]
     pub skip_attachments: bool,
+    /// Hermes proposes rules from the filed mail of this account; on without the key.
+    #[serde(default = "learns_by_default")]
+    pub learn: bool,
     /// The account is not synced while this is set.
     #[serde(default)]
     pub paused: bool,
+}
+
+fn learns_by_default() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -230,6 +237,8 @@ pub struct MailAccount {
     pub folders: Vec<String>,
     pub since: MailSince,
     pub skip_attachments: bool,
+    /// Hermes may propose rules from the filed mail of this account.
+    pub learn: bool,
     /// The sync of this account is held; nothing is read until it is off.
     pub paused: bool,
 }
@@ -371,6 +380,7 @@ fn resolve_account(entry: &MailAccountSection) -> Result<MailAccount, FilingErro
             .collect(),
         since,
         skip_attachments: entry.skip_attachments,
+        learn: entry.learn,
         paused: entry.paused,
     })
 }
@@ -460,6 +470,13 @@ mod tests {
         assert_eq!(account.since, MailSince::Months(24));
         assert!(account.folders.is_empty());
         assert!(!account.skip_attachments);
+        assert!(account.learn);
+    }
+
+    #[test]
+    fn learning_can_be_switched_off_per_account() {
+        let config = from_text(&format!("{GMAIL}learn = false\n")).unwrap();
+        assert!(!config.mail_accounts[0].learn);
     }
 
     #[test]

@@ -9,17 +9,16 @@ mod decide_head;
 mod decide_list;
 mod decide_side;
 mod decide_text;
-mod detail;
 mod head;
 mod list;
 mod log;
+mod pane;
 mod result;
 mod rules;
 
 use iced::widget::{column, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_space::Group;
 use ncrs_ui_kit::kit::scrim;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
@@ -35,7 +34,6 @@ use crate::message::Message;
 use crate::rows::Item;
 use crate::shortcuts::Shortcut;
 use crate::state::State;
-use crate::texts::fill_size;
 
 /// Where the menu opens horizontally; its height follows the row of the cursor.
 const MENU_X: f32 = 280.0;
@@ -151,22 +149,14 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
         ]);
         return hints;
     }
-    let mut hints = vec![
+    vec![
         ("\u{2191}\u{2193}".to_owned(), Msg::SpaceKeyChoose),
-        (own(Shortcut::DeleteSafe), Msg::SpaceKeyDeleteSafe),
         (space_key, Msg::SpaceKeyToggle),
-        ("\u{21b5}".to_owned(), Msg::SpaceKeyDetails),
         ("\u{2190}/\u{2192}".to_owned(), Msg::SpaceKeyFold),
+        ("\u{21b5}".to_owned(), Msg::SpaceKeyDetails),
+        (own(Shortcut::DeleteSafe), Msg::SpaceKeyDeleteSafe),
         (own(Shortcut::Filter), Msg::SpaceKeySearch),
-        (own(Shortcut::AskHermes), Msg::SpaceKeyHermes),
-    ];
-    if !ctx.store_build {
-        hints.insert(
-            2,
-            (own(Shortcut::RemoveWorktrees), Msg::SpaceKeyRemoveWorktrees),
-        );
-    }
-    hints
+    ]
 }
 
 fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -198,14 +188,7 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 fn chosen_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
-    if let Some(pane) = state.decide() {
-        return decide_text::chosen_text(pane, ctx);
-    }
-    let bytes = state
-        .ticked_bytes(Group::Safe)
-        .saturating_add(state.ticked_bytes(Group::Worktrees));
-    (bytes > 0 && state.result().is_none())
-        .then(|| fill_size(Msg::SpaceStatusSelected, bytes, ctx.lang))
+    decide_text::chosen_text(state.decide()?, ctx)
 }
 
 fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {

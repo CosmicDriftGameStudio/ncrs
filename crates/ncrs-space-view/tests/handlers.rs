@@ -14,13 +14,11 @@ mod common;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use common::{
-    catalog as catalog_entry, ctx, entry, log_of, path, scan_of, send, small_scan, tab, GIB, HOME,
-};
+use common::{ctx, entry, log_of, path, scan_of, send, small_scan, tab, GB, HOME};
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_space::decide::{DecideKind, DownloadGroups, DownloadItem, Matched};
-use ncrs_space::{CatalogId, EntryKind, Group, LogRow, Skip, UnknownUse};
+use ncrs_space::{EntryKind, Group, LogRow, Skip, UnknownUse};
 use ncrs_space_view::{
     commands, message_of_command, space_key, Action, ConfirmKind, DecideMessage, Finished, KeyMode,
     Message, RowKind, SpaceKeys,
@@ -86,10 +84,16 @@ fn an_answer_of_an_older_measure_is_dropped() {
 fn the_cursor_walks_heads_and_rows_and_the_ends_are_reachable() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
+    assert_eq!(
+        state.cursor_index(),
+        Some(1),
+        "the cursor starts on the first row"
+    );
+    send(&mut state, Message::Up, &ctx);
     assert_eq!(state.cursor_index(), Some(0));
     send(&mut state, Message::Down, &ctx);
     assert_eq!(state.cursor_index(), Some(1));
-    send(&mut state, Message::Up, &ctx);
+    send(&mut state, Message::First, &ctx);
     assert_eq!(state.cursor_index(), Some(0));
     send(&mut state, Message::Last, &ctx);
     assert_eq!(state.cursor_index(), Some(state.items().len() - 1));
@@ -106,6 +110,7 @@ fn left_closes_a_group_and_right_opens_it() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
     let open_items = state.items().len();
+    send(&mut state, Message::First, &ctx);
     send(&mut state, Message::Left, &ctx);
     assert!(state.is_folded(Group::Safe));
     assert!(state.items().len() < open_items);
@@ -127,7 +132,7 @@ fn space_unticks_a_row_and_the_total_follows() {
     let before = state.ticked_bytes(Group::Safe);
     send(&mut state, Message::RowPressed(path(CACHE_ROW)), &ctx);
     send(&mut state, Message::Toggle, &ctx);
-    assert_eq!(state.ticked_bytes(Group::Safe), before - 40 * GIB);
+    assert_eq!(state.ticked_bytes(Group::Safe), before - 40 * GB);
     send(&mut state, Message::Toggle, &ctx);
     assert_eq!(state.ticked_bytes(Group::Safe), before);
 }
@@ -233,14 +238,14 @@ fn finished_run(state: &mut ncrs_space_view::State, ctx: &ncrs_space_view::Ctx) 
     let log = log_of(vec![
         LogRow {
             path: path(CACHE_ROW),
-            size: 40 * GIB,
-            outcome: Ok(40 * GIB),
+            size: 40 * GB,
+            outcome: Ok(40 * GB),
             last_used: None,
             use_checked: false,
         },
         LogRow {
             path: path("/Users/marc/.yarn/cache"),
-            size: 6 * GIB,
+            size: 6 * GB,
             outcome: Err(Skip::UseUnknown),
             last_used: None,
             use_checked: false,
@@ -251,7 +256,7 @@ fn finished_run(state: &mut ncrs_space_view::State, ctx: &ncrs_space_view::Ctx) 
         Message::RunFinished(Finished {
             run,
             log,
-            free_after: Some(118 * GIB),
+            free_after: Some(118 * GB),
             log_error: None,
         }),
         ctx,
@@ -268,11 +273,11 @@ fn a_finished_run_shows_what_it_freed_and_what_it_skipped() {
         [Action::ClearJobProgress, Action::RunDone(_)]
     ));
     let result = state.result().unwrap();
-    assert_eq!(result.freed(), 40 * GIB);
+    assert_eq!(result.freed(), 40 * GB);
     assert_eq!(result.deleted(), 1);
     assert_eq!(result.skipped(), 1);
-    assert_eq!(result.free_before, 78 * GIB);
-    assert_eq!(result.free_after, Some(118 * GIB));
+    assert_eq!(result.free_before, 78 * GB);
+    assert_eq!(result.free_after, Some(118 * GB));
     assert!(state.running().is_none());
     assert!(
         state.is_measuring(),
@@ -365,7 +370,7 @@ fn after_a_run_the_banner_the_drive_and_the_status_bar_share_the_new_measure() {
     send(&mut state, Message::DeleteSafe, &ctx);
     send(&mut state, Message::ConfirmAccept, &ctx);
     let run = state.running().unwrap().run;
-    let after = before + 5 * GIB;
+    let after = before + 5 * GB;
     send(
         &mut state,
         Message::RunFinished(ncrs_space_view::Finished {
@@ -399,14 +404,14 @@ fn a_measure_that_ends_without_a_result_shows_a_failure() {
     send(&mut state, Message::Scanned { run, scan: None }, &ctx);
     assert!(state
         .failure()
-        .is_some_and(|text| text.contains("measured")));
+        .is_some_and(|text| text.contains("gemessen")));
 }
 
 #[test]
 fn the_merged_worktrees_fold_after_the_first_ones_until_expanded() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
-    assert_eq!(state.row_limit(ncrs_space::Group::Worktrees), 8);
+    assert_eq!(state.row_limit(ncrs_space::Group::Worktrees), 4);
     send(&mut state, Message::ExpandWorktrees, &ctx);
     assert_eq!(state.row_limit(ncrs_space::Group::Worktrees), usize::MAX);
     assert_eq!(state.row_limit(ncrs_space::Group::Safe), usize::MAX);
@@ -488,11 +493,11 @@ fn item(name: &str, bytes: u64) -> DownloadItem {
 fn downloads() -> DownloadGroups {
     DownloadGroups {
         installed: vec![Matched {
-            item: item("Setup.dmg", 3 * GIB),
+            item: item("Setup.dmg", 3 * GB),
             with: path("/Applications/Setup.app"),
             installed: None,
         }],
-        untouched_year: vec![item("notes.pdf", GIB)],
+        untouched_year: vec![item("notes.pdf", GB)],
         ..DownloadGroups::default()
     }
 }
@@ -573,7 +578,7 @@ fn the_trash_gets_the_chosen_files_and_undo_asks_the_app_to_put_them_back() {
     };
     assert_eq!(root, &path(&format!("{HOME}/Downloads")));
     assert_eq!(items.len(), 1);
-    assert_eq!(items[0].size, 3 * GIB);
+    assert_eq!(items[0].size, 3 * GB);
     assert!(!empty_after);
     assert!(send(&mut state, Message::Decide(DecideMessage::Undo), &ctx).is_empty());
     send(
@@ -729,7 +734,7 @@ fn the_simulators_row_cannot_go_to_the_trash_but_the_backups_row_can() {
     let simulators = format!("{HOME}/Library/Developer/CoreSimulator");
     let backups = format!("{HOME}/Backups");
     let place =
-        |folder: &str, kind: DecideKind| entry(folder, Group::Decide, EntryKind::Decide(kind), GIB);
+        |folder: &str, kind: DecideKind| entry(folder, Group::Decide, EntryKind::Decide(kind), GB);
     let scan = scan_of(
         vec![
             place(&simulators, DecideKind::Simulators),
@@ -756,7 +761,7 @@ fn the_side_overview_does_not_open_the_simulators_either() {
     let simulators = format!("{HOME}/Library/Developer/CoreSimulator");
     let backups = format!("{HOME}/Backups");
     let place =
-        |folder: &str, kind: DecideKind| entry(folder, Group::Decide, EntryKind::Decide(kind), GIB);
+        |folder: &str, kind: DecideKind| entry(folder, Group::Decide, EntryKind::Decide(kind), GB);
     let scan = scan_of(
         vec![
             place(&simulators, DecideKind::Simulators),
@@ -806,7 +811,7 @@ fn free_now_is_the_free_space_after_the_run_while_the_measure_runs() {
     let (mut state, _) = tab(small_scan(), &ctx);
     finished_run(&mut state, &ctx);
     assert!(state.is_measuring());
-    assert_eq!(state.volume_now().unwrap().available, 118 * GIB);
+    assert_eq!(state.volume_now().unwrap().available, 118 * GB);
 }
 
 #[test]
@@ -814,7 +819,7 @@ fn a_second_run_records_the_free_space_of_the_newer_measure_as_before() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
     finished_run(&mut state, &ctx);
-    let newer = scan_with_free(118 * GIB);
+    let newer = scan_with_free(118 * GB);
     let run = state.scan_run();
     send(
         &mut state,
@@ -826,7 +831,7 @@ fn a_second_run_records_the_free_space_of_the_newer_measure_as_before() {
     );
     send(&mut state, Message::Retry, &ctx);
     send(&mut state, Message::ConfirmAccept, &ctx);
-    assert_eq!(state.running().unwrap().free_before, 118 * GIB);
+    assert_eq!(state.running().unwrap().free_before, 118 * GB);
 }
 
 fn scan_with_free(free: u64) -> Arc<ncrs_space::Scan> {
@@ -912,96 +917,6 @@ fn undo_follows_what_the_app_can_bring_back_not_the_pane() {
     );
 }
 
-const BUILDS: &str = "/Users/marc/.cargo-target";
-
-fn old_builds_scan() -> Arc<ncrs_space::Scan> {
-    scan_of(
-        vec![
-            catalog_entry(
-                &format!("{BUILDS}/ncrs-a"),
-                CatalogId::CargoTargetHome,
-                2 * GIB,
-            ),
-            catalog_entry(
-                &format!("{BUILDS}/ncrs-b"),
-                CatalogId::CargoTargetHome,
-                3 * GIB,
-            ),
-            catalog_entry(&format!("{BUILDS}/ncrs-c"), CatalogId::CargoTargetHome, GIB),
-        ],
-        true,
-    )
-}
-
-#[test]
-fn the_rust_builds_of_old_worktrees_are_one_row_with_the_sum() {
-    let ctx = ctx();
-    let (state, _) = tab(old_builds_scan(), &ctx);
-    let homes: Vec<_> = state
-        .rows()
-        .iter()
-        .filter(|row| row.kind == RowKind::Catalog(CatalogId::CargoTargetHome))
-        .collect();
-    assert_eq!(homes.len(), 1);
-    assert_eq!(homes[0].bytes, 6 * GIB);
-    assert_eq!(homes[0].members.len(), 3);
-    assert_eq!(homes[0].path, path(&format!("{BUILDS}/ncrs-a")));
-}
-
-#[test]
-fn the_crowded_drive_folds_the_old_builds_and_keeps_the_projects_own_build() {
-    let ctx = ctx();
-    let (state, _) = tab(common::crowded_scan(true), &ctx);
-    let of = |id: CatalogId| -> Vec<_> {
-        state
-            .rows()
-            .iter()
-            .filter(|row| row.kind == RowKind::Catalog(id))
-            .cloned()
-            .collect()
-    };
-    let old = of(CatalogId::CargoTargetHome);
-    assert_eq!(old.len(), 1, "one folded row for the old builds");
-    assert_eq!(old[0].members.len(), 24);
-    let expected: u64 = (0..24)
-        .map(|place: u64| u64::div_euclid((place + 2) * GIB, 3))
-        .sum();
-    assert_eq!(old[0].bytes, expected);
-    assert_eq!(of(CatalogId::CargoTarget).len(), 1);
-}
-
-#[test]
-fn a_run_that_deleted_every_folder_of_the_merged_row_marks_it_deleted() {
-    let ctx = ctx();
-    let (mut state, _) = tab(old_builds_scan(), &ctx);
-    send(&mut state, Message::DeleteSafe, &ctx);
-    send(&mut state, Message::ConfirmAccept, &ctx);
-    let run = state.running().unwrap().run;
-    let rows = ["ncrs-a", "ncrs-b", "ncrs-c"]
-        .iter()
-        .map(|name| LogRow {
-            path: path(&format!("{BUILDS}/{name}")),
-            size: GIB,
-            outcome: Ok(GIB),
-            last_used: None,
-            use_checked: false,
-        })
-        .collect();
-    send(
-        &mut state,
-        Message::RunFinished(Finished {
-            run,
-            log: log_of(rows),
-            free_after: None,
-            log_error: None,
-        }),
-        &ctx,
-    );
-    let row = state.rows().first().cloned().unwrap();
-    assert!(state.is_done(&row));
-    assert_eq!(state.result().unwrap().outcome_of(&row), Some(Ok(3 * GIB)));
-}
-
 #[test]
 fn the_decide_footer_counts_the_groups_that_have_something_chosen() {
     let ctx = ctx();
@@ -1018,4 +933,17 @@ fn the_decide_footer_counts_the_groups_that_have_something_chosen() {
     let pane = state.decide().unwrap();
     assert!(pane.groups().len() >= 2);
     assert_eq!(pane.groups_chosen(), 1);
+}
+
+#[test]
+fn the_free_space_after_the_cleanup_counts_the_safe_rows_and_not_the_worktrees() {
+    let app = ctx();
+    let (mut state, _) = tab(common::board_scan(true), &app);
+    let free = state.scan().unwrap().volume.available;
+    let safe = state.open_ticked_bytes(Group::Safe);
+    assert!(safe > 0);
+    assert!(state.open_ticked_bytes(Group::Worktrees) > 0);
+    assert_eq!(state.free_after_safe(), Some(free + safe));
+    send(&mut state, Message::HeadTicked(Group::Safe), &app);
+    assert_eq!(state.free_after_safe(), Some(free));
 }

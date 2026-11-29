@@ -33,6 +33,8 @@ pub fn activates_panel(message: &SearchMessage) -> bool {
             | SearchMessage::IndexRan { .. }
             | SearchMessage::SnippetsLoaded { .. }
             | SearchMessage::MailsRan { .. }
+            | SearchMessage::MailRemoved(_)
+            | SearchMessage::ProvenanceLoaded(_)
             | SearchMessage::ReportUpdated(_)
             | SearchMessage::Debounced(_)
             | SearchMessage::Close
@@ -46,7 +48,22 @@ fn cursor_activation(view: &SearchView) -> Action {
         .map_or(Action::ActivateCursor, Action::ShowMail)
 }
 
+/// Handles `message`; whatever it moved into view is then looked up for its
+/// mail and filing facts, in one batch.
 pub fn update(
+    search: &mut Search,
+    message: SearchMessage,
+    ctx: &Ctx,
+) -> (Task<SearchMessage>, Option<Action>) {
+    let (task, action) = update_view(search, message, ctx);
+    if !search.open {
+        return (task, action);
+    }
+    let provenance = search.request_provenance(ctx);
+    (Task::batch([task, provenance]), action)
+}
+
+fn update_view(
     search: &mut Search,
     message: SearchMessage,
     ctx: &Ctx,
@@ -227,11 +244,34 @@ pub fn update(
             }
             only(Task::none())
         }
+        SearchMessage::RemoveMailFromIndex(index) => {
+            let (Some(id), Some(access)) = (
+                view.mail_at(index).map(|found| found.hit.id),
+                ctx.index.clone(),
+            ) else {
+                return only(Task::none());
+            };
+            only(Task::perform(
+                tokio::task::spawn_blocking(move || access.remove_gone_mail(id)),
+                |joined| {
+                    SearchMessage::MailRemoved(joined.unwrap_or_else(|join| Err(join.to_string())))
+                },
+            ))
+        }
+        // A mail that stays (an error, or the server has it again) shows up
+        // again in the search that follows.
+        SearchMessage::MailRemoved(_) => only(search.restart(ctx)),
+        SearchMessage::ProvenanceLoaded(result) => {
+            if let Ok(found) = result {
+                view.add_provenance(found);
+            }
+            only(Task::none())
+        }
         SearchMessage::MailsRan { generation, result } => {
             if view.mail.is_current(generation) {
                 match result {
-                    Ok(hits) => view.mail.ran(hits),
-                    Err(detail) => view.mail.failed(detail),
+                    Ok(hits) => view.mail_ran(hits),
+                    Err(detail) => view.mail_failed(detail),
                 }
                 view.ensure_visible(rows);
                 search.refresh_rows(ctx);
@@ -267,12 +307,12 @@ pub fn update(
             only(search.focus_field())
         }
         SearchMessage::ToggleMailFacet(value) => {
-            view.mail.toggle(value);
+            view.toggle_mail_facet(value);
             view.ensure_visible(rows);
             only(Task::none())
         }
         SearchMessage::ClearMailFacet(facet) => {
-            view.mail.clear(facet);
+            view.clear_mail_facet(facet);
             view.ensure_visible(rows);
             only(Task::none())
         }
@@ -396,10 +436,12 @@ pub fn update(
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+    use std::sync::Arc;
 
     use iced::Size;
 
     use super::*;
+    use crate::ctx::SearchIndex;
 
     fn ctx(side_is_remote: bool) -> Ctx {
         Ctx {
@@ -433,8 +475,9 @@ mod tests {
         let from = std::env::temp_dir();
         let mut search = open_search(&from);
         let shown = search.view.as_mut().unwrap();
+        shown.origin = origin;
         shown.mail.ask("rent");
-        shown.mail.ran(vec![ncrs_index::MailHit {
+        shown.mail_ran(vec![ncrs_index::MailHit {
             id: ncrs_index::DocumentId::from_number(5),
             account: "work".to_owned(),
             folder: "INBOX".to_owned(),
@@ -443,11 +486,12 @@ mod tests {
             sent_at: None,
             gone_since: None,
             snippet: None,
+            size: None,
+            tags: Vec::new(),
             attachment_names: Vec::new(),
             filed_to: None,
             recognised: None,
         }]);
-        shown.origin = origin;
         search
     }
 
@@ -785,5 +829,173 @@ mod tests {
 
         assert_eq!(chosen, None);
         assert_eq!(view(&search).root, from.path());
+    }
+
+    /// An index that records the mails removed from it and says every file it
+    /// is asked about came by mail and was filed.
+    #[derive(Default)]
+    struct RecordingIndex {
+        removed: std::sync::Mutex<Vec<ncrs_index::DocumentId>>,
+        provenance_asks: std::sync::Mutex<Vec<Vec<std::path::PathBuf>>>,
+    }
+
+    impl SearchIndex for RecordingIndex {
+        fn run_under(
+            &self,
+            _spec: &ncrs_index::QuerySpec,
+            _under: &Path,
+            _limit: usize,
+        ) -> Result<Vec<ncrs_index::QueryHit>, String> {
+            Ok(Vec::new())
+        }
+
+        fn snippets(
+            &self,
+            _paths: &[std::path::PathBuf],
+            _words: &str,
+        ) -> Result<Vec<(std::path::PathBuf, String)>, String> {
+            Ok(Vec::new())
+        }
+
+        fn document_fields(
+            &self,
+            _paths: &[std::path::PathBuf],
+        ) -> Result<Vec<(std::path::PathBuf, ncrs_index::DocumentFields)>, String> {
+            Ok(Vec::new())
+        }
+
+        fn search_mails(
+            &self,
+            _query: &ncrs_index::MailQuery,
+        ) -> Result<Vec<ncrs_index::MailHit>, String> {
+            Ok(Vec::new())
+        }
+
+        fn remove_gone_mail(&self, mail: ncrs_index::DocumentId) -> Result<bool, String> {
+            self.removed
+                .lock()
+                .map_err(|error| error.to_string())?
+                .push(mail);
+            Ok(true)
+        }
+
+        fn provenance(
+            &self,
+            paths: &[std::path::PathBuf],
+        ) -> Result<Vec<ncrs_index::FileProvenance>, String> {
+            self.provenance_asks
+                .lock()
+                .map_err(|error| error.to_string())?
+                .push(paths.to_vec());
+            Ok(paths
+                .iter()
+                .map(|path| ncrs_index::FileProvenance {
+                    path: path.clone(),
+                    from_mail: None,
+                    filed: true,
+                })
+                .collect())
+        }
+
+        fn replace_spec(
+            &self,
+            _id: ncrs_index::SavedQueryId,
+            _spec: &ncrs_index::QuerySpec,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    /// Runs the task and gives each message it answers with back to `update`.
+    async fn settle(search: &mut Search, task: Task<SearchMessage>, ctx: &Ctx) {
+        use iced_test::futures::futures::StreamExt as _;
+        use iced_test::runtime::{task, Action as RuntimeAction};
+
+        let mut queue = vec![task];
+        while let Some(next) = queue.pop() {
+            let Some(mut stream) = task::into_stream(next) else {
+                continue;
+            };
+            while let Some(action) = stream.next().await {
+                if let RuntimeAction::Output(message) = action {
+                    let (follow_up, _) = update(search, message, ctx);
+                    queue.push(follow_up);
+                }
+            }
+        }
+    }
+
+    fn ctx_with(index: &Arc<RecordingIndex>) -> Ctx {
+        let shared: Arc<dyn SearchIndex> = Arc::clone(index) as Arc<dyn SearchIndex>;
+        Ctx {
+            index: Some(shared),
+            ..ctx(false)
+        }
+    }
+
+    #[tokio::test]
+    async fn removing_a_gone_mail_asks_the_index_and_then_searches_again() {
+        let index = Arc::new(RecordingIndex::default());
+        let ctx = ctx_with(&index);
+        let mut search = search_with_mails(Origin::Mails);
+        let before = search.generation;
+
+        let (task, _) = update(&mut search, SearchMessage::RemoveMailFromIndex(0), &ctx);
+        settle(&mut search, task, &ctx).await;
+
+        assert_eq!(
+            *index.removed.lock().unwrap(),
+            [ncrs_index::DocumentId::from_number(5)]
+        );
+        assert!(search.generation > before, "the answer starts a new search");
+        assert_eq!(view(&search).row_count(), 0, "the mail list is asked anew");
+    }
+
+    #[tokio::test]
+    async fn a_row_that_is_not_a_mail_is_not_removed_from_the_index() {
+        let index = Arc::new(RecordingIndex::default());
+        let ctx = ctx_with(&index);
+        let mut search = search_with_mails(Origin::Mails);
+
+        let (task, _) = update(&mut search, SearchMessage::RemoveMailFromIndex(3), &ctx);
+        settle(&mut search, task, &ctx).await;
+
+        assert!(index.removed.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_file_rows_in_view_are_looked_up_in_one_batch_and_marked_filed() {
+        let index = Arc::new(RecordingIndex::default());
+        let ctx = ctx_with(&index);
+        let mut search = open_search(&std::env::temp_dir());
+        let shown = search.view.as_mut().unwrap();
+        shown.begin(1);
+        shown.apply_events(vec![
+            crate::engine::SearchEvent::File {
+                path: std::path::PathBuf::from("/root/a.txt"),
+                lines: Vec::new(),
+                size: 0,
+                modified: None,
+            },
+            crate::engine::SearchEvent::File {
+                path: std::path::PathBuf::from("/root/b.txt"),
+                lines: Vec::new(),
+                size: 0,
+                modified: None,
+            },
+        ]);
+
+        let (task, _) = update(&mut search, SearchMessage::Move(0), &ctx);
+        settle(&mut search, task, &ctx).await;
+        let (second, _) = update(&mut search, SearchMessage::Move(1), &ctx);
+        settle(&mut search, second, &ctx).await;
+
+        let asks = index.provenance_asks.lock().unwrap();
+        assert_eq!(asks.len(), 1, "one lookup, asked once for both rows");
+        assert_eq!(asks[0].len(), 2);
+        let first = view(&search)
+            .provenance_of(Path::new("/root/a.txt"))
+            .unwrap();
+        assert!(first.filed);
     }
 }

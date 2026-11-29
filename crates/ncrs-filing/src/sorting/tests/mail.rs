@@ -408,7 +408,8 @@ fn a_run_files_the_attachment_and_moves_the_mail() {
             mail,
             MailOutcome::Filed {
                 files: 1,
-                moved: true
+                moved: true,
+                placed: vec![setup.path("T1/Invoices/A1.txt")]
             }
         )]
     );
@@ -429,6 +430,98 @@ fn a_run_files_the_attachment_and_moves_the_mail() {
         assert_eq!(index.mail_run_rules(run).unwrap(), [rule]);
         assert!(!index.recent_batches(5).unwrap().is_empty());
     });
+}
+
+#[test]
+fn a_mail_without_a_rule_is_filed_once_to_a_chosen_target_and_undone() {
+    let setup = Setup::new();
+    let mut server = FakeServer::default();
+    invoice_rule(&setup);
+    let mail = add_mail(&setup, &mut server, 1, "Hello", &[("note.txt", "no rule")]);
+    let plan = plan_of(&setup, &mail_source("INBOX", &["t1"]));
+    let row = row_of(&plan, mail);
+    assert!(row.rule.is_none());
+    let attachment = row.attachments.first().unwrap();
+    let request = MailRunRequest {
+        name: "mail".to_owned(),
+        source: plan.source.clone(),
+        automatic: false,
+        entries: vec![MailRunEntry {
+            mail,
+            place: row.place.clone(),
+            rule: None,
+            changed: true,
+            attachments: vec![MailRunAttachment {
+                document: attachment.document,
+                part: attachment.part.clone(),
+                hash: attachment.hash,
+                places: vec![(plan.source.targets[0].clone(), "Once/note.txt".into())],
+            }],
+            move_to_folder: Some("Filed".to_owned()),
+        }],
+    };
+
+    let report = run_plan(&setup, &server, &request);
+
+    let placed = setup.path("T1/Once/note.txt");
+    assert_eq!(
+        report.entries,
+        [(
+            mail,
+            MailOutcome::Filed {
+                files: 1,
+                moved: true,
+                placed: vec![placed.clone()]
+            }
+        )]
+    );
+    assert_eq!(fs::read_to_string(&placed).unwrap(), "no rule");
+    assert_eq!(
+        server.moves(),
+        [(mail_place("INBOX", 1), "Filed".to_owned())]
+    );
+    let undone = undo_mail_run(&setup.access, &server, report.run.unwrap()).unwrap();
+    assert!(!placed.exists(), "the undo takes the file back: {undone:?}");
+}
+
+#[test]
+fn filing_a_mail_by_hand_puts_the_attachments_under_their_names_and_moves_the_mail() {
+    let setup = Setup::new();
+    let mut server = FakeServer::default();
+    let mail = add_mail(&setup, &mut server, 1, "Hello", &[("note.txt", "no rule")]);
+
+    let placed = crate::sorting::file_mail_once(
+        &setup.access,
+        &server,
+        (ACCOUNT, "INBOX", mail),
+        &id("t1"),
+        Some("Filed".to_owned()),
+        "by hand".to_owned(),
+    )
+    .unwrap();
+
+    let file = setup.path("T1/note.txt");
+    assert_eq!(placed, std::slice::from_ref(&file));
+    assert_eq!(fs::read_to_string(&file).unwrap(), "no rule");
+    assert_eq!(
+        server.moves(),
+        [(mail_place("INBOX", 1), "Filed".to_owned())]
+    );
+}
+
+#[test]
+fn filing_a_mail_that_is_not_in_the_folder_says_so() {
+    let setup = Setup::new();
+    let server = FakeServer::default();
+    let missing = crate::sorting::file_mail_once(
+        &setup.access,
+        &server,
+        (ACCOUNT, "INBOX", DocumentId::from_number(99)),
+        &id("t1"),
+        None,
+        "by hand".to_owned(),
+    );
+    assert_eq!(missing, Err(crate::sorting::FileOnceError::NotFound));
 }
 
 #[test]
@@ -606,7 +699,8 @@ fn a_mail_without_a_file_to_file_is_only_moved_and_moved_back() {
             bare,
             MailOutcome::Filed {
                 files: 0,
-                moved: true
+                moved: true,
+                placed: Vec::new()
             }
         )]
     );

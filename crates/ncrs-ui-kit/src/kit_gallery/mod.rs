@@ -2,7 +2,9 @@
 //! block that changes its look changes its picture, and the diff is the
 //! review. The pixels are compared on macOS only.
 
+mod activity;
 mod decide;
+mod hits;
 mod lists;
 mod mail;
 mod panes;

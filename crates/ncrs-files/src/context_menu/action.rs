@@ -188,19 +188,18 @@ impl ContextAction {
     }
 }
 
-pub const GROUPS: [&[ContextAction]; 6] = [
+pub const GROUPS: [&[ContextAction]; 7] = [
     &[
         ContextAction::Open,
         ContextAction::ShowPackageContents,
         ContextAction::View,
         ContextAction::Edit,
         ContextAction::OpenTerminal,
-        ContextAction::MailForFile,
     ],
+    &[ContextAction::MailForFile, ContextAction::SendByMail],
     &[
         ContextAction::Copy,
         ContextAction::Move,
-        ContextAction::SendByMail,
         ContextAction::Rename,
         ContextAction::Permissions,
         ContextAction::NewFolder,

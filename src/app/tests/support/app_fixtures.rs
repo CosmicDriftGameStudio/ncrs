@@ -32,6 +32,8 @@ impl App {
             repos_settings: ncrs_config::repos::ReposSettings::default(),
             mail_keys: Arc::default(),
             mail: None,
+            mail_side: PanelSide::Left,
+            mail_hermes_pane: false,
             mail_accounts: Vec::new(),
             mail_images_always: Vec::new(),
             mail_source: None,

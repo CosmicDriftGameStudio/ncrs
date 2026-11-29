@@ -21,12 +21,12 @@ ncrs-index = { path = "../ncrs-index", version = "0.0.0" }
 ncrs-intake = { path = "../ncrs-intake", version = "0.0.0" }
 ncrs-mail = { path = "../ncrs-mail", version = "0.0.0" }
 ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0" }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 zeroize.workspace = true
 
 [dev-dependencies]
 iced = { version = "0.14", default-features = false, features = ["tokio", "advanced", "tiny-skia"] }
 iced_test = "0.14"
-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tempfile = "3.27"
 ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0", features = ["test-support"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }

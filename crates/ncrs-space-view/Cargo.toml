@@ -29,6 +29,7 @@ sandbox = ["ncrs-space/sandbox"]
 iced = { version = "0.14", default-features = false, features = ["tokio", "advanced", "tiny-skia"] }
 iced_test = "0.14"
 ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0", features = ["test-support"] }
+ncrs-space = { path = "../ncrs-space", version = "0.0.0", features = ["test-support"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time"] }
 tempfile = "3.27"
 

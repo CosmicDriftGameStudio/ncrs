@@ -16,16 +16,18 @@ use ncrs_core::FolderSize;
 use ncrs_i18n::Language;
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{
-    CatalogId, Entry, EntryKind, Group, Holder, RunLog, Scan, VolumeSpace, WorktreeSpace,
+    CatalogId, Entry, EntryKind, Group, Holder, LogRow, RunLog, Scan, Skip, VolumeSpace,
+    WorktreeSpace,
 };
 use ncrs_space_view::{open, update, Action, Ctx, Message, State};
 
 pub const HOME: &str = "/Users/marc";
-pub const GIB: u64 = 1024 * 1024 * 1024;
+/// A gigabyte as the boards write it: decimal, like the sizes the kit shows.
+pub const GB: u64 = 1_000_000_000;
 
 /// The clock of every test: a fixed moment, so "measured 2 min ago" does not move.
 pub fn now() -> SystemTime {
-    SystemTime::UNIX_EPOCH + Duration::from_secs(1_790_000_000)
+    SystemTime::UNIX_EPOCH + Duration::from_secs(1_795_785_600)
 }
 
 pub fn home() -> PathBuf {
@@ -33,7 +35,7 @@ pub fn home() -> PathBuf {
 }
 
 pub fn ctx() -> Ctx {
-    let mut ctx = Ctx::new(Language::English, home());
+    let mut ctx = Ctx::new(Language::German, home());
     ctx.now = now();
     ctx
 }
@@ -95,8 +97,8 @@ pub fn in_use(path: &str, id: CatalogId, bytes: u64, tool: &str) -> Entry {
 pub fn scan_of(entries: Vec<Entry>, processes_known: bool) -> Arc<Scan> {
     Arc::new(Scan {
         volume: VolumeSpace {
-            total: 926 * GIB,
-            available: 78 * GIB,
+            total: 926 * GB,
+            available: 78 * GB,
         },
         entries,
         partial: false,
@@ -112,17 +114,13 @@ pub fn scan_of(entries: Vec<Entry>, processes_known: bool) -> Arc<Scan> {
 pub fn small_scan() -> Arc<Scan> {
     scan_of(
         vec![
-            catalog(
-                "/Users/marc/.cargo-target",
-                CatalogId::CargoTarget,
-                40 * GIB,
-            ),
-            catalog("/Users/marc/.yarn/cache", CatalogId::Yarn, 6 * GIB),
-            worktree("/Users/marc/code/ncrs/.wt/old-a", "feat/old-a", 11 * GIB),
-            decide("/Users/marc/Downloads/Setup.dmg", 3 * GIB),
-            decide("/Users/marc/Downloads/photos.zip", 2 * GIB),
-            decide("/Users/marc/Movies", 30 * GIB),
-            in_use("/Users/marc/.gradle", CatalogId::Gradle, 5 * GIB, "gradle"),
+            catalog("/Users/marc/.cargo-target", CatalogId::CargoTarget, 40 * GB),
+            catalog("/Users/marc/.yarn/cache", CatalogId::Yarn, 6 * GB),
+            worktree("/Users/marc/code/ncrs/.wt/old-a", "feat/old-a", 11 * GB),
+            decide("/Users/marc/Downloads/Setup.dmg", 3 * GB),
+            decide("/Users/marc/Downloads/photos.zip", 2 * GB),
+            decide("/Users/marc/Movies", 30 * GB),
+            in_use("/Users/marc/.gradle", CatalogId::Gradle, 5 * GB, "gradle"),
         ],
         true,
     )
@@ -150,44 +148,44 @@ pub fn crowded_scan(processes_known: bool) -> Arc<Scan> {
         entries.push(catalog(
             &format!("/Users/marc/Library/Caches/{name}"),
             CatalogId::AppCache(name),
-            u64::div_euclid((place as u64 + 1) * GIB, 2),
+            u64::div_euclid((place as u64 + 1) * GB, 2),
         ));
     }
     entries.push(catalog(
         "/Users/marc/.cargo-target/ncrs",
         CatalogId::CargoTarget,
-        9 * GIB,
+        101 * GB,
     ));
     for place in 0..24 {
         entries.push(catalog(
             &format!("/Users/marc/.cargo-target/ncrs-{place}"),
             CatalogId::CargoTargetHome,
-            u64::div_euclid((place + 2) * GIB, 3),
+            u64::div_euclid((place + 2) * GB, 3),
         ));
     }
     for place in 0..22 {
         entries.push(worktree(
             &format!("/Users/marc/code/ncrs/.wt/branch-{place}"),
             &format!("feat/branch-{place}"),
-            u64::div_euclid((place + 1) * GIB, 4),
+            u64::div_euclid((place + 1) * GB, 4),
         ));
     }
     for place in 0..7 {
         entries.push(decide(
             &format!("/Users/marc/Documents/archive-{place}"),
-            (place + 3) * GIB,
+            (place + 3) * GB,
         ));
     }
-    entries.push(decide("/Users/marc/Downloads/Setup.dmg", 3 * GIB));
-    entries.push(decide("/Users/marc/Downloads/photos.zip", 2 * GIB));
+    entries.push(decide("/Users/marc/Downloads/Setup.dmg", 3 * GB));
+    entries.push(decide("/Users/marc/Downloads/photos.zip", 2 * GB));
     entries.push(in_use(
         "/Users/marc/.gradle",
         CatalogId::Gradle,
-        5 * GIB,
+        5 * GB,
         "gradle",
     ));
-    entries.push(in_use("/Users/marc/.npm", CatalogId::Npm, 2 * GIB, "node"));
-    entries.push(in_use("/Users/marc/.bun", CatalogId::Bun, GIB, "bun"));
+    entries.push(in_use("/Users/marc/.npm", CatalogId::Npm, 2 * GB, "node"));
+    entries.push(in_use("/Users/marc/.bun", CatalogId::Bun, GB, "bun"));
     scan_of(entries, processes_known)
 }
 
@@ -220,4 +218,74 @@ pub fn log_of(rows: Vec<ncrs_space::LogRow>) -> Arc<RunLog> {
         finished: now() + Duration::from_secs(3),
         rows,
     })
+}
+
+/// A gigabyte in tenths, so the boards' "4,5 GB" can be written down.
+fn tenths(tenths: u64) -> u64 {
+    tenths * u64::div_euclid(GB, 10)
+}
+
+/// The drive of the design boards: 926 GB, 78 GB free, 6 safe rows, 35 merged worktrees,
+/// 5 folders to decide on and one in use.
+pub fn board_scan(processes_known: bool) -> Arc<Scan> {
+    ncrs_space::test_support::board_scan(now(), processes_known)
+}
+
+/// What "Alle sicheren löschen" logs on the board drive: Homebrew is skipped, brew runs.
+pub fn board_run_rows() -> Vec<LogRow> {
+    let done = |location: &str, bytes: u64| LogRow {
+        path: path(location),
+        size: bytes,
+        outcome: Ok(bytes),
+        last_used: Some(now() - Duration::from_secs(8 * 86_400)),
+        use_checked: true,
+    };
+    vec![
+        done("/Users/marc/.cargo-target/ncrs", tenths(1010)),
+        done("/Users/marc/.cargo-target/ncrs-a", tenths(49)),
+        done("/Users/marc/.cargo-target/ncrs-eval", tenths(36)),
+        done("/Users/marc/.cargo-target/ncrs-fix-rest-a", tenths(23)),
+        done("/Users/marc/Library/Caches/Mozilla.sccache", tenths(100)),
+        done("/Users/marc/Library/Caches/Yarn", tenths(45)),
+        LogRow {
+            path: path("/Users/marc/Library/Caches/Homebrew"),
+            size: tenths(21),
+            outcome: Err(Skip::ToolRunning(Holder {
+                pid: 4242,
+                name: "brew".to_owned(),
+            })),
+            last_used: None,
+            use_checked: false,
+        },
+        done("/Users/marc/Library/Developer/CoreSimulator", tenths(57)),
+    ]
+}
+
+/// The lines of the log file of a run, as the tab reads them back to show the time of each row.
+pub fn log_lines(rows: &[LogRow]) -> Vec<String> {
+    let started: u64 = 1_795_785_600;
+    let mut lines = vec![format!(
+        "# run\tstarted={started}\tfinished={}\tfreed=0",
+        started + 64
+    )];
+    for (place, row) in rows.iter().enumerate() {
+        let at = started + 11 + place as u64 * 8;
+        let outcome = match &row.outcome {
+            Ok(freed) => format!("freed\t{freed}"),
+            Err(_) => "skipped\ttool-running brew 4242".to_owned(),
+        };
+        lines.push(format!(
+            "{at}\t{}\t{}\t{outcome}",
+            row.path.display(),
+            row.size
+        ));
+        if row.outcome.is_ok() {
+            lines.push(format!(
+                "# detail\t{}\tuse-checked\t{}",
+                row.path.display(),
+                started - 8 * 86_400
+            ));
+        }
+    }
+    lines
 }

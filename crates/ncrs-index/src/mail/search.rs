@@ -19,6 +19,7 @@ struct HitRow {
     subject: String,
     sent_at: Option<i64>,
     gone_since: Option<i64>,
+    size: Option<i64>,
 }
 
 impl HitRow {
@@ -31,6 +32,7 @@ impl HitRow {
             subject: row.get(4)?,
             sent_at: row.get(5)?,
             gone_since: row.get(6)?,
+            size: row.get(7)?,
         })
     }
 
@@ -50,6 +52,8 @@ impl HitRow {
                 .map(|seconds| timestamp_from_column("mail_header.gone_since", seconds))
                 .transpose()?,
             snippet: None,
+            size: self.size.and_then(|bytes| u64::try_from(bytes).ok()),
+            tags: Vec::new(),
             attachment_names: Vec::new(),
             filed_to: None,
             recognised: None,
@@ -95,8 +99,12 @@ impl Index {
         ));
         let sql = format!(
             "SELECT h.document_id, h.account, ({folder_pick}), h.sender, h.subject,
-                    h.sent_at, h.gone_since
+                    h.sent_at, h.gone_since,
+                    COALESCE(d.file_size, (SELECT SUM(ad.file_size) FROM mail_attachment ma
+                                           JOIN document ad ON ad.id = ma.attachment_document_id
+                                           WHERE ma.mail_document_id = h.document_id))
              FROM mail_header h
+             JOIN document d ON d.id = h.document_id
              WHERE {}
              ORDER BY h.sent_at IS NULL, h.sent_at DESC, h.document_id DESC
              LIMIT ?",
@@ -116,8 +124,26 @@ impl Index {
         for hit in &mut hits {
             hit.snippet = snippets.remove(&hit.id);
             self.read_attachments_into(hit)?;
+            hit.tags = self.attachment_tags(hit.id)?;
         }
         Ok(hits)
+    }
+
+    /// The tags of the attachments, set by Hermes first, then by the user.
+    fn attachment_tags(&self, mail: DocumentId) -> Result<Vec<String>, IndexError> {
+        let mut statement = self.connection().prepare(
+            "SELECT t.name
+             FROM mail_attachment a
+             JOIN document_tag dt ON dt.document_id = a.attachment_document_id
+             JOIN tag t ON t.id = dt.tag_id
+             WHERE a.mail_document_id = ?1
+             GROUP BY t.name
+             ORDER BY MAX(dt.automatic) DESC, t.name",
+        )?;
+        let names = statement
+            .query_map([mail.get()], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(names)
     }
 
     /// Fills the attachment names, where they were filed to and what Hermes

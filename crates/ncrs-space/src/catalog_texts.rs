@@ -44,3 +44,11 @@ pub fn catalog_msgs(id: CatalogId) -> (Msg, Msg) {
         CatalogId::OwnRegenerable => (Msg::SpaceDecideOther, Msg::SpaceCatalogXdgCacheWhy),
     }
 }
+
+/// The name a cache folder under `Caches` is shown with: the brand of the browser for `Google`, the folder name otherwise.
+pub fn app_cache_name(folder: &str) -> &str {
+    match folder {
+        "Google" | "google-chrome" => "Google Chrome",
+        other => other,
+    }
+}

@@ -7,15 +7,18 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{CatalogId, Group};
 use ncrs_ui_kit::folded_row::folded_row;
-use ncrs_ui_kit::format::{ellipsize_end, shown_path, size_shown};
+use ncrs_ui_kit::format::{ellipsize_end, shown_path, size_compact};
 use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::kit::{self, Check};
 use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
-use ncrs_ui_kit::section_head::{section_head_checked, SectionHead};
-use ncrs_ui_kit::size_row::{size_row_ext, size_row_header, SizeRow, SizeRowExt, SizeRowHeader};
+use ncrs_ui_kit::size_row::{
+    result_row_header, size_row_ext, size_row_header, ResultRowHeader, SizeRow, SizeRowExt,
+    SizeRowHeader,
+};
+use ncrs_ui_kit::space_group_head::{space_group_head, SpaceGroupHead};
 use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 
 use crate::ctx::ViewCtx;
@@ -23,7 +26,8 @@ use crate::message::Message;
 use crate::rows::{matches_filter, DisplayRow, RowKind, GROUP_ORDER};
 use crate::state::{CursorKey, State};
 use crate::texts::{
-    fill_count, fill_count_size, fill_size, group_title, row_check, row_name, row_reason, skip_text,
+    fill_count, fill_count_size, fill_size, group_title, hermes_line, row_check, row_name,
+    row_reason, skip_text,
 };
 use crate::update::LIST_ID;
 
@@ -64,7 +68,7 @@ fn build_folders(row: &DisplayRow, ctx: ViewCtx<'_>) -> String {
     ellipsize_end(&all, BUILD_FOLDERS_CHARS)
 }
 
-/// The folders under the merged Rust-build row: listed once opened, else one line that opens them.
+/// The folders under the merged Rust-build row, once opened; the row itself is one line.
 fn build_parts<'a>(
     row: &'a DisplayRow,
     state: &'a State,
@@ -80,15 +84,6 @@ fn build_parts<'a>(
         .filter_map(|place| entries.get(*place))
         .map(|entry| (row_part_name(&entry.path), entry.size.bytes))
         .collect();
-    if !state.builds_expanded {
-        return folded_row(
-            &fill_count_size(Msg::SpaceGroupMoreBuilds, parts.len(), row.bytes, ctx.lang),
-            "\u{2192}",
-            ctx.lang.text(Msg::SpaceGroupExpand),
-            Message::ExpandBuilds,
-            ctx.palette,
-        );
-    }
     let in_result = state.result().is_some();
     column(parts.into_iter().map(|(name, bytes)| {
         size_row_ext(
@@ -96,7 +91,7 @@ fn build_parts<'a>(
                 check: None,
                 name,
                 path: String::new(),
-                size_text: size_shown(bytes, ctx.lang),
+                size_text: size_compact(bytes, ctx.lang),
                 fraction: bytes as f32 / row.bytes.max(1) as f32,
                 color: group_color(row.group, ctx.palette),
                 reason: String::new(),
@@ -140,7 +135,7 @@ fn one_row<'a>(
             Check::Off
         })
     } else {
-        (row.group == Group::InUse).then_some(Check::Off)
+        Some(Check::Off)
     };
     let (name, path, chip) = match &row.kind {
         RowKind::Worktree(branch) => (
@@ -160,6 +155,9 @@ fn one_row<'a>(
     let mut ext = SizeRowExt {
         check_column: !in_result,
         chip,
+        inline_path: true,
+        result_layout: in_result,
+        note: (row.group == Group::Decide && !in_result).then(|| hermes_line(row, ctx.lang)),
         ..SizeRowExt::default()
     };
     let mut reason = row_reason(row, ctx.lang);
@@ -185,7 +183,12 @@ fn one_row<'a>(
             }
             None => {
                 reason = match (&row.kind, row.group) {
-                    (_, Group::InUse) => reason,
+                    (_, Group::InUse) => row.held_by.first().map_or(reason, |holder| {
+                        fill_template(
+                            ctx.lang.text(Msg::SpaceResultRowInUse),
+                            &[("{tool}", &holder.name)],
+                        )
+                    }),
                     (RowKind::Place(DecideKind::ModelCache), _) => {
                         ctx.lang.text(Msg::SpaceResultRowUntouchedModels).to_owned()
                     }
@@ -208,7 +211,7 @@ fn one_row<'a>(
             check,
             name,
             path,
-            size_text: size_shown(row.bytes, ctx.lang),
+            size_text: size_compact(row.bytes, ctx.lang),
             fraction: row.bytes as f32 / biggest.max(1) as f32,
             color: group_color(row.group, ctx.palette),
             reason,
@@ -261,7 +264,7 @@ fn head_hint(group: Group, state: &State, ctx: ViewCtx<'_>) -> Option<String> {
                 &[
                     (place.0, &place.1),
                     ("{total}", &total_count.to_string()),
-                    ("{size}", &size_shown(total_bytes, ctx.lang)),
+                    ("{size}", &size_compact(total_bytes, ctx.lang)),
                     ("{kept}", &kept.to_string()),
                 ],
             )
@@ -294,8 +297,7 @@ fn head_box<'a>(group: Group, state: &State, ctx: ViewCtx<'a>) -> Option<Element
                 ctx.palette,
             ))
         }
-        Group::InUse => Some(kit::checkbox(Check::Off, None, ctx.palette)),
-        Group::Decide => None,
+        Group::InUse | Group::Decide => Some(kit::checkbox(Check::Off, None, ctx.palette)),
     }
 }
 
@@ -325,34 +327,34 @@ fn group_view<'a>(
         fill_template(
             ctx.lang.text(Msg::SpaceGroupSafeResultSum),
             &[
-                ("{freed}", &size_shown(state.freed_in(group), ctx.lang)),
+                ("{freed}", &size_compact(state.freed_in(group), ctx.lang)),
                 (
                     "{left}",
-                    &size_shown(bytes.saturating_sub(state.freed_in(group)), ctx.lang),
+                    &size_compact(bytes.saturating_sub(state.freed_in(group)), ctx.lang),
                 ),
             ],
         )
     } else {
-        size_shown(bytes, ctx.lang)
+        size_compact(bytes, ctx.lang)
     };
-    let mut extras: Vec<Element<'a, Message>> = Vec::new();
-    if let Some(hint) = head_hint(group, state, ctx) {
-        extras.push(page_line(hint, font_size::SMALL, ctx.palette.dim_text));
-    }
-    extras.push(page_line(sum_text, font_size::SMALL, ctx.palette.dim_text));
-    let head = section_head_checked(
-        SectionHead {
-            title: &title,
+    let run_sum = in_result && group == Group::Safe;
+    let head = space_group_head(
+        SpaceGroupHead {
+            title,
+            tint: group_color(group, ctx.palette),
+            subtitle: head_hint(group, state, ctx).unwrap_or_default(),
+            trailing: if run_sum {
+                sum_text.clone()
+            } else {
+                String::new()
+            },
             count: rows.len(),
+            sum: if run_sum { String::new() } else { sum_text },
             open: !state.is_folded(group),
             has_focus: state.cursor == Some(CursorKey::Head(group)),
             on_toggle: Message::HeadToggled(group),
         },
         head_box(group, state, ctx),
-        vec![row(extras)
-            .spacing(spacing::XL)
-            .align_y(alignment::Vertical::Center)
-            .into()],
         ctx.palette,
     );
     let mut body = column![head];
@@ -365,7 +367,9 @@ fn group_view<'a>(
         let hidden: Vec<&DisplayRow> = rows.iter().skip(shown).copied().collect();
         for row in rows.into_iter().take(shown) {
             body = body.push(one_row(row, biggest, state, ctx));
-            if row.kind == RowKind::Catalog(CatalogId::CargoTargetHome) && !in_result {
+            let opened =
+                row.kind == RowKind::Catalog(CatalogId::CargoTargetHome) && state.builds_expanded;
+            if opened && !in_result {
                 body = body.push(build_parts(row, state, ctx));
             }
         }
@@ -401,30 +405,42 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
         .filter(|row| !state.is_done(row))
         .collect();
     let bytes_of = |rows: &[&DisplayRow]| rows.iter().fold(0, |sum, row| sum + row.bytes);
-    let line =
-        |name: String, path: String, reason: String, bytes: u64, gone: bool, palette: &Palette| {
-            size_row_ext(
-                SizeRow {
-                    check: None,
-                    name,
-                    path,
-                    size_text: size_shown(bytes, ctx.lang),
-                    fraction: 1.0,
-                    color: group_color(Group::Worktrees, palette),
-                    reason,
-                    outcome: None,
-                    cursor: false,
-                    on_press: None,
-                    on_toggle: None,
-                },
-                SizeRowExt {
-                    gone,
-                    action_column: has_actions(state),
-                    ..SizeRowExt::default()
-                },
-                palette,
-            )
-        };
+    let line = |name: String,
+                path: String,
+                reason: String,
+                bytes: u64,
+                gone: bool,
+                action: Option<(String, Message)>,
+                palette: &Palette| {
+        size_row_ext(
+            SizeRow {
+                check: None,
+                name,
+                path,
+                size_text: size_compact(bytes, ctx.lang),
+                fraction: 1.0,
+                color: group_color(Group::Worktrees, palette),
+                reason,
+                outcome: None,
+                cursor: false,
+                on_press: None,
+                on_toggle: None,
+            },
+            SizeRowExt {
+                gone,
+                result_layout: true,
+                action_column: true,
+                action,
+                ..SizeRowExt::default()
+            },
+            palette,
+        )
+    };
+    let folder = state
+        .scan()
+        .and_then(|scan| scan.worktree_roots.first())
+        .map(|root| shown_path(&root.folder, ctx.home))
+        .unwrap_or_default();
     let mut lines = column![];
     if !removed.is_empty() {
         lines = lines.push(line(
@@ -432,20 +448,21 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
                 ctx.lang.text(Msg::SpaceResultWorktreesDone),
                 &[
                     ("{count}", &removed.len().to_string()),
-                    ("{size}", &size_shown(bytes_of(&removed), ctx.lang)),
+                    ("{size}", &size_compact(bytes_of(&removed), ctx.lang)),
                 ],
             ),
-            String::new(),
+            folder.clone(),
             String::new(),
             bytes_of(&removed),
             true,
+            None,
             ctx.palette,
         ));
     }
     if !there.is_empty() {
         lines = lines.push(line(
             fill_count(Msg::SpaceResultWorktreesClean, there.len(), ctx.lang),
-            String::new(),
+            folder.clone(),
             fill_template(
                 ctx.lang.text(Msg::SpaceResultRowStillThere),
                 &[(
@@ -455,6 +472,12 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
             ),
             bytes_of(&there),
             false,
+            (!ctx.store_build).then(|| {
+                (
+                    ctx.lang.text(Msg::SpaceRemoveRow).to_owned(),
+                    Message::RemoveWorktrees,
+                )
+            }),
             ctx.palette,
         ));
     }
@@ -468,6 +491,7 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
                 ctx.lang.text(Msg::SpaceResultRowStay).to_owned(),
                 kept_bytes,
                 false,
+                None,
                 ctx.palette,
             ));
         }
@@ -496,24 +520,25 @@ fn groups<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 
 fn column_header<'a>(state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let word = |msg: Msg| ctx.lang.text(msg).to_owned();
-    let header = if state.result().is_some() {
-        SizeRowHeader {
-            bar: String::new(),
-            name: word(Msg::SpaceColumnName),
-            reason: word(Msg::SpaceColumnResult),
-            check: None,
-            size: word(Msg::SpaceColumnSize),
-            action_column: has_actions(state),
-        }
-    } else {
-        SizeRowHeader {
-            bar: word(Msg::SpaceColumnSize),
-            name: word(Msg::SpaceColumnFolder),
-            reason: word(Msg::SpaceColumnWhat),
-            check: Some(word(Msg::SpaceColumnCheck)),
-            size: word(Msg::SpaceColumnUsed),
-            action_column: has_actions(state),
-        }
+    if state.result().is_some() {
+        return result_row_header(
+            ResultRowHeader {
+                name: word(Msg::SpaceColumnName),
+                folder: word(Msg::SpaceColumnPlace),
+                size: word(Msg::SpaceColumnSize),
+                result: word(Msg::SpaceColumnResult),
+                action_column: true,
+            },
+            ctx.palette,
+        );
+    }
+    let header = SizeRowHeader {
+        bar: word(Msg::SpaceColumnSize),
+        name: word(Msg::SpaceColumnFolder),
+        reason: word(Msg::SpaceColumnWhat),
+        check: Some(word(Msg::SpaceColumnCheck)),
+        size: word(Msg::SpaceColumnUsed),
+        action_column: has_actions(state),
     };
     container(size_row_header(header, ctx.palette))
         .padding(Padding::from([0.0, spacing::XL]))
@@ -545,36 +570,49 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         } else {
             Msg::SpaceSelectedSummarySafe
         };
-        line = line.push(page_line(
-            fill_template(
-                ctx.lang.text(template),
-                &[
-                    ("{safe}", &safe.to_string()),
-                    ("{worktrees}", &worktrees.to_string()),
-                    ("{size}", &size_shown(bytes, ctx.lang)),
-                ],
-            ),
-            font_size::BODY,
-            palette.success,
-        ));
+        // Only the sum is green: the template is cut where the size stands.
+        let marker = "\u{1}";
+        let filled = fill_template(
+            ctx.lang.text(template),
+            &[
+                ("{safe}", &safe.to_string()),
+                ("{worktrees}", &worktrees.to_string()),
+                ("{size}", marker),
+            ],
+        );
+        let (before, after) = filled.split_once(marker).unwrap_or((&filled, ""));
+        line = line.push(
+            row![
+                page_line(before.to_owned(), font_size::SMALL, palette.dim_text),
+                page_line(
+                    size_compact(bytes, ctx.lang),
+                    font_size::SMALL,
+                    palette.success
+                ),
+                page_line(after.to_owned(), font_size::SMALL, palette.dim_text),
+            ]
+            .spacing(0.0),
+        );
     }
     let note = if state.result().is_some() {
         Msg::SpaceResultNote
     } else {
         Msg::SpacePermanentNote
     };
-    if state.result().is_some() {
-        line = line.push(page_line(
-            ctx.lang.text(Msg::SpaceResultPermanent),
-            font_size::SMALL,
-            palette.dim_text,
-        ));
-    }
-    line = line.push(Space::new().width(Length::Fill)).push(page_line(
+    line = line.push(page_line(
         ctx.lang.text(note),
         font_size::SMALL,
         palette.dim_text,
     ));
+    if state.result().is_none() {
+        line = line
+            .push(Space::new().width(Length::Fill))
+            .push(kit::text_link(
+                ctx.lang.text(Msg::SpaceRulesOpen),
+                Message::ShowRules,
+                palette,
+            ));
+    }
     column![
         theme::horizontal_rule(palette.border_inactive),
         container(line)
@@ -584,13 +622,12 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     .into()
 }
 
-/// The scrolling groups with their column header and summary, and, outside a result, the
-/// detail pane of the row under the cursor.
+/// The scrolling groups with their column header and summary, and the Hermes pane beside them.
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let scroll = page_scroll_tracked_padded(
         LIST_ID,
         groups(state, ctx),
-        Padding::from([0.0, spacing::XL]),
+        Padding::ZERO,
         Message::ListScrolled,
     );
     let list = column![
@@ -600,12 +637,9 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     ]
     .width(Length::Fill)
     .height(Length::Fill);
-    if state.result().is_some() {
-        return list.into();
-    }
     row![
         list,
-        container(super::detail::view(state, ctx))
+        container(super::pane::view(state, ctx))
             .width(size::DETAIL_PANE)
             .height(Length::Fill),
     ]

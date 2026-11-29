@@ -46,10 +46,16 @@ pub fn update(
             Task::none()
         }
         SettingsMessage::DrivesLoaded(drives) => {
-            if let Some(state) = settings.page.as_mut() {
+            let remembered = settings.page.as_mut().and_then(|state| {
+                let current = state.config().map(|config| config.space.clone())?;
+                let next = super::documents::with_drives_remembered(&current, &drives);
                 state.space_drives = drives;
+                (next != current).then_some(next)
+            });
+            match remembered {
+                Some(next) => write_setting(settings, SettingChange::Space(next), ctx),
+                None => Task::none(),
             }
-            Task::none()
         }
         SettingsMessage::Integrate { switch, on } => {
             let label = ctx.lang.text(Msg::SettingsExplorerMenuEntry).to_owned();
@@ -131,6 +137,7 @@ pub fn update(
         }),
         SettingsMessage::SetFocus(focus) => in_settings(settings, ctx, |state| {
             state.focus = focus;
+            super::documents::track_space_selection(state, ctx.home);
             None
         }),
         SettingsMessage::FocusThen(row, then) => {
@@ -139,6 +146,7 @@ pub fn update(
                     state.focus.area == crate::focus::Area::Rows && state.focus.row == row;
                 if !same_row {
                     state.focus = crate::focus::Focus::in_rows(row);
+                    super::documents::track_space_selection(state, ctx.home);
                 }
                 None
             });
@@ -218,6 +226,8 @@ pub fn update(
         }
         forwarded @ (SettingsMessage::AddFolder(_)
         | SettingsMessage::SpaceListKey(_)
+        | SettingsMessage::SelectSpaceFolder { .. }
+        | SettingsMessage::RemoveSelectedSpaceFolder(_)
         | SettingsMessage::FolderPicked { .. }
         | SettingsMessage::FolderGranted { .. }
         | SettingsMessage::RemoveFolder(_)

@@ -3,7 +3,7 @@
 
 /// One recipient: the name when there is one, and the address.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Parsed {
+pub struct Recipient {
     pub name: Option<String>,
     pub address: String,
 }
@@ -45,7 +45,7 @@ fn looks_like_address(address: &str) -> bool {
         && !address.chars().any(char::is_whitespace)
 }
 
-fn parse_piece(piece: &str) -> Option<Parsed> {
+fn parse_piece(piece: &str) -> Option<Recipient> {
     let trimmed = piece.trim();
     if trimmed.is_empty() {
         return None;
@@ -60,20 +60,20 @@ fn parse_piece(piece: &str) -> Option<Parsed> {
                 .trim()
                 .to_owned();
             let address = trimmed.get(open + 1..close).unwrap_or_default().trim();
-            return Some(Parsed {
+            return Some(Recipient {
                 name: (!name.is_empty()).then_some(name),
                 address: address.to_owned(),
             });
         }
     }
-    Some(Parsed {
+    Some(Recipient {
         name: None,
         address: trimmed.to_owned(),
     })
 }
 
 /// Every recipient of `text`; the first piece that is not an address is the error.
-pub fn parse_list(text: &str) -> Result<Vec<Parsed>, String> {
+pub fn parse_list(text: &str) -> Result<Vec<Recipient>, String> {
     let mut found = Vec::new();
     for piece in pieces(text) {
         let Some(parsed) = parse_piece(piece) else {
@@ -88,12 +88,37 @@ pub fn parse_list(text: &str) -> Result<Vec<Parsed>, String> {
 }
 
 /// Every piece that is an address; what is not one is left out.
-pub fn parse_lenient(text: &str) -> Vec<Parsed> {
+pub fn parse_lenient(text: &str) -> Vec<Recipient> {
     pieces(text)
         .into_iter()
         .filter_map(parse_piece)
         .filter(|parsed| looks_like_address(&parsed.address))
         .collect()
+}
+
+/// What a recipient input holds after typing: the pieces closed by a separator that are
+/// addresses become chips; what is not an address stays in the input, with the open last piece.
+pub fn split_complete(text: &str) -> (Vec<Recipient>, String) {
+    let all = pieces(text);
+    let open = all.last().copied().unwrap_or_default();
+    let mut chips = Vec::new();
+    let mut kept: Vec<&str> = Vec::new();
+    for piece in all.iter().take(all.len().saturating_sub(1)) {
+        match parse_piece(piece).filter(|parsed| looks_like_address(&parsed.address)) {
+            Some(parsed) => chips.push(parsed),
+            None if piece.trim().is_empty() => {}
+            None => kept.push(piece.trim()),
+        }
+    }
+    if !open.trim().is_empty() {
+        kept.push(open.trim_start());
+    }
+    (chips, kept.join(", "))
+}
+
+/// The input as one recipient when it is a whole address.
+pub fn whole_recipient(text: &str) -> Option<Recipient> {
+    parse_piece(text).filter(|parsed| looks_like_address(&parsed.address))
 }
 
 /// What is typed after the last separator: the part that is proposals are made for.
@@ -157,6 +182,17 @@ mod tests {
         assert_eq!(found.len(), 3);
         assert_eq!(found[1].name.as_deref(), Some("Meier, Dr."));
         assert_eq!(found[2].address, "a@b.example");
+    }
+
+    #[test]
+    fn closed_pieces_become_chips_and_the_open_one_stays_in_the_input() {
+        let (chips, rest) = split_complete("Lange <k@lange.example>, a@b.example, Mei");
+        assert_eq!(chips.len(), 2);
+        assert_eq!(chips[0].name.as_deref(), Some("Lange"));
+        assert_eq!(rest, "Mei");
+        let (later_chips, later_rest) = split_complete("kein adresse, a@b.example, ");
+        assert_eq!(later_chips.len(), 1);
+        assert_eq!(later_rest, "kein adresse");
     }
 
     #[test]

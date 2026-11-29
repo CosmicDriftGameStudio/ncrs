@@ -215,8 +215,9 @@ pub fn page_status_bar<'a, M: Clone + 'a>(
         PageStatusLine::Hint(hint) => small(hint.to_owned(), palette.dim_text).into(),
         PageStatusLine::Keys(keys) => key_line(keys, palette),
     };
-    let mut line =
-        row![mode, middle, container("").width(Length::Fill)].align_y(alignment::Vertical::Center);
+    // The keys give way (cut at the right) before the warning at the end loses its room.
+    let mut line = row![mode, container(middle).width(Length::Fill).clip(true)]
+        .align_y(alignment::Vertical::Center);
     if let Some(right) = bar.right {
         line = line.push(small(right.to_owned(), palette.dim_text));
     }

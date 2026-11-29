@@ -15,12 +15,29 @@ pub struct MailAccountStats {
     /// The text of the mails plus the size of their attachments; the raw messages are not
     /// kept, so the text stands in for the size of a mail.
     pub bytes: u64,
+    /// The part of `bytes` that is the text of the mails.
+    pub text_bytes: u64,
+    /// The part of `bytes` that is the size of the attachments.
+    pub attachment_bytes: u64,
+    /// The folders the server listed at the last sign-in, with the mails of each; empty until the
+    /// first sync listed them.
+    pub folders: Vec<MailFolderStat>,
     /// Rules that filed mail of the account.
     pub rules: usize,
     /// Files on the disk whose bytes came as an attachment of the account.
     pub filed_files: usize,
     pub last_sync: Option<DateTime<Utc>>,
     pub oldest: Option<DateTime<Utc>>,
+}
+
+/// One folder the server lists, and how many of its mails the index holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailFolderStat {
+    /// What the server calls the folder.
+    pub name: String,
+    /// What the user reads.
+    pub label: String,
+    pub mails: u64,
 }
 
 fn count(index: &Index, sql: &str, account: &str) -> Result<i64, IndexError> {
@@ -42,6 +59,49 @@ fn non_negative(value: i64) -> u64 {
 }
 
 impl Index {
+    /// Remembers the folders the server lists for `account`, replacing the earlier list.
+    /// Each entry is the server's name and the name to show.
+    pub fn save_mail_server_folders(
+        &self,
+        account: &str,
+        folders: &[(String, String)],
+    ) -> Result<(), IndexError> {
+        let tx = self.connection().unchecked_transaction()?;
+        tx.execute(
+            "DELETE FROM mail_server_folder WHERE account = ?1",
+            [account],
+        )?;
+        for (name, label) in folders {
+            tx.execute(
+                "INSERT OR REPLACE INTO mail_server_folder (account, name, label)
+                 VALUES (?1, ?2, ?3)",
+                (account, name, label),
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    fn mail_folder_stats(&self, account: &str) -> Result<Vec<MailFolderStat>, IndexError> {
+        let mut statement = self.connection().prepare(
+            "SELECT f.name, f.label, (
+                 SELECT COUNT(DISTINCT l.document_id) FROM mail_location l
+                 JOIN mail_header h ON h.document_id = l.document_id
+                 WHERE l.account = f.account AND l.folder = f.name AND h.gone_since IS NULL)
+             FROM mail_server_folder f WHERE f.account = ?1 ORDER BY f.label COLLATE NOCASE",
+        )?;
+        let folders = statement
+            .query_map([account], |row| {
+                Ok(MailFolderStat {
+                    name: row.get(0)?,
+                    label: row.get(1)?,
+                    mails: non_negative(row.get::<_, i64>(2)?),
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(folders)
+    }
+
     /// One entry per account the index holds mail or a sync state of, by account name.
     pub fn mail_account_stats(&self) -> Result<Vec<MailAccountStats>, IndexError> {
         let mut statement = self.connection().prepare(
@@ -101,6 +161,9 @@ impl Index {
                 mails: non_negative(mails),
                 with_attachments: non_negative(with_attachments),
                 bytes: non_negative(text_bytes).saturating_add(non_negative(attachment_bytes)),
+                text_bytes: non_negative(text_bytes),
+                attachment_bytes: non_negative(attachment_bytes),
+                folders: self.mail_folder_stats(account)?,
                 rules: usize::try_from(rules).unwrap_or(0),
                 filed_files: usize::try_from(filed_files).unwrap_or(0),
                 last_sync: seconds(
@@ -188,5 +251,28 @@ mod tests {
         assert!(work.last_sync.is_some());
         assert_eq!(home.last_sync, None);
         assert_eq!((work.rules, work.filed_files), (0, 0));
+    }
+
+    #[test]
+    fn the_server_folder_list_is_kept_with_the_mails_each_holds() {
+        let (_dir, mut index) = plain_index();
+        index.insert_mail(&mail("work", 1, 1, 20)).unwrap();
+        let listed = [
+            ("INBOX".to_owned(), "Posteingang".to_owned()),
+            ("Archiv".to_owned(), "Archiv".to_owned()),
+        ];
+        index.save_mail_server_folders("work", &listed).unwrap();
+        let found = index.mail_account_stats().unwrap();
+        let folders = &found[0].folders;
+        assert_eq!(folders.len(), 2);
+        assert_eq!((folders[0].label.as_str(), folders[0].mails), ("Archiv", 0));
+        assert_eq!(
+            (folders[1].label.as_str(), folders[1].mails),
+            ("Posteingang", 1)
+        );
+        index
+            .save_mail_server_folders("work", &listed[..1])
+            .unwrap();
+        assert_eq!(index.mail_account_stats().unwrap()[0].folders.len(), 1);
     }
 }

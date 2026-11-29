@@ -379,6 +379,17 @@ mod tests {
                 | Msg::BatchRenameColumnProblem
                 // Only placeholders and an arrow, or two file patterns: nothing to translate.
                 | Msg::SortingStateRule
+                | Msg::ActivityPageMailFiled
+                | Msg::MailViewNoticeFiledOne
+                | Msg::MailViewPlanColumnMail
+                | Msg::FileMailBoxCameWithAccount
+                | Msg::MailViewReadFolder
+                | Msg::MailViewReadFiledRest
+                | Msg::MailViewReadAttachmentsDetail
+                | Msg::MailViewReadAttachmentIn
+                | Msg::PanelFooterFiled
+                | Msg::MailViewComposeShowCc
+                | Msg::SearchMailPlace
                 | Msg::SortingFigureSeveral
                 | Msg::SortingIncludePlaceholder
                 // Git command names, kept as is in German too.
@@ -393,6 +404,7 @@ mod tests {
                 | Msg::SearchOriginMails
                 // Product and protocol names.
                 | Msg::SettingsAccountsTileOutlook
+                | Msg::SettingsAccountsTileGmail
                 | Msg::SettingsAccountsTitleOutlook
                 | Msg::SettingsAccountsSecurityTls
                 | Msg::SettingsAccountsSecurityStarttls
@@ -467,6 +479,11 @@ mod tests {
                 // Tool names and folder names of the Platz tab, the same in every language.
                 | Msg::SpaceCatalogSccache
                 | Msg::SpaceCatalogDerivedData
+                | Msg::SpacePaneTitle
+                | Msg::SettingsSpaceItemRustBuildHint
+                | Msg::SettingsSpaceItemSccache
+                | Msg::SettingsSpaceItemDerivedData
+                | Msg::SettingsSpaceItemSimulatorsHint
                 // Names that German writes like English: Backups, Downloads, Hermes, Worktrees, Auto.
                 | Msg::SpaceDecideBackups
                 | Msg::SpaceDecideDownloads

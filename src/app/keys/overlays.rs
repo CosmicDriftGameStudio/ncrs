@@ -594,11 +594,15 @@ pub(in crate::app) fn mail_page_key(
     key_modifiers: Modifiers,
     scope: KeyScope,
 ) -> Option<Message> {
+    let bound = bound_message(&prompt.keymap, key, key_modifiers, scope);
+    // Alt+F1 and Alt+F2 open the drive menu of their side, whose Mailboxes group picks the list.
+    if let Some(Message::Files(MenuMessage::VolumeMenu(_))) = &bound {
+        return bound;
+    }
     let mode = ncrs_mail_view::KeyMode {
         confirm_open: prompt.mail_confirm,
         move_open: prompt.mail_move,
         row_menu_open: prompt.mail_menu,
-        boxes_open: prompt.mail_boxes,
         compose_open: prompt.mail_compose,
         draft_ask_open: prompt.mail_draft_ask,
         suggestions_open: prompt.mail_suggestions,
@@ -606,7 +610,7 @@ pub(in crate::app) fn mail_page_key(
     if let Some(message) = ncrs_mail_view::mail_key(&prompt.mail_keys, key, key_modifiers, mode) {
         return Some(Message::Mail(message));
     }
-    bound_message(&prompt.keymap, key, key_modifiers, scope).filter(is_page_spanning)
+    bound.filter(is_page_spanning)
 }
 
 pub(in crate::app) fn viewer_or_monitor_key(

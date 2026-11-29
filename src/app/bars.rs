@@ -64,6 +64,22 @@ impl App {
     /// has the keys: the cursor's file below the root.
     /// Empty without a cursor, so the panel's entry does not pose as the
     /// search's.
+    /// The status line while the active panel shows mail.
+    pub(in crate::app) fn mail_status(&self) -> Option<statusbar::MailStatus<Message>> {
+        if !self.mail_owns_side(self.panels.active) {
+            return None;
+        }
+        let state = self.mail.as_ref()?;
+        let ctx = self.mail_view_ctx(&[]);
+        Some(statusbar::MailStatus {
+            place: ncrs_mail_view::place_text(state, ctx),
+            activity: self.lang.text(Msg::MailViewStatusActivity).to_owned(),
+            on_activity: Message::HermesPage(HermesPage::Activity),
+            filed_today: ncrs_mail_view::filed_today_text(state, ctx),
+            sync: ncrs_mail_view::sync_text(state, ctx),
+        })
+    }
+
     pub(in crate::app) fn search_status(&self) -> Option<String> {
         self.search.status(self.search_has_keys())
     }
@@ -196,21 +212,23 @@ impl App {
                 },
             });
         }
+        // One row per account, on its inbox; the other folders are chosen in the list.
         for account in &self.mail_accounts {
-            for folder in &account.folders {
-                rows.push(MailboxRow {
-                    kind: MailboxKind::Folder,
-                    account: account.id.clone(),
-                    folder: folder.clone(),
-                    name: if account.folders.len() == 1 {
-                        account.name.clone()
-                    } else {
-                        format!("{} › {folder}", account.name)
-                    },
-                    address: account.address.clone(),
-                    state: state_of(&account.id, folder),
-                });
-            }
+            let folder = account
+                .folders
+                .iter()
+                .find(|folder| folder.eq_ignore_ascii_case("INBOX"))
+                .or_else(|| account.folders.first())
+                .cloned()
+                .unwrap_or_else(|| "INBOX".to_owned());
+            rows.push(MailboxRow {
+                kind: MailboxKind::Folder,
+                account: account.id.clone(),
+                state: state_of(&account.id, &folder),
+                folder,
+                name: account.name.clone(),
+                address: account.address.clone(),
+            });
         }
         rows
     }
@@ -264,6 +282,9 @@ impl App {
     pub(in crate::app) fn title_bar_view(&self) -> Element<'_, Message> {
         let tab = |side: PanelSide| {
             let title = match self.search.view.as_ref() {
+                _ if self.mail_owns_side(side) => {
+                    titlebar::TabTitle::Mail(self.mail_tab_title(side))
+                }
                 _ if self.panel(side).is_hit_list() => {
                     let query = self
                         .panel(side)
@@ -314,9 +335,9 @@ impl App {
             filing: ncrs_filing_view::is_open(&self.filing_view),
             repos: self.repos.is_some(),
             space: self.space.is_some(),
-            mail: self.mail.is_some(),
+            mail: self.mail_is_read(),
             git: self.git_tabs.ids(),
-            hermes: self.hermes_chat.open,
+            hermes: self.hermes_chat.open && !self.mail_hermes_pane,
         }
     }
 
@@ -348,20 +369,75 @@ impl App {
         self.space.is_some() && self.shown_tab == ShownTab::Space
     }
 
-    pub(in crate::app) fn mail_shown(&self) -> bool {
+    /// The mail list and its preview sit in the two panels, until a mail is read on its own page.
+    pub(in crate::app) fn mail_sides(&self) -> bool {
+        self.shown_tab == ShownTab::Panels
+            && self.mail.as_ref().is_some_and(|mail| !mail.is_reading())
+    }
+
+    /// The panel of `side` shows mail. While a form is open only the list side does: the form
+    /// stands there and the other panel stays a file panel.
+    pub(in crate::app) fn mail_owns_side(&self, side: PanelSide) -> bool {
+        self.mail_sides()
+            && !(self.hermes_pane_shown() && side == self.mail_side.other())
+            && (side == self.mail_side
+                || self
+                    .mail
+                    .as_ref()
+                    .is_some_and(|mail| mail.compose().is_none()))
+    }
+
+    pub(in crate::app) fn mail_is_read(&self) -> bool {
+        self.mail.as_ref().is_some_and(|mail| mail.is_reading())
+    }
+
+    /// The page of a mail that is read.
+    pub(in crate::app) fn mail_page_shown(&self) -> bool {
         self.mail.is_some() && self.shown_tab == ShownTab::Mail
+    }
+
+    /// Mail takes the keys: the reading page, or the panel that is active shows mail.
+    pub(in crate::app) fn mail_shown(&self) -> bool {
+        self.mail_page_shown() || self.mail_owns_side(self.panels.active)
+    }
+
+    pub(in crate::app) fn mail_tab_title(&self, side: PanelSide) -> String {
+        let Some(state) = &self.mail else {
+            return String::new();
+        };
+        let (list, preview) = ncrs_mail_view::side_titles(state, self.mail_view_ctx(&[]));
+        if side == self.mail_side {
+            list
+        } else {
+            preview
+        }
     }
 
     pub(in crate::app) fn filing_shown(&self) -> bool {
         ncrs_filing_view::is_open(&self.filing_view) && self.shown_tab == ShownTab::Filing
     }
 
-    /// The chat is what the user sees and what takes the keys.
-    pub(in crate::app) fn hermes_chat_shown(&self) -> bool {
+    /// The chat has the whole window as a tab.
+    pub(in crate::app) fn hermes_tab_shown(&self) -> bool {
         self.hermes_chat.open && self.shown_tab == ShownTab::Hermes
     }
 
-    fn page_tabs(&self) -> Vec<titlebar::PageTabState> {
+    /// The chat stands beside the mail, in the panel opposite the list.
+    pub(in crate::app) fn hermes_pane_shown(&self) -> bool {
+        self.mail_hermes_pane && self.hermes_chat.open && self.mail_sides()
+    }
+
+    /// The pane has the keys.
+    pub(in crate::app) fn hermes_pane_focused(&self) -> bool {
+        self.hermes_pane_shown() && self.panels.active == self.mail_side.other()
+    }
+
+    /// The chat is what the user sees and what takes the keys.
+    pub(in crate::app) fn hermes_chat_shown(&self) -> bool {
+        self.hermes_tab_shown() || self.hermes_pane_focused()
+    }
+
+    pub(in crate::app) fn page_tabs(&self) -> Vec<titlebar::PageTabState> {
         let mut tabs = Vec::new();
         if self.settings.page.is_some() {
             tabs.push(titlebar::PageTabState {
@@ -404,7 +480,7 @@ impl App {
                 active: self.shown_tab == ShownTab::Space,
             });
         }
-        if let Some(state) = &self.mail {
+        if let Some(state) = self.mail.as_ref().filter(|mail| mail.is_reading()) {
             tabs.push(titlebar::PageTabState {
                 page: titlebar::PageTab::Mail(ncrs_mail_view::tab_title(
                     state,
@@ -427,7 +503,7 @@ impl App {
                 active: self.shown_tab == ShownTab::Filing,
             });
         }
-        if self.hermes_chat.open {
+        if self.hermes_chat.open && !self.mail_hermes_pane {
             tabs.push(titlebar::PageTabState {
                 page: titlebar::PageTab::Hermes,
                 active: self.shown_tab == ShownTab::Hermes,

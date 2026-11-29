@@ -85,6 +85,8 @@ fn the_mail_list_looks_the_same() {
                         "26.11. 09:12"
                     },
                     detail: DETAILS[place % DETAILS.len()],
+                    state_note: "",
+                    stand: "",
                     status: (place != 7).then(|| STATES[place % STATES.len()]),
                     state,
                     mark: Selection {
@@ -121,12 +123,12 @@ fn the_head_of_a_mail_looks_the_same() {
         MailHeader {
             subject: "Unterlagen für die Steuererklärung 2025: bitte um Rückmeldung bis Freitag, damit wir die Frist am 31.12. einhalten",
             facts: vec![
-                MailFact { label: "Von", value: "Steuerbüro Lange <kanzlei@lange-steuer.example>" },
-                MailFact { label: "An", value: "rechnungen@firma.example" },
-                MailFact { label: "Datum", value: "Fr 27.11.2026, 14:01" },
-                MailFact { label: "Konto", value: "Firma › Posteingang" },
+                MailFact { label: "Von", value: "Steuerbüro Lange <kanzlei@lange-steuer.example>", chip: "" },
+                MailFact { label: "An", value: "rechnungen@firma.example", chip: "" },
+                MailFact { label: "Datum", value: "Fr 27.11.2026, 14:01", chip: "" },
+                MailFact { label: "Konto", value: "Firma › Posteingang", chip: "" },
             ],
-            attachments_title: "Anhänge · 3 · 1,45 MB",
+            attachments_title: "Anhänge (3)",
             attachments: vec![
                 attachment("2026-10-22 Sparkasse Kontoauszug Oktober.pdf", "398 KB"),
                 attachment("2026-11-22 Sparkasse Kontoauszug November.pdf", "402 KB"),

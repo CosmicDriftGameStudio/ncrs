@@ -36,6 +36,7 @@ pub fn space_settings(settings: &SpaceSettings) -> Vec<Setting> {
             key: "warn_drives",
             value: settings.warn_drives.clone().map(strings),
         },
+        setting("known_drives", strings(settings.known_drives.clone())),
         setting("catalog_off", strings(settings.catalog_off.clone())),
         setting("own_regenerable", folders(&settings.own_regenerable)),
         setting("never_touch", folders(&settings.never_touch)),
@@ -61,6 +62,7 @@ mod tests {
         let settings = SpaceSettings {
             warn_from_percent: 80,
             warn_drives: Some(vec!["Archiv".to_owned()]),
+            known_drives: vec!["Archiv".to_owned(), "Macintosh HD".to_owned()],
             catalog_off: vec!["Yarn".to_owned()],
             own_regenerable: vec![PathBuf::from("/work/build-cache")],
             never_touch: vec![PathBuf::from("/work/keep")],

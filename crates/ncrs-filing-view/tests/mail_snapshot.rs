@@ -256,7 +256,18 @@ mod mail_ui_tests {
                 }
             })
             .collect();
+        session.existing.insert(
+            (id("t1"), PathBuf::from("2026")),
+            (6..=11)
+                .map(|month| format!("Rechnung_2025-{month:02}.pdf"))
+                .collect(),
+        );
+        session.existing.insert(
+            (id("t7"), PathBuf::new()),
+            vec!["Altbestand.pdf".to_owned()],
+        );
         session.planned = true;
+        session.today = Utc.with_ymd_and_hms(2026, 11, 28, 12, 0, 0).unwrap().into();
         session.selected = Some(DocumentId::from_number(4));
         session
     }
@@ -314,6 +325,74 @@ mod mail_ui_tests {
         update(state, Message::Mail(message), &ctx()).1
     }
 
+    fn shows(state: &State, text: &str) -> bool {
+        let palette = ThemePreset::Cosmic.palette();
+        let view_ctx = ViewCtx {
+            lang: Language::German,
+            palette: &palette,
+            window: WINDOW,
+            home: Path::new("/home/anna"),
+        };
+        let mut simulator = Simulator::with_size(
+            iced::Settings {
+                default_font: ncrs_ui_kit::APP_FONT,
+                ..iced::Settings::default()
+            },
+            WINDOW,
+            view(state, view_ctx).map(|message: Message| message),
+        );
+        simulator.find(text).is_ok()
+    }
+
+    #[test]
+    fn files_that_are_there_already_show_three_names_and_the_rest_as_a_count() {
+        let state = state_of(session());
+        assert!(shows(&state, "Rechnung_2025-06.pdf"));
+        assert!(shows(&state, "… 3 weitere schon da"));
+        assert!(!shows(&state, "Rechnung_2025-09.pdf"));
+    }
+
+    #[test]
+    fn a_target_without_news_is_collapsed_until_it_is_opened() {
+        let mut state = state_of(session());
+        assert!(!shows(&state, "Altbestand.pdf"));
+        send(&mut state, MailMessage::ToggleTarget(id("t7")));
+        assert!(shows(&state, "Altbestand.pdf"));
+    }
+
+    #[test]
+    fn the_footer_counts_the_marked_mails_and_the_targets_of_the_open_ones() {
+        let mut state = state_of(session());
+        assert!(shows(&state, "2 in T1 und T3"));
+        assert!(!shows(&state, "markiert"));
+        send(
+            &mut state,
+            MailMessage::ToggleTag(DocumentId::from_number(3)),
+        );
+        assert!(shows(&state, "1 markiert"));
+    }
+
+    #[test]
+    fn a_folder_picked_for_a_mail_is_read_for_the_files_that_lie_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        std::fs::create_dir(root.join("Neu")).unwrap();
+        std::fs::write(root.join("Neu").join("Schon_da.pdf"), b"x").unwrap();
+        let mut session = session();
+        session.targets[0].path = root.clone();
+        let mut state = state_of(session);
+        assert!(!shows(&state, "Schon_da.pdf"));
+        let _task = update(
+            &mut state,
+            Message::FolderPicked(Some(root.join("Neu"))),
+            &ctx(),
+        );
+        assert!(mail_of(&state)
+            .existing
+            .contains_key(&(id("t1"), PathBuf::from("Neu"))));
+        assert!(shows(&state, "Schon_da.pdf"));
+    }
+
     #[test]
     fn mail_plan_picture() {
         picture(&state_of(session()), "tests/snapshots/mail-plan-cosmic");
@@ -338,6 +417,7 @@ mod mail_ui_tests {
                     MailOutcome::Filed {
                         files: 1,
                         moved: true,
+                        placed: Vec::new(),
                     },
                 ),
                 (DocumentId::from_number(2), MailOutcome::ChangedSincePlan),
@@ -396,15 +476,80 @@ mod mail_ui_tests {
         assert!(entries.iter().all(|entry| !entry.changed));
     }
 
-    #[test]
-    fn the_questions_of_a_run_go_to_the_app() {
+    fn state_with_question() -> State {
         let mut state = state_of(session());
-        let asked = vec![(RuleId::unused_in(&[]), 3)];
-        let action = send(&mut state, MailMessage::AskAutomatic(asked.clone()));
-        assert_eq!(action, Some(Action::AskAutomatic(asked)));
+        let rule = rules()[0];
+        let report = MailRunReport {
+            run: None,
+            entries: Vec::new(),
+            ask_automatic: vec![(rule, 3)],
+        };
+        let session_id = mail_of(&state).id;
+        send(
+            &mut state,
+            MailMessage::Ran(session_id, Ok(Box::new(report))),
+        );
+        state
+    }
+
+    #[test]
+    fn a_yes_to_the_question_of_a_run_makes_the_rule_automatic() {
+        let mut state = state_with_question();
+        assert_eq!(mail_of(&state).questions.len(), 1);
+        let action = send(&mut state, MailMessage::Automatic(true));
         assert_eq!(
-            send(&mut state, MailMessage::AskAutomatic(Vec::new())),
-            None
+            action,
+            Some(Action::MakeAutomatic {
+                rule: rules()[0],
+                oks: 3
+            })
+        );
+        assert!(mail_of(&state).questions.is_empty());
+    }
+
+    #[test]
+    fn not_now_drops_the_question_and_asks_nothing() {
+        let mut state = state_with_question();
+        assert_eq!(send(&mut state, MailMessage::Automatic(false)), None);
+        assert!(mail_of(&state).questions.is_empty());
+        assert_eq!(send(&mut state, MailMessage::Automatic(true)), None);
+    }
+
+    #[test]
+    fn mails_of_a_blocked_account_wait_and_are_not_run() {
+        let mut session = session();
+        let before = session.entries().len();
+        session
+            .blocked
+            .push(ncrs_filing_view::mail::BlockedAccount {
+                account: "a3".to_owned(),
+                since: std::time::UNIX_EPOCH + std::time::Duration::from_secs(13 * 3600 + 58 * 60),
+            });
+        let (_, waits) = session.listed();
+        assert!(waits.iter().any(|row| row.facts.account == "a3"));
+        assert!(session.entries().len() < before);
+        assert!(session.entries().iter().all(|entry| session
+            .row(entry.mail)
+            .is_some_and(|row| row.facts.account != "a3")));
+    }
+
+    #[test]
+    fn mail_blocked_picture() {
+        let mut session = session();
+        session
+            .blocked
+            .push(ncrs_filing_view::mail::BlockedAccount {
+                account: "a3".to_owned(),
+                since: std::time::UNIX_EPOCH + std::time::Duration::from_secs(13 * 3600 + 58 * 60),
+            });
+        picture(&state_of(session), "tests/snapshots/mail-blocked-cosmic");
+    }
+
+    #[test]
+    fn mail_question_picture() {
+        picture(
+            &state_with_question(),
+            "tests/snapshots/mail-question-cosmic",
         );
     }
 
@@ -434,5 +579,41 @@ mod mail_ui_tests {
             5.min(session.automatic_names().len())
         );
         let _unused: HashMap<u8, u8> = HashMap::new();
+    }
+
+    #[test]
+    fn the_new_toggles_flip_and_the_activity_link_asks_the_app() {
+        let mut state = state_of(session());
+        assert!(mail_of(&state).only_new);
+        send(&mut state, MailMessage::ToggleOnlyNew);
+        assert!(!mail_of(&state).only_new);
+
+        let target = id(TARGETS[0].0);
+        send(&mut state, MailMessage::ToggleTarget(target.clone()));
+        assert!(mail_of(&state).flipped_targets.contains(&target));
+        send(&mut state, MailMessage::ToggleTarget(target.clone()));
+        assert!(mail_of(&state).flipped_targets.is_empty());
+
+        let mail = DocumentId::from_number(3);
+        send(&mut state, MailMessage::ToggleTag(mail));
+        assert!(mail_of(&state).tagged.contains(&mail));
+        send(&mut state, MailMessage::ToggleTag(mail));
+        assert!(mail_of(&state).tagged.is_empty());
+
+        assert_eq!(
+            send(&mut state, MailMessage::OpenActivity),
+            Some(Action::OpenActivity)
+        );
+    }
+
+    #[test]
+    fn the_app_hands_over_the_blocked_accounts() {
+        let mut state = state_of(session());
+        let blocked = ncrs_filing_view::mail::BlockedAccount {
+            account: "a3".to_owned(),
+            since: std::time::UNIX_EPOCH,
+        };
+        send(&mut state, MailMessage::SetBlocked(vec![blocked]));
+        assert_eq!(mail_of(&state).blocked.len(), 1);
     }
 }

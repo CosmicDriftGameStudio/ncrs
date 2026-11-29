@@ -12,6 +12,8 @@ mod models;
 mod notes;
 mod own_server;
 mod page;
+#[cfg(test)]
+mod space_folder_tests;
 mod theme;
 
 use iced::Task;

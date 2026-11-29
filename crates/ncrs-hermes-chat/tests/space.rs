@@ -30,7 +30,7 @@ mod tests {
     }
 
     fn gb(bytes: u64) -> String {
-        format::size_shown(bytes * GB, LANG)
+        format::size_compact(bytes * GB, LANG)
     }
 
     fn scan(talk: &Talk) -> Arc<Scan> {
@@ -88,6 +88,36 @@ mod tests {
             measured_at: SystemTime::UNIX_EPOCH,
             took: Duration::from_secs(9),
         })
+    }
+
+    /// The drive of the design boards: 926 GB, 78 GB free, 76 worktrees of which 35 merged.
+    fn board_scan() -> Arc<Scan> {
+        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let mut scan = (*ncrs_space::test_support::board_scan(
+            modified + Duration::from_secs(5 * 86_400),
+            true,
+        ))
+        .clone();
+        scan.measured_at = SystemTime::UNIX_EPOCH;
+        for root in &mut scan.worktree_roots {
+            root.kept.count = 41;
+        }
+        for entry in &mut scan.entries {
+            if let EntryKind::Worktree(space) = &mut entry.kind {
+                space.modified = None;
+            }
+        }
+        Arc::new(scan)
+    }
+
+    /// The sentences of the model on the board: one for each folder the user decides about.
+    fn board_notes() -> Vec<String> {
+        [
+            "alte Sicherungen; nur du weißt, ob du sie noch brauchst",
+            "Claude-Session-Logs; alte Sitzungen brauchst du selten",
+        ]
+        .map(str::to_owned)
+        .into()
     }
 
     /// Downloads (when `downloads`) and session logs to decide on, no worktrees.
@@ -344,6 +374,20 @@ mod tests {
     }
 
     #[test]
+    fn asking_about_the_drive_in_a_new_chat_starts_with_the_question_not_the_greeting() {
+        let mut talk = talk();
+        talk.open();
+        assert_eq!(talk.state.thread().len(), 1, "the greeting");
+        talk.send(Message::SpaceAsked);
+        assert!(matches!(talk.state.thread().first(), Some(Entry::User(_))));
+        assert!(!talk
+            .state
+            .thread()
+            .iter()
+            .any(|entry| matches!(entry, Entry::Hermes { .. })));
+    }
+
+    #[test]
     fn a_card_key_without_its_button_does_nothing() {
         let mut talk = talk();
         talk.open();
@@ -408,17 +452,24 @@ mod tests {
         use ncrs_ui_kit::palette::ThemePreset;
         use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
-        let mut talk = asks_to_measure(
-            "warum ist die platte voll",
-            r#"{"intent":"space","ask":"why"}"#,
-        );
-        talk.model
-            .push_notes(Ok(vec!["Vermutlich alte Sicherungen.".to_owned()]));
+        let mut talk = talk();
+        talk.open();
+        talk.send(Message::SpaceAsked);
+        assert!(talk.actions.contains(&Action::MeasureSpace));
+        talk.model.push_notes(Ok(board_notes()));
         // The picture shows the folder of the worktrees, so home must not be a temp path.
-        talk.ctx.home = std::path::PathBuf::from("/Users/test");
-        let measured = scan(&talk);
+        talk.ctx.home = std::path::PathBuf::from("/Users/marc");
+        let measured = board_scan();
         talk.send(Message::SpaceMeasured(measured));
         assert_eq!(talk.labels().len(), 3);
+        assert_eq!(
+            talk.model.noted()[0].len(),
+            board_notes().len(),
+            "one sentence per folder asked about"
+        );
+        assert!(!talk
+            .last_texts()
+            .contains(&say(Msg::HermesChatSpaceDescribeFailed, &[])));
 
         let palette = ThemePreset::Cosmic.palette();
         let ctx = ViewCtx {

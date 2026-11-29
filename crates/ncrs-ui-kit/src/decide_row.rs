@@ -348,10 +348,12 @@ pub fn side_head<'a, M: 'a>(title: &str, size_text: String, palette: &Palette) -
         theme::horizontal_rule(palette.border_inactive),
         container(
             row![
+                one_line("\u{25be}".to_owned(), font_size::SMALL, palette.dim_text),
                 bold_line(title.to_uppercase(), font_size::SMALL, palette.text),
                 Space::new().width(Length::Fill),
                 bold_line(size_text, font_size::SMALL, palette.text),
             ]
+            .spacing(spacing::M)
             .align_y(alignment::Vertical::Center),
         )
         .padding([0.0, spacing::XL])
@@ -388,9 +390,9 @@ pub struct SideRow<M> {
     pub on_press: Option<M>,
 }
 
-const SIDE_BAR: f32 = 48.0;
+const SIDE_BAR: f32 = 36.0;
 /// How many characters of a name fit in the overview before it is shortened with a dot row.
-const SIDE_NAME_CHARS: usize = 17;
+const SIDE_NAME_CHARS: usize = 21;
 
 /// A row of the narrow overview: name, a small bar and the size.
 pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Element<'a, M> {
@@ -417,10 +419,10 @@ pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Eleme
     };
     let cells = row![
         container(name).width(Length::Fill).clip(true),
-        bar(item.fraction, tint, SIDE_BAR, palette),
         container(one_line(item.size_text, font_size::SMALL, size_ink))
-            .width(FileColumns::SIZE - spacing::XL)
+            .width(FileColumns::SIZE - spacing::XL - spacing::M)
             .align_x(alignment::Horizontal::Right),
+        bar(item.fraction, tint, SIDE_BAR, palette),
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);

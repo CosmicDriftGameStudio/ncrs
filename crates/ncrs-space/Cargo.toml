@@ -22,6 +22,8 @@ dunce = "1"
 [features]
 # The App Store build: no process list, no worktree removal, no simulators.
 sandbox = ["ncrs-os-probe/sandbox"]
+# The drive of the design boards as a scan, for the tests of the crates that show it.
+test-support = []
 
 [dev-dependencies]
 tempfile = "3.27"

@@ -1,5 +1,7 @@
 //! Planning, running and undoing for a mailbox, off the UI thread.
 
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
 use std::sync::{Arc, PoisonError};
 
 use iced::Task;
@@ -7,12 +9,13 @@ use ncrs_filing::sorting::{
     plan_mail, run_mail, undo_mail_run, MailRunRequest, MailServer, RowState, SortingAccess,
 };
 use ncrs_i18n::{Language, Msg};
-use ncrs_index::RuleId;
+use ncrs_index::{RuleId, TargetId};
 use ncrs_intake::MailSortSource;
 
 use super::message::{Decided, MailMessage};
 use super::state::MailSession;
 use crate::decide::plan_error_text;
+use crate::folders::{list_folders, names_in};
 use crate::message::Message;
 use crate::run::{run_error_text, RunProgress, Shared};
 use crate::texts::say;
@@ -55,6 +58,56 @@ fn rule_moves(
     Ok(moves)
 }
 
+type TargetsRead = (
+    BTreeMap<(TargetId, PathBuf), Vec<String>>,
+    BTreeSet<(TargetId, PathBuf)>,
+);
+
+/// The files and the folders that lie in the targets the plan puts something into.
+fn read_targets(
+    rows: &[ncrs_filing::sorting::MailPlanRow],
+    targets: &[ncrs_intake::SortTarget],
+    source: &MailSortSource,
+) -> TargetsRead {
+    let mut places: Vec<&ncrs_filing::sorting::RowPlace> = Vec::new();
+    for row in rows {
+        for attachment in &row.attachments {
+            match &attachment.state {
+                RowState::Place(place) | RowState::NameTaken { place, .. } => places.push(place),
+                RowState::Several(several) => places.extend(several),
+                _ => {}
+            }
+        }
+    }
+    let mut existing = BTreeMap::new();
+    for place in places {
+        let folder = place
+            .relative
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let key = (place.target.clone(), folder);
+        let Some(target) = targets.iter().find(|target| target.id == place.target) else {
+            continue;
+        };
+        existing
+            .entry(key.clone())
+            .or_insert_with(|| names_in(&target.path.join(&key.1)));
+    }
+    let mut folders = BTreeSet::new();
+    for target in targets
+        .iter()
+        .filter(|target| source.targets.contains(&target.id))
+    {
+        folders.extend(
+            list_folders(&target.path)
+                .into_iter()
+                .map(|folder| (target.id.clone(), folder)),
+        );
+    }
+    (existing, folders)
+}
+
 pub fn decide_mail(
     access: &SortingAccess,
     source: &MailSortSource,
@@ -62,12 +115,16 @@ pub fn decide_mail(
 ) -> Result<Decided, String> {
     let plan = plan_mail(access, source).map_err(|err| plan_error_text(lang, &err))?;
     let moves = rule_moves(access, &plan.rows, lang)?;
+    let targets = access.configured_targets();
+    let (existing, target_folders) = read_targets(&plan.rows, &targets, source);
     Ok(Decided {
         rows: plan.rows,
         waiting: plan.waiting,
-        targets: access.configured_targets(),
+        targets,
         rule_names: access.rule_names()?,
         moves,
+        existing,
+        target_folders,
     })
 }
 

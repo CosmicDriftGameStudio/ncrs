@@ -10,8 +10,8 @@ use ncrs_config::config::{derive_mail_account_id, MailAccount, MailKind};
 use ncrs_mail::{MailError, SecretKind};
 
 use crate::accounts::{
-    saved_accounts, AccountCard, AccountsMessage, CheckJob, Login, OutlookJob, OutlookTokens,
-    Phase, GOOGLE_APP_PASSWORDS_URL,
+    saved_accounts, AccountCard, AccountField, AccountsMessage, CheckJob, Login, OutlookJob,
+    OutlookTokens, Phase, GOOGLE_APP_PASSWORDS_URL,
 };
 use crate::action::Action;
 use crate::ctx::Ctx;
@@ -90,23 +90,38 @@ pub fn update(
             Task::none()
         }
         AccountsMessage::Check => check(settings, ctx),
+        AccountsMessage::Connect => {
+            with_card(settings, |card| card.connect_after_check = card.can_check());
+            check(settings, ctx)
+        }
         AccountsMessage::SignIn => sign_in(settings, ctx),
         AccountsMessage::CancelWait => {
             with_card(settings, AccountCard::cancel_wait);
             Task::none()
         }
         AccountsMessage::Checked { generation, result } => {
+            let mut connect = false;
             with_card(settings, |card| {
                 if card.generation != generation || card.phase != Phase::Checking {
                     return;
                 }
                 card.phase = Phase::Idle;
                 match result {
-                    Ok(listed) => card.list_folders(listed),
-                    Err(error) => card.error = Some(error),
+                    Ok(listed) => {
+                        card.list_folders(listed);
+                        connect = std::mem::take(&mut card.connect_after_check);
+                    }
+                    Err(error) => {
+                        card.connect_after_check = false;
+                        card.error = Some(error);
+                    }
                 }
             });
-            Task::none()
+            if connect {
+                save(settings, ctx)
+            } else {
+                Task::none()
+            }
         }
         AccountsMessage::SignedIn { generation, result } => {
             signed_in(settings, generation, result, ctx)
@@ -137,6 +152,43 @@ pub fn update(
         AccountsMessage::OpenInPanel(id) => {
             actions.push(Action::OpenMailInPanel(id));
             Task::none()
+        }
+        AccountsMessage::SetFolders(id, folders) => {
+            change_account(settings, &id, ctx, |account| account.folders = folders)
+        }
+        AccountsMessage::SetSince(id, since) => {
+            change_account(settings, &id, ctx, |account| account.since = since)
+        }
+        AccountsMessage::SetSkipAttachments(id, skip) => {
+            change_account(settings, &id, ctx, |account| {
+                account.skip_attachments = skip
+            })
+        }
+        AccountsMessage::RepairTyped(id, text) => {
+            if let Some(state) = settings.page.as_mut() {
+                if state.account.is_none() {
+                    state.account = saved_accounts(state)
+                        .iter()
+                        .find(|account| account.id == id)
+                        .map(|account| AccountCard {
+                            inline: true,
+                            ..AccountCard::editing(account)
+                        });
+                }
+            }
+            with_card(settings, |card| {
+                if card.inline {
+                    card.set_field(AccountField::Password, text);
+                }
+            });
+            Task::none()
+        }
+        AccountsMessage::OutgoingSame(same) => {
+            with_card(settings, |card| card.set_outgoing_same(same));
+            Task::none()
+        }
+        AccountsMessage::SetLearn(id, learn) => {
+            change_account(settings, &id, ctx, |account| account.learn = learn)
         }
         AccountsMessage::ShowSuggestions(id) => {
             actions.push(Action::ShowMailSuggestions(id));
@@ -389,6 +441,32 @@ fn toggle_pause(settings: &mut Settings, id: &str, ctx: &Ctx<'_>) -> Task<Messag
         Some(accounts) => write_setting(settings, SettingChange::MailAccounts(accounts), ctx),
         None => Task::none(),
     }
+}
+
+/// Writes the accounts with `edit` done to the one called `id`.
+fn change_account(
+    settings: &mut Settings,
+    id: &str,
+    ctx: &Ctx<'_>,
+    edit: impl FnOnce(&mut MailAccount),
+) -> Task<Message> {
+    let Some(state) = settings.page.as_ref() else {
+        return Task::none();
+    };
+    match with_account_changed(saved_accounts(state), id, edit) {
+        Some(accounts) => write_setting(settings, SettingChange::MailAccounts(accounts), ctx),
+        None => Task::none(),
+    }
+}
+
+/// The accounts with `edit` done to the one called `id`; none for an unknown id.
+pub fn with_account_changed(
+    mut accounts: Vec<MailAccount>,
+    id: &str,
+    edit: impl FnOnce(&mut MailAccount),
+) -> Option<Vec<MailAccount>> {
+    edit(accounts.iter_mut().find(|account| account.id == id)?);
+    Some(accounts)
 }
 
 /// The accounts with the pause flag of `id` turned over; none for an unknown id.

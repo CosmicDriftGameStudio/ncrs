@@ -387,6 +387,10 @@ pub enum ActivityMessage {
     ChangeRule,
     /// The question about the rule: leave it as it is.
     LeaveRule,
+    /// The "mit OK" side of the stage of a rule on the page.
+    SetRuleWithOk(ncrs_index::RuleId),
+    /// "Alles zeigen" under the journal: read the older runs too.
+    ShowAll,
     RuleStageSet(Result<(), String>),
     /// Enter in the dialog that is up.
     Enter,

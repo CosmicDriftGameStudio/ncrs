@@ -12,7 +12,7 @@ use ncrs_config::keymap::Keymap;
 use ncrs_i18n::Language;
 use ncrs_mail::{FolderName, InMemoryMailSecrets, MailError, MailSecrets, SecretKind};
 
-use super::accounts::with_pause_toggled;
+use super::accounts::{with_account_changed, with_pause_toggled};
 use super::update;
 use crate::accounts::view::remove_question_text;
 use crate::accounts::{
@@ -309,6 +309,59 @@ async fn pausing_an_account_sets_its_flag_in_the_file() {
     let resumed = with_pause_toggled(written.mail_accounts.clone(), ADDRESS).unwrap();
     assert!(!resumed[0].paused);
     assert!(with_pause_toggled(resumed, "nobody").is_none());
+}
+
+#[tokio::test]
+async fn the_period_the_folders_and_the_attachments_are_set_from_the_row() {
+    let world = World::saved(GMAIL_ACCOUNT);
+    let state = world.settings.page.as_ref().unwrap();
+    let changed = with_account_changed(saved_accounts(state), ADDRESS, |account| {
+        account.since = config::MailSince::Months(6);
+        account.folders = vec!["INBOX".to_owned()];
+        account.skip_attachments = true;
+        account.learn = false;
+    })
+    .unwrap();
+    let written = crate::write::write_setting_change(
+        &world.config_path,
+        SettingChange::MailAccounts(changed),
+    )
+    .unwrap();
+    let account = &written.mail_accounts[0];
+    assert_eq!(account.since, config::MailSince::Months(6));
+    assert_eq!(account.folders, vec!["INBOX".to_owned()]);
+    assert!(account.skip_attachments);
+    assert!(!account.learn);
+    assert!(with_account_changed(written.mail_accounts, "nobody", |_| {}).is_none());
+}
+
+#[tokio::test]
+async fn typing_into_the_repair_row_keeps_the_account_in_its_details() {
+    let mut world = World::saved(GMAIL_ACCOUNT);
+    world.send(AccountsMessage::RepairTyped(
+        ADDRESS.to_owned(),
+        "new-app-password".to_owned(),
+    ));
+    let card = world.card();
+    assert!(card.inline);
+    assert!(card.password_typed());
+    assert_eq!(
+        card.editing.as_ref().map(|saved| saved.id.as_str()),
+        Some(ADDRESS)
+    );
+    assert!(!world.settings.page.as_ref().unwrap().dialog_is_open());
+}
+
+#[tokio::test]
+async fn outgoing_mail_follows_the_incoming_server_until_it_is_told_otherwise() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::Add(MailKind::Imap));
+    world.type_into(AccountField::Host, "mail.firma.example");
+    assert!(world.card().smtp_host.is_empty());
+    world.send(AccountsMessage::OutgoingSame(false));
+    assert_eq!(world.card().smtp_host, "mail.firma.example");
+    world.send(AccountsMessage::OutgoingSame(true));
+    assert!(world.card().smtp_host.is_empty());
 }
 
 #[tokio::test]

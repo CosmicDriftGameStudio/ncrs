@@ -24,10 +24,12 @@ pub enum Action {
     /// Ask Hermes for a rule that fits the file. `source` is the folder of the
     /// source.
     SuggestRule { source: PathBuf, path: PathBuf },
+    /// Open the activity page.
+    OpenActivity,
     /// Show the mail of the row in the mail tab.
     ShowMail(DocumentId),
-    /// These rules were confirmed often enough: ask for each whether it may run by itself.
-    AskAutomatic(Vec<(RuleId, u32)>),
+    /// The user said yes to the question whether this rule may run by itself from now on.
+    MakeAutomatic { rule: RuleId, oks: u32 },
     /// Files were filed or trashed; the tab stays.
     Filed {
         source: PathBuf,

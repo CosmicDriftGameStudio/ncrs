@@ -76,7 +76,10 @@ pub fn update(
         RulesMessage::AutomaticSet(result) => match result {
             Ok(()) => {
                 actions.push(Action::RulesChanged);
-                reload(hermes)
+                Task::batch([
+                    reload(hermes),
+                    super::activity::read(hermes).unwrap_or_else(Task::none),
+                ])
             }
             Err(detail) => {
                 actions.push(Action::ShowError(detail));

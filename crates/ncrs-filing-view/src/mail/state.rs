@@ -1,10 +1,11 @@
 //! The state of the filing tab for a mailbox: what the rules make of its mails, what the user
 //! changed, one run.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use ncrs_filing::sorting::{
     AttachmentRow, MailPlanRow, MailRunAttachment, MailRunEntry, RowPlace, RowState, WaitReason,
@@ -62,6 +63,24 @@ pub struct Outcome {
     pub problems: Vec<String>,
 }
 
+/// An account the server does not let in: its mails stay where they are until it is connected again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockedAccount {
+    /// The id of the account.
+    pub account: String,
+    pub since: SystemTime,
+}
+
+/// A rule that was confirmed often enough: may it run by itself from now on?
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AutomaticQuestion {
+    pub rule: RuleId,
+    pub oks: u32,
+    pub name: String,
+    /// Where the rule sends its files and its mail, as it read when it was run.
+    pub detail: String,
+}
+
 #[derive(Debug)]
 pub struct MailSession {
     pub id: u64,
@@ -91,6 +110,21 @@ pub struct MailSession {
     pub error: Option<String>,
     pub notice: Option<String>,
     pub stop: Arc<AtomicBool>,
+    pub blocked: Vec<BlockedAccount>,
+    /// The first one is on screen; the answer drops it.
+    pub questions: Vec<AutomaticQuestion>,
+    /// Only the folders of the targets that get something are listed.
+    pub only_new: bool,
+    /// The files that lie in the folders of the targets already, by folder below the target.
+    pub existing: BTreeMap<(TargetId, PathBuf), Vec<String>>,
+    /// Every folder of the targets, for the full tree.
+    pub target_folders: BTreeSet<(TargetId, PathBuf)>,
+    /// Targets the user opened or closed against what the tree shows by itself.
+    pub flipped_targets: BTreeSet<TargetId>,
+    /// The mails marked with the space bar.
+    pub tagged: HashSet<DocumentId>,
+    /// What the dates of the rows are counted from.
+    pub today: SystemTime,
 }
 
 impl MailSession {
@@ -117,7 +151,29 @@ impl MailSession {
             error: None,
             notice: None,
             stop: Arc::default(),
+            blocked: Vec::new(),
+            questions: Vec::new(),
+            only_new: true,
+            existing: BTreeMap::new(),
+            target_folders: BTreeSet::new(),
+            flipped_targets: BTreeSet::new(),
+            tagged: HashSet::new(),
+            today: SystemTime::now(),
         }
+    }
+
+    pub fn account_label<'a>(&'a self, id: &'a str) -> &'a str {
+        self.accounts
+            .iter()
+            .find(|(known, _)| known == id)
+            .map_or(id, |(_, name)| name.as_str())
+    }
+
+    pub fn blocked_since(&self, row: &MailPlanRow) -> Option<SystemTime> {
+        self.blocked
+            .iter()
+            .find(|blocked| blocked.account == row.facts.account)
+            .map(|blocked| blocked.since)
     }
 
     pub fn account_name(&self) -> &str {
@@ -170,6 +226,10 @@ impl MailSession {
         let mut plan = Vec::new();
         let mut waits = Vec::new();
         for row in self.rows.iter().filter(|row| !Self::is_hidden(row)) {
+            if self.blocked_since(row).is_some() {
+                waits.push(row);
+                continue;
+            }
             match kind_of(row) {
                 Kind::Several | Kind::Open => waits.push(row),
                 Kind::Ready | Kind::Present | Kind::Taken => plan.push(row),
@@ -204,6 +264,9 @@ impl MailSession {
 
     /// What a run does with the mail, with the user's change on top; `None` when it stays.
     pub fn effective(&self, row: &MailPlanRow) -> Option<Kind> {
+        if self.blocked_since(row).is_some() {
+            return None;
+        }
         match self.changes.get(&row.mail) {
             Some(Change::Stay) => None,
             Some(Change::Target { .. }) => Some(Kind::Ready),

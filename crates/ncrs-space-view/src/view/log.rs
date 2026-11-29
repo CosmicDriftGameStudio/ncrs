@@ -2,11 +2,11 @@
 
 use std::time::SystemTime;
 
-use iced::widget::{column, container, row, Space};
+use iced::widget::{column, container, mouse_area, row, Space};
 use iced::{alignment, Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Skip;
-use ncrs_ui_kit::format::{clock_seconds, shown_path, size_shown};
+use ncrs_ui_kit::format::{clock_seconds, shown_path, size_compact};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::theme::{self, font_size, size, spacing};
@@ -14,7 +14,7 @@ use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::state::{ResultState, State};
-use crate::texts::{fill_size, skip_text};
+use crate::texts::skip_text;
 
 const LOG_LIST_ID: &str = "space-log-list";
 
@@ -74,10 +74,10 @@ fn result_words(line: &Line, ctx: ViewCtx<'_>) -> String {
 
 fn line_view<'a>(line: &Line, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let ink = if line.outcome.is_ok() {
-        palette.text
-    } else {
-        palette.error
+    let ink = match &line.outcome {
+        Ok(_) => palette.success,
+        Err(Skip::Failed(_)) => palette.error,
+        Err(_) => theme::space::decide(),
     };
     row![
         container(page_line(
@@ -93,7 +93,7 @@ fn line_view<'a>(line: &Line, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ))
         .width(Length::FillPortion(3)),
         container(page_line(
-            size_shown(line.size, ctx.lang),
+            size_compact(line.size, ctx.lang),
             font_size::SMALL,
             palette.dim_text
         ))
@@ -129,8 +129,8 @@ pub fn panel<'a>(
         fill_template(
             ctx.lang.text(Msg::SpaceLogDoneFreed),
             &[
-                ("{freed}", &size_shown(done.freed(), ctx.lang)),
-                ("{free}", &size_shown(free, ctx.lang)),
+                ("{freed}", &size_compact(done.freed(), ctx.lang)),
+                ("{free}", &size_compact(free, ctx.lang)),
             ],
         )
     });
@@ -153,33 +153,38 @@ pub fn panel<'a>(
             .spacing(spacing::XL),
         );
     }
-    let _ = state;
-    column![
-        theme::horizontal_rule(palette.border_inactive),
+    let arrow = if state.log_folded {
+        "\u{25b8}"
+    } else {
+        "\u{25be}"
+    };
+    let title = mouse_area(
         container(
             row![
+                page_line(arrow, font_size::SMALL, palette.text),
                 page_line(
                     ctx.lang.text(Msg::SpaceLogTitle).to_uppercase(),
                     font_size::SMALL,
                     palette.text
                 ),
-                page_line(span, font_size::SMALL, palette.dim_text),
                 Space::new().width(Length::Fill),
-                page_line(
-                    fill_size(Msg::SpaceResultFreed, done.freed(), ctx.lang),
-                    font_size::SMALL,
-                    palette.dim_text
-                ),
+                page_line(span, font_size::SMALL, palette.dim_text),
             ]
             .spacing(spacing::L),
         )
         .padding([spacing::XS, spacing::XL]),
-        container(page_scroll_padded(
-            LOG_LIST_ID,
-            body.into(),
-            Padding::from([0.0, spacing::XL])
-        ))
-        .height(size::LOG_PANEL_HEIGHT),
-    ]
-    .into()
+    )
+    .on_press(Message::LogToggled);
+    let mut panel = column![theme::horizontal_rule(palette.border_inactive), title];
+    if !state.log_folded {
+        panel = panel.push(
+            container(page_scroll_padded(
+                LOG_LIST_ID,
+                body.into(),
+                Padding::from([0.0, spacing::XL]),
+            ))
+            .height(size::LOG_PANEL_HEIGHT),
+        );
+    }
+    panel.into()
 }

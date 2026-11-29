@@ -78,6 +78,8 @@ pub struct Mailbox {
     pub account: String,
     pub account_label: String,
     pub address: String,
+    /// The provider's name as its own brand writes it: "Outlook", "Gmail" or "IMAP".
+    pub provider: String,
     /// What the index calls the folder.
     pub folder: String,
     pub folder_label: String,
@@ -110,6 +112,8 @@ pub struct MailItem {
     pub attachments: u32,
     /// Set when the server no longer has the mail; header and text stay in the index.
     pub gone_since: Option<SystemTime>,
+    /// Written in the colour of the state right after its word, with its separator: `: passt in zwei Ziele`.
+    pub note: String,
     /// The second line: what Hermes did or waits for, already worded.
     pub detail: String,
     pub status: Option<HermesFileState>,
@@ -179,6 +183,14 @@ pub struct EarlierMail {
     pub id: DocumentId,
     pub subject: String,
     pub sent_at: Option<SystemTime>,
+    /// Where the mail lies; empty when the index knows no place.
+    pub account: String,
+    pub folder: String,
+    /// What became of the first attachment: its state and the name of the filed file.
+    pub filed_state: Option<HermesFileState>,
+    pub filed_file: Option<String>,
+    /// Set when the server no longer has the mail.
+    pub gone_since: Option<SystemTime>,
 }
 
 /// A mail as it is read: the head, the text and the attachments.
@@ -239,6 +251,10 @@ pub enum MailEvent {
 /// interface thread.
 pub trait MailSource: Send + Sync + fmt::Debug {
     fn mailboxes(&self) -> Result<Vec<Mailbox>, SourceError>;
+    /// How many mails the filing moved by itself since `since`, not counting what was taken back.
+    fn automatic_filed_since(&self, _since: std::time::SystemTime) -> usize {
+        0
+    }
     fn list(&self, account: &str, folder: &str) -> Result<Vec<MailItem>, SourceError>;
     /// The text and the attachments of a mail.
     fn read(&self, mail: DocumentId) -> Result<MailBody, SourceError>;

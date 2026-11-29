@@ -32,101 +32,125 @@ mod ui_tests {
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
-    const ACCOUNTS: [&str; 3] = [
-        "anna@privat.example",
-        "anna@arbeit.example",
-        "familie@web.example",
-    ];
-    const SENDERS: [(&str, &str, &str, &str, &str); 9] = [
+
+    /// Name, account id, sender address, target, pattern, folder afterwards,
+    /// mails that lie so, all mails.
+    type Sender = (
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+        &'static str,
+        Option<&'static str>,
+        u32,
+        u32,
+    );
+    const SENDERS: [Sender; 8] = [
         (
-            "Stadtwerke Muster",
-            "service@stadtwerke-muster.example",
-            "Wohnung/Energie",
-            "Wohnung/Energie/{year}/{year}{month}{day}_{kind}.pdf",
-            "Belege",
+            "Amazon.de Bestellungen",
+            "gmail",
+            "bestellung@amazon.example",
+            "T1 Rechnungen",
+            "{year}/{date} {sender} {kind} {number}.pdf",
+            Some("Bestellungen"),
+            48,
+            50,
         ),
         (
-            "Muster-Kita",
-            "verwaltung@muster-kita.example",
-            "Kita",
-            "Kita/{year}/{year}{month}{day}_{kind}.pdf",
-            "Kita",
+            "Praxis Dr. Albers",
+            "privat",
+            "empfang@praxis-albers.example",
+            "T4 Gesundheit",
+            "{year}/{date} {sender} {kind}.pdf",
+            None,
+            5,
+            8,
         ),
         (
-            "Praxis Beispiel",
-            "empfang@praxis-beispiel.example",
-            "Gesundheit",
-            "Gesundheit/{year}/{year}{month}{day}_{sender}.pdf",
-            "Belege",
+            "Hausverwaltung Kühn",
+            "privat",
+            "info@hv-kuehn.example",
+            "T6 Wohnung",
+            "{year}/{date} {sender} {kind}.pdf",
+            None,
+            17,
+            20,
         ),
         (
-            "Elektro Beispiel",
-            "rechnung@elektro-beispiel.example",
-            "Garantie",
-            "Garantie/{year}/{year}{month}{day}_{sender}.pdf",
-            "Belege",
+            "heise Newsletter",
+            "privat",
+            "newsletter@heise.example",
+            "T1 Rechnungen",
+            "{year}/{date} {sender}.pdf",
+            Some("Papierkorb"),
+            61,
+            64,
         ),
         (
-            "Turnverein Muster",
-            "kasse@turnverein-muster.example",
-            "Verein",
-            "Verein/{year}/{year}{month}{day}_{kind}.pdf",
-            "Verein",
+            "Booking.com Buchungen",
+            "gmail",
+            "buchung@booking.example",
+            "T5 Reisen",
+            "{year}/{date} {sender}.pdf",
+            None,
+            9,
+            9,
         ),
         (
-            "Reisebüro Muster",
-            "buchung@reisebuero-muster.example",
-            "Urlaub",
-            "Urlaub/{year}/{year}{month}{day}_{sender}.pdf",
-            "Reisen",
+            "IKEA Rechnungen",
+            "gmail",
+            "rechnung@ikea.example",
+            "T1 Rechnungen",
+            "{year}/{date} {sender}.pdf",
+            None,
+            9,
+            9,
         ),
         (
-            "Beispiel AG",
-            "police@beispiel-ag.example",
-            "Versicherung",
-            "Versicherung/{year}/{year}{month}{day}_{kind}.pdf",
-            "Belege",
+            "ADAC Beiträge",
+            "privat",
+            "beitrag@adac.example",
+            "T3 Versicherung",
+            "{year}/{date} {sender}.pdf",
+            None,
+            9,
+            9,
         ),
         (
-            "Schule Muster",
-            "sekretariat@schule-muster.example",
-            "Schule",
-            "Schule/{year}/{year}{month}{day}_{kind}.pdf",
-            "Schule",
-        ),
-        (
-            "Bank Muster",
-            "kontoauszug@bank-muster.example",
-            "Bank",
-            "Bank/{year}/{year}{month}{day}_{kind}.pdf",
-            "Belege",
+            "Lohnabrechnung",
+            "privat",
+            "lohn@firma.example",
+            "T2 Kontoauszüge",
+            "{year}/{date} {sender}.pdf",
+            None,
+            9,
+            9,
         ),
     ];
 
     fn key(at: usize) -> MailSuggestionKey {
         MailSuggestionKey {
-            account: ACCOUNTS[at % ACCOUNTS.len()].to_owned(),
-            sender: SENDERS[at].1.to_owned(),
+            account: SENDERS[at].1.to_owned(),
+            sender: SENDERS[at].2.to_owned(),
         }
     }
 
-    fn example(day: u32, subject: &str, folder: &str) -> MailExample {
+    fn example(year: i32, month: u32, day: u32, subject: &str, folder: &str) -> MailExample {
         MailExample {
-            sent_at: NaiveDate::from_ymd_opt(2026, 7, day),
+            sent_at: NaiveDate::from_ymd_opt(year, month, day),
             subject: subject.to_owned(),
             folder: folder.to_owned(),
         }
     }
 
     fn suggestion(at: usize) -> MailSuggestion {
-        let (name, address, folder, pattern, move_to) = SENDERS[at];
-        let key = key(at);
+        let (name, _, address, target, pattern, move_to, matching, total) = SENDERS[at];
         MailSuggestion {
             spec: RuleSpec {
                 name: Some(name.to_owned()),
                 conditions: RuleConditions::all_of(vec![
                     Condition::new(ConditionKind::MailFrom, address),
-                    Condition::new(ConditionKind::Account, key.account.clone()),
+                    Condition::new(ConditionKind::Account, key(at).account),
                 ]),
                 extract_number: None,
                 extract_date: None,
@@ -139,61 +163,79 @@ mod ui_tests {
             },
             sender_name: name.to_owned(),
             name: name.to_owned(),
-            target: TargetId::new("t1").unwrap(),
-            move_to_folder: Some(move_to.to_owned()),
-            example: Some(
-                pattern
-                    .replace("{year}", "2026")
-                    .replace("{month}{day}", "0714"),
-            ),
-            filed_in: vec![format!("{folder}/2026"), format!("{folder}/2025")],
-            matching: 11 - u32::try_from(at).unwrap(),
-            total: 12,
+            target: TargetId::new(&target.split(' ').next().unwrap().to_lowercase()).unwrap(),
+            move_to_folder: move_to.map(str::to_owned),
+            example: None,
+            filed_in: vec![format!("{}/2026", target.split_once(' ').unwrap().1)],
+            matching,
+            total,
             examples: vec![
-                example(3, "Rechnung Juni", "Belege"),
-                example(9, "Ihre Rechnung", "Belege"),
-                example(14, "Rechnung Juli", "Belege"),
-                example(21, "Rechnung August", "Belege"),
+                example(2026, 11, 21, "Ihre Bestellung 302-4471", "/Rechnungen/2026"),
+                example(2026, 11, 8, "Ihre Bestellung 302-9915", "/Rechnungen/2026"),
+                example(2026, 10, 17, "Ihre Bestellung 302-1180", "/Rechnungen/2026"),
+                example(2025, 12, 12, "Ihre Bestellung 302-6604", "/Rechnungen/2025"),
             ],
-            misfits: vec![MailMisfit {
-                mail: example(18, "Wartungstermin am Freitag", "INBOX"),
-                reason: MisfitReason::NoAttachment,
-            }],
-            key,
+            misfits: vec![
+                MailMisfit {
+                    mail: example(2026, 8, 3, "Ihre Rücksendung …", "Posteingang"),
+                    reason: MisfitReason::NoAttachment,
+                },
+                MailMisfit {
+                    mail: example(2025, 2, 14, "Neue Anmeldung bei …", "Posteingang"),
+                    reason: MisfitReason::NoAttachment,
+                },
+            ],
+            key: key(at),
         }
     }
 
-    fn decided(at: usize) -> MailDecided {
+    fn decided(at: usize, day: u32) -> MailDecided {
         MailDecided {
             key: key(at),
             name: SENDERS[at].0.to_owned(),
             rule: None,
-            decided_at: Utc
-                .with_ymd_and_hms(2026, 7, 10 + u32::try_from(at).unwrap(), 9, 0, 0)
-                .unwrap(),
+            decided_at: Utc.with_ymd_and_hms(2026, 11, day, 9, 0, 0).unwrap(),
         }
     }
 
     fn found() -> MailSuggestions {
         MailSuggestions {
             fresh: (0..4).map(suggestion).collect(),
-            taken: (0..9).map(decided).collect(),
-            dismissed: (4..8).map(decided).collect(),
+            taken: (0..8)
+                .map(|at| decided(at % 4, 10 + u32::try_from(at).unwrap()))
+                .collect(),
+            dismissed: (4..8).map(|at| decided(at, 12)).collect(),
             accounts: 3,
-            mails_read: 1204,
-            learned_since: NaiveDate::from_ymd_opt(2026, 3, 2),
-            rules_existing: 14,
+            mails_read: 5720,
+            learned_since: NaiveDate::from_ymd_opt(2026, 10, 2),
+            rules_existing: 11,
             model: ModelNote::Used,
         }
     }
 
-    fn picture(name: &str, tab: MailTab, lang: Language) {
+    fn open(tab: MailTab) -> Suggest {
         let mut state = Suggest::new(SuggestFor::Mail, 0);
         state.loaded(Found::Mail(Box::new(found())));
         state.mail_tab = tab;
-        let named = |_: &TargetId| "T1 Dokumente".to_owned();
+        state.account_names = vec![
+            ("privat".to_owned(), "Privat".to_owned()),
+            ("gmail".to_owned(), "Gmail".to_owned()),
+            ("firma".to_owned(), "Firma".to_owned()),
+        ];
+        state
+    }
+
+    fn picture_of(name: &str, state: &Suggest, lang: Language) {
+        let named = |id: &TargetId| {
+            SENDERS
+                .iter()
+                .map(|sender| sender.3)
+                .find(|label| label.to_lowercase().starts_with(id.as_str()))
+                .unwrap_or("?")
+                .to_owned()
+        };
         let palette = Palette::default();
-        let view: Element<'_, Message> = dialog(&state, &named, WINDOW, lang, &palette);
+        let view: Element<'_, Message> = dialog(state, &named, WINDOW, lang, &palette);
         let matches = Simulator::with_size(
             iced::Settings {
                 default_font: ncrs_ui_kit::APP_FONT,
@@ -211,20 +253,36 @@ mod ui_tests {
 
     #[test]
     fn the_new_proposals_with_the_reasoning_of_the_first() {
-        picture("mail-suggest-new", MailTab::New, Language::German);
+        picture_of("mail-suggest-new", &open(MailTab::New), Language::German);
     }
 
     #[test]
     fn the_taken_rules() {
-        picture("mail-suggest-taken", MailTab::Taken, Language::German);
+        picture_of(
+            "mail-suggest-taken",
+            &open(MailTab::Taken),
+            Language::German,
+        );
     }
 
     #[test]
     fn the_turned_down_senders() {
-        picture(
+        picture_of(
             "mail-suggest-dismissed",
-            MailTab::Dismissed,
+            &open(MailTab::Dismissed),
             Language::German,
         );
+    }
+
+    #[test]
+    fn the_question_before_a_rule_that_deletes_mail_is_taken() {
+        let mut state = open(MailTab::New);
+        state.ticks = vec![true, false, true, true];
+        state.cursor = 3;
+        assert!(matches!(
+            state.mail_take(),
+            ncrs_hermes_ui::suggest::MailTake::AskFirst
+        ));
+        picture_of("mail-suggest-delete-question", &state, Language::German);
     }
 }

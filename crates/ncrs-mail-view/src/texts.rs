@@ -14,7 +14,10 @@ use crate::state::{Failure, State};
 #[derive(Debug, Clone, Default)]
 pub struct RowText {
     pub date: String,
+    pub note: String,
     pub detail: String,
+    /// "Stand 13:58" for a mail of an account that cannot be reached.
+    pub stand: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -106,6 +109,28 @@ fn gone_text(since: Option<SystemTime>, lang: Language) -> String {
     })
 }
 
+/// Since when an account is out of reach; `None` while it is in reach.
+pub fn trouble_since(state: &AccountState) -> Option<SystemTime> {
+    match state {
+        AccountState::Ready => None,
+        AccountState::PasswordRejected { since }
+        | AccountState::SignInExpired { since }
+        | AccountState::Unreachable { since, .. }
+        | AccountState::KeychainRefused { since } => Some(*since),
+    }
+}
+
+/// "Stand 13:58": what the list shows of an account out of reach is as of that time.
+fn stand_text(state: &AccountState, lang: Language) -> String {
+    trouble_since(state).map_or_else(String::new, |since| {
+        fill(
+            lang,
+            Msg::FormatStampAsOf,
+            &[("{time}", &clock_minutes(Some(since)))],
+        )
+    })
+}
+
 /// Rebuilds [`Shown`] from what the state holds now.
 pub fn refresh(state: &mut State, ctx: &Ctx) {
     let lang = ctx.lang;
@@ -114,11 +139,13 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
         .iter()
         .map(|item| RowText {
             date: mail_day(item.sent_at, ctx.now, lang),
+            note: item.note.clone(),
             detail: if item.gone_since.is_some() {
                 gone_text(item.gone_since, lang)
             } else {
                 item.detail.clone()
             },
+            stand: stand_text(&state.account_state(&item.account), lang),
         })
         .collect();
     let mut shown = Shown {

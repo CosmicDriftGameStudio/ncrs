@@ -1,20 +1,20 @@
 //! The words of the form that are made of data. The kit's mail pieces hold strings by
 //! reference, so they are kept in [`Shown`], which `refresh` keeps current.
 
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::format::{clock_minutes, size_shown};
 
-use super::addresses::parse_lenient;
+use super::addresses::{parse_lenient, Recipient};
 use super::open::accounts;
-use super::state::{Compose, Phase, SendFailureKind, Shown};
+use super::state::{AccountChoice, Compose, Phase, SendFailureKind, Shown};
 use crate::state::State;
 use crate::texts::{fill, folder_label, path_text, state_word, trouble_title};
 
 const BYTES_PER_KB: u64 = 1024;
 
-fn account_label<'a>(state: &'a State, account: &'a str) -> &'a str {
+pub(in crate::compose) fn account_label<'a>(state: &'a State, account: &'a str) -> &'a str {
     state
         .mailboxes
         .iter()
@@ -22,26 +22,51 @@ fn account_label<'a>(state: &'a State, account: &'a str) -> &'a str {
         .map_or(account, |mailbox| mailbox.account_label.as_str())
 }
 
+/// The first chip, or the address that is typed whole and not yet a chip.
+fn first_recipient(form: &Compose) -> Option<Recipient> {
+    form.to
+        .first()
+        .cloned()
+        .or_else(|| parse_lenient(&form.to_input).into_iter().next())
+}
+
 /// Who the mail goes to, as the head names it: the recipients that are parsed,
 /// never the half-typed rest of the field.
 pub(in crate::compose) fn recipient_label(form: &Compose, lang: Language) -> String {
-    match parse_lenient(&form.to).into_iter().next() {
+    match first_recipient(form) {
         Some(first) => first.name.unwrap_or(first.address),
         None => lang.text(Msg::MailViewComposeNobody).to_owned(),
     }
 }
 
-/// "Konto › Entwürfe", where a draft of the form lies.
-pub fn drafts_path(state: &State, form: &Compose, lang: Language) -> String {
-    let folder = form
-        .draft_saved_in
-        .as_deref()
-        .map(|saved| folder_label(&state.mailboxes, &form.account, saved).to_owned())
-        .unwrap_or_else(|| lang.text(Msg::MailViewComposeDraftsWord).to_owned());
-    path_text(account_label(state, &form.account), &folder)
+/// The address of the first recipient, as the line of a send names it.
+fn recipient_address(form: &Compose, lang: Language) -> String {
+    match first_recipient(form) {
+        Some(first) => first.address,
+        None => lang.text(Msg::MailViewComposeNobody).to_owned(),
+    }
 }
 
-fn failure_reason(failure: &SendFailureKind, lang: Language) -> String {
+/// "Konto › Entwürfe": where the draft of a form lies, in the folder the server named, else the
+/// word for drafts.
+pub(in crate::compose) fn draft_place(
+    state: &State,
+    form: &Compose,
+    folder: Option<&str>,
+    lang: Language,
+) -> String {
+    let word = folder
+        .map(|saved| folder_label(&state.mailboxes, &form.account, saved).to_owned())
+        .unwrap_or_else(|| lang.text(Msg::MailViewComposeDraftsWord).to_owned());
+    path_text(account_label(state, &form.account), &word)
+}
+
+/// "Konto › Entwürfe", where a draft of the form lies.
+pub fn drafts_path(state: &State, form: &Compose, lang: Language) -> String {
+    draft_place(state, form, form.draft_saved_in.as_deref(), lang)
+}
+
+pub(in crate::compose) fn failure_reason(failure: &SendFailureKind, lang: Language) -> String {
     match failure {
         SendFailureKind::PasswordRejected => lang.text(Msg::MailViewStatePassword).to_owned(),
         SendFailureKind::SignInExpired => lang.text(Msg::MailViewStateSignIn).to_owned(),
@@ -57,49 +82,48 @@ fn failure_reason(failure: &SendFailureKind, lang: Language) -> String {
     }
 }
 
-fn clock_of(at: i64) -> String {
+pub(in crate::compose) fn clock_of(at: i64) -> String {
     let seconds = u64::try_from(at).unwrap_or_default();
-    clock_minutes(Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)))
+    clock_minutes(Some(
+        SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds),
+    ))
 }
 
-fn files_phrase(count: usize, lang: Language) -> String {
+fn attachments_phrase(count: usize, lang: Language) -> String {
     if count == 1 {
-        lang.text(Msg::MailViewFilesOne).to_owned()
+        lang.text(Msg::MailViewComposeAttachmentsOne).to_owned()
     } else {
         fill(
             lang,
-            Msg::MailViewFilesMany,
+            Msg::MailViewComposeAttachmentsMany,
             &[("{count}", &count.to_string())],
         )
     }
 }
 
-fn files_detail(form: &Compose, lang: Language, to: &str) -> String {
+fn files_detail(form: &Compose, lang: Language) -> String {
     fill(
         lang,
         Msg::MailViewComposeSendingDetail,
         &[
-            ("{files}", &files_phrase(form.attachments.len(), lang)),
-            ("{to}", to),
+            ("{files}", &attachments_phrase(form.attachments.len(), lang)),
+            ("{to}", &recipient_address(form, lang)),
         ],
     )
 }
 
-/// What the head says while the form is edited; it stays above the progress of a send.
-fn editing_words(form: &Compose, lang: Language) -> (String, String) {
+/// The heading and the detail after it while the form is edited.
+fn editing_words(state: &State, form: &Compose, lang: Language) -> (String, String) {
     let to = recipient_label(form, lang);
-    let title = if form.is_reply() {
-        fill(
-            lang,
-            Msg::MailViewComposeTitleReply,
-            &[(
-                "{subject}",
-                super::open::subject_without_reply_prefix(&form.subject),
-            )],
-        )
-    } else {
-        lang.text(Msg::MailViewComposeTitleNew).to_owned()
-    };
+    if form.is_reply() {
+        let title = fill(lang, Msg::MailViewComposeTitleReply, &[("{name}", &to)]);
+        let detail = format!(
+            "{} · {}",
+            account_label(state, &form.account),
+            form.subject.trim()
+        );
+        return (title, detail);
+    }
     let detail = if form.attachments.is_empty() {
         fill(lang, Msg::MailViewComposeHeadDetailPlain, &[("{to}", &to)])
     } else {
@@ -108,19 +132,29 @@ fn editing_words(form: &Compose, lang: Language) -> (String, String) {
             Msg::MailViewComposeHeadDetail,
             &[
                 ("{to}", &to),
-                ("{files}", &files_phrase(form.attachments.len(), lang)),
+                ("{files}", &attachments_phrase(form.attachments.len(), lang)),
                 ("{size}", &size_shown(form.attachments_size(), lang)),
             ],
         )
     };
-    (title, detail)
+    (lang.text(Msg::MailViewComposeTitleNew).to_owned(), detail)
 }
 
-/// Title and detail of the head for the phase the form is in.
-fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String) {
-    let to = recipient_label(form, lang);
+/// `(status, detail, right)` of the head for the phase the form is in.
+fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String, String) {
     match &form.phase {
-        Phase::Editing => editing_words(form, lang),
+        Phase::Editing => {
+            let (_title, detail) = editing_words(state, form, lang);
+            let right = match form.draft_at {
+                Some(at) => fill(
+                    lang,
+                    Msg::MailViewComposeStatusDraft,
+                    &[("{time}", &clock_minutes(Some(at)))],
+                ),
+                None => lang.text(Msg::MailViewComposeStatusUnsent).to_owned(),
+            };
+            (String::new(), detail, right)
+        }
         Phase::Sending { done, total } => (
             fill(
                 lang,
@@ -130,7 +164,8 @@ fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String)
                     ("{total}", &total.div_ceil(BYTES_PER_KB).to_string()),
                 ],
             ),
-            files_detail(form, lang, &to),
+            files_detail(form, lang),
+            String::new(),
         ),
         Phase::Sent { at, folder } => {
             let place = match folder {
@@ -149,7 +184,8 @@ fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String)
                         ),
                     ],
                 ),
-                files_detail(form, lang, &to),
+                files_detail(form, lang),
+                String::new(),
             )
         }
         Phase::NotSent {
@@ -162,10 +198,7 @@ fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String)
                     Msg::MailViewComposeDraftLies,
                     &[(
                         "{path}",
-                        &path_text(
-                            account_label(state, &form.account),
-                            folder_label(&state.mailboxes, &form.account, folder),
-                        ),
+                        &draft_place(state, form, Some(folder.as_str()), lang),
                     )],
                 ),
                 None => lang.text(Msg::MailViewComposeStays).to_owned(),
@@ -177,25 +210,14 @@ fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String)
                     &[("{reason}", &failure_reason(failure, lang))],
                 ),
                 detail,
+                String::new(),
             )
         }
     }
 }
 
-fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
-    let accounts = accounts(state)
-        .into_iter()
-        .map(|mailbox| {
-            let mut label = format!("{} · {}", mailbox.account_label, mailbox.address);
-            if let Some(word) = state_word(&state.account_state(&mailbox.account)) {
-                label.push_str(" · ");
-                label.push_str(lang.text(word));
-            }
-            (mailbox.account.clone(), label)
-        })
-        .collect();
-    let suggestions = form
-        .suggestions
+fn suggestion_lines(form: &Compose, lang: Language) -> Vec<(String, String)> {
+    form.suggestions
         .iter()
         .map(|hint| {
             let name = if hint.name.is_empty() {
@@ -215,8 +237,30 @@ fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
             };
             (line, hint.address.clone())
         })
+        .collect()
+}
+
+fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
+    let choices = accounts(state)
+        .into_iter()
+        .map(|mailbox| {
+            let trouble = if mailbox.account == form.account {
+                state_word(&state.account_state(&mailbox.account))
+                    .map(|word| lang.text(word).to_owned())
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            AccountChoice {
+                account: mailbox.account.clone(),
+                chip: mailbox.account_label.clone(),
+                address: mailbox.address.clone(),
+                provider: mailbox.provider.clone(),
+                trouble,
+            }
+        })
         .collect();
-    let unavailable = super::open::accounts(state)
+    let unavailable = accounts(state)
         .into_iter()
         .filter_map(|mailbox| {
             let account_state = state.account_state(&mailbox.account);
@@ -228,35 +272,34 @@ fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
             })
         })
         .collect();
-    let (head_title, head_detail) = head_words(state, form, lang);
-    let (form_title, form_detail) = editing_words(form, lang);
-    let account_state = state.account_state(&form.account);
-    let trouble = if account_state.is_ready() {
-        String::new()
-    } else {
-        format!(
-            "{}: {}",
-            account_label(state, &form.account),
-            trouble_title(&account_state, lang)
-        )
-    };
+    let (head_title, _detail) = editing_words(state, form, lang);
+    let (head_status, head_detail, head_right) = head_words(state, form, lang);
     Shown {
-        accounts,
-        suggestions,
+        accounts: choices,
+        suggestions: suggestion_lines(form, lang),
         head_title,
+        head_status,
         head_detail,
-        form_title,
-        form_detail,
+        head_right,
         attachments_total: fill(
             lang,
             Msg::MailViewComposeAttachmentsTotal,
             &[
-                ("{files}", &files_phrase(form.attachments.len(), lang)),
+                ("{count}", &form.attachments.len().to_string()),
                 ("{size}", &size_shown(form.attachments_size(), lang)),
             ],
         ),
-        trouble,
         unavailable,
+        hint_keys: fill(
+            lang,
+            Msg::MailViewComposeHintKeys,
+            &[("{send}", &super::view::send_key_label())],
+        ),
+        hint_drafts: fill(
+            lang,
+            Msg::MailViewComposeHintDrafts,
+            &[("{path}", &drafts_path(state, form, lang))],
+        ),
     }
 }
 

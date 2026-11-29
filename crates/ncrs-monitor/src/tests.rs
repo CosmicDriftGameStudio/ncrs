@@ -521,8 +521,12 @@ fn view_ctx() -> ViewCtx<'static> {
 }
 
 fn matches_image(state: &State, name: &str) {
+    matches_image_with(state, name, view_ctx());
+}
+
+fn matches_image_with(state: &State, name: &str, ctx: ViewCtx<'_>) {
     let palette = ThemePreset::DEFAULT.palette();
-    let content = iced::widget::container(view(state, view_ctx()))
+    let content = iced::widget::container(view(state, ctx))
         .width(iced::Length::Fill)
         .height(iced::Length::Fill)
         .style(theme::root(&palette));
@@ -819,17 +823,37 @@ mod ui_tests {
         mac.host = Some(host("macOS 15.4", "Darwin 24.4.0", "arm64"));
         let mut state = open_state(mac);
         let mut nearly_full = drive("Macintosh HD", "/", "apfs");
-        nearly_full.available = 40 << 30;
-        state.test_put_drives(vec![
-            nearly_full,
-            drive("Archiv", "/Volumes/Archiv", "apfs"),
-        ]);
+        nearly_full.total = 926_000_000_000;
+        nearly_full.available = 78_000_000_000;
+        nearly_full.read_per_second = Some(22 << 20);
+        nearly_full.written_per_second = Some(41 << 20);
+        let mut archive = drive("Archiv", "/Volumes/Archiv", "apfs");
+        archive.total = 2_000_000_000_000;
+        archive.available = 1_180_000_000_000;
+        archive.read_per_second = Some(0);
+        archive.written_per_second = Some(0);
+        let mut stick = drive("UzeN1wWoFdWU", "/Volumes/UzeN1wWoFdWU", "exfat");
+        stick.total = 512_000_000_000;
+        stick.available = 420_000_000_000;
+        stick.read_per_second = Some(0);
+        stick.written_per_second = Some(0);
+        state.test_put_drives(vec![nearly_full, archive, stick]);
         state.set_space_facts(SpaceFacts {
             warn_from_percent: 90,
             home: Some(PathBuf::from("/Users/marc")),
             key: "\u{2318}\u{2325}P".to_owned(),
         });
-        matches_image(&state, "system-page-drive-warning");
+        let _ = update(&mut state, MonitorMessage::DriveFocus, &ctx());
+        matches_image_with(
+            &state,
+            "system-page-drive-warning",
+            ViewCtx {
+                lang: Language::German,
+                disk_warning: Some(92),
+                space_key: "\u{2318}\u{21e7}P",
+                ..view_ctx()
+            },
+        );
     }
 }
 

@@ -2,19 +2,24 @@
 //! the result rows. Pure view over [`SearchView`]; every click becomes a
 //! [`SearchMessage`].
 use std::rc::Rc;
+use std::time::SystemTime;
 
-use iced::widget::text::{Span, Wrapping};
-use iced::widget::{button, column, container, mouse_area, rich_text, row, span, text, text_input};
+use iced::widget::text::Wrapping;
+use iced::widget::{button, column, container, mouse_area, row, text, text_input};
 use iced::widget::{tooltip, Column, Row};
 use iced::{alignment, Element, Length};
 
 use ncrs_core::{PanelSide, Selection};
 use ncrs_i18n::{fill_template, FuturamaName, Language, Msg};
 use ncrs_index::QueryHit;
-use ncrs_ui_kit::column_header::{plain_column_header, ColumnLayout};
-use ncrs_ui_kit::file_row::{hit_row, tag_star, HitRow, RowClick};
+use ncrs_ui_kit::file_icon::icon_kind;
+use ncrs_ui_kit::file_row::{tag_star, RowClick};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::hermes_kit::{self, ChipKind, MenuItem};
+use ncrs_ui_kit::hermes_kit::{self, MenuItem};
+use ncrs_ui_kit::hermes_state::HermesFileState;
+use ncrs_ui_kit::hit_card::{
+    hit_card, hit_card_titles, hit_detail_line, hit_ink, HitCard, HitIcon, HitSpan,
+};
 use ncrs_ui_kit::key_intercept::key_intercept;
 use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::layout;
@@ -25,7 +30,7 @@ use crate::ctx::{TogglePress, ToggleShortcuts, ViewCtx};
 use crate::engine::{LineMatch, SearchError};
 use crate::filters::{Facet, FacetValue, MailFilters, SearchFilters};
 use crate::message::SearchMessage;
-use crate::view_state::{FileResult, SearchField, SearchView};
+use crate::view_state::{FileResult, RowRef, SearchField, SearchView};
 
 mod mail;
 use mail::{mail_filter_controls, mail_result_row, mails_summary, mails_to_filter, origin_row};
@@ -65,11 +70,17 @@ pub fn view<'a>(
     } = ctx;
     let listed =
         search.scroll_offset..(search.scroll_offset + visible_rows).min(search.row_count());
-    let rows = listed.filter_map(|index| match search.results.get(index) {
-        Some(result) => result_row(search, result, index, is_active, lang, palette),
-        None => search
-            .mail_at(index)
-            .map(|found| mail_result_row(search, found, index, is_active, lang, palette)),
+    let rows = listed.filter_map(|index| match search.row_at(index)? {
+        RowRef::File(file) => {
+            let result = search.results.get(file)?;
+            result_row(search, result, index, is_active, lang, palette)
+        }
+        RowRef::Mail(place) => {
+            let found = search.mail.shown_at(place)?;
+            Some(mail_result_row(
+                search, found, index, is_active, lang, palette,
+            ))
+        }
     });
 
     let body: Element<'a, SearchMessage> = if search.row_count() == 0 {
@@ -77,13 +88,21 @@ pub fn view<'a>(
             .size(font_size::ROW)
             .color(palette.dim_text);
         let mut lines = Column::new().push(note).spacing(spacing::LINE_GAP);
-        if shows_mail_accounts_link(search) {
-            lines = lines.push(kit::button(
-                lang.text(Msg::SearchOpenAccounts),
-                Some(SearchMessage::OpenAccounts),
-                Tone::Secondary,
-                palette,
-            ));
+        if shows_mail_scope(search) {
+            lines = lines.push(
+                row![
+                    text(lang.text(Msg::SearchMailScopeNote))
+                        .size(font_size::ROW)
+                        .color(palette.dim_text),
+                    hermes_kit::link(
+                        lang.text(Msg::SearchOpenAccounts),
+                        Some(SearchMessage::OpenAccounts),
+                        palette,
+                    ),
+                ]
+                .spacing(spacing::XS)
+                .align_y(alignment::Vertical::Center),
+            );
         }
         container(lines).padding(spacing::CELL_PADDING_X).into()
     } else {
@@ -99,7 +118,13 @@ pub fn view<'a>(
             &toggle_for_press,
             &shortcuts
         ),
-        plain_column_header(palette, ColumnLayout::standard(lang)),
+        hit_card_titles(
+            lang.text(Msg::ColumnName),
+            lang.text(Msg::ColumnSize),
+            lang.text(Msg::ColumnModified),
+            lang.text(Msg::ColumnHermes),
+            palette,
+        ),
         container(body).height(Length::Fill).width(Length::Fill),
     ];
     mouse_area(kit::panel_frame(framed, palette))
@@ -616,7 +641,6 @@ fn status_line(search: &SearchView, lang: Language, palette: &Palette) -> (Strin
         let line = mails.unwrap_or_default();
         return (with_unfinished(line, search, lang), palette.dim_text);
     };
-    let files = totals.files.to_string();
     let mut line = if search.is_name_search() {
         fill_template(
             lang.text(Msg::SearchSummaryNames),
@@ -626,10 +650,9 @@ fn status_line(search: &SearchView, lang: Language, palette: &Palette) -> (Strin
             ],
         )
     } else {
-        let lines = totals.matches.to_string();
         fill_template(
-            lang.text(Msg::SearchSummaryContent),
-            &[("{files}", &files), ("{lines}", &lines)],
+            lang.text(Msg::SearchSummaryNameAndContent),
+            &[("{files}", &format::files_counted(totals.files, lang))],
         )
     };
     if totals.skipped > 0 {
@@ -672,14 +695,17 @@ fn with_unfinished(line: String, search: &SearchView, lang: Language) -> String 
     }
 }
 
-/// Whether the empty list is the "no mails" one, which points to the accounts.
-fn shows_mail_accounts_link(search: &SearchView) -> bool {
+/// Whether the empty list is a finished search that looked at mails, so it
+/// tells how far the mails reach and points to the accounts.
+fn shows_mail_scope(search: &SearchView) -> bool {
     let nothing_asked = search.names.trim().is_empty() && search.content_text().is_empty();
+    let files_done = !search.origin.includes_files() || search.totals.is_some();
     !search.folder_missing
         && !nothing_asked
         && !search.running
         && !search.mail.is_busy()
-        && !search.origin.includes_files()
+        && search.origin.includes_mails()
+        && files_done
 }
 
 /// What the empty result area says: how to start, or that nothing matched.
@@ -723,26 +749,66 @@ fn result_row<'a>(
         cursor: search.cursor == Some(index),
     };
     let height = search.row_height();
-    let third_line = search
-        .third_line
-        .then(|| third_line(search, result, mark.cursor && panel_active, lang, palette))
-        .flatten();
-    let prefix = Row::new().push(tag_star(
-        mark,
-        panel_active,
-        palette,
-        height,
-        SearchMessage::ToggleTagAt(index),
-    ));
-    Some(hit_row(
-        HitRow {
-            entry: result.entry()?,
+    let entry = result.entry()?;
+    let ink = hit_ink(mark, panel_active, palette);
+    let (chips, mut facts) = hit_details(search, result, lang);
+    let provenance = search.provenance_of(&result.path);
+    let from_mail = provenance
+        .and_then(|found| found.from_mail.as_ref())
+        .or_else(|| {
+            let hit = search
+                .filters
+                .as_ref()
+                .filter(|_| search.is_filtered())
+                .and_then(|filters| filters.hit_at(&result.path))?;
+            hit.from_mail.as_ref()
+        });
+    let came_by_mail = from_mail.map(|origin| {
+        fill_template(
+            lang.text(Msg::PanelFooterFromMail),
+            &[
+                ("{sender}", mail::sender_name(&origin.sender)),
+                (
+                    "{date}",
+                    &format::mail_day(origin.sent_at.map(SystemTime::from), search.now, lang),
+                ),
+            ],
+        )
+    });
+    if let Some(note) = &came_by_mail {
+        if !facts.is_empty() {
+            facts.push(HitSpan::Plain(" \u{b7} ".to_owned()));
+        }
+        facts.push(HitSpan::Plain(note.clone()));
+    }
+    let name = entry.name.to_string_lossy().into_owned();
+    let card = hit_card(
+        HitCard {
+            prefix: tag_star(
+                mark,
+                panel_active,
+                palette,
+                height,
+                SearchMessage::ToggleTagAt(index),
+            ),
+            icon: HitIcon::File(icon_kind(&entry, None)),
+            name,
+            size: if result.is_dir {
+                String::new()
+            } else {
+                format::size_compact(result.size, lang)
+            },
+            changed: format::stamp_short_of(result.modified, search.now, lang),
+            detail: hit_detail_line(&format::folder_below(&result.path, &search.root), ink),
+            chips,
+            facts,
+            state: provenance
+                .filter(|found| found.filed)
+                .map(|_| HermesFileState::Filed),
+            came_by_mail,
+            faded: false,
             mark,
-            scope: &search.root,
             height,
-            lang,
-            third_line,
-            on_context: Some(SearchMessage::ContextAt(index)),
         },
         panel_active,
         palette,
@@ -751,51 +817,40 @@ fn result_row<'a>(
             RowClick::Cursor => SearchMessage::RowClicked(index),
             RowClick::Open => SearchMessage::RowActivated(index),
         },
-        prefix,
-    ))
+    );
+    Some(
+        mouse_area(card)
+            .on_right_press(SearchMessage::ContextAt(index))
+            .into(),
+    )
 }
 
 /// What the third line of a hit says: the tags and facts of a document of the
 /// index, else the first matching line.
-fn third_line<'a>(
-    search: &'a SearchView,
-    result: &'a FileResult,
-    highlighted: bool,
+fn hit_details(
+    search: &SearchView,
+    result: &FileResult,
     lang: Language,
-    palette: &Palette,
-) -> Option<Element<'a, SearchMessage>> {
-    let dim = if highlighted {
-        palette.cursor_text
-    } else {
-        palette.dim_text
-    };
+) -> (Vec<String>, Vec<HitSpan>) {
     if let Some((filters, hit)) = search
         .filters
         .as_ref()
         .filter(|_| search.is_filtered())
         .and_then(|filters| filters.hit_at(&result.path).map(|hit| (filters, hit)))
     {
-        return Some(index_details(filters, hit, dim, lang, palette));
+        return index_details(filters, hit, lang);
     }
-    let first = result.first_match()?;
-    let more = more_matches_text(result, lang).map(|count| {
-        text(count)
-            .size(font_size::SMALL)
-            .font(ncrs_ui_kit::APP_FONT)
-            .color(dim)
-            .wrapping(Wrapping::None)
-            .into()
-    });
-    Some(
-        row![rich_text(match_spans(first, highlighted, palette))
-            .size(font_size::SMALL)
-            .font(ncrs_ui_kit::APP_FONT)
-            .wrapping(Wrapping::None)]
-        .extend(more)
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center)
-        .into(),
-    )
+    if !search.third_line {
+        return (Vec::new(), Vec::new());
+    }
+    let Some(first) = result.first_match() else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut spans = match_spans(first);
+    if let Some(count) = more_matches_text(result, lang) {
+        spans.push(HitSpan::Plain(format!("  {count}")));
+    }
+    (Vec::new(), spans)
 }
 
 /// The "+3" behind the first matching line; nothing for a file with one.
@@ -810,13 +865,11 @@ fn more_matches_text(result: &FileResult, lang: Language) -> Option<String> {
 }
 
 /// A document of the index: the tags it has, and the date and the amount.
-fn index_details<'a>(
+fn index_details(
     filters: &SearchFilters,
     hit: &QueryHit,
-    dim: iced::Color,
     lang: Language,
-    palette: &Palette,
-) -> Element<'a, SearchMessage> {
+) -> (Vec<String>, Vec<HitSpan>) {
     let kinds = filters.kinds();
     let fields = &hit.fields;
     let own = fields.own_tags();
@@ -827,8 +880,9 @@ fn index_details<'a>(
         .collect();
     let chips = automatic
         .into_iter()
-        .map(|tag| (tag, ChipKind::Automatic))
-        .chain(own.into_iter().map(|tag| (tag, ChipKind::Own)));
+        .chain(own)
+        .map(|tag| lang.kind_label(kinds, &tag).into_owned())
+        .collect();
     let facts = [
         fields.date.map(|day| day.format("%Y-%m-%d").to_string()),
         fields
@@ -840,35 +894,13 @@ fn index_details<'a>(
     .flatten()
     .collect::<Vec<_>>()
     .join(" · ");
-    row![
-        Row::with_children(chips.map(|(tag, kind)| {
-            hermes_kit::chip(&lang.tag_label(kinds, &tag), kind, None, palette)
-        }))
-        .spacing(hermes_kit::GAP_XS)
-        .align_y(alignment::Vertical::Center),
-        text(facts)
-            .size(font_size::SMALL)
-            .color(dim)
-            .wrapping(Wrapping::None),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center)
-    .into()
+    (chips, vec![HitSpan::Plain(facts)])
 }
 
 /// The line cut at the matches, which are drawn bold and underlined. Ranges
 /// come from the engine as byte offsets into the stored text; one that does not
 /// fall on characters of it is skipped rather than trusted.
-fn match_spans<'a>(
-    matched: &'a LineMatch,
-    highlighted: bool,
-    palette: &Palette,
-) -> Vec<Span<'a, ()>> {
-    let plain = if highlighted {
-        palette.cursor_text
-    } else {
-        palette.dim_text
-    };
+fn match_spans(matched: &LineMatch) -> Vec<HitSpan> {
     let mut spans = Vec::new();
     let mut at = 0;
     for range in &matched.ranges {
@@ -879,19 +911,14 @@ fn match_spans<'a>(
             continue;
         };
         if !before.is_empty() {
-            spans.push(span(before).color(plain));
+            spans.push(HitSpan::Plain(before.to_owned()));
         }
-        spans.push(
-            span(hit)
-                .color(if highlighted { plain } else { palette.text })
-                .font(ncrs_ui_kit::APP_FONT_BOLD)
-                .underline(true),
-        );
+        spans.push(HitSpan::Match(hit.to_owned()));
         at = range.end;
     }
     if let Some(rest) = matched.text.get(at..) {
         if !rest.is_empty() {
-            spans.push(span(rest).color(plain));
+            spans.push(HitSpan::Plain(rest.to_owned()));
         }
     }
     spans

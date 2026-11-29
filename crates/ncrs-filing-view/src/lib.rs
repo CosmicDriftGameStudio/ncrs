@@ -24,7 +24,7 @@ pub mod view;
 pub use action::Action;
 pub use ctx::{Ctx, ViewCtx};
 pub use keys::{filing_key, key_facts, KeyFacts};
-pub use mail::{open_mail, MailMessage, MailSession, Server};
+pub use mail::{open_mail, BlockedAccount, MailMessage, MailSession, Server};
 pub use message::Message;
 pub use state::{
     busy_source, is_open, is_running, question_is_open, stop, tab_title, Change, Link, Outcome,

@@ -9,8 +9,10 @@ use std::path::PathBuf;
 use ncrs_filing::filing::{ActivityBatch, ActivityMail, ActivityRuleStage, ActivityUndo};
 use ncrs_index::{BatchId, DocumentId, RuleId};
 
-/// How many runs the page lists.
+/// How many runs the page lists, until the user asks for all.
 pub const MAX_BATCHES: usize = 20;
+/// How many runs "Alles zeigen" reads.
+pub const ALL_BATCHES: usize = 500;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Reading {
@@ -55,6 +57,8 @@ pub struct ActivityPage {
     questions: VecDeque<RuleQuestion>,
     /// The mail accounts with trouble, each worded "Firma: Passwort abgelehnt".
     mailbox_trouble: Vec<String>,
+    shows_all: bool,
+    now: std::time::SystemTime,
 }
 
 impl ActivityPage {
@@ -72,7 +76,45 @@ impl ActivityPage {
             result: None,
             questions: VecDeque::new(),
             mailbox_trouble: Vec::new(),
+            shows_all: false,
+            now: std::time::SystemTime::now(),
         }
+    }
+
+    /// The moment "Heute" and "Gestern" are counted from; fixed for pictures.
+    pub fn with_now(mut self, now: std::time::SystemTime) -> Self {
+        self.now = now;
+        self
+    }
+
+    pub fn now(&self) -> std::time::SystemTime {
+        self.now
+    }
+
+    /// How many runs to read: the first ones, or every one after "Alles zeigen".
+    pub fn limit(&self) -> usize {
+        if self.shows_all {
+            ALL_BATCHES
+        } else {
+            MAX_BATCHES
+        }
+    }
+
+    pub fn show_all(&mut self) {
+        self.shows_all = true;
+    }
+
+    /// There may be older runs than the ones listed.
+    pub fn has_older_runs(&self) -> bool {
+        !self.shows_all && self.batches().len() >= MAX_BATCHES
+    }
+
+    /// The account (by its name) has a rejected password or another trouble.
+    pub fn account_has_trouble(&self, account: &str) -> bool {
+        let name = self.account_name(account);
+        self.mailbox_trouble
+            .iter()
+            .any(|trouble| trouble.split_once(':').is_some_and(|(who, _)| who == name))
     }
 
     pub fn with_mailbox_trouble(mut self, trouble: Vec<String>) -> Self {
@@ -106,6 +148,43 @@ impl ActivityPage {
             .iter()
             .find(|(known, _)| known == id)
             .map_or(id, |(_, name)| name.as_str())
+    }
+
+    /// "Heute 14:02", "Gestern 09:12", "25.11. 18:40".
+    pub fn short_time(&self, at: i64, lang: ncrs_i18n::Language) -> String {
+        use chrono::TimeZone as _;
+        let Some(moment) = chrono::DateTime::<chrono::Utc>::from_timestamp(at, 0) else {
+            return String::new();
+        };
+        if !self.utc_times {
+            return ncrs_ui_kit::format::stamp_short_of(
+                u64::try_from(at).ok().map(|seconds| {
+                    std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds)
+                }),
+                self.now,
+                lang,
+            );
+        }
+        let as_written = |when: chrono::DateTime<chrono::Utc>| {
+            chrono::Local
+                .from_local_datetime(&when.naive_utc())
+                .single()
+        };
+        let now = chrono::DateTime::<chrono::Utc>::from(self.now);
+        match (as_written(moment), as_written(now)) {
+            (Some(at_local), Some(now_local)) => {
+                ncrs_ui_kit::format::stamp_short(at_local, now_local, lang)
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// [`Self::short_time`] without the clock: "Heute", "Gestern", "25.11.".
+    pub fn short_day(&self, at: i64, lang: ncrs_i18n::Language) -> String {
+        let stamp = self.short_time(at, lang);
+        stamp
+            .rsplit_once(' ')
+            .map_or(stamp.clone(), |(day, _clock)| day.to_owned())
     }
 
     pub fn time_text(&self, at: Option<std::time::SystemTime>) -> String {

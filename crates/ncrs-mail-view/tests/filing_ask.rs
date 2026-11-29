@@ -104,7 +104,7 @@ fn ok_on_a_suggestion_moves_the_mail_there_and_keeps_the_undo() {
         &ctx,
     );
     assert_eq!(fake.calls(), vec![Call::Move(mail, INVOICES.to_owned())]);
-    assert!(state.notice().unwrap().starts_with("Moved to"));
+    assert!(state.notice().unwrap().starts_with("1 einsortiert"));
 }
 
 #[test]

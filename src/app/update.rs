@@ -483,8 +483,13 @@ impl App {
             }
             Message::ShowMail(id) => self.show_mail(id),
             Message::ShowMailOfFile(path) => self.show_mail_of_file(&path),
+            Message::MailBox(inner) => {
+                let actions = self.panels.update_mail_box(inner);
+                self.run_panel_actions(actions)
+            }
             Message::OpenMailbox { account, folder } => self.open_mailbox(account, folder),
             Message::MailLookedUp(found) => self.mail_looked_up(found),
+            Message::MailFromFileLookedUp(found) => self.mail_from_file_looked_up(found),
             Message::OpenSpace => self.open_space(),
             Message::CloseSpace => {
                 self.close_space();

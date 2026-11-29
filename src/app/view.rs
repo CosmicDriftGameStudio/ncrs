@@ -23,10 +23,9 @@ impl App {
                     let panels = &self.panels;
                     Box::new(move |entry: &fs::FileEntry| {
                         let cell = panel::hermes_cell_of(entry, column, lang, &palette);
-                        if panels.has_mail_mark(&entry.path) {
-                            cell.with_mail_mark(lang.text(Msg::PanelMailMarkHint).to_owned())
-                        } else {
-                            cell
+                        match panels.mail_mark_hint(&entry.path, lang) {
+                            Some(hint) => cell.with_mail_mark(hint),
+                            None => cell,
                         }
                     }) as ncrs_files::HermesCellOf<'_>
                 });
@@ -55,6 +54,10 @@ impl App {
         };
 
         let side_view_plain = |side: PanelSide| match self.search.view.as_ref() {
+            _ if self.hermes_pane_shown() && side == self.mail_side.other() => {
+                self.hermes_pane_area().into()
+            }
+            _ if self.mail_owns_side(side) => self.mail_side_view(side),
             _ if self.ops.trash_view.is_some() && side == self.ops.trash_side => {
                 self.trash_panel(side)
             }
@@ -115,7 +118,7 @@ impl App {
 
         let below_title_bar = if self.filing_shown() {
             self.filing_area()
-        } else if self.mail_shown() {
+        } else if self.mail_page_shown() {
             self.mail_area()
         } else if self.space_shown() {
             self.space_area()
@@ -129,7 +132,7 @@ impl App {
             self.viewer_area()
         } else if self.monitor_shown() {
             self.monitor_area()
-        } else if self.hermes_chat_shown() {
+        } else if self.hermes_tab_shown() {
             self.hermes_chat_area()
         } else if let Some(state) = self
             .settings
@@ -170,11 +173,12 @@ impl App {
                     palette: &self.palette,
                 })
                 .map(Message::CommandLine),
-                fkeys::view_dimmed(
-                    &self.function_key_bar(),
-                    &self.function_key_dimmed(),
-                    &self.palette,
-                ),
+                self.mail_function_keys()
+                    .unwrap_or_else(|| fkeys::view_dimmed(
+                        &self.function_key_bar(),
+                        &self.function_key_dimmed(),
+                        &self.palette,
+                    )),
                 statusbar::view(
                     self.active_panel(),
                     self.lang,
@@ -218,6 +222,7 @@ impl App {
                         }),
                         date_format: self.columns.date_format,
                         mail_trouble: self.mail_trouble_line(),
+                        mail: self.mail_status(),
                     },
                     self.status_error(),
                     self.search_status(),

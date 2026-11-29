@@ -1,50 +1,28 @@
 //! F5: handing over the attachments of the marked mails, and the answer to a name already taken.
 
 use iced::Task;
-use ncrs_i18n::Msg;
 
 use super::{ask, nothing, Outcome};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::state::{
-    MovePicker, PickerPurpose, SaveConflict, State, CONFLICT_ALL, CONFLICT_CHOICES,
-    CONFLICT_KEEP_BOTH, CONFLICT_REPLACE, CONFLICT_SKIP,
+    MovePicker, PickerPurpose, SaveConflict, State, CONFLICT_ALL, CONFLICT_CANCEL,
+    CONFLICT_CHOICES, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 
-const CHECKED: &str = "✓ ";
-
-/// The menu that asks what to do with the file that is there already. The choices apply to the
-/// first clashing file, or, with "for all files" on, to every one that is left.
-fn conflict_picker(conflict: SaveConflict, cursor: usize, ctx: &Ctx) -> MovePicker {
-    let name = conflict
-        .existing
-        .first()
-        .and_then(|path| path.file_name())
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let label = |msg: Msg| crate::texts::fill(ctx.lang, msg, &[("{name}", &name)]);
-    let mut folders = vec![
-        (
-            CONFLICT_REPLACE.to_owned(),
-            label(Msg::MailViewConflictReplace),
-        ),
-        (
-            CONFLICT_KEEP_BOTH.to_owned(),
-            label(Msg::MailViewConflictKeepBoth),
-        ),
-        (CONFLICT_SKIP.to_owned(), label(Msg::MailViewConflictSkip)),
-    ];
-    if conflict.clashing_parts.len() > 1 {
-        let all = ctx.lang.text(Msg::ConflictApplyAll);
-        folders.push((
-            CONFLICT_ALL.to_owned(),
-            if conflict.for_all {
-                format!("{CHECKED}{all}")
-            } else {
-                all.to_owned()
-            },
-        ));
-    }
+/// The dialog that asks what to do with the file that is there already; the entries follow the
+/// buttons of the dialog, the last one is its "for all files" box. The answer holds for the first
+/// clashing file or, with the box ticked, for every one that is left.
+fn conflict_picker(conflict: SaveConflict, cursor: usize) -> MovePicker {
+    let folders = [
+        CONFLICT_CANCEL,
+        CONFLICT_SKIP,
+        CONFLICT_REPLACE,
+        CONFLICT_ALL,
+    ]
+    .into_iter()
+    .map(|key| (key.to_owned(), String::new()))
+    .collect();
     MovePicker {
         purpose: PickerPurpose::SaveConflict(conflict),
         folders,
@@ -52,16 +30,47 @@ fn conflict_picker(conflict: SaveConflict, cursor: usize, ctx: &Ctx) -> MovePick
     }
 }
 
+/// Left, Right and Tab walk the three buttons of the dialog and wrap; from the box they go
+/// back to the first or the last button.
+pub(in crate::update) fn conflict_side(state: &mut State, delta: i8) -> Outcome {
+    if let Some(picker) = state.move_picker.as_mut() {
+        if matches!(picker.purpose, PickerPurpose::SaveConflict(_)) {
+            let buttons = CONFLICT_CHOICES;
+            picker.cursor = match (picker.cursor >= buttons, delta < 0) {
+                (true, false) => 0,
+                (true, true) => buttons - 1,
+                (false, false) => (picker.cursor + 1) % buttons,
+                (false, true) => (picker.cursor + buttons - 1) % buttons,
+            };
+        }
+    }
+    nothing()
+}
+
+/// Space ticks "for all files" and leaves the focused button where it is.
+pub(in crate::update) fn conflict_toggle_all(state: &mut State) -> Outcome {
+    if let Some(MovePicker {
+        purpose: PickerPurpose::SaveConflict(conflict),
+        ..
+    }) = state.move_picker.as_mut()
+    {
+        conflict.for_all = !conflict.for_all;
+    }
+    nothing()
+}
+
 pub(in crate::update) fn resolve_conflict(
     state: &mut State,
     mut conflict: SaveConflict,
     choice: &str,
-    ctx: &Ctx,
 ) -> Outcome {
+    if choice == CONFLICT_CANCEL {
+        return nothing();
+    }
     if choice == CONFLICT_ALL {
         conflict.for_all = !conflict.for_all;
         let last = CONFLICT_CHOICES;
-        state.move_picker = Some(conflict_picker(conflict, last, ctx));
+        state.move_picker = Some(conflict_picker(conflict, last));
         return nothing();
     }
     let decided = if conflict.for_all {
@@ -77,7 +86,7 @@ pub(in crate::update) fn resolve_conflict(
         _ => {}
     }
     if !conflict.clashing_parts.is_empty() {
-        state.move_picker = Some(conflict_picker(conflict, 0, ctx));
+        state.move_picker = Some(conflict_picker(conflict, 0));
         return nothing();
     }
     let SaveConflict {
@@ -166,7 +175,6 @@ pub(in crate::update) fn save_attachments(state: &mut State, ctx: &Ctx) -> Outco
             for_all: false,
         },
         0,
-        ctx,
     ));
     nothing()
 }

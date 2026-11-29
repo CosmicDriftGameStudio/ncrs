@@ -178,7 +178,10 @@ where
     let mut index = open_index().map_err(index_error)?;
     let secret = resolve_secret(account, secrets).await?;
     let mut session = open_session(account, &secret.credential()).await?;
-    let folders = folders_to_sync(&mut session, account).await?;
+    let (folders, listed) = folders_to_sync(&mut session, account).await?;
+    index
+        .save_mail_server_folders(&account.id, &listed)
+        .map_err(index_error)?;
     let mut run = Run {
         account,
         text_chain,
@@ -299,18 +302,24 @@ impl Run<'_> {
 }
 
 /// The folders to read: those the account names (by the server's name or the shown one), else
-/// every folder; for Gmail only `All Mail`, where every mail is once.
+/// every folder; for Gmail only `All Mail`, where every mail is once. The second part is every
+/// folder the server lists, as the server's name and the shown one.
 async fn folders_to_sync(
     session: &mut ImapSession,
     account: &MailAccount,
-) -> Result<Vec<String>, MailError> {
+) -> Result<(Vec<String>, Vec<(String, String)>), MailError> {
     let listed = list_selectable(session).await?;
+    let shown: Vec<(String, String)> = listed
+        .iter()
+        .map(|(name, _purposes)| (name.raw.clone(), name.display.clone()))
+        .collect();
     if account.kind == MailKind::Gmail {
-        return listed
+        let all_mail = listed
             .into_iter()
             .find(|(_name, purposes)| purposes.contains(&SpecialFolder::AllMail))
             .map(|(name, _purposes)| vec![name.raw])
-            .ok_or_else(|| MailError::Protocol("the server has no All Mail folder".to_owned()));
+            .ok_or_else(|| MailError::Protocol("the server has no All Mail folder".to_owned()))?;
+        return Ok((all_mail, shown));
     }
     let chosen = |name: &FolderName| {
         account.folders.is_empty()
@@ -319,12 +328,13 @@ async fn folders_to_sync(
                 .iter()
                 .any(|wanted| *wanted == name.raw || *wanted == name.display)
     };
-    Ok(listed
+    let to_sync = listed
         .into_iter()
         .map(|(name, _purposes)| name)
         .filter(chosen)
         .map(|name| name.raw)
-        .collect())
+        .collect();
+    Ok((to_sync, shown))
 }
 
 /// Waits on the inbox until it says something, the wait times out, or the stop comes.

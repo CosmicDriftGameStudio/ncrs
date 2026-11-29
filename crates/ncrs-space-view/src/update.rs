@@ -155,6 +155,10 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             state.worktrees_expanded = true;
             nothing()
         }
+        Message::LogToggled => {
+            state.log_folded = !state.log_folded;
+            nothing()
+        }
         Message::ExpandBuilds => {
             state.builds_expanded = true;
             nothing()

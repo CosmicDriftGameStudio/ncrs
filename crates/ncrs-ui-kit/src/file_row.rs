@@ -589,12 +589,12 @@ impl<'a, M: 'a> HermesCell<'a, M> {
         };
         let inner: Element<'a, M> = match self.mail_label.clone() {
             Some(label) => row![
+                state,
                 hint(
                     kit::icon(Icon::Mail, self.palette.dim_text),
                     label,
                     &self.palette
                 ),
-                state,
             ]
             .spacing(ICON_COUNT_GAP)
             .align_y(alignment::Vertical::Center)

@@ -5,11 +5,15 @@ use iced::{alignment, Element, Length};
 
 use ncrs_config::system_monitor::{DriveColumn, NetworkUnit};
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::data_table::{data_table, SortMark, TableCell, TableColumn, TableRow};
+use ncrs_ui_kit::data_table::{
+    data_table, data_table_with_lines, SortMark, TableCell, TableColumn, TableRow,
+};
+use ncrs_ui_kit::drive_bar_line::{drive_bar_line, DriveBarLine};
+use ncrs_ui_kit::format::size_compact;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::meter::{
-    level_text_color, meter, meter_by_level, meter_level, meter_level_from, Meter, MeterLevel,
+    level_text_color, meter, meter_level, meter_level_from, Meter, MeterLevel,
 };
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::page_text::{page_band, page_heading, page_line};
@@ -109,9 +113,9 @@ fn meters<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> Page<'a
         fill_template(
             lang.text(msg),
             &[
-                ("{used}", &short_size(usage.used)),
-                ("{total}", &short_size(usage.total)),
-                ("{free}", &short_size(usage.free)),
+                ("{used}", &size_compact(usage.used, lang)),
+                ("{total}", &size_compact(usage.total, lang)),
+                ("{free}", &size_compact(usage.free, lang)),
             ],
         )
     };
@@ -215,6 +219,7 @@ fn drives_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option<
         right(Msg::MonitorDriveRead),
         right(Msg::MonitorDriveWritten),
     ];
+    let home_at = state.home_drive_position();
     let rows = drives
         .iter()
         .enumerate()
@@ -224,7 +229,7 @@ fn drives_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option<
                 drive_level(drive.used_percent(), state.space.warn_from_percent),
                 palette,
             );
-            TableRow {
+            let table_row = TableRow {
                 cells: vec![
                     TableCell::plain(if drive.name.is_empty() {
                         drive.mount.display().to_string()
@@ -232,34 +237,26 @@ fn drives_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option<
                         drive.name.clone()
                     }),
                     TableCell {
-                        text: short_size(shown),
+                        text: size_compact(shown, lang),
                         color: Some(color),
                     },
-                    TableCell::plain(short_size(drive.total)),
+                    TableCell::plain(size_compact(drive.total, lang)),
                     TableCell::plain(rate_or_dash(drive.read_per_second, bits)),
                     TableCell::plain(rate_or_dash(drive.written_per_second, bits)),
                 ],
                 is_cursor: state.drive_focus == Some(position),
                 on_press: Some(MonitorMessage::OpenDrive(drive.mount.clone())),
                 on_right_press: None,
-            }
+            };
+            let line = drive_line(drive, home_at == Some(position), state, lang, palette);
+            (table_row, Some(line))
         })
         .collect();
-    let home_at = state.home_drive_position();
-    let mut block = column![
+    let block = column![
         heading(lang.text(Msg::MonitorDrives), palette),
-        data_table(&columns, rows, palette)
+        data_table_with_lines(&columns, rows, palette)
     ]
     .spacing(spacing::M);
-    for (position, drive) in drives.iter().enumerate() {
-        block = block.push(drive_meter(
-            drive,
-            home_at == Some(position),
-            state,
-            lang,
-            palette,
-        ));
-    }
     let note = fill_template(
         lang.text(Msg::MonitorSpaceNote),
         &[("{percent}", &state.space.warn_from_percent.to_string())],
@@ -273,8 +270,8 @@ pub fn drive_level(used_percent: f32, warn_from_percent: u8) -> MeterLevel {
     meter_level_from(used_percent, f32::from(warn_from_percent))
 }
 
-/// The bar of one drive; the home drive also offers "Make space…".
-fn drive_meter<'a>(
+/// The line under one drive: its bar and figures; the home drive also offers "Make space…".
+fn drive_line<'a>(
     drive: &DriveRow,
     is_home: bool,
     state: &State,
@@ -289,42 +286,36 @@ fn drive_meter<'a>(
     let detail = fill_template(
         lang.text(Msg::MonitorSpaceUsedOf),
         &[
-            ("{used}", &short_size(drive.used())),
-            ("{total}", &short_size(drive.total)),
-            ("{free}", &short_size(drive.available)),
+            ("{used}", &size_compact(drive.used(), lang)),
+            ("{total}", &size_compact(drive.total, lang)),
+            ("{free}", &size_compact(drive.available, lang)),
         ],
     );
-    let title = if drive.name.is_empty() {
-        drive.mount.display().to_string()
-    } else {
-        drive.name.clone()
-    };
-    let bar = meter_by_level(
-        Meter {
-            title: &title,
-            value: &value,
+    let level = drive_level(percent, state.space.warn_from_percent);
+    let action = is_home.then(|| {
+        let tone = if level == MeterLevel::Normal {
+            Tone::Secondary
+        } else {
+            Tone::Warning
+        };
+        let button_label = lang.text(Msg::MonitorSpaceButton);
+        let press = Some(MonitorMessage::OpenSpace);
+        if state.space.key.is_empty() {
+            kit::button(button_label, press, tone, palette)
+        } else {
+            kit::key_button(button_label, &state.space.key, press, tone, palette)
+        }
+    });
+    drive_bar_line(
+        DriveBarLine {
             fraction: percent / 100.0,
-            level: drive_level(percent, state.space.warn_from_percent),
-            detail: &detail,
+            level,
+            value,
+            detail,
+            action,
         },
         palette,
-    );
-    if !is_home {
-        return bar;
-    }
-    let tone = if drive_level(percent, state.space.warn_from_percent) == MeterLevel::Normal {
-        Tone::Secondary
-    } else {
-        Tone::Warning
-    };
-    let button_label = lang.text(Msg::MonitorSpaceButton);
-    let press = Some(MonitorMessage::OpenSpace);
-    let button = if state.space.key.is_empty() {
-        kit::button(button_label, press, tone, palette)
-    } else {
-        kit::key_button(button_label, &state.space.key, press, tone, palette)
-    };
-    column![bar, button].spacing(spacing::M).into()
+    )
 }
 
 fn sensors_block<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> Option<Page<'a>> {

@@ -448,6 +448,8 @@ fn mail_hit(id: i64, account: &str, folder: &str) -> ncrs_index::MailHit {
         sent_at: None,
         gone_since: None,
         snippet: None,
+        size: None,
+        tags: Vec::new(),
         attachment_names: Vec::new(),
         filed_to: None,
         recognised: None,
@@ -456,14 +458,147 @@ fn mail_hit(id: i64, account: &str, folder: &str) -> ncrs_index::MailHit {
 
 fn view_with_mails(origin: Origin) -> SearchView {
     let mut view = view_with(vec![found("/root/a.txt", &[1]), found("/root/b.txt", &[2])]);
+    view.origin = origin;
     view.mail.ask("rent");
-    view.mail.ran(vec![
+    view.mail_ran(vec![
         mail_hit(7, "work", "INBOX"),
         mail_hit(8, "home", "INBOX"),
         mail_hit(9, "work", "Archive"),
     ]);
-    view.origin = origin;
     view
+}
+
+fn day(days: u64) -> SystemTime {
+    SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(days * 86_400)
+}
+
+fn dated_mail(id: i64, days: i64) -> ncrs_index::MailHit {
+    ncrs_index::MailHit {
+        sent_at: chrono::DateTime::from_timestamp(days * 86_400, 0),
+        ..mail_hit(id, "work", "INBOX")
+    }
+}
+
+fn dated_file(path: &str, days: u64) -> SearchEvent {
+    SearchEvent::File {
+        path: PathBuf::from(path),
+        lines: Vec::new(),
+        size: 0,
+        modified: Some(day(days)),
+    }
+}
+
+/// Files a (day 10) and c (day 30), mails 7 (day 20) and 8 (day 40).
+fn mixed_view() -> SearchView {
+    let mut view = SearchView::new(PathBuf::from("/root"));
+    view.origin = Origin::All;
+    view.begin(1);
+    view.apply_events(vec![
+        dated_file("/root/a.txt", 10),
+        dated_file("/root/c.txt", 30),
+    ]);
+    view.mail.ask("rent");
+    view.mail_ran(vec![dated_mail(7, 20), dated_mail(8, 40)]);
+    view
+}
+
+fn row_order(view: &SearchView) -> Vec<String> {
+    (0..view.row_count())
+        .map(|index| match view.row_at(index).unwrap() {
+            RowRef::File(file) => view.results[file].path.display().to_string(),
+            RowRef::Mail(_) => format!("mail {}", view.mail_at(index).unwrap().hit.id.number()),
+        })
+        .collect()
+}
+
+#[test]
+fn files_and_mails_are_one_list_by_date_newest_first() {
+    let view = mixed_view();
+
+    assert_eq!(
+        row_order(&view),
+        ["mail 8", "/root/c.txt", "mail 7", "/root/a.txt"]
+    );
+}
+
+#[test]
+fn without_mails_the_files_stay_in_the_order_of_the_results() {
+    let mut view = mixed_view();
+
+    view.choose_origin(Origin::Files);
+
+    assert_eq!(row_order(&view), ["/root/a.txt", "/root/c.txt"]);
+}
+
+#[test]
+fn the_cursor_walks_a_mixed_list_and_names_file_or_mail_on_each_row() {
+    let mut view = mixed_view();
+
+    view.first(10);
+    assert_eq!(view.cursor_mail(), Some(DocumentId::from_number(8)));
+    assert_eq!(view.cursor_target(), None);
+    view.move_cursor(1, 10);
+    assert_eq!(view.cursor_mail(), None);
+    assert_eq!(
+        view.cursor_target().unwrap().0,
+        PathBuf::from("/root/c.txt")
+    );
+    view.last(10);
+    assert_eq!(
+        view.cursor_target().unwrap().0,
+        PathBuf::from("/root/a.txt")
+    );
+}
+
+#[test]
+fn marking_a_file_in_a_mixed_list_follows_its_row_not_its_place_in_the_results() {
+    let mut view = mixed_view();
+
+    view.select_row(1, 10);
+    view.tag_and_move(1, 10);
+
+    assert!(view.is_tagged(1), "c.txt is on row 1");
+    assert!(!view.is_tagged(3), "a.txt is on row 3");
+    assert_eq!(view.cursor, Some(2));
+    assert_eq!(view.action_files(), [PathBuf::from("/root/c.txt")]);
+    view.tag_and_move(1, 10);
+    assert!(!view.is_tagged(2), "a mail row takes no mark");
+}
+
+#[test]
+fn the_cursor_stays_on_its_row_when_a_newer_hit_sorts_in_front() {
+    let mut view = mixed_view();
+    view.select_row(2, 10);
+    assert_eq!(view.cursor_mail(), Some(DocumentId::from_number(7)));
+
+    view.apply_event(dated_file("/root/new.txt", 50));
+
+    assert_eq!(view.cursor, Some(3));
+    assert_eq!(view.cursor_mail(), Some(DocumentId::from_number(7)));
+}
+
+#[test]
+fn scrolling_and_the_last_row_count_the_mixed_rows() {
+    let mut view = mixed_view();
+
+    view.last(2);
+
+    assert_eq!(view.cursor, Some(3));
+    assert_eq!(view.scroll_offset, 2);
+}
+
+#[test]
+fn only_the_file_rows_in_view_are_asked_for_their_provenance_once() {
+    let mut view = mixed_view();
+
+    let first = view.provenance_to_ask(2);
+    let again = view.provenance_to_ask(2);
+    view.scroll_offset = 2;
+    let rest = view.provenance_to_ask(2);
+
+    assert_eq!(first, [PathBuf::from("/root/c.txt")]);
+    assert!(again.is_empty());
+    assert_eq!(rest, [PathBuf::from("/root/a.txt")]);
 }
 
 #[test]
@@ -515,8 +650,7 @@ fn the_account_facet_narrows_the_listed_mails_and_the_rows() {
     let mut view = view_with_mails(Origin::Mails);
     view.clear_results();
 
-    view.mail
-        .toggle(crate::filters::MailFacetValue::Account("work".to_owned()));
+    view.toggle_mail_facet(crate::filters::MailFacetValue::Account("work".to_owned()));
 
     assert_eq!(view.row_count(), 2);
     assert_eq!(view.mail_at(1).unwrap().hit.id, DocumentId::from_number(9));

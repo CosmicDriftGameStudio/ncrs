@@ -78,6 +78,25 @@ pub struct MailSuggestion {
     pub misfits: Vec<MailMisfit>,
 }
 
+const TRASH_FOLDER_NAMES: [&str; 6] = [
+    "trash",
+    "papierkorb",
+    "deleted items",
+    "deleted messages",
+    "gelöschte elemente",
+    "bin",
+];
+
+impl MailSuggestion {
+    /// The mail goes to the trash afterwards: taking the rule deletes mail.
+    pub fn deletes_mail(&self) -> bool {
+        self.move_to_folder.as_deref().is_some_and(|folder| {
+            let last = folder.rsplit(['/', '.', '>']).next().unwrap_or(folder);
+            TRASH_FOLDER_NAMES.contains(&last.trim().to_lowercase().as_str())
+        })
+    }
+}
+
 /// A suggestion the user took or turned down.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailDecided {
@@ -114,12 +133,21 @@ struct Filed<'a> {
     documents: Vec<(usize, usize, String)>,
 }
 
+/// `learning_off` holds the ids of the accounts whose setting forbids rules from their mail:
+/// they are neither read nor listed.
 pub fn suggest_mail_rules(
     access: &SortingAccess,
     model: Option<&dyn ChatModel>,
-    sources: &[MailSortSource],
+    all_sources: &[MailSortSource],
+    learning_off: &[String],
     stop: Option<&AtomicBool>,
 ) -> Result<MailSuggestions, SuggestError> {
+    let learning: Vec<MailSortSource> = all_sources
+        .iter()
+        .filter(|source| !learning_off.contains(&source.account))
+        .cloned()
+        .collect();
+    let sources = learning.as_slice();
     let accounts = accounts_of(sources);
     let mut materials: Vec<(TargetId, Material)> = Vec::new();
     for id in sources.iter().flat_map(|source| &source.targets) {

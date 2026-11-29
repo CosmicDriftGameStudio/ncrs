@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use ncrs_core::PanelSide;
-use ncrs_index::{MailHit, Origin, QueryHit};
+use ncrs_index::{FileProvenance, MailHit, Origin, QueryHit};
 
 use crate::engine::SearchEvent;
 use crate::filters::{Facet, FacetValue, MailFacet, MailFacetValue};
@@ -75,6 +75,12 @@ pub enum SearchMessage {
         generation: u64,
         result: Result<Vec<MailHit>, String>,
     },
+    /// Where the files in view came from and whether Hermes filed them. Keyed
+    /// by path, so a late answer of an older search does no harm.
+    ProvenanceLoaded(Result<Vec<FileProvenance>, String>),
+    /// "Remove from index" was clicked on the mail in row `index`.
+    RemoveMailFromIndex(usize),
+    MailRemoved(Result<bool, String>),
     /// The origin was clicked: files, mails or both.
     SetOrigin(Origin),
     /// An arrow key while the origin has the keys: the neighbour of the

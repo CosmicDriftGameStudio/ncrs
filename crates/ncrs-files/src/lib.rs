@@ -24,6 +24,9 @@ pub mod hit_list;
 pub mod hit_list_flow;
 pub mod keys;
 pub mod load_flow;
+#[cfg(test)]
+mod mail_board_tests;
+pub mod mail_box;
 pub mod mail_origin;
 #[cfg(test)]
 mod mail_snapshot_tests;
@@ -54,6 +57,9 @@ pub use action::Action;
 pub use ctx::{ColumnSettings, Ctx, HermesCellOf, ViewCtx};
 pub use favourites_bar::{FavouriteMenu, FavouritesBarMessage};
 pub use header_menu::{header_menu_view, HeaderMenu};
+pub use mail_box::{
+    mail_box_view, MailBlock, MailBox, MailBoxMessage, MailDirection, MailStep, MailTrace,
+};
 pub use mail_origin::{MailFiled, MailOrigin, MailReceived, MailSent};
 pub use menu_message::MenuMessage;
 pub use message::PanelMessage;

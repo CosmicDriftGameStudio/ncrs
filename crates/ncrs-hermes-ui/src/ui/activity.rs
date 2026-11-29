@@ -5,26 +5,35 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use iced::widget::column;
-use iced::{Element, Size};
+use iced::Element;
 use ncrs_config::palette::Palette;
 use ncrs_filing::filing::{ActivityBatch, ActivityMail};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{BatchKind, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
+use ncrs_ui_kit::activity_rows::{
+    inline_question, mail_run_row, notice_row, page_title_row, question_row, run_row, summary_row,
+    trouble_row, ChipTone, InlineQuestion, MailRunOutcome, MailRunRow, NoticeRow, QuestionTone,
+    RunRow,
+};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
-use ncrs_ui_kit::kit::{self, Check, Tone};
-use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, SettingRow};
-use ncrs_ui_kit::theme::spacing;
+use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
+use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
-use super::targets::mail_note;
 use crate::activity_page::{ActivityPage, RuleQuestion};
+use crate::automatic_ask::AutomaticAsk;
 use crate::hermes_status::{waiting_text, HermesStatus};
-use crate::message::{ActivityMessage, Message, RulesMessage};
+use crate::message::{ActivityMessage, Message};
+use crate::ui::activity_preview::{
+    files_text, mails_text, undo_mail_preview, undo_preview, undo_senders,
+};
+use crate::ui::activity_stages::stage_rows;
 
 /// A run lists this many files; the rest is a count.
 const MAX_FILES_SHOWN: usize = 50;
 const FOLDER_CHARS: usize = 60;
+const SEGMENT_SEPARATOR: &str = " \u{b7} ";
+const DETAIL_GAP: &str = "  ";
 
 fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
@@ -33,35 +42,70 @@ fn file_name(path: &Path) -> String {
     )
 }
 
-fn folder_of(path: &Path) -> String {
+fn folder_of(path: &Path, home: &Path) -> String {
     format::ellipsize_middle(
         &path
             .parent()
-            .map_or_else(String::new, |parent| parent.display().to_string()),
+            .map_or_else(String::new, |parent| format::home_relative(parent, home)),
         FOLDER_CHARS,
     )
+}
+
+/// "PDF ~/Documents/…/file.pdf": the type of the file and its place under the home folder.
+fn typed_path(path: &Path, home: &Path) -> String {
+    let kind = path
+        .extension()
+        .map(|extension| extension.to_string_lossy().to_uppercase())
+        .unwrap_or_default();
+    let place = format::home_relative(path, home);
+    if kind.is_empty() {
+        place
+    } else {
+        format!("{kind} {place}")
+    }
 }
 
 fn send(message: ActivityMessage) -> Message {
     Message::Activity(message)
 }
 
+/// The first word of a title in capitals, what follows it as it is: "VERLAUF · neueste zuerst".
+fn heading(title: &str) -> String {
+    match title.split_once(SEGMENT_SEPARATOR) {
+        Some((first, rest)) => format!("{}{SEGMENT_SEPARATOR}{rest}", first.to_uppercase()),
+        None => title.to_uppercase(),
+    }
+}
+
 pub fn groups<'a>(
     state: &ActivityPage,
     status: Option<HermesStatus>,
+    ask: Option<&AutomaticAsk>,
+    home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> Vec<Group<'a, Message>> {
     let mut groups = vec![
         Group {
             intro: None,
-            title: lang.text(Msg::ActivityPageGroupNow).to_owned(),
+            title: String::new(),
+            rows: std::iter::once(page_title_row(
+                lang.text(Msg::ActivityPageTitle).to_owned(),
+                lang.text(Msg::ActivityPageSubtitle).to_owned(),
+                palette,
+            ))
+            .chain(summary_row_of(state, status, lang, palette))
+            .collect(),
+        },
+        Group {
+            intro: None,
+            title: heading(lang.text(Msg::ActivityPageGroupNow)),
             rows: now_rows(state, status, lang, palette),
         },
         Group {
             intro: None,
-            title: lang.text(Msg::ActivityPageGroupJournal).to_owned(),
-            rows: journal_rows(state, lang, palette),
+            title: heading(lang.text(Msg::ActivityPageGroupJournal)),
+            rows: journal_rows(state, home, lang, palette),
         },
     ];
     if !state.stages().is_empty() {
@@ -70,56 +114,29 @@ pub fn groups<'a>(
                 lang.text(Msg::ActivityPageStagesNote),
                 &[("{count}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string())],
             )),
-            title: lang.text(Msg::ActivityPageGroupStages).to_owned(),
-            rows: stage_rows(state, lang, palette),
+            title: heading(&fill_template(
+                lang.text(Msg::ActivityPageGroupStages),
+                &[
+                    ("{count}", &state.stages().len().to_string()),
+                    (
+                        "{automatic}",
+                        &state
+                            .stages()
+                            .iter()
+                            .filter(|stage| stage.mail.stage == RuleStage::Automatic)
+                            .count()
+                            .to_string(),
+                    ),
+                ],
+            )),
+            rows: stage_rows(state, ask, lang, palette),
         });
     }
     groups
 }
 
-/// One row per rule that works on mail: the stage dots of the rules page, and
-/// "Automatisch" asks the question of the 3 OKs for a rule that is not yet.
-fn stage_rows<'a>(
-    state: &ActivityPage,
-    lang: Language,
-    palette: &Palette,
-) -> Vec<SettingRow<'a, Message>> {
-    state
-        .stages()
-        .iter()
-        .map(|stage| {
-            let is_automatic = stage.mail.stage == RuleStage::Automatic;
-            let cells = RuleCells {
-                name: stage.name.clone(),
-                condition: String::new(),
-                pattern: String::new(),
-                hits: String::new(),
-            };
-            let buttons = if is_automatic {
-                Vec::new()
-            } else {
-                vec![RowButton::new(
-                    lang.text(Msg::RulesStageAutomatic),
-                    Some(Message::Rules(RulesMessage::AskAutomatic {
-                        rule: stage.rule,
-                        oks: stage.mail.unchanged_oks,
-                    })),
-                    Tone::Secondary,
-                )]
-            };
-            SettingRow::listed_rule(
-                RowButton::check(if is_automatic { Check::On } else { Check::Off }, None),
-                &cells,
-                Some(&mail_note(&stage.mail, lang)),
-                buttons,
-                palette,
-            )
-        })
-        .collect()
-}
-
-/// The status line, and under it the mailboxes with trouble and the way to the
-/// Accounts page.
+/// The status line and under it the mailboxes: the plan, the way to the Accounts page and the
+/// accounts with trouble.
 fn now_rows<'a>(
     state: &ActivityPage,
     status: Option<HermesStatus>,
@@ -127,19 +144,32 @@ fn now_rows<'a>(
     palette: &Palette,
 ) -> Vec<SettingRow<'a, Message>> {
     let mut rows = vec![now_row(status, lang, palette)];
+    let waiting = status.map_or(0, |known| known.waiting);
     if !state.mailbox_trouble().is_empty() {
-        rows.push(said(
-            fill_template(
-                lang.text(Msg::ActivityPageMailboxTrouble),
-                &[("{trouble}", &state.mailbox_trouble().join(" \u{b7} "))],
-            ),
-            vec![RowButton::new(
-                lang.text(Msg::ActivityPageOpenAccounts),
-                Some(send(ActivityMessage::OpenAccounts)),
+        let mut links = Vec::new();
+        if waiting > 0 {
+            links.push(RowButton::new(
+                lang.text(Msg::ActivityPageShowPlan),
+                Some(send(ActivityMessage::OpenWaiting)),
                 Tone::Secondary,
-            )],
-            palette,
+            ));
+        }
+        links.push(RowButton::new(
+            lang.text(Msg::ActivityPageOpenAccounts),
+            Some(send(ActivityMessage::OpenAccounts)),
+            Tone::Secondary,
         ));
+        let lead = lang
+            .text(Msg::ActivityPageMailboxTrouble)
+            .replace("{trouble}", "")
+            .trim_end()
+            .to_owned();
+        let troubles = state
+            .mailbox_trouble()
+            .iter()
+            .map(|trouble| (trouble.clone(), send(ActivityMessage::OpenAccounts)))
+            .collect();
+        rows.push(trouble_row(lead, troubles, links, palette));
     }
     rows
 }
@@ -160,13 +190,6 @@ fn now_row<'a>(
     let link = |count: usize, text: String, message: ActivityMessage| {
         (count > 0).then(|| RowButton::new(text, Some(send(message)), Tone::Secondary))
     };
-    let show_plan = (known.waiting > 0).then(|| {
-        RowButton::new(
-            lang.text(Msg::ActivityPageShowPlan),
-            Some(send(ActivityMessage::OpenWaiting)),
-            Tone::Primary,
-        )
-    });
     let links = [
         link(
             known.waiting,
@@ -181,7 +204,6 @@ fn now_row<'a>(
             ),
             ActivityMessage::OpenReadErrors,
         ),
-        show_plan,
     ]
     .into_iter()
     .flatten()
@@ -204,6 +226,7 @@ fn said<'a>(
 
 fn journal_rows<'a>(
     state: &ActivityPage,
+    home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> Vec<SettingRow<'a, Message>> {
@@ -229,15 +252,76 @@ fn journal_rows<'a>(
         )];
     }
     let mut rows = Vec::new();
-    rows.extend(summary_row(state, lang, palette));
-    rows.extend(result_row(state, lang, palette));
-    for batch in state.batches() {
-        rows.push(batch_row(state, batch, lang, palette));
-        if state.is_folded_open(batch.run) {
-            rows.extend(detail_rows(state, batch, lang, palette));
+    rows.extend(result_row(state, home, lang, palette));
+    let question_after = rule_question_run(state);
+    if question_after.is_none() {
+        if let Some(question) = state.question() {
+            rows.push(question_row(rule_question(question, lang, palette)));
         }
     }
+    for batch in state.batches() {
+        rows.push(batch_row(state, batch, lang, palette));
+        if state
+            .asked_batch()
+            .is_some_and(|asked| asked.run == batch.run)
+        {
+            rows.push(question_row(undo_question(state, batch, lang, palette)));
+        }
+        if state.is_folded_open(batch.run) {
+            rows.extend(detail_rows(state, batch, home, lang, palette));
+        }
+        if question_after == Some(batch.run) {
+            if let Some(question) = state.question() {
+                rows.push(question_row(rule_question(question, lang, palette)));
+            }
+        }
+    }
+    if state.has_older_runs() {
+        rows.push(older_runs_row(state, lang, palette));
+    }
     rows
+}
+
+/// The run the question about a rule opens under: the newest taken-back run of that rule.
+fn rule_question_run(state: &ActivityPage) -> Option<ncrs_index::BatchId> {
+    let question = state.question()?;
+    state
+        .batches()
+        .iter()
+        .find(|batch| {
+            batch.undone
+                && batch
+                    .mail
+                    .as_ref()
+                    .is_some_and(|run| run.rules.iter().any(|(rule, _)| *rule == question.rule))
+        })
+        .map(|batch| batch.run)
+}
+
+fn older_runs_row<'a>(
+    state: &ActivityPage,
+    lang: Language,
+    palette: &Palette,
+) -> SettingRow<'a, Message> {
+    let oldest = state
+        .batches()
+        .iter()
+        .map(|batch| batch.at)
+        .min()
+        .and_then(seconds_to_time);
+    let line = fill_template(
+        lang.text(Msg::ActivityPageOlderRuns),
+        &[("{date}", &format::time(oldest))],
+    );
+    said(
+        line,
+        vec![RowButton::new(
+            lang.text(Msg::ActivityPageShowAll),
+            Some(send(ActivityMessage::ShowAll)),
+            Tone::Secondary,
+        )],
+        palette,
+    )
 }
 
 fn seconds_to_time(seconds: i64) -> Option<SystemTime> {
@@ -246,23 +330,28 @@ fn seconds_to_time(seconds: i64) -> Option<SystemTime> {
         .map(|moment| SystemTime::UNIX_EPOCH + Duration::from_secs(moment))
 }
 
-/// "Since <date>: n filed automatically, n with OK", over the mails of the
-/// runs that were not taken back.
-fn summary_row<'a>(
+/// The summary at the top: what was filed since the oldest run listed, what waits for the
+/// user, and the dim rest.
+fn summary_row_of<'a>(
     state: &ActivityPage,
+    status: Option<HermesStatus>,
     lang: Language,
     palette: &Palette,
 ) -> Option<SettingRow<'a, Message>> {
-    let (mut automatic, mut with_ok, mut any_mail_run): (u64, u64, bool) = (0, 0, false);
-    for (batch, mail) in state
-        .batches()
-        .iter()
-        .filter_map(|batch| batch.mail.as_ref().map(|mail| (batch, mail)))
-    {
+    let (mut automatic, mut with_ok, mut undone_mails, mut file_only): (u64, u64, u64, u64) =
+        (0, 0, 0, 0);
+    let mut any_mail_run = false;
+    for batch in state.batches() {
+        let Some(mail) = batch.mail.as_ref() else {
+            file_only += batch.moves.len() as u64;
+            continue;
+        };
         any_mail_run = true;
         if batch.undone {
+            undone_mails += mail.mails.len() as u64;
             continue;
         }
+        undone_mails += mail.mails.iter().filter(|listed| listed.is_undone).count() as u64;
         if mail.automatic {
             automatic += mail.mails.len() as u64;
         } else {
@@ -270,23 +359,52 @@ fn summary_row<'a>(
         }
     }
     let oldest = state.batches().iter().map(|batch| batch.at).min()?;
-    any_mail_run.then(|| {
-        let since = state.time_text(seconds_to_time(oldest));
-        let text = fill_template(
-            lang.text(Msg::ActivityPageSummary),
-            &[
-                ("{date}", &since),
-                ("{automatic}", &format::grouped(automatic)),
-                ("{with_ok}", &format::grouped(with_ok)),
-            ],
+    if !any_mail_run {
+        return None;
+    }
+    let mut main = fill_template(
+        lang.text(Msg::ActivityPageSummary),
+        &[
+            ("{date}", &state.short_time(oldest, lang)),
+            ("{automatic}", &format::grouped(automatic)),
+            ("{with_ok}", &format::grouped(with_ok)),
+        ],
+    );
+    let waiting = status.map_or(0, |known| known.waiting);
+    if waiting > 0 {
+        main = format!(
+            "{main}, {}",
+            fill_template(
+                lang.text(Msg::ActivityPageSummaryWaiting),
+                &[("{count}", &format::grouped(waiting as u64))],
+            )
         );
-        said(text, Vec::new(), palette)
-    })
+    }
+    let mut rest_parts = Vec::new();
+    if undone_mails > 0 {
+        rest_parts.push(fill_template(
+            lang.text(Msg::ActivityPageSummaryUndone),
+            &[("{count}", &format::grouped(undone_mails))],
+        ));
+    }
+    if file_only > 0 {
+        rest_parts.push(fill_template(
+            lang.text(Msg::ActivityPageSummaryFiles),
+            &[("{count}", &format::grouped(file_only))],
+        ));
+    }
+    let rest = if rest_parts.is_empty() {
+        String::new()
+    } else {
+        format!("\u{b7} {}", rest_parts.join(SEGMENT_SEPARATOR))
+    };
+    Some(summary_row(main, rest, palette))
 }
 
 /// What the last undo came to; a file that stayed is named and can be shown.
 fn result_row<'a>(
     state: &ActivityPage,
+    home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> Option<SettingRow<'a, Message>> {
@@ -294,20 +412,23 @@ fn result_row<'a>(
     let mut text = match result.stayed.as_slice() {
         [] => lang.text(Msg::ActivityPageUndoDone).to_owned(),
         [first, rest @ ..] => {
-            let reason = if rest.is_empty() {
-                Msg::ActivityPageUndoStayedReasonOne
+            let (message, reason) = if rest.is_empty() {
+                (
+                    Msg::ActivityPageUndoStayed,
+                    Msg::ActivityPageUndoStayedReasonOne,
+                )
             } else {
-                Msg::ActivityPageUndoStayedReasonMany
+                (
+                    Msg::ActivityPageUndoStayedMany,
+                    Msg::ActivityPageUndoStayedReasonMany,
+                )
             };
+            let _ = first;
             format!(
                 "{} {}",
                 fill_template(
-                    lang.text(Msg::ActivityPageUndoStayed),
-                    &[
-                        ("{files}", &files_text(result.stayed.len(), lang)),
-                        ("{file}", &file_name(first)),
-                        ("{folder}", &folder_of(first)),
-                    ],
+                    lang.text(message),
+                    &[("{files}", &files_text(result.stayed.len(), lang))],
                 ),
                 lang.text(reason)
             )
@@ -322,9 +443,8 @@ fn result_row<'a>(
             )
         );
     }
-    let links = result
-        .stayed
-        .first()
+    let first = result.stayed.first();
+    let buttons = first
         .map(|path| {
             RowButton::new(
                 lang.text(Msg::HermesPagesShowFile),
@@ -334,7 +454,20 @@ fn result_row<'a>(
         })
         .into_iter()
         .collect();
-    Some(said(text, links, palette))
+    Some(notice_row(
+        NoticeRow {
+            text,
+            detail: first.map(|path| {
+                format!(
+                    "{}{SEGMENT_SEPARATOR}{}",
+                    file_name(path),
+                    folder_of(path, home)
+                )
+            }),
+            buttons,
+        },
+        palette,
+    ))
 }
 
 fn batch_row<'a>(
@@ -343,19 +476,33 @@ fn batch_row<'a>(
     lang: Language,
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
-    let mut when = state.time_text(seconds_to_time(batch.at));
+    let mut detail_parts = Vec::new();
+    let mut chip = None;
     if let Some(mail) = &batch.mail {
-        let stage = if mail.automatic {
-            Msg::ActivityPageStageAutomatic
+        chip = Some(if mail.automatic {
+            (
+                lang.text(Msg::ActivityPageStageAutomatic).to_owned(),
+                ChipTone::Success,
+            )
         } else {
-            Msg::ActivityPageStageWithOk
-        };
-        when = format!("{when} \u{b7} {}", lang.text(stage));
+            (
+                lang.text(Msg::ActivityPageStageWithOk).to_owned(),
+                ChipTone::Plain,
+            )
+        });
+        detail_parts.extend(mail.rules.iter().map(|(_, name)| {
+            fill_template(lang.text(Msg::ActivityPageRuleNamed), &[("{name}", name)])
+        }));
     }
+    detail_parts.push(state.short_time(batch.at, lang));
+    let mut detail = detail_parts.join(DETAIL_GAP);
     if batch.undone {
-        let undone_at = state.time_text(batch.undone_at.and_then(seconds_to_time));
-        when = format!(
-            "{when} \u{b7} {} {undone_at}",
+        let undone_at = batch
+            .undone_at
+            .map(|at| state.short_time(at, lang))
+            .unwrap_or_default();
+        detail = format!(
+            "{detail} \u{b7} {} {undone_at}",
             lang.text(Msg::ActivityPageUndone)
         )
         .trim_end()
@@ -364,9 +511,10 @@ fn batch_row<'a>(
     let (title, count) = match &batch.mail {
         Some(mail) => (
             lang.text(Msg::ActivityPageKindMail).to_owned(),
-            fill_template(
-                lang.text(Msg::ActivityPageMailsCounted),
-                &[("{count}", &format::grouped(mail.mails.len() as u64))],
+            format!(
+                "{}{SEGMENT_SEPARATOR}{}",
+                mails_text(mail.mails.len(), lang),
+                files_text(batch.moves.len(), lang)
             ),
         ),
         None => (
@@ -374,36 +522,40 @@ fn batch_row<'a>(
             format::files_counted(batch.moves.len(), lang),
         ),
     };
-    let fold = if state.is_folded_open(batch.run) {
-        Msg::ActivityPageFold
+    let buttons = if batch.undone {
+        Vec::new()
     } else {
-        Msg::ActivityPageUnfold
-    };
-    let mut buttons = vec![RowButton::new(
-        lang.text(fold),
-        Some(send(ActivityMessage::ToggleRun(batch.run))),
-        Tone::Secondary,
-    )];
-    if !batch.undone {
-        buttons.push(RowButton::new(
+        vec![RowButton::new(
             lang.text(Msg::ActivityPageUndo),
             (!state.is_undoing()).then(|| send(ActivityMessage::AskUndo(batch.run))),
             Tone::Secondary,
-        ));
-    }
-    SettingRow::listed_buttons(title, Some(when), Some(count), buttons, palette)
+        )]
+    };
+    run_row(
+        RunRow {
+            is_open: state.is_folded_open(batch.run),
+            on_fold: Some(send(ActivityMessage::ToggleRun(batch.run))),
+            title,
+            chip,
+            detail,
+            count,
+            buttons,
+        },
+        palette,
+    )
 }
 
 /// What a folded-open run holds: the mails of a mail run, else the files.
 fn detail_rows<'a>(
     state: &ActivityPage,
     batch: &ActivityBatch,
+    home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> Vec<SettingRow<'a, Message>> {
     match batch.mail.as_ref().filter(|mail| !mail.mails.is_empty()) {
-        Some(mail) => mail_rows(state, batch, &mail.mails, lang, palette),
-        None => move_rows(batch, lang, palette),
+        Some(mail) => mail_rows(state, batch, &mail.mails, home, lang, palette),
+        None => move_rows(batch, home, lang, palette),
     }
 }
 
@@ -411,14 +563,20 @@ fn mail_rows<'a>(
     state: &ActivityPage,
     batch: &ActivityBatch,
     mails: &[ActivityMail],
+    home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> Vec<SettingRow<'a, Message>> {
-    let mut rows: Vec<SettingRow<'a, Message>> = mails
-        .iter()
-        .take(MAX_FILES_SHOWN)
-        .map(|mail| mail_row(state, batch, mail, lang, palette))
-        .collect();
+    let mut rows = Vec::new();
+    for mail in mails.iter().take(MAX_FILES_SHOWN) {
+        rows.push(mail_row(state, batch, mail, home, lang, palette));
+        let asked_here = state
+            .asked_mail()
+            .is_some_and(|(_, asked)| asked.mail == mail.mail);
+        if asked_here {
+            rows.push(question_row(undo_mail_question(state, mail, lang, palette)));
+        }
+    }
     if mails.len() > MAX_FILES_SHOWN {
         rows.push(more_row(mails.len() - MAX_FILES_SHOWN, lang));
     }
@@ -429,39 +587,72 @@ fn mail_row<'a>(
     state: &ActivityPage,
     batch: &ActivityBatch,
     mail: &ActivityMail,
+    home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
-    let mut parts = vec![state.account_name(&mail.account).to_owned()];
-    parts.extend(
-        mail.files
-            .iter()
-            .map(|path| format!("{} \u{2192} {}", file_name(path), folder_of(path))),
-    );
-    if let Some(moved) = &mail.moved {
-        parts.push(if moved.is_back {
-            format!(
-                "{} {}",
-                lang.text(Msg::ActivityPageMailBack),
-                moved.from_folder
-            )
-        } else {
-            format!("\u{2192} {}", moved.to_folder)
-        });
-    }
+    let account = state.account_name(&mail.account).to_owned();
+    let mail_part = match &mail.moved {
+        Some(moved) if moved.is_back => format!(
+            "{} {}",
+            lang.text(Msg::ActivityPageMailBack),
+            moved.from_folder
+        ),
+        Some(moved) => fill_template(
+            lang.text(Msg::ActivityPageMailMovedTo),
+            &[("{account}", &account), ("{folder}", &moved.to_folder)],
+        ),
+        None => lang.text(Msg::ActivityPageMailStays).to_owned(),
+    };
+    let files = mail
+        .files
+        .iter()
+        .map(|path| typed_path(path, home))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let is_taken_back = mail.is_undone || batch.undone;
+    let outcome = if is_taken_back {
+        let place = match &mail.moved {
+            Some(moved) => format!("{account} \u{203a} {}", moved.from_folder),
+            None => account.clone(),
+        };
+        let file = mail
+            .files
+            .first()
+            .map(|path| file_name(path))
+            .unwrap_or_default();
+        let (message, time) = match batch.undone_at {
+            Some(at) => (Msg::ActivityPageMailTakenBack, state.short_time(at, lang)),
+            None => (Msg::ActivityPageMailTakenBackUntimed, String::new()),
+        };
+        MailRunOutcome::TakenBack {
+            text: fill_template(
+                lang.text(message),
+                &[("{time}", &time), ("{file}", &file), ("{place}", &place)],
+            ),
+        }
+    } else {
+        MailRunOutcome::Filed {
+            word: state_label(HermesFileState::Filed, lang).to_owned(),
+            detail: fill_template(
+                lang.text(Msg::ActivityPageMailFiled),
+                &[("{file}", &files), ("{mail}", &mail_part)],
+            ),
+        }
+    };
     let mut buttons = vec![RowButton::new(
         lang.text(Msg::ActivityPageShowMail),
         Some(send(ActivityMessage::ShowMail(mail.mail))),
         Tone::Secondary,
     )];
-    if let (Some(path), false) = (mail.files.first(), batch.undone) {
+    if let (Some(path), false) = (mail.files.first(), is_taken_back) {
         buttons.push(RowButton::new(
             lang.text(Msg::HermesPagesShowFile),
             Some(send(ActivityMessage::ShowFile(path.clone()))),
             Tone::Secondary,
         ));
     }
-    if !batch.undone && !mail.is_undone {
+    if !is_taken_back {
         buttons.push(RowButton::new(
             lang.text(Msg::ActivityPageUndo),
             (!state.is_undoing()).then(|| {
@@ -473,14 +664,15 @@ fn mail_row<'a>(
             Tone::Secondary,
         ));
     }
-    SettingRow::listed_buttons(
-        format!("{} \u{b7} {}", mail.sender, mail.subject),
-        Some(parts.join(" \u{b7} ")),
-        None,
-        buttons,
+    mail_run_row(
+        MailRunRow {
+            heading: format!("{} \u{b7} {}", mail.sender, mail.subject),
+            account,
+            outcome,
+            buttons,
+        },
         palette,
     )
-    .indented()
 }
 
 fn more_row<'a>(rest: usize, lang: Language) -> SettingRow<'a, Message> {
@@ -497,6 +689,7 @@ fn more_row<'a>(rest: usize, lang: Language) -> SettingRow<'a, Message> {
 
 fn move_rows<'a>(
     batch: &ActivityBatch,
+    home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> Vec<SettingRow<'a, Message>> {
@@ -507,7 +700,11 @@ fn move_rows<'a>(
         .map(|(from, to)| {
             SettingRow::listed_buttons(
                 file_name(to),
-                Some(format!("{} \u{2192} {}", folder_of(from), folder_of(to))),
+                Some(format!(
+                    "{} \u{2192} {}",
+                    folder_of(from, home),
+                    folder_of(to, home)
+                )),
                 None,
                 vec![RowButton::new(
                     lang.text(Msg::HermesPagesShowFile),
@@ -533,243 +730,127 @@ fn kind_text(kind: BatchKind) -> Msg {
     }
 }
 
-/// The question before a run is taken back, with what the undo will do.
-pub fn undo_dialog<'a>(
-    state: &ActivityPage,
-    window: Size,
-    lang: Language,
-    palette: &Palette,
-) -> Option<Element<'a, Message>> {
-    let batch = state.asked_batch()?;
-    let kind = batch.mail.as_ref().map_or_else(
-        || lang.text(kind_text(batch.kind)),
-        |_| lang.text(Msg::ActivityPageKindMail),
-    );
-    let heading = format!(
-        "{kind} \u{b7} {}",
-        state.time_text(seconds_to_time(batch.at))
-    );
-    let body = column![
-        kit::paragraph(heading, palette),
-        kit::paragraph(undo_preview(state, batch, lang), palette),
-    ]
-    .spacing(spacing::LINE_GAP);
-    let cancel = send(ActivityMessage::CancelUndo);
-    Some(
-        Frame::new(
-            lang.text(Msg::ActivityUndoTitle),
-            body,
-            DialogSize::Small,
-            window,
-            lang,
-            palette,
-        )
-        .buttons(vec![
-            kit::button(
-                lang.text(Msg::DialogCancel),
-                Some(cancel.clone()),
-                Tone::Secondary,
-                palette,
-            ),
-            kit::enter_button(
-                lang.text(Msg::ActivityPageUndo),
-                Some(send(ActivityMessage::ConfirmUndo)),
-                Tone::Primary,
-                palette,
-            ),
-        ])
-        .on_close(cancel)
-        .hints(KeyHints {
-            enter: true,
-            tab: false,
-        })
-        .into_element(),
-    )
-}
-
-/// The question before one mail of a run is taken back.
-pub fn undo_mail_dialog<'a>(
-    state: &ActivityPage,
-    window: Size,
-    lang: Language,
-    palette: &Palette,
-) -> Option<Element<'a, Message>> {
-    let (_, mail) = state.asked_mail()?;
-    let heading = format!("{} \u{b7} {}", mail.sender, mail.subject);
-    let body = column![
-        kit::paragraph(heading, palette),
-        kit::paragraph(undo_mail_preview(state, mail, lang), palette),
-    ]
-    .spacing(spacing::LINE_GAP);
-    let cancel = send(ActivityMessage::CancelUndo);
-    Some(
-        Frame::new(
-            lang.text(Msg::ActivityUndoMailTitle),
-            body,
-            DialogSize::Small,
-            window,
-            lang,
-            palette,
-        )
-        .buttons(vec![
-            kit::button(
-                lang.text(Msg::DialogCancel),
-                Some(cancel.clone()),
-                Tone::Secondary,
-                palette,
-            ),
-            kit::enter_button(
-                lang.text(Msg::ActivityPageUndo),
-                Some(send(ActivityMessage::ConfirmUndo)),
-                Tone::Primary,
-                palette,
-            ),
-        ])
-        .on_close(cancel)
-        .hints(KeyHints {
-            enter: true,
-            tab: false,
-        })
-        .into_element(),
-    )
-}
-
-/// What the undo of one mail does, before it does it.
-pub fn undo_mail_preview(state: &ActivityPage, mail: &ActivityMail, lang: Language) -> String {
-    let files = filed_files_text(mail.files.len(), lang);
-    let account = state.account_name(&mail.account);
-    match mail.moved.as_ref().filter(|found| !found.is_back) {
-        Some(away) => fill_template(
-            lang.text(Msg::ActivityUndoPreviewMailItemBack),
-            &[
-                (
-                    "{place}",
-                    &format!("{account} \u{203a} {}", away.from_folder),
-                ),
-                ("{files}", &files),
-            ],
-        ),
-        None => fill_template(
-            lang.text(Msg::ActivityUndoPreviewMailItemStays),
-            &[("{place}", account), ("{files}", &files)],
-        ),
-    }
-}
-
-fn counted(one: Msg, other: Msg, count: usize, lang: Language) -> String {
-    fill_template(
-        lang.text(if count == 1 { one } else { other }),
-        &[("{count}", &format::grouped(count as u64))],
-    )
-}
-
-/// "1 Mail" / "2 Mails".
-pub fn mails_text(count: usize, lang: Language) -> String {
-    counted(Msg::CountedMailsOne, Msg::CountedMailsOther, count, lang)
-}
-
-/// "1 Datei" / "2 Dateien".
-pub fn files_text(count: usize, lang: Language) -> String {
-    counted(Msg::CountedFilesOne, Msg::CountedFilesOther, count, lang)
-}
-
-/// "1 eingeordnete Datei" / "2 eingeordnete Dateien".
-pub fn filed_files_text(count: usize, lang: Language) -> String {
-    counted(
-        Msg::CountedFiledFilesOne,
-        Msg::CountedFiledFilesOther,
-        count,
-        lang,
-    )
-}
-
-/// What the undo does, before it does it.
-pub fn undo_preview(state: &ActivityPage, batch: &ActivityBatch, lang: Language) -> String {
-    let Some(mail_run) = &batch.mail else {
-        return fill_template(
-            lang.text(Msg::ActivityUndoPreviewFiles),
-            &[("{files}", &files_text(batch.moves.len(), lang))],
-        );
-    };
-    let files = filed_files_text(batch.moves.len(), lang);
-    let mut places: Vec<String> = Vec::new();
-    let mut moved: u64 = 0;
-    for mail in &mail_run.mails {
-        let Some(away) = mail.moved.as_ref().filter(|found| !found.is_back) else {
-            continue;
-        };
-        moved += 1;
-        let place = format!(
-            "{} \u{203a} {}",
-            state.account_name(&mail.account),
-            away.from_folder
-        );
-        if !places.contains(&place) {
-            places.push(place);
-        }
-    }
-    if moved == 0 {
-        return fill_template(
-            lang.text(Msg::ActivityUndoPreviewMailStays),
-            &[("{files}", &files)],
-        );
-    }
-    fill_template(
-        lang.text(Msg::ActivityUndoPreviewMail),
-        &[
-            ("{mails}", &mails_text(moved as usize, lang)),
-            ("{places}", &places.join(", ")),
-            ("{files}", &files),
-        ],
-    )
-}
-
-/// "Regel <name>: zurück auf „mit OK“?" after an automatic run was taken back.
-pub fn rule_dialog<'a>(
-    question: &RuleQuestion,
-    window: Size,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    let title = fill_template(
-        lang.text(Msg::ActivityRuleQuestionTitle),
-        &[("{rule}", &question.name)],
-    );
-    let leave = send(ActivityMessage::LeaveRule);
-    Frame::new(
-        title,
-        kit::paragraph(lang.text(Msg::ActivityRuleQuestionNote), palette),
-        DialogSize::Small,
-        window,
-        lang,
-        palette,
-    )
-    .buttons(vec![
+fn undo_buttons<'a>(lang: Language, palette: &Palette) -> Vec<Element<'a, Message>> {
+    vec![
         kit::button(
-            lang.text(Msg::ActivityRuleLeave),
-            Some(leave.clone()),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
-            lang.text(Msg::ActivityRuleChange),
-            Some(send(ActivityMessage::ChangeRule)),
+            lang.text(Msg::DialogCancel),
+            Some(send(ActivityMessage::CancelUndo)),
             Tone::Secondary,
             palette,
         ),
         kit::enter_button(
-            lang.text(Msg::ActivityRuleBackToOk),
-            Some(send(ActivityMessage::ReturnRuleToOk)),
+            lang.text(Msg::ActivityPageUndo),
+            Some(send(ActivityMessage::ConfirmUndo)),
             Tone::Primary,
             palette,
         ),
-    ])
-    .on_close(leave)
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    })
-    .into_element()
+    ]
+}
+
+/// The question before a run is taken back, under the run, with what the undo will do.
+fn undo_question<'a>(
+    state: &ActivityPage,
+    batch: &ActivityBatch,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let mut detail = vec![lang
+        .text(
+            batch
+                .mail
+                .as_ref()
+                .map_or_else(|| kind_text(batch.kind), |_| Msg::ActivityPageKindMail),
+        )
+        .to_owned()];
+    if let Some(mail) = &batch.mail {
+        detail.push(
+            lang.text(if mail.automatic {
+                Msg::ActivityPageStageAutomatic
+            } else {
+                Msg::ActivityPageStageWithOk
+            })
+            .to_owned(),
+        );
+        detail.push(state.short_time(batch.at, lang));
+        detail.push(mails_text(mail.mails.len(), lang));
+    } else {
+        detail.push(state.short_time(batch.at, lang));
+    }
+    inline_question(
+        InlineQuestion {
+            tone: QuestionTone::Accent,
+            title: lang.text(Msg::ActivityUndoTitle).to_owned(),
+            detail: Some(detail.join(SEGMENT_SEPARATOR)),
+            lines: vec![undo_preview(state, batch, lang)],
+            fine_print: undo_senders(state, batch, lang).into_iter().collect(),
+            note: None,
+            buttons: undo_buttons(lang, palette),
+        },
+        palette,
+    )
+}
+
+/// The question before one mail of a run is taken back, under the mail.
+fn undo_mail_question<'a>(
+    state: &ActivityPage,
+    mail: &ActivityMail,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    inline_question(
+        InlineQuestion {
+            tone: QuestionTone::Accent,
+            title: lang.text(Msg::ActivityUndoMailTitle).to_owned(),
+            detail: Some(format!("{} \u{b7} {}", mail.sender, mail.subject)),
+            lines: vec![undo_mail_preview(state, mail, lang)],
+            fine_print: Vec::new(),
+            note: None,
+            buttons: undo_buttons(lang, palette),
+        },
+        palette,
+    )
+}
+
+/// "Regel <name>: zurück auf „mit OK“?" under the run that was taken back.
+fn rule_question<'a>(
+    question: &RuleQuestion,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    inline_question(
+        InlineQuestion {
+            tone: QuestionTone::Warning,
+            title: fill_template(
+                lang.text(Msg::ActivityRuleQuestionTitle),
+                &[("{rule}", &question.name)],
+            ),
+            detail: Some(lang.text(Msg::ActivityRuleQuestionNote).to_owned()),
+            lines: Vec::new(),
+            fine_print: Vec::new(),
+            note: Some(lang.text(Msg::ActivityRuleQuestionWait).to_owned()),
+            buttons: vec![
+                kit::enter_button(
+                    lang.text(Msg::ActivityRuleBackToOk),
+                    Some(send(ActivityMessage::ReturnRuleToOk)),
+                    Tone::Primary,
+                    palette,
+                ),
+                kit::button(
+                    lang.text(Msg::ActivityRuleChange),
+                    Some(send(ActivityMessage::ChangeRule)),
+                    Tone::Secondary,
+                    palette,
+                ),
+                kit::button(
+                    lang.text(Msg::ActivityRuleLeave),
+                    Some(send(ActivityMessage::LeaveRule)),
+                    Tone::Secondary,
+                    palette,
+                ),
+            ],
+        },
+        palette,
+    )
 }
 
 #[cfg(test)]
@@ -778,6 +859,7 @@ mod tests {
 
     use super::*;
     use crate::hermes_status::StateWord;
+    use crate::ui::activity_preview::filed_files_text;
 
     #[test]
     fn the_counted_nouns_use_the_singular_for_one_and_the_plural_for_two() {
@@ -804,11 +886,18 @@ mod tests {
 
     fn now_rows(status: Option<HermesStatus>) -> Vec<SettingRow<'static, Message>> {
         let page = ActivityPage::new();
-        groups(&page, status, Language::German, &Palette::default())
-            .into_iter()
-            .next()
-            .unwrap()
-            .rows
+        groups(
+            &page,
+            status,
+            None,
+            Path::new(""),
+            Language::German,
+            &Palette::default(),
+        )
+        .into_iter()
+        .nth(1)
+        .unwrap()
+        .rows
     }
 
     #[test]
@@ -826,11 +915,10 @@ mod tests {
             ..idle()
         }));
 
-        assert!(rows[0].key.as_ref().is_some_and(|key| *key
-            == RowKey::Buttons(vec![
-                send(ActivityMessage::OpenWaiting),
-                send(ActivityMessage::OpenWaiting)
-            ])));
+        assert!(rows[0]
+            .key
+            .as_ref()
+            .is_some_and(|key| *key == RowKey::Buttons(vec![send(ActivityMessage::OpenWaiting)])));
     }
 
     #[test]

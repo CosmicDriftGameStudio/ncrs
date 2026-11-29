@@ -287,6 +287,20 @@ pub struct Activity<'a, M> {
     pub date_format: ncrs_core::DateFormat,
     /// The mail account that is out of reach, in the error colour at the right end.
     pub mail_trouble: Option<String>,
+    /// The line of a panel that shows mail; it takes the place of the file's details.
+    pub mail: Option<MailStatus<M>>,
+}
+
+/// The status bar over mail panels: where the list stands, the way to the activity page, and
+/// when the accounts were last read.
+pub struct MailStatus<M> {
+    pub place: String,
+    pub activity: String,
+    /// "heute 1 automatisch eingeordnet", between the place and the link.
+    pub filed_today: Option<String>,
+    pub on_activity: M,
+    /// Dim text at the right end, before the account that is out of reach.
+    pub sync: Option<String>,
 }
 
 /// The tooltip of the version: the newer release when the update check
@@ -345,6 +359,47 @@ fn path_width_of<M>(panel: &PanelState, path_bar_input: &PathBar<'_, M>) -> f32 
     }
 }
 
+/// The last failure in the error colour, a button when it can be opened.
+fn failure_details<'a, M: Clone + 'a>(
+    last_failure: &'a str,
+    on_press: Option<M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let line = text(last_failure)
+        .size(font_size::SMALL)
+        .color(palette.error)
+        .wrapping(text::Wrapping::None);
+    match on_press {
+        Some(press) => button(line)
+            .padding(0)
+            .style(theme::icon_button(palette))
+            .on_press(press)
+            .into(),
+        None => line.into(),
+    }
+}
+
+/// The read error of the panel; a blocked folder opens the settings.
+fn read_error_details<'a, M: Clone + 'a>(
+    error: &ReadError,
+    shown: String,
+    on_blocked_press: Option<M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let line = text(shown)
+        .size(font_size::SMALL)
+        .color(palette.error)
+        .wrapping(text::Wrapping::None);
+    match (error, on_blocked_press) {
+        (ReadError::AccessBlocked { .. }, Some(open_settings)) => button(line)
+            .padding(0)
+            .style(theme::icon_button(palette))
+            .on_press(open_settings)
+            .into(),
+        _ => line.into(),
+    }
+}
+
 /// The bottom bar: path, then the running job, then the failure of the last
 /// job, the panel's read error, or the selected entry; at the right the
 /// notice or the filing progress.
@@ -381,36 +436,30 @@ pub fn view<'a, M: Clone + 'a>(
         test_folder,
         date_format,
         mail_trouble,
+        mail,
     } = activity;
+    let (mail_line, mail_sync) = match mail {
+        Some(status) => (
+            Some((
+                status.place,
+                status.filed_today,
+                status.activity,
+                status.on_activity,
+            )),
+            status.sync,
+        ),
+        None => (None, None),
+    };
     let path_width = path_width_of(panel, &path_bar_input);
     let path = path_bar(panel, lang, palette, path_bar_input);
 
     let details: Element<'a, M> = if let Some(last_failure) = failure {
-        let line = text(last_failure)
-            .size(font_size::SMALL)
-            .color(palette.error)
-            .wrapping(text::Wrapping::None);
-        match on_failure_press {
-            Some(press) => button(line)
-                .padding(0)
-                .style(theme::icon_button(palette))
-                .on_press(press)
-                .into(),
-            None => line.into(),
-        }
+        failure_details(last_failure, on_failure_press, palette)
     } else if let Some(error) = &panel.error {
-        let line = text(format_error(error, &panel.path, lang, blocked_by_sandbox))
-            .size(font_size::SMALL)
-            .color(palette.error)
-            .wrapping(text::Wrapping::None);
-        match (error, on_blocked_press) {
-            (ReadError::AccessBlocked { .. }, Some(open_settings)) => button(line)
-                .padding(0)
-                .style(theme::icon_button(palette))
-                .on_press(open_settings)
-                .into(),
-            _ => line.into(),
-        }
+        let shown = format_error(error, &panel.path, lang, blocked_by_sandbox);
+        read_error_details(error, shown, on_blocked_press, palette)
+    } else if let Some((place, filed_today, mail_activity, on_activity)) = mail_line {
+        mail_place_line(place, filed_today, mail_activity, on_activity, palette)
     } else if let Some(file) = search_file {
         text(file)
             .size(font_size::SMALL)
@@ -654,6 +703,17 @@ pub fn view<'a, M: Clone + 'a>(
         ));
     }
 
+    bar = bar.extend(mail_sync.map(|sync| {
+        let note: Element<'a, M> = container(
+            text(sync)
+                .size(font_size::SMALL)
+                .color(palette.dim_text)
+                .wrapping(text::Wrapping::None),
+        )
+        .padding([0.0, FIELD_PADDING_X])
+        .into();
+        note
+    }));
     bar = bar.extend(mail_trouble.map(|trouble| mail_trouble_note(trouble, palette)));
 
     container(column![
@@ -664,6 +724,35 @@ pub fn view<'a, M: Clone + 'a>(
     .width(Length::Fill)
     .style(theme::statusbar(palette))
     .into()
+}
+
+fn mail_place_line<'a, M: Clone + 'a>(
+    place: String,
+    filed_today: Option<String>,
+    activity: String,
+    on_activity: M,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let small = |content: String| {
+        text(content)
+            .size(font_size::SMALL)
+            .wrapping(text::Wrapping::None)
+    };
+    let separator = || small(ENTRY_SEPARATOR.to_owned()).color(palette.dim_text);
+    let mut line = row![small(place).color(palette.dim_text)];
+    if let Some(filed) = filed_today {
+        line = line
+            .push(separator())
+            .push(small(filed).color(palette.dim_text));
+    }
+    line.push(separator())
+        .push(
+            button(small(activity).color(palette.accent))
+                .padding(0)
+                .on_press(on_activity)
+                .style(theme::link_button(palette)),
+        )
+        .into()
 }
 
 /// The cursor file's name, then what Hermes says about it.

@@ -65,6 +65,8 @@ pub enum TabTitle<'a> {
     Trash(String),
     /// A hit list stands in for the panel; the tab has a cross that closes it.
     HitList(String),
+    /// The mail list or its preview stands in for the panel; its title is already worded.
+    Mail(String),
 }
 
 /// The page that stands in for the panels, as a tab with a cross.
@@ -183,9 +185,10 @@ pub fn view<'a>(bar: &TitleBar<'a>) -> Element<'a, Message> {
         };
         let label = match &tab.title {
             TabTitle::Path { path, loading } => tab_label(path, bar.home, *loading, chars),
-            TabTitle::Search(title) | TabTitle::Trash(title) | TabTitle::HitList(title) => {
-                ellipsize_middle(title, label_chars)
-            }
+            TabTitle::Search(title)
+            | TabTitle::Trash(title)
+            | TabTitle::HitList(title)
+            | TabTitle::Mail(title) => ellipsize_middle(title, label_chars),
         };
         let letter: String = lang.text(letter_of).chars().take(1).collect();
         kit::title_tab(

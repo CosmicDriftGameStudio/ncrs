@@ -31,7 +31,7 @@ pub struct Running {
 }
 
 /// The merged worktrees listed before the rest folds into one row.
-pub const WORKTREES_SHOWN: usize = 8;
+pub const WORKTREES_SHOWN: usize = 4;
 
 /// How the last run ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -126,6 +126,8 @@ pub struct State {
     pub worktrees_expanded: bool,
     /// The folders of the merged Rust-build row are listed under it.
     pub builds_expanded: bool,
+    /// The log panel under the result is folded to its title line.
+    pub log_folded: bool,
     /// A measure that ended while the result was up: the rows follow when it closes, so
     /// the deleted ones stay in the list as the run left them.
     pub pending_scan: Option<Arc<Scan>>,
@@ -350,6 +352,18 @@ impl State {
             .fold(0, |sum, row| sum.saturating_add(row.bytes))
     }
 
+    /// What would be free after the safe rows that are ticked are deleted: the worktrees are a
+    /// second step with their own button, so they are not in it.
+    pub fn free_after_safe(&self) -> Option<u64> {
+        let volume = self.volume_now()?;
+        Some(
+            volume
+                .available
+                .min(volume.total)
+                .saturating_add(self.open_ticked_bytes(Group::Safe)),
+        )
+    }
+
     pub fn open_ticked_count(&self, group: Group) -> usize {
         self.open_ticked_rows(group).count()
     }
@@ -385,7 +399,12 @@ impl State {
         self.unticked
             .retain(|path| rows.iter().any(|row| &row.path == path));
         if self.cursor_index().is_none() {
-            self.cursor = self.items().first().map(|item| self.key_of(*item));
+            let items = self.items();
+            let first = items
+                .iter()
+                .find(|item| matches!(item, Item::Row(_)))
+                .or_else(|| items.first());
+            self.cursor = first.map(|item| self.key_of(*item));
         }
     }
 

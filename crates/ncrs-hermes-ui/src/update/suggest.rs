@@ -19,7 +19,9 @@ use crate::message::{Message, RulesMessage};
 use crate::rule_form::{RuleForm, RuleFormTarget};
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
-use crate::suggest::{Editing, Found, MailTab, Suggest, SuggestFor, SuggestMessage};
+use crate::suggest::{
+    DeleteAnswer, Editing, Found, MailTab, MailTake, Suggest, SuggestFor, SuggestMessage,
+};
 
 fn send(message: SuggestMessage) -> Message {
     Message::Suggest(message)
@@ -58,7 +60,18 @@ pub fn open_mail(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Outcome {
     if hermes.filing_config.mail_sources.is_empty() {
         return (Task::none(), Vec::new());
     }
-    open(hermes, Suggest::new(SuggestFor::Mail, 0), ctx)
+    open(
+        hermes,
+        Suggest {
+            account_names: ctx
+                .mail_accounts
+                .iter()
+                .map(|account| (account.id.clone(), account.name.clone()))
+                .collect(),
+            ..Suggest::new(SuggestFor::Mail, 0)
+        },
+        ctx,
+    )
 }
 
 fn open(hermes: &mut Hermes, dialog: Suggest, ctx: &Ctx<'_>) -> Outcome {
@@ -137,6 +150,12 @@ fn start(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
         .iter()
         .map(|setting| setting.source.clone())
         .collect();
+    let learning_off: Vec<String> = ctx
+        .mail_accounts
+        .iter()
+        .filter(|account| !account.learn)
+        .map(|account| account.id.clone())
+        .collect();
     Task::perform(
         tokio::task::spawn_blocking(move || {
             let model = model_of();
@@ -151,10 +170,14 @@ fn start(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
                     Some(&stop),
                 )
                 .map(Found::Target),
-                SuggestFor::Mail => {
-                    sorting::suggest_mail_rules(&sorting_access, asked, &mail_sources, Some(&stop))
-                        .map(|found| Found::Mail(Box::new(found)))
-                }
+                SuggestFor::Mail => sorting::suggest_mail_rules(
+                    &sorting_access,
+                    asked,
+                    &mail_sources,
+                    &learning_off,
+                    Some(&stop),
+                )
+                .map(|found| Found::Mail(Box::new(found))),
                 SuggestFor::File { source, path } => {
                     sorting::suggest_rule_for(&sorting_access, asked, &source, &path, Some(&stop))
                         .map(|found| Found::File(Box::new(found)))
@@ -204,6 +227,12 @@ fn handle(
             }
             Task::none()
         }
+        SuggestMessage::Select(at) => {
+            if let Some(state) = hermes.suggest.as_mut() {
+                state.cursor = at.min(state.visible_len().saturating_sub(1));
+            }
+            Task::none()
+        }
         SuggestMessage::CursorUp => move_cursor(hermes, -1),
         SuggestMessage::CursorDown => move_cursor(hermes, 1),
         SuggestMessage::ToggleCursor => {
@@ -232,7 +261,18 @@ fn handle(
             }
             Task::none()
         }
-        SuggestMessage::Adopt => adopt(hermes, ctx),
+        SuggestMessage::Adopt => {
+            let asking = hermes
+                .suggest
+                .as_ref()
+                .is_some_and(|state| state.confirming_delete);
+            if asking {
+                adopt_after_answer(hermes, DeleteAnswer::All, ctx)
+            } else {
+                adopt(hermes, ctx)
+            }
+        }
+        SuggestMessage::DeleteAnswer(answer) => adopt_after_answer(hermes, answer, ctx),
         SuggestMessage::Adopted { generation, result } => {
             let Some(state) = hermes
                 .suggest
@@ -256,8 +296,16 @@ fn handle(
             }
         }
         SuggestMessage::Close => {
-            close(hermes);
-            Task::none()
+            let asking = hermes
+                .suggest
+                .as_ref()
+                .is_some_and(|state| state.confirming_delete);
+            if asking {
+                adopt_after_answer(hermes, DeleteAnswer::Cancel, ctx)
+            } else {
+                close(hermes);
+                Task::none()
+            }
         }
         SuggestMessage::OpenMail => {
             let (task, _) = open_mail(hermes, ctx);
@@ -632,11 +680,27 @@ fn adopt_mail(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
     else {
         return Task::none();
     };
-    let take = state.mail_ticked();
-    if take.is_empty() {
-        return Task::none();
+    match state.mail_take() {
+        MailTake::Save(take) => save_mail_rules(hermes, take, ctx),
+        MailTake::Nothing | MailTake::AskFirst => Task::none(),
     }
-    let generation = state.generation;
+}
+
+/// A button or key of the question about rules that delete mail.
+fn adopt_after_answer(hermes: &mut Hermes, answer: DeleteAnswer, ctx: &Ctx<'_>) -> Task<Message> {
+    let Some(state) = hermes.suggest.as_mut().filter(|state| !state.saving) else {
+        return Task::none();
+    };
+    match state.mail_take_after(answer) {
+        MailTake::Save(take) => save_mail_rules(hermes, take, ctx),
+        MailTake::Nothing | MailTake::AskFirst => Task::none(),
+    }
+}
+
+fn save_mail_rules(hermes: &mut Hermes, take: Vec<MailSuggestion>, ctx: &Ctx<'_>) -> Task<Message> {
+    let Some(generation) = hermes.suggest.as_ref().map(|state| state.generation) else {
+        return Task::none();
+    };
     let Some(access) = hermes
         .filing
         .as_ref()

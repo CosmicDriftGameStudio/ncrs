@@ -34,13 +34,13 @@ fn a_filed_mail_shows_when_how_and_by_which_rule_it_was_filed() {
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     go_to(&mut state, 12, &fake, &ctx);
     let line = state.shown.state_line.clone();
-    assert!(line.starts_with("Filed "), "{line}");
+    assert!(line.starts_with("Eingeordnet "), "{line}");
     assert!(
-        line.contains("automatically") && line.contains("rule Stadtwerke"),
+        line.contains("automatisch") && line.contains("Regel Stadtwerke"),
         "{line}"
     );
     assert!(state.shown.recognized_line.contains("Rechnung"));
-    assert!(state.shown.attachment_targets[0].starts_with("Filed → "));
+    assert!(state.shown.attachment_targets[0].starts_with("Eingeordnet → "));
 }
 
 #[test]
@@ -53,7 +53,7 @@ fn undo_after_a_delete_puts_the_mail_back_from_the_trash() {
     send(&mut state, Message::ConfirmSwitchFocus, &ctx);
     send(&mut state, Message::ConfirmAccept, &ctx);
     answer(&mut state, Job::Delete(mail.clone()), &fake, &ctx);
-    assert!(state.notice().unwrap().contains("Deleted"));
+    assert!(state.notice().unwrap().contains("Papierkorb"));
     let undo = state.undo.clone().unwrap();
     assert_eq!(undo.mails, vec![mail.clone()]);
     send(&mut state, Message::Undo, &ctx);
@@ -65,7 +65,7 @@ fn undo_after_a_delete_puts_the_mail_back_from_the_trash() {
         &ctx,
     );
     assert_eq!(fake.calls().last(), Some(&Call::Restore(mail, None)));
-    assert_eq!(state.notice(), Some("Put back"));
+    assert_eq!(state.notice(), Some("Zurückgelegt"));
 }
 
 #[test]
@@ -101,7 +101,7 @@ fn filing_marked_mails_moves_all_of_them_to_the_chosen_folder() {
         .filter(|call| matches!(call, Call::Move(_, folder) if folder == "Rechnungen"))
         .collect();
     assert_eq!(moved.len(), mails.len());
-    assert!(state.notice().unwrap().starts_with("Moved to"));
+    assert!(state.notice().unwrap().starts_with("2 einsortiert"));
 }
 
 #[test]

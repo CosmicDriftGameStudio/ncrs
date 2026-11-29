@@ -44,7 +44,6 @@ impl App {
         input.mail_menu_key = input.mail
             && !state.mail_confirm
             && !state.mail_move
-            && !state.mail_boxes
             && !state.mail_compose
             && !state.mail_menu;
         input.space_menu_key =
@@ -75,6 +74,7 @@ impl App {
         let job_running = self.jobs.is_busy() || self.panels.folder_size_run.is_some();
         let config_error = self.config_error.is_some();
         let volume_menu = self.panels.volume_menu.is_some();
+        let mail_box = self.panels.mail_box().is_some();
         let header_menu = self.panels.header_menu.is_some();
         let context_menu = self.panels.context_menu.is_some();
         let favourite_menu = self.favourite_menu.is_some();
@@ -137,7 +137,6 @@ impl App {
         let mail_move = mail_state
             .is_some_and(|state| state.move_picker().is_some() || state.filing().is_some());
         let mail_menu = mail_state.is_some_and(|state| state.row_menu().is_some());
-        let mail_boxes = mail_state.is_some_and(|state| state.boxes_open());
         let mail_form = mail_state.and_then(|state| state.compose());
         let mail_compose = mail_form.is_some();
         let mail_draft_ask = mail_form.is_some_and(|form| form.ask.is_some());
@@ -184,6 +183,7 @@ impl App {
             quit_dialog,
             start_over_dialog,
             volume_menu,
+            mail_box,
             header_menu,
             context_menu,
             favourite_menu,
@@ -195,6 +195,7 @@ impl App {
             command_line,
             search,
             hermes_chat,
+            hermes_pane: self.hermes_pane_focused(),
             trash,
             hit_list,
             quick_open,
@@ -230,7 +231,6 @@ impl App {
             mail_confirm,
             mail_move,
             mail_menu,
-            mail_boxes,
             mail_compose,
             mail_draft_ask,
             mail_suggestions,

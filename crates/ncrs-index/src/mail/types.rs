@@ -84,6 +84,10 @@ pub struct MailHit {
     pub gone_since: Option<DateTime<Utc>>,
     /// The text around the words, marked as `Index::text_snippets` marks it.
     pub snippet: Option<String>,
+    /// The stored size of the mail; while that is not known, the sum of its attachments.
+    pub size: Option<u64>,
+    /// The tags of its attachments, those Hermes set first.
+    pub tags: Vec<String>,
     /// The file names of its attachments, in the order of the mail.
     pub attachment_names: Vec<String>,
     /// Where the attachment was filed to, as far as a run of filing recorded it.

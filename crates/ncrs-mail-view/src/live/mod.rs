@@ -7,6 +7,7 @@ mod errors;
 mod filing_facts;
 mod filing_server;
 mod reading;
+mod second_line;
 mod sending;
 mod suggest;
 #[cfg(test)]
@@ -15,10 +16,12 @@ mod tests;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use iced::futures::stream::BoxStream;
 use iced::futures::StreamExt as _;
 use ncrs_config::config::{MailAccount, MailKind};
+use ncrs_i18n::Language;
 use ncrs_index::{DocumentId, Index, IndexError, KeyStore};
 use ncrs_intake::TextChain;
 use ncrs_mail::{MailSecrets, StopSignal, SyncEvent};
@@ -38,6 +41,7 @@ pub struct LiveSource {
     key_store: Arc<dyn KeyStore + Send + Sync>,
     secrets: Arc<dyn MailSecrets>,
     text_chain: Arc<TextChain>,
+    lang: Language,
 }
 
 impl fmt::Debug for LiveSource {
@@ -63,7 +67,13 @@ impl LiveSource {
             key_store,
             secrets,
             text_chain,
+            lang: Language::default(),
         }
+    }
+
+    /// The language of the words the list builds from the index.
+    pub fn with_language(self, lang: Language) -> Self {
+        Self { lang, ..self }
     }
 
     fn account(&self, id: &str) -> Result<&MailAccount, SourceError> {
@@ -136,8 +146,32 @@ impl MailSource for LiveSource {
         reading::mailboxes(&self.accounts, &self.index()?)
     }
 
+    fn automatic_filed_since(&self, since: SystemTime) -> usize {
+        let seconds = since
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_or(0, |elapsed| {
+                i64::try_from(elapsed.as_secs()).unwrap_or(i64::MAX)
+            });
+        self.index()
+            .and_then(|index| {
+                index
+                    .automatic_mail_moves_since(seconds)
+                    .map_err(index_failed)
+            })
+            .unwrap_or_default()
+    }
+
     fn list(&self, account: &str, folder: &str) -> Result<Vec<MailItem>, SourceError> {
-        reading::list(self.account(account)?, folder, &self.index()?)
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        reading::list(
+            self.account(account)?,
+            folder,
+            &self.index()?,
+            &home,
+            self.lang,
+        )
     }
 
     fn read(&self, mail: DocumentId) -> Result<MailBody, SourceError> {

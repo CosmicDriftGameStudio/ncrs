@@ -32,6 +32,18 @@ pub struct Ctx {
     pub images_always: Vec<String>,
     /// Written `~` in the paths the tab shows.
     pub home: std::path::PathBuf,
+    /// The targets of the filing, for "Ziel wählen…".
+    pub filing_targets: Vec<FilingTarget>,
+}
+
+/// A place the filing puts files into, as the question "Ziel wählen…" lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilingTarget {
+    pub id: ncrs_index::TargetId,
+    pub name: String,
+    pub path: std::path::PathBuf,
+    /// The folder of the mail account the rules of this target move the mail to, when they do.
+    pub mail_folder: Option<String>,
 }
 
 impl Ctx {
@@ -47,6 +59,7 @@ impl Ctx {
             save_folder: None,
             images_always: Vec::new(),
             home: ncrs_fs::home_dir(),
+            filing_targets: Vec::new(),
         }
     }
 }

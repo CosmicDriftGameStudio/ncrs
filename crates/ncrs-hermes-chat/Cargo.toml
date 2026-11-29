@@ -28,6 +28,7 @@ ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0" }
 iced = { version = "0.14", default-features = false, features = ["tokio", "advanced", "tiny-skia"] }
 iced_test = "0.14"
 ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0", features = ["test-support"] }
+ncrs-space = { path = "../ncrs-space", version = "0.0.0", features = ["test-support"] }
 tempfile = "3.27"
 sha2 = "0.11"
 ncrs-core = { path = "../ncrs-core", version = "0.0.0" }
