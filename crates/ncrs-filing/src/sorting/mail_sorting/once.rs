@@ -57,7 +57,7 @@ pub fn file_mail_once(
         .filter(|attachment| !matches!(attachment.state, RowState::AlreadyThere { .. }))
         .map(|attachment| {
             let relative = written_place(attachment).map_or_else(
-                || PathBuf::from(&attachment.file_name),
+                || PathBuf::from(last_name_part(&attachment.file_name)),
                 |(_, relative)| relative.to_path_buf(),
             );
             let placed = subfolder.join(relative);
@@ -107,6 +107,12 @@ fn stays_below_target(subfolder: &Path) -> bool {
         .all(|part| matches!(part, Component::Normal(_) | Component::CurDir))
 }
 
+/// The sender picks the attachment name: only its last part names the file, so a name with
+/// separators makes no folders below the target.
+fn last_name_part(name: &str) -> &str {
+    name.rsplit(['/', '\\']).next().unwrap_or(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,5 +125,13 @@ mod tests {
         for escaping in ["/etc", "..", "a/../..", "../x", "a/../../b"] {
             assert!(!stays_below_target(Path::new(escaping)), "{escaping}");
         }
+    }
+
+    #[test]
+    fn an_attachment_name_makes_no_folders() {
+        assert_eq!(last_name_part("Rechnung.pdf"), "Rechnung.pdf");
+        assert_eq!(last_name_part("Steuern/2025/x.pdf"), "x.pdf");
+        assert_eq!(last_name_part("a\\b.pdf"), "b.pdf");
+        assert_eq!(last_name_part("../../x.pdf"), "x.pdf");
     }
 }

@@ -193,14 +193,21 @@ fn mail_row<'a>(
 
 /// "2.876 Mails · ab 27.11.2024 · 14 neu".
 fn counts_text(facts: &SourceFacts, lang: Language) -> String {
-    fill_template(
+    let counts = fill_template(
         lang.text(Msg::SortingMailCounts),
         &[
             ("{count}", &format::grouped(facts.mails, lang)),
             ("{day}", facts.since_day.as_deref().unwrap_or("–")),
             ("{new}", &format::grouped(facts.new_mails, lang)),
         ],
-    )
+    );
+    match &facts.rejected_after {
+        Some(time) => format!(
+            "{} · {counts}",
+            fill_template(lang.text(Msg::SortingMailRejected), &[("{time}", time)])
+        ),
+        None => counts,
+    }
 }
 
 /// "[*.pdf] → [T1 Documents] [T2 Firm]".
@@ -273,5 +280,25 @@ fn state_text(state: Option<SourceState>, summary: String, lang: Language) -> St
         Some(SourceState::Unreadable) => lang.text(Msg::SortingStateUnreadable).to_owned(),
         Some(SourceState::TargetWaiting) => lang.text(Msg::SortingStateTargetWaiting).to_owned(),
         Some(SourceState::GlobError) => lang.text(Msg::SortingStateGlobError).to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_rejected_password_comes_before_the_counts() {
+        let facts = SourceFacts {
+            account: "firma".to_owned(),
+            mails: 640,
+            since_day: Some("27.11.2024".to_owned()),
+            new_mails: 3,
+            rejected_after: Some("13:58".to_owned()),
+        };
+        assert_eq!(
+            counts_text(&facts, Language::German),
+            "Passwort abgelehnt · Stand 13:58 · 640 Mails · ab 27.11.2024 · 3 neu"
+        );
     }
 }

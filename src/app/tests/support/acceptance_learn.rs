@@ -15,7 +15,7 @@ use ncrs_filing::sorting::{
     MailSuggestions,
 };
 use ncrs_hermes_ui::rules_page::RulesPage;
-use ncrs_hermes_ui::sorting_page::{SortingPage, SourceFacts, SourceState};
+use ncrs_hermes_ui::sorting_page::{SortingPage, SourceState};
 use ncrs_index::{
     Condition, ConditionKind, ContentHash, DocumentFields, FieldOrigin, MailPlace, NewMail,
     RuleMail, RuleStage,
@@ -358,7 +358,7 @@ impl Fill<'_> {
         if let Some(attached) = attachment {
             self.setup.index_mut(|index| {
                 index
-                    .link_attachment(mail, "1", "anhang.txt", attached, 10, &attachment_text)
+                    .link_attachment(mail, "1", "anhang.pdf", attached, 10, &attachment_text)
                     .unwrap();
             });
         }
@@ -591,6 +591,8 @@ fn build() -> Learned {
     // The index stamps a decision with the clock of the day it was made on: the board's days.
     // The board says the learning began on the 2nd of October.
     found.learned_since = chrono::NaiveDate::from_ymd_opt(2026, 10, 2);
+    // The nine taken rules and the two Firma rules (Meyer Rechnungen, Mahnungen) of the Aktivität board.
+    found.rules_existing = 11;
     // The board reads Amazon's mails by their text too; the learning asks for no word where 48 of 50 fit.
     for item in found
         .fresh
@@ -720,25 +722,30 @@ pub(in crate::app) fn filing() -> Filing {
     }
 }
 
-pub(in crate::app) fn sorting_page(sources: usize) -> SortingPage {
+pub(in crate::app) fn sorting_page(
+    sources: usize,
+    accounts: &[ncrs_config::config::MailAccount],
+) -> SortingPage {
     SortingPage {
         states: vec![SourceState::Ready { questions: 0 }; sources],
-        facts: [
-            (PRIVAT, 2876, "27.11.2024", 14),
-            (GMAIL, 2204, "27.11.2024", 6),
-            (FIRMA, 1180, "03.02.2025", 0),
-        ]
-        .into_iter()
-        .map(|(account, mails, since, new_mails)| SourceFacts {
-            account: account.to_owned(),
-            mails,
-            since_day: Some(since.to_owned()),
-            new_mails,
-        })
-        .collect(),
+        accounts: ncrs_hermes_ui::source_dialog::MailAccountChoice::of_all(accounts),
+        facts: crate::app::settings_facts::source_facts(&super::acceptance_a_main::three_accounts()),
         ..SortingPage::default()
     }
 }
+
+/// The mails each taken rule filed, as the Aktivität board counts them.
+const RULE_HITS: [(&str, u64); 9] = [
+    ("Stadtwerke Nord", 48),
+    ("Telekom", 12),
+    ("Sparkasse", 21),
+    ("Vodafone", 7),
+    ("GitHub [ncrs]", 6),
+    ("Allianz", 4),
+    ("HUK-Coburg", 3),
+    ("Deutsche Bahn", 4),
+    ("Finanzamt Hamburg", 3),
+];
 
 pub(in crate::app) fn rules_page(learned: &Learned) -> RulesPage {
     let mut page = RulesPage::new();
@@ -749,7 +756,12 @@ pub(in crate::app) fn rules_page(learned: &Learned) -> RulesPage {
         .map(|(global_index, (rule, _))| ListedRule {
             rule: rule.clone(),
             global_index,
-            hits: u64::from(DECIDED[0].matching),
+            hits: rule
+                .spec
+                .name
+                .as_deref()
+                .and_then(|name| RULE_HITS.iter().find(|(rule_name, _)| *rule_name == name))
+                .map_or(0, |(_, hits)| *hits),
         })
         .collect();
     page.loaded(RulesLoad { rules: listed });

@@ -68,13 +68,10 @@ pub fn origin_row<'a>(
     .into()
 }
 
-/// The mails whose account and mailbox the filters offer: only while mails
-/// are listed, or while a chosen value has to stay clearable.
+/// The mails whose account and mailbox the filters offer: whenever mails are
+/// searched, dimmed while none were found.
 pub fn mails_to_filter(search: &SearchView) -> Option<&MailFilters> {
-    let chosen = search.mail.selection();
-    let holds_a_value = chosen.account.is_some() || chosen.mailbox.is_some();
-    (search.origin.includes_mails() && (search.mail.has_found() || holds_a_value))
-        .then_some(&search.mail)
+    search.origin.includes_mails().then_some(&search.mail)
 }
 
 /// Account and mailbox of the mails found.

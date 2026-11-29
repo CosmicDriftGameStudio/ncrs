@@ -299,6 +299,11 @@ pub(in crate::app) fn source_facts(facts: &[MailAccountFacts]) -> Vec<SourceFact
             mails: account.mails,
             since_day: account.since_day.as_deref().map(german_day),
             new_mails: account.new_mails,
+            rejected_after: matches!(
+                account.sync,
+                MailSyncState::Failed(ncrs_mail::MailError::PasswordRejected)
+            )
+            .then(|| account.last_sync.clone().unwrap_or_else(|| "–".to_owned())),
         })
         .collect()
 }

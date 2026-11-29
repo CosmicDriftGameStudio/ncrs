@@ -17485,6 +17485,12 @@
       "de": "Diese {count} Ordner werden bei Bedarf neu erzeugt. Sie gehen nicht in den Papierkorb, weil der keinen Platz frei macht. Rückgängig gibt es dafür nicht."
     },
     {
+      "key": "space.confirm_body_worktrees",
+      "context": "Sentence added to the question before deleting when the merged worktrees are ticked: they are removed, not made again. {count} is the number of worktrees.",
+      "en": "{count} merged worktrees are removed, not made again; Git keeps their branches.",
+      "de": "{count} gemergte Worktrees werden gelöscht, nicht neu erzeugt; Git behält die Zweige."
+    },
+    {
       "key": "space.confirm_body_one",
       "context": "Text of the question before exactly one safe folder is deleted. Pairs with space.confirm_body.",
       "en": "This folder is made again when needed. It does not go to the trash, because the trash frees no space. There is no undo for this.",
@@ -21379,6 +21385,12 @@
       "de": "{count} Mails · ab {day} · {new} neu"
     },
     {
+      "key": "sorting.mail_rejected",
+      "context": "Page Einsortieren, row of a mail source whose account has a rejected password, in front of the counts. {time} is the clock time of the last sync that worked.",
+      "en": "Password rejected · as of {time}",
+      "de": "Passwort abgelehnt · Stand {time}"
+    },
+    {
       "key": "sorting.stages_title",
       "context": "Page Einsortieren, heading of the box that explains the three stages of a rule: suggestion, with OK, automatic.",
       "en": "Stages per rule",
@@ -22185,8 +22197,8 @@
     {
       "key": "activity_page.stages_note",
       "context": "Explanation under the title of the stage group on the activity page. {count} is how many OKs in the plan without a change a rule needs before it may ask to become automatic.",
-      "en": "Suggestion → with OK → automatic. Automatic asks after {count} OKs in the plan without a change.",
-      "de": "Vorschlag → mit OK → automatisch. Automatisch fragt nach {count} OK im Plan ohne Änderung."
+      "en": "Suggestion → with OK → automatic. Automatic asks after {count} OKs in the plan without a change; earlier mails already filed that way count as evidence.",
+      "de": "Vorschlag → mit OK → automatisch. Automatisch fragt ncrs nach {count} OKs im Plan ohne Änderung; frühere, schon so abgelegte Mails zählen als Beleg."
     },
     {
       "key": "activity_undo.mail_title",

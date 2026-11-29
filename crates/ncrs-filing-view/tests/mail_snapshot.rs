@@ -396,6 +396,15 @@ mod mail_ui_tests {
     }
 
     #[test]
+    fn a_file_that_is_there_already_names_the_rule_in_the_second_line() {
+        let state = state_of(session());
+        assert!(shows(
+            &state,
+            "Regel Rechnungen · Mail nach Gmail › Erledigt"
+        ));
+    }
+
+    #[test]
     fn mail_plan_picture() {
         picture(&state_of(session()), "tests/snapshots/mail-plan-cosmic");
     }

@@ -106,7 +106,7 @@ pub(in crate::app) fn three_accounts() -> Vec<MailAccountFacts> {
             rules: 3,
             learning_counts: Some(learned_since("14.11.")),
             filed_files: 12,
-            ..account(super::acceptance_a::FIRMA, 640, 300_000_000, 260, 0)
+            ..account(super::acceptance_a::FIRMA, 640, 300_000_000, 260, 3)
         },
     ]
 }

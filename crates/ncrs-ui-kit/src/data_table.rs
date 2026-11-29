@@ -41,6 +41,8 @@ pub struct TableCell {
     pub text: String,
     /// `None` draws the text in the color of its row.
     pub color: Option<Color>,
+    /// A text wider than its column ends in `…` instead of being cut hard.
+    pub cut: bool,
 }
 
 impl TableCell {
@@ -48,6 +50,14 @@ impl TableCell {
         Self {
             text: text.into(),
             color: None,
+            cut: false,
+        }
+    }
+
+    pub fn cut(text: impl Into<String>) -> Self {
+        Self {
+            cut: true,
+            ..Self::plain(text)
         }
     }
 }
@@ -128,11 +138,23 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
             .iter()
             .zip(table_row.cells)
             .map(|(column, cell)| {
-                let label = text(cell.text)
-                    .size(font_size::ROW)
-                    .color(cell.color.unwrap_or(text_color))
-                    .wrapping(Wrapping::None);
-                aligned(label.into(), column.width, column.align_right)
+                let ink = cell.color.unwrap_or(text_color);
+                let label: Element<'a, M> = if cell.cut {
+                    crate::page_text::ellipsis_line(
+                        cell.text,
+                        font_size::ROW,
+                        crate::APP_FONT,
+                        ink,
+                        crate::page_text::CutAt::End,
+                    )
+                } else {
+                    text(cell.text)
+                        .size(font_size::ROW)
+                        .color(ink)
+                        .wrapping(Wrapping::None)
+                        .into()
+                };
+                aligned(label, column.width, column.align_right)
             })
             .fold(row![], Row::push);
         let plain_line = container(cells.spacing(spacing::M).height(ROW_HEIGHT))

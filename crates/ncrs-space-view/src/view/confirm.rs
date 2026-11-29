@@ -21,6 +21,7 @@ use crate::rows::{DisplayRow, RowKind};
 use crate::shortcuts::Shortcut;
 use crate::state::State;
 use crate::texts::{confirm_name, fill_count, fill_count_size, fill_plural, fill_size, row_check};
+use ncrs_i18n::Language;
 use ncrs_space::{CatalogId, Group};
 
 /// The lines of the list that show before it scrolls.
@@ -141,11 +142,15 @@ pub fn dialog<'a>(
         ),
         ConfirmKind::Safe | ConfirmKind::One => (
             fill_size(Msg::SpaceConfirmTitle, bytes, ctx.lang),
-            fill_plural(
-                Msg::SpaceConfirmBodyOne,
-                Msg::SpaceConfirmBody,
-                listed_rows,
-                0,
+            body_with_worktrees(
+                fill_plural(
+                    Msg::SpaceConfirmBodyOne,
+                    Msg::SpaceConfirmBody,
+                    listed_rows,
+                    0,
+                    ctx.lang,
+                ),
+                ask.worktrees_taken().len(),
                 ctx.lang,
             ),
         ),
@@ -224,4 +229,28 @@ pub fn dialog<'a>(
         },
         palette,
     )
+}
+
+/// The worktrees are removed, not made again: they get a sentence of their own.
+fn body_with_worktrees(body: String, worktrees: usize, lang: Language) -> String {
+    if worktrees == 0 {
+        return body;
+    }
+    format!(
+        "{body} {}",
+        fill_count(Msg::SpaceConfirmBodyWorktrees, worktrees, lang)
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ticked_worktrees_are_named_apart_from_the_folders_made_again() {
+        let plain = body_with_worktrees("Diese 6 Ordner.".to_owned(), 0, Language::German);
+        assert_eq!(plain, "Diese 6 Ordner.");
+        let with = body_with_worktrees("Diese 6 Ordner.".to_owned(), 35, Language::German);
+        assert!(with.starts_with("Diese 6 Ordner. 35 gemergte Worktrees werden gelöscht"));
+    }
 }

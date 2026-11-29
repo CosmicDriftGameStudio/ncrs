@@ -51,6 +51,9 @@ async fn trouble_the_list_of_a_blocked_account() {
     // The failed send marked Firma as of now; the board's account stands as of 13:58.
     feed(&mut app, Job::Boxes);
     board_accounts(&mut app);
+    // Reading the mail marked it seen here; the board shows the list as the server still has it.
+    let list_again = ncrs_mail_view::list_job(app.mail.as_ref().unwrap());
+    feed(&mut app, list_again);
     drop(app.update_mail(MailMessage::FiledToday(1)));
     matches_snapshot(&app, "acceptance_b_trouble_de");
 }

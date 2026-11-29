@@ -115,6 +115,9 @@ pub enum CutAt {
     End,
     /// The middle: a file name keeps its extension.
     Middle,
+    /// A sentence around a path: the words before the file name and the words after it stay,
+    /// the file name loses its middle.
+    KeepingFolder,
 }
 
 /// Default line height of a text, as a multiple of its size.
@@ -133,6 +136,7 @@ pub fn ellipsis_line<'a, M: 'a>(
         let shown = match cut {
             CutAt::End => crate::format::fit_end(&content, bounds.width, size),
             CutAt::Middle => crate::format::fit_middle(&content, bounds.width, size),
+            CutAt::KeepingFolder => crate::format::fit_keeping_folder(&content, bounds.width, size),
         };
         text(shown)
             .size(size)

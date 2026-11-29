@@ -10,8 +10,8 @@ use crate::palette::Palette;
 use crate::theme::{self, font_size, spacing};
 
 const BAR_WIDTH: f32 = 120.0;
-/// The bar next to a button: the detail text keeps its room.
-const BAR_WIDTH_WITH_ACTION: f32 = 64.0;
+/// The bar in a narrow pane or next to a button: the detail text keeps its room.
+const BAR_WIDTH_SHORT: f32 = 64.0;
 const BAR_HEIGHT: f32 = 6.0;
 const PORTIONS: u16 = 100;
 
@@ -25,6 +25,8 @@ pub struct DriveBarLine<'a, M> {
     pub detail: String,
     /// The drive row above is the cursor row: its text takes the cursor ink.
     pub on_cursor: bool,
+    /// A narrow pane: a shorter bar, and the action goes on a line of its own under it.
+    pub narrow: bool,
     /// A button at the right end, or nothing.
     pub action: Option<Element<'a, M>>,
 }
@@ -64,9 +66,9 @@ pub fn drive_bar_line<'a, M: 'a>(line: DriveBarLine<'a, M>, palette: &Palette) -
     } else {
         (palette.text, palette.dim_text)
     };
-    let mut strip = row![
-        container(bar).width(if line.action.is_some() {
-            BAR_WIDTH_WITH_ACTION
+    let strip = row![
+        container(bar).width(if line.narrow || line.action.is_some() {
+            BAR_WIDTH_SHORT
         } else {
             BAR_WIDTH
         }),
@@ -81,10 +83,15 @@ pub fn drive_bar_line<'a, M: 'a>(line: DriveBarLine<'a, M>, palette: &Palette) -
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
-    if let Some(action) = line.action {
-        strip = strip.push(action);
+    let Some(action) = line.action else {
+        return strip.into();
+    };
+    if line.narrow {
+        return iced::widget::column![strip, action]
+            .spacing(spacing::XS)
+            .into();
     }
-    strip.into()
+    strip.push(action).into()
 }
 
 impl<M> std::fmt::Debug for DriveBarLine<'_, M> {

@@ -33,7 +33,7 @@ fn learn_app() -> App {
     ));
     app.mail_side = PanelSide::Left;
     let filing = filing();
-    app.hermes.sorting = Some(sorting_page(filing.sources.len()));
+    app.hermes.sorting = Some(sorting_page(filing.sources.len(), &app.mail_accounts));
     app.hermes.rules = Some(rules_page(&learned));
     app.hermes.filing_config = filing;
     drop(app.run_hermes_flow(ncrs_hermes_ui::open_suggest_mail));
@@ -165,8 +165,6 @@ mod main_learning {
 
     fn accounts_page_over_server_of(accounts: &str, endpoint: &str) -> App {
         let mut app = accounts_page_of(accounts, true);
-        *app.panel_mut_for_test(PanelSide::Left) =
-            PanelState::new(std::path::PathBuf::from("/home/test/Documents"));
         let (setting, module) = http_module(endpoint);
         app.hermes.filing_config.ai = setting;
         app.hermes.filing = Some(module);
@@ -220,6 +218,7 @@ host = \"posteo.de\"
     fn learn_accounts_page_shows_the_learning_counts() {
         let mut app = accounts_page_over_server(DEAD_LOCAL_SERVER);
         app.mail = None;
+        crate::app::tests::support::acceptance_a_main::board_file_tabs(&mut app);
         matches_snapshot(&app, "mail-Learn-accounts");
     }
 

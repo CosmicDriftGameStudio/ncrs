@@ -125,7 +125,10 @@ fn rows<'a>(ask: &FilingAsk, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Mes
                     continue;
                 };
                 (
-                    folder_label(state.mailboxes(), option.account(), &option.folder).to_owned(),
+                    path_text(
+                        account_label(state.mailboxes(), option.account()),
+                        folder_label(state.mailboxes(), option.account(), &option.folder),
+                    ),
                     vec![trust_text(option, ctx)],
                     Some(format!("+{}", option.mails.len())),
                 )

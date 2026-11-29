@@ -559,7 +559,22 @@ pub(in crate::ui) fn pattern_result(form: &RuleForm, lang: Language) -> Option<S
         }),
         _ => None,
     };
-    from_trial.or_else(|| example_path(&form.pattern, lang))
+    from_trial
+        .or_else(|| first_mail_file(form))
+        .or_else(|| example_path(&form.pattern, lang))
+}
+
+/// The first attachment the dry run over the mails would file, below its target folder.
+fn first_mail_file(form: &RuleForm) -> Option<String> {
+    let Some(Ok(tried)) = &form.mail_try else {
+        return None;
+    };
+    let planned = tried.mails.iter().find_map(|mail| mail.files.first())?;
+    let below_target = planned
+        .file
+        .strip_prefix(&planned.target_folder)
+        .unwrap_or(&planned.file);
+    Some(below_target.display().to_string())
 }
 
 fn example_path(pattern: &str, lang: Language) -> Option<String> {
@@ -698,6 +713,31 @@ mod tests {
         rules.form_mut().unwrap().saving = true;
         let saving = rules.form().unwrap();
         assert_eq!(remove_message(&rules, saving), None);
+    }
+
+    #[test]
+    fn the_result_of_a_mail_rule_is_the_first_file_of_its_dry_run() {
+        use ncrs_filing::sorting::{MailTry, PlannedFile, TriedMail};
+        let mut rules = page();
+        rules.begin_new_in(TargetId::main());
+        let mut form = rules.form().unwrap().clone();
+        form.mail_try = Some(Ok(MailTry {
+            mails: vec![TriedMail {
+                subject: "Termin".to_owned(),
+                sent_at: None,
+                files: vec![PlannedFile {
+                    file: "/home/Gesundheit/2026/2026-11-21_Rechnung.pdf".into(),
+                    already_there: false,
+                    target_name: "Gesundheit".to_owned(),
+                    target_folder: "/home/Gesundheit".into(),
+                }],
+            }],
+            ..MailTry::default()
+        }));
+        assert_eq!(
+            pattern_result(&form, Language::German).as_deref(),
+            Some("2026/2026-11-21_Rechnung.pdf")
+        );
     }
 
     #[test]

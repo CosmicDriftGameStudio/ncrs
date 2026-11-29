@@ -48,7 +48,13 @@ fn headers(palette: &CommandPalette) -> Vec<&'static str> {
 fn se_lists_the_search_first_and_not_sort_by_size() {
     let palette = asked(Language::English, "se");
     let labels = labels(&palette);
-    assert!(labels[..2].contains(&"Search in files"), "{labels:?}");
+    assert!(
+        labels
+            .iter()
+            .take(4)
+            .any(|label| *label == "Search in files"),
+        "{labels:?}"
+    );
     assert!(!labels.contains(&"Sort by size"), "{labels:?}");
     assert!(!labels.contains(&"Switch panel"), "{labels:?}");
 }

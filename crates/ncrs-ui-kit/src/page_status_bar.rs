@@ -5,6 +5,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, text, Row};
 use iced::{alignment, Background, Border, Color, Element, Length, Theme};
 
+use crate::format::estimated_width;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
 
@@ -127,7 +128,46 @@ pub fn warning_segment<'a, M: Clone + 'a>(
     }
 }
 
+/// The keys that fit in `width`, the rest given up for a closing `…`.
 fn key_line<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, M> {
+    let owned: Vec<(String, String)> = keys
+        .iter()
+        .map(|(key, label)| ((*key).to_owned(), (*label).to_owned()))
+        .collect();
+    let colors = *palette;
+    iced::widget::responsive(move |bounds| {
+        let room = bounds.width - 2.0 * spacing::L - estimated_width("…", font_size::SMALL);
+        let mut used = 0.0;
+        let fitting = owned
+            .iter()
+            .take_while(|(key, label)| {
+                used += estimated_width(key, font_size::KEY_CAP)
+                    + estimated_width(label, font_size::SMALL)
+                    + 2.0 * spacing::XS
+                    + 2.0 * spacing::L;
+                used <= room
+            })
+            .count();
+        let shown: Vec<(&str, &str)> = owned
+            .iter()
+            .take(fitting)
+            .map(|(key, label)| (key.as_str(), label.as_str()))
+            .collect();
+        let mut line = key_row(&shown, &colors);
+        if fitting < owned.len() {
+            line = row![
+                line,
+                text("…").size(font_size::SMALL).color(colors.dim_text)
+            ]
+            .align_y(alignment::Vertical::Center)
+            .into();
+        }
+        container(line).center_y(Length::Fill).into()
+    })
+    .into()
+}
+
+fn key_row<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, M> {
     let mut line = Row::new()
         .spacing(spacing::L)
         .align_y(alignment::Vertical::Center);

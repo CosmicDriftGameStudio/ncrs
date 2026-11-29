@@ -209,7 +209,12 @@ fn network_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option
     )
 }
 
-fn drives_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option<Page<'a>> {
+fn drives_block<'a>(
+    state: &State,
+    lang: Language,
+    palette: &Palette,
+    narrow: bool,
+) -> Option<Page<'a>> {
     let drives = state.drives_to_show();
     if drives.is_empty() {
         return None;
@@ -244,7 +249,7 @@ fn drives_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option<
             );
             let table_row = TableRow {
                 cells: vec![
-                    TableCell::plain(if drive.name.is_empty() {
+                    TableCell::cut(if drive.name.is_empty() {
                         drive.mount.display().to_string()
                     } else {
                         drive.name.clone()
@@ -252,6 +257,7 @@ fn drives_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option<
                     TableCell {
                         text: size_compact_gb(shown, lang),
                         color: (state.drive_focus != Some(position)).then_some(color),
+                        cut: false,
                     },
                     TableCell::plain(size_compact_gb(drive.total, lang)),
                     TableCell::plain(rate_or_dash(drive.read_per_second, bits, lang)),
@@ -264,7 +270,7 @@ fn drives_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option<
             let on_cursor = state.drive_focus == Some(position);
             let line = drive_line(
                 drive,
-                (home_at == Some(position), on_cursor),
+                (home_at == Some(position), on_cursor, narrow),
                 state,
                 lang,
                 palette,
@@ -293,7 +299,7 @@ pub fn drive_level(used_percent: f32, warn_from_percent: u8) -> MeterLevel {
 /// The line under one drive: its bar and figures; the home drive also offers "Make space…".
 fn drive_line<'a>(
     drive: &DriveRow,
-    (is_home, on_cursor): (bool, bool),
+    (is_home, on_cursor, narrow): (bool, bool, bool),
     state: &State,
     lang: Language,
     palette: &Palette,
@@ -333,6 +339,7 @@ fn drive_line<'a>(
             value,
             detail,
             on_cursor,
+            narrow,
             action,
         },
         palette,
@@ -591,7 +598,12 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, MonitorMessag
             let mut side = column![];
             for (index, block) in [
                 network_block(state, lang, palette),
-                drives_block(state, lang, palette),
+                drives_block(
+                    state,
+                    lang,
+                    palette,
+                    side_width(ctx.window_size) < SIDE_WIDTH_MAX,
+                ),
                 sensors_block(snapshot, lang, palette),
             ]
             .into_iter()

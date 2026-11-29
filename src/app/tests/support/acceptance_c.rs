@@ -242,6 +242,18 @@ fn left_origin(entry: &fs::FileEntry) -> MailOrigin {
     if name.contains("2026-11-27 Stadtwerke Nord Abschlag Dezember") {
         return december_invoice_origin();
     }
+    if name.contains("Scan Handwerker Schulz") {
+        // A scan filed by a rule that neither came nor went by mail: no envelope on its row.
+        return MailOrigin {
+            received: None,
+            sent: None,
+            filed: Some(MailFiled {
+                at: entry.modified,
+                rule: Some("Handwerker".into()),
+                automatic: Some(true),
+            }),
+        };
+    }
     let sender = [
         ("Stadtwerke Nord", "Stadtwerke Nord"),
         ("Telekom", "Telekom"),

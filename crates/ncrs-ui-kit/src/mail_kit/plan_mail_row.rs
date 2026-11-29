@@ -323,7 +323,7 @@ pub fn plan_mail_row<'a, M: Clone + 'a>(
                     if on_tint { ink } else { wanted.color(palette) },
                     // A path in the line keeps the outcome at its end ("· bleibt liegen").
                     if shown.contains(['/', '\\']) {
-                        CutAt::Middle
+                        CutAt::KeepingFolder
                     } else {
                         CutAt::End
                     },

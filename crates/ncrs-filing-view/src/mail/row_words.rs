@@ -125,9 +125,21 @@ fn recognised(session: &MailSession, row: &MailPlanRow, lang: Language) -> Strin
     let read = first_fields(row)
         .and_then(read_words)
         .map(|what| say(lang, Msg::FilingViewMailRecognised, &[("what", &what)]));
+    // The first line of a file that is there already does not name the rule, so this one does.
+    let already_there = matches!(
+        row.attachments.first().map(|first| &first.state),
+        Some(RowState::AlreadyThere { .. })
+    );
+    let rule = row.rule.filter(|_| already_there).map(|rule| {
+        say(
+            lang,
+            Msg::FilingViewMailAskHead,
+            &[("rule", session.rule_name(rule))],
+        )
+    });
     // A mail that fits several targets says in each candidate what happens to the mail.
     let note = (super::state::kind_of(row) != Kind::Several).then(|| mail_note(session, row, lang));
-    [read, note]
+    [rule, read, note]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()

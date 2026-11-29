@@ -42,6 +42,18 @@ fn activity_app(step: impl FnOnce(&mut ncrs_hermes_ui::activity_page::ActivityPa
     page.toggle(BatchId::from_number(2));
     page.toggle(BatchId::from_number(4));
     page.toggle(BatchId::from_number(6));
+    page.ask_rule(ncrs_hermes_ui::activity_page::RuleQuestion {
+        rule: rule_ids(11)[1],
+        name: "Telekom".to_owned(),
+        filed: Some(UndoneFiling {
+            at: local_time(11, 25, 16, 40)
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0)),
+            subject: "Auftragsbestätigung".to_owned(),
+            file: None,
+            kind: Some("Rechnung".to_owned()),
+        }),
+    });
     step(&mut page);
     app.hermes.activity = Some(page);
     let rules = rule_ids(11);
@@ -117,6 +129,7 @@ async fn activity_the_question_about_the_rule_of_an_undone_run() {
     let telekom = rule_ids(11)[1];
     let app = activity_app(|page| {
         // folded, so that the question under run 5 fits above the status bar
+        page.take_question();
         for run in [2, 4, 6] {
             page.toggle(BatchId::from_number(run));
         }
@@ -156,6 +169,14 @@ async fn activity_the_question_whether_a_rule_may_run_by_itself() {
         stages[2].mail.stage = ncrs_index::RuleStage::WithOk;
         stages[2].automatic_since = None;
         page.set_stages(stages);
+        let mut batches = page.batches().to_vec();
+        for mail in batches.iter_mut().filter_map(|batch| batch.mail.as_mut()) {
+            if mail.rules.iter().any(|(_, name)| name == "Sparkasse") {
+                mail.automatic = false;
+                mail.is_plan = true;
+            }
+        }
+        page.loaded(batches);
     });
     app.hermes.automatic.push(AutomaticAsk {
         rule: sparkasse,
@@ -176,25 +197,10 @@ async fn activity_the_question_whether_a_rule_may_run_by_itself_too_early() {
 
 #[tokio::test]
 async fn activity_the_journal_and_the_rules() {
-    let telekom = rule_ids(11)[1];
     let app = activity_app(|page| {
-        // folded, so that the question and "Alles zeigen" fit above the status bar
-        for run in [1, 2, 4] {
-            page.toggle(BatchId::from_number(run));
-        }
+        // run 6 folded, so that the question under run 5 and "Alles zeigen" fit above the status bar
+        page.toggle(BatchId::from_number(6));
         page.toggle(BatchId::from_number(5));
-        page.ask_rule(ncrs_hermes_ui::activity_page::RuleQuestion {
-            rule: telekom,
-            name: "Telekom".to_owned(),
-            filed: Some(UndoneFiling {
-                at: local_time(11, 25, 16, 40)
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0)),
-                subject: "Auftragsbestätigung".to_owned(),
-                file: None,
-                kind: Some("Rechnung".to_owned()),
-            }),
-        });
     });
     matches_snapshot(&app, "acceptance_b_activity_de");
 }

@@ -7,6 +7,7 @@ use crate::app::tests::support::acceptance_a_cutouts::{
     board_index, hermes_reading_mails_with_failure, mid_sync_accounts,
 };
 use crate::app::tests::support::acceptance_b::board_search;
+use crate::app::tests::support::acceptance_b_activity::board_activity;
 use crate::app::tests::support::shots::matches_snapshot;
 use crate::app::*;
 use crate::messages::SettingsFeature;
@@ -63,6 +64,7 @@ async fn first_sync_part_activity_shows_the_sync_above_hermes_reading() {
         .activity
         .as_mut()
         .expect("the Activity page is up");
+    page.loaded(board_activity().batches().to_vec());
     page.set_mail_sync(Some(ncrs_hermes_ui::activity_page::MailSyncLine {
         account_label: "Privat".to_owned(),
         done: 412,

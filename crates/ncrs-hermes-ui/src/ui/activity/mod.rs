@@ -145,7 +145,11 @@ fn now_rows<'a>(
 ) -> Vec<SettingRow<'a, Message>> {
     let mut rows = Vec::new();
     if let Some(sync) = state.mail_sync() {
-        rows.push(said(mail_sync_text(sync, lang), Vec::new(), palette));
+        rows.push(SettingRow::text(
+            mail_sync_text(sync, lang),
+            None,
+            iced::widget::Space::new().into(),
+        ));
     }
     rows.push(now_row(status, state.mail_sync().is_some(), lang, palette));
     let waiting = status.map_or(0, |known| known.waiting);

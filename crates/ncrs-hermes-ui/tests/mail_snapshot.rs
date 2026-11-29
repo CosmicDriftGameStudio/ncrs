@@ -265,12 +265,14 @@ mod ui_tests {
                         mails: 2876,
                         since_day: Some("27.11.2024".to_owned()),
                         new_mails: 14,
+                        ..SourceFacts::default()
                     },
                     SourceFacts {
                         account: "home".to_owned(),
                         mails: 204,
                         since_day: Some("03.02.2025".to_owned()),
                         new_mails: 0,
+                        ..SourceFacts::default()
                     },
                 ],
                 ..SortingPage::default()

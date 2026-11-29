@@ -173,7 +173,7 @@ impl MailSource for Planning {
 /// The mail tab on all inboxes with the mailboxes and the list read, 1740×1130, 14:20.
 pub(in crate::app) fn inboxes_app(suggestions: Vec<FilingSuggestion>) -> App {
     let source: Arc<dyn MailSource> = Arc::new(Planning {
-        inner: board::all_inboxes_board().shared(),
+        inner: super::acceptance_watch::counting_the_dots(board::all_inboxes_board()).shared(),
         suggestions,
     });
     let mut app = super::shots::mail_board_app();
@@ -209,6 +209,7 @@ pub(in crate::app) fn inboxes_app(suggestions: Vec<FilingSuggestion>) -> App {
     let list = ncrs_mail_view::list_job(app.mail.as_ref().unwrap());
     feed(&mut app, list);
     drop(app.update_mail(ncrs_mail_view::Message::FiledToday(1)));
+    app.mail.as_mut().unwrap().synced_at = Some(board::at(0, 14, 19));
     app
 }
 
@@ -256,7 +257,12 @@ pub(in crate::app) fn target_in(parent: &Path, name: &str) -> ncrs_config::confi
     }
 }
 
-fn file_in(folder: &str, name: &str, kilobytes: u64) -> fs::FileEntry {
+fn file_in(
+    folder: &str,
+    name: &str,
+    kilobytes: u64,
+    modified: Option<std::time::SystemTime>,
+) -> fs::FileEntry {
     fs::FileEntry {
         name: name.into(),
         path: PathBuf::from(folder).join(name),
@@ -264,7 +270,7 @@ fn file_in(folder: &str, name: &str, kilobytes: u64) -> fs::FileEntry {
         is_symlink: false,
         is_parent: false,
         size: kilobytes * 1000,
-        modified: None,
+        modified,
         folder_size: None,
         details: Default::default(),
     }
@@ -278,24 +284,34 @@ pub(in crate::app) fn downloads_and_a_file_of_the_same_name(app: &mut App) {
         is_dir: true,
         is_parent: true,
         size: 0,
-        ..file_in(DOWNLOADS, "..", 0)
+        ..file_in(DOWNLOADS, "..", 0, None)
     };
     app.panels.left.path = PathBuf::from(DOWNLOADS);
     app.panels.left.entries = std::iter::once(parent)
         .chain(
             [
-                ("Abschlag_2026-12.pdf", 48),
-                ("Kontoauszug_2026-11.pdf", 61),
-                ("ncrs-1.7.0-macos.dmg", 18_400),
-                ("Reiseplan_Lissabon.pdf", 220),
+                ("Abschlag_2026-12.pdf", 48, (11, 27)),
+                ("Kontoauszug_2026-11.pdf", 61, (11, 26)),
+                ("ncrs-1.7.0-macos.dmg", 18_400, (11, 22)),
+                ("Reiseplan_Lissabon.pdf", 220, (11, 20)),
             ]
-            .map(|(name, kilobytes)| file_in(DOWNLOADS, name, kilobytes)),
+            .map(|(name, kilobytes, (month, day))| {
+                file_in(
+                    DOWNLOADS,
+                    name,
+                    kilobytes,
+                    super::acceptance_c::local(month, day, 9, 0),
+                )
+            }),
         )
         .collect();
     app.panels.left.selected = 1;
     let right = &mut app.panels.right;
     let folder = right.path.to_string_lossy().into_owned();
-    right
-        .entries
-        .push(file_in(&folder, "Abschlag_2026-12.pdf", 47));
+    right.entries.push(file_in(
+        &folder,
+        "Abschlag_2026-12.pdf",
+        47,
+        super::acceptance_c::local(11, 22, 9, 0),
+    ));
 }

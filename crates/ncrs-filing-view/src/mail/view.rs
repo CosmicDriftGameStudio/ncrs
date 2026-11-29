@@ -127,9 +127,14 @@ fn function_keys<'a>(session: &MailSession, ctx: ViewCtx<'_>) -> Element<'a, Mes
     labels[2] = Some(lang.text(Msg::ShortcutView));
     labels[5] = Some(lang.text(Msg::FilingViewMailPickTargetShort));
     labels[9] = Some(lang.text(Msg::ShortcutQuit));
-    let move_label = count(lang, Msg::FilingViewMailButtonMove, session.entries().len());
-    let mut hints = vec![(ENTER_KEY, move_label)];
-    hints.push(("Esc", lang.text(Msg::FilingViewMailLeaveAll).to_owned()));
+    let mut hints = Vec::new();
+    if session.outcome.is_some() {
+        hints.push(("Esc", lang.text(Msg::DialogClose).to_owned()));
+    } else {
+        let move_label = count(lang, Msg::FilingViewMailButtonMove, session.entries().len());
+        hints.push((ENTER_KEY, move_label));
+        hints.push(("Esc", lang.text(Msg::FilingViewMailLeaveAll).to_owned()));
+    }
     hints.push((
         lang.text(Msg::MailViewHintSpaceKey),
         lang.text(Msg::MailViewHintMark).to_owned(),

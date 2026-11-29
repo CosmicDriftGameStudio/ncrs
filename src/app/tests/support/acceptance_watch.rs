@@ -21,7 +21,7 @@ const RULE_NAMES: [&str; 11] = [
     "Vodafone",
     "Allianz",
     "HUK-Coburg",
-    "Finanzamt",
+    "Finanzamt Hamburg",
     "Deutsche Bahn",
     "GitHub",
     "Meyer Rechnungen",
@@ -143,17 +143,17 @@ fn plan_row(mail: Mail<'_>) -> MailPlanRow {
 }
 
 /// The names a folder holds already: the ones the board names, then `more` older ones named
-/// after `words` (sender and kind of the document) over the months of 2025.
-fn crowded(names: &[&str], more: usize, words: &[&str]) -> Vec<String> {
+/// after `words` (sender and kind of the document) over the first `months` months of `year`.
+fn crowded(names: &[&str], more: usize, words: &[&str], year: u32, months: usize) -> Vec<String> {
     names
         .iter()
         .map(|name| (*name).to_owned())
         .chain((0..more).filter_map(|number| {
             let word = words.get(number.checked_rem(words.len())?)?;
             Some(format!(
-                "2025-{:02}-{:02} {word}.pdf",
-                number.checked_rem(12)? + 1,
-                number.div_euclid(12) + 3
+                "{year}-{:02}-{:02} {word}.pdf",
+                number.checked_rem(months)? + 1,
+                number.div_euclid(months) + 3
             ))
         }))
         .collect()
@@ -440,6 +440,8 @@ pub(in crate::app) fn watch_session() -> MailSession {
                 "IKEA Rechnung",
                 "Vodafone Mobilfunkrechnung",
             ],
+            2026,
+            9,
         ),
     );
     session.existing.insert(
@@ -461,6 +463,8 @@ pub(in crate::app) fn watch_session() -> MailSession {
                 "HUK-Coburg Beitragsrechnung",
                 "TK Beitragsbescheinigung",
             ],
+            2025,
+            12,
         ),
     );
     session.existing.insert(
@@ -476,6 +480,8 @@ pub(in crate::app) fn watch_session() -> MailSession {
                 "Steuerbüro Lange Rechnung",
                 "Finanzamt Hamburg Vorauszahlung",
             ],
+            2025,
+            12,
         ),
     );
     session.existing.insert(
@@ -488,6 +494,8 @@ pub(in crate::app) fn watch_session() -> MailSession {
                 "Lufthansa Buchung",
                 "Booking.com Buchungsbestätigung",
             ],
+            2026,
+            9,
         ),
     );
     session.planned = true;
@@ -583,13 +591,9 @@ pub(in crate::app) fn after_the_run(app: &mut App) {
     drop(app.update_filing_tab(ncrs_filing_view::Message::Mail(
         ncrs_filing_view::MailMessage::Ran(session_id, Ok(Box::new(report))),
     )));
-    // The test has no index to plan again with: only the changed mail leaves the plan, the rows of the filed mails stay as before the run.
+    // The test has no index to plan again with: the rows stay as before the run.
     let planned = app.filing_view.mail.as_mut().unwrap();
     planned.error = None;
-    // The GitHub mail changed since the plan, so the new plan does not offer it.
-    let filed_mails = [board::id(6)];
-    planned.rows.retain(|row| !filed_mails.contains(&row.mail));
-    planned.tagged.retain(|mail| !filed_mails.contains(mail));
     planned.selected = planned.rows.first().map(|row| row.mail);
 }
 
@@ -603,10 +607,22 @@ impl ncrs_pipeline::Clock for MinuteLater {
     }
 }
 
+/// The count of new mails of every mailbox is the number of its unread rows: the header of the
+/// list and the dots in it say the same.
+pub(in crate::app) fn counting_the_dots(mut source: board::BoardSource) -> board::BoardSource {
+    for mailbox in &mut source.boxes {
+        mailbox.unread = source
+            .items
+            .get(&(mailbox.account.clone(), mailbox.folder.clone()))
+            .map_or(0, |items| items.iter().filter(|item| item.unread).count());
+    }
+    source
+}
+
 /// The mail tab on all inboxes of the board, the first two accounts sources of the filing, and
 /// the cursor on the mail Hermes filed by itself.
 pub(in crate::app) fn list_app(source: board::BoardSource) -> App {
-    let shared = source.shared();
+    let shared = counting_the_dots(source).shared();
     let mut app = super::shots::mail_board_app();
     app.wall_clock = std::sync::Arc::new(BoardClock);
     drop(app.update(Message::WindowResized(iced::Size::new(1740.0, 1130.0))));

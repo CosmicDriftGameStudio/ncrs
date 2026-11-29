@@ -40,17 +40,11 @@ pub async fn move_to(
         .await
         .map_err(protocol_error)?;
     store_flags(session, uid, "+FLAGS (\\Deleted)").await?;
+    // A plain EXPUNGE would also remove every mail another client flagged as deleted in this
+    // folder; without UIDPLUS the original stays flagged until the user's mail program expunges.
     if has_uid_expunge {
         let _gone: Vec<_> = session
             .uid_expunge(&uid_text)
-            .await
-            .map_err(protocol_error)?
-            .try_collect()
-            .await
-            .map_err(protocol_error)?;
-    } else {
-        let _gone: Vec<_> = session
-            .expunge()
             .await
             .map_err(protocol_error)?
             .try_collect()

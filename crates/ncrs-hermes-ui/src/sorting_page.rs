@@ -39,6 +39,8 @@ pub struct SourceFacts {
     /// The first day of the period, worded.
     pub since_day: Option<String>,
     pub new_mails: u64,
+    /// The server rejected the password; the clock time of the last sync that worked, worded.
+    pub rejected_after: Option<String>,
 }
 
 /// Why a source does something, or nothing, right now.

@@ -74,7 +74,7 @@ fn tree<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     for node in nodes(&pick.targets, ctx.home) {
         let (chosen, trail, on_press) = match node.target {
             Some(index) => (
-                index == pick.cursor,
+                index == pick.cursor && pick.subfolder.is_none(),
                 pick.targets
                     .get(index)
                     .filter(|target| target.name != node.label)
@@ -88,7 +88,10 @@ fn tree<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         list = list.push(tree_row(
             TreeRow {
                 depth: node.depth,
-                open: node.target.is_none().then_some(true),
+                open: Some(
+                    node.target
+                        .is_none_or(|index| !pick.below_target(index).is_empty()),
+                ),
                 label: node.label,
                 chosen,
                 dim: false,

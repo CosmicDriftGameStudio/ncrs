@@ -171,6 +171,9 @@ pub(in crate::app::tests) fn first_sync_settings(feature: SettingsFeature) -> Ap
     app.mail_side = PanelSide::Left;
     app.home = PathBuf::from("/Users/marc");
     app.hermes = reading.hermes;
+    figures::hermes_learning(&mut app);
+    app.hermes.filing_config.load = ncrs_pipeline::Load::Balanced;
+    app.panels.right.path = app.home.join("files");
     drop(
         app.update(Message::Settings(SettingsMessage::MailFactsLoaded(
             first_sync_accounts(),
