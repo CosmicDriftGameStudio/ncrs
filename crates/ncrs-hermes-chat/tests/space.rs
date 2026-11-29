@@ -111,6 +111,7 @@ mod tests {
     }
 
     /// The sentences of the model on the board: one for each folder the user decides about.
+    #[cfg(target_os = "macos")]
     fn board_notes() -> Vec<String> {
         [
             "alte Sicherungen; nur du weißt, ob du sie noch brauchst",

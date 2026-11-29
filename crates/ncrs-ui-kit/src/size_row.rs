@@ -588,15 +588,16 @@ impl<M> std::fmt::Debug for SizeRowExt<M> {
 }
 
 /// The mark of an outcome: a bare glyph in the result layout (the board's ✓ and pause), an icon
-/// elsewhere. Text glyphs only where they are no color emoji on a Mac.
+/// elsewhere. Text glyphs only where they are no color emoji on a Mac. The pause is always the
+/// icon: Menlo has no `‖`, and the font macOS falls back to differs between its versions.
 fn outcome_glyph<'a, M: 'a>(outcome: RunOutcome, bare: bool, ink: Color) -> Element<'a, M> {
-    if !bare {
+    if !bare || matches!(outcome, RunOutcome::Skipped) {
         return icon(outcome.icon(), ink);
     }
     let glyph = match outcome {
         RunOutcome::Running => "\u{2026}",
         RunOutcome::Updated | RunOutcome::AlreadyCurrent => "\u{2713}",
-        RunOutcome::Skipped => "\u{2016}",
+        RunOutcome::Skipped => "",
         RunOutcome::Failed => "\u{2717}",
     };
     text(glyph)
