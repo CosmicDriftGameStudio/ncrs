@@ -123,12 +123,82 @@ fn base_command(exe: &Path) -> Command {
         .env("GIT_EDITOR", "true")
         .env("GIT_SEQUENCE_EDITOR", "true")
         .env("LC_ALL", "C");
+    #[cfg(unix)]
+    if let Some(path) = login_shell_path() {
+        command.env("PATH", path);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
         command.creation_flags(CREATE_NO_WINDOW)
     };
     command
+}
+
+const PATH_MARKER: &str = "__NCRS_PATH__";
+
+/// An app started from the Finder or Dock inherits only `/usr/bin:/bin:/usr/sbin:/sbin`, so the
+/// hooks git runs (husky calling yarn, node, bun) would not find their tools. The login shell's
+/// PATH in front of the inherited one is what a terminal would have given them.
+#[cfg(unix)]
+fn login_shell_path() -> Option<&'static std::ffi::OsString> {
+    static PATH: OnceLock<Option<std::ffi::OsString>> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let shell = std::env::var_os("SHELL")
+            .filter(|shell| !shell.is_empty())
+            .unwrap_or_else(|| {
+                if cfg!(target_os = "macos") {
+                    "/bin/zsh"
+                } else {
+                    "/bin/sh"
+                }
+                .into()
+            });
+        let mut child = Command::new(shell)
+            .args([
+                "-l",
+                "-c",
+                &format!("printf \"\\n{PATH_MARKER}%s\" \"$PATH\""),
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let mut stdout = child.stdout.take()?;
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let _ = std::io::Read::read_to_end(&mut stdout, &mut bytes);
+            let _ = sender.send(bytes);
+        });
+        let Ok(bytes) = receiver.recv_timeout(Duration::from_secs(3)) else {
+            let _ = child.kill();
+            let _ = child.wait();
+            return None;
+        };
+        let _ = child.wait();
+        let login = path_after_marker(&String::from_utf8_lossy(&bytes))?;
+        let mut parts: Vec<PathBuf> = std::env::split_paths(&login).collect();
+        if let Some(inherited) = std::env::var_os("PATH") {
+            parts.extend(std::env::split_paths(&inherited));
+        }
+        let mut seen = std::collections::HashSet::new();
+        parts.retain(|part| seen.insert(part.clone()));
+        std::env::join_paths(parts).ok()
+    })
+    .as_ref()
+}
+
+/// Startup files of the login shell may print anything before the marker.
+#[cfg_attr(not(unix), allow(dead_code))]
+fn path_after_marker(output: &str) -> Option<String> {
+    let found = output
+        .lines()
+        .rev()
+        .find_map(|line| line.strip_prefix(PATH_MARKER))?;
+    let path = found.trim();
+    (!path.is_empty()).then(|| path.to_string())
 }
 
 /// What a finished `git` call left behind.
@@ -533,6 +603,17 @@ impl Git {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn path_is_read_after_the_marker_despite_noise_before_it() {
+        let output = "Last login: today\nwelcome\n\n__NCRS_PATH__/opt/homebrew/bin:/usr/bin";
+        assert_eq!(
+            path_after_marker(output).as_deref(),
+            Some("/opt/homebrew/bin:/usr/bin")
+        );
+        assert_eq!(path_after_marker("noise only"), None);
+        assert_eq!(path_after_marker("\n__NCRS_PATH__"), None);
+    }
 
     #[test]
     fn credentials_in_urls_are_redacted_from_git_messages() {
