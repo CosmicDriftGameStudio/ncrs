@@ -1,21 +1,22 @@
 //! The search view that stands in for a panel: title, fields, summary line and
 //! the result rows. Pure view over [`SearchView`]; every click becomes a
 //! [`SearchMessage`].
+use std::path::Path;
 use std::rc::Rc;
 use std::time::SystemTime;
 
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, mouse_area, row, text, text_input};
-use iced::widget::{tooltip, Column, Row};
+use iced::widget::{tooltip, Column};
 use iced::{alignment, Element, Length};
 
 use ncrs_core::{PanelSide, Selection};
 use ncrs_i18n::{fill_template, FuturamaName, Language, Msg};
-use ncrs_index::QueryHit;
+use ncrs_index::{MailOrigin, QueryHit};
 use ncrs_ui_kit::file_icon::icon_kind;
 use ncrs_ui_kit::file_row::{tag_star, RowClick};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::hermes_kit::{self, MenuItem};
+use ncrs_ui_kit::hermes_kit;
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::hit_card::{
     hit_card, hit_card_titles, hit_detail_line, hit_ink, HitCard, HitIcon, HitSpan,
@@ -28,12 +29,14 @@ use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use crate::ctx::{TogglePress, ToggleShortcuts, ViewCtx};
 use crate::engine::{LineMatch, SearchError};
-use crate::filters::{Facet, FacetValue, MailFilters, SearchFilters};
+use crate::filters::SearchFilters;
 use crate::message::SearchMessage;
 use crate::view_state::{FileResult, RowRef, SearchField, SearchView};
 
+mod filters;
 mod mail;
-use mail::{mail_filter_controls, mail_result_row, mails_summary, mails_to_filter, origin_row};
+use filters::{filter_row, FilterControl};
+use mail::{mail_result_row, mails_summary, mails_to_filter, origin_row};
 
 pub const NAMES_ID: &str = "search-names";
 pub const QUERY_ID: &str = "search-query";
@@ -63,6 +66,7 @@ pub fn view<'a>(
     let ViewCtx {
         lang,
         palette,
+        home,
         is_active,
         side_is_remote,
         shortcuts,
@@ -78,13 +82,13 @@ pub fn view<'a>(
         RowRef::Mail(place) => {
             let found = search.mail.shown_at(place)?;
             Some(mail_result_row(
-                search, found, index, is_active, lang, palette,
+                search, found, index, is_active, lang, palette, home,
             ))
         }
     });
 
     let body: Element<'a, SearchMessage> = if search.row_count() == 0 {
-        let note = text(empty_text(search, lang))
+        let note = text(empty_text(search, lang, home))
             .size(font_size::ROW)
             .color(palette.dim_text);
         let mut lines = Column::new().push(note).spacing(spacing::LINE_GAP);
@@ -94,9 +98,9 @@ pub fn view<'a>(
                     text(lang.text(Msg::SearchMailScopeNote))
                         .size(font_size::ROW)
                         .color(palette.dim_text),
-                    hermes_kit::link(
+                    kit::text_link(
                         lang.text(Msg::SearchOpenAccounts),
-                        Some(SearchMessage::OpenAccounts),
+                        SearchMessage::OpenAccounts,
                         palette,
                     ),
                 ]
@@ -114,6 +118,7 @@ pub fn view<'a>(
             search,
             lang,
             palette,
+            home,
             side_is_remote,
             &toggle_for_press,
             &shortcuts
@@ -122,7 +127,7 @@ pub fn view<'a>(
             lang.text(Msg::ColumnName),
             lang.text(Msg::ColumnSize),
             lang.text(Msg::ColumnModified),
-            lang.text(Msg::ColumnHermes),
+            shows_hermes_column(search).then(|| lang.text(Msg::ColumnHermes)),
             palette,
         ),
         container(body).height(Length::Fill).width(Length::Fill),
@@ -134,13 +139,31 @@ pub fn view<'a>(
 
 /// What the search view's tab in the title bar says.
 pub fn title(search: &SearchView, lang: Language) -> String {
-    let plain = fill_template(
-        lang.text(Msg::SearchTitle),
-        &[("{path}", &search.root.display().to_string())],
-    );
+    title_at(search, lang, Path::new(""))
+}
+
+/// [`title`] with the folder of the search written relative to `home`.
+pub fn title_at(search: &SearchView, lang: Language, home: &Path) -> String {
+    let plain = title_without_theme(search, lang, home);
     match lang.futurama_name(FuturamaName::ActionSearch) {
         Some(theme) => format!("{plain} ({theme})"),
         None => plain,
+    }
+}
+
+pub fn title_without_theme(search: &SearchView, lang: Language, home: &Path) -> String {
+    fill_template(
+        lang.text(Msg::SearchTitle),
+        &[("{path}", &format::home_relative(&search.root, home))],
+    )
+}
+
+/// The folder field: a folder that was not typed is written as `~/…` below `home`.
+fn folder_shown(search: &SearchView, home: &Path) -> String {
+    if search.folder_text == search.root.display().to_string() {
+        format::home_relative(&search.root, home)
+    } else {
+        search.folder_text.clone()
     }
 }
 
@@ -148,6 +171,7 @@ fn header<'a>(
     search: &'a SearchView,
     lang: Language,
     palette: &Palette,
+    home: &Path,
     side_is_remote: bool,
     toggle_for_press: &TogglePress<'a>,
     shortcuts: &ToggleShortcuts,
@@ -155,7 +179,7 @@ fn header<'a>(
     // Wrapped so the toggle keys act in the field: it would type their
     // character (Option+C is a "ç" on a Mac) before any key routing sees them.
     let field = |placeholder: &'a str,
-                 value: &'a str,
+                 value: &str,
                  id: &'static str,
                  changed: fn(String) -> SearchMessage,
                  submit: SearchMessage| {
@@ -232,7 +256,7 @@ fn header<'a>(
         row![
             field(
                 "",
-                &search.folder_text,
+                &folder_shown(search, home),
                 FOLDER_ID,
                 SearchMessage::FolderChanged,
                 SearchMessage::FolderChanged(search.folder_text.clone()),
@@ -300,7 +324,7 @@ fn header<'a>(
     );
 
     let (status_text, status_color) = status_line(search, lang, palette);
-    let status = text(status_text)
+    let status = text(status_text.clone())
         .size(font_size::COLUMN_HEADER)
         .color(status_color)
         .wrapping(Wrapping::None);
@@ -328,7 +352,14 @@ fn header<'a>(
                 )
                 .push(filter_row(filters, mails_to_filter(search), lang, palette))
                 .push(filter_hint(filters, lang, palette))
-                .push(summary_row(search, filters, status, lang, palette));
+                .push(summary_row(
+                    search,
+                    filters,
+                    status_text,
+                    status_color,
+                    lang,
+                    palette,
+                ));
         }
         None => fields = fields.push(status),
     }
@@ -367,134 +398,6 @@ fn hit_list_row<'a>(
     .spacing(hermes_kit::GAP_S)
     .align_y(alignment::Vertical::Center)
     .height(layout::SEARCH_HIT_ROW_HEIGHT)
-    .into()
-}
-
-/// A filter of the row: what it is called, what is chosen and what it offers.
-struct FilterControl {
-    label: Msg,
-    clear: SearchMessage,
-    chosen: Option<String>,
-    items: Vec<MenuItem<SearchMessage>>,
-}
-
-fn filter_controls(filters: &SearchFilters, lang: Language) -> Vec<FilterControl> {
-    let counts = filters.counts();
-    let selection = filters.selection();
-    let kinds = filters.kinds();
-    let item = |label: String, count: usize, value: FacetValue| {
-        let mark = if selection.holds(&value, kinds) {
-            "✓ "
-        } else {
-            ""
-        };
-        MenuItem::new(
-            format!("{mark}{label} ({count})"),
-            SearchMessage::ToggleFacet(value),
-        )
-    };
-    let chosen_tags = (!selection.tags.is_empty()).then(|| {
-        selection
-            .tags
-            .iter()
-            .map(|tag| lang.tag_label(kinds, tag))
-            .collect::<Vec<_>>()
-            .join(", ")
-    });
-    vec![
-        FilterControl {
-            label: Msg::DocumentSearchFacetTags,
-            clear: SearchMessage::ClearFacet(Facet::Tags),
-            chosen: chosen_tags,
-            items: counts
-                .tags
-                .iter()
-                .map(|(tag, count)| {
-                    item(
-                        lang.tag_label(kinds, tag),
-                        *count,
-                        FacetValue::Tag(tag.clone()),
-                    )
-                })
-                .collect(),
-        },
-        FilterControl {
-            label: Msg::DocumentSearchFacetKind,
-            clear: SearchMessage::ClearFacet(Facet::Kind),
-            chosen: selection
-                .kind
-                .as_deref()
-                .map(|kind| lang.kind_label(kinds, kind).into_owned()),
-            items: counts
-                .kinds
-                .iter()
-                .map(|(kind, count)| {
-                    item(
-                        lang.kind_label(kinds, kind).into_owned(),
-                        *count,
-                        FacetValue::Kind(kind.clone()),
-                    )
-                })
-                .collect(),
-        },
-        FilterControl {
-            label: Msg::DocumentSearchFacetYear,
-            clear: SearchMessage::ClearFacet(Facet::Year),
-            chosen: selection.year.map(|year| year.to_string()),
-            items: counts
-                .years
-                .iter()
-                .map(|(year, count)| item(year.to_string(), *count, FacetValue::Year(*year)))
-                .collect(),
-        },
-        FilterControl {
-            label: Msg::DocumentSearchFacetSender,
-            clear: SearchMessage::ClearFacet(Facet::Sender),
-            chosen: selection.sender.clone(),
-            items: counts
-                .senders
-                .iter()
-                .map(|(name, count)| item(name.clone(), *count, FacetValue::Sender(name.clone())))
-                .collect(),
-        },
-        FilterControl {
-            label: Msg::DocumentSearchFacetRecipient,
-            clear: SearchMessage::ClearFacet(Facet::Recipient),
-            chosen: selection.recipient.clone(),
-            items: counts
-                .recipients
-                .iter()
-                .map(|(name, count)| {
-                    item(name.clone(), *count, FacetValue::Recipient(name.clone()))
-                })
-                .collect(),
-        },
-    ]
-}
-
-/// The five filters of the files, always: one without values is shown dimmed.
-/// Account and mailbox come after them while mails are listed.
-fn filter_row<'a>(
-    filters: &'a SearchFilters,
-    mail: Option<&MailFilters>,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, SearchMessage> {
-    let controls = filter_controls(filters, lang)
-        .into_iter()
-        .chain(mail.map(mail_filter_controls).unwrap_or_default());
-    Row::with_children(controls.map(|control| {
-        hermes_kit::filter(
-            lang.text(control.label),
-            control.chosen.as_deref(),
-            &control.items,
-            Length::FillPortion(1),
-            control.clear,
-            palette,
-        )
-    }))
-    .spacing(hermes_kit::GAP_S)
-    .align_y(alignment::Vertical::Center)
     .into()
 }
 
@@ -562,26 +465,32 @@ fn filter_hint<'a>(
 fn summary_row<'a>(
     search: &SearchView,
     filters: &SearchFilters,
-    status: iced::widget::Text<'a>,
+    status_text: String,
+    status_color: iced::Color,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, SearchMessage> {
-    let mut line = row![status].align_y(alignment::Vertical::Center);
+    let mut counts_text = status_text;
     if search.is_filtered() && !search.running {
         if let Some(total) = filters.total_amount() {
             let sum = fill_template(
                 lang.text(Msg::DocumentSearchSum),
                 &[("{amount}", &format::amount_shown(&total, lang))],
             );
-            line = line.push(
-                text(format!(" · {sum}"))
-                    .size(font_size::COLUMN_HEADER)
-                    .color(palette.dim_text)
-                    .wrapping(Wrapping::None),
-            );
+            counts_text.push_str(&format!(" \u{b7} {sum}"));
         }
     }
-    line = line.push(iced::widget::Space::new().width(Length::Fill));
+    let counts = ncrs_ui_kit::page_text::ellipsis_line(
+        counts_text,
+        font_size::COLUMN_HEADER,
+        ncrs_ui_kit::APP_FONT,
+        status_color,
+        ncrs_ui_kit::page_text::CutAt::End,
+    );
+    // The link keeps its one line; the counts give way to it.
+    let mut line = row![container(counts).width(Length::Fill)]
+        .spacing(hermes_kit::GAP_S)
+        .align_y(alignment::Vertical::Center);
     let link = match filters.report() {
         Some(_) => Some((Msg::SearchUpdateReport, SearchMessage::UpdateReport)),
         None => filters
@@ -589,7 +498,11 @@ fn summary_row<'a>(
             .then_some((Msg::DocumentSearchSaveAsReport, SearchMessage::SaveAsReport)),
     };
     if let Some((label, message)) = link {
-        line = line.push(hermes_kit::link(lang.text(label), Some(message), palette));
+        line = line.push(ncrs_ui_kit::kit::text_link(
+            lang.text(label),
+            message,
+            palette,
+        ));
     }
     container(line)
         .height(hermes_kit::CONTROL_HEIGHT)
@@ -697,7 +610,7 @@ fn with_unfinished(line: String, search: &SearchView, lang: Language) -> String 
 
 /// Whether the empty list is a finished search that looked at mails, so it
 /// tells how far the mails reach and points to the accounts.
-fn shows_mail_scope(search: &SearchView) -> bool {
+pub(in crate::view) fn shows_mail_scope(search: &SearchView) -> bool {
     let nothing_asked = search.names.trim().is_empty() && search.content_text().is_empty();
     let files_done = !search.origin.includes_files() || search.totals.is_some();
     !search.folder_missing
@@ -709,7 +622,7 @@ fn shows_mail_scope(search: &SearchView) -> bool {
 }
 
 /// What the empty result area says: how to start, or that nothing matched.
-fn empty_text(search: &SearchView, lang: Language) -> String {
+fn empty_text(search: &SearchView, lang: Language, home: &Path) -> String {
     if search.folder_missing {
         return lang.text(Msg::SearchFolderMissing).to_owned();
     }
@@ -729,9 +642,39 @@ fn empty_text(search: &SearchView, lang: Language) -> String {
     } else {
         fill_template(
             lang.text(Msg::SearchNoResultsInFolder),
-            &[("{path}", &search.root.display().to_string())],
+            &[("{path}", &format::home_relative(&search.root, home))],
         )
     }
+}
+
+/// The mail a file came by, from what the index knows of it.
+fn file_from_mail<'a>(search: &'a SearchView, result: &FileResult) -> Option<&'a MailOrigin> {
+    search
+        .provenance_of(&result.path)
+        .and_then(|found| found.from_mail.as_ref())
+        .or_else(|| {
+            let hit = search
+                .filters
+                .as_ref()
+                .filter(|_| search.is_filtered())
+                .and_then(|filters| filters.hit_at(&result.path))?;
+            hit.from_mail.as_ref()
+        })
+}
+
+/// Whether a hit has a Hermes mark: a mail, a filed file or one that came by mail. Without one
+/// the list leaves the column out and the names get its width.
+fn shows_hermes_column(search: &SearchView) -> bool {
+    (0..search.row_count()).any(|index| match search.row_at(index) {
+        Some(RowRef::Mail(_)) => true,
+        Some(RowRef::File(file)) => search.results.get(file).is_some_and(|result| {
+            search
+                .provenance_of(&result.path)
+                .is_some_and(|found| found.filed)
+                || file_from_mail(search, result).is_some()
+        }),
+        None => false,
+    })
 }
 
 /// One hit as a row of the panel's file list: name, folder below the search
@@ -753,16 +696,7 @@ fn result_row<'a>(
     let ink = hit_ink(mark, panel_active, palette);
     let (chips, mut facts) = hit_details(search, result, lang);
     let provenance = search.provenance_of(&result.path);
-    let from_mail = provenance
-        .and_then(|found| found.from_mail.as_ref())
-        .or_else(|| {
-            let hit = search
-                .filters
-                .as_ref()
-                .filter(|_| search.is_filtered())
-                .and_then(|filters| filters.hit_at(&result.path))?;
-            hit.from_mail.as_ref()
-        });
+    let from_mail = file_from_mail(search, result);
     let came_by_mail = from_mail.map(|origin| {
         fill_template(
             lang.text(Msg::PanelFooterFromMail),
@@ -806,6 +740,7 @@ fn result_row<'a>(
                 .filter(|found| found.filed)
                 .map(|_| HermesFileState::Filed),
             came_by_mail,
+            hermes_column: shows_hermes_column(search),
             faded: false,
             mark,
             height,
@@ -873,15 +808,15 @@ fn index_details(
     let kinds = filters.kinds();
     let fields = &hit.fields;
     let own = fields.own_tags();
-    let automatic: Vec<String> = fields
-        .automatic_tags(kinds)
+    let kind_tag = fields.kind.as_deref().map(|kind| kinds.kind_tag(kind));
+    let kind_first: Vec<String> = kind_tag
         .into_iter()
         .filter(|tag| !own.contains(tag))
         .collect();
-    let chips = automatic
+    let chips = kind_first
         .into_iter()
         .chain(own)
-        .map(|tag| lang.kind_label(kinds, &tag).into_owned())
+        .map(|tag| mail::chip_text(kinds, lang, &tag))
         .collect();
     let facts = [
         fields.date.map(|day| day.format("%Y-%m-%d").to_string()),

@@ -3,7 +3,9 @@
 
 use std::time::{Duration, SystemTime};
 
-use ncrs_index::{amount_text, DocumentStatus, Index, IndexError, MailHeader};
+use ncrs_i18n::Language;
+use ncrs_index::{DocumentStatus, Index, IndexError, MailHeader};
+use ncrs_ui_kit::format::amount_shown;
 use ncrs_ui_kit::hermes_state::HermesFileState;
 
 use crate::source::{EarlierMail, MailFiling, Recognized, SourceError};
@@ -28,6 +30,7 @@ pub fn state_of(status: DocumentStatus) -> Option<HermesFileState> {
 pub fn filing_of(
     index: &Index,
     mail: ncrs_index::DocumentId,
+    lang: Language,
 ) -> Result<Option<MailFiling>, SourceError> {
     let run = index.latest_filing_run_of_mail(mail).map_err(failed)?;
     let mut recognized = Recognized::default();
@@ -43,7 +46,11 @@ pub fn filing_of(
         if recognized.is_empty() {
             recognized = Recognized {
                 kind: file.fields.kind.clone(),
-                amount: file.fields.amount.as_ref().map(amount_text),
+                amount: file
+                    .fields
+                    .amount
+                    .as_ref()
+                    .map(|amount| amount_shown(amount, lang)),
                 date: file.fields.date.map(|date| date.to_string()),
             };
         }

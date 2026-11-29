@@ -57,7 +57,7 @@ pub fn waiting_text(count: usize, lang: Language) -> String {
 fn counted(template: Msg, count: usize, lang: Language) -> String {
     fill_template(
         lang.text(template),
-        &[("{count}", &format::grouped(count as u64))],
+        &[("{count}", &format::grouped(count as u64, lang))],
     )
 }
 
@@ -123,6 +123,23 @@ impl HermesStatus {
     /// The line of the status bar: the state word and the parts that are not
     /// zero; one notice instead when the PDF library is missing.
     pub fn line(&self, lang: Language) -> String {
+        self.joined(lang, |word| {
+            format!("{} {word}", lang.text(Msg::HermesStatusPrefix))
+        })
+    }
+
+    /// The line of the activity page while mails are being read: the reading
+    /// leads and the state word follows without the name.
+    pub fn line_reading_mails(&self, lang: Language) -> String {
+        self.joined(lang, |word| {
+            format!(
+                "{}{SEPARATOR}{word}",
+                lang.text(Msg::HermesStatusReadingMails)
+            )
+        })
+    }
+
+    fn joined(&self, lang: Language, lead: impl FnOnce(&str) -> String) -> String {
         if self.pdf_library_missing {
             return lang.text(Msg::HermesStatusPdfMissing).to_owned();
         }
@@ -134,7 +151,7 @@ impl HermesStatus {
         let part =
             |count: usize, template: Msg| (count > 0).then(|| counted(template, count, lang));
         [
-            Some(word.to_owned()),
+            Some(lead(word)),
             part(self.working, Msg::HermesStatusWorking),
             part(self.open, Msg::HermesStatusOpen),
             (self.waiting > 0).then(|| waiting_text(self.waiting, lang)),
@@ -143,9 +160,11 @@ impl HermesStatus {
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
-        .join(" \u{b7} ")
+        .join(SEPARATOR)
     }
 }
+
+const SEPARATOR: &str = " \u{b7} ";
 
 #[cfg(test)]
 mod tests {
@@ -193,11 +212,11 @@ mod tests {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 5, 0, 2), 3, false).unwrap();
         assert_eq!(
             line(status, Language::English),
-            "running \u{b7} 2 working \u{b7} 5 open \u{b7} 3 wait for you"
+            "Hermes running \u{b7} 2 working \u{b7} 5 open \u{b7} 3 wait for you"
         );
         assert_eq!(
             line(status, Language::German),
-            "l\u{e4}uft \u{b7} 2 in Arbeit \u{b7} 5 offen \u{b7} 3 warten auf dich"
+            "Hermes l\u{e4}uft \u{b7} 2 in Arbeit \u{b7} 5 offen \u{b7} 3 warten auf dich"
         );
         assert_eq!(status.tone(), Tone::Fine);
     }
@@ -206,14 +225,17 @@ mod tests {
     fn nothing_waiting_and_no_worker_busy_is_idle() {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 0, 0, 0), 0, false).unwrap();
         assert_eq!(status.word, StateWord::Idle);
-        assert_eq!(line(status, Language::English), "idle");
-        assert_eq!(line(status, Language::German), "ruht");
+        assert_eq!(line(status, Language::English), "Hermes idle");
+        assert_eq!(line(status, Language::German), "Hermes ruht");
     }
 
     #[test]
     fn errors_show_up_and_turn_the_chip_red() {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 0, 4, 0), 0, false).unwrap();
-        assert_eq!(line(status, Language::English), "idle \u{b7} 4 failed");
+        assert_eq!(
+            line(status, Language::English),
+            "Hermes idle \u{b7} 4 failed"
+        );
         assert_eq!(status.tone(), Tone::Failing);
     }
 
@@ -234,7 +256,10 @@ mod tests {
     #[test]
     fn paused_with_files_waiting_is_stuck_and_paused_alone_is_not() {
         let queued = HermesStatus::of(&snapshot(RunnerState::Paused, 3, 0, 0), 0, false).unwrap();
-        assert_eq!(line(queued, Language::English), "paused \u{b7} 3 open");
+        assert_eq!(
+            line(queued, Language::English),
+            "Hermes paused \u{b7} 3 open"
+        );
         assert_eq!(queued.tone(), Tone::Stuck);
         let empty = HermesStatus::of(&snapshot(RunnerState::Paused, 0, 0, 0), 0, false).unwrap();
         assert_eq!(empty.tone(), Tone::Paused);
@@ -260,7 +285,7 @@ mod tests {
             HermesStatus::of(&snapshot(RunnerState::Running, 0, 0, 0), 2421, false).unwrap();
         assert_eq!(
             line(status, Language::German),
-            "ruht \u{b7} 2\u{a0}421 warten auf dich"
+            "Hermes ruht \u{b7} 2.421 warten auf dich"
         );
     }
 }

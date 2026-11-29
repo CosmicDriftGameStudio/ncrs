@@ -58,14 +58,8 @@ fn nothing() -> Outcome {
 }
 
 /// The source of the filing plan of the open folder, when the folder is set up as one.
-fn plan_source(scope: &Scope, ctx: &Ctx) -> Option<ncrs_intake::MailSortSource> {
-    let Scope::Folder { account, folder } = scope else {
-        return None;
-    };
-    ctx.plan_sources
-        .iter()
-        .find(|source| source.account == *account && source.folder == *folder)
-        .cloned()
+fn plan_source(state: &State, ctx: &Ctx) -> Option<ncrs_intake::MailSortSource> {
+    state.plan_among(&ctx.plan_sources).cloned()
 }
 
 fn ask(action: Action) -> Outcome {
@@ -325,6 +319,7 @@ pub fn choose_scope(state: &mut State, scope: Scope, ctx: &Ctx) -> Outcome {
     state.cursor = 0;
     state.body = None;
     state.sync = None;
+    state.sync_started = None;
     state.failure = None;
     state.pending_cursor = None;
     state.marked.clear();
@@ -336,7 +331,7 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
     let has_mail = state.current().is_some();
     match (state.mode, has_mail) {
         (Mode::List, true) => open_big(state),
-        (Mode::List, false) => plan_source(&state.scope, ctx)
+        (Mode::List, false) => plan_source(state, ctx)
             .map_or_else(nothing, |source| ask(Action::OpenFilingPlan(source))),
         (Mode::Reading, _) => open_earlier(state, state.earlier_cursor),
         _ => nothing(),
@@ -433,6 +428,12 @@ fn mark_seen_locally(state: &mut State) -> Option<MailRef> {
     }
     item.unread = false;
     let reference = item.reference();
+    count_one_less_unread(state, &reference);
+    Some(reference)
+}
+
+/// The mailbox of `reference` has one unread mail less, until the next read of the boxes says it.
+fn count_one_less_unread(state: &mut State, reference: &MailRef) {
     if let Some(mailbox) = state
         .mailboxes
         .iter_mut()
@@ -440,7 +441,6 @@ fn mark_seen_locally(state: &mut State) -> Option<MailRef> {
     {
         mailbox.unread = mailbox.unread.saturating_sub(1);
     }
-    Some(reference)
 }
 
 fn body_loaded(
@@ -497,6 +497,13 @@ fn finished(
         (Done::Deleted | Done::Moved, Ok(())) => {
             state.failure = None;
             remember_undo(state, mail, what, ctx);
+            if state
+                .items
+                .iter()
+                .any(|item| item.id == mail.id && item.unread)
+            {
+                count_one_less_unread(state, mail);
+            }
             state.items.retain(|item| item.id != mail.id);
             state.marked.retain(|id| *id != mail.id);
             state.cursor = state.cursor.min(state.items.len().saturating_sub(1));
@@ -516,6 +523,9 @@ fn event(state: &mut State, event: MailEvent, ctx: &Ctx) -> Outcome {
     match event {
         MailEvent::Progress(progress) => {
             if reads_folder(state, &progress.account, &progress.folder) {
+                if state.sync.is_none() {
+                    state.sync_started = Some(ctx.now);
+                }
                 state.sync = (progress.done < progress.of).then_some(progress);
             }
             nothing()
@@ -603,6 +613,7 @@ fn is_background(message: &Message) -> bool {
         Message::Event(_)
             | Message::BoxesLoaded(_)
             | Message::FiledToday(_)
+            | Message::FiledByPlan(_)
             | Message::Listed { .. }
             | Message::BodyLoaded { .. }
             | Message::Finished { .. }
@@ -740,9 +751,12 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::OpenMailboxes => ask(Action::OpenMailboxMenu),
         Message::ChooseScope(scope) => choose_scope(state, scope, ctx),
         Message::OpenAccounts => ask(Action::OpenAccounts {
-            account: state.trouble().map(|(account, _)| account),
+            account: state
+                .trouble_of_current_mail()
+                .or_else(|| state.trouble())
+                .map(|(account, _)| account),
         }),
-        Message::ShowPlan => plan_source(&state.scope, ctx)
+        Message::ShowPlan => plan_source(state, ctx)
             .map_or_else(nothing, |source| ask(Action::OpenFilingPlan(source))),
         Message::ShowFile(path) => ask(Action::ShowFile(path)),
         Message::ReadStored => {
@@ -817,6 +831,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::MenuEnter if state.row_menu.is_some() => enter_row_menu(state, ctx),
         Message::TargetPick(inner) => target_pick::update(state, inner),
+        Message::TargetFoldersListed(listed) => target_pick::folders_listed(state, listed),
         Message::FiledOnce { mail, result } => target_pick::filed(state, &mail, result, ctx),
         Message::MenuUp | Message::MenuDown | Message::MenuEnter if state.target_pick.is_some() => {
             target_pick::key(state, &message)
@@ -874,6 +889,10 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::BoxesLoaded(result) => boxes_loaded(state, result, ctx),
         Message::FiledToday(count) => {
             state.filed_today = count;
+            nothing()
+        }
+        Message::FiledByPlan(count) => {
+            state.filed_by_plan = Some((count, ctx.now));
             nothing()
         }
         Message::Listed { generation, result } => listed(state, generation, result, ctx),

@@ -226,7 +226,6 @@ fn a_missing_index_is_told_apart_from_other_failures() {
 
 #[test]
 fn a_mail_with_a_filed_attachment_says_where_the_file_lies() {
-    use ncrs_i18n::Language;
     use ncrs_index::{
         ContentHash, DocumentFields, DocumentSource, DocumentStatus, FieldOrigin, NewDocument,
     };
@@ -266,7 +265,7 @@ fn a_mail_with_a_filed_attachment_says_where_the_file_lies() {
         "INBOX",
         &index,
         std::path::Path::new("/Users/m"),
-        Language::German,
+        ncrs_i18n::Language::German,
     )
     .unwrap();
     let filed = items.iter().find(|item| item.id == mail).unwrap();
@@ -280,4 +279,25 @@ fn a_mail_with_a_filed_attachment_says_where_the_file_lies() {
     );
     let plain = items.iter().find(|item| item.id != mail).unwrap();
     assert_eq!((plain.status, plain.detail.as_str()), (None, ""));
+}
+
+#[test]
+fn the_shared_folder_names_are_shown_in_the_words_of_the_language() {
+    use crate::texts::folder_name_shown;
+    assert_eq!(
+        folder_name_shown("INBOX", ncrs_i18n::Language::German),
+        "Posteingang"
+    );
+    assert_eq!(
+        folder_name_shown("Drafts", ncrs_i18n::Language::German),
+        "Entwürfe"
+    );
+    assert_eq!(
+        folder_name_shown("INBOX", ncrs_i18n::Language::English),
+        "Inbox"
+    );
+    assert_eq!(
+        folder_name_shown("Rechnungen", ncrs_i18n::Language::German),
+        "Rechnungen"
+    );
 }

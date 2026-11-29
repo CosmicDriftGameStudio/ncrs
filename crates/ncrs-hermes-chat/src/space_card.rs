@@ -238,9 +238,9 @@ fn decide_name_and_check(ctx: &Ctx, entry: &Entry, kind: &DecideKind) -> (String
     match kind {
         DecideKind::SessionLogs => pair(
             Msg::SpaceDecideSessionLogs,
-            Msg::SpaceDecideSessionLogsCheck,
+            Msg::HermesChatSpaceHintSessionLogs,
         ),
-        DecideKind::Backups => pair(Msg::SpaceDecideBackups, Msg::SpaceDecideBackupsCheck),
+        DecideKind::Backups => pair(Msg::SpaceDecideBackups, Msg::HermesChatSpaceHintBackups),
         DecideKind::ModelCache => pair(Msg::SpaceDecideModelCache, Msg::SpaceDecideModelCacheCheck),
         DecideKind::Simulators => pair(Msg::SpaceDecideSimulators, Msg::SpaceDecideSimulatorsCheck),
         _ => (
@@ -311,8 +311,8 @@ fn in_use_hint(ctx: &Ctx, entry: &Entry) -> String {
 /// What a kind of entry is called when several of them are counted together.
 fn kind_name(ctx: &Ctx, entry: &Entry) -> String {
     match &entry.kind {
-        EntryKind::Catalog(id @ (CatalogId::CargoTarget | CatalogId::CargoTargetHome)) => {
-            text(ctx.lang, catalog_msgs(*id).0)
+        EntryKind::Catalog(CatalogId::CargoTarget | CatalogId::CargoTargetHome) => {
+            text(ctx.lang, Msg::HermesChatSpaceKindRustBuilds)
         }
         _ => name_and_reason(ctx, entry).0,
     }
@@ -611,7 +611,7 @@ fn drafts(ctx: &Ctx, scan: &Scan) -> Vec<Draft> {
                     text(ctx.lang, Msg::SpaceDecideDownloads),
                     shown_folder(ctx, &ctx.home.join("Downloads")),
                     parts_of(&entries),
-                    text(ctx.lang, Msg::SpaceDecideDownloadsCheck),
+                    text(ctx.lang, Msg::HermesChatSpaceHintDownloads),
                 ),
                 Place::Simulators => simulators_draft(ctx, &entries),
                 Place::Worktrees(folder) => worktree_draft(ctx, scan, &folder, &entries),

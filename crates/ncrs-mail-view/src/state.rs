@@ -137,8 +137,12 @@ pub struct State {
     pub loading: bool,
     pub account_states: HashMap<String, AccountState>,
     pub sync: Option<SyncProgress>,
+    /// When the first progress of the running sync came in; the rate of the estimate starts here.
+    pub sync_started: Option<std::time::SystemTime>,
     /// Mails the filing moved by itself today.
     pub filed_today: usize,
+    /// What the last run of the plan filed, and when it ended.
+    pub filed_by_plan: Option<(usize, std::time::SystemTime)>,
     /// When a sync last brought something into the folders.
     pub synced_at: Option<std::time::SystemTime>,
     pub confirm: Option<DeleteAsk>,
@@ -189,7 +193,9 @@ impl State {
             loading: false,
             account_states: HashMap::new(),
             sync: None,
+            sync_started: None,
             filed_today: 0,
+            filed_by_plan: None,
             synced_at: None,
             confirm: None,
             move_picker: None,
@@ -217,6 +223,14 @@ impl State {
 
     pub fn items(&self) -> &[MailItem] {
         &self.items
+    }
+
+    /// How many mails of the list Hermes has in this state; what the hint row over the list counts.
+    pub fn count_with_status(&self, status: ncrs_ui_kit::hermes_state::HermesFileState) -> usize {
+        self.items
+            .iter()
+            .filter(|item| item.status == Some(status))
+            .count()
     }
 
     pub fn synced_at(&self) -> Option<std::time::SystemTime> {
@@ -290,6 +304,11 @@ impl State {
         self.filing.as_ref()
     }
 
+    /// A delete or move can be taken back.
+    pub fn can_undo(&self) -> bool {
+        self.undo.is_some()
+    }
+
     pub fn target_pick(&self) -> Option<&crate::update::TargetPick> {
         self.target_pick.as_ref()
     }
@@ -310,12 +329,24 @@ impl State {
         self.failure.as_ref()
     }
 
+    pub fn filed_by_plan(&self) -> Option<(usize, std::time::SystemTime)> {
+        self.filed_by_plan
+    }
+
     pub fn filed_today(&self) -> usize {
         self.filed_today
     }
 
     pub fn sync(&self) -> Option<&SyncProgress> {
         self.sync.as_ref()
+    }
+
+    /// Minutes the running sync still needs at the rate it has had so far; None until mails
+    /// came in and some time has passed.
+    pub fn sync_minutes_left(&self, now: std::time::SystemTime) -> Option<u32> {
+        let sync = self.sync.as_ref()?;
+        let elapsed = now.duration_since(self.sync_started?).ok()?.as_secs();
+        minutes_left(sync.done, sync.of, elapsed)
     }
 
     /// How the account stands: what a failed call said wins over what the mailbox list said.
@@ -348,6 +379,24 @@ impl State {
         }
     }
 
+    /// The first of `sources` that reads a folder the list shows: its own folder, or any inbox
+    /// when the list shows all inboxes.
+    pub fn plan_among<'s>(
+        &self,
+        sources: impl IntoIterator<Item = &'s ncrs_intake::MailSortSource>,
+    ) -> Option<&'s ncrs_intake::MailSortSource> {
+        sources.into_iter().find(|source| match &self.scope {
+            Scope::Folder { account, folder } => {
+                source.account == *account && source.folder == *folder
+            }
+            Scope::AllInboxes => self.mailboxes.iter().any(|mailbox| {
+                mailbox.is_inbox
+                    && mailbox.account == source.account
+                    && mailbox.folder == source.folder
+            }),
+        })
+    }
+
     /// The first account of the scope that is out of reach.
     pub fn trouble(&self) -> Option<(String, AccountState)> {
         self.scope_accounts().into_iter().find_map(|account| {
@@ -356,8 +405,30 @@ impl State {
         })
     }
 
+    /// The trouble of the account of the mail under the cursor, not of another account of the scope.
+    pub fn trouble_of_current_mail(&self) -> Option<(String, AccountState)> {
+        let account = &self.current()?.account;
+        let state = self.account_state(account);
+        (!state.is_ready()).then(|| (account.clone(), state))
+    }
+
     pub fn unread_total(&self) -> usize {
         self.items.iter().filter(|item| item.unread).count()
+    }
+
+    /// The unread mails of the shown place as the mailbox counts say it, the number the list head shows.
+    pub fn scope_unread(&self) -> usize {
+        match &self.scope {
+            Scope::AllInboxes => self
+                .mailboxes
+                .iter()
+                .filter(|mailbox| mailbox.is_inbox)
+                .map(|mailbox| mailbox.unread)
+                .sum(),
+            Scope::Folder { account, folder } => self
+                .mailbox_of(account, folder)
+                .map_or(0, |mailbox| mailbox.unread),
+        }
     }
 
     pub fn mailbox_of(&self, account: &str, folder: &str) -> Option<&Mailbox> {
@@ -375,4 +446,17 @@ impl State {
         }));
         scopes
     }
+}
+
+/// The minutes still to go when `done` of `total` took `elapsed_seconds`, at least one.
+pub fn minutes_left(done: usize, total: usize, elapsed_seconds: u64) -> Option<u32> {
+    if done == 0 || done >= total || elapsed_seconds == 0 {
+        return None;
+    }
+    let remaining = u64::try_from(total - done).ok()?;
+    let rate_base = u64::try_from(done).ok()?;
+    let seconds = remaining
+        .saturating_mul(elapsed_seconds)
+        .checked_div(rate_base)?;
+    u32::try_from((seconds + 30).checked_div(60)?.max(1)).ok()
 }

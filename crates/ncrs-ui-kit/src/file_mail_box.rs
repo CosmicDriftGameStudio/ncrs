@@ -8,7 +8,7 @@ use iced::{alignment, Color, Element, Length, Padding};
 
 use crate::kit::{self, text_link, Icon};
 use crate::palette::Palette;
-use crate::popup_menu::menu_item;
+use crate::popup_menu::{menu_entry_colors, menu_item};
 use crate::theme::{self, font_size, spacing};
 
 /// Indent of the step lines: as far as the text of a reason line, behind its icon.
@@ -46,7 +46,7 @@ pub fn file_mail_box<'a, M: Clone + 'a>(
             .padding([spacing::M, spacing::L]),
     ])
     .width(Length::Fill)
-    .style(theme::outlined(palette))
+    .style(theme::dialog(palette))
     .into()
 }
 
@@ -115,11 +115,7 @@ pub fn mail_box_pick<'a, M: Clone + 'a>(
     on_press: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let ink = if on_press.is_some() {
-        palette.text
-    } else {
-        palette.menu_disabled
-    };
+    let (ink, hint_ink) = menu_entry_colors(palette, on_press.is_some(), selected);
     let mut content = row![text(label)
         .size(font_size::BODY)
         .color(ink)
@@ -130,11 +126,7 @@ pub fn mail_box_pick<'a, M: Clone + 'a>(
         content = content.push(
             text(hint)
                 .size(font_size::SMALL)
-                .color(if on_press.is_some() {
-                    palette.menu_shortcut
-                } else {
-                    palette.menu_disabled
-                })
+                .color(hint_ink)
                 .wrapping(Wrapping::None),
         );
     }

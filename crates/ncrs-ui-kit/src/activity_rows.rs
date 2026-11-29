@@ -28,6 +28,15 @@ fn line<'a, M: 'a>(content: impl Into<String>, ink: iced::Color) -> Element<'a, 
         .into()
 }
 
+/// A line that breaks at the edge of its column instead of running into the next one.
+fn wrapped_line<'a, M: 'a>(content: impl Into<String>, ink: iced::Color) -> Element<'a, M> {
+    text(content.into())
+        .size(font_size::BODY)
+        .color(ink)
+        .width(Length::Fill)
+        .into()
+}
+
 /// A short outlined word: `automatisch`, `mit OK`, an account name.
 pub fn state_chip<'a, M: 'a>(label: &str, tone: ChipTone, palette: &Palette) -> Element<'a, M> {
     let (ink, outline) = match tone {
@@ -159,14 +168,14 @@ pub fn mail_run_row<'a, M: Clone + 'a>(
             MailRunOutcome::Filed { word, detail } => row![
                 state_glyph(HermesFileState::Filed, palette, 0.0),
                 line(word.clone(), palette.success),
-                line(format!("\u{2192} {detail}"), palette.dim_text),
+                wrapped_line(format!("\u{2192} {detail}"), palette.dim_text),
             ]
             .spacing(spacing::XS + 2.0)
             .align_y(alignment::Vertical::Center)
             .into(),
             MailRunOutcome::TakenBack { text } => row![
                 kit::icon(Icon::Undo, palette.dim_text),
-                line(text.clone(), palette.dim_text),
+                wrapped_line(text.clone(), palette.dim_text),
             ]
             .spacing(spacing::XS + 2.0)
             .align_y(alignment::Vertical::Center)
@@ -220,9 +229,15 @@ pub fn inline_question<'a, M: Clone + 'a>(
         QuestionTone::Accent => palette.accent,
         QuestionTone::Warning => theme::hermes_state_color(palette, HermesFileState::Inquiry),
     };
+    let title_width = if question.detail.is_some() {
+        Length::Shrink
+    } else {
+        Length::Fill
+    };
     let mut head = row![text(question.title)
         .size(font_size::BODY)
         .color(palette.text)
+        .width(title_width)
         .wrapping(Wrapping::Word)]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
@@ -246,19 +261,25 @@ pub fn inline_question<'a, M: Clone + 'a>(
                 .wrapping(Wrapping::Word),
         );
     }
-    let mut foot = row![Space::new().width(Length::Fill)]
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center);
+    let has_note = question.note.is_some();
+    let mut foot = if has_note {
+        row![]
+    } else {
+        row![Space::new().width(Length::Fill)]
+    }
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center);
+    for button in question.buttons {
+        foot = foot.push(button);
+    }
     if let Some(note) = question.note {
         foot = foot.push(
             text(note)
                 .size(font_size::BODY)
                 .color(palette.dim_text)
+                .width(Length::Fill)
                 .wrapping(Wrapping::Word),
         );
-    }
-    for button in question.buttons {
-        foot = foot.push(button);
     }
     container(body.push(foot).spacing(spacing::M))
         .padding(spacing::L)
@@ -296,10 +317,13 @@ pub fn summary_row<'a, M: Clone + 'a>(
     }
 }
 
-/// What the last undo came to: a yellow warning with a dim line under it, and the buttons.
+/// What the last undo came to: a yellow warning, or the green done mark when nothing is left, with
+/// a dim line under it, and the buttons.
 #[derive(Debug)]
 pub struct NoticeRow<M> {
     pub text: String,
+    /// Everything went back: the done mark instead of the warning.
+    pub settled: bool,
     pub detail: Option<String>,
     pub buttons: Vec<RowButton<M>>,
 }
@@ -309,15 +333,19 @@ pub fn notice_row<'a, M: Clone + 'a>(notice: NoticeRow<M>, palette: &Palette) ->
     let label = notice.text.clone();
     let build = |marked: Option<usize>| {
         let first = row![
-            kit::icon(
-                Icon::TriangleAlert,
-                theme::hermes_state_color(palette, HermesFileState::Inquiry)
-            ),
+            if notice.settled {
+                kit::icon(Icon::CircleCheck, palette.success)
+            } else {
+                kit::icon(
+                    Icon::TriangleAlert,
+                    theme::hermes_state_color(palette, HermesFileState::Inquiry),
+                )
+            },
             text(notice.text.clone())
                 .size(font_size::BODY)
                 .color(palette.text)
+                .width(Length::Fill)
                 .wrapping(Wrapping::Word),
-            Space::new().width(Length::Fill),
             button_row(None, &notice.buttons, marked, palette),
         ]
         .spacing(spacing::M)

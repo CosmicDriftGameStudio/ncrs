@@ -3,12 +3,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use ncrs_space::decide::DecideKind;
 use ncrs_space::{Group, LoggedRun, RunLog, Scan, UnknownUse};
 
 use crate::confirm::{ConfirmKind, ConfirmState, RunPlan};
 use crate::decide::DecideState;
 use crate::message::DecideTarget;
-use crate::rows::{matches_filter, rows_of, DisplayRow, Item, GROUP_ORDER};
+use crate::rows::{matches_filter, rows_of, DisplayRow, Item, RowKind, GROUP_ORDER};
 
 /// A measure that runs: the flag stops it, `bytes` is what it has counted so far.
 #[derive(Debug, Clone)]
@@ -315,6 +316,26 @@ impl State {
 
     pub fn group_rows(&self, group: Group) -> impl Iterator<Item = &DisplayRow> {
         self.rows.iter().filter(move |row| row.group == group)
+    }
+
+    /// The decide folders the Hermes pane offers a button for after a run: Downloads first,
+    /// then the session logs, each only when it is in the scan and can go to the trash.
+    pub fn offered_targets(&self) -> Vec<DecideTarget> {
+        let has = |wanted: DecideTarget| {
+            self.group_rows(Group::Decide).any(|row| {
+                row.can_trash()
+                    && match wanted {
+                        DecideTarget::Downloads => row.kind == RowKind::Downloads,
+                        DecideTarget::SessionLogs => {
+                            row.kind == RowKind::Place(DecideKind::SessionLogs)
+                        }
+                    }
+            })
+        };
+        [DecideTarget::Downloads, DecideTarget::SessionLogs]
+            .into_iter()
+            .filter(|target| has(*target))
+            .collect()
     }
 
     pub fn group_bytes(&self, group: Group) -> u64 {

@@ -84,3 +84,40 @@ pub fn view_hinted<'a, M: 'a>(
     .height(FKEYBAR_HEIGHT)
     .into()
 }
+
+/// Average width of a character as a share of its font size; generous, so a hint that is kept fits.
+const CHAR_WIDTH: f32 = 0.62;
+const CAP_PADDING: f32 = 6.0;
+
+fn hint_width(key: &str, label: &str) -> f32 {
+    let key_width = key.chars().count() as f32 * font_size::KEY_CAP * CHAR_WIDTH + CAP_PADDING;
+    let label_width = label.chars().count() as f32 * font_size::SMALL * CHAR_WIDTH;
+    key_width + CAP_GAP + label_width + HINT_GAP
+}
+
+/// The hints that fit beside the numbered keys in `width`: while they do not, the hint before the
+/// last one goes (the last is the way out), so the bar never runs past the window.
+pub fn fit_side_hints<'a>(
+    labels: &[Option<&str>; FUNCTION_KEY_COUNT],
+    side: &[SideHint<'a>],
+    width: f32,
+) -> Vec<SideHint<'a>> {
+    let numbered: f32 = labels
+        .iter()
+        .enumerate()
+        .filter_map(|(index, slot)| slot.map(|label| (index, label)))
+        .map(|(index, label)| hint_width(&(index + 1).to_string(), label))
+        .sum();
+    let available = width - 2.0 * ROW_PADDING_X - numbered;
+    let mut kept = side.to_vec();
+    while kept.len() > 1
+        && kept
+            .iter()
+            .map(|hint| hint_width(hint.key, hint.label))
+            .sum::<f32>()
+            > available
+    {
+        kept.remove(kept.len() - 2);
+    }
+    kept
+}

@@ -218,6 +218,8 @@ gpu-with-fallback = ["iced/wgpu", "iced/tiny-skia"]
 media-tools = []
 
 [dev-dependencies]
+# The drive of the design boards, for the pictures of the Platz tab.
+ncrs-space = { path = "crates/ncrs-space", version = "0.0.0", features = ["test-support"] }
 ncrs-user-verify = { path = "crates/ncrs-user-verify", version = "0.0.0" }
 # The host keys the dialog tests build.
 russh = { workspace = true }

@@ -11,7 +11,7 @@ use crate::message::{Message, RowEntry};
 use crate::state::{Mode, RowMenu, State};
 
 pub(in crate::update) fn row_menu_items(state: &State, ctx: &Ctx) -> Vec<MenuItem> {
-    menu_items(state.current(), plan_source(&state.scope, ctx).is_some())
+    menu_items(state.current(), plan_source(state, ctx).is_some())
 }
 
 pub(in crate::update) fn open_row_menu(state: &mut State, ctx: &Ctx) -> Outcome {

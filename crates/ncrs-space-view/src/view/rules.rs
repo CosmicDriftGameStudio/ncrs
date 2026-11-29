@@ -79,44 +79,44 @@ fn safe_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
             ctx,
         ),
     ];
+    let known = ctx.lang.text(Msg::SpaceRulesKnownFolder);
     let mac = vec![
         entry(
-            ctx.lang
-                .text(Msg::SpaceCatalogXdgCache)
-                .replace("{name}", "~/Library/Caches"),
+            format!("~/Library/Caches/{known}"),
             Some(Msg::SpaceRulesHintKnownTools),
             ctx,
         ),
-        entry(catalog_name(CatalogId::DerivedData, ctx), None, ctx),
         entry(
-            catalog_name(CatalogId::UnavailableSimulators, ctx),
+            "~/Library/Developer/Xcode/DerivedData".to_owned(),
+            None,
+            ctx,
+        ),
+        entry(
+            "CoreSimulator".to_owned(),
             Some(Msg::SpaceRulesHintUnavailableSimulators),
-            ctx,
-        ),
-        entry(catalog_name(CatalogId::Homebrew, ctx), None, ctx),
-    ];
-    let linux = vec![
-        entry(
-            ctx.lang
-                .text(Msg::SpaceCatalogXdgCache)
-                .replace("{name}", "~/.cache"),
-            Some(Msg::SpaceRulesHintKnownTools),
             ctx,
         ),
         dot_line(
             noted(
-                catalog_name(CatalogId::CargoRegistryCache, ctx),
-                Some("~/.cargo/registry/cache".to_owned()),
+                catalog_name(CatalogId::Homebrew, ctx),
+                Some("~/Library/Caches/Homebrew".to_owned()),
                 ctx,
             ),
             palette,
         ),
     ];
-    let windows = vec![entry(
-        catalog_name(CatalogId::WinTempOld, ctx),
-        Some(Msg::SpaceRulesHintOlderWeek),
-        ctx,
-    )];
+    let linux = vec![
+        entry(
+            format!("~/.cache/{known}"),
+            Some(Msg::SpaceRulesHintKnownTools),
+            ctx,
+        ),
+        entry("~/.cargo/registry/cache".to_owned(), None, ctx),
+    ];
+    let windows = vec![
+        entry(format!("%LOCALAPPDATA%\\{known}\\Cache"), None, ctx),
+        entry("%TEMP%".to_owned(), Some(Msg::SpaceRulesHintOlderWeek), ctx),
+    ];
     let lines = vec![
         card_text(ctx.lang.text(Msg::SpaceRulesSafeText), palette),
         os_block(Msg::SpaceRulesOsMacos, mac, ctx),

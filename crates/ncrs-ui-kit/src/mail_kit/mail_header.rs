@@ -15,11 +15,15 @@ pub struct MailFact<'a> {
     pub value: &'a str,
     /// A neutral chip before the value (the account); empty leaves it out.
     pub chip: &'a str,
+    /// A word in the alert colour before the value (`Passwort abgelehnt`); empty leaves it out.
+    pub alert: &'a str,
 }
 
 pub struct MailHeader<'a, M> {
     pub subject: &'a str,
     pub facts: Vec<MailFact<'a>>,
+    /// What Hermes did with the mail, between the facts and the attachments.
+    pub state: Option<Element<'a, M>>,
     /// The title over the attachments, with their count and size.
     pub attachments_title: &'a str,
     /// The attachments as file rows, built by the caller.
@@ -43,27 +47,37 @@ pub fn mail_header<'a, M: Clone + 'a>(
         .font(APP_FONT_BOLD)
         .wrapping(Wrapping::Word);
     let facts = column(header.facts.into_iter().map(|fact| {
-        let value: Element<'a, M> = if fact.chip.is_empty() {
-            text(fact.value.to_owned())
-                .size(font_size::BODY)
-                .wrapping(Wrapping::Word)
-                .into()
+        let shown_value = if fact.alert.is_empty() {
+            fact.value.to_owned()
         } else {
-            row![
-                crate::hermes_kit::chip(
-                    fact.chip,
-                    crate::hermes_kit::ChipKind::Automatic,
-                    None::<M>,
-                    palette
-                ),
-                text(fact.value.to_owned())
+            format!("\u{b7} {}", fact.value)
+        };
+        let mut cells = row![]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center);
+        if !fact.chip.is_empty() {
+            cells = cells.push(crate::hermes_kit::chip(
+                fact.chip,
+                crate::hermes_kit::ChipKind::Automatic,
+                None::<M>,
+                palette,
+            ));
+        }
+        if !fact.alert.is_empty() {
+            cells = cells.push(
+                text(fact.alert.to_owned())
+                    .size(font_size::BODY)
+                    .color(palette.error)
+                    .wrapping(Wrapping::None),
+            );
+        }
+        let value: Element<'a, M> = cells
+            .push(
+                text(shown_value)
                     .size(font_size::BODY)
                     .wrapping(Wrapping::Word),
-            ]
-            .spacing(spacing::M)
-            .align_y(alignment::Vertical::Center)
-            .into()
-        };
+            )
+            .into();
         row![
             container(
                 text(fact.label.to_owned())
@@ -81,6 +95,9 @@ pub fn mail_header<'a, M: Clone + 'a>(
     let mut head = column![subject, facts]
         .spacing(spacing::M)
         .width(Length::Fill);
+    if let Some(state) = header.state {
+        head = head.push(state);
+    }
     if !header.attachments.is_empty() {
         head = head
             .push(theme::horizontal_rule(palette.border_inactive))

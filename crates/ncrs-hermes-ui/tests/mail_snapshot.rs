@@ -28,7 +28,7 @@ mod ui_tests {
     use ncrs_hermes_ui::message::RuleFormMessage;
     use ncrs_hermes_ui::rule_form::RuleForm;
     use ncrs_hermes_ui::rules_page::RulesPage;
-    use ncrs_hermes_ui::sorting_page::{SortingPage, SourceState};
+    use ncrs_hermes_ui::sorting_page::{SortingPage, SourceFacts, SourceState};
     use ncrs_hermes_ui::source_dialog::{
         MailAccountChoice, SourceDialog, SourceDialogKind, SourceMedium,
     };
@@ -259,6 +259,20 @@ mod ui_tests {
             sorting: Some(SortingPage {
                 states: vec![SourceState::Ready { questions: 0 }; filing.sources.len()],
                 accounts: accounts(),
+                facts: vec![
+                    SourceFacts {
+                        account: "work".to_owned(),
+                        mails: 2876,
+                        since_day: Some("27.11.2024".to_owned()),
+                        new_mails: 14,
+                    },
+                    SourceFacts {
+                        account: "home".to_owned(),
+                        mails: 204,
+                        since_day: Some("03.02.2025".to_owned()),
+                        new_mails: 0,
+                    },
+                ],
                 ..SortingPage::default()
             }),
             filing_config: filing,
@@ -368,6 +382,89 @@ mod ui_tests {
             form.update(RuleFormMessage::MailMoveTo("Filed".to_owned()));
         });
         picture(&hermes, "mail-rule-dialog");
+    }
+
+    #[test]
+    fn the_confirm_dialog_of_a_proposed_mail_rule_with_its_dry_run_picture() {
+        use chrono::NaiveDate;
+        use ncrs_filing::sorting::{MailTry, PlannedFile, TriedMail};
+        use ncrs_hermes_ui::condition_editor::{ConditionEditor, NEW_CONDITION_KINDS};
+        use ncrs_hermes_ui::rule_form::MailProposal;
+        use ncrs_index::{Condition, ConditionKind, RuleConditions};
+
+        let conditions = RuleConditions::all_of(vec![
+            Condition::new(ConditionKind::MailFrom, "praxis@albers.example"),
+            Condition::new(ConditionKind::Account, "privat"),
+            Condition::new(ConditionKind::Substring, "Termin"),
+        ]);
+        let tried_file = |name: &str| PlannedFile {
+            file: home(&format!("Documents/Gesundheit/{name}")),
+            already_there: false,
+            target_name: "Gesundheit".to_owned(),
+            target_folder: home("Documents/Gesundheit"),
+        };
+        let mail = |day: u32, month: u32, subject: &str, file: &str| TriedMail {
+            subject: subject.to_owned(),
+            sent_at: NaiveDate::from_ymd_opt(2026, month, day),
+            files: vec![tried_file(file)],
+        };
+        let hermes = rule_form_hermes(|form| {
+            form.update(RuleFormMessage::Name(
+                "Praxis Dr. Albers Termine".to_owned(),
+            ));
+            form.update(RuleFormMessage::MailMoveTo("Arzt".to_owned()));
+            form.conditions = ConditionEditor::new(conditions.clone(), &NEW_CONDITION_KINDS, true);
+            form.mail_proposal = Some(MailProposal {
+                account: "privat".to_owned(),
+                account_label: "Privat".to_owned(),
+                sender_name: "Praxis Dr. Albers".to_owned(),
+                before: rule_spec(
+                    "Praxis Dr. Albers",
+                    vec![
+                        Condition::new(ConditionKind::MailFrom, "praxis@albers.example"),
+                        Condition::new(ConditionKind::Account, "privat"),
+                    ],
+                ),
+            });
+            form.mail_try = Some(Ok(MailTry {
+                mails: vec![
+                    mail(
+                        14,
+                        10,
+                        "Terminbestätigung 22.10.",
+                        "2026/2026-10-14 Praxis Albers.pdf",
+                    ),
+                    mail(
+                        2,
+                        9,
+                        "Ihr Termin am 09.09.",
+                        "2025/2025-09-02 Praxis Albers.pdf",
+                    ),
+                    mail(
+                        11,
+                        6,
+                        "Terminerinnerung",
+                        "2026/2026-06-11 Praxis Albers.pdf",
+                    ),
+                    mail(
+                        3,
+                        5,
+                        "Terminverschiebung",
+                        "2026/2026-05-03 Praxis Albers.pdf",
+                    ),
+                    mail(
+                        20,
+                        3,
+                        "Ihr Termin am 25.03.",
+                        "2026/2026-03-20 Praxis Albers.pdf",
+                    ),
+                ],
+                before: 8,
+                lying: 5,
+                before_lying: 5,
+            }));
+        });
+        picture(&hermes, "mail-learn-confirm");
     }
 
     #[test]

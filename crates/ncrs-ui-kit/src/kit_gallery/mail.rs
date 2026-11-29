@@ -123,11 +123,12 @@ fn the_head_of_a_mail_looks_the_same() {
         MailHeader {
             subject: "Unterlagen für die Steuererklärung 2025: bitte um Rückmeldung bis Freitag, damit wir die Frist am 31.12. einhalten",
             facts: vec![
-                MailFact { label: "Von", value: "Steuerbüro Lange <kanzlei@lange-steuer.example>", chip: "" },
-                MailFact { label: "An", value: "rechnungen@firma.example", chip: "" },
-                MailFact { label: "Datum", value: "Fr 27.11.2026, 14:01", chip: "" },
-                MailFact { label: "Konto", value: "Firma › Posteingang", chip: "" },
+                MailFact { label: "Von", value: "Steuerbüro Lange <kanzlei@lange-steuer.example>", chip: "", alert: "" },
+                MailFact { label: "An", value: "rechnungen@firma.example", chip: "", alert: "" },
+                MailFact { label: "Datum", value: "Fr 27.11.2026, 14:01", chip: "", alert: "" },
+                MailFact { label: "Konto", value: "Firma › Posteingang", chip: "", alert: "" },
             ],
+            state: None,
             attachments_title: "Anhänge (3)",
             attachments: vec![
                 attachment("2026-10-22 Sparkasse Kontoauszug Oktober.pdf", "398 KB"),
@@ -295,4 +296,55 @@ fn the_stages_the_evidence_and_the_sending_head_look_the_same() {
         .spacing(spacing::XXL)
         .padding(spacing::XXL);
     matches_picture("mail-stages-send", Size::new(900.0, 400.0), content.into());
+}
+
+#[test]
+fn the_confirm_dialog_of_a_mail_rule_looks_the_same() {
+    use crate::mail_confirm::{
+        mail_confirm_dialog, MailConfirm, MailConfirmRow, MailProbe, MailProbeResult,
+    };
+    let p = palette();
+    let field = |value: &str, id: &'static str| -> Cell<'_> {
+        kit::text_field("", value, id, None::<fn(String) -> ()>, (), &p)
+    };
+    let confirm = MailConfirm {
+        title: "Vorgeschlagene Regel bestätigen".to_owned(),
+        subtitle: "Praxis Dr. Albers · Konto Privat".to_owned(),
+        rows: vec![
+            MailConfirmRow {
+                label: "Name".to_owned(),
+                control: field("Praxis Dr. Albers Termine", "gallery-name"),
+            },
+            MailConfirmRow {
+                label: "Ziel".to_owned(),
+                control: field("~/Documents/Gesundheit", "gallery-target"),
+            },
+        ],
+        probe_heading: "Probelauf".to_owned(),
+        probe: MailProbe::Result(MailProbeResult {
+            good: "5 von 5 Treffern liegen so".to_owned(),
+            rest: "· vorher 5 von 8".to_owned(),
+            explain: "Mails und Dateien, auf die diese Regel zutreffen würde.".to_owned(),
+            mails_head: "Mails · 5 Treffer".to_owned(),
+            mails: vec![
+                (
+                    "14.10.2026".to_owned(),
+                    "Terminbestätigung 22.10.".to_owned(),
+                ),
+                ("02.09.2026".to_owned(), "Ihr Termin am 09.09.".to_owned()),
+            ],
+            mails_more: Some("+3 weitere".to_owned()),
+            files_head: "Dateien · 2 Treffer".to_owned(),
+            files: vec!["Gesundheit/2026/Termin.pdf".to_owned()],
+        }),
+        buttons: vec![
+            kit::button("Abbrechen", Some(()), Tone::Secondary, &p),
+            kit::enter_button("Speichern", Some(()), Tone::Primary, &p),
+        ],
+    };
+    matches_picture(
+        "mail-confirm",
+        Size::new(1000.0, 520.0),
+        mail_confirm_dialog(confirm, &p),
+    );
 }

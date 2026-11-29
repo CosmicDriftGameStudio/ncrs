@@ -4,7 +4,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, text, Space};
 use iced::{alignment, Element, Length};
 
-use crate::hermes_kit::{chip, ChipKind};
+use crate::hermes_kit::{chip, chip_on_row, ChipKind};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
 
@@ -46,13 +46,21 @@ fn choice_line<'a, M: Clone + 'a>(
     in_list: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let ink = if choice.on_press.is_some() || choice.chosen {
+    let on_cursor = in_list && choice.chosen;
+    let ink = if on_cursor {
+        palette.cursor_text
+    } else if choice.on_press.is_some() || choice.chosen {
         palette.text
     } else {
         palette.dim_text
     };
+    let chip_cell: Element<'a, M> = if on_cursor {
+        chip_on_row(choice.chip, ink)
+    } else {
+        chip(choice.chip, ChipKind::Own, None::<M>, palette)
+    };
     let mut line = row![
-        chip(choice.chip, ChipKind::Own, None::<M>, palette),
+        chip_cell,
         text(choice.address.to_owned())
             .size(font_size::BODY)
             .color(ink)
@@ -72,7 +80,7 @@ fn choice_line<'a, M: Clone + 'a>(
         line = line.push(Space::new().width(Length::Fill)).push(
             text(choice.provider.to_owned())
                 .size(font_size::SMALL)
-                .color(palette.dim_text)
+                .color(if on_cursor { ink } else { palette.dim_text })
                 .wrapping(Wrapping::None),
         );
     }

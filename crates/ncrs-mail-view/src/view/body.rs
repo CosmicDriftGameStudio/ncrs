@@ -74,7 +74,7 @@ pub(in crate::view) fn text<'a>(
         }
         None if hidden => {}
         None => {
-            block = block.push(kit::dim(ctx.lang.text(Msg::MailViewLoading), palette));
+            block = block.push(kit::dim(ctx.lang.text(Msg::MailViewLoadingMail), palette));
         }
     }
     container(block)

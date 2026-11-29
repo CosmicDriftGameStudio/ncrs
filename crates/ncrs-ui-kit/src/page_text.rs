@@ -107,3 +107,42 @@ pub fn page_paragraph<'a, M: 'a>(
         .width(Length::Fill)
         .into()
 }
+
+/// Where a text that is too wide for its cell loses its characters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CutAt {
+    /// The end: a sentence or a reason.
+    End,
+    /// The middle: a file name keeps its extension.
+    Middle,
+}
+
+/// Default line height of a text, as a multiple of its size.
+const LINE_HEIGHT_FACTOR: f32 = 1.3;
+
+/// A one-line text that takes the width of its cell and shows `…` where it does not fit, cut at
+/// `cut`; for cells whose width the caller does not know (a share of the row).
+pub fn ellipsis_line<'a, M: 'a>(
+    content: String,
+    size: f32,
+    font: iced::Font,
+    color: Color,
+    cut: CutAt,
+) -> Element<'a, M> {
+    let line = iced::widget::responsive(move |bounds| {
+        let shown = match cut {
+            CutAt::End => crate::format::fit_end(&content, bounds.width, size),
+            CutAt::Middle => crate::format::fit_middle(&content, bounds.width, size),
+        };
+        text(shown)
+            .size(size)
+            .font(font)
+            .color(color)
+            .wrapping(Wrapping::None)
+            .into()
+    });
+    container(line)
+        .width(Length::Fill)
+        .height(size * LINE_HEIGHT_FACTOR)
+        .into()
+}

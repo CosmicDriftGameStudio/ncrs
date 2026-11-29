@@ -116,6 +116,7 @@ impl MailSource for OneMailSource {
                 folder: "Rechnungen".to_owned(),
                 stage: ncrs_index::RuleStage::WithOk,
                 unchanged_oks: 2,
+                files: Vec::new(),
             })
             .collect())
     }

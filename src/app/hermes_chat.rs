@@ -127,7 +127,7 @@ impl App {
                 space_key: self.monitor.space.key.as_str(),
                 lang: self.lang,
                 palette: &self.palette,
-                now: chrono::Local::now(),
+                now: chrono::DateTime::<chrono::Local>::from(self.wall_clock.now()),
             },
         )
         .map(Message::HermesChat);
@@ -253,7 +253,7 @@ impl App {
                 .map(|setting| setting.source.path.clone())
                 .collect(),
             favourites: self.panels.favourites.clone(),
-            now: chrono::Local::now(),
+            now: chrono::DateTime::<chrono::Local>::from(self.wall_clock.now()),
             resolve_folder: self.resolve_folder,
             ai_on: self.chat_ai_on(),
             changes_allowed: self.changes_allowed(),
@@ -408,7 +408,7 @@ impl App {
                 space_key: self.monitor.space.key.as_str(),
                 lang: self.lang,
                 palette: &self.palette,
-                now: chrono::Local::now(),
+                now: chrono::DateTime::<chrono::Local>::from(self.wall_clock.now()),
             },
         )
         .map(Message::HermesChat);

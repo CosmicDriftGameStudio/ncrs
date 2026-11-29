@@ -38,28 +38,43 @@ fn split_sender(sender: &str) -> Option<(Option<String>, String)> {
 }
 
 impl Index {
-    /// Remembers, per file that is indexed, who got it and when. A path the
-    /// index does not know is skipped; the entry of an earlier send is replaced.
-    pub fn record_sent_files(&self, sent: &[(PathBuf, String, i64)]) -> Result<(), IndexError> {
+    /// Remembers, per file that is indexed, who got it, when and with which mail account
+    /// (`MailAccount.id`). A path the index does not know is skipped; the entry of an earlier
+    /// send is replaced.
+    pub fn record_sent_files(
+        &self,
+        account: &str,
+        sent: &[(PathBuf, String, i64)],
+    ) -> Result<(), IndexError> {
         for (path, recipient, at) in sent {
             let Some(document) = self.document_by_path(path)? else {
                 continue;
             };
             self.connection().execute(
-                "INSERT INTO sent_by_mail (document_id, recipient, sent_at) VALUES (?1, ?2, ?3)
+                "INSERT INTO sent_by_mail (document_id, recipient, sent_at, account) VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT (document_id) DO UPDATE SET
-                     recipient = excluded.recipient, sent_at = excluded.sent_at",
-                params![document.id.get(), recipient, at],
+                     recipient = excluded.recipient, sent_at = excluded.sent_at,
+                     account = excluded.account",
+                params![document.id.get(), recipient, at, account],
             )?;
         }
         Ok(())
     }
 
-    pub fn sent_by_mail(&self, document: DocumentId) -> Result<Option<(String, i64)>, IndexError> {
+    pub fn sent_by_mail(
+        &self,
+        document: DocumentId,
+    ) -> Result<Option<(String, i64, Option<String>)>, IndexError> {
         let found = self.connection().query_row(
-            "SELECT recipient, sent_at FROM sent_by_mail WHERE document_id = ?1",
+            "SELECT recipient, sent_at, account FROM sent_by_mail WHERE document_id = ?1",
             [document.get()],
-            |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, Option<String>>(2)?,
+                ))
+            },
         );
         match found {
             Ok(entry) => Ok(Some(entry)),
@@ -190,22 +205,33 @@ mod tests {
         let id = index.insert_document(&document).unwrap();
 
         index
-            .record_sent_files(&[
-                (path.clone(), "Lange <lange@example.org>".to_owned(), 100),
-                (PathBuf::from("not/indexed.pdf"), "x".to_owned(), 100),
-            ])
+            .record_sent_files(
+                "privat@outlook.de",
+                &[
+                    (path.clone(), "Lange <lange@example.org>".to_owned(), 100),
+                    (PathBuf::from("not/indexed.pdf"), "x".to_owned(), 100),
+                ],
+            )
             .unwrap();
         assert_eq!(
             index.sent_by_mail(id).unwrap(),
-            Some(("Lange <lange@example.org>".to_owned(), 100))
+            Some((
+                "Lange <lange@example.org>".to_owned(),
+                100,
+                Some("privat@outlook.de".to_owned())
+            ))
         );
 
         index
-            .record_sent_files(&[(path, "Bob".to_owned(), 200)])
+            .record_sent_files("name.privat@gmail.com", &[(path, "Bob".to_owned(), 200)])
             .unwrap();
         assert_eq!(
             index.sent_by_mail(id).unwrap(),
-            Some(("Bob".to_owned(), 200))
+            Some((
+                "Bob".to_owned(),
+                200,
+                Some("name.privat@gmail.com".to_owned())
+            ))
         );
         assert_eq!(index.sent_by_mail(DocumentId::new(999)).unwrap(), None);
     }

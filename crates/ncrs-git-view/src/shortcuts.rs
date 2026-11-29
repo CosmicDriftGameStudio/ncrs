@@ -233,7 +233,7 @@ impl Shortcut {
             Self::Checkout => letter(shifted, "o"),
             Self::Rename => named(Modifiers::SHIFT, Named::F6),
             Self::Delete => named(command, Named::Backspace),
-            Self::Merge => letter(shifted, "m"),
+            Self::Merge => letter(shifted | Modifiers::ALT, "m"),
             Self::Rebase => letter(shifted, "x"),
             Self::StashApply => named(shifted, Named::Enter),
             Self::StashPop => letter(shifted, "w"),

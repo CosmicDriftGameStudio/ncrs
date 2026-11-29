@@ -62,11 +62,13 @@ impl MailSelection {
     }
 }
 
-/// A mail of the answer with the text around the words, marks dropped.
+/// A mail of the answer with the text around the words and where the words stand in it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoundMail {
     pub hit: MailHit,
     pub snippet: String,
+    /// Byte ranges of `snippet`.
+    pub marks: Vec<std::ops::Range<usize>>,
 }
 
 /// Per facet the values found with the number of mails that have them, most
@@ -173,12 +175,14 @@ impl MailFilters {
         self.found = hits
             .into_iter()
             .map(|hit| {
-                let snippet = hit
-                    .snippet
-                    .as_deref()
-                    .map(|marked| parse_snippet(marked).text)
-                    .unwrap_or_default();
-                FoundMail { hit, snippet }
+                let parsed = hit.snippet.as_deref().map(parse_snippet);
+                let (snippet, marks) =
+                    parsed.map_or_else(Default::default, |snippet| (snippet.text, snippet.marks));
+                FoundMail {
+                    hit,
+                    snippet,
+                    marks,
+                }
             })
             .collect();
         self.busy = false;

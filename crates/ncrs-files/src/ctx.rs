@@ -1,7 +1,7 @@
 //! What the panels take from the app: data they read, never state they change.
 
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use iced::keyboard::Modifiers;
 use iced::{Point, Size};
@@ -134,6 +134,8 @@ pub struct ViewCtx<'a> {
     pub size_run: Option<&'a FolderSizeRun>,
     /// The mail the file under the cursor came from; the footer names it.
     pub mail_origin: Option<&'a MailOrigin>,
+    /// The day the dates of a mail are measured against: a mail of an earlier year shows its year.
+    pub today: SystemTime,
 }
 
 impl std::fmt::Debug for ViewCtx<'_> {

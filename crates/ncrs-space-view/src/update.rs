@@ -598,13 +598,10 @@ fn open_confirm(state: &mut State, kind: ConfirmKind, ctx: &Ctx) -> Outcome {
     if safe.is_empty() && worktrees.is_empty() {
         return nothing();
     }
-    state.confirm = Some(ConfirmState::new(
-        kind,
-        safe,
-        worktrees,
-        !ctx.processes_known,
-        ctx.lang,
-    ));
+    let mut ask = ConfirmState::new(kind, safe, worktrees, !ctx.processes_known, ctx.lang);
+    ask.with_worktrees = ask.offers_worktrees(ctx.store_build);
+    ask.refresh_label(ctx.lang);
+    state.confirm = Some(ask);
     nothing()
 }
 

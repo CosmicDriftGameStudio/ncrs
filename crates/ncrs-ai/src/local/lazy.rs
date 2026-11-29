@@ -14,7 +14,7 @@ use ncrs_priority::ThreadPriority;
 
 use super::rule_session::RuleSession;
 use super::worker::{run, ChatJob, ExtractJob, Job, RuleJob, Shared, IDLE_UNLOAD};
-use crate::chat::{ChatIntent, ChatModel, ChatTurn, DraftRequest};
+use crate::chat::{ChatIntent, ChatModel, ChatTurn, DraftRequest, MailConditionRequest};
 use crate::contract::{Extraction, ExtractionRequest, Provider};
 use crate::error::AiError;
 use crate::model_file::ModelPin;
@@ -325,6 +325,24 @@ impl ChatModel for LazyLocalModel {
         self.shared.submit(Job::Rule(RuleJob {
             task: Box::new(move |model| {
                 let outcome = model.and_then(|loaded| loaded.write_draft(&owned));
+                drop(reply.send(outcome));
+            }),
+        }));
+        answer
+            .recv()
+            .map_err(|_stopped| AiError::Model("the model stopped before it answered"))?
+    }
+
+    fn propose_mail_condition(
+        &self,
+        request: &MailConditionRequest,
+    ) -> Result<Option<String>, AiError> {
+        self.ensure_worker()?;
+        let (reply, answer) = channel();
+        let owned = request.clone();
+        self.shared.submit(Job::Rule(RuleJob {
+            task: Box::new(move |model| {
+                let outcome = model.and_then(|loaded| loaded.name_mail_condition(&owned));
                 drop(reply.send(outcome));
             }),
         }));

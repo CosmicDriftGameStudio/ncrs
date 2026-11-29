@@ -20,10 +20,11 @@ impl App {
                         &self.kinds,
                     );
                     let (lang, palette) = (self.lang, self.palette);
+                    let today = self.wall_clock.now();
                     let panels = &self.panels;
                     Box::new(move |entry: &fs::FileEntry| {
                         let cell = panel::hermes_cell_of(entry, column, lang, &palette);
-                        match panels.mail_mark_hint(&entry.path, lang) {
+                        match panels.mail_mark_hint(&entry.path, today, lang) {
                             Some(hint) => cell.with_mail_mark(hint),
                             None => cell,
                         }
@@ -44,10 +45,8 @@ impl App {
                     noted: &self.notes.noted,
                     header_drag: self.panels.header_drag_view(side),
                     size_run: self.panels.folder_size_run.as_ref(),
-                    mail_origin: self
-                        .panels
-                        .mail_origin_of_cursor()
-                        .filter(|_| self.panels.active == side),
+                    mail_origin: self.panels.mail_origin_of_side(side),
+                    today: self.wall_clock.now(),
                 },
             )
             .map(Message::Panel)
@@ -69,6 +68,7 @@ impl App {
                     ncrs_search::ViewCtx {
                         lang: self.lang,
                         palette: &self.palette,
+                        home: &self.home,
                         is_active: self.panels.active == side,
                         side_is_remote: self.panel(side).remote().is_some(),
                         shortcuts: self.toggle_shortcuts(),
@@ -158,10 +158,14 @@ impl App {
                     .height(Length::Fill)
                     .into()
             };
-            container(column![
-                panels_area,
+            let mail_keys = self.mail_function_keys();
+            // Over mail panels there is no command line: the board has none.
+            let command_line = (mail_keys.is_none() && !self.search_has_keys()).then(|| {
                 command_line_ui::view(command_line_ui::Props {
-                    prompt: self.active_panel().path.display().to_string(),
+                    prompt: ncrs_ui_kit::format::home_relative(
+                        &self.active_panel().path,
+                        &self.home,
+                    ),
                     typed: self.command_line.typed(),
                     focused: self.command_line.is_focused(),
                     focusable: !self.command_line_is_blocked(),
@@ -172,69 +176,70 @@ impl App {
                     lang: self.lang,
                     palette: &self.palette,
                 })
-                .map(Message::CommandLine),
-                self.mail_function_keys()
-                    .unwrap_or_else(|| fkeys::view_dimmed(
-                        &self.function_key_bar(),
-                        &self.function_key_dimmed(),
+                .map(Message::CommandLine)
+            });
+            container(
+                column![panels_area]
+                    .extend(command_line)
+                    .push(mail_keys.unwrap_or_else(|| self.file_panel_function_keys()))
+                    .push(statusbar::view(
+                        self.active_panel(),
+                        self.lang,
                         &self.palette,
+                        statusbar::Activity {
+                            side: self.panels.active,
+                            theme_name: self.theme_name(),
+                            job: self.job_status(),
+                            job_press: self.ops.transfer.is_some().then_some(Message::Ops(
+                                OpsMessage::TransferDialog(TransferDialogMessage::ShowProgress),
+                            )),
+                            filing: self.filing_badge(),
+                            on_blocked_press: blocked_access_press(
+                                self.sandbox.active,
+                                &self.active_panel().path,
+                            ),
+                            on_failure_press: self
+                                .job_error
+                                .is_some()
+                                .then(|| self.job_error_press.clone())
+                                .flatten(),
+                            blocked_by_sandbox: cfg!(target_os = "macos") && self.sandbox.active,
+                            notice: self.notice.as_deref(),
+                            hermes_line: self.hermes_line(),
+                            note_line: self.note_line(),
+                            git: self.git_line(),
+                            version: Some(statusbar::VersionBadge {
+                                text: self.app_version.to_owned(),
+                                on_press: Message::VersionPressed,
+                                update: self.newer_version_text(),
+                            }),
+                            monitor: self.monitor_badge(),
+                            store: self.store_badge(),
+                            space_hint: self.space_hint_badge(),
+                            space_free: self.space_free_text(),
+                            test_folder: config::data_dir_override().map(|dir| {
+                                ncrs_i18n::fill_template(
+                                    self.lang.text(Msg::StatusTestFolder),
+                                    &[("{dir}", &dir.display().to_string())],
+                                )
+                            }),
+                            date_format: self.columns.date_format,
+                            mail_trouble: self.mail_trouble_line(),
+                            mail: self.mail_status(),
+                            mail_sync: self.file_panels_mail_sync(),
+                        },
+                        self.status_error(),
+                        self.search_status(),
+                        statusbar::PathBar {
+                            editing: self.panels.path_field.as_deref(),
+                            home: &self.home,
+                            on_input: |typed| Message::Panel(PanelMessage::PathFieldInput(typed)),
+                            on_submit: Message::Panel(PanelMessage::PathFieldSubmit),
+                            on_copy: Message::CopyToClipboard(ClipboardKind::Directory),
+                            hit_line: self.hit_line(),
+                        },
                     )),
-                statusbar::view(
-                    self.active_panel(),
-                    self.lang,
-                    &self.palette,
-                    statusbar::Activity {
-                        side: self.panels.active,
-                        theme_name: self.theme_name(),
-                        job: self.job_status(),
-                        job_press: self.ops.transfer.is_some().then_some(Message::Ops(
-                            OpsMessage::TransferDialog(TransferDialogMessage::ShowProgress,)
-                        )),
-                        filing: self.filing_badge(),
-                        on_blocked_press: blocked_access_press(
-                            self.sandbox.active,
-                            &self.active_panel().path,
-                        ),
-                        on_failure_press: self
-                            .job_error
-                            .is_some()
-                            .then(|| self.job_error_press.clone())
-                            .flatten(),
-                        blocked_by_sandbox: cfg!(target_os = "macos") && self.sandbox.active,
-                        notice: self.notice.as_deref(),
-                        hermes_line: self.hermes_line(),
-                        note_line: self.note_line(),
-                        git: self.git_line(),
-                        version: Some(statusbar::VersionBadge {
-                            text: self.app_version.to_owned(),
-                            on_press: Message::VersionPressed,
-                            update: self.newer_version_text(),
-                        }),
-                        monitor: self.monitor_badge(),
-                        store: self.store_badge(),
-                        space_hint: self.space_hint_badge(),
-                        space_free: self.space_free_text(),
-                        test_folder: config::data_dir_override().map(|dir| {
-                            ncrs_i18n::fill_template(
-                                self.lang.text(Msg::StatusTestFolder),
-                                &[("{dir}", &dir.display().to_string())],
-                            )
-                        }),
-                        date_format: self.columns.date_format,
-                        mail_trouble: self.mail_trouble_line(),
-                        mail: self.mail_status(),
-                    },
-                    self.status_error(),
-                    self.search_status(),
-                    statusbar::PathBar {
-                        editing: self.panels.path_field.as_deref(),
-                        on_input: |typed| Message::Panel(PanelMessage::PathFieldInput(typed)),
-                        on_submit: Message::Panel(PanelMessage::PathFieldSubmit),
-                        on_copy: Message::CopyToClipboard(ClipboardKind::Directory),
-                        hit_line: self.hit_line(),
-                    },
-                ),
-            ])
+            )
             .width(Length::Fill)
             .height(Length::Fill)
         };

@@ -5,7 +5,7 @@
 use iced::widget::{column, container, row};
 use iced::{Element, Length};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::format::{size_compact, time};
+use ncrs_ui_kit::format::{size_compact_gb, time};
 use ncrs_ui_kit::theme::{self, size};
 
 use super::{decide_detail, decide_foot, decide_head, decide_list, decide_side};
@@ -19,7 +19,7 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
     let summary = fill_template(
         ctx.lang.text(Msg::SpaceDecideMeasured),
         &[
-            ("{size}", &size_compact(pane.total_bytes(), ctx.lang)),
+            ("{size}", &size_compact_gb(pane.total_bytes(), ctx.lang)),
             ("{time}", &time(state.scan().map(|scan| scan.measured_at))),
         ],
     );

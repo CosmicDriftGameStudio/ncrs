@@ -24,7 +24,7 @@ use crate::ctx::{ColumnSettings, ViewCtx};
 use crate::mail_box::{
     mail_box_view, MailBlock, MailBox, MailBoxMessage, MailDirection, MailTrace,
 };
-use crate::mail_origin::tests::local;
+use crate::mail_origin::tests::{local, today};
 use crate::mail_origin::{MailFiled, MailOrigin, MailReceived, MailSent};
 use crate::message::PanelMessage;
 use crate::panel::PanelState;
@@ -175,6 +175,7 @@ fn right_origin() -> MailOrigin {
         }),
         sent: Some(MailSent {
             recipient: "Steuerbüro Lange".into(),
+            account: Some("Privat".into()),
             at: local(11, 27, 14, 20),
         }),
         filed: Some(MailFiled {
@@ -228,6 +229,7 @@ fn panel<'a>(
             header_drag: None,
             size_run: None,
             mail_origin: Some(origin),
+            today: today(),
         },
     )
 }
@@ -420,6 +422,7 @@ fn the_six_boxes() -> Vec<MailBox> {
             ),
             block: MailBlock::Unreachable {
                 reason: Some("Passwort abgelehnt".into()),
+                as_of: local(11, 29, 13, 58),
             },
             also: Some(Box::new(trace(
                 Some(5),
@@ -470,7 +473,14 @@ fn the_boxes_for_a_mail_that_cannot_be_opened_say_why_and_offer_a_step() {
     let shown: Vec<Element<'_, ()>> = boxes
         .iter()
         .map(|open| {
-            mail_box_view(open, Some("⌘⇧M".to_owned()), Language::German, &palette).map(|_| ())
+            mail_box_view(
+                open,
+                Some("⌘⇧M".to_owned()),
+                today(),
+                Language::German,
+                &palette,
+            )
+            .map(|_| ())
         })
         .collect();
     let mut cells = shown.into_iter();

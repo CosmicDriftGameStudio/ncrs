@@ -8,8 +8,8 @@ use ncrs_config::config::{MailKind, MailSecurity, MailSince};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_mail::MailError;
 use ncrs_ui_kit::connect_rows::{error_outlined, labelled_above};
-use ncrs_ui_kit::credential_dialog::{form_block, form_line, CredentialForm};
-use ncrs_ui_kit::format::{grouped, size_shown};
+use ncrs_ui_kit::credential_dialog::{form_block, form_line};
+use ncrs_ui_kit::format::{grouped, size_compact};
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{
     self, dim, enter_button, error_line, labelled_checkbox, paragraph, secret_field, text_field,
@@ -18,7 +18,6 @@ use ncrs_ui_kit::kit::{
 use ncrs_ui_kit::mail_kit::{segment_choice, SegmentChoice, SegmentOption};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::setting_rows::switch;
-use ncrs_ui_kit::success_line::success_line;
 use ncrs_ui_kit::theme::spacing;
 
 use super::{error_text, AccountCard, AccountField, AccountsMessage, Phase, SINCE_CHOICES};
@@ -84,9 +83,6 @@ pub fn card_dialog<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    if card.connected {
-        return connected_dialog(card, window, lang, palette);
-    }
     let enter = enter_message(card);
     let text_input = |field: AccountField, placeholder: &str| {
         text_field(
@@ -163,7 +159,7 @@ pub fn card_dialog<'a>(
         MailKind::Imap => lines.extend(imap_fields(card, lang, palette, &above, &text_input)),
     }
     if card.kind == MailKind::Imap {
-        let test = row![kit::button(
+        let check_row = row![kit::button(
             lang.text(if card.phase == Phase::Checking {
                 Msg::SettingsAccountsChecking
             } else {
@@ -175,7 +171,11 @@ pub fn card_dialog<'a>(
         )]
         .spacing(spacing::L)
         .align_y(iced::alignment::Vertical::Center);
-        lines.push(test.into());
+        let check_line = match error_words(card, lang) {
+            Some((reason, _)) => check_row.push(error_line(format!("\u{26a0} {reason}"), palette)),
+            None => check_row,
+        };
+        lines.push(check_line.into());
     }
     lines.extend(status_lines(card, lang, palette));
     if card.editing.is_some() {
@@ -218,7 +218,11 @@ pub fn card_dialog<'a>(
     }
     let frame = Frame::new(
         title_of(card, lang),
-        column(lines).spacing(spacing::L),
+        column(lines).spacing(if card.kind == MailKind::Imap {
+            spacing::M
+        } else {
+            spacing::L
+        }),
         if card.kind == MailKind::Gmail {
             DialogSize::Wide
         } else {
@@ -228,17 +232,22 @@ pub fn card_dialog<'a>(
         lang,
         palette,
     )
-    .buttons(buttons(card, lang, palette))
     .on_close(send(AccountsMessage::Close))
     .hints(KeyHints {
         enter: true,
         tab: card.kind == MailKind::Imap,
     });
-    // The Gmail board shows the buttons alone in the footer; Esc still closes.
-    if card.kind == MailKind::Gmail {
-        frame.footer_note(String::new()).into_element()
+    let mut footer_buttons = buttons(card, lang, palette);
+    // The Gmail board puts the steps' buttons at the left and Connect alone at the right; Esc still
+    // closes.
+    if new_gmail {
+        let connect: Vec<_> = footer_buttons.pop().into_iter().collect();
+        frame
+            .start_buttons(footer_buttons)
+            .buttons(connect)
+            .into_element()
     } else {
-        frame.into_element()
+        frame.buttons(footer_buttons).into_element()
     }
 }
 
@@ -314,6 +323,7 @@ fn imap_fields<'a>(
             password_field_of(card, lang, palette),
         ),
         dim(lang.text(Msg::SettingsAccountsHintImap), palette),
+        kit::divider(palette),
         heading(Msg::SettingsAccountsOutgoingTitle),
         labelled_checkbox(
             if same { Check::On } else { Check::Off },
@@ -363,38 +373,6 @@ fn password_field_of<'a>(
     }
 }
 
-/// The step after Save of a new mailbox: connected, the first sync starts,
-/// Enter shows the settings of the account.
-fn connected_dialog<'a>(
-    card: &'a AccountCard,
-    window: Size,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    let open = card.announce.clone().map(AccountsMessage::OpenAccount);
-    CredentialForm {
-        title: title_of(card, lang),
-        lines: vec![success_line(
-            format!(
-                "\u{2713} {}",
-                fill_template(
-                    lang.text(Msg::SettingsAccountsConnectedFirstSync),
-                    &[("{address}", card.address.trim())],
-                )
-            ),
-            palette,
-        )],
-        buttons: vec![enter_button(
-            lang.text(Msg::SettingsAccountsOpenAccount),
-            open.map(send),
-            Tone::Primary,
-            palette,
-        )],
-        cancel: send(AccountsMessage::Close),
-    }
-    .view(window, lang, palette)
-}
-
 fn security_choice<'a>(
     selected: MailSecurity,
     choose: fn(MailSecurity) -> AccountsMessage,
@@ -435,6 +413,20 @@ pub fn since_label(since: MailSince) -> Msg {
 }
 
 /// The wait, the failure, and the folders the server listed.
+/// The failure of the card as the reason and, when the words have one, the explanation.
+fn error_words(card: &AccountCard, lang: Language) -> Option<(String, Option<String>)> {
+    let error = card.error.as_ref()?;
+    let host = card
+        .account("shown")
+        .map(|account| account.imap.host)
+        .unwrap_or_default();
+    let words = error_text(error, &host, lang);
+    Some(match words.split_once(". ") {
+        Some((first, rest)) => (first.to_owned(), Some(rest.to_owned())),
+        None => (words, None),
+    })
+}
+
 fn status_lines<'a>(
     card: &'a AccountCard,
     lang: Language,
@@ -455,20 +447,16 @@ fn status_lines<'a>(
         }
         Phase::Idle => {}
     }
-    if let Some(error) = card.error.as_ref() {
-        let host = card
-            .account("shown")
-            .map(|account| account.imap.host)
-            .unwrap_or_default();
-        let words = error_text(error, &host, lang);
-        let (reason, explanation) = match words.split_once(". ") {
-            Some((first, rest)) => (first.to_owned(), Some(rest.to_owned())),
-            None => (words, None),
-        };
+    if let (Some(error), Some((reason, explanation))) =
+        (card.error.as_ref(), error_words(card, lang))
+    {
         match super::connect_view::sign_in_failure(error, lang, palette) {
             Some(failure) if card.kind == MailKind::Outlook => lines.push(failure),
             _ => {
-                lines.push(error_line(format!("\u{26a0} {reason}"), palette));
+                // The IMAP dialog puts the reason beside its test button.
+                if card.kind != MailKind::Imap {
+                    lines.push(error_line(format!("\u{26a0} {reason}"), palette));
+                }
                 if let Some(rest) = explanation {
                     lines.push(dim(rest, palette));
                 }
@@ -599,8 +587,6 @@ pub fn remove_question_text(
                 ("{name}", name),
                 ("{rules}", &facts.rules.to_string()),
                 ("{files}", &facts.filed_files.to_string()),
-                ("{mails}", &grouped(facts.mails)),
-                ("{size}", &size_shown(facts.bytes, lang)),
             ],
         ),
         None => fill_template(
@@ -610,17 +596,48 @@ pub fn remove_question_text(
     }
 }
 
+/// What leaves the index and the keychain with the mailbox; empty without figures from the app.
+pub fn remove_note_text(
+    kind: MailKind,
+    counts: Option<&MailAccountFacts>,
+    lang: Language,
+) -> Option<String> {
+    counts.map(|facts| {
+        fill_template(
+            lang.text(match kind {
+                MailKind::Outlook => Msg::SettingsAccountsRemoveIndexNoteSignIn,
+                MailKind::Gmail | MailKind::Imap => Msg::SettingsAccountsRemoveIndexNote,
+            }),
+            &[
+                ("{mails}", &grouped(facts.mails, lang)),
+                ("{size}", &size_compact(facts.bytes, lang)),
+            ],
+        )
+    })
+}
+
 /// The question before a mailbox goes: its password or sign-in leaves the keychain.
 pub fn remove_dialog<'a>(
     name: &str,
+    kind: MailKind,
     counts: Option<&MailAccountFacts>,
     window: Size,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
+    let question = paragraph(remove_question_text(name, counts, lang), palette);
+    let body: Element<'a, Message> = match remove_note_text(kind, counts, lang) {
+        Some(note) => column![question, dim(note, palette)]
+            .spacing(spacing::M)
+            .into(),
+        None => question,
+    };
     Frame::new(
-        lang.text(Msg::SettingsAccountsRemoveTitle),
-        paragraph(remove_question_text(name, counts, lang), palette),
+        fill_template(
+            lang.text(Msg::SettingsAccountsRemoveTitle),
+            &[("{name}", name)],
+        ),
+        body,
         DialogSize::Small,
         window,
         lang,
@@ -636,7 +653,7 @@ pub fn remove_dialog<'a>(
         kit::button(
             lang.text(Msg::SettingsServersRemove),
             Some(send(AccountsMessage::ConfirmRemove)),
-            Tone::Primary,
+            Tone::Danger,
             palette,
         ),
     ])

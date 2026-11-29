@@ -23,7 +23,7 @@ fn the_page_lists_each_server_with_its_address() {
     let mut sim = simulator(&app);
     for label in [
         "Work",
-        "marc@files.example.org /srv",
+        "marc@files.example.org:22 /srv",
         "marc@home.example.org:2222",
     ] {
         assert!(sim.find(label).is_ok(), "{label}");
@@ -34,11 +34,10 @@ fn the_page_lists_each_server_with_its_address() {
 #[test]
 fn connect_opens_the_server_and_remove_writes_the_list_without_it() {
     let app = page(TWO);
-    // The three buttons that add a mailbox come first on the page and take the first focus stops.
     assert_eq!(
         messages_after_click(&app, "Connect"),
         [Message::Settings(SettingsMessage::FocusThen(
-            3,
+            0,
             Some(Box::new(SettingsMessage::OpenServer(PathBuf::from(
                 "sftp://marc@files.example.org/srv"
             ))))
@@ -62,7 +61,7 @@ fn an_empty_list_says_so_and_offers_to_add() {
     assert_eq!(
         messages_after_click(&app, "Add…"),
         [Message::Settings(SettingsMessage::FocusThen(
-            3,
+            0,
             Some(Box::new(SettingsMessage::OpenServerAdd))
         ))]
     );

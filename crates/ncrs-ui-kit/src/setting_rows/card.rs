@@ -13,7 +13,7 @@ use crate::theme::{self, font_size, spacing};
 /// Width of the label column; what a block of items is set in by.
 pub const LABEL_WIDTH: f32 = 150.0;
 
-const TITLE_SEPARATOR: char = '\u{1f}';
+pub const TITLE_SEPARATOR: char = '\u{1f}';
 
 /// In a title "NAME · detail" only the name is set in capitals (an address stays as written).
 const NAME_DETAIL_SEPARATOR: &str = " \u{b7} ";

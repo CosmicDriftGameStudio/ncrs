@@ -284,6 +284,43 @@ mod tests {
     }
 
     #[test]
+    fn the_card_speaks_in_hermes_hints_and_names_the_last_use_of_a_build() {
+        let mut talk = asks_to_measure(
+            "warum ist die platte voll",
+            r#"{"intent":"space","ask":"why"}"#,
+        );
+        let used = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let mut measured = (*board_scan()).clone();
+        for entry in measured
+            .entries
+            .iter_mut()
+            .filter(|entry| entry.group == Group::Safe)
+        {
+            entry.facts.use_check = ncrs_space::UseCheck::Free;
+            entry.facts.last_used = Some(used);
+        }
+        talk.send(Message::SpaceMeasured(Arc::new(measured)));
+
+        let card = the_card(&talk);
+        let hint_of = |key: Msg| {
+            let name = say(key, &[]);
+            card.rows
+                .iter()
+                .find(|row| row.name == name)
+                .map(|row| row.hint.clone())
+        };
+        assert_eq!(
+            hint_of(Msg::SpaceDecideBackups),
+            Some(say(Msg::HermesChatSpaceHintBackups, &[]))
+        );
+        assert!(
+            card.rows.iter().any(|row| row.hint.contains('\u{2713}')),
+            "{:?}",
+            card.rows.iter().map(|row| &row.hint).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn a_store_build_offers_no_worktree_button() {
         let mut talk = asks_to_measure(
             "warum ist die platte voll",

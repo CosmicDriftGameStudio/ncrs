@@ -161,6 +161,7 @@ mod ui_tests {
         let ctx = ViewCtx {
             lang: Language::German,
             palette: &palette,
+            home: std::path::Path::new(""),
             is_active: true,
             side_is_remote: false,
             shortcuts: ToggleShortcuts::default(),

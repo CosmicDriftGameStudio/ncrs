@@ -14,7 +14,7 @@ use ncrs_mail::{FolderName, InMemoryMailSecrets, MailError, MailSecrets, SecretK
 
 use super::accounts::{with_account_changed, with_pause_toggled};
 use super::update;
-use crate::accounts::view::remove_question_text;
+use crate::accounts::view::{remove_note_text, remove_question_text};
 use crate::accounts::{
     error_text, saved_accounts, AccountField, AccountsMessage, OutlookTokens, Phase,
 };
@@ -388,10 +388,17 @@ async fn the_remove_question_carries_the_counts() {
             ..MailAccountFacts::default()
         }],
     };
-    let words = remove_question_text("Work", facts.of(ADDRESS), Language::English);
+    let words = format!(
+        "{} {}",
+        remove_question_text("Work", facts.of(ADDRESS), Language::English),
+        remove_note_text(MailKind::Imap, facts.of(ADDRESS), Language::English).unwrap_or_default()
+    );
     for count in ["7", "12", "640"] {
         assert!(words.contains(count), "{count} missing in: {words}");
     }
+    assert!(words.contains("app password"), "{words}");
+    let outlook = remove_note_text(MailKind::Outlook, facts.of(ADDRESS), Language::English);
+    assert!(outlook.unwrap_or_default().contains("sign-in"));
     let short = remove_question_text("Work", None, Language::English);
     assert!(!short.contains("640"));
 }
@@ -414,4 +421,15 @@ async fn connecting_a_new_account_offers_to_set_it_up_and_enter_opens_it() {
     let page = world.settings.page.as_ref().unwrap();
     assert!(page.account.is_none());
     assert_eq!(page.selected_account.as_deref(), Some(ADDRESS));
+}
+
+#[tokio::test]
+async fn the_add_button_opens_its_menu_and_choosing_a_kind_closes_it() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::ToggleAddMenu);
+    assert!(world.settings.page.as_ref().unwrap().add_menu_open);
+    world.send(AccountsMessage::Add(MailKind::Gmail));
+    let page = world.settings.page.as_ref().unwrap();
+    assert!(!page.add_menu_open);
+    assert!(page.account.is_some());
 }

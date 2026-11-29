@@ -35,6 +35,8 @@ pub enum AccountField {
 #[derive(Debug, Clone, PartialEq)]
 pub enum AccountsMessage {
     Add(MailKind),
+    /// Opens or closes the menu of the button "Add" under the table of mailboxes.
+    ToggleAddMenu,
     Edit(String),
     Close,
     Typed(AccountField, String),

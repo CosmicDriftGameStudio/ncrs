@@ -15,7 +15,7 @@ use crate::texts::{count, open_color, say};
 use ncrs_intake::LocationTransfer;
 
 /// `T6 und T7`, `T1, T3 und T6`.
-fn targets_and(lang: Language, names: &[String]) -> String {
+pub(in crate::mail) fn targets_and(lang: Language, names: &[String]) -> String {
     match names.split_last() {
         Some((last, head)) if !head.is_empty() => say(
             lang,
@@ -88,8 +88,19 @@ pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<
     let mut taken = 0;
     for row in session.listed_rows() {
         match (session.effective(row), super::state::kind_of(row)) {
+            (None, Kind::Several) if session.blocked_since(row).is_some() => several += 1,
+            (None, Kind::Open) if session.blocked_since(row).is_some() => open += 1,
             (None, _) => {}
-            (Some(Kind::Ready), _) => by_rule += 1,
+            (Some(Kind::Ready), _) => {
+                by_rule += 1;
+                let leaves_a_name_taken = row
+                    .attachments
+                    .iter()
+                    .any(|attachment| matches!(attachment.state, RowState::NameTaken { .. }));
+                if leaves_a_name_taken {
+                    taken += 1;
+                }
+            }
             (Some(_), Kind::Present) => present += 1,
             (Some(_), Kind::Several) => several += 1,
             (Some(_), Kind::Open) => open += 1,
@@ -98,7 +109,7 @@ pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<
         }
     }
     let mut shown = vec![(
-        count(lang, Msg::SortingFigureRead, session.rows.len()),
+        count(lang, Msg::SortingFigureRead, session.listed_rows().len()),
         palette.text,
     )];
     for (number, msg, color) in [

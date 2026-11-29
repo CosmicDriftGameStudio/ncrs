@@ -5,13 +5,13 @@ use std::time::{Duration, SystemTime};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{app_cache_name, cargo_project_name, catalog_msgs, CatalogId, Group, Skip};
-use ncrs_ui_kit::format::size_compact;
+use ncrs_ui_kit::format::size_compact_gb;
 use ncrs_ui_kit::size_row::CheckTone;
 
 use crate::rows::{DisplayRow, RowKind};
 
 pub fn fill_size(msg: Msg, bytes: u64, lang: Language) -> String {
-    fill_template(lang.text(msg), &[("{size}", &size_compact(bytes, lang))])
+    fill_template(lang.text(msg), &[("{size}", &size_compact_gb(bytes, lang))])
 }
 
 pub fn fill_count(msg: Msg, count: usize, lang: Language) -> String {
@@ -23,7 +23,7 @@ pub fn fill_count_size(msg: Msg, count: usize, bytes: u64, lang: Language) -> St
         lang.text(msg),
         &[
             ("{count}", &count.to_string()),
-            ("{size}", &size_compact(bytes, lang)),
+            ("{size}", &size_compact_gb(bytes, lang)),
         ],
     )
 }

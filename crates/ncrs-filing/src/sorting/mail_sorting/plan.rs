@@ -9,7 +9,8 @@ use std::sync::Arc;
 use ncrs_fs::search::PathFilter;
 use ncrs_index::{
     ContentHash, DocumentFields, DocumentId, FieldOrigins, Index, KindCatalog, Kinds, MailFacts,
-    MailInFolder, ReviewReason, Rule, RuleId, RuleMail, RuleStage, SenderAliases,
+    MailInFolder, ReviewReason, Rule, RuleId, RuleMail, RuleSpec, RuleStage, SenderAliases,
+    TargetId,
 };
 use ncrs_intake::{
     decide_mail, detect_fields, hash_path, Decision, LocationTransfer, MailSortSource, OnNoText,
@@ -27,6 +28,25 @@ use crate::sorting::read_unknown::ReadProblem;
 const NAMES_ROOT: &str = "attachments";
 
 pub fn plan_mail(access: &SortingAccess, source: &MailSortSource) -> Result<MailPlan, PlanError> {
+    plan_mail_with(access, source, None).map(|(plan, _)| plan)
+}
+
+/// A rule that is not stored: planned in the place of `replaces`, or appended to the rules of
+/// `target`, enabled and confirmed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MailCandidate {
+    pub target: TargetId,
+    pub replaces: Option<RuleId>,
+    pub spec: RuleSpec,
+}
+
+/// [`plan_mail`] with a candidate rule among the stored ones; the id it has in the plan, when
+/// the source files into its target.
+pub fn plan_mail_with(
+    access: &SortingAccess,
+    source: &MailSortSource,
+    candidate: Option<&MailCandidate>,
+) -> Result<(MailPlan, Option<RuleId>), PlanError> {
     let _work = access.index_work.begin();
     let filter = PathFilter::new(
         PathBuf::from(NAMES_ROOT),
@@ -35,7 +55,8 @@ pub fn plan_mail(access: &SortingAccess, source: &MailSortSource) -> Result<Mail
         false,
     )
     .map_err(|err| PlanError::Filter(text(err)))?;
-    let decider = Decider::new(access, source)?;
+    let mut decider = Decider::new(access, source)?;
+    let candidate_id = candidate.and_then(|tried| decider.put_candidate(tried));
     let mails = access
         .with_index(|index| {
             let mut found = index
@@ -51,11 +72,16 @@ pub fn plan_mail(access: &SortingAccess, source: &MailSortSource) -> Result<Mail
         rows.push(decider.row(mail, &filter).map_err(PlanError::Index)?);
     }
     decider.settle_names(&mut rows);
-    Ok(MailPlan {
+    let plan = MailPlan {
         source: source.clone(),
         waiting: access.waiting(&source.targets),
         rows,
-    })
+    };
+    Ok((plan, candidate_id))
+}
+
+fn has_flag(flags: &str, flag: &str) -> bool {
+    flags.split_whitespace().any(|set| set == flag)
 }
 
 fn newest_first(left: &MailInFolder, right: &MailInFolder) -> Ordering {
@@ -175,6 +201,27 @@ impl<'a> Decider<'a> {
         })
     }
 
+    fn put_candidate(&mut self, candidate: &MailCandidate) -> Option<RuleId> {
+        let at = self
+            .targets
+            .iter()
+            .position(|target| target.id == candidate.target)?;
+        let stored = self.rules.get_mut(at)?;
+        let spec = RuleSpec {
+            confirmed: true,
+            enabled: true,
+            ..candidate.spec.clone()
+        };
+        let (mut rules, id) = crate::rules_work::with_candidate(stored, candidate.replaces, spec);
+        for rule in &mut rules {
+            if rule.id == id {
+                rule.target = candidate.target.clone();
+            }
+        }
+        *stored = rules;
+        Some(id)
+    }
+
     fn row(&self, mail: MailInFolder, filter: &PathFilter) -> Result<MailPlanRow, String> {
         let (mail_text, materials) = self
             .access
@@ -209,6 +256,8 @@ impl<'a> Decider<'a> {
             place: mail.place,
             facts,
             sent_at: mail.header.sent_at,
+            unread: !has_flag(&mail.header.flags, "\\Seen"),
+            answered: has_flag(&mail.header.flags, "\\Answered"),
             rule,
             rule_mail,
             attachments,

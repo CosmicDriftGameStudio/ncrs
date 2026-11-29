@@ -143,7 +143,7 @@ fn event_of(event: SyncEvent, account: &MailAccount, folder: &str) -> Option<Mai
 
 impl MailSource for LiveSource {
     fn mailboxes(&self) -> Result<Vec<Mailbox>, SourceError> {
-        reading::mailboxes(&self.accounts, &self.index()?)
+        reading::mailboxes(&self.accounts, &self.index()?, self.lang)
     }
 
     fn automatic_filed_since(&self, since: SystemTime) -> usize {
@@ -175,7 +175,7 @@ impl MailSource for LiveSource {
     }
 
     fn read(&self, mail: DocumentId) -> Result<MailBody, SourceError> {
-        reading::read(&self.index()?, mail)
+        reading::read(&self.index()?, mail, self.lang)
     }
 
     fn fetch_attachment(

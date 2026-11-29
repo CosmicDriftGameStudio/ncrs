@@ -689,3 +689,57 @@ fn the_conflict_dialog_walks_its_buttons_with_the_side_keys_and_space_ticks_for_
     send(&mut state, press(Named::Space), &ctx);
     assert!(!ticked(&state));
 }
+
+#[test]
+fn the_trouble_of_a_read_mail_is_the_one_of_its_own_account() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = all_inboxes(&fake);
+    let place_of = |shown: &ncrs_mail_view::State, account: &str| {
+        shown
+            .items()
+            .iter()
+            .position(|mail| mail.account == account)
+            .unwrap()
+    };
+    let privat = place_of(&state, PRIVAT);
+    send(&mut state, Message::RowPressed(privat), &ctx);
+    assert_eq!(
+        state.trouble().map(|(account, _)| account),
+        Some(FIRMA.to_owned())
+    );
+    assert!(state.trouble_of_current_mail().is_none());
+    assert_eq!(
+        send(&mut state, Message::OpenAccounts, &ctx),
+        vec![Action::OpenAccounts {
+            account: Some(FIRMA.to_owned())
+        }]
+    );
+
+    let firma = place_of(&state, FIRMA);
+    send(&mut state, Message::RowPressed(firma), &ctx);
+    assert_eq!(
+        state.trouble_of_current_mail().map(|(account, _)| account),
+        Some(FIRMA.to_owned())
+    );
+}
+
+#[test]
+fn deleting_an_unread_mail_lowers_the_unread_count_at_once() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let unread_at = state
+        .items()
+        .iter()
+        .position(|item| item.unread)
+        .expect("the crowded inbox has an unread mail");
+    send(&mut state, Message::RowPressed(unread_at), &ctx);
+    let before = state.scope_unread();
+    send(&mut state, Message::Delete, &ctx);
+    let mails = state.confirm().unwrap().mails.clone();
+    send(&mut state, Message::ConfirmSwitchFocus, &ctx);
+    send(&mut state, Message::ConfirmAccept, &ctx);
+    for mail in mails {
+        answer(&mut state, Job::Delete(mail), &fake, &ctx);
+    }
+    assert_eq!(state.scope_unread(), before - 1);
+}

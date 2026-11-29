@@ -26,6 +26,19 @@ pub struct SortingPage {
     pub repick: Option<PathBuf>,
     /// The mail accounts of the config, to name the mail sources.
     pub accounts: Vec<MailAccountChoice>,
+    /// What the index counted per mail account; empty until read.
+    pub facts: Vec<SourceFacts>,
+}
+
+/// What the index knows of the mails of one account, for the rows of its mail sources.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SourceFacts {
+    /// The id of the account.
+    pub account: String,
+    pub mails: u64,
+    /// The first day of the period, worded.
+    pub since_day: Option<String>,
+    pub new_mails: u64,
 }
 
 /// Why a source does something, or nothing, right now.
@@ -102,6 +115,10 @@ pub fn source_state(setting: &SourceSetting, access: Option<&SortingAccess>) -> 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SortingMessage {
     Loaded(Box<Result<Loaded, String>>),
+    /// The counts of the mails per account.
+    MailFacts(Vec<SourceFacts>),
+    /// "Show plan" in the header: the plan of the mail sources.
+    ShowMailPlan,
     AddSource,
     ChangeSource(usize),
     RemoveSource(usize),

@@ -21,7 +21,8 @@ mod ui_tests {
     use ncrs_config::file_list_tags::FileListTags;
     use ncrs_config::palette::ThemePreset;
     use ncrs_filing::filing::{
-        ActivityBatch, ActivityMail, ActivityMailMove, ActivityRuleStage, ActivityUndo, MailRun,
+        ActivityBatch, ActivityMail, ActivityMailMove, ActivityRuleStage, ActivityUndo, AskedRule,
+        MailRun, UndoneFiling,
     };
     use ncrs_hermes_ui::activity_page::ActivityPage;
     use ncrs_hermes_ui::automatic_ask::AutomaticAsk;
@@ -61,7 +62,7 @@ mod ui_tests {
 
     const RULE_NAMES: [&str; 5] = [
         "Stadtwerke Nord",
-        "Sparkasse Kontoauszüge",
+        "Sparkasse",
         "Deutsche Bahn",
         "Telekom",
         "Vodafone",
@@ -136,8 +137,10 @@ mod ui_tests {
                 })
                 .collect(),
             stayed: Vec::new(),
+            name: None,
             mail: Some(MailRun {
                 automatic,
+                is_plan: !automatic,
                 mails,
                 rules: vec![rule_of_run(run)],
             }),
@@ -160,6 +163,7 @@ mod ui_tests {
                 })
                 .collect(),
             stayed: Vec::new(),
+            name: None,
             mail: None,
         }
     }
@@ -208,15 +212,7 @@ mod ui_tests {
         };
         vec![
             stage(1, "Stadtwerke Nord", "p", RuleStage::Automatic, 5, 48, 0),
-            stage(
-                2,
-                "Sparkasse Kontoauszüge",
-                "p",
-                RuleStage::WithOk,
-                3,
-                21,
-                0,
-            ),
+            stage(2, "Sparkasse", "p", RuleStage::WithOk, 3, 21, 0),
             stage(3, "Deutsche Bahn", "g", RuleStage::WithOk, 1, 4, 0),
             stage(4, "Telekom", "p", RuleStage::WithOk, 2, 12, 1),
             stage(5, "Vodafone", "f", RuleStage::WithOk, 2, 7, 0),
@@ -235,6 +231,7 @@ mod ui_tests {
             );
         page.loaded(batches());
         page.set_stages(stages());
+        page.set_mail_planned(6);
         page.set_mailbox_trouble(vec!["Firma: Passwort abgelehnt".to_owned()]);
         step(&mut page);
         let mut hermes = Hermes {
@@ -326,6 +323,7 @@ mod ui_tests {
                     mails_moved_back: 6,
                     mails_left: Vec::new(),
                     stayed: vec![file("Abschlag Dezember-0.pdf")],
+                    undone_mails: Vec::new(),
                     ask_rules: Vec::new(),
                 });
             }),
@@ -374,7 +372,17 @@ mod ui_tests {
                     mails_moved_back: 6,
                     mails_left: Vec::new(),
                     stayed: Vec::new(),
-                    ask_rules: vec![(rule_id(4), "Telekom".to_owned())],
+                    undone_mails: Vec::new(),
+                    ask_rules: vec![AskedRule {
+                        rule: rule_id(4),
+                        name: "Telekom".to_owned(),
+                        filed: Some(UndoneFiling {
+                            at: NOW - 86_400,
+                            subject: "Auftragsbestaetigung MagentaZuhause".to_owned(),
+                            file: Some(file("Telekom Auftragsbestaetigung.pdf")),
+                            kind: None,
+                        }),
+                    }],
                 });
             }),
             "activity-rule-question",

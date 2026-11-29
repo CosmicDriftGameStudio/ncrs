@@ -3,12 +3,12 @@
 //! pane they stand in.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, mouse_area, row, scrollable, text, Row};
+use iced::widget::{button, column, container, mouse_area, row, scrollable, text, Row, Space};
 use iced::{alignment, Color, Element, Length, Padding};
 
 use crate::format;
 use crate::frame::{SCROLLBAR_MARGIN, SCROLLBAR_WIDTH};
-use crate::kit::{list_row, SCROLL_LANE};
+use crate::kit::{list_row, list_row_of_height, SCROLL_LANE};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
 use crate::tree_list::{tree_row, TreeRow, LABEL_LEAD, TREE_INDENT};
@@ -22,6 +22,9 @@ pub struct PlanFileRow<M> {
     pub what_color: Color,
     /// A chip after `what`, like the tag the file gets.
     pub chip: Option<String>,
+    /// Dim lines under `what`, in its column: what else the plan does with the file. The
+    /// links of an action row stand in the first of these lines.
+    pub notes: Vec<String>,
     pub chosen: bool,
     pub on_press: M,
 }
@@ -129,6 +132,27 @@ pub fn plan_action_row<'a, M: Clone + 'a>(
     )
 }
 
+/// Characters of a file name that stay readable beside the `…` when its folder is kept.
+const NAME_CHARS_KEPT: usize = 8;
+
+/// A path keeps its folder and the end of its file name. When the text in front of the file
+/// name (the rule, the folder) already fills the room, the text is cut at its end instead:
+/// cutting the middle would leave only the file name and lose the rule and the target.
+/// A sentence keeps its beginning.
+fn fit_what(text: &str, width_px: f32, font_size: f32) -> String {
+    let name_room = format::estimated_width(&"m".repeat(NAME_CHARS_KEPT), font_size);
+    let folder_fits = text.rfind(['/', '\\']).is_some_and(|separator| {
+        text.get(..=separator).is_some_and(|folder| {
+            format::estimated_width(folder, font_size) + name_room <= width_px
+        })
+    });
+    if folder_fits {
+        format::fit_keeping_folder(text, width_px, font_size)
+    } else {
+        format::fit_end(text, width_px, font_size)
+    }
+}
+
 /// `links` come with the pixels they take.
 fn plan_line<'a, M: Clone + 'a>(
     file: PlanFileRow<M>,
@@ -156,21 +180,19 @@ fn plan_line<'a, M: Clone + 'a>(
     let chip_width = file.chip.as_ref().map_or(0.0, |chip| {
         format::estimated_width(chip, font_size::SMALL) + 4.0 * spacing::XS
     });
+    let notes_below = !file.notes.is_empty();
     let links_width = links.as_ref().map_or(0.0, |(_, width)| *width);
-    let what_width = line_width
-        - 2.0 * spacing::CELL_PADDING_X
-        - SCROLL_LANE
-        - size::PLAN_NAME
-        - chip_width
-        - links_width;
-    // A path keeps its end, a sentence its beginning.
-    let cut = if file.what.contains(['/', '\\']) {
-        format::fit_middle
+    let room =
+        line_width - 2.0 * spacing::CELL_PADDING_X - SCROLL_LANE - size::PLAN_NAME - chip_width;
+    // Links that would squeeze `what` stand in a line of their own.
+    let links_below = notes_below || (links_width > 0.0 && room - links_width < MIN_WHAT_WIDTH);
+    let what_width = if links_below {
+        room
     } else {
-        format::fit_end
+        room - links_width
     };
     let what = one_line(
-        cut(&file.what, what_width.max(0.0), font_size::BODY),
+        fit_what(&file.what, what_width.max(0.0), font_size::BODY),
         what_color,
     );
     let chip = file.chip.map(|label| {
@@ -189,11 +211,51 @@ fn plan_line<'a, M: Clone + 'a>(
     let mut line = row![name, what_cell]
         .height(size::ROW)
         .align_y(alignment::Vertical::Center);
+    let mut links_line = None;
     if let Some((after, _)) = links {
-        line = line.push(after);
+        if links_below {
+            links_line = Some(after);
+        } else {
+            line = line.push(after);
+        }
     }
-    list_row(line.into(), file.on_press, file.chosen, true, palette)
+    if !links_below {
+        return list_row(line.into(), file.on_press, file.chosen, true, palette);
+    }
+    let line_count = 1 + usize::from(links_line.is_some()) + file.notes.len();
+    let note_color = if file.chosen {
+        palette.cursor_text
+    } else {
+        palette.dim_text
+    };
+    let below = |content: Element<'a, M>| {
+        row![
+            Space::new().width(size::PLAN_NAME),
+            container(content).width(Length::Fill).clip(true)
+        ]
+        .height(size::ROW)
+        .align_y(alignment::Vertical::Center)
+    };
+    let mut lines = column![line];
+    if let Some(after) = links_line {
+        lines = lines.push(below(after));
+    }
+    for note in file.notes {
+        let shown = format::fit_end(&note, what_width.max(0.0), font_size::BODY);
+        lines = lines.push(below(one_line(shown, note_color).into()));
+    }
+    list_row_of_height(
+        lines.into(),
+        file.on_press,
+        file.chosen,
+        true,
+        size::ROW * line_count as f32,
+        palette,
+    )
 }
+
+/// The least width `what` keeps before the links of a row move to a line of their own.
+const MIN_WHAT_WIDTH: f32 = 160.0;
 
 /// The most room the old name behind a renamed file takes: the new name comes
 /// first, a longer old name is cut with an ellipsis.

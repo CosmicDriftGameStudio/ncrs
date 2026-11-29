@@ -52,7 +52,7 @@ pub struct HermesStateLine<'a> {
     pub lang: Language,
 }
 
-const DETAIL_SEPARATOR: &str = " · ";
+pub const DETAIL_SEPARATOR: &str = " · ";
 
 pub fn hermes_state_line<'a, M: 'a>(
     line: HermesStateLine<'_>,

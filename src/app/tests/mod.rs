@@ -88,6 +88,30 @@ mod ocr_models_tests;
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
 #[cfg(test)]
+mod acceptance_a;
+#[cfg(test)]
+mod acceptance_a_first_sync_cutouts;
+#[cfg(test)]
+mod acceptance_a_main;
+#[cfg(test)]
+mod acceptance_b;
+#[cfg(test)]
+mod acceptance_b_activity;
+#[cfg(test)]
+mod acceptance_b_reply;
+#[cfg(test)]
+mod acceptance_c;
+#[cfg(test)]
+mod acceptance_c_after;
+#[cfg(test)]
+mod acceptance_connect;
+#[cfg(test)]
+mod acceptance_d;
+#[cfg(test)]
+mod acceptance_learn;
+#[cfg(test)]
+mod acceptance_watch;
+#[cfg(test)]
 mod ai_model_tests;
 #[cfg(test)]
 mod archive_panel_tests;

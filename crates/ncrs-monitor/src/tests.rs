@@ -841,7 +841,7 @@ mod ui_tests {
         state.set_space_facts(SpaceFacts {
             warn_from_percent: 90,
             home: Some(PathBuf::from("/Users/marc")),
-            key: "\u{2318}\u{2325}P".to_owned(),
+            key: "\u{2318}\u{21e7}P".to_owned(),
         });
         let _ = update(&mut state, MonitorMessage::DriveFocus, &ctx());
         matches_image_with(

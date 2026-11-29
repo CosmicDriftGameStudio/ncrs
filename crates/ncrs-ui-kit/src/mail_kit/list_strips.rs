@@ -96,6 +96,10 @@ pub struct MailHintRow<'a, M> {
     pub planned: &'a str,
     /// `2 warten auf dich`; empty leaves it out.
     pub waiting: &'a str,
+    /// `5 einsortiert 14:21`: what the last run of the plan did; empty leaves it out.
+    pub done: &'a str,
+    /// The link to the activity page, shown after `done`.
+    pub activity_link: Option<(&'a str, M)>,
     pub plan_link: Option<(&'a str, &'a str, M)>,
 }
 
@@ -121,13 +125,29 @@ pub fn mail_hint_row<'a, M: Clone + 'a>(
         cells = cells.push(plain(hint.planned));
     }
     if !hint.waiting.is_empty() {
+        if !hint.planned.is_empty() {
+            cells = cells.push(dim_text("\u{b7}".to_owned(), palette));
+        }
         cells = cells.push(kit::icon(
             Icon::CircleHelp,
             theme::hermes_state_color(palette, HermesFileState::Inquiry),
         ));
         cells = cells.push(plain(hint.waiting));
     }
+    if !hint.done.is_empty() {
+        if !hint.planned.is_empty() || !hint.waiting.is_empty() {
+            cells = cells.push(dim_text("\u{b7}".to_owned(), palette));
+        }
+        cells = cells.push(dim_text(hint.done.to_owned(), palette));
+        if let Some((label, on_press)) = hint.activity_link {
+            cells = cells.push(dim_text("\u{b7}".to_owned(), palette));
+            cells = cells.push(small_link(label.to_owned(), on_press, palette));
+        }
+    }
     if let Some((label, key, on_press)) = hint.plan_link {
+        if !hint.planned.is_empty() || !hint.waiting.is_empty() || !hint.done.is_empty() {
+            cells = cells.push(dim_text("\u{b7}".to_owned(), palette));
+        }
         cells = cells.push(small_link(label.to_owned(), on_press, palette));
         cells = cells.push(kit::key_cap(key, palette));
     }
@@ -145,6 +165,9 @@ pub struct MailListFooter<'a, M> {
     pub state: Option<HermesFileState>,
     pub note: &'a str,
     pub detail: &'a str,
+    /// A plain text in place of the state line (`Absender · Betreff · 1 Anhang`), cut with `…`
+    /// before it reaches the marked count; empty leaves it out.
+    pub plain: &'a str,
     pub file_link: Option<(&'a str, M)>,
     pub marked: &'a str,
     pub lang: Language,
@@ -154,11 +177,19 @@ pub fn mail_list_footer<'a, M: Clone + 'a>(
     footer: MailListFooter<'_, M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut cells = row![]
+    let mut left = row![]
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
-    if let Some(state) = footer.state {
-        cells = cells.push(hermes_state_line(
+    if !footer.plain.is_empty() {
+        left = left.push(crate::page_text::ellipsis_line(
+            footer.plain.to_owned(),
+            font_size::SMALL,
+            crate::APP_FONT,
+            palette.dim_text,
+            crate::page_text::CutAt::End,
+        ));
+    } else if let Some(state) = footer.state {
+        left = left.push(hermes_state_line(
             HermesStateLine {
                 word: StateWord::File(state),
                 note: footer.note,
@@ -173,11 +204,14 @@ pub fn mail_list_footer<'a, M: Clone + 'a>(
         ));
     }
     if let Some((label, on_press)) = footer.file_link {
-        cells = cells.push(small_link(label.to_owned(), on_press, palette));
+        left = left.push(small_link(label.to_owned(), on_press, palette));
     }
-    cells = cells
-        .push(Space::new().width(Length::Fill))
-        .push(dim_text(footer.marked.to_owned(), palette));
+    let cells = row![
+        container(left).width(Length::Fill).clip(true),
+        dim_text(footer.marked.to_owned(), palette)
+    ]
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center);
     column![
         theme::horizontal_rule(palette.border_inactive),
         container(cells)

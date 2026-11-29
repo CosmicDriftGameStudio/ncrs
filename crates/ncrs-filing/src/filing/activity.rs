@@ -24,6 +24,8 @@ pub struct ActivityBatch {
     pub moves: Vec<(PathBuf, PathBuf)>,
     /// Files an undo left where they are.
     pub stayed: Vec<PathBuf>,
+    /// What the run was called when it started: the instruction of a chat run.
+    pub name: Option<String>,
     /// Set for a run of mail.
     pub mail: Option<MailRun>,
 }
@@ -33,6 +35,8 @@ pub struct MailRun {
     /// The run did not wait for the user's OK.
     pub automatic: bool,
     pub mails: Vec<ActivityMail>,
+    /// The run was confirmed in the plan, not filed by one rule on its own: its name is the plan's.
+    pub is_plan: bool,
     /// The rules whose rows the run filed, as far as the run recorded them.
     pub rules: Vec<(RuleId, String)>,
 }
@@ -89,6 +93,7 @@ pub(in crate::filing) fn grouped_by_run(
                     undone_at: None,
                     moves: Vec::new(),
                     stayed: Vec::new(),
+                    name: info.name.clone(),
                     mail: None,
                 },
                 documents: Vec::new(),
@@ -224,6 +229,7 @@ fn mail_run(
     Ok(Some(MailRun {
         automatic,
         mails,
+        is_plan: !automatic,
         rules,
     }))
 }

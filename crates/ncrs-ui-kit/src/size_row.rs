@@ -10,6 +10,7 @@ use crate::git_rows::{ref_chip, RefChipKind};
 use crate::git_state::RunOutcome;
 use crate::kit::{self, icon, Check};
 use crate::layout::SIZE_COLUMN_WIDTH;
+use crate::page_text::{ellipsis_line, CutAt};
 use crate::palette::Palette;
 use crate::theme::git;
 use crate::theme::{self, font_size, size, spacing};
@@ -17,9 +18,6 @@ use crate::APP_FONT_BOLD;
 
 /// What fits under the name before the folder is cut in the middle.
 const PATH_CHARS: usize = 60;
-
-/// How many characters of the note under a row show; the rest is an ellipsis.
-const NOTE_CHARS: usize = 56;
 
 /// How many characters of a check that stays on one line show; the rest is an ellipsis.
 const CHECK_LINE_CHARS: usize = 32;
@@ -159,6 +157,8 @@ pub struct SizeRowExt<M> {
     pub note: Option<String>,
     /// The layout of a result: mark, name, folder, bar with size, then what became of the row.
     pub result_layout: bool,
+    /// Nothing can be chosen on the row: the box is drawn dim, as the row is skipped.
+    pub unavailable: bool,
 }
 
 impl<M> Default for SizeRowExt<M> {
@@ -173,6 +173,7 @@ impl<M> Default for SizeRowExt<M> {
             inline_path: false,
             note: None,
             result_layout: false,
+            unavailable: false,
         }
     }
 }
@@ -212,19 +213,24 @@ pub fn size_row<'a, M: Clone + 'a>(item: SizeRow<M>, palette: &Palette) -> Eleme
     size_row_ext(item, SizeRowExt::default(), palette)
 }
 
-pub fn size_row_ext<'a, M: Clone + 'a>(
-    item: SizeRow<M>,
-    ext: SizeRowExt<M>,
-    palette: &Palette,
-) -> Element<'a, M> {
-    let (ink, dim_ink) = if item.cursor && !ext.result_layout {
+fn row_inks<M>(cursor: bool, ext: &SizeRowExt<M>, palette: &Palette) -> (Color, Color) {
+    if cursor && !ext.result_layout {
         (palette.cursor_text, palette.cursor_text)
     } else if ext.gone {
         (palette.dim_text, palette.dim_text)
     } else {
         (palette.text, palette.dim_text)
-    };
+    }
+}
+
+pub fn size_row_ext<'a, M: Clone + 'a>(
+    item: SizeRow<M>,
+    ext: SizeRowExt<M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let (ink, dim_ink) = row_inks(item.cursor, &ext, palette);
     let tick: Element<'a, M> = match item.check {
+        Some(_) if ext.unavailable => kit::checkbox_unavailable(palette),
         Some(state) => kit::checkbox(state, item.on_toggle, palette),
         None => Space::new().into(),
     };
@@ -236,7 +242,8 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         .spacing(spacing::XS)
         .align_y(alignment::Vertical::Center)
         .into(),
-        None => line(item.name, font_size::BODY, ink),
+        None if ext.inline_path && !ext.result_layout => line(item.name, font_size::BODY, ink),
+        None => ellipsis_line(item.name, font_size::BODY, crate::APP_FONT, ink, CutAt::End),
     };
     let has_note = ext.note.is_some();
     let path_line = line(
@@ -247,13 +254,20 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
     let names: Element<'a, M> = if ext.result_layout {
         name_line
     } else if ext.inline_path {
-        let first = row![name_line, path_line]
+        let inline_path = ellipsis_line(
+            item.path.clone(),
+            font_size::SMALL,
+            crate::APP_FONT,
+            dim_ink,
+            CutAt::End,
+        );
+        let first = row![name_line, inline_path]
             .spacing(spacing::M)
             .align_y(alignment::Vertical::Center);
         match ext.note {
             Some(note) => column![
                 first,
-                line(ellipsize_end(&note, NOTE_CHARS), font_size::SMALL, dim_ink)
+                ellipsis_line(note, font_size::SMALL, crate::APP_FONT, dim_ink, CutAt::End)
             ]
             .into(),
             None => first.into(),
@@ -269,7 +283,13 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
             row![
                 outcome_glyph(outcome, ext.result_layout, outcome_ink),
                 if ext.result_layout {
-                    line(words, font_size::SMALL, outcome_ink)
+                    ellipsis_line(
+                        words,
+                        font_size::SMALL,
+                        crate::APP_FONT,
+                        outcome_ink,
+                        CutAt::End,
+                    )
                 } else {
                     wrapped_line(words, font_size::SMALL, outcome_ink)
                 }
@@ -278,31 +298,49 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
             .align_y(alignment::Vertical::Center)
             .into()
         }
-        None if ext.result_layout => line(item.reason, font_size::SMALL, dim_ink),
+        None if ext.result_layout => ellipsis_line(
+            item.reason,
+            font_size::SMALL,
+            crate::APP_FONT,
+            dim_ink,
+            CutAt::End,
+        ),
         None => wrapped_line(item.reason, font_size::SMALL, dim_ink),
     };
-    let bar = if ext.gone {
-        size_bar_hatched(item.fraction, item.color)
+    // On the cursor fill the row's own colour would vanish into it.
+    let bar_color = if item.cursor && !ext.result_layout {
+        palette.cursor_text
     } else {
-        size_bar(item.fraction, item.color)
+        item.color
+    };
+    let bar = if ext.gone {
+        size_bar_hatched(item.fraction, bar_color)
+    } else {
+        size_bar(item.fraction, bar_color)
     };
     if ext.result_layout {
         let mark: Element<'a, M> = match mark_kind {
             Some(kind) => outcome_glyph(kind, true, kind.color(palette)),
             None => Space::new().into(),
         };
-        let folder = line(
-            ellipsize_middle(&item.path, PATH_CHARS),
+        let folder = ellipsis_line(
+            item.path.clone(),
             font_size::SMALL,
+            crate::APP_FONT,
             dim_ink,
+            if item.path.starts_with(['~', '/']) {
+                CutAt::Middle
+            } else {
+                CutAt::End
+            },
         );
         let mut cells = row![
             container(mark).width(TICK_CELL),
             container(names)
-                .width(Length::FillPortion(size::SIZE_NAME_PORTION))
+                .width(Length::FillPortion(size::SIZE_RESULT_NAME_PORTION))
                 .clip(true),
             container(folder)
-                .width(Length::FillPortion(size::SIZE_NAME_PORTION))
+                .width(Length::FillPortion(size::SIZE_RESULT_FOLDER_PORTION))
                 .clip(true),
             row![
                 bar,
@@ -313,7 +351,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
             .spacing(spacing::M)
             .align_y(alignment::Vertical::Center),
             container(reason)
-                .width(Length::FillPortion(size::SIZE_REASON_PORTION))
+                .width(Length::FillPortion(size::SIZE_RESULT_REASON_PORTION))
                 .clip(true),
         ]
         .spacing(spacing::M)
@@ -518,10 +556,12 @@ pub fn result_row_header<'a, M: 'a>(header: ResultRowHeader, palette: &Palette) 
     };
     let mut cells = row![
         Space::new().width(TICK_CELL),
-        container(label(header.name)).width(Length::FillPortion(size::SIZE_NAME_PORTION)),
-        container(label(header.folder)).width(Length::FillPortion(size::SIZE_NAME_PORTION)),
+        container(label(header.name)).width(Length::FillPortion(size::SIZE_RESULT_NAME_PORTION)),
+        container(label(header.folder))
+            .width(Length::FillPortion(size::SIZE_RESULT_FOLDER_PORTION)),
         container(label(header.size)).width(size::SIZE_BAR_WIDTH + spacing::M + SIZE_COLUMN_WIDTH),
-        container(label(header.result)).width(Length::FillPortion(size::SIZE_REASON_PORTION)),
+        container(label(header.result))
+            .width(Length::FillPortion(size::SIZE_RESULT_REASON_PORTION)),
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);

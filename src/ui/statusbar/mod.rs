@@ -21,6 +21,8 @@ use crate::palette::Palette;
 pub struct PathBar<'a, M> {
     /// The text being edited; `None` shows the panel's own path.
     pub editing: Option<&'a str>,
+    /// The home folder: the panel's path under it shows as `~/…`.
+    pub home: &'a std::path::Path,
     pub on_input: fn(String) -> M,
     pub on_submit: M,
     pub on_copy: M,
@@ -102,9 +104,10 @@ fn path_bar<'a, M: Clone + 'a>(
     }
     // Always a text field: a click puts the caret where it landed, and what it
     // shows is the panel's path until the user types something else.
-    let shown = bar
-        .editing
-        .map_or_else(|| panel.path.display().to_string(), str::to_owned);
+    let shown = bar.editing.map_or_else(
+        || ncrs_ui_kit::format::home_relative(&panel.path, bar.home),
+        str::to_owned,
+    );
     let path: Element<'a, M> = ncrs_ui_kit::kit::line_field(
         &shown,
         PATH_FIELD_ID,
@@ -289,18 +292,25 @@ pub struct Activity<'a, M> {
     pub mail_trouble: Option<String>,
     /// The line of a panel that shows mail; it takes the place of the file's details.
     pub mail: Option<MailStatus<M>>,
+    /// When the mail accounts were last read, for the right end of the bar over file panels.
+    pub mail_sync: Option<String>,
 }
 
 /// The status bar over mail panels: where the list stands, the way to the activity page, and
 /// when the accounts were last read.
 pub struct MailStatus<M> {
     pub place: String,
-    pub activity: String,
+    /// The link to the activity page; the mail form has none.
+    pub activity: Option<String>,
     /// "heute 1 automatisch eingeordnet", between the place and the link.
     pub filed_today: Option<String>,
+    /// "2 warten auf dich", between the filed count and the link.
+    pub waiting: Option<String>,
     pub on_activity: M,
     /// Dim text at the right end, before the account that is out of reach.
     pub sync: Option<String>,
+    /// What the last action did, with a tick, at the right end: the place stays on the left.
+    pub notice: Option<String>,
 }
 
 /// The tooltip of the version: the newer release when the update check
@@ -349,7 +359,9 @@ fn path_width_of<M>(panel: &PanelState, path_bar_input: &PathBar<'_, M>) -> f32 
     let path_chars = match (&path_bar_input.hit_line, path_bar_input.editing) {
         (Some(hit), _) => hit.text.chars().count(),
         (None, Some(typed)) => typed.chars().count(),
-        (None, None) => panel.path.display().to_string().chars().count(),
+        (None, None) => ncrs_ui_kit::format::home_relative(&panel.path, path_bar_input.home)
+            .chars()
+            .count(),
     };
     if path_bar_input.hit_line.is_some() {
         (estimated_text_width(path_chars, font_size::FILE) + HIT_HINT_WIDTH).min(HIT_LINE_MAX_WIDTH)
@@ -437,29 +449,38 @@ pub fn view<'a, M: Clone + 'a>(
         date_format,
         mail_trouble,
         mail,
+        mail_sync: file_panels_sync,
     } = activity;
-    let (mail_line, mail_sync) = match mail {
-        Some(status) => (
-            Some((
-                status.place,
-                status.filed_today,
-                status.activity,
-                status.on_activity,
-            )),
-            status.sync,
-        ),
-        None => (None, None),
+    let (mail_line, mail_sync, mail_notice) = mail_line_and_sync(mail, file_panels_sync);
+    // Over a mail list the place of the list stands where the folder path would.
+    let over_mail = mail_line.is_some();
+    // The search line names its own root, so the panel's folder would say something else beside it.
+    let over_search = !over_mail && search_file.as_deref().is_some_and(|file| !file.is_empty());
+    let path_width = if over_mail || over_search {
+        0.0
+    } else {
+        path_width_of(panel, &path_bar_input)
     };
-    let path_width = path_width_of(panel, &path_bar_input);
-    let path = path_bar(panel, lang, palette, path_bar_input);
+    let path = if over_mail || over_search {
+        Space::new().into()
+    } else {
+        path_bar(panel, lang, palette, path_bar_input)
+    };
 
     let details: Element<'a, M> = if let Some(last_failure) = failure {
         failure_details(last_failure, on_failure_press, palette)
     } else if let Some(error) = &panel.error {
         let shown = format_error(error, &panel.path, lang, blocked_by_sandbox);
         read_error_details(error, shown, on_blocked_press, palette)
-    } else if let Some((place, filed_today, mail_activity, on_activity)) = mail_line {
-        mail_place_line(place, filed_today, mail_activity, on_activity, palette)
+    } else if let Some((place, filed_today, waiting, mail_activity, on_activity)) = mail_line {
+        mail_place_line(
+            place,
+            filed_today,
+            waiting,
+            mail_activity,
+            on_activity,
+            palette,
+        )
     } else if let Some(file) = search_file {
         text(file)
             .size(font_size::SMALL)
@@ -468,38 +489,7 @@ pub fn view<'a, M: Clone + 'a>(
     } else if let (Some(line), Some(entry)) = (hermes_line, panel.selected_entry()) {
         hermes_details(&entry.name.to_string_lossy(), line, palette)
     } else if let Some(entry) = panel.selected_entry() {
-        let name = entry.name.to_string_lossy().into_owned();
-        let dim = |content: String| {
-            text(content)
-                .size(font_size::SMALL)
-                .color(palette.dim_text)
-                .wrapping(text::Wrapping::None)
-        };
-        let mut info = row![
-            dim(name).font(ncrs_ui_kit::APP_FONT),
-            dim(ENTRY_SEPARATOR.to_owned()),
-            dim(format::entry_size_in(
-                entry,
-                ncrs_core::SizeFormat::Readable,
-                lang,
-            )),
-        ];
-        // The parent entry has no date; no dangling separator then.
-        let modified = format::time_in(entry.modified, date_format, lang);
-        if !modified.is_empty() {
-            info = info
-                .push(dim(ENTRY_SEPARATOR.to_owned()))
-                .push(dim(modified));
-        }
-        if let Some(note) = note_line {
-            info = info.push(dim(ENTRY_SEPARATOR.to_owned())).push(
-                text(note)
-                    .size(font_size::SMALL)
-                    .color(palette.primary_button().0)
-                    .wrapping(text::Wrapping::None),
-            );
-        }
-        info.into()
+        entry_info(entry, note_line, date_format, lang, palette)
     } else {
         text(if panel.loading {
             lang.text(Msg::StatusLoading)
@@ -521,8 +511,14 @@ pub fn view<'a, M: Clone + 'a>(
         const SEPARATOR: &str = "  •  ";
         const JOB_BAR_WIDTH: f32 = 80.0;
         let progress_values = [
-            ("{done}", job.done.to_string()),
-            ("{total}", job.total.to_string()),
+            (
+                "{done}",
+                format::grouped(u64::try_from(job.done).unwrap_or_default(), lang),
+            ),
+            (
+                "{total}",
+                format::grouped(u64::try_from(job.total).unwrap_or_default(), lang),
+            ),
         ];
         let progress: Vec<(&str, &str)> = progress_values
             .iter()
@@ -600,7 +596,14 @@ pub fn view<'a, M: Clone + 'a>(
         mode_field,
         container(path)
             .width(path_width)
-            .padding([0.0, FIELD_PADDING_X])
+            .padding([
+                0.0,
+                if over_mail || over_search {
+                    0.0
+                } else {
+                    FIELD_PADDING_X
+                }
+            ])
             .clip(true),
         container(middle)
             .width(Length::Fill)
@@ -635,14 +638,16 @@ pub fn view<'a, M: Clone + 'a>(
             .style(theme::icon_button(palette)),
         );
     }
-    for dim in [
-        test_folder,
-        Some(lang.base().code().to_uppercase()),
-        theme_name,
-    ]
-    .into_iter()
-    .flatten()
-    {
+    let general_notes = if over_mail {
+        [None, None, None]
+    } else {
+        [
+            test_folder,
+            Some(lang.base().code().to_uppercase()),
+            theme_name,
+        ]
+    };
+    for dim in general_notes.into_iter().flatten() {
         bar = bar.push(
             container(
                 text(dim)
@@ -667,54 +672,26 @@ pub fn view<'a, M: Clone + 'a>(
         );
     }
     if let Some(badge) = store {
-        bar = bar.push(
-            button(
-                text(badge.text)
-                    .size(font_size::SMALL)
-                    .color(if badge.expired {
-                        palette.error
-                    } else {
-                        palette.text
-                    })
-                    .wrapping(text::Wrapping::None),
-            )
-            .on_press(badge.on_press)
-            .padding([0.0, FIELD_PADDING_X])
-            .style(theme::icon_button(palette)),
-        );
+        bar = bar.push(store_badge(badge, palette));
     }
-    if let Some(badge) = version {
+    if let Some(badge) = version.filter(|_| !over_mail) {
         bar = bar.push(version_badge(badge, lang, palette));
     }
     if let Some(badge) = monitor {
-        bar = bar.push(ncrs_ui_kit::kit::tooltip(
-            button(
-                text(badge.text)
-                    .size(font_size::SMALL)
-                    .color(palette.dim_text)
-                    .wrapping(text::Wrapping::None),
-            )
-            .on_press(badge.on_press)
-            .padding([0.0, FIELD_PADDING_X])
-            .style(theme::icon_button(palette)),
-            lang.text(Msg::MonitorBadgeTooltip),
-            tooltip::Position::Top,
-            palette,
-        ));
+        bar = bar.push(monitor_badge(badge, lang, palette));
     }
 
-    bar = bar.extend(mail_sync.map(|sync| {
-        let note: Element<'a, M> = container(
-            text(sync)
-                .size(font_size::SMALL)
-                .color(palette.dim_text)
-                .wrapping(text::Wrapping::None),
+    let trouble_follows = mail_trouble.is_some();
+    let sync_leads = mail_sync.is_some();
+    bar = bar.extend(mail_notice.map(|line| {
+        mail_sync_note(
+            format!("\u{2713} {line}"),
+            trouble_follows || sync_leads,
+            palette.success,
         )
-        .padding([0.0, FIELD_PADDING_X])
-        .into();
-        note
     }));
-    bar = bar.extend(mail_trouble.map(|trouble| mail_trouble_note(trouble, palette)));
+    bar = bar.extend(mail_sync.map(|line| mail_sync_note(line, trouble_follows, palette.dim_text)));
+    bar = bar.extend(mail_trouble.map(|trouble| mail_trouble_note(trouble, sync_leads, palette)));
 
     container(column![
         theme::horizontal_rule(palette.border_inactive),
@@ -726,10 +703,118 @@ pub fn view<'a, M: Clone + 'a>(
     .into()
 }
 
+/// The mail sync line of the bar; a trouble note after it takes the separator.
+fn mail_sync_note<'a, M: 'a>(
+    line: String,
+    trouble_follows: bool,
+    color: iced::Color,
+) -> Element<'a, M> {
+    let shown = if trouble_follows {
+        format!("{line} {ENTRY_SEPARATOR}")
+    } else {
+        line
+    };
+    container(
+        text(shown)
+            .size(font_size::SMALL)
+            .color(color)
+            .wrapping(text::Wrapping::None),
+    )
+    .padding(if trouble_follows {
+        iced::Padding::new(0.0).left(FIELD_PADDING_X)
+    } else {
+        iced::Padding::from([0.0, FIELD_PADDING_X])
+    })
+    .into()
+}
+
+/// The store badge: red once the trial or licence ran out.
+fn store_badge<'a, M: Clone + 'a>(badge: StoreBadge<M>, palette: &Palette) -> Element<'a, M> {
+    button(
+        text(badge.text)
+            .size(font_size::SMALL)
+            .color(if badge.expired {
+                palette.error
+            } else {
+                palette.text
+            })
+            .wrapping(text::Wrapping::None),
+    )
+    .on_press(badge.on_press)
+    .padding([0.0, FIELD_PADDING_X])
+    .style(theme::icon_button(palette))
+    .into()
+}
+
+/// The system monitor badge, with its tooltip.
+fn monitor_badge<'a, M: Clone + 'a>(
+    badge: MonitorBadge<M>,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, M> {
+    ncrs_ui_kit::kit::tooltip(
+        button(
+            text(badge.text)
+                .size(font_size::SMALL)
+                .color(palette.dim_text)
+                .wrapping(text::Wrapping::None),
+        )
+        .on_press(badge.on_press)
+        .padding([0.0, FIELD_PADDING_X])
+        .style(theme::icon_button(palette)),
+        lang.text(Msg::MonitorBadgeTooltip),
+        tooltip::Position::Top,
+        palette,
+    )
+}
+
+/// Name, size and date of the entry under the cursor; the note of the job after them.
+fn entry_info<'a, M: 'a>(
+    entry: &ncrs_core::FileEntry,
+    note_line: Option<String>,
+    date_format: ncrs_core::DateFormat,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let name = entry.name.to_string_lossy().into_owned();
+    let dim = |content: String| {
+        text(content)
+            .size(font_size::SMALL)
+            .color(palette.dim_text)
+            .wrapping(text::Wrapping::None)
+    };
+    let mut info = row![
+        dim(name).font(ncrs_ui_kit::APP_FONT),
+        dim(ENTRY_SEPARATOR.to_owned()),
+        dim(format::entry_size_in(
+            entry,
+            ncrs_core::SizeFormat::Readable,
+            lang,
+        )),
+    ];
+    // The parent entry has no date; no dangling separator then.
+    let modified = format::time_in(entry.modified, date_format, lang);
+    if !modified.is_empty() {
+        info = info
+            .push(dim(ENTRY_SEPARATOR.to_owned()))
+            .push(dim(modified));
+    }
+    if let Some(note) = note_line {
+        info = info.push(dim(ENTRY_SEPARATOR.to_owned())).push(
+            text(note)
+                .size(font_size::SMALL)
+                .color(palette.primary_button().0)
+                .wrapping(text::Wrapping::None),
+        );
+    }
+    info.into()
+}
+
 fn mail_place_line<'a, M: Clone + 'a>(
     place: String,
     filed_today: Option<String>,
-    activity: String,
+    waiting: Option<String>,
+    activity: Option<String>,
     on_activity: M,
     palette: &Palette,
 ) -> Element<'a, M> {
@@ -739,34 +824,56 @@ fn mail_place_line<'a, M: Clone + 'a>(
             .wrapping(text::Wrapping::None)
     };
     let separator = || small(ENTRY_SEPARATOR.to_owned()).color(palette.dim_text);
+    let waiting_ink = ncrs_ui_kit::theme::hermes_state_color(
+        palette,
+        ncrs_ui_kit::hermes_state::HermesFileState::Inquiry,
+    );
     let mut line = row![small(place).color(palette.dim_text)];
     if let Some(filed) = filed_today {
         line = line
             .push(separator())
             .push(small(filed).color(palette.dim_text));
     }
-    line.push(separator())
-        .push(
-            button(small(activity).color(palette.accent))
+    if let Some(waits) = waiting {
+        line = line.push(separator()).push(small(waits).color(waiting_ink));
+    }
+    if let Some(link_label) = activity {
+        line = line.push(separator()).push(
+            button(small(link_label).color(palette.accent))
                 .padding(0)
                 .on_press(on_activity)
                 .style(theme::link_button(palette)),
-        )
-        .into()
+        );
+    }
+    line.into()
 }
 
-/// The cursor file's name, then what Hermes says about it.
-fn mail_trouble_note<'a, M: 'a>(trouble: String, palette: &Palette) -> Element<'a, M> {
+/// The width of one space of the monospace font at the small size.
+const WORD_GAP: f32 = 6.0;
+
+fn mail_trouble_note<'a, M: 'a>(
+    trouble: String,
+    after_sync: bool,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let padding = if after_sync {
+        iced::Padding::new(0.0)
+            .right(FIELD_PADDING_X)
+            .left(WORD_GAP)
+    } else {
+        iced::Padding::from([0.0, FIELD_PADDING_X])
+    };
     container(
         text(trouble)
             .size(font_size::SMALL)
             .color(palette.error)
             .wrapping(text::Wrapping::None),
     )
-    .padding([0.0, FIELD_PADDING_X])
+    .padding(padding)
     .into()
 }
 
+/// The cursor file's name, then what Hermes says about it.
 fn hermes_details<'a, M: 'a>(name: &str, line: String, palette: &Palette) -> Element<'a, M> {
     let small = |content: String| {
         text(content)
@@ -825,139 +932,31 @@ fn format_error(
         .replace("{host}", &reason)
 }
 
+/// The mail place line with its link, and the sync text: the open mail list's own, else the
+/// one the file panels remember.
+type MailLine<M> = (String, Option<String>, Option<String>, Option<String>, M);
+
+fn mail_line_and_sync<M>(
+    mail: Option<MailStatus<M>>,
+    file_panels_sync: Option<String>,
+) -> (Option<MailLine<M>>, Option<String>, Option<String>) {
+    match mail {
+        Some(status) => (
+            Some((
+                status.place,
+                status.filed_today,
+                status.waiting,
+                status.activity,
+                status.on_activity,
+            )),
+            status.sync,
+            status.notice,
+        ),
+        None => (None, file_panels_sync, None),
+    }
+}
+
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::path::Path;
-
-    #[test]
-    fn the_version_tooltip_names_a_newer_release_else_the_about_card() {
-        assert_eq!(
-            version_tooltip(Some("1.3.0"), Language::English),
-            "Version 1.3.0 is available"
-        );
-        assert_eq!(
-            version_tooltip(None, Language::English),
-            Language::English.text(Msg::StatusVersionTooltip)
-        );
-    }
-
-    fn cannot_read() -> ReadError {
-        ReadError::CannotRead {
-            kind: std::io::ErrorKind::Other,
-            reason: "Permission denied".to_string(),
-        }
-    }
-
-    /// German puts the path first, English leads with the verb. Both must keep
-    /// the path and the OS reason intact.
-    #[test]
-    fn error_is_rendered_per_language() {
-        let path = Path::new("/etc/shadow");
-
-        assert_eq!(
-            format_error(&cannot_read(), path, Language::English, false),
-            "Cannot read /etc/shadow: Permission denied"
-        );
-        assert_eq!(
-            format_error(&cannot_read(), path, Language::German, false),
-            "/etc/shadow nicht lesbar: Permission denied"
-        );
-    }
-
-    #[test]
-    fn a_known_error_kind_is_told_in_the_language_not_in_the_system_text() {
-        let err = ReadError::CannotRead {
-            kind: std::io::ErrorKind::PermissionDenied,
-            reason: "Permission denied (os error 13)".to_string(),
-        };
-        let shown = format_error(&err, Path::new("/x"), Language::German, false);
-
-        assert!(shown.contains(Language::German.text(Msg::IoReasonPermissionDenied)));
-        assert!(!shown.contains("os error"));
-    }
-
-    #[test]
-    fn blocked_access_names_the_settings_without_a_path() {
-        let err = ReadError::AccessBlocked {
-            reason: "Operation not permitted".to_string(),
-        };
-        let path = Path::new("/Volumes/Vault");
-        assert_eq!(
-            format_error(&err, path, Language::English, false),
-            "macOS blocks access. Give ncrs, or the terminal that started it, Full Disk Access (click to open)"
-        );
-        assert_eq!(
-            format_error(&err, path, Language::German, false),
-            "macOS sperrt den Zugriff. ncrs oder dem Terminal, aus dem es gestartet wurde, Festplattenvollzugriff geben (Klick öffnet)"
-        );
-    }
-
-    #[test]
-    fn blocked_access_in_the_sandbox_offers_to_allow_the_folder() {
-        let err = ReadError::AccessBlocked {
-            reason: "Operation not permitted".to_string(),
-        };
-        let path = Path::new("/Users");
-        assert_eq!(
-            format_error(&err, path, Language::English, true),
-            "macOS blocks access to this folder. Click to allow ncrs to open it"
-        );
-        assert_eq!(
-            format_error(&err, path, Language::German, true),
-            "macOS sperrt den Zugriff auf diesen Ordner. Klick erlaubt ncrs, ihn zu öffnen"
-        );
-    }
-
-    #[test]
-    fn task_failure_keeps_the_internal_reason() {
-        let err = ReadError::TaskFailed {
-            reason: "cancelled".to_string(),
-        };
-        assert_eq!(
-            format_error(&err, Path::new("/tmp"), Language::English, false),
-            "Directory read task failed: cancelled"
-        );
-    }
-
-    #[test]
-    fn an_encrypted_archive_says_so_in_both_languages() {
-        let err = ReadError::ArchiveEncrypted;
-        assert_eq!(
-            format_error(&err, Path::new("/tmp/a.7z"), Language::English, false),
-            "This archive is encrypted; ncrs cannot open it yet"
-        );
-        assert_eq!(
-            format_error(&err, Path::new("/tmp/a.7z"), Language::German, false),
-            "Dieses Archiv ist verschlüsselt; ncrs kann es noch nicht öffnen"
-        );
-    }
-
-    #[test]
-    fn an_archive_with_a_huge_dictionary_says_so_in_both_languages() {
-        let err = ReadError::ArchiveDictionaryTooLarge;
-        assert_eq!(
-            format_error(&err, Path::new("/tmp/a.7z"), Language::English, false),
-            "This 7z archive needs more than 256 MB of memory to unpack; ncrs does not open it"
-        );
-        assert_eq!(
-            format_error(&err, Path::new("/tmp/a.7z"), Language::German, false),
-            "Dieses 7z-Archiv braucht zum Entpacken mehr als 256 MB Speicher; ncrs öffnet es nicht"
-        );
-    }
-
-    #[test]
-    fn left_out_archive_entries_are_counted_in_the_message() {
-        let err = ReadError::EntriesLeftOut { count: 3 };
-        assert_eq!(
-            format_error(&err, Path::new("/tmp/a.zip"), Language::English, false),
-            "3 entries left out: unsafe paths, links or special files"
-        );
-        assert_eq!(
-            format_error(&err, Path::new("/tmp/a.zip"), Language::German, false),
-            "3 Einträge ausgelassen: unsichere Pfade, Links oder Sonderdateien"
-        );
-    }
-}
+mod tests;

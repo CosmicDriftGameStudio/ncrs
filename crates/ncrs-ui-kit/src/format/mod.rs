@@ -12,7 +12,9 @@ use ncrs_index_types::Amount;
 pub use ncrs_index_types::{amount_digits, amount_text, MINOR_UNITS_PER_UNIT};
 
 mod short;
-pub use short::{size_compact, stamp_as_of, stamp_short, stamp_short_of};
+pub use short::{
+    size_compact, size_compact_gb, stamp_as_of, stamp_dated_of, stamp_short, stamp_short_of,
+};
 mod weekday;
 pub use weekday::{day_with_weekday, stamp_with_weekday};
 
@@ -55,13 +57,13 @@ pub fn entry_size_in(entry: &FileEntry, format: SizeFormat, lang: Language) -> S
 /// with content is never shown as 0 KB.
 pub fn size_in(bytes: u64, format: SizeFormat, lang: Language) -> String {
     match format {
-        SizeFormat::Bytes => format!("{} B", grouped(bytes)),
+        SizeFormat::Bytes => format!("{} B", grouped(bytes, lang)),
         SizeFormat::Kilobytes => {
             let rounded = bytes
                 .saturating_add(BYTES_PER_KILOBYTE.div_euclid(2))
                 .div_euclid(BYTES_PER_KILOBYTE);
             let kilobytes = if bytes == 0 { 0 } else { rounded.max(1) };
-            format!("{} KB", grouped(kilobytes))
+            format!("{} KB", grouped(kilobytes, lang))
         }
         SizeFormat::Readable => size_shown(bytes, lang),
     }
@@ -228,10 +230,26 @@ fn with_decimal_mark(text: String, lang: Language) -> String {
     }
 }
 
-/// An amount for display: the decimal mark of `lang`. [`amount_text`] stays
-/// the form that is read back and put into names.
+/// An amount for display: thousands grouped and the decimal mark of `lang`, and `€` for EUR
+/// in German (`1.424,00 €`); other currencies keep their code. [`amount_text`] stays the form
+/// that is read back and put into names.
 pub fn amount_shown(amount: &Amount, lang: Language) -> String {
-    with_decimal_mark(amount_text(amount), lang)
+    let unit = MINOR_UNITS_PER_UNIT.unsigned_abs();
+    let magnitude = amount.minor_units.unsigned_abs();
+    let sign = if amount.minor_units < 0 { "-" } else { "" };
+    let decimal_mark = match lang.base() {
+        Language::German => ',',
+        _ => '.',
+    };
+    let currency = match (lang.base(), amount.currency.as_str()) {
+        (Language::German, "EUR") => "€",
+        (_, code) => code,
+    };
+    format!(
+        "{sign}{}{decimal_mark}{:02} {currency}",
+        grouped(magnitude.div_euclid(unit), lang),
+        magnitude.rem_euclid(unit)
+    )
 }
 
 /// A file name for display: control characters as their visible symbol
@@ -342,14 +360,17 @@ pub fn day_in(time: Option<SystemTime>, lang: Language) -> String {
     written
 }
 
-/// The date column of a mail list: `HH:MM` for today, day and month for this year, the ISO day
-/// before that. Empty when unknown.
+/// The date column of a mail list: `HH:MM` for today, "gestern" for yesterday, day and month for
+/// this year, the ISO day before that. Empty when unknown.
 pub fn mail_day(time: Option<SystemTime>, now: SystemTime, lang: Language) -> String {
     let (Some(at), Some(today)) = (time.and_then(local_time), local_time(now)) else {
         return String::new();
     };
     if at.date_naive() == today.date_naive() {
         return at.format("%H:%M").to_string();
+    }
+    if at.date_naive().succ_opt() == Some(today.date_naive()) {
+        return lang.text(Msg::FormatMailDayYesterday).to_owned();
     }
     if at.year() != today.year() {
         return at.format("%Y-%m-%d").to_string();
@@ -546,8 +567,12 @@ pub fn estimated_text_width(chars: usize, font_size: f32) -> f32 {
     chars as f32 * font_size * MONOSPACE_EM
 }
 
-/// A count with a no-break space between the thousands: `2 421`.
-pub fn grouped(count: u64) -> String {
+/// A count with its thousands separated the way `lang` writes it: `2,421` or `2.421`.
+pub fn grouped(count: u64, lang: Language) -> String {
+    let separator = match lang.base() {
+        Language::German => ".",
+        _ => ",",
+    };
     let reversed: Vec<char> = count.to_string().chars().rev().collect();
     let groups: Vec<String> = reversed
         .chunks(3)
@@ -558,7 +583,20 @@ pub fn grouped(count: u64) -> String {
         .rev()
         .map(String::as_str)
         .collect::<Vec<_>>()
-        .join("\u{a0}")
+        .join(separator)
+}
+
+/// A mail folder as the user reads it: the names every server shares (INBOX, Drafts, Sent, Trash)
+/// in the words of `lang`; any other name as the server wrote it.
+pub fn folder_name_shown(raw: &str, lang: Language) -> String {
+    let msg = match raw.to_ascii_lowercase().as_str() {
+        "inbox" => Msg::MailViewFolderInbox,
+        "drafts" => Msg::MailViewComposeDraftsWord,
+        "sent" | "sent items" => Msg::MailViewComposeSentWord,
+        "trash" | "deleted items" => Msg::MailViewFolderTrash,
+        _ => return raw.to_owned(),
+    };
+    lang.text(msg).to_owned()
 }
 
 /// `3 files`, `1 file`: how many files, worded for `lang`.
@@ -568,7 +606,8 @@ pub fn files_counted(count: usize, lang: Language) -> String {
     } else {
         Msg::PanelFooterFiles
     };
-    lang.text(msg).replace("{count}", &grouped(count as u64))
+    lang.text(msg)
+        .replace("{count}", &grouped(count as u64, lang))
 }
 
 /// `3 folders`, `1 folder`: how many folders, worded for `lang`.
@@ -578,7 +617,8 @@ pub fn folders_counted(count: usize, lang: Language) -> String {
     } else {
         Msg::PanelFooterFolders
     };
-    lang.text(msg).replace("{count}", &grouped(count as u64))
+    lang.text(msg)
+        .replace("{count}", &grouped(count as u64, lang))
 }
 
 /// `text` as it is, or cut at the end with `…` to fit `width_px`.
@@ -654,6 +694,53 @@ pub fn fit_middle(text: &str, width_px: f32, font_size: f32) -> String {
     format!("{head}{ELLIPSIS}{}", tail.into_iter().collect::<String>())
 }
 
+/// A file name keeps at least this many characters beside the `…` before the
+/// folder in front of it gives way.
+const MIN_NAME_CHARS: usize = 8;
+
+/// [`fit_middle`] for a text that ends in a file name: the folder in front stays
+/// whole and the middle of the file name goes, so where the file ends up stays
+/// readable. A folder that leaves the name too little room is cut like a path.
+pub fn fit_keeping_folder(text: &str, width_px: f32, font_size: f32) -> String {
+    if estimated_width(text, font_size) <= width_px {
+        return text.to_owned();
+    }
+    let Some(separator) = text.rfind(['/', '\\']) else {
+        return fit_middle(text, width_px, font_size);
+    };
+    let (folder, name) = text.split_at(separator + 1);
+    let name_room = width_px - estimated_width(folder, font_size);
+    if name_room < estimated_text_width(MIN_NAME_CHARS, font_size) {
+        return fit_middle(text, width_px, font_size);
+    }
+    format!("{folder}{}", fit_middle(name, name_room, font_size))
+}
+
+/// [`fit_keeping_folder`] counted in characters.
+pub fn ellipsize_keeping_folder(text: &str, max_chars: usize) -> String {
+    if text.chars().count() <= max_chars {
+        return text.to_owned();
+    }
+    let Some(separator) = text.rfind(['/', '\\']) else {
+        return ellipsize_middle(text, max_chars);
+    };
+    let (folder, name) = text.split_at(separator + 1);
+    let name_room = max_chars.saturating_sub(folder.chars().count());
+    if name_room < MIN_NAME_CHARS {
+        return ellipsize_middle(text, max_chars);
+    }
+    let extension = name
+        .rfind('.')
+        .and_then(|dot| name.get(dot..))
+        .unwrap_or_default();
+    let kept = name_room - 1;
+    let tail = (extension.chars().count() + KEPT_BEFORE_EXTENSION as usize).min(kept.div_euclid(2));
+    let head: String = name.chars().take(kept - tail).collect();
+    let count = name.chars().count();
+    let end: String = name.chars().skip(count.saturating_sub(tail)).collect();
+    format!("{folder}{head}{ELLIPSIS}{end}")
+}
+
 /// `~` for the home directory and what lies below it, so the card shows
 /// short paths.
 pub fn shown_path(path: &Path, home: &Path) -> String {
@@ -667,302 +754,7 @@ pub fn shown_path(path: &Path, home: &Path) -> String {
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn download_figures_round_to_megabytes_and_clamp_the_percentage() {
-        let figures = |received, total| download_figures(received, total);
-        assert_eq!(
-            figures(312_400_000, 639_000_000),
-            ("312".to_owned(), "639".to_owned(), "49".to_owned())
-        );
-        assert_eq!(figures(0, 0).2, "0");
-        assert_eq!(figures(900, 600).2, "100");
-    }
-
-    #[test]
-    fn counts_are_grouped_by_thousands() {
-        assert_eq!(grouped(0), "0");
-        assert_eq!(grouped(999), "999");
-        assert_eq!(grouped(2421), "2\u{a0}421");
-        assert_eq!(grouped(12345), "12\u{a0}345");
-        assert_eq!(grouped(1_234_567), "1\u{a0}234\u{a0}567");
-    }
-
-    #[test]
-    fn formats_sizes() {
-        assert_eq!(size(0), "0 B");
-        assert_eq!(size(999), "999 B");
-        assert_eq!(size(1500), "1.5 KB");
-        assert_eq!(size(5_000_000), "5.0 MB");
-    }
-
-    #[test]
-    fn shown_names_make_direction_and_control_characters_visible() {
-        assert_eq!(shown_name("plain.pdf"), "plain.pdf");
-        assert_eq!(shown_name("a\u{202E}fdp.exe"), "a<U+202E>fdp.exe");
-        assert_eq!(shown_name("a\nb"), "a\u{240A}b");
-    }
-
-    #[test]
-    fn a_size_just_below_a_unit_moves_up_and_german_gets_a_comma() {
-        assert_eq!(size(999_999), "1.0 MB");
-        assert_eq!(size(999_999_999), "1.0 GB");
-        assert_eq!(size_shown(1500, Language::German), "1,5 KB");
-        assert_eq!(size_shown(1500, Language::English), "1.5 KB");
-    }
-
-    const LONG_PATH: &str = "/home/user/documents/company-a/2024/invoices/invoice-0042.pdf";
-
-    #[test]
-    fn short_text_is_left_alone() {
-        assert_eq!(ellipsize_end("invoice.pdf", 11), "invoice.pdf");
-        assert_eq!(ellipsize_middle("/a/invoice.pdf", 40), "/a/invoice.pdf");
-        assert_eq!(ellipsize_end("", 0), "");
-        assert_eq!(ellipsize_middle("", 0), "");
-    }
-
-    #[test]
-    fn the_end_cut_fits_the_budget_and_marks_the_cut() {
-        let cut = ellipsize_end(&"x".repeat(200), 20);
-        assert_eq!(cut.chars().count(), 20);
-        assert!(cut.ends_with('…'));
-    }
-
-    #[test]
-    fn the_middle_cut_keeps_the_last_path_component() {
-        for max_chars in [20, 25, 30, 40] {
-            let cut = ellipsize_middle(LONG_PATH, max_chars);
-            assert!(cut.chars().count() <= max_chars, "{cut}");
-            assert!(cut.ends_with("/invoice-0042.pdf"), "{cut}");
-            assert!(cut.starts_with('/') && cut.contains('…'), "{cut}");
-        }
-    }
-
-    #[test]
-    fn a_budget_smaller_than_the_file_name_keeps_the_end_of_it() {
-        let cut = ellipsize_middle(LONG_PATH, 8);
-        assert_eq!(cut.chars().count(), 8);
-        assert!(cut.starts_with('…') && cut.ends_with("42.pdf"), "{cut}");
-    }
-
-    #[test]
-    fn non_ascii_text_is_cut_on_characters() {
-        let umlauts = "/Büro/Müller & Söhne/Übersicht-Größe-ÄÖÜ-äöüß-€€€.pdf";
-        for max_chars in [0, 1, 2, 5, 12, 30] {
-            assert!(ellipsize_end(umlauts, max_chars).chars().count() <= max_chars);
-            assert!(ellipsize_middle(umlauts, max_chars).chars().count() <= max_chars);
-        }
-        let cut = ellipsize_middle(umlauts, 30);
-        assert!(cut.ends_with("€€€.pdf"), "{cut}");
-        assert_eq!(ellipsize_end("日本語のファイル名", 4), "日本語…");
-    }
-
-    const BODY: f32 = 12.0;
-
-    #[test]
-    fn narrow_glyphs_take_as_much_room_as_any_glyph_of_the_monospace_font() {
-        assert_eq!(estimated_width("illi", BODY), estimated_width("abcd", BODY));
-        assert_eq!(estimated_width("abcd", BODY), estimated_width("ABCD", BODY));
-        assert_eq!(estimated_width("1234", BODY), estimated_width("abcd", BODY));
-        assert!(estimated_width("mmmm", BODY) > estimated_width("ABCD", BODY));
-        assert!(estimated_width("日本", BODY) > estimated_width("ÄÖ", BODY));
-        assert_eq!(estimated_width("", BODY), 0.0);
-    }
-
-    #[test]
-    fn the_end_cut_never_exceeds_the_width_and_marks_the_cut() {
-        let name = "197812 – Rechnung 2025-0012 Stadtwerke Musterstadt GmbH.pdf";
-        for width in [0.0, 5.0, 40.0, 120.0, 200.0, 300.0] {
-            let cut = fit_end(name, width, BODY);
-            assert!(estimated_width(&cut, BODY) <= width, "{width}: {cut}");
-        }
-        let cut = fit_end(name, 120.0, BODY);
-        assert!(cut.ends_with('…') && cut.starts_with("197812"), "{cut}");
-        assert_eq!(fit_end("short.pdf", 200.0, BODY), "short.pdf");
-    }
-
-    #[test]
-    fn the_middle_cut_keeps_the_extension_of_a_name() {
-        let name = "22dd1abd-d1f8-45fe-aae7-5c0ffee12345.pdf";
-        for width in [90.0, 120.0, 160.0, 200.0] {
-            let cut = fit_middle(name, width, BODY);
-            assert!(estimated_width(&cut, BODY) <= width, "{width}: {cut}");
-            assert!(cut.ends_with(".pdf") && cut.contains('…'), "{cut}");
-            assert!(cut.starts_with("22dd"), "{cut}");
-        }
-        assert_eq!(fit_middle("a.pdf", 200.0, BODY), "a.pdf");
-    }
-
-    #[test]
-    fn the_middle_cut_keeps_the_last_component_of_a_path() {
-        let cut = fit_middle(LONG_PATH, 260.0, BODY);
-        assert!(estimated_width(&cut, BODY) <= 260.0, "{cut}");
-        assert!(
-            cut.ends_with("/invoice-0042.pdf") && cut.starts_with('/'),
-            "{cut}"
-        );
-        assert_eq!(fit_middle(LONG_PATH, 3.0, BODY), "");
-    }
-
-    fn plain_file(name: &str) -> FileEntry {
-        FileEntry {
-            name: name.into(),
-            path: name.into(),
-            is_dir: false,
-            is_symlink: false,
-            is_parent: false,
-            size: 0,
-            modified: None,
-            folder_size: None,
-            details: Default::default(),
-        }
-    }
-
-    #[test]
-    fn sizes_follow_the_size_setting() {
-        assert_eq!(
-            size_in(1_234_567, SizeFormat::Bytes, Language::English),
-            "1\u{a0}234\u{a0}567 B"
-        );
-        assert_eq!(
-            size_in(1_234_567, SizeFormat::Kilobytes, Language::English),
-            "1\u{a0}235 KB"
-        );
-        assert_eq!(
-            size_in(1_234_567, SizeFormat::Readable, Language::English),
-            "1.2 MB"
-        );
-        assert_eq!(size_in(0, SizeFormat::Kilobytes, Language::English), "0 KB");
-        assert_eq!(
-            size_in(10, SizeFormat::Kilobytes, Language::English),
-            "1 KB"
-        );
-        assert_eq!(
-            size_in(u64::MAX, SizeFormat::Kilobytes, Language::English)
-                .chars()
-                .last(),
-            Some('B')
-        );
-    }
-
-    #[test]
-    fn permissions_show_type_bits_and_the_special_bits() {
-        assert_eq!(permission_string(0o755, 'd'), "drwxr-xr-x");
-        assert_eq!(permission_string(0o644, '-'), "-rw-r--r--");
-        assert_eq!(permission_string(0o777, 'l'), "lrwxrwxrwx");
-        assert_eq!(permission_string(0o4755, '-'), "-rwsr-xr-x");
-        assert_eq!(permission_string(0o4644, '-'), "-rwSr--r--");
-        assert_eq!(permission_string(0o2755, 'd'), "drwxr-sr-x");
-        assert_eq!(permission_string(0o1777, 'd'), "drwxrwxrwt");
-        assert_eq!(permission_string(0o1776, 'd'), "drwxrwxrwT");
-
-        let mut entry = plain_file("a");
-        assert_eq!(permissions(&entry), "");
-        entry.details.mode = Some(0o640);
-        assert_eq!(permissions(&entry), "-rw-r-----");
-        entry.is_symlink = true;
-        assert!(permissions(&entry).starts_with('l'));
-    }
-
-    #[test]
-    fn windows_attributes_are_three_letters() {
-        let mut entry = plain_file("a");
-        let attributes = |read_only, hidden, system| {
-            Some(WindowsAttributes {
-                read_only,
-                hidden,
-                system,
-            })
-        };
-        entry.details.windows = attributes(true, false, false);
-        assert_eq!(permissions(&entry), "R--");
-        entry.details.windows = attributes(false, true, false);
-        assert_eq!(permissions(&entry), "-H-");
-        entry.details.windows = attributes(false, false, true);
-        assert_eq!(permissions(&entry), "--S");
-    }
-
-    #[test]
-    fn the_extension_is_empty_for_folders_and_names_without_a_dot() {
-        assert_eq!(extension(&plain_file("report.final.PDF")), "PDF");
-        assert_eq!(extension(&plain_file("Makefile")), "");
-        assert_eq!(extension(&plain_file(".bashrc")), "");
-        let mut folder = plain_file("archive.d");
-        folder.is_dir = true;
-        assert_eq!(extension(&folder), "");
-    }
-
-    fn local(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Local> {
-        use chrono::TimeZone as _;
-        Local
-            .with_ymd_and_hms(year, month, day, hour, minute, 0)
-            .single()
-            .unwrap()
-    }
-
-    #[test]
-    fn dates_are_written_in_the_chosen_format() {
-        let now = local(2026, 11, 7, 15, 0);
-        let written = |at, format| date_text(at, now, format, Language::English);
-
-        assert_eq!(
-            written(local(2026, 11, 7, 14, 3), DateFormat::Iso),
-            "2026-11-07 14:03"
-        );
-        assert_eq!(
-            written(local(2026, 11, 5, 16, 12), DateFormat::Short),
-            "Nov 5 16:12"
-        );
-        assert_eq!(
-            written(local(2025, 11, 5, 16, 12), DateFormat::Short),
-            "Nov 5 2025"
-        );
-        assert_eq!(
-            date_text(
-                local(2026, 11, 5, 16, 12),
-                now,
-                DateFormat::Short,
-                Language::German
-            ),
-            "05.11. 16:12"
-        );
-    }
-
-    #[test]
-    fn relative_dates_step_from_minutes_to_hours_to_yesterday_to_the_short_date() {
-        let now = local(2026, 11, 7, 15, 0);
-        let relative = |at| date_text(at, now, DateFormat::Relative, Language::English);
-
-        assert_eq!(relative(local(2026, 11, 7, 14, 55)), "5 min ago");
-        assert_eq!(relative(local(2026, 11, 7, 15, 0)), "1 min ago");
-        assert_eq!(relative(local(2026, 11, 7, 12, 0)), "3 h ago");
-        assert_eq!(relative(local(2026, 11, 6, 9, 30)), "yesterday 09:30");
-        assert_eq!(relative(local(2026, 11, 5, 9, 30)), "Nov 5 09:30");
-        assert_eq!(relative(local(2026, 11, 8, 9, 30)), "Nov 8 09:30");
-    }
-
-    #[test]
-    fn a_computed_folder_shows_its_size_and_marks_a_partial_one() {
-        let folder = |folder_size| FileEntry {
-            name: "d".into(),
-            path: "d".into(),
-            is_dir: true,
-            is_symlink: false,
-            is_parent: false,
-            size: 0,
-            modified: None,
-            folder_size,
-            details: Default::default(),
-        };
-        let computed = |bytes, partial| Some(ncrs_core::FolderSize { bytes, partial });
-
-        assert_eq!(entry_size(&folder(None)), Msg::MarkerDir.text());
-        assert_eq!(entry_size(&folder(computed(1500, false))), "1.5 KB");
-        assert_eq!(entry_size(&folder(computed(1500, true))), "1.5 KB+");
-    }
-}
+mod tests;
 
 #[cfg(test)]
 mod local_time_tests;

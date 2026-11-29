@@ -113,11 +113,18 @@ pub fn page_content<'a, M: Clone + 'a>(
         setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, ctx.palette);
     if page == HermesPage::Activity && sections.len() == ACTIVITY_SECTIONS_WITH_STAGES {
         if let Some(stages) = sections.pop() {
-            let journal = sections.into_iter().fold(Column::new(), Column::push);
-            return Row::new()
-                .push(container(journal).width(Length::FillPortion(ACTIVITY_LEFT_PORTION)))
-                .push(container(stages).width(Length::FillPortion(ACTIVITY_STAGES_PORTION)))
-                .spacing(spacing::XXL)
+            let mut rest = sections.into_iter();
+            if let Some(summary) = rest.next() {
+                content = content.push(summary);
+            }
+            let journal = rest.fold(Column::new(), Column::push);
+            return content
+                .push(
+                    Row::new()
+                        .push(container(journal).width(Length::FillPortion(ACTIVITY_LEFT_PORTION)))
+                        .push(container(stages).width(Length::FillPortion(ACTIVITY_STAGES_PORTION)))
+                        .spacing(spacing::XXL),
+                )
                 .into();
         }
     }
@@ -127,9 +134,9 @@ pub fn page_content<'a, M: Clone + 'a>(
     content.into()
 }
 
-/// "Jetzt", "Verlauf" and "Stufe je Regel": the stages stand to the right of
-/// the other two, as on the board.
-const ACTIVITY_SECTIONS_WITH_STAGES: usize = 3;
+/// The summary line, "Jetzt", "Verlauf" and "Stufe je Regel": the stages stand to the right of
+/// "Jetzt" and "Verlauf", under the summary line, as on the board.
+const ACTIVITY_SECTIONS_WITH_STAGES: usize = 4;
 const ACTIVITY_LEFT_PORTION: u16 = 3;
 const ACTIVITY_STAGES_PORTION: u16 = 2;
 
@@ -303,7 +310,7 @@ pub fn filing_badge(hermes: &Hermes, lang: Language) -> Option<FilingBadge> {
             .reading_again
             .line(lang)
             .unwrap_or_else(|| status.line(lang)),
-        failing: status.is_failing(),
+        failing: status.pdf_library_missing,
         on_press: if status.waiting > 0 {
             FilingStatusMessage::OpenWaiting
         } else {

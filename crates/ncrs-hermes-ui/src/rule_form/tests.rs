@@ -535,3 +535,23 @@ fn automatic_after_enough_oks_switches_without_asking_and_back_to_ok_never_asks(
     assert!(!form.confirming_automatic);
     assert_eq!(form.stage, RuleStage::WithOk);
 }
+
+#[test]
+fn switching_the_mail_move_off_leaves_the_mail_and_keeps_the_folder_text() {
+    let mut form =
+        RuleForm::edit(&stored_rule()).with_mail(&mail_of(Some("Filed"), RuleStage::WithOk, 0));
+    assert!(form.mail_move_on);
+
+    form.update(RuleFormMessage::MailMoveOn(false));
+
+    assert_eq!(
+        form.mail_write(),
+        MailWrite {
+            move_to: Some(None),
+            stage: None,
+        }
+    );
+    form.update(RuleFormMessage::MailMoveOn(true));
+    assert_eq!(form.mail_write(), MailWrite::default());
+    assert_eq!(form.mail_move_to, "Filed");
+}

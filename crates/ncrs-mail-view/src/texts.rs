@@ -5,7 +5,10 @@
 use std::time::SystemTime;
 
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::format::{clock_minutes, day_in, home_relative, mail_day, size_shown, time};
+use ncrs_ui_kit::format::{
+    clock_minutes, day_in, home_relative, mail_day, size_compact, stamp_dated_of,
+    stamp_with_weekday,
+};
 
 use crate::ctx::Ctx;
 use crate::source::{AccountState, Mailbox, SourceError};
@@ -27,15 +30,26 @@ pub struct Shown {
     pub date: String,
     /// Account and folder of the mail under the cursor.
     pub account_line: String,
+    /// "Passwort abgelehnt · Stand 13:58" for the account of the mail under the cursor when it is out
+    /// of reach; empty otherwise.
+    pub account_trouble: String,
+    pub account_alert: String,
+    /// `account_line` with "aus dem Index, Stand 13:58" behind it for an account out of reach.
+    pub head_place: String,
     pub attachments_title: String,
     /// "Deleted on the server {date}" for the mail under the cursor.
     pub gone_title: String,
-    /// "Eingeordnet 14:02 · automatisch · Regel Telekom"; empty when no run is recorded.
+    /// "27.11. 14:02 · automatisch · Regel Telekom", what follows "Eingeordnet"; empty when no
+    /// run is recorded.
     pub state_line: String,
+    /// "Mail verschoben nach Privat › Rechnungen"; empty while the mail lies in an inbox.
+    pub moved_line: String,
     /// "Erkannt: Rechnung · 64,00 EUR · 2026-11-27"; empty when the index has nothing.
     pub recognized_line: String,
     /// "Eingeordnet → /pfad" per attachment of the body; empty where Hermes has not filed it.
     pub attachment_targets: Vec<String>,
+    /// "Anhang Eingeordnet → Rechnung.pdf": the footer of the list, when an attachment is filed.
+    pub footer_attachment: String,
     /// "Frühere Mails von {sender}".
     pub earlier_title: String,
     pub earlier_lines: Vec<String>,
@@ -43,29 +57,21 @@ pub struct Shown {
     pub images_sender: String,
 }
 
-fn state_line_of(filing: &crate::source::MailFiling, lang: Language) -> String {
+/// What follows the word "Eingeordnet": "27.11. 14:02 · automatisch · Regel Telekom".
+fn state_line_of(filing: &crate::source::MailFiling, now: SystemTime, lang: Language) -> String {
     let Some(at) = filing.filed_at else {
         return String::new();
     };
-    let mut line = fill(
-        lang,
-        Msg::MailViewStateFiled,
-        &[("{time}", &time(Some(at)))],
-    );
-    let how = match filing.automatic {
-        Some(true) => Some(Msg::MailViewStateAutomatic),
-        Some(false) => Some(Msg::MailViewStateWithOk),
-        None => None,
-    };
-    if let Some(manner) = how {
-        line.push_str(" \u{b7} ");
-        line.push_str(lang.text(manner));
+    let mut parts = vec![stamp_dated_of(Some(at), now, lang)];
+    match filing.automatic {
+        Some(true) => parts.push(lang.text(Msg::MailViewStateAutomatic).to_owned()),
+        Some(false) => parts.push(lang.text(Msg::MailViewStateWithOk).to_owned()),
+        None => {}
     }
     if let Some(name) = &filing.rule_name {
-        line.push_str(" \u{b7} ");
-        line.push_str(&fill(lang, Msg::MailViewStateRule, &[("{name}", name)]));
+        parts.push(fill(lang, Msg::MailViewStateRule, &[("{name}", name)]));
     }
-    line
+    parts.join(" \u{b7} ")
 }
 
 fn recognized_line_of(filing: &crate::source::MailFiling, lang: Language) -> String {
@@ -88,11 +94,40 @@ pub fn fill(lang: Language, msg: Msg, values: &[(&str, &str)]) -> String {
     fill_template(lang.text(msg), values)
 }
 
+/// A folder as the user reads it: the server's name decoded, and the names every server shares
+/// (INBOX, Drafts, Sent, Trash) in the words of `lang`.
+pub fn folder_name_shown(raw: &str, lang: Language) -> String {
+    let shared = ncrs_ui_kit::format::folder_name_shown(raw, lang);
+    if shared == raw {
+        ncrs_mail::decode_mailbox_name(raw)
+    } else {
+        shared
+    }
+}
+
+/// The label of a folder the list knows, else the shared name of the server's folder.
+pub fn folder_shown(mailboxes: &[Mailbox], account: &str, folder: &str, lang: Language) -> String {
+    mailboxes
+        .iter()
+        .find(|mailbox| mailbox.account == account && mailbox.folder == folder)
+        .map_or_else(
+            || folder_name_shown(folder, lang),
+            |mailbox| mailbox.folder_label.clone(),
+        )
+}
+
 pub fn folder_label<'a>(mailboxes: &'a [Mailbox], account: &str, folder: &'a str) -> &'a str {
     mailboxes
         .iter()
         .find(|mailbox| mailbox.account == account && mailbox.folder == folder)
         .map_or(folder, |mailbox| mailbox.folder_label.as_str())
+}
+
+pub fn account_label<'a>(mailboxes: &'a [Mailbox], account: &'a str) -> &'a str {
+    mailboxes
+        .iter()
+        .find(|mailbox| mailbox.account == account)
+        .map_or(account, |mailbox| mailbox.account_label.as_str())
 }
 
 pub fn path_text(account_label: &str, folder_label: &str) -> String {
@@ -153,12 +188,24 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
         ..Shown::default()
     };
     if let Some(item) = state.current() {
-        shown.date = time(item.sent_at);
+        shown.date = stamp_with_weekday(item.sent_at, lang);
         shown.account_line = path_text(
             &item.account_label,
             folder_label(&state.mailboxes, &item.account, &item.folder),
         );
         shown.gone_title = gone_text(item.gone_since, lang);
+        let account_state = state.account_state(&item.account);
+        shown.head_place = shown.account_line.clone();
+        if let Some(word) = state_word(&account_state) {
+            let stand = stand_text(&account_state, lang);
+            lang.text(word).clone_into(&mut shown.account_alert);
+            shown.account_trouble.clone_from(&stand);
+            shown.head_place = fill(
+                lang,
+                Msg::MailViewPreviewFromIndex,
+                &[("{path}", &shown.account_line), ("{stand}", &stand)],
+            );
+        }
     }
     if let Some(body) = state.body() {
         let total: u64 = body
@@ -170,11 +217,22 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
             Msg::MailViewAttachmentsTitle,
             &[
                 ("{count}", &body.attachments.len().to_string()),
-                ("{size}", &size_shown(total, lang)),
+                ("{size}", &size_compact(total, lang)),
             ],
         );
         if let Some(filing) = &body.filing {
-            shown.state_line = state_line_of(filing, lang);
+            shown.state_line = state_line_of(filing, ctx.now, lang);
+            let lies_in_inbox = state
+                .current()
+                .and_then(|item| state.mailbox_of(&item.account, &item.folder))
+                .is_some_and(|mailbox| mailbox.is_inbox);
+            if filing.filed_at.is_some() && !lies_in_inbox {
+                shown.moved_line = fill(
+                    lang,
+                    Msg::MailViewPreviewMoved,
+                    &[("{place}", &shown.account_line)],
+                );
+            }
             shown.recognized_line = recognized_line_of(filing, lang);
         }
         shown.attachment_targets = body
@@ -193,6 +251,25 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
                     })
             })
             .collect();
+        shown.footer_attachment = body
+            .attachments
+            .iter()
+            .find_map(|attachment| attachment.filed_as.as_ref())
+            .and_then(|path| path.file_name())
+            .map_or_else(String::new, |name| {
+                fill(
+                    lang,
+                    Msg::MailViewFooterAttachment,
+                    &[(
+                        "{filed}",
+                        &fill(
+                            lang,
+                            Msg::MailViewAttachmentFiled,
+                            &[("{path}", &name.to_string_lossy())],
+                        ),
+                    )],
+                )
+            });
         let sender = crate::update::sender_address(&body.from);
         shown.earlier_title = fill(lang, Msg::MailViewEarlierTitle, &[("{sender}", &sender)]);
         shown.earlier_lines = body

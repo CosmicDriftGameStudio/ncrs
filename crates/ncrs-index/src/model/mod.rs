@@ -666,6 +666,11 @@ pub struct Rule {
 }
 
 impl RuleId {
+    /// A rule named by its number, for pictures and tests that have no index.
+    pub fn from_number(number: i64) -> Self {
+        Self::new(number)
+    }
+
     /// An id none of `rules` has, for a rule that is only tried and never
     /// stored.
     pub fn unused_in(rules: &[Rule]) -> Self {

@@ -40,6 +40,7 @@ mod chat_session;
 mod check;
 mod draft;
 mod lazy;
+mod mail_condition;
 mod reply_sampler;
 mod rule_session;
 mod worker;

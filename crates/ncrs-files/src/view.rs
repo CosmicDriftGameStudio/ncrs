@@ -181,15 +181,23 @@ fn footer_of<'a>(state: &PanelState, ctx: &ViewCtx<'a>) -> Element<'a, PanelMess
     let Some(origin) = ctx.mail_origin else {
         return panel_footer(counts, palette);
     };
-    let (word, detail) = footer_with_mail(origin, palette, lang);
+    let (word, detail) = footer_with_mail(origin, palette, ctx.today, lang);
+    // The sentence of a file sent by mail is the longest line of the footer; it takes the room of
+    // the counts instead of being cut before its account.
+    let counts_shown = if origin.sent.is_some() {
+        String::new()
+    } else {
+        counts
+    };
     panel_footer_mail(
         word,
         detail,
         origin
             .filed
-            .is_some()
+            .as_ref()
+            .is_some_and(|filed| filed.rule.is_some())
             .then(|| (lang.text(Msg::PanelWrongFiled), PanelMessage::WrongFiled)),
-        counts,
+        counts_shown,
         palette,
     )
 }

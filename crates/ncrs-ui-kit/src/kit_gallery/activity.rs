@@ -167,6 +167,7 @@ fn the_stage_of_the_rules_looks_the_same() {
                 account: Some(account.to_owned()),
                 control: stage_control,
                 trailing: trailing.map(|(note, note_ink)| (note.to_owned(), note_ink)),
+                back_to_ok: None,
                 explanation: explanation.to_owned(),
                 explanation_ink: ink,
                 is_locked: locked,

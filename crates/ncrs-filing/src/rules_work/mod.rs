@@ -247,7 +247,7 @@ pub struct DocumentForRule {
 
 /// The stored rules with the candidate in the place of `replaces`, or appended
 /// when there is nothing to replace; and the id the candidate has there.
-fn with_candidate(
+pub fn with_candidate(
     stored: &[Rule],
     replaces: Option<RuleId>,
     spec: RuleSpec,

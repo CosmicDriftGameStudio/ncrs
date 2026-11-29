@@ -4,7 +4,7 @@
 use iced::widget::{column, container, mouse_area, row};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::format::{shown_path, size_compact};
+use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::git_lines::fact_row;
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::page_text::{bold_line, caps_label, page_line};
@@ -73,7 +73,7 @@ fn item_section<'a>(
         ),
         fact(
             ctx.lang.text(Msg::SpaceDecideDetailSize),
-            size_compact(entry.item.size, ctx.lang),
+            size_compact_gb(entry.item.size, ctx.lang),
             ctx
         ),
         fact(

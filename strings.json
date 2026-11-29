@@ -127,6 +127,36 @@
       "de": "RECHTS"
     },
     {
+      "key": "status.learn_summary",
+      "context": "Right end of the status bar while the dialog of the rules Hermes learned from mail is open: the whole line; {rules} is the count of rules taken from proposals with its noun, {with_ok} and {automatic} split them by whether they wait for the user's OK or run by themselves, {new} is the count of new proposals with its noun.",
+      "en": "{rules} from proposals: {with_ok} with OK, {automatic} automatic · {new}",
+      "de": "{rules} aus Vorschlägen: {with_ok} mit OK, {automatic} automatisch · {new}"
+    },
+    {
+      "key": "status.learn_rules_one",
+      "context": "Right end of the status bar while the dialog of the rules Hermes learned from mail is open: exactly one rule taken from a proposal.",
+      "en": "1 rule",
+      "de": "1 Regel"
+    },
+    {
+      "key": "status.learn_rules_other",
+      "context": "Right end of the status bar while the dialog of the rules Hermes learned from mail is open: the number of rules taken from proposals when it is not one; {count} is the number.",
+      "en": "{count} rules",
+      "de": "{count} Regeln"
+    },
+    {
+      "key": "status.learn_new_one",
+      "context": "Right end of the status bar while the dialog of the rules Hermes learned from mail is open: exactly one proposal nobody decided on yet.",
+      "en": "1 proposal new",
+      "de": "1 Vorschlag neu"
+    },
+    {
+      "key": "status.learn_new_other",
+      "context": "Right end of the status bar while the dialog of the rules Hermes learned from mail is open: the number of proposals nobody decided on yet when it is not one; {count} is the number.",
+      "en": "{count} proposals new",
+      "de": "{count} Vorschläge neu"
+    },
+    {
       "key": "status.loading",
       "context": "Status bar text while a directory is being read. The surrounding UI is monospace, so an ellipsis character is fine.",
       "en": "Loading…",
@@ -2041,6 +2071,18 @@
       "de": "{count} Fehler"
     },
     {
+      "key": "hermes.status.prefix",
+      "context": "Name that leads the Hermes line in the status bar, followed by the state word (running, paused, idle). Keep the name Hermes.",
+      "en": "Hermes",
+      "de": "Hermes"
+    },
+    {
+      "key": "hermes.status.reading_mails",
+      "context": "Leads the Hermes line on the activity page while the first read of the mailboxes runs; the state word and the counts follow after a dot.",
+      "en": "Hermes is reading mails …",
+      "de": "Hermes liest Mails …"
+    },
+    {
       "key": "hermes.status.pdf_missing",
       "context": "The whole Hermes line in the status bar while the PDF library cannot be loaded. One notice, no per-file errors.",
       "en": "PDF library missing, PDFs are not read",
@@ -3123,8 +3165,8 @@
     {
       "key": "settings.feature_activity_intro",
       "context": "Line under the heading of the activity page on the settings tab. The page shows the state of Hermes and the runs that moved files, newest first.",
-      "en": "What Hermes does now, and the latest runs that moved files, newest first.",
-      "de": "Was Hermes gerade tut, und die letzten Läufe, die Dateien bewegt haben, neueste zuerst."
+      "en": "What Hermes is doing right now, and the latest runs that moved files and mails, newest first.",
+      "de": "Was Hermes gerade tut, und die letzten Läufe, die Dateien und Mails bewegt haben, neueste zuerst."
     },
     {
       "key": "hermes_pages.loading",
@@ -3155,6 +3197,48 @@
       "context": "Part of the line of a run on the activity page: the rule that filed the run. Takes the name of the rule.",
       "en": "Rule {name}",
       "de": "Regel {name}"
+    },
+    {
+      "key": "activity_page.plan_named",
+      "context": "Part of the line of a run on the activity page: the run was confirmed in the plan of the open mail list. Takes the names of the rules the plan used or the folder it covered.",
+      "en": "Plan {name}",
+      "de": "Plan {name}"
+    },
+    {
+      "key": "activity_rule.question_did_as",
+      "context": "Explains the question about a rule after its automatic run was undone: what the run filed and as what kind. {date} is the day of the run, {subject} the subject of the mail, {kind} the kind the file got (for example invoice).",
+      "en": "It filed \"{subject}\" as {kind} ({date}).",
+      "de": "Sie hat „{subject}“ als {kind} abgelegt ({date})."
+    },
+    {
+      "key": "activity_page.stage_question_did_as",
+      "context": "Second line of a rule on the activity page whose run was taken back and whose question is still open. {date} is the day of the run, {subject} the subject of the mail it filed, {kind} the kind the file got.",
+      "en": "{date} {subject} filed as {kind} · question open",
+      "de": "{date} {subject} als {kind} abgelegt · Frage offen"
+    },
+    {
+      "key": "activity_page.undone_mail",
+      "context": "Result line on the activity page after one mail was taken back. {sender} and {subject} name the mail.",
+      "en": "Undone: {sender} · {subject}",
+      "de": "Rückgängig gemacht: {sender} · {subject}"
+    },
+    {
+      "key": "activity_page.undone_mail_trashed",
+      "context": "Result line on the activity page after one mail was taken back and the files it filed went to the trash. {sender} and {subject} name the mail, {files} is the counted files.",
+      "en": "Undone: {sender} · {subject} · {files} in the trash",
+      "de": "Rückgängig gemacht: {sender} · {subject} · {files} im Papierkorb"
+    },
+    {
+      "key": "activity_undo.file_from",
+      "context": "Second line of the undo dialog of one mail: the file that goes to the trash and the folder it lies in. {file} is the file name, {folder} the folder.",
+      "en": "{file} from {folder}",
+      "de": "{file} aus {folder}"
+    },
+    {
+      "key": "activity_page.stage_planned",
+      "context": "Right of a rule on the activity page, after the hit count: how many attachments wait on this rule in the plan of the open mail list. {count} is the number.",
+      "en": "{count} in the plan",
+      "de": "{count} im Plan"
     },
     {
       "key": "activity_page.mail_filed",
@@ -4417,6 +4501,12 @@
       "de": "Anhänge ablegen in"
     },
     {
+      "key": "mail.view.target_intro_file",
+      "context": "First line of the question where the attachment of one mail goes, when the mail has exactly one attachment: the tree of targets follows. {file} is the name of the attachment.",
+      "en": "File the attachment {file} in",
+      "de": "Anhang {file} ablegen in"
+    },
+    {
       "key": "mail.view.target_move_after",
       "context": "Check in the question where the attachments go: the mail itself is moved afterwards to the folder chosen below.",
       "en": "Move the mail afterwards to",
@@ -5325,8 +5415,8 @@
     {
       "key": "settings.feature_servers_intro",
       "context": "Line under the heading of the servers page on the settings tab. The servers are saved in the config file without their passwords; a password is kept in the keychain only if the user asked for it.",
-      "en": "Mailboxes and SFTP servers. Passwords and sign-ins stay in the keychain, never in the config.",
-      "de": "Postfächer und SFTP-Server. Passwörter und Anmeldungen bleiben im Schlüsselbund, nie in der Konfiguration."
+      "en": "Mailboxes and SFTP servers that open from the drive menu. Passwords and sign-ins stay in the keychain, never in the config.",
+      "de": "Postfächer und SFTP-Server, die sich im Laufwerksmenü öffnen lassen. Passwörter und Anmeldungen bleiben im Schlüsselbund, nie in der Konfiguration."
     },
     {
       "key": "settings.servers_add",
@@ -5375,6 +5465,48 @@
       "context": "Heading of the group of saved SFTP servers on the Accounts page of the settings tab, under the mailboxes.",
       "en": "SFTP servers",
       "de": "SFTP-Server"
+    },
+    {
+      "key": "settings.accounts.sftp_note",
+      "context": "Note at the right end of the heading of the saved SFTP servers on the Accounts page: where the servers are also reached. Server is the name of the entry in the drive menu.",
+      "en": "in the drive menu under \"Server\"",
+      "de": "im Laufwerksmenü unter „Server“"
+    },
+    {
+      "key": "settings.accounts.key_space",
+      "context": "Key cap label for the space bar in the status bar of the Accounts page of the settings tab; followed by 'toggle' (ticks a folder or switch).",
+      "en": "Space",
+      "de": "Leertaste"
+    },
+    {
+      "key": "settings.accounts.status_summary",
+      "context": "Part of the status summary at the right end of the status bar on the Accounts page of the settings tab: the whole line; {mailboxes} and {servers} are the two counted parts that follow, each with its noun.",
+      "en": "Accounts · {mailboxes} · {servers}",
+      "de": "Konten · {mailboxes} · {servers}"
+    },
+    {
+      "key": "settings.accounts.status_mailboxes_one",
+      "context": "Part of the status summary at the right end of the status bar on the Accounts page of the settings tab: exactly one mailbox.",
+      "en": "1 mailbox",
+      "de": "1 Postfach"
+    },
+    {
+      "key": "settings.accounts.status_mailboxes_other",
+      "context": "Part of the status summary at the right end of the status bar on the Accounts page of the settings tab: the number of mailboxes when it is not one; {count} is the number.",
+      "en": "{count} mailboxes",
+      "de": "{count} Postfächer"
+    },
+    {
+      "key": "settings.accounts.status_servers_one",
+      "context": "Part of the status summary at the right end of the status bar on the Accounts page of the settings tab: exactly one SFTP server.",
+      "en": "1 server",
+      "de": "1 Server"
+    },
+    {
+      "key": "settings.accounts.status_servers_other",
+      "context": "Part of the status summary at the right end of the status bar on the Accounts page of the settings tab: the number of SFTP servers when it is not one; {count} is the number.",
+      "en": "{count} servers",
+      "de": "{count} Server"
     },
     {
       "key": "settings.accounts.tile_outlook",
@@ -5505,8 +5637,8 @@
     {
       "key": "settings.accounts.title_imap",
       "context": "Title of the dialog that connects any other mailbox over IMAP, opened from the Accounts page of the settings tab.",
-      "en": "Other mailbox (IMAP)",
-      "de": "Anderes Postfach (IMAP)"
+      "en": "Other mailbox (IMAP) · server and app password",
+      "de": "Anderes Postfach (IMAP) · Server und App-Passwort"
     },
     {
       "key": "settings.accounts.title_edit",
@@ -5685,8 +5817,8 @@
     {
       "key": "settings.accounts.remove_title",
       "context": "Title of the question before a mailbox is removed on the Accounts page of the settings tab.",
-      "en": "Remove mailbox",
-      "de": "Postfach entfernen"
+      "en": "Remove account {name}?",
+      "de": "Konto {name} entfernen?"
     },
     {
       "key": "settings.accounts.remove_question",
@@ -5721,8 +5853,20 @@
     {
       "key": "settings.accounts.remove_question_counts",
       "context": "Question before a mailbox is removed, with what goes along. Takes the name, the number of rules for mail from it, the number of files that lose their link to a mail, the number of mails and the size they take in the index. Nothing is deleted in the mailbox itself.",
-      "en": "Remove {name}? Rules for mail from {name}: {rules} are deleted. Files linked to its mail: {files} lose the link and stay on disk. Nothing changes in the mailbox. {mails} mails ({size}) leave the index. The password or sign-in is deleted from the keychain.",
-      "de": "{name} entfernen? Regeln für Mails aus {name}: {rules} werden gelöscht. Dateien mit Mail-Verbindung: {files} verlieren sie und bleiben auf der Platte. Im Postfach bleibt alles. {mails} Mails ({size}) gehen aus dem Index. Passwort oder Anmeldung wird aus dem Schlüsselbund gelöscht."
+      "en": "{rules} rules for mail from {name} are deleted, {files} files lose their mail link and stay on disk. Everything stays in the mailbox.",
+      "de": "{rules} Regeln für Mails aus {name} werden gelöscht, {files} Dateien verlieren ihre Mail-Verbindung und bleiben auf der Platte. Im Postfach bleibt alles."
+    },
+    {
+      "key": "settings.accounts.remove_index_note",
+      "context": "Dim second paragraph of the question before a mailbox is removed: what leaves the index and the keychain. {mails} is the number of mails, {size} their size in the index.",
+      "en": "{mails} mails ({size}) leave the index. The app password is deleted from the keychain.",
+      "de": "Aus dem Index gehen {mails} Mails, {size}. Das App-Passwort wird aus dem Schlüsselbund gelöscht."
+    },
+    {
+      "key": "settings.accounts.remove_index_note_sign_in",
+      "context": "Dim second paragraph of the question before an Outlook mailbox (signed in through the browser) is removed: what leaves the index and the keychain. {mails} is the number of mails, {size} their size in the index.",
+      "en": "{mails} mails ({size}) leave the index. The sign-in is deleted from the keychain.",
+      "de": "Aus dem Index gehen {mails} Mails, {size}. Die Anmeldung wird aus dem Schlüsselbund gelöscht."
     },
     {
       "key": "settings.accounts.auth_outlook",
@@ -5761,6 +5905,12 @@
       "de": "aktuell"
     },
     {
+      "key": "settings.accounts.state_not_synced",
+      "context": "Cell of the State column of the table of mailboxes: the mailbox was added and has not been read yet.",
+      "en": "not synced yet",
+      "de": "noch nicht abgeglichen"
+    },
+    {
       "key": "settings.accounts.state_current_new",
       "context": "Cell of the State column of the table of mailboxes: everything is read and some mails are new. Takes their number.",
       "en": "up to date · {count} new",
@@ -5771,6 +5921,12 @@
       "context": "Cell of the State column of the table of mailboxes while the mailbox is read: how many of all mails are done. Takes both numbers.",
       "en": "reading {done}/{total}",
       "de": "liest {done}/{total}"
+    },
+    {
+      "key": "settings.accounts.state_reading_eta",
+      "context": "Cell of the Sync column of the table of mailboxes while the mailbox is read: how many of all mails are done and how many minutes are left. Takes both numbers and the minutes.",
+      "en": "reading {done} of {total} · about {minutes} min",
+      "de": "liest {done} von {total} · etwa {minutes} min"
     },
     {
       "key": "settings.accounts.state_waits_for",
@@ -5837,6 +5993,12 @@
       "context": "Cell of the State column of the table of mailboxes when the server turned the mailbox away. Takes the short reason and the time it began.",
       "en": "⚠ {reason} since {time}",
       "de": "⚠ {reason} seit {time}"
+    },
+    {
+      "key": "settings.accounts.add_menu",
+      "context": "Label of the button in the last row of the table of mailboxes; it opens the choice of Outlook, Gmail or IMAP. A small down arrow is added after it.",
+      "en": "Add",
+      "de": "Hinzufügen"
     },
     {
       "key": "settings.accounts.add_row_title",
@@ -7495,6 +7657,78 @@
       "de": "Abbrechen"
     },
     {
+      "key": "rules.mail_try_explain",
+      "context": "Explanation under the headline of the dry run of a proposed mail rule.",
+      "en": "Mails and files this rule would take. Nothing is filed or moved.",
+      "de": "Mails und Dateien, auf die diese Regel zutreffen würde. Es wird nichts abgelegt oder verschoben."
+    },
+    {
+      "key": "rules.mail_try_mails",
+      "context": "Column heading of the mails in the dry run of a mail rule. {count} is how many mails match.",
+      "en": "Mails · {count} matches",
+      "de": "Mails · {count} Treffer"
+    },
+    {
+      "key": "rules.mail_try_files",
+      "context": "Column heading of the files in the dry run of a mail rule. {count} is how many attachments would be filed.",
+      "en": "Files · {count} matches",
+      "de": "Dateien · {count} Treffer"
+    },
+    {
+      "key": "rules.mail_try_more",
+      "context": "Note under the lists of the dry run of a mail rule: how many more mails match than are listed. {count} is that number.",
+      "en": "+{count} more",
+      "de": "+{count} weitere"
+    },
+    {
+      "key": "rules.mail_try_empty",
+      "context": "Shown in the dry run of a mail rule when no mail matches.",
+      "en": "No mail matches this rule.",
+      "de": "Keine Mail trifft auf diese Regel zu."
+    },
+    {
+      "key": "rules.mail_try_lie_hits",
+      "context": "Headline of the dry run of a proposed mail rule, in green. {lying} is how many of the matching mails already have their files in the rule's target, {hits} how many mails match.",
+      "en": "{lying} of {hits} matches already lie there",
+      "de": "{lying} von {hits} Treffern liegen so"
+    },
+    {
+      "key": "rules.mail_try_lie_before",
+      "context": "Dimmed after the headline of the dry run of a proposed mail rule: the same count for the rule before the user changed its conditions. {before_lying} is how many of the {before} mails it took lie in the target already.",
+      "en": "· before {before_lying} of {before}",
+      "de": "· vorher {before_lying} von {before}"
+    },
+    {
+      "key": "rules.mail_confirm_when",
+      "context": "Label of the conditions line in the dialog that confirms a rule proposed from mail. One word.",
+      "en": "If",
+      "de": "Wenn"
+    },
+    {
+      "key": "rules.mail_confirm_mail_after",
+      "context": "Label of the line that says what happens to the mail after its files are filed, in the dialog that confirms a rule proposed from mail.",
+      "en": "Mail after",
+      "de": "Mail danach"
+    },
+    {
+      "key": "rules.mail_confirm_move_to",
+      "context": "Words in front of the folder field of the dialog that confirms a rule proposed from mail: the mail is moved to that folder of its account.",
+      "en": "move to",
+      "de": "verschieben nach"
+    },
+    {
+      "key": "rules.mail_confirm_own_folders",
+      "context": "Dimmed note after the folder field of the dialog that confirms a rule proposed from mail. {account} is the name of the mail account.",
+      "en": "only folders of {account}",
+      "de": "nur Ordner von {account}"
+    },
+    {
+      "key": "rules.mail_confirm_folder_shown",
+      "context": "Dimmed line after the folder field of the dialog that confirms a rule proposed from mail: the folder as the user knows it, the account and the folder joined by a chevron. {account} is the name of the mail account, {folder} the folder name as the mail view shows it (the inbox is the word for inbox, not the server name).",
+      "en": "{account} › {folder}",
+      "de": "{account} › {folder}"
+    },
+    {
       "key": "rules.try_heading",
       "context": "Heading of the section below the rule form that lists the documents the rule would match, as a live try. One or two words.",
       "en": "Try",
@@ -7849,6 +8083,18 @@
       "de": "vor {count} Std."
     },
     {
+      "key": "filing_status.from_mail",
+      "context": "Part of the reason line of a read error on the status page when the file came as a mail attachment. {sender} is the name of the sender.",
+      "en": "Mail from {sender}",
+      "de": "Mail von {sender}"
+    },
+    {
+      "key": "filing_status.show_mail",
+      "context": "Button on an error row of the status page for a file that came as a mail attachment. Opens that mail.",
+      "en": "Show mail",
+      "de": "Mail zeigen"
+    },
+    {
       "key": "filing_status.show_file",
       "context": "Link under the selected error on the status page. Shows the file with the error in the file list.",
       "en": "Show file",
@@ -7983,8 +8229,8 @@
     {
       "key": "hermes_chat.subtitle",
       "context": "Hermes chat (F2): Line under the heading of the Hermes chat window. Beta says the feature is new and may change.",
-      "en": "sorts your documents · Beta",
-      "de": "sortiert deine Dokumente · Beta"
+      "en": "recognises the order of your folders · Beta",
+      "de": "erkennt die Ordnung deiner Ordner · Beta"
     },
     {
       "key": "hermes_chat.esc_hint",
@@ -9025,6 +9271,12 @@
       "de": "{documents} Dokumente, {understood} verstanden"
     },
     {
+      "key": "settings.index_state_counts_with_mails",
+      "context": "Row on the Index page when the index holds mails. {documents} is how many documents the index holds, mails included, {understood} how many of them the AI has read and sorted, {mails} how many of the documents are mails.",
+      "en": "{documents} documents, {understood} understood · {mails} of them mails",
+      "de": "{documents} Dokumente, {understood} verstanden · davon {mails} Mails"
+    },
+    {
       "key": "settings.index_state_note",
       "context": "Description under the row with the document counts on the Index page.",
       "en": "The rest runs in the background.",
@@ -9491,6 +9743,18 @@
       "context": "Header of the Monitor page: how long the computer has been running. {time} is a duration such as 3d 4h.",
       "en": "Uptime {time}",
       "de": "Laufzeit {time}"
+    },
+    {
+      "key": "monitor.uptime_days",
+      "context": "Duration since boot on the Monitor page, one day or more. {days} and {hours} are whole numbers; d and T are the abbreviations of day.",
+      "en": "{days} d {hours} h",
+      "de": "{days} T {hours} h"
+    },
+    {
+      "key": "monitor.uptime_hours",
+      "context": "Duration since boot on the Monitor page, less than one day. {hours} and {minutes} are whole numbers.",
+      "en": "{hours} h {minutes} min",
+      "de": "{hours} h {minutes} min"
     },
     {
       "key": "monitor.meter_cpu",
@@ -10445,6 +10709,12 @@
       "context": "Relative date in a file panel for a time less than a day ago. {n} is the number of hours. Keep it short, it must fit a narrow column.",
       "en": "{n} h ago",
       "de": "vor {n} Std."
+    },
+    {
+      "key": "format.mail_day_yesterday",
+      "context": "Date column of a mail list for a mail of yesterday, instead of a day and month.",
+      "en": "yesterday",
+      "de": "gestern"
     },
     {
       "key": "format.date_yesterday",
@@ -11859,8 +12129,8 @@
     {
       "key": "sorting.intro",
       "context": "Filing page of the settings, sentence under the page title: what the page is for. Sources are folders files come from, targets are folders they go into, rules say which file goes where.",
-      "en": "Files from sources go into targets by rules. If no rule matches, the file stays where it is.",
-      "de": "Dateien aus Quellen kommen nach Regeln in Ziele. Passt keine Regel, bleibt die Datei liegen."
+      "en": "Files and mail from sources go into targets by rules. If no rule matches, everything stays where it is.",
+      "de": "Dateien und Mails aus Quellen kommen nach Regeln in Ziele. Passt keine Regel, bleibt alles liegen."
     },
     {
       "key": "sorting.sources_title",
@@ -11997,8 +12267,8 @@
     {
       "key": "sorting.suggest_scheme",
       "context": "Filing page of the settings: main button on the line of a target that has no rules yet. Hermes reads the target and the sources and proposes a whole set of rules, the scheme.",
-      "en": "Hermes: suggest a scheme",
-      "de": "Hermes: Schema vorschlagen"
+      "en": "Hermes: suggest rules",
+      "de": "Hermes: Regeln vorschlagen"
     },
     {
       "key": "sorting.no_scheme",
@@ -16328,9 +16598,9 @@
     },
     {
       "key": "space.measured",
-      "context": "Status bar line of the Platz tab. {ago} is a short time span such as 2 min, {took} how long the measuring took such as 1 min 12 s.",
-      "en": "measured {ago} ago · {took}",
-      "de": "gemessen vor {ago} · {took}"
+      "context": "Status bar line of the Platz tab. {ago} is a short time span such as 2 min.",
+      "en": "measured {ago} ago",
+      "de": "gemessen vor {ago}"
     },
     {
       "key": "space.measuring",
@@ -16527,8 +16797,8 @@
     {
       "key": "space.group_safe_result_hint",
       "context": "Dimmed text after the heading of the safe group on the result: what happened to it.",
-      "en": "can be rebuilt, deleted for good",
-      "de": "neu baubar, endgültig gelöscht"
+      "en": "can be rebuilt · deleted for good, not in the trash",
+      "de": "neu baubar · endgültig gelöscht, nicht im Papierkorb"
     },
     {
       "key": "space.group_decide_hint",
@@ -16915,12 +17185,6 @@
       "de": "eigene Kopien"
     },
     {
-      "key": "space.decide_backups_check",
-      "context": "What to think of before deleting backups.",
-      "en": "cannot be made again",
-      "de": "nicht neu erzeugbar"
-    },
-    {
       "key": "space.hermes_line_backups",
       "context": "Second line under the Backups row in the Platz list, in Hermes' voice: why the user decides.",
       "en": "Hermes: old backup copies; only you know whether you still need them",
@@ -17017,12 +17281,6 @@
       "de": "Nicht angefasst, das entscheidest du:"
     },
     {
-      "key": "space.pane_show_row",
-      "context": "Button in the Hermes pane of the Platz tab that opens one folder the user decides on. {name} is the folder.",
-      "en": "Look at {name}",
-      "de": "{name} ansehen"
-    },
-    {
       "key": "space.pane_field",
       "context": "Hint in the empty field at the foot of the Hermes pane in the Platz tab; the key in brackets is the key that jumps to Hermes.",
       "en": "Ask Hermes … (⌘L)",
@@ -17057,12 +17315,6 @@
       "context": "What the session logs are.",
       "en": "logs",
       "de": "Protokolle"
-    },
-    {
-      "key": "space.decide_session_logs_check",
-      "context": "What is lost when the session logs are deleted.",
-      "en": "history is lost",
-      "de": "Verlauf geht verloren"
     },
     {
       "key": "space.decide_simulators",
@@ -17426,9 +17678,27 @@
     },
     {
       "key": "space.log_deleted_checked",
-      "context": "Log line of a folder that was deleted after the check. {date} is the day it was last used.",
-      "en": "deleted · no build was running, last used {date}",
-      "de": "gelöscht · kein Build lief, zuletzt benutzt {date}"
+      "context": "Log line of a folder that was deleted after the check. {check} is what the check found, e.g. \"no build was running\"; {date} is the day it was last used.",
+      "en": "deleted · {check}, last used {date}",
+      "de": "gelöscht · {check}, zuletzt benutzt {date}"
+    },
+    {
+      "key": "space.log_deleted_used",
+      "context": "Log line of a folder that was deleted, with the day it was last used but no named check. {date} is that day.",
+      "en": "deleted · last used {date}",
+      "de": "gelöscht · zuletzt benutzt {date}"
+    },
+    {
+      "key": "space.log_check_no_build",
+      "context": "The check of a deleted build folder, in the log line, past tense: no build was running.",
+      "en": "no build was running",
+      "de": "kein Build lief"
+    },
+    {
+      "key": "space.log_check_no_tool",
+      "context": "The check of a deleted tool folder, in the log line, past tense. {tool} is the program, e.g. yarn or sccache.",
+      "en": "no {tool} was running",
+      "de": "kein {tool} lief"
     },
     {
       "key": "space.log_done",
@@ -17543,6 +17813,12 @@
       "context": "Verb after a key in the status bar of the Platz tab: Esc goes back.",
       "en": "back",
       "de": "zurück"
+    },
+    {
+      "key": "space.key_scroll",
+      "context": "Verb after the arrow keys in the status bar of the rules page of the Platz tab: they scroll the page.",
+      "en": "scroll",
+      "de": "blättern"
     },
     {
       "key": "space.command.rescan",
@@ -18367,6 +18643,12 @@
       "de": "nur bekannte Werkzeuge"
     },
     {
+      "key": "space.rules_known_folder",
+      "context": "Placeholder in a folder path on the rules page that stands for the folder of any tool ncrs knows, e.g. ~/.cache/<known>. Keep the angle brackets.",
+      "en": "<known>",
+      "de": "<bekannt>"
+    },
+    {
       "key": "space.rules_hint_unavailable_simulators",
       "context": "Dim note after the simulator folder on the rules page: only simulators that Xcode reports as unavailable.",
       "en": "only simulators that are no longer available",
@@ -18399,8 +18681,8 @@
     {
       "key": "space.rules_package_tools",
       "context": "Entry of the safe folders on the rules page: the package managers whose caches count as safe. Keep the product names.",
-      "en": "Yarn, npm, bun, pnpm, pip",
-      "de": "Yarn, npm, bun, pnpm, pip"
+      "en": "sccache, Yarn, npm, bun, pnpm, pip",
+      "de": "sccache, Yarn, npm, bun, pnpm, pip"
     },
     {
       "key": "space.rules_check_tool",
@@ -19119,8 +19401,32 @@
     {
       "key": "hermes_chat.space_also_many",
       "context": "One entry of the line under the card in the chat for several folders of the same kind. {name} is the kind, {count} how many, {size} their size, {group} their group in lower case.",
-      "en": "{name} ×{count} {size} ({group})",
-      "de": "{name} ×{count} {size} ({group})"
+      "en": "{count} more {name} {size} ({group})",
+      "de": "{count} weitere {name} {size} ({group})"
+    },
+    {
+      "key": "hermes_chat.space_kind_rust_builds",
+      "context": "Kind name of the Rust build folders (cargo target folders) in the line under the card in the chat, plural: '3 more Rust builds 11 GB (safe)'.",
+      "en": "Rust builds",
+      "de": "Rust-Builds"
+    },
+    {
+      "key": "hermes_chat.space_hint_backups",
+      "context": "Hint of the Backups row of the card in the chat, in Hermes' voice: why the user decides.",
+      "en": "old backup copies; only you know whether you still need them",
+      "de": "alte Sicherungen; nur du weißt, ob du sie noch brauchst"
+    },
+    {
+      "key": "hermes_chat.space_hint_downloads",
+      "context": "Hint of the Downloads row of the card in the chat, in Hermes' voice.",
+      "en": "your files; I delete nothing here on my own",
+      "de": "deine Dateien; ich lösche hier nichts von selbst"
+    },
+    {
+      "key": "hermes_chat.space_hint_session_logs",
+      "context": "Hint of the session logs row of the card in the chat, in Hermes' voice.",
+      "en": "Claude session logs; old sessions take a lot of room",
+      "de": "Claude-Session-Logs; alte Sitzungen brauchen viel Platz"
     },
     {
       "key": "hermes_chat.space_day_today",
@@ -19195,6 +19501,24 @@
       "de": "Mail: {subject}"
     },
     {
+      "key": "mail.view.compose_status_attached",
+      "context": "Status bar while the mail form is open and has attachments. {name} is the file name of the last attachment, {size} the size of all attachments together.",
+      "en": "{name} attached · {size} together",
+      "de": "{name} angehängt · zusammen {size}"
+    },
+    {
+      "key": "mail.view.compose_status_draft_in",
+      "context": "Status bar while the mail form is open, after the heading. {path} is account and folder where the draft is kept, for example Firma › Drafts.",
+      "en": "Draft in {path}",
+      "de": "Entwurf in {path}"
+    },
+    {
+      "key": "mail.view.tab_title_reply",
+      "context": "Title of the tab that holds the form of an answer. {subject} is the subject of the answer, shortened.",
+      "en": "Reply: {subject}",
+      "de": "Antwort: {subject}"
+    },
+    {
       "key": "mail.view.mode",
       "context": "Mode word at the left end of the status bar of the mail tab. One word.",
       "en": "Mail",
@@ -19243,6 +19567,12 @@
       "de": "{address} · {unread} neu · {since}"
     },
     {
+      "key": "mail.view.head_syncing",
+      "context": "Right end of the head of the mail list while a folder is read for the first time. {inbox} is how many mails the folder holds so far, {folder} its name, {done} how many mails the account has read in all, {folders} how many folders it has, {unread} how many mails are new. Numbers come with thousands separators.",
+      "en": "so far {inbox} in {folder} · {done} in {folders} folders · {unread} new",
+      "de": "bisher {inbox} im {folder} · {done} in {folders} Ordnern · {unread} neu"
+    },
+    {
       "key": "mail.view.no_index_title",
       "context": "Title of the box that replaces the mail list and the mail form when the document index does not exist yet. The index is the database on this computer where ncrs keeps the mails.",
       "en": "Mail needs the document index",
@@ -19271,6 +19601,12 @@
       "context": "Shown in the mail list when the folder holds no mail.",
       "en": "No mails in this folder.",
       "de": "Keine Mails in diesem Ordner."
+    },
+    {
+      "key": "mail.view.loading_mail",
+      "context": "Shown in the reading pane of the mail list while the text of the mail under the cursor is being read from the index.",
+      "en": "Reading the mail …",
+      "de": "Mail wird gelesen …"
     },
     {
       "key": "mail.view.loading",
@@ -19351,10 +19687,16 @@
       "de": "Datei zeigen"
     },
     {
-      "key": "mail.view.state_filed",
-      "context": "First part of the state line of a mail that Hermes filed, over the mail text. {time} is the clock time of the run.",
-      "en": "Filed {time}",
-      "de": "Eingeordnet {time}"
+      "key": "mail.view.footer_attachment",
+      "context": "Part of the line under the mail list: the attachment of the selected mail was filed. {filed} is the words Filed and the name of the file.",
+      "en": "Attachment {filed}",
+      "de": "Anhang {filed}"
+    },
+    {
+      "key": "mail.view.preview_moved",
+      "context": "Line in the box of the mail preview that says what Hermes did: the mail was moved out of the inbox. {place} is the account and folder, such as Privat › Rechnungen.",
+      "en": "Mail moved to {place}",
+      "de": "Mail verschoben nach {place}"
     },
     {
       "key": "mail.view.state_automatic",
@@ -19433,6 +19775,30 @@
       "context": "Text of the box over a mail whose filing waits for the user: the two ways out are the buttons below.",
       "en": "Hermes is not sure where this mail belongs. Choose a place, or let Hermes propose a rule.",
       "de": "Hermes ist nicht sicher, wohin diese Mail gehört. Wähle einen Ort oder lass Hermes eine Regel vorschlagen."
+    },
+    {
+      "key": "mail.view.preview_from_index",
+      "context": "Head line of the preview of a mail whose account cannot be reached. {path} is the account and folder, {stand} the time stamp such as Stand 13:58.",
+      "en": "{path} · from the index, {stand}",
+      "de": "{path} · aus dem Index, {stand}"
+    },
+    {
+      "key": "mail.view.waiting_offline",
+      "context": "Second line in the box over a mail that waits for the user while its account cannot be reached: what is still there. {attachments} is the note about the attachments.",
+      "en": "Text in the index · {attachments}",
+      "de": "Text im Index · {attachments}"
+    },
+    {
+      "key": "mail.view.waiting_offline_no_attachments",
+      "context": "Part of the line in the waiting box while the account cannot be reached: the mail has no attachments.",
+      "en": "no attachments",
+      "de": "keine Anhänge"
+    },
+    {
+      "key": "search.hint_show_in_other",
+      "context": "Hint in the key bar while the search has the keys: Enter shows the file or mail under the cursor in the other panel. Only the phrase, the key cap is drawn separately.",
+      "en": "show in the other panel",
+      "de": "im anderen Panel zeigen"
     },
     {
       "key": "mail.view.file_mail",
@@ -19553,6 +19919,18 @@
       "context": "Row under the head of the mail list: how many mails Hermes cannot decide alone and ask the user about. {count} is the number.",
       "en": "{count} wait for you",
       "de": "{count} warten auf dich"
+    },
+    {
+      "key": "mail.view.hint_filed_by_plan",
+      "context": "Row under the head of the mail list: what the last run of the plan filed. {count} is the number of mails, {time} the clock time the run ended.",
+      "en": "{count} filed {time}",
+      "de": "{count} einsortiert {time}"
+    },
+    {
+      "key": "mail.view.hint_activity",
+      "context": "Row under the head of the mail list: link that opens the activity page, after what the last run of the plan filed.",
+      "en": "Activity",
+      "de": "Aktivität"
     },
     {
       "key": "mail.view.loading_chip",
@@ -19699,6 +20077,48 @@
       "de": "Schließen"
     },
     {
+      "key": "mail.view.key_scroll",
+      "context": "Verb after the key caps for the arrow keys and Page up and down in the key bar of a mail read big: they scroll the mail.",
+      "en": "scroll",
+      "de": "blättern"
+    },
+    {
+      "key": "mail.view.key_step",
+      "context": "Verb after the key caps for the next and the previous mail in the key bar of a mail read big.",
+      "en": "next/previous mail",
+      "de": "nächste/vorige Mail"
+    },
+    {
+      "key": "mail.view.key_copy",
+      "context": "Verb after F5 in the key bar of a mail read big: copies the attachments into the folder of the other panel.",
+      "en": "Copy attachments",
+      "de": "Anhänge kopieren"
+    },
+    {
+      "key": "mail.view.key_switch_view",
+      "context": "Verb after Tab in the key bar of a mail read big: switches between the view and the source text of the mail.",
+      "en": "View/source",
+      "de": "Ansicht/Quelltext"
+    },
+    {
+      "key": "mail.view.key_next_field",
+      "context": "Verb after Tab in the key bar while a mail is written: moves to the next field of the form.",
+      "en": "next field",
+      "de": "nächstes Feld"
+    },
+    {
+      "key": "mail.view.key_back_to_file",
+      "context": "Words after Esc in the key bar of a mail that was opened from a file (Show mail): Esc closes the mail tab and the cursor is back on the file.",
+      "en": "back to the file",
+      "de": "zurück zur Datei"
+    },
+    {
+      "key": "mail.view.key_closes",
+      "context": "Verb after Esc in the key bar of a mail read big: Esc closes the tab.",
+      "en": "closes",
+      "de": "schließt"
+    },
+    {
       "key": "mail.view.status_place",
       "context": "Status bar of the mail tab, after the mode word: where the list is. {place} is the name of the list, for example All inboxes or Private › Inbox.",
       "en": "Mailboxes › {place}",
@@ -19765,6 +20185,12 @@
       "de": "Aktivität"
     },
     {
+      "key": "mail.view.plan_marked",
+      "context": "Dim words behind the heading of the plan for several marked mails: the list the mails were marked in and how many are marked. {list} is the name of the list, {count} the number.",
+      "en": "{list} · {count} marked",
+      "de": "{list} · {count} markiert"
+    },
+    {
       "key": "mail.view.plan_source",
       "context": "Label before the mailbox the mails to be filed lie in, in the plan beside the mail list.",
       "en": "Source",
@@ -19789,6 +20215,24 @@
       "de": "{rule} · Mail danach → {folder}"
     },
     {
+      "key": "mail.view.plan_target_file",
+      "context": "First line of a mail in the plan beside the mail list: the rule that fits a mail and the file its attachment gets. {rule} is the name of the rule, {file} the path of the new file.",
+      "en": "{rule} → {file}",
+      "de": "{rule} → {file}"
+    },
+    {
+      "key": "mail.view.plan_file_there",
+      "context": "First line of a mail in the plan beside the mail list: the attachment of the mail lies in its target already, so nothing is written. {file} is the path of the file.",
+      "en": "= already there: {file}",
+      "de": "= schon da: {file}"
+    },
+    {
+      "key": "mail.view.plan_mail_after",
+      "context": "Second line of a mail in the plan beside the mail list: the mail folder the mail goes to once its attachment is filed. {folder} is the name of the mail folder.",
+      "en": "Mail afterwards → {folder}",
+      "de": "Mail danach → {folder}"
+    },
+    {
       "key": "mail.view.plan_no_rule",
       "context": "One line of the plan beside the mail list for a mail no rule fits.",
       "en": "no rule fits · stays where it is",
@@ -19799,6 +20243,12 @@
       "context": "Link after a mail in the plan beside the mail list that no rule fits: leave the mail where it is and close the plan.",
       "en": "leave it",
       "de": "liegen lassen"
+    },
+    {
+      "key": "mail.view.plan_choices",
+      "context": "Heading over the lines of the plan beside the mail list that the cursor moves over: the rules that fit, choosing a target, making a rule.",
+      "en": "Choices",
+      "de": "Auswahl"
     },
     {
       "key": "mail.view.plan_places",
@@ -19844,9 +20294,9 @@
     },
     {
       "key": "mail.view.status_position",
-      "context": "Right end of the status bar of a mail read big. {place} is the place of the mail in its list, {count} the length of the list.",
-      "en": "Mail {place} of {count}",
-      "de": "Mail {place} von {count}"
+      "context": "Right end of the status bar of a mail read big. {place} is the place of the mail among the new mails of its list, {count} the number of new mails.",
+      "en": "{place} of {count} new",
+      "de": "{place} von {count} neu"
     },
     {
       "key": "mail.view.status_sync",
@@ -19859,6 +20309,12 @@
       "context": "Right end of the status bar of the mail list when Hermes waits for the user to decide about mails. {count} is how many wait. After the dot the words of the button that shows the plan, then the Enter key that presses it.",
       "en": "{count} waiting for you · Show plan ⏎",
       "de": "{count} warten auf dich · Plan zeigen ⏎"
+    },
+    {
+      "key": "mail.view.status_waiting_you",
+      "context": "Left part of the status bar over the mail panels, between the filed-today count and the Activity link: how many mails wait for the user's decision. {count} is the number.",
+      "en": "{count} waiting for you",
+      "de": "{count} warten auf dich"
     },
     {
       "key": "mail.view.compose_attached_by_f5",
@@ -20374,7 +20830,7 @@
       "key": "rules.times_three",
       "context": "Number of times in a sentence: exactly three, one word.",
       "en": "three times",
-      "de": "dreimal"
+      "de": "3-mal"
     },
     {
       "key": "rules.times_n",
@@ -20521,6 +20977,30 @@
       "de": "Sie hat selbst eingeordnet."
     },
     {
+      "key": "activity_rule.question_did",
+      "context": "Explains the question about a rule after its automatic run was undone, instead of the plain note: what the run filed. {date} is the day of the run, {subject} the subject of the mail.",
+      "en": "It filed \"{subject}\" ({date}).",
+      "de": "Sie hat „{subject}“ abgelegt ({date})."
+    },
+    {
+      "key": "activity_page.stage_question_did",
+      "context": "Second line of a rule on the activity page whose run was taken back and whose question is still open. {date} is the day of the run, {subject} the subject of the mail it filed.",
+      "en": "{date} {subject} filed · question open",
+      "de": "{date} {subject} abgelegt · Frage offen"
+    },
+    {
+      "key": "activity_page.stage_locked_conflict",
+      "context": "Second line of a rule on the activity page that must not run by itself because another rule fits the same mail. {rule} is the name of the other rule.",
+      "en": "locked from automatic: rule {rule} fits the same mail",
+      "de": "automatisch gesperrt: Regel {rule} passt auf dieselbe Mail"
+    },
+    {
+      "key": "activity_page.stage_since_confirmed",
+      "context": "Second line of a rule on the activity page that runs by itself and has no undone mail. {date} is the day it switched, {count} how many times the user confirmed it without a change before.",
+      "en": "automatic since {date} · confirmed {count} times without a change",
+      "de": "seit {date} automatisch · {count}-mal ohne Änderung bestätigt"
+    },
+    {
       "key": "activity_rule.leave",
       "context": "Button: keep the rule running automatically.",
       "en": "Leave it",
@@ -20545,6 +21025,12 @@
       "de": "Einsortieren · {account} › {folder}"
     },
     {
+      "key": "filing_view.mail_tab_title_all",
+      "context": "Filing tab for the mails of several mail accounts: title of the tab.",
+      "en": "Tidy up · All inboxes",
+      "de": "Einsortieren · Alle Posteingänge"
+    },
+    {
       "key": "filing_view.mail_waiting",
       "context": "Filing tab for a mailbox: heading over the mails that wait for the user's decision. {count} is how many.",
       "en": "Waiting for you ({count})",
@@ -20567,6 +21053,12 @@
       "context": "Filing tab for a mailbox: how often a rule was confirmed in a row before it may run by itself. {done} is a number from 0 to 3.",
       "en": "OK {done} of 3",
       "de": "OK {done} von 3"
+    },
+    {
+      "key": "filing_view.mail_unsent_answer",
+      "context": "Filing tab for a mailbox: second note of a mail without an attachment whose answer could not be sent. {folder} is the draft folder the answer lies in.",
+      "en": "answer not sent, lies in {folder}",
+      "de": "Antwort nicht gesendet, liegt in {folder}"
     },
     {
       "key": "filing_view.mail_no_attachment",
@@ -20749,6 +21241,18 @@
       "de": "Regel {rule} → {path}"
     },
     {
+      "key": "filing_view.mail_hint_sides",
+      "context": "Right end of the function key line of the filing tab for a mailbox, after the key cap Tab: the key switches between the list of mails (source) and the targets.",
+      "en": "Source / targets",
+      "de": "Quelle / Ziele"
+    },
+    {
+      "key": "filing_view.mail_hint_undo",
+      "context": "Right end of the function key line of the filing tab for a mailbox, after the key cap Command-Z: the key takes the last run back.",
+      "en": "undo",
+      "de": "rückgängig"
+    },
+    {
       "key": "filing_view.mail_pick_target_short",
       "context": "Filing tab for a mailbox: button that asks for a target folder. The key cap F6 is added next to it.",
       "en": "Pick target…",
@@ -20803,10 +21307,22 @@
       "de": "{account}: Passwort abgelehnt seit {time}. Mails aus {account} bleiben liegen, bis {account} wieder verbunden ist; die {count} aus {others} laufen."
     },
     {
+      "key": "filing_view.mail_account_blocked_alone",
+      "context": "Filing tab for a mailbox: red line above the bar when an account cannot be reached and no other account has mails to file. {account} is its name, {time} the clock time since when.",
+      "en": "{account}: password rejected since {time}. Mails from {account} stay where they are until {account} is connected again.",
+      "de": "{account}: Passwort abgelehnt seit {time}. Mails aus {account} bleiben liegen, bis {account} wieder verbunden ist."
+    },
+    {
       "key": "filing_view.mail_problem_changed",
       "context": "Filing tab for a mailbox: one mail that was not filed because it changed after the plan was made. {mail} is the sender and the subject.",
       "en": "{mail}: changed since the plan or no longer there.",
       "de": "{mail}: seit dem Plan geändert oder nicht mehr da."
+    },
+    {
+      "key": "filing_view.mail_ask_head",
+      "context": "Filing tab for a mailbox: heading of the box that asks whether a rule may run by itself; the dim part behind it says how often the rule was confirmed. {rule} is the name of the rule.",
+      "en": "Rule {rule}",
+      "de": "Regel {rule}"
     },
     {
       "key": "filing_view.mail_ask_next",
@@ -20853,8 +21369,44 @@
     {
       "key": "mail_suggest.open",
       "context": "Button in the header of the group of targets on the page Einsortieren, shown only when a mailbox is a source: opens the dialog in which Hermes proposes filing rules learned from mail that was filed before.",
-      "en": "Suggest rules from mail",
-      "de": "Regeln aus Mail vorschlagen"
+      "en": "Hermes: suggest rules",
+      "de": "Hermes: Regeln vorschlagen"
+    },
+    {
+      "key": "sorting.mail_counts",
+      "context": "Page Einsortieren, row of a mail source, between the account chip and the target chips. {count} is how many mails of the account the index holds, {day} the first day of the period, {new} how many are unread.",
+      "en": "{count} mails · since {day} · {new} new",
+      "de": "{count} Mails · ab {day} · {new} neu"
+    },
+    {
+      "key": "sorting.stages_title",
+      "context": "Page Einsortieren, heading of the box that explains the three stages of a rule: suggestion, with OK, automatic.",
+      "en": "Stages per rule",
+      "de": "Stufen je Regel"
+    },
+    {
+      "key": "sorting.stage_suggestion",
+      "context": "Page Einsortieren, first stage of a rule in the box of stages: Hermes found it, nothing is filed by it yet. One word as a chip.",
+      "en": "Suggestion",
+      "de": "Vorschlag"
+    },
+    {
+      "key": "sorting.stage_suggestion_note",
+      "context": "Page Einsortieren, under the stage Suggestion: ncrs only plans, the user says OK in the plan.",
+      "en": "Hermes found it. Nothing is filed: ncrs plans, you say OK in the plan.",
+      "de": "Hermes hat sie gefunden. Nichts passiert: ncrs plant, du sagst im Plan OK."
+    },
+    {
+      "key": "sorting.stage_automatic_note",
+      "context": "Page Einsortieren, under the stage Automatic: the rule files without asking and every run is on the activity page.",
+      "en": "Runs by itself, shows on the activity page.",
+      "de": "Läuft allein, steht in Aktivität."
+    },
+    {
+      "key": "sorting.stages_footer",
+      "context": "Page Einsortieren, last line of the box of stages. {count} is how many OKs in the plan without a change a rule needs before ncrs asks whether it may run by itself.",
+      "en": "Mail filed that way before counts as evidence. After {count} OKs in the plan without a change ncrs asks whether the rule may run by itself. Switching earlier is done by hand, with a warning.",
+      "de": "Früher, schon so abgelegte Mails zählen als Beleg. Nach {count} OKs im Plan ohne Änderung fragt ncrs, ob die Regel allein laufen darf. Früher umschalten geht von Hand, mit Warnung."
     },
     {
       "key": "mail_suggest.line",
@@ -20966,9 +21518,9 @@
     },
     {
       "key": "mail_suggest.if_sender",
-      "context": "Condition of a proposed mail rule, after the label If: the sender address of the mail is a given one. Takes the address.",
-      "en": "the sender address “{address}” is",
-      "de": "die Absenderadresse „{address}“ ist"
+      "context": "Condition of a proposed mail rule, after the label If: the sender of the mail contains a given address, worded as the rule dialog words it. Takes the address.",
+      "en": "the sender of the mail contains “{address}”",
+      "de": "der Absender der Mail „{address}“ enthält"
     },
     {
       "key": "mail_suggest.then_attach",
@@ -21065,6 +21617,12 @@
       "context": "Added to the line under a file panel while the cursor is on a file that was sent by mail from ncrs. {recipient} is the recipient as the user saw it, {date} the day it was sent as day.month.year.",
       "en": "Sent by mail to {recipient} · {date}",
       "de": "Per Mail gesendet an {recipient} · {date}"
+    },
+    {
+      "key": "panel_footer.sent_by_mail_from",
+      "context": "Like panel_footer.sent_by_mail, with the mail account the file went out with. {recipient} is the recipient as the user saw it, {date} the day and time it was sent, {account} the name of the mail account.",
+      "en": "Sent by mail to {recipient} · {date} · {account}",
+      "de": "Per Mail gesendet an {recipient} · {date} · {account}"
     },
     {
       "key": "hermes_chat.mail_ask_reply",
@@ -21308,9 +21866,9 @@
     },
     {
       "key": "mail.view.compose_sending",
-      "context": "Status in the head while the mail goes out. {done} and {total} are kilobytes",
-      "en": "Sending · {done} of {total} KB",
-      "de": "Wird gesendet · {done} von {total} KB"
+      "context": "Status in the head while the mail goes out. {done} and {total} are sizes with their unit, for example 412 KB",
+      "en": "Sending · {done} of {total}",
+      "de": "Wird gesendet · {done} von {total}"
     },
     {
       "key": "mail.view.files_many",
@@ -21343,6 +21901,18 @@
       "de": "Entwürfe"
     },
     {
+      "key": "mail.view.folder_inbox",
+      "context": "Name shown for a mail account's incoming folder, which the server calls INBOX. Plain folder name",
+      "en": "Inbox",
+      "de": "Posteingang"
+    },
+    {
+      "key": "mail.view.folder_trash",
+      "context": "Name shown for a mail account's trash folder when the server calls it Trash. Plain folder name",
+      "en": "Trash",
+      "de": "Papierkorb"
+    },
+    {
       "key": "mail.view.compose_not_sent",
       "context": "Status in the head when the mail did not go out. {reason} says why",
       "en": "Not sent: {reason} · draft stays",
@@ -21353,6 +21923,12 @@
       "context": "Line under the head when the mail did not go out. {path} is account and folder of the draft",
       "en": "The draft is in {path}, text and attachments stay as they are",
       "de": "Der Entwurf liegt in {path}, Text und Anhänge bleiben, wie sie sind"
+    },
+    {
+      "key": "mail.view.compose_draft_lies_short",
+      "context": "Part of the banner of an answer that did not go out, after “Not sent: … · draft stays”. {path} is account and folder of the draft",
+      "en": "is in {path}",
+      "de": "liegt in {path}"
     },
     {
       "key": "mail.view.compose_stays",
@@ -21525,8 +22101,14 @@
     {
       "key": "job.mail_sync",
       "context": "Status bar: name of the running job that reads a mail account for the first time. The counter and the account name follow.",
-      "en": "Reading mail",
-      "de": "Mail lesen"
+      "en": "Syncing mail",
+      "de": "Gleiche ab…"
+    },
+    {
+      "key": "job.mail_sync_eta",
+      "context": "Status bar, after the account name of the running mail read: how many minutes it still needs at the rate so far. Takes the number of minutes.",
+      "en": "about {minutes} min",
+      "de": "etwa {minutes} min"
     },
     {
       "key": "mail_suggest.beleg",
@@ -21609,20 +22191,20 @@
     {
       "key": "activity_undo.mail_title",
       "context": "Title of the dialog on the activity page that asks whether one mail of a run should be undone.",
-      "en": "Undo this mail?",
-      "de": "Mail rückgängig machen?"
+      "en": "Undo",
+      "de": "Rückgängig"
     },
     {
       "key": "activity_undo.preview_mail_item_back",
       "context": "Line of the undo dialog for one mail that is moved back on the server. {place} is the mail folder it returns to, {files} the files of it that are removed from the disk.",
-      "en": "Back to {place}. Removed: {files}.",
-      "de": "Zurück nach {place}. Entfernt: {files}."
+      "en": "The mail goes back to {place}, {files} to the trash.",
+      "de": "Mail geht zurück nach {place}, {files} in den Papierkorb."
     },
     {
       "key": "activity_undo.preview_mail_item_stays",
       "context": "Line of the undo dialog for one mail that stays where it is on the server. {place} is the mail account, {files} the files of it that are removed from the disk.",
-      "en": "The mail stays in the account {place}. Removed: {files}.",
-      "de": "Die Mail bleibt im Konto {place}. Entfernt: {files}."
+      "en": "The mail stays in {place}, {files} to the trash.",
+      "de": "Mail bleibt in {place}, {files} in den Papierkorb."
     },
     {
       "key": "search.mail_attachment_one",
@@ -21693,26 +22275,14 @@
     {
       "key": "activity_page.stage_oks_missing",
       "context": "Second line of a rule on the activity page that is still working with OK. {count} is how many more OKs without a change it needs before Hermes asks to make it automatic.",
-      "en": "{count} more OKs · confirm by hand until then",
-      "de": "noch {count} OKs · bis dahin von Hand bestätigen"
+      "en": "{count} more OKs · by hand earlier, with a warning",
+      "de": "noch {count} OKs · früher von Hand, mit Warnung"
     },
     {
       "key": "activity_page.stage_runs_alone",
       "context": "Second line of a rule on the activity page that runs by itself: every run is in the journal and can be taken back.",
       "en": "runs by itself · every run is in the journal",
       "de": "läuft allein · jeder Lauf steht im Verlauf"
-    },
-    {
-      "key": "activity_page.title",
-      "context": "Title of the activity page of the settings.",
-      "en": "Activity",
-      "de": "Aktivität"
-    },
-    {
-      "key": "activity_page.subtitle",
-      "context": "Line under the title of the activity page.",
-      "en": "What Hermes is doing right now, and the latest runs that moved files and mails, newest first.",
-      "de": "Was Hermes gerade tut, und die letzten Läufe, die Dateien und Mails bewegt haben, neueste zuerst."
     },
     {
       "key": "activity_page.summary_waiting",
@@ -21745,6 +22315,12 @@
       "de": "rückgängig gemacht · {file} im Papierkorb · Mail in {place}"
     },
     {
+      "key": "activity_page.run_from",
+      "context": "Dim part of a run line in the activity list: the one folder all files of the run came from, for example Sorted from ~/Downloads. {folder} is the folder, with the home folder written ~.",
+      "en": "from {folder}",
+      "de": "aus {folder}"
+    },
+    {
       "key": "activity_page.show_all",
       "context": "Button under the list of runs on the activity page: read all older runs too.",
       "en": "Show all",
@@ -21753,8 +22329,8 @@
     {
       "key": "activity_page.older_runs",
       "context": "Dim text beside the button that shows all runs. {date} is the day of the oldest run listed.",
-      "en": "older runs before {date}",
-      "de": "ältere Läufe vor {date}"
+      "en": "older runs back to {date}",
+      "de": "ältere Läufe bis {date}"
     },
     {
       "key": "activity_page.stage_locked_password",
@@ -21817,6 +22393,12 @@
       "de": "Jeder Lauf steht danach hier unter Verlauf und lässt sich rückgängig machen."
     },
     {
+      "key": "activity_ask.note_earlier_mails",
+      "context": "Third line of the question whether a rule may run by itself from now on: how many mails filed earlier by this rule the change covers. {count} is that number.",
+      "en": "{count} earlier mails of this rule are filed the same way.",
+      "de": "Dazu liegen {count} frühere Mails dieser Regel so."
+    },
+    {
       "key": "activity_ask.note_early",
       "context": "Second line of the question whether a rule may run by itself before it was confirmed often enough.",
       "en": "Then ncrs files new mails without putting them in the plan.",
@@ -21873,8 +22455,8 @@
     {
       "key": "mail_view.read_earlier_all_filed",
       "context": "Hint next to the title of the sender's earlier mails when all of them were filed.",
-      "en": "all filed the same way",
-      "de": "alle gleich einsortiert"
+      "en": "all filed the same way · Enter opens",
+      "de": "alle eingeordnet · Enter öffnet"
     },
     {
       "key": "mail_view.read_earlier_gone",
@@ -21891,8 +22473,8 @@
     {
       "key": "mail_view.read_folder",
       "context": "Account fact in the head of a mail page. {path} is the account and folder the mail lies in.",
-      "en": "{path}",
-      "de": "{path}"
+      "en": "Folder {path}",
+      "de": "Ordner {path}"
     },
     {
       "key": "mail_view.read_images_blocked",
@@ -21903,14 +22485,14 @@
     {
       "key": "mail_view.read_suggest_rule",
       "context": "Button in the state line of a mail that waits for the user: Hermes proposes a rule for it.",
-      "en": "Suggest rule",
-      "de": "Regel vorschlagen"
+      "en": "Have a rule suggested",
+      "de": "Regel vorschlagen lassen"
     },
     {
       "key": "mail_view.read_waiting_rest",
       "context": "State line of a mail that waits for the user, after the word Waiting.",
-      "en": "no rule yet, nothing was filed",
-      "de": "noch keine Regel, nichts einsortiert"
+      "en": "no rule fits",
+      "de": "keine Regel passt"
     },
     {
       "key": "file_mail_box.in_trash",
@@ -21983,6 +22565,12 @@
       "context": "Dim first line of the box about the mail of a file. {line} is the sentence that says who sent the mail and when, {account} the account that holds it.",
       "en": "{line} · {account}",
       "de": "{line} · {account}"
+    },
+    {
+      "key": "file_mail_box.as_of",
+      "context": "Added to the dim first line of the box when the account does not answer: when the account was last read, so the user sees how old the stored mail is. {clock} is the time of day, for example 13:58.",
+      "en": "{line} · as of {clock}",
+      "de": "{line} · Stand {clock}"
     }
   ]
 }

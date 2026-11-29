@@ -5,7 +5,7 @@ use iced::widget::{column, container, row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
-use ncrs_ui_kit::format::{shown_path, size_compact};
+use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::space_legend::{space_legend, LegendEntry};
@@ -109,7 +109,7 @@ fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 ctx.lang.text(Msg::SpaceLegendEntry),
                 &[
                     ("{label}", ctx.lang.text(label)),
-                    ("{size}", &size_compact(*bytes, ctx.lang)),
+                    ("{size}", &size_compact_gb(*bytes, ctx.lang)),
                 ],
             ),
             color: group_color(*group, palette),
@@ -121,8 +121,8 @@ fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let used_of = fill_template(
         ctx.lang.text(Msg::SpaceUsedOf),
         &[
-            ("{used}", &size_compact(used, ctx.lang)),
-            ("{total}", &size_compact(total, ctx.lang)),
+            ("{used}", &size_compact_gb(used, ctx.lang)),
+            ("{total}", &size_compact_gb(total, ctx.lang)),
             ("{free}", marker),
         ],
     );
@@ -130,7 +130,7 @@ fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let used_line = row![
         page_line(before.to_owned(), font_size::SMALL, palette.text),
         page_line(
-            size_compact(free, ctx.lang),
+            size_compact_gb(free, ctx.lang),
             font_size::SMALL,
             palette.success
         ),

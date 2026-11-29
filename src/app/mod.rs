@@ -283,6 +283,9 @@ pub struct App {
     mail_hermes_pane: bool,
     /// The mailboxes of the config.
     mail_accounts: Vec<ncrs_config::config::MailAccount>,
+    /// What the status bar over file panels says about the mail accounts once the Mail tab is
+    /// closed: when they were read and which one is out of reach.
+    mail_last_read: mail::MailLastRead,
     /// `[mail] images_always`: senders whose mails load remote images without asking.
     mail_images_always: Vec<String>,
     /// What the Mail tab reads and acts through; built on first use, dropped when the accounts change.

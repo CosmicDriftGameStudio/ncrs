@@ -6,7 +6,8 @@ use std::path::PathBuf;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::format::shown_path;
 
-use super::{ask_move, note_error, nothing, FilingAsk, Outcome};
+use super::jobs::{job_task, Job};
+use super::{ask_move, note_error, nothing, quiet, FilingAsk, Outcome};
 use crate::action::Action;
 use crate::ctx::{Ctx, FilingTarget};
 use crate::message::{Message, TargetPickMessage};
@@ -20,9 +21,15 @@ pub struct TargetPick {
     pub mails: Vec<MailRef>,
     /// Subject of the first mail.
     pub subject: String,
+    /// The name of the attachment when one mail with one attachment is filed.
+    pub file_name: Option<String>,
     /// In the order the tree shows them.
     pub targets: Vec<FilingTarget>,
     pub cursor: usize,
+    /// The folders below each target, once listed; until then only the targets show.
+    pub below: Vec<(ncrs_index::TargetId, Vec<PathBuf>)>,
+    /// The folder below the target at `cursor` the files go to; `None` for the target itself.
+    pub subfolder: Option<PathBuf>,
     /// The mails go to `folders[folder_cursor]` after the files are filed.
     pub move_after: bool,
     /// `(folder, label)` of the account of the mails.
@@ -31,12 +38,24 @@ pub struct TargetPick {
 }
 
 impl TargetPick {
+    /// The folders listed below the target at `index`.
+    pub fn below_target(&self, index: usize) -> &[PathBuf] {
+        let Some(target) = self.targets.get(index) else {
+            return &[];
+        };
+        self.below
+            .iter()
+            .find(|(id, _)| *id == target.id)
+            .map_or(&[], |(_, folders)| folders.as_slice())
+    }
+
     pub fn current(&self) -> Option<&FilingTarget> {
         self.targets.get(self.cursor)
     }
 
     /// The target brings its own folder for the mail: the check and the folder follow it.
     fn follow_target(&mut self) {
+        self.subfolder = None;
         let at = self
             .current()
             .and_then(|target| target.mail_folder.clone())
@@ -77,17 +96,42 @@ pub fn open(state: &mut State, ask: FilingAsk, ctx: &Ctx) -> Outcome {
             )
         })
         .collect();
+    let file_name = state
+        .body()
+        .filter(|body| ask.mails.len() == 1 && body.attachments.len() == 1)
+        .zip(state.current().filter(|current| current.id == first.id))
+        .and_then(|(body, _)| body.attachments.first())
+        .map(|attachment| attachment.file_name.clone());
     let mut pick = TargetPick {
         mails: ask.mails,
         subject: ask.subject,
+        file_name,
         targets,
         cursor: 0,
+        below: Vec::new(),
+        subfolder: None,
         move_after: false,
         folders,
         folder_cursor: 0,
     };
     pick.follow_target();
+    let listed = pick
+        .targets
+        .iter()
+        .map(|target| (target.id.clone(), target.path.clone()))
+        .collect();
     state.target_pick = Some(pick);
+    quiet(job_task(ctx, Job::TargetFolders(listed)))
+}
+
+/// The folders below the targets are listed: the tree shows them.
+pub fn folders_listed(
+    state: &mut State,
+    listed: Vec<(ncrs_index::TargetId, Vec<PathBuf>)>,
+) -> Outcome {
+    if let Some(pick) = state.target_pick.as_mut() {
+        pick.below = listed;
+    }
     nothing()
 }
 
@@ -97,6 +141,11 @@ pub fn update(state: &mut State, message: TargetPickMessage) -> Outcome {
             TargetPickMessage::Cursor(index) => {
                 pick.cursor = index.min(pick.targets.len().saturating_sub(1));
                 pick.follow_target();
+            }
+            TargetPickMessage::Subfolder { target, folder } => {
+                pick.cursor = target.min(pick.targets.len().saturating_sub(1));
+                pick.follow_target();
+                pick.subfolder = pick.below_target(pick.cursor).get(folder).cloned();
             }
             TargetPickMessage::Folder(index) => {
                 pick.folder_cursor = index.min(pick.folders.len().saturating_sub(1));
@@ -140,6 +189,7 @@ pub fn confirm(state: &mut State) -> Outcome {
     let Some(target) = pick.current().map(|chosen| chosen.id.clone()) else {
         return nothing();
     };
+    let subfolder = pick.subfolder.clone().unwrap_or_default();
     let move_after = pick
         .move_after
         .then(|| {
@@ -154,6 +204,7 @@ pub fn confirm(state: &mut State) -> Outcome {
         .map(|mail| Action::FileMailTo {
             mail,
             target: target.clone(),
+            subfolder: subfolder.clone(),
             move_after: move_after.clone(),
         })
         .collect();

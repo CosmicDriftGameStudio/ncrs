@@ -16,10 +16,11 @@ use ncrs_i18n::{Language, Msg};
 mod card;
 mod row_button;
 mod rule_row;
+pub use card::TITLE_SEPARATOR;
 use card::{card_group, with_lines_below, Built};
 pub use card::{card_title, LABEL_WIDTH};
 pub use row_button::{button_row, pressable, RowButton, RowFocus, RowKey};
-pub use rule_row::{RuleCells, RuleNote};
+pub use rule_row::{RuleCells, RuleStageCell};
 
 /// How much of the cursor ink a hint keeps on the cursor fill.
 const HINT_ON_CURSOR_ALPHA: f32 = 0.7;
@@ -360,12 +361,18 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         palette: &Palette,
     ) -> Self {
         let build = |marked| button_row(None, &buttons, marked, palette);
-        Self {
+        let only_text = buttons.is_empty();
+        let mut built = Self {
             problem,
             list_indent: Some(0.0),
             ..Self::text(String::new(), empty, build(None))
         }
-        .with_buttons(pressable(&buttons), build)
+        .with_buttons(pressable(&buttons), build);
+        if only_text {
+            // No button: the line is a note under the list, not a form row with an empty title.
+            built.layout = RowLayout::Note;
+        }
+        built
     }
 
     /// The keys of `messages` go with the control `build` draws; `build`

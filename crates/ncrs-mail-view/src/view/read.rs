@@ -4,14 +4,16 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use iced::widget::{column, container, row, text, Column};
+use iced::widget::{button, column, container, rich_text, row, span, text, Column};
 use iced::{alignment, Element, Length, Padding};
-use ncrs_core::{EntryDetails, FileEntry, Selection};
+use ncrs_core::{Column as FileColumn, DateFormat, EntryDetails, FileEntry, Selection, SizeFormat};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::column_header::ColumnLayout;
 use ncrs_ui_kit::compare_cell::CompareCell;
-use ncrs_ui_kit::file_row::{file_row, state_glyph, RowClick, RowExtras, SizeProgress};
-use ncrs_ui_kit::format::{home_relative, size_compact, stamp_with_weekday};
+use ncrs_ui_kit::file_row::{
+    file_row, state_glyph, state_glyph_inked, RowClick, RowExtras, SizeProgress,
+};
+use ncrs_ui_kit::format::{home_relative, size_compact, stamp_dated_of, stamp_with_weekday};
 use ncrs_ui_kit::git_mark::GitCell;
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::kit::{self, Icon, Tone};
@@ -31,7 +33,10 @@ use crate::source::{AttachmentItem, AttachmentProblem, MailFiling};
 use crate::state::State;
 use crate::texts::fill;
 
-const ATTACHMENT_FILE_WIDTH: f32 = 440.0;
+const ATTACHMENT_FILE_WIDTH: f32 = 470.0;
+
+/// No date and no Hermes column: the size follows the name, and the state follows the row.
+const ATTACHMENT_COLUMNS: [FileColumn; 2] = [FileColumn::Icon, FileColumn::Name];
 
 fn entry_of(attachment: &AttachmentItem) -> FileEntry {
     FileEntry {
@@ -93,12 +98,14 @@ fn head<'a>(
         label: ctx.lang.text(Msg::MailViewFactFrom),
         value: from,
         chip: "",
+        alert: "",
     }];
     if let Some(loaded) = body {
         left.push(MailFact {
             label: ctx.lang.text(Msg::MailViewFactTo),
             value: &loaded.to,
             chip: "",
+            alert: "",
         });
     }
     let right = vec![
@@ -106,11 +113,13 @@ fn head<'a>(
             label: ctx.lang.text(Msg::MailViewFactDate),
             value: date,
             chip: "",
+            alert: "",
         },
         MailFact {
             label: ctx.lang.text(Msg::MailViewFactAccount),
             value: folder_line,
             chip: &item.account_label,
+            alert: "",
         },
     ];
     mail_read_head(
@@ -143,7 +152,7 @@ fn folder_line(state: &State, ctx: ViewCtx<'_>) -> String {
 /// "27.11. 14:02 · Regel Stadtwerke Nord, automatisch → Privat › Rechnungen".
 fn filed_rest(filing: &MailFiling, state: &State, ctx: ViewCtx<'_>) -> Option<String> {
     let at = filing.filed_at?;
-    let when = ncrs_ui_kit::format::stamp_short_of(Some(at), ctx.now, ctx.lang);
+    let when = stamp_dated_of(Some(at), ctx.now, ctx.lang);
     let manner = match filing.automatic {
         Some(true) => Some(ctx.lang.text(Msg::MailViewStateAutomatic)),
         Some(false) => Some(ctx.lang.text(Msg::MailViewStateWithOk)),
@@ -167,10 +176,11 @@ fn band<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> 
     let filing = state.body()?.filing.as_ref()?;
     let detail = state.shown.recognized_line.as_str();
     if filing.waiting {
+        let word = format!("{}:", state_label(HermesFileState::Inquiry, ctx.lang));
         return Some(mail_state_band(
             MailStateBand {
                 state: HermesFileState::Inquiry,
-                word: state_label(HermesFileState::Inquiry, ctx.lang),
+                word: &word,
                 rest: ctx.lang.text(Msg::MailViewReadWaitingRest),
                 detail,
                 link: Some(activity_link(ctx)),
@@ -198,12 +208,30 @@ fn band<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> 
     ))
 }
 
-fn attachment<'a>(item: &'a AttachmentItem, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+fn attachment<'a>(
+    item: &'a AttachmentItem,
+    under_cursor: bool,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
     let palette = ctx.palette;
     let open = item.filed_as.clone().map(Message::ShowFile);
+    let cursor_ink = under_cursor.then_some(palette.cursor_text);
+    let dim_ink = cursor_ink.unwrap_or(palette.dim_text);
+    let plain_ink = cursor_ink.unwrap_or(palette.text);
+    let link_ink = cursor_ink.unwrap_or(palette.accent);
+    let body_text = |content: String, ink: iced::Color| -> Element<'a, Message> {
+        text(content)
+            .size(font_size::BODY)
+            .color(ink)
+            .wrapping(iced::widget::text::Wrapping::None)
+            .into()
+    };
     let listed = file_row(
         &entry_of(item),
-        Selection::default(),
+        Selection {
+            cursor: under_cursor,
+            ..Selection::default()
+        },
         true,
         palette,
         move |click| match (click, open.clone()) {
@@ -212,7 +240,14 @@ fn attachment<'a>(item: &'a AttachmentItem, ctx: ViewCtx<'a>) -> Element<'a, Mes
         },
         iced::widget::Row::new(),
         RowExtras {
-            columns: ColumnLayout::standard(ctx.lang),
+            columns: ColumnLayout {
+                columns: &ATTACHMENT_COLUMNS,
+                widths: &[],
+                date_format: DateFormat::Iso,
+                size_format: SizeFormat::Readable,
+                lang: ctx.lang,
+                git: false,
+            },
             special: None,
             hermes: None,
             compare: CompareCell::default(),
@@ -234,22 +269,39 @@ fn attachment<'a>(item: &'a AttachmentItem, ctx: ViewCtx<'a>) -> Element<'a, Mes
                 .parent()
                 .map(|folder| home_relative(folder, ctx.home))
                 .unwrap_or_default();
-            after.push(state_glyph(HermesFileState::Filed, palette, 0.0));
-            after.push(state_word(HermesFileState::Filed, "", ctx));
-            after.push(kit::paragraph(format!("\u{2192} {name}"), palette));
-            after.push(kit::dim(
+            after.push(state_glyph_inked(
+                HermesFileState::Filed,
+                palette,
+                0.0,
+                cursor_ink,
+            ));
+            after.push(state_word(HermesFileState::Filed, "", ctx, cursor_ink));
+            after.push(body_text(format!("\u{2192} {name}"), plain_ink));
+            after.push(body_text(
                 fill(
                     ctx.lang,
                     Msg::MailViewReadAttachmentIn,
                     &[("{folder}", &folder)],
                 ),
-                palette,
+                dim_ink,
             ));
-            after.push(kit::text_link(
-                ctx.lang.text(Msg::MailViewShowFile),
-                Message::ShowFile(path.clone()),
-                palette,
-            ));
+            after.push(body_text("\u{b7}".to_owned(), dim_ink));
+            let link_label: Element<'a, Message> =
+                rich_text([
+                    span::<(), _>(ctx.lang.text(Msg::MailViewShowFile).to_owned())
+                        .color(link_ink)
+                        .underline(true),
+                ])
+                .size(font_size::BODY)
+                .wrapping(iced::widget::text::Wrapping::None)
+                .into();
+            after.push(
+                button(link_label)
+                    .padding(0)
+                    .on_press(Message::ShowFile(path.clone()))
+                    .style(theme::named_link_button(palette))
+                    .into(),
+            );
         }
         (Some(state @ HermesFileState::Inquiry), _) => {
             after.push(state_glyph(state, palette, 0.0));
@@ -257,6 +309,7 @@ fn attachment<'a>(item: &'a AttachmentItem, ctx: ViewCtx<'a>) -> Element<'a, Mes
                 state,
                 ctx.lang.text(Msg::MailViewReadWaitingRest),
                 ctx,
+                cursor_ink,
             ));
         }
         _ => {}
@@ -264,6 +317,8 @@ fn attachment<'a>(item: &'a AttachmentItem, ctx: ViewCtx<'a>) -> Element<'a, Mes
     let mut block = Column::new().push(mail_attachment_line(MailAttachmentLine {
         file_width: ATTACHMENT_FILE_WIDTH,
         file: listed,
+        size: size_compact(item.size, ctx.lang),
+        dim_ink,
         after,
     }));
     if item.problem == Some(AttachmentProblem::Encrypted) {
@@ -287,15 +342,36 @@ fn attachment<'a>(item: &'a AttachmentItem, ctx: ViewCtx<'a>) -> Element<'a, Mes
             .width(Length::Fill),
         );
     }
+    if under_cursor {
+        let cursor = palette.cursor;
+        return container(block)
+            .width(Length::Fill)
+            .style(move |_| container::Style {
+                background: Some(iced::Background::Color(cursor)),
+                ..container::Style::default()
+            })
+            .into();
+    }
     block.into()
 }
 
 /// The state word in its colour, with what follows it in the same colour.
-fn state_word<'a>(state: HermesFileState, note: &str, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    text(format!("{}{note}", state_label(state, ctx.lang)))
+fn state_word<'a>(
+    state: HermesFileState,
+    note: &str,
+    ctx: ViewCtx<'a>,
+    on_cursor: Option<iced::Color>,
+) -> Element<'a, Message> {
+    let label = state_label(state, ctx.lang);
+    let shown = if note.is_empty() {
+        label.to_owned()
+    } else {
+        format!("{label}: {note}")
+    };
+    text(shown)
         .size(font_size::BODY)
         .font(APP_FONT_BOLD)
-        .color(theme::hermes_state_color(ctx.palette, state))
+        .color(on_cursor.unwrap_or_else(|| theme::hermes_state_color(ctx.palette, state)))
         .wrapping(iced::widget::text::Wrapping::None)
         .into()
 }
@@ -362,8 +438,8 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             None::<Element<'a, Message>>,
             palette,
         ));
-        for listed in &loaded.attachments {
-            page = page.push(attachment(listed, ctx));
+        for (index, listed) in loaded.attachments.iter().enumerate() {
+            page = page.push(attachment(listed, index == 0, ctx));
         }
     }
     let text_hidden = item.gone_since.is_some() && !state.stored_shown;

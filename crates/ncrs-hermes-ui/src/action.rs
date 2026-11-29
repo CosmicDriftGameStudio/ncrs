@@ -44,6 +44,8 @@ pub enum Action {
     ShowPage(HermesPage),
     /// Shows the file in the active panel.
     RevealFile(PathBuf),
+    /// Opens the mail the file came with.
+    ShowMailOfFile(PathBuf),
     /// The module of the previous settings is gone: the one of this
     /// generation starts now.
     FilingRestarted(u64),

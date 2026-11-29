@@ -133,6 +133,12 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
         ]);
         return hints;
     }
+    if state.show_rules() {
+        return vec![
+            ("\u{2191}\u{2193}".to_owned(), Msg::SpaceKeyScroll),
+            ("Esc".to_owned(), Msg::SpaceKeyBack),
+        ];
+    }
     let space_key = ctx.lang.text(Msg::SpaceKeyNameSpace).to_owned();
     if state.result().is_some() {
         let mut hints = vec![
@@ -242,10 +248,7 @@ pub fn measured_line(state: &State, ctx: ViewCtx<'_>) -> String {
     match state.scan() {
         Some(scan) => fill_template(
             ctx.lang.text(Msg::SpaceMeasured),
-            &[
-                ("{ago}", &crate::texts::ago_text(ctx.now, scan.measured_at)),
-                ("{took}", &crate::texts::took_text(scan.took, ctx.lang)),
-            ],
+            &[("{ago}", &crate::texts::ago_text(ctx.now, scan.measured_at))],
         ),
         None => String::new(),
     }

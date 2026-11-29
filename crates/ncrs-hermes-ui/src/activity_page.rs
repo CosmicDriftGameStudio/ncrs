@@ -6,7 +6,9 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
-use ncrs_filing::filing::{ActivityBatch, ActivityMail, ActivityRuleStage, ActivityUndo};
+use ncrs_filing::filing::{
+    ActivityBatch, ActivityMail, ActivityRuleStage, ActivityUndo, UndoneFiling, UndoneMail,
+};
 use ncrs_index::{BatchId, DocumentId, RuleId};
 
 /// How many runs the page lists, until the user asks for all.
@@ -28,6 +30,10 @@ pub struct UndoResult {
     pub stayed: Vec<PathBuf>,
     /// Mails that could not go back to their folder.
     pub mails_left: usize,
+    /// The mail the undo took back, when it was exactly one.
+    pub mail: Option<UndoneMail>,
+    /// How many filed files went to the trash.
+    pub trashed: usize,
 }
 
 /// "Rule <name>: back to "with OK"?"
@@ -35,6 +41,17 @@ pub struct UndoResult {
 pub struct RuleQuestion {
     pub rule: RuleId,
     pub name: String,
+    /// What the undone run filed; the reason for the question.
+    pub filed: Option<UndoneFiling>,
+}
+
+/// How far the first read of a mailbox has come.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailSyncLine {
+    pub account_label: String,
+    pub done: usize,
+    pub of: usize,
+    pub minutes_left: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -57,7 +74,17 @@ pub struct ActivityPage {
     questions: VecDeque<RuleQuestion>,
     /// The mail accounts with trouble, each worded "Firma: Passwort abgelehnt".
     mailbox_trouble: Vec<String>,
+    mail_synced_at: Option<std::time::SystemTime>,
+    mail_sync: Option<MailSyncLine>,
+    /// Mails of the open mail list that wait in the plan for the user's OK.
+    mail_planned: usize,
+    /// Pairs of rules that fit the same attachment of the open mail plan.
+    rule_conflicts: Vec<(RuleId, RuleId)>,
+    /// How many attachments of the open mail plan wait on each rule.
+    rule_planned: Vec<(RuleId, usize)>,
     shows_all: bool,
+    /// The day of the oldest run that exists, when runs older than the listed ones do.
+    older_runs_until: Option<i64>,
     now: std::time::SystemTime,
 }
 
@@ -76,7 +103,13 @@ impl ActivityPage {
             result: None,
             questions: VecDeque::new(),
             mailbox_trouble: Vec::new(),
+            mail_synced_at: None,
+            mail_sync: None,
+            mail_planned: 0,
+            rule_conflicts: Vec::new(),
+            rule_planned: Vec::new(),
             shows_all: false,
+            older_runs_until: None,
             now: std::time::SystemTime::now(),
         }
     }
@@ -106,7 +139,33 @@ impl ActivityPage {
 
     /// There may be older runs than the ones listed.
     pub fn has_older_runs(&self) -> bool {
-        !self.shows_all && self.batches().len() >= MAX_BATCHES
+        let listed_oldest = self.batches().iter().map(|batch| batch.at).min();
+        !self.shows_all
+            && matches!(
+                (self.older_runs_until, listed_oldest),
+                (Some(oldest), Some(listed)) if oldest < listed
+            )
+    }
+
+    /// The moment of the oldest run that exists, once the journal said it.
+    pub fn set_older_runs_until(&mut self, oldest: Option<i64>) {
+        self.older_runs_until = oldest;
+    }
+
+    pub fn with_older_runs_until(mut self, oldest: i64) -> Self {
+        self.older_runs_until = Some(oldest);
+        self
+    }
+
+    /// The moment of the oldest run the "Alles zeigen" line names.
+    pub fn oldest_run_at(&self) -> Option<i64> {
+        self.older_runs_until
+            .or_else(|| self.batches().iter().map(|batch| batch.at).min())
+    }
+
+    /// The question about a rule opens, as it does after an undo that touched the rule.
+    pub fn ask_rule(&mut self, question: RuleQuestion) {
+        self.questions.push_back(question);
     }
 
     /// The account (by its name) has a rejected password or another trouble.
@@ -124,6 +183,59 @@ impl ActivityPage {
 
     pub fn set_mailbox_trouble(&mut self, trouble: Vec<String>) {
         self.mailbox_trouble = trouble;
+    }
+
+    /// When the mailboxes were last read, for the line "Postfächer: Abgleich 14:19".
+    pub fn set_mail_synced_at(&mut self, at: Option<std::time::SystemTime>) {
+        self.mail_synced_at = at;
+    }
+
+    /// The first read of a mailbox that is running, for the line "Privat: Abgleich 412 von 2.876".
+    pub fn set_mail_sync(&mut self, sync: Option<MailSyncLine>) {
+        self.mail_sync = sync;
+    }
+
+    pub fn mail_sync(&self) -> Option<&MailSyncLine> {
+        self.mail_sync.as_ref()
+    }
+
+    pub fn mail_synced_at(&self) -> Option<std::time::SystemTime> {
+        self.mail_synced_at
+    }
+
+    pub fn set_mail_planned(&mut self, planned: usize) {
+        self.mail_planned = planned;
+    }
+
+    pub fn mail_planned(&self) -> usize {
+        self.mail_planned
+    }
+
+    pub fn set_rule_planned(&mut self, planned: Vec<(RuleId, usize)>) {
+        self.rule_planned = planned;
+    }
+
+    pub fn planned_on(&self, rule: RuleId) -> usize {
+        self.rule_planned
+            .iter()
+            .find(|(listed, _)| *listed == rule)
+            .map_or(0, |(_, count)| *count)
+    }
+
+    pub fn set_rule_conflicts(&mut self, conflicts: Vec<(RuleId, RuleId)>) {
+        self.rule_conflicts = conflicts;
+    }
+
+    /// The name of a rule that fits the same mail as `rule`; the rule may not run by itself.
+    pub fn conflicting_rule_name(&self, rule: RuleId) -> Option<&str> {
+        let (_, other) = self
+            .rule_conflicts
+            .iter()
+            .find(|(first, _)| *first == rule)?;
+        self.stages
+            .iter()
+            .find(|stage| stage.rule == *other)
+            .map(|stage| stage.name.as_str())
     }
 
     pub fn mailbox_trouble(&self) -> &[String] {
@@ -319,11 +431,17 @@ impl ActivityPage {
         self.result = Some(UndoResult {
             stayed: report.stayed.clone(),
             mails_left: report.mails_left.len(),
+            mail: match report.undone_mails.as_slice() {
+                [only] => Some(only.clone()),
+                _ => None,
+            },
+            trashed: report.undone,
         });
         self.questions
-            .extend(report.ask_rules.iter().map(|(rule, name)| RuleQuestion {
-                rule: *rule,
-                name: name.clone(),
+            .extend(report.ask_rules.iter().map(|asked| RuleQuestion {
+                rule: asked.rule,
+                name: asked.name.clone(),
+                filed: asked.filed.clone(),
             }));
     }
 
@@ -379,6 +497,7 @@ impl Default for ActivityPage {
 
 #[cfg(test)]
 mod tests {
+    use ncrs_filing::filing::AskedRule;
     use ncrs_index::BatchKind;
 
     use super::*;
@@ -392,6 +511,7 @@ mod tests {
             undone_at: None,
             moves: Vec::new(),
             stayed: Vec::new(),
+            name: None,
             mail: None,
         }
     }
@@ -400,6 +520,36 @@ mod tests {
         let mut page = ActivityPage::new();
         page.loaded(vec![run(1, false), run(2, true)]);
         page
+    }
+
+    #[test]
+    fn a_rule_that_fits_the_same_mail_as_another_names_it() {
+        let (first, second) = (RuleId::from_number(1), RuleId::from_number(2));
+        let mut page = page();
+        page.set_stages(vec![
+            stage_named(first, "Meyer Rechnungen"),
+            stage_named(second, "Mahnungen"),
+        ]);
+        assert_eq!(page.conflicting_rule_name(first), None);
+        page.set_rule_conflicts(vec![(first, second), (second, first)]);
+        assert_eq!(page.conflicting_rule_name(first), Some("Mahnungen"));
+        assert_eq!(page.conflicting_rule_name(second), Some("Meyer Rechnungen"));
+    }
+
+    fn stage_named(rule: RuleId, name: &str) -> ActivityRuleStage {
+        ActivityRuleStage {
+            rule,
+            name: name.to_owned(),
+            mail: ncrs_index::RuleMail {
+                move_to_folder: None,
+                stage: ncrs_index::RuleStage::WithOk,
+                unchanged_oks: 0,
+            },
+            account: None,
+            filed_mails: 0,
+            taken_back: 0,
+            automatic_since: None,
+        }
     }
 
     #[test]
@@ -420,6 +570,7 @@ mod tests {
             mails_moved_back: 0,
             mails_left,
             stayed,
+            undone_mails: Vec::new(),
             ask_rules: Vec::new(),
         }
     }
@@ -462,14 +613,44 @@ mod tests {
             mails_moved_back: 1,
             mails_left: Vec::new(),
             stayed: Vec::new(),
-            ask_rules: vec![(rule, "Rechnungen".to_owned())],
+            undone_mails: Vec::new(),
+            ask_rules: vec![AskedRule {
+                rule,
+                name: "Rechnungen".to_owned(),
+                filed: Some(UndoneFiling {
+                    at: 1_764_000_000,
+                    subject: "Auftragsbestätigung".to_owned(),
+                    file: None,
+                    kind: None,
+                }),
+            }],
         });
         assert!(!page.is_undoing());
         assert_eq!(page.question().map(|asked| asked.rule), Some(rule));
+        assert_eq!(
+            page.question()
+                .and_then(|asked| asked.filed.as_ref())
+                .map(|filed| filed.subject.as_str()),
+            Some("Auftragsbestätigung")
+        );
         assert_eq!(
             page.take_question().map(|asked| asked.name).as_deref(),
             Some("Rechnungen")
         );
         assert!(!page.dialog_is_open());
+    }
+
+    #[test]
+    fn older_runs_known_to_exist_show_the_link_and_name_their_oldest_day() {
+        let mut page = ActivityPage::new();
+        let mut listed = run(1, false);
+        listed.at = 5_000;
+        page.loaded(vec![listed]);
+        assert!(!page.has_older_runs());
+        page.set_older_runs_until(Some(1_000));
+        assert!(page.has_older_runs());
+        assert_eq!(page.oldest_run_at(), Some(1_000));
+        page.show_all();
+        assert!(!page.has_older_runs());
     }
 }

@@ -34,26 +34,48 @@ pub fn groups<'a>(
     let mut rows: Vec<SettingRow<'a, Message>> = status
         .errors_newest_first()
         .map(|error| {
+            let mail_sender = status.mail_sender_of(&error.file);
+            let mut reason = reason_of(&error.file, &error.message);
+            if let Some(sender) = mail_sender {
+                reason.push_str(" \u{b7} ");
+                reason.push_str(&ncrs_i18n::fill_template(
+                    lang.text(Msg::FilingStatusFromMail),
+                    &[("{sender}", sender_name(sender))],
+                ));
+            }
+            let mut buttons = vec![
+                RowButton::new(
+                    lang.text(Msg::FilingStatusShowFile),
+                    Some(send(FilingStatusMessage::ErrorActivated(
+                        error.file.clone(),
+                    ))),
+                    Tone::Secondary,
+                ),
+                RowButton::new(
+                    lang.text(Msg::FilingStatusProcessAgain),
+                    Some(send(FilingStatusMessage::ProcessOneAgain(
+                        error.file.clone(),
+                    ))),
+                    Tone::Secondary,
+                ),
+            ];
+            if mail_sender.is_some() {
+                buttons.insert(
+                    1,
+                    RowButton::new(
+                        lang.text(Msg::FilingStatusShowMail),
+                        Some(send(FilingStatusMessage::ErrorMailActivated(
+                            error.file.clone(),
+                        ))),
+                        Tone::Secondary,
+                    ),
+                );
+            }
             SettingRow::listed_buttons(
                 file_label(&error.file),
-                Some(reason_of(&error.file, &error.message)),
+                Some(reason),
                 Some(age_label(status, error.at, lang)),
-                vec![
-                    RowButton::new(
-                        lang.text(Msg::FilingStatusShowFile),
-                        Some(send(FilingStatusMessage::ErrorActivated(
-                            error.file.clone(),
-                        ))),
-                        Tone::Secondary,
-                    ),
-                    RowButton::new(
-                        lang.text(Msg::FilingStatusProcessAgain),
-                        Some(send(FilingStatusMessage::ProcessOneAgain(
-                            error.file.clone(),
-                        ))),
-                        Tone::Secondary,
-                    ),
-                ],
+                buttons,
                 palette,
             )
         })
@@ -104,6 +126,14 @@ pub fn pdf_missing_notice<'a>(
         ),
         palette,
     )
+}
+
+/// The name of a sender without the address behind it.
+fn sender_name(sender: &str) -> &str {
+    sender
+        .split_once(" <")
+        .map_or(sender, |(name, _)| name)
+        .trim()
 }
 
 fn file_label(file: &Path) -> String {

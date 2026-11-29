@@ -551,6 +551,7 @@ impl App {
             mail_side: PanelSide::Left,
             mail_hermes_pane: false,
             mail_accounts: Vec::new(),
+            mail_last_read: Default::default(),
             mail_images_always: Vec::new(),
             mail_source: None,
             space_keys: Arc::default(),

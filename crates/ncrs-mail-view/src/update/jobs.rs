@@ -27,6 +27,8 @@ pub enum Job {
     /// Puts a mail back; the second is where it lies now, `None` for the trash.
     Restore(MailRef, Option<String>),
     Seen(MailRef),
+    /// The folders below each target, for the tree of "Ziel wählen…".
+    TargetFolders(Vec<(ncrs_index::TargetId, std::path::PathBuf)>),
     /// Proposals for the address typed in the form.
     Suggest(String),
     /// The rules of the filing that would move these mails.
@@ -90,6 +92,15 @@ pub fn run_job(source: &dyn MailSource, job: Job) -> Message {
                 result,
             }
         }
+        Job::TargetFolders(targets) => Message::TargetFoldersListed(
+            targets
+                .into_iter()
+                .map(|(id, folder)| {
+                    let below = ncrs_fs::subfolders(&folder, TARGET_TREE_DEPTH);
+                    (id, below)
+                })
+                .collect(),
+        ),
         Job::Filing {
             round,
             mails,
@@ -157,6 +168,7 @@ pub(in crate::update) fn failed_message(job: &Job, error: SourceError) -> Messag
         Job::Move(mail, _) => finished_with(mail, Done::Moved, error),
         Job::Seen(mail) => finished_with(mail, Done::Seen, error),
         Job::Restore(mail, _) => finished_with(mail, Done::Restored, error),
+        Job::TargetFolders(_) => Message::TargetFoldersListed(Vec::new()),
         Job::Filing { round, .. } => Message::FilingSuggested {
             round: *round,
             result: Err(error),
@@ -179,6 +191,9 @@ pub(in crate::update) fn finished_with(mail: &MailRef, what: Done, error: Source
         result: Err(error),
     }
 }
+
+/// How many levels below a target the choice of a folder shows.
+const TARGET_TREE_DEPTH: usize = 2;
 
 pub fn job_task(ctx: &Ctx, job: Job) -> Task<Message> {
     let source = Arc::clone(&ctx.source);

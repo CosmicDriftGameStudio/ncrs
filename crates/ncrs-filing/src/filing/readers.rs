@@ -15,6 +15,23 @@ impl fmt::Debug for HermesCountsReader {
 }
 
 impl HermesCountsReader {
+    /// The sender of the mail each of `files` came with, for the files that were an attachment.
+    pub fn mail_senders(
+        &self,
+        files: &[std::path::PathBuf],
+    ) -> std::collections::HashMap<std::path::PathBuf, String> {
+        let guard = lock(&self.slot);
+        let Some(index) = guard.as_ref() else {
+            return Default::default();
+        };
+        index
+            .mail_origins_of_paths(files)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(file, origin)| (file, origin.sender))
+            .collect()
+    }
+
     pub fn read(self) -> Result<HermesCounts, String> {
         let guard = lock(&self.slot);
         let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
@@ -57,6 +74,13 @@ impl ActivityReader {
 }
 
 impl ActivityReader {
+    /// When the oldest run happened, listed or not: the page names it beside "Alles zeigen".
+    pub fn read_oldest_run_at(self) -> Result<Option<i64>, String> {
+        let guard = lock(&self.slot);
+        let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
+        index.oldest_activity_at().map_err(|err| err.to_string())
+    }
+
     /// The rules that work on mail, each with its stage.
     pub fn read_rule_stages(self) -> Result<Vec<ActivityRuleStage>, String> {
         let guard = lock(&self.slot);
@@ -356,6 +380,8 @@ pub struct ReceivedMail {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SentMail {
     pub recipient: String,
+    /// `MailAccount.id` of the account it went out with, when the index knows.
+    pub account: Option<String>,
     pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
@@ -445,8 +471,9 @@ impl FileMailFinder {
         let sent = index
             .sent_by_mail(document.id)
             .map_err(|err| err.to_string())?
-            .map(|(recipient, at)| SentMail {
+            .map(|(recipient, at, account)| SentMail {
                 recipient,
+                account,
                 sent_at: chrono::DateTime::from_timestamp(at, 0),
             });
         let filed = filed_record(index, path)?;

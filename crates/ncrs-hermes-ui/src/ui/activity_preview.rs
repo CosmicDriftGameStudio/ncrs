@@ -8,9 +8,10 @@ use crate::activity_page::ActivityPage;
 
 /// What the undo of one mail does, before it does it.
 pub fn undo_mail_preview(state: &ActivityPage, mail: &ActivityMail, lang: Language) -> String {
-    let files = filed_files_text(mail.files.len(), lang);
+    let files = files_text(mail.files.len(), lang);
     let account = state.account_name(&mail.account);
-    match mail.moved.as_ref().filter(|found| !found.is_back) {
+    let moved = mail.moved.as_ref().filter(|found| !found.is_back);
+    match moved.filter(|away| away.from_folder != away.to_folder) {
         Some(away) => fill_template(
             lang.text(Msg::ActivityUndoPreviewMailItemBack),
             &[
@@ -21,17 +22,23 @@ pub fn undo_mail_preview(state: &ActivityPage, mail: &ActivityMail, lang: Langua
                 ("{files}", &files),
             ],
         ),
-        None => fill_template(
-            lang.text(Msg::ActivityUndoPreviewMailItemStays),
-            &[("{place}", account), ("{files}", &files)],
-        ),
+        None => {
+            let place = match moved {
+                Some(here) => format!("{account} \u{203a} {}", here.from_folder),
+                None => account.to_owned(),
+            };
+            fill_template(
+                lang.text(Msg::ActivityUndoPreviewMailItemStays),
+                &[("{place}", &place), ("{files}", &files)],
+            )
+        }
     }
 }
 
 fn counted(one: Msg, other: Msg, count: usize, lang: Language) -> String {
     fill_template(
         lang.text(if count == 1 { one } else { other }),
-        &[("{count}", &format::grouped(count as u64))],
+        &[("{count}", &format::grouped(count as u64, lang))],
     )
 }
 

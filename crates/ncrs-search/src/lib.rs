@@ -22,4 +22,4 @@ pub use message::SearchMessage;
 pub use ncrs_fs::search::search_events;
 pub use state::Search;
 pub use update::{activates_panel, needs_keys, update};
-pub use view::{field_id, title, view, NAMES_ID, QUERY_ID};
+pub use view::{field_id, title, title_at, view, NAMES_ID, QUERY_ID};

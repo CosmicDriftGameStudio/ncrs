@@ -7,7 +7,7 @@ use ncrs_core::Selection;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::file_row::RowClick;
-use ncrs_ui_kit::format::day_in;
+use ncrs_ui_kit::format::{clock_minutes, day_in, ellipsize_end, MONOSPACE_EM};
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::mail_kit::{
@@ -16,7 +16,7 @@ use ncrs_ui_kit::mail_kit::{
 };
 use ncrs_ui_kit::page_scroll::page_scroll_floating;
 use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
-use ncrs_ui_kit::theme::spacing;
+use ncrs_ui_kit::theme::{font_size, spacing};
 
 use super::notice;
 use crate::ctx::ViewCtx;
@@ -130,7 +130,7 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 lang: ctx.lang,
             },
             Some(list_width),
-            true,
+            ctx.panel_active,
             ctx.palette,
             move |click| match click {
                 RowClick::Tag | RowClick::Cursor => Message::RowPressed(index),
@@ -158,14 +158,12 @@ fn list_panel_width(ctx: ViewCtx<'_>) -> f32 {
 
 /// The open folder is a source of the filing that is not paused.
 pub(in crate::view) fn has_plan(state: &State, ctx: ViewCtx<'_>) -> bool {
-    match state.scope() {
-        Scope::Folder { account, folder } => ctx
-            .plan_sources
-            .iter()
-            .filter(|setting| setting.paused.is_none() && !setting.source.targets.is_empty())
-            .any(|setting| setting.source.account == *account && setting.source.folder == *folder),
-        Scope::AllInboxes => false,
-    }
+    let active = ctx
+        .plan_sources
+        .iter()
+        .filter(|setting| setting.paused.is_none() && !setting.source.targets.is_empty())
+        .map(|setting| &setting.source);
+    state.plan_among(active).is_some()
 }
 
 /// The account trouble strip stands over the list of the broken account's own folder only.
@@ -187,7 +185,17 @@ fn count_of(state: &State, status: HermesFileState) -> usize {
 fn hint_row<'a>(state: &State, ctx: ViewCtx<'a>, plan: bool) -> Option<Element<'a, Message>> {
     let planned = count_of(state, HermesFileState::Planned);
     let waiting = count_of(state, HermesFileState::Inquiry);
-    if planned + waiting == 0 {
+    let done = state.filed_by_plan().map(|(count, at)| {
+        fill(
+            ctx.lang,
+            Msg::MailViewHintFiledByPlan,
+            &[
+                ("{count}", &count.to_string()),
+                ("{time}", &clock_minutes(Some(at))),
+            ],
+        )
+    });
+    if planned + waiting == 0 && done.is_none() {
         return None;
     }
     let words = |count: usize, msg: Msg| {
@@ -201,7 +209,14 @@ fn hint_row<'a>(state: &State, ctx: ViewCtx<'a>, plan: bool) -> Option<Element<'
         MailHintRow {
             planned: &words(planned, Msg::MailViewHintPlanned),
             waiting: &words(waiting, Msg::MailViewHintWaiting),
-            plan_link: plan.then_some((
+            done: done.as_deref().unwrap_or_default(),
+            activity_link: done.is_some().then(|| {
+                (
+                    ctx.lang.text(Msg::MailViewHintActivity),
+                    Message::ShowActivity,
+                )
+            }),
+            plan_link: (plan && done.is_none()).then_some((
                 ctx.lang.text(Msg::MailViewShowPlan),
                 notice::ENTER_KEY,
                 Message::ShowPlan,
@@ -210,6 +225,9 @@ fn hint_row<'a>(state: &State, ctx: ViewCtx<'a>, plan: bool) -> Option<Element<'
         ctx.palette,
     ))
 }
+
+/// The state word, its separators and the gaps before the cut text, in characters.
+const STATE_WORD_CHARS: usize = 18;
 
 fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let current = state.current();
@@ -238,12 +256,33 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             &[("{count}", &state.marked().len().to_string())],
         )
     };
+    let note = shown.map_or("", |text| text.note.as_str());
+    let full_detail = if state.shown.footer_attachment.is_empty() {
+        shown.map_or("", |text| text.detail.as_str())
+    } else {
+        state.shown.footer_attachment.as_str()
+    };
+    let link_chars = file.as_ref().map_or(0, |_| {
+        ctx.lang.text(Msg::MailViewFooterShowFile).chars().count()
+    });
+    let char_width = font_size::SMALL * MONOSPACE_EM;
+    let line_chars = ((list_panel_width(ctx) - 2.0 * spacing::L) / char_width) as usize;
+    let detail_room = line_chars.saturating_sub(
+        right.chars().count() + note.chars().count() + link_chars + STATE_WORD_CHARS,
+    );
+    let detail = ellipsize_end(full_detail, detail_room);
+    let plain = if state.sync().is_some() {
+        current.map_or_else(String::new, |item| plain_summary(item, state, ctx))
+    } else {
+        String::new()
+    };
     mail_list_footer(
         MailListFooter {
+            plain: &plain,
             state: current.and_then(|item| item.status),
-            note: shown.map_or("", |text| text.note.as_str()),
-            detail: shown.map_or("", |text| text.detail.as_str()),
-            file_link: file.map(|path| {
+            note,
+            detail: detail.as_str(),
+            file_link: file.filter(|_| plain.is_empty()).map(|path| {
                 (
                     ctx.lang.text(Msg::MailViewFooterShowFile),
                     Message::ShowFile(path),
@@ -256,9 +295,41 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     )
 }
 
+/// What the footer says while the list is still loading: who wrote what, with how many attachments.
+fn plain_summary(item: &crate::source::MailItem, state: &State, ctx: ViewCtx<'_>) -> String {
+    let mut text = format!("{} \u{b7} {}", item.sender, item.subject);
+    if item.attachments == 0 {
+        return text;
+    }
+    let phrase = if item.attachments == 1 {
+        ctx.lang.text(Msg::MailViewComposeAttachmentsOne).to_owned()
+    } else {
+        fill(
+            ctx.lang,
+            Msg::MailViewComposeAttachmentsMany,
+            &[("{count}", &item.attachments.to_string())],
+        )
+    };
+    text.push_str(" \u{b7} ");
+    text.push_str(&phrase);
+    if let Some(body) = state.body() {
+        let total: u64 = body.attachments.iter().map(|part| part.size).sum();
+        let kind = match body.attachments.as_slice() {
+            [only] => std::path::Path::new(&only.file_name)
+                .extension()
+                .map(|ext| ext.to_string_lossy().to_uppercase()),
+            _ => None,
+        };
+        let size = ncrs_ui_kit::format::size_compact(total, ctx.lang);
+        let inner = kind.map_or(size.clone(), |shown_kind| format!("{shown_kind}, {size}"));
+        text.push_str(&format!(" ({inner})"));
+    }
+    text
+}
+
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let (title, counts) = title_and_counts(state, ctx);
+    let (title, all_counts) = title_and_counts(state, ctx);
     let loading = if state.sync().is_some() {
         fill(
             ctx.lang,
@@ -268,12 +339,20 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     } else {
         String::new()
     };
+    let syncing = super::sync_head::sync_head_text(state, ctx);
+    let counts = if syncing.is_some() {
+        String::new()
+    } else {
+        all_counts
+    };
     let head = mail_list_head(
         MailListHead {
             title: &title,
             counts: &counts,
             loading: &loading,
-            right: ctx.lang.text(Msg::MailViewSortNewest),
+            right: syncing
+                .as_deref()
+                .unwrap_or_else(|| ctx.lang.text(Msg::MailViewSortNewest)),
             active: state.focus() == Pane::List,
         },
         palette,

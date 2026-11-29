@@ -43,6 +43,18 @@ pub enum MailLearning {
     },
 }
 
+/// What the index holds of the learning of one mailbox, once Hermes has looked at its mail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailLearningCounts {
+    /// The day learning began, worded.
+    pub since: String,
+    pub proposals: u32,
+    pub taken: u32,
+    pub with_ok: u32,
+    pub automatic: u32,
+    pub new: u32,
+}
+
 /// One folder of a mailbox as the Accounts page lists it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MailFolderFact {
@@ -75,6 +87,7 @@ pub struct MailAccountFacts {
     /// Files that came from a mail of this account.
     pub filed_files: usize,
     pub learning: MailLearning,
+    pub learning_counts: Option<MailLearningCounts>,
     /// The folders of the mailbox; empty while the app does not know the server's list.
     pub folders: Vec<MailFolderFact>,
     /// How many folders the server has; 0 while unknown.

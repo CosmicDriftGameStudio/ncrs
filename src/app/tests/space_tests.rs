@@ -413,3 +413,20 @@ async fn a_failed_history_and_failed_files_show_together() {
         "{shown}"
     );
 }
+
+#[tokio::test]
+async fn a_run_started_in_the_tab_opens_no_hermes_tab() {
+    let mut app = App::with_fixed_panels();
+    drop(app.update(Message::OpenSpace));
+    drop(
+        app.run_space_action(ncrs_space_view::Action::RunDone(Arc::new(
+            ncrs_space::RunLog {
+                started: std::time::SystemTime::UNIX_EPOCH,
+                finished: std::time::SystemTime::UNIX_EPOCH,
+                rows: Vec::new(),
+            },
+        ))),
+    );
+    assert!(!app.hermes_chat.open);
+    assert_eq!(app.shown_tab, ShownTab::Space);
+}

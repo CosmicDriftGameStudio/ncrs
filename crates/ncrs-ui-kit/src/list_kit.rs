@@ -1,9 +1,10 @@
 //! Controls for the settings pages that the plain kit has no equivalent of.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{container, text, Row};
+use iced::widget::{container, row, text, Row};
 use iced::{Element, Length};
 
+use crate::kit::{self, Icon};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size};
 
@@ -17,21 +18,39 @@ pub fn segmented_some_unavailable<'a, M: Clone + 'a>(
     selected: usize,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let segments = options.iter().enumerate().map(|(index, (label, message))| {
-        iced::widget::button(
-            container(
-                text((*label).to_owned())
-                    .size(font_size::BODY)
-                    .wrapping(Wrapping::None),
-            )
-            .center_y(Length::Fill),
-        )
-        .padding([0.0, SEGMENT_PADDING_X])
-        .height(size::ROW)
-        .on_press_maybe(message.clone())
-        .style(theme::segment_button(palette, index == selected))
-        .into()
-    });
+    segmented_with_lock(options, selected, None, palette)
+}
+
+/// As [`segmented_some_unavailable`], with a lock before the label of the segment `locked`: that
+/// option is held back for a reason the row names.
+pub fn segmented_with_lock<'a, M: Clone + 'a>(
+    options: &[(&str, Option<M>)],
+    selected: usize,
+    locked: Option<usize>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let segments = options
+        .iter()
+        .enumerate()
+        .map(|(index, (caption, message))| {
+            let label = text((*caption).to_owned())
+                .size(font_size::BODY)
+                .wrapping(Wrapping::None);
+            let content: Element<'a, M> = if locked == Some(index) {
+                row![kit::icon(Icon::Lock, palette.dim_text), label]
+                    .spacing(theme::spacing::XS)
+                    .align_y(iced::alignment::Vertical::Center)
+                    .into()
+            } else {
+                label.into()
+            };
+            iced::widget::button(container(content).center_y(Length::Fill))
+                .padding([0.0, SEGMENT_PADDING_X])
+                .height(size::ROW)
+                .on_press_maybe(message.clone())
+                .style(theme::segment_button(palette, index == selected))
+                .into()
+        });
     container(Row::with_children(segments))
         .style(theme::segment_group(palette))
         .into()

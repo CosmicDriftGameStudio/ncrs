@@ -29,6 +29,13 @@ pub fn update(
         AccountsMessage::Add(kind) => {
             if let Some(state) = settings.page.as_mut() {
                 state.account = Some(AccountCard::new(kind));
+                state.add_menu_open = false;
+            }
+            Task::none()
+        }
+        AccountsMessage::ToggleAddMenu => {
+            if let Some(state) = settings.page.as_mut() {
+                state.add_menu_open = !state.add_menu_open;
             }
             Task::none()
         }

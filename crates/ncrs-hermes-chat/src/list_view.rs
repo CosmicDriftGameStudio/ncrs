@@ -132,7 +132,7 @@ fn footer(state: &State, lang: Language) -> Option<ChatListFooter<'static, Messa
 pub fn list_props(state: &State, ctx: ViewCtx<'_>) -> ChatListProps<'static, Message> {
     let lang = ctx.lang;
     let chats = &state.chats;
-    let today = Local::now().date_naive();
+    let today = ctx.now.date_naive();
     let groups = chats
         .groups(today)
         .into_iter()

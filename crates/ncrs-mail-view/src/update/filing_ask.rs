@@ -2,7 +2,8 @@
 //! reason and how far it is trusted, and the way out to a place of the user's own choice.
 
 use iced::Task;
-use ncrs_index::{RuleId, RuleStage};
+use ncrs_filing::sorting::PlannedFile;
+use ncrs_index::{DocumentId, RuleId, RuleStage};
 
 use super::{can_act_on, job_task, move_mails, note_error, nothing, quiet, refusal, Job, Outcome};
 use crate::action::Action;
@@ -20,6 +21,15 @@ pub struct FilingOption {
     pub stage: RuleStage,
     pub unchanged_oks: u32,
     pub mails: Vec<MailRef>,
+    /// What the move writes, by the mail it belongs to.
+    pub files: Vec<(DocumentId, PlannedFile)>,
+}
+
+impl FilingOption {
+    /// The account the move happens in; the folder name belongs to it.
+    pub fn account(&self) -> &str {
+        self.mails.first().map_or("", |mail| mail.account.as_str())
+    }
 }
 
 /// What a line of the view stands for.
@@ -69,11 +79,20 @@ fn options_of(suggestions: Vec<FilingSuggestion>, mails: &[MailRef]) -> Vec<Fili
         let Some(mail) = mails.iter().find(|mail| mail.id == suggestion.mail) else {
             continue;
         };
-        match options
-            .iter_mut()
-            .find(|option| option.rule == suggestion.rule && option.folder == suggestion.folder)
-        {
-            Some(option) => option.mails.push(mail.clone()),
+        let files: Vec<(DocumentId, PlannedFile)> = suggestion
+            .files
+            .into_iter()
+            .map(|file| (suggestion.mail, file))
+            .collect();
+        match options.iter_mut().find(|option| {
+            option.rule == suggestion.rule
+                && option.folder == suggestion.folder
+                && option.account() == mail.account
+        }) {
+            Some(option) => {
+                option.mails.push(mail.clone());
+                option.files.extend(files);
+            }
             None => options.push(FilingOption {
                 rule: suggestion.rule,
                 rule_name: suggestion.rule_name,
@@ -81,6 +100,7 @@ fn options_of(suggestions: Vec<FilingSuggestion>, mails: &[MailRef]) -> Vec<Fili
                 stage: suggestion.stage,
                 unchanged_oks: suggestion.unchanged_oks,
                 mails: vec![mail.clone()],
+                files,
             }),
         }
     }
@@ -94,8 +114,7 @@ fn facts_of(ctx: &Ctx) -> FilingFacts {
     }
 }
 
-/// "Einsortieren…": the marked mails, or the one under the cursor, of the first account that
-/// can be acted on.
+/// "Einsortieren…": the marked mails, or the one under the cursor, across all accounts.
 pub fn open(state: &mut State, ctx: &Ctx) -> Outcome {
     let targets: Vec<MailItem> = state.targets().into_iter().cloned().collect();
     let Some(first) = targets.iter().find(|item| can_act_on(state, item)) else {
@@ -104,7 +123,7 @@ pub fn open(state: &mut State, ctx: &Ctx) -> Outcome {
     };
     let mails: Vec<MailRef> = targets
         .iter()
-        .filter(|item| item.account == first.account && can_act_on(state, item))
+        .filter(|item| can_act_on(state, item))
         .map(MailItem::reference)
         .collect();
     state.filing_round += 1;

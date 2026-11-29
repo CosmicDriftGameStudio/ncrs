@@ -132,3 +132,18 @@ pub fn resend(state: &mut State, ctx: &Ctx) -> Outcome {
     open_again(state, form);
     send(state, ctx)
 }
+
+/// The mails whose answer did not go out, with the draft folder the answer lies in.
+pub fn unsent_drafts(state: &State) -> Vec<(ncrs_index::DocumentId, String)> {
+    state
+        .outbox
+        .iter()
+        .filter_map(|entry| match &entry.form.phase {
+            Phase::NotSent {
+                draft_folder: Some(folder),
+                ..
+            } => Some((entry.reply_to.id, folder.clone())),
+            _ => None,
+        })
+        .collect()
+}

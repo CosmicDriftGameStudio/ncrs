@@ -34,7 +34,7 @@ fn a_filed_mail_shows_when_how_and_by_which_rule_it_was_filed() {
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     go_to(&mut state, 12, &fake, &ctx);
     let line = state.shown.state_line.clone();
-    assert!(line.starts_with("Eingeordnet "), "{line}");
+    assert!(line.contains(" 14:"), "{line}");
     assert!(
         line.contains("automatisch") && line.contains("Regel Stadtwerke"),
         "{line}"

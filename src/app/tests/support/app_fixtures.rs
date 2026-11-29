@@ -35,6 +35,7 @@ impl App {
             mail_side: PanelSide::Left,
             mail_hermes_pane: false,
             mail_accounts: Vec::new(),
+            mail_last_read: Default::default(),
             mail_images_always: Vec::new(),
             mail_source: None,
             space_keys: Arc::default(),
@@ -521,6 +522,14 @@ impl App {
         let mut app = Self::with_filing_snapshot(snapshot, taken_at);
         app.hermes.filing_status.open_page();
         app.showing_setting(crate::messages::SettingsFeature::ReadErrors)
+    }
+
+    /// The read errors page with the senders of the mails some of the files came with.
+    pub fn with_mail_senders(mut self, senders: Vec<(PathBuf, String)>) -> Self {
+        self.hermes
+            .filing_status
+            .set_mail_senders(senders.into_iter().collect());
+        self
     }
 
     /// A prompt on fixed data, for the prompt's own reference image.

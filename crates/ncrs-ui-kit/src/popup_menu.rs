@@ -63,11 +63,15 @@ fn menu_item_toned<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let enabled = on_press.is_some();
-    let item = button(content)
-        .on_press_maybe(on_press)
-        .padding([0.0, spacing::CELL_PADDING_X])
-        .height(MENU_ITEM_HEIGHT)
-        .width(Length::Fill);
+    let item = button(
+        container(content)
+            .height(Length::Fill)
+            .align_y(alignment::Vertical::Center),
+    )
+    .on_press_maybe(on_press)
+    .padding([0.0, spacing::CELL_PADDING_X])
+    .height(MENU_ITEM_HEIGHT)
+    .width(Length::Fill);
     let styled_item = if danger {
         let plain = theme::menu_item(palette, is_selected);
         let error = palette.error;

@@ -9,26 +9,31 @@ use ncrs_filing::sorting::{
     MailDecided, MailExample, MailMisfit, MailSuggestion, MailSuggestions, MisfitReason,
 };
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{ConditionKind, KindCatalog, TargetId};
+use ncrs_index::{Combinator, ConditionKind, KindCatalog, TargetId};
 use ncrs_ui_kit::color_chip::color_chip;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, GAP_M, GAP_S, GAP_XS};
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::kit::{self, Check, Tone};
+use ncrs_ui_kit::page_text::{self, CutAt};
 use ncrs_ui_kit::size_row::size_bar;
 use ncrs_ui_kit::success_line::inked_line;
+use ncrs_ui_kit::theme::font_size;
 use ncrs_ui_kit::theme::hermes_state_color;
 
 use crate::message::{Message, SuggestMessage};
-use crate::rules_page::conditions_short;
-use crate::suggest::{DeleteAnswer, Evidence, MailTab, Suggest, SuggestPhase};
+use crate::rules_page::condition_sentence;
+use crate::suggest::{is_too_unsure, DeleteAnswer, Evidence, MailTab, Suggest, SuggestPhase};
 use crate::ui::suggest::{failure_line, model_note};
 
-const PAGE_HINTS: &[PageHint] = &[
-    PageHint {
-        key: "\u{2191}\u{2193}",
-        verb: Msg::MailSuggestHintRow,
-    },
+const ROW_HINT: PageHint = PageHint {
+    key: "\u{2191}\u{2193}",
+    verb: Msg::MailSuggestHintRow,
+};
+
+/// Only the list of new rules has checkboxes.
+const NEW_TAB_HINTS: &[PageHint] = &[
+    ROW_HINT,
     PageHint {
         key: "Leertaste",
         verb: Msg::MailSuggestHintTick,
@@ -38,6 +43,7 @@ const PAGE_HINTS: &[PageHint] = &[
         verb: Msg::MailSuggestHintTake,
     },
 ];
+const OTHER_TAB_HINTS: &[PageHint] = &[ROW_HINT];
 
 /// The list takes the left part of the dialog, the reasoning of the row under
 /// the cursor the right one.
@@ -133,7 +139,11 @@ pub fn dialog<'a>(
             enter: true,
             tab: false,
         })
-        .page_hints(PAGE_HINTS)
+        .page_hints(if state.mail_tab == MailTab::New {
+            NEW_TAB_HINTS
+        } else {
+            OTHER_TAB_HINTS
+        })
         .into_element();
     if state.confirming_delete {
         let question =
@@ -158,7 +168,10 @@ fn learned_line(found: &MailSuggestions, lang: Language) -> String {
         &[
             ("{accounts}", &found.accounts.to_string()),
             ("{date}", &found.learned_since.map(day).unwrap_or_default()),
-            ("{mails}", &found.mails_read.to_string()),
+            (
+                "{mails}",
+                &ncrs_ui_kit::format::grouped(found.mails_read as u64, lang),
+            ),
         ],
     )
 }
@@ -278,6 +291,17 @@ fn evidence_look(level: Evidence, palette: &Palette) -> (Msg, Color) {
     }
 }
 
+/// A line of a rule row that shows "…" where it does not fit the width of the list.
+fn cut_line<'a>(content: String, palette: &Palette) -> Element<'a, Message> {
+    page_text::ellipsis_line(
+        content,
+        font_size::BODY,
+        ncrs_ui_kit::APP_FONT,
+        palette.text,
+        CutAt::End,
+    )
+}
+
 fn labelled<'a>(
     label: &str,
     content: Element<'a, Message>,
@@ -301,7 +325,19 @@ fn condition_words(item: &MailSuggestion, lang: Language, kinds: &KindCatalog) -
             lang.text(Msg::MailSuggestIfSender),
             &[("{address}", &only.value)],
         ),
-        _ => conditions_short(&spec, lang, kinds),
+        _ => {
+            let joiner = lang.text(match spec.conditions.combinator {
+                Combinator::AllOf => Msg::RulesJoinerAll,
+                Combinator::AnyOf => Msg::RulesJoinerAny,
+            });
+            let sentences: Vec<String> = spec
+                .conditions
+                .list
+                .iter()
+                .map(|condition| condition_sentence(condition, lang, kinds))
+                .collect();
+            sentences.join(&format!(" {joiner} "))
+        }
     }
 }
 
@@ -326,13 +362,23 @@ fn rule_row<'a>(
         ));
     }
     state_chips = state_chips.push(color_chip(lang.text(evidence), ink, None));
-    let head = Row::new()
-        .push(kit::labelled_checkbox(
+    let name: Element<'a, Message> = if is_too_unsure(item) {
+        Row::new()
+            .push(kit::checkbox_unavailable(palette))
+            .push(kit::one_line(item.name.clone(), palette))
+            .spacing(GAP_S)
+            .align_y(alignment::Vertical::Center)
+            .into()
+    } else {
+        kit::labelled_checkbox(
             if ticked { Check::On } else { Check::Off },
             Some(send(SuggestMessage::Toggle(at))),
             Some(&item.name),
             palette,
-        ))
+        )
+    };
+    let head = Row::new()
+        .push(name)
         .push(color_chip(account, palette.dim_text, None))
         .push(Space::new().width(Length::Fill))
         .push(state_chips)
@@ -343,12 +389,18 @@ fn rule_row<'a>(
         Some(folder) => {
             let text = fill_template(
                 lang.text(Msg::MailSuggestThenMoveTo),
-                &[("{account}", account), ("{folder}", folder)],
+                &[
+                    ("{account}", account),
+                    (
+                        "{folder}",
+                        &ncrs_ui_kit::format::folder_name_shown(folder, lang),
+                    ),
+                ],
             );
             if item.deletes_mail() {
                 inked_line(text, palette.error)
             } else {
-                kit::one_line(text, palette)
+                cut_line(text, palette)
             }
         }
         None => kit::one_line(lang.text(Msg::MailSuggestThenStay).to_owned(), palette),
@@ -388,12 +440,12 @@ fn rule_row<'a>(
         .push(head)
         .push(labelled(
             lang.text(Msg::MailSuggestLabelIf),
-            kit::one_line(condition_words(item, lang, kinds), palette),
+            cut_line(condition_words(item, lang, kinds), palette),
             palette,
         ))
         .push(labelled(
             lang.text(Msg::MailSuggestLabelThen),
-            kit::one_line(
+            cut_line(
                 fill_template(
                     lang.text(Msg::MailSuggestThenAttach),
                     &[
@@ -427,10 +479,8 @@ fn mail_row<'a>(mail: &MailExample, note: String, palette: &Palette) -> Element<
             ))
             .width(DATE_WIDTH),
         )
-        .push(
-            container(kit::paragraph(mail.subject.clone(), palette)).width(Length::FillPortion(3)),
-        )
-        .push(container(kit::dim(note, palette)).width(Length::FillPortion(2)))
+        .push(container(kit::paragraph(mail.subject.clone(), palette)).width(Length::Fill))
+        .push(container(kit::dim_line(note, palette)).width(Length::Shrink))
         .spacing(GAP_S)
         .into()
 }
@@ -720,4 +770,74 @@ fn delete_question<'a>(
     .on_close(send(SuggestMessage::DeleteAnswer(DeleteAnswer::Cancel)))
     .footer_note(String::new())
     .into_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use ncrs_index::{Condition, MailSuggestionKey, RuleConditions, RuleSpec};
+
+    use super::*;
+
+    fn suggestion(conditions: RuleConditions) -> MailSuggestion {
+        MailSuggestion {
+            key: MailSuggestionKey {
+                account: "privat".to_owned(),
+                sender: "praxis@albers.example".to_owned(),
+            },
+            sender_name: "Praxis".to_owned(),
+            name: "Praxis".to_owned(),
+            target: TargetId::new("gesundheit").unwrap(),
+            spec: RuleSpec {
+                name: None,
+                conditions,
+                extract_number: None,
+                extract_date: None,
+                extract_amount: None,
+                kind: None,
+                tags: BTreeSet::new(),
+                filing_pattern: String::new(),
+                confirmed: false,
+                enabled: true,
+            },
+            move_to_folder: None,
+            example: None,
+            filed_in: Vec::new(),
+            matching: 5,
+            total: 8,
+            examples: Vec::new(),
+            misfits: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn the_sender_reads_as_contains_like_in_the_rule_dialog() {
+        let item = suggestion(RuleConditions::all_of(vec![
+            Condition::new(ConditionKind::MailFrom, "praxis@albers.example"),
+            Condition::new(ConditionKind::Account, "privat"),
+        ]));
+
+        assert_eq!(
+            condition_words(&item, Language::German, &KindCatalog::default()),
+            "der Absender der Mail „praxis@albers.example“ enthält"
+        );
+    }
+
+    #[test]
+    fn several_conditions_read_as_sentences_joined_by_and() {
+        let item = suggestion(RuleConditions::all_of(vec![
+            Condition::new(ConditionKind::MailFrom, "bestellung@amazon.example"),
+            Condition::new(ConditionKind::Account, "gmail"),
+            Condition::new(ConditionKind::Substring, "Rechnung"),
+        ]));
+
+        let words = condition_words(&item, Language::German, &KindCatalog::default());
+
+        assert!(
+            words.starts_with("der Absender der Mail „bestellung@amazon.example“ enthält und "),
+            "{words}"
+        );
+        assert!(words.contains("„Rechnung“"), "{words}");
+    }
 }

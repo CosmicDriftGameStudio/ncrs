@@ -389,7 +389,7 @@ fn shown_value<'a>(
     }
 }
 
-fn condition_sentence(condition: &Condition, lang: Language, kinds: &KindCatalog) -> String {
+pub fn condition_sentence(condition: &Condition, lang: Language, kinds: &KindCatalog) -> String {
     fill_template(
         lang.text(condition_template(condition.kind, condition.negated)),
         &[("{value}", &shown_value(condition, lang, kinds))],
@@ -505,7 +505,7 @@ pub fn hits_text(hits: u64, lang: Language) -> String {
     } else {
         fill_template(
             lang.text(Msg::RulesHitsOther),
-            &[("{count}", &ncrs_ui_kit::format::grouped(hits))],
+            &[("{count}", &ncrs_ui_kit::format::grouped(hits, lang))],
         )
     }
 }

@@ -16,6 +16,8 @@ pub enum PageStatusLine<'a> {
     Hint(&'a str),
     /// Keys with what they do, each key on a cap: `(key, label)`.
     Keys(&'a [(&'a str, &'a str)]),
+    /// A dim place (`Hermes › Aktivität`) in front of the keys.
+    PlaceKeys(&'a str, &'a [(&'a str, &'a str)]),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -197,6 +199,17 @@ pub fn page_status_bar<'a, M: Clone + 'a>(
     warning: Option<DiskWarning<M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
+    page_status_bar_with_trouble(bar, warning, None, palette)
+}
+
+/// The bar of a page with, after the dim text at the right end, a failure in the error colour
+/// (a mail account that is out of reach).
+pub fn page_status_bar_with_trouble<'a, M: Clone + 'a>(
+    bar: PageStatusBar<'_>,
+    warning: Option<DiskWarning<M>>,
+    trouble: Option<&str>,
+    palette: &Palette,
+) -> Element<'a, M> {
     let small = |content: String, color: Color| {
         container(
             text(content)
@@ -214,12 +227,21 @@ pub fn page_status_bar<'a, M: Clone + 'a>(
         }
         PageStatusLine::Hint(hint) => small(hint.to_owned(), palette.dim_text).into(),
         PageStatusLine::Keys(keys) => key_line(keys, palette),
+        PageStatusLine::PlaceKeys(place, keys) => row![
+            small(place.to_owned(), palette.dim_text),
+            key_line(keys, palette)
+        ]
+        .align_y(alignment::Vertical::Center)
+        .into(),
     };
     // The keys give way (cut at the right) before the warning at the end loses its room.
     let mut line = row![mode, container(middle).width(Length::Fill).clip(true)]
         .align_y(alignment::Vertical::Center);
     if let Some(right) = bar.right {
         line = line.push(small(right.to_owned(), palette.dim_text));
+    }
+    if let Some(trouble_text) = trouble {
+        line = line.push(small(trouble_text.to_owned(), palette.error));
     }
     if let Some(shown_warning) = warning {
         line = line.push(warning_segment(disk_segment(shown_warning), palette));

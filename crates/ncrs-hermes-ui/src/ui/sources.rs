@@ -10,13 +10,14 @@ use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::TargetId;
 use ncrs_intake::{LocationTransfer, MailSortSource, OnNoText};
-use ncrs_ui_kit::format::shown_path;
+use ncrs_ui_kit::activity_rows::{state_chip, ChipTone};
+use ncrs_ui_kit::format::{self, shown_path};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, ChipKind, GAP_S, GAP_XS};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
 use crate::message::Message;
-use crate::sorting_page::{SortingMessage, SortingPage, SourceState};
+use crate::sorting_page::{SortingMessage, SortingPage, SourceFacts, SourceState};
 use crate::source_dialog::MailAccountChoice;
 use crate::target_dialog::target_name;
 
@@ -160,13 +161,45 @@ fn mail_row<'a>(
             Tone::Secondary,
         ),
     ];
+    let account_name = page
+        .accounts
+        .iter()
+        .find(|listed| listed.id == source.account)
+        .map_or(source.account.as_str(), |listed| listed.name.as_str());
+    let counts = page
+        .facts
+        .iter()
+        .find(|facts| facts.account == source.account)
+        .map(|facts| counts_text(facts, lang));
     SettingRow::listed_columns(
         mail_source_label(source, &page.accounts),
         None,
-        |colors| route(&source.include, &source.targets, filing, colors),
+        move |colors| {
+            let mut line = Row::new()
+                .spacing(GAP_S)
+                .align_y(alignment::Vertical::Center)
+                .push(state_chip(account_name, ChipTone::Plain, colors));
+            if let Some(shown) = &counts {
+                line = line.push(kit::dim(shown.clone(), colors));
+            }
+            line.push(route(&source.include, &source.targets, filing, colors))
+                .into()
+        },
         Some(status),
         buttons,
         palette,
+    )
+}
+
+/// "2.876 Mails · ab 27.11.2024 · 14 neu".
+fn counts_text(facts: &SourceFacts, lang: Language) -> String {
+    fill_template(
+        lang.text(Msg::SortingMailCounts),
+        &[
+            ("{count}", &format::grouped(facts.mails, lang)),
+            ("{day}", facts.since_day.as_deref().unwrap_or("–")),
+            ("{new}", &format::grouped(facts.new_mails, lang)),
+        ],
     )
 }
 

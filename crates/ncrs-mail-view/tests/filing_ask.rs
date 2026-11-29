@@ -20,7 +20,7 @@ use ncrs_mail_view::{
     Scope, State,
 };
 
-use common::{answer, go_to, id, send, tab_on, Call, Fake, INBOX, INVOICES, PRIVAT};
+use common::{answer, go_to, id, send, tab_on, Call, Fake, GMAIL, INBOX, INVOICES, PRIVAT};
 
 fn privat_inbox() -> Scope {
     Scope::Folder {
@@ -37,6 +37,7 @@ fn suggestion(number: i64) -> FilingSuggestion {
         folder: INVOICES.to_owned(),
         stage: RuleStage::WithOk,
         unchanged_oks: 2,
+        files: Vec::new(),
     }
 }
 
@@ -171,4 +172,22 @@ fn an_answer_for_a_question_that_was_closed_is_dropped() {
     send(&mut state, Message::File, &ctx);
     answer(&mut state, stale, &fake, &ctx);
     assert!(state.filing().unwrap().loading);
+}
+
+#[test]
+fn marks_in_two_accounts_are_all_asked_about_and_keep_their_account() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(Scope::AllInboxes, &fake);
+    go_to(&mut state, 1, &fake, &ctx);
+    send(&mut state, Message::ToggleMark, &ctx);
+    go_to(&mut state, 101, &fake, &ctx);
+    send(&mut state, Message::ToggleMark, &ctx);
+    send(&mut state, Message::File, &ctx);
+    let ask = state.filing().unwrap();
+    let accounts: Vec<&str> = ask.mails.iter().map(|mail| mail.account.as_str()).collect();
+    assert_eq!(ask.mails.len(), 2);
+    assert!(
+        accounts.contains(&PRIVAT) && accounts.contains(&GMAIL),
+        "{accounts:?}"
+    );
 }

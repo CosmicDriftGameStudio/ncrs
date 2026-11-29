@@ -68,6 +68,7 @@ mod ui_tests {
             space_key: "",
             home,
             plan_sources: &[],
+            panel_active: true,
         };
         let _ = app;
         let mut simulator = Simulator::with_size(
@@ -116,6 +117,7 @@ mod ui_tests {
             space_key: "",
             home,
             plan_sources: &[],
+            panel_active: true,
         };
         let _ = app;
         let mut simulator = Simulator::with_size(
@@ -148,6 +150,7 @@ mod ui_tests {
             space_key: "",
             home: std::path::Path::new("/Users/marc"),
             plan_sources: &[],
+            panel_active: true,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {
@@ -238,6 +241,7 @@ mod ui_tests {
             folder: INVOICES.to_owned(),
             stage: RuleStage::WithOk,
             unchanged_oks: 2,
+            files: Vec::new(),
         });
         let (mut state, app) = all_inboxes(&fake);
         go_to(&mut state, 12, &fake, &app);
@@ -307,6 +311,7 @@ mod ui_tests {
             folder: INVOICES.to_owned(),
             stage: RuleStage::WithOk,
             unchanged_oks: 1,
+            files: Vec::new(),
         });
         plan_answered(&fake, &mut state, &app);
         assert!(matches_plan_panel(

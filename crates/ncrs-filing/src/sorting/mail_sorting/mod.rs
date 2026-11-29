@@ -15,13 +15,19 @@ use super::plan_run::RowState;
 use super::ready::WaitReason;
 use super::run::PlaceOutcome;
 
+mod conflicts;
 mod once;
 mod plan;
+mod planned_file;
 mod run;
+mod try_rule;
 
+pub use conflicts::{attachments_per_rule, rules_on_the_same_mail};
 pub use once::{file_mail_once, FileOnceError};
-pub use plan::{automatic_entries, plan_mail};
+pub use plan::{automatic_entries, plan_mail, plan_mail_with, MailCandidate};
+pub use planned_file::{planned_files, PlannedFile};
 pub use run::{run_mail, undo_mail_item, undo_mail_run};
+pub use try_rule::{try_mail_rule, MailTry, TriedMail};
 
 /// What the live connection of the app does for the filing; the filing itself
 /// knows no mail protocol.
@@ -73,6 +79,10 @@ pub struct MailPlanRow {
     /// Without an attachment name.
     pub facts: MailFacts,
     pub sent_at: Option<DateTime<Utc>>,
+    /// Not read yet, by the flags of the mail header.
+    pub unread: bool,
+    /// Answered, by the flags of the mail header.
+    pub answered: bool,
     /// The rule of the first attachment with a place; for a mail without one,
     /// the rule its own text matches.
     pub rule: Option<RuleId>,

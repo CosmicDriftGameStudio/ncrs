@@ -14,6 +14,7 @@ use crate::condition_editor::{ConditionEditor, ConditionProblem, NEW_CONDITION_K
 use crate::message::RuleFormMessage;
 pub use ncrs_filing::rules_work::RuleSave;
 use ncrs_filing::rules_work::{RuleTry, SortTry};
+use ncrs_filing::sorting::MailTry;
 use ncrs_intake::unknown_placeholder;
 
 /// A pattern block chip adds `{name}` to the end of the pattern.
@@ -88,6 +89,8 @@ pub struct RuleForm {
     pub failure: Option<String>,
     /// The folder the mail is moved to after it was filed; empty leaves it.
     pub mail_move_to: String,
+    /// The mail is moved after filing; the folder text is kept while this is off.
+    pub mail_move_on: bool,
     pub stage: RuleStage,
     /// OKs in a row that left the plan of the rule as it was.
     pub unchanged_oks: u32,
@@ -97,6 +100,21 @@ pub struct RuleForm {
     pub initial_mail: (String, RuleStage),
     /// The documents the rule as it stands in the form would match.
     pub live_try: TryState,
+    /// Set when the form confirms a rule proposed from mail.
+    pub mail_proposal: Option<MailProposal>,
+    /// The dry run over the mails of `mail_proposal`; `None` while it is not answered.
+    pub mail_try: Option<Result<MailTry, String>>,
+}
+
+/// The mail rule a form was opened for: who it is for and the rule as it was proposed, to count
+/// what the user's changes make of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MailProposal {
+    pub account: String,
+    pub account_label: String,
+    pub sender_name: String,
+    /// The proposal with the conditions of the sender and the account only.
+    pub before: RuleSpec,
 }
 
 /// The changes of the mail part: `None` leaves a part as it is. A rule never
@@ -226,6 +244,7 @@ impl RuleForm {
             initial_destination: None,
             failure: None,
             mail_move_to: String::new(),
+            mail_move_on: false,
             stage: RuleStage::WithOk,
             unchanged_oks: 0,
             confirming_automatic: false,
@@ -234,6 +253,8 @@ impl RuleForm {
                 generation: 0,
                 status: TryStatus::Idle,
             },
+            mail_proposal: None,
+            mail_try: None,
         }
     }
 
@@ -254,6 +275,7 @@ impl RuleForm {
     /// The mail part of the rule the form opened for.
     pub fn with_mail(mut self, mail: &RuleMail) -> Self {
         self.mail_move_to = mail.move_to_folder.clone().unwrap_or_default();
+        self.mail_move_on = !self.mail_move_to.is_empty();
         self.stage = mail.stage;
         self.unchanged_oks = mail.unchanged_oks;
         self.initial_mail = (self.mail_move_to.clone(), self.stage);
@@ -264,7 +286,11 @@ impl RuleForm {
     /// rule is.
     pub fn mail_write(&self) -> MailWrite {
         let (first_folder, first_stage) = &self.initial_mail;
-        let folder = self.mail_move_to.trim();
+        let folder = if self.mail_move_on {
+            self.mail_move_to.trim()
+        } else {
+            ""
+        };
         MailWrite {
             move_to: (folder != first_folder.trim())
                 .then(|| Some(folder.to_owned()).filter(|name| !name.is_empty())),
@@ -293,7 +319,11 @@ impl RuleForm {
             RuleFormMessage::Destination(target) => self.destination = target,
             RuleFormMessage::TagInput(typed) => self.tag_input = typed,
             RuleFormMessage::OpenTagInput => self.tag_input_open = true,
-            RuleFormMessage::MailMoveTo(folder) => self.mail_move_to = folder,
+            RuleFormMessage::MailMoveTo(folder) => {
+                self.mail_move_on |= !folder.trim().is_empty();
+                self.mail_move_to = folder;
+            }
+            RuleFormMessage::MailMoveOn(on) => self.mail_move_on = on,
             RuleFormMessage::SetStage(stage) => {
                 if self.stage != RuleStage::Automatic
                     && stage == RuleStage::Automatic
@@ -340,6 +370,7 @@ impl RuleForm {
             generation,
             status: TryStatus::Waiting,
         };
+        self.mail_try = None;
         generation
     }
 
@@ -372,6 +403,15 @@ impl RuleForm {
             Ok(found) => TryStatus::Ready(found),
             Err(detail) => TryStatus::Failed(detail),
         };
+    }
+
+    /// The answer of the dry run over the mails; one of an older generation is dropped.
+    pub fn mail_try_answered(&mut self, generation: u64, result: Result<MailTry, String>) {
+        if generation != self.live_try.generation {
+            return;
+        }
+        self.live_try.status = TryStatus::Idle;
+        self.mail_try = Some(result);
     }
 
     fn replaced_rule(&self) -> Option<RuleId> {

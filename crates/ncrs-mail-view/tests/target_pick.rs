@@ -100,6 +100,7 @@ fn enter_asks_the_app_to_file_the_attachments_into_the_target_with_the_check() {
         vec![Action::FileMailTo {
             mail,
             target: TargetId::new("rechnungen").unwrap(),
+            subfolder: PathBuf::new(),
             move_after: Some(INVOICES.to_owned()),
         }]
     );
@@ -119,6 +120,17 @@ fn without_the_check_the_mail_is_not_moved() {
         [Action::FileMailTo { move_after, .. }] => assert_eq!(*move_after, None),
         other => panic!("{other:?}"),
     }
+}
+
+#[test]
+fn the_question_names_the_one_attachment_of_the_one_mail() {
+    let (state, _ctx, _fake) = chosen_to_pick();
+    let attachments = &state.body().unwrap().attachments;
+    assert_eq!(attachments.len(), 1);
+    assert_eq!(
+        state.target_pick().unwrap().file_name.as_deref(),
+        Some(attachments[0].file_name.as_str())
+    );
 }
 
 #[test]
@@ -164,4 +176,44 @@ fn a_failed_filing_is_reported_and_leaves_no_notice() {
     );
     assert!(state.notice().is_none());
     assert!(state.failure.is_some());
+}
+
+#[test]
+fn a_listed_subfolder_shows_and_is_the_folder_the_files_go_to() {
+    let (mut state, ctx, _fake) = chosen_to_pick();
+    let mail = state.current().unwrap().reference();
+    let rechnungen = TargetId::new("rechnungen").unwrap();
+    send(
+        &mut state,
+        Message::TargetFoldersListed(vec![(
+            rechnungen.clone(),
+            vec![
+                PathBuf::from("Wohnung"),
+                PathBuf::from("Wohnung/Nebenkosten"),
+            ],
+        )]),
+        &ctx,
+    );
+    let pick = state.target_pick().unwrap();
+    assert_eq!(pick.below_target(0).len(), 2);
+    assert!(pick.below_target(1).is_empty());
+
+    send(
+        &mut state,
+        Message::TargetPick(TargetPickMessage::Subfolder {
+            target: 0,
+            folder: 1,
+        }),
+        &ctx,
+    );
+    let actions = send(&mut state, Message::MenuEnter, &ctx);
+    assert_eq!(
+        actions,
+        vec![Action::FileMailTo {
+            mail,
+            target: rechnungen,
+            subfolder: PathBuf::from("Wohnung/Nebenkosten"),
+            move_after: Some(INVOICES.to_owned()),
+        }]
+    );
 }

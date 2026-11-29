@@ -7,6 +7,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use ncrs_core::PanelSide;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format::local_time;
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
@@ -28,6 +29,8 @@ pub struct MailReceived {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailSent {
     pub recipient: String,
+    /// The name of the account it went out with.
+    pub account: Option<String>,
     pub at: Option<SystemTime>,
 }
 
@@ -88,23 +91,40 @@ fn filed_detail(filed: &MailFiled, lang: Language) -> String {
     text.trim_start_matches(" · ").to_owned()
 }
 
+/// The day of a mail: "27.11." in the current year, "04.12.2025" in an earlier one.
+fn mail_day(at: Option<SystemTime>, now: SystemTime, lang: Language) -> String {
+    let year_of =
+        |moment: SystemTime| local_time(moment).map(|local| local.format("%Y").to_string());
+    match (at.and_then(year_of), year_of(now)) {
+        (Some(mail_year), Some(this_year)) if mail_year != this_year => day_month_year(at, lang),
+        _ => day_month(at, lang),
+    }
+}
+
 /// The sentence of the footer and the tooltip of the envelope: who sent the mail the file came with.
-pub fn received_text(received: &MailReceived, lang: Language) -> String {
+pub fn received_text(received: &MailReceived, today: SystemTime, lang: Language) -> String {
     fill_template(
         lang.text(Msg::PanelFooterFromMail),
         &[
             ("{sender}", &received.sender),
-            ("{date}", &day_month(received.at, lang)),
+            ("{date}", &mail_day(received.at, today, lang)),
         ],
     )
 }
 
 pub fn sent_text(sent: &MailSent, lang: Language) -> String {
+    let account = sent.account.as_deref().unwrap_or_default();
+    let template = if account.is_empty() {
+        Msg::PanelFooterSentByMail
+    } else {
+        Msg::PanelFooterSentByMailFrom
+    };
     fill_template(
-        lang.text(Msg::PanelFooterSentByMail),
+        lang.text(template),
         &[
             ("{recipient}", &sent.recipient),
             ("{date}", &day_month_clock(sent.at, lang)),
+            ("{account}", account),
         ],
     )
 }
@@ -115,6 +135,7 @@ pub fn sent_text(sent: &MailSent, lang: Language) -> String {
 pub fn footer_with_mail(
     origin: &MailOrigin,
     palette: &Palette,
+    today: SystemTime,
     lang: Language,
 ) -> (Option<FooterState>, String) {
     let mut parts = Vec::new();
@@ -131,7 +152,7 @@ pub fn footer_with_mail(
         }
     });
     if let (Some(received), false) = (&origin.received, ruled) {
-        parts.push(received_text(received, lang));
+        parts.push(received_text(received, today, lang));
     }
     if let Some(sent) = &origin.sent {
         parts.push(sent_text(sent, lang));
@@ -188,12 +209,12 @@ impl Panels {
 
     /// What the envelope in the Hermes column says on hover: who sent the mail the file came
     /// with, and who got it by mail from ncrs. `None` for a file without a mail mark.
-    pub fn mail_mark_hint(&self, path: &Path, lang: Language) -> Option<String> {
+    pub fn mail_mark_hint(&self, path: &Path, today: SystemTime, lang: Language) -> Option<String> {
         let origin = self.mail_origins.known.get(path)?.as_ref()?;
         let sentences: Vec<String> = origin
             .received
             .iter()
-            .map(|received| received_text(received, lang))
+            .map(|received| received_text(received, today, lang))
             .chain(origin.sent.iter().map(|sent| sent_text(sent, lang)))
             .collect();
         (!sentences.is_empty()).then(|| sentences.join(" · "))
@@ -202,6 +223,18 @@ impl Panels {
     pub fn mail_origin_of_cursor(&self) -> Option<&MailOrigin> {
         let path = self.mail_cursor_file()?;
         self.mail_origins.known.get(path)?.as_ref()
+    }
+
+    /// What the footer of a panel says about its own cursor file, active or not.
+    pub fn mail_origin_of_side(&self, side: PanelSide) -> Option<&MailOrigin> {
+        let panel = self.panel(side);
+        if panel.is_virtual() {
+            return None;
+        }
+        let entry = panel
+            .selected_entry()
+            .filter(|entry| !entry.is_dir && !entry.is_parent)?;
+        self.mail_origins.known.get(&entry.path)?.as_ref()
     }
 
     /// The question for the app while the cursor stands on a file nobody has
@@ -230,6 +263,11 @@ pub mod tests {
             .with_ymd_and_hms(2026, month, day, hour, minute, 0)
             .single()
             .map(SystemTime::from)
+    }
+
+    /// The day the tests take as today.
+    pub fn today() -> SystemTime {
+        local(11, 29, 12, 0).unwrap()
     }
 
     fn entry(name: &str) -> FileEntry {
@@ -266,6 +304,7 @@ pub mod tests {
     fn sent() -> MailSent {
         MailSent {
             recipient: "Steuerbüro Lange".into(),
+            account: Some("Privat".into()),
             at: local(11, 27, 14, 20),
         }
     }
@@ -284,8 +323,29 @@ pub mod tests {
 
     fn footer(origin: &MailOrigin) -> (Option<String>, String) {
         let palette = ThemePreset::Dracula.palette();
-        let (state, detail) = footer_with_mail(origin, &palette, Language::German);
+        let (state, detail) = footer_with_mail(origin, &palette, today(), Language::German);
         (state.map(|line| line.word), detail)
+    }
+
+    #[test]
+    fn the_day_of_a_mail_from_an_earlier_year_carries_the_year() {
+        let now = today();
+        let earlier = chrono::Local
+            .with_ymd_and_hms(2025, 12, 4, 9, 0, 0)
+            .single()
+            .map(SystemTime::from);
+        let from = |at| MailReceived {
+            sender: "Stadtwerke Nord".into(),
+            at,
+        };
+        assert_eq!(
+            received_text(&from(earlier), now, Language::German),
+            "Kam per Mail von Stadtwerke Nord, 04.12.2025"
+        );
+        assert_eq!(
+            received_text(&from(local(11, 27, 14, 1)), now, Language::German),
+            "Kam per Mail von Stadtwerke Nord, 27.11."
+        );
     }
 
     #[test]
@@ -340,7 +400,7 @@ pub mod tests {
             footer(&origin),
             (
                 None,
-                "Per Mail gesendet an Steuerbüro Lange · 27.11. 14:20".to_owned()
+                "Per Mail gesendet an Steuerbüro Lange · 27.11. 14:20 · Privat".to_owned()
             )
         );
     }
@@ -363,7 +423,7 @@ pub mod tests {
             footer(&origin),
             (
                 Some("Eingeordnet".to_owned()),
-                "Kam per Mail von Sparkasse, 22.11. · Per Mail gesendet an Steuerbüro Lange · 27.11. 14:20"
+                "Kam per Mail von Sparkasse, 22.11. · Per Mail gesendet an Steuerbüro Lange · 27.11. 14:20 · Privat"
                     .to_owned()
             )
         );
@@ -399,7 +459,9 @@ pub mod tests {
             }),
         );
         assert_eq!(
-            panels.mail_mark_hint(&path, Language::German).as_deref(),
+            panels
+                .mail_mark_hint(&path, today(), Language::German)
+                .as_deref(),
             Some("Kam per Mail von Stadtwerke Nord, 27.11.")
         );
     }
@@ -412,7 +474,10 @@ pub mod tests {
             .mail_origins
             .record(path.clone(), Some(filed(None, None)));
         assert!(!panels.has_mail_mark(&path));
-        assert_eq!(panels.mail_mark_hint(&path, Language::German), None);
+        assert_eq!(
+            panels.mail_mark_hint(&path, today(), Language::German),
+            None
+        );
 
         panels.mail_origins.record(
             path.clone(),

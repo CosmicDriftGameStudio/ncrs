@@ -9,13 +9,13 @@ use ncrs_core::Selection;
 use ncrs_filing::sorting::{MailPlanRow, RowState};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::file_row::RowClick;
-use ncrs_ui_kit::format::{clock_minutes, ellipsize_middle, mail_day};
+use ncrs_ui_kit::format::{clock_minutes, mail_day};
 use ncrs_ui_kit::hermes_kit::{chip, ChipKind};
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::kit::{dim_line, text_link};
 use ncrs_ui_kit::mail_kit::{
-    plan_group_head, plan_mail_header, plan_mail_row, plan_what_chars, MailMarks, PlanAction,
-    PlanCandidate, PlanMailRow,
+    plan_candidate_chars, plan_group_head, plan_mail_header, plan_mail_row, plan_what_chars,
+    plan_what_cut, MailMarks, PlanAction, PlanCandidate, PlanMailRow,
 };
 use ncrs_ui_kit::plan_rows::{marked_row, pane_scroll, plan_side_line};
 use ncrs_ui_kit::theme::spacing;
@@ -39,7 +39,7 @@ fn link_label(session: &MailSession, row: &MailPlanRow, link: &Link, ctx: ViewCt
                 Some(folder) => format!(
                     "{} \u{203a} {}",
                     session.account_label(&row.facts.account),
-                    folder
+                    ncrs_ui_kit::format::folder_name_shown(&folder, ctx.lang)
                 ),
                 None => session.target_number(target),
             };
@@ -97,14 +97,24 @@ fn candidate_texts(
                         &[(
                             "place",
                             &format!(
-                                "{} \u{203a} {folder}",
-                                session.account_label(&row.facts.account)
+                                "{} \u{203a} {}",
+                                session.account_label(&row.facts.account),
+                                ncrs_ui_kit::format::folder_name_shown(&folder, ctx.lang)
                             ),
                         )],
                     )
                 })
                 .unwrap_or_default();
-            (index, chip, rule, format!("\u{b7} {note}"))
+            (
+                index,
+                chip,
+                rule,
+                if note.is_empty() {
+                    note
+                } else {
+                    format!("\u{b7} {note}")
+                },
+            )
         })
         .collect()
 }
@@ -150,14 +160,14 @@ fn mail_line<'a>(
     let shown = plan_mail_row(
         PlanMailRow {
             marks: MailMarks {
-                unread: false,
-                answered: false,
+                unread: row.unread,
+                answered: row.answered,
                 attachments: u32::try_from(row.attachments.len()).unwrap_or(u32::MAX),
             },
             account: account.to_owned(),
             sender: row.facts.from.clone(),
             subject: row.facts.subject.clone(),
-            what: ellipsize_middle(
+            what: plan_what_cut(
                 &words.what,
                 plan_what_chars((ctx.window.width - 1.0) / 2.0, !words.ok.is_empty()),
             ),
@@ -174,11 +184,22 @@ fn mail_line<'a>(
             extra: words.extra.clone(),
             candidates: candidate_words
                 .iter()
-                .map(|(index, chip, text, note)| PlanCandidate {
-                    chip_index: *index,
-                    chip: chip.clone(),
-                    text: text.clone(),
-                    mail_note: note.clone(),
+                .map(|(index, chip, what, note)| {
+                    let budget = plan_candidate_chars((ctx.window.width - 1.0) * 0.5, chip);
+                    let note_chars = note.chars().count();
+                    let what_cut = plan_what_cut(
+                        what,
+                        budget
+                            .saturating_sub(note_chars + 1)
+                            .max(budget.div_euclid(2)),
+                    );
+                    let note_room = budget.saturating_sub(what_cut.chars().count() + 1);
+                    PlanCandidate {
+                        chip_index: *index,
+                        chip: chip.clone(),
+                        text: what_cut,
+                        mail_note: ncrs_ui_kit::format::ellipsize_end(note, note_room),
+                    }
                 })
                 .collect(),
             actions,
@@ -204,13 +225,12 @@ fn mail_line<'a>(
 }
 
 fn header<'a>(session: &MailSession, ctx: ViewCtx<'_>) -> Element<'a, Message> {
-    let mut accounts: Vec<&str> = Vec::new();
-    for row in &session.rows {
-        let name = session.account_label(&row.facts.account);
-        if !accounts.contains(&name) {
-            accounts.push(name);
-        }
-    }
+    let accounts: Vec<&str> = session
+        .accounts
+        .iter()
+        .filter(|(id, _)| session.rows.iter().any(|row| row.facts.account == *id))
+        .map(|(_, name)| name.as_str())
+        .collect();
     let place = if accounts.len() > 1 {
         say(
             ctx.lang,

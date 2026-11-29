@@ -19,7 +19,19 @@ use crate::texts::{fill, trouble_since, trouble_title};
 pub const ENTER_KEY: &str = "\u{23ce}";
 
 pub fn trouble<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
-    let (account, account_state) = state.trouble()?;
+    strip(state, ctx, state.trouble()?)
+}
+
+/// The strip of the account of the mail that is read, and of no other account.
+pub fn trouble_of_mail<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
+    strip(state, ctx, state.trouble_of_current_mail()?)
+}
+
+fn strip<'a>(
+    state: &State,
+    ctx: ViewCtx<'a>,
+    (account, account_state): (String, AccountState),
+) -> Option<Element<'a, Message>> {
     let title = trouble_title(&account_state, ctx.lang);
     let label = state
         .mailboxes()

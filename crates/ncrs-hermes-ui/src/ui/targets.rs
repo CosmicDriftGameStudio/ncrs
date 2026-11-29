@@ -14,7 +14,7 @@ use ncrs_index::{RuleMail, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::hermes_kit as page_kit;
 use ncrs_ui_kit::kit::{Check, Tone};
-use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, RuleNote, SettingRow};
+use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, RuleStageCell, SettingRow};
 
 use crate::message::{Message, RulesMessage, SuggestMessage};
 use crate::rules_page::{conditions_short, hits_text, rule_title, RulesPage};
@@ -183,38 +183,40 @@ fn target_rows<'a>(
 
 /// The line under a rule that works on mail: how far it is from running by
 /// itself and where the mail goes afterwards.
-pub(in crate::ui) fn mail_note(mail: &RuleMail, lang: Language) -> RuleNote {
-    let (done, label) = match mail.stage {
-        RuleStage::Automatic => (
-            UNCHANGED_OKS_FOR_AUTOMATIC as usize,
-            lang.text(Msg::RulesStageAutomatic).to_owned(),
-        ),
+pub(in crate::ui) fn mail_stage(
+    mail: &RuleMail,
+    lang: Language,
+) -> (RuleStageCell, Option<String>) {
+    let of = UNCHANGED_OKS_FOR_AUTOMATIC as usize;
+    let stage = match mail.stage {
+        RuleStage::Automatic => RuleStageCell {
+            label: lang.text(Msg::RulesStageAutomatic).to_lowercase(),
+            done: of,
+            of,
+            runs_by_itself: true,
+        },
         RuleStage::WithOk => {
             let shown = mail.unchanged_oks.min(UNCHANGED_OKS_FOR_AUTOMATIC);
-            (
-                shown as usize,
-                fill_template(
-                    lang.text(Msg::RulesFormStageProgress),
-                    &[
-                        ("{done}", &shown.to_string()),
-                        ("{of}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string()),
-                    ],
-                ),
-            )
+            let progress = fill_template(
+                lang.text(Msg::RulesFormStageProgress),
+                &[
+                    ("{done}", &shown.to_string()),
+                    ("{of}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string()),
+                ],
+            );
+            RuleStageCell {
+                label: format!("{} · {progress}", lang.text(Msg::ActivityPageStageWithOk)),
+                done: shown as usize,
+                of,
+                runs_by_itself: false,
+            }
         }
     };
-    let line = match &mail.move_to_folder {
-        Some(folder) => format!(
-            "{label} · {}",
-            fill_template(lang.text(Msg::RulesMailMovesTo), &[("{folder}", folder)])
-        ),
-        None => label,
-    };
-    RuleNote {
-        done,
-        of: UNCHANGED_OKS_FOR_AUTOMATIC as usize,
-        label: line,
-    }
+    let moves_to = mail
+        .move_to_folder
+        .as_ref()
+        .map(|folder| fill_template(lang.text(Msg::RulesMailMovesTo), &[("{folder}", folder)]));
+    (stage, moves_to)
 }
 
 fn state_text(state: Option<TargetState>, lang: Language) -> Option<&'static str> {
@@ -285,8 +287,14 @@ fn rule_row<'a>(
 ) -> SettingRow<'a, Message> {
     let spec = &listed.rule.spec;
     let idle = rules.is_some_and(|page| !page.is_busy());
+    let (stage, note) = match mail.map(|shown| mail_stage(shown, lang)) {
+        Some((stage, note)) => (Some(stage), note),
+        None => (None, None),
+    };
     let cells = RuleCells {
         name: rules.map_or_else(String::new, |page| rule_title(spec, lang, page.kinds())),
+        stage,
+        note,
         condition: rules.map_or_else(String::new, |page| {
             conditions_short(spec, lang, page.kinds())
         }),
@@ -303,7 +311,6 @@ fn rule_row<'a>(
             idle.then(|| send_rule(RulesMessage::ToggleAt(at))),
         ),
         &cells,
-        mail.map(|shown| mail_note(shown, lang)).as_ref(),
         vec![
             RowButton::new(
                 "↑",

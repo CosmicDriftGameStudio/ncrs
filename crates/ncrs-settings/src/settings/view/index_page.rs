@@ -5,7 +5,7 @@ use iced::widget::{column, row, Row};
 use iced::{alignment, Element};
 
 use super::*;
-use crate::facts::ModelKind;
+use crate::facts::{MailSyncState, ModelKind};
 use crate::folders::AddAs;
 use crate::message::{SettingChange, SettingsMessage};
 use ncrs_config::config::{same_folder, Filing, FilingLocation, OwnDetail};
@@ -207,6 +207,15 @@ fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
             view,
         )
     }));
+    rows.extend(only_read.iter().map(|(location, _)| {
+        folder_row(
+            location,
+            None,
+            view.facts.folder_files.get(&location.path).copied(),
+            vec![remove_folder_button(location, view)],
+            view,
+        )
+    }));
     if !used_for_sorting.is_empty() {
         rows.push(SettingRow::adding_buttons(
             Some(lang.text(Msg::SettingsIndexSortingNote).to_owned()),
@@ -231,15 +240,6 @@ fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
             view.palette,
         ));
     }
-    rows.extend(only_read.iter().map(|(location, _)| {
-        folder_row(
-            location,
-            None,
-            view.facts.folder_files.get(&location.path).copied(),
-            vec![remove_folder_button(location, view)],
-            view,
-        )
-    }));
     rows.push(add_folder_row(
         AddAs::Indexed,
         locations
@@ -407,13 +407,41 @@ fn state_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
     let lang = view.lang;
     let palette = view.palette;
     let facts = &view.facts;
-    let counts = fill_template(
-        lang.text(Msg::SettingsIndexStateCounts),
-        &[
-            ("{documents}", &facts.documents.to_string()),
-            ("{understood}", &facts.understood.to_string()),
-        ],
-    );
+    let mails: u64 = facts
+        .mail
+        .accounts
+        .iter()
+        .map(|account| account.mails)
+        .sum();
+    let counts = if mails > 0 {
+        fill_template(
+            lang.text(Msg::SettingsIndexStateCountsWithMails),
+            &[
+                (
+                    "{documents}",
+                    &ncrs_ui_kit::format::grouped(facts.documents + mails, lang),
+                ),
+                (
+                    "{understood}",
+                    &ncrs_ui_kit::format::grouped(facts.understood, lang),
+                ),
+                ("{mails}", &ncrs_ui_kit::format::grouped(mails, lang)),
+            ],
+        )
+    } else {
+        fill_template(
+            lang.text(Msg::SettingsIndexStateCounts),
+            &[
+                ("{documents}", &facts.documents.to_string()),
+                ("{understood}", &facts.understood.to_string()),
+            ],
+        )
+    };
+    let mail_is_being_read = facts
+        .mail
+        .accounts
+        .iter()
+        .any(|account| matches!(account.sync, MailSyncState::Reading { .. }));
     let pause = kit::button(
         lang.text(if facts.paused {
             Msg::SettingsIndexResume
@@ -440,8 +468,7 @@ fn state_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
     let mut rows = vec![
         text_row(
             counts,
-            facts
-                .work_left
+            (facts.work_left || mail_is_being_read)
                 .then(|| lang.text(Msg::SettingsIndexStateNote).to_owned()),
             pause,
         )

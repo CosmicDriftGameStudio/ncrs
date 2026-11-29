@@ -185,10 +185,10 @@ pub fn view<'a>(bar: &TitleBar<'a>) -> Element<'a, Message> {
         };
         let label = match &tab.title {
             TabTitle::Path { path, loading } => tab_label(path, bar.home, *loading, chars),
-            TabTitle::Search(title)
-            | TabTitle::Trash(title)
-            | TabTitle::HitList(title)
-            | TabTitle::Mail(title) => ellipsize_middle(title, label_chars),
+            TabTitle::Search(title) | TabTitle::Trash(title) | TabTitle::HitList(title) => {
+                ellipsize_middle(title, label_chars)
+            }
+            TabTitle::Mail(title) => ellipsize_end(title, label_chars),
         };
         let letter: String = lang.text(letter_of).chars().take(1).collect();
         kit::title_tab(
@@ -278,7 +278,7 @@ pub fn view<'a>(bar: &TitleBar<'a>) -> Element<'a, Message> {
                 MAIL_TAB_ID,
                 open.active,
                 (ShownTab::Mail, Message::CloseMail),
-                fit,
+                wide_fit(fit),
             ),
             PageTab::Git(id, title, name) => page_tab_named(
                 title,
@@ -299,7 +299,7 @@ pub fn view<'a>(bar: &TitleBar<'a>) -> Element<'a, Message> {
                     ShownTab::Filing,
                     Message::FilingView(ncrs_filing_view::Message::Cancel),
                 ),
-                fit,
+                wide_fit(fit),
             ),
             PageTab::Hermes => page_tab(
                 lang.text(Msg::HermesChatTitle),
@@ -379,6 +379,20 @@ fn page_tab_named<'a>(
         .width(fit.width)
         .view(fit.palette)
 }
+
+/// A mail tab carries a subject and a filing tab a mailbox: they take more room than the others
+/// while the strip has it.
+fn wide_fit(fit: TabFit<'_>) -> TabFit<'_> {
+    if fit.chars.is_some() {
+        return fit;
+    }
+    TabFit {
+        width: fit.width * MAIL_TAB_WIDTH_FACTOR,
+        ..fit
+    }
+}
+
+const MAIL_TAB_WIDTH_FACTOR: f32 = 1.5;
 
 /// What a page tab gets of the strip: its width, and the characters its title
 /// is cut to once the width is below the full tab width.

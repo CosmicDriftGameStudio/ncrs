@@ -63,10 +63,14 @@ pub fn space_group_head<'a, M: Clone + 'a>(
                 .wrapping(Wrapping::None),
         )
         .push(
-            text(head.count.to_string())
-                .size(font_size::SMALL)
-                .color(palette.dim_text)
-                .wrapping(Wrapping::None),
+            text(if head.count == 0 {
+                String::new()
+            } else {
+                head.count.to_string()
+            })
+            .size(font_size::SMALL)
+            .color(palette.dim_text)
+            .wrapping(Wrapping::None),
         )
         .push(
             container(

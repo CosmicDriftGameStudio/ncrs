@@ -34,7 +34,7 @@ impl App {
     pub(in crate::app) fn file_mail_once(
         &mut self,
         mail: MailRef,
-        target: TargetId,
+        (target, subfolder): (TargetId, std::path::PathBuf),
         move_after: Option<String>,
     ) -> Task<Message> {
         let found_access = self
@@ -57,7 +57,7 @@ impl App {
                         &access,
                         server.as_ref(),
                         (&mail.account, &mail.folder, mail.id),
-                        &target,
+                        (&target, &subfolder),
                         move_after,
                         name,
                     )

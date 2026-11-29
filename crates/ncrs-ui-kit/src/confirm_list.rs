@@ -5,15 +5,13 @@ use iced::widget::text::Wrapping;
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{alignment, Color, Element, Length, Padding};
 
-use crate::format::ellipsize_middle;
 use crate::layout::SIZE_COLUMN_WIDTH;
+use crate::page_text::{ellipsis_line, CutAt};
 use crate::palette::Palette;
 use crate::size_row::size_bar;
 use crate::theme::{self, font_size, spacing};
 use crate::APP_FONT_BOLD;
 
-/// What fits after the name before the folder is cut in the middle.
-const PATH_CHARS: usize = 40;
 /// The check text takes its own column so the name never gives way to it.
 const CHECK_CELL: f32 = 180.0;
 /// One line per thing: the name, then the dim folder.
@@ -49,10 +47,12 @@ fn line_view<'a, M: 'a>(line: ConfirmLine, palette: &Palette) -> Element<'a, M> 
     container(
         row![
             words(line.name, font_size::BODY, palette.text),
-            container(words(
-                ellipsize_middle(&line.path, PATH_CHARS),
+            container(ellipsis_line(
+                line.path,
                 font_size::SMALL,
+                crate::APP_FONT,
                 palette.dim_text,
+                CutAt::Middle,
             ))
             .width(Length::Fill)
             .clip(true),

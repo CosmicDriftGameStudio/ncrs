@@ -19,6 +19,7 @@ mod locations;
 mod mail;
 mod mail_account_stats;
 mod mail_filing;
+mod mail_learning;
 mod mail_sent;
 mod mail_state;
 mod mail_suggestion;
@@ -62,6 +63,7 @@ pub use mail::{
 };
 pub use mail_account_stats::{MailAccountStats, MailFolderStat};
 pub use mail_filing::{MailMove, NewMailMove, RuleMailTally};
+pub use mail_learning::MailLearningStats;
 pub use mail_sent::AddressSuggestion;
 pub use mail_state::MailFilingRun;
 pub use mail_suggestion::{

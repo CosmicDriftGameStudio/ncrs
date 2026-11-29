@@ -9,11 +9,11 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::AtomicBool;
 
 use chrono::{DateTime, NaiveDate, Utc};
-use ncrs_ai::ChatModel;
+use ncrs_ai::{ChatModel, MailConditionRequest, MailSample};
 use ncrs_index::{
-    Condition, ConditionKind, ContentHash, DocumentFields, Kinds, MailAttachmentHash, MailFacts,
-    MailSuggestionKey, MailSuggestionState, Rule, RuleConditions, RuleId, RuleSpec, SenderAliases,
-    SuggestionMail, TargetId,
+    Condition, ConditionKind, ContentHash, DocumentFields, DocumentId, Kinds, MailAttachmentHash,
+    MailFacts, MailSuggestionKey, MailSuggestionState, Rule, RuleConditions, RuleId, RuleSpec,
+    SenderAliases, SuggestionMail, TargetId,
 };
 use ncrs_intake::{Decision, MailSortSource, PlanInput, Planning};
 
@@ -27,6 +27,9 @@ use crate::reading_support::is_stopped;
 
 /// Mails of one sender that must lie the same way before a rule is suggested.
 const MIN_MAILS: usize = 3;
+/// Below this share of its mails a sender is not listed at all; below `MIN_SHARE_IN_GROUP_PERCENT`
+/// it is listed as too unsure to take as it is.
+const MIN_SHARE_TO_LIST_PERCENT: usize = 50;
 const EXAMPLES_SHOWN: usize = 4;
 const MISFITS_SHOWN: usize = 3;
 const FOLDERS_SHOWN: usize = 3;
@@ -140,6 +143,7 @@ pub fn suggest_mail_rules(
     model: Option<&dyn ChatModel>,
     all_sources: &[MailSortSource],
     learning_off: &[String],
+    now: DateTime<Utc>,
     stop: Option<&AtomicBool>,
 ) -> Result<MailSuggestions, SuggestError> {
     let learning: Vec<MailSortSource> = all_sources
@@ -210,6 +214,7 @@ pub fn suggest_mail_rules(
         }
     }
     let Some((_, first)) = materials.first() else {
+        note_learning(access, &accounts, &result, now)?;
         return Ok(result);
     };
     let (kinds, aliases) = (first.kinds.clone(), first.aliases.clone());
@@ -301,10 +306,18 @@ pub fn suggest_mail_rules(
             let Some(example) = first_rendered(material, &rule, &docs, &facts) else {
                 continue;
             };
-            let spec = RuleSpec {
+            let mut spec = RuleSpec {
                 confirmed: false,
                 ..rule.spec
             };
+            // The word is of the mail, not of the filed documents the example is rendered from.
+            if matching.len() * 100 < filed.len() * MIN_SHARE_IN_GROUP_PERCENT {
+                if let Some(word) = text_word(access, asked, &group, &filed, &matching) {
+                    spec.conditions
+                        .list
+                        .push(Condition::new(ConditionKind::Substring, &word));
+                }
+            }
             result.fresh.push(MailSuggestion {
                 sender_name: group.display.clone(),
                 name,
@@ -338,12 +351,98 @@ pub fn suggest_mail_rules(
         }
     }
     result.fresh.sort_by(|left, right| {
-        right
-            .matching
-            .cmp(&left.matching)
+        left.key
+            .account
+            .cmp(&right.key.account)
+            .then_with(|| (left.matching * right.total).cmp(&(right.matching * left.total)))
             .then_with(|| left.name.cmp(&right.name))
     });
+    note_learning(access, &accounts, &result, now)?;
     Ok(result)
+}
+
+/// For a sender whose mails do not all lie the same way: a word of the text that the matching
+/// mails have and the others mostly lack, as the model names it. The word is checked against the
+/// mails here; one that does not make the rule sure enough is dropped, as is a failed answer
+/// (the rule is then offered without it).
+fn text_word(
+    access: &SortingAccess,
+    model: &dyn ChatModel,
+    group: &SenderGroup<'_>,
+    filed: &[Filed<'_>],
+    matching: &[&Filed<'_>],
+) -> Option<String> {
+    let texts: Vec<(DocumentId, String, bool)> = access
+        .with_index(|index| {
+            let mut found = Vec::new();
+            for entry in filed {
+                let body = index.document_text(entry.mail.id).map_err(text)?;
+                let fits = matching.iter().any(|hit| hit.mail.id == entry.mail.id);
+                found.push((
+                    entry.mail.id,
+                    format!("{}\n{}", entry.mail.subject, body.unwrap_or_default()),
+                    fits,
+                ));
+            }
+            Ok(found)
+        })
+        .ok()?;
+    let sample = |fits: bool| -> Vec<MailSample> {
+        texts
+            .iter()
+            .zip(filed)
+            .filter(|((_, _, is_fitting), _)| *is_fitting == fits)
+            .map(|((_, body, _), entry)| MailSample {
+                subject: entry.mail.subject.clone(),
+                text: body.clone(),
+            })
+            .collect()
+    };
+    let word = model
+        .propose_mail_condition(&MailConditionRequest {
+            sender: group.display.clone(),
+            fitting: sample(true),
+            others: sample(false),
+        })
+        .ok()??;
+    let needle = word.to_lowercase();
+    let has = |body: &str| body.to_lowercase().contains(&needle);
+    let fitting_with = texts
+        .iter()
+        .filter(|(_, body, fits)| *fits && has(body))
+        .count();
+    let others_with = texts
+        .iter()
+        .filter(|(_, body, fits)| !*fits && has(body))
+        .count();
+    (fitting_with >= MIN_MAILS
+        && fitting_with * 100 >= (fitting_with + others_with) * MIN_SHARE_IN_GROUP_PERCENT)
+        .then_some(word)
+}
+
+/// Remembers for each account how many suggestions wait, for the Accounts page.
+fn note_learning(
+    access: &SortingAccess,
+    accounts: &[String],
+    result: &MailSuggestions,
+    now: DateTime<Utc>,
+) -> Result<(), SuggestError> {
+    let _work = access.index_work.begin();
+    access
+        .with_index(|index| {
+            for account in accounts {
+                let fresh = result
+                    .fresh
+                    .iter()
+                    .filter(|suggestion| suggestion.key.account == *account)
+                    .count();
+                index
+                    .note_mail_learning(account, count_of(fresh), now)
+                    .map_err(text)?;
+            }
+            Ok(())
+        })
+        .map_err(SuggestError::Index)
 }
 
 fn count_of(count: usize) -> u32 {
@@ -405,7 +504,7 @@ fn sender_groups<'a>(account: &str, mails: &'a [SuggestionMail]) -> Vec<SenderGr
 }
 
 /// The target most of the mails of the group are filed into, when that is
-/// enough mails and nearly all of the sender's.
+/// enough mails and at least half of the sender's.
 fn best_target(filed: &[Filed<'_>], targets: usize) -> Option<usize> {
     let (best, count) = (0..targets)
         .map(|target| {
@@ -416,7 +515,7 @@ fn best_target(filed: &[Filed<'_>], targets: usize) -> Option<usize> {
             (target, count)
         })
         .max_by_key(|(target, count)| (*count, std::cmp::Reverse(*target)))?;
-    (count >= MIN_MAILS && count * 100 >= filed.len() * MIN_SHARE_IN_GROUP_PERCENT).then_some(best)
+    (count >= MIN_MAILS && count * 100 >= filed.len() * MIN_SHARE_TO_LIST_PERCENT).then_some(best)
 }
 
 fn facts_of(key: &MailSuggestionKey, entry: &Filed<'_>, source_folders: &[&str]) -> MailFacts {
@@ -476,9 +575,24 @@ fn rule_name(display: &str, material: &Material, docs: &[usize], kinds: &Kinds) 
         }
     }
     match counted.into_iter().max_by_key(|(_, count)| *count) {
-        Some((kind, _)) => format!("{display} {}", kinds.kind_word(kind)),
+        Some((kind, _)) => {
+            let word = kinds.kind_word(kind);
+            if letters_of(display).contains(&letters_of(&word)) {
+                display.to_owned()
+            } else {
+                format!("{display} {word}")
+            }
+        }
         None => display.to_owned(),
     }
+}
+
+/// Lower-cased letters and digits only, so "Amazon.de" and "Amazonde" compare equal.
+fn letters_of(text: &str) -> String {
+    text.chars()
+        .filter(|letter| letter.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// The path the rule gives the first document it files, which every document

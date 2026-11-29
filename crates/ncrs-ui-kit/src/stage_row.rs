@@ -7,8 +7,8 @@ use iced::{alignment, Element, Length};
 
 use crate::activity_rows::{state_chip, ChipTone};
 use crate::hermes_state::HermesFileState;
-use crate::kit::{self, Icon};
-use crate::list_kit::segmented_some_unavailable;
+use crate::kit;
+use crate::list_kit::segmented_with_lock;
 use crate::palette::Palette;
 use crate::setting_rows::{RowLayout, SettingRow};
 use crate::theme::{self, font_size, spacing};
@@ -61,14 +61,16 @@ pub fn dots(done: usize, of: usize) -> String {
 
 pub fn stage_control<'a, M: Clone + 'a>(
     control: StageControl<'a, M>,
+    automatic_is_locked: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let choice = segmented_some_unavailable(
+    let choice = segmented_with_lock(
         &[
             (control.with_ok_label, control.on_with_ok),
             (control.automatic_label, control.on_automatic),
         ],
         usize::from(control.automatic_is_on),
+        automatic_is_locked.then_some(1),
         palette,
     );
     let mut line = row![choice]
@@ -97,6 +99,8 @@ pub struct StageRow<'a, M> {
     pub control: StageControl<'a, M>,
     /// Right of the control: "48 Treffer", "1 rückgängig", the reason a rule is locked.
     pub trailing: Option<(String, NoteInk)>,
+    /// The way back for an automatic rule, after the note: the link and what it sends.
+    pub back_to_ok: Option<(String, M)>,
     pub explanation: String,
     pub explanation_ink: NoteInk,
     /// The rule must not run by itself: its "automatisch" is dimmed.
@@ -120,7 +124,8 @@ pub fn stage_row<'a, M: Clone + 'a>(
                 })
                 .wrapping(Wrapping::None)
         )
-        .width(NAME_WIDTH)]
+        .width(NAME_WIDTH)
+        .clip(true)]
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
         if let Some(account) = &stage.account {
@@ -145,11 +150,9 @@ pub fn stage_row<'a, M: Clone + 'a>(
                         of: counter.of,
                     }),
                 },
+                stage.is_locked,
                 palette,
             ));
-        if stage.is_locked {
-            first = first.push(kit::icon(Icon::Lock, palette.dim_text));
-        }
         if let Some((note, ink)) = &stage.trailing {
             first = first.push(
                 text(note.clone())
@@ -157,6 +160,9 @@ pub fn stage_row<'a, M: Clone + 'a>(
                     .color(ink_of(*ink, palette))
                     .wrapping(Wrapping::None),
             );
+        }
+        if let Some((label, on_press)) = &stage.back_to_ok {
+            first = first.push(kit::text_link(label.clone(), on_press.clone(), palette));
         }
         column![
             first,

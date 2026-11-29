@@ -21,7 +21,7 @@ impl ChatId {
     }
 
     /// An id that is a file name: letters, digits and dashes only.
-    fn parse(text: &str) -> Option<Self> {
+    pub fn parse(text: &str) -> Option<Self> {
         let clean = !text.is_empty()
             && text
                 .chars()

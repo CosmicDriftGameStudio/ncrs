@@ -1,6 +1,6 @@
 //! The rules of the filing that would move mails, read from the plan of their folder.
 
-use ncrs_filing::sorting::plan_mail;
+use ncrs_filing::sorting::{plan_mail, planned_files};
 
 use crate::source::{FilingFacts, FilingSuggestion, MailRef, SourceError};
 
@@ -33,9 +33,11 @@ pub fn suggest(
             if !mails.iter().any(|asked| asked.id == row.mail) {
                 continue;
             }
-            let (Some(rule), Some(folder)) = (row.rule, row.rule_mail.move_to_folder) else {
+            let (Some(rule), Some(folder)) = (row.rule, row.rule_mail.move_to_folder.clone())
+            else {
                 continue;
             };
+            let files = planned_files(access, &row);
             suggestions.push(FilingSuggestion {
                 mail: row.mail,
                 rule,
@@ -43,6 +45,7 @@ pub fn suggest(
                 folder,
                 stage: row.rule_mail.stage,
                 unchanged_oks: row.rule_mail.unchanged_oks,
+                files,
             });
         }
     }

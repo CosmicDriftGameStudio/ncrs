@@ -27,22 +27,23 @@ fn plain<'a, M: 'a>(content: String, color: Color, font_size: f32) -> Element<'a
 }
 
 fn fact_line<'a, M: Clone + 'a>(fact: &MailFact<'_>, palette: &Palette) -> Element<'a, M> {
-    let value: Element<'a, M> = if fact.chip.is_empty() {
-        plain(fact.value.to_owned(), palette.text, font_size::BODY)
-    } else {
-        row![
-            crate::hermes_kit::chip(
-                fact.chip,
-                crate::hermes_kit::ChipKind::Automatic,
-                None::<M>,
-                palette
-            ),
-            plain(fact.value.to_owned(), palette.text, font_size::BODY),
-        ]
+    let mut value_cells = row![]
         .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center)
-        .into()
-    };
+        .align_y(alignment::Vertical::Center);
+    if !fact.chip.is_empty() {
+        value_cells = value_cells.push(crate::hermes_kit::chip(
+            fact.chip,
+            crate::hermes_kit::ChipKind::Automatic,
+            None::<M>,
+            palette,
+        ));
+    }
+    if !fact.alert.is_empty() {
+        value_cells =
+            value_cells.push(plain(fact.alert.to_owned(), palette.error, font_size::BODY));
+    }
+    value_cells = value_cells.push(plain(fact.value.to_owned(), palette.text, font_size::BODY));
+    let value: Element<'a, M> = value_cells.into();
     row![
         container(plain(
             fact.label.to_owned(),
@@ -208,10 +209,14 @@ pub fn mail_section_bar<'a, M: Clone + 'a>(
 }
 
 pub struct MailAttachmentLine<'a, M> {
-    /// The width of the file row.
+    /// The width of the file row with its size.
     pub file_width: f32,
-    /// The file row: icon, name, size, the Hermes column.
+    /// The file row: icon and name.
     pub file: Element<'a, M>,
+    /// The size as the boards write it, right-aligned at the end of the file row.
+    pub size: String,
+    /// The colour of the size and of the dim texts: the cursor text on the row under the cursor.
+    pub dim_ink: Color,
     /// What Hermes did with the file, after the row: state word, target, the link.
     pub after: Vec<Element<'a, M>>,
 }
@@ -219,7 +224,15 @@ pub struct MailAttachmentLine<'a, M> {
 /// An attachment as one line: the file row, then what became of it.
 pub fn mail_attachment_line<'a, M: Clone + 'a>(line: MailAttachmentLine<'a, M>) -> Element<'a, M> {
     row![
-        container(line.file).width(Length::Fixed(line.file_width)),
+        container(
+            row![
+                container(line.file).width(Length::Fill),
+                plain(line.size, line.dim_ink, font_size::BODY),
+            ]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center),
+        )
+        .width(Length::Fixed(line.file_width)),
         Row::with_children(line.after)
             .spacing(spacing::M)
             .align_y(alignment::Vertical::Center),
@@ -378,5 +391,59 @@ impl<M> std::fmt::Debug for MailEarlierRow<'_, '_, M> {
         f.debug_struct("MailEarlierRow")
             .field("subject", &self.subject)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::palette::ThemePreset;
+    use iced::Size;
+    use iced_test::Simulator;
+
+    fn left_edge(simulator: &mut Simulator<'_, ()>, content: &str) -> f32 {
+        simulator.find(content).unwrap().bounds().x
+    }
+
+    #[test]
+    fn a_fact_shows_the_chip_then_the_alert_then_the_value() {
+        let palette = ThemePreset::Cosmic.palette();
+        let fact = MailFact {
+            label: "Konto",
+            value: "Stand 13:58",
+            chip: "Firma",
+            alert: "Passwort abgelehnt",
+        };
+        let mut simulator = Simulator::with_size(
+            iced::Settings::default(),
+            Size::new(900.0, 60.0),
+            fact_line::<()>(&fact, &palette),
+        );
+        let chip = left_edge(&mut simulator, "Firma");
+        let alert = left_edge(&mut simulator, "Passwort abgelehnt");
+        let value = left_edge(&mut simulator, "Stand 13:58");
+        assert!(chip < alert, "the alert follows the chip");
+        assert!(alert < value, "the value follows the alert");
+    }
+
+    #[test]
+    fn the_waiting_headline_names_the_state_before_what_is_missing() {
+        let palette = ThemePreset::Cosmic.palette();
+        let band_of = MailStateBand {
+            state: HermesFileState::Inquiry,
+            word: "Wartet auf dich:",
+            rest: "keine Regel passt",
+            detail: "",
+            link: None,
+            action: None,
+        };
+        let mut simulator = Simulator::with_size(
+            iced::Settings::default(),
+            Size::new(900.0, 80.0),
+            mail_state_band::<()>(band_of, &palette),
+        );
+        let word = left_edge(&mut simulator, "Wartet auf dich:");
+        let rest = left_edge(&mut simulator, "keine Regel passt");
+        assert!(word < rest, "the state word leads the headline");
     }
 }

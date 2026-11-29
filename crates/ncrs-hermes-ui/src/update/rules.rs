@@ -6,16 +6,21 @@ use iced::widget::operation;
 use iced::Task;
 use ncrs_core::INDEX_NOT_OPEN;
 use ncrs_filing::filing::FilingModule;
-use ncrs_filing::rules_work::{try_in_target, DocumentForRule, RuleChange, RulesAccess, SortTry};
+use ncrs_filing::rules_work::{
+    try_in_target, DocumentForRule, RuleChange, RuleTry, RulesAccess, SortTry,
+};
+use ncrs_filing::sorting::{try_mail_rule, MailCandidate};
 use ncrs_index::{DocumentId, RuleId, RuleStage, TargetId};
-use ncrs_intake::SortSource;
+use ncrs_intake::{MailSortSource, SortSource};
 use ncrs_ui_kit::focus::release_focus;
 
 use crate::action::Action;
 use crate::automatic_ask::AutomaticAsk;
 use crate::ctx::Ctx;
 use crate::message::{Message, RuleFormMessage, RulesMessage};
-use crate::rule_form::{FormTry, MailWrite, RuleForm, RulePrefill, RuleSave, TRY_DEBOUNCE};
+use crate::rule_form::{
+    FormTry, MailProposal, MailWrite, RuleForm, RulePrefill, RuleSave, TRY_DEBOUNCE,
+};
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
 
@@ -166,6 +171,12 @@ pub fn update(
             }
             Task::none()
         }
+        RulesMessage::MailTried { generation, result } => {
+            if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
+                form.mail_try_answered(generation, result);
+            }
+            Task::none()
+        }
         RulesMessage::DocumentLoaded(result) => match result {
             Ok(Some(document)) => {
                 document_loaded(hermes, document, ctx);
@@ -292,7 +303,7 @@ pub fn open_rule_form(
 }
 
 /// The form changed: its try waits for the form to rest.
-fn schedule_rule_try(hermes: &mut Hermes) -> Task<Message> {
+pub(in crate::update) fn schedule_rule_try(hermes: &mut Hermes) -> Task<Message> {
     let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) else {
         return Task::none();
     };
@@ -323,6 +334,14 @@ fn run_rule_try(hermes: &mut Hermes, generation: u64, ctx: &Ctx<'_>) -> Task<Mes
     else {
         return Task::none();
     };
+    let mail_proposal = hermes
+        .rules
+        .as_ref()
+        .and_then(RulesPage::form)
+        .and_then(|form| form.mail_proposal.clone());
+    if let Some(proposal) = mail_proposal {
+        return run_mail_try(hermes, generation, ctx, target, rule, proposal);
+    }
     let source = trial_source(hermes, &target);
     let access = hermes
         .filing
@@ -349,6 +368,53 @@ fn run_rule_try(hermes: &mut Hermes, generation: u64, ctx: &Ctx<'_>) -> Task<Mes
         move |joined| {
             let result = joined.unwrap_or_else(|join| Err(join.to_string()));
             Message::Rules(RulesMessage::Tried { generation, result })
+        },
+    )
+}
+
+/// The dry run of a proposed mail rule over the mails of its account.
+fn run_mail_try(
+    hermes: &mut Hermes,
+    generation: u64,
+    ctx: &Ctx<'_>,
+    target: TargetId,
+    rule: RuleTry,
+    proposal: MailProposal,
+) -> Task<Message> {
+    let Some(access) = hermes
+        .filing
+        .as_ref()
+        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
+    else {
+        if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
+            form.mail_try_answered(generation, Err(INDEX_NOT_OPEN.to_owned()));
+        }
+        return Task::none();
+    };
+    let sources: Vec<MailSortSource> = hermes
+        .filing_config
+        .mail_sources
+        .iter()
+        .map(|setting| setting.source.clone())
+        .collect();
+    let candidate = MailCandidate {
+        target,
+        replaces: rule.replaces,
+        spec: rule.spec,
+    };
+    Task::perform(
+        tokio::task::spawn_blocking(move || {
+            try_mail_rule(
+                &access,
+                &sources,
+                &proposal.account,
+                &candidate,
+                &proposal.before,
+            )
+        }),
+        move |joined| {
+            let result = joined.unwrap_or_else(|join| Err(join.to_string()));
+            Message::Rules(RulesMessage::MailTried { generation, result })
         },
     )
 }

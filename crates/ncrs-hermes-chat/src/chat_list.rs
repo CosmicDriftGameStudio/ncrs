@@ -175,6 +175,25 @@ impl ChatList {
             .filter(|title| !title.is_empty())
     }
 
+    /// Adds an older chat that was written in, for acceptance boards that
+    /// need a list with history. `updated` is Unix seconds.
+    pub fn seed_saved(&mut self, raw_id: &str, title: &str, updated: i64, status: ChatStatus) {
+        let Some(id) = ChatId::parse(raw_id) else {
+            return;
+        };
+        self.chats.push(StoredChat {
+            id,
+            title: title.to_owned(),
+            created: updated,
+            updated,
+            status,
+            lines: vec![Line {
+                speaker: Speaker::User,
+                text: title.to_owned(),
+            }],
+        });
+    }
+
     /// Starts the entry of a new conversation. A running conversation that
     /// has said nothing yet is used again.
     pub fn start_live(&mut self, now: i64) {

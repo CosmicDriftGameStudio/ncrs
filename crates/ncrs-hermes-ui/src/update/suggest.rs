@@ -9,14 +9,14 @@ use iced::Task;
 use ncrs_core::INDEX_NOT_OPEN;
 use ncrs_filing::filing::Phase;
 use ncrs_filing::sorting::{self, MailSuggestion, SuggestError, Suggested};
-use ncrs_index::{MailSuggestionKey, Rule, RuleId, RuleOrigin, RuleStage, TargetId};
+use ncrs_index::{ConditionKind, MailSuggestionKey, Rule, RuleId, RuleOrigin, RuleStage, TargetId};
 use ncrs_intake::SortSource;
 
 use super::Outcome;
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{Message, RulesMessage};
-use crate::rule_form::{RuleForm, RuleFormTarget};
+use crate::rule_form::{MailProposal, RuleForm, RuleFormTarget};
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
 use crate::suggest::{
@@ -175,6 +175,7 @@ fn start(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
                     asked,
                     &mail_sources,
                     &learning_off,
+                    chrono::Utc::now(),
                     Some(&stop),
                 )
                 .map(|found| Found::Mail(Box::new(found))),
@@ -490,13 +491,29 @@ fn edit_mail(hermes: &mut Hermes, at: usize) -> Task<Message> {
         id: RuleId::unused_in(&[]),
         position: 1,
         origin: RuleOrigin::Suggestion,
-        target: suggestion.target,
-        spec: suggestion.spec,
+        target: suggestion.target.clone(),
+        spec: suggestion.spec.clone(),
     };
     let mut form = RuleForm::from_suggestion(&rule);
     form.target = RuleFormTarget::New;
-    form.mail_move_to = suggestion.move_to_folder.unwrap_or_default();
+    form.mail_move_to = suggestion.move_to_folder.clone().unwrap_or_default();
+    form.mail_move_on = suggestion.move_to_folder.is_some();
     form.stage = RuleStage::WithOk;
+    let mut before = suggestion.spec.clone();
+    before.conditions.list.retain(|condition| {
+        matches!(
+            condition.kind,
+            ConditionKind::MailFrom | ConditionKind::Account
+        )
+    });
+    form.mail_proposal = Some(MailProposal {
+        account_label: hermes.suggest.as_ref().map_or_else(String::new, |state| {
+            state.account_name(&suggestion.key.account).to_owned()
+        }),
+        account: suggestion.key.account.clone(),
+        sender_name: suggestion.sender_name.clone(),
+        before,
+    });
     let fresh = hermes.rules.is_none();
     hermes
         .rules
@@ -509,10 +526,11 @@ fn edit_mail(hermes: &mut Hermes, at: usize) -> Task<Message> {
         });
     }
     after_rules(hermes);
+    let try_run = super::rules::schedule_rule_try(hermes);
     if fresh {
-        reload_rules(hermes)
+        Task::batch([reload_rules(hermes), try_run])
     } else {
-        Task::none()
+        try_run
     }
 }
 

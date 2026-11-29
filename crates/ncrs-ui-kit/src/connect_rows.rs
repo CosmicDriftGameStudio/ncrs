@@ -53,8 +53,9 @@ pub fn wait_row<'a, M: Clone + 'a>(wait: WaitRow<M>, palette: &Palette) -> Eleme
             Tone::Secondary,
             palette
         ),
-        kit::button(
+        kit::key_button(
             &wait.cancel_label,
+            "Esc",
             Some(wait.on_cancel),
             Tone::Secondary,
             palette
@@ -69,6 +70,38 @@ pub fn wait_row<'a, M: Clone + 'a>(wait: WaitRow<M>, palette: &Palette) -> Eleme
         colors,
     )
     .into()
+}
+
+/// "Verbunden · address · erster Abgleich startet" with the way on to the settings of the account.
+#[derive(Debug, Clone)]
+pub struct ConnectedRow<M> {
+    pub text: String,
+    pub open_label: String,
+    pub on_open: Option<M>,
+}
+
+pub fn connected_row<'a, M: Clone + 'a>(
+    connected: ConnectedRow<M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let colors = *palette;
+    let mut line = row![
+        text(connected.text)
+            .size(font_size::BODY)
+            .color(colors.success)
+            .wrapping(Wrapping::None),
+        Space::new().width(Length::Fill),
+    ]
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center);
+    if let Some(on_open) = connected.on_open {
+        line = line.push(kit::text_link(
+            format!("{} {}", kit::ENTER_KEY, connected.open_label),
+            on_open,
+            palette,
+        ));
+    }
+    boxed(line.into(), colors).into()
 }
 
 /// One way a sign-in fails: the word in red, why, and the button to try again.

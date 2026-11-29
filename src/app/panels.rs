@@ -569,6 +569,11 @@ impl App {
             return Task::none();
         };
         let asked = path.clone();
+        let account_names: Vec<(String, String)> = self
+            .mail_accounts
+            .iter()
+            .map(|account| (account.id.clone(), account.name.clone()))
+            .collect();
         Task::perform(
             tokio::task::spawn_blocking(move || finder.of(&asked)),
             move |joined| {
@@ -582,6 +587,12 @@ impl App {
                         }),
                         sent: mail.sent.map(|sent| ncrs_files::MailSent {
                             recipient: sent.recipient,
+                            account: sent.account.map(|id| {
+                                account_names
+                                    .iter()
+                                    .find(|(known, _)| *known == id)
+                                    .map_or(id, |(_, name)| name.clone())
+                            }),
                             at: sent.sent_at.map(std::time::SystemTime::from),
                         }),
                         filed: mail.filed.map(|filed| ncrs_files::MailFiled {

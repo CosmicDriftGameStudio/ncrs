@@ -360,6 +360,9 @@ pub fn question_is_open(state: &State) -> bool {
 /// The title of the tab, `None` without a session.
 pub fn tab_title(state: &State, lang: Language) -> Option<String> {
     if let Some(mail) = &state.mail {
+        if mail.spans_accounts() {
+            return Some(lang.text(Msg::FilingViewMailTabTitleAll).to_owned());
+        }
         return Some(say(
             lang,
             Msg::FilingViewMailTabTitle,

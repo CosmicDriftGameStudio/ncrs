@@ -242,7 +242,22 @@ impl App {
     }
 
     pub(in crate::app) fn update_settings(&mut self, message: SettingsMessage) -> Task<Message> {
-        self.run_settings(ncrs_settings::Message::Settings(message))
+        let sorting_facts = match &message {
+            SettingsMessage::MailFactsLoaded(facts) => {
+                Some(super::settings_facts::source_facts(facts))
+            }
+            _ => None,
+        };
+        let task = self.run_settings(ncrs_settings::Message::Settings(message));
+        match sorting_facts {
+            Some(facts) => Task::batch([
+                task,
+                Task::done(Message::Sorting(ncrs_hermes_ui::SortingMessage::MailFacts(
+                    facts,
+                ))),
+            ]),
+            None => task,
+        }
     }
 
     /// An arrow, Enter, Space or Escape on the settings tab, as the pure
@@ -409,9 +424,14 @@ impl App {
             failure: self.settings_status_failure(),
             notice: self.notice.as_deref(),
             space_free,
+            mail_sync: self.file_panels_mail_sync(),
+            mail_trouble: self.mail_trouble_line(),
+            feature: state.feature,
             disk_warning: self.disk_warning_percent(),
             space_key: self.monitor.space.key.as_str(),
             platz_keys: state.feature == ncrs_config::SettingsFeature::Space,
+            accounts_count: (state.feature == ncrs_config::SettingsFeature::Servers)
+                .then_some((self.mail_accounts.len(), self.saved_servers.len())),
             lang: self.lang,
             palette: &self.palette,
         })

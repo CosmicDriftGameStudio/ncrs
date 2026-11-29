@@ -135,6 +135,28 @@ fn an_error_is_a_row_with_its_reason_and_two_buttons_in_the_row() {
 }
 
 #[test]
+fn an_error_of_a_mail_attachment_names_the_mail_and_opens_it() {
+    let mut with_error = snapshot(RunnerState::Idle, 0, 1);
+    with_error.errors = two_errors();
+    assert!(!shows(&page(with_error.clone()), "Show mail"));
+    let app = page(with_error).with_mail_senders(vec![(
+        PathBuf::from("/tmp/inbox/company-a-invoice.pdf"),
+        "Dr. Albers Praxis <praxis@albers.example>".to_owned(),
+    )]);
+
+    assert!(shows(
+        &app,
+        "the step stopped unexpectedly · Mail from Dr. Albers Praxis"
+    ));
+    assert_eq!(
+        messages_after_click(&app, "Show mail"),
+        [page_message(FilingStatusMessage::ErrorMailActivated(
+            PathBuf::from("/tmp/inbox/company-a-invoice.pdf")
+        ))]
+    );
+}
+
+#[test]
 fn without_errors_the_page_is_not_missing_but_says_so_in_a_row() {
     let app = page(snapshot(RunnerState::Idle, 0, 0));
 
@@ -150,9 +172,9 @@ fn the_status_bar_shows_progress_while_there_is_work_and_opens_the_page() {
         taken_at(),
     );
 
-    assert!(shows(&app, "running \u{b7} 328 open"));
+    assert!(shows(&app, "Hermes running \u{b7} 328 open"));
     assert_eq!(
-        messages_after_click(&app, "running \u{b7} 328 open"),
+        messages_after_click(&app, "Hermes running \u{b7} 328 open"),
         [page_message(FilingStatusMessage::Open)]
     );
 }
@@ -161,7 +183,7 @@ fn the_status_bar_shows_progress_while_there_is_work_and_opens_the_page() {
 fn the_status_bar_says_when_the_pipeline_is_paused() {
     let app = App::with_filing_snapshot(snapshot(RunnerState::Paused, 5, 0), taken_at());
 
-    assert!(shows(&app, "paused \u{b7} 5 open"));
+    assert!(shows(&app, "Hermes paused \u{b7} 5 open"));
 }
 
 #[test]
@@ -171,12 +193,12 @@ fn the_status_bar_names_waiting_files_and_failures() {
     let app = App::with_filing_snapshot(failing, taken_at()).with_questions(2421);
     assert!(shows(
         &app,
-        "idle \u{b7} 2\u{a0}421 wait for you \u{b7} 2 failed"
+        "Hermes idle \u{b7} 2,421 wait for you \u{b7} 2 failed"
     ));
     let german = app.in_language(Language::German);
     assert!(shows(
         &german,
-        "ruht \u{b7} 2\u{a0}421 warten auf dich \u{b7} 2 Fehler"
+        "Hermes ruht \u{b7} 2.421 warten auf dich \u{b7} 2 Fehler"
     ));
 }
 
@@ -194,8 +216,8 @@ fn a_missing_pdf_library_is_the_whole_status_line() {
 #[test]
 fn the_status_bar_says_idle_when_nothing_waits_and_nothing_when_off() {
     let idle = App::with_filing_snapshot(snapshot(RunnerState::Idle, 0, 0), taken_at());
-    assert!(shows(&idle, "idle"));
+    assert!(shows(&idle, "Hermes idle"));
     let off = App::with_filing_snapshot(snapshot(RunnerState::Off, 0, 40), taken_at());
-    assert!(!shows(&off, "idle"));
-    assert!(!shows(&off, "running \u{b7} 40 open"));
+    assert!(!shows(&off, "Hermes idle"));
+    assert!(!shows(&off, "Hermes running \u{b7} 40 open"));
 }

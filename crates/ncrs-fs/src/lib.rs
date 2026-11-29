@@ -28,6 +28,7 @@ mod replace_file;
 mod sandbox;
 pub mod search;
 mod sort;
+mod subfolders;
 mod terminal;
 pub mod transfer;
 #[cfg(any(target_os = "macos", test, feature = "test-support"))]
@@ -64,6 +65,7 @@ pub use sandbox::{
     sandbox_home, SandboxAccess,
 };
 pub use sort::{sort_entries, SortColumn, SortKey};
+pub use subfolders::subfolders;
 pub use terminal::{
     detect_terminals, detected_terminals, terminal_command, warm_up_terminal_detection,
     KnownTerminal, NoTerminal,

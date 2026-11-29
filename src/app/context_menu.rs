@@ -16,8 +16,15 @@ impl App {
             } => {
                 if request == self.panels.volume_menu_request {
                     let overlay_is_open = self.overlay_is_open();
+                    let before_mailboxes = facts.volumes.len() + facts.favourites.len();
+                    let has_mailboxes = !facts.mailboxes.is_empty();
                     self.panels
                         .open_volume_menu_on(side, on_favourites, overlay_is_open, facts);
+                    if has_mailboxes && !on_favourites && self.mail_owns_side(side) {
+                        if let Some(menu) = self.panels.volume_menu.as_mut() {
+                            menu.selected = before_mailboxes;
+                        }
+                    }
                 }
                 Task::none()
             }

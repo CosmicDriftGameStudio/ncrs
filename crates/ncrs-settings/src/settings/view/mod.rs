@@ -53,7 +53,9 @@ use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::frame::{SCROLLBAR_MARGIN, SCROLLBAR_WIDTH};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::layout::{SETTINGS_PAGE_MAX_WIDTH, SETTINGS_WIDE_PAGE_MAX_WIDTH};
-use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
+use ncrs_ui_kit::page_status_bar::{
+    page_status_bar_with_trouble, DiskWarning, PageStatusBar, PageStatusLine,
+};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 type Message = SettingsMessage;
@@ -568,14 +570,65 @@ pub struct StatusBar<'a> {
     pub notice: Option<&'a str>,
     /// The Platz page is open: the line shows its keys.
     pub platz_keys: bool,
+    /// The Accounts page is open: how many mailboxes and servers it holds; the line shows its keys.
+    pub accounts_count: Option<(usize, usize)>,
     /// The free space of the home drive, dim at the right end.
     pub space_free: Option<String>,
+    /// "Abgleich 14:19 · Privat · Gmail", the state of the mail accounts, dim at the right end.
+    pub mail_sync: Option<String>,
+    /// "Firma: Passwort abgelehnt", the first mail account out of reach, in red at the right end.
+    pub mail_trouble: Option<String>,
+    /// The page that is open.
+    pub feature: SettingsFeature,
     /// The used share of the drive, once it is past the warn level.
     pub disk_warning: Option<u8>,
     /// The key that opens the Platz tab, resolved; empty when it has none.
     pub space_key: &'a str,
     pub lang: Language,
     pub palette: &'a Palette,
+}
+
+/// "Hermes › Aktivität" for a page of the Hermes group; the other pages keep the plain hint.
+fn hermes_place(feature: SettingsFeature, lang: Language) -> Option<String> {
+    (feature.group() == SettingsGroup::Hermes).then(|| {
+        format!(
+            "{} \u{203a} {}",
+            lang.text(group_label(SettingsGroup::Hermes)),
+            lang.text(feature_label(feature))
+        )
+    })
+}
+
+/// "Accounts · 1 mailbox · 2 servers": each noun in its singular or plural form.
+fn accounts_summary(mailboxes: usize, servers: usize, lang: Language) -> String {
+    let counted = |count: usize, one: Msg, other: Msg| {
+        if count == 1 {
+            lang.text(one).to_owned()
+        } else {
+            fill_template(lang.text(other), &[("{count}", &count.to_string())])
+        }
+    };
+    fill_template(
+        lang.text(Msg::SettingsAccountsStatusSummary),
+        &[
+            (
+                "{mailboxes}",
+                &counted(
+                    mailboxes,
+                    Msg::SettingsAccountsStatusMailboxesOne,
+                    Msg::SettingsAccountsStatusMailboxesOther,
+                ),
+            ),
+            (
+                "{servers}",
+                &counted(
+                    servers,
+                    Msg::SettingsAccountsStatusServersOne,
+                    Msg::SettingsAccountsStatusServersOther,
+                ),
+            ),
+        ],
+    )
 }
 
 pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
@@ -599,24 +652,58 @@ pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
     let platz_keys = [
         ("\u{2191}\u{2193}", lang.text(Msg::SettingsSpaceKeySelect)),
         ("Tab", lang.text(Msg::SpaceKeyNextArea)),
-        ("Space", lang.text(Msg::SettingsSpaceKeyToggle)),
+        (
+            lang.text(Msg::SettingsAccountsKeySpace),
+            lang.text(Msg::SettingsSpaceKeyToggle),
+        ),
         ("Enter", lang.text(Msg::SettingsSpaceKeyButton)),
         (add_key, lang.text(Msg::SettingsSpaceKeyAdd)),
         (remove_key, lang.text(Msg::SettingsSpaceKeyRemove)),
         ("Esc", lang.text(Msg::SettingsSpaceKeyClose)),
     ];
+    let accounts_keys = [
+        ("\u{2191}\u{2193}", lang.text(Msg::SettingsSpaceKeySelect)),
+        ("Tab", lang.text(Msg::SpaceKeyNextArea)),
+        (
+            lang.text(Msg::SettingsAccountsKeySpace),
+            lang.text(Msg::SettingsSpaceKeyToggle),
+        ),
+        ("\u{23ce}", lang.text(Msg::MonitorHintKeyOpen)),
+        ("Esc", lang.text(Msg::SettingsSpaceKeyClose)),
+    ];
+    let summary = bar
+        .accounts_count
+        .map(|(mailboxes, servers)| accounts_summary(mailboxes, servers, lang));
+    let hermes_keys = [
+        ("\u{2191}\u{2193}", lang.text(Msg::SettingsSpaceKeySelect)),
+        ("\u{23ce}", lang.text(Msg::MonitorHintKeyOpen)),
+        ("Esc", lang.text(Msg::SettingsSpaceKeyClose)),
+    ];
+    let place_text;
     let line = match (bar.failure, bar.notice) {
         (Some(failure), _) => PageStatusLine::Failure(failure),
         (None, Some(notice)) => PageStatusLine::Notice(notice),
         (None, None) if bar.platz_keys => PageStatusLine::Keys(&platz_keys),
-        (None, None) => PageStatusLine::Hint(lang.text(Msg::SettingsStatusHint)),
+        (None, None) if bar.accounts_count.is_some() => PageStatusLine::Keys(&accounts_keys),
+        (None, None) => match hermes_place(bar.feature, lang) {
+            Some(place) => {
+                place_text = place;
+                PageStatusLine::PlaceKeys(&place_text, &hermes_keys)
+            }
+            None => PageStatusLine::Hint(lang.text(Msg::SettingsStatusHint)),
+        },
     };
-    let right = [changed, bar.space_free.clone()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" \u{b7} ");
-    page_status_bar(
+    let right = [
+        summary,
+        changed,
+        bar.space_free.clone(),
+        bar.mail_sync.clone(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" \u{b7} ");
+    page_status_bar_with_trouble(
         PageStatusBar {
             mode: lang.text(Msg::SettingsMode),
             line,
@@ -624,6 +711,7 @@ pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
         },
         DiskWarning::of(bar.disk_warning, lang, Message::AskWhyDiskFull)
             .map(|warning| warning.with_key(bar.space_key)),
+        bar.mail_trouble.as_deref(),
         bar.palette,
     )
 }

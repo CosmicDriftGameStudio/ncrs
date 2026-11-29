@@ -1,15 +1,16 @@
 //! The mail parts of the search view: the origin choice, the account and
 //! mailbox filters, and the rows of the mails found.
 
+use std::path::Path;
 use std::time::SystemTime;
 
 use iced::widget::{container, row};
 use iced::{alignment, Element, Length};
 use ncrs_core::Selection;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{amount_text, KindCatalog, Origin};
+use ncrs_index::{KindCatalog, Origin};
 use ncrs_ui_kit::file_row::{tag_star, RowClick};
-use ncrs_ui_kit::format::{ellipsize_middle, iso_day_in, size_compact, stamp_short_of};
+use ncrs_ui_kit::format::{amount_shown, home_relative, iso_day_in, size_compact, stamp_short_of};
 use ncrs_ui_kit::hermes_kit::MenuItem;
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::hit_card::{
@@ -68,9 +69,12 @@ pub fn origin_row<'a>(
 }
 
 /// The mails whose account and mailbox the filters offer: only while mails
-/// are listed.
+/// are listed, or while a chosen value has to stay clearable.
 pub fn mails_to_filter(search: &SearchView) -> Option<&MailFilters> {
-    (search.origin.includes_mails() && search.mail.has_found()).then_some(&search.mail)
+    let chosen = search.mail.selection();
+    let holds_a_value = chosen.account.is_some() || chosen.mailbox.is_some();
+    (search.origin.includes_mails() && (search.mail.has_found() || holds_a_value))
+        .then_some(&search.mail)
 }
 
 /// Account and mailbox of the mails found.
@@ -112,6 +116,7 @@ pub fn mail_filter_controls(mail: &MailFilters) -> Vec<FilterControl> {
 pub fn mails_summary(search: &SearchView, lang: Language) -> Option<String> {
     let count = search.mail_count();
     let msg = match count {
+        0 if super::shows_mail_scope(search) => Msg::SearchSummaryMails,
         0 => return None,
         1 => Msg::SearchSummaryMailsOne,
         _ => Msg::SearchSummaryMails,
@@ -122,7 +127,6 @@ pub fn mails_summary(search: &SearchView, lang: Language) -> Option<String> {
     ))
 }
 
-const PATH_CHARS: usize = 70;
 const FACT_SEPARATOR: &str = " \u{b7} ";
 
 /// The name of a sender without the address behind it.
@@ -133,12 +137,22 @@ pub fn sender_name(sender: &str) -> &str {
         .trim()
 }
 
+/// A chip as written: a known kind in its word, anything else with a capital.
+pub(in crate::view) fn chip_text(kinds: &KindCatalog, lang: Language, tag: &str) -> String {
+    let label = lang.kind_label(kinds, tag);
+    let mut letters = label.chars();
+    match letters.next() {
+        Some(first) => first.to_uppercase().chain(letters).collect(),
+        None => String::new(),
+    }
+}
+
 /// The chips of a mail: the tags of its attachments, else the kind Hermes
 /// recognised on one.
 fn mail_chips(found: &FoundMail, kinds: Option<&KindCatalog>, lang: Language) -> Vec<String> {
     let hit = &found.hit;
     let label = |tag: &String| match kinds {
-        Some(catalog) => lang.kind_label(catalog, tag).into_owned(),
+        Some(catalog) => chip_text(catalog, lang, tag),
         None => tag.clone(),
     };
     if !hit.tags.is_empty() {
@@ -147,17 +161,38 @@ fn mail_chips(found: &FoundMail, kinds: Option<&KindCatalog>, lang: Language) ->
     hit.recognised
         .iter()
         .filter_map(|recognised| recognised.kind.as_ref())
-        .map(|kind| match kinds {
-            Some(catalog) => lang.kind_label(catalog, kind).into_owned(),
-            None => kind.clone(),
-        })
+        .map(label)
         .collect()
 }
 
-/// The third line of a mail behind its chips: what Hermes recognised, and
-/// the attachment with where it was filed to. Only a mail with none of that
-/// shows the text around the words.
-pub fn mail_facts(found: &FoundMail, lang: Language) -> Vec<HitSpan> {
+/// The text around the words with the words marked.
+fn snippet_spans(found: &FoundMail) -> Vec<HitSpan> {
+    let mut spans = Vec::new();
+    let mut at = 0;
+    for mark in &found.marks {
+        let (Some(before), Some(word)) = (
+            found.snippet.get(at..mark.start),
+            found.snippet.get(mark.clone()),
+        ) else {
+            continue;
+        };
+        if !before.is_empty() {
+            spans.push(HitSpan::Plain(before.to_owned()));
+        }
+        spans.push(HitSpan::Match(word.to_owned()));
+        at = mark.end;
+    }
+    match found.snippet.get(at..) {
+        Some(rest) if !rest.is_empty() => spans.push(HitSpan::Plain(rest.to_owned())),
+        _ => {}
+    }
+    spans
+}
+
+/// The third line of a mail behind its chips: what Hermes recognised, or
+/// the text around the words when nothing was recognised, and the attachment
+/// with where it was filed to (below `home` as `~/…`).
+pub fn mail_facts(found: &FoundMail, lang: Language, home: &Path) -> Vec<HitSpan> {
     let hit = &found.hit;
     let mut parts: Vec<String> = Vec::new();
     if let Some(recognised) = &hit.recognised {
@@ -166,36 +201,44 @@ pub fn mail_facts(found: &FoundMail, lang: Language) -> Vec<HitSpan> {
                 .date
                 .map(|date| date.format("%Y-%m-%d").to_string()),
         );
-        parts.extend(recognised.amount.as_ref().map(amount_text));
+        parts.extend(
+            recognised
+                .amount
+                .as_ref()
+                .map(|amount| amount_shown(amount, lang)),
+        );
     }
-    let mut spans = Vec::new();
-    let mut lead = parts.join(FACT_SEPARATOR);
+    let lead = parts.join(FACT_SEPARATOR);
+    let mut spans = if !lead.is_empty() {
+        vec![HitSpan::Plain(lead)]
+    } else if hit.attachment_names.is_empty() || hit.recognised.is_none() {
+        snippet_spans(found)
+    } else {
+        Vec::new()
+    };
     if hit.attachment_names.is_empty() {
-        if lead.is_empty() {
-            lead.clone_from(&found.snippet);
-        }
-        spans.push(HitSpan::Plain(lead));
         return spans;
     }
-    if !lead.is_empty() {
-        lead.push_str(FACT_SEPARATOR);
+    if !spans.is_empty() {
+        spans.push(HitSpan::Plain(FACT_SEPARATOR.to_owned()));
     }
     let names = hit.attachment_names.join(", ");
     match &hit.filed_to {
         Some(path) => {
-            lead.push_str(lang.text(Msg::SearchAttachmentLabel));
-            lead.push(' ');
-            spans.push(HitSpan::Plain(lead));
+            spans.push(HitSpan::Plain(format!(
+                "{} ",
+                lang.text(Msg::SearchAttachmentLabel)
+            )));
             spans.push(HitSpan::Good(
                 state_label(HermesFileState::Filed, lang).to_owned(),
             ));
             spans.push(HitSpan::Plain(format!(
                 " \u{2192} {}",
-                ellipsize_middle(&path.display().to_string(), PATH_CHARS)
+                home_relative(path, home)
             )));
         }
         None => {
-            lead.push_str(&match hit.attachment_names.len() {
+            spans.push(HitSpan::Plain(match hit.attachment_names.len() {
                 1 => fill_template(
                     lang.text(Msg::SearchMailAttachmentOne),
                     &[("{names}", &names)],
@@ -204,8 +247,7 @@ pub fn mail_facts(found: &FoundMail, lang: Language) -> Vec<HitSpan> {
                     lang.text(Msg::SearchMailAttachmentOther),
                     &[("{count}", &count.to_string()), ("{names}", &names)],
                 ),
-            });
-            spans.push(HitSpan::Plain(lead));
+            }));
         }
     }
     spans
@@ -221,6 +263,7 @@ pub fn mail_result_row<'a>(
     panel_active: bool,
     lang: Language,
     palette: &Palette,
+    home: &Path,
 ) -> Element<'a, SearchMessage> {
     let hit = &found.hit;
     let height = search.row_height();
@@ -294,9 +337,10 @@ pub fn mail_result_row<'a>(
             changed: stamp_short_of(hit.sent_at.map(SystemTime::from), search.now, lang),
             detail,
             chips: mail_chips(found, kinds, lang),
-            facts: mail_facts(found, lang),
+            facts: mail_facts(found, lang, home),
             state,
             came_by_mail: None,
+            hermes_column: true,
             faded: hit.gone_since.is_some(),
             mark,
             height,
@@ -345,6 +389,7 @@ mod tests {
                 }),
             },
             snippet: "the text around the words".to_owned(),
+            marks: std::iter::once(9..15).collect(),
         }
     }
 
@@ -359,7 +404,11 @@ mod tests {
 
     #[test]
     fn a_filed_attachment_is_named_filed_in_green_with_its_place() {
-        let spans = mail_facts(&found(Some("/docs/bill.pdf")), Language::English);
+        let spans = mail_facts(
+            &found(Some("/docs/bill.pdf")),
+            Language::English,
+            Path::new("/home/ada"),
+        );
 
         assert!(
             spans.contains(&HitSpan::Good("Filed".to_owned())),
@@ -372,7 +421,11 @@ mod tests {
 
     #[test]
     fn an_attachment_that_was_not_filed_says_nothing_about_a_place() {
-        let line = written(&mail_facts(&found(None), Language::English));
+        let line = written(&mail_facts(
+            &found(None),
+            Language::English,
+            Path::new("/home/ada"),
+        ));
 
         assert!(!line.contains("/docs"), "{line}");
         assert!(line.contains("bill.pdf"), "{line}");
@@ -384,9 +437,33 @@ mod tests {
         bare.hit.attachment_names.clear();
         bare.hit.recognised = None;
 
-        let line = written(&mail_facts(&bare, Language::English));
+        let line = written(&mail_facts(
+            &bare,
+            Language::English,
+            Path::new("/home/ada"),
+        ));
 
         assert_eq!(line, "the text around the words");
+    }
+
+    #[test]
+    fn a_mail_hermes_knows_nothing_of_shows_its_text_marked_before_the_attachment_below_home() {
+        let mut mail = found(Some("/home/ada/Documents/bill.pdf"));
+        mail.hit.recognised = None;
+
+        let spans = mail_facts(&mail, Language::English, Path::new("/home/ada"));
+
+        assert_eq!(spans[0], HitSpan::Plain("the text ".to_owned()));
+        assert_eq!(spans[1], HitSpan::Match("around".to_owned()));
+        assert!(written(&spans).ends_with("\u{2192} ~/Documents/bill.pdf"));
+    }
+
+    #[test]
+    fn a_chip_of_the_user_starts_with_a_capital() {
+        let kinds = KindCatalog::built_in();
+
+        assert_eq!(chip_text(&kinds, Language::German, "strom"), "Strom");
+        assert_eq!(chip_text(&kinds, Language::German, "invoice"), "Rechnung");
     }
 
     #[test]
@@ -396,6 +473,23 @@ mod tests {
 
         mail.hit.tags.clear();
         assert_eq!(mail_chips(&mail, None, Language::English), ["Invoice"]);
+    }
+
+    #[test]
+    fn a_recognised_amount_is_written_with_the_decimal_mark_of_the_language() {
+        let mut mail = found(None);
+        mail.hit.recognised = Some(MailRecognised {
+            kind: None,
+            amount: Some(ncrs_index::Amount {
+                minor_units: 12_200,
+                currency: ncrs_index::Currency::new("EUR").unwrap(),
+            }),
+            date: None,
+        });
+
+        let home = Path::new("/home/ada");
+        assert!(written(&mail_facts(&mail, Language::German, home)).contains("122,00"));
+        assert!(written(&mail_facts(&mail, Language::English, home)).contains("122.00"));
     }
 
     #[test]

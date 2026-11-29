@@ -12,6 +12,40 @@ use crate::{CatalogId, Entry, EntryKind, Group, Scan, WorktreeCount, WorktreeRoo
 
 const GB: u64 = 1_000_000_000;
 
+const MERGED_TOPICS: [&str; 31] = [
+    "mail-parser",
+    "space-rules",
+    "index-fts",
+    "search-hits",
+    "filing-plan",
+    "hermes-chat",
+    "ocr-crop",
+    "keymap-f2",
+    "notes-tree",
+    "compare-view",
+    "updates-feed",
+    "viewer-pdf",
+    "settings-tabs",
+    "monitor-swap",
+    "palette-f1",
+    "files-sort",
+    "remote-sftp",
+    "repos-git",
+    "ops-undo",
+    "intake-scan",
+    "jobs-queue",
+    "sandbox-fs",
+    "i18n-strings",
+    "kit-rows",
+    "release-notes",
+    "store-iap",
+    "priority-q",
+    "console-log",
+    "pipeline-ocr",
+    "user-verify",
+    "space-view",
+];
+
 fn tenths(tenths: u64) -> u64 {
     tenths * u64::div_euclid(GB, 10)
 }
@@ -105,10 +139,10 @@ pub fn board_scan(now: SystemTime, processes_known: bool) -> Arc<Scan> {
         ),
     ];
     for (name, branch, size_tenths) in [
-        ("ncrs-fix-rest-a", "fix/rest-a", 26),
-        ("ncrs-eval", "feat/eval", 14),
-        ("solon-wt-luna-doc", "docs/luna", 13),
-        ("infra-wt-redis", "feat/redis-ha", 12),
+        ("ncrs-fix-rest-a", "fix/rest-a", 9),
+        ("ncrs-eval", "feat/eval", 8),
+        ("solon-wt-luna-doc", "docs/luna", 8),
+        ("infra-wt-redis", "feat/redis-ha", 7),
     ] {
         entries.push(worktree(
             &format!("/Users/marc/code/.wt/{name}"),
@@ -116,11 +150,11 @@ pub fn board_scan(now: SystemTime, processes_known: bool) -> Arc<Scan> {
             tenths(size_tenths),
         ));
     }
-    for place in 0..31 {
+    for (place, topic) in MERGED_TOPICS.iter().enumerate() {
         entries.push(worktree(
-            &format!("/Users/marc/code/.wt/merged-{place}"),
-            &format!("feat/merged-{place}"),
-            tenths(5),
+            &format!("/Users/marc/code/.wt/ncrs-{topic}"),
+            &format!("feat/{topic}"),
+            tenths(if place < 2 { 7 } else { 6 }),
         ));
     }
     entries.extend([

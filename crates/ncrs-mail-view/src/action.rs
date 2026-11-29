@@ -42,6 +42,8 @@ pub enum Action {
     FileMailTo {
         mail: MailRef,
         target: ncrs_index::TargetId,
+        /// Below the folder of the target; empty for the target itself.
+        subfolder: std::path::PathBuf,
         move_after: Option<String>,
     },
     /// Open the filing tab on the plan for this mailbox.

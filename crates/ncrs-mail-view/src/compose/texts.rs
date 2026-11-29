@@ -4,15 +4,13 @@
 use std::time::SystemTime;
 
 use ncrs_i18n::{Language, Msg};
-use ncrs_ui_kit::format::{clock_minutes, size_shown};
+use ncrs_ui_kit::format::{clock_minutes, size_compact};
 
 use super::addresses::{parse_lenient, Recipient};
 use super::open::accounts;
 use super::state::{AccountChoice, Compose, Phase, SendFailureKind, Shown};
 use crate::state::State;
-use crate::texts::{fill, folder_label, path_text, state_word, trouble_title};
-
-const BYTES_PER_KB: u64 = 1024;
+use crate::texts::{fill, folder_shown, path_text, state_word, trouble_title};
 
 pub(in crate::compose) fn account_label<'a>(state: &'a State, account: &'a str) -> &'a str {
     state
@@ -56,7 +54,7 @@ pub(in crate::compose) fn draft_place(
     lang: Language,
 ) -> String {
     let word = folder
-        .map(|saved| folder_label(&state.mailboxes, &form.account, saved).to_owned())
+        .map(|saved| folder_shown(&state.mailboxes, &form.account, saved, lang))
         .unwrap_or_else(|| lang.text(Msg::MailViewComposeDraftsWord).to_owned());
     path_text(account_label(state, &form.account), &word)
 }
@@ -133,7 +131,7 @@ fn editing_words(state: &State, form: &Compose, lang: Language) -> (String, Stri
             &[
                 ("{to}", &to),
                 ("{files}", &attachments_phrase(form.attachments.len(), lang)),
-                ("{size}", &size_shown(form.attachments_size(), lang)),
+                ("{size}", &size_compact(form.attachments_size(), lang)),
             ],
         )
     };
@@ -160,8 +158,8 @@ fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String,
                 lang,
                 Msg::MailViewComposeSending,
                 &[
-                    ("{done}", &(done / BYTES_PER_KB).to_string()),
-                    ("{total}", &total.div_ceil(BYTES_PER_KB).to_string()),
+                    ("{done}", &size_compact(*done, lang)),
+                    ("{total}", &size_compact(*total, lang)),
                 ],
             ),
             files_detail(form, lang),
@@ -169,7 +167,7 @@ fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String,
         ),
         Phase::Sent { at, folder } => {
             let place = match folder {
-                Some(sent) => folder_label(&state.mailboxes, &form.account, sent).to_owned(),
+                Some(sent) => folder_shown(&state.mailboxes, &form.account, sent, lang),
                 None => lang.text(Msg::MailViewComposeSentWord).to_owned(),
             };
             (
@@ -195,7 +193,11 @@ fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String,
             let detail = match draft_folder {
                 Some(folder) => fill(
                     lang,
-                    Msg::MailViewComposeDraftLies,
+                    if form.is_reply() {
+                        Msg::MailViewComposeDraftLiesShort
+                    } else {
+                        Msg::MailViewComposeDraftLies
+                    },
                     &[(
                         "{path}",
                         &draft_place(state, form, Some(folder.as_str()), lang),
@@ -210,7 +212,14 @@ fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String,
                     &[("{reason}", &failure_reason(failure, lang))],
                 ),
                 detail,
-                String::new(),
+                match form.draft_at {
+                    Some(at) if form.is_reply() => fill(
+                        lang,
+                        Msg::MailViewComposeStatusDraft,
+                        &[("{time}", &clock_minutes(Some(at)))],
+                    ),
+                    _ => String::new(),
+                },
             )
         }
     }
@@ -272,12 +281,13 @@ fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
             })
         })
         .collect();
-    let (head_title, _detail) = editing_words(state, form, lang);
+    let (head_title, head_after_title) = editing_words(state, form, lang);
     let (head_status, head_detail, head_right) = head_words(state, form, lang);
     Shown {
         accounts: choices,
         suggestions: suggestion_lines(form, lang),
         head_title,
+        head_after_title,
         head_status,
         head_detail,
         head_right,
@@ -286,7 +296,7 @@ fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
             Msg::MailViewComposeAttachmentsTotal,
             &[
                 ("{count}", &form.attachments.len().to_string()),
-                ("{size}", &size_shown(form.attachments_size(), lang)),
+                ("{size}", &size_compact(form.attachments_size(), lang)),
             ],
         ),
         unavailable,
@@ -311,4 +321,27 @@ pub fn refresh(state: &mut State, lang: Language) {
     if let (Some(form), Some(words)) = (state.compose.as_mut(), shown) {
         form.shown = words;
     }
+}
+
+/// `(heading, "Entwurf in Konto › Entwürfe")` for the status line while the form is open.
+pub fn status_words(state: &State, lang: Language) -> Option<(String, String)> {
+    let form = state.compose.as_ref()?;
+    let account = account_label(state, &form.account);
+    let heading = format!("{} · {account}", form.shown.head_title);
+    let detail = match form.attachments.last() {
+        Some(last) => fill(
+            lang,
+            Msg::MailViewComposeStatusAttached,
+            &[
+                ("{name}", &last.name),
+                ("{size}", &size_compact(form.attachments_size(), lang)),
+            ],
+        ),
+        None => fill(
+            lang,
+            Msg::MailViewComposeStatusDraftIn,
+            &[("{path}", &drafts_path(state, form, lang))],
+        ),
+    };
+    Some((heading, detail))
 }

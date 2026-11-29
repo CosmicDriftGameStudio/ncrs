@@ -80,6 +80,7 @@ fn answer(yes: bool) -> Message {
 pub fn inline<'a>(
     ask: &AutomaticAsk,
     rule_name: &str,
+    earlier_mails: u64,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
@@ -92,7 +93,7 @@ pub fn inline<'a>(
             &[("{count}", &ask.oks.to_string())],
         )
     };
-    let (title, note, yes) = if enough {
+    let (title, note, yes, later) = if enough {
         (
             fill_template(
                 lang.text(Msg::ActivityAskTitleConfirmed),
@@ -100,6 +101,7 @@ pub fn inline<'a>(
             ),
             Msg::ActivityAskNoteConfirmed,
             Msg::ActivityAskYes,
+            Msg::RulesAutomaticAskLater,
         )
     } else {
         (
@@ -112,20 +114,36 @@ pub fn inline<'a>(
                 ],
             ),
             Msg::ActivityAskNoteEarly,
-            Msg::RulesAutomaticAskYes,
+            Msg::RulesAutomaticConfirmAnyway,
+            Msg::DialogCancel,
         )
     };
     inline_question(
         InlineQuestion {
-            tone: QuestionTone::Warning,
+            tone: if enough {
+                QuestionTone::Accent
+            } else {
+                QuestionTone::Warning
+            },
             title,
             detail: None,
             lines: Vec::new(),
-            fine_print: Vec::new(),
-            note: Some(lang.text(note).to_owned()),
+            fine_print: {
+                let mut lines = Vec::new();
+                if enough && earlier_mails > 0 {
+                    lines.push(fill_template(
+                        lang.text(Msg::ActivityAskNoteEarlierMails),
+                        &[("{count}", &earlier_mails.to_string())],
+                    ));
+                }
+                lines.push(lang.text(note).to_owned());
+                lines
+            },
+            note: None,
             buttons: vec![
-                kit::button(
-                    lang.text(Msg::RulesAutomaticAskLater),
+                kit::key_button(
+                    lang.text(later),
+                    "Esc",
                     Some(answer(false)),
                     Tone::Secondary,
                     palette,

@@ -853,3 +853,58 @@ mod ui_tests {
             .unwrap()
     }
 }
+
+#[test]
+fn only_the_hermes_pages_name_their_place_in_the_status_bar() {
+    assert_eq!(
+        hermes_place(SettingsFeature::Activity, Language::German).as_deref(),
+        Some("Hermes \u{203a} Aktivität")
+    );
+    assert_eq!(hermes_place(SettingsFeature::Look, Language::German), None);
+}
+
+#[test]
+fn the_accounts_summary_counts_in_singular_and_plural() {
+    assert_eq!(
+        accounts_summary(1, 1, Language::English),
+        "Accounts \u{b7} 1 mailbox \u{b7} 1 server"
+    );
+    assert_eq!(
+        accounts_summary(3, 2, Language::English),
+        "Accounts \u{b7} 3 mailboxes \u{b7} 2 servers"
+    );
+    assert_eq!(
+        accounts_summary(1, 0, Language::German),
+        "Konten \u{b7} 1 Postfach \u{b7} 0 Server"
+    );
+}
+
+#[test]
+fn the_status_bar_names_a_mail_account_that_is_out_of_reach() {
+    let palette = Palette::default();
+    let bar = |trouble: Option<&str>| StatusBar {
+        changed: 0,
+        failure: None,
+        notice: None,
+        platz_keys: false,
+        accounts_count: None,
+        space_free: None,
+        mail_sync: None,
+        mail_trouble: trouble.map(str::to_owned),
+        feature: SettingsFeature::Activity,
+        disk_warning: None,
+        space_key: "",
+        lang: Language::German,
+        palette: &palette,
+    };
+    let shown = |trouble: Option<&str>| {
+        let mut simulator = iced_test::Simulator::with_size(
+            iced::Settings::default(),
+            iced::Size::new(1200.0, 40.0),
+            status_bar(&bar(trouble)),
+        );
+        simulator.find("Firma: Passwort abgelehnt").is_ok()
+    };
+    assert!(shown(Some("Firma: Passwort abgelehnt")));
+    assert!(!shown(None));
+}

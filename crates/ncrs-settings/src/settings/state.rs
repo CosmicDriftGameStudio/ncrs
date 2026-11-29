@@ -116,6 +116,8 @@ pub struct SettingsState {
     pub account_to_remove: Option<String>,
     /// The row of the table of mailboxes whose settings are shown below it.
     pub selected_account: Option<String>,
+    /// The menu of the button "Add" under the table of mailboxes is open.
+    pub add_menu_open: bool,
     /// Why the last change of the folder lists was refused, worded.
     pub folder_note: Option<String>,
     /// What the app read for the Index page; `None` until it did.
@@ -203,6 +205,7 @@ impl SettingsState {
             account: None,
             account_to_remove: None,
             selected_account: None,
+            add_menu_open: false,
             folder_note: None,
             loaded: None,
             facts_requested: false,

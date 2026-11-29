@@ -247,6 +247,12 @@ mod ui_tests {
                 extra: vec![item(name, megabytes, days)],
             }
         };
+        let hetzner_invoice = {
+            let mut set = copy_of("Rechnung-Hetzner-2026-10.pdf", 0, 25, "Rechnungen/2026");
+            set.keep.size = 180_000;
+            set.extra[0].size = 180_000;
+            set
+        };
         let groups = DownloadGroups {
             installed: vec![
                 installed_of(
@@ -303,7 +309,7 @@ mod ui_tests {
                 copy_of("ncrs-trailer-v3.mp4", 420, 5, "ncrs/trailer"),
                 copy_of("Mietvertrag-Scan.pdf", 14, 567, "Wohnung"),
                 copy_of("Kontoauszug-2026-09.pdf", 2, 55, "Bank/2026"),
-                copy_of("Rechnung-Hetzner-2026-10.pdf", 1, 25, "Rechnungen/2026"),
+                hetzner_invoice,
                 copy_of("b1.pdf", 115, 20, "Rechnungen/2026"),
                 copy_of("b2.pdf", 115, 20, "Rechnungen/2026"),
                 copy_of("b3.pdf", 115, 20, "Rechnungen/2026"),

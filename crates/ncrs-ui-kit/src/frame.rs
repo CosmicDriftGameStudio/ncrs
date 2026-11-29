@@ -169,6 +169,7 @@ pub struct Frame<'a, M> {
     content: Element<'a, M>,
     sidebar: Option<Element<'a, M>>,
     footer_note: Option<String>,
+    start_buttons: Vec<Element<'a, M>>,
     buttons: Vec<Element<'a, M>>,
     on_close: Option<M>,
     /// The header on its own background with the word "Esc" instead of the cross, and no
@@ -208,6 +209,7 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
             content: content.into(),
             sidebar: None,
             footer_note: None,
+            start_buttons: Vec::new(),
             buttons: Vec::new(),
             on_close: None,
             banded: false,
@@ -236,6 +238,12 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
     /// Text in the footer where the key hints would be.
     pub fn footer_note(mut self, note: impl Into<String>) -> Self {
         self.footer_note = Some(note.into());
+        self
+    }
+
+    /// Buttons at the left end of the footer, where the key hints would be.
+    pub fn start_buttons(mut self, buttons: Vec<Element<'a, M>>) -> Self {
+        self.start_buttons = buttons;
         self
     }
 
@@ -271,12 +279,18 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
 
     fn header(&self) -> Element<'a, M> {
         let palette = self.palette;
-        let mut title = row![text(self.title.clone())
+        let plain_heading = text(self.title.clone())
             .size(font_size::HEADER)
             .color(palette.text)
-            .wrapping(Wrapping::None)]
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center);
+            .wrapping(Wrapping::None);
+        let heading = if self.banded {
+            plain_heading.font(crate::APP_FONT_BOLD)
+        } else {
+            plain_heading
+        };
+        let mut title = row![heading]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center);
         for part in [&self.title_theme, &self.subtitle].into_iter().flatten() {
             title = title.push(
                 text(part.clone())
@@ -321,7 +335,12 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
 
     fn footer(&mut self) -> Element<'a, M> {
         let palette = self.palette;
+        let start_buttons = std::mem::take(&mut self.start_buttons);
         let left: Element<'a, M> = match self.footer_note.take() {
+            _ if !start_buttons.is_empty() => row(start_buttons)
+                .spacing(spacing::M)
+                .align_y(alignment::Vertical::Center)
+                .into(),
             Some(note) => text(note)
                 .size(font_size::BODY)
                 .color(palette.dim_text)

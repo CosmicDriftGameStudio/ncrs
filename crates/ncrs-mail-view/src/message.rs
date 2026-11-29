@@ -43,6 +43,8 @@ pub enum Done {
 pub enum TargetPickMessage {
     /// The target at this place of the tree.
     Cursor(usize),
+    /// The folder `folder` below the target at place `target` of the tree.
+    Subfolder { target: usize, folder: usize },
     /// The folder at this place of the list under the check.
     Folder(usize),
     /// The check "Mail danach verschieben".
@@ -85,6 +87,8 @@ pub enum Message {
     },
     /// What happens in the question "Ziel wählen…".
     TargetPick(TargetPickMessage),
+    /// The folders below the targets of the question "Ziel wählen…", read off the UI thread.
+    TargetFoldersListed(Vec<(ncrs_index::TargetId, Vec<std::path::PathBuf>)>),
     /// The app filed the attachments of a mail into a target: where the files lie now.
     FiledOnce {
         mail: MailRef,
@@ -160,6 +164,8 @@ pub enum Message {
     BoxesLoaded(Result<Vec<Mailbox>, SourceError>),
     /// How many mails the filing moved by itself today.
     FiledToday(usize),
+    /// The plan of the filing tab ran and filed this many mails.
+    FiledByPlan(usize),
     Listed {
         generation: u64,
         result: Result<Vec<MailItem>, SourceError>,

@@ -5,12 +5,14 @@ use std::time::SystemTime;
 use ncrs_config::config::{MailAccount, MailKind};
 use ncrs_i18n::Language;
 use ncrs_index::{DocumentId, Index, IndexError, MailHeader};
-use ncrs_mail::decode_mailbox_name;
+
+use ncrs_ui_kit::format::amount_shown;
 use ncrs_ui_kit::hermes_state::HermesFileState;
 
 use super::filing_facts::{earlier_from, filing_of, state_of};
 use super::second_line::{second_line, SecondLine};
 use crate::source::{AccountState, AttachmentItem, MailBody, MailItem, Mailbox, SourceError};
+use crate::texts::folder_name_shown;
 
 const INBOX: &str = "INBOX";
 
@@ -42,7 +44,11 @@ fn provider_name(kind: MailKind) -> &'static str {
     }
 }
 
-pub fn mailboxes(accounts: &[MailAccount], index: &Index) -> Result<Vec<Mailbox>, SourceError> {
+pub fn mailboxes(
+    accounts: &[MailAccount],
+    index: &Index,
+    lang: Language,
+) -> Result<Vec<Mailbox>, SourceError> {
     let mut boxes = Vec::new();
     for account in accounts {
         for folder in folders_of(account) {
@@ -59,7 +65,7 @@ pub fn mailboxes(accounts: &[MailAccount], index: &Index) -> Result<Vec<Mailbox>
                 account_label: account.name.clone(),
                 address: account.address.clone(),
                 provider: provider_name(account.kind).to_owned(),
-                folder_label: decode_mailbox_name(&folder),
+                folder_label: folder_name_shown(&folder, lang),
                 is_inbox: is_inbox(&folder),
                 folder,
                 total,
@@ -147,7 +153,7 @@ fn source_text_of(header: &MailHeader, text: &str) -> String {
     format!("{}\n\n{text}", lines.join("\n"))
 }
 
-pub fn read(index: &Index, mail: DocumentId) -> Result<MailBody, SourceError> {
+pub fn read(index: &Index, mail: DocumentId, lang: Language) -> Result<MailBody, SourceError> {
     let header = header_of(index, mail)?;
     let text = index
         .document_text(mail)
@@ -168,7 +174,7 @@ pub fn read(index: &Index, mail: DocumentId) -> Result<MailBody, SourceError> {
             filed_as: filed.map(|file| file.path),
         });
     }
-    let filing = filing_of(index, mail)?;
+    let filing = filing_of(index, mail, lang)?;
     let earlier = earlier_from(index, &header)?;
     let source_text = source_text_of(&header, &text);
     Ok(MailBody {
@@ -206,7 +212,7 @@ fn filed_line(
         let run = index.latest_filing_run_of_mail(mail).map_err(failed)?;
         let moved_to = run
             .as_ref()
-            .map(|found| decode_mailbox_name(&found.to_folder));
+            .map(|found| folder_name_shown(&found.to_folder, lang));
         let line = second_line(
             &SecondLine {
                 recognized: [
@@ -214,7 +220,10 @@ fn filed_line(
                         .kind
                         .as_deref()
                         .map(|kind| lang.kind_label(index.kinds(), kind).into_owned()),
-                    copy.fields.amount.as_ref().map(ncrs_index::amount_text),
+                    copy.fields
+                        .amount
+                        .as_ref()
+                        .map(|amount| amount_shown(amount, lang)),
                 ]
                 .into_iter()
                 .flatten()

@@ -191,6 +191,14 @@ pub enum Check {
     Mixed,
 }
 
+/// The empty box of something that cannot be chosen, drawn dim.
+pub fn checkbox_unavailable<'a, M: Clone + 'a>(palette: &Palette) -> Element<'a, M> {
+    widget_checkbox(false)
+        .size(CHECKBOX_SIDE)
+        .style(theme::unavailable_checkbox(palette))
+        .into()
+}
+
 /// The side of a checkbox.
 const CHECKBOX_SIDE: f32 = 14.0;
 
@@ -350,7 +358,15 @@ pub fn text_area_hinted<'a, M: Clone + 'a>(
     on_action: impl Fn(text_editor::Action) -> M + 'a,
     palette: &Palette,
 ) -> Element<'a, M> {
-    text_area_built(content, id, placeholder, Some(on_action), None, palette)
+    text_area_built(
+        content,
+        id,
+        placeholder,
+        Some(on_action),
+        None,
+        true,
+        palette,
+    )
 }
 
 /// [`text_area`] where ⌘↵ (Ctrl+Enter elsewhere) sends `on_send` instead of making a new line.
@@ -362,7 +378,18 @@ pub fn text_area_sending<'a, M: Clone + 'a>(
     on_send: M,
     palette: &Palette,
 ) -> Element<'a, M> {
-    text_area_built(content, id, "", on_action, Some(on_send), palette)
+    text_area_built(content, id, "", on_action, Some(on_send), true, palette)
+}
+
+/// [`text_area_sending`] without its own frame, for a frame the caller draws around more than the area.
+pub fn text_area_sending_open<'a, M: Clone + 'a>(
+    content: &'a text_editor::Content,
+    id: &'static str,
+    on_action: Option<impl Fn(text_editor::Action) -> M + 'a>,
+    on_send: M,
+    palette: &Palette,
+) -> Element<'a, M> {
+    text_area_built(content, id, "", on_action, Some(on_send), false, palette)
 }
 
 fn binding_with_send<M: Clone>(
@@ -387,6 +414,7 @@ fn text_area_built<'a, M: Clone + 'a>(
     placeholder: &str,
     on_action: Option<impl Fn(text_editor::Action) -> M + 'a>,
     on_send: Option<M>,
+    framed: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
     let base = theme::field_input(palette);
@@ -413,9 +441,21 @@ fn text_area_built<'a, M: Clone + 'a>(
                 text_editor::Status::Disabled => text_input::Status::Disabled,
             };
             let style = base(theme, input_status);
+            let border = if framed {
+                style.border
+            } else {
+                iced::Border {
+                    width: 0.0,
+                    ..style.border
+                }
+            };
             text_editor::Style {
-                background: style.background,
-                border: style.border,
+                background: if framed {
+                    style.background
+                } else {
+                    iced::Background::Color(iced::Color::TRANSPARENT)
+                },
+                border,
                 placeholder: style.placeholder,
                 value: style.value,
                 selection: style.selection,

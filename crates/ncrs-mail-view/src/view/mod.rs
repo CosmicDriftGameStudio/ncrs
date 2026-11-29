@@ -3,11 +3,15 @@
 
 mod body;
 mod filing;
+mod filing_tree;
 mod list;
 mod notice;
 mod preview;
 mod read;
+mod sync_head;
 mod target_pick;
+
+pub use sync_head::sync_head_text;
 
 use iced::widget::{column, container, row, stack};
 use iced::{Element, Length, Point};
@@ -37,7 +41,7 @@ use crate::state::{
 };
 use crate::texts::{failure_text, fill};
 
-const TAB_SUBJECT_CHARS: usize = 28;
+const TAB_SUBJECT_CHARS: usize = 40;
 const MENU_ORIGIN: Point = Point { x: 280.0, y: 140.0 };
 const ESCAPE_KEY: &str = "Esc";
 
@@ -56,6 +60,9 @@ pub fn tab_title(state: &State, ctx: ViewCtx<'_>) -> String {
     }
 }
 
+const SCROLL_KEYS: &str = "\u{2191}\u{2193} Bild\u{2191}\u{2193}";
+const MENU_KEY: &str = "\u{2325}";
+
 fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     let own = |shortcut: Shortcut| (ctx.keys.label(shortcut), shortcut.label_message());
     if state.confirm().is_some() {
@@ -73,14 +80,33 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     }
     if state.is_reading() {
         return vec![
-            own(Shortcut::NextMail),
-            own(Shortcut::PreviousMail),
+            (SCROLL_KEYS.to_owned(), Msg::MailViewKeyScroll),
+            (
+                format!(
+                    "{}/{}",
+                    ctx.keys.label(Shortcut::NextMail),
+                    ctx.keys.label(Shortcut::PreviousMail)
+                ),
+                Msg::MailViewKeyStep,
+            ),
             own(Shortcut::Delete),
             own(Shortcut::Move),
-            own(Shortcut::SaveAttachments),
+            (
+                ctx.keys.label(Shortcut::SaveAttachments),
+                Msg::MailViewKeyCopy,
+            ),
             own(Shortcut::Reply),
             own(Shortcut::AskHermes),
-            (ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose),
+            (MENU_KEY.to_owned(), Msg::MailViewHintMenu),
+            ("Tab".to_owned(), Msg::MailViewKeySwitchView),
+            (
+                ESCAPE_KEY.to_owned(),
+                if state.back_to_list {
+                    Msg::MailViewKeyCloses
+                } else {
+                    Msg::MailViewKeyBackToFile
+                },
+            ),
         ];
     }
     Vec::new()
@@ -99,6 +125,22 @@ pub fn filed_today_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
             ctx.lang,
             Msg::MailViewStatusFiledToday,
             &[("{count}", &state.filed_today().to_string())],
+        )
+    })
+}
+
+/// "2 warten auf dich"; `None` while no mail waits for a decision.
+pub fn waiting_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
+    let waiting = state
+        .items()
+        .iter()
+        .filter(|item| item.status == Some(HermesFileState::Inquiry))
+        .count();
+    (waiting > 0).then(|| {
+        fill(
+            ctx.lang,
+            Msg::MailViewStatusWaitingYou,
+            &[("{count}", &waiting.to_string())],
         )
     })
 }
@@ -123,25 +165,42 @@ pub fn sync_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
 }
 
 /// The keys at the right end of the function key bar: what the bar's numbers do not say.
-pub fn side_hints(ctx: ViewCtx<'_>) -> Vec<(String, String)> {
-    vec![
+pub fn side_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, String)> {
+    if state.compose().is_some_and(|form| !form.is_sent()) {
+        return [
+            (compose::send_key_label(), Msg::MailViewComposeSend),
+            ("Tab".to_owned(), Msg::MailViewKeyNextField),
+            (ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose),
+        ]
+        .map(|(key, msg)| (key, ctx.lang.text(msg).to_owned()))
+        .into();
+    }
+    let undo = state.can_undo().then(|| {
         (
-            ctx.keys.label(Shortcut::Reply),
-            ctx.lang.text(Msg::MailViewKeyReply).to_owned(),
-        ),
-        (
-            "\u{2325}".to_owned(),
-            ctx.lang.text(Msg::MailViewHintMenu).to_owned(),
-        ),
-        (
-            ctx.lang.text(Msg::MailViewHintSpaceKey).to_owned(),
-            ctx.lang.text(Msg::MailViewHintMark).to_owned(),
-        ),
-        (
-            "Tab".to_owned(),
-            ctx.lang.text(Msg::MailViewHintOtherPanel).to_owned(),
-        ),
-    ]
+            ctx.keys.label(Shortcut::Undo),
+            ctx.lang.text(Msg::MailViewKeyUndo).to_owned(),
+        )
+    });
+    undo.into_iter()
+        .chain([
+            (
+                ctx.keys.label(Shortcut::Reply),
+                ctx.lang.text(Msg::MailViewKeyReply).to_owned(),
+            ),
+            (
+                "\u{2325}".to_owned(),
+                ctx.lang.text(Msg::MailViewHintMenu).to_owned(),
+            ),
+            (
+                ctx.lang.text(Msg::MailViewHintSpaceKey).to_owned(),
+                ctx.lang.text(Msg::MailViewHintMark).to_owned(),
+            ),
+            (
+                "Tab".to_owned(),
+                ctx.lang.text(Msg::MailViewHintOtherPanel).to_owned(),
+            ),
+        ])
+        .collect()
 }
 
 /// F6 and F8 change the mailbox: they are drawn faint while the account cannot be reached.
@@ -157,17 +216,23 @@ pub fn writes_are_refused(state: &State) -> bool {
 fn right_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
     if state.is_reading() {
         let current = state.current()?;
+        let position = state
+            .items()
+            .iter()
+            .position(|item| item.id == current.id)?;
         let place = state
             .items()
             .iter()
-            .position(|item| item.id == current.id)?
+            .take(position)
+            .filter(|item| item.unread)
+            .count()
             + 1;
         return Some(fill(
             ctx.lang,
             Msg::MailViewStatusPosition,
             &[
                 ("{place}", &place.to_string()),
-                ("{count}", &state.items().len().to_string()),
+                ("{count}", &state.scope_unread().to_string()),
             ],
         ));
     }
@@ -184,11 +249,11 @@ fn right_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
                 ("{account}", account),
                 (
                     "{done}",
-                    &grouped(u64::try_from(progress.done).unwrap_or_default()),
+                    &grouped(u64::try_from(progress.done).unwrap_or_default(), ctx.lang),
                 ),
                 (
                     "{of}",
-                    &grouped(u64::try_from(progress.of).unwrap_or_default()),
+                    &grouped(u64::try_from(progress.of).unwrap_or_default(), ctx.lang),
                 ),
             ],
         ));
@@ -232,9 +297,14 @@ pub fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message
         (None, None) => PageStatusLine::Keys(&labelled),
     };
     let right = right_text(state, ctx);
+    let reading_key = ctx.keys.label(Shortcut::OpenBig);
     page_status_bar(
         PageStatusBar {
-            mode: ctx.lang.text(Msg::StatusModeLeft),
+            mode: if state.is_reading() {
+                &reading_key
+            } else {
+                ctx.lang.text(Msg::StatusModeLeft)
+            },
             line,
             right: right.as_deref(),
         },
@@ -266,7 +336,7 @@ pub fn preview_view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
 /// One mail read big (F3), with the trouble strip of its account above it.
 pub fn read_view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let page = read::page(state, ctx);
-    match notice::trouble(state, ctx) {
+    match notice::trouble_of_mail(state, ctx) {
         Some(trouble) => kit::panel_frame(column![trouble, page], ctx.palette),
         None => kit::panel_frame(page, ctx.palette),
     }
@@ -534,8 +604,19 @@ pub fn side_other<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message
 
 /// The titles of the two panel tabs: the list side and the other side.
 pub fn side_titles(state: &State, ctx: ViewCtx<'_>) -> (String, String) {
-    let list = if state.compose().is_some() {
-        ctx.lang.text(Msg::MailViewTabTitle).to_owned()
+    let list = if let Some(compose) = state.compose() {
+        if compose.reply_to.is_some() {
+            fill(
+                ctx.lang,
+                Msg::MailViewTabTitleReply,
+                &[(
+                    "{subject}",
+                    &ellipsize_end(&compose.subject, TAB_SUBJECT_CHARS),
+                )],
+            )
+        } else {
+            ctx.lang.text(Msg::MailViewComposeTitleNew).to_owned()
+        }
     } else {
         list::title_and_counts(state, ctx).0
     };

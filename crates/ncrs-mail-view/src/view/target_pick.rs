@@ -12,6 +12,7 @@ use ncrs_ui_kit::tree_list::{tree_row, TreeRow};
 
 use crate::ctx::{FilingTarget, ViewCtx};
 use crate::message::{Message, TargetPickMessage};
+use crate::texts::fill;
 use crate::update::TargetPick;
 
 /// A line of the tree: a folder on the way to a target, or a target itself.
@@ -83,6 +84,7 @@ fn tree<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             ),
             None => (false, Vec::new(), Message::Noop),
         };
+        let node_target = node.target;
         list = list.push(tree_row(
             TreeRow {
                 depth: node.depth,
@@ -96,8 +98,42 @@ fn tree<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             },
             ctx.palette,
         ));
+        if let Some(index) = node_target {
+            for (place, folder) in pick.below_target(index).iter().enumerate() {
+                list = list.push(subfolder_row(pick, (index, place), folder, node.depth, ctx));
+            }
+        }
     }
     list.into()
+}
+
+fn subfolder_row<'a>(
+    pick: &TargetPick,
+    (target, place): (usize, usize),
+    folder: &std::path::Path,
+    target_depth: usize,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
+    let label = folder
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    tree_row(
+        TreeRow {
+            depth: target_depth + folder.components().count(),
+            open: None,
+            label,
+            chosen: target == pick.cursor && pick.subfolder.as_deref() == Some(folder),
+            dim: false,
+            lead: None,
+            trail: Vec::new(),
+            on_press: Message::TargetPick(TargetPickMessage::Subfolder {
+                target,
+                folder: place,
+            }),
+        },
+        ctx.palette,
+    )
 }
 
 fn folders<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -122,8 +158,11 @@ fn folders<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 
 pub fn dialog<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let mut body =
-        column![kit::dim(ctx.lang.text(Msg::MailViewTargetIntro), palette)].spacing(spacing::M);
+    let intro = match &pick.file_name {
+        Some(file) => fill(ctx.lang, Msg::MailViewTargetIntroFile, &[("{file}", file)]),
+        None => ctx.lang.text(Msg::MailViewTargetIntro).to_owned(),
+    };
+    let mut body = column![kit::dim(intro, palette)].spacing(spacing::M);
     body = body.push(tree(pick, ctx));
     if !pick.folders.is_empty() {
         let check = row![

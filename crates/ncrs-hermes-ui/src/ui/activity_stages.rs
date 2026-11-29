@@ -35,6 +35,7 @@ pub(in crate::ui) fn stage_rows<'a>(
             rows.push(question_row(automatic_ask_ui::inline(
                 asked,
                 &stage.name,
+                stage.filed_mails,
                 lang,
                 palette,
             )));
@@ -50,10 +51,12 @@ fn stage_row_of<'a>(
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
     let is_automatic = stage.mail.stage == RuleStage::Automatic;
-    let is_locked = stage
+    let has_trouble = stage
         .account
         .as_deref()
         .is_some_and(|account| state.account_has_trouble(account));
+    let clashing_rule = state.conflicting_rule_name(stage.rule);
+    let is_locked = has_trouble || clashing_rule.is_some();
     let has_question = state
         .question()
         .is_some_and(|question| question.rule == stage.rule);
@@ -78,7 +81,7 @@ fn stage_row_of<'a>(
         done,
         of,
     });
-    let trailing = if is_locked {
+    let trailing_note = if has_trouble {
         Some((
             lang.text(Msg::ActivityPageStagePassword).to_owned(),
             NoteInk::Error,
@@ -87,22 +90,32 @@ fn stage_row_of<'a>(
         Some((
             fill_template(
                 lang.text(Msg::ActivityPageStageTakenBack),
-                &[("{count}", &format::grouped(stage.taken_back))],
+                &[("{count}", &format::grouped(stage.taken_back, lang))],
             ),
             NoteInk::Warning,
         ))
-    } else if stage.filed_mails > 0 {
-        Some((
+    } else {
+        hits_and_plan(state, stage, lang)
+    };
+    let may_go_back =
+        is_automatic && !is_locked && stage.taken_back == 0 && stage.mail.unchanged_oks > 0;
+    let back_to_ok = may_go_back
+        .then(|| {
+            on_with_ok
+                .clone()
+                .map(|on_press| (lang.text(Msg::ActivityRuleBackToOk).to_owned(), on_press))
+        })
+        .flatten();
+    let trailing = trailing_note.filter(|_| !may_go_back);
+    let (explanation, explanation_ink) = if let Some(other) = clashing_rule {
+        (
             fill_template(
-                lang.text(Msg::ActivityPageStageHits),
-                &[("{count}", &format::grouped(stage.filed_mails))],
+                lang.text(Msg::ActivityPageStageLockedConflict),
+                &[("{rule}", other)],
             ),
             NoteInk::Dim,
-        ))
-    } else {
-        None
-    };
-    let (explanation, explanation_ink) = if is_locked {
+        )
+    } else if is_locked {
         (
             fill_template(
                 lang.text(Msg::ActivityPageStageLockedPassword),
@@ -111,18 +124,24 @@ fn stage_row_of<'a>(
             NoteInk::Dim,
         )
     } else if has_question {
-        (
-            lang.text(Msg::ActivityPageStageQuestionOpen).to_owned(),
-            NoteInk::Warning,
-        )
+        (question_open_text(state, lang), NoteInk::Warning)
     } else {
         (
             match stage.automatic_since.filter(|_| is_automatic) {
+                Some(since) if stage.taken_back == 0 && stage.mail.unchanged_oks > 0 => {
+                    fill_template(
+                        lang.text(Msg::ActivityPageStageSinceConfirmed),
+                        &[
+                            ("{date}", &state.short_day(since, lang)),
+                            ("{count}", &stage.mail.unchanged_oks.to_string()),
+                        ],
+                    )
+                }
                 Some(since) => fill_template(
                     lang.text(Msg::ActivityPageStageSince),
                     &[
                         ("{date}", &state.short_day(since, lang)),
-                        ("{count}", &format::grouped(stage.taken_back)),
+                        ("{count}", &format::grouped(stage.taken_back, lang)),
                     ],
                 ),
                 None => stage_explanation(stage.mail.unchanged_oks, is_automatic, lang),
@@ -147,6 +166,7 @@ fn stage_row_of<'a>(
                 counter,
             },
             trailing,
+            back_to_ok,
             explanation,
             explanation_ink,
             is_locked,
@@ -154,6 +174,56 @@ fn stage_row_of<'a>(
         keys,
         palette,
     )
+}
+
+/// "48 Treffer" for a rule that runs by itself, "1 im Plan": what waits on a rule in the open plan.
+pub(in crate::ui) fn hits_and_plan(
+    state: &ActivityPage,
+    stage: &ActivityRuleStage,
+    lang: Language,
+) -> Option<(String, NoteInk)> {
+    let mut parts = Vec::new();
+    if stage.filed_mails > 0 && stage.mail.stage == RuleStage::Automatic {
+        parts.push(fill_template(
+            lang.text(Msg::ActivityPageStageHits),
+            &[("{count}", &format::grouped(stage.filed_mails, lang))],
+        ));
+    }
+    let planned = state.planned_on(stage.rule);
+    if planned > 0 {
+        parts.push(fill_template(
+            lang.text(Msg::ActivityPageStagePlanned),
+            &[("{count}", &format::grouped(planned as u64, lang))],
+        ));
+    }
+    (!parts.is_empty()).then(|| (parts.join(" \u{b7} "), NoteInk::Dim))
+}
+
+/// "25.11. Auftragsbestätigung abgelegt · Frage offen" when the undone run is known.
+fn question_open_text(state: &ActivityPage, lang: Language) -> String {
+    match state
+        .question()
+        .and_then(|question| question.filed.as_ref())
+    {
+        Some(filed) => {
+            let date = state.short_day(filed.at, lang);
+            match &filed.kind {
+                Some(kind) => fill_template(
+                    lang.text(Msg::ActivityPageStageQuestionDidAs),
+                    &[
+                        ("{date}", &date),
+                        ("{subject}", &filed.subject),
+                        ("{kind}", kind),
+                    ],
+                ),
+                None => fill_template(
+                    lang.text(Msg::ActivityPageStageQuestionDid),
+                    &[("{date}", &date), ("{subject}", &filed.subject)],
+                ),
+            }
+        }
+        None => lang.text(Msg::ActivityPageStageQuestionOpen).to_owned(),
+    }
 }
 
 fn stage_explanation(unchanged_oks: u32, is_automatic: bool, lang: Language) -> String {

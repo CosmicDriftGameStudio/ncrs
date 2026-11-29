@@ -125,6 +125,8 @@ pub struct MailSession {
     pub tagged: HashSet<DocumentId>,
     /// What the dates of the rows are counted from.
     pub today: SystemTime,
+    /// Mails whose answer did not go out and lies in the draft folder named here.
+    pub unsent_drafts: HashMap<DocumentId, String>,
 }
 
 impl MailSession {
@@ -159,6 +161,7 @@ impl MailSession {
             flipped_targets: BTreeSet::new(),
             tagged: HashSet::new(),
             today: SystemTime::now(),
+            unsent_drafts: HashMap::new(),
         }
     }
 
@@ -174,6 +177,13 @@ impl MailSession {
             .iter()
             .find(|blocked| blocked.account == row.facts.account)
             .map(|blocked| blocked.since)
+    }
+
+    /// The plan holds mails of more than one account: it is the plan of all inboxes.
+    pub fn spans_accounts(&self) -> bool {
+        self.rows
+            .iter()
+            .any(|row| row.facts.account != self.source.account)
     }
 
     pub fn account_name(&self) -> &str {
@@ -455,10 +465,90 @@ pub fn kind_of(row: &MailPlanRow) -> Kind {
     }
     match (other, taken, several, placed, there) {
         (true, ..) => Kind::Open,
+        // The rule matched: the attachment whose name is taken stays out, the rest is filed.
+        (false, true, false, true, _) => Kind::Ready,
         (false, true, ..) => Kind::Taken,
         (false, false, true, ..) => Kind::Several,
         (false, false, false, true, _) => Kind::Ready,
         _ if row.rule.is_some() && row.rule_mail.move_to_folder.is_some() => Kind::Ready,
         _ => Kind::Present,
+    }
+}
+
+#[cfg(test)]
+mod kind_tests {
+    use ncrs_filing::sorting::Taken;
+    use ncrs_index::{ContentHash, DocumentFields, MailFacts, MailPlace, RuleMail};
+
+    use super::*;
+
+    fn place() -> RowPlace {
+        RowPlace {
+            target: TargetId::new("t5").unwrap(),
+            rule: RuleId::from_number(1),
+            relative: PathBuf::from("2026/a.pdf"),
+            fields: DocumentFields::default(),
+        }
+    }
+
+    fn attachment(number: i64, state: RowState) -> AttachmentRow {
+        AttachmentRow {
+            document: DocumentId::from_number(number),
+            part: number.to_string(),
+            file_name: format!("{number}.pdf"),
+            hash: ContentHash([1; 32]),
+            state,
+        }
+    }
+
+    fn mail(attachments: Vec<AttachmentRow>) -> MailPlanRow {
+        MailPlanRow {
+            mail: DocumentId::from_number(1),
+            place: MailPlace {
+                account: "gmail".to_owned(),
+                folder: "INBOX".to_owned(),
+                uidvalidity: 1,
+                uid: 1,
+            },
+            facts: MailFacts {
+                account: "gmail".to_owned(),
+                folder: "INBOX".to_owned(),
+                from: String::new(),
+                subject: String::new(),
+                attachment_name: None,
+            },
+            sent_at: None,
+            unread: false,
+            answered: false,
+            rule: Some(RuleId::from_number(1)),
+            rule_mail: RuleMail {
+                move_to_folder: None,
+                stage: RuleStage::WithOk,
+                unchanged_oks: 0,
+            },
+            attachments,
+        }
+    }
+
+    fn taken() -> RowState {
+        RowState::NameTaken {
+            place: place(),
+            by: Taken::OnDisk,
+        }
+    }
+
+    #[test]
+    fn one_taken_name_next_to_a_free_attachment_still_goes_by_rule() {
+        let row = mail(vec![
+            attachment(2, RowState::Place(place())),
+            attachment(3, taken()),
+        ]);
+
+        assert_eq!(kind_of(&row), Kind::Ready);
+    }
+
+    #[test]
+    fn a_mail_whose_every_name_is_taken_is_to_check() {
+        assert_eq!(kind_of(&mail(vec![attachment(2, taken())])), Kind::Taken);
     }
 }

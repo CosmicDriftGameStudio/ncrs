@@ -10,6 +10,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::file_mail_box::{
     file_mail_box, mail_box_dim, mail_box_keys, mail_box_pick, mail_box_reason, mail_box_steps,
 };
+use ncrs_ui_kit::format::clock_minutes;
 use ncrs_ui_kit::kit::Icon;
 use ncrs_ui_kit::palette::Palette;
 
@@ -53,6 +54,8 @@ pub enum MailBlock {
     /// The account does not answer; `reason` is what the server said.
     Unreachable {
         reason: Option<String>,
+        /// When the account was last read; the box says how old the stored mail is.
+        as_of: Option<SystemTime>,
     },
 }
 
@@ -191,13 +194,14 @@ impl Panels {
     }
 }
 
-fn trace_line(trace: &MailTrace, with_place: bool, lang: Language) -> String {
+fn trace_line(trace: &MailTrace, with_place: bool, today: SystemTime, lang: Language) -> String {
     let line = match &trace.direction {
         MailDirection::Came { sender } => received_text(
             &MailReceived {
                 sender: sender.clone(),
                 at: trace.at,
             },
+            today,
             lang,
         ),
         MailDirection::Went { recipient } => fill_template(
@@ -218,8 +222,24 @@ fn trace_line(trace: &MailTrace, with_place: bool, lang: Language) -> String {
     }
 }
 
+/// The dim line on top of a blocked box: where the mail came from, and, when the account does not
+/// answer, how old what is stored is.
+fn first_line(trace: &MailTrace, block: &MailBlock, today: SystemTime, lang: Language) -> String {
+    let line = trace_line(trace, true, today, lang);
+    let MailBlock::Unreachable {
+        as_of: Some(as_of), ..
+    } = block
+    else {
+        return line;
+    };
+    fill_template(
+        lang.text(Msg::FileMailBoxAsOf),
+        &[("{line}", &line), ("{clock}", &clock_minutes(Some(*as_of)))],
+    )
+}
+
 /// The entry of the list that asks which mail is meant.
-fn choice_text(trace: &MailTrace, lang: Language) -> String {
+fn choice_text(trace: &MailTrace, today: SystemTime, lang: Language) -> String {
     match &trace.direction {
         MailDirection::Came { sender } => fill_template(
             lang.text(Msg::FileMailBoxChoiceCame),
@@ -230,7 +250,7 @@ fn choice_text(trace: &MailTrace, lang: Language) -> String {
             ],
         ),
         MailDirection::Went { .. } => {
-            let line = trace_line(trace, false, lang);
+            let line = trace_line(trace, false, today, lang);
             format!("{line} · {}", trace.account)
         }
     }
@@ -240,6 +260,7 @@ fn choice_text(trace: &MailTrace, lang: Language) -> String {
 pub fn mail_box_view<'a>(
     open: &MailBox,
     send_key: Option<String>,
+    today: SystemTime,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, MailBoxMessage> {
@@ -251,7 +272,7 @@ pub fn mail_box_view<'a>(
             also,
         } => {
             let mut lines: Vec<Element<'a, MailBoxMessage>> =
-                vec![mail_box_dim(trace_line(trace, true, lang), palette)];
+                vec![mail_box_dim(first_line(trace, block, today, lang), palette)];
             lines.push(reason_line(trace, block, lang, palette));
             lines.push(mail_box_steps(
                 block
@@ -267,7 +288,7 @@ pub fn mail_box_view<'a>(
                 palette,
             ));
             if let Some(other) = also {
-                lines.push(mail_box_dim(trace_line(other, true, lang), palette));
+                lines.push(mail_box_dim(trace_line(other, true, today, lang), palette));
             }
             file_mail_box(name, true, lines, palette)
         }
@@ -307,7 +328,7 @@ pub fn mail_box_view<'a>(
             )];
             lines.extend(entries.iter().enumerate().map(|(index, trace)| {
                 mail_box_pick(
-                    choice_text(trace, lang),
+                    choice_text(trace, today, lang),
                     None,
                     index == *selected,
                     Some(MailBoxMessage::Pick(index)),
@@ -370,7 +391,7 @@ fn reason_line<'a>(
             Some(lang.text(Msg::FileMailBoxGoneNote).to_owned()),
             palette,
         ),
-        MailBlock::Unreachable { reason } => {
+        MailBlock::Unreachable { reason, .. } => {
             let mut sentence = fill_template(
                 lang.text(Msg::FileMailBoxUnreachable),
                 &[("{account}", &trace.account)],

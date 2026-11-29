@@ -705,7 +705,10 @@ fn a_merge_with_conflicts_is_resolved_block_by_block_and_by_file() {
     make_branch_that_conflicts(&flow.repo);
     flow.refresh();
     flow.pick_branch("feature/farben");
-    flow.press_shifted("m");
+    flow.press(
+        Key::Character("m".into()),
+        shifted_command() | Modifiers::ALT,
+    );
     let merge = flow
         .view()
         .actions

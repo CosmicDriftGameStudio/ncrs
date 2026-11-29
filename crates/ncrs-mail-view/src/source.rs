@@ -314,4 +314,6 @@ pub struct FilingSuggestion {
     pub stage: ncrs_index::RuleStage,
     /// OKs in a row that left the plan of the rule as it was.
     pub unchanged_oks: u32,
+    /// The files a move of the mail writes, by the plan the rule comes from.
+    pub files: Vec<ncrs_filing::sorting::PlannedFile>,
 }

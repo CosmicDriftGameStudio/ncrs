@@ -18,8 +18,9 @@ mod view;
 pub use action::Action;
 pub use compose::{
     compose_facts, open_files, outbox_words, run_send, sending, set_compose_text, start_files,
-    Compose, ComposeFacts, Field as ComposeField, Message as ComposeMessage, Outbox, OutboxWords,
-    Phase as ComposePhase, SendFailureKind, SendResult,
+    status_words as compose_status_words, unsent_drafts, Compose, ComposeFacts,
+    Field as ComposeField, Message as ComposeMessage, Outbox, OutboxWords, Phase as ComposePhase,
+    SendFailureKind, SendResult,
 };
 pub use ctx::{Ctx, FilingTarget, ViewCtx};
 pub use live::LiveSource;
@@ -44,5 +45,6 @@ pub use update::{
 };
 pub use view::{
     body, filed_today_text, list_view, overlay, place_text, preview_view, read_view, side_hints,
-    side_list, side_other, side_titles, status_bar, sync_text, tab_title, view, writes_are_refused,
+    side_list, side_other, side_titles, status_bar, sync_head_text, sync_text, tab_title, view,
+    waiting_text, writes_are_refused,
 };

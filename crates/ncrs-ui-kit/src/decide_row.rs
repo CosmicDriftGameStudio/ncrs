@@ -7,6 +7,7 @@ use iced::widget::{column, container, mouse_area, row, text, Space};
 use iced::{alignment, Color, Element, Length};
 
 use crate::kit::{self, Check};
+use crate::page_text::{ellipsis_line, CutAt};
 use crate::palette::Palette;
 use crate::theme::git;
 use crate::theme::{self, font_size, size, spacing};
@@ -19,9 +20,9 @@ pub struct FileColumns;
 
 impl FileColumns {
     pub const TICK: f32 = 32.0;
-    // Equal halves: a reason ("same content in ~/Downloads/…") is as long as a file name.
-    pub const NAME_PORTION: u16 = 1;
-    pub const REASON_PORTION: u16 = 1;
+    // The reason ("same content in ~/Downloads/…") is longer than a file name.
+    pub const NAME_PORTION: u16 = 3;
+    pub const REASON_PORTION: u16 = 4;
     pub const DATE: f32 = 100.0;
     pub const SIZE: f32 = 80.0;
     pub const BAR: f32 = 120.0;
@@ -286,12 +287,24 @@ pub fn file_row<'a, M: Clone + 'a>(item: FileRow<M>, palette: &Palette) -> Eleme
     };
     let cells = row![
         cell(tick, FileColumns::TICK),
-        container(one_line(item.name, font_size::BODY, ink))
-            .width(Length::FillPortion(FileColumns::NAME_PORTION))
-            .clip(true),
-        container(one_line(item.reason, font_size::SMALL, dim_ink))
-            .width(Length::FillPortion(FileColumns::REASON_PORTION))
-            .clip(true),
+        container(ellipsis_line(
+            item.name,
+            font_size::BODY,
+            crate::APP_FONT,
+            ink,
+            CutAt::Middle
+        ))
+        .width(Length::FillPortion(FileColumns::NAME_PORTION))
+        .clip(true),
+        container(ellipsis_line(
+            item.reason,
+            font_size::SMALL,
+            crate::APP_FONT,
+            dim_ink,
+            CutAt::End
+        ))
+        .width(Length::FillPortion(FileColumns::REASON_PORTION))
+        .clip(true),
         cell(
             one_line(item.date, font_size::SMALL, dim_ink),
             FileColumns::DATE
@@ -328,9 +341,15 @@ pub fn more_row<'a, M: Clone + 'a>(
     };
     let cells = row![
         cell(Space::new(), FileColumns::TICK),
-        container(one_line(text_line, font_size::SMALL, ink))
-            .width(Length::Fill)
-            .clip(true),
+        container(ellipsis_line(
+            text_line,
+            font_size::SMALL,
+            crate::APP_FONT,
+            ink,
+            CutAt::End
+        ))
+        .width(Length::Fill)
+        .clip(true),
         container(one_line(size_text, font_size::SMALL, ink))
             .width(FileColumns::SIZE)
             .align_x(alignment::Horizontal::Right),

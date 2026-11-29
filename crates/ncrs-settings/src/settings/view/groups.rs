@@ -490,7 +490,7 @@ pub fn servers_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                 .filter(|(other, _)| *other != index)
                 .map(|(_, kept)| kept.clone())
                 .collect();
-            let mut detail = server.server_id().to_string();
+            let mut detail = format!("{}@{}:{}", server.user, server.host, server.port);
             if let Some(folder) = &server.path {
                 detail.push(' ');
                 detail.push_str(folder);

@@ -87,8 +87,10 @@ fn the_filters_narrow_the_list_and_the_summary_counts_what_is_left() {
 
     let view = app.search_for_test().unwrap();
     assert_eq!(view.results.len(), 4);
-    assert!(shows(&app, "Found by name and content: 4 files · 4 lines"));
-    assert!(shows(&app, " · Sum 412.80 EUR"));
+    assert!(shows(
+        &app,
+        "Found by name and content: 4 files · Sum 412.80 EUR"
+    ));
     assert!(shows(&app, "Save as report"));
     assert!(shows(
         &app,

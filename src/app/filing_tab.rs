@@ -54,7 +54,22 @@ impl App {
             .map(Message::FilingView);
         self.follow_opened_pages(was_open);
         self.shown_tab = ShownTab::Filing;
+        self.sync_unsent_drafts();
         Task::batch([task, self.sync_blocked_accounts()])
+    }
+
+    /// The plan of a mailbox names the mails whose answer did not go out and lies in a draft folder.
+    pub(in crate::app) fn sync_unsent_drafts(&mut self) {
+        let drafts: std::collections::HashMap<_, _> = self
+            .mail
+            .as_ref()
+            .map(ncrs_mail_view::unsent_drafts)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        if let Some(session) = self.filing_view.mail.as_mut() {
+            session.unsent_drafts = drafts;
+        }
     }
 
     pub(in crate::app) fn update_filing_tab(
@@ -69,6 +84,7 @@ impl App {
             None => Task::none(),
         };
         self.follow_opened_pages(was_open);
+        self.sync_unsent_drafts();
         Task::batch([task.map(Message::FilingView), action_task])
     }
 
@@ -117,7 +133,14 @@ impl App {
                 });
                 Task::batch([asked, answered])
             }
-            Ask::Filed { .. } => self.reload_panels(),
+            Ask::Filed { filed, .. } => {
+                let told = if self.filing_view.mail.is_some() {
+                    self.update_mail(ncrs_mail_view::Message::FiledByPlan(filed))
+                } else {
+                    Task::none()
+                };
+                Task::batch([told, self.reload_panels()])
+            }
         }
     }
 

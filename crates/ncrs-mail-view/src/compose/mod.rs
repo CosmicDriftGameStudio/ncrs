@@ -13,11 +13,11 @@ mod view;
 
 pub use message::Message;
 pub use open::{compose_facts, open_files, set_compose_text, start_files, ComposeFacts};
-pub use outbox::{open_draft, outbox_words, resend, Outbox, OutboxWords};
+pub use outbox::{open_draft, outbox_words, resend, unsent_drafts, Outbox, OutboxWords};
 pub use outgoing::{run_send, sending};
 pub use state::{Compose, Field, Phase, SendFailureKind, SendResult};
 
 pub use open::open_reply;
-pub use texts::refresh;
+pub use texts::{refresh, status_words};
 pub use update::{enter_ask, escape, switch_ask_focus, update};
 pub use view::{ask_dialog, page, send_key_label};

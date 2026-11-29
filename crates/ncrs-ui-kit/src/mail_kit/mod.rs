@@ -15,6 +15,7 @@ mod read_page;
 mod rule_stage;
 mod segment_choice;
 mod send_progress;
+mod state_box;
 
 pub use address_field::*;
 pub use address_line::*;
@@ -29,3 +30,4 @@ pub use read_page::*;
 pub use rule_stage::*;
 pub use segment_choice::*;
 pub use send_progress::*;
+pub use state_box::*;

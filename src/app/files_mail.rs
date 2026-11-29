@@ -107,9 +107,13 @@ impl App {
                 } else if let AccountState::Unreachable { host, .. } = &state {
                     Some(MailBlock::Unreachable {
                         reason: Some(host.clone()),
+                        as_of: self.mail.as_ref().and_then(|mail| mail.synced_at()),
                     })
                 } else if ncrs_mail_view::state_word(&state).is_some() {
-                    Some(MailBlock::Unreachable { reason: None })
+                    Some(MailBlock::Unreachable {
+                        reason: None,
+                        as_of: self.mail.as_ref().and_then(|mail| mail.synced_at()),
+                    })
                 } else if account.is_some_and(|known| {
                     !known.folders.is_empty() && !known.folders.contains(&place.folder)
                 }) {

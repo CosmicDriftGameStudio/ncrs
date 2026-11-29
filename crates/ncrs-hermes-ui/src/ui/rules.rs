@@ -18,6 +18,7 @@ use ncrs_ui_kit::kit::{self, PatternField, Tone};
 use super::condition_editor::{
     add_condition_link, combinator_choice, condition_editor_rows, ConditionHost,
 };
+use super::mail_confirm;
 use crate::message::{Message, RuleFormMessage, RulesMessage};
 use crate::rule_form::{chip_text, RuleForm, RuleFormTarget, TryStatus};
 use crate::rules_page::{rule_sentence, RulesPage};
@@ -33,18 +34,18 @@ const TARGET_DROPDOWN_WIDTH: f32 = 320.0;
 
 pub const NAME_FIELD_ID: &str = "rule-form-name";
 pub const TAG_FIELD_ID: &str = "rule-form-tag";
-const PATTERN_FIELD_ID: &str = "rule-form-pattern";
+pub(in crate::ui) const PATTERN_FIELD_ID: &str = "rule-form-pattern";
 pub const MAIL_MOVE_FIELD_ID: &str = "rule-form-mail-move";
 
 fn send(message: RulesMessage) -> Message {
     Message::Rules(message)
 }
 
-fn send_form(message: RuleFormMessage) -> Message {
+pub(in crate::ui) fn send_form(message: RuleFormMessage) -> Message {
     send(RulesMessage::Form(message))
 }
 
-fn problem_text(raw_detail: &str, lang: Language) -> String {
+pub(in crate::ui) fn problem_text(raw_detail: &str, lang: Language) -> String {
     let detail = if raw_detail == ncrs_core::INDEX_NOT_OPEN {
         lang.text(Msg::IndexNotOpen)
     } else {
@@ -133,6 +134,9 @@ fn form_dialog<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
+    if let Some(proposal) = &form.mail_proposal {
+        return mail_confirm::dialog(state, form, proposal, filing, lang, palette);
+    }
     let title = match form.target {
         RuleFormTarget::FromSuggestion(_) => Msg::RulesFormTitleConfirm,
         RuleFormTarget::New | RuleFormTarget::FromDocument => Msg::RulesFormTitleNew,
@@ -171,8 +175,9 @@ fn form_dialog<'a>(
         palette,
     )
     .buttons(vec![
-        kit::button(
+        kit::key_button(
             lang.text(Msg::RulesFormCancel),
+            "Esc",
             Some(send_form(RuleFormMessage::Cancel)),
             Tone::Secondary,
             palette,
@@ -546,7 +551,7 @@ fn try_state_text(state: &SortTryState, lang: Language) -> String {
 
 /// The path the pattern makes of the first file the trial really sorted, or of
 /// an example document when there is none.
-fn pattern_result(form: &RuleForm, lang: Language) -> Option<String> {
+pub(in crate::ui) fn pattern_result(form: &RuleForm, lang: Language) -> Option<String> {
     let from_trial = match &form.live_try.status {
         TryStatus::Ready(tried) => tried.rows.iter().find_map(|row| match &row.state {
             SortTryState::Filed(path) => Some(path.display().to_string()),
@@ -594,6 +599,19 @@ fn destination_row<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
+    page_kit::form_row(
+        lang.text(Msg::SortingRuleTarget),
+        destination_control(form, filing, palette),
+        None,
+        palette,
+    )
+}
+
+pub(in crate::ui) fn destination_control<'a>(
+    form: &RuleForm,
+    filing: &Filing,
+    palette: &Palette,
+) -> Element<'a, Message> {
     let items: Vec<MenuItem<Message>> = filing
         .targets
         .iter()
@@ -610,12 +628,7 @@ fn destination_row<'a>(
         .iter()
         .position(|setting| setting.target.id == form.destination)
         .unwrap_or(0);
-    page_kit::form_row(
-        lang.text(Msg::SortingRuleTarget),
-        page_kit::field_dropdown(TARGET_DROPDOWN_WIDTH, &items, selected, palette),
-        None,
-        palette,
-    )
+    page_kit::field_dropdown(TARGET_DROPDOWN_WIDTH, &items, selected, palette)
 }
 
 fn pattern_row<'a>(form: &'a RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {

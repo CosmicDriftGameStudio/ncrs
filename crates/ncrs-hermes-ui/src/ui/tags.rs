@@ -148,7 +148,7 @@ fn row_of<'a>(
             SettingRow::listed_buttons(
                 state.label(*group, tag),
                 None,
-                Some(format::grouped(*documents)),
+                Some(format::grouped(*documents, lang)),
                 actions,
                 palette,
             )

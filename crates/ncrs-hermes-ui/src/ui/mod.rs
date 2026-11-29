@@ -10,6 +10,7 @@ pub mod filing;
 pub mod filing_setup;
 pub mod filing_status;
 pub mod hermes_overview;
+pub mod mail_confirm;
 pub mod mail_suggest;
 pub mod review_reason;
 pub mod rules;

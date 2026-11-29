@@ -5,20 +5,19 @@ use iced::widget::{column, row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::{Group, Skip};
-use ncrs_ui_kit::format::{clock_minutes, size_compact};
+use ncrs_ui_kit::format::{clock_minutes, size_compact_gb};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::space_hermes_pane::{space_hermes_pane, space_pane_text, SpaceHermesPane};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use crate::ctx::ViewCtx;
-use crate::message::Message;
+use crate::message::{DecideTarget, Message};
+use crate::shortcuts::Shortcut;
 use crate::state::{ResultState, State};
 use crate::texts::{percent_of, row_name, skip_text};
 
-/// The decide rows Hermes offers a button for after a run.
-const OFFERED_ROWS: usize = 2;
-/// How many of them the card lists.
+/// How many of the folders left to decide the card lists.
 const LISTED_ROWS: usize = 3;
 
 fn measured_paragraph<'a>(state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -27,11 +26,11 @@ fn measured_paragraph<'a>(state: &State, ctx: ViewCtx<'a>) -> Element<'a, Messag
         &[
             (
                 "{safe}",
-                &size_compact(state.group_bytes(Group::Safe), ctx.lang),
+                &size_compact_gb(state.group_bytes(Group::Safe), ctx.lang),
             ),
             (
                 "{decide}",
-                &size_compact(state.group_bytes(Group::Decide), ctx.lang),
+                &size_compact_gb(state.group_bytes(Group::Decide), ctx.lang),
             ),
         ],
     );
@@ -54,8 +53,8 @@ fn result_paragraphs<'a>(
         &fill_template(
             ctx.lang.text(Msg::SpacePaneResultFreed),
             &[
-                ("{freed}", &size_compact(done.freed(), ctx.lang)),
-                ("{free}", &size_compact(free_now, ctx.lang)),
+                ("{freed}", &size_compact_gb(done.freed(), ctx.lang)),
+                ("{free}", &size_compact_gb(free_now, ctx.lang)),
                 (
                     "{percent}",
                     &percent_of(total.saturating_sub(free_now), total).to_string(),
@@ -110,7 +109,7 @@ fn untouched<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Message>
             page_line(row_name(decide, ctx.lang), font_size::SMALL, palette.text),
             Space::new().width(Length::Fill),
             page_line(
-                size_compact(decide.bytes, ctx.lang),
+                size_compact_gb(decide.bytes, ctx.lang),
                 font_size::SMALL,
                 theme::space::decide()
             ),
@@ -120,14 +119,15 @@ fn untouched<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Message>
     }))
     .spacing(spacing::XS);
     parts.push(lines.into());
-    for decide in rows.iter().take(OFFERED_ROWS) {
-        let label = fill_template(
-            ctx.lang.text(Msg::SpacePaneShowRow),
-            &[("{name}", &row_name(decide, ctx.lang))],
-        );
-        parts.push(kit::button(
-            &label,
-            Some(Message::RowOpened(decide.path.clone())),
+    for target in state.offered_targets() {
+        let shortcut = match target {
+            DecideTarget::Downloads => Shortcut::ShowDownloads,
+            DecideTarget::SessionLogs => Shortcut::ShowSessionLogs,
+        };
+        parts.push(kit::key_button(
+            ctx.lang.text(shortcut.command_label()),
+            &ctx.keys.label(shortcut),
+            Some(shortcut.message()),
             Tone::Secondary,
             palette,
         ));

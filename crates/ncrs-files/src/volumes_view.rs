@@ -13,7 +13,7 @@ use ncrs_i18n::{fill_template, FuturamaName, Language, Msg};
 use ncrs_ui_kit::frame::{self, DialogSize, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::place_row_alert::place_row_alert;
-use ncrs_ui_kit::theme::spacing;
+use ncrs_ui_kit::theme::{font_size, spacing};
 use ncrs_ui_kit::{format, kit};
 
 /// Medium rather than large: the list is short, and a large frame would be
@@ -22,7 +22,7 @@ const SIZE: DialogSize = DialogSize::Medium;
 
 /// Rows shown at once. A list longer than this scrolls with the highlight, so
 /// the dialog stays inside the window with many mounts.
-const VISIBLE_ROWS: usize = 12;
+const VISIBLE_ROWS: usize = 16;
 
 /// The name column takes two parts of five, the path three.
 const NAME_SHARE: f32 = 0.4;
@@ -106,8 +106,8 @@ impl MailboxRow {
             return fill_template(
                 lang.text(template),
                 &[
-                    ("{accounts}", &format::grouped(accounts as u64)),
-                    ("{new}", &format::grouped(new as u64)),
+                    ("{accounts}", &format::grouped(accounts as u64, lang)),
+                    ("{new}", &format::grouped(new as u64, lang)),
                 ],
             );
         }
@@ -118,7 +118,7 @@ impl MailboxRow {
                 self.address,
                 fill_template(
                     lang.text(Msg::VolumesMailboxNew),
-                    &[("{count}", &format::grouped(*count as u64))],
+                    &[("{count}", &format::grouped(*count as u64, lang))],
                 )
             ),
             MailboxState::Trouble(word) => format!("{word} \u{b7} {}", self.address),
@@ -215,6 +215,14 @@ impl<Message> std::fmt::Debug for MenuMessages<'_, Message> {
     }
 }
 
+/// How many characters of a row's text fit into `width`: measured at the size the rows draw
+/// in, so a cut text ends in "…" instead of being clipped by the row.
+fn row_chars(width: f32) -> usize {
+    (width / format::estimated_text_width(1, font_size::BODY))
+        .floor()
+        .max(1.0) as usize
+}
+
 pub fn view<'a, Message: Clone + 'a>(
     side: PanelSide,
     listed: MenuRows<'a>,
@@ -286,8 +294,8 @@ pub fn view<'a, Message: Clone + 'a>(
         .unwrap_or(0);
     let first = first_visible(position);
     let row_width = frame::content_width(SIZE, window) - 2.0 * spacing::CELL_PADDING_X;
-    let name_chars = frame::chars_that_fit(row_width * NAME_SHARE);
-    let path_chars = frame::chars_that_fit(row_width * PATH_SHARE);
+    let name_chars = row_chars(row_width * NAME_SHARE);
+    let path_chars = row_chars(row_width * PATH_SHARE);
     let missing = lang.text(Msg::VolumesMissing);
     let rows = lines
         .into_iter()
@@ -315,11 +323,13 @@ pub fn view<'a, Message: Clone + 'a>(
                 Line::Mailbox(index, row) => {
                     if let MailboxState::Trouble(word) = &row.state {
                         let alert = format::ellipsize_end(word, path_chars);
-                        let left = path_chars.saturating_sub(alert.chars().count());
+                        const SEPARATOR: &str = " \u{b7} ";
+                        let left = path_chars
+                            .saturating_sub(alert.chars().count() + SEPARATOR.chars().count());
                         return place_row_alert(
                             format::ellipsize_end(&row.shown_name(lang), name_chars),
                             alert,
-                            format!(" \u{b7} {}", format::ellipsize_end(&row.address, left)),
+                            format!("{SEPARATOR}{}", format::ellipsize_end(&row.address, left)),
                             index == selected,
                             on_click(index),
                             palette,
@@ -344,7 +354,7 @@ pub fn view<'a, Message: Clone + 'a>(
             };
             kit::place_row(
                 shown_name,
-                format::ellipsize_middle(&path, path_chars),
+                format::ellipsize_keeping_folder(&path, path_chars),
                 present,
                 is_selected,
                 on_click(index),

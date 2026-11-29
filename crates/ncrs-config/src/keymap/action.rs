@@ -210,7 +210,8 @@ impl KeyAction {
             | Self::TagDown
             | Self::TagUp
             | Self::TagAll
-            | Self::ClearTags => Reach::Both,
+            | Self::ClearTags
+            | Self::HermesChat => Reach::Both,
             Self::GoUp
             | Self::Open
             | Self::ShowProgress
@@ -232,7 +233,6 @@ impl KeyAction {
             | Self::Permissions
             | Self::QuickOpen
             | Self::CommandLine
-            | Self::HermesChat
             | Self::FilingStatus
             | Self::Rules
             | Self::HermesProcessAgain

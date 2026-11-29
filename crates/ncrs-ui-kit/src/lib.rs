@@ -84,6 +84,7 @@ pub mod layout;
 pub mod list_below;
 pub mod list_kit;
 pub mod list_window;
+pub mod mail_confirm;
 pub mod mail_kit;
 pub mod markdown_view;
 pub mod marked_list;

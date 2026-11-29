@@ -7,7 +7,7 @@ use iced::{alignment, Color, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
 use ncrs_ui_kit::color_chip::color_chip;
-use ncrs_ui_kit::format::size_compact;
+use ncrs_ui_kit::format::size_compact_gb;
 use ncrs_ui_kit::kit::{self, text_field, Tone};
 use ncrs_ui_kit::page_text::page_heading;
 use ncrs_ui_kit::palette::Palette;
@@ -24,7 +24,7 @@ use crate::texts::{fill_size, percent_of};
 use crate::update::FILTER_ID;
 
 /// The bar of the drive in the head.
-const DRIVE_BAR_WIDTH: f32 = 800.0;
+const DRIVE_BAR_WIDTH: f32 = 760.0;
 
 /// The filter stays narrow so the buttons keep their room on the first line.
 const FILTER_WIDTH: f32 = 220.0;
@@ -39,7 +39,7 @@ fn measured_text(state: &State, ctx: ViewCtx<'_>) -> String {
             fill_template(
                 ctx.lang.text(Msg::SpaceResultStatus),
                 &[
-                    ("{free}", &size_compact(free, ctx.lang)),
+                    ("{free}", &size_compact_gb(free, ctx.lang)),
                     ("{percent}", &percent.to_string()),
                 ],
             )
@@ -102,7 +102,7 @@ fn drive_parts<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Messag
             ctx.lang.text(Msg::SpaceLegendEntry),
             &[
                 ("{label}", ctx.lang.text(label)),
-                ("{size}", &size_compact(bytes, ctx.lang)),
+                ("{size}", &size_compact_gb(bytes, ctx.lang)),
             ],
         ),
         color,

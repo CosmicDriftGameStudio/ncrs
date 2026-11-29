@@ -61,20 +61,21 @@ pub fn open_dialog<'a>(view: &SettingsView<'a>, window: Size) -> Option<Element<
     if let Some(card) = state
         .account
         .as_ref()
-        .filter(|card| !card.inline && !crate::accounts::connect_view::is_waiting_for_browser(card))
+        .filter(|card| !card.inline && !crate::accounts::connect_view::shows_sign_in_row(card))
     {
         return Some(crate::accounts::view::card_dialog(
             card, window, lang, palette,
         ));
     }
     if let Some(id) = &state.account_to_remove {
-        let name = crate::accounts::saved_accounts(state)
+        let (name, kind) = crate::accounts::saved_accounts(state)
             .into_iter()
             .find(|account| &account.id == id)
-            .map(|account| account.name)
-            .unwrap_or_default();
+            .map(|account| (account.name, account.kind))
+            .unwrap_or((String::new(), ncrs_config::config::MailKind::Imap));
         return Some(crate::accounts::view::remove_dialog(
             &name,
+            kind,
             view.facts.mail.of(id),
             window,
             lang,

@@ -7,20 +7,19 @@ use std::time::{Duration, SystemTime};
 
 use iced::Element;
 use ncrs_config::palette::Palette;
-use ncrs_filing::filing::{ActivityBatch, ActivityMail};
+use ncrs_filing::filing::{ActivityBatch, ActivityMail, MailRun};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{BatchKind, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_ui_kit::activity_rows::{
-    inline_question, mail_run_row, notice_row, page_title_row, question_row, run_row, summary_row,
-    trouble_row, ChipTone, InlineQuestion, MailRunOutcome, MailRunRow, NoticeRow, QuestionTone,
-    RunRow,
+    inline_question, mail_run_row, notice_row, question_row, run_row, summary_row, trouble_row,
+    ChipTone, InlineQuestion, MailRunOutcome, MailRunRow, NoticeRow, QuestionTone, RunRow,
 };
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
-use crate::activity_page::{ActivityPage, RuleQuestion};
+use crate::activity_page::{ActivityPage, MailSyncLine, RuleQuestion};
 use crate::automatic_ask::AutomaticAsk;
 use crate::hermes_status::{waiting_text, HermesStatus};
 use crate::message::{ActivityMessage, Message};
@@ -28,6 +27,11 @@ use crate::ui::activity_preview::{
     files_text, mails_text, undo_mail_preview, undo_preview, undo_senders,
 };
 use crate::ui::activity_stages::stage_rows;
+#[cfg(test)]
+use questions::rule_question_reason;
+use questions::{rule_question, undo_mail_question, undo_question};
+
+mod questions;
 
 /// A run lists this many files; the rest is a count.
 const MAX_FILES_SHOWN: usize = 50;
@@ -89,13 +93,9 @@ pub fn groups<'a>(
         Group {
             intro: None,
             title: String::new(),
-            rows: std::iter::once(page_title_row(
-                lang.text(Msg::ActivityPageTitle).to_owned(),
-                lang.text(Msg::ActivityPageSubtitle).to_owned(),
-                palette,
-            ))
-            .chain(summary_row_of(state, status, lang, palette))
-            .collect(),
+            rows: summary_row_of(state, status, lang, palette)
+                .into_iter()
+                .collect(),
         },
         Group {
             intro: None,
@@ -143,9 +143,13 @@ fn now_rows<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Vec<SettingRow<'a, Message>> {
-    let mut rows = vec![now_row(status, lang, palette)];
+    let mut rows = Vec::new();
+    if let Some(sync) = state.mail_sync() {
+        rows.push(said(mail_sync_text(sync, lang), Vec::new(), palette));
+    }
+    rows.push(now_row(status, state.mail_sync().is_some(), lang, palette));
     let waiting = status.map_or(0, |known| known.waiting);
-    if !state.mailbox_trouble().is_empty() {
+    if !state.mailbox_trouble().is_empty() || state.mail_synced_at().is_some() {
         let mut links = Vec::new();
         if waiting > 0 {
             links.push(RowButton::new(
@@ -159,11 +163,35 @@ fn now_rows<'a>(
             Some(send(ActivityMessage::OpenAccounts)),
             Tone::Secondary,
         ));
-        let lead = lang
+        let synced = state.mail_synced_at().map(|at| {
+            fill_template(
+                lang.text(Msg::MailViewStatusSynced),
+                &[("{time}", &format::clock_minutes(Some(at)))],
+            )
+        });
+        let lead_word = lang
             .text(Msg::ActivityPageMailboxTrouble)
             .replace("{trouble}", "")
             .trim_end()
             .to_owned();
+        let planned = (state.mail_planned() > 0).then(|| {
+            fill_template(
+                lang.text(Msg::MailViewHintPlanned),
+                &[(
+                    "{count}",
+                    &format::grouped(state.mail_planned() as u64, lang),
+                )],
+            )
+        });
+        let facts: Vec<String> = synced.into_iter().chain(planned).collect();
+        let lead = match (facts.is_empty(), state.mailbox_trouble().is_empty()) {
+            (true, _) => lead_word,
+            (false, true) => format!("{lead_word} {}", facts.join(SEGMENT_SEPARATOR)),
+            (false, false) => format!(
+                "{lead_word} {} {SEGMENT_SEPARATOR}",
+                facts.join(SEGMENT_SEPARATOR)
+            ),
+        };
         let troubles = state
             .mailbox_trouble()
             .iter()
@@ -174,9 +202,32 @@ fn now_rows<'a>(
     rows
 }
 
+/// "Privat: Abgleich 412 von 2.876 · etwa 6 min".
+fn mail_sync_text(sync: &MailSyncLine, lang: Language) -> String {
+    let count = fill_template(
+        lang.text(Msg::MailViewStatusSync),
+        &[
+            ("{account}", &sync.account_label),
+            ("{done}", &format::grouped(sync.done as u64, lang)),
+            ("{of}", &format::grouped(sync.of as u64, lang)),
+        ],
+    );
+    match sync.minutes_left {
+        Some(minutes) => format!(
+            "{count}{SEGMENT_SEPARATOR}{}",
+            fill_template(
+                lang.text(Msg::JobMailSyncEta),
+                &[("{minutes}", &minutes.to_string())],
+            )
+        ),
+        None => count,
+    }
+}
+
 /// The status line, with the numbers that have a page of their own as links.
 fn now_row<'a>(
     status: Option<HermesStatus>,
+    reading_mails: bool,
     lang: Language,
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
@@ -200,7 +251,7 @@ fn now_row<'a>(
             known.failed,
             fill_template(
                 lang.text(Msg::ActivityPageLinkErrors),
-                &[("{count}", &format::grouped(known.failed as u64))],
+                &[("{count}", &format::grouped(known.failed as u64, lang))],
             ),
             ActivityMessage::OpenReadErrors,
         ),
@@ -208,7 +259,12 @@ fn now_row<'a>(
     .into_iter()
     .flatten()
     .collect();
-    said(known.line(lang), links, palette)
+    let line = if reading_mails {
+        known.line_reading_mails(lang)
+    } else {
+        known.line(lang)
+    };
+    said(line, links, palette)
 }
 
 /// A row that is its `line` and the `links`; the line stands as the label, so
@@ -218,9 +274,11 @@ fn said<'a>(
     links: Vec<RowButton<Message>>,
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
+    // A row without links is a note, which shows its `empty` text and not the label.
+    let note = links.is_empty().then(|| line.clone());
     SettingRow {
         label: line,
-        ..SettingRow::adding_buttons(None, None, links, palette)
+        ..SettingRow::adding_buttons(note, None, links, palette)
     }
 }
 
@@ -256,11 +314,11 @@ fn journal_rows<'a>(
     let question_after = rule_question_run(state);
     if question_after.is_none() {
         if let Some(question) = state.question() {
-            rows.push(question_row(rule_question(question, lang, palette)));
+            rows.push(question_row(rule_question(state, question, lang, palette)));
         }
     }
     for batch in state.batches() {
-        rows.push(batch_row(state, batch, lang, palette));
+        rows.push(batch_row(state, batch, home, lang, palette));
         if state
             .asked_batch()
             .is_some_and(|asked| asked.run == batch.run)
@@ -272,7 +330,7 @@ fn journal_rows<'a>(
         }
         if question_after == Some(batch.run) {
             if let Some(question) = state.question() {
-                rows.push(question_row(rule_question(question, lang, palette)));
+                rows.push(question_row(rule_question(state, question, lang, palette)));
             }
         }
     }
@@ -303,15 +361,10 @@ fn older_runs_row<'a>(
     lang: Language,
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
-    let oldest = state
-        .batches()
-        .iter()
-        .map(|batch| batch.at)
-        .min()
-        .and_then(seconds_to_time);
+    let oldest = state.oldest_run_at().and_then(seconds_to_time);
     let line = fill_template(
         lang.text(Msg::ActivityPageOlderRuns),
-        &[("{date}", &format::time(oldest))],
+        &[("{date}", &format::day_in(oldest, lang))],
     );
     said(
         line,
@@ -347,27 +400,37 @@ fn summary_row_of<'a>(
             continue;
         };
         any_mail_run = true;
-        if batch.undone {
-            undone_mails += mail.mails.len() as u64;
+        let taken_back = mail
+            .mails
+            .iter()
+            .filter(|listed| mail_is_taken_back(state, batch, listed))
+            .count() as u64;
+        undone_mails += taken_back;
+        if batch.undone && taken_back == mail.mails.len() as u64 {
             continue;
         }
-        undone_mails += mail.mails.iter().filter(|listed| listed.is_undone).count() as u64;
+        let still_filed = mail.mails.len() as u64 - taken_back;
         if mail.automatic {
-            automatic += mail.mails.len() as u64;
+            automatic += still_filed;
         } else {
-            with_ok += mail.mails.len() as u64;
+            with_ok += still_filed;
         }
     }
-    let oldest = state.batches().iter().map(|batch| batch.at).min()?;
+    let oldest = state
+        .batches()
+        .iter()
+        .filter(|batch| batch.mail.is_some())
+        .map(|batch| batch.at)
+        .min()?;
     if !any_mail_run {
         return None;
     }
     let mut main = fill_template(
         lang.text(Msg::ActivityPageSummary),
         &[
-            ("{date}", &state.short_time(oldest, lang)),
-            ("{automatic}", &format::grouped(automatic)),
-            ("{with_ok}", &format::grouped(with_ok)),
+            ("{date}", &state.short_day(oldest, lang)),
+            ("{automatic}", &format::grouped(automatic, lang)),
+            ("{with_ok}", &format::grouped(with_ok, lang)),
         ],
     );
     let waiting = status.map_or(0, |known| known.waiting);
@@ -376,7 +439,7 @@ fn summary_row_of<'a>(
             "{main}, {}",
             fill_template(
                 lang.text(Msg::ActivityPageSummaryWaiting),
-                &[("{count}", &format::grouped(waiting as u64))],
+                &[("{count}", &format::grouped(waiting as u64, lang))],
             )
         );
     }
@@ -384,13 +447,22 @@ fn summary_row_of<'a>(
     if undone_mails > 0 {
         rest_parts.push(fill_template(
             lang.text(Msg::ActivityPageSummaryUndone),
-            &[("{count}", &format::grouped(undone_mails))],
+            &[("{count}", &format::grouped(undone_mails, lang))],
+        ));
+    }
+    if state.mail_planned() > 0 {
+        rest_parts.push(fill_template(
+            lang.text(Msg::MailViewHintPlanned),
+            &[(
+                "{count}",
+                &format::grouped(state.mail_planned() as u64, lang),
+            )],
         ));
     }
     if file_only > 0 {
         rest_parts.push(fill_template(
             lang.text(Msg::ActivityPageSummaryFiles),
-            &[("{count}", &format::grouped(file_only))],
+            &[("{count}", &format::grouped(file_only, lang))],
         ));
     }
     let rest = if rest_parts.is_empty() {
@@ -399,6 +471,33 @@ fn summary_row_of<'a>(
         format!("\u{b7} {}", rest_parts.join(SEGMENT_SEPARATOR))
     };
     Some(summary_row(main, rest, palette))
+}
+
+/// "Lauf rückgängig gemacht." or, when exactly one mail was taken back, which mail and what became of
+/// its files.
+pub(in crate::ui) fn undone_text(
+    result: &crate::activity_page::UndoResult,
+    lang: Language,
+) -> String {
+    let Some(mail) = &result.mail else {
+        return lang.text(Msg::ActivityPageUndoDone).to_owned();
+    };
+    let (message, files) = if result.trashed > 0 {
+        (
+            Msg::ActivityPageUndoneMailTrashed,
+            files_text(result.trashed, lang),
+        )
+    } else {
+        (Msg::ActivityPageUndoneMail, String::new())
+    };
+    fill_template(
+        lang.text(message),
+        &[
+            ("{sender}", &mail.sender),
+            ("{subject}", &mail.subject),
+            ("{files}", &files),
+        ],
+    )
 }
 
 /// What the last undo came to; a file that stayed is named and can be shown.
@@ -410,7 +509,7 @@ fn result_row<'a>(
 ) -> Option<SettingRow<'a, Message>> {
     let result = state.result()?;
     let mut text = match result.stayed.as_slice() {
-        [] => lang.text(Msg::ActivityPageUndoDone).to_owned(),
+        [] => undone_text(result, lang),
         [first, rest @ ..] => {
             let (message, reason) = if rest.is_empty() {
                 (
@@ -457,6 +556,7 @@ fn result_row<'a>(
     Some(notice_row(
         NoticeRow {
             text,
+            settled: result.stayed.is_empty() && result.mails_left == 0,
             detail: first.map(|path| {
                 format!(
                     "{}{SEGMENT_SEPARATOR}{}",
@@ -470,9 +570,26 @@ fn result_row<'a>(
     ))
 }
 
+/// "Regel Telekom" for each rule of a run of one rule; "Plan Alle Posteingänge" for a run confirmed in
+/// the plan, whose names are the plan's.
+pub(in crate::ui) fn rule_parts(mail: &MailRun, lang: Language) -> Vec<String> {
+    if mail.is_plan {
+        let names: Vec<&str> = mail.rules.iter().map(|(_, name)| name.as_str()).collect();
+        return vec![fill_template(
+            lang.text(Msg::ActivityPagePlanNamed),
+            &[("{name}", &names.join(", "))],
+        )];
+    }
+    mail.rules
+        .iter()
+        .map(|(_, name)| fill_template(lang.text(Msg::ActivityPageRuleNamed), &[("{name}", name)]))
+        .collect()
+}
+
 fn batch_row<'a>(
     state: &ActivityPage,
     batch: &ActivityBatch,
+    home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
@@ -490,8 +607,16 @@ fn batch_row<'a>(
                 ChipTone::Plain,
             )
         });
-        detail_parts.extend(mail.rules.iter().map(|(_, name)| {
-            fill_template(lang.text(Msg::ActivityPageRuleNamed), &[("{name}", name)])
+        detail_parts.extend(rule_parts(mail, lang));
+    }
+    if let (None, BatchKind::Hermes, Some(name)) = (&batch.mail, batch.kind, &batch.name) {
+        detail_parts.push(format!("\u{201e}{name}\u{201c}"));
+    } else if batch.mail.is_none() {
+        detail_parts.extend(common_source(batch, home).map(|folder| {
+            fill_template(
+                lang.text(Msg::ActivityPageRunFrom),
+                &[("{folder}", &folder)],
+            )
         }));
     }
     detail_parts.push(state.short_time(batch.at, lang));
@@ -559,6 +684,19 @@ fn detail_rows<'a>(
     }
 }
 
+/// A mail of an undone run is taken back unless its file stayed where it was: that one still counts
+/// as filed.
+pub(in crate::ui) fn mail_is_taken_back(
+    state: &ActivityPage,
+    batch: &ActivityBatch,
+    mail: &ActivityMail,
+) -> bool {
+    let file_stayed = state
+        .result()
+        .is_some_and(|result| mail.files.iter().any(|file| result.stayed.contains(file)));
+    (mail.is_undone || batch.undone) && !file_stayed
+}
+
 fn mail_rows<'a>(
     state: &ActivityPage,
     batch: &ActivityBatch,
@@ -574,7 +712,9 @@ fn mail_rows<'a>(
             .asked_mail()
             .is_some_and(|(_, asked)| asked.mail == mail.mail);
         if asked_here {
-            rows.push(question_row(undo_mail_question(state, mail, lang, palette)));
+            rows.push(question_row(undo_mail_question(
+                state, mail, home, lang, palette,
+            )));
         }
     }
     if mails.len() > MAX_FILES_SHOWN {
@@ -610,7 +750,7 @@ fn mail_row<'a>(
         .map(|path| typed_path(path, home))
         .collect::<Vec<_>>()
         .join(", ");
-    let is_taken_back = mail.is_undone || batch.undone;
+    let is_taken_back = mail_is_taken_back(state, batch, mail);
     let outcome = if is_taken_back {
         let place = match &mail.moved {
             Some(moved) => format!("{account} \u{203a} {}", moved.from_folder),
@@ -679,12 +819,22 @@ fn more_row<'a>(rest: usize, lang: Language) -> SettingRow<'a, Message> {
     SettingRow::adding(
         Some(fill_template(
             lang.text(Msg::HermesPagesMoreFiles),
-            &[("{count}", &format::grouped(rest as u64))],
+            &[("{count}", &format::grouped(rest as u64, lang))],
         )),
         None,
         Vec::new(),
     )
     .indented()
+}
+
+/// The folder every file of a run came from, when it is one.
+fn common_source(batch: &ActivityBatch, home: &Path) -> Option<String> {
+    let first = batch.moves.first()?.0.parent()?;
+    batch
+        .moves
+        .iter()
+        .all(|(from, _)| from.parent() == Some(first))
+        .then(|| format::home_relative(first, home))
 }
 
 fn move_rows<'a>(
@@ -730,201 +880,5 @@ fn kind_text(kind: BatchKind) -> Msg {
     }
 }
 
-fn undo_buttons<'a>(lang: Language, palette: &Palette) -> Vec<Element<'a, Message>> {
-    vec![
-        kit::button(
-            lang.text(Msg::DialogCancel),
-            Some(send(ActivityMessage::CancelUndo)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
-            lang.text(Msg::ActivityPageUndo),
-            Some(send(ActivityMessage::ConfirmUndo)),
-            Tone::Primary,
-            palette,
-        ),
-    ]
-}
-
-/// The question before a run is taken back, under the run, with what the undo will do.
-fn undo_question<'a>(
-    state: &ActivityPage,
-    batch: &ActivityBatch,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    let mut detail = vec![lang
-        .text(
-            batch
-                .mail
-                .as_ref()
-                .map_or_else(|| kind_text(batch.kind), |_| Msg::ActivityPageKindMail),
-        )
-        .to_owned()];
-    if let Some(mail) = &batch.mail {
-        detail.push(
-            lang.text(if mail.automatic {
-                Msg::ActivityPageStageAutomatic
-            } else {
-                Msg::ActivityPageStageWithOk
-            })
-            .to_owned(),
-        );
-        detail.push(state.short_time(batch.at, lang));
-        detail.push(mails_text(mail.mails.len(), lang));
-    } else {
-        detail.push(state.short_time(batch.at, lang));
-    }
-    inline_question(
-        InlineQuestion {
-            tone: QuestionTone::Accent,
-            title: lang.text(Msg::ActivityUndoTitle).to_owned(),
-            detail: Some(detail.join(SEGMENT_SEPARATOR)),
-            lines: vec![undo_preview(state, batch, lang)],
-            fine_print: undo_senders(state, batch, lang).into_iter().collect(),
-            note: None,
-            buttons: undo_buttons(lang, palette),
-        },
-        palette,
-    )
-}
-
-/// The question before one mail of a run is taken back, under the mail.
-fn undo_mail_question<'a>(
-    state: &ActivityPage,
-    mail: &ActivityMail,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    inline_question(
-        InlineQuestion {
-            tone: QuestionTone::Accent,
-            title: lang.text(Msg::ActivityUndoMailTitle).to_owned(),
-            detail: Some(format!("{} \u{b7} {}", mail.sender, mail.subject)),
-            lines: vec![undo_mail_preview(state, mail, lang)],
-            fine_print: Vec::new(),
-            note: None,
-            buttons: undo_buttons(lang, palette),
-        },
-        palette,
-    )
-}
-
-/// "Regel <name>: zurück auf „mit OK“?" under the run that was taken back.
-fn rule_question<'a>(
-    question: &RuleQuestion,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    inline_question(
-        InlineQuestion {
-            tone: QuestionTone::Warning,
-            title: fill_template(
-                lang.text(Msg::ActivityRuleQuestionTitle),
-                &[("{rule}", &question.name)],
-            ),
-            detail: Some(lang.text(Msg::ActivityRuleQuestionNote).to_owned()),
-            lines: Vec::new(),
-            fine_print: Vec::new(),
-            note: Some(lang.text(Msg::ActivityRuleQuestionWait).to_owned()),
-            buttons: vec![
-                kit::enter_button(
-                    lang.text(Msg::ActivityRuleBackToOk),
-                    Some(send(ActivityMessage::ReturnRuleToOk)),
-                    Tone::Primary,
-                    palette,
-                ),
-                kit::button(
-                    lang.text(Msg::ActivityRuleChange),
-                    Some(send(ActivityMessage::ChangeRule)),
-                    Tone::Secondary,
-                    palette,
-                ),
-                kit::button(
-                    lang.text(Msg::ActivityRuleLeave),
-                    Some(send(ActivityMessage::LeaveRule)),
-                    Tone::Secondary,
-                    palette,
-                ),
-            ],
-        },
-        palette,
-    )
-}
-
 #[cfg(test)]
-mod tests {
-    use ncrs_ui_kit::setting_rows::RowKey;
-
-    use super::*;
-    use crate::hermes_status::StateWord;
-    use crate::ui::activity_preview::filed_files_text;
-
-    #[test]
-    fn the_counted_nouns_use_the_singular_for_one_and_the_plural_for_two() {
-        let de = Language::German;
-        assert_eq!(mails_text(1, de), "1 Mail");
-        assert_eq!(mails_text(2, de), "2 Mails");
-        assert_eq!(files_text(1, de), "1 Datei");
-        assert_eq!(files_text(2, de), "2 Dateien");
-        assert_eq!(filed_files_text(1, de), "1 eingeordnete Datei");
-        assert_eq!(filed_files_text(2, de), "2 eingeordnete Dateien");
-    }
-
-    fn idle() -> HermesStatus {
-        HermesStatus {
-            word: StateWord::Idle,
-            working: 0,
-            open: 0,
-            waiting: 0,
-            failed: 0,
-            pdf_library_missing: false,
-            stuck: false,
-        }
-    }
-
-    fn now_rows(status: Option<HermesStatus>) -> Vec<SettingRow<'static, Message>> {
-        let page = ActivityPage::new();
-        groups(
-            &page,
-            status,
-            None,
-            Path::new(""),
-            Language::German,
-            &Palette::default(),
-        )
-        .into_iter()
-        .nth(1)
-        .unwrap()
-        .rows
-    }
-
-    #[test]
-    fn an_idle_hermes_says_its_word_and_leaves_no_empty_row() {
-        let rows = now_rows(Some(idle()));
-        assert_eq!(rows.len(), 1);
-        assert_eq!(rows[0].label, "ruht");
-        assert!(rows[0].description.is_none());
-    }
-
-    #[test]
-    fn files_that_wait_are_a_link_to_their_questions() {
-        let rows = now_rows(Some(HermesStatus {
-            waiting: 2,
-            ..idle()
-        }));
-
-        assert!(rows[0]
-            .key
-            .as_ref()
-            .is_some_and(|key| *key == RowKey::Buttons(vec![send(ActivityMessage::OpenWaiting)])));
-    }
-
-    #[test]
-    fn a_hermes_that_is_off_says_so_in_the_label() {
-        let rows = now_rows(None);
-        assert_eq!(rows[0].label, Language::German.text(Msg::ActivityPageOff));
-        assert!(rows[0].description.is_none());
-    }
-}
+mod tests;

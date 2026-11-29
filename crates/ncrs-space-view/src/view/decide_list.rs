@@ -7,7 +7,7 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::decide_row::{
     file_columns_header, file_row, group_head, more_row, FileRow, GroupHead,
 };
-use ncrs_ui_kit::format::{shown_path, size_compact};
+use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::kit::{self, Check};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::{bold_line, caps_label, page_line};
@@ -65,7 +65,7 @@ pub fn hermes<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Messag
     let legend_entry = |msg: Msg, bytes: u64, color| LegendEntry {
         label: fill_template(
             ctx.lang.text(msg),
-            &[("{size}", &size_compact(bytes, ctx.lang))],
+            &[("{size}", &size_compact_gb(bytes, ctx.lang))],
         ),
         color,
         outlined: false,
@@ -110,7 +110,7 @@ fn item_row<'a>(
             name: file_name(path),
             reason: reason_text(&entry.reason, ctx),
             date: day(entry.item.modified),
-            size_text: size_compact(entry.item.size, ctx.lang),
+            size_text: size_compact_gb(entry.item.size, ctx.lang),
             fraction: entry.item.size as f32 / biggest.max(1) as f32,
             color: theme::space::decide(),
             dimmed: !is_chosen,
@@ -141,7 +141,7 @@ fn group_view<'a>(
             title: ctx.lang.text(group_msg(group.kind)).to_owned(),
             hint: ctx.lang.text(hint_msg(group.kind)).to_owned(),
             count: group.items.len(),
-            size_text: size_compact(DecideState::group_bytes(group), ctx.lang),
+            size_text: size_compact_gb(DecideState::group_bytes(group), ctx.lang),
             fraction: DecideState::group_bytes(group) as f32 / biggest_group.max(1) as f32,
             color: theme::space::decide(),
             open: is_open,
@@ -167,7 +167,7 @@ fn group_view<'a>(
                         ctx.lang.text(Msg::SpaceDecideMore),
                         &[("{count}", &hidden.to_string())],
                     ),
-                    size_compact(bytes, ctx.lang),
+                    size_compact_gb(bytes, ctx.lang),
                     at_more,
                     at_more && pane.area() == DecideArea::List,
                     decide(DecideMessage::MoreOpened(group.kind)),

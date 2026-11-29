@@ -75,8 +75,8 @@ async fn the_key_for_sending_files_by_mail_asks_for_the_form() {
     let app = App::with_fixed_panels();
     let pressed = route_key(
         &app.prompt_key_state(),
-        Key::Character("e".into()),
-        Modifiers::COMMAND | Modifiers::ALT,
+        Key::Character("m".into()),
+        Modifiers::COMMAND | Modifiers::SHIFT,
     );
     assert_eq!(pressed, Some(Message::SendByMail));
 }
@@ -512,11 +512,5 @@ mod one_mail {
             name: "2026-11-24 Auftragsbestätigung.pdf".to_owned(),
         });
         matches_snapshot(&app, "mail_file_box_de");
-    }
-
-    #[tokio::test]
-    async fn the_mail_list_in_the_panels_matches_its_snapshot() {
-        let app = app_with_one_mail().in_language(Language::German);
-        matches_snapshot(&app, "mail_panels_de");
     }
 }

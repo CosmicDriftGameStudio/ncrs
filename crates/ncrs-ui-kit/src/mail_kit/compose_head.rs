@@ -32,6 +32,16 @@ pub struct ComposeHead<'a, M> {
     pub right: &'a str,
     /// Buttons and links before the right end.
     pub actions: Vec<Element<'a, M>>,
+    /// The send state stands in a row of its own below the title row, which then keeps the
+    /// words after the title and the right end.
+    pub banner: Option<BannerHead<'a>>,
+}
+
+/// What the title row holds when the send state has a row of its own.
+#[derive(Debug, Clone, Copy)]
+pub struct BannerHead<'a> {
+    /// Dim, right after the title: "Firma · Re: Angebot".
+    pub after_title: &'a str,
 }
 
 impl<M> std::fmt::Debug for ComposeHead<'_, M> {
@@ -72,6 +82,9 @@ pub fn compose_head<'a, M: Clone + 'a>(
             .color(color)
             .wrapping(Wrapping::None)
     };
+    if let Some(banner) = head.banner {
+        return banner_head(head, banner, piece, palette, ink);
+    }
     let mut line = Row::new()
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
@@ -111,4 +124,50 @@ pub fn compose_head<'a, M: Clone + 'a>(
         );
     }
     container(block).width(Length::Fill).into()
+}
+
+/// The title row with the words after it and the right end; the status, the detail and the
+/// buttons in a row below it.
+fn banner_head<'a, M: Clone + 'a>(
+    head: ComposeHead<'a, M>,
+    banner: BannerHead<'a>,
+    piece: impl Fn(&'a str, iced::Color) -> iced::widget::Text<'a>,
+    palette: &Palette,
+    ink: iced::Color,
+) -> Element<'a, M> {
+    let mut title_row = Row::new()
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center)
+        .push(
+            text(head.title)
+                .size(font_size::BODY)
+                .font(APP_FONT_BOLD)
+                .wrapping(Wrapping::None),
+        );
+    if !banner.after_title.is_empty() {
+        title_row = title_row.push(piece(banner.after_title, palette.dim_text));
+    }
+    title_row = title_row.push(Space::new().width(Length::Fill));
+    if !head.right.is_empty() {
+        title_row = title_row.push(piece(head.right, palette.dim_text));
+    }
+    let mut state_row = Row::new()
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
+    if !head.status.is_empty() {
+        state_row = state_row.push(piece(head.status, ink));
+    }
+    if !head.detail.is_empty() {
+        if !head.status.is_empty() {
+            state_row = state_row.push(piece("\u{b7}", palette.dim_text));
+        }
+        state_row = state_row.push(piece(head.detail, palette.dim_text));
+    }
+    state_row = state_row.push(Space::new().width(Length::Fill));
+    for action in head.actions {
+        state_row = state_row.push(action);
+    }
+    container(column![title_row, state_row].spacing(spacing::M))
+        .width(Length::Fill)
+        .into()
 }

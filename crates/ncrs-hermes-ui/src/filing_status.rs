@@ -34,6 +34,8 @@ pub struct FilingStatus {
     questions: Vec<SourceQuestions>,
     counts_in_flight: bool,
     ticks_since_counts: u32,
+    /// The sender of the mail a file with a read error came with.
+    mail_senders: std::collections::HashMap<PathBuf, String>,
 }
 
 impl Default for FilingStatus {
@@ -46,6 +48,7 @@ impl Default for FilingStatus {
             questions: Vec::new(),
             counts_in_flight: false,
             ticks_since_counts: HERMES_COUNTS_EVERY_TICKS,
+            mail_senders: std::collections::HashMap::new(),
         }
     }
 }
@@ -103,6 +106,14 @@ impl FilingStatus {
 
     pub fn close_page(&mut self) {
         self.page_open = false;
+    }
+
+    pub fn set_mail_senders(&mut self, senders: std::collections::HashMap<PathBuf, String>) {
+        self.mail_senders = senders;
+    }
+
+    pub fn mail_sender_of(&self, file: &std::path::Path) -> Option<&str> {
+        self.mail_senders.get(file).map(String::as_str)
     }
 
     pub fn hermes_counts(&self) -> Option<&HermesCounts> {

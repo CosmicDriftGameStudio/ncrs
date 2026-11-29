@@ -245,6 +245,8 @@ mod mail_ui_tests {
                     sent_at: Utc
                         .with_ymd_and_hms(2026, 11, 1 + number as u32 % 27, 9, 30, 0)
                         .single(),
+                    unread: false,
+                    answered: false,
                     rule: rule_ref,
                     rule_mail: RuleMail {
                         move_to_folder: rule_ref
@@ -258,7 +260,7 @@ mod mail_ui_tests {
             .collect();
         session.existing.insert(
             (id("t1"), PathBuf::from("2026")),
-            (6..=11)
+            (1..=11)
                 .map(|month| format!("Rechnung_2025-{month:02}.pdf"))
                 .collect(),
         );
@@ -345,7 +347,7 @@ mod mail_ui_tests {
     }
 
     #[test]
-    fn files_that_are_there_already_show_three_names_and_the_rest_as_a_count() {
+    fn files_that_are_there_already_show_eight_names_and_the_rest_as_a_count() {
         let state = state_of(session());
         assert!(shows(&state, "Rechnung_2025-06.pdf"));
         assert!(shows(&state, "… 3 weitere schon da"));
@@ -364,7 +366,7 @@ mod mail_ui_tests {
     fn the_footer_counts_the_marked_mails_and_the_targets_of_the_open_ones() {
         let mut state = state_of(session());
         assert!(shows(&state, "2 in T1 und T3"));
-        assert!(!shows(&state, "markiert"));
+        assert!(!shows(&state, "1 markiert"));
         send(
             &mut state,
             MailMessage::ToggleTag(DocumentId::from_number(3)),

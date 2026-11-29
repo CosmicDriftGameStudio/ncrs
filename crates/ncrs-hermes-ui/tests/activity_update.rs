@@ -15,7 +15,7 @@ use std::path::Path;
 
 use ncrs_config::file_list_tags::FileListTags;
 use ncrs_config::palette::Palette;
-use ncrs_filing::filing::ActivityRuleStage;
+use ncrs_filing::filing::{ActivityRuleStage, ActivityUndo, AskedRule, UndoneFiling};
 use ncrs_hermes_ui::activity_page::ActivityPage;
 use ncrs_hermes_ui::message::{ActivityMessage, RulesMessage};
 use ncrs_hermes_ui::ui::activity::groups;
@@ -123,6 +123,59 @@ fn a_rule_that_went_back_to_ok_tells_the_app_the_rules_changed() {
     assert!(actions
         .iter()
         .any(|action| matches!(action, Action::RulesChanged)));
+}
+
+fn page_asking_about(rule: RuleId) -> Hermes {
+    let mut page = ActivityPage::new();
+    page.undone(&ActivityUndo {
+        undone: 1,
+        left: 0,
+        mails_moved_back: 1,
+        mails_left: Vec::new(),
+        stayed: Vec::new(),
+        undone_mails: Vec::new(),
+        ask_rules: vec![AskedRule {
+            rule,
+            name: "Telekom".to_owned(),
+            filed: Some(UndoneFiling {
+                at: 1_764_000_000,
+                subject: "Auftragsbestätigung".to_owned(),
+                file: None,
+                kind: None,
+            }),
+        }],
+    });
+    hermes_with(page)
+}
+
+#[test]
+fn the_question_about_a_rule_goes_back_to_ok_and_is_closed_by_the_answer() {
+    let rule = rule_id();
+    let mut hermes = page_asking_about(rule);
+    let (_, actions) =
+        with_ctx(|ctx| update_activity(&mut hermes, ActivityMessage::ReturnRuleToOk, ctx));
+    assert!(hermes.activity.as_ref().unwrap().question().is_none());
+    assert!(actions
+        .iter()
+        .any(|action| matches!(action, Action::ShowError(_))));
+}
+
+#[test]
+fn changing_the_rule_opens_its_form_and_leaving_it_only_closes_the_question() {
+    let rule = rule_id();
+    let mut hermes = page_asking_about(rule);
+    let (_, actions) =
+        with_ctx(|ctx| update_activity(&mut hermes, ActivityMessage::ChangeRule, ctx));
+    assert_eq!(hermes.rule_to_edit, Some(rule));
+    assert!(actions
+        .iter()
+        .any(|action| matches!(action, Action::ShowPage(_))));
+
+    let mut leaving = page_asking_about(rule);
+    let (_, leave_actions) =
+        with_ctx(|ctx| update_activity(&mut leaving, ActivityMessage::LeaveRule, ctx));
+    assert!(leaving.activity.as_ref().unwrap().question().is_none());
+    assert!(leave_actions.is_empty());
 }
 
 fn stage_of(rule: RuleId, account: &str) -> ActivityRuleStage {

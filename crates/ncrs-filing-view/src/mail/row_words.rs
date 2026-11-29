@@ -113,7 +113,7 @@ pub fn mail_note(session: &MailSession, row: &MailPlanRow, lang: Language) -> St
                 &format!(
                     "{} \u{203a} {}",
                     session.account_label(&row.facts.account),
-                    folder
+                    ncrs_ui_kit::format::folder_name_shown(folder, lang)
                 ),
             )],
         ),
@@ -125,7 +125,9 @@ fn recognised(session: &MailSession, row: &MailPlanRow, lang: Language) -> Strin
     let read = first_fields(row)
         .and_then(read_words)
         .map(|what| say(lang, Msg::FilingViewMailRecognised, &[("what", &what)]));
-    [read, Some(mail_note(session, row, lang))]
+    // A mail that fits several targets says in each candidate what happens to the mail.
+    let note = (super::state::kind_of(row) != Kind::Several).then(|| mail_note(session, row, lang));
+    [read, note]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
@@ -218,9 +220,20 @@ pub fn row_words(session: &MailSession, row: &MailPlanRow, lang: Language) -> Ro
     RowWords {
         what,
         what_ink,
-        ok: ok_words(row, lang),
+        ok: if waits {
+            String::new()
+        } else {
+            ok_words(row, lang)
+        },
         recognised: if row.attachments.is_empty() {
-            lang.text(Msg::FilingViewMailNoAttachment).to_owned()
+            let none = lang.text(Msg::FilingViewMailNoAttachment).to_owned();
+            match session.unsent_drafts.get(&row.mail) {
+                Some(folder) => format!(
+                    "{none} \u{b7} {}",
+                    say(lang, Msg::FilingViewMailUnsentAnswer, &[("folder", folder)])
+                ),
+                None => none,
+            }
         } else {
             recognised(session, row, lang)
         },

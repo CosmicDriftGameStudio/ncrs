@@ -74,7 +74,9 @@ use index_ops::{
 };
 pub use locations::lies_within;
 pub use locations::{resolve_locations, LocationStatus, ResolvedLocation};
-pub use mail_activity::{undo_activity_mail, undo_activity_run, ActivityUndo};
+pub use mail_activity::{
+    undo_activity_mail, undo_activity_run, ActivityUndo, AskedRule, UndoneFiling, UndoneMail,
+};
 pub use messages::{FilingMessage, OpenOutcome, WorkOutcome};
 pub use readers::{
     ActivityReader, ColumnReader, DocumentFinder, FileMail, FileMailFinder, FiledRecord,

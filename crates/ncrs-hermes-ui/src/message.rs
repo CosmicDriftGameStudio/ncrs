@@ -72,9 +72,12 @@ pub enum FilingStatusMessage {
     HermesCounts {
         counts: Result<HermesCounts, String>,
         questions: Result<Vec<SourceQuestions>, String>,
+        mail_senders: std::collections::HashMap<PathBuf, String>,
     },
     /// The "Zeigen" of an error row: show its file in the panel.
     ErrorActivated(PathBuf),
+    /// The "Mail zeigen" of an error row whose file came with a mail.
+    ErrorMailActivated(PathBuf),
     /// The button of one error row: that file is read again.
     ProcessOneAgain(PathBuf),
     /// The button under the list: every file of the list is read again.
@@ -305,6 +308,11 @@ pub enum RulesMessage {
         generation: u64,
         result: Result<SortTry, String>,
     },
+    /// The dry run over the mails of a proposed mail rule is done.
+    MailTried {
+        generation: u64,
+        result: Result<ncrs_filing::sorting::MailTry, String>,
+    },
     /// "+ Regel…" on a target: the form for a new rule of it.
     NewIn(ncrs_index::TargetId),
     /// What the index knows of the document a rule is made from; the form
@@ -330,6 +338,8 @@ pub enum RuleFormMessage {
     RemoveTag(String),
     /// The folder of the mail account the mail is moved to after filing.
     MailMoveTo(String),
+    /// The checkbox in front of the folder: the mail is moved after filing, or left.
+    MailMoveOn(bool),
     /// "Stufe": switching to automatic may ask first.
     SetStage(RuleStage),
     /// "Trotzdem automatisch" and its way back.
@@ -372,6 +382,11 @@ pub enum ActivityMessage {
     StagesLoaded {
         generation: u64,
         result: Result<Vec<ncrs_filing::filing::ActivityRuleStage>, String>,
+    },
+    /// When the oldest run happened, read with the runs.
+    OldestRunLoaded {
+        generation: u64,
+        result: Result<Option<i64>, String>,
     },
     CancelUndo,
     ConfirmUndo,

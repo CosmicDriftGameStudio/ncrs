@@ -20,11 +20,14 @@ mod suggest_store;
 mod watched;
 
 pub use access::SortingAccess;
+pub use mail_sorting::planned_files;
 pub use mail_sorting::{
-    automatic_entries, file_mail_once, plan_mail, run_mail, undo_mail_item, undo_mail_run,
-    AttachmentRow, FileOnceError, MailOutcome, MailPlan, MailPlanRow, MailRunAttachment,
-    MailRunEntry, MailRunReport, MailRunRequest, MailServer, MailServerError, MailUndoReport,
+    attachments_per_rule, automatic_entries, file_mail_once, plan_mail, rules_on_the_same_mail,
+    run_mail, undo_mail_item, undo_mail_run, AttachmentRow, FileOnceError, MailOutcome, MailPlan,
+    MailPlanRow, MailRunAttachment, MailRunEntry, MailRunReport, MailRunRequest, MailServer,
+    MailServerError, MailUndoReport, PlannedFile,
 };
+pub use mail_sorting::{plan_mail_with, try_mail_rule, MailCandidate, MailTry, TriedMail};
 pub use mail_suggest::{
     sender_parts, suggest_mail_rules, MailDecided, MailExample, MailMisfit, MailSuggestion,
     MailSuggestions, MisfitReason,
@@ -51,5 +54,7 @@ pub use watched::{
     forget_backlog, run_watched, SourceWait, WatchedFiles, WatchedReport, WatchedSkip,
 };
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 #[cfg(test)]
 mod tests;

@@ -303,10 +303,10 @@ pub fn default_bindings_for(mac: bool) -> Vec<(KeyAction, Binding)> {
             A::NoteOnFile,
             Binding::with_modifiers(Character("n".into()), command | Modifiers::SHIFT),
         ),
-        // The marked files by mail; Cmd+Option+E, Ctrl+Alt+E elsewhere.
+        // The marked files by mail, M for mail; Cmd+Shift+M, Ctrl+Shift+M elsewhere.
         (
             A::SendByMail,
-            Binding::with_modifiers(Character("e".into()), Modifiers::ALT | command),
+            Binding::with_modifiers(Character("m".into()), command | Modifiers::SHIFT),
         ),
         // The saved queries, A for abfragen; Cmd+Shift+A, Ctrl+Shift+A elsewhere.
         (

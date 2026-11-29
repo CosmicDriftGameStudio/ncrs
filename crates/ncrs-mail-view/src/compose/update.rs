@@ -468,7 +468,7 @@ fn filed_in(state: &mut State, places: Vec<(PathBuf, String)>) -> Outcome {
 
 fn remove_attachment(state: &mut State, index: usize) -> Outcome {
     if let Some(form) = state.compose.as_mut() {
-        if index < form.attachments.len() {
+        if form.is_open_for_edits() && index < form.attachments.len() {
             form.attachments.remove(index);
             touch(form);
         }

@@ -168,6 +168,23 @@ pub fn update(
             }
             Task::none()
         }
+        SortingMessage::MailFacts(facts) => {
+            if let Some(page) = hermes.sorting.as_mut() {
+                page.facts = facts;
+            }
+            Task::none()
+        }
+        SortingMessage::ShowMailPlan => {
+            if let Some(source) = hermes
+                .filing_config
+                .mail_sources
+                .first()
+                .map(|setting| setting.source.clone())
+            {
+                actions.push(Action::OpenMailPlan(source));
+            }
+            Task::none()
+        }
         SortingMessage::AddSource => open_dialog(hermes, None, SourceDialogKind::Watched),
         SortingMessage::ChangeSource(index) => {
             let folder = hermes

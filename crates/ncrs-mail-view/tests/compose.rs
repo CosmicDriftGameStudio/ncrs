@@ -286,6 +286,8 @@ fn after_sending_a_reply_the_fields_are_read_only_and_the_sent_folder_is_one_key
     send(&mut state, finished, &ctx);
     let subject = state.compose().unwrap().subject.clone();
     assert!(state.compose().unwrap().is_sent());
+    assert_eq!(state.compose().unwrap().drafts_hint(), "");
+    assert_eq!(state.compose().unwrap().key_hint(), "");
     assert!(!state.compose().unwrap().is_open_for_edits());
     type_into(
         &mut state,
@@ -293,6 +295,9 @@ fn after_sending_a_reply_the_fields_are_read_only_and_the_sent_folder_is_one_key
         &ctx,
     );
     assert_eq!(state.compose().unwrap().subject, subject);
+    let attached = state.compose().unwrap().attachments.len();
+    type_into(&mut state, ComposeMessage::RemoveAttachment(0), &ctx);
+    assert_eq!(state.compose().unwrap().attachments.len(), attached);
     type_into(&mut state, ComposeMessage::OpenSent, &ctx);
     assert!(state.compose().is_none());
     assert_eq!(

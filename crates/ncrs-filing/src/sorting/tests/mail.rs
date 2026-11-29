@@ -494,7 +494,7 @@ fn filing_a_mail_by_hand_puts_the_attachments_under_their_names_and_moves_the_ma
         &setup.access,
         &server,
         (ACCOUNT, "INBOX", mail),
-        &id("t1"),
+        (&id("t1"), std::path::Path::new("")),
         Some("Filed".to_owned()),
         "by hand".to_owned(),
     )
@@ -517,7 +517,7 @@ fn filing_a_mail_that_is_not_in_the_folder_says_so() {
         &setup.access,
         &server,
         (ACCOUNT, "INBOX", DocumentId::from_number(99)),
-        &id("t1"),
+        (&id("t1"), std::path::Path::new("")),
         None,
         "by hand".to_owned(),
     );
@@ -823,4 +823,175 @@ fn the_automatic_entries_are_the_sure_rows_of_the_rules_that_run_by_themselves()
         .all(|entry| !entry.changed && entry.rule == Some(auto)));
     let sure_entry = entries.iter().find(|entry| entry.mail == sure).unwrap();
     assert_eq!(sure_entry.attachments.len(), 1);
+}
+
+#[test]
+fn the_preview_names_the_file_the_run_writes_and_a_file_that_lies_there_already() {
+    let setup = Setup::new();
+    let mut server = FakeServer::default();
+    invoice_rule(&setup);
+    let mail = add_mail(
+        &setup,
+        &mut server,
+        1,
+        "Invoice May",
+        &[("inv.txt", "Ref A1 pay")],
+    );
+    let plan = plan_of(&setup, &mail_source("INBOX", &["t1"]));
+    let previewed = crate::sorting::planned_files(&setup.access, row_of(&plan, mail));
+    assert_eq!(
+        previewed
+            .iter()
+            .map(|file| (&file.file, file.already_there, &file.target_folder))
+            .collect::<Vec<_>>(),
+        [(&setup.path("T1/Invoices/A1.txt"), false, &setup.path("T1"))]
+    );
+
+    let report = run_plan(&setup, &server, &request_of_plan(&plan, &[], false));
+    let Some((_, MailOutcome::Filed { placed, .. })) = report.entries.first() else {
+        panic!("not filed: {report:?}");
+    };
+    assert_eq!(
+        previewed.iter().map(|file| &file.file).collect::<Vec<_>>(),
+        placed.iter().collect::<Vec<_>>()
+    );
+
+    let again = plan_of(&setup, &mail_source("INBOX", &["t1"]));
+    let kept = crate::sorting::planned_files(&setup.access, row_of(&again, mail));
+    assert_eq!(
+        kept.iter()
+            .map(|file| file.already_there)
+            .collect::<Vec<_>>(),
+        [true]
+    );
+}
+
+#[test]
+fn filing_a_mail_by_hand_into_a_subfolder_puts_the_attachment_there() {
+    let setup = Setup::new();
+    let mut server = FakeServer::default();
+    let mail = add_mail(&setup, &mut server, 1, "Hello", &[("note.txt", "no rule")]);
+
+    let placed = crate::sorting::file_mail_once(
+        &setup.access,
+        &server,
+        (ACCOUNT, "INBOX", mail),
+        (&id("t1"), std::path::Path::new("Wohnung/Nebenkosten")),
+        None,
+        "by hand".to_owned(),
+    )
+    .unwrap();
+
+    let file = setup.path("T1/Wohnung/Nebenkosten/note.txt");
+    assert_eq!(placed, std::slice::from_ref(&file));
+    assert_eq!(fs::read_to_string(&file).unwrap(), "no rule");
+}
+
+#[test]
+fn the_dry_run_of_a_rule_lists_its_mails_and_files_and_counts_what_the_old_one_took() {
+    use crate::sorting::{try_mail_rule, MailCandidate};
+    use ncrs_index::{Condition, RuleConditions, RuleSpec};
+
+    let setup = Setup::new();
+    let mut server = FakeServer::default();
+    for (uid, subject) in [
+        (1, "Invoice Termin"),
+        (2, "Invoice Termin 2"),
+        (3, "Invoice Other"),
+    ] {
+        add_mail(
+            &setup,
+            &mut server,
+            uid,
+            subject,
+            &[("a.txt", &format!("Ref N{uid} pay"))],
+        );
+    }
+    let spec = |extra: Option<&str>| {
+        let mut conditions = vec![Condition::new(ConditionKind::Subject, "Invoice")];
+        conditions.extend(extra.map(|word| Condition::new(ConditionKind::Subject, word)));
+        RuleSpec {
+            conditions: RuleConditions::all_of(conditions),
+            confirmed: false,
+            ..crate::sorting::test_support::rule_spec(
+                ConditionKind::Subject,
+                "Invoice",
+                "Gesundheit/{number}",
+            )
+        }
+    };
+    let candidate = MailCandidate {
+        target: id("t1"),
+        replaces: None,
+        spec: spec(Some("Termin")),
+    };
+
+    let tried = try_mail_rule(
+        &setup.access,
+        &[mail_source("INBOX", &["t1"])],
+        ACCOUNT,
+        &candidate,
+        &spec(None),
+    )
+    .unwrap();
+
+    assert_eq!(tried.mails.len(), 2);
+    assert_eq!(tried.before, 3);
+    assert_eq!(tried.file_count(), 2);
+    assert!(tried.mails[0].files[0].file.ends_with("Gesundheit/N2.txt"));
+    assert_eq!(tried.mails[0].subject, "Invoice Termin 2");
+}
+
+#[test]
+fn the_dry_run_counts_the_mails_whose_files_lie_in_the_target_already() {
+    use crate::sorting::{try_mail_rule, MailCandidate};
+    use ncrs_index::{Condition, RuleConditions, RuleSpec};
+
+    let setup = Setup::new();
+    let mut server = FakeServer::default();
+    for (uid, subject) in [
+        (1, "Invoice Termin"),
+        (2, "Invoice Termin 2"),
+        (3, "Invoice Other"),
+    ] {
+        add_mail(
+            &setup,
+            &mut server,
+            uid,
+            subject,
+            &[("a.txt", &format!("Ref N{uid} pay"))],
+        );
+    }
+    setup.write("T1/Gesundheit/N2.txt", "Ref N2 pay");
+    setup.write("T1/Gesundheit/N3.txt", "Ref N3 pay");
+    let spec = |extra: Option<&str>| {
+        let mut conditions = vec![Condition::new(ConditionKind::Subject, "Invoice")];
+        conditions.extend(extra.map(|word| Condition::new(ConditionKind::Subject, word)));
+        RuleSpec {
+            conditions: RuleConditions::all_of(conditions),
+            confirmed: false,
+            ..crate::sorting::test_support::rule_spec(
+                ConditionKind::Subject,
+                "Invoice",
+                "Gesundheit/{number}",
+            )
+        }
+    };
+    let candidate = MailCandidate {
+        target: id("t1"),
+        replaces: None,
+        spec: spec(Some("Termin")),
+    };
+
+    let tried = try_mail_rule(
+        &setup.access,
+        &[mail_source("INBOX", &["t1"])],
+        ACCOUNT,
+        &candidate,
+        &spec(None),
+    )
+    .unwrap();
+
+    assert_eq!((tried.mails.len(), tried.lying), (2, 1));
+    assert_eq!((tried.before, tried.before_lying), (3, 2));
 }

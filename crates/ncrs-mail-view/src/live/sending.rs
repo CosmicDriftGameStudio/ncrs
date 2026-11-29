@@ -53,7 +53,7 @@ fn record_sent_files(source: &LiveSource, outgoing: &Outgoing, sent: &Sent) {
         return;
     }
     // The mail is gone; a note that could not be written must not turn it into a failure.
-    let _ignored = index.record_sent_files(&files);
+    let _ignored = index.record_sent_files(&outgoing.account, &files);
 }
 
 pub(in crate::live) fn send(

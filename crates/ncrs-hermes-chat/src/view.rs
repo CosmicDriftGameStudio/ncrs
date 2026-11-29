@@ -70,7 +70,7 @@ fn status_bar<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
             &[
                 (
                     "free",
-                    &ncrs_ui_kit::format::size_shown(measured.free, lang),
+                    &ncrs_ui_kit::format::size_compact_gb(measured.free, lang),
                 ),
                 ("time", &time),
             ],

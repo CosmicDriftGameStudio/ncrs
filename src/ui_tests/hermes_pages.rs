@@ -55,6 +55,7 @@ fn journal() -> Vec<ActivityBatch> {
             undone: number == 6,
             undone_at: None,
             stayed: Vec::new(),
+            name: None,
             mail: None,
             moves: (0..count)
                 .map(|at| {

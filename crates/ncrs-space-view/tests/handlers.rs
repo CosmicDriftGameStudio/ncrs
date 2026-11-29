@@ -63,6 +63,32 @@ fn a_new_tab_measures_and_the_answer_fills_the_groups() {
 }
 
 #[test]
+fn the_pane_offers_downloads_first_and_the_session_logs_second_and_no_backups() {
+    let ctx = ctx();
+    let decide_kind =
+        |folder: &str, kind: DecideKind| entry(folder, Group::Decide, EntryKind::Decide(kind), GB);
+    let scan = scan_of(
+        vec![
+            decide_kind("/Users/marc/Backups", DecideKind::Backups),
+            decide_kind(
+                "/Users/marc/.claude-cosmic/projects",
+                DecideKind::SessionLogs,
+            ),
+            decide_kind("/Users/marc/Downloads/Setup.dmg", DecideKind::InstalledApp),
+        ],
+        true,
+    );
+    let (state, _) = tab(scan, &ctx);
+    assert_eq!(
+        state.offered_targets(),
+        [
+            ncrs_space_view::DecideTarget::Downloads,
+            ncrs_space_view::DecideTarget::SessionLogs
+        ]
+    );
+}
+
+#[test]
 fn an_answer_of_an_older_measure_is_dropped() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
@@ -215,9 +241,13 @@ fn the_checkbox_takes_the_merged_worktrees_along() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
     send(&mut state, Message::DeleteSafe, &ctx);
-    assert!(state.confirm().unwrap().plan().worktrees.is_empty());
-    send(&mut state, Message::ConfirmWithWorktreesToggled, &ctx);
+    assert!(
+        state.confirm().unwrap().with_worktrees,
+        "the box starts as the list ticks the worktree group"
+    );
     assert_eq!(state.confirm().unwrap().plan().worktrees.len(), 1);
+    send(&mut state, Message::ConfirmWithWorktreesToggled, &ctx);
+    assert!(state.confirm().unwrap().plan().worktrees.is_empty());
 }
 
 #[test]

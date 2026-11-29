@@ -4,16 +4,16 @@
 use iced::widget::{column, container, row};
 use iced::{alignment, Element, Length};
 
-use super::accounts_table::folder_counts;
+use super::accounts_table::{folder_counts, never_synced};
 use super::*;
 use crate::accounts::error_text;
 use crate::accounts::view::since_label;
 use crate::accounts::{AccountsMessage, SINCE_CHOICES};
-use crate::facts::{MailAccountFacts, MailLearning, MailSyncState};
+use crate::facts::{MailAccountFacts, MailFolderFact, MailLearning, MailSyncState};
 use ncrs_config::config::{MailAccount, MailKind};
 use ncrs_config::SettingsFeature;
 use ncrs_ui_kit::folder_grid::{folder_grid, FolderCell};
-use ncrs_ui_kit::format::{grouped, size_compact, size_shown};
+use ncrs_ui_kit::format::{grouped, size_compact};
 use ncrs_ui_kit::hermes_kit::{chip, ChipKind};
 use ncrs_ui_kit::kit::Check;
 use ncrs_ui_kit::setting_rows::{card_title, status_text, RowButton, RowLayout};
@@ -261,6 +261,15 @@ pub fn detail_card_title(view: &SettingsView<'_>, account: &MailAccount) -> Stri
     )
 }
 
+/// The mails of the folders the account reads; a folder left out does not count.
+fn read_mails(account: &MailAccount, listed: &[MailFolderFact]) -> u64 {
+    listed
+        .iter()
+        .filter(|folder| account.folders.is_empty() || account.folders.contains(&folder.name))
+        .map(|folder| folder.mails)
+        .sum()
+}
+
 /// The folders as a grid with their mail counts; without a list from the
 /// server only the words and a button for the dialog.
 fn folders_row<'a>(
@@ -319,7 +328,7 @@ fn folders_row<'a>(
             let everything = after.len() == names.len();
             FolderCell {
                 name: folder.label.clone(),
-                count: grouped(folder.mails),
+                count: grouped(folder.mails, lang),
                 read: reads(&folder.name),
                 left_out: lang.text(Msg::SettingsAccountsFolderExcluded).to_owned(),
                 on_toggle: send(AccountsMessage::SetFolders(
@@ -336,9 +345,9 @@ fn folders_row<'a>(
             &[
                 (
                     "{labels}",
-                    &grouped(known.folders.iter().map(|folder| folder.mails).sum()),
+                    &grouped(read_mails(account, &known.folders), lang),
                 ),
-                ("{mails}", &grouped(known.mails)),
+                ("{mails}", &grouped(known.mails, lang)),
                 ("{size}", &size_compact(known.bytes, lang)),
             ],
         ),
@@ -379,15 +388,15 @@ fn since_row<'a>(
         .position(|since| *since == account.since)
         .unwrap_or(SINCE_CHOICES.len() - 1);
     let mut lines = vec![kit::segmented(&options, selected, true, palette)];
-    if let Some(known) = facts {
+    if let Some(known) = facts.filter(|known| !never_synced(known)) {
         if let Some(day) = known.since_day.as_deref() {
             lines.push(note(
                 fill_template(
                     lang.text(Msg::SettingsAccountsSinceStats),
                     &[
                         ("{day}", day),
-                        ("{mails}", &grouped(known.mails)),
-                        ("{size}", &size_shown(known.bytes, lang)),
+                        ("{mails}", &grouped(known.mails, lang)),
+                        ("{size}", &size_compact(known.bytes, lang)),
                     ],
                 ),
                 palette,
@@ -438,12 +447,12 @@ fn attachments_row<'a>(
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
     let mut lines: Vec<Element<'a, Message>> = vec![toggle.into()];
-    if let Some(known) = facts {
+    if let Some(known) = facts.filter(|known| !never_synced(known)) {
         lines.push(note(
             fill_template(
                 lang.text(Msg::SettingsAccountsAttachmentsStats),
                 &[
-                    ("{count}", &grouped(known.with_attachments)),
+                    ("{count}", &grouped(known.with_attachments, lang)),
                     ("{size}", &size_compact(known.attachment_bytes, lang)),
                     ("{text}", &size_compact(known.text_bytes, lang)),
                 ],
@@ -587,4 +596,43 @@ fn learning_row<'a>(
         stacked(lines),
         Some(WIDE_CONTROL),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(name: &str, mails: u64) -> MailFolderFact {
+        MailFolderFact {
+            name: name.to_owned(),
+            label: name.to_owned(),
+            mails,
+        }
+    }
+
+    fn gmail(folders: &str) -> MailAccount {
+        ncrs_config::config::from_text(&format!(
+            "[[mail.account]]\nid = \"g@gmail.com\"\naddress = \"g@gmail.com\"\nkind = \"gmail\"\n{folders}\n"
+        ))
+        .unwrap()
+        .mail_accounts
+        .remove(0)
+    }
+
+    #[test]
+    fn the_labels_note_counts_only_the_labels_that_are_read() {
+        let listed = [
+            folder("Posteingang", 1380),
+            folder("Spam", 94),
+            folder("Belege", 402),
+        ];
+        let account = gmail("folders = [\"Posteingang\", \"Belege\"]");
+        assert_eq!(read_mails(&account, &listed), 1782);
+    }
+
+    #[test]
+    fn without_a_choice_every_label_counts() {
+        let listed = [folder("Posteingang", 1380), folder("Spam", 94)];
+        assert_eq!(read_mails(&gmail(""), &listed), 1474);
+    }
 }

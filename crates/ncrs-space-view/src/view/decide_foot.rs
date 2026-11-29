@@ -4,9 +4,9 @@
 use iced::widget::{column, container, row};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::Msg;
-use ncrs_ui_kit::format::size_compact;
+use ncrs_ui_kit::format::size_compact_gb;
 use ncrs_ui_kit::kit::{self, Check, Tone};
-use ncrs_ui_kit::page_text::{page_line, page_wrapped};
+use ncrs_ui_kit::page_text::{ellipsis_line, page_wrapped, CutAt};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use crate::ctx::ViewCtx;
@@ -46,13 +46,13 @@ const NOTE_HEIGHT: f32 = 34.0;
 
 fn note<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let mut line = row![container(page_line(
-        ctx.lang.text(Msg::SpaceDecideTrashNote),
+    let mut line = row![ellipsis_line(
+        ctx.lang.text(Msg::SpaceDecideTrashNote).to_owned(),
         font_size::SMALL,
-        palette.text
-    ))
-    .width(Length::Fill)
-    .clip(true)]
+        ncrs_ui_kit::APP_FONT,
+        palette.text,
+        CutAt::End,
+    )]
     .spacing(spacing::XL)
     .align_y(alignment::Vertical::Center);
     if ctx.trash_can_purge {
@@ -102,7 +102,7 @@ fn summary(pane: &DecideState, state: &State, ctx: ViewCtx<'_>) -> String {
         &[
             ("{chosen}", &pane.groups_chosen().to_string()),
             ("{groups}", &pane.groups().len().to_string()),
-            ("{free}", &size_compact(free, ctx.lang)),
+            ("{free}", &size_compact_gb(free, ctx.lang)),
         ],
     )
 }

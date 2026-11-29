@@ -487,7 +487,8 @@ mod tests {
     }
 
     #[test]
-    fn bare_f2_opens_hermes_and_shift_f2_focuses_the_command_line_in_the_panel_only() {
+    fn bare_f2_opens_hermes_and_shift_f2_focuses_the_command_line_in_the_panel_only_while_the_search_keeps_f2_for_hermes(
+    ) {
         assert_eq!(
             map_key(Key::Named(Named::F2), Modifiers::default()),
             Some(Message::HermesChat(HermesChatMessage::Open))
@@ -502,7 +503,7 @@ mod tests {
                 Modifiers::default(),
                 KeyScope::Search
             ),
-            None
+            Some(Message::HermesChat(HermesChatMessage::Open))
         );
         assert_eq!(function_keys(Language::English)[1], Some("Hermes"));
         assert_eq!(function_keys(Language::German)[1], Some("Hermes"));

@@ -249,7 +249,7 @@ impl App {
             self.panels.active = self.search.side;
         }
         if let Some(view) = self.search.view.as_mut() {
-            view.now = std::time::SystemTime::now();
+            view.now = self.wall_clock.now();
         }
         let (task, asked) = ncrs_search::update(&mut self.search, message, &ctx);
         let mapped = task.map(Message::Search);

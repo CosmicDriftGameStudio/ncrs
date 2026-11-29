@@ -289,6 +289,9 @@ impl Suggest {
         if self.mail().is_some() && self.mail_tab != MailTab::New {
             return;
         }
+        if self.mail_fresh().get(at).is_some_and(is_too_unsure) {
+            return;
+        }
         if let Some(tick) = self.ticks.get_mut(at) {
             *tick = !*tick;
             self.cursor = at;
@@ -350,6 +353,12 @@ pub enum Evidence {
     Sure,
     Check,
     TooUnsure,
+}
+
+/// The mails of the sender back the rule too little to take it as it is: it is listed, but only
+/// "Ändern" and "Verwerfen" work on it.
+pub fn is_too_unsure(suggestion: &MailSuggestion) -> bool {
+    Evidence::of(suggestion.matching, suggestion.total) == Evidence::TooUnsure
 }
 
 impl Evidence {
@@ -573,6 +582,31 @@ mod mail_tests {
         })));
         state.ticks = vec![true; state.mail_fresh().len()];
         state
+    }
+
+    #[test]
+    fn a_rule_too_unsure_to_take_cannot_be_ticked() {
+        let unsure = MailSuggestion {
+            matching: 5,
+            total: 8,
+            ..mail_rule("albers", "Arzt")
+        };
+        let mut state = Suggest::new(SuggestFor::Mail, 0);
+        state.loaded(Found::Mail(Box::new(MailSuggestions {
+            fresh: vec![unsure, mail_rule("amazon", "Belege")],
+            taken: Vec::new(),
+            dismissed: Vec::new(),
+            accounts: 1,
+            mails_read: 0,
+            learned_since: None,
+            rules_existing: 0,
+            model: ncrs_filing::sorting::ModelNote::Used,
+        })));
+
+        state.toggle(0);
+        state.toggle(1);
+
+        assert_eq!(state.ticks, [false, true]);
     }
 
     #[test]

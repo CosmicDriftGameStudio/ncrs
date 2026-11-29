@@ -583,6 +583,25 @@ impl Index {
         Ok(batches)
     }
 
+    /// When the oldest run that moved something happened (Unix seconds); `None` while there is none.
+    pub fn oldest_activity_at(&self) -> Result<Option<i64>, IndexError> {
+        let oldest: Option<i64> = self.connection().query_row(
+            "SELECT MIN(id) FROM execution_batch b
+             WHERE EXISTS (SELECT 1 FROM execution_item i
+                           WHERE i.batch_id = b.id
+                             AND i.state IN ('moved', 'undone', 'undo_skipped'))
+                OR EXISTS (SELECT 1 FROM mail_move m WHERE m.batch_id = b.id)",
+            [],
+            |row| row.get(0),
+        )?;
+        let Some(id) = oldest else {
+            return Ok(None);
+        };
+        Ok(self
+            .batch_info(BatchId::new(id))?
+            .map(|info| info.finished_at.unwrap_or(info.started_at)))
+    }
+
     pub fn batch_kind(&self, batch: BatchId) -> Result<Option<BatchKind>, IndexError> {
         let found: Option<String> = self
             .connection()

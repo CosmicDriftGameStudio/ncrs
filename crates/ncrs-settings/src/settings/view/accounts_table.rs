@@ -10,7 +10,7 @@ use crate::accounts::{error_text, AccountsMessage};
 use crate::facts::{MailAccountFacts, MailFacts, MailSyncState};
 use ncrs_config::config::{MailAccount, MailKind, MailSince};
 use ncrs_ui_kit::account_table::{account_table, AccountColumn, AccountRow, Run, RunTone};
-use ncrs_ui_kit::format::{grouped, size_compact, size_shown};
+use ncrs_ui_kit::format::{grouped, size_compact};
 use ncrs_ui_kit::setting_rows::RowLayout;
 
 /// How wide the seven columns are: the state takes what is left, the
@@ -113,15 +113,20 @@ pub(in crate::settings::view) fn index_text(
     lang: Language,
 ) -> String {
     match facts {
-        Some(known) => fill_template(
+        Some(known) if !never_synced(known) => fill_template(
             lang.text(Msg::SettingsAccountsIndexCellSize),
             &[
-                ("{count}", &grouped(known.mails)),
+                ("{count}", &grouped(known.mails, lang)),
                 ("{size}", &size_compact(known.bytes, lang)),
             ],
         ),
-        None => "\u{2013}".to_owned(),
+        _ => "\u{2013}".to_owned(),
     }
+}
+
+/// A mailbox the index has no sync time and no mail of: it was added and never read.
+pub(in crate::settings::view) fn never_synced(facts: &MailAccountFacts) -> bool {
+    facts.last_sync.is_none() && facts.mails == 0 && facts.new_mails == 0
 }
 
 /// The state of the sync, worded, and whether it is a failure.
@@ -140,10 +145,14 @@ fn state_text(
         return ("\u{2013}".to_owned(), false);
     };
     match &known.sync {
+        MailSyncState::Current if never_synced(known) => (
+            lang.text(Msg::SettingsAccountsStateNotSynced).to_owned(),
+            false,
+        ),
         MailSyncState::Current if known.new_mails > 0 => (
             fill_template(
                 lang.text(Msg::SettingsAccountsStateCurrentNew),
-                &[("{count}", &grouped(known.new_mails))],
+                &[("{count}", &grouped(known.new_mails, lang))],
             ),
             false,
         ),
@@ -151,11 +160,28 @@ fn state_text(
             lang.text(Msg::SettingsAccountsStateCurrent).to_owned(),
             false,
         ),
-        MailSyncState::Reading { done, total, .. } => (
-            fill_template(
-                lang.text(Msg::SettingsAccountsStateReading),
-                &[("{done}", &grouped(*done)), ("{total}", &grouped(*total))],
-            ),
+        MailSyncState::Reading {
+            done,
+            total,
+            minutes_left,
+        } => (
+            match minutes_left {
+                Some(minutes) => fill_template(
+                    lang.text(Msg::SettingsAccountsStateReadingEta),
+                    &[
+                        ("{done}", &grouped(*done, lang)),
+                        ("{total}", &grouped(*total, lang)),
+                        ("{minutes}", &minutes.to_string()),
+                    ],
+                ),
+                None => fill_template(
+                    lang.text(Msg::SettingsAccountsStateReading),
+                    &[
+                        ("{done}", &grouped(*done, lang)),
+                        ("{total}", &grouped(*total, lang)),
+                    ],
+                ),
+            },
             false,
         ),
         MailSyncState::WaitsFor(name) => (
@@ -176,6 +202,12 @@ fn state_text(
             (text, true)
         }
     }
+}
+
+/// Whether the mailbox is being read right now, so it can be paused from its row.
+fn is_reading(account: &MailAccount, facts: Option<&MailAccountFacts>) -> bool {
+    !account.paused
+        && facts.is_some_and(|known| matches!(known.sync, MailSyncState::Reading { .. }))
 }
 
 /// "sofort · 14:19" for the mailboxes that announce new mail, "alle 5 min · Stand 13:58" for the others.
@@ -247,12 +279,19 @@ pub fn table_row<'a>(
                         },
                     )],
                 ],
-                button: failed.then(|| {
-                    (
+                button: if failed {
+                    Some((
                         lang.text(Msg::SettingsAccountsSignInAgainRow).to_owned(),
                         send(AccountsMessage::Edit(account.id.clone())),
-                    )
-                }),
+                    ))
+                } else if is_reading(account, facts) {
+                    Some((
+                        lang.text(Msg::SettingsAccountsPause).to_owned(),
+                        send(AccountsMessage::TogglePause(account.id.clone())),
+                    ))
+                } else {
+                    None
+                },
                 is_cursor: account.id == chosen_id,
                 on_press: Some(send(AccountsMessage::Select(account.id.clone()))),
             }
@@ -268,7 +307,7 @@ pub fn table_row<'a>(
 /// knows any.
 pub fn total_row<'a>(view: &SettingsView<'a>) -> Option<SettingRow<'a>> {
     let mail: &MailFacts = &view.facts.mail;
-    if mail.accounts.is_empty() {
+    if mail.accounts.iter().all(never_synced) {
         return None;
     }
     let since_day = mail
@@ -282,10 +321,13 @@ pub fn total_row<'a>(view: &SettingsView<'a>) -> Option<SettingRow<'a>> {
     let text = fill_template(
         view.lang.text(message),
         &[
-            ("{count}", &grouped(mail.mails())),
+            ("{count}", &grouped(mail.mails(), view.lang)),
             ("{day}", day),
-            ("{attachments}", &grouped(mail.with_attachments())),
-            ("{size}", &size_shown(mail.bytes(), view.lang)),
+            (
+                "{attachments}",
+                &grouped(mail.with_attachments(), view.lang),
+            ),
+            ("{size}", &size_compact(mail.bytes(), view.lang)),
         ],
     );
     Some(SettingRow::adding_buttons(
@@ -294,4 +336,45 @@ pub fn total_row<'a>(view: &SettingsView<'a>) -> Option<SettingRow<'a>> {
         Vec::new(),
         view.palette,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn posteo() -> MailAccount {
+        ncrs_config::config::from_text(
+            "[[mail.account]]\nid = \"neu@posteo.de\"\nname = \"Posteo\"\naddress = \"neu@posteo.de\"\nkind = \"imap\"\n\n[mail.account.imap]\nhost = \"posteo.de\"\n",
+        )
+        .unwrap()
+        .mail_accounts
+        .remove(0)
+    }
+
+    #[test]
+    fn a_mailbox_without_a_sync_or_mails_is_not_synced_yet_not_current() {
+        let account = posteo();
+        let facts = MailAccountFacts::default();
+        let (state, failed) = state_text(&account, Some(&facts), Language::German);
+        assert_eq!(state, "noch nicht abgeglichen");
+        assert!(!failed);
+    }
+
+    #[test]
+    fn a_mailbox_never_read_shows_no_zero_figures_in_the_index_column() {
+        let facts = MailAccountFacts::default();
+        assert_eq!(index_text(Some(&facts), Language::German), "\u{2013}");
+    }
+
+    #[test]
+    fn a_mailbox_that_synced_is_current() {
+        let account = posteo();
+        let facts = MailAccountFacts {
+            mails: 12,
+            last_sync: Some("14:19".to_owned()),
+            ..MailAccountFacts::default()
+        };
+        let (state, _) = state_text(&account, Some(&facts), Language::German);
+        assert_eq!(state, "aktuell");
+    }
 }

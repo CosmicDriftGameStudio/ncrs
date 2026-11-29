@@ -8,7 +8,7 @@ use iced::{alignment, Element, Length};
 use ncrs_i18n::Msg;
 use ncrs_index::TargetId;
 use ncrs_ui_kit::format::shown_path;
-use ncrs_ui_kit::hermes_kit::target_chip;
+use ncrs_ui_kit::hermes_kit::target_chip_tight;
 use ncrs_ui_kit::kit::{checkbox, dim_line, one_line, Check};
 use ncrs_ui_kit::plan_rows::{marked_row, new_file_row, pane_scroll, plan_side_line, NewFileRow};
 use ncrs_ui_kit::theme::spacing;
@@ -21,10 +21,12 @@ use crate::message::Message;
 use crate::scroll::{RIGHT_ROW_ID, RIGHT_SCROLL_ID};
 use crate::state::State;
 use crate::texts::count;
-use crate::tree::EXISTING_SHOWN;
 
 /// The steps of the tree a level is set in by.
 const LEVEL: usize = 2;
+
+/// How many of the names that lie in a target folder already are listed, then the count of the rest.
+const MAIL_EXISTING_SHOWN: usize = 8;
 
 /// What goes into one folder of a target: the new name, the name it had, and the mail.
 type Arrivals = Vec<(String, Option<String>, ncrs_index::DocumentId)>;
@@ -68,28 +70,32 @@ fn header<'a>(session: &MailSession, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     )];
     for (index, target) in session.source_targets() {
         let label = format!("{} {}", session.target_number(&target.id), target.name);
-        chips = chips.push(target_chip(index, &label, ctx.palette));
+        chips = chips.push(target_chip_tight(index, &label, ctx.palette));
     }
-    let bar = row![container(
+    // The chips keep their room; the words of the checkbox give way at the edge.
+    let only_new = row![
+        checkbox(
+            if session.only_new {
+                Check::On
+            } else {
+                Check::Off
+            },
+            Some(Message::Mail(MailMessage::ToggleOnlyNew)),
+            ctx.palette,
+        ),
+        one_line(
+            ctx.lang.text(Msg::FilingViewOnlyNew).to_owned(),
+            ctx.palette,
+        ),
+    ]
+    .spacing(spacing::XS)
+    .align_y(alignment::Vertical::Center);
+    let bar = row![
         chips
-            .spacing(spacing::XS)
-            .align_y(alignment::Vertical::Center)
-    )
-    .width(Length::Fill)
-    .clip(true)]
-    .push(checkbox(
-        if session.only_new {
-            Check::On
-        } else {
-            Check::Off
-        },
-        Some(Message::Mail(MailMessage::ToggleOnlyNew)),
-        ctx.palette,
-    ))
-    .push(one_line(
-        ctx.lang.text(Msg::FilingViewOnlyNew).to_owned(),
-        ctx.palette,
-    ))
+            .spacing(spacing::XS / 2.0)
+            .align_y(alignment::Vertical::Center),
+        container(only_new).width(Length::Fill).clip(true),
+    ]
     .spacing(spacing::XS)
     .align_y(alignment::Vertical::Center);
     plan_side_line(bar.into())
@@ -142,14 +148,14 @@ fn there_rows<'a>(
     };
     let mut rows: Vec<Element<'a, Message>> = names
         .iter()
-        .take(EXISTING_SHOWN)
+        .take(MAIL_EXISTING_SHOWN)
         .map(|name| dim_row(name.clone()))
         .collect();
-    if names.len() > EXISTING_SHOWN {
+    if names.len() > MAIL_EXISTING_SHOWN {
         rows.push(dim_row(count(
             ctx.lang,
             Msg::FilingViewMoreThere,
-            names.len() - EXISTING_SHOWN,
+            names.len() - MAIL_EXISTING_SHOWN,
         )));
     }
     rows

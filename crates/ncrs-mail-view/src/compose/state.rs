@@ -128,6 +128,8 @@ pub struct Shown {
     /// `(name and count, address)` of the proposals.
     pub suggestions: Vec<(String, String)>,
     pub head_title: String,
+    /// Dim, after the title, when the send state has a row of its own.
+    pub head_after_title: String,
     /// The coloured words after the title: the state of the send.
     pub head_status: String,
     pub head_detail: String,
@@ -238,5 +240,23 @@ impl Compose {
 
     pub fn is_sent(&self) -> bool {
         matches!(self.phase, Phase::Sent { .. })
+    }
+
+    /// The key hint under the form; a sent mail has nothing left to do with keys.
+    pub fn key_hint(&self) -> &str {
+        if self.is_sent() {
+            ""
+        } else {
+            self.shown.hint_keys.as_str()
+        }
+    }
+
+    /// Where the draft lies; once the mail is sent there is no draft to point to.
+    pub fn drafts_hint(&self) -> &str {
+        if self.is_sent() {
+            ""
+        } else {
+            self.shown.hint_drafts.as_str()
+        }
     }
 }

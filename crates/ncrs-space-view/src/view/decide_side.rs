@@ -7,7 +7,7 @@ use ncrs_i18n::Msg;
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{CatalogId, Group};
 use ncrs_ui_kit::decide_row::{side_head, side_row, SideLook, SideRow};
-use ncrs_ui_kit::format::{shown_path, size_compact};
+use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::theme::{self, spacing};
@@ -40,7 +40,7 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
         }
         list = list.push(side_head(
             &short_title(group, ctx).to_uppercase(),
-            size_compact(state.group_bytes(group), ctx.lang),
+            size_compact_gb(state.group_bytes(group), ctx.lang),
             palette,
         ));
         if group == Group::Worktrees && state.group_rows(group).count() > 1 {
@@ -62,7 +62,7 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
             list = list.push(side_row(
                 SideRow {
                     name: side_name(row, ctx),
-                    size_text: size_compact(row.bytes, ctx.lang),
+                    size_text: size_compact_gb(row.bytes, ctx.lang),
                     fraction: row.bytes as f32 / biggest.max(1) as f32,
                     color: group_color(group, palette),
                     look,
@@ -109,7 +109,7 @@ fn merged_worktrees<'a>(
                 state.group_rows(Group::Worktrees).count(),
                 ctx.lang,
             ),
-            size_text: size_compact(bytes, ctx.lang),
+            size_text: size_compact_gb(bytes, ctx.lang),
             fraction: (bytes as f32 / biggest.max(1) as f32).min(1.0),
             color: group_color(Group::Worktrees, ctx.palette),
             look: SideLook::Normal,
@@ -136,7 +136,7 @@ fn kept_worktrees<'a>(
         side_row(
             SideRow {
                 name: fill_count(Msg::SpaceResultWorktreesStay, count, ctx.lang),
-                size_text: size_compact(bytes, ctx.lang),
+                size_text: size_compact_gb(bytes, ctx.lang),
                 fraction: (bytes as f32 / biggest.max(1) as f32).min(1.0),
                 color: group_color(Group::Worktrees, ctx.palette),
                 look: SideLook::Dim,

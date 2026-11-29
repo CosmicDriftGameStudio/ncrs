@@ -17,7 +17,10 @@ pub fn accounts_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let mut groups = mail_groups(view);
     let mut servers = servers_groups(view);
     if let Some(first) = servers.first_mut() {
-        first.title = view.lang.text(Msg::SettingsAccountsSftpTitle).to_owned();
+        first.title = ncrs_ui_kit::setting_rows::card_title(
+            view.lang.text(Msg::SettingsAccountsSftpTitle),
+            view.lang.text(Msg::SettingsAccountsSftpNote),
+        );
     }
     groups.extend(servers);
     groups
@@ -45,18 +48,13 @@ fn kind_texts(kind: MailKind) -> (Msg, Msg, Msg) {
 
 /// While the browser is open for a new Outlook mailbox: the wait with its way out.
 fn browser_wait_row<'a>(view: &SettingsView<'a>) -> Option<SettingRow<'a>> {
-    view.state
-        .account
-        .as_ref()
-        .filter(|card| crate::accounts::connect_view::is_waiting_for_browser(card))?;
+    let sign_in = view.state.account.as_ref().and_then(|card| {
+        crate::accounts::connect_view::sign_in_row(card, view.lang, view.palette)
+    })?;
     Some(SettingRow {
         layout: RowLayout::Bare,
         in_command_list: true,
-        ..SettingRow::text(
-            String::new(),
-            None,
-            crate::accounts::connect_view::browser_wait(view.lang, view.palette),
-        )
+        ..SettingRow::text(String::new(), None, sign_in)
     })
 }
 
@@ -103,16 +101,25 @@ fn mail_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             palette,
         )
     } else {
-        let adds = KINDS
-            .into_iter()
-            .map(|kind| {
-                RowButton::new(
-                    lang.text(kind_texts(kind).2),
-                    Some(send(AccountsMessage::Add(kind))),
-                    Tone::Secondary,
-                )
-            })
-            .collect();
+        let menu_label = format!("{} \u{2304}", lang.text(Msg::SettingsAccountsAddMenu));
+        let adds = if view.state.add_menu_open {
+            KINDS
+                .into_iter()
+                .map(|kind| {
+                    RowButton::new(
+                        lang.text(kind_texts(kind).2),
+                        Some(send(AccountsMessage::Add(kind))),
+                        Tone::Secondary,
+                    )
+                })
+                .collect()
+        } else {
+            vec![RowButton::new(
+                &menu_label,
+                Some(send(AccountsMessage::ToggleAddMenu)),
+                Tone::Secondary,
+            )]
+        };
         let selected = view.state.selected_account.as_deref();
         let mut rows = Vec::new();
         if let Some(current) = chosen(&accounts, selected) {
@@ -120,6 +127,7 @@ fn mail_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             rows.extend(total_row(view));
             rows.push(SettingRow {
                 in_command_list: true,
+                layout: RowLayout::Card,
                 ..SettingRow::listed_buttons(
                     lang.text(Msg::SettingsAccountsAddRowTitle).to_owned(),
                     Some(lang.text(Msg::SettingsAccountsAddRowNote).to_owned()),
@@ -142,13 +150,14 @@ fn mail_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                 ("{new}", &view.facts.mail.new_mails().to_string()),
             ],
         );
-        Group::headed(
-            lang.text(Msg::SettingsAccountsMailTitle),
-            Some(&note),
-            Vec::new(),
+        Group {
+            intro: None,
+            title: ncrs_ui_kit::setting_rows::card_title(
+                lang.text(Msg::SettingsAccountsMailTitle),
+                &note,
+            ),
             rows,
-            palette,
-        )
+        }
     };
     std::iter::once(group).chain(details).collect()
 }

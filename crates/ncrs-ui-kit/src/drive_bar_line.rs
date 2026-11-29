@@ -23,6 +23,8 @@ pub struct DriveBarLine<'a, M> {
     pub value: String,
     /// "814 GB of 926 GB · 78 GB free".
     pub detail: String,
+    /// The drive row above is the cursor row: its text takes the cursor ink.
+    pub on_cursor: bool,
     /// A button at the right end, or nothing.
     pub action: Option<Element<'a, M>>,
 }
@@ -57,16 +59,25 @@ pub fn drive_bar_line<'a, M: 'a>(line: DriveBarLine<'a, M>, palette: &Palette) -
             .color(tint)
             .wrapping(Wrapping::None)
     };
+    let (ink, detail_ink) = if line.on_cursor {
+        (palette.cursor_text, palette.cursor_text)
+    } else {
+        (palette.text, palette.dim_text)
+    };
     let mut strip = row![
         container(bar).width(if line.action.is_some() {
             BAR_WIDTH_WITH_ACTION
         } else {
             BAR_WIDTH
         }),
-        label(line.value, palette.text, crate::APP_FONT_BOLD),
-        container(label(line.detail, palette.dim_text, crate::APP_FONT))
-            .width(Length::Fill)
-            .clip(true),
+        label(line.value, ink, crate::APP_FONT_BOLD),
+        crate::page_text::ellipsis_line(
+            line.detail,
+            font_size::BODY,
+            crate::APP_FONT,
+            detail_ink,
+            crate::page_text::CutAt::End,
+        ),
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);

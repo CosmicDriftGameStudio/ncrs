@@ -193,9 +193,16 @@ fn heading_block<'a, M: Clone + 'a>(
     content: Element<'a, M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    column![dim(heading.to_owned(), palette), content]
-        .spacing(spacing::M)
-        .into()
+    let head: Element<'a, M> = match heading.split_once(crate::setting_rows::TITLE_SEPARATOR) {
+        Some((name, note)) => row![
+            dim(name.to_owned(), palette),
+            iced::widget::Space::new().width(Length::Fill),
+            dim(note.to_owned(), palette),
+        ]
+        .into(),
+        None => dim(heading.to_owned(), palette),
+    };
+    column![head, content].spacing(spacing::M).into()
 }
 
 /// A line across the width of its parent.
@@ -337,11 +344,27 @@ pub fn form_row_titled<'a, M: Clone + 'a>(
 /// `content` centred over the window on a dimmed backdrop, so clicks outside it
 /// do not reach what is below.
 pub fn scrim<'a, M: 'a>(content: iced::Element<'a, M>) -> iced::Element<'a, M> {
+    scrim_anchored(
+        content,
+        iced::alignment::Horizontal::Center,
+        iced::alignment::Vertical::Center,
+        iced::Padding::ZERO,
+    )
+}
+
+/// [`scrim`] with `content` set against a corner or edge, `inset` away from it.
+pub fn scrim_anchored<'a, M: 'a>(
+    content: iced::Element<'a, M>,
+    horizontal: iced::alignment::Horizontal,
+    vertical: iced::alignment::Vertical,
+    inset: iced::Padding,
+) -> iced::Element<'a, M> {
     iced::widget::container(content)
         .width(iced::Length::Fill)
         .height(iced::Length::Fill)
-        .align_x(iced::alignment::Horizontal::Center)
-        .align_y(iced::alignment::Vertical::Center)
+        .padding(inset)
+        .align_x(horizontal)
+        .align_y(vertical)
         .style(|_theme| iced::widget::container::Style {
             background: Some(iced::Background::Color(crate::theme::SCRIM)),
             ..iced::widget::container::Style::default()

@@ -1,7 +1,14 @@
 use crate::app::*;
 use crate::messages::MenuMessage;
-use ncrs_ui_kit::kit::scrim;
+use ncrs_ui_kit::kit::{scrim, scrim_anchored};
 use ncrs_ui_kit::popup_menu::{popup_layer, RightPress};
+
+/// The box of the board is a card of this width, not the width of the window.
+const MAIL_BOX_WIDTH: f32 = 580.0;
+
+/// Over a mailbox the drive menu stands in the bottom right corner, above the key and status bars.
+const MAIL_DRIVE_MENU_INSET_RIGHT: f32 = 16.0;
+const MAIL_DRIVE_MENU_INSET_BOTTOM: f32 = 82.0;
 
 impl App {
     /// The layer of `modal` over the window, if it has something to show.
@@ -43,7 +50,7 @@ impl App {
             }
             Modal::VolumeMenu => {
                 let menu = self.panels.volume_menu.as_ref()?;
-                scrim(volumes_view::view(
+                let card = volumes_view::view(
                     menu.side,
                     volumes_view::MenuRows {
                         volumes: &menu.volumes,
@@ -62,13 +69,36 @@ impl App {
                         }),
                         on_close: Message::Panel(PanelMessage::VolumeMenuClose),
                     },
-                ))
+                );
+                if self.mail_owns_side(menu.side) {
+                    scrim_anchored(
+                        card,
+                        iced::alignment::Horizontal::Right,
+                        iced::alignment::Vertical::Bottom,
+                        iced::Padding::ZERO
+                            .right(MAIL_DRIVE_MENU_INSET_RIGHT)
+                            .bottom(MAIL_DRIVE_MENU_INSET_BOTTOM),
+                    )
+                } else {
+                    scrim(card)
+                }
             }
             Modal::MailBox => {
                 let open = self.panels.mail_box()?;
                 let send_key = self.keymap.shortcut_label(&Message::SendByMail);
                 scrim(
-                    ncrs_files::mail_box_view(open, send_key, lang, palette).map(Message::MailBox),
+                    iced::widget::container(
+                        ncrs_files::mail_box_view(
+                            open,
+                            send_key,
+                            self.wall_clock.now(),
+                            lang,
+                            palette,
+                        )
+                        .map(Message::MailBox),
+                    )
+                    .width(iced::Length::Fixed(MAIL_BOX_WIDTH))
+                    .into(),
                 )
             }
             Modal::Delete => {

@@ -2,12 +2,18 @@ use crate::app::*;
 use iced::widget::column;
 use ncrs_mail_view::{Action as Ask, LiveSource, MailRef, MailSource, Scope};
 
-const DAYS_PER_MONTH: u64 = 30;
-
 /// F4 (edit), F7 (new folder) and F9 (Hermes menu) do nothing on a mail list.
 const MAIL_UNUSED_FUNCTION_KEYS: [usize; 3] = [3, 6, 8];
 /// F6 (move) and F8 (delete) change the mailbox.
 const MAIL_WRITING_FUNCTION_KEYS: [usize; 2] = [5, 7];
+
+/// The two things the right end of the status bar keeps saying about the mail accounts after the
+/// Mail tab is closed: "Abgleich 14:19 · Privat · Gmail" and "Firma: Passwort abgelehnt".
+#[derive(Debug, Default)]
+pub(in crate::app) struct MailLastRead {
+    pub sync: Option<String>,
+    pub trouble: Option<String>,
+}
 
 /// How far back the index reads: the widest `since` of the accounts.
 fn since_of(
@@ -21,10 +27,12 @@ fn since_of(
             ncrs_config::config::MailSince::Months(count) => months = months.max(count),
         }
     }
-    now.checked_sub(std::time::Duration::from_secs(
-        u64::from(months) * DAYS_PER_MONTH * 24 * 3600,
-    ))
-    .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
+    chrono::DateTime::<chrono::Local>::from(now)
+        .checked_sub_months(chrono::Months::new(months))
+        .map_or(
+            std::time::SystemTime::UNIX_EPOCH,
+            std::time::SystemTime::from,
+        )
 }
 
 /// The place of a mail the index knows, read off the UI thread.
@@ -156,7 +164,7 @@ impl App {
         let source = self.mail_source.clone()?;
         let mut ctx = ncrs_mail_view::Ctx::new(self.lang, source);
         ctx.window = self.window_size;
-        ctx.now = std::time::SystemTime::now();
+        ctx.now = self.wall_clock.now();
         ctx.since = since_of(&self.mail_accounts, ctx.now);
         ctx.plan_sources = self.mail_plan_sources();
         ctx.filing_access = self
@@ -191,7 +199,7 @@ impl App {
         &'a self,
         plan_sources: &'a [ncrs_config::config::MailSourceSetting],
     ) -> ncrs_mail_view::ViewCtx<'a> {
-        let now = std::time::SystemTime::now();
+        let now = self.wall_clock.now();
         ncrs_mail_view::ViewCtx {
             lang: self.lang,
             palette: &self.palette,
@@ -203,6 +211,8 @@ impl App {
             space_key: self.monitor.space.key.as_str(),
             home: &self.home,
             plan_sources,
+            panel_active: self.shown_tab != ShownTab::Panels
+                || self.panels.active == self.mail_side,
         }
     }
 
@@ -219,7 +229,6 @@ impl App {
             container(ncrs_mail_view::body(state, ctx).map(Message::Mail))
                 .width(Length::Fill)
                 .height(Length::Fill),
-            self.hinted_function_keys(state, ctx),
             ncrs_mail_view::status_bar(state, ctx).map(Message::Mail),
         ])
         .width(Length::Fill)
@@ -246,7 +255,7 @@ impl App {
                 }
             }
         }
-        let side_hints = ncrs_mail_view::side_hints(ctx);
+        let side_hints = ncrs_mail_view::side_hints(state, ctx);
         let side: Vec<ncrs_ui_kit::fkeys_hinted::SideHint<'_>> = side_hints
             .iter()
             .map(|(key, label)| ncrs_ui_kit::fkeys_hinted::SideHint { key, label })
@@ -352,8 +361,8 @@ impl App {
         self.start_mail(|ctx| ncrs_mail_view::open(Scope::Folder { account, folder }, ctx))
     }
 
-    /// The names of the accounts whose first sync is still running: the index holds no mail of
-    /// them yet and the sync of the open tab is reading them.
+    /// The names of the accounts whose first sync is still running: the sync of the open tab is
+    /// reading them, so the search finds only the newest mails of them so far.
     pub(in crate::app) fn mail_first_sync_names(&self) -> Vec<String> {
         let Some(mail) = self.mail.as_ref() else {
             return Vec::new();
@@ -361,15 +370,7 @@ impl App {
         self.mail_accounts
             .iter()
             .filter(|account| !account.paused)
-            .filter(|account| {
-                let held: usize = mail
-                    .mailboxes
-                    .iter()
-                    .filter(|mailbox| mailbox.account == account.id)
-                    .map(|mailbox| mailbox.total)
-                    .sum();
-                held == 0 && mail.sync().is_some_and(|sync| sync.account == account.id)
-            })
+            .filter(|account| mail.sync().is_some_and(|sync| sync.account == account.id))
             .map(|account| account.name.clone())
             .collect()
     }
@@ -492,6 +493,12 @@ impl App {
     pub(in crate::app) fn close_mail(&mut self) {
         let was_open = self.open_pages();
         self.mail_hermes_pane = false;
+        if let Some(state) = self.mail.as_ref() {
+            self.mail_last_read = MailLastRead {
+                sync: ncrs_mail_view::sync_text(state, self.mail_view_ctx(&[])),
+                trouble: self.mail_trouble_line(),
+            };
+        }
         self.mail = None;
         if self.shown_tab == ShownTab::Mail {
             self.shown_tab = ShownTab::Panels;
@@ -710,8 +717,9 @@ impl App {
             Ask::FileMailTo {
                 mail,
                 target,
+                subfolder,
                 move_after,
-            } => self.file_mail_once(mail, target, move_after),
+            } => self.file_mail_once(mail, (target, subfolder), move_after),
             Ask::OpenMailboxMenu => self.request_volume_menu(self.mail_side, false),
             Ask::LeaveForm => {
                 self.panels.active = self.mail_side.other();
@@ -802,6 +810,7 @@ impl App {
         accounts: Vec<ncrs_config::config::MailAccount>,
     ) -> Task<Message> {
         self.mail_accounts = accounts;
+        self.mail_last_read = MailLastRead::default();
         self.mail_source = None;
         if self.mail.is_none() {
             return Task::none();

@@ -83,4 +83,6 @@ pub struct ViewCtx<'a> {
     pub home: &'a std::path::Path,
     /// As `Ctx::plan_sources`.
     pub plan_sources: &'a [ncrs_config::config::MailSourceSetting],
+    /// The panel with the list is the active one; the cursor of the other is only outlined.
+    pub panel_active: bool,
 }

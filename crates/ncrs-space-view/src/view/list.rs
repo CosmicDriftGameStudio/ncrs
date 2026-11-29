@@ -7,7 +7,7 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{CatalogId, Group};
 use ncrs_ui_kit::folded_row::folded_row;
-use ncrs_ui_kit::format::{ellipsize_end, shown_path, size_compact};
+use ncrs_ui_kit::format::{ellipsize_end, shown_path, size_compact_gb};
 use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::kit::{self, Check};
 use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
@@ -91,7 +91,7 @@ fn build_parts<'a>(
                 check: None,
                 name,
                 path: String::new(),
-                size_text: size_compact(bytes, ctx.lang),
+                size_text: size_compact_gb(bytes, ctx.lang),
                 fraction: bytes as f32 / row.bytes.max(1) as f32,
                 color: group_color(row.group, ctx.palette),
                 reason: String::new(),
@@ -157,6 +157,7 @@ fn one_row<'a>(
         chip,
         inline_path: true,
         result_layout: in_result,
+        unavailable: row.group == Group::InUse,
         note: (row.group == Group::Decide && !in_result).then(|| hermes_line(row, ctx.lang)),
         ..SizeRowExt::default()
     };
@@ -211,7 +212,7 @@ fn one_row<'a>(
             check,
             name,
             path,
-            size_text: size_compact(row.bytes, ctx.lang),
+            size_text: size_compact_gb(row.bytes, ctx.lang),
             fraction: row.bytes as f32 / biggest.max(1) as f32,
             color: group_color(row.group, ctx.palette),
             reason,
@@ -264,7 +265,7 @@ fn head_hint(group: Group, state: &State, ctx: ViewCtx<'_>) -> Option<String> {
                 &[
                     (place.0, &place.1),
                     ("{total}", &total_count.to_string()),
-                    ("{size}", &size_compact(total_bytes, ctx.lang)),
+                    ("{size}", &size_compact_gb(total_bytes, ctx.lang)),
                     ("{kept}", &kept.to_string()),
                 ],
             )
@@ -297,7 +298,8 @@ fn head_box<'a>(group: Group, state: &State, ctx: ViewCtx<'a>) -> Option<Element
                 ctx.palette,
             ))
         }
-        Group::InUse | Group::Decide => Some(kit::checkbox(Check::Off, None, ctx.palette)),
+        Group::InUse => Some(kit::checkbox_unavailable(ctx.palette)),
+        Group::Decide => Some(kit::checkbox(Check::Off, None, ctx.palette)),
     }
 }
 
@@ -327,15 +329,15 @@ fn group_view<'a>(
         fill_template(
             ctx.lang.text(Msg::SpaceGroupSafeResultSum),
             &[
-                ("{freed}", &size_compact(state.freed_in(group), ctx.lang)),
+                ("{freed}", &size_compact_gb(state.freed_in(group), ctx.lang)),
                 (
                     "{left}",
-                    &size_compact(bytes.saturating_sub(state.freed_in(group)), ctx.lang),
+                    &size_compact_gb(bytes.saturating_sub(state.freed_in(group)), ctx.lang),
                 ),
             ],
         )
     } else {
-        size_compact(bytes, ctx.lang)
+        size_compact_gb(bytes, ctx.lang)
     };
     let run_sum = in_result && group == Group::Safe;
     let head = space_group_head(
@@ -348,7 +350,7 @@ fn group_view<'a>(
             } else {
                 String::new()
             },
-            count: rows.len(),
+            count: if run_sum { 0 } else { rows.len() },
             sum: if run_sum { String::new() } else { sum_text },
             open: !state.is_folded(group),
             has_focus: state.cursor == Some(CursorKey::Head(group)),
@@ -405,6 +407,13 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
         .filter(|row| !state.is_done(row))
         .collect();
     let bytes_of = |rows: &[&DisplayRow]| rows.iter().fold(0, |sum, row| sum + row.bytes);
+    let biggest = state
+        .rows()
+        .iter()
+        .map(|row| row.bytes)
+        .max()
+        .unwrap_or(0)
+        .max(1) as f32;
     let line = |name: String,
                 path: String,
                 reason: String,
@@ -417,8 +426,8 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
                 check: None,
                 name,
                 path,
-                size_text: size_compact(bytes, ctx.lang),
-                fraction: 1.0,
+                size_text: size_compact_gb(bytes, ctx.lang),
+                fraction: bytes as f32 / biggest,
                 color: group_color(Group::Worktrees, palette),
                 reason,
                 outcome: None,
@@ -448,7 +457,7 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
                 ctx.lang.text(Msg::SpaceResultWorktreesDone),
                 &[
                     ("{count}", &removed.len().to_string()),
-                    ("{size}", &size_compact(bytes_of(&removed), ctx.lang)),
+                    ("{size}", &size_compact_gb(bytes_of(&removed), ctx.lang)),
                 ],
             ),
             folder.clone(),
@@ -585,7 +594,7 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             row![
                 page_line(before.to_owned(), font_size::SMALL, palette.dim_text),
                 page_line(
-                    size_compact(bytes, ctx.lang),
+                    size_compact_gb(bytes, ctx.lang),
                     font_size::SMALL,
                     palette.success
                 ),

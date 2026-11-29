@@ -60,7 +60,20 @@ pub(in crate::update) fn read(hermes: &Hermes) -> Option<Task<Message>> {
         .filing
         .as_ref()
         .and_then(FilingModule::activity_reader)?;
+    let oldest_reader = hermes
+        .filing
+        .as_ref()
+        .and_then(FilingModule::activity_reader)?;
     Some(Task::batch([
+        Task::perform(
+            tokio::task::spawn_blocking(move || oldest_reader.read_oldest_run_at()),
+            move |joined| {
+                Message::Activity(ActivityMessage::OldestRunLoaded {
+                    generation,
+                    result: joined.unwrap_or_else(|err| Err(err.to_string())),
+                })
+            },
+        ),
         Task::perform(
             tokio::task::spawn_blocking(move || reader.read(limit)),
             move |joined| {
@@ -117,6 +130,13 @@ pub fn update(
         ActivityMessage::AskUndoMail { run, mail } => {
             if let Some(page) = hermes.activity.as_mut() {
                 page.ask_undo_mail(run, mail);
+            }
+        }
+        ActivityMessage::OldestRunLoaded { generation, result } => {
+            if generation == hermes.activity_generation {
+                if let (Some(page), Ok(oldest)) = (hermes.activity.as_mut(), result) {
+                    page.set_older_runs_until(oldest);
+                }
             }
         }
         ActivityMessage::StagesLoaded { generation, result } => {

@@ -48,6 +48,8 @@ impl App {
                 is_source: roles.is_source,
                 is_target: roles.is_target,
                 lies_in_an_indexed_folder: roles.lies_in_an_indexed_folder,
+                has_read_error: self.hermes.hermes_column.state_of(&entry.path)
+                    == Some(ncrs_ui_kit::hermes_state::HermesFileState::Error),
             }
         });
         HermesFacts {
@@ -92,7 +94,13 @@ impl App {
         if !self.hermes_action_enabled(HermesAction::FileOnce) {
             return Task::none();
         }
-        let folder = self.hermes_cursor_entry().map(|entry| entry.path.clone());
+        let folder = self.hermes_cursor_entry().and_then(|entry| {
+            if entry.is_dir {
+                Some(entry.path.clone())
+            } else {
+                entry.path.parent().map(std::path::Path::to_path_buf)
+            }
+        });
         self.open_once_dialog(folder)
     }
 
@@ -208,6 +216,7 @@ impl App {
             Ask::OpenChat => self.update_hermes_chat(HermesChatMessage::Open),
             Ask::IndexReplaced => self.update_hermes_chat(HermesChatMessage::IndexReplaced),
             Ask::RevealFile(path) => self.reveal_file(&path),
+            Ask::ShowMailOfFile(path) => self.show_mail_of_file(&path),
             Ask::FilingRestarted(generation) => self.filing_restarted(generation),
             Ask::CloseContextMenu => {
                 self.close_context_menu();

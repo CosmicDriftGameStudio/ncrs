@@ -43,6 +43,7 @@ fn card<'a>(
             chips: vec!["Rechnung".to_owned(), "Strom".to_owned()],
             facts,
             state: Some(HermesFileState::Filed),
+            hermes_column: true,
             came_by_mail: matches!(icon, HitIcon::File(_))
                 .then(|| "Kam per Mail von Stadtwerke Nord, 27.11.".to_owned()),
             faded,
@@ -80,7 +81,7 @@ fn the_hits_of_the_search_look_the_same() {
     ]
     .spacing(6.0);
     let rows: Vec<Cell<'_>> = vec![
-        hit_card_titles("Name", "Größe", "Geändert", "Hermes", &p),
+        hit_card_titles("Name", "Größe", "Geändert", Some("Hermes"), &p),
         card(
             &p,
             cursor,

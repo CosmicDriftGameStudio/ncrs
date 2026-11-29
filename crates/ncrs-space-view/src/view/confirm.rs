@@ -7,7 +7,7 @@ use iced::Element;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::confirm::{confirm_dialog_banded, Confirm, ConfirmButton};
 use ncrs_ui_kit::confirm_list::{confirm_list, ConfirmLine, ConfirmSum, LINE_HEIGHT};
-use ncrs_ui_kit::format::{shown_path, size_compact};
+use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::size_row::CheckTone;
@@ -98,7 +98,7 @@ fn lines(ask: &ConfirmState, state: &State, ctx: ViewCtx<'_>) -> Vec<ConfirmLine
                 name,
                 path: shown,
                 check,
-                size_text: size_compact(bytes, ctx.lang),
+                size_text: size_compact_gb(bytes, ctx.lang),
                 fraction: bytes as f32 / biggest.max(1) as f32,
                 color,
             }
@@ -109,7 +109,7 @@ fn lines(ask: &ConfirmState, state: &State, ctx: ViewCtx<'_>) -> Vec<ConfirmLine
             name: fill_count(Msg::SpaceResultWorktreesClean, worktrees.len(), ctx.lang),
             path: String::new(),
             check: None,
-            size_text: size_compact(worktree_bytes, ctx.lang),
+            size_text: size_compact_gb(worktree_bytes, ctx.lang),
             fraction: worktree_bytes as f32 / biggest.max(1) as f32,
             color: group_color(Group::Worktrees, ctx.palette),
         });
@@ -157,7 +157,7 @@ pub fn dialog<'a>(
             .replace("{size}", "")
             .trim()
             .to_owned(),
-        size_text: size_compact(bytes, ctx.lang),
+        size_text: size_compact_gb(bytes, ctx.lang),
     };
     let scroll_height =
         shown_lines.len().min(CONFIRM_ROWS_SHOWN) as f32 * LINE_HEIGHT + 2.0 * spacing::XS;

@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use iced::widget::{button, column, container, mouse_area, row, text, Row, Space};
-use iced::{alignment, Element, Font, Length};
+use iced::{alignment, Color, Element, Font, Length};
 use ncrs_core::{Column, FileEntry, Selection};
 use ncrs_i18n::{Language, Msg};
 
@@ -33,6 +33,25 @@ pub fn tag_star<'a, M: Clone + 'a>(
     row_height: f32,
     pressed: M,
 ) -> Element<'a, M> {
+    tag_star_of_width(
+        mark,
+        panel_active,
+        palette,
+        row_height,
+        TAG_COLUMN_WIDTH,
+        pressed,
+    )
+}
+
+/// The star column of a row that sets its marks closer together than the file row does.
+pub fn tag_star_of_width<'a, M: Clone + 'a>(
+    mark: Selection,
+    panel_active: bool,
+    palette: &Palette,
+    row_height: f32,
+    width: f32,
+    pressed: M,
+) -> Element<'a, M> {
     button(
         text(if mark.tagged { "*" } else { " " })
             .size(font_size::FILE)
@@ -44,7 +63,12 @@ pub fn tag_star<'a, M: Clone + 'a>(
             })
             .wrapping(iced::widget::text::Wrapping::None),
     )
-    .width(Length::Fixed(TAG_COLUMN_WIDTH))
+    .padding(if width < TAG_COLUMN_WIDTH {
+        iced::Padding::from([5.0, 1.0])
+    } else {
+        iced::Padding::from([5.0, 10.0])
+    })
+    .width(Length::Fixed(width))
     .height(row_height)
     .style(theme::tag_button(palette, mark.tagged))
     .on_press(pressed)
@@ -175,7 +199,7 @@ pub fn file_row<'a, M: Clone + 'a>(
     let RowExtras {
         columns,
         special,
-        hermes,
+        mut hermes,
         compare,
         hit_scope,
         third_line,
@@ -207,6 +231,11 @@ pub fn file_row<'a, M: Clone + 'a>(
     } else {
         crate::APP_FONT
     };
+    if highlighted || (mark.tagged && panel_active) {
+        if let Some(cell_of) = hermes.as_mut() {
+            cell_of.ink = Some(color);
+        }
+    }
 
     let name = display_name(entry);
 
@@ -347,7 +376,7 @@ pub fn file_row<'a, M: Clone + 'a>(
 
     // A button captures the press, so the double click is read inside it: the
     // area takes both presses and the button only draws the row.
-    let clicks = mouse_area(content.width(Length::Fill))
+    let clicks = mouse_area(content.width(Length::Fill).height(Length::Fill))
         .on_press(on_click(RowClick::Cursor))
         .on_double_click(on_click(RowClick::Open));
     button(clicks)
@@ -412,6 +441,8 @@ pub struct HermesCell<'a, M> {
     tags: ShownTags,
     panel_width: f32,
     mail_label: Option<String>,
+    /// The row text colour on a cursor or marked row: icons and counts take it instead of their meaning colours.
+    ink: Option<Color>,
     _message: std::marker::PhantomData<&'a M>,
 }
 
@@ -447,6 +478,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
             tags,
             panel_width,
             mail_label: None,
+            ink: None,
             _message: std::marker::PhantomData,
         }
     }
@@ -556,7 +588,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
             chips.push(
                 text(format!("+{}", tags.more))
                     .size(ROLE_TAG_FONT)
-                    .color(self.palette.dim_text)
+                    .color(self.ink.unwrap_or(self.palette.dim_text))
                     .wrapping(text::Wrapping::None)
                     .into(),
             );
@@ -567,7 +599,9 @@ impl<'a, M: 'a> HermesCell<'a, M> {
     /// A small outlined label after a folder's name.
     fn role_tag(&self) -> Option<Element<'a, M>> {
         let role = self.role?;
-        let color = theme::hermes_role_color(&self.palette, role);
+        let color = self
+            .ink
+            .unwrap_or_else(|| theme::hermes_role_color(&self.palette, role));
         let tag = container(
             text(self.lang.text(role_message(role)))
                 .size(ROLE_TAG_FONT)
@@ -591,7 +625,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
             Some(label) => row![
                 state,
                 hint(
-                    kit::icon(Icon::Mail, self.palette.dim_text),
+                    kit::icon(Icon::Mail, self.ink.unwrap_or(self.palette.dim_text)),
                     label,
                     &self.palette
                 ),
@@ -609,7 +643,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
     }
 
     fn state_icon(&self, state: HermesFileState, with_hint: bool) -> Element<'a, M> {
-        let glyph = state_glyph(state, &self.palette, self.angle);
+        let glyph = state_glyph_inked(state, &self.palette, self.angle, self.ink);
         if with_hint {
             hint(
                 glyph,
@@ -636,7 +670,9 @@ impl<'a, M: 'a> HermesCell<'a, M> {
             );
         };
         if summary.excluded {
-            let color = theme::hermes_state_color(&self.palette, HermesFileState::Excluded);
+            let color = self.ink.unwrap_or_else(|| {
+                theme::hermes_state_color(&self.palette, HermesFileState::Excluded)
+            });
             return row![
                 self.state_icon(HermesFileState::Excluded, false),
                 small(
@@ -671,11 +707,16 @@ impl<'a, M: 'a> HermesCell<'a, M> {
                 0.0
             };
             if used + width + reserve > room {
-                shown = shown.push(small(NOT_COUNTED.to_owned(), self.palette.dim_text));
+                shown = shown.push(small(
+                    NOT_COUNTED.to_owned(),
+                    self.ink.unwrap_or(self.palette.dim_text),
+                ));
                 break;
             }
             used += width;
-            let color = theme::hermes_state_color(&self.palette, item.state);
+            let color = self
+                .ink
+                .unwrap_or_else(|| theme::hermes_state_color(&self.palette, item.state));
             shown = shown.push(hint(
                 row![self.state_icon(item.state, false), small(count, color)]
                     .spacing(ICON_COUNT_GAP)
@@ -711,7 +752,17 @@ pub fn state_glyph<'a, M: 'a>(
     palette: &Palette,
     angle: f32,
 ) -> Element<'a, M> {
-    let color = theme::hermes_state_color(palette, state);
+    state_glyph_inked(state, palette, angle, None)
+}
+
+/// [`state_glyph`] in `ink` where given: the text colour of a cursor or marked row, on which the meaning colours vanish.
+pub fn state_glyph_inked<'a, M: 'a>(
+    state: HermesFileState,
+    palette: &Palette,
+    angle: f32,
+    ink: Option<Color>,
+) -> Element<'a, M> {
+    let color = ink.unwrap_or_else(|| theme::hermes_state_color(palette, state));
     match state {
         HermesFileState::Unread => kit::icon(Icon::Clock, color),
         HermesFileState::Planned => kit::icon(Icon::CircleArrowRight, color),

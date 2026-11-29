@@ -370,6 +370,10 @@ mod tests {
                 | Msg::SpaceTookSeconds
                 | Msg::SettingsUsageTokens
                 | Msg::RulesFormName
+                // The name Hermes leads the status line in both languages.
+                | Msg::HermesStatusPrefix
+                // Only placeholders and an arrow, nothing to translate.
+                | Msg::MailViewPlanTargetFile
                 | Msg::SortingFieldTargetName
                 | Msg::RulesFormTagsOptional
                 | Msg::RuleSuggestionsConditionText
@@ -380,6 +384,10 @@ mod tests {
                 // Only placeholders and an arrow, or two file patterns: nothing to translate.
                 | Msg::SortingStateRule
                 | Msg::ActivityPageMailFiled
+                | Msg::ActivityPagePlanNamed
+                | Msg::RulesMailConfirmFolderShown
+                // "h" and "min" are the same abbreviations in German.
+                | Msg::MonitorUptimeHours
                 | Msg::MailViewNoticeFiledOne
                 | Msg::MailViewPlanColumnMail
                 | Msg::FileMailBoxCameWithAccount

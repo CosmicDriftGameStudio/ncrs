@@ -664,6 +664,7 @@ mod filing_blocks_ui_tests {
             what: "no rule matches · stays where it is".to_owned(),
             what_color: p.dim_text,
             chip: None,
+            notes: Vec::new(),
             chosen,
             on_press: (),
         };
