@@ -247,7 +247,7 @@ fn settings_list_key(
 /// page or a card that stands over pages.
 pub(in crate::app) fn is_page_spanning(message: &Message) -> bool {
     *message == Message::Quit
-        || crate::menu::PAGE_SPANNING_ACTIONS
+        || crate::keymap::PAGE_SPANNING_ACTIONS
             .into_iter()
             .any(|action| *message == action.message())
 }

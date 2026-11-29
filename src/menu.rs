@@ -8,7 +8,7 @@ use iced::keyboard::{key, Key};
 
 use crate::commands::{self, Command, CommandGroup, EntryKind, Submenu};
 use crate::i18n::Language;
-use crate::keymap::{Binding, KeyAction, KeyScope, Keymap};
+use crate::keymap::{Binding, KeyAction, KeyScope, Keymap, PAGE_SPANNING_ACTIONS};
 use crate::messages::Message;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -238,24 +238,6 @@ pub enum Availability {
     /// Cmd+Enter sends): the system takes nothing but quitting.
     Form,
 }
-
-/// The actions that work on every page: quitting, the command list and every key that opens
-/// another page or a card over pages.
-pub const PAGE_SPANNING_ACTIONS: [KeyAction; 13] = [
-    KeyAction::CommandPalette,
-    KeyAction::SystemMonitor,
-    KeyAction::Settings,
-    KeyAction::HermesChat,
-    KeyAction::NextTab,
-    KeyAction::PreviousTab,
-    KeyAction::KeyBindings,
-    KeyAction::FilingStatus,
-    KeyAction::Rules,
-    KeyAction::SavedQueries,
-    KeyAction::Repos,
-    KeyAction::Space,
-    KeyAction::Mail,
-];
 
 impl Availability {
     pub fn enables(self, action: KeyAction) -> bool {

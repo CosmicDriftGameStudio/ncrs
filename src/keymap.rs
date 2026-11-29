@@ -177,6 +177,24 @@ impl KeymapMessages for Keymap {
     }
 }
 
+/// The actions that work on every page: quitting, the command list and every key that opens
+/// another page or a card over pages.
+pub const PAGE_SPANNING_ACTIONS: [KeyAction; 13] = [
+    KeyAction::CommandPalette,
+    KeyAction::SystemMonitor,
+    KeyAction::Settings,
+    KeyAction::HermesChat,
+    KeyAction::NextTab,
+    KeyAction::PreviousTab,
+    KeyAction::KeyBindings,
+    KeyAction::FilingStatus,
+    KeyAction::Rules,
+    KeyAction::SavedQueries,
+    KeyAction::Repos,
+    KeyAction::Space,
+    KeyAction::Mail,
+];
+
 #[cfg(test)]
 mod tests {
     use super::*;

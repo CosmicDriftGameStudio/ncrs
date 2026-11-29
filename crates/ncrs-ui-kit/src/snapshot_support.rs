@@ -25,7 +25,11 @@ pub trait ReferenceSnapshot {
 impl ReferenceSnapshot for Snapshot {
     fn matches_reference_image(&self, path: impl AsRef<Path>) -> Result<bool, Error> {
         if REFERENCES_COMPARABLE {
-            self.matches_image(path)
+            let matched = self.matches_image(path.as_ref())?;
+            if !matched {
+                keep_mismatch(self, path.as_ref());
+            }
+            Ok(matched)
         } else {
             Ok(true)
         }
@@ -38,4 +42,18 @@ impl ReferenceSnapshot for Snapshot {
             Ok(true)
         }
     }
+}
+
+/// Where `NCRS_SNAPSHOT_MISMATCHES` names a folder (CI does), the picture that did not match is
+/// written there under the reference's name, so a difference on a runner can be looked at.
+fn keep_mismatch(snapshot: &Snapshot, reference: &Path) {
+    let (Some(folder), Some(name)) = (
+        std::env::var_os("NCRS_SNAPSHOT_MISMATCHES"),
+        reference.file_name(),
+    ) else {
+        return;
+    };
+    let kept = Path::new(&folder).join(name);
+    // A missing file is written, not compared; a failure here must not hide the mismatch itself.
+    let _written = snapshot.matches_image(kept);
 }
