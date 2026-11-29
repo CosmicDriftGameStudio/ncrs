@@ -20,6 +20,7 @@ use ncrs_mail_view::{
     Action, Ctx, FilingFacts, FilingTarget, Job, Message, Scope, SourceError, State,
     TargetPickMessage,
 };
+use ncrs_ui_kit::snapshot_support::native_separators;
 
 use common::{answer, go_to, send, tab_on, Fake, INBOX, INVOICES, PRIVAT};
 
@@ -150,15 +151,15 @@ fn the_result_names_the_file_type_and_where_it_lies() {
         &mut state,
         Message::FiledOnce {
             mail,
-            result: Ok(vec![PathBuf::from(
+            result: Ok(vec![PathBuf::from(native_separators(
                 "/Users/marc/Documents/Rechnungen/2026/Rechnung.pdf",
-            )]),
+            ))]),
         },
         &ctx,
     );
     assert_eq!(
         state.notice(),
-        Some("PDF \u{2192} ~/Documents/Rechnungen/2026")
+        Some(native_separators("PDF \u{2192} ~/Documents/Rechnungen/2026").as_str())
     );
 }
 

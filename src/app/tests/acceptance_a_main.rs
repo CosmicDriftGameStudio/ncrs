@@ -28,18 +28,27 @@ user = \"marc\"
 ";
 
 /// The folders the index reads and the load it may take, as the Index page of the board shows.
-const READ_FOLDERS: &str = "
+fn read_folders() -> String {
+    let home = if cfg!(windows) {
+        "C:/Users/marc"
+    } else {
+        "/Users/marc"
+    };
+    format!(
+        "
 [modules.filing]
 load = \"balanced\"
 
 [[modules.filing.locations]]
-path = \"/Users/marc/Downloads\"
+path = \"{home}/Downloads\"
 mode = \"inbox\"
 
 [[modules.filing.locations]]
-path = \"/Users/marc/Documents\"
+path = \"{home}/Documents\"
 mode = \"archive\"
-";
+"
+    )
+}
 
 /// The settings tab on Accounts, the mail tab open beside it, the mailboxes as the index knows them.
 fn accounts_page() -> App {
@@ -160,7 +169,7 @@ fn first_sync_the_inbox_loads_while_the_user_keeps_working() {
 pub(in crate::app::tests) fn first_sync_settings(feature: SettingsFeature) -> App {
     let mut reading = first_sync_app();
     let config =
-        crate::config::from_text(&format!("{}{READ_FOLDERS}", board::THREE_ACCOUNTS)).unwrap();
+        crate::config::from_text(&format!("{}{}", board::THREE_ACCOUNTS, read_folders())).unwrap();
     let mut app =
         App::with_settings_file(feature, Ok(config.clone())).in_language(Language::German);
     app.wall_clock = Arc::new(BoardClock);

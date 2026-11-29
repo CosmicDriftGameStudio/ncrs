@@ -34,6 +34,10 @@ fn shows(app: &App, label: &str) -> bool {
     simulator(app).find(label).is_ok()
 }
 
+fn inbox_file(name: &str) -> PathBuf {
+    std::env::temp_dir().join("inbox").join(name)
+}
+
 fn two_errors() -> Vec<ErrorEntry> {
     [
         ("scan-0042.pdf", "no text could be read"),
@@ -42,7 +46,7 @@ fn two_errors() -> Vec<ErrorEntry> {
     .into_iter()
     .enumerate()
     .map(|(sequence, (name, message))| ErrorEntry {
-        file: PathBuf::from(format!("/tmp/inbox/{name}")),
+        file: inbox_file(name),
         task: Task::Step("probe"),
         message: message.to_owned(),
         at: taken_at() - Duration::from_secs(60 * (2 - sequence as u64)),
@@ -123,13 +127,13 @@ fn an_error_is_a_row_with_its_reason_and_two_buttons_in_the_row() {
     assert_eq!(
         messages_after_click(&app, "Show file"),
         [page_message(FilingStatusMessage::ErrorActivated(
-            PathBuf::from("/tmp/inbox/company-a-invoice.pdf")
+            inbox_file("company-a-invoice.pdf")
         ))]
     );
     assert_eq!(
         messages_after_click(&app, "Process again"),
         [page_message(FilingStatusMessage::ProcessOneAgain(
-            PathBuf::from("/tmp/inbox/company-a-invoice.pdf")
+            inbox_file("company-a-invoice.pdf")
         ))]
     );
 }
@@ -140,7 +144,7 @@ fn an_error_of_a_mail_attachment_names_the_mail_and_opens_it() {
     with_error.errors = two_errors();
     assert!(!shows(&page(with_error.clone()), "Show mail"));
     let app = page(with_error).with_mail_senders(vec![(
-        PathBuf::from("/tmp/inbox/company-a-invoice.pdf"),
+        inbox_file("company-a-invoice.pdf"),
         "Dr. Albers Praxis <praxis@albers.example>".to_owned(),
     )]);
 
@@ -151,7 +155,7 @@ fn an_error_of_a_mail_attachment_names_the_mail_and_opens_it() {
     assert_eq!(
         messages_after_click(&app, "Show mail"),
         [page_message(FilingStatusMessage::ErrorMailActivated(
-            PathBuf::from("/tmp/inbox/company-a-invoice.pdf")
+            inbox_file("company-a-invoice.pdf")
         ))]
     );
 }

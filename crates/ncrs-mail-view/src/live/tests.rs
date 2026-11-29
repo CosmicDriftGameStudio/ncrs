@@ -241,7 +241,10 @@ fn a_mail_with_a_filed_attachment_says_where_the_file_lies() {
     let file = index
         .insert_document(&NewDocument {
             hash,
-            path: "/Users/m/Documents/Rechnungen/2026/2026-11-21 Rechnung.pdf".into(),
+            path: ncrs_ui_kit::snapshot_support::native_separators(
+                "/Users/m/Documents/Rechnungen/2026/2026-11-21 Rechnung.pdf",
+            )
+            .into(),
             source: DocumentSource::Archive,
             received_at: Utc.with_ymd_and_hms(2026, 11, 21, 8, 0, 0).unwrap(),
             stamp: None,
@@ -264,7 +267,9 @@ fn a_mail_with_a_filed_attachment_says_where_the_file_lies() {
         &account("privat"),
         "INBOX",
         &index,
-        std::path::Path::new("/Users/m"),
+        std::path::Path::new(&ncrs_ui_kit::snapshot_support::native_separators(
+            "/Users/m",
+        )),
         ncrs_i18n::Language::German,
     )
     .unwrap();
@@ -275,7 +280,9 @@ fn a_mail_with_a_filed_attachment_says_where_the_file_lies() {
     );
     assert_eq!(
         filed.detail,
-        "Erkannt: Rechnung \u{b7} \u{2192} ~/Documents/Rechnungen/2026/2026-11-21 Rechnung.pdf"
+        ncrs_ui_kit::snapshot_support::native_separators(
+            "Erkannt: Rechnung \u{b7} \u{2192} ~/Documents/Rechnungen/2026/2026-11-21 Rechnung.pdf"
+        )
     );
     let plain = items.iter().find(|item| item.id != mail).unwrap();
     assert_eq!((plain.status, plain.detail.as_str()), (None, ""));

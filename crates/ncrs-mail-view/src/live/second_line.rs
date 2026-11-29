@@ -52,6 +52,7 @@ mod tests {
     use std::path::Path;
 
     use ncrs_i18n::Language;
+    use ncrs_ui_kit::snapshot_support::native_separators;
 
     use super::{second_line, SecondLine};
 
@@ -64,15 +65,17 @@ mod tests {
             &SecondLine {
                 recognized: Vec::new(),
                 rule_name: None,
-                file: Path::new(FILE),
+                file: Path::new(&native_separators(FILE)),
                 mail_moved_to: None,
             },
-            Path::new(HOME),
+            Path::new(&native_separators(HOME)),
             Language::German,
         );
         assert_eq!(
             line,
-            "\u{2192} ~/Documents/Rechnungen/2026/2026-11-21 Hetzner Rechnung.pdf"
+            native_separators(
+                "\u{2192} ~/Documents/Rechnungen/2026/2026-11-21 Hetzner Rechnung.pdf"
+            )
         );
     }
 
@@ -82,15 +85,15 @@ mod tests {
             &SecondLine {
                 recognized: vec!["Rechnung".to_owned(), "64,00 EUR".to_owned()],
                 rule_name: Some("Telekom"),
-                file: Path::new(FILE),
+                file: Path::new(&native_separators(FILE)),
                 mail_moved_to: Some(("Privat", "Rechnungen")),
             },
-            Path::new(HOME),
+            Path::new(&native_separators(HOME)),
             Language::German,
         );
         assert_eq!(
             line,
-            "Erkannt: Rechnung \u{b7} 64,00 EUR \u{b7} Regel Telekom \u{2192} ~/Documents/Rechnungen/2026 \u{b7} Mail nach Privat \u{203a} Rechnungen"
+            native_separators("Erkannt: Rechnung \u{b7} 64,00 EUR \u{b7} Regel Telekom \u{2192} ~/Documents/Rechnungen/2026 \u{b7} Mail nach Privat \u{203a} Rechnungen")
         );
     }
 }

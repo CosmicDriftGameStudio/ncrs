@@ -10,6 +10,12 @@ use std::path::Path;
 use iced_test::simulator::Snapshot;
 use iced_test::Error;
 
+/// A test path or its expected text written with `/`, in the separator of this operating
+/// system, so a path shown below the home folder reads the same where `/` is not the separator.
+pub fn native_separators(text: &str) -> String {
+    text.replace('/', std::path::MAIN_SEPARATOR_STR)
+}
+
 /// Whether the pixel references can be compared on this operating system.
 pub const REFERENCES_COMPARABLE: bool = cfg!(target_os = "macos");
 

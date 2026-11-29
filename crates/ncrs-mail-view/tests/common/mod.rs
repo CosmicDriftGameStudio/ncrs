@@ -602,7 +602,9 @@ pub fn ctx_of(fake: &Arc<Fake>) -> Ctx {
     let mut ctx = Ctx::new(Language::German, source);
     ctx.now = now();
     ctx.since = since();
-    ctx.home = std::path::PathBuf::from("/Users/marc");
+    ctx.home = std::path::PathBuf::from(ncrs_ui_kit::snapshot_support::native_separators(
+        "/Users/marc",
+    ));
     ctx
 }
 

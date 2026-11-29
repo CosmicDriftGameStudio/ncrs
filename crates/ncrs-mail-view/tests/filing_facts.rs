@@ -19,7 +19,9 @@ use ncrs_mail_view::{
     Action, ComposeMessage, Job, MailEvent, Message, PickerPurpose, RowEntry, Scope, SourceError,
 };
 
-use common::{answer, go_to, send, tab_on, Call, Fake, INBOX, PRIVAT};
+use ncrs_ui_kit::format::clock_minutes;
+
+use common::{answer, go_to, now, send, tab_on, Call, Fake, INBOX, PRIVAT};
 
 fn privat_inbox() -> Scope {
     Scope::Folder {
@@ -34,7 +36,10 @@ fn a_filed_mail_shows_when_how_and_by_which_rule_it_was_filed() {
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     go_to(&mut state, 12, &fake, &ctx);
     let line = state.shown.state_line.clone();
-    assert!(line.contains(" 14:"), "{line}");
+    assert!(
+        line.contains(&format!(" {}", clock_minutes(Some(now())))),
+        "{line}"
+    );
     assert!(
         line.contains("automatisch") && line.contains("Regel Stadtwerke"),
         "{line}"

@@ -27,7 +27,7 @@ pub fn plain_index() -> (TempDir, Index) {
 pub fn new_document(seed: u8) -> NewDocument {
     NewDocument {
         hash: ContentHash([seed; 32]),
-        path: PathBuf::from(format!("inbox/scan-{seed}.pdf")),
+        path: PathBuf::from("inbox").join(format!("scan-{seed}.pdf")),
         source: DocumentSource::Inbox,
         received_at: Utc.with_ymd_and_hms(2026, 3, 14, 9, 30, 0).unwrap(),
         stamp: None,

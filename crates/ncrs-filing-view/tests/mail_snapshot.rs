@@ -377,7 +377,7 @@ mod mail_ui_tests {
     #[test]
     fn a_folder_picked_for_a_mail_is_read_for_the_files_that_lie_there() {
         let dir = tempfile::tempdir().unwrap();
-        let root = std::fs::canonicalize(dir.path()).unwrap();
+        let root = ncrs_intake::canonical_path(dir.path()).unwrap();
         std::fs::create_dir(root.join("Neu")).unwrap();
         std::fs::write(root.join("Neu").join("Schon_da.pdf"), b"x").unwrap();
         let mut session = session();

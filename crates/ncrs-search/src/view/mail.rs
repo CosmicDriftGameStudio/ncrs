@@ -361,6 +361,7 @@ mod tests {
     use std::path::PathBuf;
 
     use ncrs_index::{DocumentId, MailRecognised};
+    use ncrs_ui_kit::snapshot_support::native_separators;
 
     use super::*;
 
@@ -445,14 +446,18 @@ mod tests {
 
     #[test]
     fn a_mail_hermes_knows_nothing_of_shows_its_text_marked_before_the_attachment_below_home() {
-        let mut mail = found(Some("/home/ada/Documents/bill.pdf"));
+        let mut mail = found(Some(&native_separators("/home/ada/Documents/bill.pdf")));
         mail.hit.recognised = None;
 
-        let spans = mail_facts(&mail, Language::English, Path::new("/home/ada"));
+        let spans = mail_facts(
+            &mail,
+            Language::English,
+            Path::new(&native_separators("/home/ada")),
+        );
 
         assert_eq!(spans[0], HitSpan::Plain("the text ".to_owned()));
         assert_eq!(spans[1], HitSpan::Match("around".to_owned()));
-        assert!(written(&spans).ends_with("\u{2192} ~/Documents/bill.pdf"));
+        assert!(written(&spans).ends_with(&native_separators("\u{2192} ~/Documents/bill.pdf")));
     }
 
     #[test]
