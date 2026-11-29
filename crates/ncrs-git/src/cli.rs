@@ -191,7 +191,10 @@ fn login_shell_path() -> Option<&'static std::ffi::OsString> {
 }
 
 /// Startup files of the login shell may print anything before the marker.
-#[cfg_attr(not(unix), allow(dead_code))]
+#[cfg_attr(
+    not(unix),
+    allow(dead_code, reason = "only the Unix login shell is read")
+)]
 fn path_after_marker(output: &str) -> Option<String> {
     let found = output
         .lines()
