@@ -107,12 +107,31 @@ pub fn card_dialog<'a>(
             Tone::Secondary,
             palette,
         ));
+        if card.folders.is_none() && card.editing.is_none() {
+            if let Some((imap, smtp)) = card.kind.preset() {
+                lines.push(dim(
+                    fill_template(
+                        lang.text(Msg::SettingsAccountsGmailServers),
+                        &[
+                            ("{imap}", &format!("{}:{}", imap.host, imap.port)),
+                            ("{smtp}", &format!("{}:{}", smtp.host, smtp.port)),
+                        ],
+                    ),
+                    palette,
+                ));
+            }
+        }
     }
-    lines.push(text_line(
-        Msg::SettingsAccountsFieldName,
-        AccountField::Name,
-        "",
-    ));
+    // The name is optional and defaults to the address: it belongs to the later step that sets
+    // the account up, not to the one that signs in.
+    let set_up = card.folders.is_some() || card.editing.is_some();
+    if set_up {
+        lines.push(text_line(
+            Msg::SettingsAccountsFieldName,
+            AccountField::Name,
+            card.address.trim(),
+        ));
+    }
     lines.push(text_line(
         Msg::SettingsAccountsFieldAddress,
         AccountField::Address,

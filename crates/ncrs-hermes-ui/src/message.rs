@@ -357,6 +357,8 @@ pub enum ActivityMessage {
     ShowMail(ncrs_index::DocumentId),
     OpenWaiting,
     OpenReadErrors,
+    /// "Konten öffnen" beside a mailbox with trouble.
+    OpenAccounts,
     /// Folds the run open or shut.
     ToggleRun(ncrs_index::BatchId),
     /// "Rückgängig" on a run: the question with the preview opens.

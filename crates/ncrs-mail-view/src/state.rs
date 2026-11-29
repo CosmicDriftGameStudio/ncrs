@@ -31,8 +31,14 @@ pub struct SaveConflict {
     pub parts: Vec<String>,
     /// The files that are there already.
     pub existing: Vec<PathBuf>,
-    /// The parts whose file is there already.
+    /// The parts whose file is there already and still wait for an answer.
     pub clashing_parts: Vec<String>,
+    /// The files the user chose to replace so far.
+    pub replace: Vec<PathBuf>,
+    /// The parts the user chose to skip so far.
+    pub skipped: Vec<String>,
+    /// The next answer holds for every file that is left.
+    pub for_all: bool,
 }
 
 /// What the entries of the menu over the list stand for.
@@ -69,6 +75,10 @@ pub struct MovePicker {
 pub const CONFLICT_REPLACE: &str = "replace";
 pub const CONFLICT_KEEP_BOTH: &str = "keep-both";
 pub const CONFLICT_SKIP: &str = "skip";
+/// Switches "for all files" on or off; the menu stays open.
+pub const CONFLICT_ALL: &str = "all";
+/// The number of choices before the "for all files" entry, which is the place of that entry.
+pub const CONFLICT_CHOICES: usize = 3;
 
 /// Which of the two panels takes the arrow keys: the list or the mail in the other panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

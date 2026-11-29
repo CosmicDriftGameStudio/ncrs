@@ -137,6 +137,21 @@ impl App {
         })
     }
 
+    /// Every mail account that is out of reach, worded "Firma: Passwort abgelehnt", for the
+    /// activity page.
+    pub(in crate::app) fn mail_trouble_lines(&self) -> Vec<String> {
+        let Some(mail) = self.mail.as_ref() else {
+            return Vec::new();
+        };
+        self.mail_accounts
+            .iter()
+            .filter_map(|account| {
+                let word = ncrs_mail_view::state_word(&mail.account_state(&account.id))?;
+                Some(format!("{}: {}", account.name, self.lang.text(word)))
+            })
+            .collect()
+    }
+
     /// The Mailboxes group of the drive menu: all inboxes first, then one row
     /// per account and folder, each with how many mails are new or why the
     /// account cannot be read.

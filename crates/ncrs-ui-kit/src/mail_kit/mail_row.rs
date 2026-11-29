@@ -7,6 +7,7 @@ use ncrs_core::Selection;
 use ncrs_i18n::Language;
 
 use crate::file_row::{state_glyph, tag_star, RowClick};
+use crate::format::{ellipsize_end, MONOSPACE_EM};
 use crate::hermes_state::{state_label, HermesFileState};
 use crate::kit::{self, Icon};
 use crate::layout::{HERMES_CELL_GAP, HERMES_COLUMN_WIDTH, TAG_COLUMN_WIDTH};
@@ -17,6 +18,7 @@ use crate::{APP_FONT, APP_FONT_BOLD};
 const DOT_DIAMETER: f32 = 7.0;
 const DOT_SLOT: f32 = 14.0;
 const MARK_GAP: f32 = 2.0;
+const SUBJECT_MARGIN: f32 = 12.0;
 const SPINNER_REST: f32 = 0.0;
 
 /// What the mark column of a row says.
@@ -103,6 +105,51 @@ pub fn mail_row<'a, 'text, M: Clone + 'a>(
     palette: &Palette,
     on_click: impl Fn(RowClick) -> M,
 ) -> Element<'a, M> {
+    mail_row_fitted(mail, None, panel_active, palette, on_click)
+}
+
+/// Characters of the monospace font that fit in `pixels` at `size`.
+fn chars_in(pixels: f32, size: f32) -> usize {
+    (pixels / (size * MONOSPACE_EM)).floor().max(1.0) as usize
+}
+
+/// The sender and subject cut with an ellipsis to the room a list `list_width` wide leaves them.
+fn fitted_texts(mail: &MailRow<'_>, list_width: f32) -> (String, String) {
+    let sender = ellipsize_end(
+        mail.sender,
+        chars_in(size::MAIL_SENDER_COLUMN, font_size::FILE),
+    );
+    let (gaps, account) = if mail.account.is_empty() {
+        (2.0, 0.0)
+    } else {
+        (3.0, size::MAIL_ACCOUNT_COLUMN)
+    };
+    let beside = TAG_COLUMN_WIDTH
+        + size::MAIL_MARK_COLUMN
+        + HERMES_COLUMN_WIDTH
+        + 2.0 * spacing::CELL_PADDING_X
+        + size::MAIL_SENDER_COLUMN
+        + account
+        + size::MAIL_DATE_COLUMN
+        + gaps * size::COLUMN_GAP
+        + SUBJECT_MARGIN;
+    let subject = ellipsize_end(mail.subject, chars_in(list_width - beside, font_size::FILE));
+    (sender, subject)
+}
+
+/// [`mail_row`] with the sender and subject cut by an ellipsis instead of clipped, for a list
+/// `list_width` pixels wide.
+pub fn mail_row_fitted<'a, 'text, M: Clone + 'a>(
+    mail: MailRow<'text>,
+    list_width: Option<f32>,
+    panel_active: bool,
+    palette: &Palette,
+    on_click: impl Fn(RowClick) -> M,
+) -> Element<'a, M> {
+    let (sender_text, subject_text) = match list_width {
+        Some(width) => fitted_texts(&mail, width),
+        None => (mail.sender.to_owned(), mail.subject.to_owned()),
+    };
     let highlighted = mail.mark.cursor && panel_active;
     let faded = mail.state != MailRowState::Normal && !highlighted;
     let ink = if faded {
@@ -137,10 +184,10 @@ pub fn mail_row<'a, 'text, M: Clone + 'a>(
     let fixed = |content: Element<'a, M>, width: f32| container(content).width(width).clip(true);
     let mut first_line = row![
         fixed(
-            line(mail.sender, sender_font, ink),
+            line(&sender_text, sender_font, ink),
             size::MAIL_SENDER_COLUMN
         ),
-        flexible(line(mail.subject, APP_FONT, ink), 1),
+        flexible(line(&subject_text, APP_FONT, ink), 1),
     ]
     .spacing(size::COLUMN_GAP);
     if !mail.account.is_empty() {

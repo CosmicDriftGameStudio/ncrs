@@ -190,6 +190,8 @@ fn add_files(form: &mut Compose, files: Vec<PathBuf>) {
             path,
             name,
             size: metadata.len(),
+            by_f5: false,
+            filed_in: None,
         });
     }
 }

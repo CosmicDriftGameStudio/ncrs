@@ -6,7 +6,7 @@ use iced::widget::{container, row, text, Row};
 use iced::{alignment, Element, Length, Theme};
 
 use crate::palette::Palette;
-use crate::theme::{self, font_size, size, spacing, DISABLED_OPACITY};
+use crate::theme::{self, font_size, size, spacing};
 
 /// Horizontal room inside a button, either side of the label.
 pub(in crate::kit) const BUTTON_PADDING_X: f32 = 10.0;
@@ -131,6 +131,41 @@ pub(in crate::kit) fn cap<'a, M: Clone + 'a>(
     .into()
 }
 
+/// The key cap on a button of `tone`: in the ink of the button's text, so it stays readable on
+/// the fill; on a disabled button in the readable disabled ink.
+fn tone_cap<'a, M: Clone + 'a>(
+    label: &str,
+    tone: Tone,
+    enabled: bool,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let ink = if !enabled {
+        theme::disabled_ink(palette, palette.panel)
+    } else {
+        match tone {
+            Tone::Primary => palette.primary_button().1,
+            Tone::Danger => palette.cursor_text,
+            Tone::Secondary | Tone::DangerOutline | Tone::OnAccent | Tone::Warning => {
+                return cap(label, false, palette);
+            }
+        }
+    };
+    let base = theme::key_cap(palette, false);
+    container(
+        text(label.to_owned())
+            .size(font_size::KEY_CAP)
+            .wrapping(Wrapping::None),
+    )
+    .padding([0.0, spacing::XS - 1.0])
+    .style(move |theme: &Theme| {
+        let mut style = base(theme);
+        style.text_color = Some(ink);
+        style.border.color = ink.scale_alpha(CAP_OUTLINE_ALPHA);
+        style
+    })
+    .into()
+}
+
 fn tone_style(
     palette: &Palette,
     tone: Tone,
@@ -141,6 +176,8 @@ fn tone_style(
     let danger_outline = theme::danger_outline_button(palette);
     let on_accent = theme::on_accent_button(palette);
     let warning = theme::space::warning_outline_button(palette);
+    let ink = theme::disabled_ink(palette, palette.panel);
+    let border = palette.border_inactive;
     move |theme, status| {
         let disabled = matches!(status, widget_button::Status::Disabled);
         // A disabled button keeps its fill and outline, only fainter: without
@@ -159,11 +196,9 @@ fn tone_style(
             Tone::Warning => warning(theme, shown),
         };
         if disabled {
-            style.background = style
-                .background
-                .map(|background| background.scale_alpha(DISABLED_OPACITY));
-            style.text_color = style.text_color.scale_alpha(DISABLED_OPACITY);
-            style.border.color = style.border.color.scale_alpha(DISABLED_OPACITY);
+            style.background = None;
+            style.text_color = ink;
+            style.border.color = border;
         }
         style
     }
@@ -263,7 +298,7 @@ pub fn enter_button<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let content = row![
         label_text(label),
-        cap(ENTER_KEY, on_press.is_some(), palette)
+        tone_cap(ENTER_KEY, tone, on_press.is_some(), palette)
     ]
     .spacing(spacing::XS)
     .align_y(alignment::Vertical::Center);
@@ -278,10 +313,12 @@ pub fn key_button<'a, M: Clone + 'a>(
     tone: Tone,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let is_filled = on_press.is_some() && tone.is_filled();
-    let content = row![label_text(label), cap(key, is_filled, palette)]
-        .spacing(spacing::XS)
-        .align_y(alignment::Vertical::Center);
+    let content = row![
+        label_text(label),
+        tone_cap(key, tone, on_press.is_some(), palette)
+    ]
+    .spacing(spacing::XS)
+    .align_y(alignment::Vertical::Center);
     sized_button(content.into(), on_press, tone, palette)
 }
 
@@ -340,7 +377,7 @@ pub fn icon_button<'a, M: Clone + 'a>(
         Tone::Danger | Tone::OnAccent => palette.cursor_text,
     };
     let ink = if on_press.is_none() {
-        tone_ink.scale_alpha(DISABLED_OPACITY)
+        theme::disabled_ink(palette, palette.panel)
     } else {
         tone_ink
     };
@@ -382,7 +419,7 @@ pub fn toolbar_button<'a, M: Clone + 'a>(
         Tone::Danger => palette.cursor_text.scale_alpha(KEY_ON_FILL_ALPHA),
     };
     let key_ink = if on_press.is_none() {
-        tone_ink.scale_alpha(DISABLED_OPACITY)
+        theme::disabled_ink(palette, palette.panel)
     } else {
         tone_ink
     };

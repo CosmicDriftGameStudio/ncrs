@@ -56,7 +56,7 @@ pub fn groups<'a>(
         Group {
             intro: None,
             title: lang.text(Msg::ActivityPageGroupNow).to_owned(),
-            rows: vec![now_row(status, lang, palette)],
+            rows: now_rows(state, status, lang, palette),
         },
         Group {
             intro: None,
@@ -116,6 +116,32 @@ fn stage_rows<'a>(
             )
         })
         .collect()
+}
+
+/// The status line, and under it the mailboxes with trouble and the way to the
+/// Accounts page.
+fn now_rows<'a>(
+    state: &ActivityPage,
+    status: Option<HermesStatus>,
+    lang: Language,
+    palette: &Palette,
+) -> Vec<SettingRow<'a, Message>> {
+    let mut rows = vec![now_row(status, lang, palette)];
+    if !state.mailbox_trouble().is_empty() {
+        rows.push(said(
+            fill_template(
+                lang.text(Msg::ActivityPageMailboxTrouble),
+                &[("{trouble}", &state.mailbox_trouble().join(" \u{b7} "))],
+            ),
+            vec![RowButton::new(
+                lang.text(Msg::ActivityPageOpenAccounts),
+                Some(send(ActivityMessage::OpenAccounts)),
+                Tone::Secondary,
+            )],
+            palette,
+        ));
+    }
+    rows
 }
 
 /// The status line, with the numbers that have a page of their own as links.
@@ -267,14 +293,25 @@ fn result_row<'a>(
     let result = state.result()?;
     let mut text = match result.stayed.as_slice() {
         [] => lang.text(Msg::ActivityPageUndoDone).to_owned(),
-        [first, ..] => fill_template(
-            lang.text(Msg::ActivityPageUndoStayed),
-            &[
-                ("{files}", &files_text(result.stayed.len(), lang)),
-                ("{file}", &file_name(first)),
-                ("{folder}", &folder_of(first)),
-            ],
-        ),
+        [first, rest @ ..] => {
+            let reason = if rest.is_empty() {
+                Msg::ActivityPageUndoStayedReasonOne
+            } else {
+                Msg::ActivityPageUndoStayedReasonMany
+            };
+            format!(
+                "{} {}",
+                fill_template(
+                    lang.text(Msg::ActivityPageUndoStayed),
+                    &[
+                        ("{files}", &files_text(result.stayed.len(), lang)),
+                        ("{file}", &file_name(first)),
+                        ("{folder}", &folder_of(first)),
+                    ],
+                ),
+                lang.text(reason)
+            )
+        }
     };
     if result.mails_left > 0 {
         text = format!(
@@ -320,7 +357,9 @@ fn batch_row<'a>(
         when = format!(
             "{when} \u{b7} {} {undone_at}",
             lang.text(Msg::ActivityPageUndone)
-        );
+        )
+        .trim_end()
+        .to_owned();
     }
     let (title, count) = match &batch.mail {
         Some(mail) => (

@@ -65,6 +65,10 @@ pub(in crate::filing) struct GroupedRun {
     pub activity: ActivityBatch,
     pub documents: Vec<(DocumentId, PathBuf)>,
     pub undone_files: Vec<PathBuf>,
+    /// Items still `Moved`: nothing of the run was taken back for them.
+    pub still_moved: usize,
+    /// An undo went over the run: some item is `Undone` or `UndoSkipped`.
+    pub undo_ran: bool,
 }
 
 pub(in crate::filing) fn grouped_by_run(
@@ -89,6 +93,8 @@ pub(in crate::filing) fn grouped_by_run(
                 },
                 documents: Vec::new(),
                 undone_files: Vec::new(),
+                still_moved: 0,
+                undo_ran: false,
             });
         }
         let Some(group) = grouped.iter_mut().find(|group| group.activity.run == run) else {
@@ -98,6 +104,11 @@ pub(in crate::filing) fn grouped_by_run(
         group.activity.undone &= undone;
         group.activity.undone_at = group.activity.undone_at.max(info.undone_at);
         for item in items {
+            match item.state {
+                JournalState::Moved => group.still_moved += 1,
+                JournalState::Undone | JournalState::UndoSkipped => group.undo_ran = true,
+                _ => {}
+            }
             if item.state == JournalState::UndoSkipped {
                 group.activity.stayed.push(item.to.clone());
             }
@@ -131,6 +142,12 @@ impl GroupedRun {
                         .all(|listed| listed.moved.as_ref().is_some_and(|moved| moved.is_back));
                 self.activity.undone = all_back;
             }
+        }
+        // An undo that left a file behind does not mark the batch (a later
+        // undo may try it again), yet the run counts as taken back: nothing
+        // of it is still filed.
+        if !self.activity.undone && self.undo_ran && self.still_moved == 0 {
+            self.activity.undone = true;
         }
         if !self.activity.undone {
             self.activity.undone_at = None;

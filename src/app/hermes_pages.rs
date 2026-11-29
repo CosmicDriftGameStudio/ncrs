@@ -23,9 +23,17 @@ impl App {
             Some(page) => {
                 let outcome =
                     self.with_hermes(|hermes, ctx| ncrs_hermes_ui::show_page(hermes, page, ctx));
+                self.refresh_activity_trouble();
                 self.run_hermes_outcome(outcome)
             }
             None => ncrs_hermes_ui::leave_pages(&mut self.hermes).map(Message::from),
+        }
+    }
+
+    fn refresh_activity_trouble(&mut self) {
+        let trouble = self.mail_trouble_lines();
+        if let Some(page) = self.hermes.activity.as_mut() {
+            page.set_mailbox_trouble(trouble);
         }
     }
 
@@ -57,6 +65,7 @@ impl App {
             _ => return Task::none(),
         };
         let outcome = self.with_hermes(|hermes, ctx| ncrs_hermes_ui::update(hermes, page, ctx));
+        self.refresh_activity_trouble();
         let ran = outcome.map_or_else(Task::none, |ran| self.run_hermes_outcome(ran));
         Task::batch([ran, self.restart_mail_once_the_index_exists()])
     }

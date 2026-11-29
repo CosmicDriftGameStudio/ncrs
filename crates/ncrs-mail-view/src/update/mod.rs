@@ -623,7 +623,21 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::WhichMail(mails) => {
             if mails.len() > 1 {
-                state.move_picker = Some(which_mail_picker(mails));
+                let named = mails
+                    .into_iter()
+                    .map(|(mail, line)| {
+                        let label = state
+                            .mailboxes()
+                            .iter()
+                            .find(|mailbox| mailbox.account == mail.account)
+                            .map_or(mail.account.as_str(), |mailbox| {
+                                mailbox.account_label.as_str()
+                            });
+                        let labelled = format!("{line} · {label}");
+                        (mail, labelled)
+                    })
+                    .collect();
+                state.move_picker = Some(which_mail_picker(named));
             }
             nothing()
         }

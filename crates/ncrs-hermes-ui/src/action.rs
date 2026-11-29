@@ -94,6 +94,9 @@ pub enum Action {
     },
     /// The mail opens in the mail tab.
     ShowMail(ncrs_index::DocumentId),
+    /// Shows the Accounts page of the settings, from the activity page that
+    /// names a mailbox with trouble.
+    OpenAccounts,
     /// Opens the filing tab on this mail source.
     OpenMailPlan(ncrs_intake::MailSortSource),
     /// Asks for the folder of a source, starting at the path if there is one.

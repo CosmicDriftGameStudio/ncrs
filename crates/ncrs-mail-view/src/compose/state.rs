@@ -80,6 +80,10 @@ pub struct Attachment {
     pub path: PathBuf,
     pub name: String,
     pub size: u64,
+    /// Put in by F5 in the other panel.
+    pub by_f5: bool,
+    /// The folder Hermes filed the file into, when the index knows the file as filed.
+    pub filed_in: Option<String>,
 }
 
 /// The question when the form is left.
@@ -119,6 +123,8 @@ pub struct Shown {
     /// "{count} · together {size}".
     pub attachments_total: String,
     pub trouble: String,
+    /// `(label, reason)` of the accounts the mail cannot leave from right now.
+    pub unavailable: Vec<(String, String)>,
 }
 
 #[derive(Debug, Clone)]

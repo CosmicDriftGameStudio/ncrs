@@ -120,6 +120,16 @@ fn mailbox(
     }
 }
 
+/// The rule that files the mails of a sender: named after the company, as the rules are.
+fn rule_of(sender: &str) -> &str {
+    let mut words = sender.split_whitespace();
+    match words.next() {
+        Some("Deutsche") => words.next().unwrap_or(sender),
+        Some(first) => first,
+        None => sender,
+    }
+}
+
 fn item(account: &str, label: &str, folder: &str, number: i64, age_hours: u64) -> MailItem {
     let (sender, subject) = SENDERS_AND_SUBJECTS[(number as usize) % SENDERS_AND_SUBJECTS.len()];
     let place = number as usize;
@@ -136,8 +146,10 @@ fn item(account: &str, label: &str, folder: &str, number: i64, age_hours: u64) -
         attachments: attachments_of(kind_of(sender)).len() as u32,
         gone_since: None,
         detail: match place % 4 {
-            0 => "Recognized: invoice · 64.00 € · rule Telekom → ~/Documents/Rechnungen/2026"
-                .to_owned(),
+            0 => format!(
+                "Recognized: invoice · 64.00 € · rule {} → ~/Documents/Rechnungen/2026",
+                rule_of(sender)
+            ),
             1 => "Waiting for you: fits two targets".to_owned(),
             _ => String::new(),
         },
@@ -227,14 +239,34 @@ fn body_of(item: &MailItem) -> MailBody {
             rule_name: Some("Stadtwerke".to_owned()),
             recognized: Some(ncrs_mail_view::Recognized {
                 kind: Some("Rechnung".to_owned()),
-                amount: Some("64,00 EUR".to_owned()),
+                amount: Some("122,00 EUR".to_owned()),
                 date: None,
             }),
             waiting: false,
         }),
-        earlier: Vec::new(),
+        earlier: if kind == 0 {
+            vec![
+                ncrs_mail_view::EarlierMail {
+                    id: id(24),
+                    subject: "Ihre Abschlagsrechnung November".to_owned(),
+                    sent_at: Some(now() - Duration::from_secs(30 * 24 * 3_600)),
+                },
+                ncrs_mail_view::EarlierMail {
+                    id: id(36),
+                    subject: "Ihre Abschlagsrechnung Oktober".to_owned(),
+                    sent_at: Some(now() - Duration::from_secs(60 * 24 * 3_600)),
+                },
+                ncrs_mail_view::EarlierMail {
+                    id: id(48),
+                    subject: "Jahresabrechnung 2025".to_owned(),
+                    sent_at: Some(now() - Duration::from_secs(150 * 24 * 3_600)),
+                },
+            ]
+        } else {
+            Vec::new()
+        },
         source_text: String::new(),
-        remote_images: 0,
+        remote_images: if kind == 0 { 3 } else { 0 },
     }
 }
 

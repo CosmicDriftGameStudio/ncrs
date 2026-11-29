@@ -38,6 +38,17 @@ mod ui_tests {
     const WINDOW: Size = Size::new(1740.0, 1130.0);
 
     fn matches_picture(state: &State, app: &Ctx, reference: &str) -> bool {
+        matches_picture_at(state, app, reference, std::path::Path::new("/Users/marc"))
+    }
+
+    /// `home` is where "~" points: a test with attachments passes the folder
+    /// its files lie under, so their line reads "~/Documents/…" on every machine.
+    fn matches_picture_at(
+        state: &State,
+        app: &Ctx,
+        reference: &str,
+        home: &std::path::Path,
+    ) -> bool {
         let palette = ThemePreset::Cosmic.palette();
         let keys = MailKeys::defaults_for(true);
         let ctx = ViewCtx {
@@ -49,6 +60,7 @@ mod ui_tests {
             since: since(),
             disk_warning: None,
             space_key: "",
+            home,
             plan_sources: &[],
         };
         let _ = app;
@@ -80,6 +92,7 @@ mod ui_tests {
             since: since(),
             disk_warning: None,
             space_key: "",
+            home: std::path::Path::new("/Users/marc"),
             plan_sources: &[],
         };
         let mut simulator = Simulator::with_size(
@@ -134,6 +147,29 @@ mod ui_tests {
         answer(&mut state, list, &fake, &app);
         read_current(&mut state, &fake, &app);
         assert!(matches_picture(&state, &app, "tests/snapshots/mail-read"));
+    }
+
+    #[test]
+    fn mail_read_filed() {
+        let fake = Arc::new(Fake::crowded());
+        let app = ctx_of(&fake);
+        let (mut state, _task) = open_reading(
+            MailRef {
+                id: id(12),
+                account: PRIVAT.to_owned(),
+                folder: INBOX.to_owned(),
+            },
+            &app,
+        );
+        answer(&mut state, Job::Boxes, &fake, &app);
+        let list = ncrs_mail_view::list_job(&state);
+        answer(&mut state, list, &fake, &app);
+        read_current(&mut state, &fake, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-read-filed"
+        ));
     }
 
     #[test]
@@ -269,11 +305,11 @@ mod ui_tests {
         let mails = vec![
             (
                 state.items()[1].reference(),
-                "Telekom Deutschland · Ihre Rechnung für November · privat".to_owned(),
+                "Telekom Deutschland · Ihre Rechnung für November".to_owned(),
             ),
             (
                 state.items()[3].reference(),
-                "Steuerbüro Lange · Rückfragen zur Steuererklärung · privat".to_owned(),
+                "Steuerbüro Lange · Rückfragen zur Steuererklärung".to_owned(),
             ),
         ];
         send(&mut state, Message::WhichMail(mails), &app);
@@ -329,8 +365,8 @@ mod ui_tests {
         ));
     }
 
-    fn files_in(names: &[(&str, usize)]) -> Vec<std::path::PathBuf> {
-        let folder = std::env::temp_dir().join("ncrs-mail-snapshot-files");
+    fn files_in(home: &std::path::Path, names: &[(&str, usize)]) -> Vec<std::path::PathBuf> {
+        let folder = home.join("Documents");
         std::fs::create_dir_all(&folder).unwrap();
         names
             .iter()
@@ -346,13 +382,17 @@ mod ui_tests {
         send(state, Message::Compose(message), app);
     }
 
-    fn files_form(fake: &Arc<Fake>) -> (State, Ctx) {
+    fn files_form(fake: &Arc<Fake>) -> (State, Ctx, tempfile::TempDir) {
         let (mut state, app) = all_inboxes(fake);
-        let files = files_in(&[
-            ("Bescheid_Einkommensteuer_2025.pdf", 482_000),
-            ("Rechnung_R0023318.pdf", 96_300),
-            ("Kontoauszug_Oktober.pdf", 1_240_000),
-        ]);
+        let home = tempfile::tempdir().unwrap();
+        let files = files_in(
+            home.path(),
+            &[
+                ("Bescheid_Einkommensteuer_2025.pdf", 482_000),
+                ("Rechnung_R0023318.pdf", 96_300),
+                ("Kontoauszug_Oktober.pdf", 1_240_000),
+            ],
+        );
         let _focus = start_files(&mut state, files, &app);
         compose_message(
             &mut state,
@@ -370,7 +410,7 @@ mod ui_tests {
             ),
             &app,
         );
-        (state, app)
+        (state, app, home)
     }
 
     #[test]
@@ -398,24 +438,25 @@ mod ui_tests {
     #[test]
     fn mail_files_form_with_proposals() {
         let fake = Arc::new(Fake::crowded());
-        let (mut state, app) = files_form(&fake);
+        let (mut state, app, home) = files_form(&fake);
         compose_message(
             &mut state,
             ComposeMessage::Input(ComposeField::To, "steu".to_owned()),
             &app,
         );
         answer(&mut state, Job::Suggest("steu".to_owned()), &fake, &app);
-        assert!(matches_picture(
+        assert!(matches_picture_at(
             &state,
             &app,
-            "tests/snapshots/mail-compose-files"
+            "tests/snapshots/mail-compose-files",
+            home.path()
         ));
     }
 
     #[test]
     fn mail_form_sending() {
         let fake = Arc::new(Fake::crowded());
-        let (mut state, app) = files_form(&fake);
+        let (mut state, app, home) = files_form(&fake);
         compose_message(&mut state, ComposeMessage::Send, &app);
         compose_message(
             &mut state,
@@ -425,25 +466,27 @@ mod ui_tests {
             },
             &app,
         );
-        assert!(matches_picture(
+        assert!(matches_picture_at(
             &state,
             &app,
-            "tests/snapshots/mail-compose-sending"
+            "tests/snapshots/mail-compose-sending",
+            home.path()
         ));
     }
 
     #[test]
     fn mail_form_sent() {
         let fake = Arc::new(Fake::crowded());
-        let (mut state, app) = files_form(&fake);
+        let (mut state, app, home) = files_form(&fake);
         compose_message(&mut state, ComposeMessage::Send, &app);
         let outgoing = ncrs_mail_view::sending(&state).unwrap();
         let finished = ncrs_mail_view::run_send(fake.as_ref(), &outgoing, |_, _| {});
         send(&mut state, finished, &app);
-        assert!(matches_picture(
+        assert!(matches_picture_at(
             &state,
             &app,
-            "tests/snapshots/mail-compose-sent"
+            "tests/snapshots/mail-compose-sent",
+            home.path()
         ));
     }
 
@@ -451,27 +494,29 @@ mod ui_tests {
     fn mail_form_not_sent() {
         let fake = Arc::new(Fake::crowded());
         *fake.send_failure.lock().unwrap() = Some(ncrs_mail::SendFailure::TooLarge);
-        let (mut state, app) = files_form(&fake);
+        let (mut state, app, home) = files_form(&fake);
         compose_message(&mut state, ComposeMessage::Send, &app);
         let outgoing = ncrs_mail_view::sending(&state).unwrap();
         let finished = ncrs_mail_view::run_send(fake.as_ref(), &outgoing, |_, _| {});
         send(&mut state, finished, &app);
-        assert!(matches_picture(
+        assert!(matches_picture_at(
             &state,
             &app,
-            "tests/snapshots/mail-compose-not-sent"
+            "tests/snapshots/mail-compose-not-sent",
+            home.path()
         ));
     }
 
     #[test]
     fn mail_form_keep_draft_question() {
         let fake = Arc::new(Fake::crowded());
-        let (mut state, app) = files_form(&fake);
+        let (mut state, app, home) = files_form(&fake);
         send(&mut state, Message::Escape, &app);
-        assert!(matches_picture(
+        assert!(matches_picture_at(
             &state,
             &app,
-            "tests/snapshots/mail-compose-ask"
+            "tests/snapshots/mail-compose-ask",
+            home.path()
         ));
     }
 }

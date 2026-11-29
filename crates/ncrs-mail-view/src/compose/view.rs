@@ -16,6 +16,7 @@ use ncrs_ui_kit::column_header::ColumnLayout;
 use ncrs_ui_kit::compare_cell::CompareCell;
 use ncrs_ui_kit::confirm::ConfirmButton;
 use ncrs_ui_kit::file_row::{file_row, RowExtras, SizeProgress};
+use ncrs_ui_kit::format::home_relative;
 use ncrs_ui_kit::git_mark::GitCell;
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::mail_kit::{
@@ -204,7 +205,9 @@ fn head<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a
                     palette,
                 ));
             }
-            progress(SendPhase::Failed, actions)
+            column![progress(SendPhase::Failed, actions), buttons(ctx, true)]
+                .spacing(spacing::M)
+                .into()
         }
     }
 }
@@ -252,7 +255,7 @@ fn from_choice<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMe
         .iter()
         .position(|(account, _)| *account == form.account)
         .unwrap_or_default();
-    segment_choice(
+    let choice = segment_choice(
         SegmentChoice {
             title: ctx.lang.text(Msg::MailViewFactFrom),
             options,
@@ -261,7 +264,22 @@ fn from_choice<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMe
             focused: false,
         },
         ctx.palette,
-    )
+    );
+    let mut column = column![choice].spacing(spacing::XS);
+    for (label, reason) in &form.shown.unavailable {
+        column = column.push(
+            row![
+                kit::dim(format!("{label}: {reason} ·"), ctx.palette),
+                kit::text_link(
+                    ctx.lang.text(Msg::MailViewComposeOpenAccounts),
+                    ComposeMessage::OpenAccounts,
+                    ctx.palette,
+                ),
+            ]
+            .spacing(spacing::XS),
+        );
+    }
+    column.into()
 }
 
 fn address_row<'a>(
@@ -340,6 +358,27 @@ fn entry_of(file: &Attachment) -> FileEntry {
     }
 }
 
+/// The second line of an attachment: where the file lies and what Hermes did with it.
+fn attachment_detail(file: &Attachment, ctx: ViewCtx<'_>) -> String {
+    let mut parts: Vec<String> = file
+        .path
+        .parent()
+        .map(|folder| home_relative(folder, ctx.home))
+        .into_iter()
+        .collect();
+    if let Some(folder) = &file.filed_in {
+        parts.push(fill(
+            ctx.lang,
+            Msg::MailViewComposeAttachmentFiled,
+            &[("{folder}", folder)],
+        ));
+    }
+    if file.by_f5 {
+        parts.push(ctx.lang.text(Msg::MailViewComposeAttachedByF5).to_owned());
+    }
+    parts.join(" · ")
+}
+
 fn attachment_row<'a>(
     index: usize,
     file: &Attachment,
@@ -365,7 +404,12 @@ fn attachment_row<'a>(
         },
     );
     row![
-        container(listed).width(Length::Fill),
+        column![
+            listed,
+            container(kit::dim(attachment_detail(file, ctx), ctx.palette))
+                .padding(Padding::ZERO.left(spacing::L))
+        ]
+        .width(Length::Fill),
         kit::small_button(
             "×",
             Some(ComposeMessage::RemoveAttachment(index)),

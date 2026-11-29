@@ -74,7 +74,7 @@ mod ui_tests {
             recognised: day.is_multiple_of(2).then(|| MailRecognised {
                 kind: Some("Invoice".to_owned()),
                 amount: None,
-                date: None,
+                date: chrono::NaiveDate::from_ymd_opt(2026, 10, day),
             }),
         }
     }
@@ -131,7 +131,9 @@ mod ui_tests {
         }
         search.mail.ask("rent");
         search.mail.ran(hits);
-        search.cursor = Some(4);
+        // On a mail that Hermes filed, so the cursor row shows the mark,
+        // "Recognised" and the attachment.
+        search.cursor = Some(6);
         search
     }
 

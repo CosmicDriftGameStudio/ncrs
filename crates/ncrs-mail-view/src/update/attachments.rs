@@ -7,34 +7,96 @@ use super::{ask, nothing, Outcome};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::state::{
-    MovePicker, PickerPurpose, SaveConflict, State, CONFLICT_KEEP_BOTH, CONFLICT_REPLACE,
-    CONFLICT_SKIP,
+    MovePicker, PickerPurpose, SaveConflict, State, CONFLICT_ALL, CONFLICT_CHOICES,
+    CONFLICT_KEEP_BOTH, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 
-pub(in crate::update) fn resolve_conflict(conflict: SaveConflict, choice: &str) -> Outcome {
+const CHECKED: &str = "✓ ";
+
+/// The menu that asks what to do with the file that is there already. The choices apply to the
+/// first clashing file, or, with "for all files" on, to every one that is left.
+fn conflict_picker(conflict: SaveConflict, cursor: usize, ctx: &Ctx) -> MovePicker {
+    let name = conflict
+        .existing
+        .first()
+        .and_then(|path| path.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let label = |msg: Msg| crate::texts::fill(ctx.lang, msg, &[("{name}", &name)]);
+    let mut folders = vec![
+        (
+            CONFLICT_REPLACE.to_owned(),
+            label(Msg::MailViewConflictReplace),
+        ),
+        (
+            CONFLICT_KEEP_BOTH.to_owned(),
+            label(Msg::MailViewConflictKeepBoth),
+        ),
+        (CONFLICT_SKIP.to_owned(), label(Msg::MailViewConflictSkip)),
+    ];
+    if conflict.clashing_parts.len() > 1 {
+        let all = ctx.lang.text(Msg::ConflictApplyAll);
+        folders.push((
+            CONFLICT_ALL.to_owned(),
+            if conflict.for_all {
+                format!("{CHECKED}{all}")
+            } else {
+                all.to_owned()
+            },
+        ));
+    }
+    MovePicker {
+        purpose: PickerPurpose::SaveConflict(conflict),
+        folders,
+        cursor,
+    }
+}
+
+pub(in crate::update) fn resolve_conflict(
+    state: &mut State,
+    mut conflict: SaveConflict,
+    choice: &str,
+    ctx: &Ctx,
+) -> Outcome {
+    if choice == CONFLICT_ALL {
+        conflict.for_all = !conflict.for_all;
+        let last = CONFLICT_CHOICES;
+        state.move_picker = Some(conflict_picker(conflict, last, ctx));
+        return nothing();
+    }
+    let decided = if conflict.for_all {
+        conflict.clashing_parts.len()
+    } else {
+        1
+    };
+    let decided_parts: Vec<String> = conflict.clashing_parts.drain(..decided).collect();
+    let decided_files: Vec<std::path::PathBuf> = conflict.existing.drain(..decided).collect();
+    match choice {
+        CONFLICT_REPLACE => conflict.replace.extend(decided_files),
+        CONFLICT_SKIP => conflict.skipped.extend(decided_parts),
+        _ => {}
+    }
+    if !conflict.clashing_parts.is_empty() {
+        state.move_picker = Some(conflict_picker(conflict, 0, ctx));
+        return nothing();
+    }
     let SaveConflict {
         mail,
-        parts: all_parts,
-        existing,
-        clashing_parts,
+        parts,
+        replace,
+        skipped,
+        ..
     } = conflict;
-    let (parts, replace) = match choice {
-        CONFLICT_REPLACE => (all_parts, existing),
-        CONFLICT_SKIP => (
-            all_parts
-                .into_iter()
-                .filter(|part| !clashing_parts.contains(part))
-                .collect(),
-            Vec::new(),
-        ),
-        _ => (all_parts, Vec::new()),
-    };
-    if parts.is_empty() {
+    let kept_parts: Vec<String> = parts
+        .into_iter()
+        .filter(|part| !skipped.contains(part))
+        .collect();
+    if kept_parts.is_empty() {
         return nothing();
     }
     ask(Action::SaveAttachments {
         mail,
-        parts,
+        parts: kept_parts,
         replace,
     })
 }
@@ -91,33 +153,20 @@ pub(in crate::update) fn save_attachments(state: &mut State, ctx: &Ctx) -> Outco
             replace: Vec::new(),
         });
     }
-    let name = clashing
-        .first()
-        .and_then(|(_, path)| path.file_name())
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
     let (clashing_parts, existing): (Vec<String>, Vec<std::path::PathBuf>) =
         clashing.into_iter().unzip();
-    let label = |msg: Msg| crate::texts::fill(ctx.lang, msg, &[("{name}", &name)]);
-    state.move_picker = Some(MovePicker {
-        purpose: PickerPurpose::SaveConflict(SaveConflict {
+    state.move_picker = Some(conflict_picker(
+        SaveConflict {
             mail,
             parts,
             existing,
             clashing_parts,
-        }),
-        folders: vec![
-            (
-                CONFLICT_REPLACE.to_owned(),
-                label(Msg::MailViewConflictReplace),
-            ),
-            (
-                CONFLICT_KEEP_BOTH.to_owned(),
-                label(Msg::MailViewConflictKeepBoth),
-            ),
-            (CONFLICT_SKIP.to_owned(), label(Msg::MailViewConflictSkip)),
-        ],
-        cursor: 0,
-    });
+            replace: Vec::new(),
+            skipped: Vec::new(),
+            for_all: false,
+        },
+        0,
+        ctx,
+    ));
     nothing()
 }

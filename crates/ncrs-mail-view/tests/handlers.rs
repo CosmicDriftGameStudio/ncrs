@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use ncrs_mail_view::{
     open_reading, run_job, Action, Failure, Job, MailRef, Message, Pane, PickerPurpose, RowEntry,
-    Scope, SourceError, CONFLICT_KEEP_BOTH, CONFLICT_REPLACE, CONFLICT_SKIP,
+    Scope, SourceError, CONFLICT_ALL, CONFLICT_KEEP_BOTH, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 
 use common::{
@@ -535,4 +535,86 @@ fn saved_attachments_say_the_file_and_the_folder_and_several_say_how_many() {
     assert_eq!(state.notice(), Some("Saved 2 files to Downloads"));
     send(&mut state, Message::Down, &ctx);
     assert_eq!(state.notice(), None);
+}
+
+#[test]
+fn two_clashing_files_are_asked_one_by_one_unless_for_all_is_on() {
+    let folder = tempfile::tempdir().unwrap();
+    for name in ["Buchung.pdf", "Bahncard Übersicht.pdf"] {
+        std::fs::write(folder.path().join(name), b"old").unwrap();
+    }
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
+    ctx.save_folder = Some(folder.path().to_path_buf());
+    go_to(&mut state, 8, &fake, &ctx);
+
+    send(&mut state, Message::SaveAttachments, &ctx);
+    assert_eq!(state.move_picker().unwrap().folders.len(), 4);
+    send(
+        &mut state,
+        Message::MenuPicked(CONFLICT_KEEP_BOTH.to_owned()),
+        &ctx,
+    );
+    assert!(
+        state.move_picker().is_some(),
+        "the second file is asked about on its own"
+    );
+    let saved = send(
+        &mut state,
+        Message::MenuPicked(CONFLICT_SKIP.to_owned()),
+        &ctx,
+    );
+    match saved.as_slice() {
+        [Action::SaveAttachments { parts, replace, .. }] => {
+            assert_eq!(parts.len(), 1);
+            assert!(replace.is_empty());
+        }
+        other => panic!("expected one save action, got {other:?}"),
+    }
+
+    send(&mut state, Message::SaveAttachments, &ctx);
+    send(
+        &mut state,
+        Message::MenuPicked(CONFLICT_ALL.to_owned()),
+        &ctx,
+    );
+    assert!(
+        state.move_picker().is_some(),
+        "switching for all on keeps the question open"
+    );
+    let once = send(
+        &mut state,
+        Message::MenuPicked(CONFLICT_KEEP_BOTH.to_owned()),
+        &ctx,
+    );
+    assert!(state.move_picker().is_none(), "asked once for both files");
+    match once.as_slice() {
+        [Action::SaveAttachments { parts, replace, .. }] => {
+            assert_eq!(parts.len(), 2);
+            assert!(replace.is_empty());
+        }
+        other => panic!("expected one save action, got {other:?}"),
+    }
+}
+
+#[test]
+fn the_which_mail_menu_names_the_account_as_the_list_does() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let mails = vec![
+        (
+            state.items()[2].reference(),
+            "Telekom · Rechnung".to_owned(),
+        ),
+        (
+            state.items()[5].reference(),
+            "Sparkasse · Kontoauszug".to_owned(),
+        ),
+    ];
+    send(&mut state, Message::WhichMail(mails), &ctx);
+    let picker = state.move_picker().unwrap();
+    assert!(picker
+        .folders
+        .iter()
+        .all(|(_, line)| line.ends_with(" · Privat")));
 }

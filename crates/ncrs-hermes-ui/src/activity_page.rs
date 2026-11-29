@@ -49,8 +49,12 @@ pub struct ActivityPage {
     stages: Vec<ActivityRuleStage>,
     /// An undo is under way.
     undoing: bool,
+    /// The run the undo under way takes back; `None` for one mail of a run.
+    undoing_run: Option<BatchId>,
     result: Option<UndoResult>,
     questions: VecDeque<RuleQuestion>,
+    /// The mail accounts with trouble, each worded "Firma: Passwort abgelehnt".
+    mailbox_trouble: Vec<String>,
 }
 
 impl ActivityPage {
@@ -64,9 +68,24 @@ impl ActivityPage {
             asking_mail: None,
             stages: Vec::new(),
             undoing: false,
+            undoing_run: None,
             result: None,
             questions: VecDeque::new(),
+            mailbox_trouble: Vec::new(),
         }
+    }
+
+    pub fn with_mailbox_trouble(mut self, trouble: Vec<String>) -> Self {
+        self.mailbox_trouble = trouble;
+        self
+    }
+
+    pub fn set_mailbox_trouble(&mut self, trouble: Vec<String>) {
+        self.mailbox_trouble = trouble;
+    }
+
+    pub fn mailbox_trouble(&self) -> &[String] {
+        &self.mailbox_trouble
     }
 
     /// Writes the times of the runs in UTC instead of the local zone, for
@@ -207,6 +226,7 @@ impl ActivityPage {
     pub fn begin_undo(&mut self) -> Option<BatchId> {
         let run = self.asking.take()?;
         self.undoing = true;
+        self.undoing_run = Some(run);
         Some(run)
     }
 
@@ -216,6 +236,7 @@ impl ActivityPage {
 
     pub fn undone(&mut self, report: &ActivityUndo) {
         self.undoing = false;
+        self.mark_taken_back(report);
         self.result = Some(UndoResult {
             stayed: report.stayed.clone(),
             mails_left: report.mails_left.len(),
@@ -227,8 +248,31 @@ impl ActivityPage {
             }));
     }
 
+    /// The row of the run shows "rückgängig gemacht" at once, before the runs
+    /// are read again; a file that stayed does not keep the run open, only a
+    /// mail that could not go back does.
+    fn mark_taken_back(&mut self, report: &ActivityUndo) {
+        let Some(run) = self.undoing_run.take() else {
+            return;
+        };
+        if !report.mails_left.is_empty() {
+            return;
+        }
+        if let Reading::Loaded(batches) = &mut self.reading {
+            if let Some(batch) = batches.iter_mut().find(|batch| batch.run == run) {
+                batch.undone = true;
+                if let Some(mail) = batch.mail.as_mut() {
+                    for listed in &mut mail.mails {
+                        listed.is_undone = true;
+                    }
+                }
+            }
+        }
+    }
+
     pub fn undo_failed(&mut self) {
         self.undoing = false;
+        self.undoing_run = None;
     }
 
     pub fn result(&self) -> Option<&UndoResult> {
@@ -288,6 +332,43 @@ mod tests {
         assert!(page.dialog_is_open());
         assert!(page.cancel_undo());
         assert!(!page.dialog_is_open());
+    }
+
+    fn report(stayed: Vec<PathBuf>, mails_left: Vec<(DocumentId, String)>) -> ActivityUndo {
+        ActivityUndo {
+            undone: 1,
+            left: stayed.len(),
+            mails_moved_back: 0,
+            mails_left,
+            stayed,
+            ask_rules: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_run_is_undone_after_its_undo_even_when_a_file_stayed() {
+        let mut page = page();
+        let first = BatchId::from_number(1);
+        page.ask_undo(first);
+        assert_eq!(page.begin_undo(), Some(first));
+        page.undone(&report(vec![PathBuf::from("/a/stayed.pdf")], Vec::new()));
+        assert!(page.batch(first).is_some_and(|batch| batch.undone));
+        assert!(page.result().is_some_and(|result| result.stayed.len() == 1));
+        page.ask_undo(first);
+        assert!(!page.dialog_is_open());
+    }
+
+    #[test]
+    fn a_run_whose_mail_could_not_go_back_stays_open() {
+        let mut page = page();
+        let first = BatchId::from_number(1);
+        page.ask_undo(first);
+        page.begin_undo();
+        page.undone(&report(
+            Vec::new(),
+            vec![(DocumentId::from_number(7), "offline".to_owned())],
+        ));
+        assert!(page.batch(first).is_some_and(|batch| !batch.undone));
     }
 
     #[test]

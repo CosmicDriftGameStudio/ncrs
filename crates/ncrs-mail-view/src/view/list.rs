@@ -9,7 +9,7 @@ use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::file_row::RowClick;
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::mail_kit::{
-    mail_column_titles, mail_row, MailColumnTitles, MailMarks, MailRow, MailRowState,
+    mail_column_titles, mail_row_fitted, MailColumnTitles, MailMarks, MailRow, MailRowState,
 };
 use ncrs_ui_kit::page_scroll::page_scroll_floating;
 use ncrs_ui_kit::page_text::bold_line;
@@ -86,6 +86,7 @@ fn shows_account(state: &State) -> bool {
 
 fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let with_account = shows_account(state);
+    let list_width = list_panel_width(ctx);
     let mut list = Column::new();
     for (index, item) in state.items().iter().enumerate() {
         let shown = state.shown.rows.get(index);
@@ -97,7 +98,7 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             MailRowState::Stale
         };
         let is_cursor = index == state.cursor();
-        let row = mail_row(
+        let row = mail_row_fitted(
             MailRow {
                 marks: MailMarks {
                     unread: item.unread,
@@ -121,6 +122,7 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 },
                 lang: ctx.lang,
             },
+            Some(list_width),
             true,
             ctx.palette,
             move |click| match click {
@@ -135,7 +137,16 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             built
         });
     }
-    page_scroll_floating(LIST_ID, list.into(), Padding::ZERO)
+    // The list ends at its own bottom edge: a row cut by it must not draw into the status bar.
+    container(page_scroll_floating(LIST_ID, list.into(), Padding::ZERO))
+        .height(Length::Fill)
+        .clip(true)
+        .into()
+}
+
+/// The list takes half the window, less the rule between the panels.
+fn list_panel_width(ctx: ViewCtx<'_>) -> f32 {
+    (ctx.window.width - 1.0) / 2.0
 }
 
 /// The open folder is a source of the filing that is not paused.

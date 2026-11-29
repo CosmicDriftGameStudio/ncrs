@@ -66,6 +66,8 @@ pub struct ViewCtx<'a> {
     pub disk_warning: Option<u8>,
     /// The key that opens the Platz tab, resolved; empty when it has none.
     pub space_key: &'a str,
+    /// Written `~` in the paths the tab shows.
+    pub home: &'a std::path::Path,
     /// As `Ctx::plan_sources`.
     pub plan_sources: &'a [ncrs_config::config::MailSourceSetting],
 }

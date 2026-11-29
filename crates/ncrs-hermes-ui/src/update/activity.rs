@@ -100,6 +100,7 @@ pub fn update(
         ActivityMessage::ShowFile(path) => actions.push(Action::RevealFile(path)),
         ActivityMessage::ShowMail(mail) => actions.push(Action::ShowMail(mail)),
         ActivityMessage::OpenWaiting => open_waiting(hermes, actions),
+        ActivityMessage::OpenAccounts => actions.push(Action::OpenAccounts),
         ActivityMessage::OpenReadErrors => actions.push(Action::ShowPage(HermesPage::Inspection)),
         ActivityMessage::ToggleRun(run) => {
             if let Some(page) = hermes.activity.as_mut() {

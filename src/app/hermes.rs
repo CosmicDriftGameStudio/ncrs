@@ -204,6 +204,7 @@ impl App {
     fn run_hermes_action(&mut self, action: ncrs_hermes_ui::Action) -> Task<Message> {
         use ncrs_hermes_ui::Action as Ask;
         match action {
+            Ask::OpenAccounts => self.show_setting(crate::messages::SettingsFeature::Servers, None),
             Ask::OpenChat => self.update_hermes_chat(HermesChatMessage::Open),
             Ask::IndexReplaced => self.update_hermes_chat(HermesChatMessage::IndexReplaced),
             Ask::RevealFile(path) => self.reveal_file(&path),

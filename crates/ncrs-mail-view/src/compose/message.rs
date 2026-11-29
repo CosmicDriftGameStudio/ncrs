@@ -31,6 +31,8 @@ pub enum Message {
     AttachmentPicked(Option<PathBuf>),
     /// F5 in the other panel: its marked files go into the form that is open.
     AttachFiles(Vec<PathBuf>),
+    /// The folder each of these files was filed into, as the index knows it.
+    FiledIn(Vec<(PathBuf, String)>),
     RemoveAttachment(usize),
     Send,
     SendProgress {

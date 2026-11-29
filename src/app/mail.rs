@@ -61,7 +61,7 @@ fn find_mails_of_file(
         .rev()
         .filter_map(|header| {
             let place = index.mail_places(header.id).ok()?.into_iter().next()?;
-            let line = format!("{} · {} · {}", header.sender, header.subject, place.account);
+            let line = format!("{} · {}", header.sender, header.subject);
             Some((
                 MailRef {
                     id: header.id,
@@ -70,6 +70,28 @@ fn find_mails_of_file(
                 },
                 line,
             ))
+        })
+        .collect()
+}
+
+/// The files the index knows as filed by Hermes, each with the name of the folder it lies in.
+fn folders_of_filed_files(
+    index_path: &Path,
+    store: &dyn ncrs_index::KeyStore,
+    files: &[PathBuf],
+) -> Vec<(PathBuf, String)> {
+    let Ok(index) = ncrs_index::Index::open(index_path, store) else {
+        return Vec::new();
+    };
+    files
+        .iter()
+        .filter_map(|file| {
+            let document = index.document_by_path(file).ok().flatten()?;
+            if document.status != ncrs_index::DocumentStatus::Filed {
+                return None;
+            }
+            let folder = file.parent()?.file_name()?.to_string_lossy().into_owned();
+            Some((file.clone(), folder))
         })
         .collect()
 }
@@ -134,6 +156,7 @@ impl App {
             .as_ref()
             .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
         ctx.save_folder = self.mail_save_folder();
+        ctx.home.clone_from(&self.home);
         ctx.images_always.clone_from(&self.mail_images_always);
         Some(ctx)
     }
@@ -162,6 +185,7 @@ impl App {
             since: since_of(&self.mail_accounts, now),
             disk_warning: self.disk_warning_percent(),
             space_key: self.monitor.space.key.as_str(),
+            home: &self.home,
             plan_sources,
         }
     }
@@ -320,9 +344,33 @@ impl App {
         if files.is_empty() {
             return Task::none();
         }
-        self.update_mail(ncrs_mail_view::Message::Compose(
-            ncrs_mail_view::ComposeMessage::AttachFiles(files),
-        ))
+        let attach = self.update_mail(ncrs_mail_view::Message::Compose(
+            ncrs_mail_view::ComposeMessage::AttachFiles(files.clone()),
+        ));
+        let (Some(index_path), Some(store)) = (
+            self.hermes.index_path.clone(),
+            self.hermes
+                .key_store
+                .as_ref()
+                .map(|handle| Arc::clone(&handle.0)),
+        ) else {
+            return attach;
+        };
+        let known = Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    folders_of_filed_files(&index_path, store.as_ref(), &files)
+                })
+                .await
+                .unwrap_or_default()
+            },
+            |places| {
+                Message::Mail(ncrs_mail_view::Message::Compose(
+                    ncrs_mail_view::ComposeMessage::FiledIn(places),
+                ))
+            },
+        );
+        Task::batch([attach, known])
     }
 
     pub(in crate::app) fn close_mail(&mut self) {

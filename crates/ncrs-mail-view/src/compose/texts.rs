@@ -216,6 +216,18 @@ fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
             (line, hint.address.clone())
         })
         .collect();
+    let unavailable = super::open::accounts(state)
+        .into_iter()
+        .filter_map(|mailbox| {
+            let account_state = state.account_state(&mailbox.account);
+            (!account_state.is_ready()).then(|| {
+                (
+                    mailbox.account_label.clone(),
+                    trouble_title(&account_state, lang),
+                )
+            })
+        })
+        .collect();
     let (head_title, head_detail) = head_words(state, form, lang);
     let (form_title, form_detail) = editing_words(form, lang);
     let account_state = state.account_state(&form.account);
@@ -244,6 +256,7 @@ fn shown_of(state: &State, form: &Compose, lang: Language) -> Shown {
             ],
         ),
         trouble,
+        unavailable,
     }
 }
 

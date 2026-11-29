@@ -4,8 +4,8 @@
 
 use std::path::Path;
 
-use iced::widget::Column;
-use iced::{Element, Size};
+use iced::widget::{container, Column, Row};
+use iced::{Element, Length, Size};
 use ncrs_config::file_list_tags::FileListTags;
 use ncrs_config::palette::Palette;
 use ncrs_filing::filing::{FilingModule, Phase};
@@ -13,6 +13,7 @@ use ncrs_i18n::{Language, Msg};
 use ncrs_index::KindCatalog;
 use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::setting_rows;
+use ncrs_ui_kit::theme::spacing;
 
 use crate::hermes_overview::{ModuleState, OverviewFacts, Protection};
 use crate::hermes_status::HermesStatus;
@@ -108,13 +109,29 @@ pub fn page_content<'a, M: Clone + 'a>(
         .into_iter()
         .map(|group| group.map(wrap))
         .collect();
-    for section in
-        setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, ctx.palette)
-    {
+    let mut sections =
+        setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, ctx.palette);
+    if page == HermesPage::Activity && sections.len() == ACTIVITY_SECTIONS_WITH_STAGES {
+        if let Some(stages) = sections.pop() {
+            let journal = sections.into_iter().fold(Column::new(), Column::push);
+            return Row::new()
+                .push(container(journal).width(Length::FillPortion(ACTIVITY_LEFT_PORTION)))
+                .push(container(stages).width(Length::FillPortion(ACTIVITY_STAGES_PORTION)))
+                .spacing(spacing::XXL)
+                .into();
+        }
+    }
+    for section in sections {
         content = content.push(section);
     }
     content.into()
 }
+
+/// "Jetzt", "Verlauf" and "Stufe je Regel": the stages stand to the right of
+/// the other two, as on the board.
+const ACTIVITY_SECTIONS_WITH_STAGES: usize = 3;
+const ACTIVITY_LEFT_PORTION: u16 = 3;
+const ACTIVITY_STAGES_PORTION: u16 = 2;
 
 /// The rows of the page that answer the keyboard.
 pub fn page_keys<'a>(

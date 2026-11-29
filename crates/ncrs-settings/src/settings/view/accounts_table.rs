@@ -11,20 +11,25 @@ use crate::facts::{MailAccountFacts, MailFacts, MailLearning, MailSyncState};
 use ncrs_config::config::{MailAccount, MailKind, MailSince};
 use ncrs_config::SettingsFeature;
 use ncrs_ui_kit::data_table::{data_table, SortMark, TableCell, TableColumn, TableRow};
-use ncrs_ui_kit::format::{grouped, size_shown};
+use ncrs_ui_kit::format::{ellipsize_end, grouped, size_shown};
 use ncrs_ui_kit::setting_rows::{RowButton, RowLayout};
 
-/// How wide the seven columns are: the address takes what is left, the
-/// short cells have a fixed width.
-const COLUMN_WIDTHS: [Length; 7] = [
+/// How wide the seven columns are: the state takes what is left, the
+/// other cells have a fixed width.
+const COLUMN_WIDTHS: [Length; 6] = [
+    Length::Fixed(146.0),
+    Length::Fixed(104.0),
+    Length::Fixed(94.0),
+    Length::Fixed(62.0),
+    Length::Fixed(94.0),
     Length::Fill,
-    Length::Fixed(106.0),
-    Length::Fixed(96.0),
-    Length::Fixed(64.0),
-    Length::Fixed(64.0),
-    Length::Fixed(90.0),
-    Length::Fixed(44.0),
 ];
+
+/// Characters of the account name that fit its column.
+const ACCOUNT_NAME_CHARS: usize = 17;
+
+/// Characters of the state that fit its column.
+const STATE_CHARS: usize = 18;
 
 fn send(message: AccountsMessage) -> Message {
     SettingsMessage::Accounts(message)
@@ -73,24 +78,11 @@ fn range_text(account: &MailAccount, facts: Option<&MailAccountFacts>, lang: Lan
     }
 }
 
-fn sync_text(facts: Option<&MailAccountFacts>, lang: Language) -> String {
-    match facts.and_then(|known| known.last_sync.as_deref()) {
-        Some(time) => fill_template(
-            lang.text(Msg::SettingsAccountsSyncStand),
-            &[("{time}", time)],
-        ),
-        None => lang.text(Msg::SettingsAccountsSyncNever).to_owned(),
-    }
-}
-
 fn index_text(facts: Option<&MailAccountFacts>, lang: Language) -> String {
     match facts {
         Some(known) => fill_template(
             lang.text(Msg::SettingsAccountsIndexCell),
-            &[
-                ("{count}", &grouped(known.mails)),
-                ("{size}", &size_shown(known.bytes, lang)),
-            ],
+            &[("{count}", &grouped(known.mails))],
         ),
         None => "\u{2013}".to_owned(),
     }
@@ -123,26 +115,13 @@ fn state_text(
             lang.text(Msg::SettingsAccountsStateCurrent).to_owned(),
             false,
         ),
-        MailSyncState::Reading {
-            done,
-            total,
-            minutes_left,
-        } => {
-            let figures = [("{done}", grouped(*done)), ("{total}", grouped(*total))];
-            let mut args: Vec<(&str, &str)> = figures
-                .iter()
-                .map(|(key, value)| (*key, value.as_str()))
-                .collect();
-            let minutes = minutes_left.map(|left| left.to_string());
-            let msg = match &minutes {
-                Some(shown) => {
-                    args.push(("{minutes}", shown.as_str()));
-                    Msg::SettingsAccountsStateReadingLeft
-                }
-                None => Msg::SettingsAccountsStateReading,
-            };
-            (fill_template(lang.text(msg), &args), false)
-        }
+        MailSyncState::Reading { done, total, .. } => (
+            fill_template(
+                lang.text(Msg::SettingsAccountsStateReading),
+                &[("{done}", &grouped(*done)), ("{total}", &grouped(*total))],
+            ),
+            false,
+        ),
         MailSyncState::WaitsFor(name) => (
             fill_template(
                 lang.text(Msg::SettingsAccountsStateWaitsFor),
@@ -150,7 +129,11 @@ fn state_text(
             ),
             false,
         ),
-        MailSyncState::Failed(error) => (error_text(error, &account.imap.host, lang), true),
+        MailSyncState::Failed(error) => {
+            let words = error_text(error, &account.imap.host, lang);
+            let headline = words.split('.').next().unwrap_or(&words).to_owned();
+            (headline, true)
+        }
     }
 }
 
@@ -183,7 +166,6 @@ pub fn table_row<'a>(
         Msg::SettingsAccountsColLogin,
         Msg::SettingsAccountsColFolders,
         Msg::SettingsAccountsColRange,
-        Msg::SettingsAccountsColSync,
         Msg::SettingsAccountsColIndex,
         Msg::SettingsAccountsColState,
     ];
@@ -199,14 +181,13 @@ pub fn table_row<'a>(
             let (state, failed) = state_text(account, facts, lang);
             TableRow {
                 cells: vec![
-                    TableCell::plain(account.name.clone()),
+                    TableCell::plain(ellipsize_end(&account.name, ACCOUNT_NAME_CHARS)),
                     TableCell::plain(login_text(account.kind, lang)),
                     TableCell::plain(folders_text(account, lang)),
-                    TableCell::plain(range_text(account, facts, lang)),
-                    TableCell::plain(sync_text(facts, lang)),
+                    TableCell::plain(since_text(account.since, lang)),
                     TableCell::plain(index_text(facts, lang)),
                     TableCell {
-                        text: state,
+                        text: ellipsize_end(&state, STATE_CHARS),
                         color: failed.then_some(palette.error),
                     },
                 ],
@@ -232,13 +213,16 @@ pub fn total_row<'a>(view: &SettingsView<'a>) -> Option<SettingRow<'a>> {
     let since_day = mail
         .accounts
         .iter()
-        .find_map(|facts| facts.since_day.clone())
-        .unwrap_or_default();
+        .find_map(|facts| facts.since_day.clone());
+    let (message, day) = match &since_day {
+        Some(day) => (Msg::SettingsAccountsIndexTotal, day.as_str()),
+        None => (Msg::SettingsAccountsIndexTotalNoDay, ""),
+    };
     let text = fill_template(
-        view.lang.text(Msg::SettingsAccountsIndexTotal),
+        view.lang.text(message),
         &[
             ("{count}", &grouped(mail.mails())),
-            ("{day}", &since_day),
+            ("{day}", day),
             ("{attachments}", &grouped(mail.with_attachments())),
             ("{size}", &size_shown(mail.bytes(), view.lang)),
         ],

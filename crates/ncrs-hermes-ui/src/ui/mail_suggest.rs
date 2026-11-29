@@ -10,7 +10,7 @@ use ncrs_filing::sorting::{
 };
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{KindCatalog, TargetId};
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, GAP_M, GAP_S, GAP_XS};
 use ncrs_ui_kit::kit::{self, Check, Tone};
 
@@ -18,6 +18,21 @@ use crate::message::{Message, SuggestMessage};
 use crate::rules_page::conditions_short;
 use crate::suggest::{Evidence, MailTab, Suggest, SuggestPhase};
 use crate::ui::suggest::{failure_line, model_note};
+
+const PAGE_HINTS: &[PageHint] = &[
+    PageHint {
+        key: "\u{2191}\u{2193}",
+        verb: Msg::MailSuggestHintRow,
+    },
+    PageHint {
+        key: "Space",
+        verb: Msg::MailSuggestHintTick,
+    },
+    PageHint {
+        key: kit::ENTER_KEY,
+        verb: Msg::MailSuggestHintTake,
+    },
+];
 
 fn send(message: SuggestMessage) -> Message {
     Message::Suggest(message)
@@ -91,8 +106,9 @@ pub fn dialog<'a>(
     .on_close(send(SuggestMessage::Close))
     .hints(KeyHints {
         enter: true,
-        tab: true,
+        tab: false,
     })
+    .page_hints(PAGE_HINTS)
     .into_element()
 }
 
@@ -208,23 +224,7 @@ fn rule_row<'a>(
 ) -> Element<'a, Message> {
     let ticked = state.ticks.get(at).copied().unwrap_or(false);
     let marker = if state.cursor == at { "▸ " } else { "" };
-    let head = Row::new()
-        .push(kit::labelled_checkbox(
-            if ticked { Check::On } else { Check::Off },
-            Some(send(SuggestMessage::Toggle(at))),
-            Some(&format!("{marker}{}", item.name)),
-            palette,
-        ))
-        .push(container(kit::dim(item.key.account.clone(), palette)).width(Length::Fill))
-        .push(kit::dim(
-            lang.text(match Evidence::of(item.matching, item.total) {
-                Evidence::Sure => Msg::MailSuggestEvidenceSure,
-                Evidence::Check => Msg::MailSuggestEvidenceCheck,
-                Evidence::TooUnsure => Msg::MailSuggestEvidenceTooUnsure,
-            })
-            .to_owned(),
-            palette,
-        ))
+    let buttons = Row::new()
         .push(kit::button(
             lang.text(Msg::SortingChange),
             (!state.saving).then(|| send(SuggestMessage::Edit(at))),
@@ -237,15 +237,39 @@ fn rule_row<'a>(
             Tone::Secondary,
             palette,
         ))
+        .spacing(GAP_S);
+    let head = Row::new()
+        .push(
+            container(kit::labelled_checkbox(
+                if ticked { Check::On } else { Check::Off },
+                Some(send(SuggestMessage::Toggle(at))),
+                Some(&format!("{marker}{}", item.name)),
+                palette,
+            ))
+            .width(Length::Fill),
+        )
+        .push(buttons)
         .spacing(GAP_M)
         .align_y(alignment::Vertical::Center);
-    let mut column = Column::new().spacing(GAP_XS).push(head).push(kit::dim(
-        fill_template(
-            lang.text(Msg::MailSuggestIf),
-            &[("{conditions}", &conditions_short(&item.spec, lang, kinds))],
-        ),
-        palette,
-    ));
+    let evidence = lang.text(match Evidence::of(item.matching, item.total) {
+        Evidence::Sure => Msg::MailSuggestEvidenceSure,
+        Evidence::Check => Msg::MailSuggestEvidenceCheck,
+        Evidence::TooUnsure => Msg::MailSuggestEvidenceTooUnsure,
+    });
+    let mut column = Column::new()
+        .spacing(GAP_XS)
+        .push(head)
+        .push(kit::dim(
+            format!("{} \u{b7} {evidence}", item.key.account),
+            palette,
+        ))
+        .push(kit::dim(
+            fill_template(
+                lang.text(Msg::MailSuggestIf),
+                &[("{conditions}", &conditions_short(&item.spec, lang, kinds))],
+            ),
+            palette,
+        ));
     column = column.push(kit::dim(
         fill_template(
             lang.text(Msg::MailSuggestThen),
@@ -262,7 +286,7 @@ fn rule_row<'a>(
             palette,
         ));
     }
-    column.into()
+    container(column).width(Length::Fill).into()
 }
 
 fn mail_line(mail: &MailExample) -> String {

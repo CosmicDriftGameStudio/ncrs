@@ -7,9 +7,12 @@ use std::path::PathBuf;
 
 use iced::Size;
 use iced_test::Simulator;
+use ncrs_core::tags::ShownTags;
 use ncrs_core::{EntryDetails, FileEntry, PanelSide};
 use ncrs_fs::Volume;
 use ncrs_i18n::Language;
+use ncrs_ui_kit::file_row::{HermesCell, HermesContent};
+use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::palette::ThemePreset;
 
 use crate::ctx::{ColumnSettings, ViewCtx};
@@ -61,7 +64,18 @@ fn the_footer_names_the_mail_a_file_came_from() {
                 is_active: true,
                 visible_rows: 3,
                 compare_marks: None,
-                hermes_cell: None,
+                hermes_cell: Some(Box::new(move |_| {
+                    HermesCell::new(
+                        HermesContent::File(HermesFileState::Filed),
+                        None,
+                        Language::English,
+                        &palette,
+                        0.0,
+                        ShownTags::default(),
+                        720.0,
+                    )
+                    .with_mail_mark("Came or went by mail".to_owned())
+                })),
                 columns: ColumnSettings::STANDARD,
                 special_folders: &[],
                 noted: &noted,
@@ -109,6 +123,14 @@ fn the_drive_menu_lists_the_mailboxes() {
             folder: "Rechnungen".into(),
             name: "Gmail › Rechnungen".into(),
             address: "name@gmail.test".into(),
+            state: MailboxState::Trouble("Passwort abgelehnt".into()),
+        },
+        MailboxRow {
+            kind: MailboxKind::Folder,
+            account: "firma".into(),
+            folder: "INBOX".into(),
+            name: "Firma".into(),
+            address: "rechnungen@firma.test".into(),
             state: MailboxState::Trouble("Passwort abgelehnt".into()),
         },
     ];

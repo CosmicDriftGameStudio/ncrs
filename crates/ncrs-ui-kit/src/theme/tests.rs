@@ -163,3 +163,15 @@ fn the_default_preset_styles_the_window_as_it_always_looked() {
         (Some(bar), Some(text), p.border_inactive)
     );
 }
+
+#[test]
+fn disabled_ink_is_readable_on_the_panel_in_every_preset() {
+    for preset in ThemePreset::ALL {
+        let p = preset.palette();
+        let ink = disabled_ink(&p, p.panel);
+        assert!(
+            contrast_ratio(ink, p.panel) >= DISABLED_TEXT_CONTRAST || ink == p.text,
+            "{preset:?}"
+        );
+    }
+}

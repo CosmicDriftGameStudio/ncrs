@@ -15,7 +15,9 @@ mod ui_tests {
     use ncrs_ui_kit::theme;
 
     use crate::accounts::{AccountCard, AccountField};
-    use crate::facts::{DocumentsFacts, FavouritesFacts, ReposScanFacts};
+    use crate::facts::{
+        DocumentsFacts, FavouritesFacts, MailAccountFacts, MailFacts, MailSyncState, ReposScanFacts,
+    };
     use crate::settings::view::{page, SettingsView};
     use crate::settings::SettingsState;
 
@@ -52,6 +54,38 @@ host = \"mail.firm.example\"
             Ok(Box::new(ncrs_config::config::from_text(source).unwrap())),
             false,
         )
+    }
+
+    /// One mailbox up to date, one reading its first mail, one the server turned away.
+    fn three_account_facts() -> DocumentsFacts {
+        let account = |id: &str, sync: MailSyncState| MailAccountFacts {
+            id: id.to_owned(),
+            mails: 1200,
+            bytes: 48_000_000,
+            sync,
+            since_day: Some("2024-03-01".to_owned()),
+            ..MailAccountFacts::default()
+        };
+        DocumentsFacts {
+            mail: MailFacts {
+                accounts: vec![
+                    account("marc@outlook.com", MailSyncState::Current),
+                    account(
+                        "marc@gmail.com",
+                        MailSyncState::Reading {
+                            done: 400,
+                            total: 1200,
+                            minutes_left: Some(3),
+                        },
+                    ),
+                    account(
+                        "marc@firm.example",
+                        MailSyncState::Failed(MailError::PasswordRejected),
+                    ),
+                ],
+            },
+            ..DocumentsFacts::default()
+        }
     }
 
     fn checked_gmail_card() -> AccountCard {
@@ -92,6 +126,16 @@ host = \"mail.firm.example\"
 
     /// The page, or the dialog `state` asks for, at Marcs window size.
     fn shot(state: &SettingsState, servers: &[ServerEntry], dialog: bool, name: &str) {
+        shot_with(state, servers, DocumentsFacts::default(), dialog, name);
+    }
+
+    fn shot_with(
+        state: &SettingsState,
+        servers: &[ServerEntry],
+        facts: DocumentsFacts,
+        dialog: bool,
+        name: &str,
+    ) {
         let filing = Filing::default();
         let palette = ThemePreset::DEFAULT.palette();
         let view = SettingsView {
@@ -105,7 +149,7 @@ host = \"mail.firm.example\"
             keys_changed: 0,
             updates_listed: true,
             entitlement: ncrs_store::Entitlement::Unrestricted,
-            facts: DocumentsFacts::default(),
+            facts,
             favourites: FavouritesFacts::default(),
             repos_scan: ReposScanFacts::default(),
             lang: Language::English,
@@ -145,7 +189,13 @@ host = \"mail.firm.example\"
             path: Some("/srv/share".to_owned()),
             key_file: None,
         }];
-        shot(&state, &servers, false, "settings-accounts-table");
+        shot_with(
+            &state,
+            &servers,
+            three_account_facts(),
+            false,
+            "settings-accounts-table",
+        );
     }
 
     #[test]

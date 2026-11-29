@@ -11,8 +11,9 @@ use iced::widget::{column, container, row, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
-use ncrs_ui_kit::format::{ellipsize_end, estimated_text_width};
+use ncrs_ui_kit::format::{ellipsize_end, estimated_text_width, grouped};
 use ncrs_ui_kit::frame::DialogSize;
+use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::kit::{self, scrim, Tone};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
@@ -26,7 +27,7 @@ use crate::ctx::ViewCtx;
 use crate::menu::menu_items;
 use crate::message::Message;
 use crate::shortcuts::Shortcut;
-use crate::state::{DeleteAsk, MovePicker, Pane, RowMenu, State};
+use crate::state::{DeleteAsk, MovePicker, Pane, PickerPurpose, RowMenu, State};
 use crate::texts::{failure_text, fill};
 
 const TAB_SUBJECT_CHARS: usize = 28;
@@ -101,6 +102,40 @@ fn right_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
                 ("{place}", &place.to_string()),
                 ("{count}", &state.items().len().to_string()),
             ],
+        ));
+    }
+    if let Some(progress) = state.sync() {
+        let account = state
+            .mailbox_of(&progress.account, &progress.folder)
+            .map_or(progress.account.as_str(), |mailbox| {
+                mailbox.account_label.as_str()
+            });
+        return Some(fill(
+            ctx.lang,
+            Msg::MailViewStatusSync,
+            &[
+                ("{account}", account),
+                (
+                    "{done}",
+                    &grouped(u64::try_from(progress.done).unwrap_or_default()),
+                ),
+                (
+                    "{of}",
+                    &grouped(u64::try_from(progress.of).unwrap_or_default()),
+                ),
+            ],
+        ));
+    }
+    let waiting = state
+        .items()
+        .iter()
+        .filter(|item| item.status == Some(HermesFileState::Inquiry))
+        .count();
+    if waiting > 0 {
+        return Some(fill(
+            ctx.lang,
+            Msg::MailViewStatusWaiting,
+            &[("{count}", &waiting.to_string())],
         ));
     }
     Some(fill(
@@ -242,32 +277,104 @@ fn row_menu<'a>(menu: RowMenu, state: &'a State, ctx: ViewCtx<'a>) -> Element<'a
     popup_layer(popup, Some(Message::CloseMenu), RightPress::Dismiss)
 }
 
-fn move_menu<'a>(picker: &'a MovePicker, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let rows = picker
-        .folders
-        .iter()
-        .enumerate()
-        .map(|(index, (folder, label))| {
-            MenuRow::Entry(PopupEntry {
-                label: label.clone(),
-                key: None,
-                is_selected: index == picker.cursor,
-                on_press: Some(Message::MenuPicked(folder.clone())),
-                on_hover: Some(Message::MenuCursor(index)),
-            })
-        })
-        .collect();
+/// Heights of what lies over the mail list, to place a menu under the cursor row.
+const LIST_HEAD_HEIGHT: f32 = 62.0;
+const TROUBLE_BOX_HEIGHT: f32 = 98.0;
+const SYNC_BOX_HEIGHT: f32 = 104.0;
+
+/// Where the row of the cursor starts in the window, as far as the layout above it is known.
+fn cursor_row_top(state: &State) -> f32 {
+    let boxes = if state.trouble().is_some() {
+        TROUBLE_BOX_HEIGHT
+    } else {
+        0.0
+    } + if state.sync().is_some() {
+        SYNC_BOX_HEIGHT
+    } else {
+        0.0
+    };
+    LIST_HEAD_HEIGHT
+        + boxes
+        + theme::size::COLUMN_HEADER
+        + state.cursor() as f32 * (theme::size::MAIL_ROW + 1.0)
+}
+
+fn move_menu<'a>(
+    picker: &'a MovePicker,
+    state: &'a State,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
+    let mut rows: Vec<MenuRow<Message>> = Vec::new();
+    let save_conflict = match &picker.purpose {
+        PickerPurpose::SaveConflict(conflict) => Some(conflict),
+        PickerPurpose::Move(_) | PickerPurpose::WhichMail(_) => None,
+    };
+    let mut title_chars = 0;
+    if let Some(conflict) = save_conflict {
+        let name = conflict
+            .existing
+            .first()
+            .and_then(|path| path.file_name())
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let title = format!("{} · {name}", ctx.lang.text(Msg::ConflictSubtitle));
+        title_chars = title.chars().count();
+        rows.push(MenuRow::Entry(PopupEntry {
+            label: title,
+            key: None,
+            is_selected: false,
+            on_press: None,
+            on_hover: None,
+        }));
+        rows.push(MenuRow::Separator);
+    }
+    rows.extend(
+        picker
+            .folders
+            .iter()
+            .enumerate()
+            .map(|(index, (folder, label))| {
+                MenuRow::Entry(PopupEntry {
+                    label: label.clone(),
+                    key: None,
+                    is_selected: index == picker.cursor,
+                    on_press: Some(Message::MenuPicked(folder.clone())),
+                    on_hover: Some(Message::MenuCursor(index)),
+                })
+            }),
+    );
+    if save_conflict.is_some() {
+        rows.push(MenuRow::Separator);
+        rows.push(MenuRow::Entry(PopupEntry {
+            label: ctx.lang.text(Msg::MailViewKeyClose).to_owned(),
+            key: Some(ESCAPE_KEY.to_owned()),
+            is_selected: false,
+            on_press: Some(Message::CloseMenu),
+            on_hover: None,
+        }));
+    }
     // A label longer than the kit's menu (the save conflict's "keep both") widens the menu.
     let longest = picker
         .folders
         .iter()
         .map(|(_, label)| label.chars().count())
         .max()
-        .unwrap_or(0);
+        .unwrap_or(0)
+        .max(title_chars);
     let width = POPUP_MENU_WIDTH.max(
         estimated_text_width(longest, theme::font_size::ROW) + 4.0 * theme::spacing::CELL_PADDING_X,
     );
-    let menu = popup_menu_rows(rows, width, MENU_ORIGIN, ctx.palette);
+    let origin = match picker.purpose {
+        PickerPurpose::WhichMail(_) => popup_at_row(
+            cursor_row_top(state),
+            theme::size::MAIL_ROW,
+            ctx.window.height,
+            MENU_ORIGIN.x,
+            menu_rows_height(&rows),
+        ),
+        PickerPurpose::Move(_) | PickerPurpose::SaveConflict(_) => MENU_ORIGIN,
+    };
+    let menu = popup_menu_rows(rows, width, origin, ctx.palette);
     popup_layer(menu, Some(Message::CloseMenu), RightPress::Dismiss)
 }
 
@@ -300,7 +407,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     } else if let Some(ask) = state.filing() {
         layers = layers.push(scrim(filing::dialog(ask, state, ctx)));
     } else if let Some(picker) = state.move_picker() {
-        layers = layers.push(move_menu(picker, ctx));
+        layers = layers.push(move_menu(picker, state, ctx));
     } else if let Some(menu) = state.row_menu() {
         layers = layers.push(row_menu(*menu, state, ctx));
     }

@@ -7,7 +7,7 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{CatalogId, Group};
 use ncrs_ui_kit::folded_row::folded_row;
-use ncrs_ui_kit::format::{shown_path, size_shown};
+use ncrs_ui_kit::format::{ellipsize_end, shown_path, size_shown};
 use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::kit::{self, Check};
 use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
@@ -48,6 +48,9 @@ fn has_actions(state: &State) -> bool {
     }
 }
 
+/// How many characters of the folder list of the merged row fit under its name.
+const BUILD_FOLDERS_CHARS: usize = 44;
+
 /// The folders of the merged Rust-build row, after the shared folder they lie in.
 fn build_folders(row: &DisplayRow, ctx: ViewCtx<'_>) -> String {
     let names: Vec<String> = row
@@ -57,7 +60,8 @@ fn build_folders(row: &DisplayRow, ctx: ViewCtx<'_>) -> String {
         .map(|name| name.to_string_lossy().into_owned())
         .collect();
     let shared = row.path.parent().unwrap_or(&row.path);
-    format!("{}/{}", shown_path(shared, ctx.home), names.join(", "))
+    let all = format!("{}/{}", shown_path(shared, ctx.home), names.join(", "));
+    ellipsize_end(&all, BUILD_FOLDERS_CHARS)
 }
 
 /// The folders under the merged Rust-build row: listed once opened, else one line that opens them.

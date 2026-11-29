@@ -332,9 +332,48 @@ fn attach_files(state: &mut State, paths: &[std::path::PathBuf]) -> Outcome {
         .as_mut()
         .filter(|form| form.is_open_for_edits())
     {
+        let known = form.attachments.len();
         for path in paths {
             add_file(form, path);
         }
+        for file in form.attachments.iter_mut().skip(known) {
+            file.by_f5 = true;
+        }
+    }
+    nothing()
+}
+
+fn edited(state: &mut State, action: iced::widget::text_editor::Action) -> Outcome {
+    if let Some(form) = state.compose.as_mut().filter(|form| !form.is_sent()) {
+        let edits = action.is_edit();
+        form.suggestions.clear();
+        form.editor.0.perform(action);
+        if edits {
+            touch(form);
+        }
+    }
+    nothing()
+}
+
+fn submitted(state: &mut State, field: Field) -> Outcome {
+    let picking = state.compose.as_mut().is_some_and(|form| {
+        let picks = field == form.suggest_field && !form.suggestions.is_empty();
+        if picks {
+            pick(form, form.suggestion_chosen);
+        }
+        picks
+    });
+    if picking {
+        nothing()
+    } else {
+        quiet(operation::focus_next())
+    }
+}
+
+fn step_suggestion(state: &mut State, step: isize) -> Outcome {
+    if let Some(form) = state.compose.as_mut() {
+        let last = form.suggestions.len().saturating_sub(1);
+        form.suggestion_chosen = form.suggestion_chosen.saturating_add_signed(step).min(last);
     }
     nothing()
 }
@@ -358,43 +397,15 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
             Some(form) if !form.is_sent() => typed(form, field, value, ctx),
             _ => nothing(),
         },
-        ComposeMessage::Edited(action) => {
-            if let Some(form) = state.compose.as_mut().filter(|form| !form.is_sent()) {
-                let edits = action.is_edit();
-                form.suggestions.clear();
-                form.editor.0.perform(action);
-                if edits {
-                    touch(form);
-                }
-            }
-            nothing()
-        }
-        ComposeMessage::Submitted(field) => {
-            let picking = state.compose.as_mut().is_some_and(|form| {
-                let picks = field == form.suggest_field && !form.suggestions.is_empty();
-                if picks {
-                    pick(form, form.suggestion_chosen);
-                }
-                picks
-            });
-            if picking {
-                nothing()
-            } else {
-                quiet(operation::focus_next())
-            }
-        }
+        ComposeMessage::Edited(action) => edited(state, action),
+        ComposeMessage::Submitted(field) => submitted(state, field),
         ComposeMessage::SuggestionUp | ComposeMessage::SuggestionDown => {
-            if let Some(form) = state.compose.as_mut() {
-                let last = form.suggestions.len().saturating_sub(1);
-                let step: isize = if message == ComposeMessage::SuggestionUp {
-                    -1
-                } else {
-                    1
-                };
-                form.suggestion_chosen =
-                    form.suggestion_chosen.saturating_add_signed(step).min(last);
-            }
-            nothing()
+            let step: isize = if message == ComposeMessage::SuggestionUp {
+                -1
+            } else {
+                1
+            };
+            step_suggestion(state, step)
         }
         ComposeMessage::SuggestionPicked(index) => {
             if let Some(form) = state.compose.as_mut() {
@@ -429,6 +440,16 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
             nothing()
         }
         ComposeMessage::AttachFiles(paths) => attach_files(state, &paths),
+        ComposeMessage::FiledIn(places) => {
+            if let Some(form) = state.compose.as_mut() {
+                for (path, folder) in places {
+                    for file in form.attachments.iter_mut().filter(|file| file.path == path) {
+                        file.filed_in = Some(folder.clone());
+                    }
+                }
+            }
+            nothing()
+        }
         ComposeMessage::RemoveAttachment(index) => {
             if let Some(form) = state.compose.as_mut() {
                 if index < form.attachments.len() {

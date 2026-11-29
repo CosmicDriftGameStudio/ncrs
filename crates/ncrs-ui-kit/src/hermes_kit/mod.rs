@@ -32,7 +32,6 @@ const PIECE_PAD_Y: f32 = 3.0;
 const ICON_PAD_X: f32 = 9.0;
 const BUTTON_PAD_X: f32 = 12.0;
 const MENU_PAD_X: f32 = 8.0;
-const KEY_HINT_ALPHA: f32 = 0.7;
 const ELLIPSIS: &str = "…";
 const REMOVE: &str = "×";
 const FILTER_BORDER: f32 = 1.0;

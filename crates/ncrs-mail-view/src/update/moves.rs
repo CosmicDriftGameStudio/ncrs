@@ -163,7 +163,7 @@ pub(in crate::update) fn pick_folder(state: &mut State, key: String, ctx: &Ctx) 
     };
     match picker.purpose {
         PickerPurpose::Move(mails) => move_mails(state, mails, key, ctx),
-        PickerPurpose::SaveConflict(conflict) => resolve_conflict(conflict, &key),
+        PickerPurpose::SaveConflict(conflict) => resolve_conflict(state, conflict, &key, ctx),
         PickerPurpose::WhichMail(mails) => show_chosen_mail(state, mails, &key, ctx),
     }
 }

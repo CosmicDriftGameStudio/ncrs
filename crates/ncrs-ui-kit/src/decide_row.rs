@@ -406,12 +406,12 @@ pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Eleme
     };
     let shown = crate::format::ellipsize_end(&item.name, SIDE_NAME_CHARS);
     let name = if current {
-        bold_line(shown, font_size::BODY, palette.cursor_text)
+        bold_line(shown, font_size::BODY, palette.text)
     } else {
         one_line(shown, font_size::BODY, ink)
     };
     let size_ink = if current {
-        palette.cursor_text
+        palette.text
     } else {
         palette.dim_text
     };
@@ -432,7 +432,13 @@ pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Eleme
         .height(size::ROW_TALL)
         .align_y(alignment::Vertical::Center)
         .style(move |theme: &iced::Theme| {
-            let mut style = git::marked_row(&colors, current, false)(theme);
+            let mut style = git::marked_row(&colors, false, false)(theme);
+            if current {
+                // The open folder is the cursor of this list: grey like the file row, never
+                // the cursor fill, so the pane that has no keys shows its selection quiet.
+                style.background = Some(iced::Background::Color(colors.tagged_inactive));
+                style.text_color = Some(colors.text);
+            }
             if focused {
                 style.border = theme::focus_border(&colors);
             }

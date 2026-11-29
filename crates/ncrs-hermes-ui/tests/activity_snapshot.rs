@@ -21,12 +21,14 @@ mod ui_tests {
     use ncrs_config::file_list_tags::FileListTags;
     use ncrs_config::palette::ThemePreset;
     use ncrs_filing::filing::{
-        ActivityBatch, ActivityMail, ActivityMailMove, ActivityUndo, MailRun,
+        ActivityBatch, ActivityMail, ActivityMailMove, ActivityRuleStage, ActivityUndo, MailRun,
     };
     use ncrs_hermes_ui::activity_page::ActivityPage;
+    use ncrs_hermes_ui::filing_status::SourceQuestions;
     use ncrs_hermes_ui::{dialogs, page_content, Hermes, HermesPage, Message, ViewCtx};
     use ncrs_i18n::Language;
-    use ncrs_index::{BatchId, BatchKind, DocumentId, RuleId};
+    use ncrs_index::{BatchId, BatchKind, DocumentId, RuleId, RuleMail, RuleStage};
+    use ncrs_pipeline::{RunnerState, Snapshot};
     use ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
@@ -140,6 +142,27 @@ mod ui_tests {
         ]
     }
 
+    fn stages() -> Vec<ActivityRuleStage> {
+        let stage = |name: &str, stage: RuleStage, oks: u32| {
+            let rule = RuleId::unused_in(&[]);
+            ActivityRuleStage {
+                rule,
+                name: name.to_owned(),
+                mail: RuleMail {
+                    move_to_folder: None,
+                    stage,
+                    unchanged_oks: oks,
+                },
+            }
+        };
+        vec![
+            stage("Stadtwerke Nord", RuleStage::Automatic, 5),
+            stage("Sparkasse Kontoauszüge", RuleStage::WithOk, 3),
+            stage("Deutsche Bahn", RuleStage::WithOk, 1),
+            stage("Telekom", RuleStage::WithOk, 2),
+        ]
+    }
+
     fn page(step: impl FnOnce(&mut ActivityPage)) -> Hermes {
         let mut page = ActivityPage::new().in_utc().with_accounts(
             ACCOUNTS
@@ -148,11 +171,25 @@ mod ui_tests {
                 .collect(),
         );
         page.loaded(batches());
+        page.set_stages(stages());
+        page.set_mailbox_trouble(vec!["Work: Passwort abgelehnt".to_owned()]);
         step(&mut page);
-        Hermes {
+        let mut hermes = Hermes {
             activity: Some(page),
             ..Hermes::default()
-        }
+        };
+        let mut snapshot = Snapshot::off();
+        snapshot.state = RunnerState::Idle;
+        hermes
+            .filing_status
+            .set_snapshot(snapshot, std::time::SystemTime::UNIX_EPOCH);
+        hermes
+            .filing_status
+            .questions_arrived(Ok(vec![SourceQuestions {
+                source: PathBuf::from(HOME).join("Downloads"),
+                count: 2,
+            }]));
+        hermes
     }
 
     fn picture(hermes: &Hermes, name: &str) {
@@ -218,6 +255,8 @@ mod ui_tests {
     fn the_result_of_an_undo_with_a_file_that_stayed_picture() {
         picture(
             &page(|page| {
+                page.ask_undo(BatchId::from_number(8));
+                page.begin_undo();
                 page.undone(&ActivityUndo {
                     undone: 5,
                     left: 1,

@@ -162,8 +162,26 @@ fn part<'a>(
         ),
         Part::Folder(mention) => folder_mention(&mention.name, &mention.path, ctx.palette),
         Part::Space(card) => crate::space_card::view(card, actions.take(), ctx.palette),
-        Part::MailDraft(card) => mail_draft_card(&card.title, &card.facts, &card.text, ctx.palette),
+        Part::MailDraft(card) => mail_draft_card(
+            &card.title,
+            &card.facts,
+            &draft_preview(&card.text),
+            ctx.palette,
+        ),
     }
+}
+
+/// The card shows the start of the draft; the whole text opens in the
+/// compose form.
+const DRAFT_PREVIEW_LINES: usize = 4;
+
+fn draft_preview(text: &str) -> String {
+    let mut lines = text.lines();
+    let mut shown: Vec<&str> = lines.by_ref().take(DRAFT_PREVIEW_LINES).collect();
+    if lines.next().is_some() {
+        shown.push("\u{2026}");
+    }
+    shown.join("\n")
 }
 
 fn entry<'a>(
@@ -310,4 +328,20 @@ pub fn view<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
         status_bar(state, ctx),
     ]
     .into()
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::draft_preview;
+
+    #[test]
+    fn a_short_draft_is_shown_whole() {
+        assert_eq!(draft_preview("Hallo\n\nDanke"), "Hallo\n\nDanke");
+    }
+
+    #[test]
+    fn a_long_draft_is_cut_after_four_lines_with_an_ellipsis() {
+        let shown = draft_preview("a\nb\nc\nd\ne\nf");
+        assert_eq!(shown, "a\nb\nc\nd\n\u{2026}");
+    }
 }

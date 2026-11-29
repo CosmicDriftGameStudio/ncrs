@@ -5707,22 +5707,10 @@
       "de": "{since} · ab {day}"
     },
     {
-      "key": "settings.accounts.sync_stand",
-      "context": "Cell of the Sync column of the table of mailboxes: when the last sync ended. Takes the time of day.",
-      "en": "as of {time}",
-      "de": "Stand {time}"
-    },
-    {
-      "key": "settings.accounts.sync_never",
-      "context": "Cell of the Sync column of the table of mailboxes for a mailbox that was not synced yet.",
-      "en": "not yet",
-      "de": "noch nicht"
-    },
-    {
       "key": "settings.accounts.index_cell",
-      "context": "Cell of the In the index column of the table of mailboxes. Takes the number of mails and their size on disk.",
-      "en": "{count} mails · {size}",
-      "de": "{count} Mails · {size}"
+      "context": "Cell of the In the index column of the table of mailboxes. Takes the number of mails.",
+      "en": "{count} mails",
+      "de": "{count} Mails"
     },
     {
       "key": "settings.accounts.state_paused",
@@ -5745,14 +5733,8 @@
     {
       "key": "settings.accounts.state_reading",
       "context": "Cell of the State column of the table of mailboxes while the mailbox is read: how many of all mails are done. Takes both numbers.",
-      "en": "reading {done} of {total}",
-      "de": "liest {done} von {total}"
-    },
-    {
-      "key": "settings.accounts.state_reading_left",
-      "context": "Cell of the State column of the table of mailboxes while the mailbox is read, with the time left. Takes both numbers and the minutes.",
-      "en": "reading {done} of {total} · about {minutes} min",
-      "de": "liest {done} von {total} · etwa {minutes} min"
+      "en": "reading {done}/{total}",
+      "de": "liest {done}/{total}"
     },
     {
       "key": "settings.accounts.state_waits_for",
@@ -5785,12 +5767,6 @@
       "de": "Zeitraum"
     },
     {
-      "key": "settings.accounts.col_sync",
-      "context": "Heading of the column of the table of mailboxes that says when the mailbox was synced last. Sync means comparing with the server.",
-      "en": "Sync",
-      "de": "Abgleich"
-    },
-    {
       "key": "settings.accounts.col_index",
       "context": "Heading of the column of the table of mailboxes that says how many mails of it are in the search index.",
       "en": "In the index",
@@ -5807,6 +5783,18 @@
       "context": "Line under the table of mailboxes: what all mailboxes hold in the index together. Takes the mail count, the first day, the number with attachments and the size.",
       "en": "In the index together: {count} mails since {day}, {attachments} with attachments · {size} · stored on this computer",
       "de": "Im Index zusammen: {count} Mails seit {day}, davon {attachments} mit Anhängen · {size} · liegt auf diesem Computer"
+    },
+    {
+      "key": "settings.accounts.index_total_no_day",
+      "context": "Line under the table of mailboxes when the first day of the mails is not known yet: what all mailboxes hold in the index together. Takes the mail count, the number with attachments and the size.",
+      "en": "In the index together: {count} mails, {attachments} with attachments · {size} · stored on this computer",
+      "de": "Im Index zusammen: {count} Mails, davon {attachments} mit Anhängen · {size} · liegt auf diesem Computer"
+    },
+    {
+      "key": "settings.accounts.gmail_servers",
+      "context": "Line in the Gmail dialog before connecting: the mail servers are already filled in, so nothing to type. Takes the incoming server (IMAP) and the outgoing server (SMTP) as host:port.",
+      "en": "Servers are already entered: {imap} · {smtp}",
+      "de": "Server sind schon eingetragen: {imap} · {smtp}"
     },
     {
       "key": "settings.accounts.mail_note",
@@ -19189,6 +19177,30 @@
       "de": "Mail {place} von {count}"
     },
     {
+      "key": "mail.view.status_sync",
+      "context": "Right end of the status bar of the mail list while an account reads a folder for the first time. {account} is the short account name, {done} the number of mails read so far and {of} the number to read, both already written with thousands separators.",
+      "en": "{account}: syncing {done} of {of}",
+      "de": "{account}: Abgleich {done} von {of}"
+    },
+    {
+      "key": "mail.view.status_waiting",
+      "context": "Right end of the status bar of the mail list when Hermes waits for the user to decide about mails. {count} is how many wait. After the dot the words of the button that shows the plan, then the Enter key that presses it.",
+      "en": "{count} waiting for you · Show plan ⏎",
+      "de": "{count} warten auf dich · Plan zeigen ⏎"
+    },
+    {
+      "key": "mail.view.compose_attachment_filed",
+      "context": "Second line of an attachment in the mail form, what Hermes did with the file. {folder} is the name of the folder the file was filed into.",
+      "en": "Filed · {folder}",
+      "de": "Eingeordnet · {folder}"
+    },
+    {
+      "key": "mail.view.compose_attached_by_f5",
+      "context": "Second line of an attachment in the mail form: the file was put in with F5 from the other panel.",
+      "en": "attached with F5",
+      "de": "mit F5 angehängt"
+    },
+    {
       "key": "mail.view.state_password",
       "context": "Dim word after the account name in the mailbox list: the server rejected the password.",
       "en": "Password rejected",
@@ -19659,8 +19671,8 @@
     {
       "key": "activity_page.kind_mail",
       "context": "Title of a run row on the activity page: a run that filed mail attachments (and moved their mails). Past tense like the other run titles.",
-      "en": "Mail filed",
-      "de": "Mails einsortiert"
+      "en": "Filed",
+      "de": "Einsortiert"
     },
     {
       "key": "activity_page.mails_counted",
@@ -20711,6 +20723,48 @@
       "context": "Button in the footer of a file panel for a file that Hermes filed: says the file was put in the wrong place and opens the filing view for it. The ellipsis shows that a view opens.",
       "en": "Filed wrongly…",
       "de": "Falsch abgelegt…"
+    },
+    {
+      "key": "mail_suggest.hint_row",
+      "context": "Footer hint of the dialog that proposes mail rules, after the key cap ↑↓: the keys move between the proposals.",
+      "en": "row",
+      "de": "Zeile"
+    },
+    {
+      "key": "mail_suggest.hint_tick",
+      "context": "Footer hint of the dialog that proposes mail rules, after the key cap of the space bar: it ticks the proposal under the cursor.",
+      "en": "tick",
+      "de": "ankreuzen"
+    },
+    {
+      "key": "mail_suggest.hint_take",
+      "context": "Footer hint of the dialog that proposes mail rules, after the key cap of the Enter key: it takes over the ticked rules.",
+      "en": "take over",
+      "de": "übernehmen"
+    },
+    {
+      "key": "activity_page.undo_stayed_reason_one",
+      "context": "Second sentence of the result line after a run was taken back while exactly one file stayed: why it stayed.",
+      "en": "It changed, or its old place is taken.",
+      "de": "Sie hat sich geändert oder ihr alter Platz ist belegt."
+    },
+    {
+      "key": "activity_page.undo_stayed_reason_many",
+      "context": "Second sentence of the result line after a run was taken back while several files stayed: why they stayed.",
+      "en": "They changed, or their old places are taken.",
+      "de": "Sie haben sich geändert oder ihr alter Platz ist belegt."
+    },
+    {
+      "key": "activity_page.mailbox_trouble",
+      "context": "Line in the Now part of the activity page that names the mail accounts with trouble. {trouble} is the list, each entry the account name, a colon and the reason, for example “Work: Password rejected”.",
+      "en": "Mailboxes: {trouble}",
+      "de": "Postfächer: {trouble}"
+    },
+    {
+      "key": "activity_page.open_accounts",
+      "context": "Button in the Now part of the activity page, shown when a mail account has trouble (for example a rejected password): opens the Accounts page of the settings.",
+      "en": "Open Accounts",
+      "de": "Konten öffnen"
     }
   ]
 }

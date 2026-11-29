@@ -153,3 +153,31 @@ fn files_from_the_other_panel_are_attached_to_the_open_form() {
     assert_eq!(state.compose().unwrap().attachments.len(), 1);
     assert_eq!(state.compose().unwrap().attachments[0].path, path);
 }
+
+#[test]
+fn a_file_attached_with_f5_says_so_and_takes_the_folder_the_index_names() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(&mut state, Message::Reply, &ctx);
+    let path = std::env::temp_dir().join("ncrs-attach-f5-note.txt");
+    std::fs::write(&path, "Beleg").unwrap();
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::AttachFiles(vec![path.clone()])),
+        &ctx,
+    );
+    assert!(state.compose().unwrap().attachments[0].by_f5);
+    assert_eq!(state.compose().unwrap().attachments[0].filed_in, None);
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::FiledIn(vec![(
+            path,
+            "Rechnungen".to_owned(),
+        )])),
+        &ctx,
+    );
+    assert_eq!(
+        state.compose().unwrap().attachments[0].filed_in.as_deref(),
+        Some("Rechnungen")
+    );
+}

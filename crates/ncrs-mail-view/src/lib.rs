@@ -35,7 +35,7 @@ pub use source::{
 };
 pub use state::{
     DeleteAsk, Failure, Mode, MovePicker, Pane, PickerPurpose, RowMenu, SaveConflict, State, Undo,
-    CONFLICT_KEEP_BOTH, CONFLICT_REPLACE, CONFLICT_SKIP,
+    CONFLICT_ALL, CONFLICT_CHOICES, CONFLICT_KEEP_BOTH, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 pub use texts::{source_error_text, state_word};
 pub use update::{

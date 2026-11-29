@@ -89,6 +89,23 @@ pub fn control_outline(palette: &Palette, ground: Color) -> Color {
     outline
 }
 
+/// The lowest contrast the text of a disabled control may have against what it sits on.
+const DISABLED_TEXT_CONTRAST: f32 = 4.5;
+
+/// The ink of a disabled control: the dim text color, or, where that is too
+/// faint against `ground`, blended towards the text color in steps of 10 %
+/// until it reaches [`DISABLED_TEXT_CONTRAST`]. It stays dimmer than the text.
+pub fn disabled_ink(palette: &Palette, ground: Color) -> Color {
+    let mut ink = palette.dim_text;
+    for step in 1..=10 {
+        if contrast_ratio(ink, ground) >= DISABLED_TEXT_CONTRAST {
+            break;
+        }
+        ink = mix(palette.text, palette.dim_text, step as f32 / 10.0);
+    }
+    ink
+}
+
 fn filled(bg: Color, text: Color) -> container::Style {
     container::Style {
         background: Some(Background::Color(bg)),
