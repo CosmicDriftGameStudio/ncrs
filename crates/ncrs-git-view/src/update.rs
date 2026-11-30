@@ -571,7 +571,7 @@ pub fn ensure_detail(state: &mut State) -> Task<Message> {
     match subject {
         Subject::Working => load::working_changes(state),
         Subject::Commit(sha) => load::commit_detail(state, sha),
-        Subject::Compare { .. } => Task::none(),
+        Subject::Compare { .. } | Subject::Stash(_) => Task::none(),
     }
 }
 
@@ -643,6 +643,13 @@ fn activate_sidebar(state: &mut State, index: usize) -> Outcome {
                 .and_then(|overview| overview.worktrees.get(position))
                 .map(|worktree| worktree.path.clone());
             (Task::none(), path.map(Action::OpenWorktreeTab))
+        }
+        Some(SidebarItem::Stash(position)) => {
+            let Some(sha) = state.actions.stash_ids.get(position).cloned() else {
+                return quiet(Task::none());
+            };
+            state.close_layers();
+            quiet(load::stash_files(state, sha))
         }
         _ => quiet(Task::none()),
     }
@@ -762,7 +769,7 @@ fn target_of(subject: &Subject, file: &ChangedFile) -> DiffTarget {
     DiffTarget {
         commit: match subject {
             Subject::Commit(sha) => Some(sha.clone()),
-            Subject::Working | Subject::Compare { .. } => None,
+            Subject::Working | Subject::Compare { .. } | Subject::Stash(_) => None,
         },
         path: file.path.clone(),
         old_path: file.old_path.clone(),
@@ -799,6 +806,10 @@ pub fn reload_diff(state: &mut State) -> Task<Message> {
     if let Subject::Compare { from, to } = &shown.subject {
         let (ends, compared) = ((from.clone(), to.clone()), file.clone());
         return load::compare_diff(state, ends, &compared, ignore_whitespace);
+    }
+    if let Subject::Stash(id) = &shown.subject {
+        let (stash, stashed) = (id.clone(), file.clone());
+        return load::stash_diff(state, stash, &stashed, ignore_whitespace);
     }
     let target = target_of(&shown.subject, file);
     load::file_diff(state, target, ignore_whitespace)

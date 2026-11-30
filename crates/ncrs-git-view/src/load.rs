@@ -163,6 +163,48 @@ pub fn compare_files(state: &mut State, from: String, to: Option<String>) -> Tas
     )
 }
 
+/// The files of a stash, untracked ones included.
+pub fn stash_files(state: &mut State, sha: String) -> Task<Message> {
+    let Some(root) = root_of(state) else {
+        return Task::none();
+    };
+    let (generation, stop) = state.loads.diff.begin();
+    let subject = Subject::Stash(sha.clone());
+    blocking(
+        stop,
+        move |cancelled| ncrs_git::stash_files(&root, &sha, cancelled),
+        move |result| Message::CompareLoaded(generation, subject.clone(), Box::new(result)),
+    )
+}
+
+pub fn stash_diff(
+    state: &mut State,
+    sha: String,
+    file: &ChangedFile,
+    ignore_whitespace: bool,
+) -> Task<Message> {
+    let Some(root) = root_of(state) else {
+        return Task::none();
+    };
+    let (path, old_path, untracked) = (file.path.clone(), file.old_path.clone(), file.untracked);
+    let (generation, stop) = state.loads.diff.begin();
+    blocking(
+        stop,
+        move |cancelled| {
+            ncrs_git::stash_diff(
+                &root,
+                &sha,
+                &path,
+                old_path.as_deref(),
+                untracked,
+                ignore_whitespace,
+                cancelled,
+            )
+        },
+        move |result| Message::DiffLoaded(generation, Box::new(result)),
+    )
+}
+
 pub fn compare_diff(
     state: &mut State,
     (from, to): (String, Option<String>),

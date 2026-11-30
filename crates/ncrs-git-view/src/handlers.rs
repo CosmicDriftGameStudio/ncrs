@@ -682,6 +682,7 @@ fn apply(state: &mut State, ctx: &Ctx, snapshot: Snapshot) {
         .sidebar_cursor
         .min(state.sidebar_items().len().saturating_sub(1));
     state.close_menu_if_stale();
+    state.close_diff_if_stash_gone();
 }
 
 fn apply_integration(actions: &mut Actions, found: Option<IntegrationSnapshot>) {
@@ -863,6 +864,9 @@ fn finished_job(state: &mut State, ctx: &Ctx, finished: Finished) -> Outcome {
             match done {
                 Done::Undoable(Some(record)) => state.actions.undo = Some(record),
                 Done::Undone => state.actions.undo = None,
+                Done::StashConflicts(count) => {
+                    state.actions.notice = Some(Notice::StashConflicts { count });
+                }
                 Done::Undoable(None)
                 | Done::Plain
                 | Done::ForcePlan(_)

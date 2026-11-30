@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use ncrs_git::{
     ActionError, CleanupList, CleanupPlan, CleanupReport, CommitMessage, ConflictChoice, DiffHunk,
-    ForcePushPlan, Git, PullStrategy, ResetMode, UndoRecord,
+    ForcePushPlan, Git, IntegrateOutcome, PullStrategy, ResetMode, UndoRecord,
 };
 
 use crate::actions::Operation;
@@ -131,6 +131,8 @@ pub enum Done {
         fetch_error: Option<String>,
     },
     Cleaned(CleanupReport),
+    /// A stash was applied but stopped on this many conflicting files.
+    StashConflicts(usize),
     WorktreeRemoved(PathBuf),
     /// What a force push would replace, for the question.
     ForcePlan(ForcePushPlan),
@@ -146,6 +148,13 @@ pub enum Done {
 pub struct Finished {
     pub job: Job,
     pub result: Result<Done, ActionError>,
+}
+
+fn stash_done(outcome: IntegrateOutcome) -> Done {
+    match outcome {
+        IntegrateOutcome::Completed => Done::Plain,
+        IntegrateOutcome::Conflicts(files) => Done::StashConflicts(files.len()),
+    }
 }
 
 fn borrowed(paths: &[String]) -> Vec<&str> {
@@ -270,8 +279,8 @@ impl Job {
             Self::Push => git.push().map(|()| Done::Plain),
             Self::PushBranch(name) => git.push_branch(name, None).map(|()| Done::Plain),
             Self::StashPush { message } => git.stash_push(message, true).map(|_| Done::Plain),
-            Self::StashApply(sha) => git.stash_apply(sha).map(|_| Done::Plain),
-            Self::StashPop(sha) => git.stash_pop(sha).map(|_| Done::Plain),
+            Self::StashApply(sha) => git.stash_apply(sha).map(stash_done),
+            Self::StashPop(sha) => git.stash_pop(sha).map(stash_done),
             Self::Undo(record) => git.undo(record).map(|()| Done::Undone),
             Self::CreateBranch {
                 name,

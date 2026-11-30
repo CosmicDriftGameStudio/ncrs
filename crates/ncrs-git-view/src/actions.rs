@@ -419,6 +419,10 @@ pub enum Notice {
     UnresolvedConflicts {
         count: usize,
     },
+    /// A stash was applied and stopped on conflicts that no merge view owns.
+    StashConflicts {
+        count: usize,
+    },
     UndoNotSafe,
     InvalidName {
         name: String,

@@ -332,6 +332,6 @@ pub fn compare_ends(subject: &Subject) -> Option<(String, Option<String>)> {
     let short = |sha: &str| sha.chars().take(7).collect::<String>();
     match subject {
         Subject::Compare { from, to } => Some((short(from), to.as_deref().map(short))),
-        Subject::Working | Subject::Commit(_) => None,
+        Subject::Working | Subject::Commit(_) | Subject::Stash(_) => None,
     }
 }

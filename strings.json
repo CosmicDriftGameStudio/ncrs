@@ -14149,6 +14149,18 @@
       "de": "Noch {count} Konflikte sind offen. Löse sie zuerst, dann mach weiter."
     },
     {
+      "key": "git_view.stash_conflicts",
+      "context": "Git tab: headline of the notice after a stash was applied and some files could not be merged cleanly with the current commit.",
+      "en": "Stash applied with conflicts",
+      "de": "Stash mit Konflikten angewendet"
+    },
+    {
+      "key": "git_view.stash_conflicts_text",
+      "context": "Git tab: explanation of the notice about a stash applied with conflicts. {count} is the number of files with conflict markers. \"Discard all…\" is the name of the button that throws all local changes away (git_view.discard_all).",
+      "en": "{count} files have conflict markers. Fix them in the editor, or take everything back with Discard all…",
+      "de": "{count} Dateien haben Konfliktmarker. Im Editor bereinigen oder mit „Alle verwerfen…“ zurücknehmen."
+    },
+    {
       "key": "git_view.undo_not_safe",
       "context": "Git tab: headline of the notice when the undo was refused.",
       "en": "Cannot undo that",

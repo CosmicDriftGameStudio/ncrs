@@ -94,6 +94,7 @@ fn sides(state: &State, shown: &DiffState, ctx: ViewCtx<'_>) -> String {
             (parent.unwrap_or_else(|| NO_SIDE.to_owned()), short(sha))
         }
         Subject::Compare { from, to } => (short(from), to.as_deref().map_or_else(working, short)),
+        Subject::Stash(sha) => (format!("{}^", short(sha)), short(sha)),
     };
     fill_template(
         ctx.lang.text(Msg::GitViewDiffSides),
@@ -104,6 +105,16 @@ fn sides(state: &State, shown: &DiffState, ctx: ViewCtx<'_>) -> String {
             ("{new}", &file.path),
         ],
     )
+}
+
+/// "{short} · {message}" for a stash; the message is the user's own text.
+fn stash_line(state: &State, shown: &DiffState) -> Option<String> {
+    let Subject::Stash(sha) = &shown.subject else {
+        return None;
+    };
+    let position = state.actions.stash_ids.iter().position(|id| id == sha)?;
+    let entry = state.actions.stashes.get(position)?;
+    Some(format!("{} \u{b7} {}", short(sha), entry.message))
 }
 
 fn toolbar_rows<'a>(
@@ -123,6 +134,7 @@ fn toolbar_rows<'a>(
                 to.unwrap_or_else(|| ctx.lang.text(Msg::GitViewCompareWorking).to_owned());
             Some(format!("{from} \u{2192} {to_side}"))
         }
+        None if matches!(shown.subject, Subject::Stash(_)) => stash_line(state, shown),
         None => commit_of_diff(state, shown).map(|commit| {
             if narrow {
                 commit.short

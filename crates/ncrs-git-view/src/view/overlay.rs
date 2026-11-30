@@ -680,6 +680,15 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             None,
             Vec::new(),
         ),
+        Notice::StashConflicts { count } => (
+            lang.text(Msg::GitViewStashConflicts).to_owned(),
+            fill_template(
+                lang.text(Msg::GitViewStashConflictsText),
+                &[("{count}", &count.to_string())],
+            ),
+            None,
+            Vec::new(),
+        ),
         Notice::UndoNotSafe => (
             lang.text(Msg::GitViewUndoNotSafe).to_owned(),
             lang.text(Msg::GitViewUndoNotSafeText).to_owned(),

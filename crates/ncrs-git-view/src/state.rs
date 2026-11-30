@@ -195,6 +195,8 @@ pub enum Subject {
         from: String,
         to: Option<String>,
     },
+    /// The changes of the stash with this commit, untracked files included.
+    Stash(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -563,6 +565,18 @@ impl State {
             .iter()
             .position(|commit| commit.id == sha)?;
         Some(index + usize::from(self.has_working_row()))
+    }
+
+    /// Closes the diff of a stash that was applied and dropped, or dropped.
+    pub fn close_diff_if_stash_gone(&mut self) {
+        let gone = matches!(
+            self.diff.as_ref().map(|shown| &shown.subject),
+            Some(Subject::Stash(id)) if !self.actions.stash_ids.contains(id)
+        );
+        if gone {
+            self.diff = None;
+            self.loads.diff.cancel();
+        }
     }
 
     /// Closes the open menu when the commit, stash or file it was opened on is gone.

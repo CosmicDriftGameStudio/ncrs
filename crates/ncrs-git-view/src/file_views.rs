@@ -154,7 +154,7 @@ pub fn commit_of_layer(state: &State) -> Option<(String, String)> {
 /// The commit a file of `subject` is taken from; `None`: the working copy or the last commit.
 pub fn commit_of(subject: &Subject) -> Option<String> {
     match subject {
-        Subject::Working => None,
+        Subject::Working | Subject::Stash(_) => None,
         Subject::Commit(sha) => Some(sha.clone()),
         Subject::Compare { to, .. } => to.clone(),
     }

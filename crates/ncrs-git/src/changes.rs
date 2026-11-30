@@ -54,6 +54,27 @@ fn is_path_inside_working_copy(path: &str) -> bool {
         })
 }
 
+/// How a path goes back to HEAD when its working-copy changes are discarded.
+#[derive(Clone, Copy)]
+enum DiscardTarget {
+    Tracked,
+    Untracked,
+    /// A conflict left by a stash apply: no merge or rebase owns it.
+    Unmerged,
+}
+
+impl DiscardTarget {
+    fn of(entry: &PorcelainEntry, loose_conflicts: bool) -> Self {
+        if entry.is_untracked() {
+            Self::Untracked
+        } else if entry.is_unmerged() && loose_conflicts {
+            Self::Unmerged
+        } else {
+            Self::Tracked
+        }
+    }
+}
+
 fn kind_of_letter(letter: char) -> ChangeKind {
     match letter {
         'A' | 'C' | '?' => ChangeKind::Added,
@@ -78,14 +99,24 @@ fn changed(path: &str, kind: ChangeKind, old: &[u8], new: &[u8]) -> ChangedFile 
 
 impl Git {
     /// The files not staged and the files staged, each with its line counts.
-    /// Files in conflict are in neither: see `conflicts`.
+    /// Files in conflict during a merge or rebase are in neither: see `conflicts`.
+    /// Conflicts without one (a stash applied onto a moved HEAD) count as unstaged.
     pub fn changes(&self) -> Result<ChangeLists, ActionError> {
         let mut lists = ChangeLists::default();
+        let loose_conflicts = self.integration_in_progress().is_none();
         for entry in self.porcelain()? {
-            if entry.is_unmerged() {
+            if entry.is_unmerged() && !loose_conflicts {
                 continue;
             }
             let path = entry.path.as_str();
+            if entry.is_unmerged() {
+                let old = self.blob(&format!("HEAD:{path}")).unwrap_or_default();
+                let new = read_working_file(self.root(), path).unwrap_or_default();
+                lists
+                    .unstaged
+                    .push(changed(path, kind_of_letter(entry.worktree), &old, &new));
+                continue;
+            }
             if entry.index != ' ' && !entry.is_untracked() {
                 let old = self.blob(&format!("HEAD:{path}")).unwrap_or_default();
                 let new = self.blob(&format!(":{path}")).unwrap_or_default();
@@ -182,34 +213,56 @@ impl Git {
     /// Throws away the working-copy changes of one file (staged changes stay);
     /// an untracked file is deleted. What is lost is saved first.
     pub fn discard_file(&self, path: &str) -> Result<UndoRecord, ActionError> {
+        let loose_conflicts = self.integration_in_progress().is_none();
         let entries = self.porcelain()?;
-        let entry = entries.iter().find(|entry| entry.path == path);
-        let untracked = entry.is_some_and(PorcelainEntry::is_untracked);
-        self.discard_paths(&[(path.to_string(), untracked)])
+        let target = entries
+            .iter()
+            .find(|entry| entry.path == path)
+            .map_or(DiscardTarget::Tracked, |entry| {
+                DiscardTarget::of(entry, loose_conflicts)
+            });
+        self.discard_paths(&[(path.to_string(), target)])
     }
 
     /// Discards every working-copy change and deletes the untracked files.
     pub fn discard_all(&self) -> Result<UndoRecord, ActionError> {
-        let targets: Vec<(String, bool)> = self
+        let loose_conflicts = self.integration_in_progress().is_none();
+        let targets: Vec<(String, DiscardTarget)> = self
             .porcelain()?
             .into_iter()
-            .filter(|entry| entry.is_untracked() || entry.has_unstaged_change())
+            .filter(|entry| {
+                entry.is_untracked()
+                    || entry.has_unstaged_change()
+                    || (entry.is_unmerged() && loose_conflicts)
+            })
             .map(|entry| {
-                let untracked = entry.is_untracked();
-                (entry.path, untracked)
+                let target = DiscardTarget::of(&entry, loose_conflicts);
+                (entry.path, target)
             })
             .collect();
         self.discard_paths(&targets)
     }
 
-    fn discard_paths(&self, targets: &[(String, bool)]) -> Result<UndoRecord, ActionError> {
+    fn discard_paths(
+        &self,
+        targets: &[(String, DiscardTarget)],
+    ) -> Result<UndoRecord, ActionError> {
         let paths: Vec<String> = targets.iter().map(|(path, _)| path.clone()).collect();
         let mut saved = self.save_files(&paths)?;
-        for (path, untracked) in targets {
-            if *untracked {
-                self.remove_untracked(path)?;
-            } else {
-                self.ok(&["checkout", "--", path])?;
+        for (path, target) in targets {
+            match target {
+                DiscardTarget::Untracked => self.remove_untracked(path)?,
+                DiscardTarget::Tracked => {
+                    self.ok(&["checkout", "--", path])?;
+                }
+                DiscardTarget::Unmerged => {
+                    self.ok(&["reset", "-q", "--", path])?;
+                    if self.blob(&format!("HEAD:{path}")).is_some() {
+                        self.ok(&["checkout", "--", path])?;
+                    } else {
+                        self.remove_untracked(path)?;
+                    }
+                }
             }
         }
         self.mark_discarded(&mut saved);

@@ -285,3 +285,128 @@ fn stash_pop_with_conflicts_keeps_the_stash() {
     assert_eq!(files[0].path, "a.txt");
     assert_eq!(repo.git.stashes().unwrap().len(), 1);
 }
+
+/// `a.txt` changed, `new.txt` staged, `u.txt` untracked; then stashed with the untracked file.
+fn stashed_work() -> (Repo, String) {
+    let repo = repo();
+    write(repo.path(), "a.txt", "one\nstashed\nthree\n");
+    write(repo.path(), "new.txt", "new\n");
+    repo.sh(&["add", "new.txt"]);
+    write(repo.path(), "Übersicht neu.md", "neu\n");
+    repo.sh(&["add", "Übersicht neu.md"]);
+    write(repo.path(), "u.txt", "untracked\n");
+    let stash = repo.git.stash_push("work", true).unwrap().expect("stashed");
+    (repo, stash.sha)
+}
+
+fn assert_stash_is_only_in_the_working_copy_and_discardable(repo: &Repo) {
+    let lists = repo.git.changes().unwrap();
+    assert!(
+        lists.staged.is_empty(),
+        "a stash apply leaves nothing staged"
+    );
+    let mut unstaged: Vec<&str> = lists
+        .unstaged
+        .iter()
+        .map(|file| file.path.as_str())
+        .collect();
+    unstaged.sort_unstable();
+    assert_eq!(
+        unstaged,
+        ["a.txt", "new.txt", "u.txt", "Übersicht neu.md"],
+        "all stash content is unstaged"
+    );
+    repo.git.discard_all().unwrap();
+    assert!(
+        repo.sh(&["status", "--porcelain"]).trim().is_empty(),
+        "discard all goes back to HEAD"
+    );
+}
+
+#[test]
+fn discard_all_after_a_clean_stash_apply_goes_back_to_head() {
+    let (repo, sha) = stashed_work();
+    assert_eq!(
+        repo.git.stash_apply(&sha).unwrap(),
+        IntegrateOutcome::Completed
+    );
+    assert_stash_is_only_in_the_working_copy_and_discardable(&repo);
+}
+
+#[test]
+fn discard_all_after_a_clean_stash_pop_goes_back_to_head() {
+    let (repo, sha) = stashed_work();
+    assert_eq!(
+        repo.git.stash_pop(&sha).unwrap(),
+        IntegrateOutcome::Completed
+    );
+    assert_stash_is_only_in_the_working_copy_and_discardable(&repo);
+}
+
+#[test]
+fn discard_all_after_a_stash_applied_with_conflicts_goes_back_to_head() {
+    let repo = repo();
+    repo.commit_file("b.txt", "base\n", "add b");
+    write(repo.path(), "a.txt", "one\nstashed\nthree\n");
+    write(repo.path(), "b.txt", "changed\n");
+    write(repo.path(), "u.txt", "untracked\n");
+    let stash = repo.git.stash_push("work", true).unwrap().expect("stashed");
+    repo.commit_file("a.txt", "one\ncommitted\nthree\n", "meanwhile");
+
+    assert!(matches!(
+        repo.git.stash_apply(&stash.sha).unwrap(),
+        IntegrateOutcome::Conflicts(_)
+    ));
+    let lists = repo.git.changes().unwrap();
+    let unstaged: Vec<&str> = lists
+        .unstaged
+        .iter()
+        .map(|file| file.path.as_str())
+        .collect();
+    let staged: Vec<&str> = lists.staged.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(unstaged, ["a.txt", "b.txt", "u.txt"]);
+    assert!(staged.is_empty());
+
+    let record = repo.git.discard_all().unwrap();
+    assert!(repo.git.conflicts().unwrap().is_empty());
+    assert_eq!(read(repo.path(), "a.txt"), "one\ncommitted\nthree\n");
+    assert_eq!(read(repo.path(), "b.txt"), "base\n");
+    assert!(!repo.path().join("u.txt").exists());
+    assert!(repo.sh(&["status", "--porcelain"]).trim().is_empty());
+
+    repo.git.undo(&record).unwrap();
+    assert!(read(repo.path(), "a.txt").contains("<<<<<<<"));
+}
+
+#[test]
+fn discard_all_after_a_stash_apply_where_head_deleted_the_file() {
+    let repo = repo();
+    repo.commit_file("p.txt", "one\n", "add p");
+    write(repo.path(), "p.txt", "two\n");
+    let stash = repo.git.stash_push("work", true).unwrap().expect("stashed");
+    repo.sh(&["rm", "-q", "p.txt"]);
+    repo.sh(&["commit", "-q", "-m", "delete p"]);
+
+    // Plain git exits non-zero here and leaves the loose conflict that ncrs's own apply unstages.
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo.path())
+        .args(["stash", "apply", &stash.sha])
+        .output()
+        .unwrap();
+    assert!(!repo.git.conflicts().unwrap().is_empty());
+    repo.git.discard_all().unwrap();
+    assert!(!repo.path().join("p.txt").exists());
+    assert!(repo.git.conflicts().unwrap().is_empty());
+    assert!(repo.sh(&["status", "--porcelain"]).trim().is_empty());
+}
+
+#[test]
+fn discard_all_leaves_merge_conflicts_to_the_merge_view() {
+    let repo = diverged();
+    repo.git.merge("feature").unwrap();
+    assert_eq!(conflicted_files(&repo).len(), 1);
+    let _ = repo.git.discard_all();
+    assert_eq!(conflicted_files(&repo).len(), 1);
+    assert!(repo.git.changes().unwrap().unstaged.is_empty());
+}
