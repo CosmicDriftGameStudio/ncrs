@@ -12,8 +12,8 @@
 A fast, keyboard-first **dual-panel file manager**, written in Rust
 with [iced](https://iced.rs) 0.14 (GPU-accelerated, cross-platform native UI).
 It has Git in the panels, folder compare, batch rename, encrypted notes, archives
-and SFTP, and its assistant Hermes files letters and invoices into your own
-folders with a language model that runs on your machine.
+and SFTP, reads your mail, and its assistant Hermes files letters, invoices and mail
+attachments into your own folders with a language model that runs on your machine.
 
 ![ncrs with two panels](docs/screenshots/main.png)
 
@@ -120,6 +120,18 @@ binary, so ncrs reads PDFs without anything else installed. `install.sh` and
 
 ## Screenshots
 
+![The Mail tab with the list and the preview](docs/screenshots/mail.png)
+
+The Mail tab: all inboxes in the left panel, the open mail and what Hermes did
+with it in the right one. Sign-in, accounts and the rules for mail are in
+Settings › Accounts and Settings › Sorting.
+
+![Make space](docs/screenshots/space.png)
+
+The Space tab measures the drive, lists what is safe to delete, which merged
+worktrees can go (not in the App Store build), and what you decide yourself. Nothing is deleted before you
+confirm.
+
 ![The favourites bar](docs/screenshots/favourites.png)
 
 The favourites bar between the path tabs and the column headers: one slot per
@@ -209,6 +221,17 @@ The same window in German, switched with F9.
 - Hermes (beta): ncrs reads PDFs, scans and photos, recognises sender, date and
   number and files them from your sources into your targets by your rules. With
   the built-in model everything stays on this computer. See [Filing](#filing)
+- Mail: the Mail tab (`Cmd`+`Alt`+`M`, `Ctrl`+`Alt`+`M` on Linux and Windows) reads
+  Outlook (you sign in in the browser), Gmail (an app password) and any IMAP
+  account, set up under Settings › Accounts; passwords and tokens stay in the system
+  keychain. Mails and their attachments are in the index and the search, and a file
+  shows the mail it came from. The tab has the list, the reader, reply, files sent
+  by mail and Hermes beside it. A mailbox can be a filing source, and a rule can
+  move the mail afterwards; every run can be put back on the activity page. ncrs
+  never deletes a mail by itself: `F8` and a confirmation do
+- Make space: the Space tab shows why the disk is full and clears the part that
+  is safe (build and cache folders that are made again, merged Git worktrees, except in the App Store build).
+  What only you can judge, such as backups and downloads, stays yours to decide
 - File lists show the tags of a document ncrs has read after its name (at most 3
   per file, then "+1"); the Tags page of the filing chooses which
 - Dropping files from the Finder, Explorer or another file manager onto the window copies them
@@ -470,7 +493,7 @@ type `sftp://user@host[:port]/path` into the path field. A host alias from
   upload, such a leftover can stay on the server and is safe to delete. Everything that would change something on a server, the command
   line, search and Quick Open say so instead of running. Not supported yet: moving,
   copying between servers, counting ahead, resuming.
-- **Saved servers** are `[[servers]]` entries in `config.toml` (or the Servers page of
+- **Saved servers** are `[[servers]]` entries in `config.toml` (or the Accounts page of
   the settings tab, which also forgets the password of a removed one):
 
 ```toml

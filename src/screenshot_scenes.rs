@@ -1,5 +1,5 @@
-//! Fixture pages for the screenshot generators: the Git, filing, notes, system
-//! and viewer tabs, filled by hand through the public API of their crates.
+//! Fixture pages for the screenshot generators: the Git, filing, notes and system
+//! tabs, filled by hand through the public API of their crates.
 
 #![allow(
     clippy::expect_used,
@@ -38,7 +38,6 @@ pub struct Scenes {
     _folder: tempfile::TempDir,
     repository: PathBuf,
     notes: PathBuf,
-    readme: PathBuf,
 }
 
 impl Scenes {
@@ -47,13 +46,10 @@ impl Scenes {
         let parent = crate::e2e_tests::acceptance_v160_git::build_development_folder(folder.path());
         let notes = folder.path().join("Notes");
         write_notes(&notes);
-        let readme = folder.path().join("README.md");
-        fs::write(&readme, README).expect("the README");
         Self {
             repository: parent.join("ncrs-demo"),
             _folder: folder,
             notes,
-            readme,
         }
     }
 
@@ -144,20 +140,6 @@ impl Scenes {
         ));
         state
     }
-
-    /// The README of the project, rendered.
-    pub fn viewer(&self) -> ncrs_viewer::State {
-        let ncrs_viewer::load::Loaded::Doc(mut doc) = ncrs_viewer::load::load(self.readme.clone())
-        else {
-            panic!("the README did not load");
-        };
-        doc.modified = None;
-        doc.path = PathBuf::from("/Users/alex/Projects/ncrs/README.md");
-        ncrs_viewer::State {
-            doc: Some(doc),
-            ..ncrs_viewer::State::default()
-        }
-    }
 }
 
 /// The number of the read that `is_current` accepts; the slot keeps the count to itself.
@@ -225,8 +207,6 @@ fn write_notes(root: &Path) {
         "---\nfile: /Users/alex/Documents/House/Offer-Vaillant.pdf\n---\nOffer valid until 31 December, heating with installation 14,800 EUR.\n",
     );
 }
-
-const README: &str = "# ncrs\n\nA two-panel file manager for macOS, Linux and Windows, with an index of your documents and **Hermes**, which reads, names and files them for you.\n\n## Install\n\n- macOS: `brew install cosmicdrift/ncrs/ncrs`\n- Debian, Ubuntu: `sudo apt install ncrs`\n- Fedora: `sudo dnf install ncrs`\n\n## Keys\n\n1. F3 views a file\n2. F4 edits it\n3. F5 copies, F6 moves\n4. F7 makes a folder\n5. Alt+F7 searches\n\n## Features\n\n- Two panels with tabs, favourites and a command palette\n- Compare two folders and sync the differences\n- Rename many files at once with a pattern\n- A notes tab and a system monitor\n- A Git view with history graph and diffs\n\nSee the [guide](docs/guide.md) or the [site](https://example.org).\n";
 
 const FILING_FOLDERS: [&str; 8] = [
     "Invoices/Acme Ltd",
@@ -730,4 +710,149 @@ pub fn dense_document_search(base: crate::app::App) -> crate::app::App {
         view.mirror_index(rows);
     }
     app
+}
+
+/// The Make space tab on the drive of the design boards, measured two minutes before the clock
+/// of the pictures.
+pub fn space_tab(language: Language) -> ncrs_space_view::State {
+    let mut ctx = ncrs_space_view::Ctx::new(language, PathBuf::from(crate::screenshot_mail::HOME));
+    ctx.now = crate::screenshot_mail::now();
+    let (mut state, _task) = ncrs_space_view::open(&ctx);
+    let run = state.scan_run();
+    drop(ncrs_space_view::update(
+        &mut state,
+        ncrs_space_view::Message::Scanned {
+            run,
+            scan: Some(Arc::new(invented_names(
+                ncrs_space::test_support::board_scan(ctx.now, true),
+            ))),
+        },
+        &ctx,
+    ));
+    state
+}
+
+/// The drive of the design boards is Marc's own; the pictures show an invented user and invented project names.
+fn invented_names(measured: Arc<ncrs_space::Scan>) -> ncrs_space::Scan {
+    let rewritten = |path: &Path| {
+        PathBuf::from(
+            path.to_string_lossy()
+                .replace("/Users/marc", "/Users/alex")
+                .replace("solon-wt-luna-doc", "harbor-wt-docs")
+                .replace("infra-wt-redis", "harbor-wt-cache")
+                .replace(".claude-cosmic", ".claude"),
+        )
+    };
+    let mut scan = Arc::unwrap_or_clone(measured);
+    for entry in &mut scan.entries {
+        entry.path = rewritten(&entry.path);
+        if let ncrs_space::EntryKind::Worktree(space) = &mut entry.kind {
+            space.path = rewritten(&space.path);
+            space.repo = rewritten(&space.repo);
+            space.branch = space
+                .branch
+                .replace("docs/luna", "docs/guide")
+                .replace("feat/redis-ha", "feat/cache-ha");
+        }
+    }
+    for root in &mut scan.worktree_roots {
+        root.folder = rewritten(&root.folder);
+    }
+    scan
+}
+
+/// The Make space tab as the App Store build shows it: no simulators and no worktrees (git may
+/// not write there, so merged-worktree build folders are not told apart), and no session logs or model caches in view.
+pub fn store_space_tab(language: Language) -> ncrs_space_view::State {
+    let mut ctx = ncrs_space_view::Ctx::new(language, PathBuf::from(crate::screenshot_mail::HOME));
+    ctx.now = crate::screenshot_mail::now();
+    let (mut state, _task) = ncrs_space_view::open(&ctx);
+    let run = state.scan_run();
+    drop(ncrs_space_view::update(
+        &mut state,
+        ncrs_space_view::Message::Scanned {
+            run,
+            scan: Some(Arc::new(store_build_scan(invented_names(
+                ncrs_space::test_support::board_scan(ctx.now, true),
+            )))),
+        },
+        &ctx,
+    ));
+    state
+}
+
+fn store_build_scan(mut scan: ncrs_space::Scan) -> ncrs_space::Scan {
+    use ncrs_space::decide::DecideKind;
+    use ncrs_space::{CatalogId, EntryKind};
+    const GB: u64 = 1_000_000_000;
+    scan.worktree_roots.clear();
+    scan.entries.retain(|entry| {
+        !matches!(
+            entry.kind,
+            EntryKind::Worktree(_)
+                | EntryKind::Catalog(CatalogId::UnavailableSimulators | CatalogId::CargoTargetHome)
+                | EntryKind::Decide(DecideKind::Simulators)
+        )
+    });
+    let Some(catalog_template) = scan
+        .entries
+        .iter()
+        .find(|entry| entry.kind == EntryKind::Catalog(CatalogId::Sccache))
+        .cloned()
+    else {
+        return scan;
+    };
+    let decide_template = scan
+        .entries
+        .iter()
+        .find(|entry| matches!(entry.kind, EntryKind::Decide(DecideKind::Other)))
+        .cloned();
+    for (path, id, tenths) in [
+        (
+            "Library/Developer/Xcode/DerivedData",
+            CatalogId::DerivedData,
+            38,
+        ),
+        ("Library/pnpm/store", CatalogId::Pnpm, 24),
+        (".npm/_cacache", CatalogId::Npm, 16),
+        (".gradle/caches", CatalogId::Gradle, 12),
+        ("Library/Caches/pip", CatalogId::Pip, 9),
+        (
+            "Library/Caches/CocoaPods",
+            CatalogId::AppCache("CocoaPods"),
+            14,
+        ),
+        (
+            "Library/Caches/go-build",
+            CatalogId::AppCache("go-build"),
+            22,
+        ),
+        ("Library/Caches/Cypress", CatalogId::AppCache("Cypress"), 18),
+    ] {
+        let mut added = catalog_template.clone();
+        added.path = PathBuf::from("/Users/alex").join(path);
+        added.kind = EntryKind::Catalog(id);
+        added.size.bytes = tenths * GB / 10;
+        scan.entries.push(added);
+    }
+    for entry in &mut scan.entries {
+        match entry.kind {
+            EntryKind::Decide(DecideKind::SessionLogs) => {
+                entry.kind = EntryKind::Decide(DecideKind::BigFolder);
+                entry.path = PathBuf::from("/Users/alex/Movies/Exports");
+            }
+            EntryKind::Decide(DecideKind::ModelCache) => {
+                entry.kind = EntryKind::Decide(DecideKind::UntouchedYear);
+                entry.path = PathBuf::from("/Users/alex/Documents/Old projects");
+            }
+            _ => {}
+        }
+    }
+    if let Some(mut added) = decide_template {
+        added.path = PathBuf::from("/Users/alex/Pictures/Imports");
+        added.kind = EntryKind::Decide(DecideKind::BigFolder);
+        added.size.bytes = 18 * GB;
+        scan.entries.push(added);
+    }
+    scan
 }

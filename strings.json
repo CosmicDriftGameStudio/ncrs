@@ -5654,9 +5654,9 @@
     },
     {
       "key": "settings.accounts.field_address",
-      "context": "Label of the field for the mail address in the mailbox dialog. Short, it stands in a column of labels.",
-      "en": "Address",
-      "de": "Adresse"
+      "context": "Label of the field for the email address in the mailbox dialog. Short, it stands in a column of labels.",
+      "en": "Email",
+      "de": "E-Mail"
     },
     {
       "key": "settings.accounts.field_user",
@@ -5733,8 +5733,8 @@
     {
       "key": "settings.accounts.hint_outlook",
       "context": "Hint in the Outlook dialog: the sign-in happens in the browser and ncrs never sees the password. The address is needed first because the sign-in page is filled with it.",
-      "en": "Outlook signs in in your browser, ncrs never sees your password. Type your address first.",
-      "de": "Outlook meldet im Browser an, ncrs sieht dein Passwort nie. Tippe zuerst deine Adresse ein."
+      "en": "Outlook signs in in your browser, ncrs never sees your password. Type your email address first.",
+      "de": "Outlook meldet im Browser an, ncrs sieht dein Passwort nie. Tippe zuerst deine E-Mail-Adresse ein."
     },
     {
       "key": "settings.accounts.hint_gmail",

@@ -89,7 +89,8 @@ pub fn scan(
     let processes = probes.processes();
     let processes_known = processes.is_some();
     let env = |name: &str| std::env::var_os(name);
-    let worktrees = if settings.show_worktrees {
+    // The App Store build may not let git write, so removing a worktree would always fail: offer none.
+    let worktrees = if settings.show_worktrees && !cfg!(feature = "sandbox") {
         scan_worktrees(&request.repos, stop)
     } else {
         crate::worktrees::WorktreeScan::default()

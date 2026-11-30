@@ -272,3 +272,30 @@ fn a_removed_worktree_log_row_says_the_check_did_not_answer_after_a_confirm_with
     log.rows[0].outcome.as_ref().unwrap();
     assert!(!log.rows[0].use_checked);
 }
+
+#[cfg(feature = "sandbox")]
+#[test]
+fn the_app_store_build_offers_no_worktrees() {
+    let (_dir, repo, _linked) = merged();
+    let home = TempDir::new().unwrap();
+    let found = ncrs_space::scan(
+        &ncrs_space::ScanRequest {
+            os: ncrs_space::Os::current(),
+            home: home.path().to_path_buf(),
+            repos: vec![repo],
+            settings: ncrs_space::SpaceSettings {
+                show_worktrees: true,
+                ..ncrs_space::SpaceSettings::default()
+            },
+        },
+        &Fake::quiet(),
+        &stop(),
+        |_| {},
+    )
+    .unwrap();
+    assert!(found.worktree_roots.is_empty());
+    assert!(found
+        .entries
+        .iter()
+        .all(|entry| !matches!(entry.kind, ncrs_space::EntryKind::Worktree(_))));
+}

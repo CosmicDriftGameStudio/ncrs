@@ -4,7 +4,39 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] — Unreleased
+
+### Added
+
+- Mail as a source. Add Outlook (you sign in in the browser), Gmail with an app
+  password or any IMAP account under Settings › Accounts. Passwords and tokens
+  stay in the system keychain. Mails and their attachments go into the index and
+  the search, and a file shows the mail it came from.
+- A Mail tab with the list of all inboxes or one mailbox, the mail beside it or
+  read big, reply, files sent by mail, a menu on each row, and Hermes inside the
+  tab. Deleting a mail takes `F8` and a confirmation, and ncrs never deletes
+  one by itself.
+- Sorting works on mail: a mailbox as a source, conditions on subject, sender,
+  attachment name, account and folder, and a mail part in a rule (move the mail
+  afterwards). A plan runs on OK or, once you allow it, by itself; every run
+  shows on the activity page and can be put back there.
+- Hermes suggests rules from the mail you filed before.
+- Make space (the Space tab): shows why the disk is full and
+  clears the part that is safe. The confirmation lists merged worktrees apart
+  from the folders that are made again (merged worktrees are not offered in the
+  App Store build, where git may not write).
+- Git tab: a stash shows its files and its diff.
+
+### Changed
+
+- Settings › Servers is now Settings › Accounts and holds the mail accounts as
+  well as the SFTP servers.
+
+### Fixed
+
+- Git: push and hooks find `yarn` and `node` also when ncrs was started from
+  the Finder, because git now gets the PATH of your login shell.
+- Git: "Discard all" takes back a stash that was applied, whole.
 
 ## [1.8.0] — 2026-11-26
 
