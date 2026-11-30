@@ -12,6 +12,7 @@ publish = false
 # Same as the kit: no renderer or window system, the app picks them.
 iced = { version = "0.14", default-features = false, features = ["tokio", "advanced"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
+ncrs-core = { path = "../ncrs-core", version = "0.0.0" }
 ncrs-filing = { path = "../ncrs-filing", version = "0.0.0" }
 ncrs-fs = { path = "../ncrs-fs", version = "0.0.0" }
 ncrs-i18n = { path = "../ncrs-i18n", version = "0.0.0" }
@@ -22,6 +23,7 @@ ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0" }
 [dev-dependencies]
 iced = { version = "0.14", default-features = false, features = ["tokio", "advanced", "tiny-skia"] }
 iced_test = "0.14"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 ncrs-config = { path = "../ncrs-config", version = "0.0.0" }
 # The guard that stops a test from reaching the user's config, index or keychain.
 ncrs-fs = { path = "../ncrs-fs", version = "0.0.0", features = ["test-support"] }

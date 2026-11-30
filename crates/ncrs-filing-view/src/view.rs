@@ -45,6 +45,9 @@ pub fn trouble(session: &Session, ctx: ViewCtx<'_>) -> Vec<String> {
 }
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
+    if state.mail.is_some() {
+        return crate::mail::view(state, ctx);
+    }
     let Some(session) = state.session.as_ref() else {
         return text("").into();
     };

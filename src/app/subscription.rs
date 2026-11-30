@@ -152,6 +152,12 @@ impl App {
             } else {
                 Subscription::none()
             },
+            match (&self.mail, self.mail_ctx()) {
+                (Some(state), Some(ctx)) => {
+                    ncrs_mail_view::subscription(state, &ctx).map(Message::Mail)
+                }
+                _ => Subscription::none(),
+            },
             if self.repos_shown() {
                 iced::time::every(ncrs_repos::REFRESH_EVERY)
                     .map(|_| Message::Repos(ncrs_repos::Message::Tick))

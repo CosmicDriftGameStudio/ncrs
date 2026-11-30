@@ -823,3 +823,27 @@ fn one_refused_document_from_a_new_server_pauses_it_briefly_and_a_repeat_for_an_
     own.account(Some(&AiError::Status(400)));
     assert!(pause_left(&own) > FIRST_TRANSIENT_PAUSE);
 }
+
+#[test]
+fn a_far_server_gets_no_mail_text_without_the_agreement_to_mail() {
+    use crate::chat::{ChatModel as _, DraftRequest};
+    let ledger = Arc::new(Ledger {
+        grants: vec![
+            ConsentPurpose::Inbox,
+            ConsentPurpose::Archive,
+            ConsentPurpose::Folders,
+        ],
+        ..Ledger::default()
+    });
+    let server = provider("https://ai.example.invalid/v1", &ledger);
+    let asked = DraftRequest {
+        from_name: "Marc".to_owned(),
+        to: "Anna".to_owned(),
+        subject: "Re: Rechnung".to_owned(),
+        replied_text: Some("Bitte um Rückmeldung.".to_owned()),
+        attachment_names: Vec::new(),
+        wish: "danke".to_owned(),
+        lang: ncrs_index::KindLanguage::German,
+    };
+    assert!(is_refused_for_consent(server.draft_mail(&asked)));
+}

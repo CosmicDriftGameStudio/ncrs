@@ -19,6 +19,7 @@ pub(in crate::app) struct OpenPages {
     pub filing: bool,
     pub repos: bool,
     pub space: bool,
+    pub mail: bool,
     /// The open Git tabs, in the order they were opened.
     pub git: Vec<GitTabId>,
     pub hermes: bool,
@@ -35,6 +36,7 @@ impl OpenPages {
             ShownTab::Filing => self.filing,
             ShownTab::Repos => self.repos,
             ShownTab::Space => self.space,
+            ShownTab::Mail => self.mail,
             ShownTab::Git(id) => self.git.contains(&id),
             ShownTab::Hermes => self.hermes,
         }
@@ -42,7 +44,7 @@ impl OpenPages {
 }
 
 /// The order Ctrl+Tab walks the tabs in, up to the Git tabs.
-const TABS_BEFORE_GIT: [ShownTab; 8] = [
+const TABS_BEFORE_GIT: [ShownTab; 9] = [
     ShownTab::Panels,
     ShownTab::Settings,
     ShownTab::Monitor,
@@ -51,6 +53,7 @@ const TABS_BEFORE_GIT: [ShownTab; 8] = [
     ShownTab::Filing,
     ShownTab::Repos,
     ShownTab::Space,
+    ShownTab::Mail,
 ];
 
 impl OpenPages {
@@ -67,12 +70,13 @@ impl OpenPages {
 
 /// When several pages open at once, the last of these is the one shown; the
 /// Git tabs rank between `SHOWN_BEFORE_GIT` and `SHOWN_AFTER_GIT`.
-const SHOWN_BEFORE_GIT: [ShownTab; 5] = [
+const SHOWN_BEFORE_GIT: [ShownTab; 6] = [
     ShownTab::Viewer,
     ShownTab::Notes,
     ShownTab::Filing,
     ShownTab::Repos,
     ShownTab::Space,
+    ShownTab::Mail,
 ];
 const SHOWN_AFTER_GIT: [ShownTab; 3] = [ShownTab::Hermes, ShownTab::Monitor, ShownTab::Settings];
 
@@ -179,6 +183,7 @@ mod tests {
         filing: false,
         repos: false,
         space: false,
+        mail: false,
         git: Vec::new(),
         hermes: true,
     };
@@ -190,6 +195,7 @@ mod tests {
         filing: false,
         repos: false,
         space: false,
+        mail: false,
         git: Vec::new(),
         hermes: false,
     };

@@ -6,7 +6,9 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use ncrs_index::{Combinator, Condition, ConditionKind, KindCatalog, RuleId, RuleSpec, TargetId};
+use ncrs_index::{
+    Combinator, Condition, ConditionKind, KindCatalog, RuleId, RuleMail, RuleSpec, TargetId,
+};
 
 use crate::rule_form::{RuleForm, RuleFormTarget, RuleSave};
 use ncrs_filing::rules_work::{ListedRule, RuleChange, RulesLoad};
@@ -38,6 +40,8 @@ pub struct RulesPage {
     /// The targets the user folded; the others show their rules.
     folded: BTreeSet<TargetId>,
     target_states: Vec<(TargetId, TargetState)>,
+    /// The mail part of the rules that have one, read with the list.
+    mails: Vec<(RuleId, RuleMail)>,
 }
 
 impl Default for RulesPage {
@@ -61,6 +65,7 @@ impl RulesPage {
             form_only: false,
             folded: BTreeSet::new(),
             target_states: Vec::new(),
+            mails: Vec::new(),
         }
     }
 
@@ -105,6 +110,19 @@ impl RulesPage {
 
     pub fn set_target_states(&mut self, states: Vec<(TargetId, TargetState)>) {
         self.target_states = states;
+    }
+
+    pub fn set_mails(&mut self, mails: Vec<(RuleId, RuleMail)>) {
+        self.mails = mails;
+    }
+
+    /// The defaults for a rule with no mail part.
+    pub fn mail_of(&self, rule: RuleId) -> RuleMail {
+        self.mails
+            .iter()
+            .find(|(id, _)| *id == rule)
+            .map(|(_, mail)| mail.clone())
+            .unwrap_or_default()
     }
 
     /// What the disk said of the target; `None` until it has said it.
@@ -189,7 +207,8 @@ impl RulesPage {
         self.cursor = index;
         self.confirming_delete = false;
         self.problem = None;
-        self.form = Some(RuleForm::edit(&listed.rule));
+        let mail = self.mail_of(listed.rule.id);
+        self.form = Some(RuleForm::edit(&listed.rule).with_mail(&mail));
     }
 
     /// Drops what was typed and closes the dialog; whether there was a form.
@@ -340,6 +359,16 @@ fn condition_template(kind: ConditionKind, negated: bool) -> Msg {
         (ConditionKind::Kind, true) => Msg::RulesSentenceKindNot,
         (ConditionKind::ReadFolder, false) => Msg::RulesSentenceReadFolder,
         (ConditionKind::ReadFolder, true) => Msg::RulesSentenceReadFolderNot,
+        (ConditionKind::Subject, false) => Msg::RulesSentenceSubject,
+        (ConditionKind::Subject, true) => Msg::RulesSentenceSubjectNot,
+        (ConditionKind::MailFrom, false) => Msg::RulesSentenceMailFrom,
+        (ConditionKind::MailFrom, true) => Msg::RulesSentenceMailFromNot,
+        (ConditionKind::AttachmentName, false) => Msg::RulesSentenceAttachmentName,
+        (ConditionKind::AttachmentName, true) => Msg::RulesSentenceAttachmentNameNot,
+        (ConditionKind::Account, false) => Msg::RulesSentenceAccount,
+        (ConditionKind::Account, true) => Msg::RulesSentenceAccountNot,
+        (ConditionKind::MailFolder, false) => Msg::RulesSentenceMailFolder,
+        (ConditionKind::MailFolder, true) => Msg::RulesSentenceMailFolderNot,
     }
 }
 
@@ -360,7 +389,7 @@ fn shown_value<'a>(
     }
 }
 
-fn condition_sentence(condition: &Condition, lang: Language, kinds: &KindCatalog) -> String {
+pub fn condition_sentence(condition: &Condition, lang: Language, kinds: &KindCatalog) -> String {
     fill_template(
         lang.text(condition_template(condition.kind, condition.negated)),
         &[("{value}", &shown_value(condition, lang, kinds))],
@@ -476,7 +505,7 @@ pub fn hits_text(hits: u64, lang: Language) -> String {
     } else {
         fill_template(
             lang.text(Msg::RulesHitsOther),
-            &[("{count}", &ncrs_ui_kit::format::grouped(hits))],
+            &[("{count}", &ncrs_ui_kit::format::grouped(hits, lang))],
         )
     }
 }

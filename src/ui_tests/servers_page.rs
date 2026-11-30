@@ -23,7 +23,7 @@ fn the_page_lists_each_server_with_its_address() {
     let mut sim = simulator(&app);
     for label in [
         "Work",
-        "marc@files.example.org /srv",
+        "marc@files.example.org:22 /srv",
         "marc@home.example.org:2222",
     ] {
         assert!(sim.find(label).is_ok(), "{label}");

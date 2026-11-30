@@ -4,6 +4,9 @@
 //! ever decided by `ncrs_intake::decide`.
 
 mod access;
+mod mail_sorting;
+mod mail_suggest;
+mod mail_suggest_store;
 mod plan_run;
 mod questions;
 mod read_unknown;
@@ -17,6 +20,22 @@ mod suggest_store;
 mod watched;
 
 pub use access::SortingAccess;
+pub use mail_sorting::planned_files;
+pub use mail_sorting::{
+    attachments_per_rule, automatic_entries, file_mail_once, plan_mail, rules_on_the_same_mail,
+    run_mail, undo_mail_item, undo_mail_run, AttachmentRow, FileOnceError, MailOutcome, MailPlan,
+    MailPlanRow, MailRunAttachment, MailRunEntry, MailRunReport, MailRunRequest, MailServer,
+    MailServerError, MailUndoReport, PlannedFile,
+};
+pub use mail_sorting::{plan_mail_with, try_mail_rule, MailCandidate, MailTry, TriedMail};
+pub use mail_suggest::{
+    sender_parts, suggest_mail_rules, MailDecided, MailExample, MailMisfit, MailSuggestion,
+    MailSuggestions, MisfitReason,
+};
+pub use mail_suggest_store::{
+    adopt_mail_suggestions, dismiss_mail_suggestions, mark_mail_suggestion_taken,
+    never_suggest_mail, suggest_mail_again,
+};
 pub use plan_run::{
     plan, plan_with_rules, PlanError, PlanFiles, PlanRequest, PlanRow, RowPlace, RowState,
     SortCounts, SortPlan, Taken,
@@ -35,5 +54,7 @@ pub use watched::{
     forget_backlog, run_watched, SourceWait, WatchedFiles, WatchedReport, WatchedSkip,
 };
 
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 #[cfg(test)]
 mod tests;

@@ -35,6 +35,7 @@ impl App {
             Some(state) => {
                 let ctx = ncrs_repos::ViewCtx {
                     disk_warning: self.disk_warning_percent(),
+                    space_key: self.monitor.space.key.as_str(),
                     lang: self.lang,
                     palette: &self.palette,
                     window: self.window_size,

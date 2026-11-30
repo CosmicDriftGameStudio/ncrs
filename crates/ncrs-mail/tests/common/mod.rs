@@ -1,0 +1,213 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    reason = "test code: a failing assertion is the signal"
+)]
+
+//! A fake IMAP server that keeps folders and answers what the sync asks. It accepts any number of
+//! connections; the folders can be changed between two runs.
+
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
+use std::sync::{Arc, Mutex};
+
+use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
+use tokio::net::{TcpListener, TcpStream};
+
+#[derive(Clone)]
+pub struct FakeMail {
+    pub uid: u32,
+    pub raw: Vec<u8>,
+    pub flags: String,
+    /// Gmail: what `X-GM-LABELS` lists, as the server sends it (`\Inbox`, `Rechnungen`).
+    pub labels: Vec<String>,
+}
+
+#[derive(Clone)]
+pub struct FakeFolder {
+    pub validity: u32,
+    pub mails: Vec<FakeMail>,
+}
+
+#[derive(Default)]
+struct State {
+    folders: BTreeMap<String, FakeFolder>,
+    log: Vec<String>,
+}
+
+pub struct FakeImap {
+    address: SocketAddr,
+    state: Arc<Mutex<State>>,
+}
+
+impl FakeImap {
+    pub async fn start() -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let state = Arc::new(Mutex::new(State::default()));
+        let shared = Arc::clone(&state);
+        tokio::spawn(async move {
+            loop {
+                let Ok((stream, _peer)) = listener.accept().await else {
+                    return;
+                };
+                tokio::spawn(serve(stream, Arc::clone(&shared)));
+            }
+        });
+        Self { address, state }
+    }
+
+    pub fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    pub fn set_folder(&self, name: &str, folder: FakeFolder) {
+        self.state
+            .lock()
+            .unwrap()
+            .folders
+            .insert(name.to_owned(), folder);
+    }
+
+    /// The commands the server got since the last call.
+    pub fn take_log(&self) -> Vec<String> {
+        std::mem::take(&mut self.state.lock().unwrap().log)
+    }
+}
+
+pub fn fake_mail(uid: u32, raw: &[u8]) -> FakeMail {
+    FakeMail {
+        uid,
+        raw: raw.to_vec(),
+        flags: "\\Seen".to_owned(),
+        labels: Vec::new(),
+    }
+}
+
+async fn serve(stream: TcpStream, state: Arc<Mutex<State>>) {
+    let (read, mut write) = stream.into_split();
+    let mut lines = BufReader::new(read);
+    if write.write_all(b"* OK IMAP ready\r\n").await.is_err() {
+        return;
+    }
+    let mut selected = String::new();
+    loop {
+        let mut raw_line = String::new();
+        match lines.read_line(&mut raw_line).await {
+            Ok(0) | Err(_) => return,
+            Ok(_) => {}
+        }
+        let line = raw_line.trim_end_matches(['\r', '\n']).to_owned();
+        let (tag, command) = line.split_once(' ').unwrap();
+        let answer = {
+            let mut guard = state.lock().unwrap();
+            guard.log.push(command.to_owned());
+            answer_to(&guard.folders, &mut selected, tag, command)
+        };
+        if write.write_all(&answer).await.is_err() || command.starts_with("LOGOUT") {
+            return;
+        }
+    }
+}
+
+fn answer_to(
+    folders: &BTreeMap<String, FakeFolder>,
+    selected: &mut String,
+    tag: &str,
+    command: &str,
+) -> Vec<u8> {
+    if command.starts_with("LOGIN") {
+        return format!("{tag} OK LOGIN completed\r\n").into_bytes();
+    }
+    if command.starts_with("CAPABILITY") {
+        return format!("* CAPABILITY IMAP4rev1 UIDPLUS\r\n{tag} OK done\r\n").into_bytes();
+    }
+    if command.starts_with("LOGOUT") {
+        return format!("* BYE bye\r\n{tag} OK LOGOUT completed\r\n").into_bytes();
+    }
+    if let Some(name) = command
+        .strip_prefix("EXAMINE ")
+        .or_else(|| command.strip_prefix("SELECT "))
+    {
+        *selected = name.trim_matches('"').to_owned();
+        let Some(folder) = folders.get(selected.as_str()) else {
+            return format!("{tag} NO no such folder\r\n").into_bytes();
+        };
+        return format!(
+            "* {} EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Draft)\r\n\
+             * OK [UIDVALIDITY {}] valid\r\n* OK [UIDNEXT {}] next\r\n\
+             {tag} OK [READ-ONLY] done\r\n",
+            folder.mails.len(),
+            folder.validity,
+            folder.mails.iter().map(|mail| mail.uid).max().unwrap_or(0) + 1,
+        )
+        .into_bytes();
+    }
+    let Some(folder) = folders.get(selected.as_str()) else {
+        return format!("{tag} BAD nothing selected\r\n").into_bytes();
+    };
+    if command.starts_with("UID SEARCH") {
+        let uids: Vec<String> = folder.mails.iter().map(|m| m.uid.to_string()).collect();
+        return format!("* SEARCH {}\r\n{tag} OK done\r\n", uids.join(" ")).into_bytes();
+    }
+    if let Some(rest) = command.strip_prefix("UID FETCH ") {
+        return fetch_answer(folder, tag, rest);
+    }
+    format!("{tag} BAD unknown command\r\n").into_bytes()
+}
+
+fn fetch_answer(folder: &FakeFolder, tag: &str, rest: &str) -> Vec<u8> {
+    let (set, query) = rest.split_once(' ').unwrap();
+    let wanted: Vec<u32> = if set == "1:*" {
+        folder.mails.iter().map(|mail| mail.uid).collect()
+    } else {
+        set.split(',').map(|uid| uid.parse().unwrap()).collect()
+    };
+    let mut answer = Vec::new();
+    for (position, mail) in folder.mails.iter().enumerate() {
+        if !wanted.contains(&mail.uid) {
+            continue;
+        }
+        let seq = position + 1;
+        if query.contains("BODY.PEEK[]") {
+            answer.extend_from_slice(
+                format!(
+                    "* {seq} FETCH (UID {} INTERNALDATE \"17-Jul-2026 02:44:25 +0000\" BODY[] {{{}}}\r\n",
+                    mail.uid,
+                    mail.raw.len()
+                )
+                .as_bytes(),
+            );
+            answer.extend_from_slice(&mail.raw);
+            answer.extend_from_slice(b")\r\n");
+        } else {
+            let labels = if query.contains("X-GM-LABELS") {
+                let quoted: Vec<String> = mail
+                    .labels
+                    .iter()
+                    .map(|label| {
+                        if label.starts_with('\\') {
+                            label.clone()
+                        } else {
+                            format!("\"{label}\"")
+                        }
+                    })
+                    .collect();
+                format!(" X-GM-LABELS ({})", quoted.join(" "))
+            } else {
+                String::new()
+            };
+            answer.extend_from_slice(
+                format!(
+                    "* {seq} FETCH (UID {} FLAGS ({}){labels})\r\n",
+                    mail.uid, mail.flags
+                )
+                .as_bytes(),
+            );
+        }
+    }
+    answer.extend_from_slice(format!("{tag} OK FETCH completed\r\n").as_bytes());
+    answer
+}

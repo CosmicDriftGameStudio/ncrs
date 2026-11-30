@@ -184,6 +184,25 @@ pub enum Message {
     Repos(ncrs_repos::Message),
     OpenRepos,
     CloseRepos,
+    // --- The Mail tab, the mailboxes and the mail of every account ---
+    Mail(ncrs_mail_view::Message),
+    OpenMail,
+    CloseMail,
+    /// Opens the mail of this document in the Mail tab, read big.
+    ShowMail(ncrs_index::DocumentId),
+    /// Opens the newest mail the index knows for this file, or says there is none.
+    ShowMailOfFile(PathBuf),
+    /// A click or key in the box that tells what is with the mail of a file.
+    MailBox(ncrs_files::MailBoxMessage),
+    OpenMailbox {
+        account: String,
+        folder: String,
+    },
+    /// The index answered which mail to open.
+    MailLookedUp(Option<ncrs_mail_view::MailRef>),
+    /// The index answered which mail the box of a file points at.
+    MailFromFileLookedUp(Option<ncrs_mail_view::MailRef>),
+    /// The attachments are saved; the text is the notice.
     // --- The Platz tab, what takes the space on the drive ---
     Space(ncrs_space_view::Message),
     OpenSpace,
@@ -214,6 +233,8 @@ pub enum Message {
     FilingView(ncrs_filing_view::Message),
     /// The note on the file under the cursor, made when there is none.
     NoteOnFile,
+    /// The files under the cursor or marked, sent by mail from the form of the Mail tab.
+    SendByMail,
     // --- Paths other programs hand to ncrs ---
     /// What was found in the inbox of the second starts and, on macOS, the
     /// files the system opened ncrs with, oldest first.
@@ -257,6 +278,12 @@ pub enum Message {
     HermesPage(HermesPage),
     /// The background filing of the watched sources is done.
     ContinuousFiled(Result<Vec<ncrs_hermes_ui::SourceRun>, String>),
+    /// The automatic run of a watched mail source is done.
+    MailAutomaticDone {
+        account: String,
+        folder: String,
+        result: Result<usize, String>,
+    },
 
     // --- Quick Open (Cmd/Ctrl+P) ---
     QuickOpen(QuickOpenMessage),
@@ -348,6 +375,7 @@ pub enum ShownTab {
     Git(GitTabId),
     Repos,
     Space,
+    Mail,
     Filing,
     Hermes,
 }
@@ -456,6 +484,15 @@ impl From<ncrs_hermes_ui::Message> for Message {
             Hermes::Tags(inner) => Self::Tags(inner),
             Hermes::Activity(inner) => Self::Activity(inner),
             Hermes::ContinuousFiled(result) => Self::ContinuousFiled(result),
+            Hermes::MailAutomaticDone {
+                account,
+                folder,
+                result,
+            } => Self::MailAutomaticDone {
+                account,
+                folder,
+                result,
+            },
             Hermes::HermesColumn(inner) => Self::HermesColumn(inner),
             Hermes::HermesFile(inner) => Self::HermesFile(inner),
             Hermes::ToggleFileListTags => Self::Settings(SettingsMessage::ToggleFileListTags),

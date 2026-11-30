@@ -10,14 +10,17 @@ use ncrs_config::palette::Palette;
 use ncrs_filing::rules_work::ListedRule;
 use ncrs_filing::sorting::{TargetState, WaitReason};
 use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_index::{RuleMail, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::hermes_kit as page_kit;
 use ncrs_ui_kit::kit::{Check, Tone};
-use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, SettingRow};
+use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, RuleStageCell, SettingRow};
 
-use crate::message::{Message, RulesMessage};
+use crate::message::{Message, RulesMessage, SuggestMessage};
 use crate::rules_page::{conditions_short, hits_text, rule_title, RulesPage};
+use crate::source_dialog::MailAccountChoice;
 use crate::target_dialog::{target_name, TargetsMessage};
+use crate::ui::sources::mail_source_label;
 
 fn send(message: TargetsMessage) -> Message {
     Message::Targets(message)
@@ -29,7 +32,7 @@ fn send_rule(message: RulesMessage) -> Message {
 
 pub fn group<'a>(
     rules: Option<&RulesPage>,
-    filing: &Filing,
+    (filing, accounts): (&Filing, &[MailAccountChoice]),
     home: &Path,
     lang: Language,
     palette: &Palette,
@@ -37,7 +40,13 @@ pub fn group<'a>(
     let mut rows: Vec<SettingRow<'a, Message>> = Vec::new();
     for (index, setting) in filing.targets.iter().enumerate() {
         rows.extend(target_rows(
-            index, setting, rules, filing, home, lang, palette,
+            index,
+            setting,
+            rules,
+            (filing, accounts),
+            home,
+            lang,
+            palette,
         ));
     }
     if rows.is_empty() {
@@ -47,14 +56,22 @@ pub fn group<'a>(
             container("").into(),
         ));
     }
+    let mut head_buttons = vec![RowButton::new(
+        lang.text(Msg::SortingAddTarget),
+        Some(send(TargetsMessage::Add)),
+        Tone::Secondary,
+    )];
+    if !filing.mail_sources.is_empty() {
+        head_buttons.push(RowButton::new(
+            lang.text(Msg::MailSuggestOpen),
+            Some(Message::Suggest(SuggestMessage::OpenMail)),
+            Tone::Secondary,
+        ));
+    }
     Group::headed(
         lang.text(Msg::SortingTargetsTitle),
         Some(lang.text(Msg::SortingTargetsNote)),
-        vec![RowButton::new(
-            lang.text(Msg::SortingAddTarget),
-            Some(send(TargetsMessage::Add)),
-            Tone::Secondary,
-        )],
+        head_buttons,
         rows,
         palette,
     )
@@ -64,7 +81,7 @@ fn target_rows<'a>(
     index: usize,
     setting: &TargetSetting,
     rules: Option<&RulesPage>,
-    filing: &Filing,
+    (filing, accounts): (&Filing, &[MailAccountChoice]),
     home: &Path,
     lang: Language,
     palette: &Palette,
@@ -125,7 +142,13 @@ fn target_rows<'a>(
         open,
         page_kit::target_chip(index, &format!("T{}", index + 1), palette),
         target_name(target),
-        Some(head_description(setting, filing, state, home, lang)),
+        Some(head_description(
+            setting,
+            (filing, accounts),
+            state,
+            home,
+            lang,
+        )),
         send(TargetsMessage::ToggleFold(target.id.clone())),
         buttons,
         palette,
@@ -138,17 +161,62 @@ fn target_rows<'a>(
         return rows;
     }
     let last = own.len().saturating_sub(1);
+    let fed_by_mail = filing
+        .mail_sources
+        .iter()
+        .any(|listed| listed.source.targets.contains(&target.id));
     for (place, (at, listed)) in own.into_iter().enumerate() {
+        let mail = rules
+            .map(|page| page.mail_of(listed.rule.id))
+            .filter(|mail| fed_by_mail || mail.move_to_folder.is_some());
         rows.push(rule_row(
             at,
             (place > 0, place < last),
             listed,
-            rules,
+            (rules, mail.as_ref()),
             lang,
             palette,
         ));
     }
     rows
+}
+
+/// The line under a rule that works on mail: how far it is from running by
+/// itself and where the mail goes afterwards.
+pub(in crate::ui) fn mail_stage(
+    mail: &RuleMail,
+    lang: Language,
+) -> (RuleStageCell, Option<String>) {
+    let of = UNCHANGED_OKS_FOR_AUTOMATIC as usize;
+    let stage = match mail.stage {
+        RuleStage::Automatic => RuleStageCell {
+            label: lang.text(Msg::RulesStageAutomatic).to_lowercase(),
+            done: of,
+            of,
+            runs_by_itself: true,
+        },
+        RuleStage::WithOk => {
+            let shown = mail.unchanged_oks.min(UNCHANGED_OKS_FOR_AUTOMATIC);
+            let progress = fill_template(
+                lang.text(Msg::RulesFormStageProgress),
+                &[
+                    ("{done}", &shown.to_string()),
+                    ("{of}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string()),
+                ],
+            );
+            RuleStageCell {
+                label: format!("{} · {progress}", lang.text(Msg::ActivityPageStageWithOk)),
+                done: shown as usize,
+                of,
+                runs_by_itself: false,
+            }
+        }
+    };
+    let moves_to = mail
+        .move_to_folder
+        .as_ref()
+        .map(|folder| fill_template(lang.text(Msg::RulesMailMovesTo), &[("{folder}", folder)]));
+    (stage, moves_to)
 }
 
 fn state_text(state: Option<TargetState>, lang: Language) -> Option<&'static str> {
@@ -167,7 +235,7 @@ fn state_text(state: Option<TargetState>, lang: Language) -> Option<&'static str
 /// "~/Documents · from Downloads, Scans · state" or "… · no source yet".
 fn head_description(
     setting: &TargetSetting,
-    filing: &Filing,
+    (filing, accounts): (&Filing, &[MailAccountChoice]),
     state: Option<TargetState>,
     home: &Path,
     lang: Language,
@@ -185,6 +253,13 @@ fn head_description(
                 .file_name()
                 .map_or_else(String::new, |last| last.to_string_lossy().into_owned())
         })
+        .chain(
+            filing
+                .mail_sources
+                .iter()
+                .filter(|source| source.source.targets.contains(&target.id))
+                .map(|source| mail_source_label(&source.source, accounts)),
+        )
         .collect();
     let line = if sources.is_empty() {
         fill_template(lang.text(Msg::SortingTargetNoSource), &[("{path}", &path)])
@@ -206,14 +281,20 @@ fn rule_row<'a>(
     at: usize,
     (can_up, can_down): (bool, bool),
     listed: &ListedRule,
-    rules: Option<&RulesPage>,
+    (rules, mail): (Option<&RulesPage>, Option<&RuleMail>),
     lang: Language,
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
     let spec = &listed.rule.spec;
     let idle = rules.is_some_and(|page| !page.is_busy());
+    let (stage, note) = match mail.map(|shown| mail_stage(shown, lang)) {
+        Some((stage, note)) => (Some(stage), note),
+        None => (None, None),
+    };
     let cells = RuleCells {
         name: rules.map_or_else(String::new, |page| rule_title(spec, lang, page.kinds())),
+        stage,
+        note,
         condition: rules.map_or_else(String::new, |page| {
             conditions_short(spec, lang, page.kinds())
         }),
@@ -292,7 +373,7 @@ mod tests {
         let keys = keyed_rows(
             vec![group(
                 Some(&rules),
-                &filing,
+                (&filing, &[]),
                 Path::new("/home/me"),
                 Language::English,
                 &Palette::default(),

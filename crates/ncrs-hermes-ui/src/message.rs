@@ -10,7 +10,9 @@ use ncrs_filing::filing::FilingMessage;
 use ncrs_filing::query_work::{ExportSummary, QueryHit};
 use ncrs_filing::rules_work::{DocumentForRule, RulesLoad, SortTry};
 use ncrs_filing::tags_work::{TagsFailure, TagsLoaded};
-use ncrs_index::{HermesCounts, IncludeOutcome, RuleId, SavedQuery, SavedQueryId};
+use ncrs_index::{
+    HermesCounts, IncludeOutcome, RuleId, RuleMail, RuleStage, SavedQuery, SavedQueryId,
+};
 use ncrs_pipeline::Load;
 
 use crate::condition_editor::ConditionEdit;
@@ -37,6 +39,13 @@ pub enum Message {
     /// The background filing of the watched sources is done: what each one
     /// came to.
     ContinuousFiled(Result<Vec<SourceRun>, String>),
+    /// The automatic run of the watched mail source of this account folder is
+    /// done: how many mails it filed.
+    MailAutomaticDone {
+        account: String,
+        folder: String,
+        result: Result<usize, String>,
+    },
     HermesColumn(HermesColumnMessage),
     HermesFile(HermesFileMessage),
     /// The tags page offers to show the tags in the file list: the settings
@@ -63,9 +72,12 @@ pub enum FilingStatusMessage {
     HermesCounts {
         counts: Result<HermesCounts, String>,
         questions: Result<Vec<SourceQuestions>, String>,
+        mail_senders: std::collections::HashMap<PathBuf, String>,
     },
     /// The "Zeigen" of an error row: show its file in the panel.
     ErrorActivated(PathBuf),
+    /// The "Mail zeigen" of an error row whose file came with a mail.
+    ErrorMailActivated(PathBuf),
     /// The button of one error row: that file is read again.
     ProcessOneAgain(PathBuf),
     /// The button under the list: every file of the list is read again.
@@ -254,6 +266,21 @@ pub enum RulesMessage {
         generation: u64,
         result: Result<RulesLoad, String>,
     },
+    /// A rule of mail was confirmed `oks` times in a row without a change:
+    /// asks whether it may run by itself from now on. Questions queue.
+    AskAutomatic {
+        rule: RuleId,
+        oks: u32,
+    },
+    /// The answer of that question: yes sets the rule to automatic.
+    AutomaticAnswer(bool),
+    /// The write of a yes is done.
+    AutomaticSet(Result<(), String>),
+    /// The mail part of every rule (the same generation as `Loaded`).
+    MailsLoaded {
+        generation: u64,
+        result: Result<Vec<(RuleId, RuleMail)>, String>,
+    },
     /// The switch of the rule at this position.
     ToggleAt(usize),
     /// Moves the rule at this position up (`-1`) or down (`1`) in the order.
@@ -281,6 +308,11 @@ pub enum RulesMessage {
         generation: u64,
         result: Result<SortTry, String>,
     },
+    /// The dry run over the mails of a proposed mail rule is done.
+    MailTried {
+        generation: u64,
+        result: Result<ncrs_filing::sorting::MailTry, String>,
+    },
     /// "+ Regel…" on a target: the form for a new rule of it.
     NewIn(ncrs_index::TargetId),
     /// What the index knows of the document a rule is made from; the form
@@ -304,6 +336,15 @@ pub enum RuleFormMessage {
     OpenTagInput,
     AddTag,
     RemoveTag(String),
+    /// The folder of the mail account the mail is moved to after filing.
+    MailMoveTo(String),
+    /// The checkbox in front of the folder: the mail is moved after filing, or left.
+    MailMoveOn(bool),
+    /// "Stufe": switching to automatic may ask first.
+    SetStage(RuleStage),
+    /// "Trotzdem automatisch" and its way back.
+    ConfirmAutomatic,
+    CancelAutomatic,
     Save,
     Cancel,
     /// The work of the generation is done. Dropped when the page was closed
@@ -322,6 +363,50 @@ pub enum ActivityMessage {
         result: Result<Vec<ActivityBatch>, String>,
     },
     ShowFile(PathBuf),
+    /// The mail of a row of a mail run is shown in the mail tab.
+    ShowMail(ncrs_index::DocumentId),
     OpenWaiting,
     OpenReadErrors,
+    /// "Konten öffnen" beside a mailbox with trouble.
+    OpenAccounts,
+    /// Folds the run open or shut.
+    ToggleRun(ncrs_index::BatchId),
+    /// "Rückgängig" on a run: the question with the preview opens.
+    AskUndo(ncrs_index::BatchId),
+    /// "Rückgängig" on one mail of a run: the question with the preview opens.
+    AskUndoMail {
+        run: ncrs_index::BatchId,
+        mail: ncrs_index::DocumentId,
+    },
+    /// The stage of each rule that works on mail, read with the runs.
+    StagesLoaded {
+        generation: u64,
+        result: Result<Vec<ncrs_filing::filing::ActivityRuleStage>, String>,
+    },
+    /// When the oldest run happened, read with the runs.
+    OldestRunLoaded {
+        generation: u64,
+        result: Result<Option<i64>, String>,
+    },
+    CancelUndo,
+    ConfirmUndo,
+    /// The undo of the generation is done. Dropped when the page was closed
+    /// or opened again meanwhile.
+    Undone {
+        generation: u64,
+        result: Result<ncrs_filing::filing::ActivityUndo, String>,
+    },
+    /// The question about the rule of an undone run: back to "with OK".
+    ReturnRuleToOk,
+    /// The question about the rule: change it in its form.
+    ChangeRule,
+    /// The question about the rule: leave it as it is.
+    LeaveRule,
+    /// The "mit OK" side of the stage of a rule on the page.
+    SetRuleWithOk(ncrs_index::RuleId),
+    /// "Alles zeigen" under the journal: read the older runs too.
+    ShowAll,
+    RuleStageSet(Result<(), String>),
+    /// Enter in the dialog that is up.
+    Enter,
 }

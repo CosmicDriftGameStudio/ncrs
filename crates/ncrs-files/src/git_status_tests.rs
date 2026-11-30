@@ -183,6 +183,8 @@ fn a_panel_inside_a_repository_has_a_git_column() {
                 noted: &noted,
                 header_drag: None,
                 size_run: None,
+                mail_origin: None,
+                today: std::time::UNIX_EPOCH,
             },
         ),
     );

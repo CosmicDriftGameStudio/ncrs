@@ -48,6 +48,8 @@ pub struct HermesCursor {
     pub is_target: bool,
     /// The file lies in a folder Hermes reads.
     pub lies_in_an_indexed_folder: bool,
+    /// Hermes failed to read this file; a folder is never asked.
+    pub has_read_error: bool,
 }
 
 /// What the entries of the menu check when it opens.
@@ -104,6 +106,8 @@ impl MenuFacts {
                 | ContextAction::NoteOnFile
                 | ContextAction::ExtractHere
                 | ContextAction::Pack
+                | ContextAction::MailForFile
+                | ContextAction::SendByMail
                 | ContextAction::RemoveFromList => false,
             };
         }
@@ -134,7 +138,12 @@ impl MenuFacts {
                         !entry.is_dir && !entry.is_parent && is_archive_name(&entry.name)
                     })
             }
-            ContextAction::Pack => self.has_sources && !panel.is_virtual(),
+            ContextAction::Pack | ContextAction::SendByMail => {
+                self.has_sources && !panel.is_virtual()
+            }
+            ContextAction::MailForFile => panels
+                .mail_origin_of_cursor()
+                .is_some_and(|origin| origin.received.is_some()),
             ContextAction::Rename => cursor_row.is_some_and(|entry| !entry.is_parent),
             ContextAction::NewFolder | ContextAction::CompareFolders => true,
             ContextAction::GitView => panels
@@ -167,14 +176,10 @@ impl HermesFacts {
             | HermesAction::ChangeSource
             | HermesAction::AddTarget
             | HermesAction::ChangeTarget => self.ready && cursor.is_dir,
-            HermesAction::FileOnce => self.active && cursor.is_dir,
-            HermesAction::ProcessAgain => {
-                self.active
-                    && self.has_live_pipeline
-                    && !cursor.excluded
-                    && cursor.lies_in_an_indexed_folder
-            }
-            HermesAction::Exclude | HermesAction::Include | HermesAction::Inspect => self.active,
+            HermesAction::FileOnce => self.active,
+            HermesAction::ProcessAgain => self.active && self.has_live_pipeline && !cursor.excluded,
+            HermesAction::Exclude | HermesAction::Include => self.active,
+            HermesAction::Inspect => self.active && (cursor.is_dir || cursor.has_read_error),
         }
     }
 }
@@ -373,8 +378,22 @@ mod hermes_folder_entry_tests {
     }
 
     #[test]
-    fn a_file_gets_none_of_the_folder_entries() {
-        assert_eq!(enabled(&facts(HermesCursor::default())), [false; 5]);
+    fn a_file_is_shown_in_the_read_errors_only_when_it_has_one() {
+        let shows = |cursor| facts(cursor).action_enabled(HermesAction::Inspect);
+        assert!(!shows(HermesCursor::default()));
+        assert!(shows(HermesCursor {
+            has_read_error: true,
+            ..HermesCursor::default()
+        }));
+        assert!(shows(folder()));
+    }
+
+    #[test]
+    fn a_file_can_be_filed_once_but_is_no_source_or_target() {
+        assert_eq!(
+            enabled(&facts(HermesCursor::default())),
+            [true, false, false, false, false]
+        );
     }
 
     #[test]
@@ -408,17 +427,16 @@ mod hermes_folder_entry_tests {
     }
 
     #[test]
-    fn only_what_lies_in_a_folder_hermes_reads_is_read_again() {
-        let again = |cursor| facts(cursor).action_enabled(HermesAction::ProcessAgain);
-        let inside = HermesCursor {
-            lies_in_an_indexed_folder: true,
-            ..HermesCursor::default()
-        };
-        assert!(again(inside));
-        assert!(!again(HermesCursor::default()));
-        assert!(!again(HermesCursor {
+    fn anything_but_the_excluded_is_read_again_while_the_app_has_a_pipeline() {
+        let again = |facts: HermesFacts| facts.action_enabled(HermesAction::ProcessAgain);
+        assert!(again(facts(HermesCursor::default())));
+        assert!(!again(facts(HermesCursor {
             excluded: true,
-            ..inside
+            ..HermesCursor::default()
+        })));
+        assert!(!again(HermesFacts {
+            has_live_pipeline: false,
+            ..facts(HermesCursor::default())
         }));
     }
 }

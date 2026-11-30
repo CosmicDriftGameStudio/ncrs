@@ -5,6 +5,8 @@ use std::fmt;
 
 use ncrs_index::{DocumentFields, Kinds, RuleSpec};
 
+use super::mail_condition::MailConditionRequest;
+use super::mail_draft::DraftRequest;
 use super::turn::{ChatTurn, SearchQuery};
 use crate::error::AiError;
 use crate::rules::{ContextDocument, Levels, Mismatch, Revision};
@@ -219,6 +221,21 @@ pub trait ChatModel: Send + Sync + fmt::Debug {
     /// decided by code. A model that cannot do it says so with an error.
     fn describe_folders(&self, _folders: &[FolderFacts]) -> Result<Vec<String>, AiError> {
         Err(AiError::Model("this model does not describe folders"))
+    }
+    /// The text of a mail for the wish in `request`. The person reads and
+    /// edits it before it is sent. A model that cannot do it says so with an
+    /// error.
+    fn draft_mail(&self, _request: &DraftRequest) -> Result<String, AiError> {
+        Err(AiError::Model("this model does not write mails"))
+    }
+    /// The word that tells the mails of a sender that belong to a rule from
+    /// the others, or `None` when there is none. A model that cannot do it
+    /// says so with an error.
+    fn propose_mail_condition(
+        &self,
+        _request: &MailConditionRequest,
+    ) -> Result<Option<String>, AiError> {
+        Err(AiError::Model("this model does not name mail conditions"))
     }
     /// Never blocks and never reads the disk.
     fn status(&self) -> LocalModelStatus;

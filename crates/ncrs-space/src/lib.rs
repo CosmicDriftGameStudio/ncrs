@@ -13,12 +13,14 @@ mod facts;
 mod log;
 mod scan;
 mod simulators;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 mod worktrees;
 
 pub use catalog::{
     cargo_project_name, catalog, catalog_for, touches_protected, CatalogId, Os, Place,
 };
-pub use catalog_texts::catalog_msgs;
+pub use catalog_texts::{app_cache_name, catalog_msgs};
 pub use checks::{check_before_delete, ProcessSource, Skip, SystemProbes, UnknownUse};
 pub use delete::delete_safe;
 pub use drives::{drive_name_of, drives, Drive};

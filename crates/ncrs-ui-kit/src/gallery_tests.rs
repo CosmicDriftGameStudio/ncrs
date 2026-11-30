@@ -162,6 +162,7 @@ fn sidebar_item<'a>(chosen: bool, dimmed: bool, palette: &Palette) -> Cell<'a> {
         vec![NavGroup {
             head: "Pages".to_owned(),
             mark: None,
+            mark_alarm: false,
             items: vec![NavItem {
                 label: "General".to_owned(),
                 suffix: None,
@@ -663,6 +664,7 @@ mod filing_blocks_ui_tests {
             what: "no rule matches · stays where it is".to_owned(),
             what_color: p.dim_text,
             chip: None,
+            notes: Vec::new(),
             chosen,
             on_press: (),
         };

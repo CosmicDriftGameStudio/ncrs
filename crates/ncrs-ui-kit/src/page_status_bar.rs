@@ -5,6 +5,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, text, Row};
 use iced::{alignment, Background, Border, Color, Element, Length, Theme};
 
+use crate::format::estimated_width;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
 
@@ -16,6 +17,8 @@ pub enum PageStatusLine<'a> {
     Hint(&'a str),
     /// Keys with what they do, each key on a cap: `(key, label)`.
     Keys(&'a [(&'a str, &'a str)]),
+    /// A dim place (`Hermes › Aktivität`) in front of the keys.
+    PlaceKeys(&'a str, &'a [(&'a str, &'a str)]),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -43,6 +46,8 @@ pub struct DiskWarning<M> {
     pub percent: u8,
     pub lang: ncrs_i18n::Language,
     pub on_press: M,
+    /// The key that opens the Platz tab, shown at the end of the hint; empty when it has none.
+    pub key: String,
 }
 
 impl<M> DiskWarning<M> {
@@ -52,17 +57,35 @@ impl<M> DiskWarning<M> {
             percent: used_percent,
             lang,
             on_press,
+            key: String::new(),
         })
+    }
+
+    /// The warning with the key of the Platz tab (for example `⌘⌥P`) in its text.
+    #[must_use]
+    pub fn with_key(mut self, key: &str) -> Self {
+        self.key = key.to_owned();
+        self
     }
 }
 
 fn disk_segment<M>(warning: DiskWarning<M>) -> WarningSegment<M> {
     let lang = warning.lang;
     WarningSegment {
-        text: ncrs_i18n::fill_template(
-            lang.text(ncrs_i18n::Msg::StatusDiskHint),
-            &[("{percent}", &warning.percent.to_string())],
-        ),
+        text: if warning.key.is_empty() {
+            ncrs_i18n::fill_template(
+                lang.text(ncrs_i18n::Msg::StatusDiskHint),
+                &[("{percent}", &warning.percent.to_string())],
+            )
+        } else {
+            ncrs_i18n::fill_template(
+                lang.text(ncrs_i18n::Msg::StatusDiskHintKey),
+                &[
+                    ("{percent}", &warning.percent.to_string()),
+                    ("{key}", &warning.key),
+                ],
+            )
+        },
         tooltip: Some(lang.text(ncrs_i18n::Msg::StatusDiskHintTooltip).to_owned()),
         on_press: warning.on_press,
     }
@@ -105,7 +128,46 @@ pub fn warning_segment<'a, M: Clone + 'a>(
     }
 }
 
+/// The keys that fit in `width`, the rest given up for a closing `…`.
 fn key_line<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, M> {
+    let owned: Vec<(String, String)> = keys
+        .iter()
+        .map(|(key, label)| ((*key).to_owned(), (*label).to_owned()))
+        .collect();
+    let colors = *palette;
+    iced::widget::responsive(move |bounds| {
+        let room = bounds.width - 2.0 * spacing::L - estimated_width("…", font_size::SMALL);
+        let mut used = 0.0;
+        let fitting = owned
+            .iter()
+            .take_while(|(key, label)| {
+                used += estimated_width(key, font_size::KEY_CAP)
+                    + estimated_width(label, font_size::SMALL)
+                    + 2.0 * spacing::XS
+                    + 2.0 * spacing::L;
+                used <= room
+            })
+            .count();
+        let shown: Vec<(&str, &str)> = owned
+            .iter()
+            .take(fitting)
+            .map(|(key, label)| (key.as_str(), label.as_str()))
+            .collect();
+        let mut line = key_row(&shown, &colors);
+        if fitting < owned.len() {
+            line = row![
+                line,
+                text("…").size(font_size::SMALL).color(colors.dim_text)
+            ]
+            .align_y(alignment::Vertical::Center)
+            .into();
+        }
+        container(line).center_y(Length::Fill).into()
+    })
+    .into()
+}
+
+fn key_row<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, M> {
     let mut line = Row::new()
         .spacing(spacing::L)
         .align_y(alignment::Vertical::Center);
@@ -177,6 +239,17 @@ pub fn page_status_bar<'a, M: Clone + 'a>(
     warning: Option<DiskWarning<M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
+    page_status_bar_with_trouble(bar, warning, None, palette)
+}
+
+/// The bar of a page with, after the dim text at the right end, a failure in the error colour
+/// (a mail account that is out of reach).
+pub fn page_status_bar_with_trouble<'a, M: Clone + 'a>(
+    bar: PageStatusBar<'_>,
+    warning: Option<DiskWarning<M>>,
+    trouble: Option<&str>,
+    palette: &Palette,
+) -> Element<'a, M> {
     let small = |content: String, color: Color| {
         container(
             text(content)
@@ -194,11 +267,21 @@ pub fn page_status_bar<'a, M: Clone + 'a>(
         }
         PageStatusLine::Hint(hint) => small(hint.to_owned(), palette.dim_text).into(),
         PageStatusLine::Keys(keys) => key_line(keys, palette),
+        PageStatusLine::PlaceKeys(place, keys) => row![
+            small(place.to_owned(), palette.dim_text),
+            key_line(keys, palette)
+        ]
+        .align_y(alignment::Vertical::Center)
+        .into(),
     };
-    let mut line =
-        row![mode, middle, container("").width(Length::Fill)].align_y(alignment::Vertical::Center);
+    // The keys give way (cut at the right) before the warning at the end loses its room.
+    let mut line = row![mode, container(middle).width(Length::Fill).clip(true)]
+        .align_y(alignment::Vertical::Center);
     if let Some(right) = bar.right {
         line = line.push(small(right.to_owned(), palette.dim_text));
+    }
+    if let Some(trouble_text) = trouble {
+        line = line.push(small(trouble_text.to_owned(), palette.error));
     }
     if let Some(shown_warning) = warning {
         line = line.push(warning_segment(disk_segment(shown_warning), palette));
@@ -211,4 +294,17 @@ pub fn page_status_bar<'a, M: Clone + 'a>(
     .width(Length::Fill)
     .style(theme::statusbar(palette))
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_disk_warning_shows_the_key_of_the_platz_tab_when_it_has_one() {
+        let warning = DiskWarning::of(Some(91), ncrs_i18n::Language::English, ()).unwrap();
+        assert!(!disk_segment(warning.clone()).text.contains('\u{2318}'));
+        let keyed = disk_segment(warning.with_key("\u{2318}\u{2325}P"));
+        assert!(keyed.text.contains("\u{2318}\u{2325}P"), "{}", keyed.text);
+    }
 }

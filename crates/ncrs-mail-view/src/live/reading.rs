@@ -1,0 +1,243 @@
+//! The list, the counts and the text of a mail, read from the index.
+
+use std::time::SystemTime;
+
+use ncrs_config::config::{MailAccount, MailKind};
+use ncrs_i18n::Language;
+use ncrs_index::{DocumentId, Index, IndexError, MailHeader};
+
+use ncrs_ui_kit::format::amount_shown;
+use ncrs_ui_kit::hermes_state::HermesFileState;
+
+use super::filing_facts::{earlier_from, filing_of, state_of};
+use super::second_line::{second_line, SecondLine};
+use crate::source::{AccountState, AttachmentItem, MailBody, MailItem, Mailbox, SourceError};
+use crate::texts::folder_name_shown;
+
+const INBOX: &str = "INBOX";
+
+fn failed(error: IndexError) -> SourceError {
+    SourceError::Failed(error.to_string())
+}
+
+fn has_flag(flags: &str, flag: &str) -> bool {
+    flags.split_whitespace().any(|set| set == flag)
+}
+
+pub fn is_inbox(folder: &str) -> bool {
+    folder.eq_ignore_ascii_case(INBOX)
+}
+
+pub fn folders_of(account: &MailAccount) -> Vec<String> {
+    if account.folders.is_empty() {
+        vec![INBOX.to_owned()]
+    } else {
+        account.folders.clone()
+    }
+}
+
+fn provider_name(kind: MailKind) -> &'static str {
+    match kind {
+        MailKind::Outlook => "Outlook",
+        MailKind::Gmail => "Gmail",
+        MailKind::Imap => "IMAP",
+    }
+}
+
+pub fn mailboxes(
+    accounts: &[MailAccount],
+    index: &Index,
+    lang: Language,
+) -> Result<Vec<Mailbox>, SourceError> {
+    let mut boxes = Vec::new();
+    for account in accounts {
+        for folder in folders_of(account) {
+            let mails = index.mails_in(&account.id, &folder).map_err(failed)?;
+            let alive = mails.iter().filter(|mail| mail.header.gone_since.is_none());
+            let (total, unread) = alive.fold((0, 0), |(total, unread), mail| {
+                (
+                    total + 1,
+                    unread + usize::from(!has_flag(&mail.header.flags, "\\Seen")),
+                )
+            });
+            boxes.push(Mailbox {
+                account: account.id.clone(),
+                account_label: account.name.clone(),
+                address: account.address.clone(),
+                provider: provider_name(account.kind).to_owned(),
+                folder_label: folder_name_shown(&folder, lang),
+                is_inbox: is_inbox(&folder),
+                folder,
+                total,
+                unread,
+                state: AccountState::Ready,
+            });
+        }
+    }
+    Ok(boxes)
+}
+
+pub fn list(
+    account: &MailAccount,
+    folder: &str,
+    index: &Index,
+    home: &std::path::Path,
+    lang: Language,
+) -> Result<Vec<MailItem>, SourceError> {
+    index
+        .mails_in(&account.id, folder)
+        .map_err(failed)?
+        .into_iter()
+        .map(|mail| {
+            let header = mail.header;
+            let attachments = index.attachments_of(header.id).map_err(failed)?.len();
+            let (status, detail) = filed_line(index, header.id, account, home, lang)?;
+            Ok(MailItem {
+                id: header.id,
+                account: account.id.clone(),
+                account_label: account.name.clone(),
+                folder: folder.to_owned(),
+                unread: !has_flag(&header.flags, "\\Seen"),
+                answered: has_flag(&header.flags, "\\Answered"),
+                attachments: u32::try_from(attachments).unwrap_or(u32::MAX),
+                gone_since: header.gone_since.map(SystemTime::from),
+                sent_at: header.sent_at.map(SystemTime::from),
+                sender: header.sender,
+                subject: header.subject,
+                note: String::new(),
+                detail,
+                status,
+            })
+        })
+        .collect()
+}
+
+/// The text of a mail without the subject and sender lines the index put in front of it for the
+/// search.
+fn body_text(stored: &str) -> String {
+    let mut parts = stored.splitn(4, '\n');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(_), Some(_), Some(""), Some(text)) => text.to_owned(),
+        _ => stored.to_owned(),
+    }
+}
+
+fn header_of(index: &Index, mail: DocumentId) -> Result<MailHeader, SourceError> {
+    for place in index.mail_places(mail).map_err(failed)? {
+        let listed = index
+            .mails_in(&place.account, &place.folder)
+            .map_err(failed)?
+            .into_iter()
+            .find(|candidate| candidate.header.id == mail);
+        if let Some(entry) = listed {
+            return Ok(entry.header);
+        }
+    }
+    Err(SourceError::NotFound)
+}
+
+/// Headers and text as the index keeps them: no raw message is stored, so this is what can be
+/// shown of the source.
+fn source_text_of(header: &MailHeader, text: &str) -> String {
+    let mut lines = vec![
+        format!("From: {}", header.sender),
+        format!("To: {}", header.recipients),
+        format!("Subject: {}", header.subject),
+    ];
+    if let Some(sent) = header.sent_at {
+        lines.push(format!("Date: {}", sent.to_rfc2822()));
+    }
+    if let Some(id) = &header.message_id {
+        lines.push(format!("Message-ID: {id}"));
+    }
+    format!("{}\n\n{text}", lines.join("\n"))
+}
+
+pub fn read(index: &Index, mail: DocumentId, lang: Language) -> Result<MailBody, SourceError> {
+    let header = header_of(index, mail)?;
+    let text = index
+        .document_text(mail)
+        .map_err(failed)?
+        .map(|stored| body_text(&stored))
+        .unwrap_or_default();
+    let mut attachments = Vec::new();
+    for attachment in index.attachments_of(mail).map_err(failed)? {
+        let filed = index
+            .filed_copy_of_attachment(attachment.document)
+            .map_err(failed)?;
+        attachments.push(AttachmentItem {
+            part: attachment.part,
+            file_name: attachment.file_name,
+            size: attachment.size,
+            problem: None,
+            filed_state: filed.as_ref().and_then(|file| state_of(file.status)),
+            filed_as: filed.map(|file| file.path),
+        });
+    }
+    let filing = filing_of(index, mail, lang)?;
+    let earlier = earlier_from(index, &header)?;
+    let source_text = source_text_of(&header, &text);
+    Ok(MailBody {
+        id: mail,
+        from: header.sender,
+        to: header.recipients,
+        text,
+        attachments,
+        message_id: header.message_id,
+        references: Vec::new(),
+        sent_at: header.sent_at.map(SystemTime::from),
+        filing,
+        earlier,
+        source_text,
+        remote_images: 0,
+    })
+}
+
+/// What the list says about a mail that has filed attachments: the state of the first filed copy
+/// and the line under the state word, with the home folder written as "~".
+fn filed_line(
+    index: &Index,
+    mail: DocumentId,
+    account: &MailAccount,
+    home: &std::path::Path,
+    lang: Language,
+) -> Result<(Option<HermesFileState>, String), SourceError> {
+    for attachment in index.attachments_of(mail).map_err(failed)? {
+        let Some(copy) = index
+            .filed_copy_of_attachment(attachment.document)
+            .map_err(failed)?
+        else {
+            continue;
+        };
+        let run = index.latest_filing_run_of_mail(mail).map_err(failed)?;
+        let moved_to = run
+            .as_ref()
+            .map(|found| folder_name_shown(&found.to_folder, lang));
+        let line = second_line(
+            &SecondLine {
+                recognized: [
+                    copy.fields
+                        .kind
+                        .as_deref()
+                        .map(|kind| lang.kind_label(index.kinds(), kind).into_owned()),
+                    copy.fields
+                        .amount
+                        .as_ref()
+                        .map(|amount| amount_shown(amount, lang)),
+                ]
+                .into_iter()
+                .flatten()
+                .collect(),
+                rule_name: run.as_ref().and_then(|found| found.rule_name.as_deref()),
+                file: &copy.path,
+                mail_moved_to: moved_to
+                    .as_deref()
+                    .map(|folder| (account.name.as_str(), folder)),
+            },
+            home,
+            lang,
+        );
+        return Ok((state_of(copy.status), line));
+    }
+    Ok((None, String::new()))
+}

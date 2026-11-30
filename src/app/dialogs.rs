@@ -54,6 +54,18 @@ impl App {
         };
         let availability = if self.overlay_is_open() {
             Availability::Blocked
+        } else if self.mail_shown() {
+            if self
+                .mail
+                .as_ref()
+                .is_some_and(|state| state.compose().is_some())
+            {
+                Availability::Form
+            } else {
+                Availability::PageKeys
+            }
+        } else if self.hermes_chat_shown() || self.settings_shown() || self.notes_shown() {
+            Availability::PageKeys
         } else if self.text_field_has_keys() {
             Availability::EditingText(scope)
         } else {
@@ -318,6 +330,13 @@ impl App {
             HermesDialogKeys::Closed
         } else if rule_dialog {
             HermesDialogKeys::Rule
+        } else if self
+            .hermes
+            .activity
+            .as_ref()
+            .is_some_and(|page| page.dialog_is_open())
+        {
+            HermesDialogKeys::Activity
         } else if self.hermes.target_removal.is_some() {
             HermesDialogKeys::TargetRemoval
         } else if self.hermes.target_dialog.is_some() {
@@ -343,6 +362,7 @@ impl App {
             || self.ops.batch_rename.is_some()
             || self.start_over_dialog
             || self.panels.volume_menu.is_some()
+            || self.panels.mail_box().is_some()
             || self.favourite_menu.is_some()
             || self.quick_open.is_some()
             || self.command_palette.is_some()

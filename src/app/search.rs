@@ -238,6 +238,8 @@ impl App {
         if !self.search.open {
             return Task::none();
         }
+        self.search
+            .set_mail_unfinished(self.mail_first_sync_names());
         let ctx = self.search_ctx();
         // Using the view makes its panel the active one, unless the keys it
         // asks for are not its own.
@@ -246,8 +248,12 @@ impl App {
         {
             self.panels.active = self.search.side;
         }
+        if let Some(view) = self.search.view.as_mut() {
+            view.now = self.wall_clock.now();
+        }
         let (task, asked) = ncrs_search::update(&mut self.search, message, &ctx);
         let mapped = task.map(Message::Search);
+
         match asked {
             Some(action) => Task::batch([mapped, self.run_search_action(action)]),
             None => mapped,
@@ -266,6 +272,10 @@ impl App {
                 self.open_search_context_menu();
                 Task::none()
             }
+            ncrs_search::Action::OpenAccounts => {
+                self.show_setting(crate::messages::SettingsFeature::Servers, None)
+            }
+            ncrs_search::Action::ShowMail(id) => Task::done(Message::ShowMail(id)),
             ncrs_search::Action::HandToReports { unsaved, report } => {
                 let draft = unsaved.map(|spec| Draft {
                     name: String::new(),

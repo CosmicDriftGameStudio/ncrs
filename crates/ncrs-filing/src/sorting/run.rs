@@ -433,7 +433,7 @@ const NAME_LIMIT: usize = 255;
 
 /// A place below the target with names every system can hold, as a place may
 /// be typed by hand.
-fn is_usable(relative: &Path) -> bool {
+pub(in crate::sorting) fn is_usable(relative: &Path) -> bool {
     stays_below(relative)
         && relative.components().all(|part| {
             part.as_os_str().to_str().is_some_and(|name| {

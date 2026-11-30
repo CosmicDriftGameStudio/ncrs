@@ -72,6 +72,24 @@ pub fn chip<'a, M: Clone + 'a>(
         .into()
 }
 
+/// A chip on a tinted row (cursor, tagged): label and outline take the row's text colour so
+/// that it stays readable on the tint.
+pub fn chip_on_row<'a, M: 'a>(label: &str, ink: Color) -> Element<'a, M> {
+    container(small(label.to_owned(), ink))
+        .padding([0.0, GAP_S])
+        .height(CHIP_HEIGHT)
+        .align_y(alignment::Vertical::Center)
+        .style(move |_| container::Style {
+            border: Border {
+                color: ink,
+                width: 1.0,
+                radius: theme::radius::CORNER.into(),
+            },
+            ..container::Style::default()
+        })
+        .into()
+}
+
 /// The accent of the target at `index` (0 is T1): the "on" role, then
 /// colours that are not the yellow of the focus and differ from each other in
 /// every preset. Past the last one a target is told apart by its number alone.
@@ -94,10 +112,31 @@ pub fn target_chip<'a, M: Clone + 'a>(
     label: &str,
     palette: &Palette,
 ) -> Element<'a, M> {
+    target_chip_padded(index, label, palette, GAP_S)
+}
+
+/// The same chip with less room before and after the label, for a row of all the targets that
+/// has to fit beside other controls.
+pub fn target_chip_tight<'a, M: Clone + 'a>(
+    index: usize,
+    label: &str,
+    palette: &Palette,
+) -> Element<'a, M> {
+    target_chip_padded(index, label, palette, TIGHT_CHIP_PADDING)
+}
+
+const TIGHT_CHIP_PADDING: f32 = 5.0;
+
+fn target_chip_padded<'a, M: Clone + 'a>(
+    index: usize,
+    label: &str,
+    palette: &Palette,
+    padding: f32,
+) -> Element<'a, M> {
     let tint = target_tint(index, palette).unwrap_or(palette.dim_text);
     let ground = palette.background;
     container(small(label.to_owned(), tint))
-        .padding([0.0, GAP_S])
+        .padding([0.0, padding])
         .height(CHIP_HEIGHT)
         .align_y(alignment::Vertical::Center)
         .style(move |_| container::Style {

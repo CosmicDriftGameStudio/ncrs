@@ -1,8 +1,8 @@
 //! The question before something is deleted: what goes, in a list, and two
 //! buttons. It opens on Cancel, so Enter alone never deletes anything.
 
-use iced::widget::column;
-use iced::{Element, Size};
+use iced::widget::{column, row};
+use iced::{Element, Length, Size};
 use ncrs_i18n::Language;
 
 use crate::frame::{DialogSize, Frame, KeyHints};
@@ -54,7 +54,7 @@ impl<M> std::fmt::Debug for Confirm<'_, M> {
     }
 }
 
-fn dialog_button<'a, M: Clone + 'a>(
+pub fn dialog_button<'a, M: Clone + 'a>(
     button: ConfirmButton<'_>,
     on_press: M,
     tone: Tone,
@@ -68,7 +68,7 @@ fn dialog_button<'a, M: Clone + 'a>(
 
 /// The 1 px focus outline around the button that has the keys; the other keeps the
 /// room of the outline, so the buttons do not move.
-fn focus_ring<'a, M: 'a>(
+pub fn focus_ring<'a, M: 'a>(
     button: Element<'a, M>,
     focused: bool,
     palette: &Palette,
@@ -88,6 +88,55 @@ fn focus_ring<'a, M: 'a>(
             ..container::Style::default()
         })
         .into()
+}
+
+/// The confirm of the design boards: a header band with "Esc", the buttons right-aligned at the
+/// bottom of the content and the hint right-aligned under them.
+pub fn confirm_dialog_banded<'a, M: Clone + 'a>(
+    confirm: Confirm<'a, M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let mut content = column![kit::paragraph(confirm.body, palette)].spacing(spacing::M);
+    if let Some(list) = confirm.list {
+        content = content.push(list);
+    }
+    let cancel = focus_ring(
+        dialog_button(
+            confirm.cancel,
+            confirm.on_cancel.clone(),
+            Tone::Secondary,
+            palette,
+        ),
+        confirm.focus == ConfirmFocus::Cancel,
+        palette,
+    );
+    let accept = focus_ring(
+        dialog_button(confirm.confirm, confirm.on_confirm, confirm.tone, palette),
+        confirm.focus == ConfirmFocus::Confirm,
+        palette,
+    );
+    let mut bottom = column![row![cancel, accept].spacing(spacing::M)]
+        .spacing(spacing::XS)
+        .align_x(iced::Alignment::End);
+    if let Some(hint) = confirm.hint {
+        bottom = bottom.push(kit::dim_line(hint, palette));
+    }
+    content = content.push(
+        container(bottom)
+            .width(Length::Fill)
+            .align_x(iced::alignment::Horizontal::Right),
+    );
+    Frame::new(
+        confirm.title,
+        content,
+        confirm.size,
+        confirm.window,
+        confirm.lang,
+        palette,
+    )
+    .banded()
+    .on_close(confirm.on_cancel)
+    .into_element()
 }
 
 pub fn confirm_dialog<'a, M: Clone + 'a>(

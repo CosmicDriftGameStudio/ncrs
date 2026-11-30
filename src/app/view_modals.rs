@@ -1,7 +1,14 @@
 use crate::app::*;
 use crate::messages::MenuMessage;
-use ncrs_ui_kit::kit::scrim;
+use ncrs_ui_kit::kit::{scrim, scrim_anchored};
 use ncrs_ui_kit::popup_menu::{popup_layer, RightPress};
+
+/// The box of the board is a card of this width, not the width of the window.
+const MAIL_BOX_WIDTH: f32 = 580.0;
+
+/// Over a mailbox the drive menu stands in the bottom right corner, above the key and status bars.
+const MAIL_DRIVE_MENU_INSET_RIGHT: f32 = 16.0;
+const MAIL_DRIVE_MENU_INSET_BOTTOM: f32 = 82.0;
 
 impl App {
     /// The layer of `modal` over the window, if it has something to show.
@@ -43,11 +50,12 @@ impl App {
             }
             Modal::VolumeMenu => {
                 let menu = self.panels.volume_menu.as_ref()?;
-                scrim(volumes_view::view(
+                let card = volumes_view::view(
                     menu.side,
                     volumes_view::MenuRows {
                         volumes: &menu.volumes,
                         favourites: &menu.favourites,
+                        mailboxes: &menu.mailboxes,
                         servers: &menu.servers,
                         trash: menu.trash,
                     },
@@ -61,7 +69,37 @@ impl App {
                         }),
                         on_close: Message::Panel(PanelMessage::VolumeMenuClose),
                     },
-                ))
+                );
+                if self.mail_owns_side(menu.side) {
+                    scrim_anchored(
+                        card,
+                        iced::alignment::Horizontal::Right,
+                        iced::alignment::Vertical::Bottom,
+                        iced::Padding::ZERO
+                            .right(MAIL_DRIVE_MENU_INSET_RIGHT)
+                            .bottom(MAIL_DRIVE_MENU_INSET_BOTTOM),
+                    )
+                } else {
+                    scrim(card)
+                }
+            }
+            Modal::MailBox => {
+                let open = self.panels.mail_box()?;
+                let send_key = self.keymap.shortcut_label(&Message::SendByMail);
+                scrim(
+                    iced::widget::container(
+                        ncrs_files::mail_box_view(
+                            open,
+                            send_key,
+                            self.wall_clock.now(),
+                            lang,
+                            palette,
+                        )
+                        .map(Message::MailBox),
+                    )
+                    .width(iced::Length::Fixed(MAIL_BOX_WIDTH))
+                    .into(),
+                )
             }
             Modal::Delete => {
                 let deletion = self.ops.delete_dialog.as_ref()?;
@@ -237,6 +275,13 @@ impl App {
     /// The menu or dialog of the page that is up, below every overlay of the
     /// modal stack.
     pub(in crate::app) fn page_dialog_layer(&self) -> Option<Element<'_, Message>> {
+        if self.mail_sides() {
+            let state = self.mail.as_ref()?;
+            let ctx = self.mail_view_ctx(&self.hermes.filing_config.mail_sources);
+            if let Some(over) = ncrs_mail_view::overlay(state, ctx) {
+                return Some(over.map(Message::Mail));
+            }
+        }
         if let Some(menu) = ncrs_monitor::menu_view(&self.monitor, self.monitor_view_ctx()) {
             return Some(menu.map(Message::Monitor));
         }

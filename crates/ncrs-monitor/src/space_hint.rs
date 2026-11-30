@@ -15,15 +15,19 @@ pub struct DiskHint {
 }
 
 /// The hint for `volume`, when it is used up to `warn_from` percent or more.
+/// The warning starts at the whole percent reached; the figure shown is rounded
+/// like the drive row of the System page, so both name the same number.
 pub fn disk_hint(volume: VolumeSpace, warn_from: u8) -> Option<DiskHint> {
     if volume.total == 0 {
         return None;
     }
     let used = volume.total.saturating_sub(volume.available);
-    let percent =
-        u8::try_from((u128::from(used) * 100).div_euclid(u128::from(volume.total))).unwrap_or(100);
-    (percent >= warn_from).then_some(DiskHint {
-        used_percent: percent,
+    let total = u128::from(volume.total);
+    let reached = u8::try_from((u128::from(used) * 100).div_euclid(total)).unwrap_or(100);
+    let shown = u8::try_from((u128::from(used) * 100 + total.div_euclid(2)).div_euclid(total))
+        .unwrap_or(100);
+    (reached >= warn_from).then_some(DiskHint {
+        used_percent: shown,
         available: volume.available,
     })
 }
@@ -109,6 +113,12 @@ mod tests {
             disk_hint(volume(100 * GB, 0), 99).unwrap().used_percent,
             100
         );
+    }
+
+    #[test]
+    fn the_hint_shows_the_percent_the_drive_row_shows() {
+        let hint = disk_hint(volume(926 * GB, 78 * GB), 90).unwrap();
+        assert_eq!(hint.used_percent, 92);
     }
 
     #[test]

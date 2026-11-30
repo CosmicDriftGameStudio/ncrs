@@ -4,9 +4,9 @@
 use iced::widget::{column, container, row};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::Msg;
-use ncrs_ui_kit::format::size_shown;
+use ncrs_ui_kit::format::size_compact_gb;
 use ncrs_ui_kit::kit::{self, Check, Tone};
-use ncrs_ui_kit::page_text::page_wrapped;
+use ncrs_ui_kit::page_text::{ellipsis_line, page_wrapped, CutAt};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use crate::ctx::ViewCtx;
@@ -41,12 +41,22 @@ fn notice_line<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Option<Element<'a
     Some(kit::paragraph(text, ctx.palette))
 }
 
+/// The height of the bordered note line.
+const NOTE_HEIGHT: f32 = 34.0;
+
 fn note<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let mut lines =
-        column![kit::dim(ctx.lang.text(Msg::SpaceDecideTrashNote), palette)].spacing(spacing::XS);
+    let mut line = row![ellipsis_line(
+        ctx.lang.text(Msg::SpaceDecideTrashNote).to_owned(),
+        font_size::SMALL,
+        ncrs_ui_kit::APP_FONT,
+        palette.text,
+        CutAt::End,
+    )]
+    .spacing(spacing::XL)
+    .align_y(alignment::Vertical::Center);
     if ctx.trash_can_purge {
-        lines = lines.push(
+        line = line.push(
             row![
                 kit::labelled_checkbox(
                     if pane.empty_after() {
@@ -64,13 +74,23 @@ fn note<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .align_y(alignment::Vertical::Center),
         );
     }
-    if let Some(line) = notice_line(pane, ctx) {
-        lines = lines.push(line);
+    let bordered = row![
+        container("")
+            .width(3.0)
+            .height(NOTE_HEIGHT)
+            .style(theme::line(theme::space::worktrees())),
+        container(line)
+            .padding([0.0, spacing::M])
+            .height(NOTE_HEIGHT)
+            .align_y(alignment::Vertical::Center)
+            .width(Length::Fill)
+            .clip(true),
+    ];
+    let mut lines = column![bordered].spacing(spacing::XS);
+    if let Some(notice) = notice_line(pane, ctx) {
+        lines = lines.push(container(notice).padding([0.0, spacing::XXL]));
     }
-    container(lines)
-        .padding([spacing::M, spacing::XXL])
-        .width(Length::Fill)
-        .into()
+    lines.width(Length::Fill).into()
 }
 
 fn summary(pane: &DecideState, state: &State, ctx: ViewCtx<'_>) -> String {
@@ -80,8 +100,9 @@ fn summary(pane: &DecideState, state: &State, ctx: ViewCtx<'_>) -> String {
     ncrs_i18n::fill_template(
         ctx.lang.text(Msg::SpaceDecideSummary),
         &[
-            ("{count}", &pane.chosen_count().to_string()),
-            ("{free}", &size_shown(free, ctx.lang)),
+            ("{chosen}", &pane.groups_chosen().to_string()),
+            ("{groups}", &pane.groups().len().to_string()),
+            ("{free}", &size_compact_gb(free, ctx.lang)),
         ],
     )
 }

@@ -12,7 +12,8 @@ use ncrs_ai::FolderFacts;
 use ncrs_i18n::{Language, Msg};
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{
-    cargo_project_name, catalog_msgs, CatalogId, Entry, EntryKind, Group, Scan, UseCheck,
+    app_cache_name, cargo_project_name, catalog_msgs, CatalogId, Entry, EntryKind, Group, Scan,
+    UseCheck,
 };
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::hermes_kit::{space_card, SpaceCardRow, SpaceCardView, SpaceLegendItem};
@@ -154,6 +155,21 @@ fn group_label(lang: Language, band: SpaceBand) -> String {
     )
 }
 
+fn card_legend_label(band: SpaceBand) -> Msg {
+    match band {
+        SpaceBand::Rest => Msg::HermesChatSpaceCardLegendRest,
+        other => legend_label(other),
+    }
+}
+
+fn capitalised(word: &str) -> String {
+    let mut chars = word.chars();
+    chars
+        .next()
+        .map(|first| first.to_uppercase().chain(chars).collect())
+        .unwrap_or_default()
+}
+
 fn legend_label(band: SpaceBand) -> Msg {
     match band {
         SpaceBand::Safe => Msg::SpaceLegendSafe,
@@ -186,7 +202,11 @@ fn catalog_texts(ctx: &Ctx, id: CatalogId, entry: &Entry) -> (String, String) {
     let pair = |name: Msg, why: Msg| (text(lang, name), text(lang, why));
     match id {
         CatalogId::AppCache(name) => (
-            fill(lang, Msg::SpaceCatalogXdgCache, &[("name", name)]),
+            fill(
+                lang,
+                Msg::SpaceCatalogXdgCache,
+                &[("name", app_cache_name(name))],
+            ),
             text(lang, Msg::SpaceCatalogXdgCacheWhy),
         ),
         CatalogId::OwnRegenerable => (
@@ -218,9 +238,9 @@ fn decide_name_and_check(ctx: &Ctx, entry: &Entry, kind: &DecideKind) -> (String
     match kind {
         DecideKind::SessionLogs => pair(
             Msg::SpaceDecideSessionLogs,
-            Msg::SpaceDecideSessionLogsCheck,
+            Msg::HermesChatSpaceHintSessionLogs,
         ),
-        DecideKind::Backups => pair(Msg::SpaceDecideBackups, Msg::SpaceDecideBackupsCheck),
+        DecideKind::Backups => pair(Msg::SpaceDecideBackups, Msg::HermesChatSpaceHintBackups),
         DecideKind::ModelCache => pair(Msg::SpaceDecideModelCache, Msg::SpaceDecideModelCacheCheck),
         DecideKind::Simulators => pair(Msg::SpaceDecideSimulators, Msg::SpaceDecideSimulatorsCheck),
         _ => (
@@ -291,8 +311,8 @@ fn in_use_hint(ctx: &Ctx, entry: &Entry) -> String {
 /// What a kind of entry is called when several of them are counted together.
 fn kind_name(ctx: &Ctx, entry: &Entry) -> String {
     match &entry.kind {
-        EntryKind::Catalog(id @ (CatalogId::CargoTarget | CatalogId::CargoTargetHome)) => {
-            text(ctx.lang, catalog_msgs(*id).0)
+        EntryKind::Catalog(CatalogId::CargoTarget | CatalogId::CargoTargetHome) => {
+            text(ctx.lang, Msg::HermesChatSpaceKindRustBuilds)
         }
         _ => name_and_reason(ctx, entry).0,
     }
@@ -387,7 +407,7 @@ fn draft(
         row: SpaceRow {
             name,
             path,
-            size: format::size_shown(bytes, lang),
+            size: format::size_compact(bytes, lang),
             bytes,
             parts,
             chips,
@@ -424,7 +444,7 @@ fn single_draft(ctx: &Ctx, entry: &Entry) -> Draft {
 /// The parts of a row that lists what lies in it: "sccache 10 GB, Yarn 4,5 GB sicher · Google 5 GB: Chrome läuft".
 fn parts_hint(ctx: &Ctx, entries: &[&Entry]) -> String {
     let lang = ctx.lang;
-    let shown = |bytes: u64| format::size_shown(bytes, lang);
+    let shown = |bytes: u64| format::size_compact(bytes, lang);
     let mut pieces = Vec::new();
     for group in [Group::Safe, Group::Worktrees, Group::Decide, Group::InUse] {
         let mut members: Vec<&&Entry> = entries
@@ -472,7 +492,7 @@ fn parts_hint(ctx: &Ctx, entries: &[&Entry]) -> String {
 
 fn worktree_draft(ctx: &Ctx, scan: &Scan, folder: &Path, entries: &[&Entry]) -> Draft {
     let lang = ctx.lang;
-    let shown = |bytes: u64| format::size_shown(bytes, lang);
+    let shown = |bytes: u64| format::size_compact(bytes, lang);
     let (count, total, merged_count, merged, kept_count) = scan
         .worktree_roots
         .iter()
@@ -542,8 +562,11 @@ fn simulators_draft(ctx: &Ctx, entries: &[&Entry]) -> Draft {
         lang,
         Msg::HermesChatSpaceSimulatorsHint,
         &[
-            ("gone", &format::size_shown(bytes_of(Group::Safe), lang)),
-            ("usable", &format::size_shown(bytes_of(Group::Decide), lang)),
+            ("gone", &format::size_compact(bytes_of(Group::Safe), lang)),
+            (
+                "usable",
+                &format::size_compact(bytes_of(Group::Decide), lang),
+            ),
         ],
     );
     let path = entries
@@ -588,7 +611,7 @@ fn drafts(ctx: &Ctx, scan: &Scan) -> Vec<Draft> {
                     text(ctx.lang, Msg::SpaceDecideDownloads),
                     shown_folder(ctx, &ctx.home.join("Downloads")),
                     parts_of(&entries),
-                    text(ctx.lang, Msg::SpaceDecideDownloadsCheck),
+                    text(ctx.lang, Msg::HermesChatSpaceHintDownloads),
                 ),
                 Place::Simulators => simulators_draft(ctx, &entries),
                 Place::Worktrees(folder) => worktree_draft(ctx, scan, &folder, &entries),
@@ -625,7 +648,7 @@ fn also_line(ctx: &Ctx, rest: &[Draft]) -> Option<String> {
         .into_iter()
         .take(ALSO_ROWS)
         .map(|(kind, band, count, bytes)| {
-            let size = format::size_shown(bytes, lang);
+            let size = format::size_compact(bytes, lang);
             let group = group_word(lang, band);
             if count == 1 {
                 fill(
@@ -670,7 +693,7 @@ pub fn build(scan: &Scan, ctx: &Ctx) -> Built {
         .saturating_add(decide_bytes)
         .saturating_add(in_use_bytes);
     let rest_bytes = used.saturating_sub(listed);
-    let shown = |bytes: u64| format::size_shown(bytes, lang);
+    let shown = |bytes: u64| format::size_compact(bytes, lang);
 
     let bar = vec![
         (SpaceBand::Safe, safe_bytes),
@@ -685,7 +708,7 @@ pub fn build(scan: &Scan, ctx: &Ctx) -> Built {
         .filter(|(_, bytes)| *bytes > 0)
         .map(|(band, bytes)| SpaceLegend {
             band: *band,
-            label: text(lang, legend_label(*band)),
+            label: capitalised(&text(lang, card_legend_label(*band))),
             size: shown(*bytes),
         })
         .collect();
@@ -816,6 +839,7 @@ pub fn view<'a>(
                 label: item.label.clone(),
                 size: item.size.clone(),
                 color: band_color(item.band, palette),
+                outlined: item.band == SpaceBand::Free,
             })
             .collect(),
         after: card.after.clone(),

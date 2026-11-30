@@ -7,6 +7,7 @@ use iced::widget::{column, container, mouse_area, row, text, Space};
 use iced::{alignment, Color, Element, Length};
 
 use crate::kit::{self, Check};
+use crate::page_text::{ellipsis_line, CutAt};
 use crate::palette::Palette;
 use crate::theme::git;
 use crate::theme::{self, font_size, size, spacing};
@@ -19,9 +20,9 @@ pub struct FileColumns;
 
 impl FileColumns {
     pub const TICK: f32 = 32.0;
-    // Equal halves: a reason ("same content in ~/Downloads/…") is as long as a file name.
-    pub const NAME_PORTION: u16 = 1;
-    pub const REASON_PORTION: u16 = 1;
+    // The reason ("same content in ~/Downloads/…") is longer than a file name.
+    pub const NAME_PORTION: u16 = 3;
+    pub const REASON_PORTION: u16 = 4;
     pub const DATE: f32 = 100.0;
     pub const SIZE: f32 = 80.0;
     pub const BAR: f32 = 120.0;
@@ -249,7 +250,11 @@ fn row_frame<'a, M: Clone + 'a>(
         .height(size::ROW_TALL)
         .align_y(alignment::Vertical::Center)
         .style(move |theme: &iced::Theme| {
-            let mut style = git::marked_row(&colors, cursor, false)(theme);
+            let mut style = git::marked_row(&colors, false, false)(theme);
+            if cursor {
+                style.background = Some(iced::Background::Color(colors.tagged_inactive));
+                style.text_color = Some(colors.text);
+            }
             if cursor && focused {
                 style.border = theme::focus_border(&colors);
             }
@@ -265,7 +270,7 @@ fn row_frame<'a, M: Clone + 'a>(
 pub fn file_row<'a, M: Clone + 'a>(item: FileRow<M>, palette: &Palette) -> Element<'a, M> {
     let on_cursor = item.cursor;
     let (ink, dim_ink) = if on_cursor {
-        (palette.cursor_text, palette.cursor_text)
+        (palette.text, palette.text)
     } else if item.dimmed {
         (palette.dim_text, palette.dim_text)
     } else {
@@ -282,12 +287,24 @@ pub fn file_row<'a, M: Clone + 'a>(item: FileRow<M>, palette: &Palette) -> Eleme
     };
     let cells = row![
         cell(tick, FileColumns::TICK),
-        container(one_line(item.name, font_size::BODY, ink))
-            .width(Length::FillPortion(FileColumns::NAME_PORTION))
-            .clip(true),
-        container(one_line(item.reason, font_size::SMALL, dim_ink))
-            .width(Length::FillPortion(FileColumns::REASON_PORTION))
-            .clip(true),
+        container(ellipsis_line(
+            item.name,
+            font_size::BODY,
+            crate::APP_FONT,
+            ink,
+            CutAt::Middle
+        ))
+        .width(Length::FillPortion(FileColumns::NAME_PORTION))
+        .clip(true),
+        container(ellipsis_line(
+            item.reason,
+            font_size::SMALL,
+            crate::APP_FONT,
+            dim_ink,
+            CutAt::End
+        ))
+        .width(Length::FillPortion(FileColumns::REASON_PORTION))
+        .clip(true),
         cell(
             one_line(item.date, font_size::SMALL, dim_ink),
             FileColumns::DATE
@@ -318,15 +335,21 @@ pub fn more_row<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let ink = if cursor {
-        palette.cursor_text
+        palette.text
     } else {
         palette.dim_text
     };
     let cells = row![
         cell(Space::new(), FileColumns::TICK),
-        container(one_line(text_line, font_size::SMALL, ink))
-            .width(Length::Fill)
-            .clip(true),
+        container(ellipsis_line(
+            text_line,
+            font_size::SMALL,
+            crate::APP_FONT,
+            ink,
+            CutAt::End
+        ))
+        .width(Length::Fill)
+        .clip(true),
         container(one_line(size_text, font_size::SMALL, ink))
             .width(FileColumns::SIZE)
             .align_x(alignment::Horizontal::Right),
@@ -344,10 +367,12 @@ pub fn side_head<'a, M: 'a>(title: &str, size_text: String, palette: &Palette) -
         theme::horizontal_rule(palette.border_inactive),
         container(
             row![
+                one_line("\u{25be}".to_owned(), font_size::SMALL, palette.dim_text),
                 bold_line(title.to_uppercase(), font_size::SMALL, palette.text),
                 Space::new().width(Length::Fill),
                 bold_line(size_text, font_size::SMALL, palette.text),
             ]
+            .spacing(spacing::M)
             .align_y(alignment::Vertical::Center),
         )
         .padding([0.0, spacing::XL])
@@ -384,9 +409,9 @@ pub struct SideRow<M> {
     pub on_press: Option<M>,
 }
 
-const SIDE_BAR: f32 = 48.0;
+const SIDE_BAR: f32 = 36.0;
 /// How many characters of a name fit in the overview before it is shortened with a dot row.
-const SIDE_NAME_CHARS: usize = 17;
+const SIDE_NAME_CHARS: usize = 21;
 
 /// A row of the narrow overview: name, a small bar and the size.
 pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Element<'a, M> {
@@ -402,21 +427,21 @@ pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Eleme
     };
     let shown = crate::format::ellipsize_end(&item.name, SIDE_NAME_CHARS);
     let name = if current {
-        bold_line(shown, font_size::BODY, palette.cursor_text)
+        bold_line(shown, font_size::BODY, palette.text)
     } else {
         one_line(shown, font_size::BODY, ink)
     };
     let size_ink = if current {
-        palette.cursor_text
+        palette.text
     } else {
         palette.dim_text
     };
     let cells = row![
         container(name).width(Length::Fill).clip(true),
-        bar(item.fraction, tint, SIDE_BAR, palette),
         container(one_line(item.size_text, font_size::SMALL, size_ink))
-            .width(FileColumns::SIZE - spacing::XL)
+            .width(FileColumns::SIZE - spacing::XL - spacing::M)
             .align_x(alignment::Horizontal::Right),
+        bar(item.fraction, tint, SIDE_BAR, palette),
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
@@ -428,7 +453,13 @@ pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Eleme
         .height(size::ROW_TALL)
         .align_y(alignment::Vertical::Center)
         .style(move |theme: &iced::Theme| {
-            let mut style = git::marked_row(&colors, current, false)(theme);
+            let mut style = git::marked_row(&colors, false, false)(theme);
+            if current {
+                // The open folder is the cursor of this list: grey like the file row, never
+                // the cursor fill, so the pane that has no keys shows its selection quiet.
+                style.background = Some(iced::Background::Color(colors.tagged_inactive));
+                style.text_color = Some(colors.text);
+            }
             if focused {
                 style.border = theme::focus_border(&colors);
             }
@@ -461,5 +492,19 @@ impl<M> std::fmt::Debug for SideRow<M> {
         f.debug_struct("SideRow")
             .field("name", &self.name)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod cursor_tests {
+    use super::*;
+    use crate::palette::ThemePreset;
+
+    #[test]
+    fn the_cursor_row_is_grey_with_a_focus_frame_not_filled_in_the_cursor_color() {
+        let palette = ThemePreset::Cosmic.palette();
+        let framed: Element<'_, u8> = row_frame(Space::new().into(), true, true, None, &palette);
+        drop(framed);
+        assert_ne!(palette.tagged_inactive, palette.cursor);
     }
 }

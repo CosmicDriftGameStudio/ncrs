@@ -63,11 +63,15 @@ fn menu_item_toned<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let enabled = on_press.is_some();
-    let item = button(content)
-        .on_press_maybe(on_press)
-        .padding([0.0, spacing::CELL_PADDING_X])
-        .height(MENU_ITEM_HEIGHT)
-        .width(Length::Fill);
+    let item = button(
+        container(content)
+            .height(Length::Fill)
+            .align_y(alignment::Vertical::Center),
+    )
+    .on_press_maybe(on_press)
+    .padding([0.0, spacing::CELL_PADDING_X])
+    .height(MENU_ITEM_HEIGHT)
+    .width(Length::Fill);
     let styled_item = if danger {
         let plain = theme::menu_item(palette, is_selected);
         let error = palette.error;
@@ -418,4 +422,52 @@ mod tests {
         ];
         assert_eq!(menu_rows_height(&rows), popup_rows_height(2, 1));
     }
+}
+
+/// Where a list sits in the window and where the row the menu belongs to lies in it.
+#[derive(Debug, Clone, Copy)]
+pub struct RowAnchor {
+    pub window_height: f32,
+    /// The top of the list in the window.
+    pub list_top: f32,
+    /// What lies under the list: the status bar.
+    pub below_list: f32,
+    pub row_height: f32,
+    /// The top of the row in the content of the list, before it is scrolled.
+    pub row_offset: f32,
+    /// How far the list is scrolled.
+    pub scroll: f32,
+}
+
+/// Where a menu of `menu_height` opens at `x`: under the row, above it where it would run past
+/// the bottom of the window. A row scrolled out of sight counts as the nearest visible one.
+pub fn popup_under_row(anchor: RowAnchor, x: f32, menu_height: f32) -> Point {
+    let viewport =
+        (anchor.window_height - anchor.list_top - anchor.below_list).max(anchor.row_height);
+    let in_view = (anchor.row_offset - anchor.scroll).clamp(0.0, viewport - anchor.row_height);
+    popup_at_row(
+        anchor.list_top + in_view,
+        anchor.row_height,
+        anchor.window_height,
+        x,
+        menu_height,
+    )
+}
+
+/// Where a menu of `menu_height` opens at `x` for the row whose top is `row_top` in the window:
+/// under the row, above it where it would run past the bottom of the window.
+pub fn popup_at_row(
+    row_top: f32,
+    row_height: f32,
+    window_height: f32,
+    x: f32,
+    menu_height: f32,
+) -> Point {
+    let below = row_top + row_height;
+    let y = if below + menu_height > window_height {
+        (row_top - menu_height).max(0.0)
+    } else {
+        below
+    };
+    Point::new(x, y)
 }

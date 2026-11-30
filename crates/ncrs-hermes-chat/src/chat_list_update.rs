@@ -50,6 +50,7 @@ fn part_text(part: &Part) -> String {
             .join("\n"),
         Part::Folder(mention) => format!("{} ({})", mention.name, mention.path),
         Part::Space(card) => card.title.clone(),
+        Part::MailDraft(card) => format!("{}\n{}", card.title, card.text),
     }
 }
 

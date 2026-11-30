@@ -163,6 +163,7 @@ mod compare;
 mod context_menu;
 mod dialogs;
 mod favourites_bar;
+mod files_mail;
 mod filing_tab;
 mod git_tab;
 mod git_tabs;
@@ -171,6 +172,8 @@ mod hermes;
 mod hermes_chat;
 mod hermes_pages;
 mod keys;
+mod mail;
+mod mail_filing;
 mod monitor;
 mod notes;
 mod ops;
@@ -270,6 +273,23 @@ pub struct App {
     repos: Option<ncrs_repos::State>,
     /// `[repos]` of the config.
     repos_settings: ncrs_config::repos::ReposSettings,
+    /// The keys of the Mail tab: the built-in ones, or those of `[keys.mail]`.
+    mail_keys: Arc<ncrs_mail_view::MailKeys>,
+    /// The Mail tab, open or not.
+    mail: Option<ncrs_mail_view::State>,
+    /// The side whose panel holds the mail list; the other side shows the preview.
+    mail_side: PanelSide,
+    /// Hermes stands in the panel opposite the mail list, inside the mail view.
+    mail_hermes_pane: bool,
+    /// The mailboxes of the config.
+    mail_accounts: Vec<ncrs_config::config::MailAccount>,
+    /// What the status bar over file panels says about the mail accounts once the Mail tab is
+    /// closed: when they were read and which one is out of reach.
+    mail_last_read: mail::MailLastRead,
+    /// `[mail] images_always`: senders whose mails load remote images without asking.
+    mail_images_always: Vec<String>,
+    /// What the Mail tab reads and acts through; built on first use, dropped when the accounts change.
+    mail_source: Option<Arc<dyn ncrs_mail_view::MailSource>>,
     /// The keys of the Platz tab: the built-in ones, or those of `[keys.space]`.
     space_keys: Arc<ncrs_space_view::SpaceKeys>,
     /// The Platz tab, open or not.
@@ -485,6 +505,9 @@ pub struct App {
     /// Writes the picked theme and switches it on, on a blocking thread.
     /// Injected so tests write no files.
     install_theme: fn(&Pick, &Path) -> Result<Box<Installed>, FetchError>,
+    /// Where the passwords and tokens of the mail accounts are kept. Injected
+    /// so tests never touch the system keychain.
+    mail_secrets: std::sync::Arc<dyn ncrs_mail::MailSecrets>,
     /// The about card, while it is up.
     about: Option<AboutCard>,
     /// Finds the file with the third-party licenses of this installation.
@@ -553,6 +576,8 @@ pub struct PromptKeyState {
     pub search: bool,
     /// The Hermes chat is up: its field types, Escape and F2 close it.
     pub hermes_chat: bool,
+    /// The chat is the pane beside the mail, not a tab: Tab and Escape lead back to the mail.
+    pub hermes_pane: bool,
     /// The trash view is up, so the cursor keys move in its rows and Enter
     /// restores.
     pub trash: bool,
@@ -619,6 +644,23 @@ pub struct PromptKeyState {
     pub repos_menu: bool,
     /// The keys of the Repos tab, shared like the keymap.
     pub repos_keys: Arc<ncrs_repos::ReposKeys>,
+    /// The Mail tab is up: its keys move in the list and Escape goes back.
+    pub mail: bool,
+    /// The Mail tab has the delete question up.
+    pub mail_confirm: bool,
+    /// The Mail tab has the folder choice for a move up.
+    pub mail_move: bool,
+    /// The Mail tab has the menu of a row up.
+    pub mail_menu: bool,
+    /// The Mail tab has the list of mailboxes open.
+    /// The Mail tab has the form that writes a mail up.
+    pub mail_compose: bool,
+    /// The form asks whether to keep the draft.
+    pub mail_draft_ask: bool,
+    /// The form shows proposals for an address.
+    pub mail_suggestions: bool,
+    /// The keys of the Mail tab, shared like the keymap.
+    pub mail_keys: Arc<ncrs_mail_view::MailKeys>,
     /// The Platz tab is up: its keys move in the list and Escape goes back.
     pub space: bool,
     /// The Platz tab has the filter with the keyboard.
@@ -641,6 +683,8 @@ pub struct PromptKeyState {
     pub start_over_dialog: bool,
     /// The drive menu is up, so keys move its highlight.
     pub volume_menu: bool,
+    /// The box that tells what is with the mail of a file is up: Enter, Escape and the arrows are its.
+    pub mail_box: bool,
     /// The column menu over a panel header is up: arrows and Enter are its.
     pub header_menu: bool,
     /// The context menu is up, so keys move its highlight.
@@ -653,6 +697,8 @@ pub struct PromptKeyState {
     pub confirm_again: bool,
     /// The dialog of Hermes that has the keys, if one is up.
     pub hermes_dialog: HermesDialogKeys,
+    /// The activity page is the settings page on show: Enter on it follows what waits.
+    pub activity_page: bool,
     /// Whether the operation is running; keys are ignored then.
     pub busy: bool,
     /// The name typed so far.
@@ -668,6 +714,7 @@ impl PromptKeyState {
             || self.filing
             || self.repos
             || self.space
+            || self.mail
             || self.git.is_some()
     }
 }
@@ -689,6 +736,7 @@ impl Default for PromptKeyState {
             command_line: false,
             search: false,
             hermes_chat: false,
+            hermes_pane: false,
             trash: false,
             hit_list: false,
             quick_open: false,
@@ -721,6 +769,14 @@ impl Default for PromptKeyState {
             repos_text: false,
             repos_menu: false,
             repos_keys: Arc::default(),
+            mail: false,
+            mail_confirm: false,
+            mail_move: false,
+            mail_menu: false,
+            mail_compose: false,
+            mail_draft_ask: false,
+            mail_suggestions: false,
+            mail_keys: Arc::default(),
             space: false,
             space_filter: false,
             space_menu: false,
@@ -732,12 +788,14 @@ impl Default for PromptKeyState {
             quit_dialog: false,
             start_over_dialog: false,
             volume_menu: false,
+            mail_box: false,
             header_menu: false,
             context_menu: false,
             favourite_menu: false,
             context_submenu: false,
             confirm_again: false,
             hermes_dialog: HermesDialogKeys::default(),
+            activity_page: false,
             busy: false,
             typed: Arc::default(),
         }

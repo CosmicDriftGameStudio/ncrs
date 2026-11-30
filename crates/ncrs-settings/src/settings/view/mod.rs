@@ -1,3 +1,6 @@
+mod accounts_detail;
+mod accounts_page;
+mod accounts_table;
 mod ai_page;
 mod columns_page;
 mod favourites_page;
@@ -13,6 +16,7 @@ mod system_page;
 mod type_rows;
 mod usage_page;
 
+use accounts_page::accounts_groups;
 use ai_page::ai_groups;
 use columns_page::columns_groups;
 use favourites_page::favourites_groups;
@@ -25,7 +29,7 @@ use notes_page::notes_groups;
 pub use page::focus_facts;
 use page::*;
 use space_page::space_groups;
-pub use space_page::space_list_target;
+pub use space_page::{space_list_target, space_without, ListTarget};
 use system_page::system_groups;
 use type_rows::by_type_group;
 use usage_page::usage_sections;
@@ -49,7 +53,9 @@ use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::frame::{SCROLLBAR_MARGIN, SCROLLBAR_WIDTH};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::layout::{SETTINGS_PAGE_MAX_WIDTH, SETTINGS_WIDE_PAGE_MAX_WIDTH};
-use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
+use ncrs_ui_kit::page_status_bar::{
+    page_status_bar_with_trouble, DiskWarning, PageStatusBar, PageStatusLine,
+};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 type Message = SettingsMessage;
@@ -291,12 +297,12 @@ fn feature_config_place(feature: SettingsFeature) -> Option<&'static str> {
         SettingsFeature::Language => Some(LANGUAGE_KEY),
         SettingsFeature::Programs => Some(OPEN_SECTION),
         SettingsFeature::Keys => Some(KEYS_SECTION),
-        SettingsFeature::Servers => Some(SERVERS_SECTION),
+        SettingsFeature::Servers => Some(ACCOUNTS_SECTION),
         SettingsFeature::Columns => Some(COLUMNS_SECTION),
         SettingsFeature::Favourites => None,
         SettingsFeature::Notes => Some(NOTES_SECTION),
         SettingsFeature::Git => Some(REPOS_SECTION),
-        SettingsFeature::Space => Some(SPACE_SECTION),
+        SettingsFeature::Space => None,
         SettingsFeature::System => Some(SYSTEM_SECTION),
         SettingsFeature::Index => Some(FILING_SECTION),
         SettingsFeature::Ai => Some(AI_PAGE_SECTIONS),
@@ -366,7 +372,7 @@ fn groups_of<'a>(feature: SettingsFeature, view: &SettingsView<'a>) -> Vec<Group
         SettingsFeature::Language => language_groups(view),
         SettingsFeature::Programs => programs_groups(view),
         SettingsFeature::Keys => keys_groups(view),
-        SettingsFeature::Servers => servers_groups(view),
+        SettingsFeature::Servers => accounts_groups(view),
         SettingsFeature::Columns => columns_groups(view),
         SettingsFeature::Favourites => favourites_groups(view),
         SettingsFeature::Notes => notes_groups(view),
@@ -519,7 +525,10 @@ pub fn view_with<'a, M: 'a>(
         }
         _ => page(shown, view).map(wrap),
     };
-    let max_width = if shown == Some(SettingsFeature::Hermes) {
+    let max_width = if matches!(
+        shown,
+        Some(SettingsFeature::Hermes | SettingsFeature::Servers | SettingsFeature::Space)
+    ) {
         SETTINGS_WIDE_PAGE_MAX_WIDTH
     } else {
         SETTINGS_PAGE_MAX_WIDTH
@@ -561,12 +570,65 @@ pub struct StatusBar<'a> {
     pub notice: Option<&'a str>,
     /// The Platz page is open: the line shows its keys.
     pub platz_keys: bool,
+    /// The Accounts page is open: how many mailboxes and servers it holds; the line shows its keys.
+    pub accounts_count: Option<(usize, usize)>,
     /// The free space of the home drive, dim at the right end.
     pub space_free: Option<String>,
+    /// "Abgleich 14:19 · Privat · Gmail", the state of the mail accounts, dim at the right end.
+    pub mail_sync: Option<String>,
+    /// "Firma: Passwort abgelehnt", the first mail account out of reach, in red at the right end.
+    pub mail_trouble: Option<String>,
+    /// The page that is open.
+    pub feature: SettingsFeature,
     /// The used share of the drive, once it is past the warn level.
     pub disk_warning: Option<u8>,
+    /// The key that opens the Platz tab, resolved; empty when it has none.
+    pub space_key: &'a str,
     pub lang: Language,
     pub palette: &'a Palette,
+}
+
+/// "Hermes › Aktivität" for a page of the Hermes group; the other pages keep the plain hint.
+fn hermes_place(feature: SettingsFeature, lang: Language) -> Option<String> {
+    (feature.group() == SettingsGroup::Hermes).then(|| {
+        format!(
+            "{} \u{203a} {}",
+            lang.text(group_label(SettingsGroup::Hermes)),
+            lang.text(feature_label(feature))
+        )
+    })
+}
+
+/// "Accounts · 1 mailbox · 2 servers": each noun in its singular or plural form.
+fn accounts_summary(mailboxes: usize, servers: usize, lang: Language) -> String {
+    let counted = |count: usize, one: Msg, other: Msg| {
+        if count == 1 {
+            lang.text(one).to_owned()
+        } else {
+            fill_template(lang.text(other), &[("{count}", &count.to_string())])
+        }
+    };
+    fill_template(
+        lang.text(Msg::SettingsAccountsStatusSummary),
+        &[
+            (
+                "{mailboxes}",
+                &counted(
+                    mailboxes,
+                    Msg::SettingsAccountsStatusMailboxesOne,
+                    Msg::SettingsAccountsStatusMailboxesOther,
+                ),
+            ),
+            (
+                "{servers}",
+                &counted(
+                    servers,
+                    Msg::SettingsAccountsStatusServersOne,
+                    Msg::SettingsAccountsStatusServersOther,
+                ),
+            ),
+        ],
+    )
 }
 
 pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
@@ -590,35 +652,73 @@ pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
     let platz_keys = [
         ("\u{2191}\u{2193}", lang.text(Msg::SettingsSpaceKeySelect)),
         ("Tab", lang.text(Msg::SpaceKeyNextArea)),
-        ("Space", lang.text(Msg::SettingsSpaceKeyToggle)),
+        (
+            lang.text(Msg::SettingsAccountsKeySpace),
+            lang.text(Msg::SettingsSpaceKeyToggle),
+        ),
         ("Enter", lang.text(Msg::SettingsSpaceKeyButton)),
         (add_key, lang.text(Msg::SettingsSpaceKeyAdd)),
         (remove_key, lang.text(Msg::SettingsSpaceKeyRemove)),
         ("Esc", lang.text(Msg::SettingsSpaceKeyClose)),
     ];
+    let accounts_keys = [
+        ("\u{2191}\u{2193}", lang.text(Msg::SettingsSpaceKeySelect)),
+        ("Tab", lang.text(Msg::SpaceKeyNextArea)),
+        (
+            lang.text(Msg::SettingsAccountsKeySpace),
+            lang.text(Msg::SettingsSpaceKeyToggle),
+        ),
+        ("\u{23ce}", lang.text(Msg::MonitorHintKeyOpen)),
+        ("Esc", lang.text(Msg::SettingsSpaceKeyClose)),
+    ];
+    let summary = bar
+        .accounts_count
+        .map(|(mailboxes, servers)| accounts_summary(mailboxes, servers, lang));
+    let hermes_keys = [
+        ("\u{2191}\u{2193}", lang.text(Msg::SettingsSpaceKeySelect)),
+        ("\u{23ce}", lang.text(Msg::MonitorHintKeyOpen)),
+        ("Esc", lang.text(Msg::SettingsSpaceKeyClose)),
+    ];
+    let place_text;
     let line = match (bar.failure, bar.notice) {
         (Some(failure), _) => PageStatusLine::Failure(failure),
         (None, Some(notice)) => PageStatusLine::Notice(notice),
         (None, None) if bar.platz_keys => PageStatusLine::Keys(&platz_keys),
-        (None, None) => PageStatusLine::Hint(lang.text(Msg::SettingsStatusHint)),
+        (None, None) if bar.accounts_count.is_some() => PageStatusLine::Keys(&accounts_keys),
+        (None, None) => match hermes_place(bar.feature, lang) {
+            Some(place) => {
+                place_text = place;
+                PageStatusLine::PlaceKeys(&place_text, &hermes_keys)
+            }
+            None => PageStatusLine::Hint(lang.text(Msg::SettingsStatusHint)),
+        },
     };
-    let right = [changed, bar.space_free.clone()]
-        .into_iter()
-        .flatten()
-        .collect::<Vec<_>>()
-        .join(" \u{b7} ");
-    page_status_bar(
+    let right = [
+        summary,
+        changed,
+        bar.space_free.clone(),
+        bar.mail_sync.clone(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" \u{b7} ");
+    page_status_bar_with_trouble(
         PageStatusBar {
             mode: lang.text(Msg::SettingsMode),
             line,
             right: (!right.is_empty()).then_some(right.as_str()),
         },
-        DiskWarning::of(bar.disk_warning, lang, Message::AskWhyDiskFull),
+        DiskWarning::of(bar.disk_warning, lang, Message::AskWhyDiskFull)
+            .map(|warning| warning.with_key(bar.space_key)),
+        bar.mail_trouble.as_deref(),
         bar.palette,
     )
 }
 
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
+#[cfg(test)]
+mod accounts_snapshots;
 #[cfg(test)]
 mod tests;

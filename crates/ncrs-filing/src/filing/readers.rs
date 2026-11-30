@@ -15,6 +15,23 @@ impl fmt::Debug for HermesCountsReader {
 }
 
 impl HermesCountsReader {
+    /// The sender of the mail each of `files` came with, for the files that were an attachment.
+    pub fn mail_senders(
+        &self,
+        files: &[std::path::PathBuf],
+    ) -> std::collections::HashMap<std::path::PathBuf, String> {
+        let guard = lock(&self.slot);
+        let Some(index) = guard.as_ref() else {
+            return Default::default();
+        };
+        index
+            .mail_origins_of_paths(files)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(file, origin)| (file, origin.sender))
+            .collect()
+    }
+
     pub fn read(self) -> Result<HermesCounts, String> {
         let guard = lock(&self.slot);
         let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
@@ -34,17 +51,6 @@ impl fmt::Debug for ActivityReader {
     }
 }
 
-/// One run that moved files: what started it, when it ended and what it
-/// moved, from where to where.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ActivityBatch {
-    pub kind: ncrs_index::BatchKind,
-    /// Unix seconds; the start when the run did not end.
-    pub at: i64,
-    pub undone: bool,
-    pub moves: Vec<(PathBuf, PathBuf)>,
-}
-
 impl ActivityReader {
     /// The latest `runs` runs, newest first; a run of several batches is one.
     pub fn read(self, runs: usize) -> Result<Vec<ActivityBatch>, String> {
@@ -53,46 +59,34 @@ impl ActivityReader {
         let mut fetched = runs.saturating_add(1);
         loop {
             let recent = index
-                .recent_batches(fetched)
+                .recent_activity(fetched)
                 .map_err(|err| err.to_string())?;
             let is_everything = recent.len() < fetched;
             let mut grouped = grouped_by_run(recent);
             // A run more than asked for: the last one shown is not cut off.
             if is_everything || grouped.len() > runs {
                 grouped.truncate(runs);
-                return Ok(grouped);
+                return grouped.into_iter().map(|run| run.finish(index)).collect();
             }
             fetched = fetched.saturating_mul(2);
         }
     }
 }
 
-fn grouped_by_run(
-    recent: Vec<(ncrs_index::BatchInfo, Vec<ncrs_index::JournalItem>)>,
-) -> Vec<ActivityBatch> {
-    let mut grouped: Vec<(Option<ncrs_index::BatchId>, ActivityBatch)> = Vec::new();
-    for (info, items) in recent {
-        let at = info.finished_at.unwrap_or(info.started_at);
-        let undone = info.undone_at.is_some();
-        let moves = items.into_iter().map(|item| (item.from, item.to));
-        let same_run = grouped
-            .iter_mut()
-            .find(|(run, _)| run.is_some() && *run == info.run);
-        if let Some((_, activity)) = same_run {
-            activity.at = activity.at.max(at);
-            activity.undone &= undone;
-            activity.moves.extend(moves);
-        } else {
-            let activity = ActivityBatch {
-                kind: info.kind,
-                at,
-                undone,
-                moves: moves.collect(),
-            };
-            grouped.push((info.run, activity));
-        }
+impl ActivityReader {
+    /// When the oldest run happened, listed or not: the page names it beside "Alles zeigen".
+    pub fn read_oldest_run_at(self) -> Result<Option<i64>, String> {
+        let guard = lock(&self.slot);
+        let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
+        index.oldest_activity_at().map_err(|err| err.to_string())
     }
-    grouped.into_iter().map(|(_, activity)| activity).collect()
+
+    /// The rules that work on mail, each with its stage.
+    pub fn read_rule_stages(self) -> Result<Vec<ActivityRuleStage>, String> {
+        let guard = lock(&self.slot);
+        let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
+        mail_rule_stages(index)
+    }
 }
 
 /// Reads what one panel's Hermes column needs, on a blocking thread like
@@ -371,5 +365,172 @@ impl FilingModule {
             }),
             _ => None,
         }
+    }
+}
+
+/// The newest mail a file was an attachment of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReceivedMail {
+    /// The name of the sender, or the address when the header has no name.
+    pub sender: String,
+    pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// Who got the file by mail from ncrs, and when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentMail {
+    pub recipient: String,
+    /// `MailAccount.id` of the account it went out with, when the index knows.
+    pub account: Option<String>,
+    pub sent_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+/// The run that put a file where it is, as the footer of the panel says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FiledRecord {
+    pub filed_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// The name of the rule, when the run of mail recorded exactly one.
+    pub rule: Option<String>,
+    /// `Some` for a run of mail: it filed by itself or waited for the OK.
+    pub automatic: Option<bool>,
+}
+
+/// What the index knows of a file and mail or of its filing; at least one of
+/// the three is set.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileMail {
+    pub received: Option<ReceivedMail>,
+    pub sent: Option<SentMail>,
+    pub filed: Option<FiledRecord>,
+}
+
+/// How many of the latest batches are searched for the one that filed a file.
+const FILED_LOOKBACK_BATCHES: usize = 200;
+
+/// The newest batch that moved the file to `path` and was not taken back.
+fn filed_record(index: &Index, path: &Path) -> Result<Option<FiledRecord>, String> {
+    let failed = |err: ncrs_index::IndexError| err.to_string();
+    let recent = index
+        .recent_activity(FILED_LOOKBACK_BATCHES)
+        .map_err(failed)?;
+    let Some((id, info, _)) = recent.into_iter().find(|(_, _, items)| {
+        items
+            .iter()
+            .any(|item| item.to == path && item.state == ncrs_index::JournalState::Moved)
+    }) else {
+        return Ok(None);
+    };
+    let run = info.run.unwrap_or(id);
+    let automatic = index.mail_run_is_automatic(run).map_err(failed)?;
+    let mut names = Vec::new();
+    if automatic.is_some() {
+        for rule in index.mail_run_rules(run).map_err(failed)? {
+            if let Some(found) = index.rule(rule).map_err(failed)? {
+                names.push(found.spec.name.unwrap_or(found.spec.filing_pattern));
+            }
+        }
+    }
+    Ok(Some(FiledRecord {
+        filed_at: chrono::DateTime::from_timestamp(info.finished_at.unwrap_or(info.started_at), 0),
+        rule: (names.len() == 1).then(|| names.remove(0)),
+        automatic,
+    }))
+}
+
+/// Looks up which mail a file came from, on a blocking thread like
+/// [`ColumnReader`].
+pub struct FileMailFinder {
+    slot: IndexSlot,
+}
+
+impl fmt::Debug for FileMailFinder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FileMailFinder").finish_non_exhaustive()
+    }
+}
+
+impl FileMailFinder {
+    /// `None` when the index does not know the file or no mail it came from.
+    pub fn of(self, path: &Path) -> Result<Option<FileMail>, String> {
+        let guard = lock(&self.slot);
+        let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
+        let Some(document) = index
+            .document_by_path(path)
+            .map_err(|err| err.to_string())?
+            .filter(|document| document.missing_since.is_none())
+        else {
+            return Ok(None);
+        };
+        let mails = index
+            .mails_for_file(document.id)
+            .map_err(|err| err.to_string())?;
+        let received = mails.into_iter().next_back().map(|mail| ReceivedMail {
+            sender: sender_name(&mail.sender),
+            sent_at: mail.sent_at,
+        });
+        let sent = index
+            .sent_by_mail(document.id)
+            .map_err(|err| err.to_string())?
+            .map(|(recipient, at, account)| SentMail {
+                recipient,
+                account,
+                sent_at: chrono::DateTime::from_timestamp(at, 0),
+            });
+        let filed = filed_record(index, path)?;
+        Ok(
+            (received.is_some() || sent.is_some() || filed.is_some()).then_some(FileMail {
+                received,
+                sent,
+                filed,
+            }),
+        )
+    }
+}
+
+/// `Name <address>` shows as `Name`; a bare address stays as it is.
+fn sender_name(header: &str) -> String {
+    let name = header
+        .split('<')
+        .next()
+        .unwrap_or(header)
+        .trim()
+        .trim_matches('"')
+        .trim();
+    if name.is_empty() {
+        header.trim().trim_matches(['<', '>']).to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+impl FilingModule {
+    /// Like [`Self::note_link_finder`]: looks at the phase only.
+    pub fn file_mail_finder(&self) -> Option<FileMailFinder> {
+        match self.phase {
+            Phase::Ready => Some(FileMailFinder {
+                slot: Arc::clone(&self.index),
+            }),
+            _ => None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod sender_name_tests {
+    use super::sender_name;
+
+    #[test]
+    fn the_name_is_shown_without_the_address() {
+        assert_eq!(
+            sender_name("Stadtwerke Nord <rechnung@stadtwerke-nord.example>"),
+            "Stadtwerke Nord"
+        );
+        assert_eq!(sender_name("\"Lange, Büro\" <a@b.example>"), "Lange, Büro");
+    }
+
+    #[test]
+    fn a_bare_address_stays() {
+        assert_eq!(sender_name("<a@b.example>"), "a@b.example");
+        assert_eq!(sender_name("a@b.example"), "a@b.example");
     }
 }

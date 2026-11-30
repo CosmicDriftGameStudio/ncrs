@@ -106,6 +106,7 @@ fn plan_for(spec: RuleSpec, text: &str, fields: &DocumentFields) -> Planning {
             fields,
             path: None,
             location: None,
+            mail: None,
             sender_aliases: &SenderAliases::default(),
             manual_fields: &[],
             kinds: &Kinds::built_in(KindLanguage::English),
@@ -135,6 +136,7 @@ fn plan_keeping(fields: &DocumentFields, manual_fields: &[Field]) -> FilingPlan 
             fields,
             path: None,
             location: None,
+            mail: None,
             sender_aliases: &SenderAliases::default(),
             manual_fields,
             kinds: &Kinds::built_in(KindLanguage::English),
@@ -227,6 +229,7 @@ fn the_kind_folder_is_written_in_the_language_of_the_plan() {
                 fields: &fields,
                 path: None,
                 location: None,
+                mail: None,
                 sender_aliases: &SenderAliases::default(),
                 manual_fields: &[],
                 kinds: &kinds,
@@ -379,4 +382,5 @@ fn an_invalid_or_too_large_regex_does_not_match_and_does_not_panic() {
 }
 
 mod conditions;
+mod mail_conditions;
 mod plans;

@@ -1,10 +1,20 @@
-//! State of the activity page: the latest runs that moved files. No widgets
+//! State of the activity page: the latest runs that moved files, which of them
+//! are folded open, the question before an undo, what the last undo came to and
+//! the questions about the rules of a mail run that was taken back. No widgets
 //! and no tasks; the view is `ui::activity`.
 
-use ncrs_filing::filing::ActivityBatch;
+use std::collections::VecDeque;
+use std::path::PathBuf;
 
-/// How many runs the page lists.
+use ncrs_filing::filing::{
+    ActivityBatch, ActivityMail, ActivityRuleStage, ActivityUndo, UndoneFiling, UndoneMail,
+};
+use ncrs_index::{BatchId, DocumentId, RuleId};
+
+/// How many runs the page lists, until the user asks for all.
 pub const MAX_BATCHES: usize = 20;
+/// How many runs "Alles zeigen" reads.
+pub const ALL_BATCHES: usize = 500;
 
 #[derive(Debug, Clone, PartialEq)]
 enum Reading {
@@ -13,10 +23,69 @@ enum Reading {
     Failed(String),
 }
 
+/// What taking a run back came to, as the page tells it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UndoResult {
+    /// The files that stayed where they are.
+    pub stayed: Vec<PathBuf>,
+    /// Mails that could not go back to their folder.
+    pub mails_left: usize,
+    /// The mail the undo took back, when it was exactly one.
+    pub mail: Option<UndoneMail>,
+    /// How many filed files went to the trash.
+    pub trashed: usize,
+}
+
+/// "Rule <name>: back to "with OK"?"
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleQuestion {
+    pub rule: RuleId,
+    pub name: String,
+    /// What the undone run filed; the reason for the question.
+    pub filed: Option<UndoneFiling>,
+}
+
+/// How far the first read of a mailbox has come.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailSyncLine {
+    pub account_label: String,
+    pub done: usize,
+    pub of: usize,
+    pub minutes_left: Option<u32>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActivityPage {
     reading: Reading,
     utc_times: bool,
+    /// The mail accounts, `(id, name)`: a mail run names the account it filed.
+    accounts: Vec<(String, String)>,
+    opened: Vec<BatchId>,
+    asking: Option<BatchId>,
+    /// "Rückgängig" on one mail of a run: the run and the mail.
+    asking_mail: Option<(BatchId, DocumentId)>,
+    /// The rules that work on mail, with their stage.
+    stages: Vec<ActivityRuleStage>,
+    /// An undo is under way.
+    undoing: bool,
+    /// The run the undo under way takes back; `None` for one mail of a run.
+    undoing_run: Option<BatchId>,
+    result: Option<UndoResult>,
+    questions: VecDeque<RuleQuestion>,
+    /// The mail accounts with trouble, each worded "Firma: Passwort abgelehnt".
+    mailbox_trouble: Vec<String>,
+    mail_synced_at: Option<std::time::SystemTime>,
+    mail_sync: Option<MailSyncLine>,
+    /// Mails of the open mail list that wait in the plan for the user's OK.
+    mail_planned: usize,
+    /// Pairs of rules that fit the same attachment of the open mail plan.
+    rule_conflicts: Vec<(RuleId, RuleId)>,
+    /// How many attachments of the open mail plan wait on each rule.
+    rule_planned: Vec<(RuleId, usize)>,
+    shows_all: bool,
+    /// The day of the oldest run that exists, when runs older than the listed ones do.
+    older_runs_until: Option<i64>,
+    now: std::time::SystemTime,
 }
 
 impl ActivityPage {
@@ -24,7 +93,153 @@ impl ActivityPage {
         Self {
             reading: Reading::Loading,
             utc_times: false,
+            accounts: Vec::new(),
+            opened: Vec::new(),
+            asking: None,
+            asking_mail: None,
+            stages: Vec::new(),
+            undoing: false,
+            undoing_run: None,
+            result: None,
+            questions: VecDeque::new(),
+            mailbox_trouble: Vec::new(),
+            mail_synced_at: None,
+            mail_sync: None,
+            mail_planned: 0,
+            rule_conflicts: Vec::new(),
+            rule_planned: Vec::new(),
+            shows_all: false,
+            older_runs_until: None,
+            now: std::time::SystemTime::now(),
         }
+    }
+
+    /// The moment "Heute" and "Gestern" are counted from; fixed for pictures.
+    pub fn with_now(mut self, now: std::time::SystemTime) -> Self {
+        self.now = now;
+        self
+    }
+
+    pub fn now(&self) -> std::time::SystemTime {
+        self.now
+    }
+
+    /// How many runs to read: the first ones, or every one after "Alles zeigen".
+    pub fn limit(&self) -> usize {
+        if self.shows_all {
+            ALL_BATCHES
+        } else {
+            MAX_BATCHES
+        }
+    }
+
+    pub fn show_all(&mut self) {
+        self.shows_all = true;
+    }
+
+    /// There may be older runs than the ones listed.
+    pub fn has_older_runs(&self) -> bool {
+        let listed_oldest = self.batches().iter().map(|batch| batch.at).min();
+        !self.shows_all
+            && matches!(
+                (self.older_runs_until, listed_oldest),
+                (Some(oldest), Some(listed)) if oldest < listed
+            )
+    }
+
+    /// The moment of the oldest run that exists, once the journal said it.
+    pub fn set_older_runs_until(&mut self, oldest: Option<i64>) {
+        self.older_runs_until = oldest;
+    }
+
+    pub fn with_older_runs_until(mut self, oldest: i64) -> Self {
+        self.older_runs_until = Some(oldest);
+        self
+    }
+
+    /// The moment of the oldest run the "Alles zeigen" line names.
+    pub fn oldest_run_at(&self) -> Option<i64> {
+        self.older_runs_until
+            .or_else(|| self.batches().iter().map(|batch| batch.at).min())
+    }
+
+    /// The question about a rule opens, as it does after an undo that touched the rule.
+    pub fn ask_rule(&mut self, question: RuleQuestion) {
+        self.questions.push_back(question);
+    }
+
+    /// The account (by its name) has a rejected password or another trouble.
+    pub fn account_has_trouble(&self, account: &str) -> bool {
+        let name = self.account_name(account);
+        self.mailbox_trouble
+            .iter()
+            .any(|trouble| trouble.split_once(':').is_some_and(|(who, _)| who == name))
+    }
+
+    pub fn with_mailbox_trouble(mut self, trouble: Vec<String>) -> Self {
+        self.mailbox_trouble = trouble;
+        self
+    }
+
+    pub fn set_mailbox_trouble(&mut self, trouble: Vec<String>) {
+        self.mailbox_trouble = trouble;
+    }
+
+    /// When the mailboxes were last read, for the line "Postfächer: Abgleich 14:19".
+    pub fn set_mail_synced_at(&mut self, at: Option<std::time::SystemTime>) {
+        self.mail_synced_at = at;
+    }
+
+    /// The first read of a mailbox that is running, for the line "Privat: Abgleich 412 von 2.876".
+    pub fn set_mail_sync(&mut self, sync: Option<MailSyncLine>) {
+        self.mail_sync = sync;
+    }
+
+    pub fn mail_sync(&self) -> Option<&MailSyncLine> {
+        self.mail_sync.as_ref()
+    }
+
+    pub fn mail_synced_at(&self) -> Option<std::time::SystemTime> {
+        self.mail_synced_at
+    }
+
+    pub fn set_mail_planned(&mut self, planned: usize) {
+        self.mail_planned = planned;
+    }
+
+    pub fn mail_planned(&self) -> usize {
+        self.mail_planned
+    }
+
+    pub fn set_rule_planned(&mut self, planned: Vec<(RuleId, usize)>) {
+        self.rule_planned = planned;
+    }
+
+    pub fn planned_on(&self, rule: RuleId) -> usize {
+        self.rule_planned
+            .iter()
+            .find(|(listed, _)| *listed == rule)
+            .map_or(0, |(_, count)| *count)
+    }
+
+    pub fn set_rule_conflicts(&mut self, conflicts: Vec<(RuleId, RuleId)>) {
+        self.rule_conflicts = conflicts;
+    }
+
+    /// The name of a rule that fits the same mail as `rule`; the rule may not run by itself.
+    pub fn conflicting_rule_name(&self, rule: RuleId) -> Option<&str> {
+        let (_, other) = self
+            .rule_conflicts
+            .iter()
+            .find(|(first, _)| *first == rule)?;
+        self.stages
+            .iter()
+            .find(|stage| stage.rule == *other)
+            .map(|stage| stage.name.as_str())
+    }
+
+    pub fn mailbox_trouble(&self) -> &[String] {
+        &self.mailbox_trouble
     }
 
     /// Writes the times of the runs in UTC instead of the local zone, for
@@ -32,6 +247,56 @@ impl ActivityPage {
     pub fn in_utc(mut self) -> Self {
         self.utc_times = true;
         self
+    }
+
+    pub fn with_accounts(mut self, accounts: Vec<(String, String)>) -> Self {
+        self.accounts = accounts;
+        self
+    }
+
+    /// The name the user gave the account; its id when it is not known.
+    pub fn account_name<'a>(&'a self, id: &'a str) -> &'a str {
+        self.accounts
+            .iter()
+            .find(|(known, _)| known == id)
+            .map_or(id, |(_, name)| name.as_str())
+    }
+
+    /// "Heute 14:02", "Gestern 09:12", "25.11. 18:40".
+    pub fn short_time(&self, at: i64, lang: ncrs_i18n::Language) -> String {
+        use chrono::TimeZone as _;
+        let Some(moment) = chrono::DateTime::<chrono::Utc>::from_timestamp(at, 0) else {
+            return String::new();
+        };
+        if !self.utc_times {
+            return ncrs_ui_kit::format::stamp_short_of(
+                u64::try_from(at).ok().map(|seconds| {
+                    std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(seconds)
+                }),
+                self.now,
+                lang,
+            );
+        }
+        let as_written = |when: chrono::DateTime<chrono::Utc>| {
+            chrono::Local
+                .from_local_datetime(&when.naive_utc())
+                .single()
+        };
+        let now = chrono::DateTime::<chrono::Utc>::from(self.now);
+        match (as_written(moment), as_written(now)) {
+            (Some(at_local), Some(now_local)) => {
+                ncrs_ui_kit::format::stamp_short(at_local, now_local, lang)
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// [`Self::short_time`] without the clock: "Heute", "Gestern", "25.11.".
+    pub fn short_day(&self, at: i64, lang: ncrs_i18n::Language) -> String {
+        let stamp = self.short_time(at, lang);
+        stamp
+            .rsplit_once(' ')
+            .map_or(stamp.clone(), |(day, _clock)| day.to_owned())
     }
 
     pub fn time_text(&self, at: Option<std::time::SystemTime>) -> String {
@@ -71,10 +336,321 @@ impl ActivityPage {
             Reading::Loading | Reading::Failed(_) => &[],
         }
     }
+
+    pub fn batch(&self, run: BatchId) -> Option<&ActivityBatch> {
+        self.batches().iter().find(|batch| batch.run == run)
+    }
+
+    pub fn toggle(&mut self, run: BatchId) {
+        match self.opened.iter().position(|open| *open == run) {
+            Some(at) => {
+                self.opened.remove(at);
+            }
+            None => self.opened.push(run),
+        }
+    }
+
+    pub fn is_folded_open(&self, run: BatchId) -> bool {
+        self.opened.contains(&run)
+    }
+
+    /// "Rückgängig" on a run: the question with its preview opens.
+    pub fn ask_undo(&mut self, run: BatchId) {
+        if !self.undoing && self.batch(run).is_some_and(|batch| !batch.undone) {
+            self.asking = Some(run);
+            self.result = None;
+        }
+    }
+
+    pub fn asked_batch(&self) -> Option<&ActivityBatch> {
+        self.batch(self.asking?)
+    }
+
+    /// "Rückgängig" on one mail of a run that is still filed.
+    pub fn ask_undo_mail(&mut self, run: BatchId, mail: DocumentId) {
+        let is_filed = self
+            .batch(run)
+            .filter(|batch| !batch.undone)
+            .and_then(|batch| batch.mail.as_ref())
+            .and_then(|mail_run| mail_run.mails.iter().find(|listed| listed.mail == mail))
+            .is_some_and(|listed| !listed.is_undone);
+        if !self.undoing && is_filed {
+            self.asking_mail = Some((run, mail));
+            self.result = None;
+        }
+    }
+
+    /// The mail the question before an undo of one mail is about.
+    pub fn asked_mail(&self) -> Option<(&ActivityBatch, &ActivityMail)> {
+        let (run, mail) = self.asking_mail?;
+        let batch = self.batch(run)?;
+        let listed = batch
+            .mail
+            .as_ref()?
+            .mails
+            .iter()
+            .find(|listed| listed.mail == mail)?;
+        Some((batch, listed))
+    }
+
+    /// The question about one mail was answered with yes.
+    pub fn begin_undo_mail(&mut self) -> Option<(BatchId, DocumentId)> {
+        let asked = self.asking_mail.take()?;
+        self.undoing = true;
+        Some(asked)
+    }
+
+    pub fn cancel_undo(&mut self) -> bool {
+        let mail = self.asking_mail.take().is_some();
+        self.asking.take().is_some() || mail
+    }
+
+    pub fn set_stages(&mut self, stages: Vec<ActivityRuleStage>) {
+        self.stages = stages;
+    }
+
+    pub fn stages(&self) -> &[ActivityRuleStage] {
+        &self.stages
+    }
+
+    /// The question was answered with yes: the run to take back.
+    pub fn begin_undo(&mut self) -> Option<BatchId> {
+        let run = self.asking.take()?;
+        self.undoing = true;
+        self.undoing_run = Some(run);
+        Some(run)
+    }
+
+    pub fn is_undoing(&self) -> bool {
+        self.undoing
+    }
+
+    pub fn undone(&mut self, report: &ActivityUndo) {
+        self.undoing = false;
+        self.mark_taken_back(report);
+        self.result = Some(UndoResult {
+            stayed: report.stayed.clone(),
+            mails_left: report.mails_left.len(),
+            mail: match report.undone_mails.as_slice() {
+                [only] => Some(only.clone()),
+                _ => None,
+            },
+            trashed: report.undone,
+        });
+        self.questions
+            .extend(report.ask_rules.iter().map(|asked| RuleQuestion {
+                rule: asked.rule,
+                name: asked.name.clone(),
+                filed: asked.filed.clone(),
+            }));
+    }
+
+    /// The row of the run shows "rückgängig gemacht" at once, before the runs
+    /// are read again; a file that stayed does not keep the run open, only a
+    /// mail that could not go back does.
+    fn mark_taken_back(&mut self, report: &ActivityUndo) {
+        let Some(run) = self.undoing_run.take() else {
+            return;
+        };
+        if !report.mails_left.is_empty() {
+            return;
+        }
+        if let Reading::Loaded(batches) = &mut self.reading {
+            if let Some(batch) = batches.iter_mut().find(|batch| batch.run == run) {
+                batch.undone = true;
+                if let Some(mail) = batch.mail.as_mut() {
+                    for listed in &mut mail.mails {
+                        listed.is_undone = true;
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn undo_failed(&mut self) {
+        self.undoing = false;
+        self.undoing_run = None;
+    }
+
+    pub fn result(&self) -> Option<&UndoResult> {
+        self.result.as_ref()
+    }
+
+    pub fn question(&self) -> Option<&RuleQuestion> {
+        self.questions.front()
+    }
+
+    pub fn take_question(&mut self) -> Option<RuleQuestion> {
+        self.questions.pop_front()
+    }
+
+    pub fn dialog_is_open(&self) -> bool {
+        self.asking.is_some() || self.asking_mail.is_some() || !self.questions.is_empty()
+    }
 }
 
 impl Default for ActivityPage {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ncrs_filing::filing::AskedRule;
+    use ncrs_index::BatchKind;
+
+    use super::*;
+
+    fn run(number: i64, undone: bool) -> ActivityBatch {
+        ActivityBatch {
+            kind: BatchKind::Hermes,
+            run: BatchId::from_number(number),
+            at: 0,
+            undone,
+            undone_at: None,
+            moves: Vec::new(),
+            stayed: Vec::new(),
+            name: None,
+            mail: None,
+        }
+    }
+
+    fn page() -> ActivityPage {
+        let mut page = ActivityPage::new();
+        page.loaded(vec![run(1, false), run(2, true)]);
+        page
+    }
+
+    #[test]
+    fn a_rule_that_fits_the_same_mail_as_another_names_it() {
+        let (first, second) = (RuleId::from_number(1), RuleId::from_number(2));
+        let mut page = page();
+        page.set_stages(vec![
+            stage_named(first, "Meyer Rechnungen"),
+            stage_named(second, "Mahnungen"),
+        ]);
+        assert_eq!(page.conflicting_rule_name(first), None);
+        page.set_rule_conflicts(vec![(first, second), (second, first)]);
+        assert_eq!(page.conflicting_rule_name(first), Some("Mahnungen"));
+        assert_eq!(page.conflicting_rule_name(second), Some("Meyer Rechnungen"));
+    }
+
+    fn stage_named(rule: RuleId, name: &str) -> ActivityRuleStage {
+        ActivityRuleStage {
+            rule,
+            name: name.to_owned(),
+            mail: ncrs_index::RuleMail {
+                move_to_folder: None,
+                stage: ncrs_index::RuleStage::WithOk,
+                unchanged_oks: 0,
+            },
+            account: None,
+            filed_mails: 0,
+            taken_back: 0,
+            automatic_since: None,
+        }
+    }
+
+    #[test]
+    fn only_a_run_that_is_not_undone_can_be_asked_about() {
+        let mut page = page();
+        page.ask_undo(BatchId::from_number(2));
+        assert!(!page.dialog_is_open());
+        page.ask_undo(BatchId::from_number(1));
+        assert!(page.dialog_is_open());
+        assert!(page.cancel_undo());
+        assert!(!page.dialog_is_open());
+    }
+
+    fn report(stayed: Vec<PathBuf>, mails_left: Vec<(DocumentId, String)>) -> ActivityUndo {
+        ActivityUndo {
+            undone: 1,
+            left: stayed.len(),
+            mails_moved_back: 0,
+            mails_left,
+            stayed,
+            undone_mails: Vec::new(),
+            ask_rules: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_run_is_undone_after_its_undo_even_when_a_file_stayed() {
+        let mut page = page();
+        let first = BatchId::from_number(1);
+        page.ask_undo(first);
+        assert_eq!(page.begin_undo(), Some(first));
+        page.undone(&report(vec![PathBuf::from("/a/stayed.pdf")], Vec::new()));
+        assert!(page.batch(first).is_some_and(|batch| batch.undone));
+        assert!(page.result().is_some_and(|result| result.stayed.len() == 1));
+        page.ask_undo(first);
+        assert!(!page.dialog_is_open());
+    }
+
+    #[test]
+    fn a_run_whose_mail_could_not_go_back_stays_open() {
+        let mut page = page();
+        let first = BatchId::from_number(1);
+        page.ask_undo(first);
+        page.begin_undo();
+        page.undone(&report(
+            Vec::new(),
+            vec![(DocumentId::from_number(7), "offline".to_owned())],
+        ));
+        assert!(page.batch(first).is_some_and(|batch| !batch.undone));
+    }
+
+    #[test]
+    fn an_undone_run_asks_per_rule_and_leaving_it_changes_nothing_else() {
+        let mut page = page();
+        page.ask_undo(BatchId::from_number(1));
+        assert_eq!(page.begin_undo(), Some(BatchId::from_number(1)));
+        let rule = RuleId::unused_in(&[]);
+        page.undone(&ActivityUndo {
+            undone: 1,
+            left: 0,
+            mails_moved_back: 1,
+            mails_left: Vec::new(),
+            stayed: Vec::new(),
+            undone_mails: Vec::new(),
+            ask_rules: vec![AskedRule {
+                rule,
+                name: "Rechnungen".to_owned(),
+                filed: Some(UndoneFiling {
+                    at: 1_764_000_000,
+                    subject: "Auftragsbestätigung".to_owned(),
+                    file: None,
+                    kind: None,
+                }),
+            }],
+        });
+        assert!(!page.is_undoing());
+        assert_eq!(page.question().map(|asked| asked.rule), Some(rule));
+        assert_eq!(
+            page.question()
+                .and_then(|asked| asked.filed.as_ref())
+                .map(|filed| filed.subject.as_str()),
+            Some("Auftragsbestätigung")
+        );
+        assert_eq!(
+            page.take_question().map(|asked| asked.name).as_deref(),
+            Some("Rechnungen")
+        );
+        assert!(!page.dialog_is_open());
+    }
+
+    #[test]
+    fn older_runs_known_to_exist_show_the_link_and_name_their_oldest_day() {
+        let mut page = ActivityPage::new();
+        let mut listed = run(1, false);
+        listed.at = 5_000;
+        page.loaded(vec![listed]);
+        assert!(!page.has_older_runs());
+        page.set_older_runs_until(Some(1_000));
+        assert!(page.has_older_runs());
+        assert_eq!(page.oldest_run_at(), Some(1_000));
+        page.show_all();
+        assert!(!page.has_older_runs());
     }
 }

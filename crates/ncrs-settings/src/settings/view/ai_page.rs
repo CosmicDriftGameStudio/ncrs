@@ -44,8 +44,10 @@ pub fn ai_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                 lang.text(Msg::SettingsAiConsentOutro)
             )),
             title: lang.text(Msg::SettingsAiSectionSent).to_owned(),
+            // A kind of data nothing sends yet has nothing to agree to.
             rows: ConsentPurpose::ALL
                 .into_iter()
+                .filter(|purpose| announced_items(*purpose).next().is_some())
                 .map(|purpose| consent_row(purpose, view))
                 .collect(),
         });
@@ -474,6 +476,7 @@ fn consent_row<'a>(purpose: ConsentPurpose, view: &SettingsView<'a>) -> SettingR
         ConsentPurpose::Inbox => Msg::SettingsAiConsentPurposeInbox,
         ConsentPurpose::Archive => Msg::SettingsAiConsentPurposeArchive,
         ConsentPurpose::Folders => Msg::SettingsAiConsentPurposeFolders,
+        ConsentPurpose::Mail => Msg::SettingsAiConsentPurposeMail,
     };
     let mut covers = announced_items(purpose)
         .map(|item| format!("\u{2022} {}", lang.text(item)))

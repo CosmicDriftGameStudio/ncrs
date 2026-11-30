@@ -12,13 +12,18 @@ pub const MAX_CONDITION_ROWS: usize = 12;
 /// The kinds a new row of the rule form offers. A stored kind the list does
 /// not hold (sender, recipient, text part, regular expression) stays in the
 /// dropdown of its row.
-pub const NEW_CONDITION_KINDS: [ConditionKind; 6] = [
+pub const NEW_CONDITION_KINDS: [ConditionKind; 11] = [
     ConditionKind::Tag,
     ConditionKind::Word,
     ConditionKind::SenderAddress,
     ConditionKind::Iban,
     ConditionKind::TaxId,
     ConditionKind::Folder,
+    ConditionKind::Subject,
+    ConditionKind::MailFrom,
+    ConditionKind::AttachmentName,
+    ConditionKind::Account,
+    ConditionKind::MailFolder,
 ];
 
 #[derive(Debug, Clone, PartialEq)]

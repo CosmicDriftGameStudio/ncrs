@@ -28,6 +28,7 @@ pub const NOTES_TAB_ID: &str = "title-tab-notes";
 pub const FILING_TAB_ID: &str = "title-tab-filing";
 pub const REPOS_TAB_ID: &str = "title-tab-repos";
 pub const SPACE_TAB_ID: &str = "title-tab-space";
+pub const MAIL_TAB_ID: &str = "title-tab-mail";
 pub const GIT_TAB_ID: &str = "title-tab-git";
 pub const HERMES_TAB_ID: &str = "title-tab-hermes";
 /// Characters of room the cross of a hit list tab takes from its title.
@@ -64,6 +65,8 @@ pub enum TabTitle<'a> {
     Trash(String),
     /// A hit list stands in for the panel; the tab has a cross that closes it.
     HitList(String),
+    /// The mail list or its preview stands in for the panel; its title is already worded.
+    Mail(String),
 }
 
 /// The page that stands in for the panels, as a tab with a cross.
@@ -77,6 +80,8 @@ pub enum PageTab {
     Repos,
     /// The Platz tab: what takes the space on the drive; the name of the measured drive, once there is one.
     Space(Option<String>),
+    /// The Mail tab; the title is already worded.
+    Mail(String),
     /// The filing tab; the title is already worded.
     Filing(String),
     /// A Git tab; the title is already worded, the name is the repository alone.
@@ -183,6 +188,7 @@ pub fn view<'a>(bar: &TitleBar<'a>) -> Element<'a, Message> {
             TabTitle::Search(title) | TabTitle::Trash(title) | TabTitle::HitList(title) => {
                 ellipsize_middle(title, label_chars)
             }
+            TabTitle::Mail(title) => ellipsize_end(title, label_chars),
         };
         let letter: String = lang.text(letter_of).chars().take(1).collect();
         kit::title_tab(
@@ -267,6 +273,13 @@ pub fn view<'a>(bar: &TitleBar<'a>) -> Element<'a, Message> {
                 (ShownTab::Space, Message::CloseSpace),
                 fit,
             ),
+            PageTab::Mail(title) => page_tab(
+                title,
+                MAIL_TAB_ID,
+                open.active,
+                (ShownTab::Mail, Message::CloseMail),
+                wide_fit(fit),
+            ),
             PageTab::Git(id, title, name) => page_tab_named(
                 title,
                 name,
@@ -286,7 +299,7 @@ pub fn view<'a>(bar: &TitleBar<'a>) -> Element<'a, Message> {
                     ShownTab::Filing,
                     Message::FilingView(ncrs_filing_view::Message::Cancel),
                 ),
-                fit,
+                wide_fit(fit),
             ),
             PageTab::Hermes => page_tab(
                 lang.text(Msg::HermesChatTitle),
@@ -366,6 +379,20 @@ fn page_tab_named<'a>(
         .width(fit.width)
         .view(fit.palette)
 }
+
+/// A mail tab carries a subject and a filing tab a mailbox: they take more room than the others
+/// while the strip has it.
+fn wide_fit(fit: TabFit<'_>) -> TabFit<'_> {
+    if fit.chars.is_some() {
+        return fit;
+    }
+    TabFit {
+        width: fit.width * MAIL_TAB_WIDTH_FACTOR,
+        ..fit
+    }
+}
+
+const MAIL_TAB_WIDTH_FACTOR: f32 = 1.5;
 
 /// What a page tab gets of the strip: its width, and the characters its title
 /// is cut to once the width is below the full tab width.

@@ -102,6 +102,56 @@ pub fn row_into_view<T: Send + 'static>(scroll_id: &'static str, row_id: &'stati
     })
 }
 
+struct WindowBounds {
+    scroll: Id,
+    row: Id,
+    scrolled: f32,
+    row_bounds: Option<Rectangle>,
+}
+
+impl Operation<Option<Rectangle>> for WindowBounds {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Option<Rectangle>>)) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        if id == Some(&self.row) {
+            self.row_bounds = Some(bounds);
+        }
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        _bounds: Rectangle,
+        _content_bounds: Rectangle,
+        translation: Vector,
+        _state: &mut dyn scrollable::Scrollable,
+    ) {
+        if id == Some(&self.scroll) {
+            self.scrolled = translation.y;
+        }
+    }
+
+    fn finish(&self) -> Outcome<Option<Rectangle>> {
+        Outcome::Some(self.row_bounds.map(|row| Rectangle {
+            y: row.y - self.scrolled,
+            ..row
+        }))
+    }
+}
+
+/// Where the container `row_id` in the scrollable `scroll_id` lies in the window now, scrolled
+/// as it is; `None` when there is no such row.
+pub fn row_in_window(scroll_id: &'static str, row_id: &'static str) -> Task<Option<Rectangle>> {
+    iced::advanced::widget::operate(WindowBounds {
+        scroll: Id::new(scroll_id),
+        row: Id::new(row_id),
+        scrolled: 0.0,
+        row_bounds: None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

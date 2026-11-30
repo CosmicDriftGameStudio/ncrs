@@ -294,6 +294,9 @@ pub fn ai_turned_on(state: &mut State, ctx: &Ctx) -> Option<Action> {
 /// The sentence that waited goes in again, else the opening question that
 /// waited comes.
 fn resume(state: &mut State, ctx: &Ctx) -> Option<Action> {
+    if crate::mail_draft::waits_for_model(state) {
+        return crate::mail_draft::resume(state, ctx);
+    }
     if let Some(unsent) = state.session.unsent.take() {
         state.greeting_owed = false;
         return ask(state, ctx, &unsent.message, unsent.asked);

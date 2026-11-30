@@ -8,11 +8,11 @@ use std::sync::atomic::AtomicBool;
 
 use ncrs_index::{
     Condition, ConditionKind, ContentHash, DocumentFields, FieldOrigin, FieldOrigins, Index, Kinds,
-    Rule, RuleConditions, RuleId, RuleOrigin, RuleSpec, SenderAliases, TargetId,
+    MailFacts, Rule, RuleConditions, RuleId, RuleOrigin, RuleSpec, SenderAliases, TargetId,
 };
 use ncrs_intake::{
-    decide, Decision, LocationTransfer, OnNoText, OnSeveralTargets, Place, SortSource, SortTarget,
-    Subject, TargetRules, TextState, Words,
+    decide, decide_mail, Decision, LocationTransfer, OnNoText, OnSeveralTargets, Place, SortSource,
+    SortTarget, Subject, TargetRules, TextState, Words,
 };
 
 use super::access::{text, SortingAccess};
@@ -164,6 +164,16 @@ impl Material {
 
     /// What the target would do with the document under these rules.
     pub fn decide(&self, doc: &Doc, rules: &[Rule]) -> Decision {
+        self.decide_with(doc, rules, None)
+    }
+
+    /// The same for a document that came with a mail: its rules may look at
+    /// the mail.
+    pub fn decide_of_mail(&self, doc: &Doc, rules: &[Rule], mail: &MailFacts) -> Decision {
+        self.decide_with(doc, rules, Some(mail))
+    }
+
+    fn decide_with(&self, doc: &Doc, rules: &[Rule], mail: Option<&MailFacts>) -> Decision {
         let manual = doc.origins.manual_fields();
         let subject = Subject {
             relative: &doc.relative,
@@ -182,7 +192,10 @@ impl Material {
             target: &self.target,
             rules,
         }];
-        decide(&subject, &self.source(), &entry, &words)
+        match mail {
+            Some(facts) => decide_mail(&subject, &self.source(), &entry, &words, facts),
+            None => decide(&subject, &self.source(), &entry, &words),
+        }
     }
 
     /// Whether the saved rules of the target take the document in.

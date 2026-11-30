@@ -4,6 +4,8 @@ mod decide;
 mod extension;
 mod model;
 
-pub use decide::{decide, Decision, Place, Subject, TargetRules, TextState, Words};
+pub use decide::{decide, decide_mail, Decision, Place, Subject, TargetRules, TextState, Words};
 pub use extension::file_name_with_extension;
-pub use model::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource, SortTarget};
+pub use model::{
+    LocationTransfer, MailSortSource, OnNoText, OnSeveralTargets, SortSource, SortTarget,
+};

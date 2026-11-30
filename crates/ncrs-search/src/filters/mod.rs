@@ -20,6 +20,12 @@ use ncrs_index::{
     SNIPPET_MARK_START,
 };
 
+mod mail;
+pub use mail::{
+    FoundMail, MailFacet, MailFacetCounts, MailFacetValue, MailFilters, MailSelection,
+    MAIL_HIT_LIMIT,
+};
+
 /// Most documents a snippet is asked for; the first of the list, which is what
 /// is looked at.
 pub const SNIPPET_LIMIT: usize = 500;
@@ -486,6 +492,7 @@ impl SearchFilters {
             kind: selection.kind.clone(),
             tags,
             full_text: (!text.is_empty()).then(|| text.to_owned()),
+            ..QuerySpec::default()
         }
     }
 

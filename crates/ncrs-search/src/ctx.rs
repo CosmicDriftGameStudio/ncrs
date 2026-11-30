@@ -55,6 +55,8 @@ pub type TogglePress<'a> = Rc<dyn Fn(Key, Physical, Modifiers) -> Option<SearchM
 pub struct ViewCtx<'a> {
     pub lang: Language,
     pub palette: &'a Palette,
+    /// The home folder, so a folder in it reads as `~/…`.
+    pub home: &'a std::path::Path,
     /// The panel of the search is the active one.
     pub is_active: bool,
     /// The panel the search stands in for shows a server: its folder is shown,

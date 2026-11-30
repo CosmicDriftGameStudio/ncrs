@@ -104,7 +104,7 @@ impl QueryAccess {
 
 impl ncrs_index::SearchIndex for QueryAccess {
     /// Like [`QueryAccess::run`], but only the documents at or below `under`
-    /// that are still there, at most `limit`.
+    /// that are still there, at most `limit`, each with the mail it came from.
     fn run_under(
         &self,
         spec: &QuerySpec,
@@ -112,11 +112,33 @@ impl ncrs_index::SearchIndex for QueryAccess {
         limit: usize,
     ) -> Result<Vec<QueryHit>, String> {
         self.with_index(|index| {
-            Ok(hits_of(index.run_present_query_under(
-                spec,
-                Some(under),
-                limit,
-            )?))
+            let documents = index.run_present_query_under(spec, Some(under), limit)?;
+            let mut hits = hits_of(documents);
+            let paths: Vec<PathBuf> = hits.iter().map(|hit| hit.path.clone()).collect();
+            let mut origins = index.mail_origins_of_paths(&paths)?;
+            for hit in &mut hits {
+                hit.from_mail = origins.remove(&hit.path);
+            }
+            Ok(hits)
+        })
+    }
+
+    fn provenance(&self, paths: &[PathBuf]) -> Result<Vec<ncrs_index::FileProvenance>, String> {
+        self.with_index(|index| {
+            let mut origins = index.mail_origins_of_paths(paths)?;
+            let filed = index.filed_paths(paths)?;
+            Ok(paths
+                .iter()
+                .filter_map(|path| {
+                    let from_mail = origins.remove(path);
+                    let is_filed = filed.contains(path);
+                    (from_mail.is_some() || is_filed).then(|| ncrs_index::FileProvenance {
+                        path: path.clone(),
+                        from_mail,
+                        filed: is_filed,
+                    })
+                })
+                .collect())
         })
     }
 
@@ -153,6 +175,17 @@ impl ncrs_index::SearchIndex for QueryAccess {
         })
     }
 
+    fn search_mails(
+        &self,
+        query: &ncrs_index::MailQuery,
+    ) -> Result<Vec<ncrs_index::MailHit>, String> {
+        self.with_index(|index| index.search_mails(query))
+    }
+
+    fn remove_gone_mail(&self, mail: DocumentId) -> Result<bool, String> {
+        self.with_index(|index| index.remove_gone_mail(mail))
+    }
+
     /// Overwrites the criteria of the query `id` and keeps its name.
     fn replace_spec(&self, id: SavedQueryId, spec: &QuerySpec) -> Result<(), String> {
         self.with_index(|index| {
@@ -172,6 +205,7 @@ fn hits_of(documents: Vec<ncrs_index::Document>) -> Vec<QueryHit> {
         .map(|document| QueryHit {
             missing: document.missing_since.is_some(),
             stamp: document.stamp,
+            from_mail: None,
             path: document.path,
             fields: document.fields,
         })
@@ -408,6 +442,7 @@ mod tests {
             },
             missing: false,
             stamp: None,
+            from_mail: None,
         }
     }
 

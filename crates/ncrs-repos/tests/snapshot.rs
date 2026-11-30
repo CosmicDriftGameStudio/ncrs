@@ -102,6 +102,7 @@ mod ui_tests {
         let keys = ReposKeys::defaults_for(true);
         let ctx = ViewCtx {
             disk_warning: None,
+            space_key: "",
             lang: Language::English,
             palette: &palette,
             window: WINDOW,

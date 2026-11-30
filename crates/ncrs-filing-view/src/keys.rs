@@ -4,6 +4,7 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_intake::LocationTransfer;
 
+use crate::mail::MailMessage;
 use crate::message::Message;
 use crate::state::State;
 
@@ -17,9 +18,23 @@ pub struct KeyFacts {
     pub link_marked: bool,
     /// Enter moves, as the source is set; Shift+Enter does the other.
     pub enter_moves: bool,
+    /// The tab shows a mailbox.
+    pub mail: bool,
+    /// A run of this tab can be taken back.
+    pub mail_undo: bool,
 }
 
 pub fn key_facts(state: &State) -> KeyFacts {
+    if let Some(mail) = &state.mail {
+        return KeyFacts {
+            session: true,
+            link_marked: mail.marked_link.is_some(),
+            enter_moves: true,
+            mail: true,
+            mail_undo: mail.last_run.is_some() && !mail.is_busy(),
+            ..KeyFacts::default()
+        };
+    }
     state
         .session
         .as_ref()
@@ -29,6 +44,8 @@ pub fn key_facts(state: &State) -> KeyFacts {
             renaming: session.renaming.is_some(),
             link_marked: session.marked_link.is_some(),
             enter_moves: session.source.transfer == LocationTransfer::Move,
+            mail: false,
+            mail_undo: false,
         })
 }
 
@@ -45,6 +62,9 @@ pub fn filing_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<Me
     if facts.renaming {
         return None;
     }
+    if facts.mail_undo && modifiers == Modifiers::COMMAND && key.as_ref() == Key::Character("z") {
+        return Some(Message::Mail(MailMessage::Undo));
+    }
     if modifiers == Modifiers::SHIFT && key.as_ref() == Key::Named(Named::Enter) {
         return Some(Message::File(transfer_of(!facts.enter_moves)));
     }
@@ -58,7 +78,8 @@ pub fn filing_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<Me
         Key::Named(Named::ArrowDown) => Some(Message::SelectNext),
         Key::Named(Named::ArrowLeft) => Some(Message::LinkPrevious),
         Key::Named(Named::ArrowRight) => Some(Message::LinkNext),
-        Key::Named(Named::F2) => Some(Message::StartRename),
+        Key::Named(Named::F2) if !facts.mail => Some(Message::StartRename),
+        Key::Named(Named::F3) if facts.mail => Some(Message::Mail(MailMessage::ShowSelected)),
         Key::Named(Named::F6) => Some(Message::PickFolder),
         Key::Named(Named::F8) => Some(Message::Stay),
         _ => None,

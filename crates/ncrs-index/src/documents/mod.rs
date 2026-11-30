@@ -17,7 +17,7 @@ use crate::names::{name_id, optional_kind_id, optional_name_id, NameTable};
 pub const DOCUMENT_COLUMNS: &str = "SELECT d.id, d.hash, d.path, d.source, d.received_at, d.status,
         s.name, k.name, d.document_date, d.document_number,
         d.amount_minor, d.currency, d.file_size, d.file_mtime, d.missing_since, d.recipient
-    FROM document d
+    FROM (SELECT * FROM document WHERE origin_kind = 'file') d
     LEFT JOIN sender s ON s.id = d.sender_id
     LEFT JOIN document_kind k ON k.id = d.kind_id";
 
@@ -110,7 +110,7 @@ impl Index {
             .ok_or_else(|| IndexError::NonUtf8Path(document.path.clone()))?;
         let inserted = self.connection().execute(
             "INSERT INTO document (hash, path, source, received_at, status, file_size, file_mtime)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (hash) DO NOTHING",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7) ON CONFLICT (hash, origin_kind) DO NOTHING",
             params![
                 document.hash.0.as_slice(),
                 path,
@@ -123,7 +123,7 @@ impl Index {
         )?;
         if inserted == 0 {
             let existing = self.connection().query_row(
-                "SELECT id FROM document WHERE hash = ?1",
+                "SELECT id FROM document WHERE hash = ?1 AND origin_kind = 'file'",
                 [document.hash.0.as_slice()],
                 |row| row.get(0),
             )?;
@@ -159,15 +159,7 @@ impl Index {
     pub fn set_document_text(&mut self, id: DocumentId, text: &str) -> Result<(), IndexError> {
         let tx = self.conn_mut().transaction()?;
         require_document(&tx, id)?;
-        tx.execute("DELETE FROM document_text WHERE rowid = ?1", [id.get()])?;
-        tx.execute(
-            "INSERT INTO document_text (rowid, body) VALUES (?1, ?2)",
-            params![id.get(), text],
-        )?;
-        tx.execute(
-            "UPDATE document SET has_text = (trim(?2) <> '') WHERE id = ?1",
-            params![id.get(), text],
-        )?;
+        write_document_text(&tx, id, text)?;
         tx.commit()?;
         Ok(())
     }
@@ -316,7 +308,8 @@ impl Index {
         status: DocumentStatus,
     ) -> Result<Vec<DocumentId>, IndexError> {
         let mut statement = self.connection().prepare(
-            "SELECT id FROM document WHERE status = ?1 AND missing_since IS NULL ORDER BY id",
+            "SELECT id FROM document WHERE status = ?1 AND origin_kind = 'file' AND missing_since IS NULL
+             ORDER BY id",
         )?;
         let ids = statement
             .query_map([status.as_str()], |row| row.get(0).map(DocumentId::new))?
@@ -348,7 +341,7 @@ impl Index {
         let mut statement = self.connection().prepare(
             "SELECT document_text.rowid FROM document_text
              JOIN document d ON d.id = document_text.rowid
-             WHERE document_text MATCH ?1 AND d.missing_since IS NULL
+             WHERE document_text MATCH ?1 AND d.missing_since IS NULL AND d.origin_kind = 'file'
              ORDER BY rank LIMIT ?2",
         )?;
         let limit_rows = i64::try_from(limit).unwrap_or(i64::MAX);
@@ -491,6 +484,25 @@ fn store_field_origin(
              origin = excluded.origin, rule_id = excluded.rule_id,
              confidence = excluded.confidence",
         params![id.get(), field.as_str(), kind, rule_id, confidence],
+    )?;
+    Ok(())
+}
+
+/// Stores the text and keeps `has_text` in step; the FTS table cannot carry a
+/// trigger for it.
+pub fn write_document_text(
+    conn: &Connection,
+    id: DocumentId,
+    text: &str,
+) -> Result<(), IndexError> {
+    conn.execute("DELETE FROM document_text WHERE rowid = ?1", [id.get()])?;
+    conn.execute(
+        "INSERT INTO document_text (rowid, body) VALUES (?1, ?2)",
+        params![id.get(), text],
+    )?;
+    conn.execute(
+        "UPDATE document SET has_text = (trim(?2) <> '') WHERE id = ?1",
+        params![id.get(), text],
     )?;
     Ok(())
 }

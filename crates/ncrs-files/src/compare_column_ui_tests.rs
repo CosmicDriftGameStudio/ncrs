@@ -61,6 +61,8 @@ fn rows_without_a_mark_keep_the_compare_column_free() {
                 noted: &noted,
                 header_drag: None,
                 size_run: None,
+                mail_origin: None,
+                today: std::time::UNIX_EPOCH,
             },
         ),
     );

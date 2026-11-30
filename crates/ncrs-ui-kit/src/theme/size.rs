@@ -61,20 +61,37 @@ pub const SIZE_BAR_WIDTH: f32 = 120.0;
 /// A row of a list of sizes: name and folder on two lines.
 pub const SIZE_ROW: f32 = 40.0;
 /// The share of the name column in a size row; the name always gets its part of the width.
-pub const SIZE_NAME_PORTION: u16 = 4;
+pub const SIZE_NAME_PORTION: u16 = 10;
 /// The share of the reason or the result at the right of a size row.
-pub const SIZE_REASON_PORTION: u16 = 4;
+pub const SIZE_REASON_PORTION: u16 = 8;
+/// The shares of name, folder and result in a result row: the result words get the room the
+/// folder column does not need.
+pub const SIZE_RESULT_NAME_PORTION: u16 = 10;
+pub const SIZE_RESULT_FOLDER_PORTION: u16 = 9;
+pub const SIZE_RESULT_REASON_PORTION: u16 = 12;
 /// The height of the bar that shows how a drive is filled.
 pub const STACKED_BAR: f32 = 14.0;
 /// The share of the check of a size row; its text wraps instead of being cut.
-pub const SIZE_CHECK_PORTION: u16 = 4;
+pub const SIZE_CHECK_PORTION: u16 = 7;
 /// The cell of the button at the end of a size row.
 pub const SIZE_ACTION_WIDTH: f32 = 150.0;
 /// The width of a time or a size column in a log line.
 pub const LOG_TIME_WIDTH: f32 = 90.0;
 /// The height of the log panel under the result list.
-pub const LOG_PANEL_HEIGHT: f32 = 170.0;
+pub const LOG_PANEL_HEIGHT: f32 = 192.0;
 /// The column of the key caps in a key list.
 pub const KEY_COLUMN: f32 = 90.0;
 /// The Hermes chat docked at the right of the Platz tab.
 pub const HERMES_DOCK: f32 = 420.0;
+/// A row of a mail list: sender and subject, and below them what Hermes did with the mail.
+pub const MAIL_ROW: f32 = 44.0;
+/// The column of the mail marks (new, answered, attachments) in front of the sender.
+pub const MAIL_MARK_COLUMN: f32 = 58.0;
+/// The sender column of a mail list: about 23 characters.
+pub const MAIL_SENDER_COLUMN: f32 = 170.0;
+/// The account column of a mail list.
+pub const MAIL_ACCOUNT_COLUMN: f32 = 76.0;
+/// The date column of a mail list.
+pub const MAIL_DATE_COLUMN: f32 = 96.0;
+/// The bar that shows how many of the checked mails a rule fits.
+pub const EVIDENCE_BAR: f32 = 120.0;

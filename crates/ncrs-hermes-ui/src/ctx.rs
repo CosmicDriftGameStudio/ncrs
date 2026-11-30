@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use ncrs_config::config::MailAccount;
 use ncrs_config::file_list_tags::FileListTags;
 use ncrs_core::PanelSide;
+use ncrs_filing::sorting::MailServer;
 use ncrs_i18n::Language;
 use ncrs_index::Kinds;
 use std::sync::Arc;
@@ -18,7 +20,7 @@ impl std::fmt::Debug for Bin {
 }
 
 /// What `update` reads from the app.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Ctx<'a> {
     pub lang: Language,
     pub kinds: &'a Kinds,
@@ -36,6 +38,11 @@ pub struct Ctx<'a> {
     /// The source folder of the "Ablegen" tab while it plans or files.
     pub filing_tab_source: Option<&'a Path>,
     pub config_path: Option<&'a Path>,
+    /// The `[[mail.account]]` entries the dialogs of mail sources offer.
+    pub mail_accounts: &'a [MailAccount],
+    /// The live connection the filing of mail fetches attachments and moves
+    /// mails through; without one nothing of mail is filed by itself.
+    pub mail_server: Option<Arc<dyn MailServer + Send + Sync>>,
     /// What a leading `~` in a path stands for.
     pub home: &'a Path,
     /// The key that opens the status page, worded for a notice.
@@ -54,6 +61,15 @@ pub struct Ctx<'a> {
     /// The files the F5/F6/F8 commands would act on; filled only for "process
     /// again".
     pub action_sources: Vec<PathBuf>,
+}
+
+impl std::fmt::Debug for Ctx<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Ctx")
+            .field("lang", &self.lang)
+            .field("mail_server", &self.mail_server.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> Ctx<'a> {

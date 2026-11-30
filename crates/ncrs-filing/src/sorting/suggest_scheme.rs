@@ -84,7 +84,7 @@ pub fn suggest_scheme(
             .into_iter()
             .collect();
         if let (Some(asked), true) = (model_state, group.in_target) {
-            match model_pattern(asked, &material, group) {
+            match model_pattern(asked, &material, &group.docs) {
                 Ok(Some(pattern)) => {
                     note = ModelNote::Used;
                     patterns.push(pattern);
@@ -206,13 +206,12 @@ fn dominant_pattern(docs: &[Doc], group: &[usize]) -> Option<String> {
 
 /// One model call: the levels that wrote the paths of the folder. `None` when
 /// the pattern misses too many of the folder's paths.
-fn model_pattern(
+pub fn model_pattern(
     model: &dyn ChatModel,
     material: &Material,
-    group: &Group,
+    docs: &[usize],
 ) -> Result<Option<String>, AiError> {
-    let all: Vec<(String, DocumentFields)> = group
-        .docs
+    let all: Vec<(String, DocumentFields)> = docs
         .iter()
         .filter_map(|&at| material.docs.get(at))
         .map(|doc| (slashed(&doc.relative), doc.fields.clone()))

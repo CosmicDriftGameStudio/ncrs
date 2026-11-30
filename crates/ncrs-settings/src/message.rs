@@ -64,6 +64,9 @@ pub enum SettingChange {
     AiProvider(AiProviderChoice),
     /// The whole list of saved SFTP servers, as it is to be written.
     Servers(Vec<ServerEntry>),
+    /// The whole list of `[[mail.account]]`, as it is to be written. The
+    /// passwords and sign-ins are in the keychain, not here.
+    MailAccounts(Vec<ncrs_config::config::MailAccount>),
     /// The whole list of `[[open.by_type]]` rules, as it is to be written.
     OpenRules(Vec<ncrs_fs::OpenRule>),
     /// One whole list of the user's own names, accounts or tax numbers.
@@ -237,6 +240,13 @@ pub enum SettingsMessage {
         result: Result<(), String>,
     },
     RemoveFolder(PathBuf),
+    /// A click or Enter on a folder of a list of the Platz page: the folder "Remove" works on.
+    SelectSpaceFolder {
+        kind: AddAs,
+        position: usize,
+    },
+    /// The "Remove" button of a list of the Platz page: removes the selected folder of that list.
+    RemoveSelectedSpaceFolder(AddAs),
     /// "Search now" on the Git page: the Repos tab scans the folders again.
     ScanRepos,
     /// The "+" next to the field of an own detail.
@@ -258,6 +268,8 @@ pub enum SettingsMessage {
     WithdrawAiConsent(ncrs_ai::ConsentPurpose),
     /// Save on the AI page: address, model and key together.
     SaveServer,
+    /// The mailbox dialog and the question before a mailbox is removed.
+    Accounts(crate::accounts::AccountsMessage),
     /// The key was kept in the keychain, or why not.
     AiKeyStored(Result<(), String>),
     /// The period of the Usage page, in days.
@@ -268,6 +280,8 @@ pub enum SettingsMessage {
     TogglePause,
     /// The app read the facts the Index page shows.
     FactsLoaded(LoadedFacts),
+    /// The app read the mailbox figures from the index.
+    MailFactsLoaded(Vec<crate::facts::MailAccountFacts>),
     /// The drives of this computer, measured after the tab opened.
     DrivesLoaded(Vec<DriveRow>),
     /// A key of the Platz page that works on the folder list under the cursor.

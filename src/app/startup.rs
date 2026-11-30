@@ -330,6 +330,10 @@ impl App {
                 self.apply_repos_keys(&config.repos_keys);
                 self.space_settings = config.space;
                 self.apply_space_keys(&config.space_keys);
+                self.apply_mail_keys(&config.mail_keys);
+                self.mail_accounts = config.mail_accounts;
+                self.mail_images_always = config.mail_section.images_always;
+                self.mail_source = None;
                 self.refresh_space_facts();
                 self.monitor.set_settings(config.system);
                 self.update_check = config.check_for_updates;
@@ -542,6 +546,14 @@ impl App {
             repos_keys: Arc::default(),
             repos: None,
             repos_settings: ncrs_config::repos::ReposSettings::default(),
+            mail_keys: Arc::default(),
+            mail: None,
+            mail_side: PanelSide::Left,
+            mail_hermes_pane: false,
+            mail_accounts: Vec::new(),
+            mail_last_read: Default::default(),
+            mail_images_always: Vec::new(),
+            mail_source: None,
             space_keys: Arc::default(),
             space: None,
             space_settings: ncrs_config::space::SpaceSettings::default(),
@@ -643,6 +655,7 @@ impl App {
             tag_exceptions: TagExceptions::new(),
             fetch_extension: open_vsx::fetch_extension,
             install_theme: ncrs_settings::theme_fetch::install::install_picked_theme,
+            mail_secrets: std::sync::Arc::new(ncrs_mail::KeyringMailSecrets::new()),
             about: None,
             find_third_party_licenses: ncrs_settings::about::installed_third_party_licenses,
             app_version: env!("NCRS_DISPLAY_VERSION"),

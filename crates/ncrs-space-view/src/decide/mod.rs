@@ -23,8 +23,8 @@ pub const DECIDE_LIST_ID: &str = "space-decide-list";
 pub const DECIDE_SIDE_ID: &str = "space-decide-side";
 
 /// A group with more rows than this shows only [`ROWS_SHOWN`] of them and a row for the rest.
-const ROWS_BEFORE_MORE: usize = 10;
-const ROWS_SHOWN: usize = 8;
+const ROWS_BEFORE_MORE: usize = 8;
+const ROWS_SHOWN: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DecideGroupKind {
@@ -344,6 +344,14 @@ impl DecideState {
             .items
             .iter()
             .fold(0, |sum: u64, entry| sum.saturating_add(entry.item.size))
+    }
+
+    /// How many groups have something chosen, all or some of it.
+    pub fn groups_chosen(&self) -> usize {
+        self.groups
+            .iter()
+            .filter(|group| self.group_check(group) != Check::Off)
+            .count()
     }
 
     /// Whether all, some or none of the group is chosen.

@@ -23,6 +23,15 @@ pub fn confirm_again_key(key: &Key) -> Option<Message> {
     }
 }
 
+/// The questions of the activity page (before an undo, about a rule): Enter
+/// says yes; Escape closes them like any dialog of a page.
+pub fn activity_dialog_key(key: &Key) -> Option<Message> {
+    match key.as_ref() {
+        Key::Named(Named::Enter) => Some(Message::Activity(crate::message::ActivityMessage::Enter)),
+        _ => None,
+    }
+}
+
 /// What Escape sends while the question to begin again is up.
 pub fn hermes_card_close_message(facts: &KeyFacts) -> Option<Message> {
     facts.start_over_dialog.then_some(Message::HermesOverview(
@@ -74,7 +83,7 @@ pub fn target_removal_key(key: &Key) -> Option<Message> {
 }
 
 /// The rules Hermes proposes: the arrows move, Space ticks, Enter takes the
-/// ticked ones over.
+/// ticked ones over, Tab goes to the next list of the mail rules.
 pub fn suggest_dialog_key(key: &Key) -> Option<Message> {
     use crate::message::SuggestMessage;
     let message = match key.as_ref() {
@@ -83,6 +92,7 @@ pub fn suggest_dialog_key(key: &Key) -> Option<Message> {
         Key::Named(Named::Space) => SuggestMessage::ToggleCursor,
         Key::Named(Named::Enter) => SuggestMessage::Adopt,
         Key::Named(Named::Escape) => SuggestMessage::Close,
+        Key::Named(Named::Tab) => SuggestMessage::NextTab,
         _ => return None,
     };
     Some(Message::Suggest(message))

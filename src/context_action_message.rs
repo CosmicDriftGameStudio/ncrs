@@ -1,5 +1,7 @@
 //! The message each context menu entry sends: exactly the one its key sends.
 
+use std::path::PathBuf;
+
 use ncrs_files::context_menu::{ContextAction, HermesAction};
 
 use crate::fs::OpenKind;
@@ -42,6 +44,10 @@ impl ContextActionMessage for ContextAction {
             ContextAction::NoteOnFile => Message::NoteOnFile,
             ContextAction::ExtractHere => Message::ExtractHere,
             ContextAction::Pack => Message::PackPrompt,
+            // The panels ask the app with the path of the file under the cursor
+            // (`Action::RunContextEntry` in `src/app/panels.rs`); no key sends it.
+            ContextAction::MailForFile => Message::ShowMailOfFile(PathBuf::new()),
+            ContextAction::SendByMail => Message::SendByMail,
         }
     }
 }
@@ -97,6 +103,7 @@ mod tests {
                         | ContextAction::RemoveFavourite
                         | ContextAction::ShowPackageContents
                         | ContextAction::ExtractHere
+                        | ContextAction::MailForFile
                 )
             })
         {

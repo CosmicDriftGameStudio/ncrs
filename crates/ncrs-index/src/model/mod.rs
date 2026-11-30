@@ -9,8 +9,8 @@ use crate::error::IndexError;
 use crate::kinds::KindCatalog;
 
 pub use ncrs_index_types::{
-    amount_digits, amount_text, tag_name, Amount, ConditionKind, Currency, StatusCounts, TargetId,
-    MINOR_UNITS_PER_UNIT,
+    amount_digits, amount_text, tag_name, Amount, ConditionKind, Currency, MailFacts, MailPlace,
+    MailSyncState, Origin, StatusCounts, TargetId, MINOR_UNITS_PER_UNIT,
 };
 
 macro_rules! id_newtype {
@@ -459,6 +459,7 @@ pub struct QuerySpec {
     pub tags: BTreeSet<String>,
     /// Words that all occur in the full text.
     pub full_text: Option<String>,
+    pub origin: Origin,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -485,6 +486,11 @@ pub fn parse_condition_kind(value: &str) -> Result<ConditionKind, IndexError> {
         "tag" => Ok(ConditionKind::Tag),
         "kind" => Ok(ConditionKind::Kind),
         "read_folder" => Ok(ConditionKind::ReadFolder),
+        "subject" => Ok(ConditionKind::Subject),
+        "mail_from" => Ok(ConditionKind::MailFrom),
+        "attachment_name" => Ok(ConditionKind::AttachmentName),
+        "account" => Ok(ConditionKind::Account),
+        "mail_folder" => Ok(ConditionKind::MailFolder),
         other => Err(corrupt("rule_condition.kind", other)),
     }
 }
@@ -660,6 +666,11 @@ pub struct Rule {
 }
 
 impl RuleId {
+    /// A rule named by its number, for pictures and tests that have no index.
+    pub fn from_number(number: i64) -> Self {
+        Self::new(number)
+    }
+
     /// An id none of `rules` has, for a rule that is only tried and never
     /// stored.
     pub fn unused_in(rules: &[Rule]) -> Self {

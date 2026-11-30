@@ -41,6 +41,8 @@ pub struct TableCell {
     pub text: String,
     /// `None` draws the text in the color of its row.
     pub color: Option<Color>,
+    /// A text wider than its column ends in `…` instead of being cut hard.
+    pub cut: bool,
 }
 
 impl TableCell {
@@ -48,6 +50,14 @@ impl TableCell {
         Self {
             text: text.into(),
             color: None,
+            cut: false,
+        }
+    }
+
+    pub fn cut(text: impl Into<String>) -> Self {
+        Self {
+            cut: true,
+            ..Self::plain(text)
         }
     }
 }
@@ -77,6 +87,22 @@ pub fn data_table<'a, M: Clone + 'a>(
     rows: Vec<TableRow<M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
+    data_table_with_lines(
+        columns,
+        rows.into_iter()
+            .map(|table_row| (table_row, None))
+            .collect(),
+        palette,
+    )
+}
+
+/// Like [`data_table`], with a line of its own under any row (a bar and its
+/// figures); it stands inside the row's cursor and click area.
+pub fn data_table_with_lines<'a, M: Clone + 'a>(
+    columns: &[TableColumn<M>],
+    rows: Vec<(TableRow<M>, Option<Element<'a, M>>)>,
+    palette: &Palette,
+) -> Element<'a, M> {
     let header_cells = columns.iter().fold(row![], |cells, column| {
         let active = column.sort != SortMark::None;
         let label = text(format!("{}{}", column.title, column.sort.suffix()))
@@ -102,7 +128,7 @@ pub fn data_table<'a, M: Clone + 'a>(
         .padding([0.0, spacing::L])
         .align_y(alignment::Vertical::Center);
 
-    let body = rows.into_iter().map(|table_row| {
+    let body = rows.into_iter().map(|(table_row, below)| {
         let text_color = if table_row.is_cursor {
             palette.cursor_text
         } else {
@@ -112,21 +138,50 @@ pub fn data_table<'a, M: Clone + 'a>(
             .iter()
             .zip(table_row.cells)
             .map(|(column, cell)| {
-                let label = text(cell.text)
-                    .size(font_size::ROW)
-                    .color(cell.color.unwrap_or(text_color))
-                    .wrapping(Wrapping::None);
-                aligned(label.into(), column.width, column.align_right)
+                let ink = cell.color.unwrap_or(text_color);
+                let label: Element<'a, M> = if cell.cut {
+                    crate::page_text::ellipsis_line(
+                        cell.text,
+                        font_size::ROW,
+                        crate::APP_FONT,
+                        ink,
+                        crate::page_text::CutAt::End,
+                    )
+                } else {
+                    text(cell.text)
+                        .size(font_size::ROW)
+                        .color(ink)
+                        .wrapping(Wrapping::None)
+                        .into()
+                };
+                aligned(label, column.width, column.align_right)
             })
             .fold(row![], Row::push);
         let plain_line = container(cells.spacing(spacing::M).height(ROW_HEIGHT))
             .padding([0.0, spacing::L])
             .width(Length::Fill)
             .align_y(alignment::Vertical::Center);
-        let line = if table_row.is_cursor {
-            plain_line.style(theme::line(palette.cursor))
-        } else {
-            plain_line
+        let line: Element<'a, M> = match below {
+            Some(extra) => {
+                let both = container(column![
+                    plain_line,
+                    container(extra)
+                        .padding(iced::Padding {
+                            left: spacing::L,
+                            right: spacing::L,
+                            bottom: spacing::M,
+                            ..iced::Padding::ZERO
+                        })
+                        .width(Length::Fill)
+                ]);
+                if table_row.is_cursor {
+                    both.style(theme::line(palette.cursor)).into()
+                } else {
+                    both.into()
+                }
+            }
+            None if table_row.is_cursor => plain_line.style(theme::line(palette.cursor)).into(),
+            None => plain_line.into(),
         };
         let mut area = mouse_area(line);
         if let Some(press) = table_row.on_press {

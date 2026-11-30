@@ -18,6 +18,13 @@ use ncrs_ui_kit::font::SystemFont;
 use ncrs_ui_kit::palette::{parse_color, ColorRole};
 use ncrs_ui_kit::theme::spacing;
 
+/// A folder of one of the lists of the Platz page: the list and the entry's place in what it shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpaceSelection {
+    pub kind: crate::folders::AddAs,
+    pub position: usize,
+}
+
 /// The id of the search field above the feature list.
 pub const SEARCH_FIELD_ID: &str = "settings-search";
 
@@ -31,7 +38,9 @@ pub const FILING_SECTION: &str = "[modules.filing]";
 pub const AI_PAGE_SECTIONS: &str = "[hermes], [modules.filing.ai]";
 pub const OPEN_SECTION: &str = "[open]";
 pub const KEYS_SECTION: &str = "[keys]";
-pub const SERVERS_SECTION: &str = "[[servers]]";
+
+/// Where the Accounts page keeps its values: the mailboxes and the servers.
+pub const ACCOUNTS_SECTION: &str = "[[mail]] \u{b7} [[servers]]";
 pub const SYSTEM_SECTION: &str = "[system]";
 pub const NOTES_SECTION: &str = "[notes]";
 /// Where the Git page keeps its values.
@@ -91,6 +100,8 @@ pub struct SettingsState {
     pub terminals: Vec<KnownTerminal>,
     /// The drives found after the tab opened, for the Platz page.
     pub space_drives: Vec<DriveRow>,
+    /// The folder of a Platz list that the "Remove" button works on.
+    pub space_selected: Option<SpaceSelection>,
     /// The Explorer menu and default folder opener switches as the system has
     /// them; read after the tab opened, changed by the switches.
     pub integration: ncrs_handoff::integration::State,
@@ -99,6 +110,14 @@ pub struct SettingsState {
     pub terminal_own: bool,
     /// The model the user is asked about removing.
     pub model_to_remove: Option<ModelKind>,
+    /// The mailbox dialog of the Accounts page, while it is open.
+    pub account: Option<crate::accounts::AccountCard>,
+    /// The id of the mailbox the user is asked about removing.
+    pub account_to_remove: Option<String>,
+    /// The row of the table of mailboxes whose settings are shown below it.
+    pub selected_account: Option<String>,
+    /// The menu of the button "Add" under the table of mailboxes is open.
+    pub add_menu_open: bool,
     /// Why the last change of the folder lists was refused, worded.
     pub folder_note: Option<String>,
     /// What the app read for the Index page; `None` until it did.
@@ -107,6 +126,10 @@ pub struct SettingsState {
     pub facts_requested: bool,
     /// A read of the facts is under way; the tick does not start another one.
     pub facts_in_flight: bool,
+    /// What the index holds per mailbox, for the Accounts and Index pages; `None` until read.
+    pub mail_facts: Option<Vec<crate::facts::MailAccountFacts>>,
+    /// The app was asked to read the mailbox figures.
+    pub mail_facts_requested: bool,
     /// The list of the Columns page that is edited while each panel has its own.
     pub columns_side: PanelSide,
     /// The monospace families found when the tab opened, for the font list.
@@ -175,13 +198,20 @@ impl SettingsState {
             sandboxed,
             terminals: Vec::new(),
             space_drives: Vec::new(),
+            space_selected: None,
             integration: ncrs_handoff::integration::State::default(),
             terminal_own: false,
             model_to_remove: None,
+            account: None,
+            account_to_remove: None,
+            selected_account: None,
+            add_menu_open: false,
             folder_note: None,
             loaded: None,
             facts_requested: false,
             facts_in_flight: false,
+            mail_facts: None,
+            mail_facts_requested: false,
             columns_side: PanelSide::Left,
             installed_fonts: Vec::new(),
             system_font: None,
@@ -199,10 +229,17 @@ impl SettingsState {
     /// the page.
     pub fn dialog_is_open(&self) -> bool {
         self.model_to_remove.is_some()
+            || self.account.as_ref().is_some_and(|card| !card.inline)
+            || self.account_to_remove.is_some()
     }
 
     pub fn close_dialog(&mut self) {
         self.model_to_remove = None;
+        self.account_to_remove = None;
+        if let Some(card) = self.account.as_mut() {
+            card.cancel_wait();
+        }
+        self.account = None;
     }
 
     /// Brings a page, or one row of it, into view: the row's label becomes the
@@ -597,6 +634,17 @@ impl SettingsState {
         ) {
             self.terminal_own = false;
         }
+        if matches!(change, SettingChange::MailAccounts(_)) {
+            self.mail_facts_requested = false;
+            self.account_to_remove = None;
+            match self.account.as_mut() {
+                Some(card) if card.announce.is_some() => {
+                    card.connected = true;
+                    card.write_note = None;
+                }
+                _ => self.close_dialog(),
+            }
+        }
         if matches!(change, SettingChange::Locations(_)) {
             self.folder_note = None;
             self.facts_requested = false;
@@ -609,6 +657,13 @@ impl SettingsState {
     /// field, or its row is on a page that is not shown (a write that was
     /// started on the way out of it), so the failure goes to the status bar.
     pub fn refused(&mut self, change: &SettingChange, failure: String) -> bool {
+        if matches!(change, SettingChange::MailAccounts(_)) {
+            if let Some(card) = self.account.as_mut() {
+                card.write_note = Some(failure);
+                return true;
+            }
+            return false;
+        }
         if matches!(change, SettingChange::Locations(_)) {
             self.folder_note = Some(failure);
             return self.feature == SettingsFeature::Index;
@@ -650,6 +705,7 @@ fn fields_of(change: &SettingChange) -> Vec<SettingField> {
         | SettingChange::HermesChatKeepDays(_)
         | SettingChange::VscodeTheme(_)
         | SettingChange::Servers(_)
+        | SettingChange::MailAccounts(_)
         | SettingChange::OpenRules(_)
         | SettingChange::Locations(_)
         | SettingChange::FileListTags(_)

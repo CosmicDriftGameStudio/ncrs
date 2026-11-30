@@ -13,6 +13,12 @@ impl App {
                 .filing
                 .as_ref()
                 .and_then(|module| module.sorting_access(Arc::clone(&self.trash))),
+            mail_server: self.mail_server().map(ncrs_filing_view::Server),
+            mail_accounts: self
+                .mail_accounts
+                .iter()
+                .map(|account| (account.id.clone(), account.name.clone()))
+                .collect(),
         }
     }
 
@@ -40,6 +46,32 @@ impl App {
         task
     }
 
+    /// Opens the tab on the plan for the attachments of the mails of a mail folder.
+    pub fn open_mail_filing_plan(&mut self, source: ncrs_intake::MailSortSource) -> Task<Message> {
+        let was_open = self.open_pages();
+        let ctx = self.filing_ctx();
+        let task = ncrs_filing_view::open_mail(&mut self.filing_view, source, &ctx)
+            .map(Message::FilingView);
+        self.follow_opened_pages(was_open);
+        self.shown_tab = ShownTab::Filing;
+        self.sync_unsent_drafts();
+        Task::batch([task, self.sync_blocked_accounts()])
+    }
+
+    /// The plan of a mailbox names the mails whose answer did not go out and lies in a draft folder.
+    pub(in crate::app) fn sync_unsent_drafts(&mut self) {
+        let drafts: std::collections::HashMap<_, _> = self
+            .mail
+            .as_ref()
+            .map(ncrs_mail_view::unsent_drafts)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        if let Some(session) = self.filing_view.mail.as_mut() {
+            session.unsent_drafts = drafts;
+        }
+    }
+
     pub(in crate::app) fn update_filing_tab(
         &mut self,
         message: ncrs_filing_view::Message,
@@ -52,12 +84,14 @@ impl App {
             None => Task::none(),
         };
         self.follow_opened_pages(was_open);
+        self.sync_unsent_drafts();
         Task::batch([task.map(Message::FilingView), action_task])
     }
 
     pub(in crate::app) fn run_filing_action(&mut self, action: Ask) -> Task<Message> {
         match action {
             Ask::Close => Task::none(),
+            Ask::OpenActivity => self.show_hermes_page(HermesPage::Activity),
             Ask::PickFolder { start } => self.pick_granted_folder(Some(start), |folder| {
                 Message::FilingView(ncrs_filing_view::Message::FolderPicked(folder))
             }),
@@ -80,7 +114,33 @@ impl App {
                     ncrs_hermes_ui::open_suggest_rule(hermes, shown_source, path, ctx)
                 })
             }
-            Ask::Filed { .. } => self.reload_panels(),
+            Ask::ShowMail(mail) => self.show_mail(mail),
+            // The tab asked and got a yes: the rule goes through the same answer as on the activity page.
+            Ask::MakeAutomatic { rule, oks } => {
+                let asked = self.run_hermes_flow(|hermes, ctx| {
+                    ncrs_hermes_ui::update_rules(
+                        hermes,
+                        ncrs_hermes_ui::RulesMessage::AskAutomatic { rule, oks },
+                        ctx,
+                    )
+                });
+                let answered = self.run_hermes_flow(|hermes, ctx| {
+                    ncrs_hermes_ui::update_rules(
+                        hermes,
+                        ncrs_hermes_ui::RulesMessage::AutomaticAnswer(true),
+                        ctx,
+                    )
+                });
+                Task::batch([asked, answered])
+            }
+            Ask::Filed { filed, .. } => {
+                let told = if self.filing_view.mail.is_some() {
+                    self.update_mail(ncrs_mail_view::Message::FiledByPlan(filed))
+                } else {
+                    Task::none()
+                };
+                Task::batch([told, self.reload_panels()])
+            }
         }
     }
 

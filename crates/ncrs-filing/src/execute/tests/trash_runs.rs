@@ -81,6 +81,7 @@ fn trashing_and_undoing_puts_the_bytes_back_at_the_old_path() {
         batch,
         std::slice::from_ref(&setup.root),
         Some(&bin.trash),
+        None,
     )
     .unwrap();
 
@@ -205,6 +206,7 @@ fn a_name_that_is_taken_again_is_left_and_counted() {
         last_batch(&setup),
         std::slice::from_ref(&setup.root),
         Some(&bin.trash),
+        None,
     )
     .unwrap();
 
@@ -253,6 +255,7 @@ fn an_entry_that_cannot_be_read_is_put_back_under_the_recorded_key() {
         last_batch(&setup),
         std::slice::from_ref(&setup.root),
         Some(&bin.trash),
+        None,
     )
     .unwrap();
 
@@ -277,6 +280,7 @@ fn an_entry_that_cannot_be_read_is_not_the_newest_one_from_that_place() {
         batch,
         std::slice::from_ref(&setup.root),
         Some(&bin.trash),
+        None,
     )
     .unwrap();
 
@@ -373,6 +377,7 @@ fn an_own_file_goes_to_the_trash_and_the_undo_brings_it_back() {
         last_batch(&setup),
         std::slice::from_ref(&setup.root),
         Some(&bin.trash),
+        None,
     )
     .unwrap();
     assert_eq!(undone, UndoReport { undone: 1, left: 0 });

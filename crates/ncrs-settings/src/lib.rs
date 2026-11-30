@@ -2,6 +2,7 @@
 //! themes and the pages of the text recognition and AI models.
 
 pub mod about;
+pub mod accounts;
 pub mod action;
 pub mod ai_consent;
 pub mod ai_model;

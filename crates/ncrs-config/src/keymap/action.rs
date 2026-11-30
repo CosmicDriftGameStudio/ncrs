@@ -115,11 +115,13 @@ key_actions! {
     SavedQueries => "saved_queries",
     Notes => "notes",
     NoteOnFile => "note_on_file",
+    SendByMail => "send_by_mail",
     GitView => "git_view",
     GitFileHistory => "git_file_history",
     GitFileBlame => "git_file_blame",
     Repos => "repos",
     Space => "space",
+    Mail => "mail",
     SearchDocuments => "search_documents",
     FetchTheme => "fetch_theme",
     Settings => "settings",
@@ -208,7 +210,8 @@ impl KeyAction {
             | Self::TagDown
             | Self::TagUp
             | Self::TagAll
-            | Self::ClearTags => Reach::Both,
+            | Self::ClearTags
+            | Self::HermesChat => Reach::Both,
             Self::GoUp
             | Self::Open
             | Self::ShowProgress
@@ -230,7 +233,6 @@ impl KeyAction {
             | Self::Permissions
             | Self::QuickOpen
             | Self::CommandLine
-            | Self::HermesChat
             | Self::FilingStatus
             | Self::Rules
             | Self::HermesProcessAgain
@@ -242,12 +244,14 @@ impl KeyAction {
             | Self::SavedQueries
             | Self::Notes
             | Self::NoteOnFile
+            | Self::SendByMail
             | Self::SearchDocuments
             | Self::GitView
             | Self::GitFileHistory
             | Self::GitFileBlame
             | Self::Repos
             | Self::Space
+            | Self::Mail
             | Self::FileListTagsToggle
             | Self::FileListTagsChoose
             | Self::FetchTheme
@@ -440,6 +444,7 @@ impl KeyAction {
             | Self::Notes
             | Self::Repos
             | Self::Space
+            | Self::Mail
             | Self::FileListTagsToggle
             | Self::FileListTagsChoose
             | Self::FetchTheme
@@ -472,6 +477,7 @@ impl KeyAction {
             | Self::ComputeFolderSizes
             | Self::AddFavourite
             | Self::NoteOnFile
+            | Self::SendByMail
             | Self::GitView
             | Self::GitFileHistory
             | Self::GitFileBlame
@@ -557,6 +563,7 @@ impl KeyAction {
             | Self::Notes
             | Self::Repos
             | Self::Space
+            | Self::Mail
             | Self::FileListTagsToggle
             | Self::FileListTagsChoose
             | Self::FetchTheme
@@ -590,6 +597,7 @@ impl KeyAction {
             | Self::ComputeFolderSizes
             | Self::AddFavourite
             | Self::NoteOnFile
+            | Self::SendByMail
             | Self::GitView
             | Self::GitFileHistory
             | Self::GitFileBlame

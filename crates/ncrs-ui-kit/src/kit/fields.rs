@@ -191,6 +191,14 @@ pub enum Check {
     Mixed,
 }
 
+/// The empty box of something that cannot be chosen, drawn dim.
+pub fn checkbox_unavailable<'a, M: Clone + 'a>(palette: &Palette) -> Element<'a, M> {
+    widget_checkbox(false)
+        .size(CHECKBOX_SIDE)
+        .style(theme::unavailable_checkbox(palette))
+        .into()
+}
+
 /// The side of a checkbox.
 const CHECKBOX_SIDE: f32 = 14.0;
 
@@ -350,12 +358,75 @@ pub fn text_area_hinted<'a, M: Clone + 'a>(
     on_action: impl Fn(text_editor::Action) -> M + 'a,
     palette: &Palette,
 ) -> Element<'a, M> {
+    text_area_built(
+        content,
+        id,
+        placeholder,
+        Some(on_action),
+        None,
+        true,
+        palette,
+    )
+}
+
+/// [`text_area`] where ⌘↵ (Ctrl+Enter elsewhere) sends `on_send` instead of making a new line.
+/// Without `on_action` the area takes no typing: it is shown disabled.
+pub fn text_area_sending<'a, M: Clone + 'a>(
+    content: &'a text_editor::Content,
+    id: &'static str,
+    on_action: Option<impl Fn(text_editor::Action) -> M + 'a>,
+    on_send: M,
+    palette: &Palette,
+) -> Element<'a, M> {
+    text_area_built(content, id, "", on_action, Some(on_send), true, palette)
+}
+
+/// [`text_area_sending`] without its own frame, for a frame the caller draws around more than the area.
+pub fn text_area_sending_open<'a, M: Clone + 'a>(
+    content: &'a text_editor::Content,
+    id: &'static str,
+    on_action: Option<impl Fn(text_editor::Action) -> M + 'a>,
+    on_send: M,
+    palette: &Palette,
+) -> Element<'a, M> {
+    text_area_built(content, id, "", on_action, Some(on_send), false, palette)
+}
+
+fn binding_with_send<M: Clone>(
+    press: text_editor::KeyPress,
+    on_send: Option<&M>,
+) -> Option<text_editor::Binding<M>> {
+    let is_send = press.modifiers.command()
+        && !press.modifiers.alt()
+        && matches!(
+            press.key.as_ref(),
+            iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter)
+        );
+    match on_send {
+        Some(message) if is_send => Some(text_editor::Binding::Custom(message.clone())),
+        _ => binding_without_shortcut_letters(press),
+    }
+}
+
+fn text_area_built<'a, M: Clone + 'a>(
+    content: &'a text_editor::Content,
+    id: &'static str,
+    placeholder: &str,
+    on_action: Option<impl Fn(text_editor::Action) -> M + 'a>,
+    on_send: Option<M>,
+    framed: bool,
+    palette: &Palette,
+) -> Element<'a, M> {
     let base = theme::field_input(palette);
-    text_editor(content)
+    let plain = text_editor(content)
         .id(id)
-        .placeholder(placeholder.to_owned())
-        .on_action(on_action)
-        .key_binding(binding_without_shortcut_letters)
+        .placeholder(placeholder.to_owned());
+    let typing = match on_action {
+        Some(handler) => plain.on_action(handler),
+        None => plain,
+    };
+    typing
+        .key_binding(move |press| binding_with_send(press, on_send.as_ref()))
         .font(crate::APP_FONT)
         .size(font_size::BODY)
         .padding(spacing::L)
@@ -370,9 +441,21 @@ pub fn text_area_hinted<'a, M: Clone + 'a>(
                 text_editor::Status::Disabled => text_input::Status::Disabled,
             };
             let style = base(theme, input_status);
+            let border = if framed {
+                style.border
+            } else {
+                iced::Border {
+                    width: 0.0,
+                    ..style.border
+                }
+            };
             text_editor::Style {
-                background: style.background,
-                border: style.border,
+                background: if framed {
+                    style.background
+                } else {
+                    iced::Background::Color(iced::Color::TRANSPARENT)
+                },
+                border,
                 placeholder: style.placeholder,
                 value: style.value,
                 selection: style.selection,
@@ -386,7 +469,37 @@ mod tests {
     use iced::keyboard::{self, key, Key, Modifiers};
     use iced::widget::text_editor::{Binding, KeyPress, Status};
 
-    use super::binding_without_shortcut_letters;
+    use super::{binding_with_send, binding_without_shortcut_letters};
+
+    fn enter(modifiers: Modifiers, on_send: Option<&u8>) -> Option<Binding<u8>> {
+        binding_with_send(
+            KeyPress {
+                key: Key::Named(key::Named::Enter),
+                modified_key: Key::Named(key::Named::Enter),
+                physical_key: key::Physical::Code(key::Code::Enter),
+                modifiers,
+                text: None,
+                status: Status::Focused { is_hovered: false },
+            },
+            on_send,
+        )
+    }
+
+    #[test]
+    fn command_enter_sends_where_a_send_message_is_given_and_plain_enter_still_breaks_the_line() {
+        assert!(matches!(
+            enter(Modifiers::COMMAND, Some(&7)),
+            Some(Binding::Custom(7))
+        ));
+        assert!(matches!(
+            enter(Modifiers::empty(), Some(&7)),
+            Some(Binding::Enter)
+        ));
+        assert!(!matches!(
+            enter(Modifiers::COMMAND, None),
+            Some(Binding::Custom(_))
+        ));
+    }
 
     fn press(letter: &str, modifiers: Modifiers) -> Option<Binding<()>> {
         binding_without_shortcut_letters(KeyPress {

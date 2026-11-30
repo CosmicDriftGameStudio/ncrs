@@ -37,7 +37,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 local-ai = ["ncrs-ai/llama"]
 # The fixtures of the tests of the app: a filing module in a given phase, the
 # archive and the setup of the reorganisation and replan work.
-test-support = ["dep:tempfile"]
+test-support = ["dep:tempfile", "ncrs-ai/testing"]
 
 [dev-dependencies]
 tempfile = "3.27"

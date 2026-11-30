@@ -41,6 +41,7 @@ pub fn resolve_filing(
         locations: Vec::new(),
         targets: Vec::new(),
         sources: Vec::new(),
+        mail_sources: Vec::new(),
         dropped_entries: Vec::new(),
         load: resolve_load(section.load.as_ref())?,
         ai,
@@ -76,6 +77,7 @@ pub fn resolve_filing(
     }
     filing.targets = sorting.targets;
     filing.sources = sorting.sources;
+    filing.mail_sources = sorting.mail_sources;
     filing.dropped_entries = sorting.dropped;
     Ok(filing)
 }

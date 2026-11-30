@@ -13,14 +13,23 @@ use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
 use ncrs_i18n::{Language, Msg};
 
+mod card;
+mod row_button;
 mod rule_row;
-pub use rule_row::RuleCells;
+pub use card::TITLE_SEPARATOR;
+use card::{card_group, with_lines_below, Built};
+pub use card::{card_title, LABEL_WIDTH};
+pub use row_button::{button_row, pressable, RowButton, RowFocus, RowKey};
+pub use rule_row::{RuleCells, RuleStageCell};
 
 /// How much of the cursor ink a hint keeps on the cursor fill.
 const HINT_ON_CURSOR_ALPHA: f32 = 0.7;
 
 /// The label of a row of columns gets one part of the width, the rest this many.
 const COLUMNS_PORTION: u16 = 4;
+
+/// How wide a [`RowLayout::Note`] runs before it wraps.
+const NOTE_MAX_WIDTH: f32 = 600.0;
 
 /// How the parts of a row stand.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -36,147 +45,42 @@ pub enum RowLayout {
     Heading,
     /// The control is the whole row; the label only names it.
     Bare,
+    /// A note under the cards that wraps at a width of its own, with its action at the right and
+    /// no line below.
+    Note,
+    /// A row of a card: the label in a column of its own, the control and
+    /// the description after it on one line.
+    Card,
+    /// Like [`Self::Card`], but the items and buttons of the rows after it
+    /// (card items, card buttons) stand under its control, in the same column.
+    CardHead,
+    /// An item of the bordered list of a card: the control (a tick box), the
+    /// label, the description dimmed after it.
+    CardItem,
+    /// A card item that stands on the line of the item before it.
+    CardItemJoined,
+    /// An item of the bordered list of a card with its control at the right.
+    CardListed,
+    /// The buttons under the list of a card.
+    CardAdd,
+    /// A form row inside a card: label and description at the left, the control at the
+    /// right, both starting at the top so a tall control does not push the label down.
+    CardForm,
 }
 
-/// What the keyboard can do on a row; a row without one is skipped by it.
-#[derive(Debug, Clone, PartialEq)]
-pub enum RowKey<M> {
-    /// Enter and Space press the row's button, switch or opener.
-    Press(M),
-    /// A choice among a few values: Left and Right change it, Enter and
-    /// Space step on to the next one.
-    Choice { previous: M, next: M },
-    /// A text field: Enter and Space focus it.
-    Text(&'static str),
-    /// A dropdown: Enter and Space open its list, Up and Down choose in it,
-    /// Enter takes the highlighted row and Escape closes it; Left and Right
-    /// change the value without opening it. `choices` is what picking each
-    /// of `labels` sends.
-    Dropdown {
-        labels: Vec<String>,
-        choices: Vec<M>,
-        selected: usize,
-    },
-    /// A row with several buttons: Left and Right choose one, Enter and
-    /// Space press it. Left on the first goes back to the list of pages.
-    Buttons(Vec<M>),
-}
-
-impl<M> RowKey<M> {
-    /// The same key for the messages of the page around.
-    pub fn map<N>(self, wrap: impl Fn(M) -> N) -> RowKey<N> {
-        match self {
-            Self::Press(message) => RowKey::Press(wrap(message)),
-            Self::Choice { previous, next } => RowKey::Choice {
-                previous: wrap(previous),
-                next: wrap(next),
-            },
-            Self::Text(id) => RowKey::Text(id),
-            Self::Buttons(messages) => RowKey::Buttons(messages.into_iter().map(wrap).collect()),
-            Self::Dropdown {
-                labels,
-                choices,
-                selected,
-            } => RowKey::Dropdown {
-                labels,
-                choices: choices.into_iter().map(wrap).collect(),
-                selected,
-            },
-        }
+impl RowLayout {
+    fn is_card(self) -> bool {
+        matches!(
+            self,
+            Self::Card
+                | Self::CardHead
+                | Self::CardItem
+                | Self::CardItemJoined
+                | Self::CardListed
+                | Self::CardAdd
+                | Self::CardForm
+        )
     }
-}
-
-/// Where the keyboard is on a page: the number of the row among those that
-/// have a key, and the highlighted row of its list while that is open.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RowFocus {
-    pub row: usize,
-    pub open: Option<usize>,
-    /// The button of a row with several that Enter presses.
-    pub button: usize,
-}
-
-/// A button or tick box of a row; one without a message is off.
-#[derive(Debug)]
-pub struct RowButton<M> {
-    pub label: String,
-    pub message: Option<M>,
-    pub tone: Tone,
-    /// A tick box in this state instead of a button.
-    pub check: Option<Check>,
-}
-
-impl<M> RowButton<M> {
-    pub fn new(label: impl Into<String>, message: Option<M>, tone: Tone) -> Self {
-        Self {
-            label: label.into(),
-            message,
-            tone,
-            check: None,
-        }
-    }
-
-    pub fn check(state: Check, message: Option<M>) -> Self {
-        Self {
-            check: Some(state),
-            ..Self::new("", message, Tone::Secondary)
-        }
-    }
-
-    fn reachable(&self) -> bool {
-        self.message.is_some()
-    }
-}
-
-/// What the keyboard presses, one message per reachable button.
-pub fn pressable<M: Clone>(buttons: &[RowButton<M>]) -> Vec<M> {
-    buttons
-        .iter()
-        .filter(|button| button.reachable())
-        .filter_map(|button| button.message.clone())
-        .collect()
-}
-
-/// `leading` and the buttons side by side; the `marked`th of those that are
-/// on is highlighted.
-pub fn button_row<'a, M: Clone + 'a>(
-    leading: Option<Element<'a, M>>,
-    buttons: &[RowButton<M>],
-    marked: Option<usize>,
-    palette: &Palette,
-) -> Element<'a, M> {
-    let mut on = 0;
-    let mut strip = Row::new()
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center);
-    if let Some(lead) = leading {
-        strip = strip.push(lead);
-    }
-    for button in buttons {
-        let is_marked = button.reachable() && marked == Some(on);
-        on += usize::from(button.reachable());
-        let tone = match (marked, is_marked, button.tone) {
-            (_, true, _) => Tone::Primary,
-            // The mark is the only Primary button while the keyboard is here.
-            (Some(_), false, Tone::Primary) => Tone::Secondary,
-            _ => button.tone,
-        };
-        strip = strip.push(match button.check {
-            Some(state) => {
-                let tick = kit::checkbox(state, button.message.clone(), palette);
-                if is_marked {
-                    container(tick)
-                        .padding(spacing::XS)
-                        .style(theme::focused_setting(palette))
-                        .into()
-                } else {
-                    tick
-                }
-            }
-            None => kit::button(&button.label, button.message.clone(), tone, palette),
-        });
-    }
-    strip.into()
 }
 
 pub struct SettingRow<'a, M> {
@@ -457,12 +361,18 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         palette: &Palette,
     ) -> Self {
         let build = |marked| button_row(None, &buttons, marked, palette);
-        Self {
+        let only_text = buttons.is_empty();
+        let mut built = Self {
             problem,
             list_indent: Some(0.0),
             ..Self::text(String::new(), empty, build(None))
         }
-        .with_buttons(pressable(&buttons), build)
+        .with_buttons(pressable(&buttons), build);
+        if only_text {
+            // No button: the line is a note under the list, not a form row with an empty title.
+            built.layout = RowLayout::Note;
+        }
+        built
     }
 
     /// The keys of `messages` go with the control `build` draws; `build`
@@ -734,11 +644,15 @@ pub fn sections_with_focus<'a, M: Clone + 'a>(
             .rows
             .first()
             .is_some_and(|setting| setting.layout == RowLayout::Heading);
-        let rows: Vec<Element<'a, M>> = group
+        let built: Vec<Built<'a, M>> = group
             .rows
             .into_iter()
             .filter(|setting| shown(setting))
             .map(|setting| {
+                let layout = setting.layout;
+                let continues = layout == RowLayout::Card && setting.label.is_empty();
+                let mut head_label = None;
+                let mut head_has_lead = true;
                 let number = setting.key.as_ref().map(|_| {
                     keyed_so_far += 1;
                     keyed_so_far - 1
@@ -812,13 +726,94 @@ pub fn sections_with_focus<'a, M: Clone + 'a>(
                         Length::Fixed(setting.control_width.unwrap_or(size::CONTROL_WIDTH))
                     }
                 };
-                let plain_row = match setting.layout {
+                let plain_row = match layout {
+                    RowLayout::Card | RowLayout::CardHead => {
+                        head_has_lead = setting.description.is_some();
+                        let mut content = Row::new()
+                            .spacing(spacing::M)
+                            .align_y(alignment::Vertical::Center)
+                            .push(row_control);
+                        if let Some(hint) = setting.description {
+                            content = content.push(kit::dim_line(hint, &row_palette));
+                        }
+                        let content_with_lines = with_lines_below(content.into(), lines_below);
+                        if layout == RowLayout::Card {
+                            row![
+                                container(title).width(card::LABEL_WIDTH),
+                                content_with_lines
+                            ]
+                            .spacing(spacing::M)
+                            .align_y(alignment::Vertical::Center)
+                            .into()
+                        } else {
+                            head_label = Some(title);
+                            content_with_lines
+                        }
+                    }
+                    RowLayout::CardItem | RowLayout::CardItemJoined => {
+                        let mut item = Row::new()
+                            .spacing(spacing::M)
+                            .align_y(alignment::Vertical::Center)
+                            .push(row_control)
+                            .push(title);
+                        if let Some(hint) = setting.description {
+                            item = item.push(kit::dim_line(hint, &row_palette));
+                        }
+                        with_lines_below(item.into(), lines_below)
+                    }
+                    RowLayout::CardListed => with_lines_below(
+                        row![container(title).width(Length::Fill), row_control]
+                            .spacing(spacing::M)
+                            .align_y(alignment::Vertical::Center)
+                            .into(),
+                        lines_below,
+                    ),
+                    RowLayout::CardAdd => {
+                        let mut content = Row::new()
+                            .spacing(spacing::M)
+                            .align_y(alignment::Vertical::Center)
+                            .push(row_control);
+                        if let Some(hint) = setting.description {
+                            content = content.push(kit::dim_line(hint, &row_palette));
+                        }
+                        with_lines_below(content.into(), lines_below)
+                    }
+                    RowLayout::CardForm => {
+                        let mut left = iced::widget::column![title].spacing(spacing::XS / 2.0);
+                        if let Some(help) = setting.description {
+                            left = left.push(kit::dim(help, &row_palette));
+                        }
+                        let left_with_lines = lines_below
+                            .into_iter()
+                            .fold(left, |all, line| all.push(line));
+                        row![
+                            container(left_with_lines).width(Length::Fill),
+                            container(row_control)
+                                .width(control_width)
+                                .align_x(alignment::Horizontal::Right),
+                        ]
+                        .spacing(spacing::XL)
+                        .align_y(alignment::Vertical::Top)
+                        .into()
+                    }
                     RowLayout::Heading => heading_row(
                         setting.label,
                         setting.description.unwrap_or_default(),
                         row_control,
                         &row_palette,
                     ),
+                    RowLayout::Note => row![
+                        container(kit::dim(
+                            setting.description.unwrap_or_default(),
+                            &row_palette
+                        ))
+                        .max_width(NOTE_MAX_WIDTH),
+                        container(iced::widget::Space::new()).width(Length::Fill),
+                        row_control,
+                    ]
+                    .spacing(spacing::XL)
+                    .align_y(alignment::Vertical::Center)
+                    .into(),
                     RowLayout::Bare => iced::widget::column![
                         container(row_control)
                             .width(Length::Fill)
@@ -874,12 +869,19 @@ pub fn sections_with_focus<'a, M: Clone + 'a>(
                 } else {
                     form_row
                 };
-                match number.and_then(|at| on_focus(at, None)) {
+                let element = match number.and_then(|at| on_focus(at, None)) {
                     Some(message) => iced::widget::mouse_area(row).on_press(message).into(),
                     None => row,
-                }
+                };
+                Built::new(layout, continues, head_label, head_has_lead, element)
             })
             .collect();
+        if built.iter().any(Built::is_card) {
+            sections.push(card_group(&group.title, built, palette));
+            first = false;
+            continue;
+        }
+        let rows: Vec<Element<'a, M>> = built.into_iter().map(Built::into_element).collect();
         if rows.is_empty() && group.intro.is_none() {
             continue;
         }

@@ -58,6 +58,30 @@ pub fn remove_model_dialog<'a>(
 /// The dialog the open page asks for, if any.
 pub fn open_dialog<'a>(view: &SettingsView<'a>, window: Size) -> Option<Element<'a, Message>> {
     let (state, lang, palette) = (view.state, view.lang, view.palette);
+    if let Some(card) = state
+        .account
+        .as_ref()
+        .filter(|card| !card.inline && !crate::accounts::connect_view::shows_sign_in_row(card))
+    {
+        return Some(crate::accounts::view::card_dialog(
+            card, window, lang, palette,
+        ));
+    }
+    if let Some(id) = &state.account_to_remove {
+        let (name, kind) = crate::accounts::saved_accounts(state)
+            .into_iter()
+            .find(|account| &account.id == id)
+            .map(|account| (account.name, account.kind))
+            .unwrap_or((String::new(), ncrs_config::config::MailKind::Imap));
+        return Some(crate::accounts::view::remove_dialog(
+            &name,
+            kind,
+            view.facts.mail.of(id),
+            window,
+            lang,
+            palette,
+        ));
+    }
     state
         .model_to_remove
         .map(|kind| remove_model_dialog(kind, window, lang, palette))

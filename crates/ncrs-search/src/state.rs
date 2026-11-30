@@ -8,6 +8,7 @@ use std::time::Duration;
 use iced::widget::operation;
 use iced::{Size, Task};
 use ncrs_core::PanelSide;
+use ncrs_index::Origin;
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::layout::{self, HIT_LIST_ROW_HEIGHT};
 
@@ -93,6 +94,15 @@ impl Search {
         self.view.as_ref().is_some_and(|view| view.in_files)
     }
 
+    /// The mail accounts that are still reading their first mails, by the
+    /// name the user gave them. Does nothing while the view does not exist
+    /// yet; the app calls it again when the search opens.
+    pub fn set_mail_unfinished(&mut self, accounts: Vec<String>) {
+        if let Some(view) = self.view.as_mut() {
+            view.mail_unfinished = accounts;
+        }
+    }
+
     /// The rows of the search after its filters changed what they offer.
     pub fn refresh_rows(&mut self, ctx: &Ctx) {
         self.resize(ctx.window_size, ctx.favourites_bar_height);
@@ -118,6 +128,9 @@ impl Search {
         if let Some(view) = self.view.as_mut() {
             view.generation = generation;
             view.running = false;
+            if !view.origin.includes_files() {
+                view.files_found = None;
+            }
         }
         Task::perform(
             async { tokio::time::sleep(SEARCH_DEBOUNCE).await },
@@ -153,7 +166,21 @@ impl Search {
             self.stop_and_clear();
             return Task::none();
         }
-        let asked = self.ask_index(ctx);
+        let mails = self.ask_mails(ctx);
+        if self
+            .view
+            .as_ref()
+            .is_some_and(|view| !view.origin.includes_files())
+        {
+            self.handle = None;
+            if let Some(view) = self.view.as_mut() {
+                view.generation = generation;
+                view.clear_results();
+            }
+            self.refresh_rows(ctx);
+            return mails;
+        }
+        let asked = Task::batch([mails, self.ask_index(ctx)]);
         let Some(view) = self.view.as_mut() else {
             return asked;
         };
@@ -191,6 +218,44 @@ impl Search {
         };
         self.refresh_rows(ctx);
         Task::batch([asked, walk])
+    }
+
+    /// Asks the index for the mails of the words, unless it answered these
+    /// already. The facets narrow the answer here; the origin only decides
+    /// whether it is listed, so the choice can always count the mails.
+    fn ask_mails(&mut self, ctx: &Ctx) -> Task<SearchMessage> {
+        let Some(view) = self.view.as_mut() else {
+            return Task::none();
+        };
+        let Some(access) = ctx.index.clone().filter(|_| view.filters.is_some()) else {
+            view.clear_mail_answer();
+            return Task::none();
+        };
+        let words = view.mail_words();
+        if view.mail.has_answer_for(&words) {
+            return Task::none();
+        }
+        let (generation, query) = view.mail.ask(&words);
+        Task::perform(
+            tokio::task::spawn_blocking(move || access.search_mails(&query)),
+            move |joined| {
+                let result = joined.unwrap_or_else(|join| Err(join.to_string()));
+                SearchMessage::MailsRan { generation, result }
+            },
+        )
+    }
+
+    /// The origin was chosen: the files are walked again or left alone.
+    pub fn origin_changed(&mut self, origin: Origin, ctx: &Ctx) -> Task<SearchMessage> {
+        let Some(view) = self.view.as_mut() else {
+            return Task::none();
+        };
+        if view.origin == origin {
+            return Task::none();
+        }
+        view.choose_origin(origin);
+        self.refresh_rows(ctx);
+        self.restart(ctx)
     }
 
     /// Asks the index for the documents of the words below the folder of the
@@ -265,6 +330,28 @@ impl Search {
             move |joined| {
                 let result = joined.unwrap_or_else(|join| Err(join.to_string()));
                 SearchMessage::SnippetsLoaded { generation, result }
+            },
+        )
+    }
+
+    /// Asks the index, in one lookup, where the file rows in view came from
+    /// and whether Hermes filed them; rows asked before are not asked again.
+    pub fn request_provenance(&mut self, ctx: &Ctx) -> Task<SearchMessage> {
+        let rows = self.rows;
+        let Some(access) = ctx.index.clone() else {
+            return Task::none();
+        };
+        let Some(view) = self.view.as_mut() else {
+            return Task::none();
+        };
+        let paths = view.provenance_to_ask(rows);
+        if paths.is_empty() {
+            return Task::none();
+        }
+        Task::perform(
+            tokio::task::spawn_blocking(move || access.provenance(&paths)),
+            |joined| {
+                SearchMessage::ProvenanceLoaded(joined.unwrap_or_else(|join| Err(join.to_string())))
             },
         )
     }

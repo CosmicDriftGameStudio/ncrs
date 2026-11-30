@@ -9,6 +9,7 @@ pub enum Modal {
     FavouriteMenu,
     ContextMenu,
     VolumeMenu,
+    MailBox,
     Delete,
     Quit,
     OpenFile,
@@ -50,6 +51,8 @@ pub enum HermesDialogKeys {
     /// The dialog of a rule, apart from the one over the settings, which have
     /// keys for it.
     Rule,
+    /// A question of the activity page.
+    Activity,
 }
 
 impl PromptKeyState {
@@ -62,6 +65,7 @@ impl PromptKeyState {
             (self.favourite_menu, Modal::FavouriteMenu),
             (self.context_menu, Modal::ContextMenu),
             (self.volume_menu, Modal::VolumeMenu),
+            (self.mail_box, Modal::MailBox),
             (self.delete_dialog != DeleteKeys::Closed, Modal::Delete),
             (self.quit_dialog, Modal::Quit),
             (self.open_file_dialog, Modal::OpenFile),

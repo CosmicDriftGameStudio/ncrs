@@ -23,9 +23,54 @@ impl App {
             Some(page) => {
                 let outcome =
                     self.with_hermes(|hermes, ctx| ncrs_hermes_ui::show_page(hermes, page, ctx));
+                self.refresh_activity_trouble();
                 self.run_hermes_outcome(outcome)
             }
             None => ncrs_hermes_ui::leave_pages(&mut self.hermes).map(Message::from),
+        }
+    }
+
+    pub(in crate::app) fn refresh_activity_trouble(&mut self) {
+        let trouble = self.mail_trouble_lines();
+        let synced_at = self.mail.as_ref().and_then(|state| state.synced_at());
+        let sync = self.mail.as_ref().and_then(|state| {
+            let progress = state.sync()?;
+            let account_label = state
+                .mailbox_of(&progress.account, &progress.folder)
+                .map_or(progress.account.clone(), |mailbox| {
+                    mailbox.account_label.clone()
+                });
+            Some(ncrs_hermes_ui::activity_page::MailSyncLine {
+                account_label,
+                done: progress.done,
+                of: progress.of,
+                minutes_left: state.sync_minutes_left(self.wall_clock.now()),
+            })
+        });
+        let planned = self.mail.as_ref().map_or(0, |state| {
+            state.count_with_status(ncrs_ui_kit::hermes_state::HermesFileState::Planned)
+        });
+        let conflicts = self
+            .filing_view
+            .mail
+            .as_ref()
+            .map_or_else(Vec::new, |session| {
+                ncrs_filing::sorting::rules_on_the_same_mail(&session.rows)
+            });
+        let on_rules = self
+            .filing_view
+            .mail
+            .as_ref()
+            .map_or_else(Vec::new, |session| {
+                ncrs_filing::sorting::attachments_per_rule(&session.rows)
+            });
+        if let Some(page) = self.hermes.activity.as_mut() {
+            page.set_mail_planned(planned);
+            page.set_rule_planned(on_rules);
+            page.set_rule_conflicts(conflicts);
+            page.set_mail_sync(sync);
+            page.set_mailbox_trouble(trouble);
+            page.set_mail_synced_at(synced_at);
         }
     }
 
@@ -44,11 +89,22 @@ impl App {
             Message::Tags(inner) => Page::Tags(inner),
             Message::Activity(inner) => Page::Activity(inner),
             Message::ContinuousFiled(result) => Page::ContinuousFiled(result),
+            Message::MailAutomaticDone {
+                account,
+                folder,
+                result,
+            } => Page::MailAutomaticDone {
+                account,
+                folder,
+                result,
+            },
             Message::HermesColumn(inner) => Page::HermesColumn(inner),
             _ => return Task::none(),
         };
         let outcome = self.with_hermes(|hermes, ctx| ncrs_hermes_ui::update(hermes, page, ctx));
-        outcome.map_or_else(Task::none, |ran| self.run_hermes_outcome(ran))
+        self.refresh_activity_trouble();
+        let ran = outcome.map_or_else(Task::none, |ran| self.run_hermes_outcome(ran));
+        Task::batch([ran, self.restart_mail_once_the_index_exists()])
     }
 
     pub(in crate::app) fn open_saved_queries(&mut self) -> Task<Message> {

@@ -43,6 +43,16 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("migrations/035_duplicate_path_in_archive.sql"),
     include_str!("migrations/036_resolve_reviews_of_filed_documents.sql"),
     include_str!("migrations/037_targets_and_backlog.sql"),
+    include_str!("migrations/038_mail_origin.sql"),
+    include_str!("migrations/039_rule_mail.sql"),
+    include_str!("migrations/040_mail_move.sql"),
+    include_str!("migrations/041_mail_rule_suggestion.sql"),
+    include_str!("migrations/042_sent_by_mail.sql"),
+    include_str!("migrations/043_mail_synced_at.sql"),
+    include_str!("migrations/044_rule_automatic_since.sql"),
+    include_str!("migrations/045_mail_server_folder.sql"),
+    include_str!("migrations/046_sent_by_mail_account.sql"),
+    include_str!("migrations/047_mail_learning.sql"),
 ];
 
 /// All pending steps run in one transaction together with the bump of
@@ -243,5 +253,18 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(open, [2]);
+    }
+
+    #[test]
+    fn the_sent_by_mail_table_comes_with_the_last_step() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let (before, _) = MIGRATIONS.split_at(41);
+        run_migrations(&mut conn, before).unwrap();
+        assert!(!table_exists(&conn, "sent_by_mail"));
+
+        run_migrations(&mut conn, MIGRATIONS).unwrap();
+
+        assert!(table_exists(&conn, "sent_by_mail"));
+        assert_eq!(version(&conn) as usize, MIGRATIONS.len());
     }
 }

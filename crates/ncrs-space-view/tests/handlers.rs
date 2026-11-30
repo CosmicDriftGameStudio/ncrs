@@ -14,7 +14,7 @@ mod common;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use common::{ctx, entry, log_of, path, scan_of, send, small_scan, tab, GIB, HOME};
+use common::{ctx, entry, log_of, path, scan_of, send, small_scan, tab, GB, HOME};
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_space::decide::{DecideKind, DownloadGroups, DownloadItem, Matched};
@@ -63,6 +63,32 @@ fn a_new_tab_measures_and_the_answer_fills_the_groups() {
 }
 
 #[test]
+fn the_pane_offers_downloads_first_and_the_session_logs_second_and_no_backups() {
+    let ctx = ctx();
+    let decide_kind =
+        |folder: &str, kind: DecideKind| entry(folder, Group::Decide, EntryKind::Decide(kind), GB);
+    let scan = scan_of(
+        vec![
+            decide_kind("/Users/marc/Backups", DecideKind::Backups),
+            decide_kind(
+                "/Users/marc/.claude-cosmic/projects",
+                DecideKind::SessionLogs,
+            ),
+            decide_kind("/Users/marc/Downloads/Setup.dmg", DecideKind::InstalledApp),
+        ],
+        true,
+    );
+    let (state, _) = tab(scan, &ctx);
+    assert_eq!(
+        state.offered_targets(),
+        [
+            ncrs_space_view::DecideTarget::Downloads,
+            ncrs_space_view::DecideTarget::SessionLogs
+        ]
+    );
+}
+
+#[test]
 fn an_answer_of_an_older_measure_is_dropped() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
@@ -84,10 +110,16 @@ fn an_answer_of_an_older_measure_is_dropped() {
 fn the_cursor_walks_heads_and_rows_and_the_ends_are_reachable() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
+    assert_eq!(
+        state.cursor_index(),
+        Some(1),
+        "the cursor starts on the first row"
+    );
+    send(&mut state, Message::Up, &ctx);
     assert_eq!(state.cursor_index(), Some(0));
     send(&mut state, Message::Down, &ctx);
     assert_eq!(state.cursor_index(), Some(1));
-    send(&mut state, Message::Up, &ctx);
+    send(&mut state, Message::First, &ctx);
     assert_eq!(state.cursor_index(), Some(0));
     send(&mut state, Message::Last, &ctx);
     assert_eq!(state.cursor_index(), Some(state.items().len() - 1));
@@ -104,6 +136,7 @@ fn left_closes_a_group_and_right_opens_it() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
     let open_items = state.items().len();
+    send(&mut state, Message::First, &ctx);
     send(&mut state, Message::Left, &ctx);
     assert!(state.is_folded(Group::Safe));
     assert!(state.items().len() < open_items);
@@ -125,7 +158,7 @@ fn space_unticks_a_row_and_the_total_follows() {
     let before = state.ticked_bytes(Group::Safe);
     send(&mut state, Message::RowPressed(path(CACHE_ROW)), &ctx);
     send(&mut state, Message::Toggle, &ctx);
-    assert_eq!(state.ticked_bytes(Group::Safe), before - 40 * GIB);
+    assert_eq!(state.ticked_bytes(Group::Safe), before - 40 * GB);
     send(&mut state, Message::Toggle, &ctx);
     assert_eq!(state.ticked_bytes(Group::Safe), before);
 }
@@ -208,9 +241,13 @@ fn the_checkbox_takes_the_merged_worktrees_along() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
     send(&mut state, Message::DeleteSafe, &ctx);
-    assert!(state.confirm().unwrap().plan().worktrees.is_empty());
-    send(&mut state, Message::ConfirmWithWorktreesToggled, &ctx);
+    assert!(
+        state.confirm().unwrap().with_worktrees,
+        "the box starts as the list ticks the worktree group"
+    );
     assert_eq!(state.confirm().unwrap().plan().worktrees.len(), 1);
+    send(&mut state, Message::ConfirmWithWorktreesToggled, &ctx);
+    assert!(state.confirm().unwrap().plan().worktrees.is_empty());
 }
 
 #[test]
@@ -231,14 +268,14 @@ fn finished_run(state: &mut ncrs_space_view::State, ctx: &ncrs_space_view::Ctx) 
     let log = log_of(vec![
         LogRow {
             path: path(CACHE_ROW),
-            size: 40 * GIB,
-            outcome: Ok(40 * GIB),
+            size: 40 * GB,
+            outcome: Ok(40 * GB),
             last_used: None,
             use_checked: false,
         },
         LogRow {
             path: path("/Users/marc/.yarn/cache"),
-            size: 6 * GIB,
+            size: 6 * GB,
             outcome: Err(Skip::UseUnknown),
             last_used: None,
             use_checked: false,
@@ -249,7 +286,7 @@ fn finished_run(state: &mut ncrs_space_view::State, ctx: &ncrs_space_view::Ctx) 
         Message::RunFinished(Finished {
             run,
             log,
-            free_after: Some(118 * GIB),
+            free_after: Some(118 * GB),
             log_error: None,
         }),
         ctx,
@@ -266,11 +303,11 @@ fn a_finished_run_shows_what_it_freed_and_what_it_skipped() {
         [Action::ClearJobProgress, Action::RunDone(_)]
     ));
     let result = state.result().unwrap();
-    assert_eq!(result.freed(), 40 * GIB);
+    assert_eq!(result.freed(), 40 * GB);
     assert_eq!(result.deleted(), 1);
     assert_eq!(result.skipped(), 1);
-    assert_eq!(result.free_before, 78 * GIB);
-    assert_eq!(result.free_after, Some(118 * GIB));
+    assert_eq!(result.free_before, 78 * GB);
+    assert_eq!(result.free_after, Some(118 * GB));
     assert!(state.running().is_none());
     assert!(
         state.is_measuring(),
@@ -363,7 +400,7 @@ fn after_a_run_the_banner_the_drive_and_the_status_bar_share_the_new_measure() {
     send(&mut state, Message::DeleteSafe, &ctx);
     send(&mut state, Message::ConfirmAccept, &ctx);
     let run = state.running().unwrap().run;
-    let after = before + 5 * GIB;
+    let after = before + 5 * GB;
     send(
         &mut state,
         Message::RunFinished(ncrs_space_view::Finished {
@@ -397,14 +434,14 @@ fn a_measure_that_ends_without_a_result_shows_a_failure() {
     send(&mut state, Message::Scanned { run, scan: None }, &ctx);
     assert!(state
         .failure()
-        .is_some_and(|text| text.contains("measured")));
+        .is_some_and(|text| text.contains("gemessen")));
 }
 
 #[test]
 fn the_merged_worktrees_fold_after_the_first_ones_until_expanded() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
-    assert_eq!(state.row_limit(ncrs_space::Group::Worktrees), 8);
+    assert_eq!(state.row_limit(ncrs_space::Group::Worktrees), 4);
     send(&mut state, Message::ExpandWorktrees, &ctx);
     assert_eq!(state.row_limit(ncrs_space::Group::Worktrees), usize::MAX);
     assert_eq!(state.row_limit(ncrs_space::Group::Safe), usize::MAX);
@@ -486,11 +523,11 @@ fn item(name: &str, bytes: u64) -> DownloadItem {
 fn downloads() -> DownloadGroups {
     DownloadGroups {
         installed: vec![Matched {
-            item: item("Setup.dmg", 3 * GIB),
+            item: item("Setup.dmg", 3 * GB),
             with: path("/Applications/Setup.app"),
             installed: None,
         }],
-        untouched_year: vec![item("notes.pdf", GIB)],
+        untouched_year: vec![item("notes.pdf", GB)],
         ..DownloadGroups::default()
     }
 }
@@ -571,7 +608,7 @@ fn the_trash_gets_the_chosen_files_and_undo_asks_the_app_to_put_them_back() {
     };
     assert_eq!(root, &path(&format!("{HOME}/Downloads")));
     assert_eq!(items.len(), 1);
-    assert_eq!(items[0].size, 3 * GIB);
+    assert_eq!(items[0].size, 3 * GB);
     assert!(!empty_after);
     assert!(send(&mut state, Message::Decide(DecideMessage::Undo), &ctx).is_empty());
     send(
@@ -727,7 +764,7 @@ fn the_simulators_row_cannot_go_to_the_trash_but_the_backups_row_can() {
     let simulators = format!("{HOME}/Library/Developer/CoreSimulator");
     let backups = format!("{HOME}/Backups");
     let place =
-        |folder: &str, kind: DecideKind| entry(folder, Group::Decide, EntryKind::Decide(kind), GIB);
+        |folder: &str, kind: DecideKind| entry(folder, Group::Decide, EntryKind::Decide(kind), GB);
     let scan = scan_of(
         vec![
             place(&simulators, DecideKind::Simulators),
@@ -754,7 +791,7 @@ fn the_side_overview_does_not_open_the_simulators_either() {
     let simulators = format!("{HOME}/Library/Developer/CoreSimulator");
     let backups = format!("{HOME}/Backups");
     let place =
-        |folder: &str, kind: DecideKind| entry(folder, Group::Decide, EntryKind::Decide(kind), GIB);
+        |folder: &str, kind: DecideKind| entry(folder, Group::Decide, EntryKind::Decide(kind), GB);
     let scan = scan_of(
         vec![
             place(&simulators, DecideKind::Simulators),
@@ -804,7 +841,7 @@ fn free_now_is_the_free_space_after_the_run_while_the_measure_runs() {
     let (mut state, _) = tab(small_scan(), &ctx);
     finished_run(&mut state, &ctx);
     assert!(state.is_measuring());
-    assert_eq!(state.volume_now().unwrap().available, 118 * GIB);
+    assert_eq!(state.volume_now().unwrap().available, 118 * GB);
 }
 
 #[test]
@@ -812,7 +849,7 @@ fn a_second_run_records_the_free_space_of_the_newer_measure_as_before() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
     finished_run(&mut state, &ctx);
-    let newer = scan_with_free(118 * GIB);
+    let newer = scan_with_free(118 * GB);
     let run = state.scan_run();
     send(
         &mut state,
@@ -824,7 +861,7 @@ fn a_second_run_records_the_free_space_of_the_newer_measure_as_before() {
     );
     send(&mut state, Message::Retry, &ctx);
     send(&mut state, Message::ConfirmAccept, &ctx);
-    assert_eq!(state.running().unwrap().free_before, 118 * GIB);
+    assert_eq!(state.running().unwrap().free_before, 118 * GB);
 }
 
 fn scan_with_free(free: u64) -> Arc<ncrs_space::Scan> {
@@ -908,4 +945,35 @@ fn undo_follows_what_the_app_can_bring_back_not_the_pane() {
         [Action::UndoTrash],
         "a reopened pane still offers the undo"
     );
+}
+
+#[test]
+fn the_decide_footer_counts_the_groups_that_have_something_chosen() {
+    let ctx = ctx();
+    let (mut state, _) = tab(small_scan(), &ctx);
+    open_downloads(&mut state, &ctx);
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::Loaded {
+            folder: path(&format!("{HOME}/Downloads")),
+            groups: Box::new(downloads()),
+        }),
+        &ctx,
+    );
+    let pane = state.decide().unwrap();
+    assert!(pane.groups().len() >= 2);
+    assert_eq!(pane.groups_chosen(), 1);
+}
+
+#[test]
+fn the_free_space_after_the_cleanup_counts_the_safe_rows_and_not_the_worktrees() {
+    let app = ctx();
+    let (mut state, _) = tab(common::board_scan(true), &app);
+    let free = state.scan().unwrap().volume.available;
+    let safe = state.open_ticked_bytes(Group::Safe);
+    assert!(safe > 0);
+    assert!(state.open_ticked_bytes(Group::Worktrees) > 0);
+    assert_eq!(state.free_after_safe(), Some(free + safe));
+    send(&mut state, Message::HeadTicked(Group::Safe), &app);
+    assert_eq!(state.free_after_safe(), Some(free));
 }

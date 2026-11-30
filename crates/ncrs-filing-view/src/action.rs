@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use ncrs_index::{BatchId, DocumentId, TargetId};
+use ncrs_index::{BatchId, DocumentId, RuleId, TargetId};
 use ncrs_intake::LocationTransfer;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +24,12 @@ pub enum Action {
     /// Ask Hermes for a rule that fits the file. `source` is the folder of the
     /// source.
     SuggestRule { source: PathBuf, path: PathBuf },
+    /// Open the activity page.
+    OpenActivity,
+    /// Show the mail of the row in the mail tab.
+    ShowMail(DocumentId),
+    /// The user said yes to the question whether this rule may run by itself from now on.
+    MakeAutomatic { rule: RuleId, oks: u32 },
     /// Files were filed or trashed; the tab stays.
     Filed {
         source: PathBuf,

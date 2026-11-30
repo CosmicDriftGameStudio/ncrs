@@ -2,16 +2,23 @@
 
 use std::path::Path;
 
-use iced::widget::container;
+use iced::alignment;
+use iced::widget::{container, Column, Row};
 use ncrs_config::config::Filing;
 use ncrs_config::palette::Palette;
 use ncrs_core::facts::{RunDay, RunFacts};
 use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_index::UNCHANGED_OKS_FOR_AUTOMATIC;
+use ncrs_ui_kit::activity_rows::{state_chip, ChipTone};
+use ncrs_ui_kit::kit;
 use ncrs_ui_kit::kit::Tone;
+use ncrs_ui_kit::mail_kit::stage_dots;
+use ncrs_ui_kit::setting_rows::RowLayout;
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
+use ncrs_ui_kit::theme::spacing;
 
 use super::{sources, targets};
-use crate::message::Message;
+use crate::message::{Message, SuggestMessage};
 use crate::rules_page::RulesPage;
 use crate::sorting_page::{SortingMessage, SortingPage, RUNS_SHOWN};
 
@@ -23,11 +30,97 @@ pub fn groups<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Vec<Group<'a, Message>> {
-    vec![
-        sources::group(state, filing, home, lang, palette),
-        targets::group(rules, filing, home, lang, palette),
-        history_group(state, lang, palette),
-    ]
+    let mut groups = Vec::new();
+    if !filing.mail_sources.is_empty() {
+        groups.push(mail_buttons_group(lang, palette));
+        groups.push(stages_group(lang, palette));
+    }
+    groups.push(sources::group(state, filing, home, lang, palette));
+    groups.push(targets::group(
+        rules,
+        (filing, &state.accounts),
+        home,
+        lang,
+        palette,
+    ));
+    groups.push(history_group(state, lang, palette));
+    groups
+}
+
+/// Under the intro of a page with mail sources: Hermes proposes rules, and the plan of the mail.
+fn mail_buttons_group<'a>(lang: Language, palette: &Palette) -> Group<'a, Message> {
+    let buttons = vec![
+        RowButton::new(
+            lang.text(Msg::MailSuggestOpen),
+            Some(Message::Suggest(SuggestMessage::OpenMail)),
+            Tone::Secondary,
+        ),
+        RowButton::new(
+            lang.text(Msg::SortingShowPlan),
+            Some(Message::Sorting(SortingMessage::ShowMailPlan)),
+            Tone::Secondary,
+        ),
+    ];
+    Group {
+        intro: None,
+        title: String::new(),
+        rows: vec![SettingRow::adding_buttons(None, None, buttons, palette)],
+    }
+}
+
+/// The three stages of a rule as a legend: suggestion, with OK and its count, automatic.
+fn stages_group<'a>(lang: Language, palette: &Palette) -> Group<'a, Message> {
+    let of = UNCHANGED_OKS_FOR_AUTOMATIC as usize;
+    let progress = fill_template(
+        lang.text(Msg::RulesFormStageProgress),
+        &[("{done}", "2"), ("{of}", &of.to_string())],
+    );
+    let with_ok = format!("{} · {progress}", lang.text(Msg::ActivityPageStageWithOk));
+    let chips = Row::new()
+        .spacing(spacing::L)
+        .align_y(alignment::Vertical::Center)
+        .push(state_chip(
+            lang.text(Msg::SortingStageSuggestion),
+            ChipTone::Locked,
+            palette,
+        ))
+        .push(kit::dim("→", palette))
+        .push(stage_dots(2, of, &with_ok, palette))
+        .push(kit::dim("→", palette))
+        .push(state_chip(
+            &lang.text(Msg::RulesStageAutomatic).to_lowercase(),
+            ChipTone::Success,
+            palette,
+        ));
+    let notes = Row::new()
+        .spacing(spacing::XXL)
+        .push(kit::dim(
+            lang.text(Msg::SortingStageSuggestionNote),
+            palette,
+        ))
+        .push(kit::dim(lang.text(Msg::SortingStageAutomaticNote), palette));
+    let footer = fill_template(
+        lang.text(Msg::SortingStagesFooter),
+        &[("{count}", &of.to_string())],
+    );
+    let legend = Column::new()
+        .spacing(spacing::M)
+        .push(chips)
+        .push(notes)
+        .push(kit::dim(footer, palette));
+    Group {
+        intro: None,
+        title: lang.text(Msg::SortingStagesTitle).to_owned(),
+        rows: vec![SettingRow {
+            layout: RowLayout::Bare,
+            list_indent: Some(0.0),
+            ..SettingRow::text(
+                lang.text(Msg::SortingStagesTitle).to_owned(),
+                None,
+                legend.into(),
+            )
+        }],
+    }
 }
 
 fn history_group<'a>(state: &SortingPage, lang: Language, palette: &Palette) -> Group<'a, Message> {

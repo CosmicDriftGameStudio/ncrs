@@ -1,0 +1,164 @@
+//! What a settings row carries for the keyboard and its buttons.
+
+use iced::widget::{container, Row};
+use iced::{alignment, Element};
+
+use crate::kit::{self, Check, Tone};
+use crate::palette::Palette;
+use crate::theme::{self, spacing};
+
+/// What the keyboard can do on a row; a row without one is skipped by it.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RowKey<M> {
+    /// Enter and Space press the row's button, switch or opener.
+    Press(M),
+    /// A choice among a few values: Left and Right change it, Enter and
+    /// Space step on to the next one.
+    Choice { previous: M, next: M },
+    /// A text field: Enter and Space focus it.
+    Text(&'static str),
+    /// A dropdown: Enter and Space open its list, Up and Down choose in it,
+    /// Enter takes the highlighted row and Escape closes it; Left and Right
+    /// change the value without opening it. `choices` is what picking each
+    /// of `labels` sends.
+    Dropdown {
+        labels: Vec<String>,
+        choices: Vec<M>,
+        selected: usize,
+    },
+    /// A row with several buttons: Left and Right choose one, Enter and
+    /// Space press it. Left on the first goes back to the list of pages.
+    Buttons(Vec<M>),
+}
+
+impl<M> RowKey<M> {
+    /// The same key for the messages of the page around.
+    pub fn map<N>(self, wrap: impl Fn(M) -> N) -> RowKey<N> {
+        match self {
+            Self::Press(message) => RowKey::Press(wrap(message)),
+            Self::Choice { previous, next } => RowKey::Choice {
+                previous: wrap(previous),
+                next: wrap(next),
+            },
+            Self::Text(id) => RowKey::Text(id),
+            Self::Buttons(messages) => RowKey::Buttons(messages.into_iter().map(wrap).collect()),
+            Self::Dropdown {
+                labels,
+                choices,
+                selected,
+            } => RowKey::Dropdown {
+                labels,
+                choices: choices.into_iter().map(wrap).collect(),
+                selected,
+            },
+        }
+    }
+}
+
+/// Where the keyboard is on a page: the number of the row among those that
+/// have a key, and the highlighted row of its list while that is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RowFocus {
+    pub row: usize,
+    pub open: Option<usize>,
+    /// The button of a row with several that Enter presses.
+    pub button: usize,
+}
+
+/// A button or tick box of a row; one without a message is off.
+#[derive(Debug)]
+pub struct RowButton<M> {
+    pub label: String,
+    pub message: Option<M>,
+    pub tone: Tone,
+    /// A tick box in this state instead of a button.
+    pub check: Option<Check>,
+    /// The key that presses the button, shown on a small cap after the label.
+    pub key: Option<String>,
+}
+
+impl<M> RowButton<M> {
+    pub fn new(label: impl Into<String>, message: Option<M>, tone: Tone) -> Self {
+        Self {
+            label: label.into(),
+            message,
+            tone,
+            check: None,
+            key: None,
+        }
+    }
+
+    pub fn with_key(self, key: impl Into<String>) -> Self {
+        Self {
+            key: Some(key.into()),
+            ..self
+        }
+    }
+
+    pub fn check(state: Check, message: Option<M>) -> Self {
+        Self {
+            check: Some(state),
+            ..Self::new("", message, Tone::Secondary)
+        }
+    }
+
+    pub(in crate::setting_rows) fn reachable(&self) -> bool {
+        self.message.is_some()
+    }
+}
+
+/// What the keyboard presses, one message per reachable button.
+pub fn pressable<M: Clone>(buttons: &[RowButton<M>]) -> Vec<M> {
+    buttons
+        .iter()
+        .filter(|button| button.reachable())
+        .filter_map(|button| button.message.clone())
+        .collect()
+}
+
+/// `leading` and the buttons side by side; the `marked`th of those that are
+/// on is highlighted.
+pub fn button_row<'a, M: Clone + 'a>(
+    leading: Option<Element<'a, M>>,
+    buttons: &[RowButton<M>],
+    marked: Option<usize>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let mut on = 0;
+    let mut strip = Row::new()
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
+    if let Some(lead) = leading {
+        strip = strip.push(lead);
+    }
+    for button in buttons {
+        let is_marked = button.reachable() && marked == Some(on);
+        on += usize::from(button.reachable());
+        let tone = match (marked, is_marked, button.tone) {
+            (_, true, _) => Tone::Primary,
+            // The mark is the only Primary button while the keyboard is here.
+            (Some(_), false, Tone::Primary) => Tone::Secondary,
+            _ => button.tone,
+        };
+        strip = strip.push(match button.check {
+            Some(state) => {
+                let tick = kit::checkbox(state, button.message.clone(), palette);
+                if is_marked {
+                    container(tick)
+                        .padding(spacing::XS)
+                        .style(theme::focused_setting(palette))
+                        .into()
+                } else {
+                    tick
+                }
+            }
+            None => match &button.key {
+                Some(key) => {
+                    kit::key_button(&button.label, key, button.message.clone(), tone, palette)
+                }
+                None => kit::button(&button.label, button.message.clone(), tone, palette),
+            },
+        });
+    }
+    strip.into()
+}

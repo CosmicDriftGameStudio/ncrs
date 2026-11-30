@@ -1,7 +1,9 @@
 //! A card of a page that explains something: a bold title, lines under it, a bordered box.
 
+use iced::widget::span;
+use iced::widget::text::Span;
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, row, text, Space};
+use iced::widget::{column, container, rich_text, row, text, Space};
 use iced::{alignment, Color, Element, Length};
 
 use crate::page_text::page_paragraph;
@@ -83,4 +85,46 @@ pub fn key_row<'a, M: 'a>(key: &str, words: &str, palette: &Palette) -> Element<
     .spacing(spacing::L)
     .align_y(alignment::Vertical::Center)
     .into()
+}
+
+/// A line of a card with a green tick before it.
+pub fn check_line<'a, M: 'a>(content: Element<'a, M>, palette: &Palette) -> Element<'a, M> {
+    row![
+        text("\u{2713}")
+            .size(font_size::BODY)
+            .color(palette.success)
+            .wrapping(Wrapping::None),
+        container(content).width(Length::Fill),
+    ]
+    .spacing(spacing::M)
+    .into()
+}
+
+/// A dim note that stays right behind the text before it instead of taking the width.
+pub fn inline_note<'a, M: 'a>(content: impl Into<String>, palette: &Palette) -> Element<'a, M> {
+    text(content.into())
+        .size(font_size::SMALL)
+        .color(palette.dim_text)
+        .wrapping(Wrapping::None)
+        .into()
+}
+
+/// Running text of a card with a dim note that flows on right behind it, wrapping with it.
+pub fn text_with_note<'a, M: 'a>(
+    content: impl Into<String>,
+    note: impl Into<String>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let spans: [Span<'a, (), iced::Font>; 3] = [
+        span(content.into()).color(palette.text),
+        span(" ".to_owned()),
+        span(note.into())
+            .size(font_size::SMALL)
+            .color(palette.dim_text),
+    ];
+    rich_text(spans)
+        .size(font_size::BODY)
+        .wrapping(Wrapping::WordOrGlyph)
+        .width(Length::Fill)
+        .into()
 }

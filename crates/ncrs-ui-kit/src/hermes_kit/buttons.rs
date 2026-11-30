@@ -6,7 +6,7 @@ use iced::{alignment, Background, Border, Element, Length, Padding, Size, Theme}
 use crate::format;
 use crate::menu_button::{Entry, MenuButton};
 use crate::palette::Palette;
-use crate::theme::{self, DISABLED_OPACITY};
+use crate::theme;
 
 use super::*;
 
@@ -27,6 +27,7 @@ pub(in crate::hermes_kit) fn button_style(
 ) -> impl Fn(&Theme, button::Status) -> button::Style {
     let colors = *palette;
     let (fill, ink) = colors.primary_button();
+    let disabled_ink = theme::disabled_ink(&colors, colors.panel);
     move |_, status| {
         let disabled = matches!(status, button::Status::Disabled);
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
@@ -63,11 +64,11 @@ pub(in crate::hermes_kit) fn button_style(
             },
         };
         if disabled {
-            style.background = style
-                .background
-                .map(|background| background.scale_alpha(DISABLED_OPACITY));
-            style.text_color = style.text_color.scale_alpha(DISABLED_OPACITY);
-            style.border.color = style.border.color.scale_alpha(DISABLED_OPACITY);
+            style.background = None;
+            style.text_color = disabled_ink;
+            if look != ButtonLook::Link {
+                style.border.color = colors.border_inactive;
+            }
         }
         style
     }
@@ -111,8 +112,12 @@ pub fn primary<'a, M: Clone + 'a>(
         .spacing(GAP_S)
         .align_y(alignment::Vertical::Center);
     if let Some(shortcut) = key {
-        let (_, ink) = palette.primary_button();
-        content = content.push(small(shortcut.to_owned(), ink.scale_alpha(KEY_HINT_ALPHA)));
+        let hint_ink = if on_press.is_some() {
+            palette.primary_button().1
+        } else {
+            theme::disabled_ink(palette, palette.panel)
+        };
+        content = content.push(small(shortcut.to_owned(), hint_ink));
     }
     sized_button(content.into(), on_press, ButtonLook::Primary, palette)
 }

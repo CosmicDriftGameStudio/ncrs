@@ -97,6 +97,10 @@ ncrs-ops = { path = "crates/ncrs-ops", version = "0.0.0" }
 ncrs-palette = { path = "crates/ncrs-palette", version = "0.0.0" }
 # The settings: the settings page, the key bindings page, the theme fetch and the model pages.
 ncrs-settings = { path = "crates/ncrs-settings", version = "0.0.0" }
+# Mail accounts: the keychain entries of their passwords and tokens.
+ncrs-mail = { path = "crates/ncrs-mail", version = "0.0.0" }
+# The Mail tab: mailboxes, mail list with preview, reading, attachments.
+ncrs-mail-view = { path = "crates/ncrs-mail-view", version = "0.0.0" }
 # Paths other programs hand to ncrs: the command line, a second start, the file manager D-Bus service.
 ncrs-handoff = { path = "crates/ncrs-handoff", version = "0.0.0" }
 # The SFTP connect feature: the connect dialog, the host key question and the keychain passwords.
@@ -198,7 +202,7 @@ local-ai = ["ncrs-ai/llama", "ncrs-settings/local-ai", "ncrs-filing/local-ai"]
 # grants, the keychain entry and the trash work differently. Off by default, and
 # without the feature nothing of it is compiled in. On other systems the feature
 # builds but changes nothing, since only macOS has the sandbox.
-sandbox = ["ncrs-fs/sandbox", "ncrs-git/sandbox", "ncrs-monitor/sandbox", "ncrs-space-view/sandbox", "ncrs-updates/sandbox", "ncrs-store/storekit"]
+sandbox = ["ncrs-fs/sandbox", "ncrs-git/sandbox", "ncrs-monitor/sandbox", "ncrs-settings/sandbox", "ncrs-space-view/sandbox", "ncrs-updates/sandbox", "ncrs-store/storekit"]
 
 # Software rasterisation only: no GPU or driver needed, works on CI runners and
 # VMs, but slow on high-resolution displays.
@@ -214,6 +218,8 @@ gpu-with-fallback = ["iced/wgpu", "iced/tiny-skia"]
 media-tools = []
 
 [dev-dependencies]
+# The drive of the design boards, for the pictures of the Platz tab.
+ncrs-space = { path = "crates/ncrs-space", version = "0.0.0", features = ["test-support"] }
 ncrs-user-verify = { path = "crates/ncrs-user-verify", version = "0.0.0" }
 # The host keys the dialog tests build.
 russh = { workspace = true }

@@ -155,6 +155,14 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             state.worktrees_expanded = true;
             nothing()
         }
+        Message::LogToggled => {
+            state.log_folded = !state.log_folded;
+            nothing()
+        }
+        Message::ExpandBuilds => {
+            state.builds_expanded = true;
+            nothing()
+        }
         Message::HeadToggled(group) => {
             state.cursor = Some(CursorKey::Head(group));
             toggle_fold(state, group);
@@ -590,13 +598,10 @@ fn open_confirm(state: &mut State, kind: ConfirmKind, ctx: &Ctx) -> Outcome {
     if safe.is_empty() && worktrees.is_empty() {
         return nothing();
     }
-    state.confirm = Some(ConfirmState::new(
-        kind,
-        safe,
-        worktrees,
-        !ctx.processes_known,
-        ctx.lang,
-    ));
+    let mut ask = ConfirmState::new(kind, safe, worktrees, !ctx.processes_known, ctx.lang);
+    ask.with_worktrees = ask.offers_worktrees(ctx.store_build);
+    ask.refresh_label(ctx.lang);
+    state.confirm = Some(ask);
     nothing()
 }
 
@@ -620,9 +625,9 @@ fn retry(state: &mut State, ctx: &Ctx) -> Outcome {
     for row in state
         .rows
         .iter()
-        .filter(|row| row.is_deletable() && skipped.contains(&row.path))
+        .filter(|row| row.is_deletable() && row.members.iter().any(|path| skipped.contains(path)))
     {
-        for entry in entry_of_row(state, row) {
+        for entry in entry_of_row(state, row).filter(|entry| skipped.contains(&entry.path)) {
             match worktree_of(entry) {
                 Some(worktree) => worktrees.push(worktree),
                 None => safe.push(entry.clone()),

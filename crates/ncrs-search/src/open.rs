@@ -1,10 +1,11 @@
 //! Opening the search and changing its fields from outside the view.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ncrs_core::PanelSide;
+use ncrs_i18n::Language;
 use ncrs_index::{KindCatalog, QuerySpec, SavedQueryId};
 
 use crate::filters::SearchFilters;
@@ -92,6 +93,21 @@ impl Search {
         };
         let relative = path.strip_prefix(&view.root).unwrap_or(&path);
         Some(relative.display().to_string())
+    }
+
+    /// "Suche in ~ · Stadtwerke Nord · Abschlag": where the search looks, the sender it is
+    /// narrowed to and the words it asks for, for the status bar while no file is under the cursor.
+    pub fn summary_line(&self, home: &Path, lang: Language) -> Option<String> {
+        let view = self.view.as_ref()?;
+        let sender = view
+            .filters
+            .as_ref()
+            .and_then(|filters| filters.selection().sender.clone());
+        let words = view.query.trim();
+        let parts = std::iter::once(crate::view::title_without_theme(view, lang, home))
+            .chain(sender)
+            .chain((!words.is_empty()).then(|| words.to_owned()));
+        Some(parts.collect::<Vec<_>>().join(" \u{b7} "))
     }
 }
 

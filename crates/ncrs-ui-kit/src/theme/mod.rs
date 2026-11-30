@@ -7,10 +7,14 @@ use iced::{Background, Border, Color, Element, Length, Theme};
 use crate::hermes_state::{FolderRole, HermesFileState};
 use crate::palette::{contrast_ratio, Palette};
 
+mod controls;
+mod field_box;
 pub mod git;
 mod links;
 mod settings;
 pub mod space;
+pub use controls::{icon_button, icon_square, search_row, search_toggle};
+pub use field_box::field_box;
 pub use links::{link_button, named_link_button};
 pub use settings::{feature_item, focused_setting, marked_setting};
 
@@ -87,6 +91,23 @@ pub fn control_outline(palette: &Palette, ground: Color) -> Color {
         outline = mix(palette.text, palette.dim_text, step as f32 / 10.0);
     }
     outline
+}
+
+/// The lowest contrast the text of a disabled control may have against what it sits on.
+const DISABLED_TEXT_CONTRAST: f32 = 4.5;
+
+/// The ink of a disabled control: the dim text color, or, where that is too
+/// faint against `ground`, blended towards the text color in steps of 10 %
+/// until it reaches [`DISABLED_TEXT_CONTRAST`]. It stays dimmer than the text.
+pub fn disabled_ink(palette: &Palette, ground: Color) -> Color {
+    let mut ink = palette.dim_text;
+    for step in 1..=10 {
+        if contrast_ratio(ink, ground) >= DISABLED_TEXT_CONTRAST {
+            break;
+        }
+        ink = mix(palette.text, palette.dim_text, step as f32 / 10.0);
+    }
+    ink
 }
 
 fn filled(bg: Color, text: Color) -> container::Style {
@@ -705,6 +726,23 @@ pub fn dialog_checkbox(palette: &Palette) -> impl Fn(&Theme, checkbox::Status) -
     }
 }
 
+/// The empty box of something that cannot be chosen.
+pub fn unavailable_checkbox(
+    palette: &Palette,
+) -> impl Fn(&Theme, checkbox::Status) -> checkbox::Style {
+    let colors = *palette;
+    move |_theme, _status| checkbox::Style {
+        background: Background::Color(colors.panel),
+        icon_color: colors.dim_text,
+        border: Border {
+            color: colors.border_inactive,
+            width: spacing::BORDER_WIDTH,
+            radius: radius::CORNER.into(),
+        },
+        text_color: Some(colors.dim_text),
+    }
+}
+
 /// The round button of one choice among several that exclude each other.
 pub fn dialog_radio(palette: &Palette) -> impl Fn(&Theme, radio::Status) -> radio::Style {
     let colors = *palette;
@@ -831,7 +869,9 @@ pub fn field_input(palette: &Palette) -> impl Fn(&Theme, text_input::Status) -> 
     let outline = control_outline(&colors, colors.status_bar);
     move |theme, status| {
         let mut style = base(theme, status);
-        if !matches!(status, text_input::Status::Focused { .. }) {
+        if matches!(status, text_input::Status::Disabled) {
+            style.value = colors.dim_text;
+        } else if !matches!(status, text_input::Status::Focused { .. }) {
             style.border.color = outline;
         }
         style
@@ -873,102 +913,6 @@ pub fn dropdown_menu(palette: &Palette) -> impl Fn(&Theme) -> menu::Style {
         selected_text_color: colors.cursor_text,
         selected_background: Background::Color(colors.cursor),
         shadow: iced::Shadow::default(),
-    }
-}
-
-/// One of the match options next to the search field; lit while it is on,
-/// dimmed while it cannot be switched.
-pub fn search_toggle(
-    palette: &Palette,
-    on: bool,
-    disabled: bool,
-) -> impl Fn(&Theme, button::Status) -> button::Style {
-    let colors = *palette;
-    move |_theme, status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        let text_color = if on { colors.cursor_text } else { colors.text };
-        button::Style {
-            background: (on || hovered).then_some(Background::Color(if on {
-                colors.cursor
-            } else {
-                colors.title
-            })),
-            text_color: if disabled {
-                text_color.scale_alpha(DISABLED_OPACITY)
-            } else {
-                text_color
-            },
-            border: Border {
-                radius: radius::CORNER.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    }
-}
-
-/// A row of the search results. Not a button: a button captures the press, and
-/// the double click of the area around it would never be reported.
-pub fn search_row(
-    palette: &Palette,
-    cursor: bool,
-    tagged: bool,
-    panel_active: bool,
-) -> impl Fn(&Theme) -> container::Style {
-    let colors = *palette;
-    move |_theme| {
-        // As in [`row`]: the cursor wins over the tint, and shows in the active
-        // panel only.
-        if cursor {
-            filled(colors.cursor, colors.cursor_text)
-        } else if tagged {
-            let tint = if panel_active {
-                colors.tagged
-            } else {
-                colors.tagged_inactive
-            };
-            filled(tint, tagged_text_color(&colors, panel_active))
-        } else {
-            filled_text_only(colors.text)
-        }
-    }
-}
-
-fn filled_text_only(text: Color) -> container::Style {
-    container::Style {
-        text_color: Some(text),
-        ..container::Style::default()
-    }
-}
-
-/// A flat icon button; lit while the pointer is over it.
-pub fn icon_button(palette: &Palette) -> impl Fn(&Theme, button::Status) -> button::Style {
-    let colors = *palette;
-    move |_theme, status| {
-        let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
-        button::Style {
-            background: hovered.then(|| hover_fill(&colors)),
-            text_color: colors.text,
-            border: Border {
-                radius: radius::CORNER.into(),
-                ..Border::default()
-            },
-            ..button::Style::default()
-        }
-    }
-}
-
-/// One square of the copy icon; `filled` hides what lies behind it.
-pub fn icon_square(palette: &Palette, filled: bool) -> impl Fn(&Theme) -> container::Style {
-    let colors = *palette;
-    move |_theme| container::Style {
-        background: filled.then_some(Background::Color(colors.status_bar)),
-        border: Border {
-            color: colors.text,
-            width: spacing::BORDER_WIDTH,
-            radius: 1.0.into(),
-        },
-        ..container::Style::default()
     }
 }
 

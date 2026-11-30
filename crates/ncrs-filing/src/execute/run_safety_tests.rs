@@ -279,7 +279,7 @@ mod trash_entries {
             .unwrap()
             .unwrap();
 
-        let undone = undo_with_trash(&place.index, batch, &[], Some(&bin)).unwrap();
+        let undone = undo_with_trash(&place.index, batch, &[], Some(&bin), None).unwrap();
 
         assert_eq!(undone, UndoReport { undone: 1, left: 0 });
         assert_eq!(fs::read_to_string(&path).unwrap(), "alpha");
@@ -309,7 +309,7 @@ mod trash_entries {
         let entry = bin.list().unwrap().remove(0);
         fs::write(&entry.key, "swapped in the trash").unwrap();
 
-        let undone = undo_with_trash(&place.index, batch, &[], Some(&bin)).unwrap();
+        let undone = undo_with_trash(&place.index, batch, &[], Some(&bin), None).unwrap();
 
         assert_eq!(undone, UndoReport { undone: 0, left: 1 });
         assert!(!path.exists());
@@ -346,7 +346,7 @@ mod trash_entries {
         fs::remove_file(&entry.key).unwrap();
         let batch = journaled_trash_item(&place, &path, Path::new(&entry.key), hash);
 
-        let undone = undo_with_trash(&place.index, batch, &[], Some(&bin)).unwrap();
+        let undone = undo_with_trash(&place.index, batch, &[], Some(&bin), None).unwrap();
 
         assert_eq!(undone, UndoReport { undone: 0, left: 1 });
         assert!(!path.exists());
@@ -364,7 +364,7 @@ mod trash_entries {
         bin.trash(&path).unwrap();
         let batch = journaled_trash_item(&place, &path, &path, hash);
 
-        let undone = undo_with_trash(&place.index, batch, &[], Some(&bin)).unwrap();
+        let undone = undo_with_trash(&place.index, batch, &[], Some(&bin), None).unwrap();
 
         assert_eq!(undone, UndoReport { undone: 0, left: 1 });
         assert!(!path.exists());
@@ -382,7 +382,7 @@ mod trash_entries {
         let planned = place.source.join("a.pdf");
         let batch = journaled_trash_item(&place, &planned, Path::new(&entry.key), hash);
 
-        let undone = undo_with_trash(&place.index, batch, &[], Some(&bin)).unwrap();
+        let undone = undo_with_trash(&place.index, batch, &[], Some(&bin), None).unwrap();
 
         assert_eq!(undone, UndoReport { undone: 0, left: 1 });
         assert!(!other.exists() && !planned.exists());
@@ -403,6 +403,7 @@ mod trash_entries {
             batch,
             std::slice::from_ref(&place.source),
             Some(&bin),
+            None,
         )
         .unwrap();
 

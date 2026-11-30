@@ -48,6 +48,8 @@ impl App {
                 is_source: roles.is_source,
                 is_target: roles.is_target,
                 lies_in_an_indexed_folder: roles.lies_in_an_indexed_folder,
+                has_read_error: self.hermes.hermes_column.state_of(&entry.path)
+                    == Some(ncrs_ui_kit::hermes_state::HermesFileState::Error),
             }
         });
         HermesFacts {
@@ -92,7 +94,13 @@ impl App {
         if !self.hermes_action_enabled(HermesAction::FileOnce) {
             return Task::none();
         }
-        let folder = self.hermes_cursor_entry().map(|entry| entry.path.clone());
+        let folder = self.hermes_cursor_entry().and_then(|entry| {
+            if entry.is_dir {
+                Some(entry.path.clone())
+            } else {
+                entry.path.parent().map(std::path::Path::to_path_buf)
+            }
+        });
         self.open_once_dialog(folder)
     }
 
@@ -126,6 +134,8 @@ impl App {
             trash: ncrs_hermes_ui::Bin(Arc::clone(&self.trash)),
             filing_tab_source: ncrs_filing_view::busy_source(&self.filing_view),
             config_path: self.config_path.as_deref(),
+            mail_accounts: &self.mail_accounts,
+            mail_server: self.mail_server(),
             home: &self.home,
             now: self.wall_clock.now(),
             panels: [
@@ -202,9 +212,11 @@ impl App {
     fn run_hermes_action(&mut self, action: ncrs_hermes_ui::Action) -> Task<Message> {
         use ncrs_hermes_ui::Action as Ask;
         match action {
+            Ask::OpenAccounts => self.show_setting(crate::messages::SettingsFeature::Servers, None),
             Ask::OpenChat => self.update_hermes_chat(HermesChatMessage::Open),
             Ask::IndexReplaced => self.update_hermes_chat(HermesChatMessage::IndexReplaced),
             Ask::RevealFile(path) => self.reveal_file(&path),
+            Ask::ShowMailOfFile(path) => self.show_mail_of_file(&path),
             Ask::FilingRestarted(generation) => self.filing_restarted(generation),
             Ask::CloseContextMenu => {
                 self.close_context_menu();
@@ -265,6 +277,8 @@ impl App {
                 Message::Targets(ncrs_hermes_ui::TargetsMessage::FolderPicked(folder))
             }),
             Ask::OpenPlan { source, once } => self.open_filing_plan(source, once),
+            Ask::OpenMailPlan(source) => self.open_mail_filing_plan(source),
+            Ask::ShowMail(mail) => self.show_mail(mail),
             Ask::RulesChanged => self.update_filing_tab(ncrs_filing_view::Message::RulesChanged),
             Ask::StartJobWithProgress(start) => {
                 self.start_job_with_progress(start.job, start.build)

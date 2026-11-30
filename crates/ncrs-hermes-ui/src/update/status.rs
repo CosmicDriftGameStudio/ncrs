@@ -33,20 +33,30 @@ pub fn request_hermes_counts(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message
         .as_ref()
         .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)));
     let sources = hermes.filing_config.sources.clone();
+    let failed: Vec<_> = hermes
+        .filing_status
+        .errors_newest_first()
+        .map(|error| error.file.clone())
+        .collect();
     hermes.filing_status.counts_requested();
     Task::perform(
         tokio::task::spawn_blocking(move || {
             let questions = access
                 .ok_or_else(|| INDEX_NOT_OPEN.to_owned())
                 .and_then(|sorting_access| questions_of(&sources, &sorting_access));
-            (reader.read(), questions)
+            let senders = reader.mail_senders(&failed);
+            (reader.read(), questions, senders)
         }),
         |joined| {
-            let (counts, questions) = joined.unwrap_or_else(|err| {
+            let (counts, questions, mail_senders) = joined.unwrap_or_else(|err| {
                 let reason = err.to_string();
-                (Err(reason.clone()), Err(reason))
+                (Err(reason.clone()), Err(reason), Default::default())
             });
-            Message::FilingStatus(FilingStatusMessage::HermesCounts { counts, questions })
+            Message::FilingStatus(FilingStatusMessage::HermesCounts {
+                counts,
+                questions,
+                mail_senders,
+            })
         },
     )
 }
@@ -204,13 +214,22 @@ fn filing_status_step(
             hermes.refresh_filing_snapshot(ctx.now);
             Task::none()
         }
-        FilingStatusMessage::HermesCounts { counts, questions } => {
+        FilingStatusMessage::HermesCounts {
+            counts,
+            questions,
+            mail_senders,
+        } => {
+            hermes.filing_status.set_mail_senders(mail_senders);
             hermes.filing_status.counts_arrived(counts);
             hermes.filing_status.questions_arrived(questions);
             Task::none()
         }
         FilingStatusMessage::ErrorActivated(path) => {
             actions.push(Action::RevealFile(path));
+            Task::none()
+        }
+        FilingStatusMessage::ErrorMailActivated(path) => {
+            actions.push(Action::ShowMailOfFile(path));
             Task::none()
         }
         FilingStatusMessage::ProcessOneAgain(path) => {

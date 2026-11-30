@@ -41,7 +41,11 @@ impl SpaceKeys {
             table: ChordTable::new(
                 Shortcut::ALL
                     .iter()
-                    .map(|&shortcut| vec![shortcut.default_chord(command)])
+                    .map(|&shortcut| {
+                        let mut chords = vec![shortcut.default_chord(command)];
+                        chords.extend(shortcut.extra_chord(command));
+                        chords
+                    })
                     .collect(),
             ),
         }
@@ -85,6 +89,16 @@ impl SpaceKeys {
                 .then(|| find(Modifiers::empty()))
                 .flatten()
         })
+    }
+
+    /// The key the decide pane shows for an action: its last key, so the second one of an action
+    /// that ships with a pane key of its own.
+    pub fn label_in_decide(&self, shortcut: Shortcut) -> String {
+        self.chords(shortcut)
+            .last()
+            .map_or_else(String::new, |(held, key)| {
+                ncrs_config::keymap::chord_label(*held, key)
+            })
     }
 
     /// The first key of the action as this platform spells it; empty for an action without a key.

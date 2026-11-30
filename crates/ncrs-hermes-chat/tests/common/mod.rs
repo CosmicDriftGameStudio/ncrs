@@ -238,6 +238,13 @@ impl Talk {
                     .map_err(|error| error.to_string()),
             ));
         }
+        if let Some(request) = self.state.drafting.clone() {
+            return Some(Message::MailDrafted(
+                self.model_answering()
+                    .draft_mail(&request)
+                    .map_err(|error| ncrs_ai::ModelProblem::from(&error)),
+            ));
+        }
         let turn = self.state.pending_turn().cloned()?;
         Some(Message::Understood(
             self.model_answering()

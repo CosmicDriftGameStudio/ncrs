@@ -10,18 +10,18 @@ use crate::palette::Palette;
 use crate::stacked_bar::{stacked_bar, BarSegment};
 use crate::theme;
 
-use super::bubble::spans_of;
 use super::*;
 
 const CARD_PAD_Y: f32 = 8.0;
 const CARD_PAD_X: f32 = 12.0;
 const CARD_RADIUS: f32 = 8.0;
 const LINE: f32 = 20.0;
-const SIZE_COLUMN: f32 = 80.0;
-const GROUP_COLUMN: f32 = 130.0;
+const SIZE_COLUMN: f32 = 170.0;
+const GROUP_COLUMN: f32 = 250.0;
 const NAME_PORTION: u16 = 3;
 const HINT_PORTION: u16 = 4;
-const ROW_BAR_WIDTH: f32 = 48.0;
+const ROW_BAR_WIDTH: f32 = 110.0;
+const CARD_MAX_WIDTH: f32 = 1180.0;
 const SELECTED_ALPHA: f32 = 0.3;
 const SWATCH: f32 = 8.0;
 
@@ -47,6 +47,8 @@ pub struct SpaceLegendItem {
     pub label: String,
     pub size: String,
     pub color: Color,
+    /// Drawn as an empty box: the free part of the drive.
+    pub outlined: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -159,6 +161,7 @@ fn heading_row<'a, M: 'a>(columns: &[String; 4], palette: &Palette) -> Element<'
 
 fn legend_item<'a, M: 'a>(item: &SpaceLegendItem, palette: &Palette) -> Element<'a, M> {
     let color = item.color;
+    let outlined = item.outlined;
     let edge = palette.border_inactive;
     Row::new()
         .push(
@@ -166,9 +169,9 @@ fn legend_item<'a, M: 'a>(item: &SpaceLegendItem, palette: &Palette) -> Element<
                 .width(SWATCH)
                 .height(SWATCH)
                 .style(move |_: &Theme| container::Style {
-                    background: Some(Background::Color(color)),
+                    background: (!outlined).then_some(Background::Color(color)),
                     border: Border {
-                        color: edge,
+                        color: if outlined { edge } else { color },
                         width: 1.0,
                         radius: 2.0.into(),
                     },
@@ -183,8 +186,22 @@ fn legend_item<'a, M: 'a>(item: &SpaceLegendItem, palette: &Palette) -> Element<
 }
 
 /// A line whose `**bold**` stretches are set in bold.
-fn marked_line<'a, M: 'a>(content: &str, color: Color) -> Element<'a, M> {
-    rich_text(spans_of(content, color))
+fn marked_line<'a, M: 'a>(content: &str, color: Color, bold_color: Color) -> Element<'a, M> {
+    let spans: Vec<_> = content
+        .split("**")
+        .enumerate()
+        .filter(|(_, piece)| !piece.is_empty())
+        .map(|(index, piece)| {
+            let plain: iced::widget::text::Span<'a, (), iced::Font> =
+                iced::widget::span(piece.to_owned());
+            if index % 2 == 1 {
+                plain.color(bold_color).font(semibold())
+            } else {
+                plain.color(color)
+            }
+        })
+        .collect();
+    rich_text(spans)
         .size(TEXT_SMALL)
         .line_height(LineHeight::Absolute(Pixels(LINE)))
         .wrapping(Wrapping::None)
@@ -203,7 +220,7 @@ pub fn space_card<'a, M: Clone + 'a>(
         .spacing(GAP_S);
     if let Some(after) = &view.after {
         head = head.push(
-            container(marked_line(after, palette.dim_text))
+            container(marked_line(after, palette.text, palette.success))
                 .width(Length::Fill)
                 .align_x(alignment::Horizontal::Right),
         );
@@ -240,6 +257,7 @@ pub fn space_card<'a, M: Clone + 'a>(
     container(content)
         .padding([CARD_PAD_Y, CARD_PAD_X])
         .width(Length::Fill)
+        .max_width(CARD_MAX_WIDTH)
         .style(move |_: &Theme| container::Style {
             background: Some(Background::Color(colors.background)),
             border: Border {

@@ -6,7 +6,10 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ncrs_index::{ContentHash, Index, IndexError, Rule, RuleId, RuleOrigin, RuleSpec, TargetId};
+use ncrs_index::{
+    ContentHash, Index, IndexError, Rule, RuleId, RuleMail, RuleOrigin, RuleSpec, RuleStage,
+    TargetId,
+};
 
 use ncrs_core::INDEX_NOT_OPEN;
 
@@ -180,6 +183,30 @@ impl RulesAccess {
         saved.ok_or_else(|| NO_SUCH_SUGGESTION.to_owned())
     }
 
+    /// The mail part of every rule; the defaults for one that has none.
+    pub fn rule_mails(&self) -> Result<Vec<(RuleId, RuleMail)>, String> {
+        self.with_index(|index| {
+            index
+                .rules()?
+                .into_iter()
+                .map(|rule| Ok((rule.id, index.rule_mail(rule.id)?)))
+                .collect()
+        })
+    }
+
+    /// `None` or an empty name leaves the mail where it is.
+    pub fn set_rule_mail_move_to(&self, id: RuleId, folder: Option<&str>) -> Result<(), String> {
+        let written = self.with_index(|index| index.set_rule_mail_move_to(id, folder));
+        self.snapshots.forget();
+        written
+    }
+
+    pub fn set_rule_stage(&self, id: RuleId, stage: RuleStage) -> Result<(), String> {
+        let written = self.with_index(|index| index.set_rule_stage(id, stage));
+        self.snapshots.forget();
+        written
+    }
+
     /// What a rule made from the document starts with; `None` when the index
     /// does not know the document.
     pub fn document_for_rule(
@@ -220,7 +247,7 @@ pub struct DocumentForRule {
 
 /// The stored rules with the candidate in the place of `replaces`, or appended
 /// when there is nothing to replace; and the id the candidate has there.
-fn with_candidate(
+pub fn with_candidate(
     stored: &[Rule],
     replaces: Option<RuleId>,
     spec: RuleSpec,

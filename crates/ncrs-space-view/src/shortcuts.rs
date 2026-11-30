@@ -7,7 +7,7 @@ use ncrs_i18n::{Language, Msg};
 
 use crate::decide::DecideMessage;
 use crate::keys::{Chord, SpaceKeys};
-use crate::message::Message;
+use crate::message::{DecideTarget, Message};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shortcut {
@@ -22,6 +22,8 @@ pub enum Shortcut {
     Trash,
     UndoTrash,
     EmptyTrash,
+    ShowDownloads,
+    ShowSessionLogs,
 }
 
 impl Shortcut {
@@ -37,6 +39,8 @@ impl Shortcut {
         Self::Trash,
         Self::UndoTrash,
         Self::EmptyTrash,
+        Self::ShowDownloads,
+        Self::ShowSessionLogs,
     ];
 
     /// The name of the action in `[keys.space]`.
@@ -53,6 +57,8 @@ impl Shortcut {
             Self::Trash => "trash",
             Self::UndoTrash => "undo_trash",
             Self::EmptyTrash => "empty_trash",
+            Self::ShowDownloads => "show_downloads",
+            Self::ShowSessionLogs => "show_session_logs",
         }
     }
 
@@ -97,6 +103,16 @@ impl Shortcut {
             Self::Trash => named(command, Named::Backspace),
             Self::UndoTrash => letter(command, "z"),
             Self::EmptyTrash => letter(command, "e"),
+            Self::ShowDownloads => letter(Modifiers::ALT, "1"),
+            Self::ShowSessionLogs => letter(Modifiers::ALT, "2"),
+        }
+    }
+
+    /// A second key it ships with: Cmd+O shows the folder of the decide pane in the panel.
+    pub fn extra_chord(self, command: Modifiers) -> Option<Chord> {
+        match self {
+            Self::ShowInPanel => Some((command, Key::Character("o".into()))),
+            _ => None,
         }
     }
 
@@ -118,6 +134,8 @@ impl Shortcut {
             Self::Trash => Msg::SpaceCommandTrash,
             Self::UndoTrash => Msg::SpaceDecideSelectionUndo,
             Self::EmptyTrash => Msg::SpaceCommandEmptyTrash,
+            Self::ShowDownloads => Msg::HermesChatSpaceShowDownloads,
+            Self::ShowSessionLogs => Msg::HermesChatSpaceShowOldLogs,
         }
     }
 
@@ -134,6 +152,8 @@ impl Shortcut {
             Self::Trash => Message::Decide(DecideMessage::Trash),
             Self::UndoTrash => Message::Decide(DecideMessage::Undo),
             Self::EmptyTrash => Message::Decide(DecideMessage::ToggleEmptyTrash),
+            Self::ShowDownloads => Message::OpenDecide(DecideTarget::Downloads),
+            Self::ShowSessionLogs => Message::OpenDecide(DecideTarget::SessionLogs),
         }
     }
 }

@@ -44,6 +44,8 @@ pub enum Action {
     ShowPage(HermesPage),
     /// Shows the file in the active panel.
     RevealFile(PathBuf),
+    /// Opens the mail the file came with.
+    ShowMailOfFile(PathBuf),
     /// The module of the previous settings is gone: the one of this
     /// generation starts now.
     FilingRestarted(u64),
@@ -92,6 +94,13 @@ pub enum Action {
         source: ncrs_intake::SortSource,
         once: bool,
     },
+    /// The mail opens in the mail tab.
+    ShowMail(ncrs_index::DocumentId),
+    /// Shows the Accounts page of the settings, from the activity page that
+    /// names a mailbox with trouble.
+    OpenAccounts,
+    /// Opens the filing tab on this mail source.
+    OpenMailPlan(ncrs_intake::MailSortSource),
     /// Asks for the folder of a source, starting at the path if there is one.
     PickSourceFolder(Option<PathBuf>),
     /// Asks for the folder of a target, starting at the path if there is one.

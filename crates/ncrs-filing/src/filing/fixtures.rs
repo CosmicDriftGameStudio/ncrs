@@ -59,6 +59,7 @@ impl FilingModule {
     /// Like `in_phase`, with `index` open behind it.
     pub fn in_phase_over_index(phase: Phase, index: Index) -> Self {
         Self {
+            index_encrypted: Some(index.is_encrypted()),
             index: Arc::new(Mutex::new(Some(index))),
             ..Self::in_phase(phase)
         }

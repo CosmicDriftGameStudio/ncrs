@@ -6,7 +6,7 @@ use ncrs_core::PanelSide;
 use ncrs_fs::Volume;
 use ncrs_i18n::Msg;
 
-use crate::volumes_view::{FavouriteRow, ServerRow};
+use crate::volumes_view::{FavouriteRow, MailboxRow, ServerRow};
 
 /// The open drive menu. The list is read when the menu opens, so a drive
 /// plugged in a moment ago is there and one removed since is gone.
@@ -17,13 +17,15 @@ pub struct VolumeMenu {
     pub volumes: Vec<Volume>,
     /// Listed below the drives; `present` is read when the menu opens.
     pub favourites: Vec<FavouriteRow>,
-    /// The servers, below the favourites.
+    /// The folders of the mail accounts, below the favourites.
+    pub mailboxes: Vec<MailboxRow>,
+    /// The servers, below the mailboxes.
     pub servers: Vec<ServerRow>,
     /// The last row, below the servers: what the trash is called here, or
     /// nothing in a build that has no trash to show.
     pub trash: Option<Msg>,
     /// The highlighted row, the one Enter goes to. Counts the drives first,
-    /// then the favourites, then the servers, then the trash.
+    /// then the favourites, then the mailboxes, then the servers, then the trash.
     pub selected: usize,
 }
 
@@ -41,6 +43,7 @@ impl VolumeMenu {
             side,
             volumes,
             favourites: Vec::new(),
+            mailboxes: Vec::new(),
             servers: Vec::new(),
             trash: None,
             selected,
@@ -57,6 +60,11 @@ impl VolumeMenu {
         self
     }
 
+    pub fn with_mailboxes(mut self, mailboxes: Vec<MailboxRow>) -> Self {
+        self.mailboxes = mailboxes;
+        self
+    }
+
     pub fn with_servers(mut self, servers: Vec<ServerRow>) -> Self {
         self.servers = servers;
         self
@@ -66,6 +74,7 @@ impl VolumeMenu {
     pub fn row_count(&self) -> usize {
         self.volumes.len()
             + self.favourites.len()
+            + self.mailboxes.len()
             + self.servers.len()
             + usize::from(self.trash.is_some())
     }
@@ -88,6 +97,13 @@ impl VolumeMenu {
             .filter(|index| *index < self.favourites.len())
     }
 
+    /// The index among the mailboxes when the highlight is on one.
+    pub fn selected_mailbox(&self) -> Option<usize> {
+        self.selected
+            .checked_sub(self.volumes.len() + self.favourites.len())
+            .filter(|index| *index < self.mailboxes.len())
+    }
+
     /// Whether the highlight is on the trash row.
     pub fn selected_trash(&self) -> bool {
         self.trash.is_some() && self.selected + 1 == self.row_count()
@@ -96,7 +112,7 @@ impl VolumeMenu {
     /// The index among the servers when the highlight is on one.
     pub fn selected_server(&self) -> Option<usize> {
         self.selected
-            .checked_sub(self.volumes.len() + self.favourites.len())
+            .checked_sub(self.volumes.len() + self.favourites.len() + self.mailboxes.len())
             .filter(|index| *index < self.servers.len())
     }
 }

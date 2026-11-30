@@ -72,7 +72,8 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>, new_note_key: &str) -> Eleme
         body,
         page_status_bar(
             bar,
-            DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskWhyDiskFull),
+            DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskWhyDiskFull)
+                .map(|warning| warning.with_key(ctx.space_key)),
             palette
         )
     ]

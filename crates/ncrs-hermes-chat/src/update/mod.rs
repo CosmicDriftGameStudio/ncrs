@@ -18,7 +18,7 @@ mod space;
 use crate::message::Message;
 use crate::state::{Asked, ChipReply, Entry, Part, Retry, State, Step, Unsent};
 use crate::texts::{fill, folder_name, text};
-use crate::{learn, named_folders, rule_flow, understand, undo};
+use crate::{learn, mail_draft, named_folders, rule_flow, understand, undo};
 pub use chips::{
     cancel_chip, chip, chip_labelled, clear_chips, folder_chips, hermes, is_known, mention_of, say,
     user, user_folder, well_known, work,
@@ -114,7 +114,9 @@ fn route(state: &mut State, message: Message, ctx: &Ctx) -> Option<Action> {
                 message: typed.clone(),
                 asked: asked.clone(),
             };
-            if hold_until_ready(state, ctx, Held::Sentence(unsent)) {
+            // The text of a mail needs the model, not the filing module.
+            if state.step != Step::MailWish && hold_until_ready(state, ctx, Held::Sentence(unsent))
+            {
                 return None;
             }
             handle_text(state, ctx, &typed, asked)
@@ -210,6 +212,7 @@ fn route(state: &mut State, message: Message, ctx: &Ctx) -> Option<Action> {
             if is_busy(state) {
                 return None;
             }
+            drop_lone_greeting(state);
             chips::user(state, text(ctx.lang, Msg::HermesChatSpaceQuestion));
             space::ask_measure(state, ctx)
         }
@@ -227,6 +230,10 @@ fn route(state: &mut State, message: Message, ctx: &Ctx) -> Option<Action> {
         }
         Message::SpaceRunDone(log) => {
             space::run_done(state, ctx, &log);
+            None
+        }
+        Message::MailDrafted(result) => {
+            mail_draft::drafted(state, ctx, result);
             None
         }
     }
@@ -251,6 +258,12 @@ fn new_chat(state: &mut State, ctx: &Ctx) {
 
 /// Starts a new conversation. The old one stays in the list as a closed chat.
 pub fn restart_conversation(state: &mut State, ctx: &Ctx) {
+    restart_conversation_empty(state, ctx);
+    open_thread(state, ctx);
+}
+
+/// A new conversation that says nothing yet: the caller opens it.
+pub fn restart_conversation_empty(state: &mut State, ctx: &Ctx) {
     if state.chats.live().is_some() {
         state.sync_chats(ctx);
     }
@@ -261,7 +274,6 @@ pub fn restart_conversation(state: &mut State, ctx: &Ctx) {
         ..State::default()
     };
     state.chats.start_live(ctx.now.timestamp());
-    open_thread(state, ctx);
 }
 
 /// Writing in an old chat goes on in it: its saved turns become the thread
@@ -300,7 +312,7 @@ fn continue_old_chat(state: &mut State, ctx: &Ctx) -> bool {
 /// In this step every typed text is for the flow, so a text that looks like
 /// a path is no folder the user picked.
 fn words_are_taken_as_text(step: Step) -> bool {
-    step == Step::RuleLevels
+    matches!(step, Step::RuleLevels | Step::MailWish)
 }
 
 /// Work or the model is running, or something waits for Hermes to start;
@@ -313,6 +325,7 @@ pub fn is_busy(state: &State) -> bool {
         || state.resolving.is_some()
         || state.naming.is_some()
         || state.session.measuring_space
+        || state.drafting.is_some()
 }
 
 pub fn text_with(ctx: &Ctx, msg: Msg, values: &[(&str, &str)]) -> String {
@@ -327,6 +340,7 @@ fn launch(state: &mut State, ctx: &Ctx) -> Task<Message> {
         launch_resolve(state, ctx),
         named_folders::launch(state, ctx),
         space::launch(state, ctx),
+        mail_draft::launch(state, ctx),
     ])
 }
 
@@ -537,6 +551,14 @@ pub fn say_off(state: &mut State, ctx: &Ctx) {
     );
 }
 
+/// A chat that opened only to ask about the drive does not start with the filing greeting.
+fn drop_lone_greeting(state: &mut State) {
+    if state.step == Step::Greeting && state.thread.len() == 1 {
+        state.thread.clear();
+        state.step = Step::Idle;
+    }
+}
+
 pub fn open_thread(state: &mut State, ctx: &Ctx) {
     match &ctx.availability {
         Availability::Off => {
@@ -610,6 +632,9 @@ fn handle_text(state: &mut State, ctx: &Ctx, typed: &str, asked: Asked) -> Optio
     if state.step == Step::RuleLevels {
         rule_flow::typed(state, ctx, typed);
         return None;
+    }
+    if state.step == Step::MailWish {
+        return mail_draft::wish(state, ctx, typed);
     }
     if looks_like_typed_path(typed) {
         if !expects_folder(state.step) {
@@ -699,6 +724,9 @@ pub fn handle_reply(state: &mut State, ctx: &Ctx, reply: ChipReply) -> Option<Ac
         | ChipReply::SpaceShowOldLogs => {
             return space::reply(ctx, &reply);
         }
+        ChipReply::MailUseText | ChipReply::MailReplaceText | ChipReply::MailBackToForm => {
+            return mail_draft::reply(state, ctx, &reply);
+        }
     }
     None
 }
@@ -718,6 +746,7 @@ fn reset_flow(state: &mut State) {
     state.session.confirm = None;
     state.session.choosing = None;
     state.session.rule = None;
+    state.session.mail = None;
     state.step = Step::Idle;
 }
 

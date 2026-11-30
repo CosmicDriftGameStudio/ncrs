@@ -154,6 +154,9 @@ impl App {
     /// F3 / F4: the row under the cursor goes to the external program. Tags
     /// are ignored, as in classic dual-panel file managers.
     pub(in crate::app) fn open_external(&mut self, kind: fs::OpenKind) -> Task<Message> {
+        if let Some(mail) = self.open_search_view().and_then(SearchView::cursor_mail) {
+            return self.update(Message::ShowMail(mail));
+        }
         let source = match self.open_search_view() {
             Some(search) => {
                 OpenSource::Search(search.cursor_target().filter(|(path, _)| !path.is_dir()))
@@ -536,6 +539,7 @@ impl App {
             })
             .collect();
         let favourites = self.panels.favourites.clone();
+        let mailboxes = self.drive_menu_mailboxes();
         move || ncrs_files::VolumeFacts {
             volumes: list_volumes(),
             saved_servers,
@@ -548,7 +552,58 @@ impl App {
                     path,
                 })
                 .collect(),
+            mailboxes,
         }
+    }
+
+    /// Asks the index, off the UI thread, which mail the file came from. Without
+    /// a ready index the file simply shows no mail.
+    fn look_up_mail_origin(&mut self, path: PathBuf) -> Task<Message> {
+        let Some(finder) = self
+            .hermes
+            .filing
+            .as_ref()
+            .and_then(FilingModule::file_mail_finder)
+        else {
+            self.panels.mail_origins.record(path, None);
+            return Task::none();
+        };
+        let asked = path.clone();
+        let account_names: Vec<(String, String)> = self
+            .mail_accounts
+            .iter()
+            .map(|account| (account.id.clone(), account.name.clone()))
+            .collect();
+        Task::perform(
+            tokio::task::spawn_blocking(move || finder.of(&asked)),
+            move |joined| {
+                let found = joined.ok().and_then(Result::ok).flatten();
+                Message::Files(MenuMessage::MailOriginFound {
+                    path: path.clone(),
+                    origin: found.map(|mail| ncrs_files::MailOrigin {
+                        received: mail.received.map(|received| ncrs_files::MailReceived {
+                            sender: received.sender,
+                            at: received.sent_at.map(std::time::SystemTime::from),
+                        }),
+                        sent: mail.sent.map(|sent| ncrs_files::MailSent {
+                            recipient: sent.recipient,
+                            account: sent.account.map(|id| {
+                                account_names
+                                    .iter()
+                                    .find(|(known, _)| *known == id)
+                                    .map_or(id, |(_, name)| name.clone())
+                            }),
+                            at: sent.sent_at.map(std::time::SystemTime::from),
+                        }),
+                        filed: mail.filed.map(|filed| ncrs_files::MailFiled {
+                            at: filed.filed_at.map(std::time::SystemTime::from),
+                            rule: filed.rule,
+                            automatic: filed.automatic,
+                        }),
+                    }),
+                })
+            },
+        )
     }
 
     pub(in crate::app) fn saved_server_ids(&self) -> Vec<fs::remote::ServerId> {
@@ -606,7 +661,26 @@ impl App {
                 from,
                 new_name,
             } => self.with_ops(|ops, ctx| ncrs_ops::start_rename(ops, side, from, new_name, ctx)),
+            Action::RunContextEntry(ContextAction::MailForFile) => {
+                let Some(path) = self.panels.mail_cursor_file().map(Path::to_path_buf) else {
+                    return Task::none();
+                };
+                self.show_mail_box_of_file(&path)
+            }
+            Action::ShowStoredMail(id) => {
+                self.show_mail_from_file(ncrs_index::DocumentId::from_number(id))
+            }
+            Action::OpenMailLabels(_) | Action::OpenMailAccounts => {
+                self.show_setting(crate::messages::SettingsFeature::Servers, None)
+            }
+            Action::RemoveGoneMail(id) => self.remove_gone_mail(id),
+            Action::SendByMail => self.update(Message::SendByMail),
             Action::RunContextEntry(entry) => self.update(entry.message()),
+            Action::LookUpMailOrigin(path) => self.look_up_mail_origin(path),
+            Action::OpenMailbox { account, folder } => {
+                self.update(Message::OpenMailbox { account, folder })
+            }
+            Action::OpenAllInboxes => self.open_all_inboxes(),
             Action::RunHermesEntry(entry) => self.update(entry.message()),
             Action::ActivateSearchResult => self.update(Message::Search(SearchMessage::Activate)),
             Action::CloseMenuOfReloaded(side) => {

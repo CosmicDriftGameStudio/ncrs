@@ -6,7 +6,7 @@ use iced::{Element, Length, Task};
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::hermes_kit::{
     areas_card, chat_chip_keyed, chat_header, chat_input, chat_list, chat_page, chat_text,
-    chip_row, day_mark, folder_mention, hermes_bubble, levels_card, user_bubble,
+    chip_row, day_mark, folder_mention, hermes_bubble, levels_card, mail_draft_card, user_bubble,
     user_folder_bubble, working_bubble, AreaLine, ChatInput,
 };
 use ncrs_ui_kit::page_status_bar::{
@@ -28,6 +28,8 @@ const AVATAR_LETTER: &str = "H";
 pub struct ViewCtx<'a> {
     /// The used share of the drive, once it is past the warn level.
     pub disk_warning: Option<u8>,
+    /// The key that opens the Platz tab, resolved; empty when it has none.
+    pub space_key: &'a str,
     pub lang: Language,
     pub palette: &'a Palette,
     pub now: DateTime<Local>,
@@ -68,7 +70,7 @@ fn status_bar<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
             &[
                 (
                     "free",
-                    &ncrs_ui_kit::format::size_shown(measured.free, lang),
+                    &ncrs_ui_kit::format::size_compact_gb(measured.free, lang),
                 ),
                 ("time", &time),
             ],
@@ -80,7 +82,8 @@ fn status_bar<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
             line: PageStatusLine::Keys(&keys),
             right: right.as_deref(),
         },
-        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::SpaceAsked),
+        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::SpaceAsked)
+            .map(|warning| warning.with_key(ctx.space_key)),
         ctx.palette,
     )
 }
@@ -159,7 +162,26 @@ fn part<'a>(
         ),
         Part::Folder(mention) => folder_mention(&mention.name, &mention.path, ctx.palette),
         Part::Space(card) => crate::space_card::view(card, actions.take(), ctx.palette),
+        Part::MailDraft(card) => mail_draft_card(
+            &card.title,
+            &card.facts,
+            &draft_preview(&card.text),
+            ctx.palette,
+        ),
     }
+}
+
+/// The card shows the start of the draft; the whole text opens in the
+/// compose form.
+const DRAFT_PREVIEW_LINES: usize = 4;
+
+fn draft_preview(text: &str) -> String {
+    let mut lines = text.lines();
+    let mut shown: Vec<&str> = lines.by_ref().take(DRAFT_PREVIEW_LINES).collect();
+    if lines.next().is_some() {
+        shown.push("\u{2026}");
+    }
+    shown.join("\n")
 }
 
 fn entry<'a>(
@@ -233,6 +255,15 @@ fn stored_entry<'a>(line: &Line, ctx: ViewCtx<'_>) -> Element<'a, Message> {
 }
 
 pub fn view<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
+    chat_view(state, ctx, false)
+}
+
+/// The chat as a pane inside another page: the page has its own bottom bar.
+pub fn pane_view<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
+    chat_view(state, ctx, true)
+}
+
+fn chat_view<'a>(state: &State, ctx: ViewCtx<'_>, pane: bool) -> Element<'a, Message> {
     let lang = ctx.lang;
     let (name, tagline) = match state.chats.title_of_shown() {
         Some(title) => (
@@ -300,10 +331,29 @@ pub fn view<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
         }
     };
     let list = chat_list(list_props(state, ctx), ctx.palette);
-    column![
+    let body = column![
         Row::new().push(list).push(page).height(Length::Fill),
         hint_bar(&keys_line(ctx.lang), ctx.palette),
-        status_bar(state, ctx),
-    ]
-    .into()
+    ];
+    if pane {
+        body.into()
+    } else {
+        body.push(status_bar(state, ctx)).into()
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::draft_preview;
+
+    #[test]
+    fn a_short_draft_is_shown_whole() {
+        assert_eq!(draft_preview("Hallo\n\nDanke"), "Hallo\n\nDanke");
+    }
+
+    #[test]
+    fn a_long_draft_is_cut_after_four_lines_with_an_ellipsis() {
+        let shown = draft_preview("a\nb\nc\nd\ne\nf");
+        assert_eq!(shown, "a\nb\nc\nd\n\u{2026}");
+    }
 }

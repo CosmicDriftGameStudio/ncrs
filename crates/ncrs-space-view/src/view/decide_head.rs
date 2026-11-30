@@ -5,10 +5,10 @@ use iced::widget::{column, container, row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
-use ncrs_ui_kit::color_chip::color_chip;
-use ncrs_ui_kit::format::{shown_path, size_shown};
+use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_text::page_line;
+use ncrs_ui_kit::space_legend::{space_legend, LegendEntry};
 use ncrs_ui_kit::stacked_bar::{stacked_bar, BarSegment};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
@@ -97,40 +97,50 @@ fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         Msg::SpaceLegendDecide,
         Msg::SpaceLegendInUse,
     ];
-    let chips = row(groups
+    let entries: Vec<LegendEntry> = groups
         .iter()
         .zip(labels)
         .zip(&sizes)
         .filter(|((group, _), bytes)| {
             **bytes > 0 && !(ctx.store_build && **group == Group::Worktrees)
         })
-        .map(|((group, label), bytes)| {
-            let text = fill_template(
+        .map(|((group, label), bytes)| LegendEntry {
+            label: fill_template(
                 ctx.lang.text(Msg::SpaceLegendEntry),
                 &[
                     ("{label}", ctx.lang.text(label)),
-                    ("{size}", &size_shown(*bytes, ctx.lang)),
+                    ("{size}", &size_compact_gb(*bytes, ctx.lang)),
                 ],
-            );
-            color_chip(&text, group_color(*group, palette), None::<Message>)
-        }))
-    .spacing(spacing::XS);
+            ),
+            color: group_color(*group, palette),
+            outlined: false,
+        })
+        .collect();
+    // Only the free size is green: the template is cut where it stands.
+    let marker = "\u{1}";
     let used_of = fill_template(
         ctx.lang.text(Msg::SpaceUsedOf),
         &[
-            ("{used}", &size_shown(used, ctx.lang)),
-            ("{total}", &size_shown(total, ctx.lang)),
-            ("{free}", &size_shown(free, ctx.lang)),
+            ("{used}", &size_compact_gb(used, ctx.lang)),
+            ("{total}", &size_compact_gb(total, ctx.lang)),
+            ("{free}", marker),
         ],
     );
+    let (before, after) = used_of.split_once(marker).unwrap_or((&used_of, ""));
+    let used_line = row![
+        page_line(before.to_owned(), font_size::SMALL, palette.text),
+        page_line(
+            size_compact_gb(free, ctx.lang),
+            font_size::SMALL,
+            palette.success
+        ),
+        page_line(after.to_owned(), font_size::SMALL, palette.text),
+    ];
     column![
         container(stacked_bar(&segments, palette)).width(DRIVE_BAR_WIDTH),
-        row![
-            chips,
-            page_line(used_of, font_size::SMALL, palette.dim_text)
-        ]
-        .spacing(spacing::L)
-        .align_y(alignment::Vertical::Center),
+        row![space_legend(&entries, palette), used_line]
+            .spacing(spacing::L)
+            .align_y(alignment::Vertical::Center),
     ]
     .spacing(spacing::XS)
     .into()
@@ -152,7 +162,7 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
             ),
             kit::key_button(
                 ctx.lang.text(Msg::SpaceShowInPanel),
-                &ctx.keys.label(Shortcut::ShowInPanel),
+                &ctx.keys.label_in_decide(Shortcut::ShowInPanel),
                 Some(Message::ShowInPanelAtCursor),
                 Tone::Secondary,
                 palette,

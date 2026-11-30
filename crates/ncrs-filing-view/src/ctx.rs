@@ -5,6 +5,8 @@ use std::path::Path;
 use iced::Size;
 use ncrs_filing::sorting::SortingAccess;
 use ncrs_i18n::Language;
+
+use crate::mail::Server;
 use ncrs_ui_kit::palette::Palette;
 
 /// What `update` reads from the app.
@@ -13,6 +15,10 @@ pub struct Ctx {
     pub lang: Language,
     /// `None` while the index is not open; then nothing is planned.
     pub access: Option<SortingAccess>,
+    /// The live mail connection; `None` while there is none.
+    pub mail_server: Option<Server>,
+    /// `(id, name)` of the mail accounts.
+    pub mail_accounts: Vec<(String, String)>,
 }
 
 /// What `view` reads from the app.

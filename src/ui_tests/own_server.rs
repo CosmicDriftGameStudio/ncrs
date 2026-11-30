@@ -78,7 +78,8 @@ fn a_server_on_another_computer_that_is_allowed_matches_its_snapshots() {
             remote_server_app(
                 "consented_inbox = [\"https://api.example.com\"]\n\
                  consented_archive = [\"https://api.example.com\"]\n\
-                 consented_folders = [\"https://api.example.com\"]\n",
+                 consented_folders = [\"https://api.example.com\"]\n\
+                 consented_mail = [\"https://api.example.com\"]\n",
             )
         },
         "settings_ki_remote_allowed",
@@ -226,7 +227,7 @@ fn a_server_on_another_computer_allowed_for_one_kind_of_data_matches_its_snapsho
         || {
             remote_server_app(
                 "consented_inbox = [\"https://api.example.com\"]\n\
-                 consented_archive = []\nconsented_folders = []\n",
+                 consented_archive = []\nconsented_folders = []\nconsented_mail = []\n",
             )
         },
         "settings_ki_remote_partly_allowed",
@@ -241,7 +242,7 @@ fn all_three_agreements_of_a_far_server_show_in_a_tall_window() {
     ] {
         let mut app = remote_server_app(
             "consented_inbox = [\"https://api.example.com\"]\n\
-             consented_archive = []\nconsented_folders = []\n",
+             consented_archive = []\nconsented_folders = []\nconsented_mail = []\n",
         )
         .in_language(language);
         matches_snapshot_in_marcs_window(&mut app, name);

@@ -43,7 +43,7 @@ impl App {
             trash_can_purge: self.trash.can_purge(),
             can_undo_trash: self.can_undo_trash(),
             window: self.window_size,
-            now: std::time::SystemTime::now(),
+            now: self.wall_clock.now(),
         }
     }
 
@@ -52,12 +52,13 @@ impl App {
             Some(state) => {
                 let ctx = ncrs_space_view::ViewCtx {
                     disk_warning: self.disk_warning_percent(),
+                    space_key: self.monitor.space.key.as_str(),
                     lang: self.lang,
                     palette: &self.palette,
                     window: self.window_size,
                     keys: &self.space_keys,
                     home: &self.home,
-                    now: std::time::SystemTime::now(),
+                    now: self.wall_clock.now(),
                     store_build: cfg!(feature = "sandbox"),
                     processes_known: self.space_processes_known,
                     trash_can_purge: self.trash.can_purge(),
@@ -69,27 +70,7 @@ impl App {
             }
             None => Space::new().into(),
         };
-        if !self.hermes_chat.open {
-            return container(content).width(Length::Fill).height(Length::Fill);
-        }
-        let chat = ncrs_hermes_chat::view(
-            &self.hermes_chat,
-            ncrs_hermes_chat::ViewCtx {
-                disk_warning: self.disk_warning_percent(),
-                lang: self.lang,
-                palette: &self.palette,
-                now: chrono::Local::now(),
-            },
-        )
-        .map(Message::HermesChat);
-        container(row![
-            container(content).width(Length::Fill).height(Length::Fill),
-            container(chat)
-                .width(ncrs_ui_kit::theme::size::HERMES_DOCK)
-                .height(Length::Fill),
-        ])
-        .width(Length::Fill)
-        .height(Length::Fill)
+        container(content).width(Length::Fill).height(Length::Fill)
     }
 
     /// Shows the tab, measuring the drive when it was not open.
@@ -171,10 +152,10 @@ impl App {
                 self.space_progress = None;
                 self.space_chat_confirm = false;
                 if std::mem::take(&mut self.space_chat_run) {
-                    self.update_hermes_chat(HermesChatMessage::SpaceRunDone(log))
-                } else {
-                    Task::none()
+                    return self.update_hermes_chat(HermesChatMessage::SpaceRunDone(log));
                 }
+                // A run started in the tab: the pane of the tab sums it up, no chat tab opens.
+                self.update_hermes_chat(HermesChatMessage::SpaceRunDone(log))
             }
             Ask::SetJobProgress(tick) => {
                 if std::mem::take(&mut self.space_chat_confirm) {
@@ -555,11 +536,11 @@ impl App {
             &[
                 (
                     "{free}",
-                    &ncrs_ui_kit::format::size_shown(volume.available, self.lang),
+                    &ncrs_ui_kit::format::size_compact_gb(volume.available, self.lang),
                 ),
                 (
                     "{total}",
-                    &ncrs_ui_kit::format::size_shown(volume.total, self.lang),
+                    &ncrs_ui_kit::format::size_compact_gb(volume.total, self.lang),
                 ),
             ],
         ))

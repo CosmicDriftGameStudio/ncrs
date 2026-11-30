@@ -7,7 +7,7 @@
 
 use super::*;
 use ncrs_index::TargetId;
-use ncrs_intake::{SortSource, SortTarget};
+use ncrs_intake::{MailSortSource, SortSource, SortTarget};
 
 /// Added to the config's file name for the copy made before the first write
 /// of targets and sources.
@@ -15,6 +15,7 @@ pub const BACKUP_SUFFIX: &str = ".before-1.8.0";
 
 const TARGETS: &str = "targets";
 const SOURCES: &str = "sources";
+const MAIL_SOURCES: &str = "mail_sources";
 const NEXT_TARGET: &str = "next_target";
 /// The first number a `t<n>` id gets: `main` is the first target.
 const FIRST_NUMBERED_TARGET: i64 = 2;
@@ -151,6 +152,89 @@ pub fn remove_sort_source_with_home(
     })
 }
 
+/// Replaces the mail source of the same account and folder, or appends it.
+pub fn upsert_mail_source(
+    path: &Path,
+    source: &MailSortSource,
+) -> Result<Config, FilingWriteError> {
+    upsert_mail_source_with_home(path, source, home_from_env().as_deref())
+}
+
+pub fn upsert_mail_source_with_home(
+    path: &Path,
+    source: &MailSortSource,
+    home: Option<&Path>,
+) -> Result<Config, FilingWriteError> {
+    write_sorting(path, home, |filing| {
+        let mut list = take_list(filing, MAIL_SOURCES, path)?;
+        let index = list
+            .iter()
+            .position(|entry| mail_entry_is_at(entry, &source.account, &source.folder));
+        match index.and_then(|found| list.get_mut(found)) {
+            Some(entry) => fill_mail_source(entry, source),
+            None => {
+                let mut entry = toml_edit::Table::new();
+                fill_mail_source(&mut entry, source);
+                list.push(entry);
+            }
+        }
+        put_list(filing, MAIL_SOURCES, list);
+        Ok(())
+    })
+}
+
+/// Removes the mail source of `account` and `folder`. The list stays in the
+/// file, even when it is empty.
+pub fn remove_mail_source(
+    path: &Path,
+    account: &str,
+    folder: &str,
+) -> Result<Config, FilingWriteError> {
+    remove_mail_source_with_home(path, account, folder, home_from_env().as_deref())
+}
+
+pub fn remove_mail_source_with_home(
+    path: &Path,
+    account: &str,
+    folder: &str,
+    home: Option<&Path>,
+) -> Result<Config, FilingWriteError> {
+    write_sorting(path, home, |filing| {
+        let mut list = take_list(filing, MAIL_SOURCES, path)?;
+        let found = list
+            .iter()
+            .position(|entry| mail_entry_is_at(entry, account, folder));
+        if let Some(index) = found {
+            list.remove(index);
+        }
+        put_list(filing, MAIL_SOURCES, list);
+        Ok(())
+    })
+}
+
+fn mail_entry_is_at(entry: &toml_edit::Table, account: &str, folder: &str) -> bool {
+    let text = |key: &str| entry.get(key).and_then(toml_edit::Item::as_str);
+    text("account").is_some_and(|found| found.trim() == account) && text("folder") == Some(folder)
+}
+
+fn fill_mail_source(entry: &mut toml_edit::Table, source: &MailSortSource) {
+    entry.insert("account", toml_edit::value(source.account.as_str()));
+    entry.insert("folder", toml_edit::value(source.folder.as_str()));
+    for (key, text) in [("include", &source.include), ("exclude", &source.exclude)] {
+        if text.is_empty() {
+            entry.remove(key);
+        } else {
+            entry.insert(key, toml_edit::value(text.as_str()));
+        }
+    }
+    let mut targets = toml_edit::Array::new();
+    for id in &source.targets {
+        targets.push(id.as_str());
+    }
+    entry.insert("targets", toml_edit::value(targets));
+    entry.insert("when", toml_edit::value(watch_word(source.watch)));
+}
+
 /// Like `write_edited`, on the `[modules.filing]` table, and the first write
 /// of the new form migrates the old one and keeps a copy of the old file.
 fn write_sorting(
@@ -170,7 +254,9 @@ fn write_sorting(
         .ok_or_else(|| not_a_table(path, "modules"))?;
     let filing =
         sub_table(modules, "filing", false).ok_or_else(|| not_a_table(path, "modules.filing"))?;
-    let first_of_the_new_form = filing.get(TARGETS).is_none() && filing.get(SOURCES).is_none();
+    let first_of_the_new_form = filing.get(TARGETS).is_none()
+        && filing.get(SOURCES).is_none()
+        && filing.get(MAIL_SOURCES).is_none();
     if first_of_the_new_form {
         let derived = before.map(|config| config.filing).unwrap_or_default();
         migrate(filing, path, &derived)?;

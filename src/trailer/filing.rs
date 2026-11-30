@@ -217,6 +217,7 @@ pub(in crate::trailer) fn filing(recorder: &mut Recorder) {
     recorder.show_app(
         dense_showcase_app().showing_filing_for_test(ncrs_filing_view::State {
             session: Some(session),
+            mail: None,
         }),
     );
 

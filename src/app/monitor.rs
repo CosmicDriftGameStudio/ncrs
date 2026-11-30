@@ -13,6 +13,7 @@ impl App {
     pub(in crate::app) fn monitor_view_ctx(&self) -> ncrs_monitor::ViewCtx<'_> {
         ncrs_monitor::ViewCtx {
             disk_warning: self.disk_warning_percent(),
+            space_key: self.monitor.space.key.as_str(),
             lang: self.lang,
             palette: &self.palette,
             window_size: self.window_size,

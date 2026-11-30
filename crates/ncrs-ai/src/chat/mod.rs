@@ -11,6 +11,8 @@ mod grammar;
 mod intent;
 #[cfg(all(test, feature = "llama"))]
 mod live;
+mod mail_condition;
+mod mail_draft;
 mod name_proposal;
 mod parse;
 #[cfg(all(test, feature = "llama"))]
@@ -27,6 +29,14 @@ pub use grammar::chat_grammar;
 pub use intent::{
     ChatIntent, ChatModel, FolderFacts, NameBlock, NameSpec, Order, QuestionKind, Schedule,
     SpaceAsk, Transfer, EVERY_AREA, NAME_SEPARATORS,
+};
+pub use mail_condition::{
+    mail_condition_grammar, mail_condition_user_message, parse_mail_condition,
+    MailConditionRequest, MailSample, MAIL_CONDITION_SYSTEM_PROMPT, MAX_CONDITION_WORD_CHARS,
+};
+pub use mail_draft::{
+    draft_grammar, draft_user_message, parse_draft, DraftRequest, DRAFT_SYSTEM_PROMPT,
+    MAX_DRAFT_CHARS,
 };
 pub use name_proposal::propose_name_spec;
 pub use parse::parse_chat_reply;

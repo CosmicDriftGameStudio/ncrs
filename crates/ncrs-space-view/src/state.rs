@@ -3,12 +3,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use ncrs_space::decide::DecideKind;
 use ncrs_space::{Group, LoggedRun, RunLog, Scan, UnknownUse};
 
 use crate::confirm::{ConfirmKind, ConfirmState, RunPlan};
 use crate::decide::DecideState;
 use crate::message::DecideTarget;
-use crate::rows::{matches_filter, rows_of, DisplayRow, Item, GROUP_ORDER};
+use crate::rows::{matches_filter, rows_of, DisplayRow, Item, RowKind, GROUP_ORDER};
 
 /// A measure that runs: the flag stops it, `bytes` is what it has counted so far.
 #[derive(Debug, Clone)]
@@ -31,7 +32,7 @@ pub struct Running {
 }
 
 /// The merged worktrees listed before the rest folds into one row.
-pub const WORKTREES_SHOWN: usize = 8;
+pub const WORKTREES_SHOWN: usize = 4;
 
 /// How the last run ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,8 +72,22 @@ impl ResultState {
         self.log.rows.iter().find(|row| row.path == path)
     }
 
-    pub fn is_deleted(&self, path: &Path) -> bool {
-        self.logged(path).is_some_and(|row| row.outcome.is_ok())
+    /// What the run did to a row: what its folders freed together, or the first skip among
+    /// them; none when the run did not reach it.
+    pub fn outcome_of(&self, row: &DisplayRow) -> Option<Result<u64, &ncrs_space::Skip>> {
+        let mut freed: Option<u64> = None;
+        for path in &row.members {
+            match self.logged(path).map(|logged| &logged.outcome) {
+                Some(Err(skip)) => return Some(Err(skip)),
+                Some(Ok(bytes)) => freed = Some(freed.unwrap_or(0).saturating_add(*bytes)),
+                None => {}
+            }
+        }
+        freed.map(Ok)
+    }
+
+    pub fn is_row_deleted(&self, row: &DisplayRow) -> bool {
+        matches!(self.outcome_of(row), Some(Ok(_)))
     }
 }
 
@@ -110,6 +125,10 @@ pub struct State {
     pub show_rules: bool,
     /// All merged worktrees are listed, not only the first ones.
     pub worktrees_expanded: bool,
+    /// The folders of the merged Rust-build row are listed under it.
+    pub builds_expanded: bool,
+    /// The log panel under the result is folded to its title line.
+    pub log_folded: bool,
     /// A measure that ended while the result was up: the rows follow when it closes, so
     /// the deleted ones stay in the list as the run left them.
     pub pending_scan: Option<Arc<Scan>>,
@@ -299,6 +318,26 @@ impl State {
         self.rows.iter().filter(move |row| row.group == group)
     }
 
+    /// The decide folders the Hermes pane offers a button for after a run: Downloads first,
+    /// then the session logs, each only when it is in the scan and can go to the trash.
+    pub fn offered_targets(&self) -> Vec<DecideTarget> {
+        let has = |wanted: DecideTarget| {
+            self.group_rows(Group::Decide).any(|row| {
+                row.can_trash()
+                    && match wanted {
+                        DecideTarget::Downloads => row.kind == RowKind::Downloads,
+                        DecideTarget::SessionLogs => {
+                            row.kind == RowKind::Place(DecideKind::SessionLogs)
+                        }
+                    }
+            })
+        };
+        [DecideTarget::Downloads, DecideTarget::SessionLogs]
+            .into_iter()
+            .filter(|target| has(*target))
+            .collect()
+    }
+
     pub fn group_bytes(&self, group: Group) -> u64 {
         self.group_rows(group)
             .fold(0, |sum, row| sum.saturating_add(row.bytes))
@@ -321,7 +360,7 @@ impl State {
     pub fn is_done(&self, row: &DisplayRow) -> bool {
         self.result
             .as_ref()
-            .is_some_and(|result| result.is_deleted(&row.path))
+            .is_some_and(|result| result.is_row_deleted(row))
     }
 
     /// The ticked rows of the group that the last run did not delete already.
@@ -334,6 +373,18 @@ impl State {
             .fold(0, |sum, row| sum.saturating_add(row.bytes))
     }
 
+    /// What would be free after the safe rows that are ticked are deleted: the worktrees are a
+    /// second step with their own button, so they are not in it.
+    pub fn free_after_safe(&self) -> Option<u64> {
+        let volume = self.volume_now()?;
+        Some(
+            volume
+                .available
+                .min(volume.total)
+                .saturating_add(self.open_ticked_bytes(Group::Safe)),
+        )
+    }
+
     pub fn open_ticked_count(&self, group: Group) -> usize {
         self.open_ticked_rows(group).count()
     }
@@ -344,7 +395,8 @@ impl State {
             return 0;
         };
         self.group_rows(group)
-            .filter_map(|row| result.logged(&row.path)?.outcome.as_ref().ok().copied())
+            .flat_map(|row| row.members.iter())
+            .filter_map(|path| result.logged(path)?.outcome.as_ref().ok().copied())
             .fold(0, u64::saturating_add)
     }
 
@@ -368,7 +420,12 @@ impl State {
         self.unticked
             .retain(|path| rows.iter().any(|row| &row.path == path));
         if self.cursor_index().is_none() {
-            self.cursor = self.items().first().map(|item| self.key_of(*item));
+            let items = self.items();
+            let first = items
+                .iter()
+                .find(|item| matches!(item, Item::Row(_)))
+                .or_else(|| items.first());
+            self.cursor = first.map(|item| self.key_of(*item));
         }
     }
 

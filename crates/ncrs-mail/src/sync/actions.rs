@@ -1,0 +1,175 @@
+//! What the user does to a mail on the server. The caller names the place of the mail; for a Gmail
+//! account that is the place in `All Mail`, because the uid of a label place is the one of
+//! `All Mail`.
+
+use futures_util::TryStreamExt as _;
+use ncrs_index::MailPlace;
+
+use crate::connect::protocol_error;
+use crate::error::MailError;
+
+use super::read_mail::part_bytes;
+use super::session::ImapSession;
+use super::special::{find_special_folder, SpecialFolder};
+
+pub async fn mark_seen(session: &mut ImapSession, folder: &str, uid: u32) -> Result<(), MailError> {
+    session.select(folder).await.map_err(protocol_error)?;
+    store_flags(session, uid, "+FLAGS (\\Seen)").await
+}
+
+/// `MOVE` where the server has it, else a copy, a `\Deleted` mark and an expunge.
+pub async fn move_to(
+    session: &mut ImapSession,
+    from_folder: &str,
+    uid: u32,
+    to_folder: &str,
+) -> Result<(), MailError> {
+    session.select(from_folder).await.map_err(protocol_error)?;
+    let capabilities = session.capabilities().await.map_err(protocol_error)?;
+    let has_move = capabilities.has_str("MOVE");
+    let has_uid_expunge = capabilities.has_str("UIDPLUS");
+    let uid_text = uid.to_string();
+    if has_move {
+        return session
+            .uid_mv(&uid_text, to_folder)
+            .await
+            .map_err(protocol_error);
+    }
+    session
+        .uid_copy(&uid_text, to_folder)
+        .await
+        .map_err(protocol_error)?;
+    store_flags(session, uid, "+FLAGS (\\Deleted)").await?;
+    // A plain EXPUNGE would also remove every mail another client flagged as deleted in this
+    // folder; without UIDPLUS the original stays flagged until the user's mail program expunges.
+    if has_uid_expunge {
+        let _gone: Vec<_> = session
+            .uid_expunge(&uid_text)
+            .await
+            .map_err(protocol_error)?
+            .try_collect()
+            .await
+            .map_err(protocol_error)?;
+    }
+    Ok(())
+}
+
+/// Moves the mail to the folder the server marks as trash.
+pub async fn to_trash(
+    session: &mut ImapSession,
+    from_folder: &str,
+    uid: u32,
+) -> Result<(), MailError> {
+    let trash = find_special_folder(session, SpecialFolder::Trash)
+        .await?
+        .ok_or_else(|| MailError::Protocol("the server has no trash folder".to_owned()))?;
+    move_to(session, from_folder, uid, &trash).await
+}
+
+/// Saves `raw` (an RFC 822 message) as a draft in the folder the server marks for drafts; returns
+/// that folder.
+pub async fn append_draft(session: &mut ImapSession, raw: &[u8]) -> Result<String, MailError> {
+    let drafts = find_special_folder(session, SpecialFolder::Drafts)
+        .await?
+        .ok_or_else(|| MailError::Protocol("the server has no drafts folder".to_owned()))?;
+    session
+        .append(&drafts, Some("(\\Draft \\Seen)"), None, raw)
+        .await
+        .map_err(protocol_error)?;
+    Ok(drafts)
+}
+
+/// Files a sent message in the folder the server marks as sent, as read; returns that folder.
+pub async fn append_sent(session: &mut ImapSession, raw: &[u8]) -> Result<String, MailError> {
+    let sent = find_special_folder(session, SpecialFolder::Sent)
+        .await?
+        .ok_or_else(|| MailError::Protocol("the server has no sent folder".to_owned()))?;
+    session
+        .append(&sent, Some("(\\Seen)"), None, raw)
+        .await
+        .map_err(protocol_error)?;
+    Ok(sent)
+}
+
+/// The bytes of one attachment, fetched from the server when it is needed. `part` is the part
+/// number the index holds for the attachment.
+pub async fn fetch_attachment(
+    session: &mut ImapSession,
+    place: &MailPlace,
+    part: &str,
+) -> Result<Vec<u8>, MailError> {
+    let mailbox = session
+        .examine(&place.folder)
+        .await
+        .map_err(protocol_error)?;
+    if mailbox.uid_validity != Some(place.uidvalidity) {
+        return Err(MailError::Protocol(
+            "the folder was renumbered since the mail was read".to_owned(),
+        ));
+    }
+    let fetches: Vec<_> = session
+        .uid_fetch(place.uid.to_string(), "(UID BODY.PEEK[])")
+        .await
+        .map_err(protocol_error)?
+        .try_collect()
+        .await
+        .map_err(protocol_error)?;
+    fetches
+        .iter()
+        .find_map(|fetch| fetch.body())
+        .and_then(|raw| part_bytes(raw, part))
+        .ok_or_else(|| MailError::Protocol("the server has no such attachment".to_owned()))
+}
+
+async fn store_flags(session: &mut ImapSession, uid: u32, change: &str) -> Result<(), MailError> {
+    let _changed: Vec<_> = session
+        .uid_store(uid.to_string(), change)
+        .await
+        .map_err(protocol_error)?
+        .try_collect()
+        .await
+        .map_err(protocol_error)?;
+    Ok(())
+}
+
+/// The uid the mail with this Message-ID has in `folder`; `None` when it is not there.
+pub async fn find_uid_by_message_id(
+    session: &mut ImapSession,
+    folder: &str,
+    message_id: &str,
+) -> Result<Option<u32>, MailError> {
+    session.select(folder).await.map_err(protocol_error)?;
+    let clean: String = message_id
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect::<String>()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    let found = session
+        .uid_search(format!("HEADER Message-ID \"{clean}\""))
+        .await
+        .map_err(protocol_error)?;
+    Ok(found.into_iter().max())
+}
+
+/// Moves the mail with this Message-ID from `from_folder` back to `to_folder`. A server with
+/// UIDPLUS names the new uid after a move, but not every move path reports it; the search by
+/// Message-ID works the same for all of them.
+pub async fn restore(
+    session: &mut ImapSession,
+    from_folder: &str,
+    message_id: &str,
+    to_folder: &str,
+) -> Result<(), MailError> {
+    let uid = find_uid_by_message_id(session, from_folder, message_id)
+        .await?
+        .ok_or_else(|| MailError::Protocol("the mail is not in that folder any more".to_owned()))?;
+    move_to(session, from_folder, uid, to_folder).await
+}
+
+/// The folder the server marks as trash.
+pub async fn trash_folder(session: &mut ImapSession) -> Result<String, MailError> {
+    find_special_folder(session, SpecialFolder::Trash)
+        .await?
+        .ok_or_else(|| MailError::Protocol("the server has no trash folder".to_owned()))
+}

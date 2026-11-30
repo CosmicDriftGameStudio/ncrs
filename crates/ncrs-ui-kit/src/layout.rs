@@ -29,7 +29,7 @@ pub const SETTINGS_NAV_WIDTH: f32 = 232.0;
 /// The page of the settings tab does not grow wider than this.
 pub const SETTINGS_PAGE_MAX_WIDTH: f32 = 760.0;
 /// The page Einsortieren, whose rows have several columns.
-pub const SETTINGS_WIDE_PAGE_MAX_WIDTH: f32 = 1400.0;
+pub const SETTINGS_WIDE_PAGE_MAX_WIDTH: f32 = 1500.0;
 /// Control column of a setting whose control is a row of options.
 pub const SETTINGS_WIDE_CONTROL_WIDTH: f32 = 460.0;
 
@@ -85,8 +85,11 @@ pub const SEARCH_HEADER_HEIGHT: f32 =
 pub const SEARCH_FOLDER_ROW_HEIGHT: f32 = 32.0;
 /// The row that opens the hits as a list, below the summary line.
 pub const SEARCH_HIT_ROW_HEIGHT: f32 = 28.0;
-/// What the filter row, its hint and the taller summary row add to the header.
-pub const SEARCH_FILTER_EXTRA_HEIGHT: f32 = 64.0;
+/// The row that chooses between files, mails and both, with the gap above it.
+pub const SEARCH_ORIGIN_EXTRA_HEIGHT: f32 = 28.0 + spacing::XS;
+/// What the origin row, the filter row, its hint and the taller summary row
+/// add to the header.
+pub const SEARCH_FILTER_EXTRA_HEIGHT: f32 = 64.0 + SEARCH_ORIGIN_EXTRA_HEIGHT;
 /// What the field for the text in files, with its toggles, adds to the header.
 pub const SEARCH_CONTENT_EXTRA_HEIGHT: f32 = 32.0;
 

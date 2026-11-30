@@ -244,6 +244,10 @@ pub struct FilingSection {
     pub targets: Option<Spanned<Vec<TargetEntry>>>,
     #[serde(default)]
     pub sources: Option<Spanned<Vec<SourceEntry>>>,
+    /// Folders of mail accounts to file from; like `sources`, `Some` even
+    /// for an empty list.
+    #[serde(default)]
+    pub mail_sources: Option<Spanned<Vec<MailSourceEntry>>>,
     /// The number the next `t<n>` target id starts from; ids of deleted
     /// targets are never handed out again.
     #[serde(default)]
@@ -310,6 +314,9 @@ pub struct AiSection {
     /// The servers folder structure and file names may be sent to.
     #[serde(default)]
     pub consented_folders: Option<Vec<String>>,
+    /// The servers mail text, sender and subject may be sent to.
+    #[serde(default)]
+    pub consented_mail: Option<Vec<String>>,
 }
 
 impl AiSection {
@@ -322,6 +329,7 @@ impl AiSection {
             inbox: of(&self.consented_inbox),
             archive: of(&self.consented_archive),
             folders: of(&self.consented_folders),
+            mail: of(&self.consented_mail),
         }
     }
 
@@ -330,7 +338,8 @@ impl AiSection {
     pub fn legacy_agreement_dropped(&self) -> bool {
         let has_own = self.consented_inbox.is_some()
             || self.consented_archive.is_some()
-            || self.consented_folders.is_some();
+            || self.consented_folders.is_some()
+            || self.consented_mail.is_some();
         let agreed_before = self
             .consented_origins
             .as_ref()
@@ -474,6 +483,8 @@ pub struct Filing {
     pub targets: Vec<TargetSetting>,
     /// Folders files are taken from, in the order of the file.
     pub sources: Vec<SourceSetting>,
+    /// Folders of mail accounts mails are taken from, in the order of the file.
+    pub mail_sources: Vec<MailSourceSetting>,
     /// Target entries that could not be used at all (no valid id), each with
     /// the reason.
     pub dropped_entries: Vec<String>,
@@ -504,6 +515,7 @@ impl Default for Filing {
             locations: Vec::new(),
             targets: Vec::new(),
             sources: Vec::new(),
+            mail_sources: Vec::new(),
             dropped_entries: Vec::new(),
             load: Load::default(),
             ai: AiSetting::default(),

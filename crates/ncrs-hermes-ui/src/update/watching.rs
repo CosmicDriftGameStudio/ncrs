@@ -260,6 +260,8 @@ mod tests {
             trash: Bin(ncrs_fs::system_trash(None)),
             filing_tab_source,
             config_path: None,
+            mail_accounts: &[],
+            mail_server: None,
             home: &nowhere,
             filing_status_shortcut: None,
             active_panel_path: &nowhere,

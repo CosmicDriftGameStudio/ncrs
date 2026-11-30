@@ -11,7 +11,7 @@ use ncrs_intake::{canonical_path, LocationTransfer, OnNoText, OnSeveralTargets, 
 
 use ncrs_config::config::Filing;
 
-use crate::source_dialog::SourceField;
+use crate::source_dialog::{MailAccountChoice, SourceField, SourceMedium};
 
 /// Runs listed before "Show all".
 pub const RUNS_SHOWN: usize = 3;
@@ -24,6 +24,23 @@ pub struct SortingPage {
     pub all_runs: bool,
     /// The source whose folder is being chosen again.
     pub repick: Option<PathBuf>,
+    /// The mail accounts of the config, to name the mail sources.
+    pub accounts: Vec<MailAccountChoice>,
+    /// What the index counted per mail account; empty until read.
+    pub facts: Vec<SourceFacts>,
+}
+
+/// What the index knows of the mails of one account, for the rows of its mail sources.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct SourceFacts {
+    /// The id of the account.
+    pub account: String,
+    pub mails: u64,
+    /// The first day of the period, worded.
+    pub since_day: Option<String>,
+    pub new_mails: u64,
+    /// The server rejected the password; the clock time of the last sync that worked, worded.
+    pub rejected_after: Option<String>,
 }
 
 /// Why a source does something, or nothing, right now.
@@ -100,9 +117,20 @@ pub fn source_state(setting: &SourceSetting, access: Option<&SortingAccess>) -> 
 #[derive(Debug, Clone, PartialEq)]
 pub enum SortingMessage {
     Loaded(Box<Result<Loaded, String>>),
+    /// The counts of the mails per account.
+    MailFacts(Vec<SourceFacts>),
+    /// "Show plan" in the header: the plan of the mail sources.
+    ShowMailPlan,
     AddSource,
     ChangeSource(usize),
     RemoveSource(usize),
+    /// The mail source at this place of `Filing.mail_sources`.
+    ChangeMailSource(usize),
+    RemoveMailSource(usize),
+    SetMedium(SourceMedium),
+    /// The id of the account.
+    SetMailAccount(String),
+    MailFolder(String),
     /// "Choose folder again": the entry keeps everything but its folder.
     RepickSource(usize),
     /// The files of the source that wait for an answer, in the plan.

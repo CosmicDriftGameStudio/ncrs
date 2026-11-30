@@ -6,15 +6,21 @@ use iced::widget::operation;
 use iced::Task;
 use ncrs_core::INDEX_NOT_OPEN;
 use ncrs_filing::filing::FilingModule;
-use ncrs_filing::rules_work::{try_in_target, DocumentForRule, RuleChange, RulesAccess, SortTry};
-use ncrs_index::{DocumentId, TargetId};
-use ncrs_intake::SortSource;
+use ncrs_filing::rules_work::{
+    try_in_target, DocumentForRule, RuleChange, RuleTry, RulesAccess, SortTry,
+};
+use ncrs_filing::sorting::{try_mail_rule, MailCandidate};
+use ncrs_index::{DocumentId, RuleId, RuleStage, TargetId};
+use ncrs_intake::{MailSortSource, SortSource};
 use ncrs_ui_kit::focus::release_focus;
 
 use crate::action::Action;
+use crate::automatic_ask::AutomaticAsk;
 use crate::ctx::Ctx;
 use crate::message::{Message, RuleFormMessage, RulesMessage};
-use crate::rule_form::{FormTry, RuleForm, RulePrefill, RuleSave, TRY_DEBOUNCE};
+use crate::rule_form::{
+    FormTry, MailProposal, MailWrite, RuleForm, RulePrefill, RuleSave, TRY_DEBOUNCE,
+};
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
 
@@ -36,7 +42,66 @@ pub fn update(
                     Err(detail) => view.failed(detail),
                 }
             }
+            if let Some(rule) = hermes.rule_to_edit.take() {
+                let at = hermes
+                    .rules
+                    .as_ref()
+                    .and_then(|view| view.rows().iter().position(|listed| listed.rule.id == rule));
+                if let (Some(view), Some(index)) = (hermes.rules.as_mut(), at) {
+                    view.begin_edit(index);
+                }
+            }
             schedule_rule_try(hermes)
+        }
+        RulesMessage::AskAutomatic { rule, oks } => {
+            hermes.automatic.push(AutomaticAsk { rule, oks });
+            Task::none()
+        }
+        RulesMessage::AutomaticAnswer(yes) => {
+            let Some(ask) = hermes.automatic.take_current() else {
+                return Task::none();
+            };
+            if !yes {
+                return Task::none();
+            }
+            let Some(access) = hermes.filing.as_ref().and_then(FilingModule::rules_access) else {
+                actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
+                return Task::none();
+            };
+            Task::perform(
+                tokio::task::spawn_blocking(move || {
+                    access.set_rule_stage(ask.rule, RuleStage::Automatic)
+                }),
+                |joined| {
+                    let result = joined.unwrap_or_else(|join| Err(join.to_string()));
+                    Message::Rules(RulesMessage::AutomaticSet(result))
+                },
+            )
+        }
+        RulesMessage::AutomaticSet(result) => match result {
+            Ok(()) => {
+                actions.push(Action::RulesChanged);
+                Task::batch([
+                    reload(hermes),
+                    super::activity::read(hermes).unwrap_or_else(Task::none),
+                ])
+            }
+            Err(detail) => {
+                actions.push(Action::ShowError(detail));
+                Task::none()
+            }
+        },
+        RulesMessage::MailsLoaded { generation, result } => {
+            if generation != hermes.rules_generation {
+                return Task::none();
+            }
+            if let Some(view) = hermes.rules.as_mut() {
+                match result {
+                    Ok(mails) => view.set_mails(mails),
+                    Err(detail) => view.failed(detail),
+                }
+            }
+            Task::none()
         }
         RulesMessage::ToggleAt(index) => {
             let change = hermes
@@ -106,6 +171,12 @@ pub fn update(
             }
             Task::none()
         }
+        RulesMessage::MailTried { generation, result } => {
+            if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
+                form.mail_try_answered(generation, result);
+            }
+            Task::none()
+        }
         RulesMessage::DocumentLoaded(result) => match result {
             Ok(Some(document)) => {
                 document_loaded(hermes, document, ctx);
@@ -172,7 +243,10 @@ fn cancel_rule_form(hermes: &mut Hermes) -> bool {
 /// Closes the dialog that is up: the delete question or the form.
 pub fn close_dialog(hermes: &mut Hermes) -> Task<Message> {
     if let Some(view) = hermes.rules.as_mut() {
-        if !view.cancel_delete() {
+        let backed_out_of_automatic = view
+            .form_mut()
+            .is_some_and(|form| std::mem::take(&mut form.confirming_automatic));
+        if !backed_out_of_automatic && !view.cancel_delete() {
             view.cancel_form();
         }
     }
@@ -229,7 +303,7 @@ pub fn open_rule_form(
 }
 
 /// The form changed: its try waits for the form to rest.
-fn schedule_rule_try(hermes: &mut Hermes) -> Task<Message> {
+pub(in crate::update) fn schedule_rule_try(hermes: &mut Hermes) -> Task<Message> {
     let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) else {
         return Task::none();
     };
@@ -260,6 +334,14 @@ fn run_rule_try(hermes: &mut Hermes, generation: u64, ctx: &Ctx<'_>) -> Task<Mes
     else {
         return Task::none();
     };
+    let mail_proposal = hermes
+        .rules
+        .as_ref()
+        .and_then(RulesPage::form)
+        .and_then(|form| form.mail_proposal.clone());
+    if let Some(proposal) = mail_proposal {
+        return run_mail_try(hermes, generation, ctx, target, rule, proposal);
+    }
     let source = trial_source(hermes, &target);
     let access = hermes
         .filing
@@ -290,6 +372,53 @@ fn run_rule_try(hermes: &mut Hermes, generation: u64, ctx: &Ctx<'_>) -> Task<Mes
     )
 }
 
+/// The dry run of a proposed mail rule over the mails of its account.
+fn run_mail_try(
+    hermes: &mut Hermes,
+    generation: u64,
+    ctx: &Ctx<'_>,
+    target: TargetId,
+    rule: RuleTry,
+    proposal: MailProposal,
+) -> Task<Message> {
+    let Some(access) = hermes
+        .filing
+        .as_ref()
+        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
+    else {
+        if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
+            form.mail_try_answered(generation, Err(INDEX_NOT_OPEN.to_owned()));
+        }
+        return Task::none();
+    };
+    let sources: Vec<MailSortSource> = hermes
+        .filing_config
+        .mail_sources
+        .iter()
+        .map(|setting| setting.source.clone())
+        .collect();
+    let candidate = MailCandidate {
+        target,
+        replaces: rule.replaces,
+        spec: rule.spec,
+    };
+    Task::perform(
+        tokio::task::spawn_blocking(move || {
+            try_mail_rule(
+                &access,
+                &sources,
+                &proposal.account,
+                &candidate,
+                &proposal.before,
+            )
+        }),
+        move |joined| {
+            let result = joined.unwrap_or_else(|join| Err(join.to_string()));
+            Message::Rules(RulesMessage::MailTried { generation, result })
+        },
+    )
+}
+
 fn update_rule_form(
     hermes: &mut Hermes,
     message: RuleFormMessage,
@@ -301,7 +430,8 @@ fn update_rule_form(
     match message {
         RuleFormMessage::Save => {
             let save = view.begin_save();
-            run_rule_save(hermes, save)
+            let mail = view.form().map(RuleForm::mail_write).unwrap_or_default();
+            run_rule_save(hermes, save, mail)
         }
         RuleFormMessage::Cancel => {
             cancel_rule_form(hermes);
@@ -384,16 +514,43 @@ fn run_rules_load(hermes: &mut Hermes) -> Task<Message> {
     let Some(access) = rules_access(hermes) else {
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || access.load()),
-        move |joined| {
-            let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-            Message::Rules(RulesMessage::Loaded { generation, result })
-        },
-    )
+    let mails_access = access.clone();
+    Task::batch([
+        Task::perform(
+            tokio::task::spawn_blocking(move || mails_access.rule_mails()),
+            move |joined| {
+                let result = joined.unwrap_or_else(|join| Err(join.to_string()));
+                Message::Rules(RulesMessage::MailsLoaded { generation, result })
+            },
+        ),
+        Task::perform(
+            tokio::task::spawn_blocking(move || access.load()),
+            move |joined| {
+                let result = joined.unwrap_or_else(|join| Err(join.to_string()));
+                Message::Rules(RulesMessage::Loaded { generation, result })
+            },
+        ),
+    ])
 }
 
-fn run_rule_save(hermes: &mut Hermes, requested: Option<RuleSave>) -> Task<Message> {
+/// The rule first, then what of its mail part the form changed: the mail part
+/// needs the id of the rule.
+fn save_with_mail(access: &RulesAccess, save: RuleSave, mail: MailWrite) -> Result<RuleId, String> {
+    let id = access.save(save)?;
+    if let Some(folder) = mail.move_to {
+        access.set_rule_mail_move_to(id, folder.as_deref())?;
+    }
+    if let Some(stage) = mail.stage {
+        access.set_rule_stage(id, stage)?;
+    }
+    Ok(id)
+}
+
+fn run_rule_save(
+    hermes: &mut Hermes,
+    requested: Option<RuleSave>,
+    mail: MailWrite,
+) -> Task<Message> {
     let Some(save) = requested else {
         return Task::none();
     };
@@ -405,7 +562,7 @@ fn run_rule_save(hermes: &mut Hermes, requested: Option<RuleSave>) -> Task<Messa
         return Task::none();
     };
     Task::perform(
-        tokio::task::spawn_blocking(move || access.save(save)),
+        tokio::task::spawn_blocking(move || save_with_mail(&access, save, mail)),
         move |joined| {
             let result = joined.unwrap_or_else(|join| Err(join.to_string()));
             Message::Rules(RulesMessage::Form(RuleFormMessage::Saved {

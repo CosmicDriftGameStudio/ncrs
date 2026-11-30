@@ -349,6 +349,15 @@ package_app_with_binary() {
 
   package_app "$stage_root/ncrs-swapped" "$@"
   plutil -replace CFBundleIdentifier -string "$bundle_id" "$(absolute "$out_dir")/ncrs.app/Contents/Info.plist"
+  # Only the sandboxed builds take the Outlook sign-in through the app's own
+  # URL; a Homebrew copy with the scheme could catch the redirect and drop it.
+  /usr/libexec/PlistBuddy \
+    -c "Add :CFBundleURLTypes array" \
+    -c "Add :CFBundleURLTypes:0 dict" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLName string dev.cosmicdrift.ncrs.auth" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes array" \
+    -c "Add :CFBundleURLTypes:0:CFBundleURLSchemes:0 string msauth.dev.cosmicdrift.ncrs" \
+    "$(absolute "$out_dir")/ncrs.app/Contents/Info.plist"
   rm -rf "$stage_root"
 }
 

@@ -5,9 +5,13 @@ use crate::app::*;
 use ncrs_config::SettingsFeature;
 pub(in crate::app) use ncrs_hermes_ui::documents_facts::ai_detail;
 use ncrs_hermes_ui::documents_facts::read_documents_facts;
+use ncrs_hermes_ui::sorting_page::SourceFacts;
 use ncrs_i18n::Msg;
 use ncrs_pipeline::RunnerState;
-use ncrs_settings::facts::{AiState, DocumentsFacts, LoadedFacts};
+use ncrs_settings::facts::{
+    AiState, DocumentsFacts, LoadedFacts, MailAccountFacts, MailFacts, MailFolderFact,
+    MailLearning, MailLearningCounts, MailSyncState,
+};
 use ncrs_settings::folders::AddAs;
 
 /// How often the Index page may read its facts again while filing runs.
@@ -32,7 +36,22 @@ impl App {
                 counts.archive_documents_with_text,
             ),
         };
+        let learning = match tile {
+            crate::hermes_overview::AiTile::Off => MailLearning::HermesOff,
+            crate::hermes_overview::AiTile::NotLoaded
+            | crate::hermes_overview::AiTile::Downloading { .. }
+            | crate::hermes_overview::AiTile::Failed(_) => MailLearning::ModelMissing,
+            _ => MailLearning::StartsAfterSync,
+        };
         DocumentsFacts {
+            mail: self.mail_facts(
+                &learning,
+                self.mail_server_host(&tile),
+                state
+                    .mail_facts
+                    .as_deref()
+                    .filter(|known| !known.is_empty()),
+            ),
             documents,
             understood,
             work_left: !paused && with_text > understood,
@@ -70,6 +89,116 @@ impl App {
                 crate::hermes_overview::AiTile::Failed(_) => AiState::Failed,
             },
         }
+    }
+
+    /// What the index and the open Mail tab know of each account: the counts, the last sync and
+    /// the rules from the index, the unread mails and the running sync from the tab.
+    fn mail_facts(
+        &self,
+        learning: &MailLearning,
+        server: Option<String>,
+        from_index: Option<&[MailAccountFacts]>,
+    ) -> MailFacts {
+        let accounts = self
+            .mail_accounts
+            .iter()
+            .map(|account| {
+                let mut facts = from_index
+                    .and_then(|known| known.iter().find(|facts| facts.id == account.id))
+                    .cloned()
+                    .unwrap_or_default();
+                facts.id = account.id.clone();
+                facts.learning = match (learning, facts.learning_counts.as_ref()) {
+                    (MailLearning::StartsAfterSync, Some(counts)) if account.learn => {
+                        MailLearning::Running {
+                            since: counts.since.clone(),
+                            proposals: counts.proposals,
+                            taken: counts.taken,
+                            with_ok: counts.with_ok,
+                            automatic: counts.automatic,
+                            new: counts.new,
+                            server: server.clone(),
+                        }
+                    }
+                    _ => learning.clone(),
+                };
+                let Some(mail) = self.mail.as_ref() else {
+                    return facts;
+                };
+                let counted = from_index.is_some();
+                for mailbox in mail
+                    .mailboxes
+                    .iter()
+                    .filter(|mailbox| mailbox.account == account.id)
+                {
+                    if !counted {
+                        facts.mails += mailbox.total as u64;
+                    }
+                    facts.new_mails += mailbox.unread as u64;
+                }
+                if let Some(sync) = mail.sync().filter(|sync| sync.account == account.id) {
+                    facts.sync = MailSyncState::Reading {
+                        done: sync.done as u64,
+                        total: sync.of as u64,
+                        minutes_left: mail.sync_minutes_left(self.wall_clock.now()),
+                    };
+                }
+                facts
+            })
+            .collect();
+        MailFacts { accounts }
+    }
+
+    /// The server the mail text goes to while learning, when the model runs off this computer.
+    fn mail_server_host(&self, tile: &crate::hermes_overview::AiTile) -> Option<String> {
+        let ncrs_config::config::AiSetting::Http { endpoint, .. } = &self.hermes.filing_config.ai
+        else {
+            return None;
+        };
+        if !matches!(tile, crate::hermes_overview::AiTile::OwnServer { .. })
+            || ncrs_ai::endpoint_is_local(endpoint) != Ok(false)
+        {
+            return None;
+        }
+        let origin = ncrs_ai::endpoint_origin(endpoint).ok()?;
+        let host = origin
+            .split_once("://")
+            .map_or(origin.as_str(), |(_, rest)| rest);
+        Some(host.to_owned())
+    }
+
+    /// Reads the figures of the mailboxes from the index in the background, once per change of the
+    /// mailbox list, for the pages that show them.
+    pub(in crate::app) fn load_mail_facts(&mut self) -> Task<Message> {
+        let (Some(index_path), Some(store)) = (
+            self.hermes.index_path.clone(),
+            self.hermes
+                .key_store
+                .as_ref()
+                .map(|handle| std::sync::Arc::clone(&handle.0)),
+        ) else {
+            return Task::none();
+        };
+        let Some(state) = self.settings.page.as_mut() else {
+            return Task::none();
+        };
+        if state.mail_facts_requested
+            || !matches!(
+                state.feature,
+                SettingsFeature::Servers | SettingsFeature::Index | SettingsFeature::Hermes
+            )
+        {
+            return Task::none();
+        }
+        state.mail_facts_requested = true;
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || read_mail_facts(&index_path, store.as_ref()))
+                    .await
+                    .unwrap_or_default()
+            },
+            |facts| Message::Settings(SettingsMessage::MailFactsLoaded(facts)),
+        )
     }
 
     /// Reads what the open Index page shows in the background, once per change
@@ -158,5 +287,181 @@ impl App {
                 result,
             })
         })
+    }
+}
+
+/// The counts the mail sources of the page Einsortieren show, per account.
+pub(in crate::app) fn source_facts(facts: &[MailAccountFacts]) -> Vec<SourceFacts> {
+    facts
+        .iter()
+        .map(|account| SourceFacts {
+            account: account.id.clone(),
+            mails: account.mails,
+            since_day: account.since_day.as_deref().map(german_day),
+            new_mails: account.new_mails,
+            rejected_after: matches!(
+                account.sync,
+                MailSyncState::Failed(ncrs_mail::MailError::PasswordRejected)
+            )
+            .then(|| account.last_sync.clone().unwrap_or_else(|| "–".to_owned())),
+        })
+        .collect()
+}
+
+/// "2024-11-27" as "27.11.2024"; text that is not a day stays as it is.
+fn german_day(day: &str) -> String {
+    chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").map_or_else(
+        |_| day.to_owned(),
+        |date| date.format("%d.%m.%Y").to_string(),
+    )
+}
+
+/// The figures of the mailboxes as the pages word them.
+pub(in crate::app) fn mail_facts_from_stats(
+    stats: Vec<ncrs_index::MailAccountStats>,
+    learning: &[ncrs_index::MailLearningStats],
+) -> Vec<MailAccountFacts> {
+    let day = |at: chrono::DateTime<chrono::Utc>| {
+        at.with_timezone(&chrono::Local)
+            .format("%Y-%m-%d")
+            .to_string()
+    };
+    stats
+        .into_iter()
+        .map(|stat| MailAccountFacts {
+            id: stat.account.clone(),
+            mails: stat.mails,
+            with_attachments: stat.with_attachments,
+            bytes: stat.bytes,
+            attachment_bytes: stat.attachment_bytes,
+            text_bytes: stat.text_bytes,
+            folders_total: stat.folders.len(),
+            folders: stat
+                .folders
+                .into_iter()
+                .map(|folder| MailFolderFact {
+                    name: folder.name,
+                    label: folder.label,
+                    mails: folder.mails,
+                })
+                .collect(),
+            since_day: stat.oldest.map(day),
+            last_sync: stat.last_sync.map(|at| {
+                at.with_timezone(&chrono::Local)
+                    .format("%Y-%m-%d %H:%M")
+                    .to_string()
+            }),
+            rules: stat.rules,
+            filed_files: stat.filed_files,
+            learning_counts: learning
+                .iter()
+                .find(|counts| counts.account == stat.account)
+                .map(learning_counts_of),
+            ..MailAccountFacts::default()
+        })
+        .collect()
+}
+
+/// What the Accounts page says of the learning of one mailbox, from what the index counted.
+pub(in crate::app) fn learning_counts_of(
+    counts: &ncrs_index::MailLearningStats,
+) -> MailLearningCounts {
+    MailLearningCounts {
+        since: counts
+            .since
+            .with_timezone(&chrono::Local)
+            .format("%d.%m.")
+            .to_string(),
+        proposals: counts.proposals,
+        taken: counts.taken,
+        with_ok: counts.with_ok,
+        automatic: counts.automatic,
+        new: counts.fresh,
+    }
+}
+
+fn read_mail_facts(
+    index_path: &std::path::Path,
+    store: &dyn ncrs_index::KeyStore,
+) -> Vec<MailAccountFacts> {
+    ncrs_index::Index::open(index_path, store)
+        .and_then(|index| Ok((index.mail_account_stats()?, index.mail_learning_stats()?)))
+        .map(|(stats, learning)| mail_facts_from_stats(stats, &learning))
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn facts_of_the_index_carry_counts_sync_and_rules_of_each_account() {
+        let at = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let facts = mail_facts_from_stats(
+            vec![ncrs_index::MailAccountStats {
+                account: "marc@gmail.com".to_owned(),
+                mails: 12_400,
+                with_attachments: 900,
+                bytes: 3_000_000_000,
+                text_bytes: 400_000_000,
+                attachment_bytes: 2_600_000_000,
+                folders: vec![
+                    ncrs_index::MailFolderStat {
+                        name: "INBOX".to_owned(),
+                        label: "Posteingang".to_owned(),
+                        mails: 1_363,
+                    },
+                    ncrs_index::MailFolderStat {
+                        name: "Archiv".to_owned(),
+                        label: "Archiv".to_owned(),
+                        mails: 0,
+                    },
+                ],
+                rules: 4,
+                filed_files: 31,
+                last_sync: Some(at),
+                oldest: Some(at),
+            }],
+            &[ncrs_index::MailLearningStats {
+                account: "marc@gmail.com".to_owned(),
+                since: at,
+                proposals: 17,
+                taken: 9,
+                with_ok: 6,
+                automatic: 3,
+                fresh: 4,
+            }],
+        );
+        let [one] = facts.as_slice() else {
+            panic!("one account expected");
+        };
+        assert_eq!(one.id, "marc@gmail.com");
+        assert_eq!((one.mails, one.with_attachments), (12_400, 900));
+        assert_eq!((one.rules, one.filed_files), (4, 31));
+        let counts = one.learning_counts.as_ref().expect("learning counts");
+        assert_eq!(
+            (
+                counts.proposals,
+                counts.taken,
+                counts.with_ok,
+                counts.automatic,
+                counts.new
+            ),
+            (17, 9, 6, 3, 4)
+        );
+        assert!(one
+            .last_sync
+            .as_deref()
+            .is_some_and(|time| time.contains("2023-11")));
+        assert!(one.since_day.is_some());
+        assert_eq!(
+            (one.attachment_bytes, one.text_bytes),
+            (2_600_000_000, 400_000_000)
+        );
+        assert_eq!(one.folders_total, 2);
+        assert_eq!(
+            (one.folders[0].label.as_str(), one.folders[0].mails),
+            ("Posteingang", 1_363)
+        );
     }
 }

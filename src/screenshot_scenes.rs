@@ -409,6 +409,7 @@ pub fn filing_tab(read: usize, done: bool) -> FilingState {
     }
     FilingState {
         session: Some(session),
+        mail: None,
     }
 }
 

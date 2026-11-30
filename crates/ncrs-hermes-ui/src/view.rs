@@ -4,8 +4,8 @@
 
 use std::path::Path;
 
-use iced::widget::Column;
-use iced::{Element, Size};
+use iced::widget::{container, Column, Row};
+use iced::{Element, Length, Size};
 use ncrs_config::file_list_tags::FileListTags;
 use ncrs_config::palette::Palette;
 use ncrs_filing::filing::{FilingModule, Phase};
@@ -13,6 +13,7 @@ use ncrs_i18n::{Language, Msg};
 use ncrs_index::KindCatalog;
 use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::setting_rows;
+use ncrs_ui_kit::theme::spacing;
 
 use crate::hermes_overview::{ModuleState, OverviewFacts, Protection};
 use crate::hermes_status::HermesStatus;
@@ -20,10 +21,10 @@ use crate::message::{FilingStatusMessage, HermesPage, Message};
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
 use crate::ui::{
-    activity as activity_ui, confirm_again as confirm_again_ui, filing_status as filing_status_ui,
-    rules as rules_ui, saved_queries as saved_queries_ui, sorting as sorting_ui,
-    source_dialog as source_dialog_ui, suggest as suggest_ui, tags as tags_ui,
-    target_dialog as target_dialog_ui,
+    activity as activity_ui, automatic_ask as automatic_ask_ui, confirm_again as confirm_again_ui,
+    filing_status as filing_status_ui, mail_suggest as mail_suggest_ui, rules as rules_ui,
+    saved_queries as saved_queries_ui, sorting as sorting_ui, source_dialog as source_dialog_ui,
+    suggest as suggest_ui, tags as tags_ui, target_dialog as target_dialog_ui,
 };
 
 /// What drawing the Hermes pages reads from the app.
@@ -108,13 +109,36 @@ pub fn page_content<'a, M: Clone + 'a>(
         .into_iter()
         .map(|group| group.map(wrap))
         .collect();
-    for section in
-        setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, ctx.palette)
-    {
+    let mut sections =
+        setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, ctx.palette);
+    if page == HermesPage::Activity && sections.len() == ACTIVITY_SECTIONS_WITH_STAGES {
+        if let Some(stages) = sections.pop() {
+            let mut rest = sections.into_iter();
+            if let Some(summary) = rest.next() {
+                content = content.push(summary);
+            }
+            let journal = rest.fold(Column::new(), Column::push);
+            return content
+                .push(
+                    Row::new()
+                        .push(container(journal).width(Length::FillPortion(ACTIVITY_LEFT_PORTION)))
+                        .push(container(stages).width(Length::FillPortion(ACTIVITY_STAGES_PORTION)))
+                        .spacing(spacing::XXL),
+                )
+                .into();
+        }
+    }
+    for section in sections {
         content = content.push(section);
     }
     content.into()
 }
+
+/// The summary line, "Jetzt", "Verlauf" and "Stufe je Regel": the stages stand to the right of
+/// "Jetzt" and "Verlauf", under the summary line, as on the board.
+const ACTIVITY_SECTIONS_WITH_STAGES: usize = 4;
+const ACTIVITY_LEFT_PORTION: u16 = 3;
+const ACTIVITY_STAGES_PORTION: u16 = 2;
 
 /// The rows of the page that answer the keyboard.
 pub fn page_keys<'a>(
@@ -150,10 +174,16 @@ fn page_groups<'a>(
             .tags
             .as_ref()
             .map(|state| tags_ui::groups(state, ctx.file_list_tags, lang, palette)),
-        HermesPage::Activity => hermes
-            .activity
-            .as_ref()
-            .map(|state| activity_ui::groups(state, hermes_status(hermes), lang, palette)),
+        HermesPage::Activity => hermes.activity.as_ref().map(|state| {
+            activity_ui::groups(
+                state,
+                hermes_status(hermes),
+                hermes.automatic.current(),
+                ctx.home,
+                lang,
+                palette,
+            )
+        }),
         HermesPage::Inspection => Some(filing_status_ui::groups(
             &hermes.filing_status,
             lang,
@@ -177,6 +207,18 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
                     path: shown_path(&target.path, ctx.home),
                 })
             });
+            if matches!(state.subject, crate::suggest::SuggestFor::Mail) {
+                let named = |id: &ncrs_index::TargetId| {
+                    targets
+                        .iter()
+                        .position(|listed| &listed.target.id == id)
+                        .and_then(|at| {
+                            Some(format!("T{} {}", at + 1, targets.get(at)?.target.name))
+                        })
+                        .unwrap_or_else(|| id.as_str().to_owned())
+                };
+                return mail_suggest_ui::dialog(state, &named, window, lang, palette);
+            }
             let built_in = KindCatalog::default();
             let kinds = hermes.rules.as_ref().map_or(&built_in, RulesPage::kinds);
             suggest_ui::dialog(state, target.as_ref(), kinds, window, lang, palette)
@@ -216,6 +258,13 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
             .tags
             .as_ref()
             .and_then(|state| tags_ui::dialog(state, window, lang, palette)),
+        hermes
+            .automatic
+            .current()
+            .filter(|_| hermes.activity.is_none())
+            .map(|ask| {
+                automatic_ask_ui::question(ask, hermes.rules.as_ref(), window, lang, palette)
+            }),
     ]
     .into_iter()
     .flatten()
@@ -261,7 +310,7 @@ pub fn filing_badge(hermes: &Hermes, lang: Language) -> Option<FilingBadge> {
             .reading_again
             .line(lang)
             .unwrap_or_else(|| status.line(lang)),
-        failing: status.is_failing(),
+        failing: status.pdf_library_missing,
         on_press: if status.waiting > 0 {
             FilingStatusMessage::OpenWaiting
         } else {

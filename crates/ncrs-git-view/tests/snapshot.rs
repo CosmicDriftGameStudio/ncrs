@@ -203,6 +203,7 @@ mod ui_tests {
         let palette = ThemePreset::Cosmic.palette();
         let ctx = ViewCtx {
             disk_warning: None,
+            space_key: "",
             lang: Language::English,
             palette: &palette,
             date_format: DateFormat::Iso,

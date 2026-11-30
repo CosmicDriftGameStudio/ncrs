@@ -73,7 +73,8 @@ mod tests {
                          endpoint = \"https://api.example.com/v1\"\nmodel = \"gpt-5\"\n\
                          consented_inbox = [\"https://api.example.com\"]\n\
                          consented_archive = [\"https://api.example.com\"]\n\
-                         consented_folders = [\"https://api.example.com\"]\n";
+                         consented_folders = [\"https://api.example.com\"]\n\
+                         consented_mail = [\"https://api.example.com\"]\n";
 
     fn state_of(source: &str) -> SettingsState {
         SettingsState::new(

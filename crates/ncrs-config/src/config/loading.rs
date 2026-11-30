@@ -130,6 +130,10 @@ pub fn parse_config(source: &str, path: &Path, home: Option<&Path>) -> Result<Co
         line_at(source.as_bytes(), offset)
     })
     .map_err(|err| invalid(err.span, err.reason))?;
+    config.mail_keys = TabKeys::from_section(&config.keys, "mail", |offset| {
+        line_at(source.as_bytes(), offset)
+    })
+    .map_err(|err| invalid(err.span, err.reason))?;
     config.repos = crate::repos::resolve_repos(&config.repos_section);
     config.space = crate::space::resolve_space_at(&config.space_section, home);
     config.git = crate::git::resolve_git(&config.git_section);
@@ -184,6 +188,13 @@ pub fn parse_config(source: &str, path: &Path, home: Option<&Path>) -> Result<Co
             line: line_at(source.as_bytes(), err.span.start),
             reason: err.reason,
         })?;
+    config.mail_accounts = crate::config::mail::resolve_mail_accounts(&config.mail_section)
+        .map_err(|err| ConfigError::Invalid {
+            path: path.to_path_buf(),
+            line: line_at(source.as_bytes(), err.span.start),
+            reason: err.reason,
+        })?;
+    pause_unknown_accounts(&mut config.filing.mail_sources, &config.mail_accounts);
     let (kinds, skips) = resolve_kinds(&config.kind_sections);
     config.kinds = kinds;
     config.kind_warning = (!skips.is_empty()).then(|| KindWarning {

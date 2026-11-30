@@ -6,7 +6,7 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::font;
 
-use super::{documents, keys, models, notes, own_server, theme};
+use super::{accounts, documents, keys, models, notes, own_server, theme};
 use crate::action::Action;
 use crate::ai_model::InstallOutcome;
 use crate::ctx::Ctx;
@@ -46,10 +46,16 @@ pub fn update(
             Task::none()
         }
         SettingsMessage::DrivesLoaded(drives) => {
-            if let Some(state) = settings.page.as_mut() {
+            let remembered = settings.page.as_mut().and_then(|state| {
+                let current = state.config().map(|config| config.space.clone())?;
+                let next = super::documents::with_drives_remembered(&current, &drives);
                 state.space_drives = drives;
+                (next != current).then_some(next)
+            });
+            match remembered {
+                Some(next) => write_setting(settings, SettingChange::Space(next), ctx),
+                None => Task::none(),
             }
-            Task::none()
         }
         SettingsMessage::Integrate { switch, on } => {
             let label = ctx.lang.text(Msg::SettingsExplorerMenuEntry).to_owned();
@@ -131,6 +137,7 @@ pub fn update(
         }),
         SettingsMessage::SetFocus(focus) => in_settings(settings, ctx, |state| {
             state.focus = focus;
+            super::documents::track_space_selection(state, ctx.home);
             None
         }),
         SettingsMessage::FocusThen(row, then) => {
@@ -139,6 +146,7 @@ pub fn update(
                     state.focus.area == crate::focus::Area::Rows && state.focus.row == row;
                 if !same_row {
                     state.focus = crate::focus::Focus::in_rows(row);
+                    super::documents::track_space_selection(state, ctx.home);
                 }
                 None
             });
@@ -218,6 +226,8 @@ pub fn update(
         }
         forwarded @ (SettingsMessage::AddFolder(_)
         | SettingsMessage::SpaceListKey(_)
+        | SettingsMessage::SelectSpaceFolder { .. }
+        | SettingsMessage::RemoveSelectedSpaceFolder(_)
         | SettingsMessage::FolderPicked { .. }
         | SettingsMessage::FolderGranted { .. }
         | SettingsMessage::RemoveFolder(_)
@@ -225,6 +235,7 @@ pub fn update(
         | SettingsMessage::AddOwnDetail(_)
         | SettingsMessage::TogglePause
         | SettingsMessage::FactsLoaded(_)
+        | SettingsMessage::MailFactsLoaded(_)
         | SettingsMessage::OpenAiModel
         | SettingsMessage::AskRemoveModel(_)
         | SettingsMessage::CancelRemoveModel
@@ -242,6 +253,9 @@ pub fn update(
         | SettingsMessage::UsagePeriod(_)
         | SettingsMessage::UsageLoaded(..)) => own_server::update(settings, own, ctx),
         SettingsMessage::Change(change) => write_setting(settings, change, ctx),
+        SettingsMessage::Accounts(accounts_message) => {
+            accounts::update(settings, accounts_message, ctx, actions)
+        }
         SettingsMessage::Columns(edit) => columns_edit(settings, edit, ctx),
         SettingsMessage::Notes(edit) => notes::update(settings, edit, ctx, actions),
         SettingsMessage::Store(button) => {
@@ -361,6 +375,15 @@ fn written(
         Ok(config) => {
             settings.failure = None;
             let mut keeping = Task::none();
+            if let (SettingChange::MailAccounts(kept), Some(state)) =
+                (&change, settings.page.as_ref())
+            {
+                if let Err(error) =
+                    accounts::forget_removed(&crate::accounts::saved_accounts(state), kept, ctx)
+                {
+                    settings.failure = Some(crate::accounts::error_text(&error, "", ctx.lang));
+                }
+            }
             if let Some(state) = settings.page.as_mut() {
                 state.written(&change, &config);
                 if let SettingChange::AiProvider(AiProviderChoice::Http { endpoint, .. }) = &change

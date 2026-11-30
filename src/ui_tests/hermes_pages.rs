@@ -50,8 +50,13 @@ fn journal() -> Vec<ActivityBatch> {
         .enumerate()
         .map(|(number, (kind, count))| ActivityBatch {
             kind,
+            run: ncrs_index::BatchId::from_number(number as i64 + 1),
             at: 1_800_000_000 - number as i64 * 5 * 3600,
             undone: number == 6,
+            undone_at: None,
+            stayed: Vec::new(),
+            name: None,
+            mail: None,
             moves: (0..count)
                 .map(|at| {
                     let (folder, year, label) = TARGETS[(number + at) % TARGETS.len()];

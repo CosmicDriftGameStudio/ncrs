@@ -91,7 +91,11 @@ impl App {
                 download_ai_model: self.download_ai_model,
                 check_ai_server: ncrs_settings::check_ai_server,
                 store_ai_key: ncrs_settings::store_ai_key,
+                check_mail: ncrs_settings::accounts::jobs::check_connection,
+                sign_in_outlook: ncrs_settings::accounts::jobs::sign_in_outlook,
+                open_link: ncrs_settings::accounts::jobs::open_link,
             },
+            mail_secrets: std::sync::Arc::clone(&self.mail_secrets),
         }
     }
 
@@ -134,6 +138,7 @@ impl App {
         }
         tasks.push(self.sync_hermes_page());
         tasks.push(self.load_documents_facts());
+        tasks.push(self.load_mail_facts());
         Task::batch(tasks)
     }
 
@@ -202,6 +207,10 @@ impl App {
             }
             Ask::AskWhyDiskFull => self.update_hermes_chat(ncrs_hermes_chat::Message::SpaceAsked),
             Ask::ReadTextlessAgain => self.read_textless_again(),
+            Ask::OpenMailInPanel(account) => self.open_inbox_of(&account),
+            Ask::ShowMailSuggestions(_) => self.run_hermes_flow(|hermes, hermes_ctx| {
+                ncrs_hermes_ui::open_suggest_mail(hermes, hermes_ctx)
+            }),
             Ask::RefreshAiModel => {
                 if let Some(module) = self.hermes.filing.as_ref() {
                     module.refresh_ai_model();
@@ -233,7 +242,22 @@ impl App {
     }
 
     pub(in crate::app) fn update_settings(&mut self, message: SettingsMessage) -> Task<Message> {
-        self.run_settings(ncrs_settings::Message::Settings(message))
+        let sorting_facts = match &message {
+            SettingsMessage::MailFactsLoaded(facts) => {
+                Some(super::settings_facts::source_facts(facts))
+            }
+            _ => None,
+        };
+        let task = self.run_settings(ncrs_settings::Message::Settings(message));
+        match sorting_facts {
+            Some(facts) => Task::batch([
+                task,
+                Task::done(Message::Sorting(ncrs_hermes_ui::SortingMessage::MailFacts(
+                    facts,
+                ))),
+            ]),
+            None => task,
+        }
     }
 
     /// An arrow, Enter, Space or Escape on the settings tab, as the pure
@@ -400,8 +424,14 @@ impl App {
             failure: self.settings_status_failure(),
             notice: self.notice.as_deref(),
             space_free,
+            mail_sync: self.file_panels_mail_sync(),
+            mail_trouble: self.mail_trouble_line(),
+            feature: state.feature,
             disk_warning: self.disk_warning_percent(),
+            space_key: self.monitor.space.key.as_str(),
             platz_keys: state.feature == ncrs_config::SettingsFeature::Space,
+            accounts_count: (state.feature == ncrs_config::SettingsFeature::Servers)
+                .then_some((self.mail_accounts.len(), self.saved_servers.len())),
             lang: self.lang,
             palette: &self.palette,
         })
@@ -446,6 +476,7 @@ impl App {
                 Task::none()
             }
             SettingChange::Servers(_) => self.take_over_servers(config.servers),
+            SettingChange::MailAccounts(accounts) => self.replace_mail_accounts(accounts),
             SettingChange::Repos(settings) => {
                 let searches_alike = self.repos_settings.searches_like(&settings);
                 self.repos_settings = settings;

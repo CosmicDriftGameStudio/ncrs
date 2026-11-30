@@ -22,7 +22,25 @@ fn collect(data_dir: Option<&Path>) -> Vec<Request> {
             .into_iter()
             .map(Request::Open),
     );
+    #[cfg(target_os = "macos")]
+    deliver_opened_urls(winit::platform::macos::take_opened_urls());
     requests
+}
+
+/// The browser sign-in of the App Store build comes back as a URL of the app's
+/// own scheme; it goes to the sign-in that waits for it, every other URL is
+/// dropped. File URLs never get here: the window system turns them into paths.
+#[cfg_attr(
+    all(not(target_os = "macos"), not(test)),
+    expect(
+        dead_code,
+        reason = "only macOS opens the app with URLs; the tests call it"
+    )
+)]
+pub(in crate::app) fn deliver_opened_urls(urls: Vec<String>) -> usize {
+    urls.iter()
+        .filter(|url| ncrs_settings::accounts::app_scheme::deliver_redirect(url))
+        .count()
 }
 
 /// Whether the system asked to quit through the Dock menu or an Apple event,

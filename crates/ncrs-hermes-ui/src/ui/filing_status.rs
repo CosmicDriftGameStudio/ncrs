@@ -34,26 +34,46 @@ pub fn groups<'a>(
     let mut rows: Vec<SettingRow<'a, Message>> = status
         .errors_newest_first()
         .map(|error| {
+            let mail_sender = status.mail_sender_of(&error.file);
+            let mut reason = reason_of(&error.file, &error.message);
+            if let Some(sender) = mail_sender {
+                reason.push_str(" \u{b7} ");
+                reason.push_str(&ncrs_i18n::fill_template(
+                    lang.text(Msg::FilingStatusFromMail),
+                    &[("{sender}", sender_name(sender))],
+                ));
+            }
+            let mut buttons = Vec::new();
+            if is_stored_file(&error.file) {
+                buttons.push(RowButton::new(
+                    lang.text(Msg::FilingStatusShowFile),
+                    Some(send(FilingStatusMessage::ErrorActivated(
+                        error.file.clone(),
+                    ))),
+                    Tone::Secondary,
+                ));
+            }
+            if mail_sender.is_some() {
+                buttons.push(RowButton::new(
+                    lang.text(Msg::FilingStatusShowMail),
+                    Some(send(FilingStatusMessage::ErrorMailActivated(
+                        error.file.clone(),
+                    ))),
+                    Tone::Secondary,
+                ));
+            }
+            buttons.push(RowButton::new(
+                lang.text(Msg::FilingStatusProcessAgain),
+                Some(send(FilingStatusMessage::ProcessOneAgain(
+                    error.file.clone(),
+                ))),
+                Tone::Secondary,
+            ));
             SettingRow::listed_buttons(
                 file_label(&error.file),
-                Some(reason_of(&error.file, &error.message)),
+                Some(reason),
                 Some(age_label(status, error.at, lang)),
-                vec![
-                    RowButton::new(
-                        lang.text(Msg::FilingStatusShowFile),
-                        Some(send(FilingStatusMessage::ErrorActivated(
-                            error.file.clone(),
-                        ))),
-                        Tone::Secondary,
-                    ),
-                    RowButton::new(
-                        lang.text(Msg::FilingStatusProcessAgain),
-                        Some(send(FilingStatusMessage::ProcessOneAgain(
-                            error.file.clone(),
-                        ))),
-                        Tone::Secondary,
-                    ),
-                ],
+                buttons,
                 palette,
             )
         })
@@ -106,6 +126,19 @@ pub fn pdf_missing_notice<'a>(
     )
 }
 
+/// The name of a sender without the address behind it.
+fn sender_name(sender: &str) -> &str {
+    sender
+        .split_once(" <")
+        .map_or(sender, |(name, _)| name)
+        .trim()
+}
+
+/// An attachment that was never stored as a file has only its name, no folder to show.
+fn is_stored_file(file: &Path) -> bool {
+    file.is_absolute()
+}
+
 fn file_label(file: &Path) -> String {
     file.file_name().map_or_else(
         || file.display().to_string(),
@@ -149,7 +182,13 @@ fn age_label(status: &FilingStatus, at: SystemTime, lang: Language) -> String {
 mod tests {
     use std::path::Path;
 
-    use super::reason_of;
+    use super::{is_stored_file, reason_of};
+
+    #[test]
+    fn a_bare_attachment_name_is_no_file_to_show() {
+        assert!(is_stored_file(&std::env::temp_dir().join("scan.pdf")));
+        assert!(!is_stored_file(Path::new("Befund.pdf")));
+    }
 
     #[test]
     fn the_reason_leaves_out_the_path_in_front_of_it() {

@@ -8,7 +8,7 @@ use iced::keyboard::{key, Key};
 
 use crate::commands::{self, Command, CommandGroup, EntryKind, Submenu};
 use crate::i18n::Language;
-use crate::keymap::{Binding, KeyAction, KeyScope, Keymap};
+use crate::keymap::{Binding, KeyAction, KeyScope, Keymap, PAGE_SPANNING_ACTIONS};
 use crate::messages::Message;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -230,6 +230,13 @@ pub enum Availability {
     /// field pastes and copies text, not files, and Cmd+A selects its text.
     /// Cmd+Z there must not bring back a trashed file.
     EditingText(KeyScope),
+    /// A page with keys of its own is up (the Mail list, Settings, Notes, the Hermes chat): only
+    /// the actions that reach past a page stay enabled, so the system does not take F1, F3,
+    /// F5 … from the page. The Hermes key is the Mail list's own (ask Hermes), so it goes too.
+    PageKeys,
+    /// A form with keys of its own is up (the Mail compose form: Hermes writes the text on F2,
+    /// Cmd+Enter sends): the system takes nothing but quitting.
+    Form,
 }
 
 impl Availability {
@@ -239,6 +246,10 @@ impl Availability {
         }
         match self {
             Self::Blocked => false,
+            Self::PageKeys => {
+                action != KeyAction::HermesChat && PAGE_SPANNING_ACTIONS.contains(&action)
+            }
+            Self::Form => false,
             Self::Open(scope) => action.works_in(scope),
             Self::EditingText(scope) => {
                 action.works_in(scope)
@@ -496,6 +507,43 @@ mod tests {
                 command.action == KeyAction::Quit,
                 "{}",
                 command.action.name()
+            );
+        }
+    }
+
+    #[test]
+    fn a_page_with_keys_of_its_own_keeps_only_the_page_spanning_actions() {
+        let page = Availability::PageKeys;
+        assert!(!page.enables(KeyAction::DriveMenuLeft));
+        assert!(!page.enables(KeyAction::Copy));
+        assert!(page.enables(KeyAction::Quit));
+        assert!(page.enables(KeyAction::Settings));
+    }
+
+    #[test]
+    fn no_native_entry_takes_a_key_a_page_shows_while_that_page_is_in_front() {
+        use ncrs_mail_view::{MailKeys, Shortcut};
+        let model = english();
+        let keys = MailKeys::defaults_for(true);
+        for item in all_items(&model) {
+            let Some(accelerator) = &item.accelerator else {
+                continue;
+            };
+            if !Availability::PageKeys.enables(item.action) {
+                continue;
+            }
+            for shortcut in Shortcut::ALL {
+                let clash = keys.chords(*shortcut).iter().any(|(modifiers, key)| {
+                    *modifiers == accelerator.modifiers && *key == accelerator.key
+                });
+                assert!(!clash, "{} takes {shortcut:?}", item.action.name());
+            }
+        }
+        for item in all_items(&model) {
+            assert!(
+                !Availability::Form.enables(item.action) || item.action == KeyAction::Quit,
+                "{} stays enabled in a form",
+                item.action.name()
             );
         }
     }

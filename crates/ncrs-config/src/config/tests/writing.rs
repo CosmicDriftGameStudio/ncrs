@@ -583,6 +583,7 @@ fn the_three_agreements_are_written_apart_and_replace_the_single_list_of_older_f
             inbox: vec!["https://ai.example.com".to_owned()],
             archive: Vec::new(),
             folders: Vec::new(),
+            mail: Vec::new(),
         },
     };
 

@@ -9,23 +9,21 @@ mod decide_head;
 mod decide_list;
 mod decide_side;
 mod decide_text;
-mod detail;
 mod head;
 mod list;
 mod log;
+mod pane;
 mod result;
 mod rules;
 
 use iced::widget::{column, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_space::Group;
-use ncrs_ui_kit::format::size_shown;
 use ncrs_ui_kit::kit::scrim;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
-    menu_rows_height, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
-    POPUP_MENU_WIDTH,
+    menu_rows_height, popup_layer, popup_menu_rows, popup_under_row, MenuRow, PopupEntry,
+    RightPress, RowAnchor, POPUP_MENU_WIDTH,
 };
 use ncrs_ui_kit::theme::{self, size};
 
@@ -36,12 +34,11 @@ use crate::message::Message;
 use crate::rows::Item;
 use crate::shortcuts::Shortcut;
 use crate::state::State;
-use crate::texts::{fill_size, percent_of};
 
 /// Where the menu opens horizontally; its height follows the row of the cursor.
 const MENU_X: f32 = 280.0;
-/// The head, the drive, the actions and the rule above the list.
-const LIST_TOP: f32 = 32.0 + 1.0 + 70.0 + 40.0;
+/// The head with its rule above the list.
+const LIST_TOP: f32 = 32.0 + 1.0;
 /// The status bar.
 const BELOW_LIST: f32 = 22.0;
 
@@ -92,16 +89,18 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
             Item::Row(_) => size::SIZE_ROW,
         };
     }
-    let viewport = (ctx.window.height - LIST_TOP - BELOW_LIST).max(size::SIZE_ROW);
-    let in_view = (content_top - state.list_scroll).clamp(0.0, viewport - size::SIZE_ROW);
-    let row_top = LIST_TOP + in_view;
-    let below = row_top + size::SIZE_ROW;
-    let y = if below + height > ctx.window.height {
-        (row_top - height).max(0.0)
-    } else {
-        below
-    };
-    Point::new(MENU_X, y)
+    popup_under_row(
+        RowAnchor {
+            window_height: ctx.window.height,
+            list_top: LIST_TOP,
+            below_list: BELOW_LIST,
+            row_height: size::SIZE_ROW,
+            row_offset: content_top,
+            scroll: state.list_scroll,
+        },
+        MENU_X,
+        height,
+    )
 }
 
 fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
@@ -134,6 +133,12 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
         ]);
         return hints;
     }
+    if state.show_rules() {
+        return vec![
+            ("\u{2191}\u{2193}".to_owned(), Msg::SpaceKeyScroll),
+            ("Esc".to_owned(), Msg::SpaceKeyBack),
+        ];
+    }
     let space_key = ctx.lang.text(Msg::SpaceKeyNameSpace).to_owned();
     if state.result().is_some() {
         let mut hints = vec![
@@ -150,21 +155,14 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
         ]);
         return hints;
     }
-    let mut hints = vec![
-        (own(Shortcut::DeleteSafe), Msg::SpaceKeyDeleteSafe),
+    vec![
+        ("\u{2191}\u{2193}".to_owned(), Msg::SpaceKeyChoose),
         (space_key, Msg::SpaceKeyToggle),
-        ("\u{21b5}".to_owned(), Msg::SpaceKeyDetails),
         ("\u{2190}/\u{2192}".to_owned(), Msg::SpaceKeyFold),
+        ("\u{21b5}".to_owned(), Msg::SpaceKeyDetails),
+        (own(Shortcut::DeleteSafe), Msg::SpaceKeyDeleteSafe),
         (own(Shortcut::Filter), Msg::SpaceKeySearch),
-        (own(Shortcut::AskHermes), Msg::SpaceKeyHermes),
-    ];
-    if !ctx.store_build {
-        hints.insert(
-            1,
-            (own(Shortcut::RemoveWorktrees), Msg::SpaceKeyRemoveWorktrees),
-        );
-    }
-    hints
+    ]
 }
 
 fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -177,7 +175,7 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         Some(failure) => PageStatusLine::Failure(failure),
         None => PageStatusLine::Keys(&labelled),
     };
-    let right = chosen_text(state, ctx).or_else(|| free_text(state, ctx));
+    let right = chosen_text(state, ctx).or_else(|| Some(head::status_info(state, ctx)));
     let mode = if state.confirm().is_some() {
         Msg::SpaceStatusConfirm
     } else {
@@ -189,36 +187,14 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             line,
             right: right.as_deref(),
         },
-        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskHermes),
+        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskHermes)
+            .map(|warning| warning.with_key(ctx.space_key)),
         ctx.palette,
     )
 }
 
-/// What is free on the drive, at the right of the status bar when nothing is chosen.
-fn free_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
-    let volume = state.volume_now()?;
-    let free = volume.available.min(volume.total);
-    Some(fill_template(
-        ctx.lang.text(Msg::SpaceStatusFree),
-        &[
-            ("{free}", &size_shown(free, ctx.lang)),
-            (
-                "{percent}",
-                &percent_of(volume.total - free, volume.total).to_string(),
-            ),
-        ],
-    ))
-}
-
 fn chosen_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
-    if let Some(pane) = state.decide() {
-        return decide_text::chosen_text(pane, ctx);
-    }
-    let bytes = state
-        .ticked_bytes(Group::Safe)
-        .saturating_add(state.ticked_bytes(Group::Worktrees));
-    (bytes > 0 && state.result().is_none())
-        .then(|| fill_size(Msg::SpaceStatusSelected, bytes, ctx.lang))
+    decide_text::chosen_text(state.decide()?, ctx)
 }
 
 fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -230,10 +206,8 @@ fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         return rules::view(ctx);
     }
     let mut page = column![
-        head::title(state, ctx),
+        head::view(state, ctx),
         theme::horizontal_rule(palette.border_inactive),
-        head::drive(state, ctx),
-        head::actions(state, ctx),
     ];
     if let Some(done) = state.result() {
         page = page.push(result::banner(state, done, ctx));
@@ -274,10 +248,7 @@ pub fn measured_line(state: &State, ctx: ViewCtx<'_>) -> String {
     match state.scan() {
         Some(scan) => fill_template(
             ctx.lang.text(Msg::SpaceMeasured),
-            &[
-                ("{ago}", &crate::texts::ago_text(ctx.now, scan.measured_at)),
-                ("{took}", &crate::texts::took_text(scan.took, ctx.lang)),
-            ],
+            &[("{ago}", &crate::texts::ago_text(ctx.now, scan.measured_at))],
         ),
         None => String::new(),
     }

@@ -6,7 +6,10 @@ use std::collections::VecDeque;
 
 use ncrs_index::{DocumentFields, Kinds, RuleSpec};
 
-use crate::chat::{parse_chat_reply, ChatIntent, ChatModel, ChatTurn, FolderFacts};
+use crate::chat::{
+    parse_chat_reply, ChatIntent, ChatModel, ChatTurn, DraftRequest, FolderFacts,
+    MailConditionRequest,
+};
 use crate::contract::{parse_reply, Extraction, ExtractionRequest, Provider};
 use crate::error::AiError;
 use crate::rules::{ContextDocument, Levels, Mismatch, Revision};
@@ -87,6 +90,10 @@ pub struct ScriptedChatModel {
     revisions: Mutex<VecDeque<Result<Revision, AiError>>>,
     notes: Mutex<VecDeque<Result<Vec<String>, AiError>>>,
     noted: Mutex<Vec<Vec<FolderFacts>>>,
+    drafts: Mutex<VecDeque<Result<String, AiError>>>,
+    drafted: Mutex<Vec<DraftRequest>>,
+    conditions: Mutex<VecDeque<Result<Option<String>, AiError>>>,
+    condition_asked: Mutex<Vec<MailConditionRequest>>,
 }
 
 impl ScriptedChatModel {
@@ -113,7 +120,27 @@ impl ScriptedChatModel {
             revisions: Mutex::new(VecDeque::new()),
             notes: Mutex::new(VecDeque::new()),
             noted: Mutex::new(Vec::new()),
+            drafts: Mutex::new(VecDeque::new()),
+            drafted: Mutex::new(Vec::new()),
+            conditions: Mutex::new(VecDeque::new()),
+            condition_asked: Mutex::new(Vec::new()),
         }
+    }
+
+    /// The next answer of `draft_mail`.
+    pub fn push_draft(&self, text: Result<&str, AiError>) {
+        self.drafts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(text.map(str::to_owned));
+    }
+
+    /// What each `draft_mail` was asked, in order.
+    pub fn drafted(&self) -> Vec<DraftRequest> {
+        self.drafted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// The levels and the sentence each `revise_levels` was asked, in order;
@@ -147,6 +174,22 @@ impl ScriptedChatModel {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push_back(revision);
+    }
+
+    /// The next answer of `propose_mail_condition`.
+    pub fn push_condition(&self, word: Result<Option<String>, AiError>) {
+        self.conditions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(word);
+    }
+
+    /// What each `propose_mail_condition` was asked, in order.
+    pub fn condition_asked(&self) -> Vec<MailConditionRequest> {
+        self.condition_asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// The next answer of `describe_folders`.
@@ -309,6 +352,33 @@ impl ChatModel for ScriptedChatModel {
             .unwrap_or_else(PoisonError::into_inner)
             .pop_front()
             .unwrap_or(Err(AiError::Model("no scripted notes")))
+    }
+
+    fn propose_mail_condition(
+        &self,
+        request: &MailConditionRequest,
+    ) -> Result<Option<String>, AiError> {
+        self.condition_asked
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(request.clone());
+        self.conditions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front()
+            .unwrap_or(Err(AiError::Model("no scripted condition")))
+    }
+
+    fn draft_mail(&self, request: &DraftRequest) -> Result<String, AiError> {
+        self.drafted
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(request.clone());
+        self.drafts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front()
+            .unwrap_or(Err(AiError::Model("no scripted draft")))
     }
 
     fn status(&self) -> LocalModelStatus {

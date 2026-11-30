@@ -2,6 +2,9 @@ use crate::app::*;
 
 const APP_NAME: &str = "NC-rs";
 
+/// F1, F2 and F10: the keys of the bar while the mail form is open.
+const MAIL_FORM_KEY_SLOTS: [usize; 3] = [0, 1, 9];
+
 impl App {
     pub fn title(&self) -> String {
         format!("{APP_NAME} – {}", self.active_panel().path.display())
@@ -25,12 +28,28 @@ impl App {
             return self.search_function_keys;
         }
         let mut keys = self.function_keys;
+        if self.mail_form_has_keys() {
+            for (slot, key) in keys.iter_mut().enumerate() {
+                if !MAIL_FORM_KEY_SLOTS.contains(&slot) {
+                    *key = None;
+                }
+            }
+        }
         if self.active_panel().is_hit_list() {
             if let Some(slot) = keys.get_mut(keymap::NEW_FOLDER_SLOT) {
                 *slot = None;
             }
         }
         keys
+    }
+
+    /// The mail form is open in the panel that has the keys.
+    fn mail_form_has_keys(&self) -> bool {
+        self.mail_owns_side(self.panels.active)
+            && self
+                .mail
+                .as_ref()
+                .is_some_and(|mail| mail.compose().is_some())
     }
 
     /// The slots of the key bar whose action the active panel refuses, as
@@ -64,8 +83,184 @@ impl App {
     /// has the keys: the cursor's file below the root.
     /// Empty without a cursor, so the panel's entry does not pose as the
     /// search's.
+    /// The status line while the active panel shows mail.
+    pub(in crate::app) fn mail_status(&self) -> Option<statusbar::MailStatus<Message>> {
+        if !self.mail_owns_side(self.panels.active) {
+            return None;
+        }
+        let state = self.mail.as_ref()?;
+        let ctx = self.mail_view_ctx(&[]);
+        if let Some((heading, draft)) = ncrs_mail_view::compose_status_words(state, self.lang) {
+            return Some(statusbar::MailStatus {
+                place: heading,
+                activity: None,
+                on_activity: Message::HermesPage(HermesPage::Activity),
+                filed_today: Some(draft),
+                waiting: None,
+                sync: ncrs_mail_view::sync_text(state, ctx),
+                notice: None,
+            });
+        }
+        Some(statusbar::MailStatus {
+            place: ncrs_mail_view::place_text(state, ctx),
+            notice: state.notice().map(str::to_owned),
+            activity: Some(self.lang.text(Msg::MailViewStatusActivity).to_owned()),
+            on_activity: Message::HermesPage(HermesPage::Activity),
+            filed_today: ncrs_mail_view::filed_today_text(state, ctx),
+            waiting: self
+                .filing_view
+                .mail
+                .as_ref()
+                .and_then(|_| ncrs_mail_view::waiting_text(state, ctx)),
+            sync: ncrs_mail_view::sync_text(state, ctx),
+        })
+    }
+
+    /// The function key bar under file panels. On a file that came by mail the right end names
+    /// the key that sends files by mail, as the mail boards draw it.
+    pub(in crate::app) fn file_panel_function_keys(&self) -> Element<'_, Message> {
+        let labels = self.function_key_bar();
+        let dimmed = self.function_key_dimmed();
+        if self.search_has_keys() {
+            return self.search_function_keys_hinted(&labels, &dimmed);
+        }
+        if self.panels.mail_origin_of_cursor().is_none() {
+            return fkeys::view_dimmed(&labels, &dimmed, &self.palette);
+        }
+        let send_key = self
+            .keymap
+            .shortcut_label(&KeyAction::SendByMail.message())
+            .unwrap_or_default();
+        let hints = [
+            (send_key, self.lang.text(Msg::ActionSendByMail).to_owned()),
+            (
+                "\u{2325}".to_owned(),
+                self.lang.text(Msg::MailViewHintMenu).to_owned(),
+            ),
+            (
+                self.lang.text(Msg::MailViewHintSpaceKey).to_owned(),
+                self.lang.text(Msg::MailViewHintMark).to_owned(),
+            ),
+            (
+                "Tab".to_owned(),
+                self.lang.text(Msg::MailViewHintOtherPanel).to_owned(),
+            ),
+        ];
+        let side: Vec<ncrs_ui_kit::fkeys_hinted::SideHint<'_>> = hints
+            .iter()
+            .map(|(key, label)| ncrs_ui_kit::fkeys_hinted::SideHint { key, label })
+            .collect();
+        ncrs_ui_kit::fkeys_hinted::view_hinted(&labels, &dimmed, &side, &self.palette)
+    }
+
+    /// The keys of the search with, at the right end, what the other keys do while the search has them.
+    fn search_function_keys_hinted<'a>(
+        &self,
+        labels: &[Option<&'a str>; keymap::FUNCTION_KEY_COUNT],
+        dimmed: &[bool; keymap::FUNCTION_KEY_COUNT],
+    ) -> Element<'a, Message> {
+        let field_key = self
+            .keymap
+            .bindings_of(KeyAction::Search)
+            .filter_map(keymap::binding_label)
+            .last()
+            .unwrap_or_default();
+        let hints = [
+            (
+                "\u{23ce}".to_owned(),
+                self.lang.text(Msg::SearchHintShowInOther).to_owned(),
+            ),
+            (field_key, self.lang.text(Msg::DialogHintTab).to_owned()),
+            (
+                "Tab".to_owned(),
+                self.lang.text(Msg::MailViewHintOtherPanel).to_owned(),
+            ),
+            (
+                self.lang.text(Msg::MailViewHintSpaceKey).to_owned(),
+                self.lang.text(Msg::MailViewHintMark).to_owned(),
+            ),
+            (
+                "\u{2325}".to_owned(),
+                self.lang.text(Msg::MailViewHintMenu).to_owned(),
+            ),
+            (
+                "Esc".to_owned(),
+                self.lang.text(Msg::DialogHintEscape).to_owned(),
+            ),
+        ];
+        let side: Vec<ncrs_ui_kit::fkeys_hinted::SideHint<'_>> = hints
+            .iter()
+            .map(|(key, label)| ncrs_ui_kit::fkeys_hinted::SideHint { key, label })
+            .collect();
+        let fitted =
+            ncrs_ui_kit::fkeys_hinted::fit_side_hints(labels, &side, self.window_size.width);
+        ncrs_ui_kit::fkeys_hinted::view_hinted(labels, dimmed, &fitted, &self.palette)
+    }
+
+    /// "Abgleich 14:19 · Privat · Gmail" at the right end of the bar over file panels, once the
+    /// mail accounts have been read.
+    pub(in crate::app) fn file_panels_mail_sync(&self) -> Option<String> {
+        if let Some(learning) = self.learn_status() {
+            return Some(learning);
+        }
+        if self.mail_accounts.is_empty() {
+            return None;
+        }
+        match self.mail.as_ref() {
+            Some(state) => ncrs_mail_view::sync_text(state, self.mail_view_ctx(&[])),
+            None => self.mail_last_read.sync.clone(),
+        }
+    }
+
+    /// "9 Regeln aus Vorschlägen: 6 mit OK, 3 automatisch · 4 Vorschläge neu" while the dialog of
+    /// the rules learned from mail is open.
+    fn learn_status(&self) -> Option<String> {
+        let Some(ncrs_hermes_ui::suggest::Found::Mail(found)) =
+            self.hermes.suggest.as_ref()?.found.as_ref()
+        else {
+            return None;
+        };
+        let rules = self.hermes.rules.as_ref()?;
+        let taken = found.taken.iter().filter_map(|decided| decided.rule);
+        let automatic = taken
+            .clone()
+            .filter(|rule| rules.mail_of(*rule).stage == ncrs_index::RuleStage::Automatic)
+            .count();
+        Some(learn_summary(
+            self.lang,
+            taken.count() - automatic,
+            automatic,
+            found.fresh.len(),
+        ))
+    }
+
     pub(in crate::app) fn search_status(&self) -> Option<String> {
-        self.search.status(self.search_has_keys())
+        let status = self.search.status(self.search_has_keys())?;
+        if status.is_empty() {
+            return self
+                .search
+                .summary_line(&self.home, self.lang)
+                .or(Some(status));
+        }
+        Some(status)
+    }
+
+    /// "Privat · etwa 6 min": the account and, once the rate is known, how long the read still takes.
+    fn mail_sync_detail(&self, account: &str) -> String {
+        let left = self
+            .mail
+            .as_ref()
+            .and_then(|mail| mail.sync_minutes_left(self.wall_clock.now()));
+        match left {
+            Some(minutes) => format!(
+                "{account} \u{b7} {}",
+                ncrs_i18n::fill_template(
+                    self.lang.text(Msg::JobMailSyncEta),
+                    &[("{minutes}", &minutes.to_string())],
+                )
+            ),
+            None => account.to_owned(),
+        }
     }
 
     /// What the status bar shows about the queue: the running job, how far
@@ -80,6 +275,21 @@ impl App {
                     waiting: 0,
                     abortable: false,
                     detail: None,
+                });
+            }
+            if let Some(sync) = self.mail.as_ref().and_then(|mail| mail.sync()) {
+                let name = self
+                    .mail_accounts
+                    .iter()
+                    .find(|account| account.id == sync.account)
+                    .map_or(sync.account.as_str(), |account| account.name.as_str());
+                return Some(statusbar::JobStatus {
+                    label: self.lang.text(Msg::JobMailSync),
+                    done: sync.done,
+                    total: sync.of,
+                    waiting: 0,
+                    abortable: false,
+                    detail: Some(self.mail_sync_detail(name)),
                 });
             }
             // The folder size walks do not run through the queue.
@@ -110,6 +320,107 @@ impl App {
             abortable: self.ops.prompt.is_none() && !self.ops.conflict_is_open(),
             detail: None,
         })
+    }
+
+    /// "Firma: Passwort abgelehnt": the first mail account that is out of
+    /// reach, for the right end of the status bar, in red.
+    pub(in crate::app) fn mail_trouble_line(&self) -> Option<String> {
+        let Some(mail) = self.mail.as_ref() else {
+            return self.mail_last_read.trouble.clone();
+        };
+        self.mail_accounts.iter().find_map(|account| {
+            let word = ncrs_mail_view::state_word(&mail.account_state(&account.id))?;
+            Some(format!("{}: {}", account.name, self.lang.text(word)))
+        })
+    }
+
+    /// Every mail account that is out of reach, worded "Firma: Passwort abgelehnt", for the
+    /// activity page.
+    pub(in crate::app) fn mail_trouble_lines(&self) -> Vec<String> {
+        let Some(mail) = self.mail.as_ref() else {
+            return Vec::new();
+        };
+        self.mail_accounts
+            .iter()
+            .filter_map(|account| {
+                let word = ncrs_mail_view::state_word(&mail.account_state(&account.id))?;
+                Some(format!("{}: {}", account.name, self.lang.text(word)))
+            })
+            .collect()
+    }
+
+    /// The Mailboxes group of the drive menu: all inboxes first, then one row
+    /// per account and folder, each with how many mails are new or why the
+    /// account cannot be read.
+    pub(in crate::app) fn drive_menu_mailboxes(&self) -> Vec<ncrs_files::volumes_view::MailboxRow> {
+        use ncrs_files::volumes_view::{MailboxKind, MailboxRow, MailboxState};
+        let new_in_inboxes: usize = self.mail.as_ref().map_or(0, |mail| {
+            mail.mailboxes
+                .iter()
+                .filter(|mailbox| mailbox.is_inbox)
+                .map(|mailbox| mailbox.unread)
+                .sum()
+        });
+        let state_of = |account: &str, folder: &str| {
+            let Some(mail) = self.mail.as_ref() else {
+                return MailboxState::Quiet;
+            };
+            if let Some(word) = ncrs_mail_view::state_word(&mail.account_state(account)) {
+                return MailboxState::Trouble(self.lang.text(word).to_owned());
+            }
+            match mail
+                .mailbox_of(account, folder)
+                .map_or(0, |mailbox| mailbox.unread)
+            {
+                0 => MailboxState::Quiet,
+                count => MailboxState::New(count),
+            }
+        };
+        let mut rows = Vec::new();
+        if !self.mail_accounts.is_empty() {
+            rows.push(MailboxRow {
+                kind: MailboxKind::AllInboxes {
+                    accounts: self.mail_accounts.len(),
+                },
+                account: String::new(),
+                folder: String::new(),
+                name: String::new(),
+                address: String::new(),
+                state: if new_in_inboxes == 0 {
+                    MailboxState::Quiet
+                } else {
+                    MailboxState::New(new_in_inboxes)
+                },
+            });
+        }
+        // One row per account, on its inbox; the other folders are chosen in the list.
+        for account in &self.mail_accounts {
+            let read_inbox = self.mail.as_ref().and_then(|mail| {
+                mail.mailboxes
+                    .iter()
+                    .find(|mailbox| mailbox.is_inbox && mailbox.account == account.id)
+                    .map(|mailbox| mailbox.folder.clone())
+            });
+            let folder = read_inbox
+                .or_else(|| {
+                    account
+                        .folders
+                        .iter()
+                        .find(|folder| folder.eq_ignore_ascii_case("INBOX"))
+                        .or_else(|| account.folders.first())
+                        .cloned()
+                })
+                .unwrap_or_else(|| "INBOX".to_owned());
+            rows.push(MailboxRow {
+                kind: MailboxKind::Folder,
+                account: account.id.clone(),
+                state: state_of(&account.id, &folder),
+                folder,
+                name: account.name.clone(),
+                address: account.address.clone(),
+            });
+        }
+        rows
     }
 
     /// Records why a job failed. The status bar reads it; nothing else does, so
@@ -161,6 +472,24 @@ impl App {
     pub(in crate::app) fn title_bar_view(&self) -> Element<'_, Message> {
         let tab = |side: PanelSide| {
             let title = match self.search.view.as_ref() {
+                _ if self.mail_owns_side(side) => {
+                    titlebar::TabTitle::Mail(self.mail_tab_title(side))
+                }
+                _ if side == self.mail_side
+                    && self.shown_tab != ShownTab::Panels
+                    && self.mail.as_ref().is_some_and(|m| !m.is_reading()) =>
+                {
+                    titlebar::TabTitle::Mail(self.mail_tab_title(side))
+                }
+                // A mail opened from a file leaves that panel its folder; the tab beside it is the mail.
+                _ if side == self.mail_side
+                    && self
+                        .mail
+                        .as_ref()
+                        .is_some_and(|m| m.is_reading() && m.back_to_list) =>
+                {
+                    titlebar::TabTitle::Mail(self.mail_tab_title(side))
+                }
                 _ if self.panel(side).is_hit_list() => {
                     let query = self
                         .panel(side)
@@ -173,7 +502,7 @@ impl App {
                     ))
                 }
                 Some(search) if self.search.open && side == self.search.side => {
-                    titlebar::TabTitle::Search(ncrs_search::title(search, self.lang))
+                    titlebar::TabTitle::Search(ncrs_search::title_at(search, self.lang, &self.home))
                 }
                 _ => match self.ops.trash_view.as_ref() {
                     Some(view) if side == self.ops.trash_side => titlebar::TabTitle::Trash(
@@ -208,11 +537,12 @@ impl App {
             monitor: self.monitor.is_open(),
             viewer: self.viewer.is_open(),
             notes: self.notes.is_open(),
-            filing: self.filing_view.session.is_some(),
+            filing: ncrs_filing_view::is_open(&self.filing_view),
             repos: self.repos.is_some(),
             space: self.space.is_some(),
+            mail: self.mail_is_read(),
             git: self.git_tabs.ids(),
-            hermes: self.hermes_chat.open,
+            hermes: self.hermes_chat.open && !self.mail_hermes_pane,
         }
     }
 
@@ -244,16 +574,77 @@ impl App {
         self.space.is_some() && self.shown_tab == ShownTab::Space
     }
 
+    /// The mail list and its preview sit in the two panels, until a mail is read on its own page.
+    pub(in crate::app) fn mail_sides(&self) -> bool {
+        self.shown_tab == ShownTab::Panels
+            && self.mail.as_ref().is_some_and(|mail| !mail.is_reading())
+    }
+
+    /// The panel of `side` shows mail. While a form is open only the list side does: the form
+    /// stands there and the other panel stays a file panel. A search open on a side keeps it:
+    /// the results stand there and the mailbox on the other side.
+    pub(in crate::app) fn mail_owns_side(&self, side: PanelSide) -> bool {
+        self.mail_sides()
+            && !(self.search.open && side == self.search.side)
+            && !(self.hermes_pane_shown() && side == self.mail_side.other())
+            && (side == self.mail_side
+                || self
+                    .mail
+                    .as_ref()
+                    .is_some_and(|mail| mail.compose().is_none()))
+    }
+
+    pub(in crate::app) fn mail_is_read(&self) -> bool {
+        self.mail.as_ref().is_some_and(|mail| mail.is_reading())
+    }
+
+    /// The page of a mail that is read.
+    pub(in crate::app) fn mail_page_shown(&self) -> bool {
+        self.mail.is_some() && self.shown_tab == ShownTab::Mail
+    }
+
+    /// Mail takes the keys: the reading page, or the panel that is active shows mail.
+    pub(in crate::app) fn mail_shown(&self) -> bool {
+        self.mail_page_shown() || self.mail_owns_side(self.panels.active)
+    }
+
+    pub(in crate::app) fn mail_tab_title(&self, side: PanelSide) -> String {
+        let Some(state) = &self.mail else {
+            return String::new();
+        };
+        let (list, preview) = ncrs_mail_view::side_titles(state, self.mail_view_ctx(&[]));
+        if side == self.mail_side {
+            list
+        } else {
+            preview
+        }
+    }
+
     pub(in crate::app) fn filing_shown(&self) -> bool {
-        self.filing_view.session.is_some() && self.shown_tab == ShownTab::Filing
+        ncrs_filing_view::is_open(&self.filing_view) && self.shown_tab == ShownTab::Filing
+    }
+
+    /// The chat has the whole window as a tab.
+    pub(in crate::app) fn hermes_tab_shown(&self) -> bool {
+        self.hermes_chat.open && self.shown_tab == ShownTab::Hermes
+    }
+
+    /// The chat stands beside the mail, in the panel opposite the list.
+    pub(in crate::app) fn hermes_pane_shown(&self) -> bool {
+        self.mail_hermes_pane && self.hermes_chat.open && self.mail_sides()
+    }
+
+    /// The pane has the keys.
+    pub(in crate::app) fn hermes_pane_focused(&self) -> bool {
+        self.hermes_pane_shown() && self.panels.active == self.mail_side.other()
     }
 
     /// The chat is what the user sees and what takes the keys.
     pub(in crate::app) fn hermes_chat_shown(&self) -> bool {
-        self.hermes_chat.open && self.shown_tab == ShownTab::Hermes
+        self.hermes_tab_shown() || self.hermes_pane_focused()
     }
 
-    fn page_tabs(&self) -> Vec<titlebar::PageTabState> {
+    pub(in crate::app) fn page_tabs(&self) -> Vec<titlebar::PageTabState> {
         let mut tabs = Vec::new();
         if self.settings.page.is_some() {
             tabs.push(titlebar::PageTabState {
@@ -296,6 +687,15 @@ impl App {
                 active: self.shown_tab == ShownTab::Space,
             });
         }
+        if let Some(state) = self.mail.as_ref().filter(|mail| mail.is_reading()) {
+            tabs.push(titlebar::PageTabState {
+                page: titlebar::PageTab::Mail(ncrs_mail_view::tab_title(
+                    state,
+                    self.mail_view_ctx(&[]),
+                )),
+                active: self.shown_tab == ShownTab::Mail,
+            });
+        }
         for (id, state) in self.git_tabs.iter() {
             if let Some(title) = ncrs_git_view::tab_title(state, self.lang) {
                 tabs.push(titlebar::PageTabState {
@@ -310,7 +710,7 @@ impl App {
                 active: self.shown_tab == ShownTab::Filing,
             });
         }
-        if self.hermes_chat.open {
+        if self.hermes_chat.open && !self.mail_hermes_pane {
             tabs.push(titlebar::PageTabState {
                 page: titlebar::PageTab::Hermes,
                 active: self.shown_tab == ShownTab::Hermes,
@@ -331,5 +731,51 @@ impl App {
                     first.to_uppercase().chain(letters).collect()
                 })
             })
+    }
+}
+
+fn learn_summary(lang: Language, with_ok: usize, automatic: usize, fresh: usize) -> String {
+    let counted = |count: usize, one: Msg, other: Msg| {
+        if count == 1 {
+            lang.text(one).to_owned()
+        } else {
+            ncrs_i18n::fill_template(lang.text(other), &[("{count}", &count.to_string())])
+        }
+    };
+    ncrs_i18n::fill_template(
+        lang.text(Msg::StatusLearnSummary),
+        &[
+            (
+                "{rules}",
+                &counted(
+                    with_ok + automatic,
+                    Msg::StatusLearnRulesOne,
+                    Msg::StatusLearnRulesOther,
+                ),
+            ),
+            ("{with_ok}", &with_ok.to_string()),
+            ("{automatic}", &automatic.to_string()),
+            (
+                "{new}",
+                &counted(fresh, Msg::StatusLearnNewOne, Msg::StatusLearnNewOther),
+            ),
+        ],
+    )
+}
+
+#[cfg(test)]
+mod learn_summary_tests {
+    use super::*;
+
+    #[test]
+    fn the_learn_line_counts_in_singular_and_plural() {
+        assert_eq!(
+            learn_summary(Language::German, 6, 3, 4),
+            "9 Regeln aus Vorschl\u{e4}gen: 6 mit OK, 3 automatisch \u{b7} 4 Vorschl\u{e4}ge neu"
+        );
+        assert_eq!(
+            learn_summary(Language::English, 1, 0, 1),
+            "1 rule from proposals: 1 with OK, 0 automatic \u{b7} 1 proposal new"
+        );
     }
 }

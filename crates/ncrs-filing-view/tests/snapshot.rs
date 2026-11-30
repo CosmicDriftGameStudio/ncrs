@@ -200,6 +200,7 @@ mod ui_tests {
     fn picture_in(session: Session, lang: Language, image: &str) {
         let state = State {
             session: Some(session),
+            mail: None,
         };
         let palette = ThemePreset::Cosmic.palette();
         let ctx = ViewCtx {

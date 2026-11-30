@@ -204,6 +204,7 @@ fn file_row<'a>(
                 what,
                 what_color,
                 chip: None,
+                notes: Vec::new(),
                 chosen,
                 on_press: Message::Select(row.relative.clone()),
             },

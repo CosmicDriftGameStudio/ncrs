@@ -146,6 +146,8 @@ impl Setup {
         Ctx {
             lang: LANG,
             access: Some(self.access.clone()),
+            mail_server: None,
+            mail_accounts: Vec::new(),
         }
     }
 
@@ -164,6 +166,7 @@ impl Setup {
     fn planned(&self) -> State {
         let mut state = State {
             session: Some(Session::new(self.source(), true)),
+            mail: None,
         };
         self.plan_again(&mut state);
         state
@@ -197,6 +200,7 @@ impl Setup {
         self.watch();
         let mut state = State {
             session: Some(Session::new(self.source(), false)),
+            mail: None,
         };
         let message = Message::Planned {
             session: session(&state).id,
@@ -309,6 +313,8 @@ fn without_the_index_the_tab_says_so() {
     let ctx = Ctx {
         lang: LANG,
         access: None,
+        mail_server: None,
+        mail_accounts: Vec::new(),
     };
     let _none = open(&mut state, setup.source(), true, &ctx);
     assert_eq!(
@@ -344,6 +350,7 @@ fn the_plan_of_another_session_is_dropped() {
     one_of_each(&setup);
     let mut state = State {
         session: Some(Session::new(setup.source(), true)),
+        mail: None,
     };
     let message = Message::Planned {
         session: session(&state).id + 1,

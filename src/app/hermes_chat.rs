@@ -15,12 +15,23 @@ impl App {
             let asked = self.update_hermes_chat(HermesChatMessage::SpaceAsked);
             return Task::batch([opened, asked]);
         }
+        if message == HermesChatMessage::Close && self.hermes_pane_focused() {
+            return self.close_hermes_pane();
+        }
         let mut first_run = Task::none();
+        let beside_mail = message == HermesChatMessage::Open && self.mail_sides();
+        if message == HermesChatMessage::Open && !beside_mail {
+            self.mail_hermes_pane = false;
+        }
         if message == HermesChatMessage::Open {
             if self.blocking_overlay_is_open() {
                 return Task::none();
             }
             if self.hermes_chat.open && !self.hermes_chat_shown() {
+                if beside_mail {
+                    let focused = self.show_hermes_pane();
+                    return Task::batch([focused, ncrs_hermes_chat::focus_input()]);
+                }
                 self.shown_tab = ShownTab::Hermes;
                 return ncrs_hermes_chat::focus_input();
             }
@@ -47,6 +58,11 @@ impl App {
         let was_open = self.hermes_chat.open;
         let (task, asked) = ncrs_hermes_chat::update(&mut self.hermes_chat, message, &ctx);
         let mapped = task.map(Message::HermesChat);
+        let pane = if beside_mail && self.hermes_chat.open {
+            self.show_hermes_pane()
+        } else {
+            Task::none()
+        };
         // A hidden chat must not take the focus from the page that is shown.
         let focus = if self.hermes_chat.open && (!was_open || self.hermes_chat_shown()) {
             ncrs_hermes_chat::focus_input()
@@ -57,11 +73,65 @@ impl App {
             Some(action) => Task::batch([
                 first_run,
                 mapped,
+                pane,
                 focus,
                 self.run_hermes_chat_action(action),
             ]),
-            None => Task::batch([first_run, mapped, focus]),
+            None => Task::batch([first_run, mapped, pane, focus]),
         }
+    }
+
+    /// Hermes stands beside the mail and takes the keys; the mail stays where it is.
+    fn show_hermes_pane(&mut self) -> Task<Message> {
+        self.mail_hermes_pane = true;
+        let pane_side = self.mail_side.other();
+        let Some(state) = self.mail.as_ref() else {
+            return Task::none();
+        };
+        let with_form = state.compose().is_some();
+        let task = if with_form || state.focus() == ncrs_mail_view::Pane::Preview {
+            Task::none()
+        } else {
+            self.update_mail(ncrs_mail_view::Message::SwitchPane)
+        };
+        self.panels.active = pane_side;
+        task
+    }
+
+    /// Esc or Tab in the pane: the keys go back to the mail, the pane stays.
+    pub(in crate::app) fn leave_hermes_pane(&mut self) -> Task<Message> {
+        let list_side = self.mail_side;
+        self.panels.active = list_side;
+        let Some(state) = self.mail.as_ref() else {
+            return Task::none();
+        };
+        if state.compose().is_none() && state.focus() == ncrs_mail_view::Pane::Preview {
+            return self.update_mail(ncrs_mail_view::Message::SwitchPane);
+        }
+        Task::none()
+    }
+
+    fn close_hermes_pane(&mut self) -> Task<Message> {
+        let left = self.leave_hermes_pane();
+        self.mail_hermes_pane = false;
+        self.hermes_chat.open = false;
+        left
+    }
+
+    /// The chat as the pane beside the mail, without the function key bar of its own tab.
+    pub(in crate::app) fn hermes_pane_area(&self) -> Container<'_, Message> {
+        let chat = ncrs_hermes_chat::pane_view(
+            &self.hermes_chat,
+            ncrs_hermes_chat::ViewCtx {
+                disk_warning: self.disk_warning_percent(),
+                space_key: self.monitor.space.key.as_str(),
+                lang: self.lang,
+                palette: &self.palette,
+                now: chrono::DateTime::<chrono::Local>::from(self.wall_clock.now()),
+            },
+        )
+        .map(Message::HermesChat);
+        container(chat).width(Length::Fill).height(Length::Fill)
     }
 
     /// The greeting or sentence that waited for Hermes' start follows once
@@ -183,7 +253,7 @@ impl App {
                 .map(|setting| setting.source.path.clone())
                 .collect(),
             favourites: self.panels.favourites.clone(),
-            now: chrono::Local::now(),
+            now: chrono::DateTime::<chrono::Local>::from(self.wall_clock.now()),
             resolve_folder: self.resolve_folder,
             ai_on: self.chat_ai_on(),
             changes_allowed: self.changes_allowed(),
@@ -251,6 +321,18 @@ impl App {
             ncrs_hermes_chat::Action::OpenSpace => self.open_space(),
             ncrs_hermes_chat::Action::SpaceRun(kind) => self.run_space_for_chat(kind),
             ncrs_hermes_chat::Action::SpaceDecide(target) => self.show_space_decide(target),
+            ncrs_hermes_chat::Action::OpenCompose { text } => {
+                let Some(state) = self.mail.as_mut().filter(|state| state.compose().is_some())
+                else {
+                    return Task::none();
+                };
+                if let Some(written) = text {
+                    ncrs_mail_view::set_compose_text(state, written);
+                }
+                self.hermes_chat.open = false;
+                self.shown_tab = ShownTab::Mail;
+                Task::none()
+            }
         }
     }
 
@@ -323,9 +405,10 @@ impl App {
             &self.hermes_chat,
             ncrs_hermes_chat::ViewCtx {
                 disk_warning: self.disk_warning_percent(),
+                space_key: self.monitor.space.key.as_str(),
                 lang: self.lang,
                 palette: &self.palette,
-                now: chrono::Local::now(),
+                now: chrono::DateTime::<chrono::Local>::from(self.wall_clock.now()),
             },
         )
         .map(Message::HermesChat);

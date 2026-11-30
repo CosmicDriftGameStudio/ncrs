@@ -9,10 +9,11 @@ use iced::{Element, Size};
 use ncrs_core::PanelSide;
 use ncrs_fs::remote::ServerId;
 use ncrs_fs::Volume;
-use ncrs_i18n::{FuturamaName, Language, Msg};
+use ncrs_i18n::{fill_template, FuturamaName, Language, Msg};
 use ncrs_ui_kit::frame::{self, DialogSize, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::palette::Palette;
-use ncrs_ui_kit::theme::spacing;
+use ncrs_ui_kit::place_row_alert::place_row_alert;
+use ncrs_ui_kit::theme::{font_size, spacing};
 use ncrs_ui_kit::{format, kit};
 
 /// Medium rather than large: the list is short, and a large frame would be
@@ -21,7 +22,7 @@ const SIZE: DialogSize = DialogSize::Medium;
 
 /// Rows shown at once. A list longer than this scrolls with the highlight, so
 /// the dialog stays inside the window with many mounts.
-const VISIBLE_ROWS: usize = 12;
+const VISIBLE_ROWS: usize = 16;
 
 /// The name column takes two parts of five, the path three.
 const NAME_SHARE: f32 = 0.4;
@@ -43,6 +44,85 @@ impl FavouriteRow {
             || self.path.to_string_lossy().into_owned(),
             |name| name.to_string_lossy().into_owned(),
         )
+    }
+}
+
+/// What a row of the Mailboxes group opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MailboxKind {
+    /// One folder of one account.
+    #[default]
+    Folder,
+    /// The row that comes first: the inboxes of all `accounts` together.
+    AllInboxes { accounts: usize },
+}
+
+/// How a mailbox stands, as the row says it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum MailboxState {
+    #[default]
+    Quiet,
+    /// Mails that are not read yet.
+    New(usize),
+    /// The account is out of reach; the word is the one the status bar uses,
+    /// e.g. "Passwort abgelehnt".
+    Trouble(String),
+}
+
+/// A folder of a mail account as the menu lists it, or the row of all inboxes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailboxRow {
+    pub kind: MailboxKind,
+    pub account: String,
+    pub folder: String,
+    pub name: String,
+    pub address: String,
+    pub state: MailboxState,
+}
+
+impl MailboxRow {
+    /// The name column: the row of all inboxes is named by the menu.
+    fn shown_name(&self, lang: Language) -> String {
+        match self.kind {
+            MailboxKind::AllInboxes { .. } => lang.text(Msg::VolumesMailboxesAllInboxes).to_owned(),
+            MailboxKind::Folder => self.name.clone(),
+        }
+    }
+
+    /// The path column: the address with "N neu" or the state word; for the
+    /// row of all inboxes, how many accounts there are and how many mails
+    /// are new.
+    pub fn shown_detail(&self, lang: Language) -> String {
+        if let MailboxKind::AllInboxes { accounts } = self.kind {
+            let new = match self.state {
+                MailboxState::New(count) => count,
+                MailboxState::Quiet | MailboxState::Trouble(_) => 0,
+            };
+            let template = if accounts == 1 {
+                Msg::VolumesMailboxesSummaryOne
+            } else {
+                Msg::VolumesMailboxesSummaryOther
+            };
+            return fill_template(
+                lang.text(template),
+                &[
+                    ("{accounts}", &format::grouped(accounts as u64, lang)),
+                    ("{new}", &format::grouped(new as u64, lang)),
+                ],
+            );
+        }
+        match &self.state {
+            MailboxState::Quiet => self.address.clone(),
+            MailboxState::New(count) => format!(
+                "{} \u{b7} {}",
+                self.address,
+                fill_template(
+                    lang.text(Msg::VolumesMailboxNew),
+                    &[("{count}", &format::grouped(*count as u64, lang))],
+                )
+            ),
+            MailboxState::Trouble(word) => format!("{word} \u{b7} {}", self.address),
+        }
     }
 }
 
@@ -91,6 +171,7 @@ enum Line<'a> {
     Drive(usize, &'a Volume),
     Heading(Msg),
     Favourite(usize, &'a FavouriteRow),
+    Mailbox(usize, &'a MailboxRow),
     Server(usize, &'a ServerRow),
     /// The rule above the trash row.
     Divider,
@@ -103,6 +184,7 @@ impl Line<'_> {
         match self {
             Self::Drive(index, _)
             | Self::Favourite(index, _)
+            | Self::Mailbox(index, _)
             | Self::Server(index, _)
             | Self::Trash(index, _) => Some(*index),
             Self::Heading(_) | Self::Divider => None,
@@ -115,6 +197,7 @@ impl Line<'_> {
 pub struct MenuRows<'a> {
     pub volumes: &'a [Volume],
     pub favourites: &'a [FavouriteRow],
+    pub mailboxes: &'a [MailboxRow],
     pub servers: &'a [ServerRow],
     /// The last row: the trash, named for what this build can show of it.
     pub trash: Option<Msg>,
@@ -132,6 +215,14 @@ impl<Message> std::fmt::Debug for MenuMessages<'_, Message> {
     }
 }
 
+/// How many characters of a row's text fit into `width`: measured at the size the rows draw
+/// in, so a cut text ends in "…" instead of being clipped by the row.
+fn row_chars(width: f32) -> usize {
+    (width / format::estimated_text_width(1, font_size::BODY))
+        .floor()
+        .max(1.0) as usize
+}
+
 pub fn view<'a, Message: Clone + 'a>(
     side: PanelSide,
     listed: MenuRows<'a>,
@@ -145,6 +236,7 @@ pub fn view<'a, Message: Clone + 'a>(
     let MenuRows {
         volumes,
         favourites,
+        mailboxes,
         servers,
         trash,
     } = listed;
@@ -169,9 +261,19 @@ pub fn view<'a, Message: Clone + 'a>(
                 .map(|(index, row)| Line::Favourite(volumes.len() + index, row)),
         );
     }
+    if !mailboxes.is_empty() {
+        lines.push(Line::Heading(Msg::VolumesMailboxesHeading));
+        let before = volumes.len() + favourites.len();
+        lines.extend(
+            mailboxes
+                .iter()
+                .enumerate()
+                .map(|(index, row)| Line::Mailbox(before + index, row)),
+        );
+    }
     if !servers.is_empty() {
         lines.push(Line::Heading(Msg::VolumesServersHeading));
-        let before = volumes.len() + favourites.len();
+        let before = volumes.len() + favourites.len() + mailboxes.len();
         lines.extend(
             servers
                 .iter()
@@ -182,7 +284,7 @@ pub fn view<'a, Message: Clone + 'a>(
     if let Some(label) = trash {
         lines.push(Line::Divider);
         lines.push(Line::Trash(
-            volumes.len() + favourites.len() + servers.len(),
+            volumes.len() + favourites.len() + mailboxes.len() + servers.len(),
             label,
         ));
     }
@@ -192,8 +294,8 @@ pub fn view<'a, Message: Clone + 'a>(
         .unwrap_or(0);
     let first = first_visible(position);
     let row_width = frame::content_width(SIZE, window) - 2.0 * spacing::CELL_PADDING_X;
-    let name_chars = frame::chars_that_fit(row_width * NAME_SHARE);
-    let path_chars = frame::chars_that_fit(row_width * PATH_SHARE);
+    let name_chars = row_chars(row_width * NAME_SHARE);
+    let path_chars = row_chars(row_width * PATH_SHARE);
     let missing = lang.text(Msg::VolumesMissing);
     let rows = lines
         .into_iter()
@@ -218,6 +320,23 @@ pub fn view<'a, Message: Clone + 'a>(
                     row.path.to_string_lossy().into_owned(),
                     row.present,
                 ),
+                Line::Mailbox(index, row) => {
+                    if let MailboxState::Trouble(word) = &row.state {
+                        let alert = format::ellipsize_end(word, path_chars);
+                        const SEPARATOR: &str = " \u{b7} ";
+                        let left = path_chars
+                            .saturating_sub(alert.chars().count() + SEPARATOR.chars().count());
+                        return place_row_alert(
+                            format::ellipsize_end(&row.shown_name(lang), name_chars),
+                            alert,
+                            format!("{SEPARATOR}{}", format::ellipsize_end(&row.address, left)),
+                            index == selected,
+                            on_click(index),
+                            palette,
+                        );
+                    }
+                    (index, row.shown_name(lang), row.shown_detail(lang), true)
+                }
                 Line::Server(index, row) => {
                     let name = if row.connected {
                         format!("{} ({})", row.label, lang.text(Msg::VolumesServerConnected))
@@ -235,7 +354,7 @@ pub fn view<'a, Message: Clone + 'a>(
             };
             kit::place_row(
                 shown_name,
-                format::ellipsize_middle(&path, path_chars),
+                format::ellipsize_keeping_folder(&path, path_chars),
                 present,
                 is_selected,
                 on_click(index),
@@ -246,7 +365,7 @@ pub fn view<'a, Message: Clone + 'a>(
     let on_favourite = !favourites.is_empty()
         && (volumes.len()..volumes.len() + favourites.len()).contains(&selected);
     let on_connected_server = selected
-        .checked_sub(volumes.len() + favourites.len())
+        .checked_sub(volumes.len() + favourites.len() + mailboxes.len())
         .and_then(|index| servers.get(index))
         .is_some_and(|row| row.connected);
     Frame::new(
@@ -269,4 +388,51 @@ pub fn view<'a, Message: Clone + 'a>(
         NO_HINTS
     })
     .into_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(state: MailboxState) -> MailboxRow {
+        MailboxRow {
+            kind: MailboxKind::Folder,
+            account: "firma".into(),
+            folder: "INBOX".into(),
+            name: "Firma".into(),
+            address: "marc@firma.test".into(),
+            state,
+        }
+    }
+
+    #[test]
+    fn an_account_in_trouble_carries_its_state_word_before_the_address() {
+        let detail =
+            row(MailboxState::Trouble("Passwort abgelehnt".into())).shown_detail(Language::German);
+
+        assert_eq!(detail, "Passwort abgelehnt \u{b7} marc@firma.test");
+    }
+
+    #[test]
+    fn an_account_with_new_mail_says_how_many() {
+        assert_eq!(
+            row(MailboxState::New(4)).shown_detail(Language::German),
+            "marc@firma.test \u{b7} 4 neu"
+        );
+        assert_eq!(
+            row(MailboxState::Quiet).shown_detail(Language::German),
+            "marc@firma.test"
+        );
+    }
+
+    #[test]
+    fn the_row_of_all_inboxes_counts_accounts_and_new_mails() {
+        let mut all = row(MailboxState::New(23));
+        all.kind = MailboxKind::AllInboxes { accounts: 3 };
+        assert_eq!(all.shown_detail(Language::German), "3 Konten \u{b7} 23 neu");
+        assert_eq!(all.shown_name(Language::German), "Alle Posteingänge");
+
+        all.kind = MailboxKind::AllInboxes { accounts: 1 };
+        assert_eq!(all.shown_detail(Language::German), "1 Konto \u{b7} 23 neu");
+    }
 }

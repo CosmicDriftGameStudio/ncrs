@@ -30,6 +30,14 @@ impl App {
             repos_keys: Arc::default(),
             repos: None,
             repos_settings: ncrs_config::repos::ReposSettings::default(),
+            mail_keys: Arc::default(),
+            mail: None,
+            mail_side: PanelSide::Left,
+            mail_hermes_pane: false,
+            mail_accounts: Vec::new(),
+            mail_last_read: Default::default(),
+            mail_images_always: Vec::new(),
+            mail_source: None,
             space_keys: Arc::default(),
             space: None,
             space_settings: ncrs_config::space::SpaceSettings::default(),
@@ -117,6 +125,7 @@ impl App {
             tag_exceptions: TagExceptions::new(),
             fetch_extension: |_| Err(FetchError::NoConnection("no network in tests".to_owned())),
             install_theme: |_, _| Err(FetchError::NoConfigPath),
+            mail_secrets: std::sync::Arc::new(ncrs_mail::InMemoryMailSecrets::new()),
             about: None,
             find_third_party_licenses: || None,
             app_version: "1.2.3",
@@ -513,6 +522,14 @@ impl App {
         let mut app = Self::with_filing_snapshot(snapshot, taken_at);
         app.hermes.filing_status.open_page();
         app.showing_setting(crate::messages::SettingsFeature::ReadErrors)
+    }
+
+    /// The read errors page with the senders of the mails some of the files came with.
+    pub fn with_mail_senders(mut self, senders: Vec<(PathBuf, String)>) -> Self {
+        self.hermes
+            .filing_status
+            .set_mail_senders(senders.into_iter().collect());
+        self
     }
 
     /// A prompt on fixed data, for the prompt's own reference image.

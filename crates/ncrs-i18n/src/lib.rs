@@ -370,6 +370,10 @@ mod tests {
                 | Msg::SpaceTookSeconds
                 | Msg::SettingsUsageTokens
                 | Msg::RulesFormName
+                // The name Hermes leads the status line in both languages.
+                | Msg::HermesStatusPrefix
+                // Only placeholders and an arrow, nothing to translate.
+                | Msg::MailViewPlanTargetFile
                 | Msg::SortingFieldTargetName
                 | Msg::RulesFormTagsOptional
                 | Msg::RuleSuggestionsConditionText
@@ -379,6 +383,21 @@ mod tests {
                 | Msg::BatchRenameColumnProblem
                 // Only placeholders and an arrow, or two file patterns: nothing to translate.
                 | Msg::SortingStateRule
+                | Msg::ActivityPageMailFiled
+                | Msg::ActivityPagePlanNamed
+                | Msg::RulesMailConfirmFolderShown
+                // "h" and "min" are the same abbreviations in German.
+                | Msg::MonitorUptimeHours
+                | Msg::MailViewNoticeFiledOne
+                | Msg::MailViewPlanColumnMail
+                | Msg::FileMailBoxCameWithAccount
+                | Msg::MailViewReadFolder
+                | Msg::MailViewReadFiledRest
+                | Msg::MailViewReadAttachmentsDetail
+                | Msg::MailViewReadAttachmentIn
+                | Msg::PanelFooterFiled
+                | Msg::MailViewComposeShowCc
+                | Msg::SearchMailPlace
                 | Msg::SortingFigureSeveral
                 | Msg::SortingIncludePlaceholder
                 // Git command names, kept as is in German too.
@@ -389,6 +408,32 @@ mod tests {
                 // The same word in German: Name, Details.
                 | Msg::GitViewNewBranchName
                 | Msg::GitViewNoticeDetails
+                // "Mails" is the German word too.
+                | Msg::SearchOriginMails
+                // Product and protocol names.
+                | Msg::SettingsAccountsTileOutlook
+                | Msg::SettingsAccountsTileGmail
+                | Msg::SettingsAccountsTitleOutlook
+                | Msg::SettingsAccountsSecurityTls
+                | Msg::SettingsAccountsSecurityStarttls
+                | Msg::MailViewKeyHermes
+                // "OK" and "Browser" are the German words too.
+                | Msg::MailViewFilingConfirm
+                | Msg::MailViewColumnHermes
+                | Msg::FilingViewMailAttachmentPlace
+                | Msg::FilingViewMailProblemServer
+                | Msg::MailViewComposeCc
+                | Msg::MailViewComposeBcc
+                | Msg::MailViewComposeText
+                | Msg::SettingsAccountsAuthOutlook
+                // The same words in German: Details, Name, Server, Port, Mail.
+                | Msg::SettingsAccountsDetails
+                | Msg::SettingsAccountsFieldName
+                | Msg::SettingsAccountsFieldHost
+                | Msg::SettingsAccountsFieldPort
+                | Msg::MailViewTabTitle
+                | Msg::MailViewTabTitleMail
+                | Msg::MailViewMode
                 // The same word, in a field that asks for a piece of text.
                 | Msg::FilingPiecesNameTextPlaceholder
                 | Msg::MarkerDir
@@ -442,6 +487,11 @@ mod tests {
                 // Tool names and folder names of the Platz tab, the same in every language.
                 | Msg::SpaceCatalogSccache
                 | Msg::SpaceCatalogDerivedData
+                | Msg::SpacePaneTitle
+                | Msg::SettingsSpaceItemRustBuildHint
+                | Msg::SettingsSpaceItemSccache
+                | Msg::SettingsSpaceItemDerivedData
+                | Msg::SettingsSpaceItemSimulatorsHint
                 // Names that German writes like English: Backups, Downloads, Hermes, Worktrees, Auto.
                 | Msg::SpaceDecideBackups
                 | Msg::SpaceDecideDownloads

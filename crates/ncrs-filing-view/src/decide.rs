@@ -138,7 +138,7 @@ fn question_row(root: &Path, question: Question) -> Row {
     }
 }
 
-fn plan_error_text(lang: Language, err: &PlanError) -> String {
+pub fn plan_error_text(lang: Language, err: &PlanError) -> String {
     match err {
         PlanError::Source(_) => lang.text(Msg::FilingViewErrorSource).to_owned(),
         PlanError::Filter(reason) | PlanError::Index(reason) => reason.clone(),

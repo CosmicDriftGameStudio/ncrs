@@ -49,6 +49,7 @@ pub fn dialog<'a>(
     }
     let title = match (&state.subject, state.has_rules()) {
         (SuggestFor::File { .. }, _) => Msg::SortingSuggestRuleTitle,
+        (SuggestFor::Mail, _) => Msg::SortingSuggestRulesTitle,
         (SuggestFor::Target(_), true) => Msg::SortingSuggestRulesTitle,
         (SuggestFor::Target(_), false) => Msg::SortingSchemeTitle,
     };
@@ -82,6 +83,7 @@ pub fn dialog<'a>(
         SuggestFor::File { path, .. } => path
             .file_name()
             .map(|name| name.to_string_lossy().into_owned()),
+        SuggestFor::Mail => None,
         SuggestFor::Target(_) => target.map(|label| format!("{} · {}", label.text, label.path)),
     };
     let mut frame = Frame::new(
@@ -106,7 +108,7 @@ pub fn dialog<'a>(
 }
 
 /// A file no rule fits is no failure; anything else says why nothing was proposed.
-fn failure_line<'a>(
+pub(in crate::ui) fn failure_line<'a>(
     error: &SuggestError,
     lang: Language,
     palette: &Palette,
@@ -189,7 +191,7 @@ fn file_buttons<'a>(
 }
 
 /// What the model did, in a grey note; nothing when it did its part.
-fn model_note<'a>(
+pub(in crate::ui) fn model_note<'a>(
     note: &ModelNote,
     lang: Language,
     palette: &Palette,

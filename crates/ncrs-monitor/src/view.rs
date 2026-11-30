@@ -5,11 +5,15 @@ use iced::{alignment, Element, Length};
 
 use ncrs_config::system_monitor::{DriveColumn, NetworkUnit};
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::data_table::{data_table, SortMark, TableCell, TableColumn, TableRow};
+use ncrs_ui_kit::data_table::{
+    data_table, data_table_with_lines, SortMark, TableCell, TableColumn, TableRow,
+};
+use ncrs_ui_kit::drive_bar_line::{drive_bar_line, DriveBarLine};
+use ncrs_ui_kit::format::size_compact_gb;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::meter::{
-    level_text_color, meter, meter_by_level, meter_level, meter_level_from, Meter, MeterLevel,
+    level_text_color, meter, meter_level, meter_level_from, Meter, MeterLevel,
 };
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::page_text::{page_band, page_heading, page_line};
@@ -27,12 +31,21 @@ use crate::snapshot::{DriveRow, HostInfo, Snapshot};
 use crate::state::{Failure, MenuEntry, State};
 use crate::tasks::TaskColumn;
 use crate::units::{
-    clock_time, one_decimal_or_dash, percent_or_dash, rate_or_dash, short_size, uptime_text, DASH,
+    clock_time, load_text, one_decimal_or_dash, page_size, percent_or_dash, rate_or_dash,
+    uptime_text, DASH,
 };
 
 pub const FILTER_ID: &str = "monitor-filter";
 
-const SIDE_WIDTH: f32 = 420.0;
+/// The side pane keeps 420 px on a narrow window and grows with the window up to what the drive
+/// lines need, so the process area never gets squeezed.
+const SIDE_WIDTH_MIN: f32 = 420.0;
+const SIDE_WIDTH_MAX: f32 = 590.0;
+const SIDE_WIDTH_SHARE: f32 = 0.34;
+
+fn side_width(window: iced::Size) -> f32 {
+    (window.width * SIDE_WIDTH_SHARE).clamp(SIDE_WIDTH_MIN, SIDE_WIDTH_MAX)
+}
 const NUMBER_WIDTH: f32 = 64.0;
 const NAME_WIDTH: f32 = 100.0;
 
@@ -60,7 +73,7 @@ fn host_line<'a>(host: &HostInfo, lang: Language, palette: &Palette) -> Page<'a>
     let uptime = host.uptime_seconds.map(|seconds| {
         fill_template(
             lang.text(Msg::MonitorUptime),
-            &[("{time}", &uptime_text(seconds))],
+            &[("{time}", &uptime_text(seconds, lang))],
         )
     });
     let mut line = row![
@@ -109,9 +122,9 @@ fn meters<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> Page<'a
         fill_template(
             lang.text(msg),
             &[
-                ("{used}", &short_size(usage.used)),
-                ("{total}", &short_size(usage.total)),
-                ("{free}", &short_size(usage.free)),
+                ("{used}", &size_compact_gb(usage.used, lang)),
+                ("{total}", &size_compact_gb(usage.total, lang)),
+                ("{free}", &size_compact_gb(usage.free, lang)),
             ],
         )
     };
@@ -134,13 +147,13 @@ fn meters<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> Page<'a
         let detail = fill_template(
             lang.text(Msg::MonitorDetailLoad),
             &[
-                ("{one}", &format!("{:.2}", load.one)),
-                ("{five}", &format!("{:.2}", load.five)),
-                ("{fifteen}", &format!("{:.2}", load.fifteen)),
+                ("{one}", &load_text(load.one, lang)),
+                ("{five}", &load_text(load.five, lang)),
+                ("{fifteen}", &load_text(load.fifteen, lang)),
             ],
         );
         let level = meter_level(percent);
-        let value = format!("{:.2}", load.one);
+        let value = load_text(load.one, lang);
         blocks.push(meter(
             Meter {
                 title: lang.text(Msg::MonitorMeterLoad),
@@ -179,8 +192,8 @@ fn network_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option
         .map(|network| TableRow {
             cells: vec![
                 TableCell::plain(network.name.clone()),
-                TableCell::plain(rate_or_dash(network.received_per_second, bits)),
-                TableCell::plain(rate_or_dash(network.transmitted_per_second, bits)),
+                TableCell::plain(rate_or_dash(network.received_per_second, bits, lang)),
+                TableCell::plain(rate_or_dash(network.transmitted_per_second, bits, lang)),
             ],
             is_cursor: false,
             on_press: None,
@@ -196,7 +209,12 @@ fn network_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option
     )
 }
 
-fn drives_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option<Page<'a>> {
+fn drives_block<'a>(
+    state: &State,
+    lang: Language,
+    palette: &Palette,
+    narrow: bool,
+) -> Option<Page<'a>> {
     let drives = state.drives_to_show();
     if drives.is_empty() {
         return None;
@@ -213,8 +231,13 @@ fn drives_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option<
         }),
         right(Msg::MonitorDriveTotal),
         right(Msg::MonitorDriveRead),
-        right(Msg::MonitorDriveWritten),
+        plain_column(
+            lang.text(Msg::MonitorDriveWritten),
+            Length::Fixed(90.0),
+            true,
+        ),
     ];
+    let home_at = state.home_drive_position();
     let rows = drives
         .iter()
         .enumerate()
@@ -224,42 +247,42 @@ fn drives_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option<
                 drive_level(drive.used_percent(), state.space.warn_from_percent),
                 palette,
             );
-            TableRow {
+            let table_row = TableRow {
                 cells: vec![
-                    TableCell::plain(if drive.name.is_empty() {
+                    TableCell::cut(if drive.name.is_empty() {
                         drive.mount.display().to_string()
                     } else {
                         drive.name.clone()
                     }),
                     TableCell {
-                        text: short_size(shown),
-                        color: Some(color),
+                        text: size_compact_gb(shown, lang),
+                        color: (state.drive_focus != Some(position)).then_some(color),
+                        cut: false,
                     },
-                    TableCell::plain(short_size(drive.total)),
-                    TableCell::plain(rate_or_dash(drive.read_per_second, bits)),
-                    TableCell::plain(rate_or_dash(drive.written_per_second, bits)),
+                    TableCell::plain(size_compact_gb(drive.total, lang)),
+                    TableCell::plain(rate_or_dash(drive.read_per_second, bits, lang)),
+                    TableCell::plain(rate_or_dash(drive.written_per_second, bits, lang)),
                 ],
                 is_cursor: state.drive_focus == Some(position),
                 on_press: Some(MonitorMessage::OpenDrive(drive.mount.clone())),
                 on_right_press: None,
-            }
+            };
+            let on_cursor = state.drive_focus == Some(position);
+            let line = drive_line(
+                drive,
+                (home_at == Some(position), on_cursor, narrow),
+                state,
+                lang,
+                palette,
+            );
+            (table_row, Some(line))
         })
         .collect();
-    let home_at = state.home_drive_position();
-    let mut block = column![
+    let block = column![
         heading(lang.text(Msg::MonitorDrives), palette),
-        data_table(&columns, rows, palette)
+        data_table_with_lines(&columns, rows, palette)
     ]
     .spacing(spacing::M);
-    for (position, drive) in drives.iter().enumerate() {
-        block = block.push(drive_meter(
-            drive,
-            home_at == Some(position),
-            state,
-            lang,
-            palette,
-        ));
-    }
     let note = fill_template(
         lang.text(Msg::MonitorSpaceNote),
         &[("{percent}", &state.space.warn_from_percent.to_string())],
@@ -273,10 +296,10 @@ pub fn drive_level(used_percent: f32, warn_from_percent: u8) -> MeterLevel {
     meter_level_from(used_percent, f32::from(warn_from_percent))
 }
 
-/// The bar of one drive; the home drive also offers "Make space…".
-fn drive_meter<'a>(
+/// The line under one drive: its bar and figures; the home drive also offers "Make space…".
+fn drive_line<'a>(
     drive: &DriveRow,
-    is_home: bool,
+    (is_home, on_cursor, narrow): (bool, bool, bool),
     state: &State,
     lang: Language,
     palette: &Palette,
@@ -289,42 +312,38 @@ fn drive_meter<'a>(
     let detail = fill_template(
         lang.text(Msg::MonitorSpaceUsedOf),
         &[
-            ("{used}", &short_size(drive.used())),
-            ("{total}", &short_size(drive.total)),
-            ("{free}", &short_size(drive.available)),
+            ("{used}", &size_compact_gb(drive.used(), lang)),
+            ("{total}", &size_compact_gb(drive.total, lang)),
+            ("{free}", &size_compact_gb(drive.available, lang)),
         ],
     );
-    let title = if drive.name.is_empty() {
-        drive.mount.display().to_string()
-    } else {
-        drive.name.clone()
-    };
-    let bar = meter_by_level(
-        Meter {
-            title: &title,
-            value: &value,
+    let level = drive_level(percent, state.space.warn_from_percent);
+    let action = is_home.then(|| {
+        let tone = if level == MeterLevel::Normal {
+            Tone::Secondary
+        } else {
+            Tone::Warning
+        };
+        let button_label = lang.text(Msg::MonitorSpaceButton);
+        let press = Some(MonitorMessage::OpenSpace);
+        if state.space.key.is_empty() {
+            kit::button(button_label, press, tone, palette)
+        } else {
+            kit::key_button(button_label, &state.space.key, press, tone, palette)
+        }
+    });
+    drive_bar_line(
+        DriveBarLine {
             fraction: percent / 100.0,
-            level: drive_level(percent, state.space.warn_from_percent),
-            detail: &detail,
+            level,
+            value,
+            detail,
+            on_cursor,
+            narrow,
+            action,
         },
         palette,
-    );
-    if !is_home {
-        return bar;
-    }
-    let tone = if drive_level(percent, state.space.warn_from_percent) == MeterLevel::Normal {
-        Tone::Secondary
-    } else {
-        Tone::Warning
-    };
-    let button_label = lang.text(Msg::MonitorSpaceButton);
-    let press = Some(MonitorMessage::OpenSpace);
-    let button = if state.space.key.is_empty() {
-        kit::button(button_label, press, tone, palette)
-    } else {
-        kit::key_button(button_label, &state.space.key, press, tone, palette)
-    };
-    column![bar, button].spacing(spacing::M).into()
+    )
 }
 
 fn sensors_block<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> Option<Page<'a>> {
@@ -362,6 +381,7 @@ fn task_cells(
     state: &State,
     task: &crate::snapshot::TaskRow,
     count: Option<usize>,
+    lang: Language,
 ) -> Vec<TableCell> {
     let memory_total = state
         .snapshot()
@@ -371,9 +391,9 @@ fn task_cells(
         (memory_total > 0).then(|| (task.resident as f64 * 100.0 / memory_total as f64) as f32);
     let command: String = task.command.chars().skip(state.command_offset).collect();
     vec![
-        TableCell::plain(one_decimal_or_dash(task.cpu)),
-        TableCell::plain(one_decimal_or_dash(memory_percent)),
-        TableCell::plain(short_size(task.resident)),
+        TableCell::plain(one_decimal_or_dash(task.cpu, lang)),
+        TableCell::plain(one_decimal_or_dash(memory_percent, lang)),
+        TableCell::plain(page_size(task.resident, lang)),
         TableCell::plain(count.map_or_else(
             || task.pid.to_string(),
             |members| format!("\u{d7}{members}"),
@@ -433,8 +453,8 @@ fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
             let task = state.row_at(row_index)?;
             let count = state.group_at(row_index).map(crate::tasks::Group::count);
             Some(TableRow {
-                cells: task_cells(state, task, count),
-                is_cursor: state.cursor_index == row_index,
+                cells: task_cells(state, task, count, lang),
+                is_cursor: state.drive_focus.is_none() && state.cursor_index == row_index,
                 on_press: Some(MonitorMessage::SelectRow(task.pid)),
                 on_right_press: Some(MonitorMessage::OpenMenu(task.pid)),
             })
@@ -539,7 +559,8 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
             line,
             right: Some(&every),
         },
-        DiskWarning::of(ctx.disk_warning, ctx.lang, MonitorMessage::AskWhyDiskFull),
+        DiskWarning::of(ctx.disk_warning, ctx.lang, MonitorMessage::AskWhyDiskFull)
+            .map(|warning| warning.with_key(ctx.space_key)),
         palette,
     )
 }
@@ -577,7 +598,12 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, MonitorMessag
             let mut side = column![];
             for (index, block) in [
                 network_block(state, lang, palette),
-                drives_block(state, lang, palette),
+                drives_block(
+                    state,
+                    lang,
+                    palette,
+                    side_width(ctx.window_size) < SIDE_WIDTH_MAX,
+                ),
                 sensors_block(snapshot, lang, palette),
             ]
             .into_iter()
@@ -598,7 +624,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, MonitorMessag
                 .width(Length::Fill)
                 .height(TOP_BAND_HEIGHT);
             let side_band = page_band(side, 0.0, palette)
-                .width(SIDE_WIDTH + 2.0 * PAGE_PADDING)
+                .width(side_width(ctx.window_size) + 2.0 * PAGE_PADDING)
                 .height(Length::Fill);
             let tasks = container(tasks_block(state, ctx))
                 .padding(PAGE_PADDING)

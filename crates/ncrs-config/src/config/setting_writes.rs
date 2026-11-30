@@ -501,6 +501,7 @@ pub fn ai_provider_settings(choice: &AiProviderChoice) -> Vec<Setting> {
             setting("consented_inbox", list(&consented_origins.inbox)),
             setting("consented_archive", list(&consented_origins.archive)),
             setting("consented_folders", list(&consented_origins.folders)),
+            setting("consented_mail", list(&consented_origins.mail)),
         ],
     }
 }

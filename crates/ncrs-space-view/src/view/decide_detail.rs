@@ -1,12 +1,12 @@
 //! The right side of the decide pane: the item under the cursor with the reasons Hermes has for
 //! offering it, and the selection with the way back.
 
-use iced::widget::{column, container, row};
+use iced::widget::{column, container, mouse_area, row};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::format::{shown_path, size_shown};
+use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::git_lines::fact_row;
-use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::kit;
 use ncrs_ui_kit::page_text::{bold_line, caps_label, page_line};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
@@ -73,7 +73,7 @@ fn item_section<'a>(
         ),
         fact(
             ctx.lang.text(Msg::SpaceDecideDetailSize),
-            size_shown(entry.item.size, ctx.lang),
+            size_compact_gb(entry.item.size, ctx.lang),
             ctx
         ),
         fact(
@@ -109,20 +109,53 @@ fn item_section<'a>(
         side = side
             .push(iced::widget::Space::new().height(spacing::XL))
             .push(heading(ctx.lang.text(Msg::SpaceDecideWhyHead), ctx));
-        for line in lines {
-            side = side.push(
-                row![
-                    page_line("\u{2713}", font_size::BODY, palette.success),
-                    kit::paragraph(line, palette),
-                ]
-                .spacing(spacing::M),
-            );
-        }
+        let facts = column(lines.into_iter().map(|line| {
+            row![
+                page_line("\u{2713}", font_size::BODY, palette.success),
+                kit::paragraph(line, palette),
+            ]
+            .spacing(spacing::M)
+            .into()
+        }))
+        .spacing(spacing::XS);
+        side = side.push(
+            container(facts)
+                .padding(spacing::M)
+                .width(Length::Fill)
+                .style(theme::outlined(palette)),
+        );
         if pane.is_chosen(&entry.item.path) {
             side = side.push(keep_hint(ctx));
         }
     }
     side.into()
+}
+
+/// The way back: the word and its key as a small cap, a link while there is something to undo.
+fn undo_link<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let palette = ctx.palette;
+    let ink = if ctx.can_undo_trash {
+        palette.text
+    } else {
+        palette.dim_text
+    };
+    let line = row![
+        page_line(
+            ctx.lang.text(Msg::SpaceDecideSelectionUndo),
+            font_size::BODY,
+            ink
+        ),
+        kit::key_cap(&ctx.keys.label(Shortcut::UndoTrash), palette),
+    ]
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center);
+    if ctx.can_undo_trash {
+        mouse_area(line)
+            .on_press(Message::Decide(DecideMessage::Undo))
+            .into()
+    } else {
+        line.into()
+    }
 }
 
 fn selection_section<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -147,14 +180,7 @@ fn selection_section<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a,
         ),
         fact_row(
             ctx.lang.text(Msg::SpaceDecideSelectionBack),
-            kit::key_button(
-                ctx.lang.text(Msg::SpaceDecideSelectionUndo),
-                &ctx.keys.label(Shortcut::UndoTrash),
-                ctx.can_undo_trash
-                    .then_some(Message::Decide(DecideMessage::Undo)),
-                Tone::Secondary,
-                palette,
-            ),
+            undo_link(ctx),
             palette,
         ),
     ]

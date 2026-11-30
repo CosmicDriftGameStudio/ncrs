@@ -10,7 +10,7 @@ use crate::documents::{match_query, DocumentRow, DOCUMENT_COLUMNS};
 use crate::error::IndexError;
 use crate::hermes_column::SubtreeRange;
 use crate::index::Index;
-use crate::model::{tag_name, Document, QuerySpec, SavedQuery, SavedQueryId};
+use crate::model::{tag_name, Document, Origin, QuerySpec, SavedQuery, SavedQueryId};
 use crate::names::{name_id, NameTable};
 
 /// The words of a full-text criterion, or `None` when it is blank: a blank
@@ -198,6 +198,7 @@ impl Index {
                         kind,
                         tags: self.saved_query_tags(id)?,
                         full_text,
+                        origin: Origin::Files,
                     },
                 })
             })
@@ -328,6 +329,11 @@ impl Index {
     ) -> Result<Option<QueryFilter>, IndexError> {
         let mut conditions: Vec<String> = Vec::new();
         let mut values: Vec<Value> = Vec::new();
+        match spec.origin {
+            Origin::Files | Origin::All => conditions.push("d.origin_kind = 'file'".to_owned()),
+            // Mails have no path; `Index::search_mails` asks for them.
+            Origin::Mails => return Ok(None),
+        }
         if let Some(year) = spec.year {
             let (Some(from), Some(until)) = (
                 NaiveDate::from_ymd_opt(year, 1, 1),
@@ -822,6 +828,7 @@ mod tests {
             kind: Some("invoice".to_owned()),
             tags: tags(&["home"]),
             full_text: Some("rent".to_owned()),
+            origin: Origin::Files,
         };
 
         let second = index.save_query("Year B", &spec).unwrap();

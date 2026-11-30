@@ -268,17 +268,28 @@ pub fn undo_run(
     trash: &dyn ncrs_fs::Trash,
     batch: BatchId,
 ) -> Result<UndoReport, String> {
+    undo_run_matching(index, trash, batch, None)
+}
+
+/// `undo_run` for the items `only` accepts; the other items stay journaled as
+/// they are.
+pub fn undo_run_matching(
+    index: &Index,
+    trash: &dyn ncrs_fs::Trash,
+    batch: BatchId,
+    only: Option<&dyn Fn(&JournalItem) -> bool>,
+) -> Result<UndoReport, String> {
     let run = run_of(index, batch)?;
     let mut batches = index.batches_of_run(run).map_err(|err| err.to_string())?;
     if batches.is_empty() {
-        return undo_batch(index, trash, batch);
+        return undo_batch(index, trash, batch, only);
     }
     batches.reverse();
     let mut total = UndoReport::default();
     let mut refused = None;
     let mut taken_back = false;
     for part in batches {
-        match undo_batch(index, trash, part) {
+        match undo_batch(index, trash, part, only) {
             Ok(report) => {
                 total.undone += report.undone;
                 total.left += report.left;
@@ -300,6 +311,7 @@ fn undo_batch(
     index: &Index,
     trash: &dyn ncrs_fs::Trash,
     batch: BatchId,
+    only: Option<&dyn Fn(&JournalItem) -> bool>,
 ) -> Result<UndoReport, String> {
     let items = index.journal_items(batch).map_err(|err| err.to_string())?;
     // The recorded source and target folders are added by the undo
@@ -315,5 +327,5 @@ fn undo_batch(
             .into_iter()
             .collect()
     };
-    execute::undo_with_trash(index, batch, &roots, Some(trash)).map_err(|err| err.to_string())
+    execute::undo_with_trash(index, batch, &roots, Some(trash), only).map_err(|err| err.to_string())
 }

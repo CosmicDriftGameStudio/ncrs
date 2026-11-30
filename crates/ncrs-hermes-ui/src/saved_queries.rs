@@ -613,6 +613,7 @@ pub mod fixtures {
             fields: DocumentFields::default(),
             missing,
             stamp: None,
+            from_mail: None,
         }
     }
 

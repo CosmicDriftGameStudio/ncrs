@@ -2,16 +2,19 @@
 
 use crate::palette::Palette;
 use iced::widget::text::Wrapping;
-use iced::widget::{container, responsive, row, text};
+use iced::widget::{column, container, responsive, row, text};
 use iced::{alignment, Color, Element, Length};
 
+use crate::activity_rows::{state_chip, ChipTone};
 use crate::format::fit_end;
+use crate::mail_kit::stage_dots;
 use crate::theme::{font_size, spacing};
 
 use super::{button_row, ink, pressable, status_text, RowButton, RowLayout, SettingRow};
 
 /// The columns of a rule; the condition and the pattern share what is left.
 const RULE_NAME_WIDTH: f32 = 190.0;
+const RULE_STAGE_WIDTH: f32 = 190.0;
 const RULE_CONDITION_PORTION: u16 = 3;
 const RULE_PATTERN_PORTION: u16 = 4;
 const RULE_HITS_WIDTH: f32 = 104.0;
@@ -22,9 +25,23 @@ const CELL_HEIGHT: f32 = 16.0;
 #[derive(Debug, Clone)]
 pub struct RuleCells {
     pub name: String,
+    /// The stage column; a rule without one leaves it empty.
+    pub stage: Option<RuleStageCell>,
     pub condition: String,
+    /// A second, dim line under the condition.
+    pub note: Option<String>,
     pub pattern: String,
     pub hits: String,
+}
+
+/// The stage of a rule: a chip when it runs by itself, else the dots of the OKs
+/// without a change `done` of `of`, then the label.
+#[derive(Debug, Clone)]
+pub struct RuleStageCell {
+    pub label: String,
+    pub done: usize,
+    pub of: usize,
+    pub runs_by_itself: bool,
 }
 
 impl<'a, M: Clone + 'a> SettingRow<'a, M> {
@@ -50,21 +67,31 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
                     Length::Fixed(RULE_NAME_WIDTH),
                     colors.text,
                 ),
-                cell(
-                    cells.condition.clone(),
-                    Length::FillPortion(RULE_CONDITION_PORTION),
-                    colors.dim_text,
-                ),
-                cell(
-                    cells.pattern.clone(),
-                    Length::FillPortion(RULE_PATTERN_PORTION),
-                    colors.text,
-                ),
+            ]
+            .extend(
+                cells
+                    .stage
+                    .as_ref()
+                    .map(|stage| stage_column(stage, &colors)),
+            )
+            .push(condition_column(
+                cell(cells.condition.clone(), Length::Fill, colors.dim_text),
+                cells
+                    .note
+                    .as_ref()
+                    .map(|shown| cell(shown.clone(), Length::Fill, colors.dim_text)),
+            ))
+            .push(cell(
+                cells.pattern.clone(),
+                Length::FillPortion(RULE_PATTERN_PORTION),
+                colors.text,
+            ))
+            .push(
                 container(status_text(cells.hits.clone(), colors.dim_text))
                     .width(RULE_HITS_WIDTH)
                     .align_x(alignment::Horizontal::Right),
-                button_row(None, &buttons, marked_button, palette),
-            ]
+            )
+            .push(button_row(None, &buttons, marked_button, palette))
             .spacing(spacing::L)
             .align_y(alignment::Vertical::Center)
             .into()
@@ -84,6 +111,28 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         }
         .with_buttons(presses, build)
     }
+}
+
+fn stage_column<'a, M: 'a>(stage: &RuleStageCell, palette: &Palette) -> Element<'a, M> {
+    let shown: Element<'a, M> = if stage.runs_by_itself {
+        state_chip(&stage.label, ChipTone::Success, palette)
+    } else {
+        stage_dots(stage.done, stage.of, &stage.label, palette)
+    };
+    container(shown).width(RULE_STAGE_WIDTH).into()
+}
+
+fn condition_column<'a, M: 'a>(
+    condition: Element<'a, M>,
+    note: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    let mut lines = column![condition].spacing(spacing::XS);
+    if let Some(shown) = note {
+        lines = lines.push(shown);
+    }
+    container(lines)
+        .width(Length::FillPortion(RULE_CONDITION_PORTION))
+        .into()
 }
 
 /// A text on one line, cut to the width the cell gets.

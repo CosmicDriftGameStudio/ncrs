@@ -8,7 +8,7 @@ use ncrs_config::config::{Filing, TargetSetting};
 use ncrs_config::palette::Palette;
 use ncrs_filing::rules_work::{SortTryRow, SortTryState};
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{DocumentFields, Kinds};
+use ncrs_index::{DocumentFields, Kinds, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_intake::{render_pattern_in, FILING_PLACEHOLDERS};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
@@ -18,6 +18,7 @@ use ncrs_ui_kit::kit::{self, PatternField, Tone};
 use super::condition_editor::{
     add_condition_link, combinator_choice, condition_editor_rows, ConditionHost,
 };
+use super::mail_confirm;
 use crate::message::{Message, RuleFormMessage, RulesMessage};
 use crate::rule_form::{chip_text, RuleForm, RuleFormTarget, TryStatus};
 use crate::rules_page::{rule_sentence, RulesPage};
@@ -33,17 +34,18 @@ const TARGET_DROPDOWN_WIDTH: f32 = 320.0;
 
 pub const NAME_FIELD_ID: &str = "rule-form-name";
 pub const TAG_FIELD_ID: &str = "rule-form-tag";
-const PATTERN_FIELD_ID: &str = "rule-form-pattern";
+pub(in crate::ui) const PATTERN_FIELD_ID: &str = "rule-form-pattern";
+pub const MAIL_MOVE_FIELD_ID: &str = "rule-form-mail-move";
 
 fn send(message: RulesMessage) -> Message {
     Message::Rules(message)
 }
 
-fn send_form(message: RuleFormMessage) -> Message {
+pub(in crate::ui) fn send_form(message: RuleFormMessage) -> Message {
     send(RulesMessage::Form(message))
 }
 
-fn problem_text(raw_detail: &str, lang: Language) -> String {
+pub(in crate::ui) fn problem_text(raw_detail: &str, lang: Language) -> String {
     let detail = if raw_detail == ncrs_core::INDEX_NOT_OPEN {
         lang.text(Msg::IndexNotOpen)
     } else {
@@ -64,9 +66,11 @@ pub fn dialog<'a>(
     if state.is_confirming_delete() {
         return Some(delete_dialog(state, window, lang, palette));
     }
-    state
-        .form()
-        .map(|form| form_dialog(state, form, filing, window, lang, palette))
+    let form = state.form()?;
+    if form.confirming_automatic {
+        return Some(automatic_dialog(form, window, lang, palette));
+    }
+    Some(form_dialog(state, form, filing, window, lang, palette))
 }
 
 /// The question whether the rule in the form is removed; `None` while that
@@ -130,6 +134,9 @@ fn form_dialog<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
+    if let Some(proposal) = &form.mail_proposal {
+        return mail_confirm::dialog(state, form, proposal, filing, lang, palette);
+    }
     let title = match form.target {
         RuleFormTarget::FromSuggestion(_) => Msg::RulesFormTitleConfirm,
         RuleFormTarget::New | RuleFormTarget::FromDocument => Msg::RulesFormTitleNew,
@@ -168,8 +175,9 @@ fn form_dialog<'a>(
         palette,
     )
     .buttons(vec![
-        kit::button(
+        kit::key_button(
             lang.text(Msg::RulesFormCancel),
+            "Esc",
             Some(send_form(RuleFormMessage::Cancel)),
             Tone::Secondary,
             palette,
@@ -258,6 +266,12 @@ fn form_rows<'a>(
     rows.push(destination_row(form, filing, lang, palette));
     rows.push(pattern_row(form, lang, palette));
     rows.push(tags_row(form, lang, palette));
+    rows.push(page_kit::section(
+        lang.text(Msg::RulesFormMailSection),
+        palette,
+    ));
+    rows.push(mail_move_row(form, lang, palette));
+    rows.push(stage_row(form, lang, palette));
     rows
 }
 
@@ -275,6 +289,113 @@ fn full_width<'a>(
         column = column.push(extra);
     }
     column.into()
+}
+
+/// "Mail danach verschieben nach": the folder of the mail account; the mail is
+/// never deleted.
+fn mail_move_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {
+    page_kit::form_row(
+        lang.text(Msg::RulesFormMailMoveTo),
+        page_kit::text_field(
+            lang.text(Msg::RulesFormMailMoveToPlaceholder),
+            &form.mail_move_to,
+            MAIL_MOVE_FIELD_ID,
+            Some(|typed| send_form(RuleFormMessage::MailMoveTo(typed))),
+            send_form(RuleFormMessage::Save),
+            palette,
+        ),
+        Some(page_kit::hint(
+            lang.text(Msg::RulesFormMailMoveToHint).to_owned(),
+            palette,
+        )),
+        palette,
+    )
+}
+
+/// "Stufe": with OK, or by itself.
+fn stage_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {
+    let note = match form.stage {
+        RuleStage::WithOk => fill_template(
+            lang.text(Msg::RulesFormStageProgress),
+            &[
+                (
+                    "{done}",
+                    &form
+                        .unchanged_oks
+                        .min(UNCHANGED_OKS_FOR_AUTOMATIC)
+                        .to_string(),
+                ),
+                ("{of}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string()),
+            ],
+        ),
+        RuleStage::Automatic => lang.text(Msg::RulesFormStageAutomaticNote).to_owned(),
+    };
+    page_kit::form_row(
+        lang.text(Msg::RulesFormStage),
+        kit::focusable_segmented(
+            &[
+                (
+                    lang.text(Msg::RulesStageWithOk),
+                    send_form(RuleFormMessage::SetStage(RuleStage::WithOk)),
+                ),
+                (
+                    lang.text(Msg::RulesStageAutomatic),
+                    send_form(RuleFormMessage::SetStage(RuleStage::Automatic)),
+                ),
+            ],
+            usize::from(form.stage == RuleStage::Automatic),
+            true,
+            false,
+            palette,
+        ),
+        Some(page_kit::hint(note, palette)),
+        palette,
+    )
+}
+
+/// "Trotzdem automatisch": the rule has fewer OKs behind it than Hermes wants
+/// before it runs by itself.
+fn automatic_dialog<'a>(
+    form: &RuleForm,
+    window: Size,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let question = fill_template(
+        lang.text(Msg::RulesAutomaticConfirmQuestion),
+        &[
+            ("{done}", &form.unchanged_oks.to_string()),
+            ("{of}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string()),
+        ],
+    );
+    Frame::new(
+        lang.text(Msg::RulesAutomaticConfirmTitle),
+        Column::new().push(kit::paragraph(question, palette)),
+        DialogSize::Small,
+        window,
+        lang,
+        palette,
+    )
+    .buttons(vec![
+        kit::button(
+            lang.text(Msg::RulesCancel),
+            Some(send_form(RuleFormMessage::CancelAutomatic)),
+            Tone::Secondary,
+            palette,
+        ),
+        kit::button(
+            lang.text(Msg::RulesAutomaticConfirmAnyway),
+            Some(send_form(RuleFormMessage::ConfirmAutomatic)),
+            Tone::Primary,
+            palette,
+        ),
+    ])
+    .on_close(send_form(RuleFormMessage::CancelAutomatic))
+    .hints(KeyHints {
+        enter: false,
+        tab: false,
+    })
+    .into_element()
 }
 
 fn tags_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {
@@ -430,7 +551,7 @@ fn try_state_text(state: &SortTryState, lang: Language) -> String {
 
 /// The path the pattern makes of the first file the trial really sorted, or of
 /// an example document when there is none.
-fn pattern_result(form: &RuleForm, lang: Language) -> Option<String> {
+pub(in crate::ui) fn pattern_result(form: &RuleForm, lang: Language) -> Option<String> {
     let from_trial = match &form.live_try.status {
         TryStatus::Ready(tried) => tried.rows.iter().find_map(|row| match &row.state {
             SortTryState::Filed(path) => Some(path.display().to_string()),
@@ -438,7 +559,22 @@ fn pattern_result(form: &RuleForm, lang: Language) -> Option<String> {
         }),
         _ => None,
     };
-    from_trial.or_else(|| example_path(&form.pattern, lang))
+    from_trial
+        .or_else(|| first_mail_file(form))
+        .or_else(|| example_path(&form.pattern, lang))
+}
+
+/// The first attachment the dry run over the mails would file, below its target folder.
+fn first_mail_file(form: &RuleForm) -> Option<String> {
+    let Some(Ok(tried)) = &form.mail_try else {
+        return None;
+    };
+    let planned = tried.mails.iter().find_map(|mail| mail.files.first())?;
+    let below_target = planned
+        .file
+        .strip_prefix(&planned.target_folder)
+        .unwrap_or(&planned.file);
+    Some(below_target.display().to_string())
 }
 
 fn example_path(pattern: &str, lang: Language) -> Option<String> {
@@ -478,6 +614,19 @@ fn destination_row<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
+    page_kit::form_row(
+        lang.text(Msg::SortingRuleTarget),
+        destination_control(form, filing, palette),
+        None,
+        palette,
+    )
+}
+
+pub(in crate::ui) fn destination_control<'a>(
+    form: &RuleForm,
+    filing: &Filing,
+    palette: &Palette,
+) -> Element<'a, Message> {
     let items: Vec<MenuItem<Message>> = filing
         .targets
         .iter()
@@ -494,12 +643,7 @@ fn destination_row<'a>(
         .iter()
         .position(|setting| setting.target.id == form.destination)
         .unwrap_or(0);
-    page_kit::form_row(
-        lang.text(Msg::SortingRuleTarget),
-        page_kit::field_dropdown(TARGET_DROPDOWN_WIDTH, &items, selected, palette),
-        None,
-        palette,
-    )
+    page_kit::field_dropdown(TARGET_DROPDOWN_WIDTH, &items, selected, palette)
 }
 
 fn pattern_row<'a>(form: &'a RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {
@@ -569,6 +713,31 @@ mod tests {
         rules.form_mut().unwrap().saving = true;
         let saving = rules.form().unwrap();
         assert_eq!(remove_message(&rules, saving), None);
+    }
+
+    #[test]
+    fn the_result_of_a_mail_rule_is_the_first_file_of_its_dry_run() {
+        use ncrs_filing::sorting::{MailTry, PlannedFile, TriedMail};
+        let mut rules = page();
+        rules.begin_new_in(TargetId::main());
+        let mut form = rules.form().unwrap().clone();
+        form.mail_try = Some(Ok(MailTry {
+            mails: vec![TriedMail {
+                subject: "Termin".to_owned(),
+                sent_at: None,
+                files: vec![PlannedFile {
+                    file: "/home/Gesundheit/2026/2026-11-21_Rechnung.pdf".into(),
+                    already_there: false,
+                    target_name: "Gesundheit".to_owned(),
+                    target_folder: "/home/Gesundheit".into(),
+                }],
+            }],
+            ..MailTry::default()
+        }));
+        assert_eq!(
+            pattern_result(&form, Language::German).as_deref(),
+            Some("2026/2026-11-21_Rechnung.pdf")
+        );
     }
 
     #[test]

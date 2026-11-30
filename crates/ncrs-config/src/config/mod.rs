@@ -138,6 +138,12 @@ pub struct Config {
     /// The `[notes]` section: where the notes tab keeps its files.
     #[serde(default)]
     pub notes: NotesSection,
+    /// The `[mail]` section as written; `load` checks it into `mail_accounts`.
+    #[serde(default, rename = "mail")]
+    pub mail_section: MailSection,
+    /// The mail accounts, in the order of the file.
+    #[serde(skip)]
+    pub mail_accounts: Vec<MailAccount>,
     /// The `[keys]` section as written; `load` turns it into `keymap`.
     #[serde(default)]
     pub keys: KeySection,
@@ -159,6 +165,9 @@ pub struct Config {
     /// The `[keys.space]` table, read for its keys; the Platz tab says which names are actions.
     #[serde(skip)]
     pub space_keys: TabKeys,
+    /// The `[keys.mail]` table, read for its keys; the mail tab says which names are actions.
+    #[serde(skip)]
+    pub mail_keys: TabKeys,
     /// The `[space]` section as written; `load` checks it into `space`.
     #[serde(default, rename = "space")]
     pub space_section: SpaceSection,
@@ -276,6 +285,9 @@ mod error;
 mod git_writes;
 pub mod instance_lock;
 mod loading;
+mod mail;
+mod mail_sorting;
+mod mail_writes;
 mod paths;
 mod repos_writes;
 mod resolving;
@@ -293,6 +305,15 @@ pub use self::git_writes::{git_settings, write_git};
 pub use self::loading::from_text;
 use self::loading::*;
 pub use self::loading::{load, read_source};
+pub use self::mail::{
+    derive_mail_account_id, with_images_allowed, write_images_allowed, MailAccount,
+    MailAccountSection, MailKind, MailSection, MailSecurity, MailServer, MailServerSection,
+    MailSince,
+};
+pub use self::mail_sorting::{
+    pause_unknown_accounts, resolve_mail_sources, MailSourceEntry, MailSourceSetting,
+};
+pub use self::mail_writes::{with_mail_accounts, write_mail_accounts};
 use self::paths::*;
 pub use self::paths::{
     data_dir_override, default_global_ssh_known_hosts_path, default_index_path,
@@ -323,9 +344,11 @@ pub use self::sorting::{
     TargetSetting, IMAGE_EXCLUDE,
 };
 pub use self::sorting_writes::{
-    add_sort_target, add_sort_target_with_home, remove_sort_source, remove_sort_source_with_home,
-    remove_sort_target, remove_sort_target_with_home, upsert_sort_source,
-    upsert_sort_source_with_home, upsert_sort_target, upsert_sort_target_with_home, BACKUP_SUFFIX,
+    add_sort_target, add_sort_target_with_home, remove_mail_source, remove_mail_source_with_home,
+    remove_sort_source, remove_sort_source_with_home, remove_sort_target,
+    remove_sort_target_with_home, upsert_mail_source, upsert_mail_source_with_home,
+    upsert_sort_source, upsert_sort_source_with_home, upsert_sort_target,
+    upsert_sort_target_with_home, BACKUP_SUFFIX,
 };
 pub use self::space_writes::{space_settings, write_space};
 use self::write_support::*;

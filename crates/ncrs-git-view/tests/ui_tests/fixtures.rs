@@ -394,6 +394,7 @@ pub fn picture_in(
     let palette = preset.palette();
     let ctx = ViewCtx {
         disk_warning: None,
+        space_key: "",
         lang: Language::German,
         palette: &palette,
         date_format: DateFormat::Iso,

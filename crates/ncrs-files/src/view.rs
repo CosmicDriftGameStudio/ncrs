@@ -10,9 +10,11 @@ use ncrs_ui_kit::git_mark::{git_legend, GitCell};
 use ncrs_ui_kit::kit::panel_frame;
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::panel_footer::panel_footer;
+use ncrs_ui_kit::panel_footer_mail::panel_footer_mail;
 use ncrs_ui_kit::rename_row::{rename_row, RenameRow};
 
 use crate::ctx::ViewCtx;
+use crate::mail_origin::footer_with_mail;
 use crate::message::PanelMessage;
 use crate::panel::PanelState;
 use crate::panel_totals::{footer_text, panel_totals};
@@ -160,7 +162,7 @@ pub fn view<'a>(state: &'a PanelState, ctx: ViewCtx<'a>) -> Element<'a, PanelMes
                 }),
             ),
             Column::with_children(rows).height(Length::Fill).clip(true),
-            panel_footer(footer_text(&panel_totals(state), lang), palette),
+            footer_of(state, &ctx),
         ]
         .extend(git_legend_of(state, lang, palette)),
         palette,
@@ -169,6 +171,35 @@ pub fn view<'a>(state: &'a PanelState, ctx: ViewCtx<'a>) -> Element<'a, PanelMes
     .on_enter(PanelMessage::PanelEntered(side))
     .on_exit(PanelMessage::PanelExited(side))
     .into()
+}
+
+/// The line under the rows: the counts, or, where the file under the cursor has a mail or a
+/// filing to tell, that first and the counts at the right.
+fn footer_of<'a>(state: &PanelState, ctx: &ViewCtx<'a>) -> Element<'a, PanelMessage> {
+    let (lang, palette) = (ctx.lang, &ctx.palette);
+    let counts = footer_text(&panel_totals(state), lang);
+    let Some(origin) = ctx.mail_origin else {
+        return panel_footer(counts, palette);
+    };
+    let (word, detail) = footer_with_mail(origin, palette, ctx.today, lang);
+    // The sentence of a file sent by mail is the longest line of the footer; it takes the room of
+    // the counts instead of being cut before its account.
+    let counts_shown = if origin.sent.is_some() {
+        String::new()
+    } else {
+        counts
+    };
+    panel_footer_mail(
+        word,
+        detail,
+        origin
+            .filed
+            .as_ref()
+            .is_some_and(|filed| filed.rule.is_some())
+            .then(|| (lang.text(Msg::PanelWrongFiled), PanelMessage::WrongFiled)),
+        counts_shown,
+        palette,
+    )
 }
 
 /// What the Git column of a row says about git.

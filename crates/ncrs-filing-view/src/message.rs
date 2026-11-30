@@ -7,6 +7,7 @@ use ncrs_index::TargetId;
 use ncrs_intake::LocationTransfer;
 
 use crate::decide::Decided;
+use crate::mail::MailMessage;
 use crate::run::Carried;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -62,4 +63,6 @@ pub enum Message {
     /// The answer to one open question of a watched source.
     Answered(u64, PathBuf, Result<Box<Carried>, String>),
     Cancel,
+    /// What only the tab of a mailbox knows.
+    Mail(MailMessage),
 }

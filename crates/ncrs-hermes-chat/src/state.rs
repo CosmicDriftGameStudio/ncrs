@@ -54,6 +54,13 @@ pub enum ChipReply {
     SpaceShowDownloads,
     /// Opens the Platz tab on the session logs.
     SpaceShowOldLogs,
+    /// Takes the text Hermes wrote to the send form; asks first when the form
+    /// holds text.
+    MailUseText,
+    /// Replaces the text of the send form with the one Hermes wrote.
+    MailReplaceText,
+    /// Goes back to the send form and leaves its text as it is.
+    MailBackToForm,
 }
 
 impl Session {
@@ -77,6 +84,9 @@ impl ChipReply {
                 | Self::SpaceOverview
                 | Self::SpaceShowDownloads
                 | Self::SpaceShowOldLogs
+                | Self::MailUseText
+                | Self::MailReplaceText
+                | Self::MailBackToForm
         )
     }
 
@@ -113,7 +123,10 @@ impl ChipReply {
             | Self::OpenRuleForm
             | Self::SpaceOverview
             | Self::SpaceShowDownloads
-            | Self::SpaceShowOldLogs => false,
+            | Self::SpaceShowOldLogs
+            | Self::MailUseText
+            | Self::MailReplaceText
+            | Self::MailBackToForm => false,
         }
     }
 }
@@ -172,6 +185,16 @@ pub enum Part {
     Areas(AreasCard),
     Folder(FolderMention),
     Space(crate::space_card::SpaceCard),
+    MailDraft(MailCard),
+}
+
+/// The text Hermes wrote for a mail, with the facts of the mail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailCard {
+    pub title: String,
+    /// Label and value, such as "From" and the account.
+    pub facts: Vec<(String, String)>,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -195,6 +218,8 @@ pub enum Step {
     UndoAsk,
     /// Typed words change the levels shown.
     RuleLevels,
+    /// Typed words are what the mail Hermes writes should say.
+    MailWish,
 }
 
 /// A read that failed because the folder was not there, to run again.
@@ -250,6 +275,8 @@ pub struct Session {
     pub rule: Option<crate::rule_flow::RuleFlow>,
     /// The Platz measure the app was asked for.
     pub measuring_space: bool,
+    /// The mail whose text Hermes writes.
+    pub mail: Option<crate::mail_draft::MailSession>,
 }
 
 /// What the last measure left for the user to decide, for the answer after a run.
@@ -287,6 +314,10 @@ pub struct State {
     pub describing: Option<Vec<ncrs_ai::FolderFacts>>,
     /// The ask set during this `update` that no task runs yet.
     pub fresh_describe: bool,
+    /// The mail text the model is asked to write, until its answer is in.
+    pub drafting: Option<ncrs_ai::DraftRequest>,
+    /// The ask set during this `update` that no task runs yet.
+    pub fresh_draft: bool,
     /// A typed folder being checked off the UI thread, and the step it was
     /// typed in.
     pub resolving: Option<(PathBuf, Step)>,

@@ -6,6 +6,7 @@ mod column;
 mod filing_job;
 mod hermes_file;
 mod lifecycle;
+mod mail_runs;
 mod overview;
 mod rules;
 mod saved_queries;
@@ -23,6 +24,7 @@ use ncrs_config::config::FilingWriteError;
 use ncrs_ui_kit::focus::release_focus;
 
 use crate::action::{Action, ProtectionStep};
+use crate::activity_page::ActivityPage;
 use crate::ctx::Ctx;
 use crate::message::{
     ActivityMessage, HermesColumnMessage, HermesFileMessage, HermesOverviewMessage, HermesPage,
@@ -39,11 +41,16 @@ use ncrs_config::config::Filing;
 use ncrs_filing::filing::FilingMessage;
 use ncrs_index::{DocumentId, TargetId};
 
+pub use self::activity::enter_has_work;
 pub use self::column::{refresh_hermes_column, request_hermes_column};
 pub use self::filing_job::{run_filing_work, run_filing_work_after};
 pub use self::lifecycle::SavedFilingApplies;
+pub use self::mail_runs::mail_changed;
 pub use self::status::{open_filing_status_page, request_hermes_counts, update_filing_status};
-pub use self::suggest::{open_rule as open_suggest_rule, open_scheme as open_suggest_scheme};
+pub use self::suggest::{
+    open_mail as open_suggest_mail, open_rule as open_suggest_rule,
+    open_scheme as open_suggest_scheme,
+};
 pub use self::targets::open_dialog_then_suggest as open_target_dialog;
 
 pub type Outcome = (Task<Message>, Vec<Action>);
@@ -60,7 +67,7 @@ pub fn show_page(hermes: &mut Hermes, page: HermesPage, ctx: &Ctx<'_>) -> Outcom
             Task::batch([sorting::open(hermes, ctx, &mut actions), rules_task])
         }
         HermesPage::Tags => tags::open(hermes, ctx, &mut actions),
-        HermesPage::Activity => activity::open(hermes, &mut actions),
+        HermesPage::Activity => activity::open(hermes, ctx, &mut actions),
         HermesPage::Inspection => {
             let (task, opened) = open_filing_status_page(hermes, ctx);
             actions.extend(opened);
@@ -85,7 +92,12 @@ pub fn closing(hermes: &Hermes) {
 
 /// A dialog of the page is up, and the next Escape closes it.
 pub fn dialog_is_open(hermes: &Hermes) -> bool {
-    hermes.source_dialog.is_some()
+    hermes.automatic.is_asking()
+        || hermes
+            .activity
+            .as_ref()
+            .is_some_and(ActivityPage::dialog_is_open)
+        || hermes.source_dialog.is_some()
         || hermes.target_dialog.is_some()
         || hermes.target_removal.is_some()
         || hermes.suggest.is_some()
@@ -115,6 +127,20 @@ fn dialog_holds_unsaved_input(hermes: &Hermes) -> bool {
 pub fn close_dialog(hermes: &mut Hermes) -> Option<Task<Message>> {
     if !dialog_is_open(hermes) {
         return None;
+    }
+    // The question before an undo goes away; the question about a rule is
+    // answered "so lassen", which changes nothing.
+    if let Some(page) = hermes.activity.as_mut() {
+        if page.dialog_is_open() {
+            if !page.cancel_undo() {
+                page.take_question();
+            }
+            return Some(Task::none());
+        }
+    }
+    // The question about a rule running by itself lies over everything.
+    if hermes.automatic.take_current().is_some() {
+        return Some(Task::none());
     }
     // The dialog of a target opens over the one of a source and goes first.
     if hermes.target_dialog.take().is_some()
@@ -154,8 +180,17 @@ pub fn update(hermes: &mut Hermes, message: Message, ctx: &Ctx<'_>) -> Option<Ou
         Message::Suggest(inner) => suggest::update(hermes, inner, ctx),
         Message::SavedQueries(inner) => update_saved_queries(hermes, inner, ctx),
         Message::Tags(inner) => update_tags(hermes, inner, ctx),
-        Message::Activity(inner) => update_activity(hermes, inner),
+        Message::Activity(inner) => update_activity(hermes, inner, ctx),
         Message::ContinuousFiled(result) => continuous_filed(hermes, result, ctx),
+        Message::MailAutomaticDone {
+            account,
+            folder,
+            result,
+        } => {
+            let mut actions = Vec::new();
+            let task = mail_runs::done(hermes, &(account, folder), result, ctx, &mut actions);
+            (task, actions)
+        }
         Message::HermesColumn(inner) => update_hermes_column(hermes, inner, ctx),
         Message::HermesFile(inner) => update_hermes_file(hermes, inner, ctx),
         Message::ToggleFileListTags => return None,
@@ -181,8 +216,8 @@ fn update_hermes_file(hermes: &mut Hermes, message: HermesFileMessage, ctx: &Ctx
 pub fn update_rules(hermes: &mut Hermes, message: RulesMessage, ctx: &Ctx<'_>) -> Outcome {
     let mut actions = Vec::new();
     let task = rules::update(hermes, message, ctx, &mut actions);
-    suggest::after_rules(hermes);
-    (task, actions)
+    let marking = suggest::after_rules_marking(hermes, ctx);
+    (Task::batch([task, marking]), actions)
 }
 
 /// Opens the rule dialog over whatever is shown; see `rules::open_rule_form`.
@@ -231,9 +266,9 @@ pub fn update_saved_queries(
     (task, actions)
 }
 
-pub fn update_activity(hermes: &mut Hermes, message: ActivityMessage) -> Outcome {
+pub fn update_activity(hermes: &mut Hermes, message: ActivityMessage, ctx: &Ctx<'_>) -> Outcome {
     let mut actions = Vec::new();
-    let task = activity::update(hermes, message, &mut actions);
+    let task = activity::update(hermes, message, ctx, &mut actions);
     (task, actions)
 }
 

@@ -26,6 +26,9 @@ pub struct SpaceSettings {
     /// Names (volume labels) of the drives the warning is for. `None`: the drive of the home
     /// folder only; `Some` of an empty list: no drive.
     pub warn_drives: Option<Vec<String>>,
+    /// Names of the drives seen so far; they stay listed on the settings page when the drive is
+    /// not connected.
+    pub known_drives: Vec<String>,
     /// Catalog entries switched off, by their name in the catalog (`ncrs_space::CatalogId::name`).
     pub catalog_off: Vec<String>,
     /// Folders of the user's own that a tool regenerates; treated as safe.
@@ -41,6 +44,7 @@ impl Default for SpaceSettings {
         Self {
             warn_from_percent: DEFAULT_WARN_FROM_PERCENT,
             warn_drives: None,
+            known_drives: Vec::new(),
             catalog_off: vec![NODE_MODULES_STALE.to_owned()],
             own_regenerable: Vec::new(),
             never_touch: Vec::new(),
@@ -65,6 +69,8 @@ pub struct SpaceSection {
     pub warn_from_percent: Option<i64>,
     #[serde(default)]
     pub warn_drives: Option<Vec<String>>,
+    #[serde(default)]
+    pub known_drives: Option<Vec<String>>,
     #[serde(default)]
     pub catalog_off: Option<Vec<String>>,
     #[serde(default)]
@@ -200,6 +206,16 @@ pub fn resolve_space_at(section: &SpaceSection, home: Option<&Path>) -> SpaceSet
                         .collect(),
                 )
             }),
+        known_drives: section
+            .known_drives
+            .as_ref()
+            .map_or(defaults.known_drives, |listed| {
+                listed
+                    .iter()
+                    .map(|name| name.trim().to_owned())
+                    .filter(|name| !name.is_empty())
+                    .collect()
+            }),
         catalog_off: section
             .catalog_off
             .as_ref()
@@ -221,6 +237,12 @@ pub fn resolve_space_at(section: &SpaceSection, home: Option<&Path>) -> SpaceSet
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_without_known_drives_still_loads() {
+        let config = crate::config::from_text("[space]\nwarn_from_percent = 80\n").unwrap();
+        assert!(config.space.known_drives.is_empty());
+    }
 
     #[test]
     fn nothing_written_is_the_defaults() {

@@ -38,6 +38,8 @@ pub(in crate::app) fn archive_refusal(panel: &PanelState, message: &Message) -> 
         | Message::ComputeFolderSizes
         | Message::OpenSearch
         | Message::NoteOnFile
+        | Message::SendByMail
+        | Message::ShowMailOfFile(_)
         | Message::ExtractHere
         | Message::AddFavourite
         | Message::RemoveFavourite
@@ -90,6 +92,8 @@ pub(in crate::app) fn remote_refusal(panel: &PanelState, message: &Message) -> O
         | Message::OpenSearch
         | Message::Panel(PanelMessage::ShowPackageContents)
         | Message::NoteOnFile
+        | Message::SendByMail
+        | Message::ShowMailOfFile(_)
         | Message::ExtractHere
         | Message::AddFavourite
         | Message::RemoveFavourite
@@ -289,6 +293,9 @@ impl App {
             // A raw key press. Routed here rather than in the subscription,
             // because that one cannot see whether a prompt is open.
             // --- copy / move ---
+            Message::Transfer(TransferKind::Copy) if self.mail_form_waits_for_files() => {
+                self.attach_files_to_mail_form()
+            }
             Message::Transfer(kind) => self.open_transfer_dialog(kind),
 
             Message::ModifiersChanged(modifiers) => {
@@ -468,6 +475,21 @@ impl App {
                 Task::none()
             }
             Message::Space(space_message) => self.update_space(space_message),
+            Message::Mail(mail_message) => self.update_mail(mail_message),
+            Message::OpenMail => self.open_mail(),
+            Message::CloseMail => {
+                self.close_mail();
+                Task::none()
+            }
+            Message::ShowMail(id) => self.show_mail(id),
+            Message::ShowMailOfFile(path) => self.show_mail_of_file(&path),
+            Message::MailBox(inner) => {
+                let actions = self.panels.update_mail_box(inner);
+                self.run_panel_actions(actions)
+            }
+            Message::OpenMailbox { account, folder } => self.open_mailbox(account, folder),
+            Message::MailLookedUp(found) => self.mail_looked_up(found),
+            Message::MailFromFileLookedUp(found) => self.mail_from_file_looked_up(found),
             Message::OpenSpace => self.open_space(),
             Message::CloseSpace => {
                 self.close_space();
@@ -499,12 +521,15 @@ impl App {
             Message::OpenGitFile(view) => self.open_git_file(view),
             Message::FilingView(filing_message) => self.update_filing_tab(filing_message),
             Message::NoteOnFile => self.note_on_file(),
+            Message::SendByMail => self.send_by_mail(),
             Message::HandedOver(requests) => self.open_handed_over(requests),
             Message::Updates(updates_message) => self.update_updates(updates_message),
             Message::Store(store_message) => self.update_store(store_message),
             Message::VersionPressed => self.open_version_info(),
             Message::HermesPage(page) => self.show_hermes_page(page),
-            plain @ Message::ContinuousFiled(_) => self.update_hermes_plain(plain),
+            plain @ (Message::ContinuousFiled(_) | Message::MailAutomaticDone { .. }) => {
+                self.update_hermes_plain(plain)
+            }
             Message::About(about_message) => self.update_about(about_message),
             Message::OcrModels(models_message) => self.update_ocr_models(models_message),
             Message::AiModel(model_message) => self.update_ai_model(model_message),

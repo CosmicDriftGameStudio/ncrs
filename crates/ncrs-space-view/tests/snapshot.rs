@@ -18,13 +18,15 @@ mod ui_tests {
     use iced::Size;
     use iced_test::Simulator;
     use ncrs_i18n::Language;
-    use ncrs_space::decide::{DownloadGroups, DownloadItem, Matched};
-    use ncrs_space::{LogRow, Skip};
+    use ncrs_space::decide::{DownloadGroups, DownloadItem, DuplicateSet, Matched};
+    use ncrs_space::{InstalledApp, VersionRelation};
     use ncrs_space_view::{view, Ctx, DecideMessage, Message, SpaceKeys, State, ViewCtx};
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
-    use crate::common::{crowded_scan, ctx, log_of, now, path, send, tab, GIB, HOME};
+    use crate::common::{
+        board_run_rows, board_scan, ctx, log_lines, log_of, now, path, send, tab, GB, HOME,
+    };
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
 
@@ -37,7 +39,8 @@ mod ui_tests {
         let keys = SpaceKeys::defaults_for(true);
         let ctx = ViewCtx {
             disk_warning: None,
-            lang: Language::English,
+            space_key: "",
+            lang: Language::German,
             palette: &palette,
             window: WINDOW,
             keys: &keys,
@@ -78,8 +81,8 @@ mod ui_tests {
     #[test]
     fn space_overview() {
         let app = ctx();
-        let (state, _) = tab(crowded_scan(true), &app);
-        assert!(state.rows().len() >= 60);
+        let (state, _) = tab(board_scan(true), &app);
+        assert!(state.rows().len() >= 12, "{} rows", state.rows().len());
         assert!(matches_picture(
             &state,
             &app,
@@ -88,9 +91,33 @@ mod ui_tests {
     }
 
     #[test]
+    fn space_overview_with_the_cursor_on_a_row() {
+        let app = ctx();
+        let (mut state, _) = tab(board_scan(true), &app);
+        send(
+            &mut state,
+            Message::RowPressed(path("/Users/marc/.cargo-target/ncrs")),
+            &app,
+        );
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-overview-cursor"
+        ));
+    }
+
+    #[test]
+    fn space_rules_view() {
+        let app = ctx();
+        let (mut state, _) = tab(board_scan(true), &app);
+        send(&mut state, Message::ShowRules, &app);
+        assert!(matches_picture(&state, &app, "tests/snapshots/space-rules"));
+    }
+
+    #[test]
     fn space_confirm() {
         let app = ctx();
-        let (mut state, _) = tab(crowded_scan(true), &app);
+        let (mut state, _) = tab(board_scan(true), &app);
         send(&mut state, Message::DeleteSafe, &app);
         assert!(matches_picture(
             &state,
@@ -104,7 +131,7 @@ mod ui_tests {
         let mut app = ctx();
         app.store_build = true;
         app.processes_known = false;
-        let (mut state, _) = tab(crowded_scan(false), &app);
+        let (mut state, _) = tab(board_scan(false), &app);
         send(&mut state, Message::DeleteSafe, &app);
         assert!(matches_picture(
             &state,
@@ -114,7 +141,7 @@ mod ui_tests {
     }
 
     fn measured_after_run(free: u64) -> std::sync::Arc<ncrs_space::Scan> {
-        let mut scan = (*crowded_scan(true)).clone();
+        let mut scan = (*board_scan(true)).clone();
         scan.volume.available = free;
         std::sync::Arc::new(scan)
     }
@@ -122,28 +149,17 @@ mod ui_tests {
     #[test]
     fn space_result_with_a_skipped_row() {
         let app = ctx();
-        let (mut state, _) = tab(crowded_scan(true), &app);
+        let (mut state, _) = tab(board_scan(true), &app);
         send(&mut state, Message::DeleteSafe, &app);
         send(&mut state, Message::ConfirmAccept, &app);
         let run = state.running().unwrap().run;
-        let freed: u64 = (0..24)
-            .filter(|place| *place != 5)
-            .map(|place| u64::div_euclid((place + 2) * GIB, 3))
+        let rows = board_run_rows();
+        let freed: u64 = rows
+            .iter()
+            .filter_map(|row| row.outcome.as_ref().ok())
             .sum();
-        let free_after = 78 * GIB + freed;
-        let rows = (0..24)
-            .map(|place| LogRow {
-                path: path(&format!("/Users/marc/.cargo-target/ncrs-{place}")),
-                size: u64::div_euclid((place + 2) * GIB, 3),
-                outcome: if place == 5 {
-                    Err(Skip::UseUnknown)
-                } else {
-                    Ok(u64::div_euclid((place + 2) * GIB, 3))
-                },
-                last_used: None,
-                use_checked: false,
-            })
-            .collect();
+        let free_after = 78 * GB + freed;
+        let lines = log_lines(&rows);
         send(
             &mut state,
             Message::RunFinished(ncrs_space_view::Finished {
@@ -154,6 +170,7 @@ mod ui_tests {
             }),
             &app,
         );
+        send(&mut state, Message::LogRead(lines), &app);
         let again = state.scan_run();
         send(
             &mut state,
@@ -161,6 +178,11 @@ mod ui_tests {
                 run: again,
                 scan: Some(measured_after_run(free_after)),
             },
+            &app,
+        );
+        send(
+            &mut state,
+            Message::RowPressed(path("/Users/marc/Library/Caches/Homebrew")),
             &app,
         );
         assert!(matches_picture(
@@ -174,30 +196,136 @@ mod ui_tests {
     fn space_decide_pane() {
         let mut app = ctx();
         app.trash_can_purge = true;
-        let (mut state, _) = tab(crowded_scan(true), &app);
+        let (mut state, _) = tab(board_scan(true), &app);
         send(
             &mut state,
             Message::RowPressed(path(&format!("{HOME}/Downloads"))),
             &app,
         );
         send(&mut state, Message::Enter, &app);
-        let item = |name: &str, gib: u64, days: u64| DownloadItem {
+        const MB: u64 = 1_000_000;
+        let item = |name: &str, megabytes: u64, days: u64| DownloadItem {
             path: path(&format!("{HOME}/Downloads/{name}")),
-            size: gib * GIB,
+            size: megabytes * MB,
             modified: Some(now() - std::time::Duration::from_secs(days * 86_400)),
             touched: None,
             last_opened: Some(now() - std::time::Duration::from_secs(days * 86_400)),
-            open_count: Some(3),
+            open_count: Some(1),
             is_folder: false,
         };
+        let installed_of = |name: &str,
+                            megabytes: u64,
+                            days: u64,
+                            installed_app: &str,
+                            version: Option<&str>,
+                            relation: VersionRelation| {
+            let at = path(&format!("/Applications/{installed_app}.app"));
+            Matched {
+                item: item(name, megabytes, days),
+                with: at.clone(),
+                installed: Some(InstalledApp {
+                    path: at,
+                    version: version.map(str::to_owned),
+                    installer_version: None,
+                    relation,
+                }),
+            }
+        };
+        let unpacked_of = |name: &str, megabytes: u64, days: u64| Matched {
+            item: item(name, megabytes, days),
+            with: path(&format!(
+                "{HOME}/Downloads/{}",
+                name.trim_end_matches(".zip")
+            )),
+            installed: None,
+        };
+        let copy_of = |name: &str, megabytes: u64, days: u64, folder: &str| {
+            let mut kept = item(name, megabytes, days);
+            kept.path = path(&format!("{HOME}/Documents/{folder}/{name}"));
+            DuplicateSet {
+                keep: kept,
+                extra: vec![item(name, megabytes, days)],
+            }
+        };
+        let hetzner_invoice = {
+            let mut set = copy_of("Rechnung-Hetzner-2026-10.pdf", 0, 25, "Rechnungen/2026");
+            set.keep.size = 180_000;
+            set.extra[0].size = 180_000;
+            set
+        };
         let groups = DownloadGroups {
-            installed: vec![Matched {
-                item: item("Setup.dmg", 3, 1),
-                with: path("/Applications/Setup.app"),
-                installed: None,
-            }],
-            untouched_year: (0..60)
-                .map(|place| item(&format!("file-{place}.pdf"), 1, 400 + place * 9))
+            installed: vec![
+                installed_of(
+                    "Xcode_17.xip",
+                    9_800,
+                    71,
+                    "Xcode",
+                    Some("17.0"),
+                    VersionRelation::Same,
+                ),
+                installed_of(
+                    "Docker.dmg",
+                    1_900,
+                    178,
+                    "Docker Desktop",
+                    None,
+                    VersionRelation::Same,
+                ),
+                installed_of(
+                    "gitkraken-amd64.tar.gz",
+                    260,
+                    230,
+                    "GitKraken",
+                    None,
+                    VersionRelation::Unknown,
+                ),
+                installed_of(
+                    "ncrs-1.6.0.dmg",
+                    48,
+                    6,
+                    "ncrs",
+                    Some("1.7.1"),
+                    VersionRelation::InstalledNewer,
+                ),
+            ],
+            unpacked: [
+                ("qwen2.5-7b-gguf.zip", 2_100, 89),
+                ("Brother-Scans-2025-09.zip", 1_600, 421),
+                ("Steuer-2024-Belege.zip", 880, 258),
+                ("llama.cpp-b4521-macos-arm64.zip", 412, 142),
+                ("ncrs-testbaum.zip", 230, 26),
+                ("pdfium-mac-arm64.tgz", 28, 39),
+                ("JetBrainsMono-2.304.zip", 6, 358),
+                ("a1.zip", 400, 120),
+                ("a2.zip", 300, 120),
+                ("a3.zip", 200, 120),
+                ("a4.zip", 100, 120),
+                ("a5.zip", 100, 120),
+            ]
+            .map(|(name, megabytes, days)| unpacked_of(name, megabytes, days))
+            .to_vec(),
+            duplicates: vec![
+                copy_of("IMG_4412.MOV", 1_200, 463, "Urlaub-2025"),
+                copy_of("ncrs-trailer-v3.mp4", 420, 5, "ncrs/trailer"),
+                copy_of("Mietvertrag-Scan.pdf", 14, 567, "Wohnung"),
+                copy_of("Kontoauszug-2026-09.pdf", 2, 55, "Bank/2026"),
+                hetzner_invoice,
+                copy_of("b1.pdf", 115, 20, "Rechnungen/2026"),
+                copy_of("b2.pdf", 115, 20, "Rechnungen/2026"),
+                copy_of("b3.pdf", 115, 20, "Rechnungen/2026"),
+                copy_of("b4.pdf", 115, 20, "Rechnungen/2026"),
+            ],
+            untouched_year: [
+                ("ubuntu-24.04-desktop-arm64.iso", 3_100, 939),
+                ("Win11_ARM64_Insider.vhdx", 2_400, 800),
+                ("Konferenz-Talk-2024.mov", 1_300, 781),
+            ]
+            .into_iter()
+            .map(|(name, megabytes, days)| item(name, megabytes, days))
+            .chain((0..28).map(|place| item(&format!("alt-{place}.pdf"), 107, 420 + place)))
+            .collect(),
+            rest: (0..12)
+                .map(|place| item(&format!("rest-{place}.txt"), 390, 30 + place))
                 .collect(),
             ..DownloadGroups::default()
         };
@@ -215,5 +343,45 @@ mod ui_tests {
             &app,
             "tests/snapshots/space-decide"
         ));
+    }
+
+    #[test]
+    fn the_result_hides_the_delete_and_remove_buttons_of_the_head() {
+        use ncrs_i18n::Msg;
+        let app = ctx();
+        let (mut state, _) = tab(board_scan(true), &app);
+        let safe_bytes = state.open_ticked_bytes(ncrs_space::Group::Safe);
+        assert!(safe_bytes > 0);
+        let delete = ncrs_i18n::fill_template(
+            Language::German.text(Msg::SpaceDeleteAllSafe),
+            &[(
+                "{size}",
+                &ncrs_ui_kit::format::size_compact(safe_bytes, Language::German),
+            )],
+        );
+        assert!(with_simulator(&state, &app, |simulator| simulator
+            .find(delete.as_str())
+            .is_ok()));
+        send(&mut state, Message::DeleteSafe, &app);
+        send(&mut state, Message::ConfirmAccept, &app);
+        let run = state.running().unwrap().run;
+        send(
+            &mut state,
+            Message::RunFinished(ncrs_space_view::Finished {
+                run,
+                log: log_of(Vec::new()),
+                free_after: None,
+                log_error: None,
+            }),
+            &app,
+        );
+        assert!(state.result().is_some());
+        assert!(!with_simulator(&state, &app, |simulator| simulator
+            .find(delete.as_str())
+            .is_ok()));
+        let rescan = Language::German.text(Msg::SpaceRescan);
+        assert!(with_simulator(&state, &app, |simulator| simulator
+            .find(rescan)
+            .is_ok()));
     }
 }

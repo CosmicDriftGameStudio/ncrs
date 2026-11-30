@@ -57,6 +57,11 @@ pub enum Action {
     /// The keymap read back after an edit of the keys.
     KeymapChanged(Arc<Keymap>),
     RefreshAiModel,
+    /// "Im Panel öffnen" of the mailbox with this id.
+    OpenMailInPanel(String),
+    /// "Vorschläge ansehen" of the mailbox with this id: the rules Hermes
+    /// proposes from its mail.
+    ShowMailSuggestions(String),
     /// The OCR models were just installed: the documents the index holds no
     /// text for are read again.
     ReadTextlessAgain,

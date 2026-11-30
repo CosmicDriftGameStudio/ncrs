@@ -77,8 +77,9 @@ pub use scan::{
 };
 pub use sender_detection::{detect_sender, DetectedSender, OwnIdentifiers, SenderSource};
 pub use sorting::{
-    decide, file_name_with_extension, Decision, LocationTransfer, OnNoText, OnSeveralTargets,
-    Place, SortSource, SortTarget, Subject, TargetRules, TextState, Words,
+    decide, decide_mail, file_name_with_extension, Decision, LocationTransfer, MailSortSource,
+    OnNoText, OnSeveralTargets, Place, SortSource, SortTarget, Subject, TargetRules, TextState,
+    Words,
 };
 pub use stability::{StabilityTracker, STABLE_AFTER};
 pub use structure::{
@@ -91,6 +92,6 @@ pub use take_in::{
 };
 pub use text::{
     ChainReading, Extracted, ImageTextSource, ImageTextWithFallback, PageImage, TextChain,
-    TextError, TextSource,
+    TextError, TextSource, MAX_TEXT_BYTES,
 };
 pub use watcher::{LocationWatcher, WatchEvent};

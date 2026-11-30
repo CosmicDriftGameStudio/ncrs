@@ -30,7 +30,7 @@ mod tests {
     }
 
     fn gb(bytes: u64) -> String {
-        format::size_shown(bytes * GB, LANG)
+        format::size_compact(bytes * GB, LANG)
     }
 
     fn scan(talk: &Talk) -> Arc<Scan> {
@@ -88,6 +88,37 @@ mod tests {
             measured_at: SystemTime::UNIX_EPOCH,
             took: Duration::from_secs(9),
         })
+    }
+
+    /// The drive of the design boards: 926 GB, 78 GB free, 76 worktrees of which 35 merged.
+    fn board_scan() -> Arc<Scan> {
+        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let mut scan = (*ncrs_space::test_support::board_scan(
+            modified + Duration::from_secs(5 * 86_400),
+            true,
+        ))
+        .clone();
+        scan.measured_at = SystemTime::UNIX_EPOCH;
+        for root in &mut scan.worktree_roots {
+            root.kept.count = 41;
+        }
+        for entry in &mut scan.entries {
+            if let EntryKind::Worktree(space) = &mut entry.kind {
+                space.modified = None;
+            }
+        }
+        Arc::new(scan)
+    }
+
+    /// The sentences of the model on the board: one for each folder the user decides about.
+    #[cfg(target_os = "macos")]
+    fn board_notes() -> Vec<String> {
+        [
+            "alte Sicherungen; nur du weißt, ob du sie noch brauchst",
+            "Claude-Session-Logs; alte Sitzungen brauchst du selten",
+        ]
+        .map(str::to_owned)
+        .into()
     }
 
     /// Downloads (when `downloads`) and session logs to decide on, no worktrees.
@@ -254,6 +285,43 @@ mod tests {
     }
 
     #[test]
+    fn the_card_speaks_in_hermes_hints_and_names_the_last_use_of_a_build() {
+        let mut talk = asks_to_measure(
+            "warum ist die platte voll",
+            r#"{"intent":"space","ask":"why"}"#,
+        );
+        let used = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let mut measured = (*board_scan()).clone();
+        for entry in measured
+            .entries
+            .iter_mut()
+            .filter(|entry| entry.group == Group::Safe)
+        {
+            entry.facts.use_check = ncrs_space::UseCheck::Free;
+            entry.facts.last_used = Some(used);
+        }
+        talk.send(Message::SpaceMeasured(Arc::new(measured)));
+
+        let card = the_card(&talk);
+        let hint_of = |key: Msg| {
+            let name = say(key, &[]);
+            card.rows
+                .iter()
+                .find(|row| row.name == name)
+                .map(|row| row.hint.clone())
+        };
+        assert_eq!(
+            hint_of(Msg::SpaceDecideBackups),
+            Some(say(Msg::HermesChatSpaceHintBackups, &[]))
+        );
+        assert!(
+            card.rows.iter().any(|row| row.hint.contains('\u{2713}')),
+            "{:?}",
+            card.rows.iter().map(|row| &row.hint).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
     fn a_store_build_offers_no_worktree_button() {
         let mut talk = asks_to_measure(
             "warum ist die platte voll",
@@ -344,6 +412,20 @@ mod tests {
     }
 
     #[test]
+    fn asking_about_the_drive_in_a_new_chat_starts_with_the_question_not_the_greeting() {
+        let mut talk = talk();
+        talk.open();
+        assert_eq!(talk.state.thread().len(), 1, "the greeting");
+        talk.send(Message::SpaceAsked);
+        assert!(matches!(talk.state.thread().first(), Some(Entry::User(_))));
+        assert!(!talk
+            .state
+            .thread()
+            .iter()
+            .any(|entry| matches!(entry, Entry::Hermes { .. })));
+    }
+
+    #[test]
     fn a_card_key_without_its_button_does_nothing() {
         let mut talk = talk();
         talk.open();
@@ -396,5 +478,57 @@ mod tests {
             talk.state.thread().last(),
             Some(Entry::Hermes { .. })
         ));
+    }
+
+    // The reference image is made on macOS, where the CI runs the picture tests.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_space_card_with_its_three_buttons() {
+        use chrono::{Local, TimeZone as _};
+        use iced_test::Simulator;
+        use ncrs_hermes_chat::{view, ViewCtx};
+        use ncrs_ui_kit::palette::ThemePreset;
+        use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
+
+        let mut talk = talk();
+        talk.open();
+        talk.send(Message::SpaceAsked);
+        assert!(talk.actions.contains(&Action::MeasureSpace));
+        talk.model.push_notes(Ok(board_notes()));
+        // The picture shows the folder of the worktrees, so home must not be a temp path.
+        talk.ctx.home = std::path::PathBuf::from("/Users/marc");
+        let measured = board_scan();
+        talk.send(Message::SpaceMeasured(measured));
+        assert_eq!(talk.labels().len(), 3);
+        assert_eq!(
+            talk.model.noted()[0].len(),
+            board_notes().len(),
+            "one sentence per folder asked about"
+        );
+        assert!(!talk
+            .last_texts()
+            .contains(&say(Msg::HermesChatSpaceDescribeFailed, &[])));
+
+        let palette = ThemePreset::Cosmic.palette();
+        let ctx = ViewCtx {
+            disk_warning: None,
+            space_key: "",
+            lang: LANG,
+            palette: &palette,
+            now: Local.with_ymd_and_hms(2031, 1, 1, 12, 0, 0).unwrap(),
+        };
+        let mut simulator = Simulator::with_size(
+            iced::Settings {
+                default_font: ncrs_ui_kit::APP_FONT,
+                ..iced::Settings::default()
+            },
+            iced::Size::new(1740.0, 1130.0),
+            view(&talk.state, ctx).map(|message: Message| message),
+        );
+        assert!(simulator
+            .snapshot(&iced::Theme::Dark)
+            .unwrap()
+            .matches_reference_image("tests/snapshots/space-card-three-buttons")
+            .unwrap());
     }
 }

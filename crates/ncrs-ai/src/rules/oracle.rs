@@ -32,6 +32,7 @@ pub fn filed_at(spec: &RuleSpec, fixture: &Fixture, kinds: &Kinds) -> Option<Pat
         fields: &fixture.fields,
         path: Some(&fixture.path),
         location: None,
+        mail: None,
         sender_aliases: &aliases,
         manual_fields: &[],
         kinds,

@@ -50,7 +50,8 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 # The pages after the first of a TIFF scan; the version image already uses.
 tiff = "0.11"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
-tempfile = { version = "3.27", optional = true }
+# Bytes that are not a file (a mail attachment) are read through an unnamed temporary file.
+tempfile = "3.27"
 
 # O_NOFOLLOW and O_NONBLOCK for opening a file that may have been swapped for
 # a link or a FIFO since it was looked at. Already in the lock through notify.
@@ -61,7 +62,7 @@ nix = { version = "0.32", default-features = false, features = ["fs"] }
 
 [features]
 # The PDF page helpers of the tests, for crates that test image text sources.
-test-support = ["dep:tempfile"]
+test-support = []
 
 [dev-dependencies]
 tempfile = "3.27"

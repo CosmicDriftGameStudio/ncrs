@@ -17,7 +17,7 @@ pub const TREE_INDENT: f32 = 10.0;
 /// Room of the fold mark, so labels line up with and without one.
 const MARK_WIDTH: f32 = 10.0;
 /// Room of the status letter before a label that has one.
-const LEAD_WIDTH: f32 = 14.0;
+pub const LEAD_WIDTH: f32 = 14.0;
 /// What a row takes before its label: the fold mark and the gap after it.
 pub const LABEL_LEAD: f32 = MARK_WIDTH + spacing::XS;
 /// What a tree row takes besides its label: left padding, mark and gap.

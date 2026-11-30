@@ -4,15 +4,15 @@
 use iced::widget::{column, container, mouse_area, row};
 use iced::{alignment, Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::color_chip::color_chip;
 use ncrs_ui_kit::decide_row::{
     file_columns_header, file_row, group_head, more_row, FileRow, GroupHead,
 };
-use ncrs_ui_kit::format::size_shown;
+use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::kit::{self, Check};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::{bold_line, caps_label, page_line};
 use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
+use ncrs_ui_kit::space_legend::{space_legend, LegendEntry};
 use ncrs_ui_kit::stacked_bar::{stacked_bar, BarSegment};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
@@ -41,28 +41,34 @@ pub fn hermes<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Messag
     let palette = ctx.palette;
     let chosen = pane.chosen_bytes();
     let rest = pane.total_bytes().saturating_sub(chosen);
-    let bar = stacked_bar(
-        &[
-            BarSegment {
-                portion: chosen,
-                color: theme::space::decide(),
+    // One part per group, orange when the group is taken, with a small gap between them.
+    let gap = pane.total_bytes().div_euclid(250);
+    let mut parts: Vec<BarSegment> = Vec::new();
+    for group in pane.groups() {
+        let bytes: u64 = group.items.iter().map(|entry| entry.item.size).sum();
+        if !parts.is_empty() {
+            parts.push(BarSegment {
+                portion: gap,
+                color: iced::Color::TRANSPARENT,
+            });
+        }
+        parts.push(BarSegment {
+            portion: bytes,
+            color: if pane.group_check(group) == ncrs_ui_kit::kit::Check::Off {
+                theme::space::rest(palette)
+            } else {
+                theme::space::decide()
             },
-            BarSegment {
-                portion: rest,
-                color: theme::space::rest(palette),
-            },
-        ],
-        palette,
-    );
-    let legend = |msg: Msg, bytes: u64, color| {
-        color_chip(
-            &fill_template(
-                ctx.lang.text(msg),
-                &[("{size}", &size_shown(bytes, ctx.lang))],
-            ),
-            color,
-            None::<Message>,
-        )
+        });
+    }
+    let bar = stacked_bar(&parts, palette);
+    let legend_entry = |msg: Msg, bytes: u64, color| LegendEntry {
+        label: fill_template(
+            ctx.lang.text(msg),
+            &[("{size}", &size_compact_gb(bytes, ctx.lang))],
+        ),
+        color,
+        outlined: false,
     };
     let mut block = column![].spacing(spacing::M);
     if pane.is_downloads() {
@@ -76,13 +82,13 @@ pub fn hermes<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Messag
                 palette,
             ));
     }
-    block = block.push(bar).push(
-        row![
-            legend(Msg::SpaceDecideChosen, chosen, theme::space::decide()),
-            legend(Msg::SpaceDecideNotChosen, rest, palette.dim_text),
-        ]
-        .spacing(spacing::XS),
-    );
+    block = block.push(bar).push(space_legend(
+        &[
+            legend_entry(Msg::SpaceDecideChosen, chosen, theme::space::decide()),
+            legend_entry(Msg::SpaceDecideNotChosen, rest, theme::space::rest(palette)),
+        ],
+        palette,
+    ));
     container(block)
         .padding([spacing::M, spacing::XXL])
         .width(Length::Fill)
@@ -104,7 +110,7 @@ fn item_row<'a>(
             name: file_name(path),
             reason: reason_text(&entry.reason, ctx),
             date: day(entry.item.modified),
-            size_text: size_shown(entry.item.size, ctx.lang),
+            size_text: size_compact_gb(entry.item.size, ctx.lang),
             fraction: entry.item.size as f32 / biggest.max(1) as f32,
             color: theme::space::decide(),
             dimmed: !is_chosen,
@@ -135,7 +141,7 @@ fn group_view<'a>(
             title: ctx.lang.text(group_msg(group.kind)).to_owned(),
             hint: ctx.lang.text(hint_msg(group.kind)).to_owned(),
             count: group.items.len(),
-            size_text: size_shown(DecideState::group_bytes(group), ctx.lang),
+            size_text: size_compact_gb(DecideState::group_bytes(group), ctx.lang),
             fraction: DecideState::group_bytes(group) as f32 / biggest_group.max(1) as f32,
             color: theme::space::decide(),
             open: is_open,
@@ -161,7 +167,7 @@ fn group_view<'a>(
                         ctx.lang.text(Msg::SpaceDecideMore),
                         &[("{count}", &hidden.to_string())],
                     ),
-                    size_shown(bytes, ctx.lang),
+                    size_compact_gb(bytes, ctx.lang),
                     at_more,
                     at_more && pane.area() == DecideArea::List,
                     decide(DecideMessage::MoreOpened(group.kind)),
@@ -237,11 +243,7 @@ pub fn folder_line<'a>(
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let name = if pane.is_downloads() {
-        ctx.lang.text(Msg::SpaceDecideDownloads).to_owned()
-    } else {
-        file_name(pane.folder())
-    };
+    let name = shown_path(pane.folder(), ctx.home);
     container(
         row![
             bold_line(name, font_size::ROW, palette.text),

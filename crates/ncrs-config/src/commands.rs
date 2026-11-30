@@ -219,8 +219,9 @@ fn menu_place_of(action: KeyAction) -> MenuPlace {
         | KeyAction::GitFileHistory
         | KeyAction::GitFileBlame
         | KeyAction::Repos
-        | KeyAction::Space => at(2),
-        KeyAction::CompareFolders => at(1).dialog(),
+        | KeyAction::Space
+        | KeyAction::Mail => at(2),
+        KeyAction::CompareFolders | KeyAction::SendByMail => at(1).dialog(),
         KeyAction::SortByName
         | KeyAction::SortByModified
         | KeyAction::SortBySize
@@ -357,11 +358,13 @@ fn command_without_place(action: KeyAction) -> Option<Command> {
         KeyAction::SystemMonitor => Command::plain(action, View, Msg::ActionSystemMonitor),
         KeyAction::Notes => Command::plain(action, Go, Msg::ActionNotes),
         KeyAction::NoteOnFile => Command::plain(action, File, Msg::ActionNoteOnFile),
+        KeyAction::SendByMail => Command::plain(action, File, Msg::ActionSendByMail),
         KeyAction::GitView => Command::plain(action, File, Msg::ActionGitView),
         KeyAction::GitFileHistory => Command::plain(action, File, Msg::ActionGitFileHistory),
         KeyAction::GitFileBlame => Command::plain(action, File, Msg::ActionGitFileBlame),
         KeyAction::Repos => Command::plain(action, Go, Msg::ActionRepos),
         KeyAction::Space => Command::plain(action, Go, Msg::ActionSpace),
+        KeyAction::Mail => Command::plain(action, Go, Msg::ActionMail),
         KeyAction::FileListTagsToggle => {
             Command::plain(action, View, Msg::ActionFileListTagsToggle)
         }

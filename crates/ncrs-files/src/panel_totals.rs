@@ -94,8 +94,14 @@ pub fn footer_text(totals: &PanelTotals, lang: Language) -> String {
         Some(selected) => fill_template(
             lang.text(Msg::PanelFooterSelected),
             &[
-                ("{selected}", &format::grouped(selected.entries() as u64)),
-                ("{total}", &format::grouped(totals.shown.entries() as u64)),
+                (
+                    "{selected}",
+                    &format::grouped(selected.entries() as u64, lang),
+                ),
+                (
+                    "{total}",
+                    &format::grouped(totals.shown.entries() as u64, lang),
+                ),
                 (
                     "{selected_size}",
                     &sized(selected.bytes, selected.partial, lang),

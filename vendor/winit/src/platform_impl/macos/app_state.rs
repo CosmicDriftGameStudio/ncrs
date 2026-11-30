@@ -98,6 +98,27 @@ declare_class!(
                 let _: () = msg_send![sender, replyToOpenOrPrint: 0usize];
             }
         }
+
+        // NCRS-PATCH: the app's own URL scheme (the browser sign-in of the App Store
+        // build). With this method the system also hands file URLs here instead of
+        // to `application:openFiles:`, so those become paths again.
+        #[method(application:openURLs:)]
+        fn app_open_urls(&self, _sender: &NSApplication, urls: &NSArray<NSObject>) {
+            let mut paths = OPENED_PATHS.lock().unwrap_or_else(|p| p.into_inner());
+            let mut others = OPENED_URLS.lock().unwrap_or_else(|p| p.into_inner());
+            for url in urls.iter() {
+                unsafe {
+                    let is_file: bool = msg_send![url, isFileURL];
+                    if is_file {
+                        let path: Option<Retained<NSString>> = msg_send_id![url, path];
+                        paths.extend(path.map(|path| PathBuf::from(path.to_string())));
+                    } else {
+                        let text: Option<Retained<NSString>> = msg_send_id![url, absoluteString];
+                        others.extend(text.map(|text| text.to_string()));
+                    }
+                }
+            }
+        }
     }
 );
 
@@ -134,6 +155,14 @@ pub(crate) fn take_quit_request() -> bool {
 
 /// The paths the system asked the app to open, not yet taken.
 static OPENED_PATHS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// The non-file URLs the system asked the app to open, not yet taken.
+static OPENED_URLS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Takes the URLs (not file URLs) the system has asked the app to open since the last call.
+pub(crate) fn take_opened_urls() -> Vec<String> {
+    mem::take(&mut *OPENED_URLS.lock().unwrap_or_else(|p| p.into_inner()))
+}
 
 /// Takes the paths the system has asked the app to open since the last call.
 pub(crate) fn take_opened_paths() -> Vec<PathBuf> {

@@ -63,6 +63,7 @@ fn hermes_config() -> Filing {
             },
             paused: None,
         }],
+        mail_sources: Vec::new(),
         dropped_entries: Vec::new(),
     }
 }

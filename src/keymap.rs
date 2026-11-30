@@ -123,11 +123,13 @@ impl KeyActionMessage for KeyAction {
             Self::SavedQueries => Message::HermesPage(HermesPage::SavedQueries),
             Self::Notes => Message::OpenNotes,
             Self::NoteOnFile => Message::NoteOnFile,
+            Self::SendByMail => Message::SendByMail,
             Self::GitView => Message::OpenGitView,
             Self::GitFileHistory => Message::OpenGitFile(GitFileView::History),
             Self::GitFileBlame => Message::OpenGitFile(GitFileView::Blame),
             Self::Repos => Message::OpenRepos,
             Self::Space => Message::OpenSpace,
+            Self::Mail => Message::OpenMail,
             Self::SearchDocuments => Message::OpenSearch,
             Self::FetchTheme => Message::ThemeFetch(ThemeFetchMessage::Open),
             Self::Settings => Message::Settings(SettingsMessage::Toggle),
@@ -174,6 +176,24 @@ impl KeymapMessages for Keymap {
         binding_label(binding)
     }
 }
+
+/// The actions that work on every page: quitting, the command list and every key that opens
+/// another page or a card over pages.
+pub const PAGE_SPANNING_ACTIONS: [KeyAction; 13] = [
+    KeyAction::CommandPalette,
+    KeyAction::SystemMonitor,
+    KeyAction::Settings,
+    KeyAction::HermesChat,
+    KeyAction::NextTab,
+    KeyAction::PreviousTab,
+    KeyAction::KeyBindings,
+    KeyAction::FilingStatus,
+    KeyAction::Rules,
+    KeyAction::SavedQueries,
+    KeyAction::Repos,
+    KeyAction::Space,
+    KeyAction::Mail,
+];
 
 #[cfg(test)]
 mod tests {
@@ -485,7 +505,8 @@ mod tests {
     }
 
     #[test]
-    fn bare_f2_opens_hermes_and_shift_f2_focuses_the_command_line_in_the_panel_only() {
+    fn bare_f2_opens_hermes_and_shift_f2_focuses_the_command_line_in_the_panel_only_while_the_search_keeps_f2_for_hermes(
+    ) {
         assert_eq!(
             map_key(Key::Named(Named::F2), Modifiers::default()),
             Some(Message::HermesChat(HermesChatMessage::Open))
@@ -500,7 +521,7 @@ mod tests {
                 Modifiers::default(),
                 KeyScope::Search
             ),
-            None
+            Some(Message::HermesChat(HermesChatMessage::Open))
         );
         assert_eq!(function_keys(Language::English)[1], Some("Hermes"));
         assert_eq!(function_keys(Language::German)[1], Some("Hermes"));

@@ -36,6 +36,17 @@ pub fn section_head_with<'a, M: Clone + 'a>(
     actions: Vec<Element<'a, M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
+    section_head_checked(head, None, actions, palette)
+}
+
+/// Like [`section_head_with`], with the checkbox of the whole group right
+/// after the fold arrow.
+pub fn section_head_checked<'a, M: Clone + 'a>(
+    head: SectionHead<'_, M>,
+    group_check: Option<Element<'a, M>>,
+    actions: Vec<Element<'a, M>>,
+    palette: &Palette,
+) -> Element<'a, M> {
     let colors = *palette;
     let has_focus = head.has_focus;
     let empty = head.count == 0;
@@ -54,12 +65,13 @@ pub fn section_head_with<'a, M: Clone + 'a>(
         .size(font_size::SMALL)
         .color(palette.dim_text)
         .wrapping(Wrapping::None);
-    let mut line = row![
-        text(arrow).size(font_size::SMALL).wrapping(Wrapping::None),
-        title,
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
+    let mut line = row![text(arrow).size(font_size::SMALL).wrapping(Wrapping::None)]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
+    if let Some(check) = group_check {
+        line = line.push(check);
+    }
+    line = line.push(title);
     if actions.is_empty() {
         line = line.push(Space::new().width(Length::Fill)).push(count);
     } else {
@@ -99,5 +111,25 @@ pub fn section_head_with<'a, M: Clone + 'a>(
         area.into()
     } else {
         area.on_press(head.on_toggle).into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::palette::ThemePreset;
+
+    #[test]
+    fn a_head_builds_with_a_group_checkbox_after_the_arrow() {
+        let palette = ThemePreset::Cosmic.palette();
+        let head = SectionHead {
+            title: "Old",
+            count: 2,
+            open: true,
+            has_focus: false,
+            on_toggle: Default::default(),
+        };
+        let check = crate::kit::checkbox(crate::kit::Check::On, Some(Default::default()), &palette);
+        let _: Element<'_, u8> = section_head_checked(head, Some(check), Vec::new(), &palette);
     }
 }

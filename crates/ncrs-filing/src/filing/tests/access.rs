@@ -355,6 +355,7 @@ fn a_module_that_is_off_opens_and_creates_nothing() {
         first_run: false,
         targets: Vec::new(),
         sources: Vec::new(),
+        mail_sources: Vec::new(),
         dropped_entries: Vec::new(),
     };
 

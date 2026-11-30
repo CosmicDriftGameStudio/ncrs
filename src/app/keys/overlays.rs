@@ -247,22 +247,9 @@ fn settings_list_key(
 /// page or a card that stands over pages.
 pub(in crate::app) fn is_page_spanning(message: &Message) -> bool {
     *message == Message::Quit
-        || [
-            KeyAction::CommandPalette,
-            KeyAction::SystemMonitor,
-            KeyAction::Settings,
-            KeyAction::HermesChat,
-            KeyAction::NextTab,
-            KeyAction::PreviousTab,
-            KeyAction::KeyBindings,
-            KeyAction::FilingStatus,
-            KeyAction::Rules,
-            KeyAction::SavedQueries,
-            KeyAction::Repos,
-            KeyAction::Space,
-        ]
-        .into_iter()
-        .any(|action| *message == action.message())
+        || crate::keymap::PAGE_SPANNING_ACTIONS
+            .into_iter()
+            .any(|action| *message == action.message())
 }
 
 /// The tab shows no panel, so the panel keys do nothing. Of the bindings the
@@ -281,6 +268,11 @@ pub(in crate::app) fn settings_key(
     };
     if matches!(key.as_ref(), Key::Named(Named::Escape)) {
         return None;
+    }
+    if prompt.activity_page && key_modifiers.is_empty() {
+        if let Some(message) = ncrs_hermes_ui::keys::activity_dialog_key(key) {
+            return Some(Message::from(message));
+        }
     }
     if let Some(focus_key) = settings_focus_key(key, key_modifiers) {
         return Some(Message::Settings(SettingsMessage::FocusKey(focus_key)));
@@ -502,6 +494,14 @@ pub(in crate::app) fn hermes_dialog_key(
         HermesDialogKeys::TargetRemoval => {
             ncrs_hermes_ui::keys::target_removal_key(key).map(Message::from)
         }
+        HermesDialogKeys::Activity if key_modifiers.is_empty() => {
+            if is_escape {
+                Some(Message::Settings(SettingsMessage::Close))
+            } else {
+                ncrs_hermes_ui::keys::activity_dialog_key(key).map(Message::from)
+            }
+        }
+        HermesDialogKeys::Activity => None,
         // Closes the dialog on top, and keeps one that holds typed input.
         HermesDialogKeys::Rule => is_escape.then_some(Message::Settings(SettingsMessage::Close)),
     }
@@ -586,6 +586,33 @@ pub(in crate::app) fn space_page_key(
     bound.filter(is_page_spanning)
 }
 
+/// The Mail tab is up: it takes its own keys; of the bindings only the ones that switch
+/// pages or quit pass.
+pub(in crate::app) fn mail_page_key(
+    prompt: &PromptKeyState,
+    key: &Key,
+    key_modifiers: Modifiers,
+    scope: KeyScope,
+) -> Option<Message> {
+    let bound = bound_message(&prompt.keymap, key, key_modifiers, scope);
+    // Alt+F1 and Alt+F2 open the drive menu of their side, whose Mailboxes group picks the list.
+    if let Some(Message::Files(MenuMessage::VolumeMenu(_))) = &bound {
+        return bound;
+    }
+    let mode = ncrs_mail_view::KeyMode {
+        confirm_open: prompt.mail_confirm,
+        move_open: prompt.mail_move,
+        row_menu_open: prompt.mail_menu,
+        compose_open: prompt.mail_compose,
+        draft_ask_open: prompt.mail_draft_ask,
+        suggestions_open: prompt.mail_suggestions,
+    };
+    if let Some(message) = ncrs_mail_view::mail_key(&prompt.mail_keys, key, key_modifiers, mode) {
+        return Some(Message::Mail(message));
+    }
+    bound.filter(is_page_spanning)
+}
+
 pub(in crate::app) fn viewer_or_monitor_key(
     prompt: &PromptKeyState,
     key: &Key,
@@ -594,6 +621,8 @@ pub(in crate::app) fn viewer_or_monitor_key(
 ) -> Option<Message> {
     if prompt.filing {
         filing_page_key(prompt, key, key_modifiers, scope)
+    } else if prompt.mail {
+        mail_page_key(prompt, key, key_modifiers, scope)
     } else if prompt.space {
         space_page_key(prompt, key, key_modifiers, scope)
     } else if prompt.repos {
