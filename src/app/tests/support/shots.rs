@@ -8,7 +8,7 @@ pub(in crate::app) fn matches_snapshot(app: &App, name: &str) {
     // The App Store build has no Updates page in the settings, so a picture with the settings
     // has a reference of its own there. iced stores a reference with its renderer's suffix.
     let store = format!("{name}_store");
-    let name = if cfg!(feature = "sandbox")
+    let reference = if cfg!(feature = "sandbox")
         && Path::new(&format!("tests/snapshots/{store}-tiny-skia.png")).exists()
     {
         store
@@ -25,11 +25,11 @@ pub(in crate::app) fn matches_snapshot(app: &App, name: &str) {
     )
     .snapshot(&iced::Theme::Dark)
     .unwrap()
-    .matches_reference_image(format!("tests/snapshots/{name}.png"))
+    .matches_reference_image(format!("tests/snapshots/{reference}.png"))
     .expect("snapshot comparison");
     assert!(
         matches,
-        "the view does not match tests/snapshots/{name}.png"
+        "the view does not match tests/snapshots/{reference}.png"
     );
 }
 
