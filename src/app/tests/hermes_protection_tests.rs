@@ -373,7 +373,7 @@ fn phase_of(app: &App) -> &Phase {
 }
 
 #[tokio::test]
-async fn launching_with_a_silent_config_writes_nothing_and_starts_no_module() {
+async fn launching_with_a_silent_config_writes_nothing_and_only_offers_the_setup() {
     let dir = TempDir::new().unwrap();
     let store = Arc::new(ncrs_index::InMemoryKeyStore::empty());
     let app = started_in(environment_in(
@@ -383,7 +383,12 @@ async fn launching_with_a_silent_config_writes_nothing_and_starts_no_module() {
     .await;
 
     assert!(config_in(&dir).is_empty(), "{}", config_in(&dir));
-    assert!(app.hermes.filing.is_none());
+    assert!(app
+        .hermes
+        .filing
+        .as_ref()
+        .is_some_and(|module| module.asks_encryption()));
+    assert!(app.hermes.index_setup.is_some());
     assert!(!index_in(&dir).exists());
     assert!(store.snapshot().is_none());
 }

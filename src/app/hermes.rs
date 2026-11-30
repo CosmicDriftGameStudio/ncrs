@@ -8,8 +8,7 @@ impl App {
 
     /// Opens the dialog that sets up the index, from every button that needs it.
     pub(in crate::app) fn open_index_setup(&mut self) -> Task<Message> {
-        ncrs_hermes_ui::open_index_setup(&mut self.hermes);
-        Task::none()
+        self.update_hermes_plain(Message::HermesOverview(HermesOverviewMessage::OpenIndexSetup))
     }
 
     pub(in crate::app) fn apply_saved_filing(

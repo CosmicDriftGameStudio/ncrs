@@ -34,6 +34,14 @@ pub fn boot_with(
     let boot_runtime = tokio::runtime::Runtime::new().unwrap();
     let trash_folder = data.join("trash");
     std::fs::create_dir_all(&trash_folder).unwrap();
+    // A config that says nothing about Hermes is a first start: the setup
+    // dialog opens and takes the keys. A case that is not about it starts with
+    // Hermes off, unless its config speaks of Hermes or filing itself.
+    let config = data.join("config.toml");
+    let text = std::fs::read_to_string(&config).unwrap_or_default();
+    if !text.contains("hermes") && !text.contains("filing") {
+        std::fs::write(&config, format!("{text}\n[hermes]\nenabled = false\n")).unwrap();
+    }
     let trash: Arc<dyn crate::fs::Trash> = Arc::new(crate::fs::JournaledTrash::new(
         data.join("journal.toml"),
         crate::fs::FolderBackend(trash_folder),

@@ -36,7 +36,7 @@ pub mod watching;
 pub use action::{Action, ProgressJobBuilder, ProtectionStep, StartProgressJob};
 pub use ctx::{Bin, Ctx};
 pub use cursor_roles::CursorRoles;
-pub use index_setup::{open_index_setup, IndexSetup, IndexSetupMessage, SetupChoice, SetupStage};
+pub use index_setup::{IndexSetup, IndexSetupMessage, SetupChoice, SetupStage};
 pub use message::{
     ActivityMessage, FilingStatusMessage, HermesColumnMessage, HermesFileMessage,
     HermesOverviewMessage, HermesPage, Message, RuleFormMessage, RulesMessage, SavedQueriesMessage,

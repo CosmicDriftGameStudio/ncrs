@@ -209,6 +209,11 @@ impl App {
             filing.enabled = false;
             filing.first_run = false;
         }
+        // The first start has to look for an index to offer the setup dialog,
+        // which saves into the config: a start without a config path has none.
+        if filing.first_run && config_path.is_some() {
+            filing.enabled = true;
+        }
         let home = fs::home_dir();
         let left_directory = saved.left.start_directory();
         let right_directory = saved.right.start_directory();

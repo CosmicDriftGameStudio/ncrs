@@ -46,7 +46,61 @@ pub fn update(
         }
         IndexSetupMessage::Confirm => confirm(hermes, ctx, actions),
         IndexSetupMessage::Saved { choice, result } => saved(hermes, choice, result, ctx, actions),
+        IndexSetupMessage::SwitchedOn(result) => match result {
+            Ok(filing) => lifecycle::apply_ai_change(hermes, *filing, ctx).1,
+            Err(reason) => {
+                actions.push(write_failed(ctx, &reason));
+                Task::none()
+            }
+        },
     }
+}
+
+/// "Set up the index" from every button. An index file that exists is never
+/// offered a new choice: the module opens it with its own cards (recovery key,
+/// plain-text warning), so Hermes is only switched on. Nothing happens while a
+/// module is there, it has the index in hand.
+pub(in crate::update) fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
+    if hermes.index_setup.is_some() {
+        return Task::none();
+    }
+    let index_exists = hermes.index_path.as_deref().is_some_and(Path::exists);
+    match hermes.filing.as_ref() {
+        Some(module) if matches!(module.phase(), Phase::Ready) => Task::none(),
+        Some(_) if index_exists => Task::none(),
+        None if index_exists => {
+            let Some(path) = ctx.config_path.map(PathBuf::from) else {
+                actions.push(Action::ShowError(
+                    ctx.lang.text(Msg::FilingSetupNoConfigPath).to_owned(),
+                ));
+                return Task::none();
+            };
+            Task::perform(
+                async move {
+                    tokio::task::spawn_blocking(move || save_choice(&path, SetupChoice::Encrypted))
+                        .await
+                        .unwrap_or_else(|join| Err(join.to_string()))
+                },
+                |result| {
+                    Message::HermesOverview(HermesOverviewMessage::IndexSetup(
+                        IndexSetupMessage::SwitchedOn(result),
+                    ))
+                },
+            )
+        }
+        _ => {
+            hermes.index_setup = Some(IndexSetup::new());
+            Task::none()
+        }
+    }
+}
+
+fn write_failed(ctx: &Ctx<'_>, reason: &str) -> Action {
+    let path = ctx.config_path.map(|path| path.display().to_string());
+    Action::ShowError(fill_template(
+        ctx.lang.text(Msg::FilingSetupWriteFailed),
+        &[("{path}", path.as_deref().unwrap_or_default()), ("{reason}", reason)],
+    ))
 }
 
 fn confirm(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
@@ -102,11 +156,7 @@ fn saved(
         Ok(filing) => *filing,
         Err(reason) => {
             open.stage = SetupStage::Choosing;
-            let path = ctx.config_path.map(|path| path.display().to_string());
-            actions.push(Action::ShowError(fill_template(
-                ctx.lang.text(Msg::FilingSetupWriteFailed),
-                &[("{path}", path.as_deref().unwrap_or_default()), ("{reason}", &reason)],
-            )));
+            actions.push(write_failed(ctx, &reason));
             return Task::none();
         }
     };

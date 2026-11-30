@@ -4,7 +4,6 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::Key;
 use ncrs_config::config::Filing;
-use ncrs_filing::filing::Phase;
 
 use crate::message::{HermesOverviewMessage, Message};
 
@@ -91,17 +90,9 @@ pub enum IndexSetupMessage {
         choice: SetupChoice,
         result: Result<Box<Filing>, String>,
     },
-}
-
-/// Opens the dialog, unless an index is open already.
-pub fn open_index_setup(hermes: &mut crate::state::Hermes) {
-    let has_index = hermes
-        .filing
-        .as_ref()
-        .is_some_and(|module| matches!(module.phase(), Phase::Ready));
-    if !has_index && hermes.index_setup.is_none() {
-        hermes.index_setup = Some(IndexSetup::new());
-    }
+    /// "Set up the index" found an index file: Hermes is switched on again,
+    /// without a choice, so the index keeps the protection it has.
+    SwitchedOn(Result<Box<Filing>, String>),
 }
 
 /// What a key does in the dialog: the arrows choose a tile, Enter confirms,
