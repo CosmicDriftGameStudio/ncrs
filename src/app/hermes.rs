@@ -6,6 +6,12 @@ impl App {
         self.run_hermes_flow(|hermes, ctx| ncrs_hermes_ui::start_filing_module(hermes, filing, ctx))
     }
 
+    /// Opens the dialog that sets up the index, from every button that needs it.
+    pub(in crate::app) fn open_index_setup(&mut self) -> Task<Message> {
+        ncrs_hermes_ui::open_index_setup(&mut self.hermes);
+        Task::none()
+    }
+
     pub(in crate::app) fn apply_saved_filing(
         &mut self,
         filing: Filing,

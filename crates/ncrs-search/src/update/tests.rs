@@ -97,6 +97,15 @@ fn the_link_of_the_empty_mail_search_opens_the_accounts() {
 }
 
 #[test]
+fn the_link_of_a_search_without_an_index_opens_the_setup() {
+    let mut search = search_with_mails(Origin::Mails);
+
+    let action = send(&mut search, SearchMessage::SetUpIndex, &ctx(false));
+
+    assert_eq!(action, Some(Action::SetUpIndex));
+}
+
+#[test]
 fn an_account_that_is_still_reading_is_named_while_mails_are_searched() {
     let mut search = search_with_mails(Origin::Mails);
     search.set_mail_unfinished(vec!["Privat".to_owned()]);

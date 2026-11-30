@@ -215,6 +215,7 @@ async fn cancelling_the_wait_ends_it_and_drops_a_late_answer() {
         result: Ok(OutlookTokens {
             access: Secret::new("access".to_owned()),
             refresh: Secret::new("refresh".to_owned()),
+            address: None,
         }),
     });
     assert!(world.card().refresh_token.is_none());
@@ -432,4 +433,48 @@ async fn the_add_button_opens_its_menu_and_choosing_a_kind_closes_it() {
     let page = world.settings.page.as_ref().unwrap();
     assert!(!page.add_menu_open);
     assert!(page.account.is_some());
+}
+
+#[tokio::test]
+async fn the_address_microsoft_named_is_kept_for_the_dialog() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::Add(MailKind::Outlook));
+    world.type_into(AccountField::Address, ADDRESS);
+    world.send(AccountsMessage::SignIn);
+    let generation = world.card().generation;
+    world.send(AccountsMessage::SignedIn {
+        generation,
+        result: Ok(OutlookTokens {
+            access: Secret::new("access".to_owned()),
+            refresh: Secret::new("refresh".to_owned()),
+            address: Some("real@outlook.test".to_owned()),
+        }),
+    });
+    assert_eq!(
+        world.card().signed_in_address.as_deref(),
+        Some("real@outlook.test")
+    );
+    assert_eq!(
+        crate::accounts::view::signed_in_line(world.card(), 12, Language::English),
+        Some("Signed in as real@outlook.test \u{b7} 12 folders".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn without_a_claim_the_dialog_shows_the_typed_address() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::Add(MailKind::Outlook));
+    world.type_into(AccountField::Address, ADDRESS);
+    world.send(AccountsMessage::SignIn);
+    let generation = world.card().generation;
+    world.send(AccountsMessage::SignedIn {
+        generation,
+        result: Ok(OutlookTokens {
+            access: Secret::new("access".to_owned()),
+            refresh: Secret::new("refresh".to_owned()),
+            address: None,
+        }),
+    });
+    let line = crate::accounts::view::signed_in_line(world.card(), 3, Language::English).unwrap();
+    assert!(line.contains(ADDRESS), "{line}");
 }

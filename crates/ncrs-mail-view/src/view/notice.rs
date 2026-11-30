@@ -49,12 +49,15 @@ fn strip<'a>(
         },
         &[("{time}", &time), ("{account}", label)],
     );
-    let reason = if password {
-        ctx.lang.text(Msg::MailViewTroubleReasonPassword)
-    } else {
-        ""
+    let reason = match &account_state {
+        AccountState::PasswordRejected { .. } => ctx.lang.text(Msg::MailViewTroubleReasonPassword),
+        AccountState::SyncFailing { reason, .. } => reason.as_str(),
+        _ => "",
     };
-    let link = if matches!(account_state, AccountState::Unreachable { .. }) {
+    let link = if matches!(
+        account_state,
+        AccountState::Unreachable { .. } | AccountState::SyncFailing { .. }
+    ) {
         (ctx.lang.text(Msg::MailViewRetry), Message::Retry)
     } else {
         (

@@ -50,6 +50,10 @@ pub fn update(
             }
         }
         HermesOverviewMessage::TryAgain => actions.push(Action::RestartHermesModule),
+        HermesOverviewMessage::OpenIndexSetup => crate::index_setup::open_index_setup(hermes),
+        HermesOverviewMessage::IndexSetup(inner) => {
+            return super::index_setup::update(hermes, inner, ctx, actions);
+        }
     }
     Task::none()
 }

@@ -1,12 +1,7 @@
 //! The mail tab: what a message does to the state, what is asked of the app, and the calls on
 //! the mail source that run off the interface thread.
 
-use std::hash::{Hash, Hasher};
-use std::sync::Arc;
-
-use iced::futures::stream::BoxStream;
-use iced::futures::StreamExt as _;
-use iced::{Subscription, Task};
+use iced::Task;
 use ncrs_index::DocumentId;
 use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_page_to_edge};
@@ -33,7 +28,7 @@ use row_menu::{enter_row_menu, measure_row, open_row_menu, pick_row_entry, step_
 pub use target_pick::TargetPick;
 
 use crate::message::{Done, Message, Scope};
-use crate::source::{MailEvent, MailItem, MailRef, MailSource, SourceError};
+use crate::source::{AccountState, MailEvent, MailItem, MailRef, SourceError};
 use crate::state::{Failure, Mode, MovePicker, Pane, PickerPurpose, State};
 
 pub type Outcome = (Task<Message>, Vec<Action>);
@@ -99,30 +94,6 @@ fn which_mail_picker(mails: Vec<(MailRef, String)>) -> MovePicker {
     }
 }
 
-#[derive(Clone)]
-struct Watch {
-    account: String,
-    folder: String,
-    round: u32,
-    source: Arc<dyn MailSource>,
-}
-
-impl Hash for Watch {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.account.hash(state);
-        self.folder.hash(state);
-        self.round.hash(state);
-    }
-}
-
-fn watch_stream(watch: &Watch) -> BoxStream<'static, Message> {
-    watch
-        .source
-        .watch(&watch.account, &watch.folder)
-        .map(Message::Event)
-        .boxed()
-}
-
 fn scope_folders(state: &State) -> Vec<(String, String)> {
     match &state.scope {
         Scope::AllInboxes => state
@@ -133,21 +104,6 @@ fn scope_folders(state: &State) -> Vec<(String, String)> {
             .collect(),
         Scope::Folder { account, folder } => vec![(account.clone(), folder.clone())],
     }
-}
-
-/// One watch per folder the list shows; it restarts exactly when the list goes elsewhere.
-pub fn subscription(state: &State, ctx: &Ctx) -> Subscription<Message> {
-    Subscription::batch(scope_folders(state).into_iter().map(|(account, folder)| {
-        Subscription::run_with(
-            Watch {
-                account,
-                folder,
-                round: state.watch_round,
-                source: Arc::clone(&ctx.source),
-            },
-            watch_stream,
-        )
-    }))
 }
 
 /// The call that reads the list the state is waiting for.
@@ -513,16 +469,35 @@ fn finished(
     }
 }
 
-fn reads_folder(state: &State, account: &str, folder: &str) -> bool {
+fn reads_account(state: &State, account: &str) -> bool {
     scope_folders(state)
         .iter()
-        .any(|(read_account, read_folder)| read_account == account && read_folder == folder)
+        .any(|(read_account, _folder)| read_account == account)
+}
+
+/// The background sync of `account` stopped: the account carries the reason until the sync is
+/// online again, and the list of mailboxes does not wipe it.
+pub fn note_watch_failure(state: &mut State, account: &str, error: SourceError, ctx: &Ctx) {
+    let after = match &error {
+        SourceError::Failed(reason) => AccountState::SyncFailing {
+            reason: reason.clone(),
+            since: ctx.now,
+        },
+        other => state.account_state(account).after(other, ctx.now),
+    };
+    if !after.is_ready() {
+        state.account_states.insert(account.to_owned(), after);
+        state.watch_states.insert(account.to_owned());
+    }
+    if error == SourceError::NoIndex {
+        state.no_index = true;
+    }
 }
 
 fn event(state: &mut State, event: MailEvent, ctx: &Ctx) -> Outcome {
     match event {
         MailEvent::Progress(progress) => {
-            if reads_folder(state, &progress.account, &progress.folder) {
+            if reads_account(state, &progress.account) {
                 if state.sync.is_none() {
                     state.sync_started = Some(ctx.now);
                 }
@@ -530,17 +505,22 @@ fn event(state: &mut State, event: MailEvent, ctx: &Ctx) -> Outcome {
             }
             nothing()
         }
-        MailEvent::Changed { account, folder } => {
+        MailEvent::Changed { account, .. } => {
             state.synced_at = Some(ctx.now);
             let boxes = job_task(ctx, Job::Boxes);
-            if reads_folder(state, &account, &folder) {
+            if reads_account(state, &account) {
                 quiet(Task::batch([boxes, start_list(state, ctx)]))
             } else {
                 quiet(boxes)
             }
         }
         MailEvent::Failed { account, error } => {
-            note_error(state, Some(&account), error, ctx);
+            note_watch_failure(state, &account, error, ctx);
+            nothing()
+        }
+        MailEvent::Online { account } => {
+            state.account_states.remove(&account);
+            state.watch_states.remove(&account);
             nothing()
         }
     }
@@ -567,7 +547,10 @@ fn boxes_loaded(
             state.no_index = false;
             let first = state.mailboxes.is_empty();
             state.mailboxes = mailboxes;
-            state.account_states.clear();
+            let watched = &state.watch_states;
+            state
+                .account_states
+                .retain(|account, _state| watched.contains(account));
             let filed = job_task(ctx, Job::FiledToday(start_of_day(ctx.now)));
             if first {
                 quiet(Task::batch([start_list(state, ctx), filed]))
@@ -596,6 +579,11 @@ pub fn sender_address(from: &str) -> String {
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
+    for (account, error) in &ctx.sync_failures {
+        if !state.watch_states.contains(account) {
+            note_watch_failure(state, account, error.clone(), ctx);
+        }
+    }
     for sender in &ctx.images_always {
         if !state.images_always.contains(sender) {
             state.images_always.push(sender.clone());
@@ -766,8 +754,8 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::Retry => {
             state.failure = None;
             state.account_states.clear();
-            state.watch_round += 1;
-            quiet(job_task(ctx, Job::Boxes))
+            state.watch_states.clear();
+            (job_task(ctx, Job::Boxes), vec![Action::RestartSync])
         }
         Message::ConfirmAccept => accept_delete(state, ctx),
         Message::ConfirmCancel => {

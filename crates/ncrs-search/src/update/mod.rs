@@ -207,6 +207,7 @@ fn update_view(
         SearchMessage::OpenHitList(_) if view.running => only(Task::none()),
         SearchMessage::OpenHitList(side) => (Task::none(), Some(Action::OpenHitList(side))),
         SearchMessage::OpenAccounts => (Task::none(), Some(Action::OpenAccounts)),
+        SearchMessage::SetUpIndex => (Task::none(), Some(Action::SetUpIndex)),
         SearchMessage::IndexRan { generation, result } => {
             let Some(filters) = view
                 .filters

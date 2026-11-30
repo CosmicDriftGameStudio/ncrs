@@ -14,6 +14,7 @@ pub mod filing_status;
 pub mod hermes_column;
 pub mod hermes_overview;
 pub mod hermes_status;
+pub mod index_setup;
 pub mod keys;
 pub mod mail_watching;
 pub mod message;
@@ -35,6 +36,7 @@ pub mod watching;
 pub use action::{Action, ProgressJobBuilder, ProtectionStep, StartProgressJob};
 pub use ctx::{Bin, Ctx};
 pub use cursor_roles::CursorRoles;
+pub use index_setup::{open_index_setup, IndexSetup, IndexSetupMessage, SetupChoice, SetupStage};
 pub use message::{
     ActivityMessage, FilingStatusMessage, HermesColumnMessage, HermesFileMessage,
     HermesOverviewMessage, HermesPage, Message, RuleFormMessage, RulesMessage, SavedQueriesMessage,

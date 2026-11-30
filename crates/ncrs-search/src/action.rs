@@ -16,6 +16,8 @@ pub enum Action {
     ShowMail(DocumentId),
     /// The Accounts page of the settings, from the empty mail search.
     OpenAccounts,
+    /// The dialog that sets up the index, from the search that finds none open.
+    SetUpIndex,
     /// The system folder dialog, starting in this folder. Its answer comes
     /// back as `SearchMessage::FolderPicked`.
     PickFolder(PathBuf),

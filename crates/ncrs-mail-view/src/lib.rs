@@ -3,6 +3,7 @@
 //! crate only knows the [`MailSource`] port the app plugs it into.
 
 mod action;
+mod background;
 mod compose;
 mod ctx;
 mod live;
@@ -16,6 +17,7 @@ mod update;
 mod view;
 
 pub use action::Action;
+pub use background::{failure_word, keep_failures, sync, sync_keys, SyncKey};
 pub use compose::{
     open_files, outbox_words, run_send, sending, start_files,
     status_words as compose_status_words, unsent_drafts, Compose,
@@ -40,7 +42,7 @@ pub use state::{
 };
 pub use texts::{source_error_text, state_word};
 pub use update::{
-    list_job, open, open_reading, run_job, sender_address, subscription, update, FilingAsk,
+    list_job, open, open_reading, run_job, sender_address, update, FilingAsk,
     FilingOption, FilingRow, Job, Outcome, TargetPick, LIST_ID, PREVIEW_ID, READ_ID,
 };
 pub use view::{

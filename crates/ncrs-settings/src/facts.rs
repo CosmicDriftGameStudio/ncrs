@@ -174,6 +174,8 @@ pub struct DocumentsFacts {
     pub system_reads_scans: bool,
     /// What the index and the rules hold per mailbox.
     pub mail: MailFacts,
+    /// The document index does not exist yet; mail has nothing to sync into.
+    pub index_missing: bool,
 }
 
 /// What the Favourites page shows: the app keeps the list, the page reports

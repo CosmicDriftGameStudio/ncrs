@@ -13,16 +13,17 @@ use ncrs_ui_kit::account_table::{account_table, AccountColumn, AccountRow, Run, 
 use ncrs_ui_kit::format::{grouped, size_compact};
 use ncrs_ui_kit::setting_rows::RowLayout;
 
-/// How wide the seven columns are: the state takes what is left, the
-/// other cells have a fixed width.
+/// How wide the seven columns are: sign-in, folders, period, sync and index are as wide as their
+/// longest words need (“App password · Gmail”, “12 months · from 2024-03-12”), the account and the state share what
+/// is left.
 const COLUMN_WIDTHS: [Length; 7] = [
-    Length::FillPortion(30),
-    Length::FillPortion(18),
-    Length::FillPortion(14),
-    Length::FillPortion(21),
-    Length::FillPortion(22),
-    Length::FillPortion(19),
-    Length::FillPortion(42),
+    Length::FillPortion(4),
+    Length::Fixed(145.0),
+    Length::Fixed(115.0),
+    Length::Fixed(175.0),
+    Length::Fixed(190.0),
+    Length::Fixed(175.0),
+    Length::FillPortion(5),
 ];
 
 fn send(message: AccountsMessage) -> Message {

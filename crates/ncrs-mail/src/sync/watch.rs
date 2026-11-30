@@ -40,6 +40,8 @@ pub enum SyncEvent {
     },
     /// The folder got new, known or lost mails.
     Changed { folder: String },
+    /// The connection is made and every folder was read once; what failed before is over.
+    Online,
     /// A run failed. A sign-in that was refused ends the sync; anything else is tried again.
     Failed(MailError),
 }
@@ -189,6 +191,7 @@ where
         stop,
     };
     run.sync_all(&mut session, &mut index, &folders).await?;
+    run.send(SyncEvent::Online).await?;
     *pause = FIRST_RETRY;
 
     let can_idle = session

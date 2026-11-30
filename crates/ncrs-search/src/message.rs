@@ -105,6 +105,8 @@ pub enum SearchMessage {
     OpenHitList(PanelSide),
     /// "Konten öffnen" under the empty list of the mail search.
     OpenAccounts,
+    /// "Index einrichten" under the empty list of a search that has no index to ask.
+    SetUpIndex,
 }
 
 impl SearchMessage {

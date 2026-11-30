@@ -275,6 +275,7 @@ impl App {
             ncrs_search::Action::OpenAccounts => {
                 self.show_setting(crate::messages::SettingsFeature::Servers, None)
             }
+            ncrs_search::Action::SetUpIndex => self.open_index_setup(),
             ncrs_search::Action::ShowMail(id) => Task::done(Message::ShowMail(id)),
             ncrs_search::Action::HandToReports { unsaved, report } => {
                 let draft = unsaved.map(|spec| Draft {

@@ -8,7 +8,7 @@ use iced::widget::operation;
 use iced::Task;
 use ncrs_config::config::{Filing, FilingLocation};
 use ncrs_filing::filing::{
-    resolve_locations, FilingMessage, FilingModule, LocationStatus, Phase, ResolvedLocation, Work,
+    resolve_locations, FilingMessage, FilingModule, LocationStatus, Phase, ResolvedLocation,
 };
 use ncrs_filing::sorting::forget_backlog;
 use ncrs_i18n::{fill_template, Msg};
@@ -17,6 +17,7 @@ use ncrs_intake::SortSource;
 use super::filing_job::{run_filing_work, run_filing_work_after};
 use crate::action::{Action, ProtectionStep};
 use crate::ctx::Ctx;
+use super::index_setup::advance as advance_setup;
 use crate::message::{FilingStatusMessage, Message, TagsMessage};
 use crate::state::Hermes;
 use crate::ui::filing as filing_ui;
@@ -319,19 +320,6 @@ pub fn change_protection(
     run_filing_work_after(pipeline, work)
 }
 
-/// A module without an index creates it by itself, always encrypted. A first
-/// failure ends in the module's error card, so this does not repeat.
-fn first_run_creation(module: &mut FilingModule) -> Option<Work> {
-    let waits = module.asks_encryption()
-        && !module.is_creating_index()
-        && module.index_creation_error().is_none();
-    if waits {
-        module.create_index_with(true)
-    } else {
-        None
-    }
-}
-
 const CLIPBOARD_KEY_LIFETIME: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// Puts the key on the clipboard and takes it off again after a minute,
@@ -408,7 +396,13 @@ pub fn update_filing(
         Phase::AskRecoveryKey { .. } if work_finished => Some(filing_ui::KEY_FIELD_ID),
         _ => None,
     };
-    let creation = first_run_creation(module);
+    let creation = advance_setup(
+        &mut hermes.index_setup,
+        &mut hermes.index_setup_offered,
+        hermes.filing_config.first_run,
+        module,
+        actions,
+    );
     let exceptions_access = work_finished.then(|| module.tags_access()).flatten();
     let mut tasks: Vec<Task<Message>> = work
         .into_iter()

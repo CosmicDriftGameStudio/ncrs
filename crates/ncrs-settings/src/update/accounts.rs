@@ -332,6 +332,7 @@ fn signed_in(
     match result {
         Ok(tokens) => {
             card.refresh_token = Some(tokens.refresh);
+            card.signed_in_address = tokens.address;
             card.phase = Phase::Idle;
             start_check(card, Login::AccessToken(tokens.access), ctx)
         }

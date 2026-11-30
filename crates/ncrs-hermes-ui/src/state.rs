@@ -10,6 +10,7 @@ use crate::activity_page::ActivityPage;
 use crate::automatic_ask::AutomaticQueue;
 use crate::filing_status::FilingStatus;
 use crate::hermes_column::{ColumnStage, HermesColumn};
+use crate::index_setup::IndexSetup;
 use crate::mail_watching::MailWatching;
 use crate::message::HermesPage;
 use crate::reading_again::ReadingAgain;
@@ -66,6 +67,11 @@ pub struct Hermes {
     pub pdf_library_missing: Option<PathBuf>,
     /// Files the user asked to read again and whose end is not yet reported.
     pub reading_again: ReadingAgain,
+    /// The dialog that sets up the index.
+    pub index_setup: Option<IndexSetup>,
+    /// The dialog was offered at this start: leaving it with "Not now" keeps
+    /// it from coming back until the next start.
+    pub index_setup_offered: bool,
     /// The filing settings of the config file, as last loaded or written.
     pub filing_config: Filing,
     /// The filing module, when the config switches it on.

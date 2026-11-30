@@ -116,6 +116,14 @@ pub fn protection_actions(facts: &OverviewFacts) -> Vec<ProtectionAction> {
         primary,
     };
     let mut actions = Vec::new();
+    if facts.module == ModuleState::NoIndex {
+        actions.push(action(
+            Msg::IndexSetupConfirm,
+            HermesOverviewMessage::OpenIndexSetup,
+            true,
+            true,
+        ));
+    }
     if key_missing {
         actions.push(action(
             Msg::HermesOverviewEnterRecoveryKey,

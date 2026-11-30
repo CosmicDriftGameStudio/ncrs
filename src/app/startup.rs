@@ -283,9 +283,10 @@ impl App {
         )
     }
 
-    /// Starts the filing module when `filing` switches it on. The module
-    /// creates a missing index by itself, encrypted, and works on no folder
-    /// until the user picks one in Settings.
+    /// Starts the filing module when `filing` switches it on. A missing index
+    /// is made only after the setup dialog, which the module's first look
+    /// opens at the first start; it works on no folder until the user picks
+    /// one in Settings.
     pub fn with_filing(
         mut self,
         filing: &Filing,

@@ -7,12 +7,17 @@ const MAIL_UNUSED_FUNCTION_KEYS: [usize; 3] = [3, 6, 8];
 /// F6 (move) and F8 (delete) change the mailbox.
 const MAIL_WRITING_FUNCTION_KEYS: [usize; 2] = [5, 7];
 
-/// The two things the right end of the status bar keeps saying about the mail accounts after the
-/// Mail tab is closed: "Abgleich 14:19 · Privat · Gmail" and "Firma: Passwort abgelehnt".
+/// What the app keeps of the mail sync, which runs with or without the Mail tab: the last sync
+/// line of the status bar ("Abgleich 14:19 · Privat · Gmail") after the tab is closed, the
+/// accounts whose sync fails ("Firma: Passwort abgelehnt") and which generation of the sync runs.
 #[derive(Debug, Default)]
 pub(in crate::app) struct MailLastRead {
     pub sync: Option<String>,
-    pub trouble: Option<String>,
+    pub failures: Vec<(String, ncrs_mail_view::SourceError)>,
+    /// A new number ends every running sync and starts them over.
+    pub generation: u64,
+    /// The source the sync uses while no tab has made one.
+    background: std::sync::Mutex<Option<Arc<dyn MailSource>>>,
 }
 
 /// How far back the index reads: the widest `since` of the accounts.
@@ -177,7 +182,52 @@ impl App {
         ctx.save_folder = self.mail_save_folder();
         ctx.home.clone_from(&self.home);
         ctx.images_always.clone_from(&self.mail_images_always);
+        ctx.sync_failures.clone_from(&self.mail_last_read.failures);
         Some(ctx)
+    }
+
+    /// The source of the sync: the one of the tab, else one kept for the sync alone.
+    fn mail_sync_source(&self) -> Option<Arc<dyn MailSource>> {
+        if let Some(source) = &self.mail_source {
+            return Some(Arc::clone(source));
+        }
+        let mut kept = self.mail_last_read.background.lock().ok()?;
+        if kept.is_none() {
+            let live: Arc<dyn MailSource> = self.live_mail_source()?;
+            *kept = Some(live);
+        }
+        kept.clone()
+    }
+
+    /// One connection per mailbox that is not paused, from the moment the index exists.
+    pub(in crate::app) fn mail_sync_subscription(&self) -> Subscription<Message> {
+        let index_exists = self.hermes.index_path.as_deref().is_some_and(Path::exists);
+        let keys = ncrs_mail_view::sync_keys(
+            &self.mail_accounts,
+            index_exists,
+            self.mail_last_read.generation,
+        );
+        let Some(source) = self.mail_sync_source().filter(|_| !keys.is_empty()) else {
+            return Subscription::none();
+        };
+        ncrs_mail_view::sync(keys, &source)
+            .map(|event| Message::Mail(ncrs_mail_view::Message::Event(event)))
+    }
+
+    /// "Firma: Passwort abgelehnt" for every mailbox whose sync fails.
+    pub(in crate::app) fn mail_failure_lines(&self) -> Vec<String> {
+        self.mail_accounts
+            .iter()
+            .filter_map(|account| {
+                let (_, error) = self
+                    .mail_last_read
+                    .failures
+                    .iter()
+                    .find(|(id, _)| *id == account.id)?;
+                let word = ncrs_mail_view::failure_word(error);
+                Some(format!("{}: {}", account.name, self.lang.text(word)))
+            })
+            .collect()
     }
 
     /// The folder of the other file panel; when that one shows no folder (a search or a page of
@@ -492,10 +542,7 @@ impl App {
     pub(in crate::app) fn close_mail(&mut self) {
         let was_open = self.open_pages();
         if let Some(state) = self.mail.as_ref() {
-            self.mail_last_read = MailLastRead {
-                sync: ncrs_mail_view::sync_text(state, self.mail_view_ctx(&[])),
-                trouble: self.mail_trouble_line(),
-            };
+            self.mail_last_read.sync = ncrs_mail_view::sync_text(state, self.mail_view_ctx(&[]));
         }
         self.mail = None;
         if self.shown_tab == ShownTab::Mail {
@@ -603,15 +650,27 @@ impl App {
         &mut self,
         message: ncrs_mail_view::Message,
     ) -> Task<Message> {
-        let Some(ctx) = self.mail_ctx() else {
-            return Task::none();
-        };
+        if let ncrs_mail_view::Message::Event(event) = &message {
+            ncrs_mail_view::keep_failures(&mut self.mail_last_read.failures, event);
+        }
         let changed = match &message {
             ncrs_mail_view::Message::Event(ncrs_mail_view::MailEvent::Changed {
                 account,
                 folder,
             }) => Some((account.clone(), folder.clone())),
             _ => None,
+        };
+        // The filing looks at what the sync brought in: rules that run by themselves go on.
+        let filing = changed.map(|(account, folder)| {
+            self.run_hermes_flow(|hermes, hermes_ctx| {
+                (
+                    ncrs_hermes_ui::mail_changed(hermes, &account, &folder, hermes_ctx),
+                    Vec::new(),
+                )
+            })
+        });
+        let Some(ctx) = self.mail_ctx().filter(|_| self.mail.is_some()) else {
+            return filing.unwrap_or_else(Task::none);
         };
         let placed_files = matches!(
             &message,
@@ -633,15 +692,6 @@ impl App {
             .into_iter()
             .map(|action| self.run_mail_action(action, &ctx))
             .collect();
-        // The filing looks at what the sync brought in: rules that run by themselves go on.
-        let filing = changed.map(|(account, folder)| {
-            self.run_hermes_flow(|hermes, hermes_ctx| {
-                (
-                    ncrs_hermes_ui::mail_changed(hermes, &account, &folder, hermes_ctx),
-                    Vec::new(),
-                )
-            })
-        });
         Task::batch(
             [task.map(Message::Mail), blocked, reloaded]
                 .into_iter()
@@ -661,10 +711,13 @@ impl App {
             }
             Ask::ShowActivity => self.show_hermes_page(HermesPage::Activity),
             Ask::ShowMail(id) => self.show_mail(id),
-            Ask::StartHermes => {
-                self.show_setting(crate::messages::SettingsFeature::Index, None)
-            }
+            Ask::StartHermes => self.open_index_setup(),
             Ask::OpenSpace => self.open_space(),
+            Ask::RestartSync => {
+                self.mail_last_read.failures.clear();
+                self.mail_last_read.generation += 1;
+                Task::none()
+            }
             Ask::AllowImagesFrom(sender) => {
                 // The tab keeps the sender for this session; the file keeps it for the next.
                 if let Some(path) = self.config_path.as_deref() {
@@ -788,7 +841,10 @@ impl App {
         accounts: Vec<ncrs_config::config::MailAccount>,
     ) -> Task<Message> {
         self.mail_accounts = accounts;
-        self.mail_last_read = MailLastRead::default();
+        self.mail_last_read = MailLastRead {
+            generation: self.mail_last_read.generation + 1,
+            ..MailLastRead::default()
+        };
         self.mail_source = None;
         if self.mail.is_none() {
             return Task::none();

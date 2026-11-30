@@ -83,7 +83,8 @@ impl App {
                     AccountState::PasswordRejected { since }
                     | AccountState::SignInExpired { since }
                     | AccountState::Unreachable { since, .. }
-                    | AccountState::KeychainRefused { since } => since,
+                    | AccountState::KeychainRefused { since }
+                    | AccountState::SyncFailing { since, .. } => since,
                 };
                 Some(ncrs_filing_view::BlockedAccount {
                     account: account.id.clone(),

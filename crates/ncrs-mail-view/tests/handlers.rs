@@ -489,7 +489,7 @@ fn the_entries_of_the_row_menu_run_the_commands_of_the_tab() {
 }
 
 #[test]
-fn a_keychain_refusal_stops_the_account_with_a_box_and_try_again_starts_the_watch_over() {
+fn a_keychain_refusal_stops_the_account_with_a_box_and_try_again_starts_the_sync_over() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     send(
@@ -507,10 +507,76 @@ fn a_keychain_refusal_stops_the_account_with_a_box_and_try_again_starts_the_watc
         ncrs_mail_view::AccountState::KeychainRefused { .. }
     ));
     assert!(state.failure().is_none());
-    let before = state.watch_round;
-    send(&mut state, Message::Retry, &ctx);
-    assert_eq!(state.watch_round, before + 1);
+    let asked = send(&mut state, Message::Retry, &ctx);
+    assert!(asked.contains(&Action::RestartSync));
     assert!(state.trouble().is_none());
+}
+
+fn sign_in_expired() -> Message {
+    Message::Event(ncrs_mail_view::MailEvent::Failed {
+        account: PRIVAT.to_owned(),
+        error: SourceError::SignInExpired,
+    })
+}
+
+#[test]
+fn a_failure_of_the_sync_stays_at_the_account_when_the_mailboxes_are_read_after_it() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(&mut state, sign_in_expired(), &ctx);
+    answer(&mut state, Job::Boxes, &fake, &ctx);
+    let (account, stopped) = state.trouble().unwrap();
+    assert_eq!(account, PRIVAT);
+    assert!(matches!(
+        stopped,
+        ncrs_mail_view::AccountState::SignInExpired { .. }
+    ));
+}
+
+#[test]
+fn a_failure_that_has_no_word_of_its_own_lands_at_the_account_not_only_in_the_status_bar() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(
+        &mut state,
+        Message::Event(ncrs_mail_view::MailEvent::Failed {
+            account: PRIVAT.to_owned(),
+            error: SourceError::Failed("the token endpoint answered 500".to_owned()),
+        }),
+        &ctx,
+    );
+    answer(&mut state, Job::Boxes, &fake, &ctx);
+    let (account, stopped) = state.trouble().unwrap();
+    assert_eq!(account, PRIVAT);
+    assert!(matches!(
+        stopped,
+        ncrs_mail_view::AccountState::SyncFailing { .. }
+    ));
+}
+
+#[test]
+fn an_account_that_comes_online_is_clear_again() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(&mut state, sign_in_expired(), &ctx);
+    send(
+        &mut state,
+        Message::Event(ncrs_mail_view::MailEvent::Online {
+            account: PRIVAT.to_owned(),
+        }),
+        &ctx,
+    );
+    answer(&mut state, Job::Boxes, &fake, &ctx);
+    assert!(state.trouble().is_none());
+}
+
+#[test]
+fn a_failure_the_app_kept_while_no_tab_was_open_shows_at_the_account() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
+    ctx.sync_failures = vec![(PRIVAT.to_owned(), SourceError::SignInExpired)];
+    send(&mut state, Message::MeasureRow, &ctx);
+    assert!(state.trouble().is_some());
 }
 
 #[test]

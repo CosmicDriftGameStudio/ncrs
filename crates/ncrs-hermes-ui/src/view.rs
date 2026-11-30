@@ -24,7 +24,8 @@ use crate::ui::{
     activity as activity_ui, automatic_ask as automatic_ask_ui, confirm_again as confirm_again_ui,
     filing_status as filing_status_ui, mail_suggest as mail_suggest_ui, rules as rules_ui,
     saved_queries as saved_queries_ui, sorting as sorting_ui, source_dialog as source_dialog_ui,
-    suggest as suggest_ui, tags as tags_ui, target_dialog as target_dialog_ui,
+    index_setup as index_setup_ui, suggest as suggest_ui, tags as tags_ui,
+    target_dialog as target_dialog_ui,
 };
 
 /// What drawing the Hermes pages reads from the app.
@@ -265,6 +266,10 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
             .map(|ask| {
                 automatic_ask_ui::question(ask, hermes.rules.as_ref(), window, lang, palette)
             }),
+        hermes
+            .index_setup
+            .as_ref()
+            .map(|setup| index_setup_ui::dialog(setup, window, lang, palette)),
     ]
     .into_iter()
     .flatten()

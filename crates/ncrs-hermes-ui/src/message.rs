@@ -122,6 +122,10 @@ pub enum HermesOverviewMessage {
     AskStartOver,
     ConfirmStartOver,
     CancelStartOver,
+    /// Opens the dialog that sets up the index.
+    OpenIndexSetup,
+    /// The dialog that sets up the index.
+    IndexSetup(crate::index_setup::IndexSetupMessage),
 }
 
 /// The pages of the settings that the Hermes crate fills.

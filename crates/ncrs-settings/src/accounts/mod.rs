@@ -165,6 +165,8 @@ pub struct AccountCard {
     pub password: Secret,
     /// The sign-in of Outlook, kept here until the account is saved.
     pub refresh_token: Option<Secret>,
+    /// The address Microsoft named in the browser sign-in; it can differ from the typed one.
+    pub signed_in_address: Option<String>,
     /// What the server listed, after a check; none before.
     pub folders: Option<Vec<FolderChoice>>,
     pub since: MailSince,
@@ -203,6 +205,7 @@ impl AccountCard {
             smtp_security: MailSecurity::Tls,
             password: Secret::new(String::new()),
             refresh_token: None,
+            signed_in_address: None,
             folders: None,
             since: MailSince::default(),
             skip_attachments: false,

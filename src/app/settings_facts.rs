@@ -18,6 +18,19 @@ use ncrs_settings::folders::AddAs;
 /// How often the Index page may read its facts again while filing runs.
 const FACTS_REFRESH_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// The words of the Accounts page for a failure of the sync.
+fn mail_error_of(error: &ncrs_mail_view::SourceError, lang: ncrs_i18n::Language) -> ncrs_mail::MailError {
+    use ncrs_mail::MailError;
+    use ncrs_mail_view::SourceError;
+    match error {
+        SourceError::PasswordRejected => MailError::PasswordRejected,
+        SourceError::SignInExpired => MailError::LoginExpired,
+        SourceError::Unreachable { .. } => MailError::Unreachable,
+        SourceError::KeychainRefused => MailError::Keychain(String::new()),
+        other => MailError::Protocol(ncrs_mail_view::source_error_text(other, lang)),
+    }
+}
+
 impl App {
     pub(in crate::app) fn documents_facts(
         &self,
@@ -55,6 +68,7 @@ impl App {
             ),
             documents,
             understood,
+            index_missing: self.mail_index_is_missing(),
             work_left: !paused && with_text > understood,
             paused,
             unreadable: status.errors_newest_first().count(),
@@ -122,6 +136,14 @@ impl App {
                     }
                     _ => learning.clone(),
                 };
+                if let Some((_, error)) = self
+                    .mail_last_read
+                    .failures
+                    .iter()
+                    .find(|(id, _)| *id == account.id)
+                {
+                    facts.sync = MailSyncState::Failed(mail_error_of(error, self.lang));
+                }
                 let Some(mail) = self.mail.as_ref() else {
                     return facts;
                 };
@@ -147,6 +169,11 @@ impl App {
             })
             .collect();
         MailFacts { accounts }
+    }
+
+    /// Mail has nothing to sync into while the index does not exist.
+    fn mail_index_is_missing(&self) -> bool {
+        !self.mail_accounts.is_empty() && !self.hermes.index_path.as_deref().is_some_and(Path::exists)
     }
 
     /// The server the mail text goes to while learning, when the model runs off this computer.

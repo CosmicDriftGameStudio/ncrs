@@ -1,6 +1,6 @@
 //! What the mail tab remembers: the mailboxes, the list, the cursor and what lies over them.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use ncrs_index::DocumentId;
@@ -132,8 +132,9 @@ pub struct State {
     /// The text of a deleted mail is shown only after the user asked for it.
     pub stored_shown: bool,
     pub generation: u64,
-    /// Counts the retries: a sync that gave up starts again when the number changes.
-    pub watch_round: u32,
+    /// The accounts whose entry in `account_states` comes from the background sync; the list of
+    /// mailboxes does not wipe those.
+    pub watch_states: HashSet<String>,
     pub loading: bool,
     pub account_states: HashMap<String, AccountState>,
     pub sync: Option<SyncProgress>,
@@ -189,7 +190,7 @@ impl State {
             stored_shown: false,
             generation: 0,
             notice: None,
-            watch_round: 0,
+            watch_states: HashSet::new(),
             loading: false,
             account_states: HashMap::new(),
             sync: None,

@@ -326,7 +326,7 @@ impl App {
     /// reach, for the right end of the status bar, in red.
     pub(in crate::app) fn mail_trouble_line(&self) -> Option<String> {
         let Some(mail) = self.mail.as_ref() else {
-            return self.mail_last_read.trouble.clone();
+            return self.mail_failure_lines().into_iter().next();
         };
         self.mail_accounts.iter().find_map(|account| {
             let word = ncrs_mail_view::state_word(&mail.account_state(&account.id))?;
@@ -338,7 +338,7 @@ impl App {
     /// activity page.
     pub(in crate::app) fn mail_trouble_lines(&self) -> Vec<String> {
         let Some(mail) = self.mail.as_ref() else {
-            return Vec::new();
+            return self.mail_failure_lines();
         };
         self.mail_accounts
             .iter()

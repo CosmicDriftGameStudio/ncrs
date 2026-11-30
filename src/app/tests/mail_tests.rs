@@ -310,6 +310,24 @@ mod one_mail {
     }
 
     #[tokio::test]
+    async fn f1_reaches_the_command_list_past_the_box_of_a_file_without_mail() {
+        let mut app = App::with_fixed_panels();
+        app.panels.show_mail_box(ncrs_files::MailBox::NoMail {
+            name: "scan.pdf".to_owned(),
+        });
+        let prompt = app.prompt_key_state();
+        assert_eq!(prompt.top_modal(), Some(Modal::MailBox));
+        assert_eq!(
+            route_key(&prompt, Key::Named(Named::F1), Modifiers::empty()),
+            Some(Message::CommandPalette(CommandPaletteMessage::Toggle))
+        );
+        assert_eq!(
+            route_key(&prompt, Key::Character("x".into()), Modifiers::empty()),
+            None
+        );
+    }
+
+    #[tokio::test]
     async fn the_arrows_move_in_the_list_of_two_mails() {
         let mut app = App::with_fixed_panels();
         let trace = |mail| ncrs_files::MailTrace {

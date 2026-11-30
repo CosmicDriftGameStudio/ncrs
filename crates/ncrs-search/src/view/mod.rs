@@ -108,6 +108,13 @@ pub fn view<'a>(
                 .align_y(alignment::Vertical::Center),
             );
         }
+        if index_is_missing(search) {
+            lines = lines.push(kit::text_link(
+                lang.text(Msg::IndexSetupConfirm),
+                SearchMessage::SetUpIndex,
+                palette,
+            ));
+        }
         container(lines).padding(spacing::CELL_PADDING_X).into()
     } else {
         Column::with_children(rows).into()
@@ -660,6 +667,16 @@ fn file_from_mail<'a>(search: &'a SearchView, result: &FileResult) -> Option<&'a
                 .and_then(|filters| filters.hit_at(&result.path))?;
             hit.from_mail.as_ref()
         })
+}
+
+/// The search asked the index for words and found none open.
+fn index_is_missing(search: &SearchView) -> bool {
+    search
+        .filters
+        .as_ref()
+        .and_then(SearchFilters::problem)
+        .or_else(|| search.mail.problem())
+        == Some(ncrs_core::INDEX_NOT_OPEN)
 }
 
 /// Whether a hit has a Hermes mark: a mail, a filed file or one that came by mail. Without one

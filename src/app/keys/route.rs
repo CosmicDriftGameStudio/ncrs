@@ -136,7 +136,8 @@ fn modal_key(
             Key::Named(Named::ArrowDown) if key_modifiers.is_empty() => {
                 Some(Message::MailBox(MailBoxMessage::Move(1)))
             }
-            _ => None,
+            // The list of commands and the other pages' keys reach past the box.
+            _ => bound_message(&prompt.keymap, &key, key_modifiers, scope).filter(is_page_spanning),
         },
         Modal::Prompt => prompt_key(prompt, &key),
     }

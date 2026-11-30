@@ -12,6 +12,8 @@ pub enum Action {
     ShowFile(PathBuf),
     /// The notice about the missing index: Hermes has to be set up.
     StartHermes,
+    /// "Try again" on a box about an account: the background sync of the accounts starts over.
+    RestartSync,
     /// The disk warning in the status bar: open the Platz tab.
     OpenSpace,
     /// Open the activity page of Hermes.

@@ -238,6 +238,45 @@ host = \"mail.firma.example\"
     }
 
     #[test]
+    fn a_long_name_and_address_and_the_longest_words_are_not_cut_off() {
+        let state = state_of(
+            "\
+[[mail.account]]
+id = \"marc.frost@devlab.expert\"
+name = \"Marc Frost (Devlab Expert)\"
+address = \"marc.frost@devlab.expert\"
+kind = \"outlook\"
+
+[[mail.account]]
+id = \"rechnungen@firma-langname.example\"
+name = \"Firma\"
+address = \"rechnungen@firma-langname.example\"
+kind = \"gmail\"
+folders = [\"INBOX\", \"Rechnungen\"]
+",
+        );
+        let account = |id: &str, folders_total: usize| MailAccountFacts {
+            id: id.to_owned(),
+            mails: 12_345,
+            bytes: 1_700_000_000,
+            last_sync: Some("14:19".to_owned()),
+            since_day: Some("27.11.2024".to_owned()),
+            folders_total,
+            ..MailAccountFacts::default()
+        };
+        let facts = DocumentsFacts {
+            mail: MailFacts {
+                accounts: vec![
+                    account("marc.frost@devlab.expert", 0),
+                    account("rechnungen@firma-langname.example", 40),
+                ],
+            },
+            ..DocumentsFacts::default()
+        };
+        shot_with(&state, &[], facts, false, "settings-accounts-long-words");
+    }
+
+    #[test]
     fn the_table_has_one_row_for_each_mailbox() {
         let state = state_of(THREE_ACCOUNTS);
         let filing = Filing::default();

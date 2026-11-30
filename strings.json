@@ -6591,8 +6591,8 @@
     {
       "key": "hermes_overview.protection_none",
       "context": "Hermes overview (the first page of the Hermes card, the one place for non-technical users). Sentence in the protection section when Hermes has no index yet.",
-      "en": "Hermes has no index yet. It is created when Hermes starts.",
-      "de": "Hermes hat noch keinen Index. Er entsteht, sobald Hermes startet."
+      "en": "There is no index yet. Set it up to use mail, filing with Hermes and the search in documents.",
+      "de": "Es gibt noch keinen Index. Richte ihn ein, um Mail, Einsortieren mit Hermes und die Suche in Dokumenten zu nutzen."
     },
     {
       "key": "hermes_overview.key_missing_mac",
@@ -18344,9 +18344,9 @@
     },
     {
       "key": "mail.view.no_index_detail",
-      "context": "Explanation in the box that replaces the mail list and the mail form when the document index does not exist yet. Hermes is the ncrs assistant that sets up the index.",
-      "en": "ncrs keeps your mails in the index on this computer. Hermes creates it when it starts; you choose whether it is encrypted.",
-      "de": "ncrs bewahrt deine Mails im Index auf diesem Computer auf. Hermes legt ihn beim Start an; du entscheidest, ob er verschlüsselt ist."
+      "context": "Explanation in the box that replaces the mail list and the mail form when the document index does not exist yet. The button beside it opens the dialog that sets up the index.",
+      "en": "ncrs keeps your mails in the index on this computer. Set it up and choose whether it is encrypted.",
+      "de": "ncrs bewahrt deine Mails im Index auf diesem Computer auf. Richte ihn ein und entscheide, ob er verschlüsselt ist."
     },
     {
       "key": "mail.view.no_index_start",
@@ -18386,9 +18386,9 @@
     },
     {
       "key": "index_setup.encrypted_text",
-      "context": "First-start dialog that sets up the document index: text of the first choice tile. The key is kept in the keychain of the operating system (macOS Keychain, Windows credential store, Linux secret service); the recovery key is a second copy of it that the user is shown once and keeps.",
-      "en": "The key stays in the system keychain. You get a recovery key once to keep safe.",
-      "de": "Der Schlüssel liegt im Schlüsselbund des Systems. Du bekommst einmal einen Ersatzschlüssel zum Aufheben."
+      "context": "First-start dialog that sets up the document index: text of the first choice tile. The key is kept in the keychain of the operating system (macOS Keychain, Windows credential store, Linux secret service); the master key is a second copy of it that the user is shown once and keeps; same word as the title of the next step (\"Your master key\").",
+      "en": "The key stays in the system keychain. You get a master key once to keep safe.",
+      "de": "Der Schlüssel liegt im Schlüsselbund des Systems. Du bekommst einmal einen Generalschlüssel zum Aufheben."
     },
     {
       "key": "index_setup.plain_title",
@@ -18425,6 +18425,42 @@
       "context": "Button that sets up the document index: in the setup dialog and in the boxes on the Mail tab and in the search that say the index is missing. Verb phrase, short.",
       "en": "Set up index",
       "de": "Index einrichten"
+    },
+    {
+      "key": "index_setup.confirm_none",
+      "context": "Button of the dialog that sets up the document index, shown instead of 'Set up index' while the choice is 'without index': it closes the dialog and builds no index. Verb phrase, short.",
+      "en": "Continue without index",
+      "de": "Ohne Index fortfahren"
+    },
+    {
+      "key": "index_setup.feature_git",
+      "context": "Dialog that sets up the document index: one line of the lists of what works with and without the index. The Git tab (status, commits, branches) and the Repositories tab (all repositories at a glance). Keep Git.",
+      "en": "Git and repositories",
+      "de": "Git und Repositories"
+    },
+    {
+      "key": "index_setup.feature_space",
+      "context": "Dialog that sets up the document index: one line of the lists of what works with and without the index. The Space tab that finds what takes up disk space and helps to free it (in German 'Platz schaffen').",
+      "en": "Make space",
+      "de": "Platz schaffen"
+    },
+    {
+      "key": "index_setup.feature_search_disk",
+      "context": "Dialog that sets up the document index: one line of the lists of what works with and without the index. The search that reads the files on the disk itself: by name and by the text inside the files.",
+      "en": "Search by name and in files",
+      "de": "Suche nach Name und Inhalt der Dateien"
+    },
+    {
+      "key": "index_setup.feature_sorting",
+      "context": "Dialog that sets up the document index: one line of the list of what needs the index. Hermes is the ncrs assistant that files documents into target folders by rules; this is the filing tab and the automatic filing.",
+      "en": "Filing with Hermes",
+      "de": "Einsortieren mit Hermes"
+    },
+    {
+      "key": "index_setup.feature_search_index",
+      "context": "Dialog that sets up the document index: one line of the list of what needs the index. The search in the text of documents and mails, also in scanned pages whose text ncrs has read.",
+      "en": "Search in documents, mails and scans",
+      "de": "Suche in Dokumenten, Mails und Scans"
     },
     {
       "key": "settings.accounts.signed_in",
@@ -18731,6 +18767,12 @@
       "context": "Title of the box over the mail list when the server does not answer. {host} is the server name, {time} the clock time of the last try.",
       "en": "{host} does not answer · as of {time}",
       "de": "{host} antwortet nicht · Stand {time}"
+    },
+    {
+      "key": "mail.view.trouble_sync_failing",
+      "context": "Title of the box over the mail list when the background sync of the account stops for a reason that has no word of its own. {time} is the clock time of the failed try.",
+      "en": "Sync is failing · as of {time}",
+      "de": "Abgleich scheitert · Stand {time}"
     },
     {
       "key": "mail.view.trouble_note",
@@ -19253,6 +19295,12 @@
       "context": "Dim word after the account name in the mailbox list: the server does not answer.",
       "en": "Not reachable",
       "de": "Nicht erreichbar"
+    },
+    {
+      "key": "mail.view.state_sync_failing",
+      "context": "Dim word after the account name in the mailbox list: the background sync of the account fails for a reason that has no word of its own.",
+      "en": "Sync failing",
+      "de": "Abgleich scheitert"
     },
     {
       "key": "context_menu.mail_for_file",

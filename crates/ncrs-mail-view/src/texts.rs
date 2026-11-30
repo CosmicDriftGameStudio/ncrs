@@ -151,7 +151,8 @@ pub fn trouble_since(state: &AccountState) -> Option<SystemTime> {
         AccountState::PasswordRejected { since }
         | AccountState::SignInExpired { since }
         | AccountState::Unreachable { since, .. }
-        | AccountState::KeychainRefused { since } => Some(*since),
+        | AccountState::KeychainRefused { since }
+        | AccountState::SyncFailing { since, .. } => Some(*since),
     }
 }
 
@@ -312,6 +313,11 @@ pub fn trouble_title(state: &AccountState, lang: Language) -> String {
             Msg::MailViewTroubleKeychain,
             &[("{time}", &clock_minutes(Some(*since)))],
         ),
+        AccountState::SyncFailing { since, .. } => fill(
+            lang,
+            Msg::MailViewTroubleSyncFailing,
+            &[("{time}", &clock_minutes(Some(*since)))],
+        ),
     }
 }
 
@@ -323,6 +329,7 @@ pub fn state_word(state: &AccountState) -> Option<Msg> {
         AccountState::SignInExpired { .. } => Some(Msg::MailViewStateSignIn),
         AccountState::Unreachable { .. } => Some(Msg::MailViewStateUnreachable),
         AccountState::KeychainRefused { .. } => Some(Msg::MailViewStateKeychain),
+        AccountState::SyncFailing { .. } => Some(Msg::MailViewStateSyncFailing),
     }
 }
 

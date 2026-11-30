@@ -49,7 +49,12 @@ fn kind_texts(kind: MailKind) -> (Msg, Msg, Msg) {
 /// While the browser is open for a new Outlook mailbox: the wait with its way out.
 fn browser_wait_row<'a>(view: &SettingsView<'a>) -> Option<SettingRow<'a>> {
     let sign_in = view.state.account.as_ref().and_then(|card| {
-        crate::accounts::connect_view::sign_in_row(card, view.lang, view.palette)
+        crate::accounts::connect_view::sign_in_row(
+            card,
+            view.facts.index_missing,
+            view.lang,
+            view.palette,
+        )
     })?;
     Some(SettingRow {
         layout: RowLayout::Bare,

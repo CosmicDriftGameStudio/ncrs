@@ -427,6 +427,27 @@ fn error_words(card: &AccountCard, lang: Language) -> Option<(String, Option<Str
     })
 }
 
+/// Who the browser sign-in was for: what Microsoft named, else what was typed. Only once the
+/// sign-in is done.
+fn signed_in_address(card: &AccountCard) -> Option<&str> {
+    if card.kind != MailKind::Outlook || card.refresh_token.is_none() {
+        return None;
+    }
+    Some(card.signed_in_address.as_deref().unwrap_or(card.address.trim()))
+}
+
+fn signed_in_text(address: &str, folders: usize, lang: Language) -> String {
+    fill_template(
+        lang.text(Msg::SettingsAccountsSignedIn),
+        &[("{address}", address), ("{count}", &folders.to_string())],
+    )
+}
+
+/// "Signed in as …" once the browser sign-in is done.
+pub fn signed_in_line(card: &AccountCard, folders: usize, lang: Language) -> Option<String> {
+    signed_in_address(card).map(|address| signed_in_text(address, folders, lang))
+}
+
 fn status_lines<'a>(
     card: &'a AccountCard,
     lang: Language,
@@ -469,13 +490,16 @@ fn status_lines<'a>(
     match card.folders.as_ref().filter(|_| card.editing.is_some()) {
         Some(listed) => {
             lines.push(dim(
-                fill_template(
-                    lang.text(Msg::SettingsAccountsConnected),
-                    &[
-                        ("{address}", card.address.trim()),
-                        ("{count}", &listed.len().to_string()),
-                    ],
-                ),
+                match signed_in_address(card) {
+                    Some(address) => signed_in_text(address, listed.len(), lang),
+                    None => fill_template(
+                        lang.text(Msg::SettingsAccountsConnected),
+                        &[
+                            ("{address}", card.address.trim()),
+                            ("{count}", &listed.len().to_string()),
+                        ],
+                    ),
+                },
                 palette,
             ));
             let rows = listed.iter().enumerate().map(|(index, folder)| {
