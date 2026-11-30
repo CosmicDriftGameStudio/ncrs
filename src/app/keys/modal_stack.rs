@@ -53,6 +53,8 @@ pub enum HermesDialogKeys {
     Rule,
     /// A question of the activity page.
     Activity,
+    /// The dialog that sets up the index, which lies over every other.
+    IndexSetup,
 }
 
 impl PromptKeyState {

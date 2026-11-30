@@ -173,7 +173,7 @@ pub(in crate::update) fn advance(
         }
         // A module that is neither starting nor asking has an index or a card
         // of its own: nothing is left to make.
-        if !matches!(module.phase(), Phase::Starting) {
+        if !matches!(module.phase(), Phase::Starting | Phase::StartingOver) {
             *setup = None;
         }
         return None;

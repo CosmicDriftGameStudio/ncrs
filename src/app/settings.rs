@@ -167,6 +167,7 @@ impl App {
             }
             Ask::PickThemeFile => (self.pick_file)(FilePick::ThemeFile)
                 .map(|path| Message::Settings(SettingsMessage::ThemeFilePicked(path))),
+            Ask::OpenIndexSetup => self.open_index_setup(),
             Ask::OpenServerAdd => self.update(Message::Remote(RemoteMessage::OpenAdd)),
             Ask::OpenServer(url) => self.update(Message::Remote(RemoteMessage::OpenServer(url))),
             Ask::Protection(position) => {

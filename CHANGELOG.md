@@ -26,6 +26,9 @@ All notable changes to this project are documented here. The format follows
   from the folders that are made again (merged worktrees are not offered in the
   App Store build, where git may not write).
 - Git tab: a stash shows its files and its diff.
+- A first-start dialog "Set up ncrs": the index encrypted, unencrypted or not at
+  all, with a list of what works without it. "Set up index" in the Mail tab, the
+  search and the settings opens the same dialog.
 
 ### Changed
 
@@ -34,12 +37,20 @@ All notable changes to this project are documented here. The format follows
 - The Hermes chat is gone, and `F2` is free again. Sorting is set up and run on
   the Hermes pages of the settings tab; saved chats are deleted at the start, and
   the setting "Delete chats after" with them.
+- ncrs no longer creates an encrypted index on its own at the first start; it
+  asks first.
+- Mail syncs in the background as soon as an account is saved, one connection
+  per account, also with the Mail tab closed. After the browser sign-in the
+  account dialog says which address you signed in as.
 
 ### Fixed
 
 - Git: push and hooks find `yarn` and `node` also when ncrs was started from
   the Finder, because git now gets the PATH of your login shell.
 - Git: "Discard all" takes back a stash that was applied, whole.
+- Mail: when the sign-in or the index fails before the connection, the account
+  says so, instead of an empty mail list.
+- The account table in Settings › Accounts no longer cuts off columns.
 
 ## [1.8.0] — 2026-11-26
 

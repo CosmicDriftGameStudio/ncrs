@@ -218,6 +218,8 @@ pub enum SettingsMessage {
     OpenThemeFetch,
     OpenKeyBindings,
     OpenOcrModels,
+    /// "Index einrichten" where a feature finds no index: the setup dialog, not the page.
+    OpenIndexSetup,
     /// The button that adds a saved server.
     OpenServerAdd,
     /// The button of the saved server with this address.

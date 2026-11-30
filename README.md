@@ -1137,8 +1137,11 @@ to `data\`.
 
 ## What ncrs encrypts
 
-This applies to the filing module (`[hermes] enabled`, on unless set to `false`). With the
-module off, ncrs opens and creates no index.
+At the first start the dialog "Set up ncrs" asks whether to create the index
+encrypted, unencrypted or not at all, and lists what works without it. "Set up
+index" in the Mail tab, the search and Settings › Index opens the same dialog
+later. Without an index (`[hermes] enabled = false`) ncrs creates none; mail,
+sorting with Hermes and the search in documents, mails and scans need it.
 
 ncrs is a file manager with a convenience index for your documents. It is not a
 high-security application, and it does not try to be one.
@@ -1161,8 +1164,8 @@ recovery key.
 
 - The filed documents. PDFs and images stay as they are, in their folders.
 - The config file.
-- An index you chose to create unencrypted. ncrs asks at the first start of the
-  module; "encrypted" is preselected.
+- An index you chose to create unencrypted. ncrs asks at the first start;
+  "Encrypted (recommended)" is preselected.
 
 **Why the index matters:** it holds the full text of all your documents in one
 file. Keep that in mind for backups and cloud sync.

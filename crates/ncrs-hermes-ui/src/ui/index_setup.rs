@@ -138,7 +138,7 @@ pub fn dialog<'a>(
     Frame::new(
         lang.text(Msg::IndexSetupTitle),
         body,
-        DialogSize::Card,
+        DialogSize::Broad,
         window,
         lang,
         palette,

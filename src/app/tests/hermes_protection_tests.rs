@@ -238,6 +238,15 @@ async fn confirming_removes_the_index_files_and_the_key_and_starts_afresh() {
     let store = Arc::new(ncrs_index::InMemoryKeyStore::empty());
     encrypted_index_with_sidecars(&db, &store);
     let mut app = app_over_index(&db, Arc::clone(&store) as Arc<dyn KeyStore + Send + Sync>);
+    let config_path = dir.path().join("config.toml");
+    std::fs::write(
+        &config_path,
+        "[modules.filing]\nenabled = true\n\n\
+         [[modules.filing.locations]]\npath = \"/home/test/inbox\"\nmode = \"inbox\"\n\n\
+         [[modules.filing.locations]]\npath = \"/home/test/target\"\nmode = \"archive\"\ntarget = true\n",
+    )
+    .unwrap();
+    app.config_path = Some(config_path);
     app.hermes.filing_config = Filing {
         enabled: true,
         locations: vec![
@@ -259,6 +268,16 @@ async fn confirming_removes_the_index_files_and_the_key_and_starts_afresh() {
     .await;
 
     assert!(!app.start_over_dialog);
+    assert!(
+        app.hermes.index_setup.is_some(),
+        "the new index waits for the choice in the setup dialog"
+    );
+    let enter = route_key(
+        &app.prompt_key_state(),
+        Key::Named(Named::Enter),
+        Modifiers::empty(),
+    );
+    settle(&mut app, enter.expect("the setup dialog takes Enter")).await;
     assert!(!db.with_file_name("index.db.encrypting").exists());
     assert!(db.with_file_name("index.db.bak").exists());
     assert!(matches!(

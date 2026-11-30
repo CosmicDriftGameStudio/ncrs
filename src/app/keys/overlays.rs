@@ -480,6 +480,9 @@ pub(in crate::app) fn hermes_dialog_key(
     let is_escape = matches!(key.as_ref(), Key::Named(Named::Escape));
     match dialog {
         HermesDialogKeys::Closed => None,
+        HermesDialogKeys::IndexSetup => {
+            ncrs_hermes_ui::index_setup::index_setup_key(key).map(Message::from)
+        }
         HermesDialogKeys::Suggest if key_modifiers.is_empty() => {
             ncrs_hermes_ui::keys::suggest_dialog_key(key).map(Message::from)
         }

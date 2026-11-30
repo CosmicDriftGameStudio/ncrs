@@ -30,6 +30,8 @@ pub enum Action {
     },
     PickThemeFile,
     OpenServerAdd,
+    /// The dialog that sets up the index.
+    OpenIndexSetup,
     OpenServer(PathBuf),
     /// The button at this position of the protection of the index.
     Protection(usize),

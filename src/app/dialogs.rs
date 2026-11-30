@@ -314,7 +314,6 @@ impl App {
     pub(in crate::app) fn dialog_is_open(&self) -> bool {
         self.dialog_apart_from_hermes_is_open()
             || self.hermes.confirm_again.is_some()
-            || self.hermes.index_setup.is_some()
             || self.hermes_dialog_keys() != HermesDialogKeys::Closed
     }
 
@@ -326,7 +325,9 @@ impl App {
             .rules
             .as_ref()
             .is_some_and(|page| page.dialog_is_open());
-        if rule_dialog && self.settings_shown() {
+        if self.hermes.index_setup.is_some() {
+            HermesDialogKeys::IndexSetup
+        } else if rule_dialog && self.settings_shown() {
             HermesDialogKeys::Closed
         } else if rule_dialog {
             HermesDialogKeys::Rule

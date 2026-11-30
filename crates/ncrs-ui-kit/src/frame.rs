@@ -66,6 +66,9 @@ pub enum DialogSize {
     /// Forms with a line of several controls, like the conditions of a rule:
     /// as wide as `Large` and taller.
     Wide,
+    /// Wide content of known length, like two columns and tiles: the width of
+    /// the card, and the height of the content.
+    Broad,
     /// A list with a pane beside it, as the board of "Regeln vorschlagen": about three
     /// fifths of the window.
     Board,
@@ -110,6 +113,7 @@ impl DialogSize {
             Self::Large => (Extent::fixed(640.0), Extent::fixed(640.0)),
             Self::ConfirmList => (Extent::fixed(880.0), Extent::new(0.9, 360.0, 900.0)),
             Self::Wide => (Extent::fixed(640.0), Extent::new(0.9, 360.0, 900.0)),
+            Self::Broad => (Extent::fixed(1000.0), Extent::new(0.9, 360.0, 900.0)),
             Self::Board => (
                 Extent::new(0.62, 640.0, 1200.0),
                 Extent::new(0.9, 360.0, 900.0),

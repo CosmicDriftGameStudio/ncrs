@@ -17,7 +17,7 @@ pub(in crate::app) struct MailLastRead {
     /// A new number ends every running sync and starts them over.
     pub generation: u64,
     /// The source the sync uses while no tab has made one.
-    background: std::sync::Mutex<Option<Arc<dyn MailSource>>>,
+    pub background: std::sync::Mutex<Option<Arc<dyn MailSource>>>,
 }
 
 /// How far back the index reads: the widest `since` of the accounts.

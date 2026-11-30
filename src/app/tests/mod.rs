@@ -172,6 +172,7 @@ mod receiver_stream_tests;
 
 #[cfg(test)]
 mod hermes_protection_tests;
+mod index_setup_tests;
 #[cfg(test)]
 mod hit_list_tests;
 #[cfg(test)]

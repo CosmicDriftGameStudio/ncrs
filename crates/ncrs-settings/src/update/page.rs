@@ -212,6 +212,10 @@ pub fn update(
             actions.push(Action::AskWhyDiskFull);
             Task::none()
         }
+        SettingsMessage::OpenIndexSetup => {
+            actions.push(Action::OpenIndexSetup);
+            Task::none()
+        }
         SettingsMessage::OpenServerAdd => {
             actions.push(Action::OpenServerAdd);
             Task::none()

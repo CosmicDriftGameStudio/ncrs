@@ -2,7 +2,6 @@
 
 use iced::Element;
 use ncrs_config::config::MailKind;
-use ncrs_config::SettingsFeature;
 use ncrs_i18n::fill_template;
 use ncrs_i18n::{Language, Msg};
 use ncrs_mail::MailError;
@@ -62,7 +61,7 @@ fn connected<'a>(
             ConnectedRow {
                 text: format!("\u{26a0} {}", lang.text(Msg::MailViewNoIndexTitle)),
                 open_label: lang.text(Msg::MailViewNoIndexStart).to_owned(),
-                on_open: Some(SettingsMessage::Select(SettingsFeature::Index)),
+                on_open: Some(SettingsMessage::OpenIndexSetup),
             },
             palette,
         );
