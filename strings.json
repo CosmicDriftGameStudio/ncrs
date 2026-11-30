@@ -4034,7 +4034,7 @@
     },
     {
       "key": "settings.ai_consent_purpose_archive",
-      "context": "Label of one of three agreements about sending data to an AI server on another computer: texts and data of documents that are already filed (the archive), which the chat and the rule learning of Hermes show to the model.",
+      "context": "Label of one of three agreements about sending data to an AI server on another computer: texts and data of documents that are already filed (the archive), which the rule learning of Hermes shows to the model.",
       "en": "Server: filed documents",
       "de": "Server: abgelegte Dokumente"
     },
@@ -4069,12 +4069,6 @@
       "de": "Der Text jedes Dokuments, das Hermes zum Einsortieren liest, auch der Text, der in Scans und Fotos erkannt wurde, auch von allen Dokumenten in Quellen, Zielen und Ordnern des Index, erneut nach Updates."
     },
     {
-      "key": "settings.ai_consent_item_chat",
-      "context": "One point of the list of what goes to the AI model on another computer: the chat with Hermes (the module that sorts documents). File and folder names can be part of the question.",
-      "en": "Everything you write to Hermes in the chat, the last question Hermes asked with its answer options (including file and folder names in them), and your previous request and message that the new one refers to.",
-      "de": "Alles, was du im Chat an Hermes schreibst, die letzte Frage von Hermes mit ihren Antwortmöglichkeiten (samt darin genannter Datei- und Ordnernamen) und deine vorige Anfrage und Nachricht, auf die sich die neue bezieht."
-    },
-    {
       "key": "settings.ai_consent_item_suggest",
       "context": "One point of the list of what goes to the AI model on another computer: what Hermes (the module that sorts documents) shows the model when you ask it to suggest rules for a target. A target is a folder where files are filed into.",
       "en": "When you ask Hermes to suggest rules for a target: the folders and file names of up to 12 sample documents per folder of the target and what Hermes found in them (sender, recipient, kind, date, number, tags).",
@@ -4085,12 +4079,6 @@
       "context": "One point of the list of what goes to the AI model on another computer: what Hermes shows the model when you ask it for a rule for one file that no rule takes. A target is a folder where files are filed into.",
       "en": "When you ask Hermes for a rule for one file: what Hermes found in that file (sender, kind), the folders of up to 12 sample documents of the target and what Hermes found in them (sender, recipient, kind, date, number, tags).",
       "de": "Wenn du Hermes um eine Regel für eine Datei bittest: was Hermes in der Datei gefunden hat (Absender, Art), die Ordner von bis zu 12 Beispieldokumenten des Ziels und was Hermes darin gefunden hat (Absender, Empfänger, Art, Datum, Nummer, Tags)."
-    },
-    {
-      "key": "settings.ai_consent_item_rules",
-      "context": "One point of the list of what goes to the AI model on another computer: what Hermes (the module that sorts documents) shows the model when it works out how a folder is organised.",
-      "en": "When Hermes works out how a folder is organised: the folders and file names of sample documents and what Hermes found in them (sender, recipient, kind, date, number, tags).",
-      "de": "Wenn Hermes erkennt, wie ein Ordner aufgebaut ist: die Ordner und Dateinamen von Beispieldokumenten und was Hermes darin gefunden hat (Absender, Empfänger, Art, Datum, Nummer, Tags)."
     },
     {
       "key": "settings.ai_consent_item_names",
@@ -4715,18 +4703,6 @@
       "context": "Entry of the command list and the menu that runs the key action hermes_inspect: opens the Read errors page for the file under the cursor.",
       "en": "Show in Read errors",
       "de": "In Lesefehlern zeigen"
-    },
-    {
-      "key": "shortcut.hermes_chat",
-      "context": "Label of the F2 slot in the function key bar at the bottom of the window. The key opens the chat with Hermes, the assistant that tidies and finds documents; at most 8 characters.",
-      "en": "Hermes",
-      "de": "Hermes"
-    },
-    {
-      "key": "action.hermes_chat",
-      "context": "Entry of the command palette that runs the key action hermes_chat, which opens the chat with Hermes, the assistant. The plain name of what the action does, as short as a menu entry; the key bound to it is shown beside it.",
-      "en": "Hermes · Ask for help",
-      "de": "Hermes · Helfer fragen"
     },
     {
       "key": "action.command_line",
@@ -8221,384 +8197,6 @@
       "de": "aus {folder}"
     },
     {
-      "key": "hermes_chat.title",
-      "context": "Hermes chat (F2): Heading of the Hermes chat window. Hermes is the name of the automatic document filing helper; keep the name.",
-      "en": "Hermes",
-      "de": "Hermes"
-    },
-    {
-      "key": "hermes_chat.subtitle",
-      "context": "Hermes chat (F2): Line under the heading of the Hermes chat window. Beta says the feature is new and may change.",
-      "en": "recognises the order of your folders · Beta",
-      "de": "erkennt die Ordnung deiner Ordner · Beta"
-    },
-    {
-      "key": "hermes_chat.esc_hint",
-      "context": "Hermes chat (F2): Hint at the right of the chat heading: the Escape key closes the chat.",
-      "en": "Esc closes",
-      "de": "Esc schließt"
-    },
-    {
-      "key": "hermes_chat.new_chat",
-      "context": "Hermes chat (F2): Small button in the chat heading, left of the Esc hint. It clears the conversation and starts again with the greeting; settings, index and rules stay. Two words at most.",
-      "en": "New chat",
-      "de": "Neuer Chat"
-    },
-    {
-      "key": "hermes_chat.list_new_key",
-      "context": "Hermes chat (F2): The key that starts a new chat, shown on the button of the chat list. {mod} is the modifier key of the system (Cmd on a Mac, Ctrl elsewhere); keep the placeholder.",
-      "en": "{mod}N",
-      "de": "{mod}N"
-    },
-    {
-      "key": "hermes_chat.list_search",
-      "context": "Hermes chat (F2): Grey hint inside the search field above the chat list. The search looks in the titles and in the messages of all chats.",
-      "en": "Search chats",
-      "de": "Chats durchsuchen"
-    },
-    {
-      "key": "hermes_chat.list_today",
-      "context": "Hermes chat (F2): Heading of the group of chats used today, in the chat list. Short, capital letters.",
-      "en": "TODAY",
-      "de": "HEUTE"
-    },
-    {
-      "key": "hermes_chat.list_yesterday",
-      "context": "Hermes chat (F2): Heading of the group of chats used yesterday, in the chat list. Short, capital letters.",
-      "en": "YESTERDAY",
-      "de": "GESTERN"
-    },
-    {
-      "key": "hermes_chat.list_earlier",
-      "context": "Hermes chat (F2): Heading of the group of chats used before yesterday, in the chat list. Short, capital letters.",
-      "en": "EARLIER",
-      "de": "FRÜHER"
-    },
-    {
-      "key": "hermes_chat.list_empty",
-      "context": "Hermes chat (F2): Note in the chat list when there is no chat yet.",
-      "en": "No chats yet.",
-      "de": "Noch keine Chats."
-    },
-    {
-      "key": "hermes_chat.list_no_match",
-      "context": "Hermes chat (F2): Note in the chat list when the search finds no chat.",
-      "en": "No chat matches.",
-      "de": "Kein Chat passt."
-    },
-    {
-      "key": "hermes_chat.status_plan_open",
-      "context": "Hermes chat (F2): Status of a chat in the list, first part of the second line: Hermes made a plan that the user has not accepted or dropped yet.",
-      "en": "Plan open",
-      "de": "Plan offen"
-    },
-    {
-      "key": "hermes_chat.status_done",
-      "context": "Hermes chat (F2): Status of a chat in the list, first part of the second line: the work of the chat is finished.",
-      "en": "done",
-      "de": "erledigt"
-    },
-    {
-      "key": "hermes_chat.status_question",
-      "context": "Hermes chat (F2): Status of a chat in the list, first part of the second line: Hermes asked something and waits for the answer.",
-      "en": "question",
-      "de": "Rückfrage"
-    },
-    {
-      "key": "hermes_chat.status_running",
-      "context": "Hermes chat (F2): Status of a chat in the list, first part of the second line: the chat set up filing that goes on all the time for a folder.",
-      "en": "running",
-      "de": "läuft"
-    },
-    {
-      "key": "hermes_chat.list_detail",
-      "context": "Hermes chat (F2): Second line of a chat in the list. {status} is the status of the chat, {when} the time of day (today) or the date; the dot between them stays.",
-      "en": "{status} · {when}",
-      "de": "{status} · {when}"
-    },
-    {
-      "key": "hermes_chat.list_marked",
-      "context": "Hermes chat (F2): Footer of the chat list while chats are marked with the space key. {count} is how many.",
-      "en": "{count} marked",
-      "de": "{count} markiert"
-    },
-    {
-      "key": "hermes_chat.list_delete",
-      "context": "Hermes chat (F2): Button in the footer of the chat list that deletes the marked chats. A verb.",
-      "en": "Delete",
-      "de": "Löschen"
-    },
-    {
-      "key": "hermes_chat.menu_rename",
-      "context": "Hermes chat (F2): Entry of the menu of a chat in the list: change the title of the chat. A verb.",
-      "en": "Rename",
-      "de": "Umbenennen"
-    },
-    {
-      "key": "hermes_chat.menu_delete",
-      "context": "Hermes chat (F2): Entry of the menu of a chat in the list: delete the chat. A verb.",
-      "en": "Delete",
-      "de": "Löschen"
-    },
-    {
-      "key": "hermes_chat.menu_delete_done",
-      "context": "Hermes chat (F2): Entry of the menu of a chat in the list: delete every chat whose status is done.",
-      "en": "Delete all finished",
-      "de": "Alle erledigten löschen"
-    },
-    {
-      "key": "hermes_chat.ask_delete_running",
-      "context": "Hermes chat (F2): Question in the footer of the chat list before a chat is deleted that still files documents all the time. {title} is the title of the chat.",
-      "en": "“{title}” keeps filing. Delete it anyway?",
-      "de": "„{title}“ sortiert laufend ein. Trotzdem löschen?"
-    },
-    {
-      "key": "hermes_chat.ask_delete_running_many",
-      "context": "Hermes chat (F2): Question in the footer of the chat list before chats are deleted of which some still file documents all the time. {count} is how many chats run.",
-      "en": "{count} of them keep filing. Delete them anyway?",
-      "de": "{count} davon sortieren laufend ein. Trotzdem löschen?"
-    },
-    {
-      "key": "hermes_chat.delete_running_keep",
-      "context": "Hermes chat (F2): Button that answers the question about deleting a running chat with no; the chat stays.",
-      "en": "Keep",
-      "de": "Behalten"
-    },
-    {
-      "key": "hermes_chat.list_keys_hint",
-      "context": "Hermes chat (F2): Hint in the bottom bar below the chat. {mod} is the modifier key of the system (Cmd on a Mac, Ctrl elsewhere); keep the placeholder and the arrows.",
-      "en": "{mod}N new chat · {mod}↑/{mod}↓ switch chat · chats stay after a restart",
-      "de": "{mod}N neuer Chat · {mod}↑/{mod}↓ Chat wechseln · Chats bleiben nach Neustart"
-    },
-    {
-      "key": "hermes_chat.list_mark_hint",
-      "context": "Hermes chat (F2): Hint in the bottom bar below the chat while the message field is empty: how to mark and delete chats in the list.",
-      "en": "Space marks a chat · Del deletes",
-      "de": "Leertaste markiert · Entf löscht"
-    },
-    {
-      "key": "hermes_chat.placeholder",
-      "context": "Hermes chat (F2): Grey hint inside the empty message field of the chat. The quoted example is a sentence the user can type.",
-      "en": "Write to Hermes, e.g. “look at my folder Bank”",
-      "de": "Schreib Hermes, z. B. „sieh dir meinen Ordner Bank an“"
-    },
-    {
-      "key": "hermes_chat.placeholder_reply",
-      "context": "Hermes chat (F2): Grey hint inside the empty message field while Hermes waits for an answer to a question.",
-      "en": "Answer or write something else",
-      "de": "Antworte oder schreib etwas anderes"
-    },
-    {
-      "key": "hermes_chat.send",
-      "context": "Hermes chat (F2): Tooltip of the round send button next to the message field of the chat. A verb.",
-      "en": "Send",
-      "de": "Senden"
-    },
-    {
-      "key": "hermes_chat.folder_documents",
-      "context": "Hermes chat (F2): Name of the user's Documents folder as shown in the chat (chip label and in sentences).",
-      "en": "Documents",
-      "de": "Dokumente"
-    },
-    {
-      "key": "hermes_chat.folder_downloads",
-      "context": "Hermes chat (F2): Name of the user's Downloads folder as shown in the chat (chip label and in sentences).",
-      "en": "Downloads",
-      "de": "Downloads"
-    },
-    {
-      "key": "hermes_chat.folder_desktop",
-      "context": "Hermes chat (F2): Name of the user's Desktop folder as shown in the chat (chip label and in sentences).",
-      "en": "Desktop",
-      "de": "Schreibtisch"
-    },
-    {
-      "key": "hermes_chat.working_reading",
-      "context": "Hermes chat (F2): Temporary line while Hermes reads a folder. {folder} is the folder name.",
-      "en": "Reading {folder} …",
-      "de": "Ich lese {folder} …"
-    },
-    {
-      "key": "hermes_chat.working_undo",
-      "context": "Hermes chat (F2): Temporary line while Hermes undoes its last run.",
-      "en": "Putting things back …",
-      "de": "Ich lege zurück …"
-    },
-    {
-      "key": "hermes_chat.off",
-      "context": "Hermes chat (F2): Hermes says this when it is switched off or stopped, so it cannot read or file anything. A button to switch it on follows.",
-      "en": "I'm switched off right now. Shall I start?",
-      "de": "Ich bin gerade ausgeschaltet. Soll ich starten?"
-    },
-    {
-      "key": "hermes_chat.turn_on",
-      "context": "Hermes chat (F2): Button in the chat that switches Hermes on.",
-      "en": "Start Hermes",
-      "de": "Hermes starten"
-    },
-    {
-      "key": "hermes_chat.start_failed",
-      "context": "Hermes chat (F2): Hermes says this when it tried to start and could not, instead of the sentence that it is switched off. {reason} is the error text of the start. A button to try again follows.",
-      "en": "Hermes could not start: {reason}",
-      "de": "Hermes konnte nicht starten: {reason}"
-    },
-    {
-      "key": "hermes_chat.turn_on_failed",
-      "context": "Hermes chat (F2): Hermes says this when switching it on failed because the setting could not be saved. {reason} is the error text of the write. A button to try again follows.",
-      "en": "I could not switch Hermes on: {reason}",
-      "de": "Ich konnte Hermes nicht einschalten: {reason}"
-    },
-    {
-      "key": "hermes_chat.starting_wait",
-      "context": "Hermes chat (F2): working line while the user's message or button press waits for the filing module to finish starting. It runs as soon as Hermes is ready.",
-      "en": "One moment, I'm still starting …",
-      "de": "Einen Moment, ich starte noch …"
-    },
-    {
-      "key": "hermes_chat.not_ready_yet",
-      "context": "Hermes chat (F2): Hermes says this when work was asked for but the filing module is not available (any more). Buttons follow.",
-      "en": "Hermes isn't ready yet. Try again in a moment.",
-      "de": "Hermes ist noch nicht bereit. Versuch es gleich noch einmal."
-    },
-    {
-      "key": "hermes_chat.working_reading_found",
-      "context": "Hermes chat (F2): working line while Hermes walks through a folder and counts the files. {folder} is the folder name, {found} the number of files found so far. Animated dots follow.",
-      "en": "Looking at {folder} … {found} files found",
-      "de": "Ich sehe mir {folder} an … {found} Dateien gefunden"
-    },
-    {
-      "key": "hermes_chat.working_reading_progress",
-      "context": "Hermes chat (F2): working line while Hermes reads the files of a folder. {folder} is the folder name, {done} the files read so far, {total} all files. Animated dots follow.",
-      "en": "Reading {folder} … {done} of {total} files",
-      "de": "Ich lese {folder} … {done} von {total} Dateien"
-    },
-    {
-      "key": "hermes_chat.folder_gone",
-      "context": "Hermes chat (F2): Hermes says this when a folder it should read does not exist (deleted, or its drive was ejected). {path} is the folder path. Buttons follow.",
-      "en": "{path} isn't reachable right now. Is the drive still connected?",
-      "de": "{path} ist gerade nicht erreichbar. Ist das Laufwerk noch da?"
-    },
-    {
-      "key": "hermes_chat.greeting",
-      "context": "Hermes chat (F2): Hermes' first message when the chat opens. Buttons with the targets and one to choose a folder follow.",
-      "en": "Hi! I'm Hermes: I look at a folder with you, recognise the order in it and suggest rules for it.",
-      "de": "Hallo! Ich bin Hermes: Ich sehe mir mit dir einen Ordner an, erkenne seine Ordnung und schlage Regeln dafür vor."
-    },
-    {
-      "key": "hermes_chat.choose_folder",
-      "context": "Hermes chat (F2): Button under the greeting that opens the system folder picker; Hermes looks at the chosen folder. The ellipsis says a dialog follows.",
-      "en": "Choose folder…",
-      "de": "Ordner wählen…"
-    },
-    {
-      "key": "hermes_chat.levels_confirmed",
-      "context": "Hermes chat (F2): Hermes' sentence after the user accepted the order of a folder. One button that opens the rule suggestions follows. {folder} is the name of the folder.",
-      "en": "Good. I can suggest rules for {folder} now.",
-      "de": "Gut. Für {folder} kann ich dir jetzt Regeln vorschlagen."
-    },
-    {
-      "key": "hermes_chat.suggest_rules",
-      "context": "Hermes chat (F2): Button that opens the dialog with rule suggestions for the folder. The ellipsis says a dialog follows.",
-      "en": "Suggest rules…",
-      "de": "Regeln vorschlagen…"
-    },
-    {
-      "key": "hermes_chat.suggestions_open",
-      "context": "Hermes chat (F2): Hermes' sentence after the dialog with rule suggestions was opened. The button of that dialog is sorting.take_rules.",
-      "en": "The suggestions are in the dialog; nothing is saved until you take them there.",
-      "de": "Die Vorschläge stehen im Dialog; gespeichert wird erst, wenn du sie dort übernimmst."
-    },
-    {
-      "key": "hermes_chat.sort_hint",
-      "context": "Hermes chat (F2): Hermes' answer to a sentence that asks it to file, tidy up or move files, or to make a rule. 'File…' is the entry of the context menu of a folder. Two buttons that open the dialogs follow.",
-      "en": "You start filing at the folder: right-click › File…",
-      "de": "Einsortieren startest du am Ordner: Rechtsklick › Einsortieren…"
-    },
-    {
-      "key": "hermes_chat.open_sort",
-      "context": "Hermes chat (F2): Button that opens the dialog that files a folder. The ellipsis says a dialog follows.",
-      "en": "File…",
-      "de": "Einsortieren…"
-    },
-    {
-      "key": "hermes_chat.open_rule_form",
-      "context": "Hermes chat (F2): Button that opens the form for a new rule. The ellipsis says a dialog follows.",
-      "en": "Make a rule…",
-      "de": "Regel anlegen…"
-    },
-    {
-      "key": "hermes_chat.other_folder",
-      "context": "Hermes chat (F2): Button in the chat that opens the system folder picker.",
-      "en": "Other folder …",
-      "de": "Anderer Ordner …"
-    },
-    {
-      "key": "hermes_chat.unknown_path_confirm",
-      "context": "Hermes chat (F2): The user typed or picked a folder that is not one of the known filing folders; Hermes asks before reading it. {name} is the name of the folder; its path follows in small type below.",
-      "en": "“{name}” isn't a folder I know. Read it anyway?",
-      "de": "„{name}“ ist kein Ordner, den ich kenne. Trotzdem lesen?"
-    },
-    {
-      "key": "hermes_chat.confirm_typed_folder",
-      "context": "Hermes chat (F2): Hermes found the folder the user typed and asks whether it is the right one. {name} is the name of the folder; its path follows in small type below.",
-      "en": "Do you mean the folder “{name}”?",
-      "de": "Meinst du den Ordner „{name}“?"
-    },
-    {
-      "key": "hermes_chat.which_folder",
-      "context": "Hermes chat (F2): Hermes asks which folder the user means when the name they said fits several existing folders. The full paths follow as buttons. {name} is the name as the user said it.",
-      "en": "Which folder do you mean by “{name}”?",
-      "de": "Welchen Ordner meinst du mit „{name}“?"
-    },
-    {
-      "key": "hermes_chat.read_anyway",
-      "context": "Hermes chat (F2): Button answering the question about an unknown folder: read it anyway.",
-      "en": "Yes, read it",
-      "de": "Ja, lesen"
-    },
-    {
-      "key": "hermes_chat.cancel",
-      "context": "Hermes chat (F2): Button in the chat that drops the current plan or question. Nothing is changed.",
-      "en": "Cancel",
-      "de": "Abbrechen"
-    },
-    {
-      "key": "hermes_chat.typed_choice_confirm",
-      "context": "Hermes chat (F2): The user typed an answer, and Hermes asks them to confirm the option it understood by tapping it. {choice} is the label of that option.",
-      "en": "Did you mean “{choice}”?",
-      "de": "Meinst du „{choice}“?"
-    },
-    {
-      "key": "hermes_chat.not_a_folder",
-      "context": "Hermes chat (F2): A folder the user typed, picked or named does not exist or is not a folder. {name} is the name of the folder as the user gave it. Buttons to pick another folder or to try again follow.",
-      "en": "I can't find the folder “{name}”. Maybe the drive isn't connected.",
-      "de": "Den Ordner „{name}“ finde ich nicht. Vielleicht ist der Datenträger nicht angeschlossen."
-    },
-    {
-      "key": "hermes_chat.read_summary",
-      "context": "Hermes chat (F2): Hermes' report after reading a folder that has several areas (top-level folders with their own order). {count} is the number of files, {areas} the number of areas, for example '3 areas'. A list of areas follows.",
-      "en": "Done reading: {count} files in {areas} areas. This is the order I see:",
-      "de": "Hab ich gelesen: {count} Dateien in {areas} Bereichen. Die Ordnung sieht so aus:"
-    },
-    {
-      "key": "hermes_chat.read_summary_one_area",
-      "context": "Hermes chat (F2): Hermes' report after reading a folder that has exactly one area (a top-level folder with its own order). {count} is the number of files.",
-      "en": "Done reading: {count} files in one area. This is the order I see:",
-      "de": "Hab ich gelesen: {count} Dateien in einem Bereich. Die Ordnung sieht so aus:"
-    },
-    {
-      "key": "hermes_chat.read_failed",
-      "context": "Hermes chat (F2): Hermes says this when reading a folder failed. {reason} is the system's error text.",
-      "en": "I couldn't read that: {reason}",
-      "de": "Das konnte ich nicht lesen: {reason}"
-    },
-    {
-      "key": "hermes_chat.too_many",
-      "context": "Hermes chat (F2): Hermes says this when a folder holds too many files to read. {folder} is the folder name, {limit} the largest number of files it reads.",
-      "en": "{folder} is too big for me: more than {limit} files. Pick a subfolder.",
-      "de": "{folder} ist mir zu groß: mehr als {limit} Dateien. Nimm einen Unterordner."
-    },
-    {
       "key": "hermes_chat.area_flat",
       "context": "Hermes chat (F2): Describes an area whose files lie directly in it, with no subfolders, in the list of areas.",
       "en": "no subfolders",
@@ -8677,54 +8275,6 @@
       "de": "Unterordner"
     },
     {
-      "key": "hermes_chat.more_areas",
-      "context": "Hermes chat (F2): Row under the areas of a folder when more areas exist than are listed: how many more areas there are and the names of the next few, cut off by the dots. The number of files in them is added after the row. {names} is a comma separated list, {count} a number.",
-      "en": "{count} more areas: {names} …",
-      "de": "{count} weitere Bereiche: {names} …"
-    },
-    {
-      "key": "hermes_chat.unordered",
-      "context": "Hermes chat (F2): Dim row under the list of areas: folders without a recognisable order. {names} is a comma separated list of folder names.",
-      "en": "Not in order yet: {names}",
-      "de": "Noch ohne Ordnung: {names}"
-    },
-    {
-      "key": "hermes_chat.show_all",
-      "context": "Hermes chat (F2): Answer button under the list of areas: show every area, not only the first ones. {areas} is the number of areas.",
-      "en": "Show all {areas}",
-      "de": "Alle {areas} zeigen"
-    },
-    {
-      "key": "hermes_chat.later",
-      "context": "Hermes chat (F2): Answer button: the user does not want to answer now.",
-      "en": "Later",
-      "de": "Später"
-    },
-    {
-      "key": "hermes_chat.later_reply",
-      "context": "Hermes chat (F2): Hermes' reply to 'Later'.",
-      "en": "Fine. Write to me when you need something.",
-      "de": "Gut. Schreib mir, wenn du etwas brauchst."
-    },
-    {
-      "key": "hermes_chat.ask_read_folder",
-      "context": "Hermes chat (F2): Hermes asks which folder to read to learn its order. Folder buttons follow.",
-      "en": "Which folder shall I read?",
-      "de": "Welchen Ordner soll ich lesen?"
-    },
-    {
-      "key": "hermes_chat.cancelled",
-      "context": "Hermes chat (F2): Hermes confirms that the plan was dropped and nothing was changed.",
-      "en": "Fine, I'll leave everything as it is.",
-      "de": "Gut, ich lasse alles, wie es ist."
-    },
-    {
-      "key": "hermes_chat.run_name_automatic",
-      "context": "Hermes chat (F2): Name of a run in the undo history for files Hermes filed by itself, without being asked in the chat. {folder} is the name of the folder the files went into.",
-      "en": "Filed by Hermes into {folder}",
-      "de": "Von Hermes in {folder} einsortiert"
-    },
-    {
       "key": "hermes_chat.run_name",
       "context": "Hermes chat (F2): Name of a filing run in the undo history. {folder} is the source folder name.",
       "en": "Tidy up {folder}",
@@ -8743,250 +8293,10 @@
       "de": "Doppelte aus {folder} weggeräumt"
     },
     {
-      "key": "hermes_chat.undo_none",
-      "context": "Hermes chat (F2): Hermes says there is no run to undo.",
-      "en": "There's no run I can undo.",
-      "de": "Es gibt keinen Lauf, den ich rückgängig machen kann."
-    },
-    {
-      "key": "hermes_chat.undo_ask_move",
-      "context": "Hermes chat (F2): Hermes asks to confirm the undo of a run that moved files. **Double asterisks** mark bold text and must stay around the same words. {name} is the run name, {count} the number of files, {when} the time, {folder} the folder the files return to.",
-      "en": "The last run “{name}” filed **{count} files** ({when}). All {count} go back to {folder}.",
-      "de": "Der letzte Lauf „{name}“ hat **{count} Dateien** abgelegt ({when}). Alle {count} gehen zurück nach {folder}."
-    },
-    {
-      "key": "hermes_chat.undo_ask_copy",
-      "context": "Hermes chat (F2): Hermes asks to confirm the undo of a run that copied files. **Double asterisks** mark bold text and must stay around the same words. {name} is the run name, {count} the number of files, {when} the time.",
-      "en": "The last run “{name}” copied **{count} files** ({when}). I'll take the copies out again; the originals stay.",
-      "de": "Der letzte Lauf „{name}“ hat **{count} Dateien** kopiert ({when}). Ich nehme die Kopien wieder heraus, die Originale bleiben."
-    },
-    {
-      "key": "hermes_chat.undo_ask_trash",
-      "context": "Hermes chat (F2): Hermes asks to confirm the undo of a run that moved files to the trash. **Double asterisks** mark bold text and must stay around the same words. {name} is the run name, {count} the number of files, {when} the time.",
-      "en": "The last run “{name}” put **{count} files** in the trash ({when}). All {count} come back.",
-      "de": "Der letzte Lauf „{name}“ hat **{count} Dateien** in den Papierkorb gelegt ({when}). Alle {count} kommen zurück."
-    },
-    {
-      "key": "hermes_chat.put_back",
-      "context": "Hermes chat (F2): Primary answer button to the undo question.",
-      "en": "Put back",
-      "de": "Zurücklegen"
-    },
-    {
-      "key": "hermes_chat.when_today",
-      "context": "Hermes chat (F2): Time of a run when it was today. {time} is a clock time.",
-      "en": "today {time}",
-      "de": "heute {time}"
-    },
-    {
-      "key": "hermes_chat.when_date",
-      "context": "Hermes chat (F2): Time of a run when it was before today. {date} is a date, {time} a clock time.",
-      "en": "{date} {time}",
-      "de": "{date} {time}"
-    },
-    {
-      "key": "hermes_chat.undone",
-      "context": "Hermes chat (F2): Hermes reports a finished undo. **Double asterisks** mark bold text and must stay around the same words. {count} is the number of files.",
-      "en": "Done: **{count} files** are back.",
-      "de": "Erledigt: **{count} Dateien** sind zurück."
-    },
-    {
-      "key": "hermes_chat.undone_left",
-      "context": "Hermes chat (F2): Added to the undo report when some files stayed. {left} is a number.",
-      "en": "I left {left} because they changed or their old place is taken.",
-      "de": "{left} habe ich gelassen, weil sie sich geändert haben oder ihr alter Platz belegt ist."
-    },
-    {
-      "key": "hermes_chat.search_not_yet",
-      "context": "Hermes chat (F2): Hermes says it cannot search inside the chat yet and offers to open the search.",
-      "en": "I can't search in the chat yet. I'm happy to open the search for you.",
-      "de": "Im Chat suchen kann ich noch nicht. Die Suche öffne ich dir gern."
-    },
-    {
-      "key": "hermes_chat.open_search",
-      "context": "Hermes chat (F2): Button in the chat that opens the document search.",
-      "en": "Open search",
-      "de": "Suche öffnen"
-    },
-    {
-      "key": "hermes_chat.explain_not_yet",
-      "context": "Hermes chat (F2): Hermes says it cannot explain yet why a file is where it is. Buttons with things it can do follow.",
-      "en": "I can't explain yet why something is where it is. What would you like to do?",
-      "de": "Erklären, warum etwas wo liegt, kann ich noch nicht. Was hast du vor?"
-    },
-    {
-      "key": "hermes_chat.fallback",
-      "context": "Hermes chat (F2): Hermes says it did not understand the text. Buttons with things it can do follow.",
-      "en": "I did not get that. What would you like to do?",
-      "de": "Das habe ich nicht verstanden. Was möchtest du tun?"
-    },
-    {
-      "key": "hermes_chat.intent_search",
-      "context": "Hermes chat (F2): Button offering the search when Hermes did not understand.",
-      "en": "Search",
-      "de": "Suchen"
-    },
-    {
-      "key": "hermes_chat.intent_tidy",
-      "context": "Hermes chat (F2): Button offering to tidy up a folder when Hermes did not understand.",
-      "en": "Tidy up a folder",
-      "de": "Ordner aufräumen"
-    },
-    {
-      "key": "hermes_chat.intent_structure",
-      "context": "Hermes chat (F2): Button offering to read the order of the archive when Hermes did not understand.",
-      "en": "Read my structure",
-      "de": "Struktur erkennen"
-    },
-    {
-      "key": "hermes_chat.intent_undo",
-      "context": "Hermes chat (F2): Button offering to undo the last run when Hermes did not understand.",
-      "en": "Undo",
-      "de": "Rückgängig"
-    },
-    {
-      "key": "hermes_chat.model_missing",
-      "context": "Hermes chat (F2): Hermes explains it needs its local language model to understand typed sentences and offers to download it. {size} is the download size, for example '2741 MB'. A button to download follows.",
-      "en": "To understand sentences I need my language model ({size}, one time, stays on this computer). Shall I download it?",
-      "de": "Um Sätze zu verstehen, brauche ich mein Sprachmodell ({size}, einmalig, bleibt auf diesem Rechner). Soll ich es laden?"
-    },
-    {
-      "key": "hermes_chat.model_download",
-      "context": "Hermes chat (F2): Primary button that starts the download of the language model.",
-      "en": "Download the model",
-      "de": "Modell laden"
-    },
-    {
-      "key": "hermes_chat.ai_off",
-      "context": "Hermes chat (F2): Hermes says the Hermes switch of the Hermes page in the settings is off, so it cannot understand typed sentences, and offers to switch it on. A button to switch it on follows.",
-      "en": "My AI is switched off, so I can't understand sentences. Shall I switch it on?",
-      "de": "Meine KI ist ausgeschaltet, so verstehe ich keine Sätze. Soll ich sie einschalten?"
-    },
-    {
-      "key": "hermes_chat.model_ready",
-      "context": "Hermes chat (F2): Hermes says its language model finished downloading and can be used now. Shown before it answers the sentence that waited for the model, or before the first question.",
-      "en": "My language model is ready.",
-      "de": "Mein Sprachmodell ist da."
-    },
-    {
-      "key": "hermes_chat.directly_in",
-      "context": "Hermes chat (F2): An entry in the list of folders without a fixed order. It stands for the files that lie directly in the folder Hermes read, not in a subfolder. {folder} is the name of that folder as the chat shows it, for example 'Downloads'.",
-      "en": "directly in {folder}",
-      "de": "direkt in {folder}"
-    },
-    {
-      "key": "hermes_chat.turn_on_ai",
-      "context": "Hermes chat (F2): Primary button that switches the AI setting on.",
-      "en": "Switch AI on",
-      "de": "KI einschalten"
-    },
-    {
-      "key": "hermes_chat.model_not_loaded",
-      "context": "Hermes chat (F2): Hermes says its language model could not be loaded or run. Buttons with things it can do follow.",
-      "en": "My language model could not be loaded. What would you like to do?",
-      "de": "Mein Sprachmodell konnte nicht geladen werden. Was möchtest du tun?"
-    },
-    {
-      "key": "hermes_chat.model_too_long",
-      "context": "Hermes chat (F2): Hermes says the typed text was too long for the language model. The conversation about it is forgotten, so the next sentence works again.",
-      "en": "That was too long for me, so I forgot it. Please say it again, shorter.",
-      "de": "Das war zu lang für mich, darum habe ich es vergessen. Sag es bitte noch einmal, kürzer."
-    },
-    {
-      "key": "hermes_chat.model_bad_reply",
-      "context": "Hermes chat (F2): Hermes says the answer of the language model could not be used.",
-      "en": "I could not use the answer of my language model. Please try again, maybe in other words.",
-      "de": "Die Antwort meines Sprachmodells war nicht brauchbar. Versuche es bitte noch einmal, vielleicht mit anderen Worten."
-    },
-    {
-      "key": "hermes_chat.model_unreachable",
-      "context": "Hermes chat (F2): Hermes says the AI server does not answer or did not accept the request (wrong key, wrong model, no connection).",
-      "en": "The AI server does not answer or did not accept the request. Please check the connection and the AI settings.",
-      "de": "Der KI-Server antwortet nicht oder hat die Anfrage nicht angenommen. Prüfe bitte die Verbindung und die KI-Einstellungen."
-    },
-    {
-      "key": "hermes_chat.model_consent_missing",
-      "context": "Hermes chat (F2): Hermes says nothing was sent because the user has not agreed to send texts to the AI server yet.",
-      "en": "Nothing was sent: you have not agreed to send this kind of data to this AI server yet. You can do that in the AI settings.",
-      "de": "Es wurde nichts gesendet: Du hast dem Senden dieser Art von Daten an diesen KI-Server noch nicht zugestimmt. Das geht in den KI-Einstellungen."
-    },
-    {
-      "key": "hermes_chat.model_internal",
-      "context": "Hermes chat (F2): Hermes says something broke inside the app while the language model was asked; the model itself is not to blame.",
-      "en": "Something went wrong inside the app. Please try again.",
-      "de": "In der App ist etwas schiefgegangen. Versuche es bitte noch einmal."
-    },
-    {
-      "key": "hermes_chat.thinking",
-      "context": "Hermes chat (F2): Line shown while the language model works on a typed sentence.",
-      "en": "Hermes is thinking …",
-      "de": "Hermes denkt …"
-    },
-    {
-      "key": "hermes_chat.waking",
-      "context": "Hermes chat (F2): Line shown while the language model is loaded into memory before it can work on a typed sentence; this takes a few seconds.",
-      "en": "Hermes is waking up …",
-      "de": "Hermes wacht auf …"
-    },
-    {
-      "key": "hermes_chat.confirm_yes",
-      "context": "Hermes chat (F2): Primary button that confirms what Hermes understood. Nothing is moved by it; a trial run comes first.",
-      "en": "Yes",
-      "de": "Ja"
-    },
-    {
-      "key": "hermes_chat.small_talk",
-      "context": "Hermes chat (F2): Hermes answers a greeting, thanks or the question what it can do, with one line on what it does. Buttons with things it can do follow.",
-      "en": "I'm Hermes: I look at your folders, recognise their order and suggest rules for it. What would you like to do?",
-      "de": "Ich bin Hermes: Ich sehe mir deine Ordner an, erkenne ihre Ordnung und schlage Regeln dafür vor. Was möchtest du tun?"
-    },
-    {
-      "key": "hermes_chat.leave_as_is",
-      "context": "Hermes chat (F2): the user said nothing should be changed; Hermes agrees politely. Buttons with things it can do follow.",
-      "en": "Alright, I'll leave everything as it is.",
-      "de": "In Ordnung, ich lasse alles so, wie es ist."
-    },
-    {
-      "key": "hermes_chat.reading_ai_progress",
-      "context": "Hermes chat (F2): one line under the card of the areas Hermes read in a folder, shown while the AI has not yet understood every document with a text. {done} is how many it understood, {total} how many documents have a text. The rest continues in the background.",
-      "en": "{done} of {total} documents understood, the rest continues in the background.",
-      "de": "{done} von {total} Dokumenten verstanden, der Rest läuft im Hintergrund."
-    },
-    {
-      "key": "hermes_chat.files_count",
-      "context": "Hermes chat (F2): The number of files next to the name of an area in the list of areas. {count} is a number greater than one.",
-      "en": "{count} files",
-      "de": "{count} Dateien"
-    },
-    {
-      "key": "hermes_chat.files_count_one",
-      "context": "Hermes chat (F2): The number of files next to the name of an area in the list of areas when there is exactly one file.",
-      "en": "1 file",
-      "de": "1 Datei"
-    },
-    {
-      "key": "hermes_chat.example_short",
-      "context": "Hermes chat (F2): The short word before the example path under an area in the list of areas, as in 'e.g. 2024/Bank/statement.pdf'.",
-      "en": "e.g.",
-      "de": "z. B."
-    },
-    {
       "key": "hermes_chat.level_or",
       "context": "Hermes chat (F2): Joins the names of a folder level that has several fixed choices, as in 'Account, Loan or Messages'. {list} is a comma separated list, {last} the final name.",
       "en": "{list} or {last}",
       "de": "{list} oder {last}"
-    },
-    {
-      "key": "hermes_chat.more_areas_all",
-      "context": "Hermes chat (F2): Row under the areas of a folder when more areas exist than are listed and all of them are named. The number of files in them is added after the row. {names} is a comma separated list, {count} a number.",
-      "en": "{count} more areas: {names}",
-      "de": "{count} weitere Bereiche: {names}"
-    },
-    {
-      "key": "hermes_chat.retry",
-      "context": "Hermes chat (F2): Answer button after a folder could not be read (read the same folder again) or after Hermes could not start (start it again).",
-      "en": "Try again",
-      "de": "Nochmal versuchen"
     },
     {
       "key": "settings.group_general",
@@ -9050,9 +8360,9 @@
     },
     {
       "key": "settings.feature_ai_intro",
-      "context": "Sentence under the title of the AI page of the settings tab. Hermes is the module that sorts documents; the chat is opened with F2.",
-      "en": "One model for everything: sorting, chat (F2), rules, name suggestions.",
-      "de": "Ein Modell für alles: Sortieren, Chat (F2), Regeln, Namensvorschläge."
+      "context": "Sentence under the title of the AI page of the settings tab. Hermes is the module that sorts documents.",
+      "en": "One model for everything: sorting, rules, name suggestions.",
+      "de": "Ein Modell für alles: Sortieren, Regeln, Namensvorschläge."
     },
     {
       "key": "settings.ai_section_model",
@@ -9365,42 +8675,6 @@
       "context": "Button in the Order section of the Hermes page after all areas are shown: shows only the first three again.",
       "en": "Show fewer",
       "de": "Weniger zeigen"
-    },
-    {
-      "key": "settings.hermes_section_chats",
-      "context": "Heading of the section of the Hermes page about the saved chats with Hermes. Plural noun.",
-      "en": "Chats",
-      "de": "Chats"
-    },
-    {
-      "key": "settings.hermes_row_chat_keep",
-      "context": "Row of the Hermes page: after how long old chats of the Hermes chat are deleted, counted from the last time a chat was used. The choices are at the right.",
-      "en": "Delete chats after",
-      "de": "Chats löschen nach"
-    },
-    {
-      "key": "settings.hermes_row_chat_keep_note",
-      "context": "Note under the row about deleting old chats on the Hermes page: when it happens.",
-      "en": "Old chats are deleted when ncrs starts.",
-      "de": "Alte Chats werden beim Start von ncrs gelöscht."
-    },
-    {
-      "key": "settings.hermes_chat_keep_never",
-      "context": "Choice of the row about deleting old chats on the Hermes page: chats are never deleted by age. One word.",
-      "en": "never",
-      "de": "nie"
-    },
-    {
-      "key": "settings.hermes_chat_keep_30",
-      "context": "Choice of the row about deleting old chats on the Hermes page: chats unused for 30 days are deleted.",
-      "en": "30 days",
-      "de": "30 Tagen"
-    },
-    {
-      "key": "settings.hermes_chat_keep_90",
-      "context": "Choice of the row about deleting old chats on the Hermes page: chats unused for 90 days are deleted.",
-      "en": "90 days",
-      "de": "90 Tagen"
     },
     {
       "key": "settings.hermes_history_empty",
@@ -10175,174 +9449,6 @@
       "context": "Placeholder in the empty field of the own terminal command on the programs page. An example line; {path} must stay as it is.",
       "en": "myterminal --cd {path}",
       "de": "meinterminal --cd {path}"
-    },
-    {
-      "key": "hermes_chat.folder_empty",
-      "context": "Chat reply when an opened folder holds no files. {folder} is its name. Followed by a suggested order and buttons.",
-      "en": "{folder} is empty. This order would be possible:",
-      "de": "{folder} ist leer. Möglich wäre diese Ordnung:"
-    },
-    {
-      "key": "hermes_chat.levels_found",
-      "context": "Title of the card that lists the folder levels and file name Hermes found in a filing folder. {count} is the number of levels.",
-      "en": "{count} levels found",
-      "de": "{count} Ebenen gefunden"
-    },
-    {
-      "key": "hermes_chat.levels_changed",
-      "context": "Title of the card that lists the folder levels after the user started to change them. Replaces the title of the levels found.",
-      "en": "Changed levels",
-      "de": "Geänderte Ebenen"
-    },
-    {
-      "key": "hermes_chat.levels_suggested",
-      "context": "Title of the card with the standard order proposed for a new, empty filing folder. {count} is the number of levels.",
-      "en": "Suggested order, {count} levels",
-      "de": "Vorschlag, {count} Ebenen"
-    },
-    {
-      "key": "hermes_chat.levels_fit",
-      "context": "Last line of the levels card. {fitting} files follow the found order, {total} files were checked.",
-      "en": "fits {fitting} of {total} files",
-      "de": "passt bei {fitting} von {total} Dateien"
-    },
-    {
-      "key": "hermes_chat.levels_poor",
-      "context": "Chat text under the levels card when the order the model recognised fits too few of the files. {fitting} of {total} files follow it. One button changes the levels, one suggests rules without this order.",
-      "en": "This order fits only {fitting} of {total} files. Change the levels, or let me suggest rules without this order.",
-      "de": "Diese Reihenfolge passt nur auf {fitting} von {total} Dateien. Ändere die Ebenen, oder lass dir Regeln ohne diese Reihenfolge vorschlagen."
-    },
-    {
-      "key": "hermes_chat.levels_misfit",
-      "context": "One line below the levels card for a file that does not follow the found order. {file} is its path, {written} is the path the order would give it.",
-      "en": "{file} would be {written}",
-      "de": "{file} wäre {written}"
-    },
-    {
-      "key": "hermes_chat.levels_misfit_none",
-      "context": "One line below the levels card for a file the found order cannot write a path for. {file} is its path.",
-      "en": "{file} cannot be written by this order",
-      "de": "{file} lässt sich mit dieser Ordnung nicht schreiben"
-    },
-    {
-      "key": "hermes_chat.levels_keep",
-      "context": "Button under the levels Hermes found: the levels are right.",
-      "en": "Looks right",
-      "de": "Passt so"
-    },
-    {
-      "key": "hermes_chat.levels_create",
-      "context": "Button: take the levels shown for an empty folder.",
-      "en": "Take it like this",
-      "de": "So nehmen"
-    },
-    {
-      "key": "hermes_chat.levels_change",
-      "context": "Button: change the levels shown.",
-      "en": "Change",
-      "de": "Ändern"
-    },
-    {
-      "key": "hermes_chat.levels_default",
-      "context": "Button: use the standard order year, then date_sender_kind as file name.",
-      "en": "Use the standard",
-      "de": "Standard nehmen"
-    },
-    {
-      "key": "hermes_chat.levels_apply",
-      "context": "Button under the levels card after the user changed a level in words: take the levels as they now stand and go on to the rule suggestions.",
-      "en": "Apply",
-      "de": "Übernehmen"
-    },
-    {
-      "key": "hermes_chat.levels_more",
-      "context": "Button under the levels card after a change: say one more change of the levels in words.",
-      "en": "Change more",
-      "de": "Weiter ändern"
-    },
-    {
-      "key": "hermes_chat.levels_discard",
-      "context": "Button under the levels card after a change: throw the changes away and show the levels Hermes found again.",
-      "en": "Discard",
-      "de": "Verwerfen"
-    },
-    {
-      "key": "hermes_chat.levels_done",
-      "context": "Button while the user changes the levels: nothing more to change, take the levels as they stand and go on to the rule suggestions. Always there, also before the first change.",
-      "en": "Done",
-      "de": "Fertig"
-    },
-    {
-      "key": "hermes_chat.level_before",
-      "context": "Small line under a changed level in the levels card. {value} is what the level wrote before the change, from a real file.",
-      "en": "before: {value}",
-      "de": "vorher: {value}"
-    },
-    {
-      "key": "hermes_chat.levels_preview_none",
-      "context": "Line under the levels card after a change when every existing file already fits the changed levels.",
-      "en": "Every existing file already fits these levels.",
-      "de": "Alle vorhandenen Dateien passen schon zu diesen Ebenen."
-    },
-    {
-      "key": "hermes_chat.levels_ask_level",
-      "context": "Chat reply when the user names only a level number while changing the levels; asks what should be different on that level. {level} is the number as on the card.",
-      "en": "What should be different about level {level}?",
-      "de": "Was soll an Ebene {level} anders sein?"
-    },
-    {
-      "key": "hermes_chat.levels_change_hint",
-      "context": "Explains how to change the levels: tell it in a typed sentence; the buttons below finish. Examples with level numbers as on the card.",
-      "en": "Tell me in words what to change, for example \"year and month together in level 2\" or \"date first in level 3\". Say when you are done.",
-      "de": "Sag in Worten, was sich ändern soll, zum Beispiel „Jahr und Monat zusammen in Ebene 2“ oder „Datum vorne bei Ebene 3“. Sag Bescheid, wenn du fertig bist."
-    },
-    {
-      "key": "hermes_chat.level_role_fixed",
-      "context": "Role of a folder level whose name is the same for all files: it stays as it is.",
-      "en": "fixed",
-      "de": "fest"
-    },
-    {
-      "key": "hermes_chat.level_role_file",
-      "context": "Role of the last level, the file name. {parts} are the fields it is made of.",
-      "en": "File: {parts}",
-      "de": "Datei: {parts}"
-    },
-    {
-      "key": "hermes_chat.level_role_day",
-      "context": "Name of the day field in the levels card, one word.",
-      "en": "Day",
-      "de": "Tag"
-    },
-    {
-      "key": "hermes_chat.level_role_recipient",
-      "context": "Name of the recipient field in the levels card, one word.",
-      "en": "Recipient",
-      "de": "Empfänger"
-    },
-    {
-      "key": "hermes_chat.level_role_automatic",
-      "context": "Role of the file name when Hermes makes it automatically.",
-      "en": "File: automatic name",
-      "de": "Datei: automatischer Name"
-    },
-    {
-      "key": "hermes_chat.levels_renames",
-      "context": "Header of the list in the changed-levels card of the files that would have another path under the changed levels. Nothing is renamed. {count} is how many.",
-      "en": "Would be named differently ({count})",
-      "de": "Hießen dann anders ({count})"
-    },
-    {
-      "key": "hermes_chat.rule_examples_more",
-      "context": "Last line under the example lines of the rule trial when more documents would move than are shown. {count} is how many are not shown.",
-      "en": "… and {count} more",
-      "de": "… und {count} weitere"
-    },
-    {
-      "key": "hermes_chat.rule_not_levels",
-      "context": "Chat reply when the typed words gave no usable order of levels.",
-      "en": "I could not make an order from that. Try again in other words?",
-      "de": "Daraus konnte ich keine Ordnung machen. Sag es nochmal anders?"
     },
     {
       "key": "action.permissions",
@@ -16633,12 +15739,6 @@
       "de": "Neu messen"
     },
     {
-      "key": "space.ask",
-      "context": "Button in the Platz tab that opens Hermes to ask about the drive. Ends with an ellipsis because it opens the chat.",
-      "en": "Ask…",
-      "de": "Fragen…"
-    },
-    {
       "key": "space.delete_all_safe",
       "context": "Primary button of the Platz tab. Deletes every safe folder for good, after a question. {size} is the total size such as 134 GB.",
       "en": "Delete all safe ones · {size}",
@@ -16651,22 +15751,10 @@
       "de": "Alle sicheren löschen"
     },
     {
-      "key": "space.remove_worktrees",
-      "context": "Button of the Platz tab and of a Hermes card: removes the merged Git worktrees. {size} is their total size.",
-      "en": "Remove merged worktrees · {size}",
-      "de": "Gemergte Worktrees entfernen · {size}"
-    },
-    {
       "key": "space.remove_worktrees_also",
       "context": "Button on the result of the Platz tab: removes the merged worktrees as well, after the safe folders were deleted. {size} is their size.",
       "en": "Remove worktrees as well · {size}",
       "de": "Worktrees auch entfernen · {size}"
-    },
-    {
-      "key": "space.open_overview",
-      "context": "Button on a Hermes card that opens the Platz tab. Verb phrase.",
-      "en": "Open overview",
-      "de": "Übersicht öffnen"
     },
     {
       "key": "space.show_in_panel",
@@ -17185,12 +16273,6 @@
       "de": "Von Programmen liegen gelassen · nicht nötig"
     },
     {
-      "key": "space.decide_backups",
-      "context": "Name of an entry of the group \"You decide\" in the Platz tab: the user's backup copies.",
-      "en": "Backups",
-      "de": "Backups"
-    },
-    {
       "key": "space.decide_backups_why",
       "context": "What the backups folder is.",
       "en": "own copies",
@@ -17293,12 +16375,6 @@
       "de": "Nicht angefasst, das entscheidest du:"
     },
     {
-      "key": "space.pane_field",
-      "context": "Hint in the empty field at the foot of the Hermes pane in the Platz tab; the key in brackets is the key that jumps to Hermes.",
-      "en": "Ask Hermes … (⌘L)",
-      "de": "Frag Hermes … (⌘L)"
-    },
-    {
       "key": "space.decide_downloads",
       "context": "Name of an entry of the group \"You decide\" in the Platz tab: the Downloads folder.",
       "en": "Downloads",
@@ -17317,22 +16393,10 @@
       "de": "gemischt, einzeln prüfen"
     },
     {
-      "key": "space.decide_session_logs",
-      "context": "Name of an entry of the group \"You decide\" in the Platz tab: the saved histories of coding assistant sessions.",
-      "en": "Session logs",
-      "de": "Session-Logs"
-    },
-    {
       "key": "space.decide_session_logs_why",
       "context": "What the session logs are.",
       "en": "logs",
       "de": "Protokolle"
-    },
-    {
-      "key": "space.decide_simulators",
-      "context": "Name of an entry of the group \"You decide\" in the Platz tab: iOS simulators that are still available.",
-      "en": "Other iOS simulators",
-      "de": "Übrige iOS-Simulatoren"
     },
     {
       "key": "space.decide_simulators_why",
@@ -17341,28 +16405,10 @@
       "de": "Simulatoren"
     },
     {
-      "key": "space.decide_simulators_check",
-      "context": "What to think of before deleting the simulators that still work.",
-      "en": "still usable",
-      "de": "noch nutzbar"
-    },
-    {
-      "key": "space.decide_model_cache",
-      "context": "Name of an entry of the group \"You decide\" in the Platz tab: downloaded AI model files.",
-      "en": "Model files",
-      "de": "Modell-Dateien"
-    },
-    {
       "key": "space.decide_model_cache_why",
       "context": "What the model files are.",
       "en": "model files",
       "de": "Modell-Dateien"
-    },
-    {
-      "key": "space.decide_model_cache_check",
-      "context": "What to think of before deleting model files.",
-      "en": "download takes long",
-      "de": "Download dauert lange"
     },
     {
       "key": "space.decide_other",
@@ -17803,12 +16849,6 @@
       "de": "Worktrees entfernen"
     },
     {
-      "key": "space.key_hermes",
-      "context": "Verb after a key in the status bar of the Platz tab: moves the focus to the Hermes chat.",
-      "en": "to Hermes",
-      "de": "zu Hermes"
-    },
-    {
       "key": "space.key_close_result",
       "context": "Verb after a key in the status bar of the Platz tab: Esc closes the result.",
       "en": "close result",
@@ -17861,12 +16901,6 @@
       "context": "Entry of the command list while the Platz tab is open: tries skipped folders again.",
       "en": "Space: Try skipped ones again",
       "de": "Platz: Übersprungene nochmal versuchen"
-    },
-    {
-      "key": "space.command.ask",
-      "context": "Entry of the command list while the Platz tab is open: asks Hermes about the drive.",
-      "en": "Space: Ask Hermes",
-      "de": "Platz: Hermes fragen"
     },
     {
       "key": "space.command.show_in_panel",
@@ -19189,108 +18223,6 @@
       "de": "Benutzerordner freigeben…"
     },
     {
-      "key": "hermes_chat.space_question",
-      "context": "The sentence the Monitor sends to Hermes when the user clicks \"Free up space…\". It is shown as the user's message.",
-      "en": "Why is my drive so full?",
-      "de": "Warum ist meine Platte so voll?"
-    },
-    {
-      "key": "hermes_chat.space_title",
-      "context": "Title of a chat that was started from the Platz tab.",
-      "en": "Why is the drive so full?",
-      "de": "Warum ist die Platte so voll?"
-    },
-    {
-      "key": "hermes_chat.space_measuring",
-      "context": "Hermes bubble while the Platz measuring runs.",
-      "en": "I am measuring the big folders…",
-      "de": "Ich messe die großen Ordner …"
-    },
-    {
-      "key": "hermes_chat.space_intro",
-      "context": "Hermes bubble with the result of the measuring. {used} and {total} and {free} are sizes, {percent} the used share, {took} how long measuring took.",
-      "en": "**{used}** of {total} are used, **{free}** free ({percent} %). I measured the big folders ({took}).",
-      "de": "Belegt sind **{used}** von {total}, frei **{free}** ({percent} %). Ich habe die großen Ordner gemessen ({took})."
-    },
-    {
-      "key": "hermes_chat.space_card_title",
-      "context": "Heading of the card in the chat: where the space went.",
-      "en": "Where the space is",
-      "de": "Wo der Platz steckt"
-    },
-    {
-      "key": "hermes_chat.space_card_drive",
-      "context": "Subheading of the card in the chat. {drive} is the drive name, {total} its size.",
-      "en": "{drive} · {total}",
-      "de": "{drive} · {total}"
-    },
-    {
-      "key": "hermes_chat.space_card_legend_rest",
-      "context": "Legend word on the answer card of the Platz question: everything on the drive that is not one of the groups. Capitalised noun, short.",
-      "en": "Other",
-      "de": "Rest"
-    },
-    {
-      "key": "hermes_chat.space_card_after",
-      "context": "Line on the card in the chat. {free} is the free space and {percent} the used share after deleting all safe folders.",
-      "en": "After \"all safe ones\": free **{free}**, {percent} % used",
-      "de": "Nach „Alle sicheren“: frei **{free}**, belegt {percent} %"
-    },
-    {
-      "key": "hermes_chat.space_card_column_what",
-      "context": "Column header on the card in the chat. Noun.",
-      "en": "WHAT",
-      "de": "WAS"
-    },
-    {
-      "key": "hermes_chat.space_card_column_size",
-      "context": "Column header on the card in the chat. Noun.",
-      "en": "SIZE",
-      "de": "GRÖSSE"
-    },
-    {
-      "key": "hermes_chat.space_card_column_group",
-      "context": "Column header on the card in the chat. Noun.",
-      "en": "GROUP",
-      "de": "GRUPPE"
-    },
-    {
-      "key": "hermes_chat.space_card_column_hint",
-      "context": "Column header on the card in the chat. Noun.",
-      "en": "NOTE",
-      "de": "HINWEIS"
-    },
-    {
-      "key": "hermes_chat.space_card_also",
-      "context": "Line under the card in the chat. {rest} lists the smaller entries.",
-      "en": "Also: {rest}",
-      "de": "Außerdem: {rest}"
-    },
-    {
-      "key": "hermes_chat.space_card_footer",
-      "context": "Note under the card in the chat.",
-      "en": "Safe means: made again when needed. Nothing is deleted before you say OK.",
-      "de": "Sicher heißt: wird bei Bedarf neu erzeugt. Gelöscht wird erst nach deinem OK."
-    },
-    {
-      "key": "hermes_chat.space_freed",
-      "context": "Hermes bubble after the safe folders were deleted. {freed} is the freed space, {free} the free space now, {percent} the used share.",
-      "en": "I freed {freed}. Now {free} are free ({percent} %).",
-      "de": "Ich habe {freed} frei gemacht. Jetzt sind {free} frei ({percent} %)."
-    },
-    {
-      "key": "hermes_chat.space_left_standing",
-      "context": "Hermes bubble: a folder was skipped. {name} is the folder, {reason} why it was skipped.",
-      "en": "I left {name} alone: {reason}.",
-      "de": "{name} habe ich stehen lassen: {reason}."
-    },
-    {
-      "key": "hermes_chat.space_untouched",
-      "context": "Hermes bubble before the list of folders the user decides about.",
-      "en": "Not touched, that is for you to decide:",
-      "de": "Nicht angefasst, das entscheidest du:"
-    },
-    {
       "key": "hermes_chat.space_show_downloads",
       "context": "Button on the Hermes card after the run: shows the Downloads decision.",
       "en": "View Downloads",
@@ -19301,192 +18233,6 @@
       "context": "Button on the Hermes card after the run: shows old session logs.",
       "en": "Show session logs older than 30 days",
       "de": "Session-Logs älter als 30 Tage zeigen"
-    },
-    {
-      "key": "hermes_chat.space_nothing_safe",
-      "context": "Hermes bubble when nothing safe was found to delete.",
-      "en": "There is nothing safe to delete right now.",
-      "de": "Im Moment gibt es nichts Sicheres zu löschen."
-    },
-    {
-      "key": "hermes_chat.space_no_worktrees",
-      "context": "Hermes bubble when there are no merged worktrees to remove.",
-      "en": "There are no merged worktrees to remove.",
-      "de": "Es gibt keine gemergten Worktrees zu entfernen."
-    },
-    {
-      "key": "hermes_chat.space_failed",
-      "context": "Hermes bubble when measuring failed. {reason} is the system's own sentence.",
-      "en": "I could not measure the drive: {reason}",
-      "de": "Ich konnte die Platte nicht messen: {reason}"
-    },
-    {
-      "key": "hermes_chat.space_why_head",
-      "context": "Hermes bubble that explains one folder. {name} is the folder, {size} its size.",
-      "en": "{name} ({size}):",
-      "de": "{name} ({size}):"
-    },
-    {
-      "key": "hermes_chat.space_describe_failed",
-      "context": "Hermes bubble when the model could not describe the folders; the figures are shown anyway.",
-      "en": "I cannot explain the folders right now, but here are the figures.",
-      "de": "Ich kann die Ordner gerade nicht erklären, hier sind die Zahlen."
-    },
-    {
-      "key": "hermes_chat.space_key_delete_safe",
-      "context": "Verb after a key in the Hermes chat footer: deletes all safe folders.",
-      "en": "delete all safe ones",
-      "de": "alle sicheren löschen"
-    },
-    {
-      "key": "hermes_chat.space_key_remove_worktrees",
-      "context": "Verb after a key in the Hermes chat footer: removes merged worktrees.",
-      "en": "remove worktrees",
-      "de": "Worktrees entfernen"
-    },
-    {
-      "key": "hermes_chat.space_row_caches",
-      "context": "Row of the card in the chat: the folders of the system's cache folder together. Noun, plural.",
-      "en": "Caches",
-      "de": "Caches"
-    },
-    {
-      "key": "hermes_chat.space_row_simulators",
-      "context": "Row of the card in the chat: the iOS simulators together. Noun, plural.",
-      "en": "iOS simulators",
-      "de": "iOS-Simulatoren"
-    },
-    {
-      "key": "hermes_chat.space_row_rust_build",
-      "context": "Row of the card in the chat: the build folder of a Rust project. {project} is the project name.",
-      "en": "Rust build {project}",
-      "de": "Rust-Build {project}"
-    },
-    {
-      "key": "hermes_chat.space_worktree_count",
-      "context": "Part of the worktrees row of the card in the chat, after the folder. {count} is the number of worktrees.",
-      "en": "{count} in all",
-      "de": "{count} Stück"
-    },
-    {
-      "key": "hermes_chat.space_worktrees_hint",
-      "context": "Hint of the worktrees row of the card in the chat. {merged} is the number of merged worktrees, {size} their size, {kept} how many stay.",
-      "en": "{merged} merged, {size} · {kept} stay (open, changes, in use)",
-      "de": "{merged} gemergt, {size} · {kept} bleiben (offen, Änderungen, in Benutzung)"
-    },
-    {
-      "key": "hermes_chat.space_simulators_hint",
-      "context": "Hint of the simulators row of the card in the chat. {gone} and {usable} are sizes.",
-      "en": "{gone} no longer available · {usable} still available",
-      "de": "{gone} nicht mehr verfügbar · {usable} noch verfügbar"
-    },
-    {
-      "key": "hermes_chat.space_hint_last_free_build",
-      "context": "Hint of a safe row of the card in the chat for a build folder. {date} is the day and month it was last used; the check found no build running.",
-      "en": "last used {date}, no build running ✓",
-      "de": "zuletzt {date}, kein Build läuft ✓"
-    },
-    {
-      "key": "hermes_chat.space_hint_last_free",
-      "context": "Hint of a safe row of the card in the chat. {date} is the day and month it was last used; the check found no program using it.",
-      "en": "last used {date}, nothing is using it ✓",
-      "de": "zuletzt {date}, nichts nutzt es ✓"
-    },
-    {
-      "key": "hermes_chat.space_hint_in_use",
-      "context": "Hint of a row of the card in the chat whose folder a program holds. {holder} is the name of the program.",
-      "en": "{holder} is running",
-      "de": "{holder} läuft"
-    },
-    {
-      "key": "hermes_chat.space_hint_in_use_part",
-      "context": "Part of the hint of a group row of the card in the chat: a folder a program holds. {name} is the folder, {size} its size, {holder} the program.",
-      "en": "{name} {size}: {holder} is running",
-      "de": "{name} {size}: {holder} läuft"
-    },
-    {
-      "key": "hermes_chat.space_hint_part",
-      "context": "Part of the hint of a group row of the card in the chat. {items} lists folders with their sizes, {group} is the group in lower case (safe, you decide).",
-      "en": "{items} {group}",
-      "de": "{items} {group}"
-    },
-    {
-      "key": "hermes_chat.space_also_one",
-      "context": "One entry of the line under the card in the chat. {name} is the folder, {size} its size, {group} its group in lower case.",
-      "en": "{name} {size} ({group})",
-      "de": "{name} {size} ({group})"
-    },
-    {
-      "key": "hermes_chat.space_also_many",
-      "context": "One entry of the line under the card in the chat for several folders of the same kind. {name} is the kind, {count} how many, {size} their size, {group} their group in lower case.",
-      "en": "{count} more {name} {size} ({group})",
-      "de": "{count} weitere {name} {size} ({group})"
-    },
-    {
-      "key": "hermes_chat.space_kind_rust_builds",
-      "context": "Kind name of the Rust build folders (cargo target folders) in the line under the card in the chat, plural: '3 more Rust builds 11 GB (safe)'.",
-      "en": "Rust builds",
-      "de": "Rust-Builds"
-    },
-    {
-      "key": "hermes_chat.space_hint_backups",
-      "context": "Hint of the Backups row of the card in the chat, in Hermes' voice: why the user decides.",
-      "en": "old backup copies; only you know whether you still need them",
-      "de": "alte Sicherungen; nur du weißt, ob du sie noch brauchst"
-    },
-    {
-      "key": "hermes_chat.space_hint_downloads",
-      "context": "Hint of the Downloads row of the card in the chat, in Hermes' voice.",
-      "en": "your files; I delete nothing here on my own",
-      "de": "deine Dateien; ich lösche hier nichts von selbst"
-    },
-    {
-      "key": "hermes_chat.space_hint_session_logs",
-      "context": "Hint of the session logs row of the card in the chat, in Hermes' voice.",
-      "en": "Claude session logs; old sessions take a lot of room",
-      "de": "Claude-Session-Logs; alte Sitzungen brauchen viel Platz"
-    },
-    {
-      "key": "hermes_chat.space_day_today",
-      "context": "Dim mark at the top of the chat for messages of today. {time} is the time of day.",
-      "en": "Today {time}",
-      "de": "Heute {time}"
-    },
-    {
-      "key": "hermes_chat.space_day_dated",
-      "context": "Dim mark in the chat before the first message of a day. {date} is the day, {time} the time of day.",
-      "en": "{date} {time}",
-      "de": "{date} {time}"
-    },
-    {
-      "key": "hermes_chat.space_key_send",
-      "context": "Verb after a key in the Hermes status bar: sends the typed sentence.",
-      "en": "send",
-      "de": "senden"
-    },
-    {
-      "key": "hermes_chat.space_key_command_line",
-      "context": "After a key in the Hermes status bar: moves to the command line.",
-      "en": "command line",
-      "de": "Befehlszeile"
-    },
-    {
-      "key": "hermes_chat.space_key_close",
-      "context": "Verb after a key in the Hermes status bar: closes the chat.",
-      "en": "closes",
-      "de": "schließt"
-    },
-    {
-      "key": "hermes_chat.space_status_right",
-      "context": "Right end of the Hermes status bar. {free} is the free space of the drive, {time} the time of the last measure.",
-      "en": "{free} free · measured {time}",
-      "de": "frei {free} · gemessen {time}"
-    },
-    {
-      "key": "hermes_chat.space_key_overview",
-      "context": "Verb after a key in the Hermes chat footer: opens the Platz tab.",
-      "en": "overview",
-      "de": "Übersicht"
     },
     {
       "key": "mail.login_page.done",
@@ -19604,9 +18350,87 @@
     },
     {
       "key": "mail.view.no_index_start",
-      "context": "Button in the box about the missing document index: opens Hermes, the ncrs assistant, which creates the index.",
-      "en": "Start Hermes",
-      "de": "Hermes starten"
+      "context": "Button in the box about the missing document index: opens the dialog that sets up the index.",
+      "en": "Set up index",
+      "de": "Index einrichten"
+    },
+    {
+      "key": "index_setup.title",
+      "context": "Title of the dialog that sets up the document index. The index is the database on this computer in which ncrs keeps the text of documents and mails. Shown at the first start and from the buttons that need the index.",
+      "en": "Set up ncrs",
+      "de": "ncrs einrichten"
+    },
+    {
+      "key": "index_setup.intro",
+      "context": "First-start dialog that sets up the document index: the sentence under the title. Says what the index is for and where it lives.",
+      "en": "ncrs can make your documents and mails searchable. For that it builds an index on this computer.",
+      "de": "ncrs kann Dokumente und Mails durchsuchbar machen. Dafür legt es auf diesem Rechner einen Index an."
+    },
+    {
+      "key": "index_setup.column_with",
+      "context": "First-start dialog that sets up the document index: head of the column that lists what works with an index. Short, two words at most.",
+      "en": "With index",
+      "de": "Mit Index"
+    },
+    {
+      "key": "index_setup.column_without",
+      "context": "First-start dialog that sets up the document index: head of the column that lists what works without an index. Short, two words at most.",
+      "en": "Without index",
+      "de": "Ohne Index"
+    },
+    {
+      "key": "index_setup.encrypted_title",
+      "context": "First-start dialog that sets up the document index: title of the first choice tile, the recommended one: the index is encrypted.",
+      "en": "Encrypted (recommended)",
+      "de": "Verschlüsselt (empfohlen)"
+    },
+    {
+      "key": "index_setup.encrypted_text",
+      "context": "First-start dialog that sets up the document index: text of the first choice tile. The key is kept in the keychain of the operating system (macOS Keychain, Windows credential store, Linux secret service); the recovery key is a second copy of it that the user is shown once and keeps.",
+      "en": "The key stays in the system keychain. You get a recovery key once to keep safe.",
+      "de": "Der Schlüssel liegt im Schlüsselbund des Systems. Du bekommst einmal einen Ersatzschlüssel zum Aufheben."
+    },
+    {
+      "key": "index_setup.plain_title",
+      "context": "First-start dialog that sets up the document index: title of the second choice tile: the index is not encrypted.",
+      "en": "Unencrypted",
+      "de": "Unverschlüsselt"
+    },
+    {
+      "key": "index_setup.plain_text",
+      "context": "First-start dialog that sets up the document index: text of the second choice tile; names what an unencrypted index risks.",
+      "en": "Anyone who can get at the disk can read the text in the index.",
+      "de": "Wer an die Platte kommt, kann die Texte im Index lesen."
+    },
+    {
+      "key": "index_setup.none_title",
+      "context": "First-start dialog that sets up the document index: title of the third choice tile: no index is built.",
+      "en": "Without index",
+      "de": "Ohne Index"
+    },
+    {
+      "key": "index_setup.none_text",
+      "context": "First-start dialog that sets up the document index: text of the third choice tile; says what stays off without an index.",
+      "en": "Mail and search in content stay off. You can set up the index later.",
+      "de": "Mail und Suche im Inhalt bleiben aus. Den Index kannst du später einrichten."
+    },
+    {
+      "key": "index_setup.footer",
+      "context": "First-start dialog that sets up the document index: line at the bottom. 'Settings' is the settings tab and 'Index' its page, which must be spelled as settings.feature_index.",
+      "en": "You can change this later in Settings → Index.",
+      "de": "Später änderbar unter Einstellungen → Index."
+    },
+    {
+      "key": "index_setup.confirm",
+      "context": "Button that sets up the document index: in the setup dialog and in the boxes on the Mail tab and in the search that say the index is missing. Verb phrase, short.",
+      "en": "Set up index",
+      "de": "Index einrichten"
+    },
+    {
+      "key": "settings.accounts.signed_in",
+      "context": "Line in the mailbox dialog of the Accounts page of the settings tab after the browser sign-in worked: the address that was signed in and how many mail folders the server lists. {address} is an email address, {count} a number.",
+      "en": "Signed in as {address} · {count} folders",
+      "de": "Angemeldet als {address} · {count} Ordner"
     },
     {
       "key": "mail.view.failure_account_missing",
@@ -20065,12 +18889,6 @@
       "de": "Allen antworten"
     },
     {
-      "key": "mail.view.key_hermes",
-      "context": "Verb after a key in the status bar, name in the command list and label of a button: asks Hermes about the mail.",
-      "en": "Hermes",
-      "de": "Hermes"
-    },
-    {
       "key": "mail.view.key_next",
       "context": "Verb after a key in the status bar and name in the command list: goes to the next mail.",
       "en": "Next mail",
@@ -20373,8 +19191,8 @@
     {
       "key": "mail.view.compose_hint_keys",
       "context": "Key hint line at the bottom of the mail form. {send} is the key that sends",
-      "en": "{send} send · Esc asks “Keep the draft?” · F2 Hermes",
-      "de": "{send} senden · Esc fragt „Entwurf behalten?“ · F2 Hermes"
+      "en": "{send} send · Esc asks “Keep the draft?”",
+      "de": "{send} senden · Esc fragt „Entwurf behalten?“"
     },
     {
       "key": "mail.view.compose_hint_drafts",
@@ -21649,108 +20467,6 @@
       "de": "Per Mail gesendet an {recipient} · {date} · {account}"
     },
     {
-      "key": "hermes_chat.mail_ask_reply",
-      "context": "Hermes chat (F2): after the user asked Hermes to write the text of a reply from the send form of the mail tab; Hermes asks what the reply should say.",
-      "en": "What should the reply say? A few words are enough.",
-      "de": "Was soll in der Antwort stehen? Ein paar Worte genügen."
-    },
-    {
-      "key": "hermes_chat.mail_ask_new",
-      "context": "Hermes chat (F2): after the user asked Hermes to write the text of a mail that carries files from the send form of the mail tab; Hermes asks what the mail should say.",
-      "en": "What should the mail say? A few words are enough.",
-      "de": "Was soll in der Mail stehen? Ein paar Worte genügen."
-    },
-    {
-      "key": "hermes_chat.mail_title_reply",
-      "context": "Hermes chat (F2): title of a chat in which Hermes writes the text of a reply. {name} is the person the reply goes to.",
-      "en": "Reply to {name}",
-      "de": "Antwort an {name}"
-    },
-    {
-      "key": "hermes_chat.mail_title_new",
-      "context": "Hermes chat (F2): title of a chat in which Hermes writes the text of a mail with files. {name} is the person the mail goes to.",
-      "en": "Mail to {name}",
-      "de": "Mail an {name}"
-    },
-    {
-      "key": "hermes_chat.mail_card_intro_reply",
-      "context": "Hermes chat (F2): Hermes shows the text it wrote for a reply; the card follows. Editing and sending happen in the send form of the mail tab.",
-      "en": "My suggestion for the reply. It is edited and sent in the send form.",
-      "de": "Mein Vorschlag für die Antwort. Bearbeitet und gesendet wird in der Sendemaske."
-    },
-    {
-      "key": "hermes_chat.mail_card_intro_new",
-      "context": "Hermes chat (F2): Hermes shows the text it wrote for a mail with files; the card follows. Editing and sending happen in the send form of the mail tab.",
-      "en": "My suggestion for the text of the mail. It is edited and sent in the send form.",
-      "de": "Mein Vorschlag für den Text der Mail. Bearbeitet und gesendet wird in der Sendemaske."
-    },
-    {
-      "key": "hermes_chat.mail_card_title_reply",
-      "context": "Hermes chat (F2): first line of the card with a suggested reply. {subject} is the subject of the reply.",
-      "en": "Reply · {subject}",
-      "de": "Antwort · {subject}"
-    },
-    {
-      "key": "hermes_chat.mail_card_title_new",
-      "context": "Hermes chat (F2): first line of the card with a suggested text for a mail with files. {subject} is the subject of the mail.",
-      "en": "Mail with files · {subject}",
-      "de": "Mail mit Dateien · {subject}"
-    },
-    {
-      "key": "hermes_chat.mail_card_from",
-      "context": "Hermes chat (F2): label before the sender account in the card with a suggested mail text.",
-      "en": "From",
-      "de": "Von"
-    },
-    {
-      "key": "hermes_chat.mail_card_to",
-      "context": "Hermes chat (F2): label before the recipient in the card with a suggested mail text.",
-      "en": "To",
-      "de": "An"
-    },
-    {
-      "key": "hermes_chat.mail_card_attachment",
-      "context": "Hermes chat (F2): label before the names of the attached files in the card with a suggested mail text.",
-      "en": "Attached",
-      "de": "Anhang"
-    },
-    {
-      "key": "hermes_chat.mail_open_compose",
-      "context": "Hermes chat (F2): primary button under the suggested mail text; puts the text into the send form of the mail tab and goes there.",
-      "en": "Open in send form",
-      "de": "In Sendemaske öffnen"
-    },
-    {
-      "key": "hermes_chat.mail_open_form",
-      "context": "Hermes chat (F2): button that goes back to the send form of the mail tab without a text from Hermes.",
-      "en": "Open send form",
-      "de": "Sendemaske öffnen"
-    },
-    {
-      "key": "hermes_chat.mail_replace_question",
-      "context": "Hermes chat (F2): Hermes asks before it puts its text into the send form, because the person already wrote text there. Two buttons follow.",
-      "en": "The send form already holds text from you. Replace it?",
-      "de": "In der Sendemaske steht schon Text von dir. Text ersetzen?"
-    },
-    {
-      "key": "hermes_chat.mail_replace",
-      "context": "Hermes chat (F2): button that replaces the text in the send form with the text of Hermes.",
-      "en": "Replace text",
-      "de": "Text ersetzen"
-    },
-    {
-      "key": "hermes_chat.mail_keep",
-      "context": "Hermes chat (F2): button that keeps the text the person wrote in the send form and goes back there.",
-      "en": "Keep mine",
-      "de": "Behalten"
-    },
-    {
-      "key": "hermes_chat.mail_no_model",
-      "context": "Hermes chat (F2): this build has no built-in language model, so Hermes cannot write a mail text; the send form works without it.",
-      "en": "This version has no language model, so I cannot write the text. The send form works without it.",
-      "de": "In dieser Version gibt es kein Sprachmodell, ich kann den Text nicht schreiben. Die Sendemaske geht auch ohne."
-    },
-    {
       "key": "mail.view.compose_title_new",
       "context": "Heading of the mail form when files are sent by mail",
       "en": "New mail",
@@ -21797,12 +20513,6 @@
       "context": "Button that throws the mail away after asking",
       "en": "Discard…",
       "de": "Verwerfen…"
-    },
-    {
-      "key": "mail.view.compose_hermes_text",
-      "context": "Button that lets Hermes write the text of the mail",
-      "en": "Hermes writes the text",
-      "de": "Hermes schreibt den Text"
     },
     {
       "key": "mail.view.compose_subject",

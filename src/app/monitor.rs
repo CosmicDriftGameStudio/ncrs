@@ -69,7 +69,7 @@ impl App {
 
     pub(in crate::app) fn run_monitor_action(&mut self, action: Ask) -> Task<Message> {
         match action {
-            Ask::AskWhyDiskFull => self.update_hermes_chat(ncrs_hermes_chat::Message::SpaceAsked),
+            Ask::AskWhyDiskFull => self.open_space(),
             Ask::Opened | Ask::Closed => Task::none(),
             Ask::OpenSpace => self.open_space(),
             Ask::CopyToClipboard(text) => {

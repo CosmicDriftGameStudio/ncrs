@@ -331,7 +331,6 @@ The defaults. Most of them can be changed in the keyboard shortcuts dialog (`Cmd
 | `Option`+`Cmd`+`C` / `Ctrl`+`Alt`+`C` | Copy the path of the tagged rows (else the cursor row) to the clipboard |
 | `Ctrl`+`Cmd`+`C` / `Ctrl`+`Shift`+`C` | Copy the name of the tagged rows (else the cursor row) to the clipboard |
 | Click the path in the status bar | Edit the path (`Enter` goes there, `~` is home, `Esc` puts the current path back); the icon beside it copies the folder path |
-| `F2`               | Open the Hermes chat (Beta): open a folder and Hermes shows how it is ordered and suggests rules for it, saved only when you take them. The chat files nothing, but can put back the last run; `Esc` closes it |
 | `Shift`+`F2`       | Focus the command line below the panels: `cd` changes the active panel's folder, any other command runs in the shell in that folder (the status bar shows its exit status; its output is not shown). `↑`/`↓` walk the commands of this session, `Esc` or `Shift`+`F2` goes back to the panels |
 | `F3` / `F4`        | View / edit the file under the cursor: `F3` in the internal viewer or an external program, per file type (Settings › Programs, see [Configuration](#configuration)); `F4` in an external program. In the viewer tab `Tab` switches rendered / source, `Esc` closes it |
 | `F5` / `F6`        | Copy / move to the other panel          |
@@ -603,7 +602,7 @@ edit = "F3"
   tag actions in both; the rest only in the panel. `primary+q` and `ctrl+q` are
   the same key on Linux and Windows, so a file can be fine on a Mac and
   conflict elsewhere. Keys that became defaults later give way to a binding of
-  your own instead: `F2` (`hermes_chat`), `Shift+F2` (`command_line`), `Shift+F4` (`new_file`), the history
+  your own instead: `Shift+F2` (`command_line`), `Shift+F4` (`new_file`), the history
   keys (`history_back`, `history_forward`), `primary+d` (`add_favourite`),
   `primary+k` (`key_bindings`), `primary+c` (`copy_files`) and `primary+z`
   (`restore_last_deletion`). The action keeps its other keys and the command
@@ -867,7 +866,7 @@ names from the show beside the plain ones:
 
 **Where things are.** Settings › Index holds what ncrs reads, text recognition,
 your own names, the protection of the index and its state. Settings › AI holds
-the Hermes switch, the one AI model and how long chats stay. Settings › Sorting
+the Hermes switch and the one AI model. Settings › Sorting
 (`rules`, `Cmd`+`Shift`+`B`) holds the sources, the targets with their rules and
 the history. Settings › Activity shows what Hermes does now and the last runs.
 Three more pages are in the same list: Tags (`file_list_tags_choose`), Reports
@@ -927,25 +926,18 @@ They come from the files that are in the target already. Nothing is saved before
 you take them, and a suggestion moves no file. Without a model
 they come from the folders and files alone.
 
-**Chat.** Open a folder in the chat (`F2`) and Hermes shows how it is ordered as
-levels: fixed folder names, the year, and how the files are named
-(`Work/Salary/{year}/{date}_{kind}`). Change a level in a sentence ("date first
-in the file name"). "Suggest rules…" opens the dialog of the suggestions. The chat
-files nothing; it can put back the last run. Hermes keeps
-its chats on disk and lists them by Today, Yesterday and Earlier; marked chats
-can be deleted, and Settings › AI can remove chats after 30 or 90 days. The window
-stays responsive while the built-in model works: the model waits while you type
-or move the mouse.
+The window stays responsive while the built-in model works: the model waits while
+you type or move the mouse.
 
 **On/off.** One switch for all of Hermes: "Hermes" (On | Off) at the top of
 Settings › AI. A file without the key has it on. Off, no source is watched and no
-model is called (reading documents, chat, name suggestions, suggesting rules). Files from
+model is called (reading documents, name suggestions, suggesting rules). Files from
 before this key keep their old `[modules.filing] enabled`, which is read once
 when `[hermes] enabled` is missing; ncrs writes only `[hermes] enabled`. An old `[modules.filing.ai] enabled = false` without a `[hermes]` key still means Hermes is off, even with `[modules.filing] enabled = true`; once the switch has been used, `[hermes] enabled` decides.
 
 **AI.** Documents the rules cannot read can be handed to a small language
-model. The switch above decides whether Hermes calls any model at all (reading documents, the
-chat, name suggestions, suggesting rules); off, no model is called, whatever is
+model. The switch above decides whether Hermes calls any model at all (reading documents,
+name suggestions, suggesting rules); off, no model is called, whatever is
 set up below:
 
 ```toml
@@ -964,7 +956,7 @@ threads = 4
 ```
 
 - `local` uses Qwen3.5 4B (Apache-2.0), one file of about 2.7 GB that is not
-  part of ncrs. When it is missing, the Hermes chat (`F2`) offers to download it;
+  part of ncrs. When it is missing, Settings › AI offers to download it;
   the card shows host, file, size, checksum and folder first, and nothing
   is fetched before you press the button. The command palette entry "Download
   AI model…" (`download_ai_model` in `[keys]`, no key by default) opens the card
@@ -984,7 +976,7 @@ threads = 4
   the keychain, never in the file), the model, which "Test connection" can fill
   from the server's model list, and the buttons that test and save. A server saved
   here is used right away. For a server off this machine the page lists what
-  goes out (document text, chat, rule samples, file names for batch rename) under
+  goes out (document text, rule samples, file names for batch rename) under
   "What goes to the server", and no document is sent until you press "Allow" for
   that server; the approval holds for that one server only.
 
@@ -1349,7 +1341,7 @@ goes are in [CLAUDE.md](CLAUDE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 | Layer | Crates |
 | --- | --- |
-| Feature crates (state, messages, `update`, `view`) | `ncrs-files` (panels), `ncrs-ops` (copy, move, delete dialogs), `ncrs-search`, `ncrs-palette` (command line, Quick Open, command list), `ncrs-compare`, `ncrs-viewer`, `ncrs-notes`, `ncrs-monitor` (System page), `ncrs-settings`, `ncrs-updates`, `ncrs-remote` (SFTP connect), `ncrs-hermes-ui`, `ncrs-hermes-chat`, `ncrs-filing-view` |
+| Feature crates (state, messages, `update`, `view`) | `ncrs-files` (panels), `ncrs-ops` (copy, move, delete dialogs), `ncrs-search`, `ncrs-palette` (command line, Quick Open, command list), `ncrs-compare`, `ncrs-viewer`, `ncrs-notes`, `ncrs-monitor` (System page), `ncrs-settings`, `ncrs-updates`, `ncrs-remote` (SFTP connect), `ncrs-hermes-ui`, `ncrs-filing-view` |
 | UI kit | `ncrs-ui-kit`: colors, spacing, theme, frame, menus and widgets, generic over the message type |
 | Core | `ncrs-core`: plain data types several features share; `ncrs-i18n`: translated strings with translator context; `ncrs-config`: the config file |
 | Backend (no UI) | `ncrs-fs` (filesystem, SFTP, trash), `ncrs-jobs`, `ncrs-index` (encrypted index), `ncrs-intake`, `ncrs-pipeline`, `ncrs-filing`, `ncrs-ai`, `ncrs-ocr-vision` (macOS), `ncrs-sandbox` (App Store build), `ncrs-priority`, `ncrs-console` |

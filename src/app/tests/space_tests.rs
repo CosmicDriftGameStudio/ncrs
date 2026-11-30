@@ -80,25 +80,6 @@ async fn the_system_page_opens_the_tab() {
 }
 
 #[tokio::test]
-async fn the_chat_opens_the_tab_from_its_card() {
-    let mut app = App::with_fixed_panels();
-    drop(app.run_hermes_chat_action(ncrs_hermes_chat::Action::OpenSpace));
-    assert_eq!(app.shown_tab, ShownTab::Space);
-}
-
-#[tokio::test]
-async fn a_run_the_chat_asked_for_keeps_the_tab_open_on_its_confirm_kind() {
-    let mut app = App::with_fixed_panels();
-    drop(
-        app.run_hermes_chat_action(ncrs_hermes_chat::Action::SpaceRun(
-            ncrs_hermes_chat::SpaceRunKind::DeleteSafe,
-        )),
-    );
-    assert_eq!(app.shown_tab, ShownTab::Space);
-    assert_eq!(app.space_run_ask, Some(ncrs_space_view::ConfirmKind::Safe));
-}
-
-#[tokio::test]
 async fn holding_option_for_the_key_of_the_tab_is_no_tap() {
     let mut app = App::with_fixed_panels();
     drop(app.update(Message::OpenSpace));
@@ -198,22 +179,6 @@ fn own_item(path: &Path) -> ncrs_filing::execute::OwnTrashItem {
     }
 }
 
-fn empty_scan() -> Arc<ncrs_space::Scan> {
-    Arc::new(ncrs_space::Scan {
-        volume: ncrs_os_probe::VolumeSpace {
-            total: 100,
-            available: 50,
-        },
-        volume_name: String::new(),
-        worktree_roots: Vec::new(),
-        entries: Vec::new(),
-        partial: false,
-        processes_known: true,
-        measured_at: std::time::SystemTime::UNIX_EPOCH,
-        took: std::time::Duration::ZERO,
-    })
-}
-
 #[tokio::test]
 async fn own_files_go_to_the_trash_and_come_back_without_hermes() {
     let work = tempfile::tempdir().unwrap();
@@ -268,37 +233,6 @@ async fn a_folder_that_changed_inside_is_not_trashed_by_the_pane() {
         ncrs_filing::execute::trash_own_items(None, "Cleared", work.path(), &[item], &trash, true);
     assert!(run.gone.is_empty());
     assert!(inner.exists());
-}
-
-#[tokio::test]
-async fn a_cancelled_chat_run_is_not_asked_again_and_a_manual_run_is_not_answered() {
-    let mut app = App::with_fixed_panels();
-    drop(
-        app.run_hermes_chat_action(ncrs_hermes_chat::Action::SpaceRun(
-            ncrs_hermes_chat::SpaceRunKind::DeleteSafe,
-        )),
-    );
-    drop(app.run_space_action(ncrs_space_view::Action::Measured(empty_scan())));
-    assert_eq!(app.space_run_ask, None);
-    assert!(
-        !app.space_chat_confirm,
-        "no confirm opened: nothing to delete"
-    );
-
-    drop(app.run_space_action(ncrs_space_view::Action::Measured(empty_scan())));
-    assert_eq!(app.space_run_ask, None);
-    assert!(!app.space_chat_confirm);
-
-    drop(
-        app.run_space_action(ncrs_space_view::Action::RunDone(Arc::new(
-            ncrs_space::RunLog {
-                started: std::time::SystemTime::UNIX_EPOCH,
-                finished: std::time::SystemTime::UNIX_EPOCH,
-                rows: Vec::new(),
-            },
-        ))),
-    );
-    assert!(!app.space_chat_run);
 }
 
 #[tokio::test]
@@ -427,6 +361,5 @@ async fn a_run_started_in_the_tab_opens_no_hermes_tab() {
             },
         ))),
     );
-    assert!(!app.hermes_chat.open);
     assert_eq!(app.shown_tab, ShownTab::Space);
 }

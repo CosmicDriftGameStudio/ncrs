@@ -4,6 +4,7 @@
 use crate::app::*;
 use ncrs_config::SettingsFeature;
 pub(in crate::app) use ncrs_hermes_ui::documents_facts::ai_detail;
+use crate::app::hermes::DocumentsAccess;
 use ncrs_hermes_ui::documents_facts::read_documents_facts;
 use ncrs_hermes_ui::sorting_page::SourceFacts;
 use ncrs_i18n::Msg;
@@ -60,7 +61,6 @@ impl App {
             disconnected: loaded.disconnected,
             folder_files: loaded.folder_files,
             system_reads_scans: self.system_reads_scans,
-            chat_keep_days: self.hermes_chat.chat_keep_days(),
             ai_detail: ai_detail(&overview.ai_status, self.lang),
             ai: match tile {
                 // Nothing is sent to a server that was not agreed to, whether or not
@@ -204,7 +204,7 @@ impl App {
     /// Reads what the open Index page shows in the background, once per change
     /// of the folder list.
     pub(in crate::app) fn load_documents_facts(&mut self) -> Task<Message> {
-        let availability = self.chat_availability();
+        let availability = self.documents_access();
         let Some(state) = self.settings.page.as_mut() else {
             return Task::none();
         };
@@ -212,11 +212,9 @@ impl App {
             return Task::none();
         }
         let access = match availability {
-            ncrs_hermes_chat::Availability::Ready(access) => Some(*access),
-            ncrs_hermes_chat::Availability::Starting => return Task::none(),
-            ncrs_hermes_chat::Availability::Off
-            | ncrs_hermes_chat::Availability::Failed(_)
-            | ncrs_hermes_chat::Availability::ModelFailed(_) => None,
+            DocumentsAccess::Ready(access) => Some(*access),
+            DocumentsAccess::Starting => return Task::none(),
+            DocumentsAccess::Nothing => None,
         };
         let Some(locations) = state.config().map(|config| config.filing.locations.clone()) else {
             return Task::none();

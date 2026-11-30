@@ -176,7 +176,6 @@ fn actions<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     row![
         button(Shortcut::Reply),
         button(Shortcut::ReplyAll),
-        button(Shortcut::AskHermes),
     ]
     .spacing(spacing::M)
     .into()

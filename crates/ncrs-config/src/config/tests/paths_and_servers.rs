@@ -882,3 +882,9 @@ fn the_switch_shown_and_the_model_given_out_agree_for_old_files() {
         assert_eq!(filing.hermes_on(), filing.ai != AiSetting::Off, "{text:?}");
     }
 }
+
+#[test]
+fn a_file_from_before_the_chat_went_away_still_loads_with_its_chat_keep_days() {
+    let config = crate::config::from_text("[hermes]\nenabled = true\nchat_keep_days = 30\n").unwrap();
+    assert!(config.filing.hermes_on());
+}

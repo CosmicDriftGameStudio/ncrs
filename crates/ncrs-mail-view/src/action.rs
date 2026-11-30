@@ -10,16 +10,16 @@ use crate::source::MailRef;
 pub enum Action {
     /// Show this file (an attachment Hermes filed) in the active file panel.
     ShowFile(PathBuf),
-    /// Open the Hermes chat on the mail under the cursor.
-    AskHermes(Option<MailRef>),
+    /// The notice about the missing index: Hermes has to be set up.
+    StartHermes,
+    /// The disk warning in the status bar: open the Platz tab.
+    OpenSpace,
     /// Open the activity page of Hermes.
     ShowActivity,
     /// Read this mail (an earlier one of the sender) in this tab.
     ShowMail(ncrs_index::DocumentId),
     /// Pick a file for the form to send; the answer comes back as `Message::Compose(AttachmentPicked)`.
     PickAttachment,
-    /// Hermes writes the text of the form from these facts.
-    AskHermesForText(crate::compose::ComposeFacts),
     /// Fetch these attachments (all of the mail when `parts` is empty) into the folder of
     /// the other panel; the app picks the folder and calls the source. The files in `replace`
     /// are removed first, so the attachment takes their name.

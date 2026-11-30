@@ -134,7 +134,6 @@ fn leaves_bar_fields(message: &Message) -> bool {
             | Message::Panel(PanelMessage::RowActivated { .. })
             | Message::Transfer(_)
             | Message::OpenSearch
-            | Message::HermesChat(HermesChatMessage::Open)
             | Message::QuickOpen(QuickOpenMessage::Open)
             | Message::CommandPalette(CommandPaletteMessage::Toggle)
             | Message::KeyBindings(KeyBindingsMessage::Open)
@@ -195,7 +194,6 @@ impl App {
         };
         self.refit_for_favourites_bar();
         self.refresh_special_folders();
-        let chat = self.tell_chat_hermes_is_ready();
         // The keyboard subscription cannot see `&self`, so it reads the routing
         // state from a cell kept current here. This runs last: published any
         // earlier, the cell would describe the state from before the message
@@ -204,7 +202,7 @@ impl App {
         self.publish_key_state();
         #[cfg(target_os = "macos")]
         native_menu::sync(self.lang, &self.keymap, self.menu_state());
-        Task::batch([task, compare, repos, chat])
+        Task::batch([task, compare, repos])
     }
 
     fn update_message(&mut self, message: Message) -> Task<Message> {
@@ -449,8 +447,6 @@ impl App {
             }
             Message::OpenSearch => self.open_search(),
             Message::Search(search) => self.update_search(search),
-            Message::HermesChat(chat) => self.update_hermes_chat(chat),
-            Message::HermesChatToCommandLine => self.hermes_chat_to_command_line(),
             Message::QuickOpen(quick_open) => self.update_quick_open(quick_open),
             Message::CommandPalette(command_palette) => {
                 self.update_command_palette(command_palette)
@@ -500,7 +496,6 @@ impl App {
                 self.space_hint_measured(volume);
                 Task::none()
             }
-            Message::SpaceHermesMeasured(scan) => self.space_measured_for_chat(scan),
             Message::SpaceTrashed {
                 paths,
                 failed,
@@ -513,7 +508,6 @@ impl App {
                 Task::none()
             }
             Message::SpaceUndone { undone, left } => self.space_undone(undone, left),
-            Message::HermesChatKey(key) => self.hermes_chat_key(key),
             Message::GitView(id, git_message) => self.update_git_tab(id, git_message),
             Message::GitAsked(request) => self.route_git_request(request),
             Message::GitFetchDue => self.fetch_git_tabs_in_background(),

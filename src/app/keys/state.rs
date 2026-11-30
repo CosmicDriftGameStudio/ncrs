@@ -14,7 +14,6 @@ impl App {
         input.path_editing = state.path_editing;
         input.command_line = state.command_line;
         input.search_open = search_open;
-        input.hermes_chat = state.hermes_chat;
         input.job_running = job_running;
         input.quick_open = state.quick_open;
         input.command_palette = state.command_palette;
@@ -92,7 +91,6 @@ impl App {
             self.panels.path_field.is_some() || self.panels.renaming_side().is_some();
         let command_line = self.command_line.is_focused();
         let search = self.search_has_keys();
-        let hermes_chat = self.hermes_chat_shown();
         let trash = self.trash_has_keys();
         let hit_list = self.active_panel().is_hit_list();
         let quick_open = self.quick_open.is_some();
@@ -194,8 +192,6 @@ impl App {
             path_editing,
             command_line,
             search,
-            hermes_chat,
-            hermes_pane: self.hermes_pane_focused(),
             trash,
             hit_list,
             quick_open,

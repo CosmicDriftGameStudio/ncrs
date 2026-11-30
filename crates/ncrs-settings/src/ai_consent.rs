@@ -25,16 +25,6 @@ pub const MODEL_CALL_SITES: &[ModelCallSite] = &[
         announced_as: Msg::SettingsAiConsentItemDocuments,
     },
     ModelCallSite {
-        file: "crates/ncrs-hermes-chat/src/understand.rs",
-        needs: &[ConsentPurpose::Archive],
-        announced_as: Msg::SettingsAiConsentItemChat,
-    },
-    ModelCallSite {
-        file: "crates/ncrs-hermes-chat/src/rule_flow/ask.rs",
-        needs: &[ConsentPurpose::Archive, ConsentPurpose::Folders],
-        announced_as: Msg::SettingsAiConsentItemRules,
-    },
-    ModelCallSite {
         file: "crates/ncrs-filing/src/sorting/suggest_file.rs",
         needs: &[ConsentPurpose::Archive, ConsentPurpose::Folders],
         announced_as: Msg::SettingsAiConsentItemSuggestFile,
@@ -470,7 +460,6 @@ mod tests {
     #[test]
     fn every_agreement_about_sample_documents_names_all_their_fields() {
         for item in [
-            Msg::SettingsAiConsentItemRules,
             Msg::SettingsAiConsentItemSuggest,
             Msg::SettingsAiConsentItemSuggestFile,
         ] {

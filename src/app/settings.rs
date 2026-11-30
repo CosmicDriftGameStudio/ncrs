@@ -196,7 +196,10 @@ impl App {
                 Task::none()
             }
             Ask::GrantFolder { kind, path } => self.grant_read_folder(kind, path),
-            Ask::HermesNotTurnedOn(reason) => self.hermes_not_turned_on(reason),
+            Ask::HermesNotTurnedOn(reason) => {
+                self.set_status_error(&reason);
+                Task::none()
+            }
             Ask::NotesRecovery => self.update_notes(ncrs_notes::Message::RecoveryRequested),
             Ask::ScanRepos => self.scan_repos(),
             Ask::NotesRestore(text) => self.update_notes(ncrs_notes::Message::Restore(text)),
@@ -205,7 +208,7 @@ impl App {
             Ask::TogglePause => {
                 self.update(Message::FilingStatus(FilingStatusMessage::TogglePause))
             }
-            Ask::AskWhyDiskFull => self.update_hermes_chat(ncrs_hermes_chat::Message::SpaceAsked),
+            Ask::AskWhyDiskFull => self.open_space(),
             Ask::ReadTextlessAgain => self.read_textless_again(),
             Ask::OpenMailInPanel(account) => self.open_inbox_of(&account),
             Ask::ShowMailSuggestions(_) => self.run_hermes_flow(|hermes, hermes_ctx| {
@@ -215,7 +218,7 @@ impl App {
                 if let Some(module) = self.hermes.filing.as_ref() {
                     module.refresh_ai_model();
                 }
-                self.update_hermes_chat(HermesChatMessage::ModelReady)
+                Task::none()
             }
         }
     }
@@ -510,13 +513,7 @@ impl App {
                 self.file_list_tags = config.file_list_tags;
                 Task::none()
             }
-            SettingChange::HermesChatKeepDays(days) => {
-                self.hermes_chat.set_chat_keep_days(days);
-                Task::none()
-            }
             SettingChange::HermesSwitch(_) | SettingChange::AiProvider(_) => {
-                self.turning_hermes_on = false;
-                let turned_on = matches!(change, SettingChange::HermesSwitch(true));
                 let (applies, task) = self.apply_ai_change(config.filing);
                 let outcome = if matches!(applies, SavedFilingApplies::Now) {
                     InstallOutcome::TurnedOn
@@ -528,19 +525,11 @@ impl App {
                         card.set_outcome(outcome);
                     }
                 }
-                let with_notice = if matches!(applies, SavedFilingApplies::AtNextStart) {
+                if matches!(applies, SavedFilingApplies::AtNextStart) {
                     let notice = self.lang.text(Msg::SettingsSavedNextStart).to_owned();
                     Task::batch([task, self.show_notice(notice)])
                 } else {
                     task
-                };
-                if turned_on {
-                    Task::batch([
-                        with_notice,
-                        self.update_hermes_chat(HermesChatMessage::AiTurnedOn),
-                    ])
-                } else {
-                    with_notice
                 }
             }
             SettingChange::OwnDetails { .. } => {
@@ -553,7 +542,6 @@ impl App {
                 }
             }
             SettingChange::Locations(_) => {
-                self.turning_hermes_on = false;
                 let (applies, task) = self.apply_saved_filing(config.filing);
                 if matches!(applies, SavedFilingApplies::AtNextStart) {
                     let notice = self.lang.text(Msg::SettingsSavedNextStart).to_owned();

@@ -46,9 +46,6 @@ pub enum SettingChange {
     Load(Load),
     /// The `[hermes]` switch: off, nothing is watched and no model is called.
     HermesSwitch(bool),
-    /// The `[hermes]` `chat_keep_days`: chats unused this long are deleted at
-    /// start; `None` never.
-    HermesChatKeepDays(Option<u32>),
     /// `None` hands the file to the system default again.
     Program {
         kind: OpenKind,

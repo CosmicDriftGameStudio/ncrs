@@ -542,7 +542,6 @@ impl App {
             space: self.space.is_some(),
             mail: self.mail_is_read(),
             git: self.git_tabs.ids(),
-            hermes: self.hermes_chat.open && !self.mail_hermes_pane,
         }
     }
 
@@ -586,7 +585,6 @@ impl App {
     pub(in crate::app) fn mail_owns_side(&self, side: PanelSide) -> bool {
         self.mail_sides()
             && !(self.search.open && side == self.search.side)
-            && !(self.hermes_pane_shown() && side == self.mail_side.other())
             && (side == self.mail_side
                 || self
                     .mail
@@ -622,26 +620,6 @@ impl App {
 
     pub(in crate::app) fn filing_shown(&self) -> bool {
         ncrs_filing_view::is_open(&self.filing_view) && self.shown_tab == ShownTab::Filing
-    }
-
-    /// The chat has the whole window as a tab.
-    pub(in crate::app) fn hermes_tab_shown(&self) -> bool {
-        self.hermes_chat.open && self.shown_tab == ShownTab::Hermes
-    }
-
-    /// The chat stands beside the mail, in the panel opposite the list.
-    pub(in crate::app) fn hermes_pane_shown(&self) -> bool {
-        self.mail_hermes_pane && self.hermes_chat.open && self.mail_sides()
-    }
-
-    /// The pane has the keys.
-    pub(in crate::app) fn hermes_pane_focused(&self) -> bool {
-        self.hermes_pane_shown() && self.panels.active == self.mail_side.other()
-    }
-
-    /// The chat is what the user sees and what takes the keys.
-    pub(in crate::app) fn hermes_chat_shown(&self) -> bool {
-        self.hermes_tab_shown() || self.hermes_pane_focused()
     }
 
     pub(in crate::app) fn page_tabs(&self) -> Vec<titlebar::PageTabState> {
@@ -708,12 +686,6 @@ impl App {
             tabs.push(titlebar::PageTabState {
                 page: titlebar::PageTab::Filing(title),
                 active: self.shown_tab == ShownTab::Filing,
-            });
-        }
-        if self.hermes_chat.open && !self.mail_hermes_pane {
-            tabs.push(titlebar::PageTabState {
-                page: titlebar::PageTab::Hermes,
-                active: self.shown_tab == ShownTab::Hermes,
             });
         }
         tabs

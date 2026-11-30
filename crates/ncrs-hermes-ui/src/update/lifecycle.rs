@@ -384,10 +384,6 @@ pub fn update_filing(
             )));
         }
     }
-    if was_starting_over && !matches!(module.phase(), Phase::StartingOver) {
-        actions.push(Action::IndexReplaced);
-        actions.push(Action::OpenChat);
-    }
     let mut pipeline_started = false;
     if hermes.pipeline.is_none() && matches!(module.phase(), Phase::Ready) {
         let started = module.start_pipeline().ok();

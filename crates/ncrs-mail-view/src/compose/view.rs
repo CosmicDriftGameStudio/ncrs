@@ -49,7 +49,6 @@ const SCROLL_ID: &str = "mail-compose";
 const TEXT_HEIGHT: f32 = 240.0;
 const TEXT_HEIGHT_WITH_QUOTE: f32 = 170.0;
 const SEND_KEY: Named = Named::Enter;
-const HERMES_KEY: &str = "F2";
 const ATTACH_KEY: &str = "F5";
 
 /// The key that sends, as this platform spells it.
@@ -93,7 +92,7 @@ fn label_cell<'a>(label: &'a str, palette: &Palette) -> Element<'a, ComposeMessa
     .into()
 }
 
-/// "Senden", "Als Entwurf", "Verwerfen…" at the left, "Hermes schreibt den Text" at the right.
+/// "Senden", "Als Entwurf", "Verwerfen…".
 fn buttons<'a>(ctx: ViewCtx<'a>, is_enabled: bool) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
     let press = |message: ComposeMessage| is_enabled.then_some(message);
@@ -114,14 +113,6 @@ fn buttons<'a>(ctx: ViewCtx<'a>, is_enabled: bool) -> Element<'a, ComposeMessage
         kit::button(
             ctx.lang.text(Msg::MailViewComposeDiscardButton),
             press(ComposeMessage::AskDiscard),
-            Tone::Secondary,
-            palette,
-        ),
-        Space::new().width(Length::Fill),
-        kit::key_button(
-            ctx.lang.text(Msg::MailViewComposeHermesText),
-            HERMES_KEY,
-            press(ComposeMessage::HermesText),
             Tone::Secondary,
             palette,
         ),

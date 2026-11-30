@@ -102,7 +102,6 @@ key_actions! {
     Search => "search",
     QuickOpen => "quick_open",
     CommandLine => "command_line",
-    HermesChat => "hermes_chat",
     CommandPalette => "command_palette",
     FilingStatus => "filing_status",
     Rules => "rules",
@@ -210,8 +209,7 @@ impl KeyAction {
             | Self::TagDown
             | Self::TagUp
             | Self::TagAll
-            | Self::ClearTags
-            | Self::HermesChat => Reach::Both,
+            | Self::ClearTags => Reach::Both,
             Self::GoUp
             | Self::Open
             | Self::ShowProgress
@@ -316,7 +314,6 @@ impl KeyAction {
             self,
             Self::CommandLine
                 | Self::CommandPalette
-                | Self::HermesChat
                 | Self::NewFile
                 | Self::Rename
                 | Self::HistoryBack
@@ -436,7 +433,6 @@ impl KeyAction {
             | Self::First
             | Self::Last
             | Self::CommandLine
-            | Self::HermesChat
             | Self::CommandPalette
             | Self::FilingStatus
             | Self::Rules
@@ -503,7 +499,6 @@ impl KeyAction {
         match self {
             Self::CommandLine => false,
             Self::Quit
-            | Self::HermesChat
             | Self::SystemMonitor
             | Self::GoUp
             | Self::Open
@@ -628,7 +623,6 @@ impl KeyAction {
             Self::Move => Some(Msg::ShortcutMove),
             Self::Delete => Some(Msg::ShortcutDelete),
             Self::Mkdir => Some(Msg::ShortcutMkdir),
-            Self::HermesChat => Some(Msg::ShortcutHermesChat),
             _ => None,
         }
     }

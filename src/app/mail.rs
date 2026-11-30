@@ -438,7 +438,6 @@ impl App {
     pub(in crate::app) fn mail_form_waits_for_files(&self) -> bool {
         self.shown_tab == ShownTab::Panels
             && !self.overlay_is_open()
-            && !self.hermes_pane_focused()
             && !self.mail_owns_side(self.panels.active)
             && self
                 .mail
@@ -492,7 +491,6 @@ impl App {
 
     pub(in crate::app) fn close_mail(&mut self) {
         let was_open = self.open_pages();
-        self.mail_hermes_pane = false;
         if let Some(state) = self.mail.as_ref() {
             self.mail_last_read = MailLastRead {
                 sync: ncrs_mail_view::sync_text(state, self.mail_view_ctx(&[])),
@@ -605,9 +603,6 @@ impl App {
         &mut self,
         message: ncrs_mail_view::Message,
     ) -> Task<Message> {
-        if message == ncrs_mail_view::Message::SwitchPane && self.hermes_pane_focused() {
-            return self.leave_hermes_pane();
-        }
         let Some(ctx) = self.mail_ctx() else {
             return Task::none();
         };
@@ -666,7 +661,10 @@ impl App {
             }
             Ask::ShowActivity => self.show_hermes_page(HermesPage::Activity),
             Ask::ShowMail(id) => self.show_mail(id),
-            Ask::AskHermes(_) => self.update_hermes_chat(HermesChatMessage::Open),
+            Ask::StartHermes => {
+                self.show_setting(crate::messages::SettingsFeature::Index, None)
+            }
+            Ask::OpenSpace => self.open_space(),
             Ask::AllowImagesFrom(sender) => {
                 // The tab keeps the sender for this session; the file keeps it for the next.
                 if let Some(path) = self.config_path.as_deref() {
@@ -678,7 +676,7 @@ impl App {
                 Task::none()
             }
             // Nothing in Hermes opens a rule by its id yet; the arm waits for that entry point.
-            Ask::OpenRule(_) => self.update_hermes_chat(HermesChatMessage::Open),
+            Ask::OpenRule(_) => Task::none(),
             Ask::OpenFilingPlan(source) => self.open_mail_filing_plan(source),
             Ask::RuleFromMail(mail) => self.run_hermes_flow(|hermes, hermes_ctx| {
                 ncrs_hermes_ui::open_rule_form(hermes, None, Some(mail.id), None, hermes_ctx)
@@ -694,26 +692,6 @@ impl App {
                         ncrs_mail_view::ComposeMessage::AttachmentPicked(picked),
                     ))
                 }),
-            Ask::AskHermesForText(form) => {
-                let opened = self.update_hermes_chat(HermesChatMessage::Open);
-                if !self.hermes_chat.open {
-                    return opened;
-                }
-                let chat_ctx = self.hermes_chat_ctx();
-                let facts = ncrs_hermes_chat::MailDraftFacts {
-                    account: form.account,
-                    from: form.from,
-                    to: form.to,
-                    subject: form.subject,
-                    replied_text: form.replied_text,
-                    attachment_names: form.attachment_names,
-                    has_text: form.has_text,
-                };
-                let drafting =
-                    ncrs_hermes_chat::start_mail_draft(&mut self.hermes_chat, facts, &chat_ctx)
-                        .map(Message::HermesChat);
-                Task::batch([opened, drafting])
-            }
             Ask::FileMailTo {
                 mail,
                 target,

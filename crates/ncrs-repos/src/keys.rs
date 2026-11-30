@@ -59,6 +59,7 @@ impl ReposKeys {
                 table: "repos",
                 place_of,
                 name_of,
+                retired: &[],
             },
         )?;
         Ok(Self { table })

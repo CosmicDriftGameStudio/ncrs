@@ -1,6 +1,5 @@
 use crate::app::*;
 use crate::command_line::ShellOutcome;
-use crate::commands::command_of;
 
 const NONE: Modifiers = Modifiers::empty();
 
@@ -308,12 +307,4 @@ async fn an_overlay_that_opens_while_focused_takes_the_focus_away() {
     assert!(app.panels.volume_menu.is_some());
     assert!(!app.command_line_for_test().is_focused());
     assert!(!app.prompt_key_state().command_line);
-}
-
-#[test]
-fn f2_asks_hermes_and_labels_the_second_slot_while_the_command_line_is_a_command() {
-    assert!(command_of(KeyAction::CommandLine).is_some());
-    assert!(command_of(KeyAction::HermesChat).is_some());
-    let app = App::with_fixed_panels();
-    assert_eq!(app.function_keys[1], Some("Hermes"));
 }

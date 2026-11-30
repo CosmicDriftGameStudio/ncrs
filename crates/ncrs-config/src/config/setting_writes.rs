@@ -370,27 +370,6 @@ pub fn write_appearance(path: &Path, appearance: &Appearance) -> Result<Config, 
     )
 }
 
-pub fn hermes_chat_keep_days_setting(days: Option<u32>) -> Setting {
-    Setting {
-        tables: &[HERMES_TABLE],
-        key: "chat_keep_days",
-        value: days.map(|count| toml_edit::Value::from(i64::from(count))),
-    }
-}
-
-/// Sets `chat_keep_days` in `[hermes]`; `None` removes it. Same guarantees as
-/// [`write_theme_preset`].
-pub fn write_hermes_chat_keep_days(
-    path: &Path,
-    days: Option<u32>,
-) -> Result<Config, FilingWriteError> {
-    write_setting(
-        path,
-        hermes_chat_keep_days_setting(days),
-        home_from_env().as_deref(),
-    )
-}
-
 /// Sets `enabled` in `[hermes]`, the switch for every call to a model; same
 /// guarantees as [`write_theme_preset`].
 pub fn write_hermes_enabled(path: &Path, enabled: bool) -> Result<Config, FilingWriteError> {

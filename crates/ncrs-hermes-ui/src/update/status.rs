@@ -266,7 +266,7 @@ fn tick(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<M
     hermes.refresh_filing_snapshot(ctx.now);
     refresh_hermes_column(hermes, ctx);
     let settled = settle_reading_again(hermes, ctx, actions);
-    actions.push(Action::EnsureChatModel);
+    actions.push(Action::EnsureAiModel);
     watching::run_watching(hermes, ctx, actions);
     let counts = if hermes.live_pipeline().is_some() && hermes.filing_status.tick_wants_counts() {
         request_hermes_counts(hermes, ctx)

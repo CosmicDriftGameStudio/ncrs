@@ -38,8 +38,6 @@ mod ui_tests {
         let palette = ThemePreset::Cosmic.palette();
         let keys = SpaceKeys::defaults_for(true);
         let ctx = ViewCtx {
-            disk_warning: None,
-            space_key: "",
             lang: Language::German,
             palette: &palette,
             window: WINDOW,

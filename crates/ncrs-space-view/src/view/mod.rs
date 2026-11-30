@@ -20,7 +20,7 @@ use iced::widget::{column, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::kit::scrim;
-use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
+use ncrs_ui_kit::page_status_bar::{page_status_bar, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
     menu_rows_height, popup_layer, popup_menu_rows, popup_under_row, MenuRow, PopupEntry,
     RightPress, RowAnchor, POPUP_MENU_WIDTH,
@@ -150,7 +150,6 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
             hints.push((own(Shortcut::RemoveWorktrees), Msg::SpaceKeyRemoveWorktrees));
         }
         hints.extend([
-            (own(Shortcut::AskHermes), Msg::SpaceKeyHermes),
             ("Esc".to_owned(), Msg::SpaceKeyCloseResult),
         ]);
         return hints;
@@ -187,8 +186,7 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             line,
             right: right.as_deref(),
         },
-        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskHermes)
-            .map(|warning| warning.with_key(ctx.space_key)),
+        None,
         ctx.palette,
     )
 }

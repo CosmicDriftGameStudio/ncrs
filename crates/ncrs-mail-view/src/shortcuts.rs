@@ -20,7 +20,6 @@ pub enum Shortcut {
     Delete,
     Reply,
     ReplyAll,
-    AskHermes,
     NextMail,
     PreviousMail,
     Mailboxes,
@@ -35,7 +34,6 @@ impl Shortcut {
         Self::Delete,
         Self::Reply,
         Self::ReplyAll,
-        Self::AskHermes,
         Self::NextMail,
         Self::PreviousMail,
         Self::Mailboxes,
@@ -51,7 +49,6 @@ impl Shortcut {
             Self::Delete => "delete",
             Self::Reply => "reply",
             Self::ReplyAll => "reply_all",
-            Self::AskHermes => "ask_hermes",
             Self::NextMail => "next_mail",
             Self::PreviousMail => "previous_mail",
             Self::Mailboxes => "mailboxes",
@@ -85,7 +82,6 @@ impl Shortcut {
             Self::Delete => named(none, Named::F8),
             Self::Reply => (command, Key::Character("r".into())),
             Self::ReplyAll => (command | Modifiers::SHIFT, Key::Character("r".into())),
-            Self::AskHermes => named(none, Named::F2),
             Self::NextMail => named(Modifiers::ALT, Named::ArrowDown),
             Self::PreviousMail => named(Modifiers::ALT, Named::ArrowUp),
             Self::Mailboxes => named(Modifiers::ALT, Named::F1),
@@ -101,7 +97,6 @@ impl Shortcut {
             Self::Delete => Msg::MailViewKeyDelete,
             Self::Reply => Msg::MailViewKeyReply,
             Self::ReplyAll => Msg::MailViewKeyReplyAll,
-            Self::AskHermes => Msg::MailViewKeyHermes,
             Self::NextMail => Msg::MailViewKeyNext,
             Self::PreviousMail => Msg::MailViewKeyPrevious,
             Self::Mailboxes => Msg::MailViewKeyMailboxes,
@@ -117,7 +112,6 @@ impl Shortcut {
             Self::Delete => Message::Delete,
             Self::Reply => Message::Reply,
             Self::ReplyAll => Message::ReplyAll,
-            Self::AskHermes => Message::AskHermes,
             Self::NextMail => Message::NextMail,
             Self::PreviousMail => Message::PreviousMail,
             Self::Mailboxes => Message::OpenMailboxes,
@@ -170,6 +164,7 @@ impl MailKeys {
                         .get(index)
                         .map_or("", |shortcut| shortcut.name())
                 },
+                retired: &["ask_hermes"],
             },
         )?;
         Ok(Self { table })
@@ -224,9 +219,6 @@ fn compose_key(key: &Key, modifiers: Modifiers, mode: KeyMode) -> Option<Message
     match key.as_ref() {
         Key::Named(Named::Enter) if modifiers == command => {
             Some(Message::Compose(ComposeMessage::Send))
-        }
-        Key::Named(Named::F2) if modifiers.is_empty() => {
-            Some(Message::Compose(ComposeMessage::HermesText))
         }
         Key::Named(Named::Tab) if modifiers.is_empty() => {
             Some(Message::Compose(ComposeMessage::NextField))

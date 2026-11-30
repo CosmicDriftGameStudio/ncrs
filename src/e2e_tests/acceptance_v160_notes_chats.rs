@@ -1,27 +1,20 @@
-//! 1.6.0 acceptance, the notes (#296: sync, encryption, lock, recovery key)
-//! and the Hermes chat list (#297). The notes never touch the system
-//! keychain: their key lives in a store of the test. Hermes answers from the
-//! fixed sentences of the chat, no model is called.
+//! 1.6.0 acceptance, the notes (#296: sync, encryption, lock, recovery key). The
+//! notes never touch the system keychain: their key lives in a store of the test.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use iced::keyboard::key::Named;
-use iced::keyboard::{Key, Modifiers};
-use ncrs_hermes_chat::{ListMessage, Message as ChatMessage};
 use ncrs_notes::tree::RowKey;
 use ncrs_notes::vault::{MemoryKeyStore, Vault};
 use ncrs_notes::Seal;
-use ncrs_settings::message::{NotesEdit, SettingChange, SettingsMessage};
+use ncrs_settings::message::{NotesEdit, SettingsMessage};
 use ncrs_ui_kit::theme::size;
 use ncrs_user_verify::{Check, Denied, Scripted};
 
-use super::acceptance_v160::{pump_until, shoot, Live, World};
+use super::acceptance_v160::{shoot, Live, World};
 use super::Session;
-use crate::app::App;
-use crate::hermes_protocol::real_start::{boot_with, empty_store, pump_for};
-use crate::hermes_protocol::thread::{busy, is_ready};
+
 use crate::messages::{Message, SettingsFeature};
 
 const SECRET_TEXT: &str = "Krause Haustechnik, Telefon 089 1234567";
@@ -242,183 +235,4 @@ fn notes_sync_encryption_lock_and_recovery_key() {
         .expect("the recovery key is shown");
     ncrs_notes::crypt::NoteKey::from_recovery_text(&recovery).unwrap();
     shoot(&session.app, "32-notizen-wiederherstellungsschluessel");
-}
-
-const STORE_ON: &str = "[modules.filing]\nenabled = true\n";
-
-fn chats_dir(world: &World) -> PathBuf {
-    world.data.path().join("hermes").join("chats")
-}
-
-fn chat_files(world: &World) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(chats_dir(world)) else {
-        return Vec::new();
-    };
-    let mut files: Vec<PathBuf> = entries
-        .map(|entry| entry.unwrap().path())
-        .filter(|path| path.extension().is_some_and(|ext| ext == "json"))
-        .collect();
-    files.sort();
-    files
-}
-
-fn chat_world(label: &str) -> World {
-    let world = World::new(label, STORE_ON);
-    drop(ncrs_index::Index::create_plain(&world.data.path().join("index.db")).unwrap());
-    world
-}
-
-fn boot_ready(world: &World) -> Session<impl Live> {
-    let mut session = boot_with(world.data.path(), empty_store(), world.saved());
-    pump_until(&mut session, 30, is_ready);
-    session
-}
-
-fn say<P: Live>(session: &mut Session<P>, sentence: &str) {
-    session.send(Message::HermesChat(ChatMessage::InputChanged(
-        sentence.to_owned(),
-    )));
-    session.send(Message::HermesChat(ChatMessage::Submit));
-    pump_for(session, Duration::from_secs(60), |app| !busy(app));
-    assert!(!busy(&session.app), "Hermes answered");
-}
-
-fn listed(app: &App) -> Vec<(String, bool)> {
-    let today = chrono::Local::now().date_naive();
-    app.hermes_chat_for_test()
-        .chats()
-        .groups(today)
-        .into_iter()
-        .flat_map(|group| group.rows)
-        .filter(|row| !row.title.is_empty())
-        .map(|row| (row.title, row.marked))
-        .collect()
-}
-
-#[test]
-fn two_chats_are_listed_switched_kept_and_deleted() {
-    let world = chat_world("chats160");
-    let mut session = boot_ready(&world);
-    session.send(Message::HermesChat(ChatMessage::Open));
-    say(&mut session, "Sortier mir meine Rechnungen");
-    let old_chat = session
-        .app
-        .hermes_chat_for_test()
-        .chats()
-        .live()
-        .cloned()
-        .expect("the first chat is running");
-    session.send(Message::HermesChat(ChatMessage::NewChat));
-    say(
-        &mut session,
-        "Wo liegt der Mietvertrag für die Wohnung in der Lindenstraße, den ich damals nach dem Einzug im Frühjahr unterschrieben habe, und gehört das Übergabeprotokoll mit den Fotos der Zählerstände eigentlich zu denselben Unterlagen oder liegt es in einem anderen Ordner bei den Rechnungen vom Vermieter? Ich suche außerdem die Kündigung vom letzten Jahr und alles, was zur Nebenkostenabrechnung 2024 gehört.",
-    );
-
-    assert_eq!(chat_files(&world).len(), 2, "both chats are on disk");
-    let rows = listed(&session.app);
-    assert_eq!(rows.len(), 2, "{rows:?}");
-    assert!(rows.iter().any(|(title, _)| title.contains("Rechnungen")));
-    assert!(rows.iter().any(|(title, _)| title.contains("Mietvertrag")));
-    shoot(&session.app, "33-hermes-chatliste-gruppiert");
-
-    // Showing the older chat and writing in it goes on in it, with both turns.
-    session.send(Message::HermesChat(ChatMessage::List(ListMessage::Show(
-        old_chat.clone(),
-    ))));
-    assert!(session.app.hermes_chat_for_test().chats().is_read_only());
-    say(&mut session, "Und die Versicherungen dazu");
-    let chats = session.app.hermes_chat_for_test().chats();
-    assert!(
-        !chats.is_read_only(),
-        "the old chat is the running one again"
-    );
-    assert_eq!(chats.live(), Some(&old_chat));
-    assert!(chats
-        .title_of_shown()
-        .is_some_and(|title| title.contains("Rechnungen")));
-    let thread = crate::hermes_protocol::thread::whole_thread(&session.app);
-    assert!(
-        thread.contains("Rechnungen") && thread.contains("Versicherungen"),
-        "{thread}"
-    );
-    assert_eq!(chat_files(&world).len(), 2, "no third chat");
-    shoot(&session.app, "34-hermes-alter-chat-weitergefuehrt");
-
-    // A restart on the same data folder: both are still there.
-    drop(session);
-    let mut restarted = boot_ready(&world);
-    restarted.send(Message::HermesChat(ChatMessage::Open));
-    assert_eq!(listed(&restarted.app).len(), 2);
-    assert_eq!(chat_files(&world).len(), 2);
-    shoot(&restarted.app, "35-hermes-chatliste-nach-neustart");
-
-    // Mark both with Space, delete them. After a start the empty new chat is on top.
-    restarted.press_with(Key::Named(Named::ArrowDown), Modifiers::COMMAND);
-    restarted.press(Key::Named(Named::Space));
-    restarted.press_with(Key::Named(Named::ArrowDown), Modifiers::COMMAND);
-    restarted.press(Key::Named(Named::Space));
-    assert!(
-        listed(&restarted.app).iter().all(|(_, marked)| *marked),
-        "{:?}",
-        listed(&restarted.app)
-    );
-    shoot(&restarted.app, "36-hermes-chats-markiert");
-    restarted.send(Message::HermesChat(ChatMessage::List(
-        ListMessage::DeleteMarked,
-    )));
-    assert!(chat_files(&world).is_empty(), "the files are gone");
-    assert!(listed(&restarted.app).is_empty());
-}
-
-fn chat_json(id: &str, title: &str, updated: i64) -> String {
-    format!(
-        "{{\n  \"id\": \"{id}\",\n  \"title\": \"{title}\",\n  \"created\": {updated},\n  \"updated\": {updated},\n  \"status\": \"done\",\n  \"lines\": [\n    {{ \"from\": \"user\", \"text\": \"{title}\" }},\n    {{ \"from\": \"hermes\", \"text\": \"Erledigt.\" }}\n  ]\n}}\n"
-    )
-}
-
-#[test]
-fn chats_older_than_the_chosen_days_are_removed_at_start() {
-    let world = chat_world("chats-old160");
-    let mut session = boot_ready(&world);
-    session.send(Message::Settings(SettingsMessage::Toggle));
-    session.send(Message::Settings(SettingsMessage::Select(
-        SettingsFeature::Ai,
-    )));
-    session.send(Message::Settings(SettingsMessage::Change(
-        SettingChange::HermesChatKeepDays(Some(30)),
-    )));
-    let config = std::fs::read_to_string(world.data.path().join("config.toml")).unwrap();
-    assert!(config.contains("chat_keep_days = 30"), "{config}");
-    assert_eq!(
-        session.app.hermes_chat_for_test().chat_keep_days(),
-        Some(30)
-    );
-    shoot(&session.app, "38-einstellungen-hermes-chats-loeschen-nach");
-    drop(session);
-
-    let now = chrono::Local::now().timestamp();
-    let day = 86_400;
-    let dir = chats_dir(&world);
-    std::fs::create_dir_all(&dir).unwrap();
-    let old = dir.join("000000000001-000.json");
-    let recent = dir.join("000000000002-000.json");
-    std::fs::write(
-        &old,
-        chat_json("000000000001-000", "Alte Rechnungen", now - 45 * day),
-    )
-    .unwrap();
-    std::fs::write(
-        &recent,
-        chat_json("000000000002-000", "Neue Belege", now - 2 * day),
-    )
-    .unwrap();
-
-    let mut restarted = boot_ready(&world);
-    restarted.send(Message::HermesChat(ChatMessage::Open));
-    assert!(!old.exists(), "the 45 days old chat is removed at start");
-    assert!(recent.is_file(), "the chat of two days ago stays");
-    let rows = listed(&restarted.app);
-    assert_eq!(rows.len(), 1, "{rows:?}");
-    assert!(rows[0].0.contains("Neue Belege"));
-    shoot(&restarted.app, "39-hermes-chatliste-nach-aufraeumen");
 }

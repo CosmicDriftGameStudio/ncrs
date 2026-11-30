@@ -33,14 +33,6 @@ pub fn menu_items(state: &State) -> Vec<MenuItem> {
             is_danger: false,
         },
         MenuItem {
-            label: Msg::SpaceAsk,
-            key: Shortcut::AskHermes,
-            entry: MenuEntry::AskHermes,
-            enabled: true,
-            starts_group: true,
-            is_danger: false,
-        },
-        MenuItem {
             label: Msg::SpaceDeleteOnlyThis,
             key: Shortcut::DeleteOnlyThis,
             entry: MenuEntry::DeleteOnlyThis,

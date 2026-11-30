@@ -170,8 +170,6 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             question: ctx.lang.text(Msg::SpacePaneQuestion),
             stamp,
             answer,
-            field_hint: ctx.lang.text(Msg::SpacePaneField),
-            on_field: Message::AskHermes,
         },
         ctx.palette,
     )

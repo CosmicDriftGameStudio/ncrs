@@ -14,7 +14,7 @@ use crate::i18n::{Language, Msg};
 use crate::messages::PanelMessage;
 use crate::messages::{GitTabId, ShownTab};
 use crate::messages::{
-    HermesChatMessage, HitListMessage, Message, PanelSide, ResizeEdge, SettingsMessage,
+    HitListMessage, Message, PanelSide, ResizeEdge, SettingsMessage,
     TitleBarMessage,
 };
 use crate::palette::Palette;
@@ -30,7 +30,6 @@ pub const REPOS_TAB_ID: &str = "title-tab-repos";
 pub const SPACE_TAB_ID: &str = "title-tab-space";
 pub const MAIL_TAB_ID: &str = "title-tab-mail";
 pub const GIT_TAB_ID: &str = "title-tab-git";
-pub const HERMES_TAB_ID: &str = "title-tab-hermes";
 /// Characters of room the cross of a hit list tab takes from its title.
 const CROSS_CHARS: usize = 3;
 
@@ -86,7 +85,6 @@ pub enum PageTab {
     Filing(String),
     /// A Git tab; the title is already worded, the name is the repository alone.
     Git(GitTabId, String, String),
-    Hermes,
 }
 
 pub struct PageTabState {
@@ -300,16 +298,6 @@ pub fn view<'a>(bar: &TitleBar<'a>) -> Element<'a, Message> {
                     Message::FilingView(ncrs_filing_view::Message::Cancel),
                 ),
                 wide_fit(fit),
-            ),
-            PageTab::Hermes => page_tab(
-                lang.text(Msg::HermesChatTitle),
-                HERMES_TAB_ID,
-                open.active,
-                (
-                    ShownTab::Hermes,
-                    Message::HermesChat(HermesChatMessage::Close),
-                ),
-                fit,
             ),
         });
     }

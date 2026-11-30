@@ -13,7 +13,6 @@ pub use ncrs_core::PanelSide;
 pub use ncrs_files::hit_list::HitListMessage;
 pub use ncrs_files::message::PanelMessage;
 pub use ncrs_files::MenuMessage;
-pub use ncrs_hermes_chat::Message as HermesChatMessage;
 #[cfg(test)]
 pub use ncrs_hermes_ui::message::RuleFormMessage;
 pub use ncrs_hermes_ui::message::{
@@ -211,8 +210,6 @@ pub enum Message {
     SpaceHintDue,
     /// The drive of the home folder was measured for the hint of the status bar.
     SpaceHintMeasured(Option<ncrs_os_probe::VolumeSpace>),
-    /// The measure that the Hermes chat asked for.
-    SpaceHermesMeasured(Option<std::sync::Arc<ncrs_space::Scan>>),
     /// Putting the files of the Platz tab in the trash, or bringing them back, failed.
     SpaceTrashFailed(String),
     /// The undo of the last own-trash run came back: how many files returned and how many stayed.
@@ -247,13 +244,6 @@ pub enum Message {
     HitList(HitListMessage),
     // --- The trial and the purchase of the App Store build ---
     Store(StoreMessage),
-
-    // --- The Hermes chat (F2) ---
-    HermesChat(HermesChatMessage),
-    /// Shift+F2 in the chat: the chat closes and the command line takes the focus.
-    HermesChatToCommandLine,
-    /// A key of the card in the chat, or the key back to the input.
-    HermesChatKey(ncrs_hermes_chat::ChatKey),
 
     // --- Filing module: the index and its first-start questions ---
     Filing(FilingMessage),
@@ -377,7 +367,6 @@ pub enum ShownTab {
     Space,
     Mail,
     Filing,
-    Hermes,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

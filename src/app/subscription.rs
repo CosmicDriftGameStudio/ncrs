@@ -186,12 +186,6 @@ impl App {
             } else {
                 Subscription::none()
             },
-            if self.hermes_chat_is_working() {
-                iced::time::every(HERMES_CHAT_TICK_EVERY)
-                    .map(|_| Message::HermesChat(HermesChatMessage::WorkTick))
-            } else {
-                Subscription::none()
-            },
             // The bar of a running model download reads a counter the download
             // thread fills; nothing else wakes the view.
             if self.settings.ai_model_download_runs() {

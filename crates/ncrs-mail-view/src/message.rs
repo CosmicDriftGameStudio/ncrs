@@ -119,7 +119,8 @@ pub enum Message {
     OutboxOpenDraft,
     /// Tab while the question about the draft is open.
     ComposeSwitchAsk,
-    AskHermes,
+    /// The pill of the disk warning: the Platz tab opens.
+    OpenSpace,
     /// "Aktivität" in the state band of the mail read big.
     ShowActivity,
     /// A row of "Frühere Mails von …" (the place in the list): the mail is read in this tab.

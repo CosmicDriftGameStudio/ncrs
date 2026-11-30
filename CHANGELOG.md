@@ -13,8 +13,8 @@ All notable changes to this project are documented here. The format follows
   stay in the system keychain. Mails and their attachments go into the index and
   the search, and a file shows the mail it came from.
 - A Mail tab with the list of all inboxes or one mailbox, the mail beside it or
-  read big, reply, files sent by mail, a menu on each row, and Hermes inside the
-  tab. Deleting a mail takes `F8` and a confirmation, and ncrs never deletes
+  read big, reply, files sent by mail, and a menu on each row. Deleting a mail
+  takes `F8` and a confirmation, and ncrs never deletes
   one by itself.
 - Sorting works on mail: a mailbox as a source, conditions on subject, sender,
   attachment name, account and folder, and a mail part in a rule (move the mail
@@ -31,6 +31,9 @@ All notable changes to this project are documented here. The format follows
 
 - Settings › Servers is now Settings › Accounts and holds the mail accounts as
   well as the SFTP servers.
+- The Hermes chat is gone, and `F2` is free again. Sorting is set up and run on
+  the Hermes pages of the settings tab; saved chats are deleted at the start, and
+  the setting "Delete chats after" with them.
 
 ### Fixed
 

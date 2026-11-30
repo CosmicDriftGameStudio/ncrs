@@ -385,11 +385,6 @@ impl App {
         self.shown_tab
     }
 
-    /// Whether the Hermes chat tab exists, shown or not.
-    pub fn hermes_chat_open_for_test(&self) -> bool {
-        self.hermes_chat.open
-    }
-
     /// Replaces the clipboard read, so a paste never touches the developer's
     /// real clipboard.
     pub fn with_clipboard_reader_for_test(
@@ -643,80 +638,14 @@ impl App {
         self
     }
 
-    /// The state of the Hermes chat, for tests that look into it.
-    pub fn hermes_chat_for_test(&self) -> &ncrs_hermes_chat::State {
-        &self.hermes_chat
-    }
-
     /// The filing tab: the protocol run reads what it plans.
     pub fn filing_session_for_test(&self) -> Option<&ncrs_filing_view::Session> {
         self.filing_view.session.as_ref()
     }
 
-    /// Starts the filing module of an app that is already running (the
-    /// protocol run needs the tokio context of its session for it).
-    pub fn start_filing_for_test(
-        &mut self,
-        filing: &crate::config::Filing,
-        db_path: Option<PathBuf>,
-        store: Arc<dyn ncrs_index::KeyStore + Send + Sync>,
-    ) -> Task<Message> {
-        self.hermes.index_path = db_path;
-        self.hermes.key_store = Some(ncrs_hermes_ui::KeyStoreHandle(store));
-        self.start_filing_module(filing)
-    }
-
-    /// The config file the app writes to, for the protocol run that sets
-    /// folder roles.
-    pub fn set_config_path_for_test(&mut self, path: PathBuf) {
-        self.config_path = Some(path);
-    }
-
-    /// A panel, for the protocol run that looks at what it shows.
-    pub fn panel_for_test(&self, side: PanelSide) -> &PanelState {
-        self.panel(side)
-    }
-
     /// The sources as the saved config has them.
     pub fn sources_for_test(&self) -> &[ncrs_config::config::SourceSetting] {
         &self.hermes.filing_config.sources
-    }
-
-    /// The pipeline is up and has nothing to do.
-    pub fn pipeline_is_idle_for_test(&self) -> bool {
-        self.hermes
-            .live_pipeline()
-            .is_some_and(|runner| runner.state() == ncrs_pipeline::RunnerState::Idle)
-    }
-
-    /// Runner state and waiting files per step, as text for the protocol's
-    /// progress line, and whether the watched sources are filing right now.
-    pub fn pipeline_status_for_test(&self) -> (String, String, bool) {
-        let filing_now = self.hermes.watching.is_running();
-        let Some(runner) = self.hermes.live_pipeline() else {
-            return ("none".to_owned(), String::new(), filing_now);
-        };
-        let snapshot = runner.snapshot();
-        let queues = snapshot
-            .steps
-            .iter()
-            .map(|step| format!("{} {}", step.name, step.waiting))
-            .collect::<Vec<_>>()
-            .join(", ");
-        (format!("{:?}", snapshot.state), queues, filing_now)
-    }
-
-    /// Whether the app allows the background filing, and whether the
-    /// filing tab holds a folder back.
-    pub fn continuous_gates_for_test(&self) -> (bool, bool) {
-        (
-            self.changes_allowed(),
-            ncrs_filing_view::busy_source(&self.filing_view).is_some(),
-        )
-    }
-
-    pub fn jobs_busy_for_test(&self) -> bool {
-        self.jobs.is_busy()
     }
 
     /// The filing module, for the protocol run that waits for its start.

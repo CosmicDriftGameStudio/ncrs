@@ -473,7 +473,6 @@ fn the_row_menu_opens_from_the_keyboard_and_delete_only_this_asks_about_that_row
     send(&mut state, Message::OpenMenuKey, &ctx);
     assert!(state.menu_open());
     send(&mut state, Message::MenuDown, &ctx);
-    send(&mut state, Message::MenuDown, &ctx);
     send(&mut state, Message::MenuEnter, &ctx);
     assert!(!state.menu_open());
     let ask = state.confirm().unwrap();
@@ -483,16 +482,12 @@ fn the_row_menu_opens_from_the_keyboard_and_delete_only_this_asks_about_that_row
 }
 
 #[test]
-fn the_menu_entries_show_in_panel_and_ask_hermes_answer_with_actions() {
+fn the_menu_entry_show_in_panel_and_the_grant_answer_with_actions() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
     send(&mut state, Message::RowPressed(path(CACHE_ROW)), &ctx);
     let actions = send(&mut state, Message::ShowInPanelAtCursor, &ctx);
     assert_eq!(actions, [Action::ShowInPanel(path(CACHE_ROW))]);
-    assert_eq!(
-        send(&mut state, Message::AskHermes, &ctx),
-        [Action::AskHermes]
-    );
     assert_eq!(
         send(&mut state, Message::GrantHome, &ctx),
         [Action::GrantHome]
@@ -685,7 +680,7 @@ fn every_key_of_the_tab_does_what_the_plan_says() {
     );
     assert_eq!(
         press(&keys, Key::Named(Named::F2), Modifiers::empty()),
-        Some(Message::AskHermes)
+        None
     );
     assert_eq!(
         press(&keys, letter("f"), command | Modifiers::ALT),

@@ -33,7 +33,6 @@ pub fn write_setting_change(
         SettingChange::Git(settings) => config::write_git(path, &settings),
         SettingChange::Load(load) => config::write_filing_load(path, load),
         SettingChange::HermesSwitch(enabled) => config::write_hermes_enabled(path, enabled),
-        SettingChange::HermesChatKeepDays(days) => config::write_hermes_chat_keep_days(path, days),
         SettingChange::Program { kind, line } => config::write_program(path, kind, line.as_ref()),
         SettingChange::VscodeTheme(Some(file)) => config::write_vscode_theme(path, &file),
         SettingChange::VscodeTheme(None) => config::remove_vscode_theme(path),

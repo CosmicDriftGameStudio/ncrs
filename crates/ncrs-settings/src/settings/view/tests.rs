@@ -670,12 +670,6 @@ fn the_keyboard_starts_the_ai_page_on_the_hermes_switch() {
         keys.first(),
         Some(ncrs_ui_kit::setting_rows::RowKey::Choice { .. })
     ));
-    let ai_labels = rows_of(SettingsFeature::Ai, &state, Language::English);
-    assert!(ai_labels.contains(
-        &Language::English
-            .text(Msg::SettingsHermesRowChatKeep)
-            .to_owned()
-    ));
 }
 
 const FAR_SERVER: &str = "[modules.filing.ai]\nenabled = true\nprovider = \"http\"\n\

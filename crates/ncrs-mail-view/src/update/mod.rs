@@ -746,8 +746,8 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::ComposeSwitchAsk => compose::switch_ask_focus(state),
         Message::ShowActivity => ask(Action::ShowActivity),
         Message::OpenEarlier(place) => open_earlier(state, place),
-        Message::AskHermes => ask(Action::AskHermes(state.current().map(MailItem::reference))),
-        Message::StartHermes => ask(Action::AskHermes(None)),
+        Message::OpenSpace => ask(Action::OpenSpace),
+        Message::StartHermes => ask(Action::StartHermes),
         Message::OpenMailboxes => ask(Action::OpenMailboxMenu),
         Message::ChooseScope(scope) => choose_scope(state, scope, ctx),
         Message::OpenAccounts => ask(Action::OpenAccounts {

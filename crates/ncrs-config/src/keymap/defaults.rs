@@ -255,10 +255,6 @@ pub fn default_bindings_for(mac: bool) -> Vec<(KeyAction, Binding)> {
             A::QuickOpen,
             Binding::with_modifiers(Character("p".into()), command),
         ),
-        // F2 was the classic user menu, the key that ran user commands;
-        // here it asks Hermes for help. Alt+F2 stays the right drive menu, the
-        // command line is on Shift+F2.
-        (A::HermesChat, Binding::key(KeyNamed(F2))),
         (
             A::CommandLine,
             Binding::with_modifiers(KeyNamed(F2), Modifiers::SHIFT),

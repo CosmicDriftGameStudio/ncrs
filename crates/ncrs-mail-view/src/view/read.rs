@@ -80,7 +80,6 @@ fn buttons<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Message>> 
         ),
         key_button(Shortcut::Reply),
         key_button(Shortcut::ReplyAll),
-        key_button(Shortcut::AskHermes),
     ]
 }
 

@@ -395,7 +395,7 @@ fn the_font_size_is_chosen_by_keyboard_and_saved() {
     );
 }
 
-/// A session with the settings, the monitor and the chat open, the chat shown.
+/// A session with the settings and the monitor open, the monitor shown.
 fn session_with_every_tab_open(
     dir: &Path,
 ) -> Session<impl iced::Program<State = App, Message = Message> + 'static> {
@@ -408,19 +408,11 @@ fn session_with_every_tab_open(
     redraw(&mut session);
     assert!(session.app.monitor_for_test().is_open(), "no monitor");
     assert_eq!(session.app.shown_tab_for_test(), ShownTab::Monitor);
-    session.press(Key::Named(Named::F2));
-    session.settle();
-    redraw(&mut session);
-    assert_eq!(session.app.shown_tab_for_test(), ShownTab::Hermes);
-    assert!(
-        session.app.monitor_for_test().is_open(),
-        "the chat closed the monitor"
-    );
     session
 }
 
 #[test]
-fn ctrl_tab_walks_the_circle_of_panels_settings_monitor_and_chat_and_back() {
+fn ctrl_tab_walks_the_circle_of_panels_settings_and_monitor_and_back() {
     use crate::messages::ShownTab;
     let dir = scratch("tab-circle");
     let mut session = session_with_every_tab_open(dir.path());
@@ -433,7 +425,7 @@ fn ctrl_tab_walks_the_circle_of_panels_settings_monitor_and_chat_and_back() {
     // Tab stays inside the shown tab; only Ctrl+Tab walks the open tabs.
     session.press(Key::Named(Named::Tab));
     session.settle();
-    assert_eq!(stop(&session).0, ShownTab::Hermes);
+    assert_eq!(stop(&session).0, ShownTab::Monitor);
     session.press_with(Key::Named(Named::Tab), Modifiers::CTRL);
     session.settle();
     assert_eq!(stop(&session), (ShownTab::Panels, PanelSide::Left));
@@ -449,7 +441,6 @@ fn ctrl_tab_walks_the_circle_of_panels_settings_monitor_and_chat_and_back() {
     let forward = [
         ShownTab::Settings,
         ShownTab::Monitor,
-        ShownTab::Hermes,
         ShownTab::Panels,
     ];
     for expected in forward {
@@ -460,7 +451,6 @@ fn ctrl_tab_walks_the_circle_of_panels_settings_monitor_and_chat_and_back() {
     // Changing the tab keeps the active panel.
     assert_eq!(stop(&session), (ShownTab::Panels, PanelSide::Right));
     let backward = [
-        ShownTab::Hermes,
         ShownTab::Monitor,
         ShownTab::Settings,
         ShownTab::Panels,
@@ -475,15 +465,10 @@ fn ctrl_tab_walks_the_circle_of_panels_settings_monitor_and_chat_and_back() {
     assert_eq!(stop(&session), (ShownTab::Panels, PanelSide::Left));
     session.press_with(Key::Named(Named::Tab), Modifiers::CTRL);
     session.press_with(Key::Named(Named::Tab), Modifiers::CTRL);
-    session.press_with(Key::Named(Named::Tab), Modifiers::CTRL);
     session.settle();
     assert!(session.app.settings_for_test().is_some(), "Settings closed");
     assert!(session.app.monitor_for_test().is_open(), "Monitor closed");
-    assert!(session.app.hermes_chat_open_for_test(), "Hermes closed");
-
-    // On the chat tab the settings key shows the open settings tab, and F12
-    // on the settings tab shows the open monitor tab; neither closes.
-    assert_eq!(session.app.shown_tab_for_test(), ShownTab::Hermes);
+    assert_eq!(session.app.shown_tab_for_test(), ShownTab::Monitor);
     session.press_with(Key::Character(",".into()), Modifiers::COMMAND);
     session.settle();
     redraw(&mut session);
@@ -492,12 +477,8 @@ fn ctrl_tab_walks_the_circle_of_panels_settings_monitor_and_chat_and_back() {
     session.settle();
     redraw(&mut session);
     assert_eq!(session.app.shown_tab_for_test(), ShownTab::Monitor);
-    session.press(Key::Named(Named::F2));
-    session.settle();
-    assert_eq!(session.app.shown_tab_for_test(), ShownTab::Hermes);
     assert!(session.app.settings_for_test().is_some(), "Settings closed");
     assert!(session.app.monitor_for_test().is_open(), "Monitor closed");
-    assert!(session.app.hermes_chat_open_for_test(), "Hermes closed");
 }
 
 fn pasted_text() -> iced::Task<Option<crate::clipboard_paste::PastedContent>> {

@@ -48,7 +48,7 @@ impl App {
         let restore_last_key = self
             .keymap
             .shortcut_label(&KeyAction::RestoreLastDeletion.message());
-        self.ensure_chat_model();
+        self.ensure_ai_model();
         let mut ops = std::mem::take(&mut self.ops);
         let outcome = step(
             &mut ops,
@@ -77,7 +77,7 @@ impl App {
                     .as_ref()
                     .and_then(FilingModule::query_access)
                     .map(|access| Arc::new(access) as Arc<dyn ncrs_index::SearchIndex>),
-                model: self.chat_ai_on().then(|| self.chat_model.clone()).flatten(),
+                model: self.hermes_model.clone(),
             },
             &self.panels,
         );

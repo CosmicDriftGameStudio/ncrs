@@ -164,8 +164,6 @@ mod folder_size_tests;
 #[cfg(test)]
 mod handoff_tests;
 #[cfg(test)]
-mod hermes_chat_ai_tests;
-#[cfg(test)]
 mod hermes_model_order_tests;
 #[cfg(test)]
 mod hermes_roles_and_off_tests;
@@ -173,14 +171,7 @@ mod hermes_roles_and_off_tests;
 mod receiver_stream_tests;
 
 #[cfg(test)]
-#[cfg(test)]
-mod hermes_chat_areas_ui_tests;
-#[cfg(test)]
-mod hermes_chat_ui_tests;
-mod hermes_flow_matrix_shots;
-#[cfg(test)]
 mod hermes_protection_tests;
-mod hermes_real_model_tests;
 #[cfg(test)]
 mod hit_list_tests;
 #[cfg(test)]
@@ -190,9 +181,7 @@ mod monitor_tests;
 #[cfg(test)]
 mod conflict_folder_ui_tests;
 #[cfg(test)]
-mod hermes_tab_tests;
 #[cfg(test)]
-mod hermes_tab_ui_tests;
 #[cfg(test)]
 mod one_concept_ui_tests;
 #[cfg(test)]

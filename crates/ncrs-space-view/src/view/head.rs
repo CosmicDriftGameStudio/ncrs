@@ -241,13 +241,6 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         };
         line = line
             .push(kit::key_button(
-                ctx.lang.text(Msg::SpaceAsk),
-                &ctx.keys.label(Shortcut::AskHermes),
-                Some(Message::AskHermes),
-                Tone::Secondary,
-                palette,
-            ))
-            .push(kit::key_button(
                 &delete_label,
                 &ctx.keys.label(Shortcut::DeleteSafe),
                 (idle && safe_ticked > 0).then_some(Message::DeleteSafe),

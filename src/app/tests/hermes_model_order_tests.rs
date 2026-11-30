@@ -80,7 +80,7 @@ fn assert_hermes_uses_the_server(app: &mut App) {
     assert_eq!(
         models_asked(app),
         (true, true),
-        "the chat and the rename get the server"
+        "the field AI and the rename get the server"
     );
 }
 
@@ -151,11 +151,10 @@ async fn switch_hermes(app: &mut App, on: bool) {
     .await;
 }
 
-/// What the chat and the batch rename are given to ask.
+/// What the batch rename and the other field AI are given to ask.
 fn models_asked(app: &mut App) -> (bool, bool) {
-    app.ensure_chat_model();
-    let chat = app.hermes_chat_ctx();
-    (chat.ai_on, chat.model.is_some())
+    app.ensure_ai_model();
+    (app.hermes.filing_config.hermes_on(), app.hermes_model.is_some())
 }
 
 #[tokio::test]
@@ -275,8 +274,8 @@ async fn the_reported_bug_download_then_a_server_on_127_0_0_1_gets_the_chat_call
         AiSetting::Http { .. }
     ));
     assert!(!config_text(&config_dir).contains("[modules.filing.ai]\nenabled"));
-    app.ensure_chat_model();
-    let model = app.chat_model.clone().expect("the chat has the server");
+    app.ensure_ai_model();
+    let model = app.hermes_model.clone().expect("the field AI has the server");
     let turn = ncrs_ai::ChatTurn {
         message: "hello".to_owned(),
         question: None,
@@ -291,7 +290,7 @@ async fn the_reported_bug_download_then_a_server_on_127_0_0_1_gets_the_chat_call
 }
 
 #[tokio::test]
-async fn the_switch_off_is_in_the_file_and_leaves_no_chat_model_and_on_brings_it_back() {
+async fn the_switch_off_is_in_the_file_and_leaves_no_model_and_on_brings_it_back() {
     let config_dir = tempfile::tempdir().unwrap();
     let mut app = app_on_the_index_page(&config_dir);
     set_up_the_server_on_localhost(&mut app).await;
@@ -301,14 +300,14 @@ async fn the_switch_off_is_in_the_file_and_leaves_no_chat_model_and_on_brings_it
 
     assert!(config_text(&config_dir).contains("[hermes]\nenabled = false"));
     assert_eq!(app.hermes.filing_config.ai, AiSetting::Off);
-    app.ensure_chat_model();
-    assert!(app.chat_model.is_none());
+    app.ensure_ai_model();
+    assert!(app.hermes_model.is_none());
     assert_eq!(models_asked(&mut app), (false, false));
 
     switch_hermes(&mut app, true).await;
 
     assert_hermes_uses_the_server(&mut app);
-    assert!(app.chat_model.is_some());
+    assert!(app.hermes_model.is_some());
 }
 
 fn the_index_ai_state(app: &App) -> ncrs_settings::facts::AiState {

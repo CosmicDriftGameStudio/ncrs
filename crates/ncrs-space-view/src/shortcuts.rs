@@ -15,7 +15,6 @@ pub enum Shortcut {
     RemoveWorktrees,
     Rescan,
     Retry,
-    AskHermes,
     ShowInPanel,
     DeleteOnlyThis,
     Filter,
@@ -32,7 +31,6 @@ impl Shortcut {
         Self::RemoveWorktrees,
         Self::Rescan,
         Self::Retry,
-        Self::AskHermes,
         Self::ShowInPanel,
         Self::DeleteOnlyThis,
         Self::Filter,
@@ -50,7 +48,6 @@ impl Shortcut {
             Self::RemoveWorktrees => "remove_worktrees",
             Self::Rescan => "rescan",
             Self::Retry => "retry",
-            Self::AskHermes => "ask_hermes",
             Self::ShowInPanel => "show_in_panel",
             Self::DeleteOnlyThis => "delete_only_this",
             Self::Filter => "filter",
@@ -82,7 +79,7 @@ impl Shortcut {
     pub const fn shares_an_app_key(self) -> bool {
         matches!(
             self,
-            Self::AskHermes | Self::DeleteOnlyThis | Self::UndoTrash
+            Self::DeleteOnlyThis | Self::UndoTrash
         )
     }
 
@@ -96,7 +93,6 @@ impl Shortcut {
             Self::RemoveWorktrees => named(shifted, Named::Enter),
             Self::Rescan => letter(command, "r"),
             Self::Retry => letter(shifted, "r"),
-            Self::AskHermes => named(Modifiers::empty(), Named::F2),
             Self::ShowInPanel => letter(command | Modifiers::ALT, "f"),
             Self::DeleteOnlyThis => named(Modifiers::empty(), Named::F8),
             Self::Filter => letter(Modifiers::empty(), "/"),
@@ -127,7 +123,6 @@ impl Shortcut {
             Self::RemoveWorktrees => Msg::SpaceCommandRemoveWorktrees,
             Self::Rescan => Msg::SpaceCommandRescan,
             Self::Retry => Msg::SpaceCommandRetry,
-            Self::AskHermes => Msg::SpaceCommandAsk,
             Self::ShowInPanel => Msg::SpaceCommandShowInPanel,
             Self::DeleteOnlyThis => Msg::SpaceCommandDeleteOne,
             Self::Filter => Msg::SpaceCommandFilter,
@@ -145,7 +140,6 @@ impl Shortcut {
             Self::RemoveWorktrees => Message::RemoveWorktrees,
             Self::Rescan => Message::Rescan,
             Self::Retry => Message::Retry,
-            Self::AskHermes => Message::AskHermes,
             Self::ShowInPanel => Message::ShowInPanelAtCursor,
             Self::DeleteOnlyThis => Message::DeleteOnlyThis,
             Self::Filter => Message::FocusFilter,

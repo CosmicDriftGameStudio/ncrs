@@ -12,7 +12,7 @@ mod update;
 mod view;
 
 pub use message::Message;
-pub use open::{compose_facts, open_files, set_compose_text, start_files, ComposeFacts};
+pub use open::{open_files, start_files};
 pub use outbox::{open_draft, outbox_words, resend, unsent_drafts, Outbox, OutboxWords};
 pub use outgoing::{run_send, sending};
 pub use state::{Compose, Field, Phase, SendFailureKind, SendResult};

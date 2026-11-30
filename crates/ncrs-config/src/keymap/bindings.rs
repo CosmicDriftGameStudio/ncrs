@@ -9,7 +9,7 @@ pub struct KeymapError {
 
 /// Action names earlier versions accepted under `[keys]`. A config that still
 /// lists one must keep loading, so they are skipped instead of rejected.
-const RETIRED_ACTION_NAMES: [&str; 13] = [
+const RETIRED_ACTION_NAMES: [&str; 14] = [
     "filing_setup",
     "rule_suggestions",
     "review_list",
@@ -23,6 +23,7 @@ const RETIRED_ACTION_NAMES: [&str; 13] = [
     "hermes_set_inbox",
     "hermes_set_filing_location",
     "hermes_set_archive",
+    "hermes_chat",
 ];
 
 /// Which keys do what: the built-in table, or that table with the `[keys]`

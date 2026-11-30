@@ -20,7 +20,7 @@ use ncrs_mail_view::{
 };
 
 use common::{
-    all_inboxes, answer, ctx_of, go_to, id, index_of, read_current, send, tab_on, Call, Fake,
+    all_inboxes, answer, ctx_of, go_to, id, index_of, send, tab_on, Call, Fake,
     FIRMA, GMAIL, INBOX, PRIVAT,
 };
 
@@ -400,18 +400,6 @@ fn a_rejected_password_leads_to_the_accounts_page() {
         vec![Action::OpenAccounts {
             account: Some(PRIVAT.to_owned())
         }]
-    );
-}
-
-#[test]
-fn hermes_names_the_mail_under_the_cursor() {
-    let fake = Arc::new(Fake::crowded());
-    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
-    read_current(&mut state, &fake, &ctx);
-    let mail = state.current().unwrap().reference();
-    assert_eq!(
-        send(&mut state, Message::AskHermes, &ctx),
-        vec![Action::AskHermes(Some(mail))]
     );
 }
 

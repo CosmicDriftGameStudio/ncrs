@@ -213,8 +213,6 @@ impl App {
         use ncrs_hermes_ui::Action as Ask;
         match action {
             Ask::OpenAccounts => self.show_setting(crate::messages::SettingsFeature::Servers, None),
-            Ask::OpenChat => self.update_hermes_chat(HermesChatMessage::Open),
-            Ask::IndexReplaced => self.update_hermes_chat(HermesChatMessage::IndexReplaced),
             Ask::RevealFile(path) => self.reveal_file(&path),
             Ask::ShowMailOfFile(path) => self.show_mail_of_file(&path),
             Ask::FilingRestarted(generation) => self.filing_restarted(generation),
@@ -233,8 +231,8 @@ impl App {
                 Task::none()
             }
             Ask::RefreshDocumentsFacts => self.refresh_documents_facts(),
-            Ask::EnsureChatModel => {
-                self.ensure_chat_model();
+            Ask::EnsureAiModel => {
+                self.ensure_ai_model();
                 Task::none()
             }
             Ask::RequestHermesCounts => self
@@ -312,16 +310,53 @@ impl App {
             .then(move |folder| folder_chosen(folder, sandbox.clone(), picked))
     }
 
-    pub(in crate::app) fn open_and_download_ai_model(&mut self) -> Task<Message> {
-        let open = self.update_ai_model(AiModelMessage::Open);
-        let download = self.update_ai_model(AiModelMessage::Download);
-        Task::batch([open, download])
+    /// The model the field AI asks: the server of an own-server setting, else the
+    /// local model. A cached one is dropped when the setting changes.
+    pub(in crate::app) fn ensure_ai_model(&mut self) {
+        let setting = self.hermes.filing_config.ai.clone();
+        if !self.hermes.filing_config.hermes_on() {
+            self.hermes_model = None;
+            self.hermes_model_setting = None;
+            return;
+        }
+        if self.hermes_model.is_some() && self.hermes_model_setting.as_ref() == Some(&setting) {
+            return;
+        }
+        let Some(index_path) = self.hermes.index_path.as_deref() else {
+            return;
+        };
+        match crate::filing::chat_model(&setting, self.hermes.filing_config.load, index_path) {
+            Ok(model) => {
+                self.hermes_model = Some(model);
+                self.hermes_model_setting = Some(setting);
+            }
+            Err(_) => {
+                self.hermes_model = None;
+                self.hermes_model_setting = None;
+            }
+        }
+    }
+
+    /// What the Index page needs to read its figures: the index handle, `Nothing` when
+    /// Hermes has none to give, `Starting` while it is on its way.
+    pub(in crate::app) fn documents_access(&self) -> DocumentsAccess {
+        let filing = &self.hermes.filing_config;
+        match self.hermes.filing.as_ref() {
+            None if filing.enabled || self.hermes.is_restarting() => DocumentsAccess::Starting,
+            None => DocumentsAccess::Nothing,
+            Some(module) => match module.chat_access(Arc::clone(&self.trash)) {
+                Some(access) => DocumentsAccess::Ready(Box::new(access)),
+                None if self.hermes.is_restarting() || module.is_starting() => {
+                    DocumentsAccess::Starting
+                }
+                None => DocumentsAccess::Nothing,
+            },
+        }
     }
 }
 
-/// The chosen folder keeps its access for the next start, like a folder chosen
-/// in the chat; a failure to save it is shown, the answer goes on with the
-/// access the dialog just gave.
+/// The chosen folder keeps its access for the next start; a failure to save it
+/// is shown, the answer goes on with the access the dialog just gave.
 type SaveGrant = fn(&Path, &Path) -> Result<(), String>;
 
 fn folder_chosen(
@@ -351,4 +386,12 @@ fn folder_chosen(
             Task::done(picked(Some(granted))),
         ]),
     })
+}
+
+/// What the Index page can read its figures from.
+pub(in crate::app) enum DocumentsAccess {
+    Ready(Box<ncrs_filing::chat_work::ChatAccess>),
+    /// Hermes is on its way: the page asks again later.
+    Starting,
+    Nothing,
 }

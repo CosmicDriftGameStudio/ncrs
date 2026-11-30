@@ -37,6 +37,8 @@ pub struct TabActions<'a> {
     pub table: &'a str,
     pub place_of: fn(&str) -> Option<usize>,
     pub name_of: fn(usize) -> &'static str,
+    /// Names earlier versions accepted: a file that still lists one loads, the line binds nothing.
+    pub retired: &'a [&'a str],
 }
 
 /// The chords of every action of a tab, the first one of an action is the one
@@ -60,8 +62,12 @@ impl ChordTable {
         overrides: &[KeyOverride],
         actions: &TabActions<'_>,
     ) -> Result<Self, ChordTableError> {
-        let mut rebound: Vec<usize> = Vec::new();
+        let mut rebound: Vec<Option<usize>> = Vec::new();
         for (place, entry) in overrides.iter().enumerate() {
+            if actions.retired.contains(&entry.action.as_str()) {
+                rebound.push(None);
+                continue;
+            }
             let index = (actions.place_of)(&entry.action).ok_or_else(|| ChordTableError {
                 place,
                 reason: format!("unknown action {:?}", entry.action),
@@ -69,9 +75,12 @@ impl ChordTable {
             if let Some(slot) = self.chords.get_mut(index) {
                 slot.clone_from(&entry.chords);
             }
-            rebound.push(index);
+            rebound.push(Some(index));
         }
-        for (place, (entry, index)) in overrides.iter().zip(rebound).enumerate() {
+        for (place, (entry, bound)) in overrides.iter().zip(rebound).enumerate() {
+            let Some(index) = bound else {
+                continue;
+            };
             for chord in &entry.chords {
                 let holder = (0..self.chords.len())
                     .find(|other| *other != index && self.holds(*other, chord));

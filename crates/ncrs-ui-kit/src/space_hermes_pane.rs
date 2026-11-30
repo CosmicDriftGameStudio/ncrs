@@ -1,8 +1,8 @@
 //! The Hermes pane at the right of every Platz screen: the header, what was asked, what Hermes
-//! answers in a card, and the field to ask more at the foot.
+//! answers in a card.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, mouse_area, row, scrollable, text, Space};
+use iced::widget::{column, container, row, scrollable, text, Space};
 use iced::{alignment, Element, Length};
 
 use crate::hermes_kit::{chat_text, user_bubble};
@@ -21,10 +21,6 @@ pub struct SpaceHermesPane<'a, M> {
     pub stamp: String,
     /// The paragraphs and rows of Hermes' answer.
     pub answer: Vec<Element<'a, M>>,
-    /// The hint in the empty field at the foot.
-    pub field_hint: &'a str,
-    /// A click on the field.
-    pub on_field: M,
 }
 
 impl<M> std::fmt::Debug for SpaceHermesPane<'_, M> {
@@ -80,25 +76,12 @@ pub fn space_hermes_pane<'a, M: Clone + 'a>(
     ]
     .spacing(spacing::L)
     .width(Length::Fill);
-    let field = mouse_area(
-        container(
-            text(pane.field_hint)
-                .size(font_size::BODY)
-                .color(palette.dim_text)
-                .wrapping(Wrapping::None),
-        )
-        .padding([spacing::M, spacing::L])
-        .width(Length::Fill)
-        .style(theme::outlined(palette)),
-    )
-    .on_press(pane.on_field);
     column![
         header,
         theme::horizontal_rule(palette.border_inactive),
         scrollable(container(thread).padding(spacing::XL))
             .anchor_bottom()
             .height(Length::Fill),
-        container(field).padding(spacing::XL),
     ]
     .height(Length::Fill)
     .into()

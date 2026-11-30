@@ -246,9 +246,7 @@ impl Availability {
         }
         match self {
             Self::Blocked => false,
-            Self::PageKeys => {
-                action != KeyAction::HermesChat && PAGE_SPANNING_ACTIONS.contains(&action)
-            }
+            Self::PageKeys => PAGE_SPANNING_ACTIONS.contains(&action),
             Self::Form => false,
             Self::Open(scope) => action.works_in(scope),
             Self::EditingText(scope) => {

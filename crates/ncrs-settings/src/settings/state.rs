@@ -702,7 +702,6 @@ fn fields_of(change: &SettingChange) -> Vec<SettingField> {
         | SettingChange::Git(_)
         | SettingChange::Load(_)
         | SettingChange::HermesSwitch(_)
-        | SettingChange::HermesChatKeepDays(_)
         | SettingChange::VscodeTheme(_)
         | SettingChange::Servers(_)
         | SettingChange::MailAccounts(_)

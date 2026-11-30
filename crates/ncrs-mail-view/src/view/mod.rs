@@ -74,7 +74,6 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     if state.compose().is_some() {
         return vec![
             (compose::send_key_label(), Msg::MailViewComposeSend),
-            ("F2".to_owned(), Msg::MailViewComposeHermesText),
             (ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose),
         ];
     }
@@ -96,7 +95,6 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
                 Msg::MailViewKeyCopy,
             ),
             own(Shortcut::Reply),
-            own(Shortcut::AskHermes),
             (MENU_KEY.to_owned(), Msg::MailViewHintMenu),
             ("Tab".to_owned(), Msg::MailViewKeySwitchView),
             (
@@ -308,7 +306,7 @@ pub fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message
             line,
             right: right.as_deref(),
         },
-        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskHermes)
+        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::OpenSpace)
             .map(|warning| warning.with_key(ctx.space_key)),
         ctx.palette,
     )

@@ -17,8 +17,8 @@ mod view;
 
 pub use action::Action;
 pub use compose::{
-    compose_facts, open_files, outbox_words, run_send, sending, set_compose_text, start_files,
-    status_words as compose_status_words, unsent_drafts, Compose, ComposeFacts,
+    open_files, outbox_words, run_send, sending, start_files,
+    status_words as compose_status_words, unsent_drafts, Compose,
     Field as ComposeField, Message as ComposeMessage, Outbox, OutboxWords, Phase as ComposePhase,
     SendFailureKind, SendResult,
 };

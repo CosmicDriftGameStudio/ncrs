@@ -15,7 +15,7 @@ use crate::messages::Message;
 use crate::messages::PanelMessage;
 use crate::messages::{
     AboutMessage, AiModelMessage, ClipboardKind, CommandLineMessage, CommandPaletteMessage,
-    CompareMessage, FilingStatusMessage, GitFileView, GrantMessage, HermesChatMessage,
+    CompareMessage, FilingStatusMessage, GitFileView, GrantMessage,
     HermesFileMessage, HermesPage, KeyBindingsMessage, OcrModelsMessage, PanelSide,
     QuickOpenMessage, RemoteMessage, SearchMessage, SettingsMessage, ThemeFetchMessage,
     TransferDialogMessage, TransferKind, TrashMessage,
@@ -110,7 +110,6 @@ impl KeyActionMessage for KeyAction {
             Self::SystemMonitor => Message::Monitor(ncrs_monitor::MonitorMessage::Toggle),
             Self::QuickOpen => Message::QuickOpen(QuickOpenMessage::Open),
             Self::CommandLine => Message::CommandLine(CommandLineMessage::Focus),
-            Self::HermesChat => Message::HermesChat(HermesChatMessage::Open),
             Self::CommandPalette => Message::CommandPalette(CommandPaletteMessage::Toggle),
             Self::FilingStatus => Message::FilingStatus(FilingStatusMessage::Open),
             Self::Rules => Message::HermesPage(HermesPage::Sorting),
@@ -179,11 +178,10 @@ impl KeymapMessages for Keymap {
 
 /// The actions that work on every page: quitting, the command list and every key that opens
 /// another page or a card over pages.
-pub const PAGE_SPANNING_ACTIONS: [KeyAction; 13] = [
+pub const PAGE_SPANNING_ACTIONS: [KeyAction; 12] = [
     KeyAction::CommandPalette,
     KeyAction::SystemMonitor,
     KeyAction::Settings,
-    KeyAction::HermesChat,
     KeyAction::NextTab,
     KeyAction::PreviousTab,
     KeyAction::KeyBindings,
@@ -505,26 +503,38 @@ mod tests {
     }
 
     #[test]
-    fn bare_f2_opens_hermes_and_shift_f2_focuses_the_command_line_in_the_panel_only_while_the_search_keeps_f2_for_hermes(
-    ) {
+    fn bare_f2_is_free_and_shift_f2_focuses_the_command_line() {
         assert_eq!(
             map_key(Key::Named(Named::F2), Modifiers::default()),
-            Some(Message::HermesChat(HermesChatMessage::Open))
+            None
         );
         assert_eq!(
             map_key(Key::Named(Named::F2), Modifiers::SHIFT),
             Some(Message::CommandLine(CommandLineMessage::Focus))
         );
+        assert_eq!(function_keys(Language::English)[1], None);
+        assert_eq!(function_keys(Language::German)[1], None);
+    }
+
+    #[test]
+    fn a_config_that_still_binds_the_removed_hermes_chat_loads_and_leaves_the_key_free() {
+        let keymap = rebound("[keys]\nhermes_chat = \"F2\"\ncopy = \"F5\"\n");
         assert_eq!(
-            Keymap::default().map_key(
+            keymap.map_key(
                 &Key::Named(Named::F2),
                 Modifiers::default(),
-                KeyScope::Search
+                KeyScope::Panel
             ),
-            Some(Message::HermesChat(HermesChatMessage::Open))
+            None
         );
-        assert_eq!(function_keys(Language::English)[1], Some("Hermes"));
-        assert_eq!(function_keys(Language::German)[1], Some("Hermes"));
+        assert_eq!(
+            keymap.map_key(
+                &Key::Named(Named::F5),
+                Modifiers::default(),
+                KeyScope::Panel
+            ),
+            Some(Message::Transfer(TransferKind::Copy))
+        );
     }
 
     #[test]
@@ -537,11 +547,6 @@ mod tests {
                 KeyScope::Panel
             ),
             Some(Message::Transfer(TransferKind::Copy))
-        );
-        assert_eq!(keymap.bindings_of(KeyAction::HermesChat).count(), 0);
-        assert_eq!(
-            keymap.shortcut_label(&KeyAction::HermesChat.message()),
-            None
         );
         assert_eq!(
             keymap.function_keys(Language::English, KeyScope::Panel)[1],

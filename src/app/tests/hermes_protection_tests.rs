@@ -232,7 +232,7 @@ fn escape_cancels_the_question_before_anything_else() {
 }
 
 #[tokio::test]
-async fn confirming_removes_the_index_files_and_the_key_and_starts_afresh_in_the_chat() {
+async fn confirming_removes_the_index_files_and_the_key_and_starts_afresh() {
     let dir = TempDir::new().unwrap();
     let db = index_in(&dir);
     let store = Arc::new(ncrs_index::InMemoryKeyStore::empty());
@@ -261,7 +261,6 @@ async fn confirming_removes_the_index_files_and_the_key_and_starts_afresh_in_the
     assert!(!app.start_over_dialog);
     assert!(!db.with_file_name("index.db.encrypting").exists());
     assert!(db.with_file_name("index.db.bak").exists());
-    assert!(app.hermes_chat.open, "the chat opens");
     assert!(matches!(
         app.hermes.filing.as_ref().unwrap().phase(),
         Phase::ShowRecoveryKey { .. }
@@ -371,167 +370,6 @@ async fn launching_with_a_silent_config_writes_nothing_and_starts_no_module() {
 }
 
 #[tokio::test]
-async fn opening_the_chat_the_first_time_turns_hermes_on_and_makes_an_encrypted_index() {
-    let dir = TempDir::new().unwrap();
-    let store = Arc::new(ncrs_index::InMemoryKeyStore::empty());
-    let mut app = started_in(environment_in(
-        &dir,
-        Arc::clone(&store) as Arc<dyn KeyStore + Send + Sync>,
-    ))
-    .await;
-    settle(&mut app, Message::HermesChat(HermesChatMessage::Open)).await;
-
-    assert!(
-        config_in(&dir).contains("enabled = true"),
-        "{}",
-        config_in(&dir)
-    );
-    assert!(!ncrs_index::Index::file_is_plain(&index_in(&dir)).unwrap());
-    assert!(store.snapshot().is_some());
-    assert!(app.hermes.filing_config.locations.is_empty());
-    assert!(
-        matches!(phase_of(&app), Phase::ShowRecoveryKey { .. }),
-        "the new key is shown once"
-    );
-}
-
-#[tokio::test]
-async fn a_quit_is_held_again_when_the_pending_phase_changed_since_the_warning() {
-    let dir = TempDir::new().unwrap();
-    let store = Arc::new(ncrs_index::InMemoryKeyStore::empty());
-    let mut app = started_in(environment_in(
-        &dir,
-        Arc::clone(&store) as Arc<dyn KeyStore + Send + Sync>,
-    ))
-    .await;
-    settle(&mut app, Message::HermesChat(HermesChatMessage::Open)).await;
-    assert!(matches!(phase_of(&app), Phase::ShowRecoveryKey { .. }));
-
-    app.protection_quit_warned = Some(std::mem::discriminant(&Phase::Encrypting));
-    let _ = app.quit();
-    assert_eq!(
-        app.protection_quit_warned,
-        Some(std::mem::discriminant(phase_of(&app))),
-        "the quit was held for the recovery key"
-    );
-    assert!(app.job_error.is_some());
-}
-
-#[tokio::test]
-async fn the_chat_greets_while_hermes_starts_and_the_first_folder_becomes_a_location() {
-    let dir = TempDir::new().unwrap();
-    let mut app = started_in(environment_in(
-        &dir,
-        Arc::new(ncrs_index::InMemoryKeyStore::empty()),
-    ))
-    .await;
-    settle(&mut app, Message::HermesChat(HermesChatMessage::Open)).await;
-    assert!(app.hermes_chat.open);
-    assert!(app.hermes_chat.waiting_for_hermes);
-    assert_eq!(app.hermes_chat.thread().len(), 1);
-    assert!(
-        app.hermes_chat
-            .chips()
-            .iter()
-            .any(|chip| chip.reply == ncrs_hermes_chat::ChipReply::PickFolder),
-        "{:?}",
-        app.hermes_chat.thread()
-    );
-    assert!(app
-        .hermes_chat
-        .chips()
-        .iter()
-        .all(|chip| chip.reply != ncrs_hermes_chat::ChipReply::TurnOn));
-
-    let Phase::ShowRecoveryKey {
-        group: shown_group, ..
-    } = phase_of(&app)
-    else {
-        panic!("the recovery key is not shown");
-    };
-    let group = *shown_group;
-    let shown = app
-        .hermes
-        .filing
-        .as_ref()
-        .unwrap()
-        .recovery_key_text()
-        .unwrap();
-    let part = shown.split('-').nth(group).unwrap().to_owned();
-    settle(
-        &mut app,
-        Message::Filing(FilingMessage::GroupInput(part.as_str().into())),
-    )
-    .await;
-    settle(&mut app, Message::Filing(FilingMessage::GroupSubmit)).await;
-    assert_eq!(phase_of(&app), &Phase::Ready);
-
-    let documents = dir.path().join("Documents");
-    std::fs::create_dir(&documents).unwrap();
-    let task = app.run_hermes_chat_action(ncrs_hermes_chat::Action::SuggestRules {
-        folder: documents,
-        pattern: None,
-    });
-    settle_task(&mut app, task).await;
-    settle(
-        &mut app,
-        Message::Targets(ncrs_hermes_ui::TargetsMessage::Save),
-    )
-    .await;
-    let [setting] = app.hermes.filing_config.targets.as_slice() else {
-        panic!(
-            "one target expected: {:?}",
-            app.hermes.filing_config.targets
-        );
-    };
-    assert!(setting.target.path.ends_with("Documents"));
-    assert!(config_in(&dir).contains("Documents"), "{}", config_in(&dir));
-}
-
-#[tokio::test]
-async fn hermes_switched_off_stays_off_and_the_chat_offers_to_turn_it_on() {
-    let dir = TempDir::new().unwrap();
-    std::fs::write(
-        dir.path().join("config.toml"),
-        "[modules.filing]\nenabled = false\n",
-    )
-    .unwrap();
-    let mut app = started_in(environment_in(
-        &dir,
-        Arc::new(ncrs_index::InMemoryKeyStore::empty()),
-    ))
-    .await;
-    assert!(app.hermes.filing.is_none());
-    assert!(config_in(&dir).contains("enabled = false"));
-    assert!(!index_in(&dir).exists());
-
-    settle(&mut app, Message::HermesChat(HermesChatMessage::Open)).await;
-    assert!(app.hermes.filing.is_none());
-    assert!(config_in(&dir).contains("enabled = false"));
-    assert!(!index_in(&dir).exists());
-    let turn_on = app
-        .hermes_chat
-        .chips()
-        .iter()
-        .find(|chip| chip.reply == ncrs_hermes_chat::ChipReply::TurnOn)
-        .map(|chip| {
-            Message::HermesChat(HermesChatMessage::ChipPressed {
-                label: chip.label.clone(),
-                reply: chip.reply.clone(),
-            })
-        })
-        .expect("a chip turns Hermes on");
-    settle(&mut app, turn_on).await;
-
-    assert!(
-        config_in(&dir).contains("enabled = true"),
-        "{}",
-        config_in(&dir)
-    );
-    assert!(app.hermes.filing.is_some());
-}
-
-#[tokio::test]
 async fn a_restart_keeps_a_plain_index_plain() {
     let dir = TempDir::new().unwrap();
     plain_index(&index_in(&dir));
@@ -568,19 +406,6 @@ async fn an_index_whose_key_is_missing_asks_for_it_by_itself() {
 
     assert!(matches!(phase_of(&app), Phase::AskRecoveryKey { .. }));
     assert!(app.hermes.filing.as_ref().unwrap().has_card());
-}
-
-#[tokio::test]
-async fn a_key_store_that_refuses_ends_in_the_error_card_not_in_a_plain_index() {
-    let dir = TempDir::new().unwrap();
-    let mut app = started_in(environment_in(&dir, Arc::new(RefusingStore))).await;
-    settle(&mut app, Message::HermesChat(HermesChatMessage::Open)).await;
-
-    assert!(matches!(phase_of(&app), Phase::Failed(_)));
-    assert!(app.hermes.filing.as_ref().unwrap().has_card());
-    assert!(
-        !index_in(&dir).exists() || !ncrs_index::Index::file_is_plain(&index_in(&dir)).unwrap()
-    );
 }
 
 fn found_in(location_dir: &str, count: usize) -> Vec<PathBuf> {

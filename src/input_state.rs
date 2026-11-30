@@ -9,7 +9,7 @@ use iced::{event, mouse, window, Point};
 
 use crate::messages::PanelMessage;
 use crate::messages::{
-    CommandLineMessage, CommandPaletteMessage, HermesChatMessage, KeyBindingsMessage, Message,
+    CommandLineMessage, CommandPaletteMessage, KeyBindingsMessage, Message,
     PermissionsMessage, QuickOpenMessage, SearchMessage, SettingsMessage, ShownTab,
     ThemeFetchMessage,
 };
@@ -70,8 +70,6 @@ pub struct InputState {
     /// The search view is up and nothing is on top of it: Escape closes it,
     /// and an Option tap opens no menu on the panel it hides.
     pub search_open: bool,
-    /// The Hermes chat is up: its field captures Escape, which closes it.
-    pub hermes_chat: bool,
     /// A job is running, so Escape stops it before it closes the search.
     pub job_running: bool,
     /// Quick Open is up: Escape closes it, even with a job running, and an
@@ -148,10 +146,6 @@ impl InputState {
             (
                 self.monitor_filter,
                 Message::Monitor(ncrs_monitor::MonitorMessage::Escape),
-            ),
-            (
-                self.hermes_chat,
-                Message::HermesChat(HermesChatMessage::Close),
             ),
             (
                 self.command_line,
@@ -263,7 +257,6 @@ impl InputState {
                     && !self.path_editing
                     && !self.command_line
                     && !self.search_open
-                    && !self.hermes_chat
                     && !self.quick_open
                     && !self.command_palette
                     && !self.key_bindings
@@ -567,12 +560,11 @@ mod tests {
     #[test]
     fn every_overlay_escape_closes_also_blocks_the_tap() {
         type OpenOverlay = fn(&mut InputState);
-        let overlays: [(&str, OpenOverlay); 17] = [
+        let overlays: [(&str, OpenOverlay); 16] = [
             ("monitor_filter", |input| {
                 input.monitor = true;
                 input.monitor_filter = true;
             }),
-            ("hermes_chat", |input| input.hermes_chat = true),
             ("command_line", |input| input.command_line = true),
             ("quick_open", |input| input.quick_open = true),
             ("command_palette", |input| input.command_palette = true),

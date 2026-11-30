@@ -29,7 +29,6 @@ impl App {
         self.command_line.is_focused()
             || self.panels.path_field.is_some()
             || self.panels.renaming_side().is_some()
-            || self.hermes_chat_shown()
             || self.settings_shown()
             || self.notes_shown()
             || (self.repos_shown() && self.repos.as_ref().is_some_and(|state| state.takes_text()))
@@ -64,7 +63,7 @@ impl App {
             } else {
                 Availability::PageKeys
             }
-        } else if self.hermes_chat_shown() || self.settings_shown() || self.notes_shown() {
+        } else if self.settings_shown() || self.notes_shown() {
             Availability::PageKeys
         } else if self.text_field_has_keys() {
             Availability::EditingText(scope)

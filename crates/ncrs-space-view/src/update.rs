@@ -134,7 +134,6 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             quiet(Task::batch([measure, sort]))
         }
         Message::Retry => retry(state, ctx),
-        Message::AskHermes => (Task::none(), vec![Action::AskHermes]),
         Message::GrantHome => (Task::none(), vec![Action::GrantHome]),
         Message::ShowInPanelAtCursor => show_in_panel(state),
         Message::RowPressed(path) => {
@@ -203,7 +202,6 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             match entry {
                 MenuEntry::ShowInPanel => show_in_panel(state),
                 MenuEntry::DeleteOnlyThis => open_confirm(state, ConfirmKind::One, ctx),
-                MenuEntry::AskHermes => (Task::none(), vec![Action::AskHermes]),
             }
         }
         Message::ListScrolled(offset) => {

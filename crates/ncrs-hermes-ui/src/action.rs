@@ -36,10 +36,6 @@ impl std::fmt::Debug for StartProgressJob {
 #[derive(Debug)]
 pub enum Action {
     CloseContextMenu,
-    /// The index was started over: the chat forgets what refers to the old one.
-    IndexReplaced,
-    /// Opens the Hermes chat.
-    OpenChat,
     /// The settings show this page of the Hermes crate.
     ShowPage(HermesPage),
     /// Shows the file in the active panel.
@@ -56,8 +52,8 @@ pub enum Action {
     RequestHermesCounts,
     /// The settings page of the index reads its figures again, when they are due.
     RefreshDocumentsFacts,
-    /// The chat has the model of the current AI setting.
-    EnsureChatModel,
+    /// The field AI has the model of the current AI setting.
+    EnsureAiModel,
     /// Hermes reads these files again.
     ReadPathsAgain(Vec<PathBuf>),
     /// Stops the pipeline and runs the job that encrypts or removes the index.

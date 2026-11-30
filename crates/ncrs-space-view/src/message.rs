@@ -10,7 +10,6 @@ use crate::decide::DecideMessage;
 pub enum MenuEntry {
     ShowInPanel,
     DeleteOnlyThis,
-    AskHermes,
 }
 
 /// How a delete run ended, as the worker reports it.
@@ -58,7 +57,6 @@ pub enum Message {
     DeleteOnlyThis,
     Rescan,
     Retry,
-    AskHermes,
     GrantHome,
     ShowInPanelAtCursor,
     // Mouse.

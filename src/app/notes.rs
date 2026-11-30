@@ -127,7 +127,7 @@ impl App {
 
     fn run_notes_action(&mut self, action: Ask) -> Task<Message> {
         match action {
-            Ask::AskWhyDiskFull => self.update_hermes_chat(ncrs_hermes_chat::Message::SpaceAsked),
+            Ask::AskWhyDiskFull => self.open_space(),
             Ask::Close => Task::none(),
             Ask::OpenUrl(url) => {
                 self.open_link(&url);

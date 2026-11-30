@@ -416,7 +416,6 @@ mod tests {
                 | Msg::SettingsAccountsTitleOutlook
                 | Msg::SettingsAccountsSecurityTls
                 | Msg::SettingsAccountsSecurityStarttls
-                | Msg::MailViewKeyHermes
                 // "OK" and "Browser" are the German words too.
                 | Msg::MailViewFilingConfirm
                 | Msg::MailViewColumnHermes
@@ -493,7 +492,6 @@ mod tests {
                 | Msg::SettingsSpaceItemDerivedData
                 | Msg::SettingsSpaceItemSimulatorsHint
                 // Names that German writes like English: Backups, Downloads, Hermes, Worktrees, Auto.
-                | Msg::SpaceDecideBackups
                 | Msg::SpaceDecideDownloads
                 | Msg::SpaceRulesHermesHead
                 | Msg::SettingsSpaceWorktreesLabel
@@ -504,18 +502,13 @@ mod tests {
                 | Msg::SpaceConfirmWithWorktreesCount
                 | Msg::SpaceLogSpan
                 | Msg::MonitorSpacePercent
-                | Msg::HermesChatSpaceCardDrive
-                | Msg::HermesChatSpaceWhyHead
                 // A number and a unit, the same in every language.
                 | Msg::SplitterWidth
-                | Msg::SettingsHermesSectionChats
                 | Msg::SettingsNotesKeyHidden
                 | Msg::SettingsNotesTitleHermes
                 | Msg::SettingsNotesTitleSync
                 // Only placeholders and a dot, the same in every language.
-                | Msg::HermesChatListDetail
                 // A key chord with a placeholder for the modifier, the same in every language.
-                | Msg::HermesChatListNewKey
                 // Only placeholders and a comma.
                 | Msg::PermissionsTitlePartsJoined
                 // Only placeholders and a colon.
@@ -590,10 +583,6 @@ mod tests {
                 // A plus sign only.
                 | Msg::SettingsIndexOwnAdd
                 // The name, the same word and a bare placeholder pair, in both languages.
-                | Msg::HermesChatTitle
-                | Msg::ShortcutHermesChat
-                | Msg::HermesChatFolderDownloads
-                | Msg::HermesChatWhenDate
                 // Names of color schemes.
                 | Msg::SettingsPresetCosmic
                 | Msg::SettingsPresetDracula
@@ -612,14 +601,9 @@ mod tests {
                 | Msg::RemoteHost
                 | Msg::RemotePort
                 // Platz: only placeholders and the signs between them.
-                | Msg::HermesChatSpaceAlsoMany
-                | Msg::HermesChatSpaceAlsoOne
-                | Msg::HermesChatSpaceDayDated
-                | Msg::HermesChatSpaceHintPart
                 | Msg::SettingsSpaceWarnUnit
                 // Platz: words German writes like English (Caches, Name, Hermes, Audio, Video,
                 // PDF, Installer), key names, operating systems and tool names.
-                | Msg::HermesChatSpaceRowCaches
                 | Msg::SpaceDecideColumnName
                 | Msg::SpaceDecideHermesLabel
                 | Msg::SpaceDecideKindAudio

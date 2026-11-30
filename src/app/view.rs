@@ -53,9 +53,6 @@ impl App {
         };
 
         let side_view_plain = |side: PanelSide| match self.search.view.as_ref() {
-            _ if self.hermes_pane_shown() && side == self.mail_side.other() => {
-                self.hermes_pane_area().into()
-            }
             _ if self.mail_owns_side(side) => self.mail_side_view(side),
             _ if self.ops.trash_view.is_some() && side == self.ops.trash_side => {
                 self.trash_panel(side)
@@ -132,8 +129,6 @@ impl App {
             self.viewer_area()
         } else if self.monitor_shown() {
             self.monitor_area()
-        } else if self.hermes_tab_shown() {
-            self.hermes_chat_area()
         } else if let Some(state) = self
             .settings
             .page

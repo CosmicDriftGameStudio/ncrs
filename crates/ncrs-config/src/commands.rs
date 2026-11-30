@@ -242,7 +242,6 @@ fn menu_place_of(action: KeyAction) -> MenuPlace {
         | KeyAction::ActivateLeftPanel
         | KeyAction::ActivateRightPanel => at(1),
         KeyAction::CommandLine
-        | KeyAction::HermesChat
         | KeyAction::QuickOpen
         | KeyAction::Notes => at(2),
         KeyAction::DriveMenuLeft | KeyAction::DriveMenuRight | KeyAction::DisconnectServer => {
@@ -406,7 +405,6 @@ fn command_without_place(action: KeyAction) -> Option<Command> {
         KeyAction::OpenFavourite9 => Command::plain(action, Go, Msg::ActionOpenFavourite9),
         KeyAction::GoToPath => Command::plain(action, Go, Msg::ActionGoToPath),
         KeyAction::CommandLine => Command::plain(action, Go, Msg::ActionCommandLine),
-        KeyAction::HermesChat => Command::plain(action, Go, Msg::ActionHermesChat),
         KeyAction::QuickOpen => Command::themed(
             action,
             Go,

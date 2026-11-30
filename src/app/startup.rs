@@ -285,7 +285,7 @@ impl App {
 
     /// Starts the filing module when `filing` switches it on. The module
     /// creates a missing index by itself, encrypted, and works on no folder
-    /// until the user picks one in the chat.
+    /// until the user picks one in Settings.
     pub fn with_filing(
         mut self,
         filing: &Filing,
@@ -293,8 +293,7 @@ impl App {
         store: Arc<dyn KeyStore + Send + Sync>,
     ) -> (Self, Task<Message>) {
         if let Some(data_dir) = db_path.as_deref().and_then(std::path::Path::parent) {
-            self.hermes_chat
-                .use_chat_store(data_dir.join("hermes").join("chats"), chrono::Local::now());
+            ncrs_filing::old_chats::remove_old_chats(data_dir);
         }
         self.hermes.index_path = db_path;
         self.hermes.key_store = Some(ncrs_hermes_ui::KeyStoreHandle(store));
@@ -334,12 +333,8 @@ impl App {
                 self.mail_accounts = config.mail_accounts;
                 self.mail_images_always = config.mail_section.images_always;
                 self.mail_source = None;
-                self.refresh_space_facts();
-                self.monitor.set_settings(config.system);
                 self.update_check = config.check_for_updates;
                 self.favourites_bar_on = config.favourites_bar.unwrap_or(true);
-                self.hermes_chat
-                    .set_chat_keep_days(config.hermes.chat_keep_days);
                 self.refresh_function_keys();
             }
             Err(err) => self.report(ConfigProblem::Invalid(err)),
@@ -549,7 +544,6 @@ impl App {
             mail_keys: Arc::default(),
             mail: None,
             mail_side: PanelSide::Left,
-            mail_hermes_pane: false,
             mail_accounts: Vec::new(),
             mail_last_read: Default::default(),
             mail_images_always: Vec::new(),
@@ -559,9 +553,6 @@ impl App {
             space_settings: ncrs_config::space::SpaceSettings::default(),
             space_processes_known: space::processes_known(),
             space_last_scan: None,
-            space_run_ask: None,
-            space_chat_confirm: false,
-            space_chat_run: false,
             space_progress: None,
             last_own_trash: Vec::new(),
             last_own_batch: None,
@@ -617,11 +608,8 @@ impl App {
             favourites_bar_applied: 0.0,
             favourite_menu: None,
             fetch_latest_release: ncrs_updates::latest_release,
-            hermes_chat: ncrs_hermes_chat::State::default(),
-            chat_model: None,
-            chat_model_setting: None,
-            chat_model_error: None,
-            turning_hermes_on: false,
+            hermes_model: None,
+            hermes_model_setting: None,
             protection_quit_warned: None,
             quick_open: None,
             command_palette: None,
@@ -644,7 +632,6 @@ impl App {
             hermes: ncrs_hermes_ui::Hermes::default(),
             theme_preset: ThemePreset::DEFAULT,
             vscode_theme: None,
-            resolve_folder: filing_setup::resolve_folder,
             pick_folder: crate::system_dialogs::pick_folder_with_system_dialog,
             pick_file: crate::system_dialogs::pick_file_with_system_dialog,
             read_clipboard: clipboard_paste::read_clipboard_off_the_ui_thread,
