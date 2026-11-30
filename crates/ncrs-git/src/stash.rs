@@ -50,8 +50,23 @@ impl Git {
     /// Applies the stash and keeps it. Conflicts come back as an outcome and the stash stays.
     pub fn stash_apply(&self, sha: &str) -> Result<IntegrateOutcome, ActionError> {
         self.stash_position(sha)?;
+        let parent = format!("{sha}^1");
+        let tracked_paths =
+            self.text(&["diff", "--no-renames", "--name-only", "-z", &parent, sha])?;
         let output = self.run(&["stash", "apply", sha], None)?;
-        self.finished_integration(&output)
+        let outcome = self.finished_integration(&output)?;
+        // git stages what the stash adds and its conflict-free parts. ncrs puts a stash
+        // into the working copy only, so "Discard all" takes it back completely.
+        let paths: Vec<&str> = tracked_paths
+            .split('\0')
+            .filter(|path| !path.is_empty())
+            .collect();
+        if !paths.is_empty() {
+            let mut args = vec!["reset", "-q", "--"];
+            args.extend(paths);
+            self.ok(&args)?;
+        }
+        Ok(outcome)
     }
 
     /// Applies the stash and drops it, unless the apply stopped on conflicts.

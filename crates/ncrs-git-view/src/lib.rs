@@ -46,6 +46,8 @@ pub fn actions_available(state: &State) -> bool {
 }
 
 #[cfg(test)]
+mod stash_view_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod wip_tests;
