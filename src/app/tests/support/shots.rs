@@ -5,6 +5,16 @@ use ncrs_mail_view::Job;
 
 pub(in crate::app) fn matches_snapshot(app: &App, name: &str) {
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
+    // The App Store build has no Updates page in the settings, so a picture with the settings
+    // has a reference of its own there. iced stores a reference with its renderer's suffix.
+    let store = format!("{name}_store");
+    let name = if cfg!(feature = "sandbox")
+        && Path::new(&format!("tests/snapshots/{store}-tiny-skia.png")).exists()
+    {
+        store
+    } else {
+        name.to_string()
+    };
     let matches = iced_test::Simulator::with_size(
         iced::Settings {
             default_font: ncrs_ui_kit::APP_FONT,
