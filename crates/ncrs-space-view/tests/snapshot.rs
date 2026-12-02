@@ -383,3 +383,57 @@ mod ui_tests {
             .is_ok()));
     }
 }
+
+mod measuring_pane {
+    use std::path::Path;
+
+    use iced::Size;
+    use iced_test::Simulator;
+    use ncrs_i18n::{fill_template, Language, Msg};
+    use ncrs_space_view::{open, view, Message, SpaceKeys, ViewCtx};
+    use ncrs_ui_kit::format::size_compact_gb;
+    use ncrs_ui_kit::palette::ThemePreset;
+
+    use crate::common::{ctx, HOME};
+
+    #[test]
+    fn while_measuring_the_card_says_so_and_does_not_claim_a_result() {
+        let app = ctx();
+        let (mut state, _task) = open(&app);
+        let run = state.scan_run();
+        let bytes = 3 * crate::common::GB;
+        crate::common::send(&mut state, Message::ScanProgress { run, bytes }, &app);
+        let palette = ThemePreset::Cosmic.palette();
+        let keys = SpaceKeys::defaults_for(true);
+        let view_ctx = ViewCtx {
+            lang: Language::German,
+            palette: &palette,
+            window: Size::new(1740.0, 1130.0),
+            keys: &keys,
+            home: Path::new(HOME),
+            now: crate::common::now(),
+            store_build: app.store_build,
+            processes_known: app.processes_known,
+            trash_can_purge: app.trash_can_purge,
+            can_undo_trash: app.can_undo_trash,
+            warn_from_percent: 90,
+            open_key: None,
+        };
+        let mut simulator = Simulator::with_size(
+            iced::Settings::default(),
+            Size::new(1740.0, 1130.0),
+            view(&state, view_ctx).map(|message: Message| message),
+        );
+        let size = size_compact_gb(bytes, Language::German);
+        let stamp = fill_template(
+            Language::German.text(Msg::SpaceMeasuring),
+            &[("{size}", &size)],
+        );
+        let has_stamp = simulator.find(stamp.as_str()).is_ok();
+        assert!(has_stamp);
+        let measured = Language::German.text(Msg::SpacePaneMeasured);
+        let claim = measured.split("{safe}").next().unwrap();
+        let claims_result = simulator.find(claim.trim()).is_ok();
+        assert!(!claims_result);
+    }
+}

@@ -239,14 +239,13 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         } else {
             ctx.lang.text(Msg::SpaceDeleteAllSafePlain).to_owned()
         };
-        line = line
-            .push(kit::key_button(
-                &delete_label,
-                &ctx.keys.label(Shortcut::DeleteSafe),
-                (idle && safe_ticked > 0).then_some(Message::DeleteSafe),
-                Tone::Primary,
-                palette,
-            ));
+        line = line.push(kit::key_button(
+            &delete_label,
+            &ctx.keys.label(Shortcut::DeleteSafe),
+            (idle && safe_ticked > 0).then_some(Message::DeleteSafe),
+            Tone::Primary,
+            palette,
+        ));
     }
     container(line)
         .padding([spacing::XS, spacing::XXL])

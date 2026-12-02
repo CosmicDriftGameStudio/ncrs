@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use ncrs_core::FolderSize;
 use ncrs_git::{
@@ -169,30 +169,65 @@ fn new_root(path: &Path) -> WorktreeRoot {
 }
 
 /// Blocking. Reads only what is known locally, no fetch. A repository that cannot be read is left out.
-pub fn merged_worktrees(repos: &[PathBuf], stop: &AtomicBool) -> Vec<WorktreeSpace> {
-    collect(repos, stop, false).merged
+pub fn merged_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> Vec<WorktreeSpace> {
+    collect(repos, stop, false, Duration::MAX, &mut |_| {}).merged
 }
 
 /// [`merged_worktrees`] and the worktrees that stay, measured, with their reasons.
-pub fn scan_worktrees(repos: &[PathBuf], stop: &AtomicBool) -> WorktreeScan {
-    collect(repos, stop, true)
+pub fn scan_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> WorktreeScan {
+    scan_worktrees_reporting(repos, stop, Duration::MAX, &mut |_| {})
 }
 
-fn collect(repos: &[PathBuf], stop: &AtomicBool, with_kept: bool) -> WorktreeScan {
-    // ponytail: git reads one repository without a stop; `stop` is checked between repositories and worktrees.
-    let unstoppable = Arc::new(AtomicBool::new(false));
+/// [`scan_worktrees`] that calls `on_running` with the bytes of all worktrees counted so far,
+/// at most every `report_every`. The bytes only grow.
+pub fn scan_worktrees_reporting(
+    repos: &[PathBuf],
+    stop: &Arc<AtomicBool>,
+    report_every: Duration,
+    on_running: &mut impl FnMut(u64),
+) -> WorktreeScan {
+    collect(repos, stop, true, report_every, on_running)
+}
+
+fn measure_counting(
+    path: &Path,
+    stop: &Arc<AtomicBool>,
+    report_every: Duration,
+    counted: u64,
+    on_running: &mut impl FnMut(u64),
+) -> Option<FolderSize> {
+    ncrs_fs::measure_folder_tree_reporting(path, stop, report_every, |bytes| {
+        on_running(counted.saturating_add(bytes));
+    })
+    .map(|tree| tree.total)
+}
+
+fn collect(
+    repos: &[PathBuf],
+    stop: &Arc<AtomicBool>,
+    with_kept: bool,
+    report_every: Duration,
+    on_running: &mut impl FnMut(u64),
+) -> WorktreeScan {
+    let mut counted: u64 = 0;
     let mut found = WorktreeScan::default();
     for repo in main_folders(repos) {
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        let Some((list, overview)) = judged_in(&repo, &unstoppable) else {
+        let Some((list, overview)) = judged_in(&repo, stop) else {
             continue;
         };
+        if stop.load(Ordering::Relaxed) {
+            break;
+        }
         for worktree in list.worktrees {
-            let Some(size) = ncrs_fs::measure_folder(&worktree.path, stop) else {
+            let Some(size) =
+                measure_counting(&worktree.path, stop, report_every, counted, on_running)
+            else {
                 return found;
             };
+            counted = counted.saturating_add(size.bytes);
             let modified = modified_of(&worktree.path);
             if !worktree.ignored_files.is_empty() {
                 if with_kept {
@@ -221,9 +256,11 @@ fn collect(repos: &[PathBuf], stop: &AtomicBool, with_kept: bool) -> WorktreeSca
         }
         for kept in list.kept.into_iter().filter(|kept| kept.is_worktree) {
             let path = PathBuf::from(&kept.name);
-            let Some(size) = ncrs_fs::measure_folder(&path, stop) else {
+            let Some(size) = measure_counting(&path, stop, report_every, counted, on_running)
+            else {
                 return found;
             };
+            counted = counted.saturating_add(size.bytes);
             found.kept.push(KeptWorktree {
                 repo: repo.clone(),
                 branch: overview

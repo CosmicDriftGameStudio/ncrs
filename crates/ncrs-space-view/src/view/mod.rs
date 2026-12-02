@@ -149,9 +149,7 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
         if !ctx.store_build {
             hints.push((own(Shortcut::RemoveWorktrees), Msg::SpaceKeyRemoveWorktrees));
         }
-        hints.extend([
-            ("Esc".to_owned(), Msg::SpaceKeyCloseResult),
-        ]);
+        hints.extend([("Esc".to_owned(), Msg::SpaceKeyCloseResult)]);
         return hints;
     }
     vec![

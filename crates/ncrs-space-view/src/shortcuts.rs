@@ -77,10 +77,7 @@ impl Shortcut {
     /// The default key is one the whole app already gives the same meaning, or one that
     /// only counts in this tab: the check against the app keymap skips these.
     pub const fn shares_an_app_key(self) -> bool {
-        matches!(
-            self,
-            Self::DeleteOnlyThis | Self::UndoTrash
-        )
+        matches!(self, Self::DeleteOnlyThis | Self::UndoTrash)
     }
 
     /// The key it ships with; `command` is what Cmd or Ctrl is on the platform.

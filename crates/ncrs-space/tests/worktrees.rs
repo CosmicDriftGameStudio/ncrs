@@ -12,12 +12,14 @@ mod common;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 use common::Fake;
 use std::collections::HashSet;
 
 use ncrs_space::{
-    merged_worktrees, remove_worktrees, scan_worktrees, worktree_roots, KeptWhy, Skip, UnknownUse,
+    merged_worktrees, remove_worktrees, scan_worktrees, scan_worktrees_reporting, worktree_roots,
+    KeptWhy, Skip, UnknownUse,
 };
 use tempfile::TempDir;
 
@@ -66,8 +68,8 @@ fn merged() -> (TempDir, PathBuf, PathBuf) {
     (dir, repo, linked)
 }
 
-fn stop() -> AtomicBool {
-    AtomicBool::new(false)
+fn stop() -> Arc<AtomicBool> {
+    Arc::new(AtomicBool::new(false))
 }
 
 #[test]
@@ -298,4 +300,39 @@ fn the_app_store_build_offers_no_worktrees() {
         .entries
         .iter()
         .all(|entry| !matches!(entry.kind, ncrs_space::EntryKind::Worktree(_))));
+}
+
+#[test]
+fn measuring_the_worktrees_reports_growing_bytes() {
+    let (_dir, repo, linked) = merged();
+    std::fs::write(linked.join("big.bin"), vec![b'x'; 64 * 1024]).unwrap();
+    let mut reported: Vec<u64> = Vec::new();
+
+    let found = scan_worktrees_reporting(
+        std::slice::from_ref(&repo),
+        &stop(),
+        std::time::Duration::ZERO,
+        &mut |bytes| reported.push(bytes),
+    );
+
+    assert!(!reported.is_empty());
+    assert!(reported.is_sorted());
+    let total: u64 = found
+        .merged
+        .iter()
+        .map(|worktree| worktree.size.bytes)
+        .chain(found.kept.iter().map(|kept| kept.size.bytes))
+        .sum();
+    assert!(reported.iter().all(|bytes| *bytes <= total));
+}
+
+#[test]
+fn a_raised_stop_ends_the_worktree_scan_at_once_with_nothing() {
+    let (_dir, repo, _linked) = merged();
+    let raised = Arc::new(AtomicBool::new(true));
+
+    let found = scan_worktrees(&[repo], &raised);
+
+    assert!(found.merged.is_empty());
+    assert!(found.kept.is_empty());
 }

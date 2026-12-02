@@ -10,6 +10,7 @@
 mod common;
 
 use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 
 use common::{write, Fake};
 use ncrs_space::{scan, CatalogId, EntryKind, Group, Os, ScanRequest, SpaceSettings};
@@ -49,7 +50,7 @@ fn a_catalog_folder_is_measured_and_listed_as_safe() {
     let found = scan(
         &request(&home, SpaceSettings::default()),
         &Fake::quiet(),
-        &AtomicBool::new(false),
+        &Arc::new(AtomicBool::new(false)),
         |bytes| running.push(bytes),
     )
     .unwrap();
@@ -70,7 +71,7 @@ fn a_running_tool_or_an_unknown_answer_moves_it_to_in_use() {
     let running = scan(
         &request(&home, settings()),
         &Fake::running("bun"),
-        &AtomicBool::new(false),
+        &Arc::new(AtomicBool::new(false)),
         |_| {},
     )
     .unwrap();
@@ -84,7 +85,7 @@ fn a_running_tool_or_an_unknown_answer_moves_it_to_in_use() {
     let unknown = scan(
         &request(&home, settings()),
         &no_look,
-        &AtomicBool::new(false),
+        &Arc::new(AtomicBool::new(false)),
         |_| {},
     )
     .unwrap();
@@ -104,7 +105,7 @@ fn without_a_process_list_the_catalog_stays_safe_and_the_scan_says_so() {
     let found = scan(
         &request(&home, SpaceSettings::default()),
         &blind,
-        &AtomicBool::new(false),
+        &Arc::new(AtomicBool::new(false)),
         |_| {},
     )
     .unwrap();
@@ -114,7 +115,7 @@ fn without_a_process_list_the_catalog_stays_safe_and_the_scan_says_so() {
     let known = scan(
         &request(&home, SpaceSettings::default()),
         &Fake::quiet(),
-        &AtomicBool::new(false),
+        &Arc::new(AtomicBool::new(false)),
         |_| {},
     )
     .unwrap();
@@ -133,7 +134,7 @@ fn a_never_touch_folder_is_not_listed() {
     let found = scan(
         &request(&home, settings),
         &Fake::quiet(),
-        &AtomicBool::new(false),
+        &Arc::new(AtomicBool::new(false)),
         |_| {},
     )
     .unwrap();
@@ -151,7 +152,7 @@ fn a_raised_stop_flag_gives_no_result() {
     let found = scan(
         &request(&home, SpaceSettings::default()),
         &Fake::quiet(),
-        &AtomicBool::new(true),
+        &Arc::new(AtomicBool::new(true)),
         |_| {},
     );
     assert!(found.is_none());
@@ -180,7 +181,7 @@ fn each_entry_carries_the_answer_of_the_in_use_check_and_its_last_use() {
         let found = scan(
             &request(&home, SpaceSettings::default()),
             probes,
-            &AtomicBool::new(false),
+            &Arc::new(AtomicBool::new(false)),
             |_| {},
         )
         .unwrap();
@@ -221,7 +222,7 @@ fn the_scan_lists_the_named_folders_of_your_own_as_decide_entries() {
     let found = scan(
         &request(&home, settings),
         &Fake::quiet(),
-        &AtomicBool::new(false),
+        &Arc::new(AtomicBool::new(false)),
         |_| {},
     )
     .unwrap();

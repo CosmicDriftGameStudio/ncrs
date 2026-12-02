@@ -53,7 +53,7 @@ pub fn scan_once(ctx: &crate::ctx::Ctx) -> Task<Option<Arc<ncrs_space::Scan>>> {
     Task::perform(
         async move {
             tokio::task::spawn_blocking(move || {
-                let stop = AtomicBool::new(false);
+                let stop = Arc::new(AtomicBool::new(false));
                 ncrs_space::scan(&request, &SystemProbes, &stop, |_| {})
             })
             .await

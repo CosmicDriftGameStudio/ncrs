@@ -15,7 +15,7 @@ use crate::ctx::ViewCtx;
 use crate::message::{DecideTarget, Message};
 use crate::shortcuts::Shortcut;
 use crate::state::{ResultState, State};
-use crate::texts::{percent_of, row_name, skip_text};
+use crate::texts::{fill_size, percent_of, row_name, skip_text};
 
 /// How many of the folders left to decide the card lists.
 const LISTED_ROWS: usize = 3;
@@ -35,6 +35,13 @@ fn measured_paragraph<'a>(state: &State, ctx: ViewCtx<'a>) -> Element<'a, Messag
         ],
     );
     space_pane_text(&text, ctx.palette)
+}
+
+fn measuring_paragraph<'a>(bytes: u64, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    space_pane_text(
+        &fill_size(Msg::SpacePaneMeasuring, bytes, ctx.lang),
+        ctx.palette,
+    )
 }
 
 fn result_paragraphs<'a>(
@@ -149,16 +156,27 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .scan()
         .map(|scan| clock_minutes(Some(scan.measured_at)))
         .unwrap_or_default();
-    let stamp_message = if state.result().is_some() {
-        Msg::SpacePaneStampResult
+    let running = state
+        .measuring()
+        .filter(|_| state.result().is_none())
+        .map(|counting| counting.bytes);
+    let stamp = if let Some(bytes) = running {
+        fill_size(Msg::SpaceMeasuring, bytes, ctx.lang)
     } else {
-        Msg::SpacePaneStamp
+        let stamp_message = if state.result().is_some() {
+            Msg::SpacePaneStampResult
+        } else {
+            Msg::SpacePaneStamp
+        };
+        fill_template(ctx.lang.text(stamp_message), &[("{time}", &time)])
     };
-    let stamp = fill_template(ctx.lang.text(stamp_message), &[("{time}", &time)]);
     let mut answer: Vec<Element<'a, Message>> = vec![hermes_label(ctx)];
     match state.result() {
         Some(done) => answer.extend(result_paragraphs(state, done, ctx)),
-        None => answer.push(measured_paragraph(state, ctx)),
+        None => answer.push(match running {
+            Some(bytes) => measuring_paragraph(bytes, ctx),
+            None => measured_paragraph(state, ctx),
+        }),
     }
     if state.result().is_some() {
         answer.extend(untouched(state, ctx));

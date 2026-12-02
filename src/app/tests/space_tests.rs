@@ -363,3 +363,15 @@ async fn a_run_started_in_the_tab_opens_no_hermes_tab() {
     );
     assert_eq!(app.shown_tab, ShownTab::Space);
 }
+
+#[tokio::test]
+async fn quit_stops_the_measure_of_the_space_tab() {
+    let mut app = App::with_fixed_panels();
+    drop(app.update(Message::OpenSpace));
+    let stop = std::sync::Arc::clone(&app.space.as_ref().unwrap().measuring().unwrap().stop);
+    assert!(!stop.load(std::sync::atomic::Ordering::Relaxed));
+
+    drop(app.update(Message::Quit));
+
+    assert!(stop.load(std::sync::atomic::Ordering::Relaxed));
+}

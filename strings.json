@@ -16357,6 +16357,12 @@
       "de": "Ich habe die großen Ordner gemessen. **{safe}** sind Build- und Cache-Ordner, die sich neu erzeugen. Die kann ich löschen. Bei **{decide}** entscheidest du."
     },
     {
+      "key": "space.pane_measuring",
+      "context": "Hermes' answer in the pane of the Platz tab while it still measures. {size} is what has been counted so far.",
+      "en": "I am measuring the big folders, {size} so far. Then I tell you what can safely go.",
+      "de": "Ich messe gerade die großen Ordner, bisher {size}. Danach sage ich dir, was sicher weg kann."
+    },
+    {
       "key": "space.pane_result_freed",
       "context": "Hermes' answer in the pane of the Platz tab after a run. Words between ** are set in bold. {freed} is what the run freed, {free} what is free now, {percent} how full the drive is.",
       "en": "I freed **{freed}**. Now **{free}** are free ({percent} % used).",

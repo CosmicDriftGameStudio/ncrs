@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use ncrs_config::space::SpaceSettings;
@@ -14,7 +15,7 @@ use crate::decide::DecideKind;
 use crate::drives::drive_name_of;
 use crate::facts::{EntryFacts, UseCheck};
 use crate::simulators::{device_bytes, Availability};
-use crate::worktrees::{scan_worktrees, worktree_roots, WorktreeRoot, WorktreeSpace};
+use crate::worktrees::{scan_worktrees_reporting, worktree_roots, WorktreeRoot, WorktreeSpace};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Group {
@@ -76,7 +77,7 @@ pub struct ScanRequest {
 pub fn scan(
     request: &ScanRequest,
     probes: &dyn ProcessSource,
-    stop: &AtomicBool,
+    stop: &Arc<AtomicBool>,
     mut on_running: impl FnMut(u64),
 ) -> Option<Scan> {
     let started = Instant::now();
@@ -91,7 +92,12 @@ pub fn scan(
     let env = |name: &str| std::env::var_os(name);
     // The App Store build may not let git write, so removing a worktree would always fail: offer none.
     let worktrees = if settings.show_worktrees && !cfg!(feature = "sandbox") {
-        scan_worktrees(&request.repos, stop)
+        scan_worktrees_reporting(
+            &request.repos,
+            stop,
+            RUNNING_REPORT_INTERVAL,
+            &mut on_running,
+        )
     } else {
         crate::worktrees::WorktreeScan::default()
     };
@@ -113,7 +119,12 @@ pub fn scan(
     );
 
     let mut entries: Vec<Entry> = Vec::new();
-    let mut counted: u64 = 0;
+    let mut counted: u64 = worktrees
+        .merged
+        .iter()
+        .map(|worktree| worktree.size.bytes)
+        .chain(worktrees.kept.iter().map(|kept| kept.size.bytes))
+        .fold(0, u64::saturating_add);
     for place in places {
         if stop.load(Ordering::Relaxed) {
             return None;

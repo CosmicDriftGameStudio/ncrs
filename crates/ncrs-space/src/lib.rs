@@ -28,8 +28,8 @@ pub use facts::{DecideReason, EntryFacts, InstalledApp, UseCheck, VersionRelatio
 pub use log::{append_log, parse_log, LogRow, LoggedRow, LoggedRun, RunLog};
 pub use scan::{scan, Entry, EntryKind, Group, Scan, ScanRequest};
 pub use worktrees::{
-    merged_worktrees, remove_worktrees, scan_worktrees, worktree_roots, KeptWhy, KeptWorktree,
-    WorktreeCount, WorktreeRoot, WorktreeScan, WorktreeSpace,
+    merged_worktrees, remove_worktrees, scan_worktrees, scan_worktrees_reporting, worktree_roots,
+    KeptWhy, KeptWorktree, WorktreeCount, WorktreeRoot, WorktreeScan, WorktreeSpace,
 };
 
 pub use ncrs_config::space::SpaceSettings;
