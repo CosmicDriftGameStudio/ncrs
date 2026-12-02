@@ -183,6 +183,8 @@ pub struct AccountCard {
     pub announce: Option<String>,
     /// The account is saved and its first sync starts.
     pub connected: bool,
+    /// A saved Outlook account signed in again: the new sign-in is saved by itself.
+    pub signed_in_again: bool,
     /// "Verbinden" of a new mailbox with a password: the check that follows saves it too.
     pub connect_after_check: bool,
     /// The card is the repair row in the details of the account, not a dialog.
@@ -218,6 +220,7 @@ impl AccountCard {
             announce: None,
             connected: false,
             connect_after_check: false,
+            signed_in_again: false,
             inline: false,
         }
     }
@@ -478,6 +481,9 @@ pub fn error_text(error: &MailError, host: &str, lang: Language) -> String {
             .text(Msg::SettingsAccountsErrorNotConfigured)
             .to_owned(),
         MailError::Protocol(detail) => with(Msg::SettingsAccountsErrorProtocol, "{detail}", detail),
+        MailError::Keychain(detail) if detail.trim().is_empty() => lang
+            .text(Msg::SettingsAccountsErrorKeychainPlain)
+            .to_owned(),
         MailError::Keychain(detail) => with(Msg::SettingsAccountsErrorKeychain, "{detail}", detail),
         MailError::Index(_) => lang.text(Msg::SettingsAccountsErrorIndex).to_owned(),
     }

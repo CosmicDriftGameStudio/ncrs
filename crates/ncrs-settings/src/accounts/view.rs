@@ -433,7 +433,11 @@ fn signed_in_address(card: &AccountCard) -> Option<&str> {
     if card.kind != MailKind::Outlook || card.refresh_token.is_none() {
         return None;
     }
-    Some(card.signed_in_address.as_deref().unwrap_or(card.address.trim()))
+    Some(
+        card.signed_in_address
+            .as_deref()
+            .unwrap_or(card.address.trim()),
+    )
 }
 
 fn signed_in_text(address: &str, folders: usize, lang: Language) -> String {
@@ -486,6 +490,20 @@ fn status_lines<'a>(
     }
     if let Some(note) = &card.write_note {
         lines.push(error_line(note.clone(), palette));
+    }
+    if card.connected && card.signed_in_again {
+        if let Some(address) = signed_in_address(card) {
+            lines.push(paragraph(
+                format!(
+                    "\u{2713} {}",
+                    fill_template(
+                        lang.text(Msg::SettingsAccountsSignedInAgainSaved),
+                        &[("{address}", address)],
+                    )
+                ),
+                palette,
+            ));
+        }
     }
     match card.folders.as_ref().filter(|_| card.editing.is_some()) {
         Some(listed) => {

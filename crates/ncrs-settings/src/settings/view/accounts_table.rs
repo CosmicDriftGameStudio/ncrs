@@ -212,7 +212,11 @@ fn is_reading(account: &MailAccount, facts: Option<&MailAccountFacts>) -> bool {
 }
 
 /// "sofort · 14:19" for the mailboxes that announce new mail, "alle 5 min · Stand 13:58" for the others.
-fn sync_text(account: &MailAccount, facts: Option<&MailAccountFacts>, lang: Language) -> String {
+pub(in crate::settings::view) fn sync_text(
+    account: &MailAccount,
+    facts: Option<&MailAccountFacts>,
+    lang: Language,
+) -> String {
     let Some(time) = facts.and_then(|known| known.last_sync.as_deref()) else {
         return "\u{2013}".to_owned();
     };

@@ -1,10 +1,10 @@
 //! What the Index page shows that only the app knows: the figures of the
 //! index and the folders that cannot be reached.
 
+use crate::app::hermes::DocumentsAccess;
 use crate::app::*;
 use ncrs_config::SettingsFeature;
 pub(in crate::app) use ncrs_hermes_ui::documents_facts::ai_detail;
-use crate::app::hermes::DocumentsAccess;
 use ncrs_hermes_ui::documents_facts::read_documents_facts;
 use ncrs_hermes_ui::sorting_page::SourceFacts;
 use ncrs_i18n::Msg;
@@ -19,7 +19,10 @@ use ncrs_settings::folders::AddAs;
 const FACTS_REFRESH_EVERY: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// The words of the Accounts page for a failure of the sync.
-fn mail_error_of(error: &ncrs_mail_view::SourceError, lang: ncrs_i18n::Language) -> ncrs_mail::MailError {
+fn mail_error_of(
+    error: &ncrs_mail_view::SourceError,
+    lang: ncrs_i18n::Language,
+) -> ncrs_mail::MailError {
     use ncrs_mail::MailError;
     use ncrs_mail_view::SourceError;
     match error {
@@ -144,6 +147,29 @@ impl App {
                 {
                     facts.sync = MailSyncState::Failed(mail_error_of(error, self.lang));
                 }
+                if let Some((progress, started)) = self
+                    .mail_last_read
+                    .progress
+                    .as_ref()
+                    .filter(|(progress, _)| progress.account == account.id)
+                {
+                    facts.sync = MailSyncState::Reading {
+                        done: progress.done as u64,
+                        total: progress.of as u64,
+                        minutes_left: self
+                            .wall_clock
+                            .now()
+                            .duration_since(*started)
+                            .ok()
+                            .and_then(|elapsed| {
+                                ncrs_mail_view::minutes_left(
+                                    progress.done,
+                                    progress.of,
+                                    elapsed.as_secs(),
+                                )
+                            }),
+                    };
+                }
                 let Some(mail) = self.mail.as_ref() else {
                     return facts;
                 };
@@ -173,7 +199,8 @@ impl App {
 
     /// Mail has nothing to sync into while the index does not exist.
     fn mail_index_is_missing(&self) -> bool {
-        !self.mail_accounts.is_empty() && !self.hermes.index_path.as_deref().is_some_and(Path::exists)
+        !self.mail_accounts.is_empty()
+            && !self.hermes.index_path.as_deref().is_some_and(Path::exists)
     }
 
     /// The server the mail text goes to while learning, when the model runs off this computer.
@@ -488,5 +515,64 @@ mod tests {
             (one.folders[0].label.as_str(), one.folders[0].mails),
             ("Posteingang", 1_363)
         );
+    }
+
+    #[tokio::test]
+    async fn the_background_sync_shows_its_progress_while_no_mail_tab_is_open() {
+        let mut app = App::with_fixed_panels();
+        app.mail_accounts = vec![ncrs_config::config::MailAccount {
+            id: "work".to_owned(),
+            name: "Work".to_owned(),
+            address: "work@example.test".to_owned(),
+            user: "work@example.test".to_owned(),
+            kind: ncrs_config::config::MailKind::Outlook,
+            imap: ncrs_config::config::MailServer {
+                host: "outlook.office365.com".to_owned(),
+                port: 993,
+                security: ncrs_config::config::MailSecurity::Tls,
+            },
+            smtp: None,
+            folders: Vec::new(),
+            since: ncrs_config::config::MailSince::All,
+            skip_attachments: false,
+            learn: false,
+            paused: false,
+        }];
+        assert!(app.mail.is_none());
+        let event = |done| {
+            ncrs_mail_view::Message::Event(ncrs_mail_view::MailEvent::Progress(
+                ncrs_mail_view::SyncProgress {
+                    account: "work".to_owned(),
+                    folder: "INBOX".to_owned(),
+                    done,
+                    of: 100,
+                },
+            ))
+        };
+        drop(app.update_mail(event(40)));
+        let reading = |shown: &App| {
+            shown.mail_facts(&MailLearning::HermesOff, None, None)
+                .accounts
+                .into_iter()
+                .next()
+                .map(|facts| facts.sync)
+        };
+        assert!(matches!(
+            reading(&app),
+            Some(MailSyncState::Reading {
+                done: 40,
+                total: 100,
+                ..
+            })
+        ));
+        drop(app.update_mail(ncrs_mail_view::Message::Event(
+            ncrs_mail_view::MailEvent::Online {
+                account: "work".to_owned(),
+            },
+        )));
+        assert!(!matches!(
+            reading(&app),
+            Some(MailSyncState::Reading { .. })
+        ));
     }
 }

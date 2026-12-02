@@ -65,3 +65,11 @@ fn a_period_the_file_sets_by_hand_is_kept() {
     card.set_field(AccountField::Address, "a@gmail.com".to_owned());
     assert_eq!(card.account("a").unwrap().since, MailSince::Months(18));
 }
+
+#[test]
+fn a_keychain_refusal_without_detail_has_no_dangling_colon() {
+    for language in [Language::English, Language::German] {
+        let words = error_text(&MailError::Keychain(String::new()), "host", language);
+        assert!(!words.trim_end().ends_with(':'), "{words}");
+    }
+}

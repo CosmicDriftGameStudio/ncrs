@@ -16,9 +16,18 @@ pub(in crate::app) struct MailLastRead {
     pub failures: Vec<(String, ncrs_mail_view::SourceError)>,
     /// A new number ends every running sync and starts them over.
     pub generation: u64,
+    /// The folder read that runs now and when its account started, for the Accounts page while
+    /// no tab shows it.
+    pub progress: Option<(ncrs_mail_view::SyncProgress, std::time::SystemTime)>,
+    /// When the Accounts page read the index figures last because of a sync event.
+    pub facts_reloaded_at: Option<std::time::SystemTime>,
     /// The source the sync uses while no tab has made one.
     pub background: std::sync::Mutex<Option<Arc<dyn MailSource>>>,
 }
+
+/// The Accounts page reads the index figures again at most this often while the sync brings
+/// mails in.
+const FACTS_RELOAD_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// How far back the index reads: the widest `since` of the accounts.
 fn since_of(
@@ -650,9 +659,14 @@ impl App {
         &mut self,
         message: ncrs_mail_view::Message,
     ) -> Task<Message> {
-        if let ncrs_mail_view::Message::Event(event) = &message {
-            ncrs_mail_view::keep_failures(&mut self.mail_last_read.failures, event);
-        }
+        let reload = match &message {
+            ncrs_mail_view::Message::Event(event) => {
+                ncrs_mail_view::keep_failures(&mut self.mail_last_read.failures, event);
+                self.keep_progress(event);
+                self.reload_mail_facts_after(event)
+            }
+            _ => Task::none(),
+        };
         let changed = match &message {
             ncrs_mail_view::Message::Event(ncrs_mail_view::MailEvent::Changed {
                 account,
@@ -670,14 +684,14 @@ impl App {
             })
         });
         let Some(ctx) = self.mail_ctx().filter(|_| self.mail.is_some()) else {
-            return filing.unwrap_or_else(Task::none);
+            return Task::batch([reload].into_iter().chain(filing));
         };
         let placed_files = matches!(
             &message,
             ncrs_mail_view::Message::FiledOnce { result: Ok(placed), .. } if !placed.is_empty()
         );
         let Some(state) = self.mail.as_mut() else {
-            return Task::none();
+            return reload;
         };
         let had_form = state.compose().is_some();
         let (task, actions) = ncrs_mail_view::update(state, message, &ctx);
@@ -693,11 +707,69 @@ impl App {
             .map(|action| self.run_mail_action(action, &ctx))
             .collect();
         Task::batch(
-            [task.map(Message::Mail), blocked, reloaded]
+            [task.map(Message::Mail), blocked, reloaded, reload]
                 .into_iter()
                 .chain(asked)
                 .chain(filing),
         )
+    }
+
+    /// What the read of folders has come to, kept for the Accounts page while no tab shows it.
+    fn keep_progress(&mut self, event: &ncrs_mail_view::MailEvent) {
+        use ncrs_mail_view::MailEvent;
+        let kept = &mut self.mail_last_read.progress;
+        match event {
+            MailEvent::Progress(progress) if progress.done < progress.of => {
+                let started = match kept {
+                    Some((known, started)) if known.account == progress.account => *started,
+                    _ => self.wall_clock.now(),
+                };
+                *kept = Some((progress.clone(), started));
+            }
+            MailEvent::Progress(progress) => {
+                if kept
+                    .as_ref()
+                    .is_some_and(|(known, _)| known.account == progress.account)
+                {
+                    *kept = None;
+                }
+            }
+            MailEvent::Online { account } | MailEvent::Failed { account, .. } => {
+                if kept
+                    .as_ref()
+                    .is_some_and(|(known, _)| known.account == *account)
+                {
+                    *kept = None;
+                }
+            }
+            MailEvent::Changed { .. } => {}
+        }
+    }
+
+    /// The figures of the Accounts page come from the index: they are read again when the sync
+    /// brings mails in, a busy sync at most every 15 seconds.
+    fn reload_mail_facts_after(&mut self, event: &ncrs_mail_view::MailEvent) -> Task<Message> {
+        use ncrs_mail_view::MailEvent;
+        let now = self.wall_clock.now();
+        match event {
+            MailEvent::Online { .. } => {}
+            MailEvent::Changed { .. } => {
+                let recent = self.mail_last_read.facts_reloaded_at.is_some_and(|last| {
+                    now.duration_since(last)
+                        .is_ok_and(|passed| passed < FACTS_RELOAD_EVERY)
+                });
+                if recent {
+                    return Task::none();
+                }
+            }
+            MailEvent::Progress(_) | MailEvent::Failed { .. } => return Task::none(),
+        }
+        let Some(state) = self.settings.page.as_mut() else {
+            return Task::none();
+        };
+        state.mail_facts_requested = false;
+        self.mail_last_read.facts_reloaded_at = Some(now);
+        self.load_mail_facts()
     }
 
     fn run_mail_action(&mut self, action: Ask, ctx: &ncrs_mail_view::Ctx) -> Task<Message> {
@@ -715,6 +787,7 @@ impl App {
             Ask::OpenSpace => self.open_space(),
             Ask::RestartSync => {
                 self.mail_last_read.failures.clear();
+                self.mail_last_read.progress = None;
                 self.mail_last_read.generation += 1;
                 Task::none()
             }

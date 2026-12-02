@@ -4,7 +4,7 @@
 use iced::widget::{column, container, row};
 use iced::{alignment, Element, Length};
 
-use super::accounts_table::{folder_counts, never_synced};
+use super::accounts_table::{folder_counts, never_synced, sync_text};
 use super::*;
 use crate::accounts::error_text;
 use crate::accounts::view::since_label;
@@ -145,9 +145,8 @@ fn repair_rows<'a>(
     let Some(MailSyncState::Failed(sync_error)) = facts.map(|known| &known.sync) else {
         return Vec::new();
     };
-    let since = facts
-        .and_then(|known| known.last_sync.as_deref())
-        .unwrap_or("\u{2013}");
+    let last_sync = facts.and_then(|known| known.last_sync.as_deref());
+    let since = last_sync.unwrap_or("\u{2013}");
     let full_reason = error_text(sync_error, &account.imap.host, lang);
     let reason = full_reason.split('.').next().unwrap_or(&full_reason);
     let state = SettingRow {
@@ -155,17 +154,16 @@ fn repair_rows<'a>(
         ..SettingRow::text(
             lang.text(Msg::SettingsAccountsStateTitle).to_owned(),
             None,
-            iced::widget::text(format!(
-                "{} \u{b7} {}",
-                fill_template(
+            iced::widget::text({
+                let failed = fill_template(
                     lang.text(Msg::SettingsAccountsStateFailedSince),
                     &[("{reason}", reason), ("{time}", since)],
-                ),
-                fill_template(
-                    lang.text(Msg::SettingsAccountsSyncPoll),
-                    &[("{time}", since)]
-                )
-            ))
+                );
+                match last_sync {
+                    Some(_) => format!("{failed} \u{b7} {}", sync_text(account, facts, lang)),
+                    None => failed,
+                }
+            })
             .size(font_size::BODY)
             .color(palette.error)
             .into(),

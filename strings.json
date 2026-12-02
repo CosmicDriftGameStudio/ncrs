@@ -6427,6 +6427,18 @@
       "de": "Der Index konnte nicht geschrieben werden."
     },
     {
+      "key": "settings.accounts.error_keychain_plain",
+      "context": "Error in the mailbox dialog when the system keychain refused to keep or read the password and the system gave no technical detail.",
+      "en": "The keychain refused access.",
+      "de": "Der Schlüsselbund hat den Zugriff abgelehnt."
+    },
+    {
+      "key": "settings.accounts.signed_in_again_saved",
+      "context": "Line in the mailbox dialog of a mailbox that was saved before, after the user signed in again in the browser and the new sign-in was saved by itself; the background sync starts with it. {address} is an email address.",
+      "en": "Signed in again as {address} · saved, the sync starts",
+      "de": "Erneut angemeldet als {address} · gespeichert, der Abgleich startet"
+    },
+    {
       "key": "settings.accounts.error_keychain",
       "context": "Error in the mailbox dialog when the system keychain refused to keep or read the password. Takes the technical detail from the system.",
       "en": "The keychain refused access: {detail}",

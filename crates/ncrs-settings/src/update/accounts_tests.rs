@@ -478,3 +478,33 @@ async fn without_a_claim_the_dialog_shows_the_typed_address() {
     let line = crate::accounts::view::signed_in_line(world.card(), 3, Language::English).unwrap();
     assert!(line.contains(ADDRESS), "{line}");
 }
+
+#[tokio::test]
+async fn signing_in_again_to_a_saved_account_keeps_the_sign_in_without_save() {
+    let mut world = World::saved(&format!(
+        "[[mail.account]]\nid = \"{ADDRESS}\"\naddress = \"{ADDRESS}\"\nkind = \"outlook\"\n"
+    ));
+    world.send(AccountsMessage::Edit(ADDRESS.to_owned()));
+    world.send(AccountsMessage::SignIn);
+    let generation = world.card().generation;
+    world.send(AccountsMessage::SignedIn {
+        generation,
+        result: Ok(OutlookTokens {
+            access: Secret::new("access".to_owned()),
+            refresh: Secret::new("refresh".to_owned()),
+            address: None,
+        }),
+    });
+    assert_eq!(world.card().phase, Phase::Checking);
+    let check_generation = world.card().generation;
+    world.send(AccountsMessage::Checked {
+        generation: check_generation,
+        result: Ok(World::folders()),
+    });
+    let kept = world
+        .secrets
+        .get(ADDRESS, SecretKind::RefreshToken)
+        .unwrap();
+    assert_eq!(kept.as_deref().map(String::as_str), Some("refresh"));
+    assert_eq!(world.card().announce.as_deref(), Some(ADDRESS));
+}

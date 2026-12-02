@@ -334,6 +334,10 @@ fn signed_in(
             card.refresh_token = Some(tokens.refresh);
             card.signed_in_address = tokens.address;
             card.phase = Phase::Idle;
+            // A saved account has its folders chosen already: the sign-in is kept as soon as
+            // the check shows that it works, without a second Save.
+            card.signed_in_again = card.editing.is_some();
+            card.connect_after_check = card.signed_in_again;
             start_check(card, Login::AccessToken(tokens.access), ctx)
         }
         Err(error) => {
@@ -372,7 +376,7 @@ fn save(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
     }
     card.error = None;
     card.write_note = None;
-    card.announce = card.editing.is_none().then(|| id.clone());
+    card.announce = (card.editing.is_none() || card.signed_in_again).then(|| id.clone());
     match accounts.iter_mut().find(|known| known.id == id) {
         Some(known) => *known = account,
         None => accounts.push(account),
