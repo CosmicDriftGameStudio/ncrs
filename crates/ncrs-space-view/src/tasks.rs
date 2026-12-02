@@ -16,19 +16,34 @@ use crate::message::{Finished, Message};
 
 /// How many reports wait for the UI before further ones are dropped.
 const REPORTS_KEPT: usize = 4;
+/// Room for every folder a measure finds, so none is dropped before the list takes it.
+const FOUND_KEPT: usize = 256;
 /// How many run log files the log view reads: the newest.
 const LOG_FILES_READ: usize = 3;
 
 /// The measure of the drive: progress as bytes counted, then the scan; `None` when stopped.
 pub fn measure(run: u64, request: ScanRequest, stop: Arc<AtomicBool>) -> Task<Message> {
     Task::run(
-        iced::stream::channel(REPORTS_KEPT, async move |mut output| {
+        iced::stream::channel(FOUND_KEPT, async move |mut output| {
             let mut progress = output.clone();
+            let mut found = output.clone();
             let done = tokio::task::spawn_blocking(move || {
-                ncrs_space::scan(&request, &SystemProbes, &stop, |bytes| {
-                    // A full channel drops a report: the next one is larger anyway.
-                    drop(progress.try_send(Message::ScanProgress { run, bytes }));
-                })
+                ncrs_space::scan_reporting(
+                    &request,
+                    &SystemProbes,
+                    &stop,
+                    |bytes| {
+                        // A full channel drops a report: the next one is larger anyway.
+                        drop(progress.try_send(Message::ScanProgress { run, bytes }));
+                    },
+                    |entry| {
+                        // A dropped folder shows with the result at the end.
+                        drop(found.try_send(Message::ScanFound {
+                            run,
+                            entry: Box::new(entry.clone()),
+                        }));
+                    },
+                )
             })
             .await;
             let scan = done.ok().flatten().map(Arc::new);

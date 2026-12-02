@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use ncrs_space::decide::DecideKind;
-use ncrs_space::{Group, LoggedRun, RunLog, Scan, UnknownUse};
+use ncrs_space::{Entry, Group, LoggedRun, RunLog, Scan, UnknownUse};
 
 use crate::confirm::{ConfirmKind, ConfirmState, RunPlan};
 use crate::decide::DecideState;
@@ -17,6 +17,10 @@ pub struct Measuring {
     pub run: u64,
     pub stop: Arc<AtomicBool>,
     pub bytes: u64,
+    /// The folders measured so far, shown in the list before the measure ends.
+    pub found: Vec<Entry>,
+    /// The finished measure the list showed when this one began; its rows stay until replaced.
+    pub before: Option<Arc<Scan>>,
 }
 
 /// A delete run that goes on.
@@ -426,6 +430,64 @@ impl State {
                 .find(|item| matches!(item, Item::Row(_)))
                 .or_else(|| items.first());
             self.cursor = first.map(|item| self.key_of(*item));
+        }
+    }
+
+    /// The list while a measure runs: what it has found, over the rows of the measure before.
+    pub(crate) fn show_found(&mut self, home: &Path, store_build: bool) {
+        let Some(measuring) = &self.measuring else {
+            return;
+        };
+        let mut entries = measuring.found.clone();
+        let before = measuring.before.as_deref();
+        if let Some(earlier) = before {
+            entries.extend(
+                earlier
+                    .entries
+                    .iter()
+                    .filter(|old| !measuring.found.iter().any(|found| found.path == old.path))
+                    .cloned(),
+            );
+        }
+        entries.sort_by_key(|entry| std::cmp::Reverse(entry.size.bytes));
+        let partial = Scan {
+            volume: before.map_or(
+                ncrs_space::VolumeSpace {
+                    total: 0,
+                    available: 0,
+                },
+                |earlier| earlier.volume,
+            ),
+            volume_name: before
+                .map(|earlier| earlier.volume_name.clone())
+                .unwrap_or_default(),
+            worktree_roots: before
+                .map(|earlier| earlier.worktree_roots.clone())
+                .unwrap_or_default(),
+            entries,
+            partial: true,
+            processes_known: before.is_none_or(|earlier| earlier.processes_known),
+            measured_at: before.map_or(std::time::SystemTime::UNIX_EPOCH, |earlier| {
+                earlier.measured_at
+            }),
+            took: std::time::Duration::ZERO,
+        };
+        self.take_scan(Arc::new(partial), home, store_build);
+    }
+
+    /// A measure that ended without a result: the list goes back to the rows of the one before.
+    pub(crate) fn show_before(
+        &mut self,
+        before: Option<Arc<Scan>>,
+        home: &Path,
+        store_build: bool,
+    ) {
+        match before {
+            Some(scan) => self.take_scan(scan, home, store_build),
+            None => {
+                self.scan = None;
+                self.rows.clear();
+            }
         }
     }
 

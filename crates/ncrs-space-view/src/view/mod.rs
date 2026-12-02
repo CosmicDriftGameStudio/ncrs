@@ -207,6 +207,8 @@ fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     ];
     if let Some(done) = state.result() {
         page = page.push(result::banner(state, done, ctx));
+    } else if let Some(measuring) = state.measuring() {
+        page = page.push(result::measuring_banner(measuring.bytes, ctx));
     }
     page = page.push(list::view(state, ctx));
     if let Some(done) = state.result() {

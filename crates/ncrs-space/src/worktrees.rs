@@ -189,28 +189,79 @@ pub fn scan_worktrees_reporting(
     collect(repos, stop, true, report_every, on_running)
 }
 
-fn measure_counting(
-    path: &Path,
-    stop: &Arc<AtomicBool>,
-    report_every: Duration,
-    counted: u64,
-    on_running: &mut impl FnMut(u64),
-) -> Option<FolderSize> {
-    ncrs_fs::measure_folder_tree_reporting(path, stop, report_every, |bytes| {
-        on_running(counted.saturating_add(bytes));
-    })
-    .map(|tree| tree.total)
+/// A linked worktree git has judged but nobody has measured yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgedWorktree {
+    pub repo: PathBuf,
+    pub path: PathBuf,
+    pub branch: Option<String>,
+    pub ignored_files: Vec<String>,
+    /// `None`: merged, clean and without ignored files, so it can go.
+    pub stays: Option<KeptWhy>,
 }
 
-fn collect(
-    repos: &[PathBuf],
-    stop: &Arc<AtomicBool>,
-    with_kept: bool,
-    report_every: Duration,
-    on_running: &mut impl FnMut(u64),
-) -> WorktreeScan {
-    let mut counted: u64 = 0;
-    let mut found = WorktreeScan::default();
+impl JudgedWorktree {
+    pub fn can_go(&self) -> bool {
+        self.stays.is_none() && self.ignored_files.is_empty()
+    }
+
+    /// Blocking. `None` when stopped. `counted` is added to every report of `on_running`.
+    pub fn measure(
+        self,
+        stop: &Arc<AtomicBool>,
+        report_every: Duration,
+        counted: u64,
+        on_running: &mut impl FnMut(u64),
+    ) -> Option<MeasuredWorktree> {
+        let size =
+            ncrs_fs::measure_folder_tree_reporting(&self.path, stop, report_every, |bytes| {
+                on_running(counted.saturating_add(bytes))
+            })?
+            .total;
+        let modified = modified_of(&self.path);
+        if self.can_go() {
+            return Some(MeasuredWorktree::Merged(WorktreeSpace {
+                repo: self.repo,
+                branch: self.branch.unwrap_or_default(),
+                path: self.path,
+                size,
+                modified,
+                ignored_files: self.ignored_files,
+            }));
+        }
+        let why = self.stays.unwrap_or(KeptWhy::IgnoredFiles);
+        Some(MeasuredWorktree::Kept(KeptWorktree {
+            repo: self.repo,
+            path: self.path,
+            branch: self.branch,
+            size,
+            modified,
+            why,
+        }))
+    }
+}
+
+/// A [`JudgedWorktree`] with its size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MeasuredWorktree {
+    Merged(WorktreeSpace),
+    Kept(KeptWorktree),
+}
+
+impl MeasuredWorktree {
+    pub const fn bytes(&self) -> u64 {
+        match self {
+            Self::Merged(worktree) => worktree.size.bytes,
+            Self::Kept(kept) => kept.size.bytes,
+        }
+    }
+}
+
+/// Blocking. Asks git about every linked worktree of the repositories, measures nothing, so it is
+/// quick. Stops between repositories.
+pub fn judge_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> Vec<JudgedWorktree> {
+    let mut judged: Vec<JudgedWorktree> = Vec::new();
+    let mut staying: Vec<JudgedWorktree> = Vec::new();
     for repo in main_folders(repos) {
         if stop.load(Ordering::Relaxed) {
             break;
@@ -222,57 +273,53 @@ fn collect(
             break;
         }
         for worktree in list.worktrees {
-            let Some(size) =
-                measure_counting(&worktree.path, stop, report_every, counted, on_running)
-            else {
-                return found;
-            };
-            counted = counted.saturating_add(size.bytes);
-            let modified = modified_of(&worktree.path);
-            if !worktree.ignored_files.is_empty() {
-                if with_kept {
-                    found.kept.push(KeptWorktree {
-                        repo: repo.clone(),
-                        branch: Some(worktree.branch.name),
-                        path: worktree.path,
-                        size,
-                        modified,
-                        why: KeptWhy::IgnoredFiles,
-                    });
-                }
-                continue;
-            }
-            found.merged.push(WorktreeSpace {
+            judged.push(JudgedWorktree {
                 repo: repo.clone(),
-                branch: worktree.branch.name,
                 path: worktree.path,
-                size,
-                modified,
+                branch: Some(worktree.branch.name),
                 ignored_files: worktree.ignored_files,
+                stays: None,
             });
-        }
-        if !with_kept {
-            continue;
         }
         for kept in list.kept.into_iter().filter(|kept| kept.is_worktree) {
             let path = PathBuf::from(&kept.name);
-            let Some(size) = measure_counting(&path, stop, report_every, counted, on_running)
-            else {
-                return found;
-            };
-            counted = counted.saturating_add(size.bytes);
-            found.kept.push(KeptWorktree {
+            staying.push(JudgedWorktree {
                 repo: repo.clone(),
                 branch: overview
                     .worktrees
                     .iter()
                     .find(|worktree| worktree.path == path)
                     .and_then(|worktree| worktree.branch.clone()),
-                modified: modified_of(&path),
-                why: KeptWhy::of(kept.why),
                 path,
-                size,
+                ignored_files: Vec::new(),
+                stays: Some(KeptWhy::of(kept.why)),
             });
+        }
+    }
+    judged.extend(staying);
+    judged
+}
+
+fn collect(
+    repos: &[PathBuf],
+    stop: &Arc<AtomicBool>,
+    with_kept: bool,
+    report_every: Duration,
+    on_running: &mut impl FnMut(u64),
+) -> WorktreeScan {
+    let mut counted: u64 = 0;
+    let mut found = WorktreeScan::default();
+    for judged in judge_worktrees(repos, stop) {
+        if !with_kept && !judged.can_go() {
+            continue;
+        }
+        let Some(measured) = judged.measure(stop, report_every, counted, on_running) else {
+            return found;
+        };
+        counted = counted.saturating_add(measured.bytes());
+        match measured {
+            MeasuredWorktree::Merged(worktree) => found.merged.push(worktree),
+            MeasuredWorktree::Kept(kept) => found.kept.push(kept),
         }
     }
     found

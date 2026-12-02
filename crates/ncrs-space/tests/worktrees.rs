@@ -336,3 +336,42 @@ fn a_raised_stop_ends_the_worktree_scan_at_once_with_nothing() {
     assert!(found.merged.is_empty());
     assert!(found.kept.is_empty());
 }
+
+#[test]
+fn the_catalog_is_reported_before_the_worktrees_and_the_reports_are_the_result() {
+    let (_dir, repo, linked) = merged();
+    let home = TempDir::new().unwrap();
+    common::write(&home.path().join(".bun/install/cache/a"), 300);
+    let mut reported: Vec<ncrs_space::Entry> = Vec::new();
+
+    let found = ncrs_space::scan_reporting(
+        &ncrs_space::ScanRequest {
+            os: ncrs_space::Os::current(),
+            home: home.path().to_path_buf(),
+            repos: vec![repo],
+            settings: ncrs_space::SpaceSettings {
+                show_worktrees: true,
+                ..ncrs_space::SpaceSettings::default()
+            },
+        },
+        &Fake::quiet(),
+        &stop(),
+        |_| {},
+        |entry| reported.push(entry.clone()),
+    )
+    .unwrap();
+
+    let catalog = reported
+        .iter()
+        .position(|entry| matches!(entry.kind, ncrs_space::EntryKind::Catalog(_)))
+        .unwrap();
+    let worktree = reported
+        .iter()
+        .position(|entry| entry.path == linked)
+        .unwrap();
+    assert!(catalog < worktree);
+    let mut result = found.entries.clone();
+    result.sort_by_key(|entry| entry.path.clone());
+    reported.sort_by_key(|entry| entry.path.clone());
+    assert_eq!(reported, result);
+}

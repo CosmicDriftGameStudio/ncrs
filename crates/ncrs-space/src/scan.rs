@@ -15,7 +15,9 @@ use crate::decide::DecideKind;
 use crate::drives::drive_name_of;
 use crate::facts::{EntryFacts, UseCheck};
 use crate::simulators::{device_bytes, Availability};
-use crate::worktrees::{scan_worktrees_reporting, worktree_roots, WorktreeRoot, WorktreeSpace};
+use crate::worktrees::{
+    judge_worktrees, worktree_roots, MeasuredWorktree, WorktreeRoot, WorktreeSpace,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Group {
@@ -78,7 +80,20 @@ pub fn scan(
     request: &ScanRequest,
     probes: &dyn ProcessSource,
     stop: &Arc<AtomicBool>,
+    on_running: impl FnMut(u64),
+) -> Option<Scan> {
+    scan_reporting(request, probes, stop, on_running, |_| {})
+}
+
+/// [`scan`] that also hands each entry over as soon as its folder is measured: the catalog places
+/// first, then the worktrees, then what the user decides on. The entries are those of the result,
+/// without the ones the result leaves out.
+pub fn scan_reporting(
+    request: &ScanRequest,
+    probes: &dyn ProcessSource,
+    stop: &Arc<AtomicBool>,
     mut on_running: impl FnMut(u64),
+    mut on_found: impl FnMut(&Entry),
 ) -> Option<Scan> {
     let started = Instant::now();
     let settings = &request.settings;
@@ -91,22 +106,17 @@ pub fn scan(
     let processes_known = processes.is_some();
     let env = |name: &str| std::env::var_os(name);
     // The App Store build may not let git write, so removing a worktree would always fail: offer none.
-    let worktrees = if settings.show_worktrees && !cfg!(feature = "sandbox") {
-        scan_worktrees_reporting(
-            &request.repos,
-            stop,
-            RUNNING_REPORT_INTERVAL,
-            &mut on_running,
-        )
+    let judged = if settings.show_worktrees && !cfg!(feature = "sandbox") {
+        judge_worktrees(&request.repos, stop)
     } else {
-        crate::worktrees::WorktreeScan::default()
+        Vec::new()
     };
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-    let merged_paths: Vec<PathBuf> = worktrees
-        .merged
+    let merged_paths: Vec<PathBuf> = judged
         .iter()
+        .filter(|worktree| worktree.can_go())
         .map(|worktree| worktree.path.clone())
         .collect();
     let places = catalog_for(
@@ -117,14 +127,16 @@ pub fn scan(
         settings,
         &merged_paths,
     );
+    let admitted = |entry: &Entry| {
+        !touches_protected(&entry.path, &settings.never_touch)
+            && (settings.other_drives
+                || home_device.is_none()
+                || entry.device.is_none()
+                || entry.device == home_device)
+    };
 
     let mut entries: Vec<Entry> = Vec::new();
-    let mut counted: u64 = worktrees
-        .merged
-        .iter()
-        .map(|worktree| worktree.size.bytes)
-        .chain(worktrees.kept.iter().map(|kept| kept.size.bytes))
-        .fold(0, u64::saturating_add);
+    let mut counted: u64 = 0;
     for place in places {
         if stop.load(Ordering::Relaxed) {
             return None;
@@ -147,7 +159,7 @@ pub fn scan(
         } else {
             (Group::Safe, Vec::new(), UseCheck::NotChecked)
         };
-        entries.push(Entry {
+        let entry = Entry {
             path: place.path,
             group,
             kind: EntryKind::Catalog(place.id),
@@ -160,14 +172,30 @@ pub fn scan(
                 last_used: measured.modified,
                 ..EntryFacts::default()
             },
-        });
+        };
+        if admitted(&entry) {
+            on_found(&entry);
+            entries.push(entry);
+        }
     }
 
     let mut worktrees_in_use: HashSet<PathBuf> = HashSet::new();
-    for worktree in &worktrees.merged {
+    let mut merged: Vec<WorktreeSpace> = Vec::new();
+    let mut kept: Vec<crate::worktrees::KeptWorktree> = Vec::new();
+    for judged_worktree in judged {
         if stop.load(Ordering::Relaxed) {
             return None;
         }
+        let measured =
+            judged_worktree.measure(stop, RUNNING_REPORT_INTERVAL, counted, &mut on_running)?;
+        counted = counted.saturating_add(measured.bytes());
+        let worktree = match measured {
+            MeasuredWorktree::Merged(worktree) => worktree,
+            MeasuredWorktree::Kept(stays) => {
+                kept.push(stays);
+                continue;
+            }
+        };
         let device = std::fs::symlink_metadata(&worktree.path)
             .ok()
             .and_then(|metadata| device_of(&worktree.path, &metadata));
@@ -181,7 +209,7 @@ pub fn scan(
         if group == Group::InUse {
             worktrees_in_use.insert(worktree.path.clone());
         }
-        entries.push(Entry {
+        let entry = Entry {
             path: worktree.path.clone(),
             group,
             size: worktree.size,
@@ -194,18 +222,22 @@ pub fn scan(
                 ..EntryFacts::default()
             },
             kind: EntryKind::Worktree(worktree.clone()),
-        });
+        };
+        merged.push(worktree);
+        if admitted(&entry) {
+            on_found(&entry);
+            entries.push(entry);
+        }
     }
-    let worktree_roots = worktree_roots(&worktrees.merged, &worktrees_in_use, &worktrees.kept);
+    let worktree_roots = worktree_roots(&merged, &worktrees_in_use, &kept);
 
-    entries.extend(crate::decide::decide_entries(&request.home, settings, stop));
+    let decide = crate::decide::decide_entries(&request.home, settings, stop);
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-
-    entries.retain(|entry| !touches_protected(&entry.path, &settings.never_touch));
-    if !settings.other_drives && home_device.is_some() {
-        entries.retain(|entry| entry.device.is_none() || entry.device == home_device);
+    for entry in decide.into_iter().filter(|entry| admitted(entry)) {
+        on_found(&entry);
+        entries.push(entry);
     }
     partial |= entries.iter().any(|entry| entry.size.partial);
     entries.sort_by_key(|left| std::cmp::Reverse(left.size.bytes));

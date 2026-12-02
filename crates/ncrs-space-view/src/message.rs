@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ncrs_space::{Group, RunLog, Scan};
+use ncrs_space::{Entry, Group, RunLog, Scan};
 
 use crate::decide::DecideMessage;
 
@@ -85,6 +85,11 @@ pub enum Message {
     ScanProgress {
         run: u64,
         bytes: u64,
+    },
+    /// One folder of the running measure, measured.
+    ScanFound {
+        run: u64,
+        entry: Box<Entry>,
     },
     Scanned {
         run: u64,

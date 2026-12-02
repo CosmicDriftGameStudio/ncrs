@@ -972,3 +972,68 @@ fn the_free_space_after_the_cleanup_counts_the_safe_rows_and_not_the_worktrees()
     send(&mut state, Message::HeadTicked(Group::Safe), &app);
     assert_eq!(state.free_after_safe(), Some(free));
 }
+
+#[test]
+fn a_found_folder_is_listed_while_the_measure_runs_and_the_delete_stays_off() {
+    let ctx = ctx();
+    let (mut state, _task) = ncrs_space_view::open(&ctx);
+    let run = state.scan_run();
+    assert!(state.rows().is_empty());
+
+    send(
+        &mut state,
+        Message::ScanFound {
+            run,
+            entry: Box::new(entry(
+                "/Users/marc/.cargo-target",
+                Group::Safe,
+                EntryKind::Catalog(ncrs_space::CatalogId::CargoTarget),
+                40 * GB,
+            )),
+        },
+        &ctx,
+    );
+
+    assert!(state.is_measuring());
+    assert_eq!(state.rows().len(), 1);
+    assert_eq!(state.rows()[0].path, path(CACHE_ROW));
+    send(&mut state, Message::DeleteSafe, &ctx);
+    assert!(state.confirm().is_none());
+
+    send(
+        &mut state,
+        Message::Scanned {
+            run,
+            scan: Some(small_scan()),
+        },
+        &ctx,
+    );
+    assert!(!state.is_measuring());
+    assert_eq!(state.rows().len(), 6);
+}
+
+#[test]
+fn the_rows_of_the_measure_before_stay_until_a_found_folder_replaces_them() {
+    let mut ctx = ctx();
+    ctx.last_scan = Some(small_scan());
+    let (mut state, _task) = ncrs_space_view::open(&ctx);
+    let run = state.scan_run();
+    assert_eq!(state.rows().len(), 6);
+
+    send(
+        &mut state,
+        Message::ScanFound {
+            run,
+            entry: Box::new(entry(
+                "/Users/marc/.cargo-target",
+                Group::Safe,
+                EntryKind::Catalog(ncrs_space::CatalogId::CargoTarget),
+                10 * GB,
+            )),
+        },
+        &ctx,
+    );
+
+    assert_eq!(state.rows().len(), 6);
+    assert_eq!(row_of(&state, CACHE_ROW).bytes, 10 * GB);
+}

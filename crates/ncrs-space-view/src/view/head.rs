@@ -71,6 +71,9 @@ fn drive_parts<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Messag
     };
     let volume = state.volume_now().unwrap_or(scan.volume);
     let total = volume.total;
+    if total == 0 {
+        return Vec::new();
+    }
     let free = volume.available.min(total);
     let used = total - free;
     let groups = [Group::Safe, Group::Worktrees, Group::Decide, Group::InUse];

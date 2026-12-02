@@ -41,6 +41,7 @@ impl App {
             can_undo_trash: self.can_undo_trash(),
             window: self.window_size,
             now: self.wall_clock.now(),
+            last_scan: self.space_last_scan.clone(),
         }
     }
 

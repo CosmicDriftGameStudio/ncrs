@@ -25,6 +25,18 @@ fn title(done: &ResultState, ctx: ViewCtx<'_>) -> &'static str {
     })
 }
 
+/// The strip over the list while a measure runs: how much it has counted so far.
+pub fn measuring_banner<'a>(bytes: u64, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    banded_head(
+        page_line(
+            fill_size(Msg::SpaceMeasuring, bytes, ctx.lang),
+            font_size::BODY,
+            ctx.palette.dim_text,
+        ),
+        ctx.palette,
+    )
+}
+
 pub fn banner<'a>(
     state: &'a State,
     done: &'a ResultState,

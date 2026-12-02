@@ -45,6 +45,9 @@ fn scroll_to_cursor() -> Task<Message> {
 /// Opens the tab and starts measuring the drive.
 pub fn open(ctx: &Ctx) -> (State, Task<Message>) {
     let mut state = State::default();
+    if let Some(last) = &ctx.last_scan {
+        state.take_scan(Arc::clone(last), &ctx.home, ctx.store_build);
+    }
     let task = start_measure(&mut state, ctx);
     (state, task)
 }
@@ -59,6 +62,8 @@ fn start_measure(state: &mut State, ctx: &Ctx) -> Task<Message> {
         run: state.scan_run,
         stop: Arc::clone(&stop),
         bytes: 0,
+        found: Vec::new(),
+        before: state.scan.clone(),
     });
     state.failure = None;
     tasks::measure(state.scan_run, tasks::request_of(ctx), stop)
@@ -211,6 +216,15 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::ScanProgress { run, bytes } => {
             if let Some(measuring) = state.measuring.as_mut().filter(|m| m.run == run) {
                 measuring.bytes = bytes;
+            }
+            nothing()
+        }
+        Message::ScanFound { run, entry } => {
+            if let Some(measuring) = state.measuring.as_mut().filter(|m| m.run == run) {
+                measuring.found.push(*entry);
+                if state.result.is_none() {
+                    state.show_found(&ctx.home, ctx.store_build);
+                }
             }
             nothing()
         }
@@ -517,7 +531,10 @@ fn scanned(state: &mut State, ctx: &Ctx, run: u64, scan: Option<Arc<ncrs_space::
         .measuring
         .as_ref()
         .is_some_and(|measuring| measuring.stop.load(Ordering::Relaxed));
-    state.measuring = None;
+    let before = state
+        .measuring
+        .take()
+        .and_then(|measuring| measuring.before);
     match scan {
         Some(measured) => {
             state.take_scan(Arc::clone(&measured), &ctx.home, ctx.store_build);
@@ -530,6 +547,9 @@ fn scanned(state: &mut State, ctx: &Ctx, run: u64, scan: Option<Arc<ncrs_space::
         }
         None => {
             state.pending_decide = None;
+            if state.result.is_none() {
+                state.show_before(before, &ctx.home, ctx.store_build);
+            }
             if !stopped {
                 state.failure = Some(ncrs_i18n::fill_template(
                     ctx.lang.text(Msg::SpaceFailed),

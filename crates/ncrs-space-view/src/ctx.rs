@@ -1,11 +1,13 @@
 //! What the Platz tab takes from the app: data it reads, never state it changes.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use iced::Size;
 use ncrs_config::space::SpaceSettings;
 use ncrs_i18n::Language;
+use ncrs_space::Scan;
 use ncrs_ui_kit::palette::Palette;
 
 use crate::keys::SpaceKeys;
@@ -32,6 +34,8 @@ pub struct Ctx {
     pub can_undo_trash: bool,
     pub window: Size,
     pub now: SystemTime,
+    /// The last finished measure of this session: the list shows it while a new one runs.
+    pub last_scan: Option<Arc<Scan>>,
 }
 
 impl Ctx {
@@ -49,6 +53,7 @@ impl Ctx {
             can_undo_trash: false,
             window: Size::new(1740.0, 1130.0),
             now: SystemTime::UNIX_EPOCH,
+            last_scan: None,
         }
     }
 }

@@ -344,6 +344,37 @@ mod ui_tests {
     }
 
     #[test]
+    fn space_measuring_with_rows() {
+        let app = ctx();
+        let (mut state, _task) = ncrs_space_view::open(&app);
+        let run = state.scan_run();
+        for entry in board_scan(true).entries.iter().take(8) {
+            send(
+                &mut state,
+                Message::ScanFound {
+                    run,
+                    entry: Box::new(entry.clone()),
+                },
+                &app,
+            );
+        }
+        send(
+            &mut state,
+            Message::ScanProgress {
+                run,
+                bytes: 162 * GB,
+            },
+            &app,
+        );
+        assert!(state.is_measuring());
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-measuring-with-rows"
+        ));
+    }
+
+    #[test]
     fn the_result_hides_the_delete_and_remove_buttons_of_the_head() {
         use ncrs_i18n::Msg;
         let app = ctx();
