@@ -178,7 +178,7 @@ fn drive_parts<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Messag
         palette.text,
         None::<Message>,
     ));
-    let after_cleanup = state.free_after_safe().unwrap_or(free);
+    let after_cleanup = state.free_after_chosen().unwrap_or(free);
     if after_cleanup > free && state.result().is_none() {
         parts.push(color_chip(
             &fill_size(Msg::SpaceFreeAfter, after_cleanup, ctx.lang),

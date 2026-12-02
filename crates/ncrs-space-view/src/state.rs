@@ -437,15 +437,14 @@ impl State {
             .fold(0, |sum, row| sum.saturating_add(row.bytes))
     }
 
-    /// What would be free after the safe rows that are ticked are deleted: the worktrees are a
-    /// second step with their own button, so they are not in it.
-    pub fn free_after_safe(&self) -> Option<u64> {
+    /// What would be free after the next delete: the same rows the head counts and the button takes.
+    pub fn free_after_chosen(&self) -> Option<u64> {
         let volume = self.volume_now()?;
         Some(
             volume
                 .available
                 .min(volume.total)
-                .saturating_add(self.open_ticked_bytes(Group::Safe)),
+                .saturating_add(self.chosen_bytes()),
         )
     }
 
