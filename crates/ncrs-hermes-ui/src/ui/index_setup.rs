@@ -76,11 +76,7 @@ fn feature_column<'a>(
         .into()
 }
 
-fn tiles<'a>(
-    selected: SetupChoice,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
+fn tiles<'a>(selected: SetupChoice, lang: Language, palette: &Palette) -> Element<'a, Message> {
     let tile = |icon, title, note, choice| Tile {
         icon,
         title: lang.text(title).to_owned(),
@@ -123,7 +119,12 @@ pub fn dialog<'a>(
         paragraph(lang.text(Msg::IndexSetupIntro), palette),
         row![
             feature_column(lang.text(Msg::IndexSetupColumnWith), true, lang, palette),
-            feature_column(lang.text(Msg::IndexSetupColumnWithout), false, lang, palette),
+            feature_column(
+                lang.text(Msg::IndexSetupColumnWithout),
+                false,
+                lang,
+                palette
+            ),
         ]
         .spacing(spacing::XXL),
         tiles(setup.choice, lang, palette),

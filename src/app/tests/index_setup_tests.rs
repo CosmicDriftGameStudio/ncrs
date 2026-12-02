@@ -22,11 +22,7 @@ async fn settle(app: &mut App, message: Message) {
 }
 
 async fn press(app: &mut App, key: Named) {
-    let message = route_key(
-        &app.prompt_key_state(),
-        Key::Named(key),
-        Modifiers::empty(),
-    );
+    let message = route_key(&app.prompt_key_state(), Key::Named(key), Modifiers::empty());
     settle(app, message.expect("the dialog takes the key")).await;
 }
 
@@ -37,7 +33,9 @@ async fn first_start(folder: &TempDir) -> App {
     let environment = Environment {
         config_path: Some(folder.path().join("config.toml")),
         index_path: Some(data.join("index.db")),
-        key_store: Arc::new(ncrs_index::FileKeyStore::new(folder.path().join("index.key"))),
+        key_store: Arc::new(ncrs_index::FileKeyStore::new(
+            folder.path().join("index.key"),
+        )),
         ..Environment::isolated()
     };
     let (mut app, start) = App::with_environment(environment);
@@ -87,7 +85,11 @@ async fn escape_leaves_the_first_start_dialog_and_creates_nothing() {
 /// A start whose config switches Hermes off, with or without an index file
 /// made before: what a user has who turned it off.
 async fn switched_off_start(folder: &TempDir) -> App {
-    std::fs::write(folder.path().join("config.toml"), "[hermes]\nenabled = false\n").unwrap();
+    std::fs::write(
+        folder.path().join("config.toml"),
+        "[hermes]\nenabled = false\n",
+    )
+    .unwrap();
     first_start(folder).await
 }
 
@@ -112,9 +114,15 @@ fn open_the_page_of(app: &mut App, name: &str) {
 
 fn entry_points() -> [(&'static str, Message); 3] {
     [
-        ("mail tab", Message::Mail(ncrs_mail_view::Message::StartHermes)),
+        (
+            "mail tab",
+            Message::Mail(ncrs_mail_view::Message::StartHermes),
+        ),
         ("search", Message::Search(SearchMessage::SetUpIndex)),
-        ("settings", Message::Settings(SettingsMessage::OpenIndexSetup)),
+        (
+            "settings",
+            Message::Settings(SettingsMessage::OpenIndexSetup),
+        ),
     ]
 }
 
@@ -134,7 +142,11 @@ async fn every_entry_point_opens_the_dialog_when_hermes_is_off_and_no_index_exis
         press(&mut app, Named::Enter).await;
 
         assert!(app.hermes.index_setup.is_none(), "{name}");
-        let module = app.hermes.filing.as_ref().expect("the choice switches Hermes on");
+        let module = app
+            .hermes
+            .filing
+            .as_ref()
+            .expect("the choice switches Hermes on");
         assert_eq!(module.index_encryption(), Some(false), "{name}");
         assert!(matches!(module.phase(), Phase::Ready), "{name}");
         assert!(index_file(&folder).exists(), "{name}: the index is made");
@@ -156,11 +168,23 @@ async fn an_existing_plain_index_is_switched_on_again_and_not_offered_a_new_choi
         open_the_page_of(&mut app, name);
         settle(&mut app, message).await;
 
-        assert!(app.hermes.index_setup.is_none(), "{name}: no choice is offered");
+        assert!(
+            app.hermes.index_setup.is_none(),
+            "{name}: no choice is offered"
+        );
         let module = app.hermes.filing.as_ref().expect("Hermes is on again");
-        assert_eq!(module.index_encryption(), Some(false), "{name}: still plain");
+        assert_eq!(
+            module.index_encryption(),
+            Some(false),
+            "{name}: still plain"
+        );
         assert!(matches!(module.phase(), Phase::Ready), "{name}");
         assert!(app.hermes.filing_config.enabled, "{name}");
-        assert!(std::fs::read(index_file(&folder)).unwrap().starts_with(&made[..16]), "{name}");
+        assert!(
+            std::fs::read(index_file(&folder))
+                .unwrap()
+                .starts_with(&made[..16]),
+            "{name}"
+        );
     }
 }

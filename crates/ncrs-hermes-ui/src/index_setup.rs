@@ -40,7 +40,10 @@ pub enum SetupStage {
     /// The choice is being written to the config.
     Saving(SetupChoice),
     /// Hermes is on; the index is made as soon as the module asks for it.
-    Creating { encrypted: bool, started: bool },
+    Creating {
+        encrypted: bool,
+        started: bool,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,7 +101,11 @@ pub enum IndexSetupMessage {
 /// What a key does in the dialog: the arrows choose a tile, Enter confirms,
 /// Escape leaves it.
 pub fn index_setup_key(key: &Key) -> Option<Message> {
-    let send = |message| Some(Message::HermesOverview(HermesOverviewMessage::IndexSetup(message)));
+    let send = |message| {
+        Some(Message::HermesOverview(HermesOverviewMessage::IndexSetup(
+            message,
+        )))
+    };
     match key.as_ref() {
         Key::Named(Named::ArrowLeft | Named::ArrowUp) => send(IndexSetupMessage::Step(-1)),
         Key::Named(Named::ArrowRight | Named::ArrowDown) => send(IndexSetupMessage::Step(1)),

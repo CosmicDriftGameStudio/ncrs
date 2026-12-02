@@ -443,7 +443,9 @@ fn read_mail_facts(
 ) -> Vec<MailAccountFacts> {
     ncrs_index::Index::open(index_path, store)
         .and_then(|index| Ok((index.mail_account_stats()?, index.mail_learning_stats()?)))
-        .map(|(stats, learning)| mail_facts_from_stats(stats, &learning, chrono::Local::now().date_naive()))
+        .map(|(stats, learning)| {
+            mail_facts_from_stats(stats, &learning, chrono::Local::now().date_naive())
+        })
         .unwrap_or_default()
 }
 
@@ -455,28 +457,28 @@ mod tests {
     fn facts_of_the_index_carry_counts_sync_and_rules_of_each_account() {
         let at = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
         let stats = vec![ncrs_index::MailAccountStats {
-                account: "marc@gmail.com".to_owned(),
-                mails: 12_400,
-                with_attachments: 900,
-                bytes: 3_000_000_000,
-                text_bytes: 400_000_000,
-                attachment_bytes: 2_600_000_000,
-                folders: vec![
-                    ncrs_index::MailFolderStat {
-                        name: "INBOX".to_owned(),
-                        label: "Posteingang".to_owned(),
-                        mails: 1_363,
-                    },
-                    ncrs_index::MailFolderStat {
-                        name: "Archiv".to_owned(),
-                        label: "Archiv".to_owned(),
-                        mails: 0,
-                    },
-                ],
-                rules: 4,
-                filed_files: 31,
-                last_sync: Some(at),
-                oldest: Some(at),
+            account: "marc@gmail.com".to_owned(),
+            mails: 12_400,
+            with_attachments: 900,
+            bytes: 3_000_000_000,
+            text_bytes: 400_000_000,
+            attachment_bytes: 2_600_000_000,
+            folders: vec![
+                ncrs_index::MailFolderStat {
+                    name: "INBOX".to_owned(),
+                    label: "Posteingang".to_owned(),
+                    mails: 1_363,
+                },
+                ncrs_index::MailFolderStat {
+                    name: "Archiv".to_owned(),
+                    label: "Archiv".to_owned(),
+                    mails: 0,
+                },
+            ],
+            rules: 4,
+            filed_files: 31,
+            last_sync: Some(at),
+            oldest: Some(at),
         }];
         let learning = [ncrs_index::MailLearningStats {
             account: "marc@gmail.com".to_owned(),
@@ -562,7 +564,8 @@ mod tests {
         };
         drop(app.update_mail(event(40)));
         let reading = |shown: &App| {
-            shown.mail_facts(&MailLearning::HermesOff, None, None)
+            shown
+                .mail_facts(&MailLearning::HermesOff, None, None)
                 .accounts
                 .into_iter()
                 .next()

@@ -15,10 +15,10 @@ use crate::messages::Message;
 use crate::messages::PanelMessage;
 use crate::messages::{
     AboutMessage, AiModelMessage, ClipboardKind, CommandLineMessage, CommandPaletteMessage,
-    CompareMessage, FilingStatusMessage, GitFileView, GrantMessage,
-    HermesFileMessage, HermesPage, KeyBindingsMessage, OcrModelsMessage, PanelSide,
-    QuickOpenMessage, RemoteMessage, SearchMessage, SettingsMessage, ThemeFetchMessage,
-    TransferDialogMessage, TransferKind, TrashMessage,
+    CompareMessage, FilingStatusMessage, GitFileView, GrantMessage, HermesFileMessage, HermesPage,
+    KeyBindingsMessage, OcrModelsMessage, PanelSide, QuickOpenMessage, RemoteMessage,
+    SearchMessage, SettingsMessage, ThemeFetchMessage, TransferDialogMessage, TransferKind,
+    TrashMessage,
 };
 use ncrs_fs::SortColumn;
 
@@ -504,10 +504,7 @@ mod tests {
 
     #[test]
     fn bare_f2_is_free_and_shift_f2_focuses_the_command_line() {
-        assert_eq!(
-            map_key(Key::Named(Named::F2), Modifiers::default()),
-            None
-        );
+        assert_eq!(map_key(Key::Named(Named::F2), Modifiers::default()), None);
         assert_eq!(
             map_key(Key::Named(Named::F2), Modifiers::SHIFT),
             Some(Message::CommandLine(CommandLineMessage::Focus))

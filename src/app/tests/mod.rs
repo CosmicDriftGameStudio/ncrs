@@ -172,9 +172,9 @@ mod receiver_stream_tests;
 
 #[cfg(test)]
 mod hermes_protection_tests;
-mod index_setup_tests;
 #[cfg(test)]
 mod hit_list_tests;
+mod index_setup_tests;
 #[cfg(test)]
 mod monitor_tests;
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the

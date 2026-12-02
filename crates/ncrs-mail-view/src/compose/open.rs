@@ -224,4 +224,3 @@ pub fn open_files(files: Vec<PathBuf>, ctx: &Ctx) -> (State, Task<Message>) {
     let boxes = job_task(ctx, Job::Boxes);
     (state, Task::batch([boxes, focus]))
 }
-

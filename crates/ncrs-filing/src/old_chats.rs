@@ -10,9 +10,8 @@ pub fn remove_old_chats(data_dir: &Path) {
     let hermes = data_dir.join("hermes");
     let chats = hermes.join("chats");
     // A link could lead anywhere: only real folders are cleaned.
-    let is_real_folder = |path: &Path| {
-        std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_dir())
-    };
+    let is_real_folder =
+        |path: &Path| std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_dir());
     if !is_real_folder(&hermes) || !is_real_folder(&chats) {
         return;
     }

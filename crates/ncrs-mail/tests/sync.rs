@@ -25,8 +25,8 @@ use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer, MailS
 use ncrs_index::{DocumentId, Index};
 use ncrs_intake::{Extracted, TextChain, TextError, TextSource};
 use ncrs_mail::{
-    open_session_plain, sync_folder_at, Credential, MailError, Progress, RunOptions, StopSignal, SyncReport,
-    SILENCE,
+    open_session_plain, sync_folder_at, Credential, MailError, Progress, RunOptions, StopSignal,
+    SyncReport, SILENCE,
 };
 
 use common::{fake_mail, FakeFolder, FakeImap, FakeMail};

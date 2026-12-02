@@ -241,9 +241,7 @@ fn menu_place_of(action: KeyAction) -> MenuPlace {
         | KeyAction::PreviousTab
         | KeyAction::ActivateLeftPanel
         | KeyAction::ActivateRightPanel => at(1),
-        KeyAction::CommandLine
-        | KeyAction::QuickOpen
-        | KeyAction::Notes => at(2),
+        KeyAction::CommandLine | KeyAction::QuickOpen | KeyAction::Notes => at(2),
         KeyAction::DriveMenuLeft | KeyAction::DriveMenuRight | KeyAction::DisconnectServer => {
             at(3).within(Places)
         }

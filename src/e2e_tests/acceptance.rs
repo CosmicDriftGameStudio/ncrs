@@ -438,11 +438,7 @@ fn ctrl_tab_walks_the_circle_of_panels_settings_and_monitor_and_back() {
     session.press(Key::Named(Named::ArrowRight));
     session.settle();
     assert_eq!(stop(&session), (ShownTab::Panels, PanelSide::Right));
-    let forward = [
-        ShownTab::Settings,
-        ShownTab::Monitor,
-        ShownTab::Panels,
-    ];
+    let forward = [ShownTab::Settings, ShownTab::Monitor, ShownTab::Panels];
     for expected in forward {
         session.press_with(Key::Named(Named::Tab), Modifiers::CTRL);
         session.settle();
@@ -450,11 +446,7 @@ fn ctrl_tab_walks_the_circle_of_panels_settings_and_monitor_and_back() {
     }
     // Changing the tab keeps the active panel.
     assert_eq!(stop(&session), (ShownTab::Panels, PanelSide::Right));
-    let backward = [
-        ShownTab::Monitor,
-        ShownTab::Settings,
-        ShownTab::Panels,
-    ];
+    let backward = [ShownTab::Monitor, ShownTab::Settings, ShownTab::Panels];
     for expected in backward {
         session.press_with(Key::Named(Named::Tab), Modifiers::CTRL | Modifiers::SHIFT);
         session.settle();

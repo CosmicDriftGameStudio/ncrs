@@ -20,8 +20,8 @@ use ncrs_mail_view::{
 };
 
 use common::{
-    all_inboxes, answer, ctx_of, go_to, id, index_of, send, tab_on, Call, Fake,
-    FIRMA, GMAIL, INBOX, PRIVAT,
+    all_inboxes, answer, ctx_of, go_to, id, index_of, send, tab_on, Call, Fake, FIRMA, GMAIL,
+    INBOX, PRIVAT,
 };
 
 fn privat_inbox() -> Scope {

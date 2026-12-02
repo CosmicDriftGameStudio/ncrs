@@ -9,9 +9,8 @@ use iced::{event, mouse, window, Point};
 
 use crate::messages::PanelMessage;
 use crate::messages::{
-    CommandLineMessage, CommandPaletteMessage, KeyBindingsMessage, Message,
-    PermissionsMessage, QuickOpenMessage, SearchMessage, SettingsMessage, ShownTab,
-    ThemeFetchMessage,
+    CommandLineMessage, CommandPaletteMessage, KeyBindingsMessage, Message, PermissionsMessage,
+    QuickOpenMessage, SearchMessage, SettingsMessage, ShownTab, ThemeFetchMessage,
 };
 use crate::transfer_dialog::TransferDialogMessage;
 use ncrs_settings::focus::FocusKey;

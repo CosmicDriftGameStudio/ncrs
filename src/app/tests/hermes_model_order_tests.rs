@@ -154,7 +154,10 @@ async fn switch_hermes(app: &mut App, on: bool) {
 /// What the batch rename and the other field AI are given to ask.
 fn models_asked(app: &mut App) -> (bool, bool) {
     app.ensure_ai_model();
-    (app.hermes.filing_config.hermes_on(), app.hermes_model.is_some())
+    (
+        app.hermes.filing_config.hermes_on(),
+        app.hermes_model.is_some(),
+    )
 }
 
 #[tokio::test]
@@ -275,7 +278,10 @@ async fn the_reported_bug_download_then_a_server_on_127_0_0_1_gets_the_chat_call
     ));
     assert!(!config_text(&config_dir).contains("[modules.filing.ai]\nenabled"));
     app.ensure_ai_model();
-    let model = app.hermes_model.clone().expect("the field AI has the server");
+    let model = app
+        .hermes_model
+        .clone()
+        .expect("the field AI has the server");
     let turn = ncrs_ai::ChatTurn {
         message: "hello".to_owned(),
         question: None,

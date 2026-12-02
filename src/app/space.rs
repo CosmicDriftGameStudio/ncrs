@@ -1,7 +1,6 @@
 use crate::app::*;
 use ncrs_space_view::Action as Ask;
 
-
 impl App {
     fn space_log_dir(&self) -> Option<PathBuf> {
         self.state_path

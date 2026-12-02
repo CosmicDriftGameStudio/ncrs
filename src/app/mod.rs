@@ -51,11 +51,11 @@ use crate::keymap::{KeyActionMessage as _, KeymapMessages as _};
 use crate::menu::Availability;
 use crate::messages::{
     AboutMessage, AiModelMessage, ClipboardKind, CommandLineMessage, CommandPaletteMessage,
-    CompareMessage, ConflictChoice, FilingStatusMessage, GitTabId, GrantMessage,
-    HermesFileMessage, HermesOverviewMessage, HermesPage, HitListMessage, KeyBindingsMessage,
-    MenuMessage, Message, OcrModelsMessage, OpsMessage, PanelSide, QuickOpenMessage, RemoteMessage,
-    SavedQueriesMessage, SearchMessage, SettingChange, SettingsMessage, ShownTab,
-    ThemeFetchMessage, TitleBarMessage, TransferKind, TrashMessage,
+    CompareMessage, ConflictChoice, FilingStatusMessage, GitTabId, GrantMessage, HermesFileMessage,
+    HermesOverviewMessage, HermesPage, HitListMessage, KeyBindingsMessage, MenuMessage, Message,
+    OcrModelsMessage, OpsMessage, PanelSide, QuickOpenMessage, RemoteMessage, SavedQueriesMessage,
+    SearchMessage, SettingChange, SettingsMessage, ShownTab, ThemeFetchMessage, TitleBarMessage,
+    TransferKind, TrashMessage,
 };
 #[cfg(target_os = "macos")]
 use crate::native_menu;

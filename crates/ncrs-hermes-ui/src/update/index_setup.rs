@@ -27,7 +27,11 @@ pub fn update(
 ) -> Task<Message> {
     match message {
         IndexSetupMessage::Choose(choice) => {
-            if let Some(open) = hermes.index_setup.as_mut().filter(|open| open.is_choosing()) {
+            if let Some(open) = hermes
+                .index_setup
+                .as_mut()
+                .filter(|open| open.is_choosing())
+            {
                 open.choice = choice;
             }
             Task::none()
@@ -39,7 +43,11 @@ pub fn update(
             Task::none()
         }
         IndexSetupMessage::Close => {
-            if hermes.index_setup.as_ref().is_some_and(IndexSetup::is_choosing) {
+            if hermes
+                .index_setup
+                .as_ref()
+                .is_some_and(IndexSetup::is_choosing)
+            {
                 hermes.index_setup = None;
             }
             Task::none()
@@ -60,7 +68,11 @@ pub fn update(
 /// offered a new choice: the module opens it with its own cards (recovery key,
 /// plain-text warning), so Hermes is only switched on. Nothing happens while a
 /// module is there, it has the index in hand.
-pub(in crate::update) fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
+pub(in crate::update) fn open(
+    hermes: &mut Hermes,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
     if hermes.index_setup.is_some() {
         return Task::none();
     }
@@ -99,12 +111,19 @@ fn write_failed(ctx: &Ctx<'_>, reason: &str) -> Action {
     let path = ctx.config_path.map(|path| path.display().to_string());
     Action::ShowError(fill_template(
         ctx.lang.text(Msg::FilingSetupWriteFailed),
-        &[("{path}", path.as_deref().unwrap_or_default()), ("{reason}", reason)],
+        &[
+            ("{path}", path.as_deref().unwrap_or_default()),
+            ("{reason}", reason),
+        ],
     ))
 }
 
 fn confirm(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
-    let Some(open) = hermes.index_setup.as_mut().filter(|open| open.is_choosing()) else {
+    let Some(open) = hermes
+        .index_setup
+        .as_mut()
+        .filter(|open| open.is_choosing())
+    else {
         return Task::none();
     };
     let Some(path) = ctx.config_path.map(PathBuf::from) else {
@@ -309,8 +328,12 @@ mod tests {
     /// The module looked for the index and found none, as at the first start.
     fn looked_for_the_index(hermes: &mut Hermes) {
         with_ctx(None, |ctx| {
-            let _task =
-                lifecycle::update_filing(hermes, FilingMessage::ChooseEncrypted(true), ctx, &mut Vec::new());
+            let _task = lifecycle::update_filing(
+                hermes,
+                FilingMessage::ChooseEncrypted(true),
+                ctx,
+                &mut Vec::new(),
+            );
         });
     }
 
@@ -339,7 +362,10 @@ mod tests {
 
         assert_eq!(hermes.index_setup, Some(IndexSetup::new()));
         assert!(!module_is_busy_creating(&hermes, true));
-        assert!(hermes.filing.as_ref().is_some_and(FilingModule::asks_encryption));
+        assert!(hermes
+            .filing
+            .as_ref()
+            .is_some_and(FilingModule::asks_encryption));
     }
 
     #[test]
@@ -350,7 +376,10 @@ mod tests {
         looked_for_the_index(&mut hermes);
 
         assert_eq!(hermes.index_setup, None);
-        assert!(hermes.filing.as_ref().is_some_and(FilingModule::asks_encryption));
+        assert!(hermes
+            .filing
+            .as_ref()
+            .is_some_and(FilingModule::asks_encryption));
     }
 
     #[test]
@@ -525,7 +554,12 @@ mod tests {
             )
         });
 
-        assert!(hermes.index_setup.as_ref().is_some_and(IndexSetup::is_choosing));
-        assert!(matches!(actions.as_slice(), [Action::ShowError(text)] if text.contains("disk full")));
+        assert!(hermes
+            .index_setup
+            .as_ref()
+            .is_some_and(IndexSetup::is_choosing));
+        assert!(
+            matches!(actions.as_slice(), [Action::ShowError(text)] if text.contains("disk full"))
+        );
     }
 }

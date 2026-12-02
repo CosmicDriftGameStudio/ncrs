@@ -48,7 +48,9 @@ pub fn update(
                 actions.push(Action::CloseStartOverDialog);
                 actions.push(Action::ChangeProtection(FilingModule::begin_starting_over));
                 // The old index is gone; the new one is made after the choice.
-                hermes.index_setup.get_or_insert_with(crate::index_setup::IndexSetup::new);
+                hermes
+                    .index_setup
+                    .get_or_insert_with(crate::index_setup::IndexSetup::new);
             }
         }
         HermesOverviewMessage::TryAgain => actions.push(Action::RestartHermesModule),

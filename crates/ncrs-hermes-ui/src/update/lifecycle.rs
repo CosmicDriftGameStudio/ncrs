@@ -15,9 +15,9 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_intake::SortSource;
 
 use super::filing_job::{run_filing_work, run_filing_work_after};
+use super::index_setup::advance as advance_setup;
 use crate::action::{Action, ProtectionStep};
 use crate::ctx::Ctx;
-use super::index_setup::advance as advance_setup;
 use crate::message::{FilingStatusMessage, Message, TagsMessage};
 use crate::state::Hermes;
 use crate::ui::filing as filing_ui;

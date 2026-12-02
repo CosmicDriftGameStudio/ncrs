@@ -16,8 +16,7 @@ use std::sync::Arc;
 
 use ncrs_mail::SendFailure;
 use ncrs_mail_view::{
-    run_send, sending, start_files, ComposeMessage, ComposePhase, Job, Message,
-    Mode, Scope,
+    run_send, sending, start_files, ComposeMessage, ComposePhase, Job, Message, Mode, Scope,
 };
 
 use common::{answer, read_current, send, tab_on, Fake, INBOX, PRIVAT};

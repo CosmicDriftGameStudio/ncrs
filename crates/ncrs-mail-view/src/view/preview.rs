@@ -173,12 +173,9 @@ fn actions<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
             ctx.palette,
         )
     };
-    row![
-        button(Shortcut::Reply),
-        button(Shortcut::ReplyAll),
-    ]
-    .spacing(spacing::M)
-    .into()
+    row![button(Shortcut::Reply), button(Shortcut::ReplyAll),]
+        .spacing(spacing::M)
+        .into()
 }
 
 fn gone_box<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {

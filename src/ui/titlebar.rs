@@ -14,8 +14,7 @@ use crate::i18n::{Language, Msg};
 use crate::messages::PanelMessage;
 use crate::messages::{GitTabId, ShownTab};
 use crate::messages::{
-    HitListMessage, Message, PanelSide, ResizeEdge, SettingsMessage,
-    TitleBarMessage,
+    HitListMessage, Message, PanelSide, ResizeEdge, SettingsMessage, TitleBarMessage,
 };
 use crate::palette::Palette;
 

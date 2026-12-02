@@ -334,9 +334,9 @@ pub use self::sections::{
 pub use self::setting_writes::{
     remove_vscode_theme, write_ai_provider, write_appearance, write_check_for_updates, write_color,
     write_columns, write_favourites_bar, write_file_list_tags, write_filing_load, write_git_view,
-    write_hermes_enabled, write_keys, write_language,
-    write_notes_settings, write_open_rules, write_own_details, write_program,
-    write_system_settings, write_theme_preset, AiProviderChoice, KeyChange, OwnDetail,
+    write_hermes_enabled, write_keys, write_language, write_notes_settings, write_open_rules,
+    write_own_details, write_program, write_system_settings, write_theme_preset, AiProviderChoice,
+    KeyChange, OwnDetail,
 };
 use self::sorting::*;
 pub use self::sorting::{
