@@ -25,8 +25,8 @@ fn outlook() -> MailAccount {
     MailAccount {
         id: "marc".to_owned(),
         name: "Marc".to_owned(),
-        address: "marc@devlab.expert".to_owned(),
-        user: "marc@devlab.expert".to_owned(),
+        address: "alex@example.org".to_owned(),
+        user: "alex@example.org".to_owned(),
         kind: MailKind::Outlook,
         imap: MailServer {
             host: "127.0.0.1".to_owned(),

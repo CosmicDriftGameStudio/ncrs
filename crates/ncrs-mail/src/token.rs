@@ -205,21 +205,21 @@ mod tests {
 
     #[test]
     fn the_address_comes_from_the_email_claim_of_the_id_token() {
-        let token = id_token(r#"{"email":"marc@devlab.expert","preferred_username":"other"}"#);
+        let token = id_token(r#"{"email":"alex@example.org","preferred_username":"other"}"#);
         let tokens = parse_token_response(200, &answer_with(&token)).unwrap();
         assert_eq!(
             tokens.signed_in_address.as_deref(),
-            Some("marc@devlab.expert")
+            Some("alex@example.org")
         );
     }
 
     #[test]
     fn without_an_email_claim_the_preferred_username_is_the_address() {
-        let token = id_token(r#"{"preferred_username":"marc@devlab.expert"}"#);
+        let token = id_token(r#"{"preferred_username":"alex@example.org"}"#);
         let tokens = parse_token_response(200, &answer_with(&token)).unwrap();
         assert_eq!(
             tokens.signed_in_address.as_deref(),
-            Some("marc@devlab.expert")
+            Some("alex@example.org")
         );
     }
 

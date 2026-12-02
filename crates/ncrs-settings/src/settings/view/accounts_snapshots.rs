@@ -242,9 +242,9 @@ host = \"mail.firma.example\"
         let state = state_of(
             "\
 [[mail.account]]
-id = \"marc.frost@devlab.expert\"
-name = \"Marc Frost (Devlab Expert)\"
-address = \"marc.frost@devlab.expert\"
+id = \"alex.berg@devhub.example\"
+name = \"Alex Berg (Devhub Beispiel)\"
+address = \"alex.berg@devhub.example\"
 kind = \"outlook\"
 
 [[mail.account]]
@@ -267,7 +267,7 @@ folders = [\"INBOX\", \"Rechnungen\"]
         let facts = DocumentsFacts {
             mail: MailFacts {
                 accounts: vec![
-                    account("marc.frost@devlab.expert", 0),
+                    account("alex.berg@devhub.example", 0),
                     account("rechnungen@firma-langname.example", 40),
                 ],
             },
