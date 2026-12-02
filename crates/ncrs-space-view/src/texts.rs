@@ -294,6 +294,63 @@ pub fn took_text(took: Duration, lang: Language) -> String {
     }
 }
 
+/// Folders carry no equal weight, so the guess needs a few of them and some seconds to mean anything.
+const TIME_LEFT_MIN_DONE: usize = 3;
+const TIME_LEFT_MIN_ELAPSED: Duration = Duration::from_secs(5);
+
+/// The time left of a measure, guessed from the pace so far; `None` while it is too early to
+/// guess, when the clock went back, or when nothing is left.
+pub fn time_left(
+    started: SystemTime,
+    now: SystemTime,
+    done: usize,
+    total: usize,
+) -> Option<Duration> {
+    if done < TIME_LEFT_MIN_DONE || done >= total {
+        return None;
+    }
+    let elapsed = now.duration_since(started).ok()?;
+    if elapsed < TIME_LEFT_MIN_ELAPSED {
+        return None;
+    }
+    let left_millis = elapsed
+        .as_millis()
+        .saturating_mul((total - done) as u128)
+        .div_euclid(done as u128);
+    Some(Duration::from_millis(
+        u64::try_from(left_millis).unwrap_or(u64::MAX),
+    ))
+}
+
+/// The line next to the bar: how far the measure is, the time left when known, and the folder
+/// it is on when known.
+pub fn measure_step_text(
+    done: usize,
+    total: usize,
+    left: Option<Duration>,
+    current: Option<&str>,
+    lang: Language,
+) -> String {
+    let minutes = left.map(|left| left.as_secs().div_ceil(60));
+    let msg = match (minutes, current) {
+        (None, None) => Msg::SpaceSummaryStep,
+        (None, Some(_)) => Msg::SpaceSummaryStepAt,
+        (Some(0 | 1), None) => Msg::SpaceSummaryStepLeftShort,
+        (Some(0 | 1), Some(_)) => Msg::SpaceSummaryStepLeftShortAt,
+        (Some(_), None) => Msg::SpaceSummaryStepLeft,
+        (Some(_), Some(_)) => Msg::SpaceSummaryStepLeftAt,
+    };
+    fill_template(
+        lang.text(msg),
+        &[
+            ("{done}", &done.to_string()),
+            ("{total}", &total.to_string()),
+            ("{minutes}", &minutes.unwrap_or_default().to_string()),
+            ("{path}", current.unwrap_or_default()),
+        ],
+    )
+}
+
 /// The share of the drive a size is, in whole percent, at least 1 for anything there.
 pub fn percent_of(bytes: u64, total: u64) -> u64 {
     if total == 0 || bytes == 0 {
@@ -312,6 +369,38 @@ mod tests {
         assert_eq!(percent_of(1, 1000), 1);
         assert_eq!(percent_of(50, 100), 50);
         assert_eq!(percent_of(5, 0), 0);
+    }
+
+    #[test]
+    fn the_time_left_waits_for_a_few_folders_and_seconds_and_follows_the_pace() {
+        let started = SystemTime::UNIX_EPOCH + Duration::from_secs(1000);
+        let later = |seconds| started + Duration::from_secs(seconds);
+        assert_eq!(time_left(started, later(60), 2, 100), None);
+        assert_eq!(time_left(started, later(4), 10, 100), None);
+        assert_eq!(
+            time_left(started, later(60), 10, 100),
+            Some(Duration::from_secs(540))
+        );
+        assert_eq!(time_left(started, later(60), 100, 100), None);
+        assert_eq!(
+            time_left(started, started - Duration::from_secs(1), 10, 100),
+            None
+        );
+    }
+
+    #[test]
+    fn a_time_under_a_minute_has_its_own_words_and_longer_ones_round_up() {
+        let text = |seconds| {
+            measure_step_text(
+                5,
+                9,
+                Some(Duration::from_secs(seconds)),
+                None,
+                Language::English,
+            )
+        };
+        assert_eq!(text(30), "Folder 5 of 9 · less than a minute left");
+        assert_eq!(text(61), "Folder 5 of 9 · about 2 min left");
     }
 
     #[test]

@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{Entry, Group, LoggedRun, MeasureProgress, RunLog, Scan, UnknownUse};
@@ -20,6 +21,8 @@ pub struct Measuring {
     pub run: u64,
     pub stop: Arc<AtomicBool>,
     pub progress: MeasureProgress,
+    /// When the measure began, for the time left.
+    pub started: SystemTime,
     /// The folders measured so far, shown in the list before the measure ends.
     pub found: Vec<Entry>,
     /// The finished measure the list showed when this one began; its rows stay until replaced.

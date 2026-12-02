@@ -17,7 +17,7 @@ use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::shortcuts::Shortcut;
 use crate::state::{ResultState, State};
-use crate::texts::{fill_count, fill_size, took_text};
+use crate::texts::{fill_count, fill_size, measure_step_text, time_left, took_text};
 
 fn title(done: &ResultState, ctx: ViewCtx<'_>) -> &'static str {
     ctx.lang.text(match done.kind {
@@ -43,26 +43,20 @@ pub fn summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         (Some(failure), _, _) => (failure.to_owned(), None),
         (None, Some(measuring), _) => {
             let counted = &measuring.progress;
-            let detail = match &counted.current {
-                _ if counted.total == 0 => String::new(),
-                Some(current) => fill_template(
-                    ctx.lang.text(Msg::SpaceSummaryStepAt),
-                    &[
-                        ("{done}", &counted.done.to_string()),
-                        ("{total}", &counted.total.to_string()),
-                        (
-                            "{path}",
-                            &ellipsize_middle(&shown_path(current, ctx.home), CURRENT_FOLDER_CHARS),
-                        ),
-                    ],
-                ),
-                None => fill_template(
-                    ctx.lang.text(Msg::SpaceSummaryStep),
-                    &[
-                        ("{done}", &counted.done.to_string()),
-                        ("{total}", &counted.total.to_string()),
-                    ],
-                ),
+            let left = time_left(measuring.started, ctx.now, counted.done, counted.total);
+            let current = counted.current.as_ref().map(|current| {
+                ellipsize_middle(&shown_path(current, ctx.home), CURRENT_FOLDER_CHARS)
+            });
+            let detail = if counted.total == 0 {
+                String::new()
+            } else {
+                measure_step_text(
+                    counted.done,
+                    counted.total,
+                    left,
+                    current.as_deref(),
+                    ctx.lang,
+                )
             };
             (
                 fill_size(Msg::SpaceSummaryMeasuring, counted.bytes, ctx.lang),

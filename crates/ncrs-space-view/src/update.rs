@@ -62,6 +62,7 @@ fn start_measure(state: &mut State, ctx: &Ctx) -> Task<Message> {
         run: state.scan_run,
         stop: Arc::clone(&stop),
         progress: MeasureProgress::default(),
+        started: ctx.now,
         found: Vec::new(),
         before: state.scan.clone(),
     });

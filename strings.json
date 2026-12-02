@@ -15763,6 +15763,30 @@
       "de": "Ordner {done} von {total} · gerade {path}"
     },
     {
+      "key": "space.summary_step_left",
+      "context": "Next to the progress bar of the measure in the Platz tab. {done} folders are finished of {total}; the time left is a rough guess from the pace so far; {minutes} is a whole number of minutes, rounded up.",
+      "en": "Folder {done} of {total} · about {minutes} min left",
+      "de": "Ordner {done} von {total} · noch etwa {minutes} Min."
+    },
+    {
+      "key": "space.summary_step_left_short",
+      "context": "Next to the progress bar of the measure in the Platz tab. {done} folders are finished of {total}; the time left is a rough guess from the pace so far, less than a minute.",
+      "en": "Folder {done} of {total} · less than a minute left",
+      "de": "Ordner {done} von {total} · noch unter einer Minute"
+    },
+    {
+      "key": "space.summary_step_left_at",
+      "context": "Next to the progress bar of the measure in the Platz tab. {done} folders are finished of {total}; the time left is a rough guess from the pace so far; {minutes} is a whole number of minutes, rounded up; {path} is the folder being measured now, such as ~/code/foo/target.",
+      "en": "Folder {done} of {total} · about {minutes} min left · now {path}",
+      "de": "Ordner {done} von {total} · noch etwa {minutes} Min. · gerade {path}"
+    },
+    {
+      "key": "space.summary_step_left_short_at",
+      "context": "Next to the progress bar of the measure in the Platz tab. {done} folders are finished of {total}; the time left is a rough guess from the pace so far, less than a minute; {path} is the folder being measured now, such as ~/code/foo/target.",
+      "en": "Folder {done} of {total} · less than a minute left · now {path}",
+      "de": "Ordner {done} von {total} · noch unter einer Minute · gerade {path}"
+    },
+    {
       "key": "space.delete_chosen",
       "context": "Primary button of the Platz tab. Deletes the ticked folders for good, after a question. Verb.",
       "en": "Delete",
