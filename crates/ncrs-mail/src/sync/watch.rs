@@ -20,7 +20,7 @@ use crate::folder_name::FolderName;
 use crate::oauth::OAuthClient;
 use crate::secrets::{MailSecrets, SecretKind};
 
-use super::folder::sync_folder_at;
+use super::folder::{sync_folder_at, SILENCE};
 use super::session::{open_session, ImapSession};
 use super::special::{list_selectable, SpecialFolder};
 use super::{index_error, is_stopped, Progress, RunOptions, StopSignal, SyncReport};
@@ -258,6 +258,7 @@ impl Run<'_> {
             let events = self.events.clone();
             let mut options = RunOptions {
                 now: Utc::now(),
+                silence: SILENCE,
                 on_progress: &mut |progress: Progress| {
                     let _dropped_when_full = events.try_send(SyncEvent::Progress {
                         folder: progress.folder,

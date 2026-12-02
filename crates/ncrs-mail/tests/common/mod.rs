@@ -35,6 +35,7 @@ pub struct FakeFolder {
 struct State {
     folders: BTreeMap<String, FakeFolder>,
     log: Vec<String>,
+    silent_on_body_fetch: bool,
 }
 
 pub struct FakeImap {
@@ -71,6 +72,11 @@ impl FakeImap {
             .insert(name.to_owned(), folder);
     }
 
+    /// While on, a `UID FETCH` for bodies is read and never answered; the connection stays open.
+    pub fn go_silent_on_body_fetch(&self, silent: bool) {
+        self.state.lock().unwrap().silent_on_body_fetch = silent;
+    }
+
     /// The commands the server got since the last call.
     pub fn take_log(&self) -> Vec<String> {
         std::mem::take(&mut self.state.lock().unwrap().log)
@@ -104,6 +110,12 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>) {
         let answer = {
             let mut guard = state.lock().unwrap();
             guard.log.push(command.to_owned());
+            if guard.silent_on_body_fetch
+                && command.starts_with("UID FETCH ")
+                && command.contains("BODY")
+            {
+                continue;
+            }
             answer_to(&guard.folders, &mut selected, tag, command)
         };
         if write.write_all(&answer).await.is_err() || command.starts_with("LOGOUT") {

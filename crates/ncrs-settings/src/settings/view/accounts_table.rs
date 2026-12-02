@@ -18,8 +18,8 @@ use ncrs_ui_kit::setting_rows::RowLayout;
 /// “12 months · from 2024-03-12”); sync comes second so a narrow window still shows it. The index
 /// takes what is left: its figures and the button “Sign in again” stand side by side.
 const COLUMN_WIDTHS: [Length; 6] = [
-    Length::Fixed(242.0),
-    Length::Fixed(250.0),
+    Length::Fixed(280.0),
+    Length::Fixed(310.0),
     Length::Fixed(145.0),
     Length::Fixed(110.0),
     Length::Fixed(170.0),
