@@ -14,7 +14,9 @@ pub use downloads::{
     sort_downloads, sort_downloads_at, sort_downloads_with, DownloadGroups, DownloadItem,
     DuplicateSet, Matched,
 };
-pub use entries::decide_entries;
+pub use entries::{
+    decide_entries, decide_entries_reporting, home_walk_folders, DecideProgress, DECIDE_FIXED_STEPS,
+};
 pub use named::session_log_items;
 
 /// Why an entry of your own is shown for a decision.

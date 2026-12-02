@@ -32,9 +32,12 @@ pub fn measure(run: u64, request: ScanRequest, stop: Arc<AtomicBool>) -> Task<Me
                     &request,
                     &SystemProbes,
                     &stop,
-                    |bytes| {
+                    |update| {
                         // A full channel drops a report: the next one is larger anyway.
-                        drop(progress.try_send(Message::ScanProgress { run, bytes }));
+                        drop(progress.try_send(Message::ScanProgress {
+                            run,
+                            progress: update,
+                        }));
                     },
                     |entry| {
                         // A dropped folder shows with the result at the end.

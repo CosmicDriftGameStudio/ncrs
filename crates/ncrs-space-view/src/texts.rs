@@ -225,21 +225,6 @@ pub fn row_checks(row: &DisplayRow, processes_known: bool, lang: Language) -> Ve
     }
 }
 
-/// What Hermes says about a folder the user decides on, under its row.
-pub fn hermes_line(row: &DisplayRow, lang: Language) -> String {
-    lang.text(match &row.kind {
-        RowKind::Downloads => Msg::SpaceHermesLineDownloads,
-        RowKind::Place(DecideKind::Backups) => Msg::SpaceHermesLineBackups,
-        RowKind::Place(DecideKind::SessionLogs) => Msg::SpaceHermesLineSessionLogs,
-        RowKind::Place(DecideKind::Simulators) => Msg::SpaceHermesLineSimulators,
-        RowKind::Place(DecideKind::ModelCache) => Msg::SpaceHermesLineModelCache,
-        RowKind::Place(_) | RowKind::BigFolder | RowKind::Catalog(_) | RowKind::Worktree(_) => {
-            Msg::SpaceHermesLineOther
-        }
-    })
-    .to_owned()
-}
-
 pub fn group_title(group: Group, lang: Language) -> String {
     lang.text(match group {
         Group::Safe => Msg::SpaceGroupSafe,
@@ -283,6 +268,14 @@ pub fn ago_text(now: SystemTime, then: SystemTime) -> String {
     }
 }
 
+fn seconds_with_mark(took: Duration, lang: Language) -> String {
+    let seconds = format!("{:.1}", took.as_secs_f64());
+    match lang {
+        Language::German | Language::GermanFuturama => seconds.replacen('.', ",", 1),
+        Language::English | Language::EnglishFuturama => seconds,
+    }
+}
+
 pub fn took_text(took: Duration, lang: Language) -> String {
     let seconds = took.as_secs();
     if seconds >= 60 {
@@ -296,7 +289,7 @@ pub fn took_text(took: Duration, lang: Language) -> String {
     } else {
         fill_template(
             lang.text(Msg::SpaceTookSeconds),
-            &[("{seconds}", &format!("{:.1}", took.as_secs_f64()))],
+            &[("{seconds}", &seconds_with_mark(took, lang))],
         )
     }
 }

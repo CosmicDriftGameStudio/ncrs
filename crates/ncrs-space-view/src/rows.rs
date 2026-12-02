@@ -7,6 +7,12 @@ use std::time::SystemTime;
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{CatalogId, Entry, EntryKind, Group, Holder, Scan};
 
+/// A row under this many bytes is one of the small ones a group folds into a single line.
+pub const SMALL_ROW_BYTES: u64 = 100_000_000;
+
+/// A group folds its small rows only when there are at least this many.
+pub const MIN_SMALL_ROWS: usize = 3;
+
 /// The groups in the order the overview shows them.
 pub const GROUP_ORDER: [Group; 4] = [Group::Safe, Group::Worktrees, Group::Decide, Group::InUse];
 
@@ -65,6 +71,8 @@ impl DisplayRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
     Head(Group),
+    /// The line that stands for the small rows of the group.
+    Small(Group),
     /// The place in `State::rows`.
     Row(usize),
 }

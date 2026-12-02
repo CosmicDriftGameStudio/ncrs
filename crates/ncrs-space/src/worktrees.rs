@@ -205,19 +205,29 @@ impl JudgedWorktree {
         self.stays.is_none() && self.ignored_files.is_empty()
     }
 
-    /// Blocking. `None` when stopped. `counted` is added to every report of `on_running`.
+    /// Blocking. `None` when stopped. `counted` is added to every report of `on_running`;
+    /// `known` gives the size of folders measured before, which are not read again.
     pub fn measure(
         self,
         stop: &Arc<AtomicBool>,
         report_every: Duration,
         counted: u64,
+        known: &dyn Fn(&Path) -> Option<FolderSize>,
         on_running: &mut impl FnMut(u64),
     ) -> Option<MeasuredWorktree> {
-        let size =
-            ncrs_fs::measure_folder_tree_reporting(&self.path, stop, report_every, |bytes| {
-                on_running(counted.saturating_add(bytes))
-            })?
-            .total;
+        let rules = ncrs_fs::WalkRules {
+            skip: &|_| false,
+            known,
+        };
+        let size = ncrs_fs::measure_folder_depth_with(
+            &self.path,
+            stop,
+            0,
+            report_every,
+            &rules,
+            |bytes| on_running(counted.saturating_add(bytes)),
+        )?
+        .total;
         let modified = modified_of(&self.path);
         if self.can_go() {
             return Some(MeasuredWorktree::Merged(WorktreeSpace {
@@ -313,7 +323,8 @@ fn collect(
         if !with_kept && !judged.can_go() {
             continue;
         }
-        let Some(measured) = judged.measure(stop, report_every, counted, on_running) else {
+        let Some(measured) = judged.measure(stop, report_every, counted, &|_| None, on_running)
+        else {
             return found;
         };
         counted = counted.saturating_add(measured.bytes());

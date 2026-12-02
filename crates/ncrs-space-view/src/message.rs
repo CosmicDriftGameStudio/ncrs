@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ncrs_space::{Entry, Group, RunLog, Scan};
+use ncrs_space::{Entry, Group, MeasureProgress, RunLog, Scan};
 
 use crate::decide::DecideMessage;
 
@@ -67,6 +67,10 @@ pub enum Message {
     ExpandWorktrees,
     /// The folded line under the merged Rust-build row: lists the folders of it.
     ExpandBuilds,
+    /// The line of the small rows of a group: lists them or folds them again.
+    SmallToggled(Group),
+    /// The box of that line: ticks all small rows of the group, or unticks them.
+    SmallTicked(Group),
     /// The title line of the log panel: folds or opens it.
     LogToggled,
     /// The button of a decide row: the cursor goes there and the pane opens.
@@ -84,7 +88,7 @@ pub enum Message {
     // The measure.
     ScanProgress {
         run: u64,
-        bytes: u64,
+        progress: MeasureProgress,
     },
     /// One folder of the running measure, measured.
     ScanFound {

@@ -11,6 +11,7 @@ mod delete;
 mod drives;
 mod facts;
 mod log;
+mod parallel;
 mod scan;
 mod simulators;
 #[cfg(feature = "test-support")]
@@ -26,7 +27,7 @@ pub use delete::delete_safe;
 pub use drives::{drive_name_of, drives, Drive};
 pub use facts::{DecideReason, EntryFacts, InstalledApp, UseCheck, VersionRelation};
 pub use log::{append_log, parse_log, LogRow, LoggedRow, LoggedRun, RunLog};
-pub use scan::{scan, scan_reporting, Entry, EntryKind, Group, Scan, ScanRequest};
+pub use scan::{scan, scan_reporting, Entry, EntryKind, Group, MeasureProgress, Scan, ScanRequest};
 pub use worktrees::{
     judge_worktrees, merged_worktrees, remove_worktrees, scan_worktrees, scan_worktrees_reporting,
     worktree_roots, JudgedWorktree, KeptWhy, KeptWorktree, MeasuredWorktree, WorktreeCount,

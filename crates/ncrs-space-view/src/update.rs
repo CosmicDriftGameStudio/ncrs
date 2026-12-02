@@ -7,7 +7,7 @@ use iced::Task;
 use ncrs_fs::transfer::Tick;
 use ncrs_i18n::Msg;
 use ncrs_space::decide::DecideKind;
-use ncrs_space::{Entry, EntryKind, Group, WorktreeSpace};
+use ncrs_space::{Entry, EntryKind, Group, MeasureProgress, WorktreeSpace};
 use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::row_scroll::{row_into_view, FOCUSED_ROW_ID};
 
@@ -61,7 +61,7 @@ fn start_measure(state: &mut State, ctx: &Ctx) -> Task<Message> {
     state.measuring = Some(Measuring {
         run: state.scan_run,
         stop: Arc::clone(&stop),
-        bytes: 0,
+        progress: MeasureProgress::default(),
         found: Vec::new(),
         before: state.scan.clone(),
     });
@@ -91,6 +91,8 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
                 if !state.folded.remove(&group) && group == Group::Worktrees {
                     state.worktrees_expanded = true;
                 }
+            } else if let Some(CursorKey::Small(group)) = state.cursor.clone() {
+                state.small_open.insert(group);
             }
             nothing()
         }
@@ -163,6 +165,16 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             state.log_folded = !state.log_folded;
             nothing()
         }
+        Message::SmallToggled(group) => {
+            state.cursor = Some(CursorKey::Small(group));
+            toggle_small_open(state, group);
+            nothing()
+        }
+        Message::SmallTicked(group) => {
+            state.cursor = Some(CursorKey::Small(group));
+            toggle_small_ticks(state, group);
+            nothing()
+        }
         Message::ExpandBuilds => {
             state.builds_expanded = true;
             nothing()
@@ -213,9 +225,9 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             state.list_scroll = offset;
             nothing()
         }
-        Message::ScanProgress { run, bytes } => {
+        Message::ScanProgress { run, progress } => {
             if let Some(measuring) = state.measuring.as_mut().filter(|m| m.run == run) {
-                measuring.bytes = bytes;
+                measuring.progress = progress;
             }
             nothing()
         }
@@ -365,9 +377,19 @@ fn left(state: &mut State) {
         Some(CursorKey::Head(group)) => {
             state.folded.insert(group);
         }
+        Some(CursorKey::Small(group)) => {
+            if !state.small_open.remove(&group) {
+                state.cursor = Some(CursorKey::Head(group));
+            }
+        }
         Some(CursorKey::Row(path)) => {
             if let Some(group) = state.row_by_path(&path).map(|row| row.group) {
-                state.cursor = Some(CursorKey::Head(group));
+                let in_small = state.small_rows(group).iter().any(|row| row.path == path);
+                state.cursor = Some(if in_small {
+                    CursorKey::Small(group)
+                } else {
+                    CursorKey::Head(group)
+                });
             }
         }
         None => {}
@@ -393,22 +415,44 @@ fn toggle_row(state: &mut State, path: &std::path::Path) {
 fn toggle_at_cursor(state: &mut State) {
     match state.cursor.clone() {
         Some(CursorKey::Row(path)) => toggle_row(state, &path),
+        Some(CursorKey::Small(group)) => toggle_small_ticks(state, group),
         Some(CursorKey::Head(group)) => {
             let paths: Vec<PathBuf> = state
                 .group_rows(group)
                 .filter(|row| row.is_deletable())
                 .map(|row| row.path.clone())
                 .collect();
-            let all_ticked = paths.iter().all(|path| !state.unticked.contains(path));
-            for path in paths {
-                if all_ticked {
-                    state.unticked.insert(path);
-                } else {
-                    state.unticked.remove(&path);
-                }
-            }
+            toggle_paths(state, paths);
         }
         None => {}
+    }
+}
+
+/// Ticks all the paths, or unticks them when all of them were ticked.
+fn toggle_paths(state: &mut State, paths: Vec<PathBuf>) {
+    let all_ticked = paths.iter().all(|path| !state.unticked.contains(path));
+    for path in paths {
+        if all_ticked {
+            state.unticked.insert(path);
+        } else {
+            state.unticked.remove(&path);
+        }
+    }
+}
+
+fn toggle_small_ticks(state: &mut State, group: Group) {
+    let paths: Vec<PathBuf> = state
+        .small_rows(group)
+        .into_iter()
+        .filter(|row| row.is_deletable())
+        .map(|row| row.path.clone())
+        .collect();
+    toggle_paths(state, paths);
+}
+
+fn toggle_small_open(state: &mut State, group: Group) {
+    if !state.small_open.remove(&group) {
+        state.small_open.insert(group);
     }
 }
 
@@ -423,6 +467,10 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
     match state.cursor.clone() {
         Some(CursorKey::Head(group)) => {
             toggle_fold(state, group);
+            nothing()
+        }
+        Some(CursorKey::Small(group)) => {
+            toggle_small_open(state, group);
             nothing()
         }
         Some(CursorKey::Row(path)) => {

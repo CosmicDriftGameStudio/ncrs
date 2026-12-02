@@ -239,3 +239,109 @@ fn the_scan_lists_the_named_folders_of_your_own_as_decide_entries() {
     assert!(kinds.contains(&ncrs_space::decide::DecideKind::Backups));
     assert!(found.worktree_roots.is_empty());
 }
+
+#[test]
+fn the_progress_knows_its_total_up_front_and_ends_on_it() {
+    let home = TempDir::new().unwrap();
+    bun_cache(&home);
+    let mut reports = Vec::new();
+
+    let found = scan(
+        &request(&home, SpaceSettings::default()),
+        &Fake::quiet(),
+        &Arc::new(AtomicBool::new(false)),
+        |progress| reports.push(progress),
+    )
+    .unwrap();
+
+    let first = reports.first().unwrap();
+    let last = reports.last().unwrap();
+    assert!(reports.iter().all(|report| report.total == first.total));
+    assert!(reports.iter().all(|report| report.done <= report.total));
+    assert!(reports
+        .windows(2)
+        .all(|pair| matches!(pair, [before, after] if before.done <= after.done && before.bytes <= after.bytes)));
+    assert_eq!(last.done, last.total);
+    assert!(last.bytes >= 500);
+    let measured = &bun_entry(&found).path;
+    assert!(reports
+        .iter()
+        .any(|report| report.current.as_ref() == Some(measured)));
+}
+
+#[test]
+fn a_stop_during_the_measure_ends_it_with_nothing() {
+    let home = TempDir::new().unwrap();
+    bun_cache(&home);
+    let stop = Arc::new(AtomicBool::new(false));
+
+    let found = scan(
+        &request(&home, SpaceSettings::default()),
+        &Fake::quiet(),
+        &stop,
+        |_| stop.store(true, std::sync::atomic::Ordering::Relaxed),
+    );
+
+    assert!(found.is_none());
+}
+
+#[test]
+fn the_walk_over_home_reports_each_folder_of_the_first_level_and_ends_on_the_total() {
+    let home = TempDir::new().unwrap();
+    write(&home.path().join("Movies/film.bin"), 100);
+    write(&home.path().join("work/proj/a.txt"), 10);
+    let mut reports = Vec::new();
+
+    scan(
+        &request(&home, SpaceSettings::default()),
+        &Fake::quiet(),
+        &Arc::new(AtomicBool::new(false)),
+        |progress| reports.push(progress),
+    )
+    .unwrap();
+
+    for folder in ["Movies", "work"] {
+        let path = home.path().join(folder);
+        assert!(
+            reports
+                .iter()
+                .any(|report| report.current.as_ref() == Some(&path)),
+            "{folder} is shown as the current folder"
+        );
+    }
+    let last = reports.last().unwrap();
+    assert_eq!(last.done, last.total);
+}
+
+#[test]
+fn a_folder_measured_before_is_not_read_again_by_the_walk_over_home() {
+    use ncrs_space::decide::{decide_entries_reporting, DecideKind};
+    let home = TempDir::new().unwrap();
+    write(&home.path().join("work/proj/a.txt"), 10);
+    let proj = home.path().join("work/proj");
+    let known = std::collections::HashMap::from([(
+        proj.clone(),
+        ncrs_core::FolderSize {
+            bytes: 600 * 1024 * 1024,
+            partial: false,
+        },
+    )]);
+    let mut settings = SpaceSettings::default();
+    settings.never_touch.clear();
+
+    let entries = decide_entries_reporting(
+        home.path(),
+        &settings,
+        &known,
+        &AtomicBool::new(false),
+        &mut |_| {},
+    );
+
+    let big: Vec<_> = entries
+        .iter()
+        .filter(|entry| entry.kind == EntryKind::Decide(DecideKind::BigFolder))
+        .collect();
+    assert_eq!(big.len(), 1);
+    assert_eq!(big[0].path, proj);
+    assert_eq!(big[0].size.bytes, 600 * 1024 * 1024);
+}

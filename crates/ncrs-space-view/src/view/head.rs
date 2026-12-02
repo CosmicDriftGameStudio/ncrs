@@ -52,7 +52,7 @@ fn measured_text(state: &State, ctx: ViewCtx<'_>) -> String {
 pub fn status_info(state: &State, ctx: ViewCtx<'_>) -> String {
     let info = state.measuring().map_or_else(
         || measured_text(state, ctx),
-        |measuring| fill_size(Msg::SpaceMeasuring, measuring.bytes, ctx.lang),
+        |measuring| fill_size(Msg::SpaceMeasuring, measuring.progress.bytes, ctx.lang),
     );
     let partial = state.scan().is_some_and(|scan| scan.partial) && !state.is_measuring();
     if partial {
@@ -193,8 +193,6 @@ fn drive_parts<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Messag
 /// shows only while it is in use (the `/` key); after a run only the measure button stays.
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let in_result = state.result().is_some();
-    let idle = !state.is_measuring() && state.running().is_none();
     let heading = state
         .scan()
         .map(|scan| scan.volume_name.as_str())
@@ -231,25 +229,6 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         Tone::Secondary,
         palette,
     ));
-    if !in_result {
-        let safe_ticked = state.open_ticked_count(Group::Safe);
-        let delete_label = if safe_ticked > 0 {
-            fill_size(
-                Msg::SpaceDeleteAllSafe,
-                state.open_ticked_bytes(Group::Safe),
-                ctx.lang,
-            )
-        } else {
-            ctx.lang.text(Msg::SpaceDeleteAllSafePlain).to_owned()
-        };
-        line = line.push(kit::key_button(
-            &delete_label,
-            &ctx.keys.label(Shortcut::DeleteSafe),
-            (idle && safe_ticked > 0).then_some(Message::DeleteSafe),
-            Tone::Primary,
-            palette,
-        ));
-    }
     container(line)
         .padding([spacing::XS, spacing::XXL])
         .width(Length::Fill)

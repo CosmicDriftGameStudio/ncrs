@@ -159,6 +159,9 @@ pub struct SizeRowExt<M> {
     pub result_layout: bool,
     /// Nothing can be chosen on the row: the box is drawn dim, as the row is skipped.
     pub unavailable: bool,
+    /// One line: tick, name with its folder, the check only when `check` is set, the size. No
+    /// bar, no reason, no check column; `note` is ignored.
+    pub slim: bool,
 }
 
 impl<M> Default for SizeRowExt<M> {
@@ -174,6 +177,7 @@ impl<M> Default for SizeRowExt<M> {
             note: None,
             result_layout: false,
             unavailable: false,
+            slim: false,
         }
     }
 }
@@ -261,9 +265,13 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
             dim_ink,
             CutAt::End,
         );
-        let first = row![name_line, inline_path]
-            .spacing(spacing::M)
-            .align_y(alignment::Vertical::Center);
+        let first = if item.path.is_empty() {
+            row![name_line]
+        } else {
+            row![name_line, inline_path]
+        }
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
         match ext.note {
             Some(note) => column![
                 first,
@@ -275,6 +283,23 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
     } else {
         column![name_line, path_line].into()
     };
+    if ext.slim {
+        return slim_row(
+            SlimCells {
+                tick,
+                names,
+                size_text: item.size_text,
+                ink,
+                cursor: item.cursor,
+                on_press: item.on_press,
+                check: ext.check,
+                gone: ext.gone,
+                action: ext.action,
+                action_column: ext.action_column,
+            },
+            palette,
+        );
+    }
     let row_height = size_row_height(ext.inline_path || ext.result_layout, has_note);
     let mark_kind = item.outcome.as_ref().map(|(kind, _)| *kind);
     let reason: Element<'a, M> = match item.outcome {
@@ -451,6 +476,73 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         item.on_press,
         palette,
     )
+}
+
+/// What [`slim_row`] takes from the row besides its [`SizeRowExt`].
+struct SlimCells<'a, M> {
+    tick: Element<'a, M>,
+    names: Element<'a, M>,
+    size_text: String,
+    ink: Color,
+    cursor: bool,
+    on_press: Option<M>,
+    check: Option<(CheckTone, String)>,
+    gone: bool,
+    action: Option<(String, M)>,
+    action_column: bool,
+}
+
+fn slim_row<'a, M: Clone + 'a>(slim: SlimCells<'a, M>, palette: &Palette) -> Element<'a, M> {
+    let check_cell: Element<'a, M> = match slim.check {
+        Some((tone, words)) => {
+            let tint = if slim.cursor {
+                palette.cursor_text
+            } else {
+                tone.ink(palette)
+            };
+            line(
+                ellipsize_end(&words, CHECK_LINE_CHARS),
+                font_size::SMALL,
+                tint,
+            )
+        }
+        None => Space::new().into(),
+    };
+    let mut cells = row![
+        container(slim.tick).width(TICK_CELL),
+        container(slim.names).width(Length::Fill).clip(true),
+        check_cell,
+        container(size_cell(slim.size_text, slim.ink, slim.gone))
+            .width(SIZE_COLUMN_WIDTH)
+            .align_x(alignment::Horizontal::Right),
+    ]
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center);
+    if slim.action_column {
+        cells = cells.push(action_cell(slim.action, palette));
+    }
+    finish_row(
+        cells,
+        SIZE_ROW_COMPACT,
+        slim.cursor,
+        false,
+        slim.on_press,
+        palette,
+    )
+}
+
+fn action_cell<'a, M: Clone + 'a>(
+    action: Option<(String, M)>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let cell: Element<'a, M> = match action {
+        Some((label, message)) => kit::button(&label, Some(message), kit::Tone::Secondary, palette),
+        None => Space::new().into(),
+    };
+    container(cell)
+        .width(size::SIZE_ACTION_WIDTH)
+        .align_x(alignment::Horizontal::Right)
+        .into()
 }
 
 /// `quiet`: the cursor row stays grey with the focus frame, as in the decide list, instead of the

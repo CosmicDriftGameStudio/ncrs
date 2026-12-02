@@ -25,6 +25,7 @@ use ncrs_ui_kit::popup_menu::{
     menu_rows_height, popup_layer, popup_menu_rows, popup_under_row, MenuRow, PopupEntry,
     RightPress, RowAnchor, POPUP_MENU_WIDTH,
 };
+use ncrs_ui_kit::size_row::SIZE_ROW_COMPACT;
 use ncrs_ui_kit::theme::{self, size};
 
 use crate::confirm::ConfirmKind;
@@ -76,7 +77,7 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
     let mut content_top = 0.0;
     for item in state.items() {
         let at_cursor = match item {
-            Item::Head(_) => false,
+            Item::Head(_) | Item::Small(_) => false,
             Item::Row(place) => {
                 state.rows().get(place).map(|row| row.path.as_path()) == state.menu_path()
             }
@@ -86,15 +87,19 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
         }
         content_top += match item {
             Item::Head(_) => size::SECTION_HEAD,
-            Item::Row(_) => size::SIZE_ROW,
+            Item::Row(_) | Item::Small(_) => SIZE_ROW_COMPACT,
         };
     }
     popup_under_row(
         RowAnchor {
             window_height: ctx.window.height,
-            list_top: LIST_TOP,
+            list_top: if state.result().is_some() {
+                LIST_TOP
+            } else {
+                LIST_TOP + size::SUMMARY_HEAD
+            },
             below_list: BELOW_LIST,
-            row_height: size::SIZE_ROW,
+            row_height: SIZE_ROW_COMPACT,
             row_offset: content_top,
             scroll: state.list_scroll,
         },
@@ -207,8 +212,8 @@ fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     ];
     if let Some(done) = state.result() {
         page = page.push(result::banner(state, done, ctx));
-    } else if let Some(measuring) = state.measuring() {
-        page = page.push(result::measuring_banner(measuring.bytes, ctx));
+    } else {
+        page = page.push(result::summary(state, ctx));
     }
     page = page.push(list::view(state, ctx));
     if let Some(done) = state.result() {

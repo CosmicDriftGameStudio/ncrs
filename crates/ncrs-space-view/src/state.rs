@@ -4,19 +4,22 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use ncrs_space::decide::DecideKind;
-use ncrs_space::{Entry, Group, LoggedRun, RunLog, Scan, UnknownUse};
+use ncrs_space::{Entry, Group, LoggedRun, MeasureProgress, RunLog, Scan, UnknownUse};
 
 use crate::confirm::{ConfirmKind, ConfirmState, RunPlan};
 use crate::decide::DecideState;
 use crate::message::DecideTarget;
-use crate::rows::{matches_filter, rows_of, DisplayRow, Item, RowKind, GROUP_ORDER};
+use crate::rows::{
+    matches_filter, rows_of, DisplayRow, Item, RowKind, GROUP_ORDER, MIN_SMALL_ROWS,
+    SMALL_ROW_BYTES,
+};
 
-/// A measure that runs: the flag stops it, `bytes` is what it has counted so far.
+/// A measure that runs: the flag stops it, `progress` is how far it has come.
 #[derive(Debug, Clone)]
 pub struct Measuring {
     pub run: u64,
     pub stop: Arc<AtomicBool>,
-    pub bytes: u64,
+    pub progress: MeasureProgress,
     /// The folders measured so far, shown in the list before the measure ends.
     pub found: Vec<Entry>,
     /// The finished measure the list showed when this one began; its rows stay until replaced.
@@ -98,6 +101,7 @@ impl ResultState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CursorKey {
     Head(Group),
+    Small(Group),
     Row(PathBuf),
 }
 
@@ -131,6 +135,8 @@ pub struct State {
     pub worktrees_expanded: bool,
     /// The folders of the merged Rust-build row are listed under it.
     pub builds_expanded: bool,
+    /// The groups whose small rows are listed, not one line.
+    pub small_open: HashSet<Group>,
     /// The log panel under the result is folded to its title line.
     pub log_folded: bool,
     /// A measure that ended while the result was up: the rows follow when it closes, so
@@ -253,23 +259,76 @@ impl State {
     pub fn items(&self) -> Vec<Item> {
         let mut items = Vec::new();
         for group in GROUP_ORDER {
-            let rows: Vec<usize> = self
-                .rows
-                .iter()
-                .enumerate()
-                .filter(|(_, row)| row.group == group && matches_filter(row, &self.filter))
-                .map(|(place, _)| place)
-                .collect();
-            if rows.is_empty() {
+            let (big, small) = self.split_small(group);
+            if big.is_empty() && small.is_empty() {
                 continue;
             }
             items.push(Item::Head(group));
             let listed_apart = self.result.is_some() && group == Group::Worktrees;
             if !self.is_folded(group) && !listed_apart {
-                items.extend(rows.into_iter().take(self.row_limit(group)).map(Item::Row));
+                items.extend(big.into_iter().take(self.row_limit(group)).map(Item::Row));
+                if !small.is_empty() {
+                    items.push(Item::Small(group));
+                    if self.small_open.contains(&group) {
+                        items.extend(small.into_iter().map(Item::Row));
+                    }
+                }
             }
         }
         items
+    }
+
+    /// The places of the rows of a group that the filter lets through: the ones listed one by
+    /// one, and the small ones the group folds into a line. Nothing folds in a result or while
+    /// the filter is in use.
+    pub fn split_small(&self, group: Group) -> (Vec<usize>, Vec<usize>) {
+        let places: Vec<usize> = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.group == group && matches_filter(row, &self.filter))
+            .map(|(place, _)| place)
+            .collect();
+        if self.result.is_some() || !self.filter.trim().is_empty() {
+            return (places, Vec::new());
+        }
+        let (small, big): (Vec<usize>, Vec<usize>) = places.iter().copied().partition(|place| {
+            self.rows
+                .get(*place)
+                .is_some_and(|row| row.bytes < SMALL_ROW_BYTES)
+        });
+        if small.len() < MIN_SMALL_ROWS {
+            (places, Vec::new())
+        } else {
+            (big, small)
+        }
+    }
+
+    /// The small rows of the group as rows, in list order.
+    pub fn small_rows(&self, group: Group) -> Vec<&DisplayRow> {
+        self.split_small(group)
+            .1
+            .into_iter()
+            .filter_map(|place| self.rows.get(place))
+            .collect()
+    }
+
+    /// How many of the small rows of the group can be ticked, and how many are.
+    pub fn small_ticks(&self, group: Group) -> (usize, usize) {
+        let rows = self.small_rows(group);
+        let tickable = rows.iter().filter(|row| row.is_deletable()).count();
+        let ticked = rows.iter().filter(|row| self.is_ticked(row)).count();
+        (ticked, tickable)
+    }
+
+    /// What the next delete takes: the ticked safe rows and merged worktrees not yet deleted.
+    pub fn chosen_bytes(&self) -> u64 {
+        self.open_ticked_bytes(Group::Safe)
+            .saturating_add(self.open_ticked_bytes(Group::Worktrees))
+    }
+
+    pub fn chosen_count(&self) -> usize {
+        self.open_ticked_count(Group::Safe) + self.open_ticked_count(Group::Worktrees)
     }
 
     pub fn cursor_index(&self) -> Option<usize> {
@@ -287,7 +346,7 @@ impl State {
     pub fn cursor_row(&self) -> Option<&DisplayRow> {
         match self.cursor_item()? {
             Item::Row(place) => self.rows.get(place),
-            Item::Head(_) => None,
+            Item::Head(_) | Item::Small(_) => None,
         }
     }
 
@@ -298,6 +357,7 @@ impl State {
     pub(crate) fn key_of(&self, item: Item) -> CursorKey {
         match item {
             Item::Head(group) => CursorKey::Head(group),
+            Item::Small(group) => CursorKey::Small(group),
             Item::Row(place) => self
                 .rows
                 .get(place)

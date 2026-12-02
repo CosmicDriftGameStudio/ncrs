@@ -15733,6 +15733,48 @@
       "de": "Misst … bisher {size}"
     },
     {
+      "key": "space.summary_figure",
+      "context": "Big line at the top of the Platz tab: how much the ticked folders would free. {size} is a size such as 35 GB.",
+      "en": "{size} can safely go",
+      "de": "{size} können sicher weg"
+    },
+    {
+      "key": "space.summary_measuring",
+      "context": "Line under the big figure of the Platz tab while it measures. {size} is how much it has counted so far, such as 149 GB.",
+      "en": "of {size} measured · still measuring",
+      "de": "von {size} gemessen · misst noch"
+    },
+    {
+      "key": "space.summary_measured",
+      "context": "Line under the big figure of the Platz tab when the measure is done. {size} is the measured total, {took} how long it took such as 4,2 s or 2 min 10 s.",
+      "en": "{size} measured in {took}",
+      "de": "{size} gemessen in {took}"
+    },
+    {
+      "key": "space.summary_step",
+      "context": "Next to the progress bar of the measure in the Platz tab. {done} folders are finished of {total}.",
+      "en": "Folder {done} of {total}",
+      "de": "Ordner {done} von {total}"
+    },
+    {
+      "key": "space.summary_step_at",
+      "context": "Next to the progress bar of the measure in the Platz tab. {done} folders are finished of {total}; {path} is the folder being measured now, such as ~/code/foo/target.",
+      "en": "Folder {done} of {total} · now {path}",
+      "de": "Ordner {done} von {total} · gerade {path}"
+    },
+    {
+      "key": "space.delete_chosen",
+      "context": "Primary button of the Platz tab. Deletes the ticked folders for good, after a question. Verb.",
+      "en": "Delete",
+      "de": "Löschen"
+    },
+    {
+      "key": "space.small_rows",
+      "context": "One line in a list of the Platz tab that stands for several small folders. {count} is how many, at least 3.",
+      "en": "{count} small items",
+      "de": "{count} kleine Einträge"
+    },
+    {
       "key": "space.measured_partly",
       "context": "Status bar line of the Platz tab when some folders could not be read, so the figures may be too low.",
       "en": "Measured in part: some folders could not be read",
@@ -15743,18 +15785,6 @@
       "context": "Button in the Platz tab that measures the drive again. Verb phrase.",
       "en": "Measure again",
       "de": "Neu messen"
-    },
-    {
-      "key": "space.delete_all_safe",
-      "context": "Primary button of the Platz tab. Deletes every safe folder for good, after a question. {size} is the total size such as 134 GB.",
-      "en": "Delete all safe ones · {size}",
-      "de": "Alle sicheren löschen · {size}"
-    },
-    {
-      "key": "space.delete_all_safe_plain",
-      "context": "Same button as space.delete_all_safe without the size, for the command list and a chat card.",
-      "en": "Delete all safe ones",
-      "de": "Alle sicheren löschen"
     },
     {
       "key": "space.remove_worktrees_also",
@@ -15809,30 +15839,6 @@
       "context": "Column header over the size bar in the lists of the Platz tab. Noun.",
       "en": "Size",
       "de": "Größe"
-    },
-    {
-      "key": "space.column_folder",
-      "context": "Column header over the folder name in the lists of the Platz tab. Noun.",
-      "en": "Folder",
-      "de": "Ordner"
-    },
-    {
-      "key": "space.column_what",
-      "context": "Column header over what a folder is, for example \"Compiler cache\", in the Platz tab.",
-      "en": "What it is",
-      "de": "Was es ist"
-    },
-    {
-      "key": "space.column_check",
-      "context": "Column header over the check made before deleting, for example \"no build is running\".",
-      "en": "Check",
-      "de": "Prüfung"
-    },
-    {
-      "key": "space.column_used",
-      "context": "Column header over the share of the drive a folder takes in the Platz tab. Noun.",
-      "en": "Used",
-      "de": "Belegt"
     },
     {
       "key": "space.column_name",
@@ -16025,18 +16031,6 @@
       "context": "One entry of the legend with its size. {label} is a legend word, {size} a size.",
       "en": "{label} {size}",
       "de": "{label} {size}"
-    },
-    {
-      "key": "space.selected_summary",
-      "context": "Line at the bottom of the list in the Platz tab. {safe} is the number of safe folders ticked, {worktrees} the number of worktrees ticked, {size} the total size.",
-      "en": "Chosen: {safe} safe + {worktrees} worktrees = {size}",
-      "de": "Gewählt: {safe} sicher + {worktrees} Worktrees = {size}"
-    },
-    {
-      "key": "space.selected_summary_safe",
-      "context": "Line at the bottom of the list in the Platz tab when no worktrees are ticked. {safe} is the number of safe folders ticked, {size} the total size.",
-      "en": "Chosen: {safe} safe = {size}",
-      "de": "Gewählt: {safe} sicher = {size}"
     },
     {
       "key": "space.permanent_note",
@@ -16285,42 +16279,6 @@
       "de": "eigene Kopien"
     },
     {
-      "key": "space.hermes_line_backups",
-      "context": "Second line under the Backups row in the Platz list, in Hermes' voice: why the user decides.",
-      "en": "Hermes: old backup copies; only you know whether you still need them",
-      "de": "Hermes: alte Sicherungen; nur du weißt, ob du sie noch brauchst"
-    },
-    {
-      "key": "space.hermes_line_downloads",
-      "context": "Second line under the Downloads row in the Platz list, in Hermes' voice: what is inside.",
-      "en": "Hermes: installers, unpacked ZIPs and files not opened for over a year",
-      "de": "Hermes: Installer, entpackte ZIPs und Dateien, die ein Jahr nicht geöffnet wurden"
-    },
-    {
-      "key": "space.hermes_line_session_logs",
-      "context": "Second line under the session logs row in the Platz list, in Hermes' voice.",
-      "en": "Hermes: histories of old sessions; what you delete here is gone",
-      "de": "Hermes: Verläufe alter Sitzungen; was du löschst, ist weg"
-    },
-    {
-      "key": "space.hermes_line_simulators",
-      "context": "Second line under the simulators row in the Platz list, in Hermes' voice.",
-      "en": "Hermes: simulators that can still be used",
-      "de": "Hermes: Simulatoren, die noch nutzbar sind"
-    },
-    {
-      "key": "space.hermes_line_model_cache",
-      "context": "Second line under the model cache row in the Platz list, in Hermes' voice.",
-      "en": "Hermes: probably downloaded models",
-      "de": "Hermes: vermutlich heruntergeladene Modelle"
-    },
-    {
-      "key": "space.hermes_line_other",
-      "context": "Second line under a big folder in the Platz list that Hermes cannot name, in Hermes' voice.",
-      "en": "Hermes: a big folder; I cannot tell what it is for",
-      "de": "Hermes: ein großer Ordner; ich sehe nicht, wofür er da ist"
-    },
-    {
       "key": "space.pane_title",
       "context": "Heading of the Hermes pane at the right of the Platz tab. Shown in capitals.",
       "en": "Hermes",
@@ -16339,28 +16297,10 @@
       "de": "Warum ist meine Platte so voll?"
     },
     {
-      "key": "space.pane_stamp",
-      "context": "Dim line under the question in the Hermes pane of the Platz tab. {time} is the time of the measure.",
-      "en": "Measured and sorted · {time}",
-      "de": "Gemessen und sortiert · {time}"
-    },
-    {
       "key": "space.pane_stamp_result",
-      "context": "Dim line under the question in the Hermes pane after a run. {time} is the time of the measure. The quoted words are the name of the button \"Delete all safe ones\".",
-      "en": "Measured, sorted, you chose “Delete all safe ones” · {time}",
-      "de": "Gemessen, sortiert, du hast „Alle sicheren löschen“ gewählt · {time}"
-    },
-    {
-      "key": "space.pane_measured",
-      "context": "Hermes' answer in the pane of the Platz tab before a run. Words between ** are set in bold. {safe} is the size of the safe folders, {decide} the size the user decides on.",
-      "en": "I measured the big folders. **{safe}** are build and cache folders that make themselves again. I can delete those. You decide about **{decide}**.",
-      "de": "Ich habe die großen Ordner gemessen. **{safe}** sind Build- und Cache-Ordner, die sich neu erzeugen. Die kann ich löschen. Bei **{decide}** entscheidest du."
-    },
-    {
-      "key": "space.pane_measuring",
-      "context": "Hermes' answer in the pane of the Platz tab while it still measures. {size} is what has been counted so far.",
-      "en": "I am measuring the big folders, {size} so far. Then I tell you what can safely go.",
-      "de": "Ich messe gerade die großen Ordner, bisher {size}. Danach sage ich dir, was sicher weg kann."
+      "context": "Dim line under the question in the Hermes pane after a run. {time} is the time of the measure. The quoted word is the name of the button \"Delete\" (space.delete_chosen).",
+      "en": "Measured, sorted, you chose “Delete” · {time}",
+      "de": "Gemessen, sortiert, du hast „Löschen“ gewählt · {time}"
     },
     {
       "key": "space.pane_result_freed",
@@ -16832,9 +16772,9 @@
     },
     {
       "key": "space.key_delete_safe",
-      "context": "Verb after a key in the status bar of the Platz tab: deletes all safe folders.",
-      "en": "delete all safe ones",
-      "de": "alle sicheren löschen"
+      "context": "Verb after a key in the status bar of the Platz tab: deletes the ticked folders; ticked merged worktrees go too.",
+      "en": "delete",
+      "de": "löschen"
     },
     {
       "key": "space.key_search",
@@ -16898,9 +16838,9 @@
     },
     {
       "key": "space.command.delete_safe",
-      "context": "Entry of the command list while the Platz tab is open: deletes all safe folders, after a question.",
-      "en": "Space: Delete all safe ones",
-      "de": "Platz: Alle sicheren löschen"
+      "context": "Entry of the command list while the Platz tab is open: deletes the ticked folders, merged worktrees that are ticked go too, after a question.",
+      "en": "Space: Delete chosen",
+      "de": "Platz: Gewählte löschen"
     },
     {
       "key": "space.command.remove_worktrees",
