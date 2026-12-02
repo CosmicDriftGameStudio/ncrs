@@ -13,16 +13,16 @@ use ncrs_ui_kit::account_table::{account_table, AccountColumn, AccountRow, Run, 
 use ncrs_ui_kit::format::{grouped, size_compact};
 use ncrs_ui_kit::setting_rows::RowLayout;
 
-/// How wide the seven columns are: account, sign-in, folders, period, sync and index are as wide as their
-/// longest words need (“App password · Gmail”, “12 months · from 2024-03-12”, an address), the state takes what
-/// is left: its text and the button “Sign in again” stand side by side and must not be cut off.
-const COLUMN_WIDTHS: [Length; 7] = [
+/// How wide the six columns are: account, sync, sign-in, folders and period are as wide as their
+/// longest words need (an address, the state and the time of the last sync, “App password · Gmail”,
+/// “12 months · from 2024-03-12”); sync comes second so a narrow window still shows it. The index
+/// takes what is left: its figures and the button “Sign in again” stand side by side.
+const COLUMN_WIDTHS: [Length; 6] = [
     Length::Fixed(242.0),
+    Length::Fixed(250.0),
     Length::Fixed(145.0),
     Length::Fixed(110.0),
     Length::Fixed(170.0),
-    Length::Fixed(176.0),
-    Length::Fixed(156.0),
     Length::Fill,
 ];
 
@@ -234,6 +234,20 @@ pub fn chosen<'a>(accounts: &'a [MailAccount], selected: Option<&str>) -> Option
         .or_else(|| accounts.first())
 }
 
+/// The Sync cell: the state, and under it when the last sync was, unless nothing is known of it.
+fn sync_runs(state: String, failed: bool, sync: String) -> Vec<Run> {
+    let tone = if failed {
+        RunTone::Error
+    } else {
+        RunTone::Normal
+    };
+    let mut runs = vec![Run::new(state, tone)];
+    if sync != "\u{2013}" {
+        runs.push(Run::new(sync, RunTone::Dim));
+    }
+    runs
+}
+
 /// The table, one row for each mailbox.
 pub fn table_row<'a>(
     view: &SettingsView<'a>,
@@ -243,12 +257,11 @@ pub fn table_row<'a>(
     let (lang, palette) = (view.lang, view.palette);
     let titles = [
         Msg::SettingsAccountsColAccount,
+        Msg::SettingsAccountsColSync,
         Msg::SettingsAccountsColLogin,
         Msg::SettingsAccountsColFolders,
         Msg::SettingsAccountsColRange,
-        Msg::SettingsAccountsColSync,
         Msg::SettingsAccountsColIndex,
-        Msg::SettingsAccountsColState,
     ];
     let columns: Vec<AccountColumn> = titles
         .into_iter()
@@ -270,19 +283,11 @@ pub fn table_row<'a>(
                         Run::new(account.name.clone(), RunTone::Bold),
                         Run::new(account.address.clone(), RunTone::Dim),
                     ],
+                    sync_runs(state, failed, sync_text(account, facts, lang)),
                     plain(login_text(account.kind, lang).to_owned()),
                     plain(folders_text(account, facts, lang)),
                     plain(range_text(account, facts, lang)),
-                    plain(sync_text(account, facts, lang)),
                     plain(index_text(facts, lang)),
-                    vec![Run::new(
-                        state,
-                        if failed {
-                            RunTone::Error
-                        } else {
-                            RunTone::Normal
-                        },
-                    )],
                 ],
                 button: if failed {
                     Some((

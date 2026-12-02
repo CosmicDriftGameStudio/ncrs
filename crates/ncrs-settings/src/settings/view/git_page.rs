@@ -288,16 +288,16 @@ fn search_rows<'a>(view: &SettingsView<'a>, current: &ReposSettings) -> Vec<Sett
 fn skip_rows<'a>(view: &SettingsView<'a>, current: &ReposSettings) -> Vec<SettingRow<'a>> {
     let mut rows = vec![
         switch_row(
-            Msg::SettingsGitRowSkipCloud,
-            Msg::SettingsGitRowSkipCloudNote,
-            current.skip_cloud,
+            Msg::SettingsGitRowSearchCloud,
+            Msg::SettingsGitRowSearchCloudNote,
+            !current.skip_cloud,
             changed(current, |next| next.skip_cloud = !current.skip_cloud),
             view,
         ),
         switch_row(
-            Msg::SettingsGitRowSkipNetwork,
-            Msg::SettingsGitRowSkipNetworkNote,
-            current.skip_network,
+            Msg::SettingsGitRowSearchNetwork,
+            Msg::SettingsGitRowSearchNetworkNote,
+            !current.skip_network,
             changed(current, |next| next.skip_network = !current.skip_network),
             view,
         ),

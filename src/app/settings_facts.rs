@@ -372,6 +372,7 @@ fn german_day(day: &str) -> String {
 pub(in crate::app) fn mail_facts_from_stats(
     stats: Vec<ncrs_index::MailAccountStats>,
     learning: &[ncrs_index::MailLearningStats],
+    today: chrono::NaiveDate,
 ) -> Vec<MailAccountFacts> {
     let day = |at: chrono::DateTime<chrono::Utc>| {
         at.with_timezone(&chrono::Local)
@@ -399,9 +400,13 @@ pub(in crate::app) fn mail_facts_from_stats(
                 .collect(),
             since_day: stat.oldest.map(day),
             last_sync: stat.last_sync.map(|at| {
-                at.with_timezone(&chrono::Local)
-                    .format("%Y-%m-%d %H:%M")
-                    .to_string()
+                let local = at.with_timezone(&chrono::Local);
+                let shape = if local.date_naive() == today {
+                    "%H:%M"
+                } else {
+                    "%Y-%m-%d"
+                };
+                local.format(shape).to_string()
             }),
             rules: stat.rules,
             filed_files: stat.filed_files,
@@ -438,7 +443,7 @@ fn read_mail_facts(
 ) -> Vec<MailAccountFacts> {
     ncrs_index::Index::open(index_path, store)
         .and_then(|index| Ok((index.mail_account_stats()?, index.mail_learning_stats()?)))
-        .map(|(stats, learning)| mail_facts_from_stats(stats, &learning))
+        .map(|(stats, learning)| mail_facts_from_stats(stats, &learning, chrono::Local::now().date_naive()))
         .unwrap_or_default()
 }
 
@@ -449,8 +454,7 @@ mod tests {
     #[test]
     fn facts_of_the_index_carry_counts_sync_and_rules_of_each_account() {
         let at = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
-        let facts = mail_facts_from_stats(
-            vec![ncrs_index::MailAccountStats {
+        let stats = vec![ncrs_index::MailAccountStats {
                 account: "marc@gmail.com".to_owned(),
                 mails: 12_400,
                 with_attachments: 900,
@@ -473,17 +477,26 @@ mod tests {
                 filed_files: 31,
                 last_sync: Some(at),
                 oldest: Some(at),
-            }],
-            &[ncrs_index::MailLearningStats {
-                account: "marc@gmail.com".to_owned(),
-                since: at,
-                proposals: 17,
-                taken: 9,
-                with_ok: 6,
-                automatic: 3,
-                fresh: 4,
-            }],
+        }];
+        let learning = [ncrs_index::MailLearningStats {
+            account: "marc@gmail.com".to_owned(),
+            since: at,
+            proposals: 17,
+            taken: 9,
+            with_ok: 6,
+            automatic: 3,
+            fresh: 4,
+        }];
+        let some_other_day = chrono::NaiveDate::from_ymd_opt(2030, 1, 1).unwrap();
+        let facts = mail_facts_from_stats(stats.clone(), &learning, some_other_day);
+        let on_the_day = mail_facts_from_stats(
+            stats,
+            &learning,
+            at.with_timezone(&chrono::Local).date_naive(),
         );
+        let time = on_the_day[0].last_sync.as_deref().unwrap();
+        assert_eq!(time.len(), 5, "{time}");
+        assert!(time.contains(':'), "{time}");
         let [one] = facts.as_slice() else {
             panic!("one account expected");
         };
@@ -501,10 +514,8 @@ mod tests {
             ),
             (17, 9, 6, 3, 4)
         );
-        assert!(one
-            .last_sync
-            .as_deref()
-            .is_some_and(|time| time.contains("2023-11")));
+        let day = one.last_sync.as_deref().unwrap();
+        assert!(day.starts_with("2023-11-") && day.len() == 10, "{day}");
         assert!(one.since_day.is_some());
         assert_eq!(
             (one.attachment_bytes, one.text_bytes),

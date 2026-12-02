@@ -5989,12 +5989,6 @@
       "de": "Outlook, Gmail oder ein anderes Postfach (IMAP)"
     },
     {
-      "key": "settings.accounts.col_state",
-      "context": "Heading of the last column of the table of mailboxes: whether it is up to date, being read or failed.",
-      "en": "State",
-      "de": "Zustand"
-    },
-    {
       "key": "settings.accounts.index_total",
       "context": "Line under the table of mailboxes: what all mailboxes hold in the index together. Takes the mail count, the first day, the number with attachments and the size.",
       "en": "In the index together: {count} mails since {day}, {attachments} with attachments · {size} · stored on this computer",
@@ -6242,9 +6236,9 @@
     },
     {
       "key": "settings.accounts.attachments_toggle",
-      "context": "Switch in the attachments row: when on, attachments are left out of the index.",
-      "en": "Do not read attachments",
-      "de": "Anhänge nicht lesen"
+      "context": "Switch in the attachments row of a mailbox: when on, ncrs reads the attachments of the mails too and the search finds the text in them.",
+      "en": "Read attachments",
+      "de": "Anhänge lesen"
     },
     {
       "key": "settings.accounts.attachments_stats",
@@ -14413,26 +14407,26 @@
       "de": "Ein Repository, in das du in einem Panel gehst, kommt in die Liste."
     },
     {
-      "key": "settings.git_row_skip_cloud",
-      "context": "Label of the switch on the Git settings page: the search does not enter folders of cloud storage.",
-      "en": "Skip cloud folders",
-      "de": "Cloud-Ordner auslassen"
+      "key": "settings.git_row_search_cloud",
+      "context": "Label of the switch on the Git settings page: when on, the search for repositories also enters folders of cloud storage.",
+      "en": "Search cloud folders",
+      "de": "Cloud-Ordner durchsuchen"
     },
     {
-      "key": "settings.git_row_skip_cloud_note",
-      "context": "Note under the switch to skip cloud folders: why, since entering them can download files.",
+      "key": "settings.git_row_search_cloud_note",
+      "context": "Note under the switch to search cloud folders: why it can be left off, since entering them can download files.",
       "en": "iCloud, OneDrive, Dropbox and the like: entering them can start downloads.",
       "de": "iCloud, OneDrive, Dropbox und ähnliche: Hineingehen kann Downloads auslösen."
     },
     {
-      "key": "settings.git_row_skip_network",
-      "context": "Label of the switch on the Git settings page: the search does not enter network drives.",
-      "en": "Skip network drives",
-      "de": "Netzlaufwerke auslassen"
+      "key": "settings.git_row_search_network",
+      "context": "Label of the switch on the Git settings page: when on, the search for repositories also enters network drives.",
+      "en": "Search network drives",
+      "de": "Netzlaufwerke durchsuchen"
     },
     {
-      "key": "settings.git_row_skip_network_note",
-      "context": "Note under the switch to skip network drives: why, since they can be slow or asleep.",
+      "key": "settings.git_row_search_network_note",
+      "context": "Note under the switch to search network drives: why it can be left off, since they can be slow or asleep.",
       "en": "Network drives can be slow or not there at all.",
       "de": "Netzlaufwerke können langsam sein oder gar nicht da."
     },
@@ -18152,9 +18146,9 @@
     },
     {
       "key": "settings.space.other_drives",
-      "context": "Switch on the Platz page: whether other drives are measured too.",
-      "en": "Do not measure other drives",
-      "de": "Andere Laufwerke nicht mitmessen"
+      "context": "Switch on the Platz page: when on, other drives are measured too.",
+      "en": "Measure other drives",
+      "de": "Andere Laufwerke messen"
     },
     {
       "key": "settings.space.item_rust_build",

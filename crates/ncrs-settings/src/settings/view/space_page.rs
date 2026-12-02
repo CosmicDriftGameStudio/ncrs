@@ -276,7 +276,7 @@ pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                     lang.text(Msg::SettingsSpaceDrives).to_owned(),
                     None,
                     ticked(
-                        skips_other_drives(&current),
+                        current.other_drives,
                         other_drives.clone(),
                         lang.text(Msg::SettingsSpaceOtherDrives).to_owned(),
                         view,
@@ -315,11 +315,6 @@ fn store_note_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         )
         .with_buttons(pressable(&buttons), build)
     }
-}
-
-/// The tick box says "do not measure other drives", the stored setting says the opposite.
-fn skips_other_drives(current: &SpaceSettings) -> bool {
-    !current.other_drives
 }
 
 /// A tick box that switches `setting`, with its label after it.
@@ -909,17 +904,6 @@ mod tests {
         assert_eq!(target(start + 1 + 2), never(Some(2)));
         assert_eq!(target(start + 1 + 3), never(None));
         assert_eq!(target(start + 1 + 4), None);
-    }
-
-    #[test]
-    fn the_skip_box_is_ticked_while_other_drives_are_not_measured() {
-        let mut current = SpaceSettings {
-            other_drives: false,
-            ..SpaceSettings::default()
-        };
-        assert!(skips_other_drives(&current));
-        current.other_drives = true;
-        assert!(!skips_other_drives(&current));
     }
 
     #[test]

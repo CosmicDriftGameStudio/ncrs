@@ -422,9 +422,9 @@ fn attachments_row<'a>(
         ),
         kit::checkbox(
             if account.skip_attachments {
-                Check::On
-            } else {
                 Check::Off
+            } else {
+                Check::On
             },
             Some(send(AccountsMessage::SetSkipAttachments(
                 account.id.clone(),
@@ -434,9 +434,9 @@ fn attachments_row<'a>(
         ),
         note(
             lang.text(if account.skip_attachments {
-                Msg::SettingsAccountsSwitchOn
-            } else {
                 Msg::SettingsAccountsSwitchOff
+            } else {
+                Msg::SettingsAccountsSwitchOn
             })
             .to_owned(),
             palette,
