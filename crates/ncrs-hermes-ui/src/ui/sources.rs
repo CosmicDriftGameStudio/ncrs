@@ -113,7 +113,7 @@ fn source_row<'a>(
     SettingRow::listed_columns(
         name,
         Some(shown_path(&source.path, home)),
-        |colors| route(&source.include, &source.targets, filing, colors),
+        |colors| route(&source.include, &source.targets, filing, lang, colors),
         Some(status),
         buttons,
         palette,
@@ -179,8 +179,14 @@ fn mail_row<'a>(
             if let Some(shown) = &counts {
                 line = line.push(kit::dim(shown.clone(), colors));
             }
-            line.push(route(&source.include, &source.targets, filing, colors))
-                .into()
+            line.push(route(
+                &source.include,
+                &source.targets,
+                filing,
+                lang,
+                colors,
+            ))
+            .into()
         },
         Some(status),
         buttons,
@@ -212,6 +218,7 @@ fn route<'a>(
     include: &str,
     target_ids: &[TargetId],
     filing: &Filing,
+    lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
     let mut line = Row::new()
@@ -228,7 +235,7 @@ fn route<'a>(
                 .iter()
                 .position(|listed| listed.target.id == *id)?;
             let name = target_name(&filing.targets.get(at)?.target);
-            let label = format!("T{} {name}", at + 1);
+            let label = format!("{} {name}", format::target_number(at, lang));
             Some(page_kit::target_chip(at, &label, palette))
         })
         .collect();

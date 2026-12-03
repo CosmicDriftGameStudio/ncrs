@@ -182,6 +182,14 @@ fn local_model_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     // Without a running module the file on disk tells whether the model is there.
     let ai = match (&view.facts.ai, view.state.ai_model_present) {
         (AiState::Missing, true) => &AiState::Ready,
+        // The own server only counts once it is saved; until then this row is about the file.
+        (AiState::OwnServer { .. }, present) => {
+            if present {
+                &AiState::Ready
+            } else {
+                &AiState::Missing
+            }
+        }
         (other, _) => other,
     };
     let (state, color) = ai_state_text(ai, view);

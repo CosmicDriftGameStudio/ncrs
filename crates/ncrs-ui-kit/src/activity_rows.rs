@@ -245,7 +245,7 @@ pub fn inline_question<'a, M: Clone + 'a>(
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
     if let Some(detail) = question.detail {
-        head = head.push(line(detail, palette.dim_text));
+        head = head.push(wrapped_line(detail, palette.dim_text));
     }
     let mut body = column![head].spacing(spacing::XS);
     for shown in question.lines {

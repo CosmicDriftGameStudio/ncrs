@@ -641,12 +641,18 @@ fn batch_row<'a>(
             .undone_at
             .map(|at| state.short_time(at, lang))
             .unwrap_or_default();
-        detail = format!(
-            "{detail} \u{b7} {} {undone_at}",
-            lang.text(Msg::ActivityPageUndone)
-        )
-        .trim_end()
-        .to_owned();
+        let stayed = !batch.stayed.is_empty()
+            || state
+                .result()
+                .is_some_and(|result| batch.moves.iter().any(|(_, to)| result.stayed.contains(to)));
+        let undone_word = if stayed {
+            Msg::ActivityPageUndonePartly
+        } else {
+            Msg::ActivityPageUndone
+        };
+        detail = format!("{detail} \u{b7} {} {undone_at}", lang.text(undone_word))
+            .trim_end()
+            .to_owned();
     }
     let (title, count) = match &batch.mail {
         Some(mail) => (

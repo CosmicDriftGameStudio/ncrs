@@ -3469,6 +3469,12 @@
       "de": "rückgängig gemacht"
     },
     {
+      "key": "activity_page.undone_partly",
+      "context": "Added after the time of a run on the activity page when the user took the run back but at least one file stayed where it is.",
+      "en": "partly undone",
+      "de": "teilweise rückgängig gemacht"
+    },
+    {
       "key": "settings.feature_usage",
       "context": "Entry of the feature list on the settings tab and title of its page: what Hermes used on the own AI server, in requests, tokens and money.",
       "en": "Usage",

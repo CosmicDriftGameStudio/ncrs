@@ -144,7 +144,11 @@ fn buttons<'a>(
         .into()
 }
 
-fn head<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> {
+fn head<'a>(
+    form: &'a Compose,
+    ctx: ViewCtx<'a>,
+    account_ready: bool,
+) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
     let (tone, actions) = match &form.phase {
         Phase::Editing => (HeadTone::Plain, Vec::new()),
@@ -164,7 +168,7 @@ fn head<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> 
         ),
         Phase::NotSent { failure, .. } => {
             let mut actions = Vec::new();
-            if failure.needs_account() {
+            if failure.needs_account() && account_ready {
                 actions.push(kit::small_button(
                     ctx.lang.text(Msg::MailViewComposeOpenAccounts),
                     Some(ComposeMessage::OpenAccounts),
@@ -172,16 +176,14 @@ fn head<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> 
                     palette,
                 ));
             }
-            actions.push(kit::small_button(
-                ctx.lang.text(Msg::MailViewComposeSendAgain),
-                Some(ComposeMessage::Send),
-                if failure.retry_cannot_help() {
-                    Tone::Secondary
-                } else {
-                    Tone::Primary
-                },
-                palette,
-            ));
+            if !failure.retry_cannot_help() {
+                actions.push(kit::small_button(
+                    ctx.lang.text(Msg::MailViewComposeSendAgain),
+                    Some(ComposeMessage::Send),
+                    Tone::Primary,
+                    palette,
+                ));
+            }
             (HeadTone::Failed, actions)
         }
     };
@@ -581,7 +583,7 @@ pub fn page<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Elemen
         palette,
     );
     let mut content = column![
-        head(form, ctx),
+        head(form, ctx, state.account_state(&form.account).is_ready()),
         from_choice(state, form, ctx),
         address_row(
             form,
