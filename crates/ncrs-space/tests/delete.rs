@@ -275,6 +275,7 @@ fn the_words_of_a_skipped_row_are_read_back_into_a_skip() {
             outcome: Err(skip.clone()),
             last_used: None,
             use_checked: false,
+            at: now,
         });
         append_log(dir.path(), &log).unwrap();
         let file = std::fs::read_dir(dir.path())
@@ -286,4 +287,37 @@ fn the_words_of_a_skipped_row_are_read_back_into_a_skip() {
         let runs = ncrs_space::parse_log(&std::fs::read_to_string(file).unwrap());
         assert_eq!(runs[0].rows[0].outcome, Err(skip));
     }
+}
+
+#[test]
+fn each_row_is_written_and_read_back_with_its_own_time() {
+    use std::time::{Duration, UNIX_EPOCH};
+    let dir = TempDir::new().unwrap();
+    let started = UNIX_EPOCH + Duration::from_secs(1_795_785_600);
+    let row_at = |name: &str, after: u64| ncrs_space::LogRow {
+        path: name.into(),
+        size: 1,
+        outcome: Ok(1),
+        last_used: None,
+        use_checked: true,
+        at: started + Duration::from_secs(after),
+    };
+    let log = ncrs_space::RunLog {
+        started,
+        finished: started + Duration::from_secs(40),
+        rows: vec![row_at("/a", 5), row_at("/b", 31)],
+    };
+    append_log(dir.path(), &log).unwrap();
+    let file = std::fs::read_dir(dir.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let runs = ncrs_space::parse_log(&std::fs::read_to_string(file).unwrap());
+    assert_eq!(runs[0].started, started);
+    assert_eq!(runs[0].finished, started + Duration::from_secs(40));
+    assert_eq!(runs[0].rows[0].when, log.rows[0].at);
+    assert_eq!(runs[0].rows[1].when, log.rows[1].at);
+    assert_ne!(runs[0].rows[0].when, runs[0].rows[1].when);
 }

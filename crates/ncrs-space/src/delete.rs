@@ -40,6 +40,7 @@ pub fn delete_chosen(
             outcome,
             last_used: entry.facts.last_used,
             use_checked,
+            at: SystemTime::now(),
         };
         on_row(&row);
         log.rows.push(row);

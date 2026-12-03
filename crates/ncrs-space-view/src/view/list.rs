@@ -169,8 +169,13 @@ fn one_row<'a>(
     };
     let (name, path, chip) = match &row.kind {
         RowKind::Worktree(branch) => (
-            shown_path(&row.path, ctx.home),
-            String::new(),
+            row.path.file_name().map_or_else(
+                || row.path.display().to_string(),
+                |name| name.to_string_lossy().into_owned(),
+            ),
+            row.path
+                .parent()
+                .map_or_else(String::new, |parent| shown_path(parent, ctx.home)),
             Some(branch.clone()),
         ),
         RowKind::Catalog(CatalogId::CargoTargetHome) => {

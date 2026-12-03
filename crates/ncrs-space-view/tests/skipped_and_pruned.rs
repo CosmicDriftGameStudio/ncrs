@@ -13,7 +13,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{catalog, ctx, log_of, path, scan_of, send, small_scan, tab, GB};
+use common::{catalog, ctx, log_of, now, path, scan_of, send, small_scan, tab, GB};
 use ncrs_i18n::Language;
 use ncrs_space::{CatalogId, Holder, LogRow, Skip, WorktreeCount, WorktreeRoot};
 use ncrs_space_view::{skipped_lines, Finished, Message};
@@ -25,6 +25,7 @@ fn skipped_row(folder: &str, bytes: u64, skip: Skip) -> LogRow {
         outcome: Err(skip),
         last_used: None,
         use_checked: false,
+        at: now(),
     }
 }
 
@@ -35,6 +36,7 @@ fn deleted_row(folder: &str, bytes: u64) -> LogRow {
         outcome: Ok(bytes),
         last_used: None,
         use_checked: true,
+        at: now(),
     }
 }
 

@@ -14,7 +14,7 @@ mod common;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use common::{ctx, entry, log_of, path, scan_of, send, small_scan, tab, GB, HOME};
+use common::{ctx, entry, log_of, now, path, scan_of, send, small_scan, tab, GB, HOME};
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_space::decide::{DecideKind, DownloadGroups, DownloadItem, Matched};
@@ -273,6 +273,7 @@ fn finished_run(state: &mut ncrs_space_view::State, ctx: &ncrs_space_view::Ctx) 
             outcome: Ok(40 * GB),
             last_used: None,
             use_checked: false,
+            at: now(),
         },
         LogRow {
             path: path("/Users/marc/.yarn/cache"),
@@ -280,6 +281,7 @@ fn finished_run(state: &mut ncrs_space_view::State, ctx: &ncrs_space_view::Ctx) 
             outcome: Err(Skip::UseUnknown),
             last_used: None,
             use_checked: false,
+            at: now(),
         },
     ]);
     send(

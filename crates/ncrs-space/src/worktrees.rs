@@ -383,6 +383,7 @@ pub fn remove_worktrees_reporting(
             use_checked,
             last_used: worktree.modified,
             outcome,
+            at: SystemTime::now(),
         };
         on_row(&row);
         log.rows.push(row);
