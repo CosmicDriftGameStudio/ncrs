@@ -10,6 +10,7 @@ use iced::{alignment, Color, Element, Length};
 use ncrs_core::DateFormat;
 use ncrs_fs::TrashReach;
 use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_ui_kit::file_mail_box::mail_box_keys;
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::chars_that_fit;
 use ncrs_ui_kit::kit::{cells_row, panel_frame, scroll_list, Columns, ListView, RowMarks};
@@ -159,8 +160,24 @@ pub fn view<'a>(props: Props<'a>) -> Element<'a, OpsMessage> {
             .color(palette.dim_text)
             .wrapping(Wrapping::None)
     };
-    let mut footer = column![dim_line(lang.text(Msg::TrashFooter).to_owned())]
-        .padding([0.0, spacing::CELL_PADDING_X]);
+    let keys = mail_box_keys(
+        vec![
+            (
+                "\u{23ce}".to_owned(),
+                lang.text(Msg::TrashFooterPutBack).to_owned(),
+            ),
+            (
+                lang.text(Msg::TrashKeySpace).to_owned(),
+                lang.text(Msg::TrashFooterTag).to_owned(),
+            ),
+            (
+                "Esc".to_owned(),
+                lang.text(Msg::TrashFooterClose).to_owned(),
+            ),
+        ],
+        palette,
+    );
+    let mut footer = column![keys].padding([0.0, spacing::CELL_PADDING_X]);
     if let Some(shown) = note {
         footer = footer.push(dim_line(shown));
     }

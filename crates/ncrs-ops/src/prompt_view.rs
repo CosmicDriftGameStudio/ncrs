@@ -174,9 +174,14 @@ pub fn view<'a, Message: Clone + 'a>(
     if hits.is_some() {
         framed = framed.subtitle(subtitle_of_hits(state, lang));
     } else if state.kind() == PromptKind::Pack {
+        let count = state.sources().len();
         framed = framed.subtitle(fill_template(
-            lang.text(Msg::DialogPackSubtitle),
-            &[("{count}", &state.sources().len().to_string())],
+            lang.text(if count == 1 {
+                Msg::DialogPackSubtitleOne
+            } else {
+                Msg::DialogPackSubtitle
+            }),
+            &[("{count}", &count.to_string())],
         ));
     }
     if idle {
@@ -186,9 +191,14 @@ pub fn view<'a, Message: Clone + 'a>(
 }
 
 fn subtitle_of_hits(state: &Prompt, lang: Language) -> String {
+    let count = state.sources().len();
     fill_template(
-        lang.text(Msg::DialogPackSubtitleHits),
-        &[("{count}", &state.sources().len().to_string())],
+        lang.text(if count == 1 {
+            Msg::DialogPackSubtitleHitsOne
+        } else {
+            Msg::DialogPackSubtitleHits
+        }),
+        &[("{count}", &count.to_string())],
     )
 }
 

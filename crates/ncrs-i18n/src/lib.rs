@@ -526,14 +526,18 @@ mod tests {
                 // The German plural of Panel, as in "Panel wechseln".
                 | Msg::SettingsRowColumnsPanels
                 | Msg::DialogMkdirLabel
+                // A label and a path, the same in both languages.
+                | Msg::FilingStatusPdfSearched
+                // Only the placeholders page and row with a colon between them.
+                | Msg::CommandPaletteSettingsRow
                 // A bare placeholder: the dialog frames the name around it, so
                 // there is nothing to translate in the string itself.
                 | Msg::ConflictName
+                // Only placeholders and "in", the same in both languages.
+                | Msg::ConflictNameIn
                 // Only placeholders and a dot between them.
                 | Msg::HermesOverviewFlowFiledNote
                 | Msg::DeleteOne
-                // A sign and a number, nothing to translate.
-                | Msg::SearchMoreMatches
                 // Only placeholders, a comma and a dot between them.
                 | Msg::PanelFooterTotals
                 // The loanword, the same in both languages.
@@ -544,6 +548,11 @@ mod tests {
                 // Only the two names with an arrow between.
                 | Msg::SettingsHermesHistoryTo
                 | Msg::SettingsFeatureIndex
+                | Msg::SettingsIndexRowSetup
+                // Only placeholders and a colon between them.
+                | Msg::FileMailBoxAccountReason
+                // The same word in both languages.
+                | Msg::SearchNamesLabel
                 // The same word in both languages: the name of the Monitor page.
                 | Msg::SettingsFeatureSystem
                 | Msg::ActionSystemMonitor

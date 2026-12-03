@@ -341,7 +341,7 @@ pub fn measure_step_text(
     current: Option<&str>,
     lang: Language,
 ) -> String {
-    let minutes = left.map(|left| left.as_secs().div_ceil(60));
+    let minutes = left.map(|remaining| remaining.as_secs().div_ceil(60));
     let msg = match (minutes, current) {
         (None, None) => Msg::SpaceSummaryStep,
         (None, Some(_)) => Msg::SpaceSummaryStepAt,

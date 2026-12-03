@@ -216,17 +216,26 @@ pub fn color_row<'a>(role: ColorRole, view: &SettingsView<'a>) -> SettingRow<'a>
     let swatch = container("")
         .width(SWATCH_SIZE)
         .height(SWATCH_SIZE)
-        .style(theme::swatch(shown, palette.border_inactive));
-    let control = row![
+        .style(theme::swatch(shown, palette.dim_text));
+    let contrast = contrast_problem(role, view);
+    let mut control = row![
         swatch,
         setting_field(field, role.field_id(), &hex(shown), true, view)
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
+    if contrast.is_some() {
+        control = control.push(kit::button(
+            view.lang.text(Msg::SettingsColorUseScheme),
+            Some(change(SettingChange::Color { role, color: None })),
+            Tone::Secondary,
+            palette,
+        ));
+    }
     SettingRow {
         key: Some(RowKey::Text(role.field_id())),
         config_key: Some(role.name().to_owned()),
-        problem: field_problem(field, view).or_else(|| contrast_problem(role, view)),
+        problem: field_problem(field, view).or(contrast),
         control_width: None,
         in_command_list: true,
         ..SettingRow::text(
@@ -444,17 +453,20 @@ pub fn keys_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     vec![Group {
         intro: None,
         title: String::new(),
-        rows: vec![simple_row(
-            Msg::SettingsRowKeys,
-            Some(Msg::SettingsRowKeysNote),
-            with_button(
-                status_text(state, palette.dim_text),
-                lang.text(Msg::SettingsKeysEdit),
-                SettingsMessage::OpenKeyBindings,
-                palette,
-            ),
-            lang,
-        )
+        rows: vec![SettingRow {
+            control_width: Some(SETTINGS_WIDE_CONTROL_WIDTH),
+            ..simple_row(
+                Msg::SettingsRowKeys,
+                Some(Msg::SettingsRowKeysNote),
+                with_button(
+                    status_text(state, palette.dim_text),
+                    lang.text(Msg::SettingsKeysEdit),
+                    SettingsMessage::OpenKeyBindings,
+                    palette,
+                ),
+                lang,
+            )
+        }
         .keyed(RowKey::Press(SettingsMessage::OpenKeyBindings))],
     }]
 }
@@ -590,18 +602,24 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
     let panel = view.protection.as_ref()?;
     let lang = view.lang;
     let palette = view.palette;
-    let color = if panel.good {
-        palette.success
-    } else if panel.locked {
-        palette.error
-    } else {
-        palette.text
+    // "Start over" sits in a row of its own: it sets the whole index aside and wants its own sentence.
+    let is_start_over = |button: &ProtectionButton| button.label == Msg::HermesOverviewStartOver;
+    let positions = |start_over: bool| -> Vec<usize> {
+        panel
+            .buttons
+            .iter()
+            .enumerate()
+            .filter(|(_, button)| is_start_over(button) == start_over)
+            .map(|(position, _)| position)
+            .collect()
     };
-    let build = |marked: Option<usize>| {
-        let mut parts: Vec<Element<'a, SettingsMessage>> =
-            vec![status_text(panel.state.clone(), color).into()];
+    let build = |start_over: bool, marked: Option<usize>| {
+        let mut parts: Vec<Element<'a, SettingsMessage>> = Vec::new();
         let mut on = 0;
-        for (position, button) in panel.buttons.iter().enumerate() {
+        for position in positions(start_over) {
+            let Some(button) = panel.buttons.get(position) else {
+                continue;
+            };
             let is_marked = button.enabled && marked == Some(on);
             on += usize::from(button.enabled);
             let tone = if is_marked || (button.primary && marked.is_none()) {
@@ -618,8 +636,8 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
                 palette,
             ));
         }
-        // Several buttons do not fit beside the state in the control column, so they stack.
-        if panel.buttons.len() > 1 {
+        // Several buttons do not fit side by side in the control column, so they stack.
+        if parts.len() > 1 {
             iced::widget::Column::with_children(parts)
                 .spacing(spacing::M)
                 .align_x(alignment::Horizontal::Right)
@@ -631,13 +649,23 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
                 .into()
         }
     };
-    let enabled_buttons: Vec<SettingsMessage> = panel
-        .buttons
-        .iter()
-        .enumerate()
-        .filter(|(_, button)| button.enabled)
-        .map(|(position, _)| SettingsMessage::Protection(position))
-        .collect();
+    let label = if view.facts.index_missing {
+        Msg::SettingsIndexRowSetup
+    } else {
+        Msg::SettingsIndexRowEncryption
+    };
+    let enabled_of = |start_over: bool| -> Vec<SettingsMessage> {
+        positions(start_over)
+            .into_iter()
+            .filter(|&position| {
+                panel
+                    .buttons
+                    .get(position)
+                    .is_some_and(|button| button.enabled)
+            })
+            .map(SettingsMessage::Protection)
+            .collect()
+    };
     let protection = SettingRow {
         problem: panel.failure.clone(),
         description: Some(panel.sentence.clone()),
@@ -646,12 +674,28 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
         marked_controls: Vec::new(),
         label_action: None,
         leading: None,
-        ..simple_row(Msg::SettingsIndexRowEncryption, None, build(None), lang)
+        label: format!("{} \u{b7} {}", lang.text(label), panel.state),
+        ..simple_row(label, None, build(false, None), lang)
     }
-    .with_buttons(enabled_buttons, build);
+    .with_buttons(enabled_of(false), |marked| build(false, marked));
+    let mut rows = vec![protection];
+    if !positions(true).is_empty() {
+        rows.push(
+            SettingRow {
+                in_command_list: false,
+                ..simple_row(
+                    Msg::SettingsIndexRowStartOver,
+                    Some(Msg::SettingsIndexRowStartOverNote),
+                    build(true, None),
+                    lang,
+                )
+            }
+            .with_buttons(enabled_of(true), |marked| build(true, marked)),
+        );
+    }
     Some(Group {
         intro: None,
         title: String::new(),
-        rows: vec![protection],
+        rows,
     })
 }

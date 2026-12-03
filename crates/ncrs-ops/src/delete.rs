@@ -85,6 +85,11 @@ pub fn view<'a>(
         ));
     }
 
+    let confirm_tone = if permanent {
+        Tone::Danger
+    } else {
+        Tone::Primary
+    };
     let mut frame = Frame::new(title, content, SIZE, window, lang, palette);
     if !permanent {
         frame = frame.title_theme(lang.futurama_name(FuturamaName::ActionDelete));
@@ -110,14 +115,14 @@ pub fn view<'a>(
                 kit::enter_button(
                     confirm_label,
                     Some(OpsMessage::DeleteConfirm),
-                    Tone::Danger,
+                    confirm_tone,
                     palette,
                 )
             } else {
                 kit::button(
                     confirm_label,
                     Some(OpsMessage::DeleteConfirm),
-                    Tone::Danger,
+                    confirm_tone,
                     palette,
                 )
             },

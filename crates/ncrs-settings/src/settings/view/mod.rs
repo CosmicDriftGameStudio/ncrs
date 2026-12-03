@@ -582,6 +582,8 @@ pub struct StatusBar<'a> {
     pub mail_sync: Option<String>,
     /// "Firma: Passwort abgelehnt", the first mail account out of reach, in red at the right end.
     pub mail_trouble: Option<String>,
+    /// config.toml cannot be read: nothing is saved, which the hint says.
+    pub config_broken: bool,
     /// The page that is open.
     pub feature: SettingsFeature,
     /// The used share of the drive, once it is past the warn level.
@@ -691,6 +693,9 @@ pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
     let line = match (bar.failure, bar.notice) {
         (Some(failure), _) => PageStatusLine::Failure(failure),
         (None, Some(notice)) => PageStatusLine::Notice(notice),
+        (None, None) if bar.config_broken => {
+            PageStatusLine::Hint(lang.text(Msg::SettingsStatusNotSaved))
+        }
         (None, None) if bar.platz_keys => PageStatusLine::Keys(&platz_keys),
         (None, None) if bar.accounts_count.is_some() => PageStatusLine::Keys(&accounts_keys),
         (None, None) => match hermes_place(bar.feature, lang) {

@@ -62,6 +62,8 @@ pub struct ViewCtx<'a> {
     /// The panel the search stands in for shows a server: its folder is shown,
     /// not edited.
     pub side_is_remote: bool,
+    /// How the changed column writes a date, as in the panels.
+    pub date_format: ncrs_core::DateFormat,
     pub shortcuts: ToggleShortcuts,
     /// The toggle a press is bound to, so the fields claim it before they
     /// type its character.

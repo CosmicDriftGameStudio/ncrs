@@ -555,7 +555,7 @@ pub fn wrapped_value_text<'a, M: Clone + 'a>(
         .font(crate::APP_FONT)
         .color(color)
         .width(Length::Fill)
-        .wrapping(Wrapping::Glyph)
+        .wrapping(Wrapping::WordOrGlyph)
         .into()
 }
 
@@ -919,7 +919,12 @@ pub fn sections_with_focus<'a, M: Clone + 'a>(
                 })
                 .into()
         } else if first {
-            kit::first_section(&group.title, content, palette)
+            container(kit::first_section(&group.title, content, palette))
+                .padding(Padding {
+                    top: spacing::M,
+                    ..Padding::ZERO
+                })
+                .into()
         } else {
             kit::section(&group.title, content, palette)
         });

@@ -15,8 +15,6 @@ use super::{button_row, ink, pressable, status_text, RowButton, RowLayout, Setti
 /// The columns of a rule; the condition and the pattern share what is left.
 const RULE_NAME_WIDTH: f32 = 190.0;
 const RULE_STAGE_WIDTH: f32 = 190.0;
-const RULE_CONDITION_PORTION: u16 = 4;
-const RULE_PATTERN_PORTION: u16 = 3;
 const RULE_HITS_WIDTH: f32 = 104.0;
 /// One line of text in the body size.
 const CELL_HEIGHT: f32 = 16.0;
@@ -32,6 +30,10 @@ pub struct RuleCells {
     pub note: Option<String>,
     pub pattern: String,
     pub hits: String,
+    /// How the condition and the pattern share the width they have: the caller sets the same
+    /// shares for all rules of a list, from the longest texts, so the columns line up and a short
+    /// pattern gives room to the condition.
+    pub portions: (u16, u16),
 }
 
 /// The stage of a rule: a chip when it runs by itself, else the dots of the OKs
@@ -76,6 +78,7 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
                     .map(|stage| stage_column(stage, &colors)),
             )
             .push(condition_column(
+                cells.portions.0,
                 cell(
                     cells.condition.clone(),
                     Length::Fill,
@@ -89,7 +92,7 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
             ))
             .push(cell(
                 cells.pattern.clone(),
-                Length::FillPortion(RULE_PATTERN_PORTION),
+                Length::FillPortion(cells.portions.1),
                 colors.text,
                 palette,
             ))
@@ -130,6 +133,7 @@ fn stage_column<'a, M: 'a>(stage: &RuleStageCell, palette: &Palette) -> Element<
 }
 
 fn condition_column<'a, M: 'a>(
+    portion: u16,
     condition: Element<'a, M>,
     note: Option<Element<'a, M>>,
 ) -> Element<'a, M> {
@@ -137,9 +141,7 @@ fn condition_column<'a, M: 'a>(
     if let Some(shown) = note {
         lines = lines.push(shown);
     }
-    container(lines)
-        .width(Length::FillPortion(RULE_CONDITION_PORTION))
-        .into()
+    container(lines).width(Length::FillPortion(portion)).into()
 }
 
 /// A text on one line, cut to the width the cell gets.
@@ -150,7 +152,7 @@ fn cell<'a, M: Clone + 'a>(
     color: Color,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let palette = *palette;
+    let owned_palette = *palette;
     container(responsive(move |room| {
         let fitted = fit_end(&content, room.width, font_size::BODY);
         let cut = fitted != content;
@@ -165,7 +167,7 @@ fn cell<'a, M: Clone + 'a>(
                 shown,
                 content.clone(),
                 iced::widget::tooltip::Position::Bottom,
-                &palette,
+                &owned_palette,
             )
         } else {
             shown

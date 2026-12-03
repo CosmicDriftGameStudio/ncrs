@@ -234,15 +234,17 @@ mod settings_index_page;
 #[cfg(test)]
 mod rename_row;
 
-/// A detail line of a medium dialog as it is drawn: cut in the middle where it does not fit.
-fn as_drawn_in_medium_dialog(line: &str) -> String {
+/// A checksum line of a medium dialog as it is drawn: the label stays whole, the hash is cut in the middle.
+fn checksum_as_drawn_in_medium_dialog(label: &str, checksum: &str) -> String {
     use ncrs_ui_kit::frame::{content_chars, DialogSize};
-    ncrs_ui_kit::format::ellipsize_middle(
-        line,
-        content_chars(
-            DialogSize::Medium,
-            ncrs_ui_kit::layout::INITIAL_WINDOW_SIZE,
-            0.0,
-        ),
-    )
+    let line_chars = content_chars(
+        DialogSize::Medium,
+        ncrs_ui_kit::layout::INITIAL_WINDOW_SIZE,
+        0.0,
+    );
+    let shown = ncrs_ui_kit::format::ellipsize_middle(
+        checksum,
+        line_chars.saturating_sub(label.chars().count()),
+    );
+    format!("{label}{shown}")
 }

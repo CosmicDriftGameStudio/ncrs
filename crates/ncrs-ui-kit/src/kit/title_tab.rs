@@ -100,7 +100,7 @@ impl<'a, M: Clone + 'a> TitleTab<'a, M> {
             Space::new().width(0.0).into()
         };
         // A tab narrower than its full width may have cut its title.
-        let content: Element<'a, M> = if self.width < size::TAB_WIDTH {
+        let shown: Element<'a, M> = if self.width < size::TAB_WIDTH {
             crate::kit::tooltip(
                 content,
                 full_title,
@@ -112,7 +112,7 @@ impl<'a, M: Clone + 'a> TitleTab<'a, M> {
         };
         container(row![
             left_edge,
-            column![theme::tab_top_line(palette, self.active), content],
+            column![theme::tab_top_line(palette, self.active), shown],
             theme::vertical_rule(palette.border_inactive),
         ])
         .id(self.id)

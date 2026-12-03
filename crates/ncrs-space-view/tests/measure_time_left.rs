@@ -55,5 +55,7 @@ fn the_head_names_the_minutes_left_before_the_folder_it_is_on() {
         view(&state, view_ctx).map(|message: Message| message),
     );
     let with_minutes = "Ordner 23 von 112 · noch etwa 4 Min. · gerade ~/code/foo/target";
-    assert!(simulator.find(with_minutes).is_ok());
+    simulator
+        .find(with_minutes)
+        .expect("the step text with the minutes left");
 }

@@ -116,7 +116,7 @@ fn rights<'a>(
             value: &octal_text,
             placeholder: lang.text(Msg::PermissionsDiffers),
             symbolic: &symbolic,
-            note: if dialog.has_mixed_box() && dialog.is_untyped() {
+            note: if dialog.has_mixed_box() {
                 &mixed_note
             } else {
                 lang.text(Msg::PermissionsOctalNote)
@@ -127,13 +127,14 @@ fn rights<'a>(
         send(PermissionsMessage::Confirm),
         palette,
     );
-    body = body
-        .push(grid)
-        .push(octal)
-        .push(kit::dim(lang.text(Msg::PermissionsCheckboxNote), palette));
-    if dialog.has_mixed_box() {
-        body = body.push(kit::dim(lang.text(Msg::PermissionsDashLegend), palette));
-    }
+    body = body.push(grid).push(octal).push(kit::dim(
+        lang.text(if dialog.has_mixed_box() {
+            Msg::PermissionsDashAndClickNote
+        } else {
+            Msg::PermissionsCheckboxNote
+        }),
+        palette,
+    ));
     if dialog.runs_in_background() {
         body = body.push(kit::dim(
             lang.text(Msg::PermissionsRunsInBackground),

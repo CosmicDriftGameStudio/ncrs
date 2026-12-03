@@ -68,6 +68,7 @@ impl App {
                         home: &self.home,
                         is_active: self.panels.active == side,
                         side_is_remote: self.panel(side).remote().is_some(),
+                        date_format: self.columns.date_format,
                         shortcuts: self.toggle_shortcuts(),
                         toggle_for_press: Rc::new(move |key, physical_key, modifiers| {
                             search_toggle_for_press(keymap, key, physical_key, modifiers)

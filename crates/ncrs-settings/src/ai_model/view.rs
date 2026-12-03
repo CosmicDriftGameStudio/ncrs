@@ -83,12 +83,12 @@ pub fn view<'a>(
         ));
     }
     body = body
-        .push(detail_line(
-            fill_template(
+        .push(one_line(
+            checksum_line(
                 lang.text(Msg::AiModelChecksum),
-                &[("{checksum}", LOCAL_MODEL.sha256)],
+                LOCAL_MODEL.sha256,
+                line_chars,
             ),
-            line_chars,
             palette,
         ))
         .push(detail_line(
@@ -197,7 +197,7 @@ pub fn view<'a>(
             action_button,
         ]
     };
-    Frame::new(
+    let frame = Frame::new(
         lang.text(Msg::AiModelTitle),
         body,
         SIZE,
@@ -206,13 +206,17 @@ pub fn view<'a>(
         palette,
     )
     .buttons(buttons)
-    .on_close(AiModelMessage::Close)
     // Enter presses the focused button, which starts on Cancel.
     .hints(KeyHints {
         enter: false,
         tab: !card.is_downloading(),
-    })
-    .into_element()
+    });
+    // While the download runs only its own button ends it; Esc and the cross would do nothing.
+    if card.is_downloading() {
+        frame.into_element()
+    } else {
+        frame.on_close(AiModelMessage::Close).into_element()
+    }
 }
 
 /// The bar of a download and the line of figures under it.
@@ -315,6 +319,13 @@ fn finished_view<'a>(
         lang,
         palette,
     )
+}
+
+/// Only the hash is shortened, so the label in front of it always stays whole.
+fn checksum_line(template: &str, checksum: &str, line_chars: usize) -> String {
+    let label_chars = template.chars().count().saturating_sub("{checksum}".len());
+    let shown = format::ellipsize_middle(checksum, line_chars.saturating_sub(label_chars));
+    fill_template(template, &[("{checksum}", &shown)])
 }
 
 fn detail_line<'a>(content: String, line_chars: usize, palette: &Palette) -> Element<'a, Message> {

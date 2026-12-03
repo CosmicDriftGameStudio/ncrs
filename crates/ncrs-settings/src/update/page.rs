@@ -216,6 +216,10 @@ pub fn update(
             actions.push(Action::OpenIndexSetup);
             Task::none()
         }
+        SettingsMessage::OpenConfigFile => {
+            actions.push(Action::OpenConfigFile);
+            Task::none()
+        }
         SettingsMessage::OpenServerAdd => {
             actions.push(Action::OpenServerAdd);
             Task::none()

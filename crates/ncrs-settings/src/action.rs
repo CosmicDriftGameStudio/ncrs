@@ -32,6 +32,8 @@ pub enum Action {
     OpenServerAdd,
     /// The dialog that sets up the index.
     OpenIndexSetup,
+    /// Opens config.toml in the editor, for a broken file or to change what the page cannot.
+    OpenConfigFile,
     OpenServer(PathBuf),
     /// The button at this position of the protection of the index.
     Protection(usize),

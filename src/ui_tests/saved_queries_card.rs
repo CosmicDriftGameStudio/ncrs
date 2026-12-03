@@ -102,7 +102,7 @@ fn the_page_lists_the_reports_with_their_criteria_and_the_buttons_in_the_row() {
     for label in [
         "Company A 2024",
         "Taxes 2023",
-        "12 filed",
+        "12 hits",
         "Change",
         "Export …",
         "Remove",
@@ -132,7 +132,7 @@ fn the_change_dialog_shows_name_criteria_and_result_and_hands_the_report_to_the_
         "Edit in search",
         "RESULT",
         "Hits",
-        "View list",
+        "Show only these",
         "Cancel",
         "Save",
     ] {
@@ -143,7 +143,11 @@ fn the_change_dialog_shows_name_criteria_and_result_and_hands_the_report_to_the_
         "Edit in search",
         SavedQueriesMessage::EditInSearch,
     );
-    click_sends(editing(), "View list", SavedQueriesMessage::ToggleMissing);
+    click_sends(
+        editing(),
+        "Show only these",
+        SavedQueriesMessage::ToggleMissing,
+    );
     click_sends(editing(), "Cancel", SavedQueriesMessage::CancelStep);
 }
 

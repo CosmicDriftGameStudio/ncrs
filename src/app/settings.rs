@@ -169,6 +169,7 @@ impl App {
             Ask::PickThemeFile => (self.pick_file)(FilePick::ThemeFile)
                 .map(|path| Message::Settings(SettingsMessage::ThemeFilePicked(path))),
             Ask::OpenIndexSetup => self.open_index_setup(),
+            Ask::OpenConfigFile => self.update(Message::OpenConfigFile),
             Ask::OpenServerAdd => self.update(Message::Remote(RemoteMessage::OpenAdd)),
             Ask::OpenServer(url) => self.update(Message::Remote(RemoteMessage::OpenServer(url))),
             Ask::Protection(position) => {
@@ -431,6 +432,7 @@ impl App {
             space_free,
             mail_sync: self.file_panels_mail_sync(),
             mail_trouble: self.mail_trouble_line(),
+            config_broken: matches!(self.config_problem, Some(ConfigProblem::Invalid(_))),
             feature: state.feature,
             disk_warning: self.disk_warning_percent(),
             space_key: self.monitor.space.key.as_str(),

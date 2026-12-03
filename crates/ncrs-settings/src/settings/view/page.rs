@@ -107,7 +107,7 @@ pub fn heading<'a>(feature: SettingsFeature, view: &SettingsView<'a>) -> Element
         );
     }
     title = title.push(container("").width(Length::Fill));
-    let title: Element<'a, Message> = match feature_config_place(feature) {
+    let heading: Element<'a, Message> = match feature_config_place(feature) {
         Some(place) => kit::tooltip(
             title,
             place,
@@ -117,7 +117,7 @@ pub fn heading<'a>(feature: SettingsFeature, view: &SettingsView<'a>) -> Element
         None => title.into(),
     };
     column![
-        title,
+        heading,
         kit::dim(lang.text(feature_intro(feature)).to_owned(), palette)
     ]
     .spacing(spacing::XS)
@@ -148,12 +148,21 @@ pub fn page<'a>(shown: Option<SettingsFeature>, view: &SettingsView<'a>) -> Elem
     }
     if let Err(broken) = &view.state.file {
         body = body.push(
-            container(kit::warning_box(config_broken_text(broken, view), palette)).padding(
-                Padding {
-                    top: spacing::M,
-                    ..Padding::ZERO
-                },
-            ),
+            container(
+                Column::new()
+                    .push(kit::warning_box(config_broken_text(broken, view), palette))
+                    .push(kit::button(
+                        lang.text(Msg::SettingsConfigOpen),
+                        Some(SettingsMessage::OpenConfigFile),
+                        kit::Tone::Secondary,
+                        palette,
+                    ))
+                    .spacing(spacing::XS),
+            )
+            .padding(Padding {
+                top: spacing::M,
+                ..Padding::ZERO
+            }),
         );
     }
     if feature == SettingsFeature::Ai

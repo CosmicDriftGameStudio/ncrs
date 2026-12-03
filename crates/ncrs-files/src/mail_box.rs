@@ -8,7 +8,8 @@ use std::time::SystemTime;
 use iced::Element;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::file_mail_box::{
-    file_mail_box, mail_box_dim, mail_box_keys, mail_box_pick, mail_box_reason, mail_box_steps,
+    file_mail_box, mail_box_apart, mail_box_dim, mail_box_keys, mail_box_pick, mail_box_reason,
+    mail_box_steps,
 };
 use ncrs_ui_kit::format::clock_minutes;
 use ncrs_ui_kit::kit::Icon;
@@ -292,7 +293,10 @@ pub fn mail_box_view<'a>(
                 palette,
             ));
             if let Some(other) = also {
-                lines.push(mail_box_dim(trace_line(other, true, today, lang), palette));
+                lines.push(mail_box_apart(mail_box_dim(
+                    trace_line(other, true, today, lang),
+                    palette,
+                )));
             }
             file_mail_box(name, true, lines, palette)
         }

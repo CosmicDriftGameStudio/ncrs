@@ -474,7 +474,7 @@ fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
         )
     });
     let find_key = if cfg!(target_os = "macos") {
-        "Cmd+F"
+        "⌘F"
     } else {
         "Ctrl+F"
     };

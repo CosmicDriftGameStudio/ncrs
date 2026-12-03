@@ -1,18 +1,16 @@
 //! What the empty result area adds when filters are chosen.
 
-use iced::widget::{row, text};
-use iced::{alignment, Element};
+use iced::Element;
 
-use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::palette::Palette;
-use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::message::SearchMessage;
 use crate::view_state::SearchView;
 
 /// The chosen filter values in one line, `None` while no filter is chosen.
-fn chosen_values(search: &SearchView) -> Option<String> {
+pub(in crate::view) fn chosen_values(search: &SearchView) -> Option<String> {
     let filters = search.filters.as_ref().filter(|_| search.is_filtered())?;
     let chosen = filters.selection();
     let values: Vec<String> = chosen
@@ -36,23 +34,11 @@ pub(in crate::view) fn filters_line<'a>(
     if search.running {
         return None;
     }
-    let values = chosen_values(search)?;
-    Some(
-        row![
-            text(fill_template(
-                lang.text(Msg::SearchActiveFilters),
-                &[("{values}", &values)],
-            ))
-            .size(font_size::ROW)
-            .color(palette.dim_text),
-            kit::text_link(
-                lang.text(Msg::SearchRemoveFilters),
-                SearchMessage::ClearFilters,
-                palette,
-            ),
-        ]
-        .spacing(spacing::XS)
-        .align_y(alignment::Vertical::Center)
-        .into(),
-    )
+    chosen_values(search)?;
+    Some(kit::small_button(
+        lang.text(Msg::SearchRemoveFilters),
+        Some(SearchMessage::ClearFilters),
+        kit::Tone::Secondary,
+        palette,
+    ))
 }

@@ -220,6 +220,7 @@ pub enum SettingsMessage {
     OpenOcrModels,
     /// "Index einrichten" where a feature finds no index: the setup dialog, not the page.
     OpenIndexSetup,
+    OpenConfigFile,
     /// The button that adds a saved server.
     OpenServerAdd,
     /// The button of the saved server with this address.
@@ -323,6 +324,8 @@ pub enum KeyBindingsMessage {
     /// The key, the command list and the settings tab open the dialog.
     Open,
     Close,
+    /// The Git note's button: opens config.toml in the editor.
+    OpenConfigFile,
     SearchChanged(String),
     /// A character typed while the list has the keys: it goes to the search
     /// field, which takes the keys again.

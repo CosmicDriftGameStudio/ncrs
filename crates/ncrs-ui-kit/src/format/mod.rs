@@ -749,6 +749,42 @@ pub fn ellipsize_keeping_folder(text: &str, max_chars: usize) -> String {
     format!("{folder}{head}{ELLIPSIS}{end}")
 }
 
+/// A path cut to `max_chars` in its middle folders, so the first folders and the last one stay whole:
+/// `~/Library/…/com~apple~CloudDocs`.
+pub fn ellipsize_path_middle(path: &str, max_chars: usize) -> String {
+    if path.chars().count() <= max_chars {
+        return path.to_owned();
+    }
+    let Some(separator) = path.find(['/', '\\']) else {
+        return ellipsize_middle(path, max_chars);
+    };
+    let sep = path[separator..].chars().next().unwrap_or('/');
+    let trimmed = path.trim_end_matches(sep);
+    let Some(last_at) = trimmed.rfind(sep) else {
+        return ellipsize_middle(path, max_chars);
+    };
+    let last = &trimmed[last_at + 1..];
+    let tail = format!("{sep}{ELLIPSIS}{sep}{last}");
+    let mut lead = String::new();
+    let mut kept = 0;
+    for (index, part) in trimmed[..last_at].split(sep).enumerate() {
+        let grown = if index == 0 {
+            part.to_owned()
+        } else {
+            format!("{lead}{sep}{part}")
+        };
+        if grown.chars().count() + tail.chars().count() > max_chars {
+            break;
+        }
+        lead = grown;
+        kept += 1;
+    }
+    if kept == 0 || lead.is_empty() {
+        return ellipsize_middle(path, max_chars);
+    }
+    format!("{lead}{tail}")
+}
+
 /// `~` for the home directory and what lies below it, so the card shows
 /// short paths.
 pub fn shown_path(path: &Path, home: &Path) -> String {

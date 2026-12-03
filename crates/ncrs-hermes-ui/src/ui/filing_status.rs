@@ -17,6 +17,9 @@ use crate::message::{FilingStatusMessage, Message};
 
 /// From this many rows on, a button reads all of them again at once.
 const MIN_ROWS_FOR_ALL_AT_ONCE: usize = 2;
+/// The searched place of the PDF library in the notice: the middle goes, the file name at the
+/// end stays.
+const SEARCHED_PATH_CHARS: usize = 70;
 const SECONDS_PER_MINUTE: u64 = 60;
 const SECONDS_PER_HOUR: u64 = 3600;
 
@@ -28,6 +31,7 @@ fn send(message: FilingStatusMessage) -> Message {
 /// row that says there are none.
 pub fn groups<'a>(
     status: &FilingStatus,
+    pdf_library_missing: bool,
     lang: Language,
     palette: &Palette,
 ) -> Vec<Group<'a, Message>> {
@@ -82,7 +86,14 @@ pub fn groups<'a>(
         .collect();
     if rows.is_empty() {
         rows.push(SettingRow::adding(
-            Some(lang.text(Msg::FilingStatusErrorsNone).to_owned()),
+            Some(
+                lang.text(if pdf_library_missing {
+                    Msg::FilingStatusErrorsNonePdfMissing
+                } else {
+                    Msg::FilingStatusErrorsNone
+                })
+                .to_owned(),
+            ),
             None,
             Vec::new(),
         ));
@@ -120,10 +131,22 @@ pub fn pdf_missing_notice<'a>(
     kit::warning_box(
         format!(
             "{}\n{}",
-            lang.text(Msg::FilingStatusPdfMissing),
+            lang.text(if cfg!(target_os = "macos") {
+                Msg::FilingStatusPdfMissingMacos
+            } else if cfg!(target_os = "windows") {
+                Msg::FilingStatusPdfMissingWindows
+            } else {
+                Msg::FilingStatusPdfMissing
+            }),
             ncrs_i18n::fill_template(
                 lang.text(Msg::FilingStatusPdfSearched),
-                &[("{path}", &searched.display().to_string(),)],
+                &[(
+                    "{path}",
+                    &ncrs_ui_kit::format::ellipsize_middle(
+                        &searched.display().to_string(),
+                        SEARCHED_PATH_CHARS,
+                    ),
+                )],
             ),
         ),
         palette,
@@ -168,6 +191,10 @@ fn reason_of(file: &Path, message: &str, lang: Language) -> String {
         Some(FailureKind::Stopped) => lang.text(Msg::FilingStatusReasonStopped).to_owned(),
         Some(FailureKind::NoIndex) => lang.text(Msg::FilingStatusReasonNoIndex).to_owned(),
         Some(FailureKind::NoDocument) => lang.text(Msg::FilingStatusReasonNoDocument).to_owned(),
+        Some(FailureKind::Crashed) => lang.text(Msg::FilingStatusReasonCrashed).to_owned(),
+        Some(FailureKind::CannotBeChecked) => {
+            lang.text(Msg::FilingStatusReasonCannotBeChecked).to_owned()
+        }
         None => reason.to_owned(),
     }
 }

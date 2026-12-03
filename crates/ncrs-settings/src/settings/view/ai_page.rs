@@ -405,12 +405,12 @@ fn connection_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     );
     let (tested, problem) = connection_status(view);
     let description = match (unsaved, tested) {
-        (true, Some(tested)) => Some(format!(
-            "{} \u{b7} {tested}",
+        (true, Some(when)) => Some(format!(
+            "{} \u{b7} {when}",
             lang.text(Msg::SettingsAiNotSaved)
         )),
         (true, None) => Some(lang.text(Msg::SettingsAiNotSaved).to_owned()),
-        (false, tested) => tested,
+        (false, shown) => shown,
     };
     SettingRow {
         description,

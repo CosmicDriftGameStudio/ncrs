@@ -3,7 +3,7 @@
 
 use iced::{Element, Size};
 
-use ncrs_i18n::Language;
+use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::conflict_dialog::{conflict_dialog, ConflictDialog};
 use ncrs_ui_kit::palette::Palette;
 
@@ -26,9 +26,19 @@ pub fn view<'a>(
     window: Size,
 ) -> Element<'a, OpsMessage> {
     let (existing, incoming) = ops.conflict_entries();
+    let name = match ops.conflict_target() {
+        Some(folder) => fill_template(
+            lang.text(Msg::ConflictNameIn),
+            &[
+                ("{name}", &ops.conflict_name()),
+                ("{folder}", &folder.display().to_string()),
+            ],
+        ),
+        None => ops.conflict_name(),
+    };
     conflict_dialog(
         ConflictDialog {
-            name: &ops.conflict_name(),
+            name: &name,
             existing,
             incoming,
             all: ops.conflict_all,

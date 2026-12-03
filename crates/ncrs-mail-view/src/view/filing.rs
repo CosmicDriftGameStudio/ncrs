@@ -27,9 +27,9 @@ const ESCAPE_KEY: &str = "Esc";
 
 /// The plan beside the mail list: the table of the mails takes this share of the panel, the tree of
 /// targets the rest.
-const LEFT_PORTION: u16 = 3;
-const RIGHT_PORTION: u16 = 2;
-const LEFT_SHARE: f32 = 0.6;
+const LEFT_PORTION: u16 = 5;
+const RIGHT_PORTION: u16 = 3;
+const LEFT_SHARE: f32 = 0.625;
 
 /// The width the "Ziele" tree has beside the table: the panel is half the window, set in by the
 /// padding of the body, the tree takes its portion less its own padding and the rule.
@@ -248,10 +248,11 @@ pub fn plan_panel<'a>(
         None
     };
     let split = !ask.options.is_empty();
+    let body_width = ctx.window.width / 2.0 - 2.0 * spacing::L;
     let line_width = if split {
-        ctx.window.width / 2.0 * LEFT_SHARE
+        body_width * LEFT_SHARE
     } else {
-        ctx.window.width / 2.0
+        body_width
     };
     let mut table = Column::new();
     for mail in &ask.mails {
@@ -261,7 +262,7 @@ pub fn plan_panel<'a>(
             .find(|item| item.id == mail.id)
             .map_or_else(
                 || ask.subject.clone(),
-                |item| format!("{} \u{b7} {}", item.sender, item.subject),
+                |item| format!("{} \u{b7} {}", item.subject, item.sender),
             );
         let (what, notes, color, at, links) = match ask
             .options
@@ -361,6 +362,12 @@ pub fn plan_panel<'a>(
         })
         .count();
     let without = ask.mails.len() - covered;
+    let files_written = ask
+        .options
+        .iter()
+        .flat_map(|option| &option.files)
+        .filter(|(_, planned)| !planned.already_there)
+        .count();
     let mut left = column![
         head,
         plan_header(
@@ -424,14 +431,18 @@ pub fn plan_panel<'a>(
             palette,
         ))
         .push(kit::enter_button(
-            &count_text(
-                if ask.options.iter().any(|option| !option.files.is_empty()) {
-                    Msg::MailViewPlanFileAndMove
-                } else {
-                    Msg::MailViewPlanMove
-                },
-                covered,
-            ),
+            &if files_written > 0 {
+                fill(
+                    ctx.lang,
+                    Msg::MailViewPlanFileAndMove,
+                    &[
+                        ("{files}", &files_written.to_string()),
+                        ("{count}", &covered.to_string()),
+                    ],
+                )
+            } else {
+                count_text(Msg::MailViewPlanMove, covered)
+            },
             (!ask.loading).then_some(Message::MenuEnter),
             Tone::Primary,
             palette,

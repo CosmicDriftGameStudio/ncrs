@@ -21,6 +21,8 @@ use crate::step::{with_index_value, IndexAccess, Item, Step, StepOutcome};
 
 pub const NO_INDEX: &str = "index not open";
 pub const NO_DOCUMENT: &str = "the file has no document";
+/// What `TextError::Quarantined` says after the path.
+pub const CRASHED_READING: &str = "the app crashed while reading this file";
 
 /// What belongs to the user and never to a sender.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

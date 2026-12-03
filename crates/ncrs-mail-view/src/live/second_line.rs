@@ -39,10 +39,8 @@ pub(in crate::live) fn second_line(facts: &SecondLine<'_>, home: &Path, lang: La
         "\u{2192} {}",
         ellipsize_keeping_folder(&home_relative(place, home), PLACE_CHARS)
     );
-    parts.push(match rule_text {
-        Some(text) => format!("{text} {arrow}"),
-        None => arrow,
-    });
+    parts.push(arrow);
+    parts.extend(rule_text);
     if let Some((account, folder)) = facts.mail_moved_to {
         parts.push(fill_template(
             lang.text(Msg::ActivityPageMailMovedTo),
@@ -111,7 +109,7 @@ mod tests {
         );
         assert_eq!(
             line,
-            native_separators("Erkannt: Rechnung \u{b7} 64,00 EUR \u{b7} Regel Telekom \u{2192} ~/Documents/Rechnungen/2026 \u{b7} Mail nach Privat \u{203a} Rechnungen")
+            native_separators("Erkannt: Rechnung \u{b7} 64,00 EUR \u{b7} \u{2192} ~/Documents/Rechnungen/2026 \u{b7} Regel Telekom \u{b7} Mail nach Privat \u{203a} Rechnungen")
         );
     }
 }

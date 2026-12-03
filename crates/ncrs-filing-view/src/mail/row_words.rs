@@ -29,8 +29,16 @@ fn place_words(session: &MailSession, place: &RowPlace, rule: &str, lang: Langua
         &[
             ("name", rule),
             ("target", &session.target_number(&place.target, lang)),
-            ("path", &place.relative.display().to_string()),
+            ("path", &file_name_of(&place.relative)),
         ],
+    )
+}
+
+/// The folder of the target stands in the tree on the right already; the line keeps the name.
+fn file_name_of(relative: &std::path::Path) -> String {
+    relative.file_name().map_or_else(
+        || relative.display().to_string(),
+        |part| part.to_string_lossy().into_owned(),
     )
 }
 
@@ -40,7 +48,7 @@ fn taken_words(session: &MailSession, place: &RowPlace, lang: Language) -> Strin
         Msg::FilingViewMailTaken,
         &[
             ("target", &session.target_number(&place.target, lang)),
-            ("name", &place.relative.display().to_string()),
+            ("name", &file_name_of(&place.relative)),
         ],
     )
 }

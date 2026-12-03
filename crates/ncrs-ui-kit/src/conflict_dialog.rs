@@ -92,7 +92,7 @@ pub fn conflict_dialog<'a, M: Clone + 'a>(
         (dialog.existing, Msg::ConflictExistingLine),
         (dialog.incoming, Msg::ConflictIncomingLine),
     ] {
-        let details = entry.map(|entry| entry.details(lang)).unwrap_or_default();
+        let details = entry.map(|side| side.details(lang)).unwrap_or_default();
         if !details.is_empty() {
             body = body.push(kit::dim(
                 lang.text(label).replace("{details}", &details),
@@ -103,6 +103,7 @@ pub fn conflict_dialog<'a, M: Clone + 'a>(
     if dialog.folder {
         body = body.push(kit::dim(lang.text(Msg::ConflictMergeNote), palette));
     }
+    body = body.push(kit::dim(lang.text(Msg::ConflictChoicesNote), palette));
 
     // The checkbox state comes from the app, not from here: the view is pure.
     let toggle_all = dialog.on_toggle_all.clone();

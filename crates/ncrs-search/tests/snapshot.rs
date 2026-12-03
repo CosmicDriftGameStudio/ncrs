@@ -166,6 +166,7 @@ mod ui_tests {
             side_is_remote: false,
             shortcuts: ToggleShortcuts::default(),
             toggle_for_press: press,
+            date_format: ncrs_core::DateFormat::default(),
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {

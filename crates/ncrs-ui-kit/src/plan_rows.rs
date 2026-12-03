@@ -126,7 +126,7 @@ pub fn plan_action_row<'a, M: Clone + 'a>(
     }
     plan_line(
         action.file,
-        Some((strip.into(), width)),
+        Some((strip.wrap().into(), width)),
         line_width,
         palette,
     )
@@ -222,27 +222,33 @@ fn plan_line<'a, M: Clone + 'a>(
     if !links_below {
         return list_row(line.into(), file.on_press, file.chosen, true, palette);
     }
-    let line_count = 1 + usize::from(links_line.is_some()) + file.notes.len();
+    // The links wrap when they are wider than the line, so none is cut off.
+    let links_lines = if room > 0.0 {
+        (links_width / room).ceil().max(1.0) as usize
+    } else {
+        1
+    };
+    let line_count = 1 + if links_line.is_some() { links_lines } else { 0 } + file.notes.len();
     let note_color = if file.chosen {
         palette.cursor_text
     } else {
         palette.dim_text
     };
-    let below = |content: Element<'a, M>| {
+    let below = |content: Element<'a, M>, lines: usize| {
         row![
             Space::new().width(size::PLAN_NAME),
             container(content).width(Length::Fill).clip(true)
         ]
-        .height(size::ROW)
+        .height(size::ROW * lines as f32)
         .align_y(alignment::Vertical::Center)
     };
     let mut lines = column![line];
     if let Some(after) = links_line {
-        lines = lines.push(below(after));
+        lines = lines.push(below(after, links_lines));
     }
     for note in file.notes {
         let shown = format::fit_end(&note, what_width.max(0.0), font_size::BODY);
-        lines = lines.push(below(one_line(shown, note_color).into()));
+        lines = lines.push(below(one_line(shown, note_color).into(), 1));
     }
     list_row_of_height(
         lines.into(),

@@ -91,9 +91,25 @@ pub fn view<'a>(
         KeyBindingsMessage::Scrolled,
         palette,
     );
-    let mut content = column![field, list].spacing(spacing::M);
+    let mut content = column![
+        field,
+        list,
+        kit::dim(lang.text(Msg::KeyBindingsHowTo), palette)
+    ]
+    .spacing(spacing::M);
     if !git_shown.is_empty() {
-        content = content.push(kit::dim(lang.text(Msg::KeyBindingsGitNote), palette));
+        content = content.push(
+            column![
+                kit::dim(lang.text(Msg::KeyBindingsGitNote), palette),
+                kit::button(
+                    lang.text(Msg::SettingsConfigOpen),
+                    Some(KeyBindingsMessage::OpenConfigFile),
+                    Tone::Secondary,
+                    palette,
+                ),
+            ]
+            .spacing(spacing::XS),
+        );
     }
     if let Some(line) = status(dialog, lang, palette) {
         content = content.push(line);
@@ -317,20 +333,24 @@ fn key_caps<'a>(
             .into()
     };
     let mut caps: Vec<Element<'a, Message>> = Vec::new();
-    for (slot, binding) in entry.keys.iter().enumerate() {
+    let keys = match dialog.mode() {
+        Mode::Clash(clash) if clash.action == entry.action => &clash.keys,
+        _ => &entry.keys,
+    };
+    for (slot, binding) in keys.iter().enumerate() {
         if recording && focused == Some(slot) {
             caps.push(prompt());
         } else {
             caps.push(cap(&label_of(binding), slot));
         }
     }
-    let add_slot = entry.keys.len();
+    let add_slot = keys.len();
     if recording && focused.is_some_and(|slot| slot >= add_slot) {
         caps.push(prompt());
     } else if selected && add_slot < MAX_KEYS_PER_ACTION {
         caps.push(cap(ADD_CAP, add_slot));
     }
-    if entry.keys.is_empty() && !recording {
+    if keys.is_empty() && !recording {
         let color = if selected {
             palette.cursor_text
         } else {

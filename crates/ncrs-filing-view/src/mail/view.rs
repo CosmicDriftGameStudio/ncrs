@@ -102,7 +102,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
             ))
             .width(Length::Fill)
             .height(Length::Fill)
-            .align_x(alignment::Horizontal::Right)
+            .align_x(alignment::Horizontal::Left)
             .align_y(alignment::Vertical::Bottom)
             .padding(spacing::L)
         ]

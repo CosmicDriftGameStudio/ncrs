@@ -221,7 +221,7 @@ pub fn card_dialog<'a>(
         } else {
             spacing::L
         }),
-        if card.kind == MailKind::Gmail {
+        if matches!(card.kind, MailKind::Gmail | MailKind::Imap) {
             DialogSize::Wide
         } else {
             DialogSize::Medium
@@ -317,7 +317,7 @@ fn imap_fields<'a>(
             text_input(AccountField::User, ""),
         ),
         above(
-            Msg::SettingsAccountsFieldPassword,
+            Msg::SettingsAccountsFieldPasswordImap,
             password_field_of(card, lang, palette),
         ),
         dim(lang.text(Msg::SettingsAccountsHintImap), palette),

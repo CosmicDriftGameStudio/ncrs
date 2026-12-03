@@ -97,16 +97,22 @@ fn a_running_first_read_is_a_line_of_its_own_above_the_status_line() {
         rows[0].label,
         "Privat: Abgleich 412 von 2.876 \u{b7} etwa 6 min"
     );
-    assert_eq!(rows[1].label, "Hermes liest Mails … \u{b7} ruht");
+    assert_eq!(
+        rows[1].label,
+        "Hermes liest Mails … \u{b7} nichts in Arbeit"
+    );
 }
 
 #[test]
 fn an_idle_hermes_says_its_word_and_leaves_no_empty_row() {
     let rows = now_rows(Some(idle()));
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].label, "Hermes ruht");
+    assert_eq!(rows[0].label, "Hermes nichts in Arbeit");
     // a row without a link is a note: it shows the line as its text, not as an empty title
-    assert_eq!(rows[0].description.as_deref(), Some("Hermes ruht"));
+    assert_eq!(
+        rows[0].description.as_deref(),
+        Some("Hermes nichts in Arbeit")
+    );
 }
 
 #[test]

@@ -10,7 +10,7 @@ use iced::widget::{button, column, container, mouse_area, row, text, text_input}
 use iced::widget::{tooltip, Column};
 use iced::{alignment, Element, Length};
 
-use ncrs_core::{PanelSide, Selection};
+use ncrs_core::{DateFormat, PanelSide, Selection};
 use ncrs_i18n::{fill_template, FuturamaName, Language, Msg};
 use ncrs_index::{MailOrigin, QueryHit};
 use ncrs_ui_kit::file_icon::icon_kind;
@@ -70,6 +70,7 @@ pub fn view<'a>(
         home,
         is_active,
         side_is_remote,
+        date_format,
         shortcuts,
         toggle_for_press,
     } = ctx;
@@ -78,7 +79,7 @@ pub fn view<'a>(
     let rows = listed.filter_map(|index| match search.row_at(index)? {
         RowRef::File(file) => {
             let result = search.results.get(file)?;
-            result_row(search, result, index, is_active, lang, palette)
+            result_row(search, result, index, is_active, date_format, lang, palette)
         }
         RowRef::Mail(place) => {
             let found = search.mail.shown_at(place)?;
@@ -504,7 +505,7 @@ fn summary_row<'a>(
             counts_text = if counts_text.is_empty() {
                 sum
             } else {
-                format!("{sum} \u{b7} {counts_text}")
+                format!("{counts_text} \u{b7} {sum}")
             };
         }
     }
@@ -666,6 +667,11 @@ fn empty_text(search: &SearchView, lang: Language, home: &Path) -> String {
             ""
         };
         hint.to_owned()
+    } else if let Some(values) = empty::chosen_values(search) {
+        fill_template(
+            lang.text(Msg::SearchNoResultsFiltered),
+            &[("{values}", &values)],
+        )
     } else if !search.origin.includes_files() {
         lang.text(Msg::SearchNoMails).to_owned()
     } else {
@@ -723,6 +729,7 @@ fn result_row<'a>(
     result: &'a FileResult,
     index: usize,
     panel_active: bool,
+    date_format: DateFormat,
     lang: Language,
     palette: &Palette,
 ) -> Option<Element<'a, SearchMessage>> {
@@ -771,7 +778,7 @@ fn result_row<'a>(
             } else {
                 format::size_compact(result.size, lang)
             },
-            changed: format::stamp_short_of(result.modified, search.now, lang),
+            changed: format::time_in(result.modified, date_format, lang),
             detail: hit_detail_line(&format::folder_below(&result.path, &search.root), ink),
             chips,
             facts,
@@ -922,7 +929,10 @@ mod tests {
 
     #[test]
     fn more_matching_lines_are_counted_behind_the_first() {
-        for (lang, expected) in [(Language::English, "+3"), (Language::German, "+3")] {
+        for (lang, expected) in [
+            (Language::English, "+3 more"),
+            (Language::German, "+3 weitere"),
+        ] {
             assert_eq!(
                 more_matches_text(&result_with(4), lang).as_deref(),
                 Some(expected)

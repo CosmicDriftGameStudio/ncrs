@@ -6,7 +6,7 @@ use crate::theme_fetch::{Fetched, ThemeFetch};
 use crate::vsix::Brightness;
 
 const HELP: &str =
-    "Fetches a color theme from Open VSX, the open registry of editor extensions, or a theme file from an https link. Nothing goes out before you press Enter or Fetch.";
+    "Fetches a color theme from Open VSX, the open registry of editor extensions, or a theme file from a link. ncrs downloads nothing until you press Enter or Fetch.";
 
 fn fetch_message(message: ThemeFetchMessage) -> Message {
     Message::ThemeFetch(message)
@@ -80,7 +80,7 @@ fn a_complaint_is_shown_under_the_kept_text() {
     );
     assert!(shows(
         unknown,
-        "Open VSX has no example.dark-themes. Check the spelling (publisher.name) or paste a link."
+        "example.dark-themes does not exist on Open VSX. Check the spelling, e.g. dracula-theme.theme-dracula, or paste a link."
     ));
 }
 

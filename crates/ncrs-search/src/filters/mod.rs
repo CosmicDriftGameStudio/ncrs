@@ -628,6 +628,19 @@ impl SearchFilters {
         self.refilter();
     }
 
+    pub fn clear_all(&mut self) {
+        for facet in [
+            Facet::Year,
+            Facet::Sender,
+            Facet::Recipient,
+            Facet::Kind,
+            Facet::Tags,
+        ] {
+            self.selection.clear(facet);
+        }
+        self.refilter();
+    }
+
     /// The facets and the list after the hits or the choice changed.
     fn refilter(&mut self) {
         self.shown = self

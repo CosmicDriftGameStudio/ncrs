@@ -335,6 +335,13 @@ impl Ops {
             .unwrap_or_default()
     }
 
+    /// The folder the open conflict dialog's entry is going to; a restore from the trash has none
+    /// to name.
+    pub fn conflict_target(&self) -> Option<&Path> {
+        let pending = self.pending_conflict.as_ref()?;
+        Some(pending.transfer.target_of(pending.index))
+    }
+
     /// What the open conflict dialog knows of the entry at the target and of
     /// the one that comes, read from the disk when the dialog is drawn. A
     /// restore from the trash knows only the entry in the way.
@@ -343,7 +350,7 @@ impl Ops {
             std::fs::symlink_metadata(path)
                 .ok()
                 .map(|meta| ConflictEntry {
-                    size: meta.is_file().then(|| meta.len()),
+                    size: meta.is_file().then_some(meta.len()),
                     modified: meta.modified().ok(),
                 })
         };

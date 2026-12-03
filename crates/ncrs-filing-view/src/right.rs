@@ -223,5 +223,13 @@ pub fn right<'a>(session: &'a Session, half_width: f32, ctx: ViewCtx<'_>) -> Ele
                 .map(|item| item_row(session, target, item, half_width, ctx)),
         );
     }
-    column![header(session, ctx), pane_scroll(RIGHT_SCROLL_ID, rows)].into()
+    column![
+        header(session, ctx),
+        plan_side_line(dim_line(
+            ctx.lang.text(Msg::FilingViewTreeLegend).to_owned(),
+            ctx.palette
+        )),
+        pane_scroll(RIGHT_SCROLL_ID, rows)
+    ]
+    .into()
 }

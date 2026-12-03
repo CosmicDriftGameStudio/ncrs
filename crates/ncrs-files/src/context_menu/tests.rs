@@ -26,15 +26,15 @@ fn selected_action(menu: &ContextMenu) -> ContextAction {
 }
 
 #[test]
-fn the_menu_has_the_seven_groups_with_separators() {
+fn the_menu_has_the_eight_groups_with_separators() {
     let menu = menu_with(&[]);
     let separators = menu
         .entries()
         .iter()
         .filter(|entry| **entry == MenuEntry::Separator)
         .count();
-    assert_eq!(separators, 6);
-    assert_eq!(menu.entries().len(), 23 + 6);
+    assert_eq!(separators, 7);
+    assert_eq!(menu.entries().len(), 22 + 7);
     assert_eq!(selected_action(&menu), ContextAction::Open);
 }
 
@@ -201,12 +201,12 @@ fn the_first_usable_entry_is_highlighted_when_open_is_unusable() {
 
 #[test]
 fn the_menu_folds_back_into_the_window() {
-    let size = ContextMenu::size_of(menu_with(&[]).entries());
     let corner = ContextMenu::new(
         Point::new(WINDOW.width - 5.0, WINDOW.height - 5.0),
         WINDOW,
         |action| action != ContextAction::ShowPackageContents,
     );
+    let size = ContextMenu::size_of(corner.entries());
     assert_eq!(
         corner.origin(),
         Point::new(
@@ -442,7 +442,7 @@ fn show_package_contents_follows_open_only_where_it_applies() {
 }
 
 #[test]
-fn the_mail_entry_is_greyed_out_for_a_file_that_came_from_no_mail() {
+fn the_mail_entry_is_left_out_for_a_file_that_came_from_no_mail() {
     let state_where = |from_mail: bool| {
         ContextMenu::new(Point::new(10.0, 10.0), WINDOW, |action| {
             action != ContextAction::MailForFile || from_mail
@@ -458,7 +458,7 @@ fn the_mail_entry_is_greyed_out_for_a_file_that_came_from_no_mail() {
         })
     };
     assert_eq!(state_where(true), Some(true));
-    assert_eq!(state_where(false), Some(false));
+    assert_eq!(state_where(false), None);
     assert!(!ContextAction::MailForFile.allowed_on_server());
     assert!(!ContextAction::MailForFile.allowed_in_archive());
 }

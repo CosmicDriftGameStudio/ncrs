@@ -180,7 +180,7 @@ fn show_recovery_key<'a>(
             ),
             action(
                 lang.text(Msg::FilingKeyContinue),
-                Some(FilingMessage::GroupSubmit),
+                (typed.as_str().chars().count() == 4).then_some(FilingMessage::GroupSubmit),
                 true,
                 palette,
             ),

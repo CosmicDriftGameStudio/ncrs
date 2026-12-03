@@ -45,6 +45,17 @@ pub fn view<'a>(
         .map(|(index, hit)| hit_row(quick_open, hit, index, window, palette))
         .collect();
     if !quick_open.documents().is_empty() {
+        rows.insert(
+            0,
+            picker::group_header(
+                &fill_template(
+                    lang.text(Msg::QuickopenFilesGroup),
+                    &[("{dir}", &directory)],
+                ),
+                &[],
+                palette,
+            ),
+        );
         rows.push(picker::group_header(
             lang.text(Msg::QuickopenDocuments),
             &[],

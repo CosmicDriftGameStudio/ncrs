@@ -32,6 +32,7 @@ pub use snapshot::{
 use worker::worker_main;
 
 const PANIC_MESSAGE: &str = "the step stopped unexpectedly";
+const CANNOT_BE_CHECKED: &str = "cannot be checked";
 /// Never shown in practice: items only ever name a registered step.
 const UNKNOWN_STEP: &str = "unknown";
 

@@ -50,7 +50,8 @@ pub fn group<'a>(
             .enumerate()
             .map(|(index, setting)| mail_row(index, setting, page, filing, lang, palette)),
     );
-    if rows.is_empty() {
+    let no_source = rows.is_empty();
+    if no_source {
         rows.push(SettingRow::text(
             lang.text(Msg::SortingSourcesEmpty).to_owned(),
             None,
@@ -63,7 +64,11 @@ pub fn group<'a>(
         vec![RowButton::new(
             lang.text(Msg::SortingAddSource),
             Some(send(SortingMessage::AddSource)),
-            Tone::Secondary,
+            if no_source {
+                Tone::Primary
+            } else {
+                Tone::Secondary
+            },
         )],
         rows,
         palette,

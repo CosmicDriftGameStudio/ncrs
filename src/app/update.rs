@@ -323,8 +323,11 @@ impl App {
             }
 
             Message::OpenConfigFile => {
-                if let Some(problem) = &self.config_problem {
-                    let path = problem.path().to_path_buf();
+                let config_file = match &self.config_problem {
+                    Some(problem) => Some(problem.path().to_path_buf()),
+                    None => self.config_path.clone(),
+                };
+                if let Some(path) = config_file {
                     self.launch_external(fs::OpenKind::Edit, path, None, CopyOf::Nothing, false);
                 }
                 Task::none()

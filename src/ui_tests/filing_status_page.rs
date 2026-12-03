@@ -7,6 +7,14 @@ use ncrs_pipeline::{ErrorEntry, RunnerState, Snapshot, StepSnapshot, Task};
 use super::*;
 use crate::messages::FilingStatusMessage;
 
+pub(in crate::ui_tests) const PDF_MISSING: &str = if cfg!(target_os = "macos") {
+    "The PDF reader is missing, so PDFs are not searched. Reinstall ncrs from the App Store or with Homebrew."
+} else if cfg!(target_os = "windows") {
+    "The PDF reader is missing, so PDFs are not searched. Reinstall ncrs with the installer."
+} else {
+    "The PDF reader is missing, so PDFs are not searched. Reinstall ncrs with your package manager."
+};
+
 fn taken_at() -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000)
 }
@@ -122,10 +130,7 @@ fn an_error_is_a_row_with_its_reason_and_two_buttons_in_the_row() {
     with_error.errors = two_errors();
     let app = page(with_error);
 
-    assert!(shows(
-        &app,
-        "Reading stopped unexpectedly. \u{201c}Process again\u{201d} tries once more."
-    ));
+    assert!(shows(&app, "Reading this file crashed."));
     assert!(!shows(&app, "No file failed to read"));
     assert_eq!(
         messages_after_click(&app, "Show file"),
@@ -153,7 +158,7 @@ fn an_error_of_a_mail_attachment_names_the_mail_and_opens_it() {
 
     assert!(shows(
         &app,
-        "Reading stopped unexpectedly. \u{201c}Process again\u{201d} tries once more. \u{b7} Mail from Dr. Albers Praxis"
+        "Reading this file crashed. \u{b7} Mail from Dr. Albers Praxis"
     ));
     assert_eq!(
         messages_after_click(&app, "Show mail"),
@@ -179,9 +184,9 @@ fn the_status_bar_shows_progress_while_there_is_work_and_opens_the_page() {
         taken_at(),
     );
 
-    assert!(shows(&app, "Hermes running \u{b7} 328 open"));
+    assert!(shows(&app, "Hermes running \u{b7} 328 queued"));
     assert_eq!(
-        messages_after_click(&app, "Hermes running \u{b7} 328 open"),
+        messages_after_click(&app, "Hermes running \u{b7} 328 queued"),
         [page_message(FilingStatusMessage::Open)]
     );
 }
@@ -190,7 +195,7 @@ fn the_status_bar_shows_progress_while_there_is_work_and_opens_the_page() {
 fn the_status_bar_says_when_the_pipeline_is_paused() {
     let app = App::with_filing_snapshot(snapshot(RunnerState::Paused, 5, 0), taken_at());
 
-    assert!(shows(&app, "Hermes paused \u{b7} 5 open"));
+    assert!(shows(&app, "Hermes paused \u{b7} 5 queued"));
 }
 
 #[test]
@@ -200,12 +205,12 @@ fn the_status_bar_names_waiting_files_and_failures() {
     let app = App::with_filing_snapshot(failing, taken_at()).with_questions(2421);
     assert!(shows(
         &app,
-        "Hermes idle \u{b7} 2,421 files wait for you \u{b7} 2 failed"
+        "Hermes nothing in work \u{b7} 2,421 files wait for you \u{b7} 2 failed to read"
     ));
     let german = app.in_language(Language::German);
     assert!(shows(
         &german,
-        "Hermes ruht \u{b7} 2.421 Dateien warten auf dich \u{b7} 2 mit Fehler"
+        "Hermes nichts in Arbeit \u{b7} 2.421 Dateien warten auf dich \u{b7} 2 Lesefehler"
     ));
 }
 
@@ -213,15 +218,9 @@ fn the_status_bar_names_waiting_files_and_failures() {
 fn a_missing_pdf_library_is_the_whole_status_line() {
     let app = App::with_filing_snapshot(snapshot(RunnerState::Running, 5, 0), taken_at())
         .with_pdf_library_missing(PathBuf::from("/opt/pdfium/lib"));
-    assert!(shows(
-        &app,
-        "The PDF reader is missing, so PDFs are not searched. Reinstalling ncrs fixes this."
-    ));
+    assert!(shows(&app, PDF_MISSING));
     assert_eq!(
-        messages_after_click(
-            &app,
-            "The PDF reader is missing, so PDFs are not searched. Reinstalling ncrs fixes this."
-        ),
+        messages_after_click(&app, PDF_MISSING),
         [page_message(FilingStatusMessage::Open)]
     );
 }
@@ -229,8 +228,8 @@ fn a_missing_pdf_library_is_the_whole_status_line() {
 #[test]
 fn the_status_bar_says_idle_when_nothing_waits_and_nothing_when_off() {
     let idle = App::with_filing_snapshot(snapshot(RunnerState::Idle, 0, 0), taken_at());
-    assert!(shows(&idle, "Hermes idle"));
+    assert!(shows(&idle, "Hermes nothing in work"));
     let off = App::with_filing_snapshot(snapshot(RunnerState::Off, 0, 40), taken_at());
-    assert!(!shows(&off, "Hermes idle"));
+    assert!(!shows(&off, "Hermes nothing in work"));
     assert!(!shows(&off, "Hermes running \u{b7} 40 open"));
 }

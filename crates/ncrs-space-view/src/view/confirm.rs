@@ -251,6 +251,6 @@ mod tests {
         let plain = body_with_worktrees("Diese 6 Ordner.".to_owned(), 0, Language::German);
         assert_eq!(plain, "Diese 6 Ordner.");
         let with = body_with_worktrees("Diese 6 Ordner.".to_owned(), 35, Language::German);
-        assert!(with.starts_with("Diese 6 Ordner. 35 gemergte Worktrees werden gelöscht"));
+        assert!(with.starts_with("Diese 6 Ordner. 35 gemergte Worktrees (fertige Zweitordner von Git-Projekten) werden samt Branch gelöscht"));
     }
 }

@@ -216,26 +216,21 @@ fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
             view,
         )
     }));
-    rows.push(add_folder_row(
-        AddAs::Indexed,
-        locations
-            .is_empty()
-            .then_some(Msg::SettingsIndexFoldersEmpty),
-        Vec::new(),
-        view,
-    ));
-    if !used_for_sorting.is_empty() {
-        rows.push(SettingRow::adding_buttons(
-            Some(lang.text(Msg::SettingsIndexSortingNote).to_owned()),
-            None,
-            vec![RowButton::new(
-                lang.text(Msg::SettingsIndexSortingOpen),
-                Some(SettingsMessage::Select(SettingsFeature::Hermes)),
-                Tone::Secondary,
-            )],
-            view.palette,
-        ));
-    }
+    let sorting_buttons = if used_for_sorting.is_empty() {
+        Vec::new()
+    } else {
+        vec![RowButton::new(
+            lang.text(Msg::SettingsIndexSortingOpen),
+            Some(SettingsMessage::Select(SettingsFeature::Hermes)),
+            Tone::Secondary,
+        )]
+    };
+    let note = if locations.is_empty() {
+        Some(Msg::SettingsIndexFoldersEmpty)
+    } else {
+        (!used_for_sorting.is_empty()).then_some(Msg::SettingsIndexSortingNote)
+    };
+    rows.push(add_folder_row(AddAs::Indexed, note, sorting_buttons, view));
     if !crate::accounts::saved_accounts(view.state).is_empty() {
         rows.push(SettingRow::adding_buttons(
             Some(lang.text(Msg::SettingsIndexMailNote).to_owned()),

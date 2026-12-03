@@ -172,7 +172,7 @@ mod tests {
                 _ => None,
             })
             .unwrap();
-        assert_eq!(name, (true, Some("always".to_owned()), None));
+        assert_eq!(name, (true, Some("always shown".to_owned()), None));
     }
 
     #[test]

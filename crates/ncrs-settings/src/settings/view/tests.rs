@@ -885,6 +885,7 @@ fn the_status_bar_names_a_mail_account_that_is_out_of_reach() {
         space_free: None,
         mail_sync: None,
         mail_trouble: trouble.map(str::to_owned),
+        config_broken: false,
         feature: SettingsFeature::Activity,
         disk_warning: None,
         space_key: "",

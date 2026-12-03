@@ -347,36 +347,30 @@ fn waiting_box<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 /// The answer to this mail did not go out: it stays as a draft, and can be sent again.
 fn outbox_box<'a>(words: crate::OutboxWords, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let mut links = Row::new()
-        .spacing(spacing::M)
-        .push(kit::dim(words.reply_line, palette));
-    links = links.push(kit::text_link(
-        ctx.lang.text(Msg::MailViewOutboxOpenDraft),
-        Message::OutboxOpenDraft,
-        palette,
-    ));
-    if words.needs_account {
-        links = links.push(kit::dim("\u{b7}", palette));
-        links = links.push(kit::text_link(
-            ctx.lang.text(Msg::MailViewComposeOpenAccounts),
-            Message::OpenAccounts,
-            palette,
-        ));
-    }
+    let (way_out_label, way_out) = if words.needs_account {
+        (Msg::MailViewComposeOpenAccounts, Message::OpenAccounts)
+    } else {
+        (Msg::MailViewComposeSendAgain, Message::OutboxResend)
+    };
     let head = row![
         kit::icon(Icon::TriangleAlert, palette.error),
         container(kit::error_line(words.headline, palette)).width(Length::Fill),
-    ]
-    .extend((!words.needs_account).then(|| {
         kit::small_button(
-            ctx.lang.text(Msg::MailViewComposeSendAgain),
-            Some(Message::OutboxResend),
+            ctx.lang.text(way_out_label),
+            Some(way_out),
             Tone::Secondary,
             palette,
-        )
-    }))
+        ),
+        kit::small_button(
+            ctx.lang.text(Msg::MailViewOutboxOpenDraft),
+            Some(Message::OutboxOpenDraft),
+            Tone::Secondary,
+            palette,
+        ),
+    ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
+    let links = kit::dim(words.reply_line, palette);
     container(column![head, links].spacing(spacing::XS))
         .padding(spacing::M)
         .width(Length::Fill)

@@ -120,12 +120,12 @@ pub(in crate::update) fn remember_undo(state: &mut State, mail: &MailRef, what: 
     };
     last.mails.push(mail.clone());
     let count = last.mails.len().to_string();
-    let subject = state
+    let found_subject = state
         .items
         .iter()
         .find(|item| item.id == mail.id)
         .map(|item| item.subject.as_str());
-    let notice = match (&last.now_in, subject) {
+    let notice = match (&last.now_in, found_subject) {
         (None, Some(subject)) if last.mails.len() == 1 => crate::texts::fill(
             ctx.lang,
             Msg::MailViewNoticeDeletedOne,

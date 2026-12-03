@@ -234,7 +234,7 @@ fn repair_rows<'a>(
         }
     }
     let password = row_with(
-        lang.text(Msg::SettingsAccountsFieldPassword).to_owned(),
+        lang.text(Msg::SettingsAccountsFieldPasswordImap).to_owned(),
         fill_template(
             lang.text(Msg::SettingsAccountsRepairNote),
             &[("{host}", account.imap.host.as_str())],

@@ -534,7 +534,7 @@ fn save_conflict_dialog<'a>(
                 .first()
                 .and_then(|path| std::fs::symlink_metadata(path).ok())
                 .map(|meta| ConflictEntry {
-                    size: meta.is_file().then(|| meta.len()),
+                    size: meta.is_file().then_some(meta.len()),
                     modified: meta.modified().ok(),
                 }),
             incoming: None,

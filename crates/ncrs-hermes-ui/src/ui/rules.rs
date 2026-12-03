@@ -180,7 +180,11 @@ fn form_dialog<'a>(
             .into_iter()
             .chain([
                 kit::button(
-                    lang.text(Msg::RulesFormCancel),
+                    lang.text(if form.is_changed() {
+                        Msg::RulesFormCancel
+                    } else {
+                        Msg::DialogClose
+                    }),
                     Some(send_form(RuleFormMessage::Cancel)),
                     Tone::Secondary,
                     palette,
@@ -223,7 +227,7 @@ fn form_rows<'a>(
     rows.push(page_kit::form_row(
         lang.text(Msg::RulesFormName),
         page_kit::text_field(
-            "",
+            lang.text(Msg::RulesFormNamePlaceholder),
             &form.name,
             NAME_FIELD_ID,
             Some(|typed| send_form(RuleFormMessage::Name(typed))),
@@ -321,7 +325,7 @@ fn mail_move_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Elem
 fn stage_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {
     let note = match form.stage {
         RuleStage::WithOk => fill_template(
-            lang.text(Msg::RulesFormStageProgress),
+            lang.text(Msg::RulesFormStageNote),
             &[
                 (
                     "{done}",
@@ -554,9 +558,7 @@ fn try_state_text(state: &SortTryState, lang: Language) -> String {
     }
 }
 
-/// The path the pattern makes of the first file the trial really sorted, or of
-/// an example document when there is none.
-pub(in crate::ui) fn pattern_result(form: &RuleForm, lang: Language) -> Option<String> {
+fn real_result(form: &RuleForm) -> Option<String> {
     let from_trial = match &form.live_try.status {
         TryStatus::Ready(tried) => tried.rows.iter().find_map(|row| match &row.state {
             SortTryState::Filed(path) => Some(path.display().to_string()),
@@ -564,9 +566,20 @@ pub(in crate::ui) fn pattern_result(form: &RuleForm, lang: Language) -> Option<S
         }),
         _ => None,
     };
-    from_trial
-        .or_else(|| first_mail_file(form))
-        .or_else(|| example_path(form, lang))
+    from_trial.or_else(|| first_mail_file(form))
+}
+
+/// The line under the pattern: "Ergebnis" for a file the trial really sorted, "Beispiel" for the
+/// made-up document, so an invented path is not read as a result.
+fn pattern_preview(form: &RuleForm, lang: Language) -> Option<String> {
+    match real_result(form) {
+        Some(path) => Some(fill_template(
+            lang.text(Msg::SortingPatternResult),
+            &[("{path}", &path)],
+        )),
+        None => example_path(form, lang)
+            .map(|path| fill_template(lang.text(Msg::SortingPatternExample), &[("{path}", &path)])),
+    }
 }
 
 /// The first attachment the dry run over the mails would file, below its target folder.
@@ -704,8 +717,7 @@ pub(in crate::ui) fn pattern_control<'a>(
         )
     });
     let preview = if problem.is_none() {
-        pattern_result(form, lang)
-            .map(|path| fill_template(lang.text(Msg::SortingPatternResult), &[("{path}", &path)]))
+        pattern_preview(form, lang)
     } else {
         None
     };
@@ -768,7 +780,7 @@ mod tests {
             ..MailTry::default()
         }));
         assert_eq!(
-            pattern_result(&form, Language::German).as_deref(),
+            real_result(&form).as_deref(),
             Some("2026/2026-11-21_Rechnung.pdf")
         );
     }

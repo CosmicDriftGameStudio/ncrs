@@ -53,6 +53,17 @@ pub fn menu_item<'a, M: Clone + 'a>(
     menu_item_toned(content, is_selected, false, on_press, on_hover, palette)
 }
 
+/// [`menu_item`] for an entry that cannot be taken back: the cursor is filled in the error color.
+pub fn menu_item_danger<'a, M: Clone + 'a>(
+    content: impl Into<Element<'a, M>>,
+    is_selected: bool,
+    on_press: Option<M>,
+    on_hover: Option<M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    menu_item_toned(content, is_selected, true, on_press, on_hover, palette)
+}
+
 /// [`menu_item`], with the cursor filled in the error color when `danger`.
 fn menu_item_toned<'a, M: Clone + 'a>(
     content: impl Into<Element<'a, M>>,

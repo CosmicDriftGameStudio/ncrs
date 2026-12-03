@@ -3,10 +3,10 @@
 //! reason, the step that helps.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, row, text, Column, Space};
+use iced::widget::{column, container, row, text, Column, Row, Space};
 use iced::{alignment, Color, Element, Length, Padding};
 
-use crate::kit::{self, text_link, Icon};
+use crate::kit::{self, Icon, Tone};
 use crate::palette::Palette;
 use crate::popup_menu::{menu_entry_colors, menu_item};
 use crate::theme::{self, font_size, spacing};
@@ -90,22 +90,27 @@ pub fn mail_box_reason<'a, M: 'a>(
     line.into()
 }
 
-/// The steps that help, as links separated by a dim dot.
+/// The steps that help, as buttons that wrap to a second line when the box is narrow.
 pub fn mail_box_steps<'a, M: Clone + 'a>(
     steps: Vec<(String, M)>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut line = row![]
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center);
-    for (index, (label, on_press)) in steps.into_iter().enumerate() {
-        if index > 0 {
-            line = line.push(text("·").size(font_size::BODY).color(palette.dim_text));
-        }
-        line = line.push(text_link(label, on_press, palette));
-    }
+    let line = Row::with_children(steps.into_iter().map(|(label, on_press)| {
+        kit::small_button(&label, Some(on_press), Tone::Secondary, palette)
+    }))
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center)
+    .wrap()
+    .vertical_spacing(spacing::XS);
     container(line)
         .padding(Padding::ZERO.left(STEP_INDENT))
+        .into()
+}
+
+/// `line` set apart from the lines above it, for a second subject in the box.
+pub fn mail_box_apart<'a, M: 'a>(line: Element<'a, M>) -> Element<'a, M> {
+    container(line)
+        .padding(Padding::ZERO.top(spacing::M))
         .into()
 }
 

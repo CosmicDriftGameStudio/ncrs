@@ -75,7 +75,6 @@ pub fn view<'a>(
         body = body.push(error_line(error_text(error, lang), palette));
     }
 
-    let choosing = matches!(card.stage(), Stage::Choosing { .. });
     Frame::new(
         lang.text(Msg::ThemeFetchTitle),
         body,
@@ -86,9 +85,8 @@ pub fn view<'a>(
     )
     .buttons(footer_buttons(card, lang, palette))
     .on_close(ThemeFetchMessage::Close)
-    // Choosing, Enter takes the highlighted theme: the content defines it.
     .hints(KeyHints {
-        enter: !choosing,
+        enter: true,
         tab: false,
     })
     .into_element()
@@ -153,6 +151,7 @@ fn theme_list<'a>(
                 .width(Length::Fill),
                 text(marker).size(font_size::BODY).color(marker_color),
             ]
+            .height(Length::Fill)
             .align_y(alignment::Vertical::Center);
             kit::list_row(
                 content.into(),
@@ -186,7 +185,13 @@ fn footer_buttons<'a>(
         (!matches!(card.stage(), Stage::Installing)).then_some(ThemeFetchMessage::Close),
         false,
     )];
-    if !matches!(card.stage(), Stage::Choosing { .. }) {
+    if let Stage::Choosing { cursor, .. } = card.stage() {
+        items.push(action(
+            lang.text(Msg::ThemeFetchApply),
+            Some(ThemeFetchMessage::Pick(*cursor)),
+            true,
+        ));
+    } else {
         items.push(action(
             lang.text(Msg::ThemeFetchFetch),
             matches!(card.stage(), Stage::Input).then_some(ThemeFetchMessage::Activate),

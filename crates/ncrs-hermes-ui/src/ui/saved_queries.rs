@@ -18,8 +18,18 @@ use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
 use crate::message::{Message, SavedQueriesMessage};
-use crate::rules_page::hits_text;
 use crate::saved_queries::{ExportStep, Problem, Results, SavedQueries};
+
+fn query_hits_text(hits: u64, lang: Language) -> String {
+    if hits == 1 {
+        lang.text(Msg::SavedQueriesHitsOne).to_owned()
+    } else {
+        fill_template(
+            lang.text(Msg::SavedQueriesHitsOther),
+            &[("{count}", &format::grouped(hits, lang))],
+        )
+    }
+}
 
 /// Hits listed in the dialog; the rest is counted.
 pub const VISIBLE_HITS: usize = 5;
@@ -56,7 +66,7 @@ pub fn groups<'a>(
                 Some(criteria_text(&query.spec, lang, kinds)),
                 state
                     .hit_count(query.id)
-                    .map(|count| hits_text(u64::try_from(count).unwrap_or(u64::MAX), lang)),
+                    .map(|count| query_hits_text(u64::try_from(count).unwrap_or(u64::MAX), lang)),
                 vec![
                     RowButton::new(
                         lang.text(Msg::HermesPagesChange),
@@ -319,7 +329,7 @@ fn export_dialog<'a>(
         ))
         .push(page_kit::form_row(
             lang.text(Msg::SavedQueriesExportCount),
-            page_kit::value(copies_text(state, lang), palette),
+            page_kit::sentence(copies_text(state, lang), palette),
             None,
             palette,
         ))
@@ -389,7 +399,11 @@ fn edit_dialog<'a>(
             send(SavedQueriesMessage::Save),
             palette,
         ),
-        None,
+        state
+            .name()
+            .trim()
+            .is_empty()
+            .then(|| page_kit::hint(lang.text(Msg::SavedQueriesProblemName), palette)),
         palette,
     ));
     if let Some(spec) = state.selected_spec() {
@@ -566,6 +580,8 @@ fn hit_rows<'a>(results: &Results, lang: Language, palette: &Palette) -> Vec<Ele
                 primary: format::ellipsize_middle(&file_name, HIT_NAME_CHARS),
                 secondary: if hit.missing {
                     lang.text(Msg::SavedQueriesHitMissing).to_owned()
+                } else if date_and_sender.is_empty() {
+                    lang.text(Msg::SavedQueriesHitNoFields).to_owned()
                 } else {
                     date_and_sender
                 },

@@ -34,7 +34,7 @@ fn the_card_names_host_file_size_hash_license_and_folder_before_anything_is_sent
     for label in [
         "Download from: huggingface.co".to_owned(),
         format!("{}: {}", pin.name, crate::ui::format::megabytes(pin.size)),
-        super::as_drawn_in_medium_dialog(&format!("SHA-256 checksum: {}", pin.sha256)),
+        super::checksum_as_drawn_in_medium_dialog("SHA-256 checksum: ", pin.sha256),
         "License: Apache-2.0".to_owned(),
         "Saved to: /example/data/ai-models".to_owned(),
     ] {

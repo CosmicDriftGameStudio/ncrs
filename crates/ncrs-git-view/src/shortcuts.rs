@@ -286,7 +286,7 @@ impl Shortcut {
             Self::PullFastForward => Msg::GitViewCommandPullFastForward,
             Self::PullMerge => Msg::GitViewCommandPullMerge,
             Self::PullRebase => Msg::GitViewCommandPullRebase,
-            Self::Stash => Msg::GitViewToolbarStash,
+            Self::Stash => Msg::GitViewCommandStash,
             Self::Undo => Msg::GitViewCommandUndo,
             Self::Commit => Msg::GitViewCommandCommit,
             Self::CommitAndPush => Msg::GitViewCommandCommitPush,

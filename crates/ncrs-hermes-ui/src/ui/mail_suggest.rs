@@ -580,13 +580,31 @@ fn why<'a>(
     column.into()
 }
 
-fn decided_line(decided: &MailDecided, state: &Suggest) -> String {
-    [
-        decided.name.clone(),
-        state.account_name(&decided.key.account).to_owned(),
-        day(decided.decided_at.date_naive()),
-    ]
-    .join(" · ")
+/// One taken rule: name, account chip and the day it was taken.
+fn taken_entry<'a>(
+    state: &Suggest,
+    decided: &MailDecided,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    Row::new()
+        .push(kit::one_line(decided.name.clone(), palette))
+        .push(color_chip(
+            state.account_name(&decided.key.account),
+            palette.dim_text,
+            None,
+        ))
+        .push(Space::new().width(Length::Fill))
+        .push(kit::dim_line(
+            fill_template(
+                lang.text(Msg::MailSuggestTakenOn),
+                &[("{date}", &short_day(decided.decided_at.date_naive()))],
+            ),
+            palette,
+        ))
+        .spacing(GAP_S)
+        .align_y(alignment::Vertical::Center)
+        .into()
 }
 
 fn taken_list<'a>(
@@ -603,7 +621,7 @@ fn taken_list<'a>(
         ));
     }
     for decided in taken {
-        body = body.push(kit::one_line(decided_line(decided, state), palette));
+        body = body.push(taken_entry(state, decided, lang, palette));
     }
     body
 }
@@ -664,6 +682,10 @@ fn dismissed_list<'a>(
             palette,
         ));
     }
+    body = body.push(page_kit::hint(
+        lang.text(Msg::MailSuggestNeverNote),
+        palette,
+    ));
     for (at, decided) in dismissed.iter().enumerate() {
         body = body.push(kit::list_row_of_height(
             dismissed_entry(state, at, decided, lang, palette),

@@ -13,7 +13,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{RuleMail, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_ui_kit::format::{shown_path, target_number};
 use ncrs_ui_kit::hermes_kit as page_kit;
-use ncrs_ui_kit::kit::{Check, Tone};
+use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, RuleStageCell, SettingRow};
 
 use crate::message::{Message, RulesMessage, SuggestMessage};
@@ -140,7 +140,15 @@ fn target_rows<'a>(
     ));
     let mut head = SettingRow::folding_head(
         open,
-        page_kit::target_chip(index, &target_number(index, lang), palette),
+        kit::tooltip(
+            page_kit::target_chip(index, &target_number(index, lang), palette),
+            fill_template(
+                lang.text(Msg::SortingTargetChipTip),
+                &[("{number}", &(index + 1).to_string())],
+            ),
+            iced::widget::tooltip::Position::Bottom,
+            palette,
+        ),
         target_name(target),
         Some(head_description(
             setting,
@@ -165,6 +173,7 @@ fn target_rows<'a>(
         .mail_sources
         .iter()
         .any(|listed| listed.source.targets.contains(&target.id));
+    let portions = rule_portions(&own, rules, lang);
     for (place, (at, listed)) in own.into_iter().enumerate() {
         let mail = rules
             .map(|page| page.mail_of(listed.rule.id))
@@ -174,6 +183,7 @@ fn target_rows<'a>(
             (place > 0, place < last),
             listed,
             (rules, mail.as_ref()),
+            portions,
             lang,
             palette,
         ));
@@ -275,6 +285,32 @@ fn head_description(
     }
 }
 
+/// The shares of the condition and the pattern column for the rules of one target: by the longest
+/// text of each, so a short pattern leaves room to the condition.
+fn rule_portions(
+    own: &[(usize, &ListedRule)],
+    rules: Option<&RulesPage>,
+    lang: Language,
+) -> (u16, u16) {
+    let longest = |text: &dyn Fn(&ListedRule) -> String| {
+        own.iter()
+            .map(|(_, listed)| text(listed).chars().count())
+            .max()
+            .unwrap_or_default()
+            .clamp(MIN_PORTION, MAX_PORTION) as u16
+    };
+    let condition = longest(&|listed| {
+        rules.map_or_else(String::new, |page| {
+            conditions_short(&listed.rule.spec, lang, page.kinds())
+        })
+    });
+    let pattern = longest(&|listed| listed.rule.spec.filing_pattern.clone());
+    (condition, pattern)
+}
+
+const MIN_PORTION: usize = 10;
+const MAX_PORTION: usize = 60;
+
 /// `at` is the place of the rule in the whole list; `(can_up, can_down)` is
 /// whether it can move within its target.
 fn rule_row<'a>(
@@ -282,6 +318,7 @@ fn rule_row<'a>(
     (can_up, can_down): (bool, bool),
     listed: &ListedRule,
     (rules, mail): (Option<&RulesPage>, Option<&RuleMail>),
+    portions: (u16, u16),
     lang: Language,
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
@@ -304,6 +341,7 @@ fn rule_row<'a>(
         } else {
             lang.text(Msg::RulesOff).to_owned()
         },
+        portions,
     };
     SettingRow::listed_rule(
         RowButton::check(

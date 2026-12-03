@@ -71,7 +71,7 @@ pub fn view<'a>(
         palette,
     ));
     for file in &OCR_MODEL_FILES {
-        let size = format::size(file.size);
+        let size = format::size_shown(file.size, lang);
         body = body
             .push(detail_line(
                 fill_template(
@@ -82,13 +82,7 @@ pub fn view<'a>(
                 palette,
             ))
             .push(kit::one_line(
-                format::ellipsize_middle(
-                    &fill_template(
-                        lang.text(Msg::OcrModelsChecksum),
-                        &[("{checksum}", file.sha256)],
-                    ),
-                    line_chars,
-                ),
+                checksum_line(lang.text(Msg::OcrModelsChecksum), file.sha256, line_chars),
                 palette,
             ));
     }
@@ -133,7 +127,7 @@ pub fn view<'a>(
     }
     let download = (!card.is_downloading()).then_some(OcrModelsMessage::Download);
     let cancel = (!card.is_downloading()).then_some(OcrModelsMessage::Close);
-    Frame::new(
+    let frame = Frame::new(
         lang.text(Msg::OcrModelsTitle),
         body,
         SIZE,
@@ -155,13 +149,24 @@ pub fn view<'a>(
             palette,
         ),
     ])
-    .on_close(OcrModelsMessage::Close)
     // Enter presses the focused button, which starts on Cancel.
     .hints(KeyHints {
         enter: false,
         tab: true,
-    })
-    .into_element()
+    });
+    // While the download runs Esc and the cross would do nothing.
+    if card.is_downloading() {
+        frame.into_element()
+    } else {
+        frame.on_close(OcrModelsMessage::Close).into_element()
+    }
+}
+
+/// Only the hash is shortened, so the label in front of it always stays whole.
+fn checksum_line(template: &str, checksum: &str, line_chars: usize) -> String {
+    let label_chars = template.chars().count().saturating_sub("{checksum}".len());
+    let shown = format::ellipsize_middle(checksum, line_chars.saturating_sub(label_chars));
+    fill_template(template, &[("{checksum}", &shown)])
 }
 
 fn single_button_card<'a>(

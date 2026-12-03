@@ -155,6 +155,24 @@ pub fn warning_box<'a, M: Clone + 'a>(
     .into()
 }
 
+/// A framed note that is no error: the text on the plain ground in a quiet frame.
+pub fn note_box<'a, M: Clone + 'a>(
+    content: impl IntoFragment<'a>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    container(
+        text(content)
+            .size(font_size::BODY)
+            .color(palette.text)
+            .width(Length::Fill)
+            .wrapping(Wrapping::Word),
+    )
+    .padding([spacing::XS, spacing::M])
+    .width(Length::Fill)
+    .style(theme::outlined_in(palette.dim_text))
+    .into()
+}
+
 /// How far a job is, `0.0` to `1.0`, as a thin bar.
 pub fn progress_bar<'a, M: Clone + 'a>(fraction: f32, palette: &Palette) -> Element<'a, M> {
     iced::widget::progress_bar(0.0..=1.0, fraction.clamp(0.0, 1.0))

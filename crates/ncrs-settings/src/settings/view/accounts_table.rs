@@ -134,6 +134,7 @@ pub(in crate::settings::view) fn never_synced(facts: &MailAccountFacts) -> bool 
 fn state_text(
     account: &MailAccount,
     facts: Option<&MailAccountFacts>,
+    index_missing: bool,
     lang: Language,
 ) -> (String, bool) {
     if account.paused {
@@ -147,7 +148,12 @@ fn state_text(
     };
     match &known.sync {
         MailSyncState::Current if never_synced(known) => (
-            lang.text(Msg::SettingsAccountsStateNotSynced).to_owned(),
+            lang.text(if index_missing {
+                Msg::SettingsAccountsStateWaitsForIndex
+            } else {
+                Msg::SettingsAccountsStateNotSynced
+            })
+            .to_owned(),
             false,
         ),
         MailSyncState::Current if known.new_mails > 0 => (
@@ -275,7 +281,7 @@ pub fn table_row<'a>(
         .iter()
         .map(|account| {
             let facts = view.facts.mail.of(&account.id);
-            let (state, failed) = state_text(account, facts, lang);
+            let (state, failed) = state_text(account, facts, view.facts.index_missing, lang);
             let plain = |content: String| vec![Run::new(content, RunTone::Normal)];
             AccountRow {
                 cells: vec![
@@ -365,9 +371,17 @@ mod tests {
     fn a_mailbox_without_a_sync_or_mails_is_not_synced_yet_not_current() {
         let account = posteo();
         let facts = MailAccountFacts::default();
-        let (state, failed) = state_text(&account, Some(&facts), Language::German);
+        let (state, failed) = state_text(&account, Some(&facts), false, Language::German);
         assert_eq!(state, "erster Abgleich startet gleich");
         assert!(!failed);
+    }
+
+    #[test]
+    fn a_mailbox_never_read_waits_for_the_index_while_there_is_none() {
+        let account = posteo();
+        let facts = MailAccountFacts::default();
+        let (state, _) = state_text(&account, Some(&facts), true, Language::German);
+        assert_eq!(state, "wartet auf den Index");
     }
 
     #[test]
@@ -384,7 +398,7 @@ mod tests {
             last_sync: Some("14:19".to_owned()),
             ..MailAccountFacts::default()
         };
-        let (state, _) = state_text(&account, Some(&facts), Language::German);
+        let (state, _) = state_text(&account, Some(&facts), false, Language::German);
         assert_eq!(state, "aktuell");
     }
 }

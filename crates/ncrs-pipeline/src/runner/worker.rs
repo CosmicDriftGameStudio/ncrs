@@ -169,7 +169,7 @@ impl Shared {
                         self.record_error(
                             &path,
                             Task::Step(step.name()),
-                            "cannot be checked".to_owned(),
+                            CANNOT_BE_CHECKED.to_owned(),
                         );
                     }
                     continue;

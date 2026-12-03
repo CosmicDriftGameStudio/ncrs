@@ -11,6 +11,7 @@ use ncrs_ui_kit::format::{
 };
 
 use crate::ctx::Ctx;
+use crate::message::Scope;
 use crate::source::{AccountState, Mailbox, SourceError};
 use crate::state::{Failure, State};
 
@@ -181,7 +182,13 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
             } else {
                 item.detail.clone()
             },
-            stand: stand_text(&state.account_state(&item.account), lang),
+            // The list of one folder has the strip over it for that; only a list of several
+            // accounts needs the stamp per row to tell which rows are stale.
+            stand: if matches!(state.scope(), Scope::Folder { .. }) {
+                String::new()
+            } else {
+                stand_text(&state.account_state(&item.account), lang)
+            },
         })
         .collect();
     let mut shown = Shown {

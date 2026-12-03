@@ -1,5 +1,5 @@
-use super::PANIC_MESSAGE;
-use crate::steps::{NO_DOCUMENT, NO_INDEX};
+use super::{CANNOT_BE_CHECKED, PANIC_MESSAGE};
+use crate::steps::{CRASHED_READING, NO_DOCUMENT, NO_INDEX};
 
 /// The reasons a step fails for that the user can be told in words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -10,6 +10,10 @@ pub enum FailureKind {
     NoIndex,
     /// The index holds no document for the file.
     NoDocument,
+    /// The app crashed while reading the file, so it waits until the user asks again.
+    Crashed,
+    /// The step could not look at the file after the scan.
+    CannotBeChecked,
 }
 
 impl FailureKind {
@@ -19,6 +23,8 @@ impl FailureKind {
             PANIC_MESSAGE => Some(Self::Stopped),
             NO_INDEX => Some(Self::NoIndex),
             NO_DOCUMENT => Some(Self::NoDocument),
+            CRASHED_READING => Some(Self::Crashed),
+            CANNOT_BE_CHECKED => Some(Self::CannotBeChecked),
             _ => None,
         }
     }
@@ -26,7 +32,7 @@ impl FailureKind {
     /// Whether reading the file again can get past this reason; a missing entry stays missing.
     pub fn is_transient(self) -> bool {
         match self {
-            Self::Stopped | Self::NoIndex => true,
+            Self::Stopped | Self::NoIndex | Self::Crashed | Self::CannotBeChecked => true,
             Self::NoDocument => false,
         }
     }
@@ -55,9 +61,26 @@ mod tests {
             FailureKind::of_message(NO_DOCUMENT),
             Some(FailureKind::NoDocument)
         );
+        assert_eq!(
+            FailureKind::of_message(CRASHED_READING),
+            Some(FailureKind::Crashed)
+        );
+        assert_eq!(
+            FailureKind::of_message(CANNOT_BE_CHECKED),
+            Some(FailureKind::CannotBeChecked)
+        );
         assert_eq!(FailureKind::of_message("disk full"), None);
         assert!(FailureKind::retry_helps("disk full"));
         assert!(FailureKind::retry_helps(NO_INDEX));
         assert!(!FailureKind::retry_helps(NO_DOCUMENT));
+    }
+
+    #[test]
+    fn a_quarantined_file_says_what_the_constant_says() {
+        let message = ncrs_intake::TextError::Quarantined {
+            path: "scan.pdf".into(),
+        }
+        .to_string();
+        assert!(message.ends_with(CRASHED_READING));
     }
 }

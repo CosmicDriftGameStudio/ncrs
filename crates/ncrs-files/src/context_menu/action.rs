@@ -189,7 +189,7 @@ impl ContextAction {
     }
 }
 
-pub const GROUPS: [&[ContextAction]; 7] = [
+pub const GROUPS: [&[ContextAction]; 8] = [
     &[
         ContextAction::Open,
         ContextAction::ShowPackageContents,
@@ -220,12 +220,13 @@ pub const GROUPS: [&[ContextAction]; 7] = [
         ContextAction::AddFavourite,
         ContextAction::RemoveFavourite,
     ],
-    &[ContextAction::Trash, ContextAction::DeletePermanently],
+    &[ContextAction::Trash],
+    &[ContextAction::DeletePermanently],
 ];
 
 /// The entries of the menu of a search-hit list: no new folder and no folder
 /// sizes, but showing the file in its folder and taking it off the list.
-pub const HIT_LIST_GROUPS: [&[ContextAction]; 5] = [
+pub const HIT_LIST_GROUPS: [&[ContextAction]; 6] = [
     &[
         ContextAction::Open,
         ContextAction::View,
@@ -241,7 +242,8 @@ pub const HIT_LIST_GROUPS: [&[ContextAction]; 5] = [
         ContextAction::RemoveFromList,
     ],
     &[ContextAction::CopyPath, ContextAction::CopyName],
-    &[ContextAction::Trash, ContextAction::DeletePermanently],
+    &[ContextAction::Trash],
+    &[ContextAction::DeletePermanently],
 ];
 
 pub fn is_left_out_unless_enabled(action: ContextAction) -> bool {
@@ -249,6 +251,9 @@ pub fn is_left_out_unless_enabled(action: ContextAction) -> bool {
         action,
         ContextAction::ShowPackageContents
             | ContextAction::ExtractHere
+            | ContextAction::MailForFile
+            | ContextAction::ComputeFolderSizes
+            | ContextAction::GitView
             | ContextAction::GitHistory
             | ContextAction::GitBlame
     )

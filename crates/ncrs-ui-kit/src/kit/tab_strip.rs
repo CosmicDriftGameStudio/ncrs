@@ -3,14 +3,13 @@
 //! minimum width, and past that show a window of whole tabs with an arrow at
 //! each end that has more behind it.
 
-use iced::widget::{button, container, row, text, Space};
+use iced::widget::{button, container, row, Space};
 use iced::{alignment, Element, Length};
 
 use crate::palette::Palette;
-use crate::theme::{self, font_size, size};
+use crate::theme::{self, size};
 
-const ARROW_LEFT: &str = "‹";
-const ARROW_RIGHT: &str = "›";
+use super::Icon;
 
 /// How a strip of tabs is laid out in the room it has.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -99,7 +98,7 @@ pub fn tab_strip<'a, M: Clone + 'a>(
     if layout.overflows() {
         let end = layout.first + layout.visible;
         strip = strip.push(arrow(
-            ARROW_LEFT,
+            true,
             (layout.first > 0).then(|| on_first(layout.first - 1)),
             palette,
         ));
@@ -107,7 +106,7 @@ pub fn tab_strip<'a, M: Clone + 'a>(
             strip = strip.push(tab);
         }
         strip = strip.push(arrow(
-            ARROW_RIGHT,
+            false,
             (end < layout.others).then(|| on_first(layout.first + 1)),
             palette,
         ));
@@ -124,16 +123,19 @@ pub fn tab_strip<'a, M: Clone + 'a>(
 }
 
 fn arrow<'a, M: Clone + 'a>(
-    glyph: &'static str,
+    pointing_left: bool,
     on_press: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
+    let turn = if pointing_left {
+        std::f32::consts::PI
+    } else {
+        0.0
+    };
     let content: Element<'a, M> = match on_press {
         Some(message) => button(
-            text(glyph)
-                .size(font_size::FIGURE)
-                .align_x(alignment::Horizontal::Center)
-                .width(Length::Fill),
+            container(super::icon_rotated(Icon::ChevronRight, palette.text, turn))
+                .center_x(Length::Fill),
         )
         .on_press(message)
         .padding(0.0)

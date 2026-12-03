@@ -10,7 +10,9 @@ use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::kit::{self, Icon};
 use ncrs_ui_kit::layout::{MENU_SUB_WIDTH, MENU_WIDTH};
 use ncrs_ui_kit::palette::Palette;
-use ncrs_ui_kit::popup_menu::{menu_box, menu_entry_colors, menu_item, menu_separator};
+use ncrs_ui_kit::popup_menu::{
+    menu_box, menu_entry_colors, menu_item, menu_item_danger, menu_separator,
+};
 use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::context_menu::{ContextAction, ContextMenu, HermesAction, MenuEntry, SubEntry};
@@ -70,8 +72,12 @@ pub fn view<'a>(
             }
             MenuEntry::Item { action, enabled } => {
                 let is_selected = index == menu.selected();
-                let (label_color, shortcut_color) =
+                let (mut label_color, shortcut_color) =
                     menu_entry_colors(palette, *enabled, is_selected);
+                let danger = matches!(action, ContextAction::DeletePermanently);
+                if danger && *enabled && !is_selected {
+                    label_color = palette.error;
+                }
                 let shortcut = (keys.context)(*action).unwrap_or_default();
                 let content = row![
                     text(lang.text(action.label()))
@@ -85,13 +91,13 @@ pub fn view<'a>(
                         .wrapping(Wrapping::None),
                 ]
                 .align_y(alignment::Vertical::Center);
-                menu_item(
-                    content,
-                    is_selected,
-                    enabled.then_some(ContextMenuMessage::Click(index)),
-                    Some(ContextMenuMessage::Hover(index)),
-                    palette,
-                )
+                let on_press = enabled.then_some(ContextMenuMessage::Click(index));
+                let on_hover = Some(ContextMenuMessage::Hover(index));
+                if danger {
+                    menu_item_danger(content, is_selected, on_press, on_hover, palette)
+                } else {
+                    menu_item(content, is_selected, on_press, on_hover, palette)
+                }
             }
         });
 
@@ -125,9 +131,9 @@ fn submenu<'a>(
                     .color(label_color)
                     .wrapping(Wrapping::None)]
                 .push(Space::new().width(Length::Fill))
-                .extend(note.map(|note| {
+                .extend(note.map(|unavailable| {
                     Element::from(
-                        text(lang.text(note))
+                        text(lang.text(unavailable))
                             .size(font_size::ROW)
                             .color(label_color)
                             .wrapping(Wrapping::None),

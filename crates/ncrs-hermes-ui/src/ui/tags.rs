@@ -16,7 +16,7 @@ use ncrs_ui_kit::setting_rows::{switch, Group, RowButton, RowKey, SettingRow};
 use ncrs_ui_kit::theme::spacing;
 
 use crate::message::{Message, TagsMessage};
-use crate::rules_page::rule_sentence;
+use crate::rules_page::rule_title;
 use crate::tags_page::{TagRow, TagStep, TagsPage, TagsProblem};
 
 pub const RENAME_ID: &str = "tags-rename";
@@ -136,7 +136,7 @@ fn row_of<'a>(
                     Tone::Secondary,
                 ));
                 actions.push(RowButton::new(
-                    lang.text(Msg::SettingsRemove),
+                    lang.text(Msg::TagsMenuRemove),
                     Some(send(TagsMessage::AskDelete(tag.clone()))),
                     Tone::Secondary,
                 ));
@@ -161,7 +161,7 @@ fn row_of<'a>(
             None,
             None,
             vec![kit::button(
-                "▾",
+                lang.text(Msg::TagsShowAll),
                 Some(send(TagsMessage::Unfold(*group))),
                 Tone::Secondary,
                 palette,
@@ -197,13 +197,7 @@ fn problem_text(problem: &TagsProblem, state: &TagsPage, lang: Language) -> Stri
         TagsProblem::InUse { tag, rules } => {
             let names: Vec<String> = rules
                 .iter()
-                .map(|spec| {
-                    let named = spec.name.as_deref().filter(|name| !name.is_empty());
-                    named.map_or_else(
-                        || rule_sentence(spec, lang, &state.kinds().catalog),
-                        str::to_owned,
-                    )
-                })
+                .map(|spec| rule_title(spec, lang, &state.kinds().catalog))
                 .collect();
             fill_template(
                 lang.text(Msg::TagsInUse),

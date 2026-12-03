@@ -187,6 +187,7 @@ fn page_groups<'a>(
         }),
         HermesPage::Inspection => Some(filing_status_ui::groups(
             &hermes.filing_status,
+            hermes.pdf_library_missing.is_some(),
             lang,
             palette,
         )),
@@ -319,7 +320,7 @@ pub fn filing_badge(hermes: &Hermes, lang: Language) -> Option<FilingBadge> {
             .reading_again
             .line(lang)
             .unwrap_or_else(|| status.line(lang)),
-        failing: status.pdf_library_missing,
+        failing: status.is_failing(),
         on_press: if status.waiting > 0 {
             FilingStatusMessage::OpenWaiting
         } else {

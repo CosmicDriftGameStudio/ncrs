@@ -142,11 +142,11 @@ async fn zeigen_on_the_unreadable_files_opens_the_inspection_page() -> TestResul
         Some(loaded_facts()),
     )?;
     let mut simulator = page_simulator(&app);
-    simulator.click("Show")?;
+    simulator.click("Show read errors")?;
     let messages: Vec<Message> = simulator.into_messages().collect();
     let show = settings(SettingsMessage::Select(SettingsFeature::ReadErrors));
     let focused = settings(SettingsMessage::FocusThen(
-        10,
+        9,
         Some(Box::new(SettingsMessage::Select(
             SettingsFeature::ReadErrors,
         ))),

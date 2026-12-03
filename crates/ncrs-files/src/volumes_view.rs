@@ -121,7 +121,7 @@ impl MailboxRow {
                     &[("{count}", &format::grouped(*count as u64, lang))],
                 )
             ),
-            MailboxState::Trouble(word) => format!("{word} \u{b7} {}", self.address),
+            MailboxState::Trouble(word) => word.clone(),
         }
     }
 }
@@ -361,7 +361,7 @@ pub fn view<'a, Message: Clone + 'a>(
             };
             kit::place_row(
                 shown_name,
-                format::ellipsize_keeping_folder(&home_shortened(&path, home), path_chars),
+                format::ellipsize_path_middle(&home_shortened(&path, home), path_chars),
                 present,
                 is_selected,
                 on_click(index),
@@ -413,11 +413,11 @@ mod tests {
     }
 
     #[test]
-    fn an_account_in_trouble_carries_its_state_word_before_the_address() {
+    fn an_account_in_trouble_shows_only_its_state_word() {
         let detail =
             row(MailboxState::Trouble("Passwort abgelehnt".into())).shown_detail(Language::German);
 
-        assert_eq!(detail, "Passwort abgelehnt \u{b7} marc@firma.test");
+        assert_eq!(detail, "Passwort abgelehnt");
     }
 
     #[test]

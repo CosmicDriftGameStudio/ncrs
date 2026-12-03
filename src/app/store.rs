@@ -119,14 +119,16 @@ impl App {
 
     /// The notice of an action that did not run, pressing it opens the page.
     pub(in crate::app) fn refuse_locked_change(&mut self) -> Task<Message> {
-        let reason = self.lang.text(match self.store.entitlement {
-            Entitlement::Expired => Msg::StoreStatusExpired,
-            _ => Msg::StoreLockedNotStarted,
-        });
+        let reason = match self.store.entitlement {
+            Entitlement::Expired => "",
+            _ => self.lang.text(Msg::StoreLockedNotStarted),
+        };
         let text = fill_template(
             self.lang.text(Msg::StoreLockedPress),
             &[("{reason}", reason)],
-        );
+        )
+        .trim_start()
+        .to_owned();
         self.set_status_error_with_press(&text, Message::Store(StoreMessage::OpenPage));
         Task::none()
     }

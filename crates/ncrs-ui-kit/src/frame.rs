@@ -356,16 +356,15 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
                     .spacing(spacing::M)
                     .align_y(alignment::Vertical::Center);
                 if self.on_close.is_some() {
-                    left = left.push(key_hint_row(
+                    let worded = worded_hints(
                         KeyHints::default(),
                         &[],
                         true,
                         false,
                         self.escape_verb,
                         self.lang,
-                        f32::MAX,
-                        &palette,
-                    ));
+                    );
+                    left = left.push(key_hint_row(&worded, f32::MAX, &palette));
                 }
                 left.into()
             }
@@ -375,7 +374,7 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
                 .wrapping(Wrapping::None)
                 .into(),
             None => {
-                let (hints, page, closable, sidebar_keys, escape_verb, lang) = (
+                let worded = worded_hints(
                     self.hints,
                     self.page_hints,
                     self.on_close.is_some(),
@@ -386,18 +385,9 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
                 // The buttons take what they need; the hints get what is left
                 // and drop from the right when it is short.
                 responsive(move |room| {
-                    container(key_hint_row(
-                        hints,
-                        page,
-                        closable,
-                        sidebar_keys,
-                        escape_verb,
-                        lang,
-                        room.width,
-                        &palette,
-                    ))
-                    .center_y(Length::Fill)
-                    .into()
+                    container(key_hint_row(&worded, room.width, &palette))
+                        .center_y(Length::Fill)
+                        .into()
                 })
                 .into()
             }
@@ -539,29 +529,34 @@ fn hints_that_fit<'h>(
     hints.get(..count).unwrap_or_default()
 }
 
-/// The one wording of the keys, the same in every dialog, as many as fit into
-/// `room` pixels.
-fn key_hint_row<'a, M: Clone + 'a>(
+/// The one wording of the keys, the same in every dialog.
+fn worded_hints(
     hints: KeyHints,
     page: &[PageHint],
     closable: bool,
     sidebar_keys: bool,
     escape_verb: Option<Msg>,
     lang: Language,
-    room: f32,
-    palette: &Palette,
-) -> Element<'a, M> {
-    let worded: Vec<(&'static str, &'static str)> = key_hints(hints, page, closable, sidebar_keys)
+) -> Vec<(&'static str, &'static str)> {
+    key_hints(hints, page, closable, sidebar_keys)
         .into_iter()
         .map(|(key, verb)| {
-            let verb = match escape_verb {
+            let shown = match escape_verb {
                 Some(own) if key == ESCAPE_KEY => own,
                 _ => verb,
             };
-            (key, lang.text(verb))
+            (key, lang.text(shown))
         })
-        .collect();
-    let groups = hints_that_fit(&worded, room).iter().map(|(key, verb)| {
+        .collect()
+}
+
+/// The worded keys, as many as fit into `room` pixels.
+fn key_hint_row<'a, M: Clone + 'a>(
+    worded: &[(&'static str, &'static str)],
+    room: f32,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let groups = hints_that_fit(worded, room).iter().map(|(key, verb)| {
         row![
             kit::key_cap(key, palette),
             text(*verb)

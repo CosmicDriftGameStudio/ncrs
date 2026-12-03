@@ -499,7 +499,11 @@ pub(in crate::ui) fn undone_text(
     };
     let (message, files) = if result.trashed > 0 {
         (
-            Msg::ActivityPageUndoneMailTrashed,
+            if cfg!(target_os = "windows") {
+                Msg::ActivityPageUndoneMailTrashedWindows
+            } else {
+                Msg::ActivityPageUndoneMailTrashed
+            },
             files_text(result.trashed, lang),
         )
     } else {
@@ -783,9 +787,15 @@ fn mail_row<'a>(
             .first()
             .map(|path| file_name(path))
             .unwrap_or_default();
-        let (message, time) = match batch.undone_at {
-            Some(at) => (Msg::ActivityPageMailTakenBack, state.short_time(at, lang)),
-            None => (Msg::ActivityPageMailTakenBackUntimed, String::new()),
+        let windows = cfg!(target_os = "windows");
+        let (message, time) = match (batch.undone_at, windows) {
+            (Some(at), false) => (Msg::ActivityPageMailTakenBack, state.short_time(at, lang)),
+            (Some(at), true) => (
+                Msg::ActivityPageMailTakenBackWindows,
+                state.short_time(at, lang),
+            ),
+            (None, false) => (Msg::ActivityPageMailTakenBackUntimed, String::new()),
+            (None, true) => (Msg::ActivityPageMailTakenBackUntimedWindows, String::new()),
         };
         MailRunOutcome::TakenBack {
             text: fill_template(

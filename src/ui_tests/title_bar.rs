@@ -108,7 +108,7 @@ fn the_status_line_and_chip_show_failures_in_the_main_view() {
     let missing =
         with_hermes().with_pdf_library_missing(std::path::PathBuf::from("/opt/pdfium/lib"));
     simulator(&missing)
-        .find("The PDF reader is missing, so PDFs are not searched. Reinstalling ncrs fixes this.")
+        .find(super::filing_status_page::PDF_MISSING)
         .unwrap();
 }
 

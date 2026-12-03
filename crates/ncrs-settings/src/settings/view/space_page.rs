@@ -65,11 +65,6 @@ impl Item {
         }
     }
 
-    /// The entry stands on the line of the one before it.
-    fn joined(self) -> bool {
-        matches!(self, Self::Sccache | Self::Simulators)
-    }
-
     fn texts(self) -> (Msg, Msg) {
         match self {
             Self::RustBuild => (
@@ -351,11 +346,7 @@ fn item_row<'a>(
     let on = item_is_on(item, catalog, current);
     let setting = SettingChange::Space(with_item_toggled(current, item, catalog));
     SettingRow {
-        layout: if item.joined() {
-            RowLayout::CardItemJoined
-        } else {
-            RowLayout::CardItem
-        },
+        layout: RowLayout::CardItem,
         ..SettingRow::text(
             view.lang.text(name).to_owned(),
             Some(view.lang.text(hint).to_owned()),

@@ -184,9 +184,6 @@ fn form<'a>(
     if dialog.sandboxed() {
         body = body.push(dim(lang.text(Msg::RemoteKeyFileStoreNote), palette));
     }
-    if let Some(error) = dialog.error() {
-        body = body.push(error_line(error.to_owned(), palette));
-    }
     body = body
         .push(labelled(ConnectField::StartPath, dialog, lang, palette))
         .push(tick(
@@ -207,6 +204,9 @@ fn form<'a>(
             locked,
             palette,
         ));
+    if let Some(error) = dialog.error() {
+        body = body.push(error_line(error.to_owned(), palette));
+    }
     if locked {
         body = body.push(dim(lang.text(Msg::RemoteConnecting), palette));
     }

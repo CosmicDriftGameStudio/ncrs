@@ -24,11 +24,13 @@ fn app_with_a_file(entitlement: Entitlement) -> App {
     app
 }
 
-fn refusal(app: &App, reason: Msg) -> String {
+fn refusal(app: &App, reason: Option<Msg>) -> String {
     ncrs_i18n::fill_template(
         app.lang.text(Msg::StoreLockedPress),
-        &[("{reason}", app.lang.text(reason))],
+        &[("{reason}", reason.map_or("", |msg| app.lang.text(msg)))],
     )
+    .trim_start()
+    .to_owned()
 }
 
 #[tokio::test]
@@ -38,10 +40,7 @@ async fn an_expired_trial_holds_f5_back_and_the_notice_opens_the_page() {
     drop(app.update(Message::Transfer(TransferKind::Copy)));
 
     assert!(app.ops.transfer_dialog.is_none(), "the dialog opened");
-    assert_eq!(
-        app.job_error.as_deref(),
-        Some(refusal(&app, Msg::StoreStatusExpired).as_str())
-    );
+    assert_eq!(app.job_error.as_deref(), Some(refusal(&app, None).as_str()));
     assert_eq!(
         app.job_error_press,
         Some(Message::Store(StoreMessage::OpenPage))
@@ -64,7 +63,7 @@ async fn a_trial_that_was_not_started_names_the_way_in() {
     assert!(app.ops.transfer_dialog.is_none());
     assert_eq!(
         app.job_error.as_deref(),
-        Some(refusal(&app, Msg::StoreLockedNotStarted).as_str())
+        Some(refusal(&app, Some(Msg::StoreLockedNotStarted)).as_str())
     );
 }
 
@@ -105,7 +104,7 @@ async fn editing_a_note_waits_for_the_full_version_but_moving_the_cursor_does_no
     drop(locked.update(typing()));
     assert_eq!(
         locked.job_error.as_deref(),
-        Some(refusal(&locked, Msg::StoreStatusExpired).as_str())
+        Some(refusal(&locked, None).as_str())
     );
 
     let mut moving = app_with_a_file(Entitlement::Expired);
@@ -131,7 +130,7 @@ async fn running_a_hermes_plan_waits_for_the_full_version() {
     drop(locked.update(run()));
     assert_eq!(
         locked.job_error.as_deref(),
-        Some(refusal(&locked, Msg::StoreLockedNotStarted).as_str())
+        Some(refusal(&locked, Some(Msg::StoreLockedNotStarted)).as_str())
     );
 
     let mut trial = app_with_a_file(Entitlement::Trial { days_left: 9 });
@@ -165,7 +164,7 @@ async fn answering_an_open_question_waits_for_the_full_version_but_deciding_in_a
     drop(watched.update(answer()));
     assert_eq!(
         watched.job_error.as_deref(),
-        Some(refusal(&watched, Msg::StoreStatusExpired).as_str())
+        Some(refusal(&watched, None).as_str())
     );
 
     let mut plan = with_session(true);

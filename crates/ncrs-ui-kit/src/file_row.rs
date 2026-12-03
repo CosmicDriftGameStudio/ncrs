@@ -255,16 +255,14 @@ pub fn file_row<'a, M: Clone + 'a>(
             name.chars().count(),
         )
     });
-    // Only a name that has chips behind it gives room away, and keeps its start and its extension.
+    // The name beside a Hermes cell is cut to its room, keeping its start and its extension.
     let shown_name = match (hermes.as_ref(), fitted.as_ref()) {
-        (Some(cell_of), Some(tags)) if !tags.chips.is_empty() || tags.more > 0 => {
-            format::fit_middle(
-                &name,
-                HermesCell::<M>::name_room(cell_of.panel_width(), columns.fixed_width()) as f32
-                    * HermesCell::<M>::name_char_width(),
-                font_size::FILE,
-            )
-        }
+        (Some(cell_of), Some(_)) => format::fit_middle(
+            &name,
+            HermesCell::<M>::name_room(cell_of.panel_width(), columns.fixed_width()) as f32
+                * HermesCell::<M>::name_char_width(),
+            font_size::FILE,
+        ),
         _ => name,
     };
     let note_color = if highlighted { color } else { palette.dim_text };

@@ -365,7 +365,7 @@ mod mail_ui_tests {
     #[test]
     fn the_footer_counts_the_marked_mails_and_the_targets_of_the_open_ones() {
         let mut state = state_of(session());
-        assert!(shows(&state, "2 in Z1 und Z3"));
+        assert!(shows(&state, "passend für Z1 und Z3: 2"));
         assert!(!shows(&state, "1 markiert"));
         send(
             &mut state,
