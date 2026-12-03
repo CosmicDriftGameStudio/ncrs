@@ -143,6 +143,7 @@ pub fn move_selection(state: &mut State, delta: isize) -> Task<Message> {
     };
     local.selected = Some((side, index));
     local.diff = None;
+    local.preview = None;
     local.focus = focus_of(side);
     load::actions(state)
 }
@@ -195,6 +196,7 @@ pub fn tab(state: &mut State, forward: bool) -> Task<Message> {
     if let Some(side) = reselect {
         local.selected = Some((side, 0));
         local.diff = None;
+        local.preview = None;
         return Task::batch([focus_task(focus), load::actions(state)]);
     }
     focus_task(focus)

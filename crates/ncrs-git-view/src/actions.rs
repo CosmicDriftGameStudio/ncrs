@@ -8,6 +8,7 @@ use ncrs_git::{ChangedFile, FileDiff, ForcePushPlan, UndoRecord};
 
 use crate::cleanup::CleanupDialog;
 use crate::credentials::CredentialAsk;
+use crate::image_preview::ImagePreview;
 use crate::job::Job;
 use crate::sync_menu::SyncMenu;
 
@@ -24,6 +25,8 @@ pub struct LocalChanges {
     pub selected: Option<(ChangeSide, usize)>,
     /// The diff of the selected file.
     pub diff: Option<FileDiff>,
+    /// The pictures of the diff when the file is a binary image.
+    pub preview: Option<ImagePreview>,
     pub title: String,
     pub body: text_editor::Content,
     pub amend: bool,
@@ -207,6 +210,11 @@ pub enum Question {
     DeleteBranch {
         name: String,
     },
+    /// The marked local branches, and the ones left out because git cannot delete them now.
+    DeleteBranches {
+        names: Vec<String>,
+        skipped: Vec<String>,
+    },
     DeleteOnRemote {
         remote: String,
         branch: String,
@@ -250,6 +258,7 @@ impl Question {
             Self::DiscardFile { .. }
             | Self::DiscardAll { .. }
             | Self::DeleteBranch { .. }
+            | Self::DeleteBranches { .. }
             | Self::Ignore { .. }
             | Self::ResetHard { .. } => true,
             Self::DeleteOnRemote { .. }
@@ -275,6 +284,11 @@ impl Question {
             Self::DeleteBranch { name } => Job::DeleteBranch {
                 name: name.clone(),
                 force: false,
+            },
+            Self::DeleteBranches { names, .. } => Job::DeleteBranches {
+                names: names.clone(),
+                force: false,
+                earlier: None,
             },
             Self::DeleteOnRemote {
                 remote,
@@ -409,6 +423,16 @@ pub enum Notice {
     /// A branch with commits no other branch has; deleting it needs a second go.
     BranchNotMerged {
         branch: String,
+    },
+    /// Several branches with commits no other branch has; deleting them needs a second go.
+    BranchesNotMerged {
+        branches: Vec<String>,
+        /// The undo of the branches that went in the first go.
+        earlier: Option<UndoRecord>,
+    },
+    /// Every marked branch is checked out, here or in a worktree: none can be deleted.
+    BranchesCheckedOut {
+        branches: Vec<String>,
     },
     /// A pull on diverged branches: merge or rebase, the user decides.
     NeedsPullStrategy,

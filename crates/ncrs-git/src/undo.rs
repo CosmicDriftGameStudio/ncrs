@@ -20,6 +20,7 @@ pub enum UndoSummary {
     Discard { files: usize },
     Commit { title: String },
     DeleteBranch { name: String },
+    DeleteBranches { count: usize },
     Ignore { pattern: String },
     CreateTag { name: String },
     CherryPick { title: String },

@@ -3,7 +3,7 @@
 
 use iced::widget::operation;
 use iced::Task;
-use ncrs_git::ResetMode;
+use ncrs_git::{ResetMode, EMPTY_TREE};
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::popup_menu::{submenu_step, SubmenuArrow, SubmenuStep};
 
@@ -208,6 +208,7 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
                         unified: false,
                         ignore_whitespace: false,
                         hunk: 0,
+                        preview: None,
                     });
                     quiet(reload_diff(state))
                 }
@@ -331,7 +332,14 @@ pub fn act(state: &mut State, action: CommitAction) -> Outcome {
 pub fn compare_ends(subject: &Subject) -> Option<(String, Option<String>)> {
     let short = |sha: &str| sha.chars().take(7).collect::<String>();
     match subject {
-        Subject::Compare { from, to } => Some((short(from), to.as_deref().map(short))),
+        Subject::Compare { from, to } => {
+            let start = if from == EMPTY_TREE {
+                "\u{2013}".to_owned()
+            } else {
+                short(from)
+            };
+            Some((start, to.as_deref().map(short)))
+        }
         Subject::Working | Subject::Commit(_) | Subject::Stash(_) => None,
     }
 }

@@ -94,7 +94,7 @@ pub fn opened(commits: &[&str], wip: usize) -> State {
     state
 }
 
-fn show_detail(state: &mut State, sha: &str, files: &[&str]) {
+pub fn show_detail(state: &mut State, sha: &str, files: &[&str]) {
     let (generation, _) = state.loads.detail.begin();
     let info = CommitDetail {
         id: sha.to_owned(),
@@ -274,7 +274,10 @@ fn hunks_step_within_the_diff() {
     };
     send(
         &mut state,
-        Message::DiffLoaded(generation, Box::new(Ok(diff))),
+        Message::DiffLoaded(
+            generation,
+            Box::new(Ok(crate::image_preview::with_preview(diff))),
+        ),
     );
     send(&mut state, Message::NextHunk);
     send(&mut state, Message::NextHunk);

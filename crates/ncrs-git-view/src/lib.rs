@@ -3,6 +3,7 @@
 
 pub mod action;
 pub mod actions;
+mod branch_marks;
 pub mod cleanup;
 pub mod commit_menu;
 pub mod credentials;
@@ -11,6 +12,7 @@ mod diff_layout;
 pub mod file_views;
 pub mod git_keys;
 mod handlers;
+mod image_preview;
 pub mod job;
 pub mod keys;
 mod load;
@@ -18,6 +20,7 @@ pub mod message;
 mod navigate;
 pub mod panes;
 pub mod picker;
+mod range_select;
 pub mod shortcuts;
 pub mod snapshot;
 pub mod state;
@@ -45,6 +48,8 @@ pub fn actions_available(state: &State) -> bool {
     state.actions.unavailable.is_none() && state.actions.local.is_some()
 }
 
+#[cfg(test)]
+mod selection_tests;
 #[cfg(test)]
 mod stash_view_tests;
 #[cfg(test)]

@@ -41,6 +41,7 @@ mod working_file;
 
 pub use action_error::ActionError;
 pub use blame::{blame, Blame, BlameGroup, BlameLimit, BlameLine};
+pub use branch::DeletedBranches;
 pub use changes::ChangeLists;
 pub use cleanup::{
     cleanup_list, remote_state, remote_tips, CleanupBranch, CleanupList, CleanupPlan,
@@ -50,11 +51,11 @@ pub use cleanup::{
 pub use cli::{write_actions_available, Git, GitCli, WRITE_ACTIONS_ENABLED};
 pub use clone::clone;
 pub use commit::{CommitAndPush, CommitMessage};
-pub use compare::{compare_diff, compare_files};
+pub use compare::{compare_diff, compare_files, EMPTY_TREE};
 pub use conflict::{parse_blocks, preview_lines, ConflictBlock, ConflictChoice, PreviewLine};
 pub use containing::branches_containing;
 pub use detail::{commit_detail, working_changes, ChangeKind, ChangedFile, CommitDetail};
-pub use diff::{file_diff, DiffHunk, DiffRow, DiffTarget, FileDiff, RowKind};
+pub use diff::{file_diff, DiffHunk, DiffRow, DiffTarget, FileDiff, ImageSides, RowKind};
 pub use error::GitError;
 pub use file_history::{file_history, FileHistory, FileHistoryEntry};
 pub use graph::{GraphRow, GraphSegment, SegmentHalf};
@@ -73,5 +74,5 @@ pub use state::FileState;
 pub use status::{state_of_entry, status, RepoStatus};
 pub use summary::{last_fetch, main_worktree_of, repo_summary, RepoSummary, WorktreeSummary};
 pub use sync::{ForcePushPlan, PullStrategy};
-pub use undo::{RecreatedBranch, UndoRecord, UndoSummary};
+pub use undo::{RecreatedBranch, UndoAction, UndoRecord, UndoSummary};
 pub use working_file::{is_text_without_markers, read_working_text};

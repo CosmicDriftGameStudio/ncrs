@@ -74,6 +74,7 @@ pub mod hermes_kit;
 pub mod hermes_state;
 pub mod hermes_state_line;
 pub mod hit_card;
+pub mod image_compare;
 pub mod info_card;
 pub mod io_reason;
 pub mod key_intercept;

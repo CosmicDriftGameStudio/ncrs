@@ -258,6 +258,9 @@ fn hunks<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> Eleme
     let Some(diff) = &local.diff else {
         return Space::new().into();
     };
+    if let Some(preview) = local.preview.as_ref().filter(|_| diff.binary) {
+        return super::diff::pictures(preview, ctx);
+    }
     let staged = matches!(local.selected, Some((ChangeSide::Staged, _)));
     let current = local.hunk.min(diff.hunks.len().saturating_sub(1));
     let mut rows = Column::new().width(Length::Fill);

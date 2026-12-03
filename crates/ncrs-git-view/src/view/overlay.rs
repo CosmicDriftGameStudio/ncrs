@@ -96,6 +96,15 @@ fn rows_of(state: &State, menu: &OpenMenu, ctx: ViewCtx<'_>) -> Vec<MenuRow<Mess
                 .and_then(|overview| overview.local.get(index));
             let is_current = branch.is_some_and(|found| found.is_current);
             let ahead = branch.is_some_and(|found| found.ahead > 0);
+            let marked = crate::branch_marks::deletable_count(state);
+            let delete_label = if marked > 0 {
+                fill_template(
+                    lang.text(Msg::GitViewMenuDeleteMarked),
+                    &[("{count}", &marked.to_string())],
+                )
+            } else {
+                text(Msg::GitViewMenuDelete)
+            };
             let mut rows = vec![
                 entry(
                     text(Msg::GitViewMenuCheckout),
@@ -127,9 +136,9 @@ fn rows_of(state: &State, menu: &OpenMenu, ctx: ViewCtx<'_>) -> Vec<MenuRow<Mess
                 ),
                 MenuRow::Separator,
                 danger(entry(
-                    text(Msg::GitViewMenuDelete),
+                    delete_label,
                     MenuAction::Delete,
-                    !is_current,
+                    !is_current || marked > 0,
                 )),
             ]);
             rows
@@ -440,6 +449,25 @@ fn ignore_dialog<'a>(
     )
 }
 
+/// What the question about the marked branches says: the ones that go, and the ones left out.
+fn deleting_text(names: &[String], skipped: &[String], ctx: ViewCtx<'_>) -> String {
+    let mut text = fill_template(
+        ctx.lang.text(Msg::GitViewAskDeleteBranchesText),
+        &[
+            ("{count}", &names.len().to_string()),
+            ("{names}", &names.join(", ")),
+        ],
+    );
+    if !skipped.is_empty() {
+        text.push_str("\n\n");
+        text.push_str(&fill_template(
+            ctx.lang.text(Msg::GitViewAskDeleteBranchesSkipped),
+            &[("{names}", &skipped.join(", "))],
+        ));
+    }
+    text
+}
+
 fn question_dialog<'a>(question: &'a Question, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let lang = ctx.lang;
     let (title, text, button_label) = match question {
@@ -465,6 +493,11 @@ fn question_dialog<'a>(question: &'a Question, ctx: ViewCtx<'a>) -> Element<'a, 
                 lang.text(Msg::GitViewAskDeleteBranchText),
                 &[("{name}", name)],
             ),
+            Msg::GitViewAskDeleteButton,
+        ),
+        Question::DeleteBranches { names, skipped } => (
+            Msg::GitViewAskDeleteBranchesTitle,
+            deleting_text(names, skipped, ctx),
             Msg::GitViewAskDeleteButton,
         ),
         Question::DeleteOnRemote { remote, branch, .. } => (
@@ -629,6 +662,32 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
                 palette,
             )],
         ),
+        Notice::BranchesNotMerged { branches, .. } => (
+            lang.text(Msg::GitViewBranchesNotMerged).to_owned(),
+            fill_template(
+                lang.text(Msg::GitViewBranchesNotMergedText),
+                &[
+                    ("{count}", &branches.len().to_string()),
+                    ("{branches}", &branches.join(", ")),
+                ],
+            ),
+            None,
+            vec![button(
+                lang.text(Msg::GitViewBranchNotMergedAction),
+                Some(Message::DeleteBranchAnyway),
+                Tone::Danger,
+                palette,
+            )],
+        ),
+        Notice::BranchesCheckedOut { branches } => (
+            lang.text(Msg::GitViewBranchesCheckedOut).to_owned(),
+            fill_template(
+                lang.text(Msg::GitViewBranchesCheckedOutText),
+                &[("{branches}", &branches.join(", "))],
+            ),
+            None,
+            Vec::new(),
+        ),
         Notice::NeedsPullStrategy => (
             lang.text(Msg::GitViewNeedsStrategy).to_owned(),
             lang.text(Msg::GitViewNeedsStrategyText).to_owned(),
@@ -718,7 +777,10 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
     };
     let asks = matches!(
         notice,
-        Notice::BranchNotMerged { .. } | Notice::NeedsPullStrategy | Notice::LeaseRejected
+        Notice::BranchNotMerged { .. }
+            | Notice::BranchesNotMerged { .. }
+            | Notice::NeedsPullStrategy
+            | Notice::LeaseRejected
     );
     let mut buttons = vec![button(
         lang.text(if asks {

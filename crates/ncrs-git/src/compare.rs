@@ -10,7 +10,13 @@ use crate::status::check_stop;
 use crate::working_file::read_working_file;
 use crate::GitError;
 
+/// Stands for the tree without files in the place of a commit: the side before a root commit.
+pub const EMPTY_TREE: &str = "empty-tree";
+
 fn tree_of<'r>(repository: &'r gix::Repository, sha: &str) -> Result<gix::Tree<'r>, GitError> {
+    if sha == EMPTY_TREE {
+        return Ok(repository.empty_tree());
+    }
     repository
         .find_commit(parse_id(sha)?)
         .and_then(|commit| commit.tree())

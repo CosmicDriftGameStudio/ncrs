@@ -819,6 +819,24 @@ pub fn marked_menu_item(
     }
 }
 
+/// A list row that is in the accent while `chosen` and tinted like a tagged
+/// file while only `tagged`: it is marked for something that acts on all marked rows.
+pub fn tagged_menu_item(
+    palette: &Palette,
+    chosen: bool,
+    tagged: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style {
+    let colors = *palette;
+    let plain = menu_item(palette, chosen);
+    move |theme, status| {
+        let mut style = plain(theme, status);
+        if tagged && !chosen {
+            style.background = Some(Background::Color(colors.tagged));
+        }
+        style
+    }
+}
+
 /// The line between two groups of the context menu.
 pub fn menu_separator(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
     let colors = *palette;

@@ -29,6 +29,7 @@ fn history(renamed_at: Option<usize>) -> HistoryState {
         limit: COMMITS,
         cursor: renamed_at.unwrap_or(2),
         diff: Some(staged_diff()),
+        preview: None,
         scroll: 0.0,
     }
 }
@@ -99,6 +100,7 @@ fn file_diff() -> State {
         unified: false,
         ignore_whitespace: false,
         hunk: 0,
+        preview: None,
     });
     state
 }

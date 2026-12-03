@@ -4896,6 +4896,7 @@ version = "0.0.0"
 dependencies = [
  "iced",
  "iced_test",
+ "image",
  "ncrs-config",
  "ncrs-git",
  "ncrs-i18n",

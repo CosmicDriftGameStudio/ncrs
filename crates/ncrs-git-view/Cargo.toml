@@ -10,7 +10,9 @@ publish = false
 
 [dependencies]
 # Same as the kit: no renderer or window system, the app picks them.
-iced = { version = "0.14", default-features = false, features = ["tokio", "advanced"] }
+iced = { version = "0.14", default-features = false, features = ["tokio", "advanced", "image-without-codecs"] }
+# Decodes the images of a binary diff for the preview; the same version as ncrs-intake (bmp has no codec crate).
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "bmp"] }
 ncrs-config = { path = "../ncrs-config", version = "0.0.0" }
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 ncrs-git = { path = "../ncrs-git", version = "0.0.0" }
