@@ -262,6 +262,7 @@ fn big_folder_entries(
             !big.iter()
                 .any(|(other, _)| other != path && other.starts_with(path))
         })
+        .filter(|(path, _)| !measured_before.contains_key(path))
         .map(|(path, size)| {
             let modified = fs::metadata(path).and_then(|meta| meta.modified()).ok();
             Entry {

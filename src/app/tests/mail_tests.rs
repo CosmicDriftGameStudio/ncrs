@@ -464,3 +464,10 @@ mod one_mail {
         matches_snapshot(&app, "mail_file_box_de");
     }
 }
+
+#[test]
+fn the_mail_sync_waits_while_the_index_is_encrypted_or_started_over() {
+    assert!(!App::with_fixed_filing(Phase::Ready).mail_sync_paused());
+    assert!(App::with_fixed_filing(Phase::Encrypting).mail_sync_paused());
+    assert!(App::with_fixed_filing(Phase::StartingOver).mail_sync_paused());
+}

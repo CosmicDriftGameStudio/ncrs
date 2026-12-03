@@ -351,6 +351,8 @@ impl App {
                 self.mail_accounts = config.mail_accounts;
                 self.mail_images_always = config.mail_section.images_always;
                 self.mail_source = None;
+                self.refresh_space_facts();
+                self.monitor.set_settings(config.system);
                 self.update_check = config.check_for_updates;
                 self.favourites_bar_on = config.favourites_bar.unwrap_or(true);
                 self.refresh_function_keys();

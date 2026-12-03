@@ -505,7 +505,7 @@ fn learning_row<'a>(
         Some(MailLearning::ModelMissing) => {
             below.push(kit::button(
                 lang.text(Msg::SettingsAccountsLearnLoadModel),
-                Some(SettingsMessage::Select(SettingsFeature::Index)),
+                Some(SettingsMessage::Select(SettingsFeature::Ai)),
                 Tone::Secondary,
                 palette,
             ));

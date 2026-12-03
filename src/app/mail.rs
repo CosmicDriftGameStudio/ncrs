@@ -208,6 +208,25 @@ impl App {
         kept.clone()
     }
 
+    /// The index is being encrypted, removed, rebuilt or used by Hermes work that must not be cut
+    /// in two: a sync that holds the index open would break that. The subscription returns with
+    /// the same keys afterwards and opens the index afresh. The phases cover the whole job, up to
+    /// the replaced or deleted files.
+    pub(in crate::app) fn mail_sync_paused(&self) -> bool {
+        let protection_job_running = self.hermes.filing.as_ref().is_some_and(|module| {
+            matches!(
+                module.phase(),
+                crate::filing::Phase::Encrypting | crate::filing::Phase::StartingOver
+            )
+        });
+        let index_work_running = self
+            .hermes
+            .filing
+            .as_ref()
+            .is_some_and(FilingModule::index_work_running);
+        self.hermes.is_restarting() || protection_job_running || index_work_running
+    }
+
     /// One connection per mailbox that is not paused, from the moment the index exists.
     pub(in crate::app) fn mail_sync_subscription(&self) -> Subscription<Message> {
         let index_exists = self.hermes.index_path.as_deref().is_some_and(Path::exists);
@@ -216,7 +235,10 @@ impl App {
             index_exists,
             self.mail_last_read.generation,
         );
-        let Some(source) = self.mail_sync_source().filter(|_| !keys.is_empty()) else {
+        let Some(source) = self
+            .mail_sync_source()
+            .filter(|_| !keys.is_empty() && !self.mail_sync_paused())
+        else {
             return Subscription::none();
         };
         ncrs_mail_view::sync(keys, &source)
@@ -801,8 +823,8 @@ impl App {
                 }
                 Task::none()
             }
-            // Nothing in Hermes opens a rule by its id yet; the arm waits for that entry point.
-            Ask::OpenRule(_) => Task::none(),
+            // Hermes does not select a rule by its id yet: the link opens the rules page.
+            Ask::OpenRule(_) => self.show_hermes_page(HermesPage::Sorting),
             Ask::OpenFilingPlan(source) => self.open_mail_filing_plan(source),
             Ask::RuleFromMail(mail) => self.run_hermes_flow(|hermes, hermes_ctx| {
                 ncrs_hermes_ui::open_rule_form(hermes, None, Some(mail.id), None, hermes_ctx)

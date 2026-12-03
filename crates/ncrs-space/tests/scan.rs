@@ -317,12 +317,19 @@ fn the_walk_over_home_reports_each_folder_of_the_first_level_and_ends_on_the_tot
 fn a_folder_measured_before_is_not_read_again_by_the_walk_over_home() {
     use ncrs_space::decide::{decide_entries_reporting, DecideKind};
     let home = TempDir::new().unwrap();
+    let third = 300 * 1024 * 1024;
     write(&home.path().join("work/proj/a.txt"), 10);
+    let other = home.path().join("work/other/disk.bin");
+    std::fs::create_dir_all(other.parent().unwrap()).unwrap();
+    std::fs::File::create(&other)
+        .unwrap()
+        .set_len(third)
+        .unwrap();
     let proj = home.path().join("work/proj");
     let known = std::collections::HashMap::from([(
-        proj.clone(),
+        proj,
         ncrs_core::FolderSize {
-            bytes: 600 * 1024 * 1024,
+            bytes: third,
             partial: false,
         },
     )]);
@@ -337,11 +344,12 @@ fn a_folder_measured_before_is_not_read_again_by_the_walk_over_home() {
         &mut |_| {},
     );
 
+    // Only the known size makes `work` big, and the known folder itself is not offered twice.
     let big: Vec<_> = entries
         .iter()
         .filter(|entry| entry.kind == EntryKind::Decide(DecideKind::BigFolder))
         .collect();
     assert_eq!(big.len(), 1);
-    assert_eq!(big[0].path, proj);
-    assert_eq!(big[0].size.bytes, 600 * 1024 * 1024);
+    assert_eq!(big[0].path, home.path().join("work"));
+    assert!(big[0].size.bytes >= 2 * third);
 }

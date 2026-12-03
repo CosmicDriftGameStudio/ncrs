@@ -77,6 +77,19 @@ fn a_config_without_the_section_gives_the_defaults() {
 }
 
 #[test]
+fn loading_a_config_hands_the_system_and_space_settings_to_the_monitor() {
+    let loaded = from_text("[space]\nwarn_from_percent = 95\n[system]\nnetwork_unit = \"bits\"\n");
+    assert!(loaded.is_ok(), "{:?}", loaded.as_ref().err());
+    let app = App::with_fixed_panels().with_config(loaded);
+    assert_eq!(app.monitor.space.warn_from_percent, 95);
+    assert_eq!(app.monitor.space.home, Some(app.home.clone()));
+    assert_eq!(
+        app.monitor.settings().network_unit,
+        ncrs_config::system_monitor::NetworkUnit::Bits
+    );
+}
+
+#[test]
 fn a_config_that_gives_copy_the_key_f12_keeps_working_and_f12_copies() {
     let loaded = from_text("[keys]\ncopy = \"F12\"\n");
     assert!(loaded.is_ok(), "{:?}", loaded.as_ref().err());

@@ -190,8 +190,10 @@ where
         events,
         stop,
     };
-    run.sync_all(&mut session, &mut index, &folders).await?;
-    run.send(SyncEvent::Online).await?;
+    let mut some_folder_failed = !run.sync_all(&mut session, &mut index, &folders).await?;
+    if !some_folder_failed {
+        run.send(SyncEvent::Online).await?;
+    }
     *pause = FIRST_RETRY;
 
     let can_idle = session
@@ -217,9 +219,15 @@ where
                     .filter(|folder| folder.as_str() == INBOX || account.kind == MailKind::Gmail)
                     .cloned()
                     .collect();
-                run.sync_all(&mut session, &mut index, &inbox).await?;
+                some_folder_failed |= !run.sync_all(&mut session, &mut index, &inbox).await?;
             }
-            Wake::Poll => run.sync_all(&mut session, &mut index, &folders).await?,
+            Wake::Poll => {
+                let all_read = run.sync_all(&mut session, &mut index, &folders).await?;
+                if all_read && some_folder_failed {
+                    run.send(SyncEvent::Online).await?;
+                }
+                some_folder_failed = !all_read;
+            }
         }
     }
     // The server may drop the line first; everything is in the index already.
@@ -244,16 +252,17 @@ struct Run<'a> {
 
 impl Run<'_> {
     /// A folder that fails for its own reason is reported and skipped; a lost connection ends the
-    /// run.
+    /// run. `false` means a folder failed: `Online` would then wipe the report.
     async fn sync_all(
         &mut self,
         session: &mut ImapSession,
         index: &mut Index,
         folders: &[String],
-    ) -> Result<(), MailError> {
+    ) -> Result<bool, MailError> {
+        let mut all_read = true;
         for folder in folders {
             if is_stopped(self.stop) {
-                return Ok(());
+                return Ok(all_read);
             }
             let events = self.events.clone();
             let mut options = RunOptions {
@@ -280,10 +289,13 @@ impl Run<'_> {
             match reported {
                 Ok(report) => self.announce(folder, &report).await?,
                 Err(error @ (MailError::Unreachable | MailError::TimedOut)) => return Err(error),
-                Err(error) => self.send(SyncEvent::Failed(error)).await?,
+                Err(error) => {
+                    all_read = false;
+                    self.send(SyncEvent::Failed(error)).await?;
+                }
             }
         }
-        Ok(())
+        Ok(all_read)
     }
 
     async fn announce(&self, folder: &str, report: &SyncReport) -> Result<(), MailError> {

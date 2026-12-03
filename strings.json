@@ -19124,7 +19124,7 @@
     },
     {
       "key": "mail.view.show_rule",
-      "context": "Button next to the state line of a filed mail: opens the rule that filed it in Hermes.",
+      "context": "Button next to the state line of a filed mail: opens the page with the Hermes rules (the rule that filed the mail is not selected there yet).",
       "en": "Show rule",
       "de": "Regel ansehen"
     },

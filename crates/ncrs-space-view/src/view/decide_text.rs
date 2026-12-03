@@ -38,10 +38,16 @@ pub fn file_name(path: &Path) -> String {
     )
 }
 
-/// "Folder/file.ext": enough to tell a copy apart in a list; the detail area shows the full path.
+/// "Folder<separator>file.ext", with the separator of the system: enough to tell a copy apart in
+/// a list; the detail area shows the full path.
 fn parent_and_name(path: &Path) -> String {
     match path.parent().and_then(Path::file_name) {
-        Some(parent) => format!("{}/{}", parent.to_string_lossy(), file_name(path)),
+        Some(parent) => format!(
+            "{}{}{}",
+            parent.to_string_lossy(),
+            std::path::MAIN_SEPARATOR,
+            file_name(path)
+        ),
         None => file_name(path),
     }
 }
