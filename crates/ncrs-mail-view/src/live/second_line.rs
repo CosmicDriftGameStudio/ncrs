@@ -35,18 +35,18 @@ pub(in crate::live) fn second_line(facts: &SecondLine<'_>, home: &Path, lang: La
         ),
         _ => (None, facts.file),
     };
-    let arrow = format!(
-        "\u{2192} {}",
-        ellipsize_keeping_folder(&home_relative(place, home), PLACE_CHARS)
-    );
-    parts.push(arrow);
-    parts.extend(rule_text);
     if let Some((account, folder)) = facts.mail_moved_to {
         parts.push(fill_template(
             lang.text(Msg::ActivityPageMailMovedTo),
             &[("{account}", account), ("{folder}", folder)],
         ));
     }
+    let arrow = format!(
+        "\u{2192} {}",
+        ellipsize_keeping_folder(&home_relative(place, home), PLACE_CHARS)
+    );
+    parts.push(arrow);
+    parts.extend(rule_text);
     parts.join(SEPARATOR)
 }
 
@@ -96,7 +96,7 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_names_the_folder_and_the_mail_move_closes_the_line() {
+    fn the_mail_move_comes_before_folder_and_rule() {
         let line = second_line(
             &SecondLine {
                 recognized: vec!["Rechnung".to_owned(), "64,00 EUR".to_owned()],
@@ -109,7 +109,7 @@ mod tests {
         );
         assert_eq!(
             line,
-            native_separators("Erkannt: Rechnung \u{b7} 64,00 EUR \u{b7} \u{2192} ~/Documents/Rechnungen/2026 \u{b7} Regel Telekom \u{b7} Mail nach Privat \u{203a} Rechnungen")
+            native_separators("Erkannt: Rechnung \u{b7} 64,00 EUR \u{b7} Mail nach Privat \u{203a} Rechnungen \u{b7} \u{2192} ~/Documents/Rechnungen/2026 \u{b7} Regel Telekom")
         );
     }
 }

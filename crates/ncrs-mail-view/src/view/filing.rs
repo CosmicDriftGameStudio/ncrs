@@ -67,6 +67,29 @@ fn target_path(planned: &PlannedFile, home: &Path) -> String {
     }
 }
 
+fn counted(ctx: ViewCtx<'_>, one: Msg, many: Msg, count: usize) -> String {
+    let msg = if count == 1 { one } else { many };
+    fill(ctx.lang, msg, &[("{count}", &count.to_string())])
+}
+
+fn mails_counted(ctx: ViewCtx<'_>, count: usize) -> String {
+    counted(
+        ctx,
+        Msg::MailViewCountMailsOne,
+        Msg::MailViewCountMails,
+        count,
+    )
+}
+
+fn files_counted(ctx: ViewCtx<'_>, count: usize) -> String {
+    counted(
+        ctx,
+        Msg::MailViewCountFilesOne,
+        Msg::MailViewCountFiles,
+        count,
+    )
+}
+
 fn trust_text(option: &FilingOption, ctx: ViewCtx<'_>) -> String {
     match option.stage {
         RuleStage::Automatic => fill(
@@ -80,13 +103,11 @@ fn trust_text(option: &FilingOption, ctx: ViewCtx<'_>) -> String {
             &[
                 ("{name}", &option.rule_name),
                 (
-                    "{count}",
-                    &option
-                        .unchanged_oks
-                        .min(UNCHANGED_OKS_FOR_AUTOMATIC)
+                    "{left}",
+                    &UNCHANGED_OKS_FOR_AUTOMATIC
+                        .saturating_sub(option.unchanged_oks)
                         .to_string(),
                 ),
-                ("{total}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string()),
             ],
         ),
     }
@@ -133,7 +154,7 @@ fn rows<'a>(ask: &FilingAsk, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Mes
                         folder_label(state.mailboxes(), option.account(), &option.folder),
                     ),
                     vec![trust_text(option, ctx)],
-                    Some(format!("+{}", option.mails.len())),
+                    Some(format!("+{}", mails_counted(ctx, option.mails.len()))),
                 )
             }
             FilingRow::Choose => (
@@ -436,12 +457,16 @@ pub fn plan_panel<'a>(
                     ctx.lang,
                     Msg::MailViewPlanFileAndMove,
                     &[
-                        ("{files}", &files_written.to_string()),
-                        ("{count}", &covered.to_string()),
+                        ("{files}", &files_counted(ctx, files_written)),
+                        ("{mails}", &mails_counted(ctx, covered)),
                     ],
                 )
             } else {
-                count_text(Msg::MailViewPlanMove, covered)
+                fill(
+                    ctx.lang,
+                    Msg::MailViewPlanMove,
+                    &[("{mails}", &mails_counted(ctx, covered))],
+                )
             },
             (!ask.loading).then_some(Message::MenuEnter),
             Tone::Primary,

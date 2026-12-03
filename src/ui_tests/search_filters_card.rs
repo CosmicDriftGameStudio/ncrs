@@ -94,7 +94,7 @@ fn the_filters_narrow_the_list_and_the_summary_counts_what_is_left() {
     assert!(shows(&app, "Save as report"));
     assert!(shows(
         &app,
-        "Filters only apply to documents ncrs has read. Filters apply together (2026 and Invoice)."
+        "Filters apply together (2026 and Invoice) and only to documents ncrs has read."
     ));
 }
 

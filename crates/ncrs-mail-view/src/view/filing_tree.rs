@@ -4,11 +4,12 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use iced::widget::Column;
+use iced::widget::{column, Column};
 use iced::Element;
 use ncrs_filing::sorting::PlannedFile;
-use ncrs_ui_kit::format::{estimated_width, fit_end, shown_path};
-use ncrs_ui_kit::kit::SCROLL_LANE;
+use ncrs_i18n::Msg;
+use ncrs_ui_kit::format::{estimated_width, fit_end};
+use ncrs_ui_kit::kit::{self, SCROLL_LANE};
 use ncrs_ui_kit::theme::{font_size, spacing};
 use ncrs_ui_kit::tree_list::{tree_row, TreeRow, LABEL_LEAD, LEAD_WIDTH, TREE_INDENT};
 
@@ -127,10 +128,7 @@ fn target_rows<'a>(
             open: Some(true),
             label: name.to_owned(),
             lead: None,
-            trail: vec![
-                (shown_path(folder, ctx.home), ctx.palette.dim_text),
-                plus(files.len(), ctx),
-            ],
+            trail: vec![plus(files.len(), ctx)],
             dim: false,
         };
         list = list.push(row_of(root, first, ctx));
@@ -234,5 +232,11 @@ fn mail_folder_rows<'a>(
 /// The tree: the targets with the folders and files that come into them, then the mail folders.
 pub fn goals<'a>(ask: &'a FilingAsk, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let list = target_rows(ask, ctx, Column::new());
-    mail_folder_rows(ask, state, ctx, list).into()
+    let rows = mail_folder_rows(ask, state, ctx, list);
+    column![
+        rows,
+        kit::dim(ctx.lang.text(Msg::MailViewPlanTreeLegend), ctx.palette)
+    ]
+    .spacing(spacing::M)
+    .into()
 }

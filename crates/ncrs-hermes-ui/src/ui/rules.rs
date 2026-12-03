@@ -21,7 +21,7 @@ use super::condition_editor::{
 use super::mail_confirm;
 use crate::message::{Message, RuleFormMessage, RulesMessage};
 use crate::rule_form::{chip_text, RuleForm, RuleFormTarget, TryStatus};
-use crate::rules_page::{conditions_text, RulesPage};
+use crate::rules_page::{conditions_text, rule_title, RulesPage};
 
 /// Characters of a path of the try, so that it stays readable in the wide
 /// dialog.
@@ -34,7 +34,7 @@ const TARGET_DROPDOWN_WIDTH: f32 = 320.0;
 
 pub const NAME_FIELD_ID: &str = "rule-form-name";
 pub const TAG_FIELD_ID: &str = "rule-form-tag";
-pub(in crate::ui) const PATTERN_FIELD_ID: &str = "rule-form-pattern";
+pub const PATTERN_FIELD_ID: &str = "rule-form-pattern";
 pub const MAIL_MOVE_FIELD_ID: &str = "rule-form-mail-move";
 
 fn send(message: RulesMessage) -> Message {
@@ -171,7 +171,14 @@ fn form_dialog<'a>(
     if let Some(detail) = state.problem() {
         body = body.push(page_kit::error_line(problem_text(detail, lang), palette));
     }
-    for element in form_rows(form, filing, lang, palette) {
+    let name_placeholder = match &form.target {
+        RuleFormTarget::Edit(rule) => Some(rule_title(&rule.spec, lang, state.kinds()))
+            .filter(|auto_title| !auto_title.is_empty()),
+        _ => None,
+    }
+    .filter(|_| form.name.is_empty())
+    .unwrap_or_else(|| lang.text(Msg::RulesFormNamePlaceholder).to_owned());
+    for element in form_rows(form, filing, &name_placeholder, lang, palette) {
         body = body.push(element);
     }
     for element in try_rows(form, filing, lang, palette) {
@@ -228,6 +235,7 @@ fn form_dialog<'a>(
 fn form_rows<'a>(
     form: &'a RuleForm,
     filing: &Filing,
+    name_placeholder: &str,
     lang: Language,
     palette: &Palette,
 ) -> Vec<Element<'a, Message>> {
@@ -246,7 +254,7 @@ fn form_rows<'a>(
     rows.push(page_kit::form_row(
         lang.text(Msg::RulesFormName),
         page_kit::text_field(
-            lang.text(Msg::RulesFormNamePlaceholder),
+            name_placeholder,
             &form.name,
             NAME_FIELD_ID,
             Some(|typed| send_form(RuleFormMessage::Name(typed))),

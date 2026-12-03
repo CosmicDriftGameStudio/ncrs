@@ -7,7 +7,7 @@ use ncrs_core::Selection;
 use ncrs_i18n::Language;
 
 use crate::file_row::{state_glyph_inked, tag_star, RowClick};
-use crate::format::{ellipsize_end, estimated_width, fit_end, MONOSPACE_EM};
+use crate::format::{ellipsize_end, estimated_width, fit_middle, MONOSPACE_EM};
 use crate::hermes_state::{state_label, HermesFileState};
 use crate::hermes_state_line::{hermes_state_line, HermesStateLine, StateWord, DETAIL_SEPARATOR};
 use crate::kit::{self, Icon};
@@ -158,7 +158,7 @@ fn fitted_detail(mail: &MailRow<'_>, list_width: f32) -> String {
             + HERMES_COLUMN_WIDTH
             + 2.0 * spacing::CELL_PADDING_X
             + SUBJECT_MARGIN);
-    fit_end(
+    fit_middle(
         mail.detail,
         room - estimated_width(&lead, font_size::SMALL),
         font_size::SMALL,
@@ -264,7 +264,7 @@ pub fn mail_row_fitted<'a, 'text, M: Clone + 'a>(
                 font_size::SMALL,
                 APP_FONT,
                 quiet,
-                CutAt::End,
+                CutAt::Middle,
             ),
         ]
         .align_y(alignment::Vertical::Center)

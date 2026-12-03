@@ -185,12 +185,11 @@ fn per_day<'a>(summary: &UsageSummary, view: &SettingsView<'a>) -> Element<'a, M
             row![
                 kit::dim(iso_day_in(&first.date.to_string(), lang), palette),
                 container("").width(Length::Fill),
-                kit::dim(peak_text, palette),
-                container("").width(Length::Fill),
                 kit::dim(iso_day_in(&last.date.to_string(), lang), palette),
             ]
             .spacing(spacing::M),
         );
+        chart = chart.push(kit::dim(peak_text, palette));
     }
     chart.spacing(spacing::XS).into()
 }
@@ -259,7 +258,7 @@ pub fn usage_sections<'a>(view: &SettingsView<'a>) -> Vec<Element<'a, Message>> 
         return lines;
     }
     let sections = vec![
-        kit::first_section(
+        kit::section(
             lang.text(Msg::SettingsUsageOverview),
             overview(summary, view),
             palette,

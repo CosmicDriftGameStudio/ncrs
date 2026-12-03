@@ -186,7 +186,10 @@ fn a_finished_download_says_what_became_of_the_ai_switch() {
 #[test]
 fn a_model_that_is_already_there_shows_installed_and_only_close() {
     let installed = AiModelCard::installed(Some(PathBuf::from("/example/data/ai-models")));
-    assert!(shows(installed.clone(), "Installed"));
+    assert!(shows(
+        installed.clone(),
+        "Installed. Hermes uses it on this computer."
+    ));
     assert!(!shows(installed.clone(), "Download"));
     assert!(!shows(installed.clone(), "Download from: huggingface.co"));
     assert_eq!(

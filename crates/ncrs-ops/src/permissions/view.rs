@@ -127,20 +127,18 @@ fn rights<'a>(
         send(PermissionsMessage::Confirm),
         palette,
     );
-    body = body.push(grid).push(octal).push(kit::dim(
-        lang.text(if dialog.has_mixed_box() {
+    let mut notes = lang
+        .text(if dialog.has_mixed_box() {
             Msg::PermissionsDashAndClickNote
         } else {
             Msg::PermissionsCheckboxNote
-        }),
-        palette,
-    ));
+        })
+        .to_owned();
     if dialog.runs_in_background() {
-        body = body.push(kit::dim(
-            lang.text(Msg::PermissionsRunsInBackground),
-            palette,
-        ));
+        notes.push(' ');
+        notes.push_str(lang.text(Msg::PermissionsRunsInBackground));
     }
+    body = body.push(grid).push(octal).push(kit::dim(notes, palette));
 
     body = body.push(kit::disclosure(
         lang.text(Msg::PermissionsAdvanced),
@@ -189,6 +187,20 @@ fn contents<'a>(
     )]
     .spacing(spacing::LINE_GAP);
     if dialog.contents() {
+        let as_above = match dialog.symbolic() {
+            Some(rights) => fill_template(
+                lang.text(Msg::PermissionsChoiceAsAboveRights),
+                &[("{rights}", &rights)],
+            ),
+            None => lang.text(Msg::PermissionsChoiceAsAbove).to_owned(),
+        };
+        let choice_label = |label: Msg| {
+            if matches!(label, Msg::PermissionsChoiceAsAbove) {
+                as_above.as_str()
+            } else {
+                lang.text(label)
+            }
+        };
         let files = [
             (Msg::PermissionsChoiceAsAbove, ForFiles::AsAbove),
             (
@@ -201,7 +213,7 @@ fn contents<'a>(
             .iter()
             .map(|(label, choice)| {
                 (
-                    lang.text(*label),
+                    choice_label(*label),
                     send(PermissionsMessage::SetForFiles(*choice)),
                 )
             })
@@ -218,7 +230,7 @@ fn contents<'a>(
             .iter()
             .map(|(label, choice)| {
                 (
-                    lang.text(*label),
+                    choice_label(*label),
                     send(PermissionsMessage::SetForFolders(*choice)),
                 )
             })

@@ -91,7 +91,7 @@ pub const MAIL_ROW: f32 = 44.0;
 /// The column of the mail marks (new, answered, attachments) in front of the sender.
 pub const MAIL_MARK_COLUMN: f32 = 58.0;
 /// The sender column of a mail list: about 23 characters.
-pub const MAIL_SENDER_COLUMN: f32 = 170.0;
+pub const MAIL_SENDER_COLUMN: f32 = 200.0;
 /// The account column of a mail list.
 pub const MAIL_ACCOUNT_COLUMN: f32 = 76.0;
 /// The date column of a mail list.

@@ -8,7 +8,7 @@ use ncrs_ui_kit::focus::release_focus;
 
 use crate::action::Action;
 use crate::ctx::Ctx;
-use crate::message::{Message, TagsMessage};
+use crate::message::{HermesPage, Message, TagsMessage};
 use crate::state::Hermes;
 use crate::tags_page::TagsPage;
 use crate::ui::tags as tags_ui;
@@ -21,6 +21,10 @@ pub fn update(
 ) -> Task<Message> {
     match message {
         TagsMessage::CancelStep => close_dialog(hermes),
+        TagsMessage::ShowRules => {
+            actions.push(Action::ShowPage(HermesPage::Sorting));
+            Task::none()
+        }
         TagsMessage::Done { generation, result } => {
             if generation != hermes.tags_generation {
                 return Task::none();

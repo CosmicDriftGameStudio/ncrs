@@ -45,7 +45,7 @@ fn a_filed_mail_shows_when_how_and_by_which_rule_it_was_filed() {
         "{line}"
     );
     assert!(state.shown.recognized_line.contains("Rechnung"));
-    assert!(state.shown.attachment_targets[0].starts_with("Eingeordnet → "));
+    assert!(state.shown.attachment_targets[0].starts_with("Abgelegt → "));
 }
 
 #[test]

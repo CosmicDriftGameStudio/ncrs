@@ -231,7 +231,10 @@ fn stage_explanation(unchanged_oks: u32, is_automatic: bool, lang: Language) -> 
         return lang.text(Msg::ActivityPageStageRunsAlone).to_owned();
     }
     let missing = UNCHANGED_OKS_FOR_AUTOMATIC.saturating_sub(unchanged_oks);
-    if missing <= 1 {
+    if missing == 0 {
+        return lang.text(Msg::ActivityPageStageAsking).to_owned();
+    }
+    if missing == 1 {
         return lang.text(Msg::ActivityPageStageNextOkAsks).to_owned();
     }
     fill_template(

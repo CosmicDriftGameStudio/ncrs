@@ -205,12 +205,12 @@ fn the_status_bar_names_waiting_files_and_failures() {
     let app = App::with_filing_snapshot(failing, taken_at()).with_questions(2421);
     assert!(shows(
         &app,
-        "Hermes nothing in work \u{b7} 2,421 files wait for you \u{b7} 2 failed to read"
+        "Hermes ready \u{b7} 2,421 files wait for your answer \u{b7} 2 failed to read"
     ));
     let german = app.in_language(Language::German);
     assert!(shows(
         &german,
-        "Hermes nichts in Arbeit \u{b7} 2.421 Dateien warten auf dich \u{b7} 2 Lesefehler"
+        "Hermes bereit \u{b7} 2.421 Dateien warten auf deine Antwort \u{b7} 2 Lesefehler"
     ));
 }
 
@@ -228,8 +228,8 @@ fn a_missing_pdf_library_is_the_whole_status_line() {
 #[test]
 fn the_status_bar_says_idle_when_nothing_waits_and_nothing_when_off() {
     let idle = App::with_filing_snapshot(snapshot(RunnerState::Idle, 0, 0), taken_at());
-    assert!(shows(&idle, "Hermes nothing in work"));
+    assert!(shows(&idle, "Hermes ready"));
     let off = App::with_filing_snapshot(snapshot(RunnerState::Off, 0, 40), taken_at());
-    assert!(!shows(&off, "Hermes nothing in work"));
+    assert!(!shows(&off, "Hermes ready"));
     assert!(!shows(&off, "Hermes running \u{b7} 40 open"));
 }

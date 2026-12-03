@@ -109,7 +109,7 @@ fn row_of<'a>(
             state.is_open(*group),
             Space::new().into(),
             lang.text(group_label(*group)).to_owned(),
-            Some(group_count_text(state.tag_count(*group), lang)),
+            Some(group_count_text(*group, state.tag_count(*group), lang)),
             send(TagsMessage::ToggleOpen(*group)),
             vec![RowButton::check(
                 state.group_check(setting, *group),
@@ -140,6 +140,14 @@ fn row_of<'a>(
                     Some(send(TagsMessage::AskDelete(tag.clone()))),
                     Tone::Secondary,
                 ));
+                if matches!(state.problem(), Some(TagsProblem::InUse { tag: held, .. }) if held == tag)
+                {
+                    actions.push(RowButton::new(
+                        lang.text(Msg::TagsToRules),
+                        Some(send(TagsMessage::ShowRules)),
+                        Tone::Secondary,
+                    ));
+                }
             }
             let mut row = SettingRow::listed_buttons(
                 state.label(*group, tag),
@@ -172,14 +180,20 @@ fn row_of<'a>(
     }
 }
 
-fn group_count_text(count: usize, lang: Language) -> String {
-    if count == 1 {
-        return lang.text(Msg::TagsGroupCountOne).to_owned();
+fn group_count_text(group: TagGroup, count: usize, lang: Language) -> String {
+    let counted = if count == 1 {
+        lang.text(Msg::TagsGroupCountOne).to_owned()
+    } else {
+        fill_template(
+            lang.text(Msg::TagsGroupCountOther),
+            &[("{count}", &format::grouped(count as u64, lang))],
+        )
+    };
+    if group == TagGroup::Own {
+        counted
+    } else {
+        format!("{counted} {}", lang.text(Msg::TagsGroupFixed))
     }
-    fill_template(
-        lang.text(Msg::TagsGroupCountOther),
-        &[("{count}", &format::grouped(count as u64, lang))],
-    )
 }
 
 fn group_label(group: TagGroup) -> Msg {
@@ -262,7 +276,16 @@ pub fn dialog<'a>(
         TagStep::ConfirmDelete(tag) => (
             Msg::TagsDeleteConfirm,
             kit::paragraph(
-                fill_template(lang.text(Msg::TagsDeleteQuestion), &[("{tag}", tag)]),
+                fill_template(
+                    lang.text(Msg::TagsDeleteQuestion),
+                    &[
+                        ("{tag}", tag),
+                        (
+                            "{count}",
+                            &format::grouped(state.documents_of(TagGroup::Own, tag), lang),
+                        ),
+                    ],
+                ),
                 palette,
             ),
             Msg::TagsDeleteConfirm,

@@ -235,11 +235,11 @@ mod tests {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 5, 0, 2), 3, false).unwrap();
         assert_eq!(
             line(status, Language::English),
-            "Hermes running \u{b7} 2 being processed \u{b7} 5 waiting \u{b7} 3 files wait for you"
+            "Hermes running \u{b7} 2 being processed \u{b7} 5 waiting \u{b7} 3 files wait for your answer"
         );
         assert_eq!(
             line(status, Language::German),
-            "Hermes l\u{e4}uft \u{b7} 2 werden verarbeitet \u{b7} 5 warten \u{b7} 3 Dateien warten auf dich"
+            "Hermes l\u{e4}uft \u{b7} 2 werden verarbeitet \u{b7} 5 warten \u{b7} 3 Dateien warten auf deine Antwort"
         );
         assert_eq!(status.tone(), Tone::Fine);
     }
@@ -248,8 +248,8 @@ mod tests {
     fn nothing_waiting_and_no_worker_busy_is_idle() {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 0, 0, 0), 0, false).unwrap();
         assert_eq!(status.word, StateWord::Idle);
-        assert_eq!(line(status, Language::English), "Hermes nothing in work");
-        assert_eq!(line(status, Language::German), "Hermes nichts in Arbeit");
+        assert_eq!(line(status, Language::English), "Hermes ready");
+        assert_eq!(line(status, Language::German), "Hermes bereit");
     }
 
     #[test]
@@ -257,7 +257,7 @@ mod tests {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 0, 4, 0), 0, false).unwrap();
         assert_eq!(
             line(status, Language::English),
-            "Hermes nothing in work \u{b7} 4 failed to read"
+            "Hermes ready \u{b7} 4 failed to read"
         );
         assert_eq!(status.tone(), Tone::Failing);
     }
@@ -314,8 +314,14 @@ mod tests {
 
     #[test]
     fn one_question_is_told_in_the_singular() {
-        assert_eq!(waiting_text(1, Language::German), "1 Datei wartet auf dich");
-        assert_eq!(waiting_text(1, Language::English), "1 file waits for you");
+        assert_eq!(
+            waiting_text(1, Language::German),
+            "1 Datei wartet auf deine Antwort"
+        );
+        assert_eq!(
+            waiting_text(1, Language::English),
+            "1 file waits for your answer"
+        );
     }
 
     #[test]
@@ -324,7 +330,7 @@ mod tests {
             HermesStatus::of(&snapshot(RunnerState::Running, 0, 0, 0), 2421, false).unwrap();
         assert_eq!(
             line(status, Language::German),
-            "Hermes nichts in Arbeit \u{b7} 2.421 Dateien warten auf dich"
+            "Hermes bereit \u{b7} 2.421 Dateien warten auf deine Antwort"
         );
     }
 }

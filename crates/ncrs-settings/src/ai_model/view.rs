@@ -82,23 +82,25 @@ pub fn view<'a>(
             palette,
         ));
     }
-    body = body
-        .push(one_line(
-            checksum_line(
-                lang.text(Msg::AiModelChecksum),
-                LOCAL_MODEL.sha256,
+    if !card.is_installed() {
+        body = body
+            .push(one_line(
+                checksum_line(
+                    lang.text(Msg::AiModelChecksum),
+                    LOCAL_MODEL.sha256,
+                    line_chars,
+                ),
+                palette,
+            ))
+            .push(detail_line(
+                fill_template(
+                    lang.text(Msg::AiModelLicense),
+                    &[("{license}", AI_MODEL_LICENSE)],
+                ),
                 line_chars,
-            ),
-            palette,
-        ))
-        .push(detail_line(
-            fill_template(
-                lang.text(Msg::AiModelLicense),
-                &[("{license}", AI_MODEL_LICENSE)],
-            ),
-            line_chars,
-            palette,
-        ));
+                palette,
+            ));
+    }
     body = body.push(paragraph(
         fill_template(
             lang.text(Msg::AiModelSource),

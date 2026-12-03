@@ -517,18 +517,26 @@ pub fn chip(palette: &Palette, on_fill: bool) -> impl Fn(&Theme) -> container::S
     }
 }
 
-/// A chip the user added himself: outlined in the "on" role instead of grey.
-pub fn own_chip(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
+/// A chip the user added himself: outlined in the "on" role instead of grey. On a filled row
+/// (the cursor) it takes the row's text color like `chip`, so it stays readable.
+pub fn own_chip(palette: &Palette, on_fill: bool) -> impl Fn(&Theme) -> container::Style {
     let colors = *palette;
     let (on, _) = colors.primary_button();
-    move |_theme| container::Style {
-        text_color: Some(colors.text),
-        border: Border {
-            color: on,
-            width: spacing::BORDER_WIDTH,
-            radius: radius::CORNER.into(),
-        },
-        ..container::Style::default()
+    move |_theme| {
+        let (ink, outline) = if on_fill {
+            (colors.cursor_text, colors.cursor_text)
+        } else {
+            (colors.text, on)
+        };
+        container::Style {
+            text_color: Some(ink),
+            border: Border {
+                color: outline,
+                width: spacing::BORDER_WIDTH,
+                radius: radius::CORNER.into(),
+            },
+            ..container::Style::default()
+        }
     }
 }
 

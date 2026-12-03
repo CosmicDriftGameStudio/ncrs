@@ -58,13 +58,19 @@
       "key": "hermes_column.state_filed",
       "context": "Hover text and status bar word for a file Hermes has put into its place in a target folder; it is in the index.",
       "en": "Filed",
-      "de": "Eingeordnet"
+      "de": "Abgelegt"
     },
     {
       "key": "hermes_column.state_inquiry",
       "context": "Hover text and status bar words for a file Hermes has an open question about; why follows after a colon. Short.",
       "en": "Waiting for you",
       "de": "Wartet auf dich"
+    },
+    {
+      "key": "hermes_column.inquiry_next",
+      "context": "Added to the status bar line of a file Hermes has an open question about, after the reason: what to do next. \"File…\" is the menu entry in the Hermes menu of the row.",
+      "en": " · File… in the row's Hermes menu",
+      "de": " · Einsortieren… im Hermes-Menü der Zeile"
     },
     {
       "key": "hermes_column.state_error",
@@ -542,9 +548,9 @@
     },
     {
       "key": "status.archive_read_only",
-      "context": "Status bar notice when the user tries to do something an archive panel still refuses (move, edit, create a folder or file, rename, search, Hermes actions). Copying into an archive and deleting from it work; everything else is read only. 'Sealed chest compartment' is a wink at the Futurama chest of the app's Hermes theme; the second sentence says what works instead.",
-      "en": "In an archive only copying in and deleting work; copy files out to change them. (Sealed chest compartment)",
-      "de": "Im Archiv geht nur Hineinkopieren und Löschen; zum Ändern erst herauskopieren. (Versiegeltes Brustfach)"
+      "context": "Status bar notice when the user tries to do something an archive panel still refuses (move, edit, create a folder or file, rename, search, Hermes actions). Copying into an archive and deleting from it work; everything else is read only. The second sentence says what works instead.",
+      "en": "In an archive only copying in and deleting work. Copy the files out to change them.",
+      "de": "Im Archiv gehen nur Hineinkopieren und Löschen. Zum Ändern die Dateien erst herauskopieren."
     },
     {
       "key": "status.pack_unavailable",
@@ -939,8 +945,8 @@
     {
       "key": "conflict.choices_note",
       "context": "Dim line in the conflict dialog saying what the three buttons do: keeping the existing file skips only this one, cancelling stops the whole operation, overwriting replaces the existing file. The quoted words are the button labels.",
-      "en": "“Keep existing” skips only this file and the rest goes on. “Cancel operation” stops everything. “Overwrite” replaces the existing file.",
-      "de": "„Vorhandene behalten“ überspringt nur diese Datei, der Rest läuft weiter. „Vorgang abbrechen“ stoppt alles. „Überschreiben“ ersetzt die vorhandene Datei."
+      "en": "“Keep existing” skips only this entry and the rest goes on; “Cancel operation” stops everything.",
+      "de": "„Vorhandene behalten“ überspringt nur diesen Eintrag, der Rest läuft weiter; „Vorgang abbrechen“ stoppt alles."
     },
     {
       "key": "conflict.existing_line",
@@ -1323,8 +1329,8 @@
     {
       "key": "search.no_results_filtered",
       "context": "Empty result area when the search found nothing and filters are chosen. {values} is the list of chosen filter values, for example \"2026, Telekom\". The button to remove the filters stands under it.",
-      "en": "No hits with the filter {values}.",
-      "de": "Keine Treffer mit dem Filter {values}."
+      "en": "No hits for “{query}” with the filter {values}.",
+      "de": "Keine Treffer für „{query}“ mit dem Filter {values}."
     },
     {
       "key": "search.hint",
@@ -1349,12 +1355,6 @@
       "context": "Summary line of the search view in red when the text is not a valid regular expression. Takes the reason, which is English text of the regex parser and stays untranslated.",
       "en": "Invalid regular expression: {reason}",
       "de": "Ungültiger regulärer Ausdruck: {reason}"
-    },
-    {
-      "key": "search.filters_hint",
-      "context": "Dim note under the filter row of the Search view once a filter is set: filters look at the index, not at the files.",
-      "en": "Filters only apply to documents ncrs has read.",
-      "de": "Filter wirken nur auf Dokumente, die ncrs gelesen hat."
     },
     {
       "key": "search.update_report",
@@ -2145,8 +2145,8 @@
     {
       "key": "hermes.status.idle",
       "context": "Word at the start of the Hermes line in the status bar: the pipeline is on, nothing waits and no worker is busy.",
-      "en": "nothing in work",
-      "de": "nichts in Arbeit"
+      "en": "ready",
+      "de": "bereit"
     },
     {
       "key": "hermes.status.working",
@@ -2163,14 +2163,14 @@
     {
       "key": "hermes.status.waiting_one",
       "context": "Part of the Hermes line in the status bar, and the button on the activity page that shows the question: one file of a source waits for an answer of the user. Pairs with hermes.status.waiting_other.",
-      "en": "1 file waits for you",
-      "de": "1 Datei wartet auf dich"
+      "en": "1 file waits for your answer",
+      "de": "1 Datei wartet auf deine Antwort"
     },
     {
       "key": "hermes.status.waiting_other",
       "context": "Part of the Hermes line in the status bar, and the button on the activity page that shows the questions: files of the sources that wait for an answer of the user. {count} is the number, more than one. Pairs with hermes.status.waiting_one.",
-      "en": "{count} files wait for you",
-      "de": "{count} Dateien warten auf dich"
+      "en": "{count} files wait for your answer",
+      "de": "{count} Dateien warten auf deine Antwort"
     },
     {
       "key": "hermes.status.failed",
@@ -2577,8 +2577,8 @@
     {
       "key": "ocr_models.intro_system",
       "context": "Second sentence of the OCR models card intro, shown on macOS only: the system reads scans first and these files are the fallback.",
-      "en": "On this Mac, the built-in macOS text recognition reads first. ncrs only needs these files when it finds nothing.",
-      "de": "Auf diesem Mac liest zuerst die eingebaute Texterkennung von macOS. Diese Dateien braucht ncrs nur, wenn sie nichts erkennt."
+      "en": "On this Mac, the built-in macOS text recognition reads first. ncrs only needs these files when macOS finds nothing on a page.",
+      "de": "Auf diesem Mac liest zuerst die eingebaute Texterkennung von macOS. ncrs braucht diese Dateien nur, wenn macOS auf einer Seite nichts findet."
     },
     {
       "key": "ocr_models.title_installed",
@@ -2840,9 +2840,9 @@
     },
     {
       "key": "ai_model.installed_state",
-      "context": "State shown in the AI model card when the model file is already in place. One word, shown in the success color.",
-      "en": "Installed",
-      "de": "Installiert"
+      "context": "State shown in the AI model card when the model file is already in place. Short sentence, shown in the success color.",
+      "en": "Installed. Hermes uses it on this computer.",
+      "de": "Installiert. Hermes nutzt es auf diesem Rechner."
     },
     {
       "key": "ai_model.turning_on",
@@ -3073,6 +3073,24 @@
       "de": "Eine Auswertung braucht einen Namen."
     },
     {
+      "key": "saved_queries.name_hint",
+      "context": "Dim hint in the dialog of a new report while the name field is empty; explains why Save is grey.",
+      "en": "Enter a name to save.",
+      "de": "Gib einen Namen ein, um zu speichern."
+    },
+    {
+      "key": "saved_queries.nothing_changed",
+      "context": "Dim line above the buttons when a saved report is edited and nothing changed yet; explains why Save is grey.",
+      "en": "Nothing changed",
+      "de": "Nichts geändert"
+    },
+    {
+      "key": "saved_queries.sum_includes_missing",
+      "context": "Dim hint at the sum row of a report when some of the hits are no longer in place.",
+      "en": "including files not found any more",
+      "de": "einschließlich nicht mehr gefundener Dateien"
+    },
+    {
       "key": "saved_queries.problem_failed",
       "context": "Problem on the saved queries page. Takes the error detail.",
       "en": "Failed: {detail}",
@@ -3202,7 +3220,7 @@
       "key": "saved_queries.export_count_of",
       "context": "Value of the number of files the export copies when some of the hits are gone. {copies} is how many are copied, {hits} how many were found, {missing} how many of them are no longer in place.",
       "en": "{copies} of {hits} ({missing} gone)",
-      "de": "{copies} von {hits} ({missing} fehlen)"
+      "de": "{copies} von {hits} ({missing} nicht mehr da)"
     },
     {
       "key": "saved_queries.export_csv",
@@ -3339,8 +3357,8 @@
     {
       "key": "settings.feature_tags_intro",
       "context": "Line under the heading of the tags page on the settings tab. Tags are the keywords Hermes attaches to documents.",
-      "en": "Names Hermes attaches to files. A tick shows them in the file list; a dash on a group: only some.",
-      "de": "Namen, die Hermes an Dateien hängt. Ein Haken zeigt sie in der Dateiliste; Strich an einer Gruppe: nur einige."
+      "en": "Names Hermes attaches to files. Tick on the right: show in the file list. A dash on a group: only some of them.",
+      "de": "Namen, die Hermes an Dateien hängt. Haken rechts: in der Dateiliste zeigen. Strich an einer Gruppe: nur einige davon."
     },
     {
       "key": "settings.feature_reports",
@@ -3536,9 +3554,9 @@
     },
     {
       "key": "activity_page.undone_partly",
-      "context": "Added after the time of a run on the activity page when the user took the run back but at least one file stayed where it is.",
-      "en": "partly undone",
-      "de": "teilweise rückgängig gemacht"
+      "context": "Added after the time of a run on the activity page when the user took the run back but at least one file stayed where it is. {undone} is how many files went back, {total} how many the run had.",
+      "en": "{undone} of {total} undone",
+      "de": "{undone} von {total} rückgängig gemacht"
     },
     {
       "key": "settings.feature_usage",
@@ -3609,8 +3627,8 @@
     {
       "key": "settings.usage_cost_per_million",
       "context": "Label over a number on the usage page: the money per one million tokens.",
-      "en": "Cost per 1M tokens",
-      "de": "Kosten pro 1 Mio. Tokens"
+      "en": "Per 1M tokens",
+      "de": "Je 1 Mio. Tokens"
     },
     {
       "key": "settings.usage_not_reported",
@@ -4261,28 +4279,22 @@
       "de": "Deine frühere Gesamtfreigabe gilt nicht mehr. Gib jede Art von Daten unten einzeln frei, sonst wird nichts gesendet."
     },
     {
-      "key": "settings.ai_consent_covers",
-      "context": "First line under the label of one of three agreements about sending data to an AI server on another computer; the list of what the agreement covers follows. The agreement is given for each server. The word server is meant to be searchable.",
-      "en": "Agreed for this server, covers:",
-      "de": "Freigabe für diesen Server, gilt für:"
-    },
-    {
       "key": "settings.ai_consent_purpose_inbox",
       "context": "Label of one of three agreements about sending data to an AI server on another computer: new documents that arrive in a folder Hermes watches and that Hermes reads to sort them. Hermes is the module that sorts documents.",
-      "en": "Server: incoming documents",
-      "de": "Server: eingehende Dokumente"
+      "en": "Send the text of new documents",
+      "de": "Text neuer Dokumente senden"
     },
     {
       "key": "settings.ai_consent_purpose_archive",
       "context": "Label of one of three agreements about sending data to an AI server on another computer: texts and data of documents that are already filed (the archive), which the rule learning of Hermes shows to the model.",
-      "en": "Server: filed documents",
-      "de": "Server: abgelegte Dokumente"
+      "en": "Send data of filed documents",
+      "de": "Daten abgelegter Dokumente senden"
     },
     {
       "key": "settings.ai_consent_purpose_folders",
       "context": "Label of one of three agreements about sending data to an AI server on another computer: the folder structure with the file names, which the model sees when it chooses a folder, learns how a folder is organised or proposes a file name pattern.",
-      "en": "Server: folders and file names",
-      "de": "Server: Ordner und Dateinamen"
+      "en": "Send folder and file names",
+      "de": "Ordner- und Dateinamen senden"
     },
     {
       "key": "settings.ai_consent_rules_need_both",
@@ -4551,14 +4563,14 @@
     {
       "key": "transfer.conflicts",
       "context": "Warning in the copy and move dialog: some selected names already exist in the target folder. {count} is two or more.",
-      "en": "{count} of these names already exist in the target – the choice below decides",
-      "de": "{count} dieser Namen gibt es im Ziel schon – was dann passiert, steht unten"
+      "en": "{count} of these names already exist in the target – “If the name exists” decides",
+      "de": "{count} dieser Namen gibt es im Ziel schon – „Wenn es den Namen schon gibt“ entscheidet"
     },
     {
       "key": "transfer.conflicts_one",
       "context": "Same as transfer.conflicts for exactly one name that already exists in the target folder.",
-      "en": "One of these names already exists in the target – the choice below decides",
-      "de": "Einen dieser Namen gibt es im Ziel schon – was dann passiert, steht unten"
+      "en": "One of these names already exists in the target – “If the name exists” decides",
+      "de": "Einen dieser Namen gibt es im Ziel schon – „Wenn es den Namen schon gibt“ entscheidet"
     },
     {
       "key": "transfer.target",
@@ -4671,8 +4683,8 @@
     {
       "key": "transfer.progress_hint",
       "context": "Hint in the footer of the progress dialog: the Escape key stops the job. Starts with the key name, keep it.",
-      "en": "Esc cancels, finished files stay. In background it goes on in the status bar.",
-      "de": "Esc bricht ab, fertige Dateien bleiben. Im Hintergrund läuft es in der Statusleiste weiter."
+      "en": "Esc cancels; finished files stay.",
+      "de": "Esc bricht ab, Fertiges bleibt."
     },
     {
       "key": "status.quick_fix_excluded",
@@ -4724,9 +4736,9 @@
     },
     {
       "key": "mail.view.filing_trust",
-      "context": "Small text after a place in the list of places: the rule and how many OKs in a row left its plan as it was, of the number after which it files by itself. {name} is the rule name, {count} and {total} are numbers.",
-      "en": "Rule {name}: {count} of {total} OKs, then automatic",
-      "de": "Regel {name}: {count} von {total} OK, danach automatisch"
+      "context": "Small text after a place in the list of places: the rule and how many OKs in a row left its plan as it was, of the number after which it files by itself. {name} is the rule name, {left} is how many more OKs it needs.",
+      "en": "Rule {name}: {left} more OK, then it files on its own",
+      "de": "Regel {name}: noch {left} OK, dann sortiert sie allein"
     },
     {
       "key": "mail.view.filing_automatic",
@@ -6117,8 +6129,8 @@
     {
       "key": "settings.accounts.remove_question_counts",
       "context": "Question before a mailbox is removed, with what goes along. Takes the name, the number of rules for mail from it, the number of files that lose their link to a mail, the number of mails and the size they take in the index. Nothing is deleted in the mailbox itself.",
-      "en": "{rules} rules for mail from {name} are deleted, {files} files lose their mail link and stay on disk. Everything stays in the mailbox.",
-      "de": "{rules} Regeln für Mails aus {name} werden gelöscht, {files} Dateien verlieren ihre Mail-Verbindung und bleiben auf der Platte. Im Postfach bleibt alles."
+      "en": "{rules} rules for mail from {name} are deleted. {files} files stay on disk, but “Show the mail” no longer finds their mail. Everything stays in the mailbox.",
+      "de": "{rules} Regeln für Mails aus {name} werden gelöscht. {files} Dateien bleiben auf der Platte, „Mail dazu zeigen“ findet zu ihnen aber keine Mail mehr. Im Postfach bleibt alles."
     },
     {
       "key": "settings.accounts.remove_index_note",
@@ -6201,8 +6213,8 @@
     {
       "key": "settings.accounts.state_waits_for",
       "context": "Cell of the State column of the table of mailboxes: this mailbox starts after another one is read. Takes the name of the other one.",
-      "en": "waiting · starts after {name}",
-      "de": "wartet · startet nach {name}"
+      "en": "waits until {name} is done",
+      "de": "wartet, bis {name} fertig ist"
     },
     {
       "key": "settings.accounts.col_account",
@@ -6399,8 +6411,8 @@
     {
       "key": "settings.accounts.learn_counts",
       "context": "Part of the state of the learning row: how many rules were proposed and what became of them. Takes four numbers.",
-      "en": "{taken} of {proposals} suggested rules taken; {automatic} of them file without asking",
-      "de": "{taken} von {proposals} vorgeschlagenen Regeln übernommen; {automatic} davon sortieren ohne Rückfrage ein"
+      "en": "{taken} of {proposals} rules taken, {automatic} file by themselves",
+      "de": "{taken} von {proposals} Regeln übernommen, {automatic} sortieren selbst"
     },
     {
       "key": "settings.accounts.learn_new",
@@ -6525,8 +6537,8 @@
     {
       "key": "settings.accounts.folder_excluded",
       "context": "Short mark after a folder that is not read.",
-      "en": "Excluded",
-      "de": "Ausgeschlossen"
+      "en": "not searched",
+      "de": "nicht durchsucht"
     },
     {
       "key": "settings.accounts.since_stats",
@@ -6681,8 +6693,8 @@
     {
       "key": "settings.accounts.error_unreachable",
       "context": "Error in the mailbox dialog when no connection to the mail server could be made. Takes the server name. Says what to check.",
-      "en": "{host} cannot be reached: it did not answer. Check server and port; in a company network it is often only reachable over VPN.",
-      "de": "{host} ist nicht erreichbar: keine Antwort. Prüfe Server und Port; im Firmennetz ist er oft nur über VPN erreichbar."
+      "en": "{host} does not answer. Check the internet connection and the spelling of the server address, then the port; in a company network it often only works over VPN.",
+      "de": "{host} antwortet nicht. Prüfe die Internetverbindung und die Schreibweise der Serveradresse, dann den Port; im Firmennetz geht es oft nur über VPN."
     },
     {
       "key": "settings.accounts.error_cancelled",
@@ -7934,9 +7946,21 @@
     },
     {
       "key": "tags.delete_question",
-      "context": "Question on the tags page before an own tag is removed from all documents. {tag} is the tag.",
-      "en": "Remove the tag ‘{tag}’ from all documents? The documents stay as they are.",
-      "de": "Das Schlagwort ‚{tag}‘ von allen Dokumenten entfernen? Die Dokumente bleiben unverändert."
+      "context": "Question on the tags page before an own tag is removed from all documents. {tag} is the tag, {count} how many documents have it.",
+      "en": "Remove the tag ‘{tag}’ from {count} documents? The documents stay as they are.",
+      "de": "Das Schlagwort ‚{tag}‘ von {count} Dokumenten entfernen? Die Dokumente bleiben unverändert."
+    },
+    {
+      "key": "tags.group_fixed",
+      "context": "Added after the count of a tag group on the tags page that cannot be renamed or removed (kind, sender, recipient, year).",
+      "en": "· set by Hermes, cannot be changed",
+      "de": "· von Hermes vergeben, nicht änderbar"
+    },
+    {
+      "key": "tags.to_rules",
+      "context": "Button next to the message that an own tag cannot be removed because rules use it: opens the rules.",
+      "en": "Go to rules",
+      "de": "Zu den Regeln"
     },
     {
       "key": "tags.delete_confirm",
@@ -7947,8 +7971,8 @@
     {
       "key": "tags.in_use",
       "context": "Error on the tags page: an own tag cannot be deleted because rules ask for it. {tag} is the tag, {rules} the names of the rules.",
-      "en": "“{tag}” is used by these rules and stays: {rules}. Take it out of them under Filing first.",
-      "de": "„{tag}“ wird von diesen Regeln genutzt und bleibt: {rules}. Nimm es zuerst unter Einsortieren aus diesen Regeln heraus."
+      "en": "‘{tag}’ stays because these rules use it: {rules}. Take it out there first.",
+      "de": "‚{tag}‘ bleibt, weil diese Regeln es nutzen: {rules}. Nimm es dort zuerst heraus."
     },
     {
       "key": "tags.group_count_one",
@@ -8055,14 +8079,14 @@
     {
       "key": "rules.mail_try_lie_hits",
       "context": "Headline of the dry run of a proposed mail rule, in green. {lying} is how many of the matching mails already have their files in the rule's target, {hits} how many mails match.",
-      "en": "{lying} of {hits} matches already lie there",
-      "de": "{lying} von {hits} Treffern liegen so"
+      "en": "{lying} of {hits} matches already lie in the target",
+      "de": "{lying} von {hits} Treffern liegen schon im Ziel"
     },
     {
       "key": "rules.mail_try_lie_before",
       "context": "Dimmed after the headline of the dry run of a proposed mail rule: the same count for the rule before the user changed its conditions. {before_lying} is how many of the {before} mails it took lie in the target already.",
-      "en": "· before {before_lying} of {before}",
-      "de": "· vorher {before_lying} von {before}"
+      "en": "· before your change: {before_lying} of {before}",
+      "de": "· vor deiner Änderung: {before_lying} von {before}"
     },
     {
       "key": "rules.mail_confirm_when",
@@ -8085,8 +8109,8 @@
     {
       "key": "rules.mail_confirm_own_folders",
       "context": "Dimmed note after the folder field of the dialog that confirms a rule proposed from mail. {account} is the name of the mail account.",
-      "en": "only folders of {account}",
-      "de": "nur Ordner von {account}"
+      "en": "folder in the {account} mailbox",
+      "de": "Ordner im Postfach {account}"
     },
     {
       "key": "rules.mail_confirm_folder_shown",
@@ -8379,8 +8403,8 @@
     {
       "key": "document_search.filters_together",
       "context": "Dim note on the Search view while values are chosen: they all apply at once. {values} lists the chosen values joined by the word for and.",
-      "en": "Filters apply together ({values}).",
-      "de": "Filter gelten zusammen ({values})."
+      "en": "Filters apply together ({values}) and only to documents ncrs has read.",
+      "de": "Filter gelten zusammen ({values}) und nur für Dokumente, die ncrs gelesen hat."
     },
     {
       "key": "document_search.filters_and",
@@ -10317,8 +10341,8 @@
     {
       "key": "settings.row_font_note",
       "context": "Note under the Font row on the Appearance page. System is the first option of the list. Monospace means every character is equally wide; the panel columns are measured in characters.",
-      "en": "System uses the system's fixed-width (monospace) font. Only such fonts, because columns are measured in characters.",
-      "de": "System nimmt die Schrift mit fester Zeichenbreite (Monospace) des Systems. Nur solche Schriften, weil Spalten in Zeichen gerechnet werden."
+      "en": "System uses the system's font with equally wide characters (monospace). Only such fonts, so the columns line up.",
+      "de": "System nimmt die Schrift des Systems mit gleich breiten Zeichen (Monospace). Nur solche Schriften, damit die Spalten gerade stehen."
     },
     {
       "key": "settings.font_system",
@@ -10503,8 +10527,8 @@
     {
       "key": "permissions.octal_note",
       "context": "Note beside the octal field in the permissions dialog: typing one number sets the rights of all selected files to the same.",
-      "en": "A number instead of the boxes, e.g. 644: the owner reads and writes, everyone else only reads",
-      "de": "Zahl statt Häkchen, z. B. 644: Besitzer liest und schreibt, alle anderen lesen nur"
+      "en": "A number instead of the boxes, e.g. 600: only the owner reads and writes",
+      "de": "Zahl statt Häkchen, z. B. 600: nur der Besitzer liest und schreibt"
     },
     {
       "key": "permissions.advanced",
@@ -10535,6 +10559,12 @@
       "context": "Option for the contents of folders in the permissions dialog: they get the same rights as set above.",
       "en": "As above",
       "de": "Wie oben"
+    },
+    {
+      "key": "permissions.choice_as_above_rights",
+      "context": "Same option as permissions.choice_as_above, with the rights it sets. {rights} is the rights spelled like ls -l, for example rwxr-xr-x.",
+      "en": "As above ({rights})",
+      "de": "Wie oben ({rights})"
     },
     {
       "key": "permissions.choice_without_execute",
@@ -14049,8 +14079,8 @@
     {
       "key": "store.status_earlier",
       "context": "Status on the Full version page for people who bought ncrs when it still cost money. Their purchase unlocks everything without a new one.",
-      "en": "Unlocked by earlier purchase",
-      "de": "Freigeschaltet durch früheren Kauf"
+      "en": "Unlocked: you bought ncrs when it still cost money",
+      "de": "Freigeschaltet: Du hast ncrs gekauft, als es noch etwas kostete"
     },
     {
       "key": "store.model_note",
@@ -14067,8 +14097,8 @@
     {
       "key": "store.locked_press",
       "context": "Notice of a refused action with the pointer that opens the Full version page. The placeholder {reason} is the sentence that says why the action did not run.",
-      "en": "{reason} Changing files needs the full version – click here or the badge on the right",
-      "de": "{reason} Dateien ändern braucht die Vollversion – hier oder rechts auf das Feld klicken"
+      "en": "{reason} Changing files needs the full version; viewing and searching still work. Press here or open Settings › Full version.",
+      "de": "{reason} Dateien ändern braucht die Vollversion; Ansehen und Suchen gehen weiter. Hier drücken oder Einstellungen › Vollversion."
     },
     {
       "key": "store.badge_trial",
@@ -14085,8 +14115,8 @@
     {
       "key": "store.badge_expired",
       "context": "Hint in the status bar after the trial has ended, pressing it opens the Full version page.",
-      "en": "Trial period over",
-      "de": "Testzeitraum abgelaufen"
+      "en": "Trial over – buy full version",
+      "de": "Testzeitraum abgelaufen – Vollversion kaufen"
     },
     {
       "key": "store.purchase_pending",
@@ -18801,8 +18831,8 @@
     {
       "key": "mail.view.since_day",
       "context": "Says how far back mail is read, in the line under the title of the mail list and in the box over a folder that is loading. {day} is a date.",
-      "en": "since {day}",
-      "de": "ab {day}"
+      "en": "mail since {day}",
+      "de": "Mails ab {day}"
     },
     {
       "key": "mail.view.since_all",
@@ -18819,8 +18849,8 @@
     {
       "key": "mail.view.head_syncing",
       "context": "Right end of the head of the mail list while a folder is read for the first time. {inbox} is how many mails the folder holds so far, {folder} its name, {done} how many mails the account has read in all, {folders} how many folders it has, {unread} how many mails are new. Numbers come with thousands separators.",
-      "en": "so far {inbox} in {folder} · {done} in {folders} folders · {unread} new",
-      "de": "bisher {inbox} im {folder} · {done} in {folders} Ordnern · {unread} neu"
+      "en": "{done} mails loaded from {folders} folders, {inbox} of them in {folder} · {unread} new",
+      "de": "{done} Mails aus {folders} Ordnern geladen, davon {inbox} im {folder} · {unread} neu"
     },
     {
       "key": "mail.view.no_index_title",
@@ -19114,7 +19144,7 @@
       "key": "mail.view.attachment_filed",
       "context": "Line under an attachment that Hermes filed: where the file lies. {path} is the full path of the file.",
       "en": "Filed → {path}",
-      "de": "Eingeordnet → {path}"
+      "de": "Abgelegt → {path}"
     },
     {
       "key": "mail.view.earlier_title",
@@ -19546,7 +19576,7 @@
       "key": "mail.view.status_filed_today",
       "context": "Left part of the status bar over the mail panels, between the place and the Activity link: how many mails Hermes filed by itself today. {count} is the number.",
       "en": "{count} filed automatically today",
-      "de": "heute {count} automatisch eingeordnet"
+      "de": "heute {count} automatisch abgelegt"
     },
     {
       "key": "mail.view.status_activity",
@@ -19652,9 +19682,9 @@
     },
     {
       "key": "mail.view.plan_move",
-      "context": "Button of the plan beside the mail list that files the mails. {count} is how many mails.",
-      "en": "File {count}",
-      "de": "{count} ablegen"
+      "context": "Button of the plan beside the mail list that files the mails. {mails} is how many mails, with the noun.",
+      "en": "File {mails}",
+      "de": "{mails} ablegen"
     },
     {
       "key": "mail.view.status_counts",
@@ -20463,8 +20493,8 @@
     {
       "key": "filing_view.mail_attachment_place",
       "context": "Filing tab for a mailbox: where an attachment goes. {name} is its file name, {target} the short name of the target (T1), {path} the new path inside the target.",
-      "en": "{name} → {target} {path}",
-      "de": "{name} → {target} {path}"
+      "en": "{target} {path}",
+      "de": "{target} {path}"
     },
     {
       "key": "filing_view.mail_chosen",
@@ -20625,8 +20655,8 @@
     {
       "key": "filing_view.mail_taken",
       "context": "Filing tab for a mailbox: third line in red. The name is used by another file in the target, so the mail stays. {target} is the short name of the target (T1), {name} the path it would get.",
-      "en": "Name already taken in the target, mail stays: {target} {name}",
-      "de": "Name im Ziel schon vergeben, Mail bleibt liegen: {target} {name}"
+      "en": "Name already taken in {target}, mail stays",
+      "de": "Name in {target} schon vergeben, Mail bleibt liegen"
     },
     {
       "key": "filing_view.mail_next_attachment",
@@ -20673,8 +20703,8 @@
     {
       "key": "filing_view.mail_figure_in",
       "context": "Filing tab for a mailbox: count in the bar of mails that fit the rules of several targets. {count} is the number, {targets} the short names of the targets (T6 and T7).",
-      "en": "fit {targets}: {count}",
-      "de": "passend für {targets}: {count}"
+      "en": "{count} fit {targets}",
+      "de": "{count} passend für {targets}"
     },
     {
       "key": "filing_view.mail_targets_list",
@@ -21207,8 +21237,8 @@
     {
       "key": "mail.view.compose_not_sent",
       "context": "Status in the head when the mail did not go out. {reason} says why",
-      "en": "Not sent: {reason} · draft stays",
-      "de": "Nicht gesendet: {reason} · Entwurf bleibt"
+      "en": "Not sent: {reason}",
+      "de": "Nicht gesendet: {reason}"
     },
     {
       "key": "mail.view.compose_draft_lies",
@@ -21489,8 +21519,8 @@
     {
       "key": "activity_page.stages_note",
       "context": "Explanation under the title of the stage group on the activity page. {count} is how many OKs in the plan without a change a rule needs before it may ask to become automatic.",
-      "en": "with OK: Hermes puts the mail in the plan and you confirm. automatic: Hermes files without asking. After {count} OKs without a change ncrs asks whether the rule may run by itself; mails already filed that way count too.",
-      "de": "mit OK: Hermes stellt die Mail in den Plan, du bestätigst. automatisch: Hermes legt ab, ohne zu fragen. Nach {count} OKs ohne Änderung fragt ncrs, ob die Regel allein laufen darf; schon so abgelegte Mails zählen mit."
+      "en": "with OK: Hermes asks before every mail; you confirm in the plan.\nautomatic: Hermes files without asking. After {count} OKs without a change, ncrs asks whether the rule may run by itself.",
+      "de": "mit OK: Hermes fragt vor jeder Mail, du bestätigst im Plan.\nautomatisch: Hermes legt ohne Frage ab. Nach {count} OKs ohne Änderung fragt ncrs, ob die Regel allein laufen darf."
     },
     {
       "key": "activity_undo.mail_title",
@@ -21549,14 +21579,14 @@
     {
       "key": "activity_page.undo_stayed_reason_one",
       "context": "Second sentence of the result line after a run was taken back while exactly one file stayed: why it stayed.",
-      "en": "It changed since or its old place is taken, so it is still at its new place. “Show file” opens it there; move or delete it yourself.",
-      "de": "Sie wurde seitdem geändert oder ihr alter Platz ist belegt, deshalb liegt sie noch am neuen Platz. „Datei zeigen“ öffnet sie dort, verschieben oder löschen kannst du sie selbst."
+      "en": "It changed or its old place is taken.",
+      "de": "Sie wurde geändert oder ihr alter Platz ist belegt."
     },
     {
       "key": "activity_page.undo_stayed_reason_many",
       "context": "Second sentence of the result line after a run was taken back while several files stayed: why they stayed.",
-      "en": "They changed since or their old places are taken, so they are still at their new places. “Show file” opens them there; move or delete them yourself.",
-      "de": "Sie wurden seitdem geändert oder ihre alten Plätze sind belegt, deshalb liegen sie noch an den neuen Plätzen. „Datei zeigen“ öffnet sie dort, verschieben oder löschen kannst du sie selbst."
+      "en": "They changed or their old places are taken.",
+      "de": "Sie wurden geändert oder ihre alten Plätze sind belegt."
     },
     {
       "key": "activity_page.mailbox_trouble",
@@ -21579,8 +21609,8 @@
     {
       "key": "activity_page.stage_oks_missing",
       "context": "Second line of a rule on the activity page that is still working with OK. {count} is how many more OKs without a change it needs before Hermes asks to make it automatic.",
-      "en": "{count} more OKs · by hand earlier, with a warning",
-      "de": "noch {count} OKs · früher von Hand, mit Warnung"
+      "en": "{count} more OKs, then ncrs asks",
+      "de": "noch {count} OKs, dann fragt ncrs"
     },
     {
       "key": "activity_page.stage_runs_alone",
@@ -21669,8 +21699,8 @@
     {
       "key": "activity_rule.question_wait",
       "context": "Dim note in the question about a rule on the activity page: what happens until the user answers.",
-      "en": "Until you choose, the rule keeps filing without asking; it leaves the mail you took back alone.",
-      "de": "Bis du wählst, legt die Regel weiter ohne Rückfrage ab; die zurückgeholte Mail fasst sie nicht mehr an."
+      "en": "Until you choose, the rule keeps filing without asking. The mail you took back stays where it is now.",
+      "de": "Bis du wählst, legt die Regel weiter ohne Rückfrage ab. Die zurückgeholte Mail bleibt, wo sie jetzt ist."
     },
     {
       "key": "activity_page.undo_stayed_many",
@@ -21699,8 +21729,8 @@
     {
       "key": "activity_ask.note_earlier_mails",
       "context": "Third line of the question whether a rule may run by itself from now on: how many mails filed earlier by this rule the change covers. {count} is that number.",
-      "en": "{count} earlier mails of this rule are filed the same way.",
-      "de": "Dazu liegen {count} frühere Mails dieser Regel so."
+      "en": "This rule already filed {count} earlier mails the same way.",
+      "de": "{count} frühere Mails hat diese Regel schon genauso abgelegt."
     },
     {
       "key": "activity_ask.note_early",
@@ -21713,6 +21743,18 @@
       "context": "Button that lets a rule run by itself from now on.",
       "en": "Automatic from now on",
       "de": "Ab jetzt automatisch"
+    },
+    {
+      "key": "activity_ask.keep_with_ok",
+      "context": "Button in the question whether a rule may run by itself before it was confirmed often enough: the rule stays at \"with OK\" and keeps asking in the plan.",
+      "en": "Keep \"with OK\"",
+      "de": "Bei „mit OK“ bleiben"
+    },
+    {
+      "key": "activity_page.stage_asking",
+      "context": "Second line of a rule on the activity page that was confirmed often enough: the question whether it may run by itself is open right now.",
+      "en": "ncrs is asking now whether the rule may run by itself",
+      "de": "ncrs fragt jetzt, ob die Regel allein laufen darf"
     },
     {
       "key": "activity_page.stage_since",
@@ -22040,9 +22082,39 @@
     },
     {
       "key": "mail.view.plan_file_and_move",
-      "context": "Button of the mail filing plan that files the attachments and moves the mails. {count}: number of mails.",
-      "en": "File {files}, move {count}",
-      "de": "{files} ablegen, {count} verschieben"
+      "context": "Button of the mail filing plan that files the attachments and moves the mails. {files} is the number of files with its noun, {mails} the number of mails with its noun.",
+      "en": "File {files}, move {mails}",
+      "de": "{files} ablegen, {mails} verschieben"
+    },
+    {
+      "key": "mail.view.count_files",
+      "context": "Number of files with the noun, plural (two or more, or none), in the plan buttons of the mail list.",
+      "en": "{count} files",
+      "de": "{count} Dateien"
+    },
+    {
+      "key": "mail.view.count_files_one",
+      "context": "Exactly one file with the noun, same place as mail.view.count_files.",
+      "en": "1 file",
+      "de": "1 Datei"
+    },
+    {
+      "key": "mail.view.count_mails",
+      "context": "Number of mails with the noun, plural (two or more, or none), in the plan buttons and the count chips of the mail list.",
+      "en": "{count} mails",
+      "de": "{count} Mails"
+    },
+    {
+      "key": "mail.view.count_mails_one",
+      "context": "Exactly one mail with the noun, same place as mail.view.count_mails.",
+      "en": "1 mail",
+      "de": "1 Mail"
+    },
+    {
+      "key": "mail.view.plan_tree_legend",
+      "context": "Dim line under the tree of targets in the mail filing plan. Explains the marks in front of and behind the lines: + is new, = is already there, the arrow says where it comes from.",
+      "en": "+ new · = already there · ← from the mailbox",
+      "de": "+ kommt neu · = schon da · ← kommt aus dem Postfach"
     },
     {
       "key": "mail.view.target_file_and_move",
@@ -22064,9 +22136,9 @@
     },
     {
       "key": "permissions.runs_in_background",
-      "context": "Note in the permissions dialog: the change runs in the background for folders.",
-      "en": "Runs in the background; you can keep working.",
-      "de": "Läuft im Hintergrund, du kannst weiterarbeiten."
+      "context": "Note in the permissions dialog, a sentence of its own after the hint about the check boxes: the change runs in the background for folders.",
+      "en": "It runs in the background.",
+      "de": "Läuft im Hintergrund."
     },
     {
       "key": "remote.hostkey_remembered",
@@ -22149,8 +22221,8 @@
     {
       "key": "rules.form_stage_note",
       "context": "Note under the stage choice of the rule dialog. {done} is how many times in a row the user confirmed the plan of the rule without a change, {of} how many are needed before ncrs offers to run it by itself.",
-      "en": "{done} of {of} OKs without a change, then ncrs asks whether the rule may run by itself",
-      "de": "{done} von {of} OK ohne Änderung, danach fragt ncrs, ob die Regel allein laufen darf"
+      "en": "With OK, Hermes asks before filing each file. After {of} OKs without a change ({done} so far), ncrs asks whether the rule may run by itself.",
+      "de": "Mit OK fragt Hermes vor jedem Ablegen. Nach {of} OKs ohne Änderung ({done} bisher) fragt ncrs, ob die Regel allein laufen darf."
     },
     {
       "key": "sorting.pattern_example",
@@ -22193,6 +22265,12 @@
       "context": "Reason of a read error on the read errors page: after the scan the file could not be looked at. The button Process again is on the same page.",
       "en": "This file could not be checked after the scan.",
       "de": "Diese Datei konnte nach dem Durchsuchen nicht geprüft werden."
+    },
+    {
+      "key": "filing_status.reason_other",
+      "context": "Reason of a read error on the read errors page when the cause is not one ncrs knows. {reason} is the raw message of the system, usually English.",
+      "en": "This file could not be read: {reason}",
+      "de": "Diese Datei ließ sich nicht lesen: {reason}"
     },
     {
       "key": "mail_suggest.taken_on",

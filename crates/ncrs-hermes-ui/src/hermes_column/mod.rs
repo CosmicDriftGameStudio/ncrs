@@ -15,7 +15,7 @@ use ncrs_pipeline::{Snapshot, Task};
 use crate::ui::review_reason;
 use ncrs_config::config::{same_folder, Filing};
 use ncrs_config::file_list_tags::{shown_tags, FileListTags, ShownTags, TagExceptions};
-use ncrs_i18n::Language;
+use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::format;
 
 const MAX_REMEMBERED_INVALIDATIONS: usize = 256;
@@ -281,6 +281,9 @@ impl HermesColumn {
         if let Some(reason) = self.reason_of(path, state, lang) {
             line.push_str(": ");
             line.push_str(&reason);
+        }
+        if state == HermesFileState::Inquiry {
+            line.push_str(lang.text(Msg::HermesColumnInquiryNext));
         }
         Some(line)
     }

@@ -403,7 +403,7 @@ fn edit_dialog<'a>(
             .name()
             .trim()
             .is_empty()
-            .then(|| page_kit::hint(lang.text(Msg::SavedQueriesProblemName), palette)),
+            .then(|| page_kit::hint(lang.text(Msg::SavedQueriesNameHint), palette)),
         palette,
     ));
     if let Some(spec) = state.selected_spec() {
@@ -435,6 +435,12 @@ fn edit_dialog<'a>(
     let can_save = !state.is_busy()
         && !state.name().trim().is_empty()
         && (state.unsaved().is_some() || state.name_is_changed());
+    if !creating && !can_save && !state.is_busy() && !state.name().trim().is_empty() {
+        body = body.push(page_kit::hint(
+            lang.text(Msg::SavedQueriesNothingChanged),
+            palette,
+        ));
+    }
     Frame::new(
         lang.text(if creating {
             Msg::SavedQueriesDialogNew
@@ -499,6 +505,8 @@ fn result_rows<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Vec<Element<'a, Message>> {
+    let sum_hint = (results.missing() > 0)
+        .then(|| page_kit::hint(lang.text(Msg::SavedQueriesSumIncludesMissing), palette));
     let mut rows = vec![page_kit::form_row(
         lang.text(Msg::SavedQueriesSummaryHits),
         page_kit::value(results.hits.len().to_string(), palette),
@@ -517,7 +525,7 @@ fn result_rows<'a>(
                     .join(" · "),
                 palette,
             ),
-            None,
+            sum_hint,
             palette,
         ));
     }

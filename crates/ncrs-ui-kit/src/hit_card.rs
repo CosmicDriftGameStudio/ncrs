@@ -57,6 +57,8 @@ pub struct HitCard<'a, M> {
     pub chips: Vec<String>,
     pub facts: Vec<HitSpan>,
     pub state: Option<HermesFileState>,
+    /// The words of the Hermes mark's tooltip, in the user's language.
+    pub state_tip: String,
     /// The file came by mail: the envelope, with this as its tooltip.
     pub came_by_mail: Option<String>,
     /// The column at the right end exists; a list without a Hermes mark leaves it out.
@@ -206,6 +208,7 @@ pub fn hit_card<'a, M: Clone + 'a>(
         chips,
         facts,
         state,
+        state_tip,
         came_by_mail,
         hermes_column,
         faded,
@@ -280,7 +283,12 @@ pub fn hit_card<'a, M: Clone + 'a>(
         .align_y(alignment::Vertical::Center);
     if let Some(shown) = state {
         let color = glyph_color(theme::hermes_state_color(palette, shown));
-        marks = marks.push(kit::icon(state_icon(shown), color));
+        marks = marks.push(kit::tooltip(
+            kit::icon(state_icon(shown), color),
+            state_tip,
+            iced::widget::tooltip::Position::Top,
+            palette,
+        ));
     }
     if let Some(tip) = came_by_mail {
         marks = marks.push(kit::tooltip(

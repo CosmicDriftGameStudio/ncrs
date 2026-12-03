@@ -195,7 +195,10 @@ fn reason_of(file: &Path, message: &str, lang: Language) -> String {
         Some(FailureKind::CannotBeChecked) => {
             lang.text(Msg::FilingStatusReasonCannotBeChecked).to_owned()
         }
-        None => reason.to_owned(),
+        None => ncrs_i18n::fill_template(
+            lang.text(Msg::FilingStatusReasonOther),
+            &[("{reason}", reason)],
+        ),
     }
 }
 
@@ -241,11 +244,11 @@ mod tests {
         let file = Path::new("/archive/scan.pdf");
         assert_eq!(
             reason_of(file, "/archive/scan.pdf: not a PDF", Language::English),
-            "not a PDF"
+            "This file could not be read: not a PDF"
         );
         assert_eq!(
             reason_of(file, "no text could be read", Language::English),
-            "no text could be read"
+            "This file could not be read: no text could be read"
         );
     }
 }

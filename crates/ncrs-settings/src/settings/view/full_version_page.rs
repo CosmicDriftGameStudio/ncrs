@@ -51,12 +51,14 @@ pub fn full_version_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             },
         ));
     }
-    rows.push(button_row(
-        Msg::StoreRowRestore,
-        StoreButton::Restore,
-        Msg::StoreButtonRestore,
-        Tone::Secondary,
-    ));
+    if !matches!(entitlement, Entitlement::Full(_)) {
+        rows.push(button_row(
+            Msg::StoreRowRestore,
+            StoreButton::Restore,
+            Msg::StoreButtonRestore,
+            Tone::Secondary,
+        ));
+    }
     vec![Group {
         intro: (!matches!(entitlement, Entitlement::Full(_)))
             .then(|| lang.text(Msg::StoreModelNote).to_owned()),

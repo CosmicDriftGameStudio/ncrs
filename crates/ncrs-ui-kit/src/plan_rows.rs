@@ -100,6 +100,26 @@ pub fn plan_action_row<'a, M: Clone + 'a>(
         } else {
             palette.dim_text
         };
+        if at > 0 {
+            let separator_ink = if chosen {
+                palette.cursor_text
+            } else {
+                palette.dim_text
+            };
+            width += spacing::M + format::estimated_width("\u{b7}", font_size::SMALL);
+            strip = strip.push(
+                container(
+                    text("\u{b7}")
+                        .size(font_size::SMALL)
+                        .color(separator_ink)
+                        .wrapping(Wrapping::None),
+                )
+                .padding(Padding {
+                    left: spacing::M,
+                    ..Padding::ZERO
+                }),
+            );
+        }
         let label = text(link.label)
             .size(font_size::SMALL)
             .color(ink)

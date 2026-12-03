@@ -214,6 +214,8 @@ pub enum TagsMessage {
     ToggleOpen(TagGroup),
     /// The link behind a long group.
     Unfold(TagGroup),
+    /// Opens the rules page, from the message that rules hold a tag.
+    ShowRules,
     ToggleTag {
         group: TagGroup,
         tag: String,

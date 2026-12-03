@@ -431,6 +431,13 @@ fn update_rule_form(
         RuleFormMessage::Save => {
             let save = view.begin_save();
             let mail = view.form().map(RuleForm::mail_write).unwrap_or_default();
+            let pattern_missing = save.is_none()
+                && view
+                    .form()
+                    .is_some_and(|form| !form.saving && form.problems().no_target);
+            if pattern_missing {
+                return operation::focus(crate::ui::rules::PATTERN_FIELD_ID);
+            }
             run_rule_save(hermes, save, mail)
         }
         RuleFormMessage::Cancel => {

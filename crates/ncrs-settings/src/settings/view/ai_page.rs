@@ -470,10 +470,7 @@ fn consent_row<'a>(purpose: ConsentPurpose, view: &SettingsView<'a>) -> SettingR
     }
     SettingRow {
         key: (!agreed).then_some(RowKey::Press(SettingsMessage::ConfirmAiConsent(purpose))),
-        description: Some(format!(
-            "{}\n{covers}",
-            lang.text(Msg::SettingsAiConsentCovers)
-        )),
+        description: Some(covers),
         ..simple_row(
             label,
             None,

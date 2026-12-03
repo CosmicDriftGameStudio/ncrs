@@ -649,7 +649,7 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
                 .into()
         }
     };
-    let label = if view.facts.index_missing {
+    let label = if view.facts.index_missing || panel.state.is_empty() {
         Msg::SettingsIndexRowSetup
     } else {
         Msg::SettingsIndexRowEncryption
@@ -674,7 +674,11 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
         marked_controls: Vec::new(),
         label_action: None,
         leading: None,
-        label: format!("{} \u{b7} {}", lang.text(label), panel.state),
+        label: if panel.state.is_empty() {
+            lang.text(label).to_owned()
+        } else {
+            format!("{} \u{b7} {}", lang.text(label), panel.state)
+        },
         ..simple_row(label, None, build(false, None), lang)
     }
     .with_buttons(enabled_of(false), |marked| build(false, marked));

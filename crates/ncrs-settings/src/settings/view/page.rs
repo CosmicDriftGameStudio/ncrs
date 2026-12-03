@@ -64,31 +64,31 @@ pub fn nav<'a>(
     }
     let entries = nav_list(groups, palette);
     let from_config_file = shown.and_then(feature_config_place).is_some();
-    let footer: Element<'a, Message> = if from_config_file {
-        text(lang.text(Msg::SettingsNavFooter))
-            .size(font_size::SMALL)
-            .color(palette.dim_text)
-            .wrapping(Wrapping::Word)
-            .into()
-    } else {
-        container("").into()
-    };
-    container(
-        column![
-            container(search).padding(Padding {
-                bottom: spacing::M,
-                ..Padding::ZERO
-            }),
-            entries,
-            container(footer).padding(spacing::M),
-        ]
-        .height(Length::Fill),
-    )
-    .padding([NAV_PADDING_Y, spacing::M])
-    .width(SETTINGS_NAV_WIDTH)
-    .height(Length::Fill)
-    .style(theme::statusbar(palette))
-    .into()
+    let mut nav = column![
+        container(search).padding(Padding {
+            bottom: spacing::M,
+            ..Padding::ZERO
+        }),
+        entries,
+    ]
+    .height(Length::Fill);
+    if from_config_file {
+        nav = nav.push(
+            container(
+                text(lang.text(Msg::SettingsNavFooter))
+                    .size(font_size::SMALL)
+                    .color(palette.dim_text)
+                    .wrapping(Wrapping::Word),
+            )
+            .padding(spacing::M),
+        );
+    }
+    container(nav)
+        .padding([NAV_PADDING_Y, spacing::M])
+        .width(SETTINGS_NAV_WIDTH)
+        .height(Length::Fill)
+        .style(theme::statusbar(palette))
+        .into()
 }
 
 pub fn heading<'a>(feature: SettingsFeature, view: &SettingsView<'a>) -> Element<'a, Message> {

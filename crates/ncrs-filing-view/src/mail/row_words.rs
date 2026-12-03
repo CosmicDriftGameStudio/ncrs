@@ -22,12 +22,11 @@ pub struct RowWords {
     pub extra: Vec<(String, PlanInk)>,
 }
 
-fn place_words(session: &MailSession, place: &RowPlace, rule: &str, lang: Language) -> String {
+fn place_words(session: &MailSession, place: &RowPlace, lang: Language) -> String {
     say(
         lang,
         Msg::FilingViewMailAttachmentPlace,
         &[
-            ("name", rule),
             ("target", &session.target_number(&place.target, lang)),
             ("path", &file_name_of(&place.relative)),
         ],
@@ -77,11 +76,10 @@ fn exists_words(
 fn attachment_words(
     session: &MailSession,
     attachment: &AttachmentRow,
-    rule: &str,
     lang: Language,
 ) -> (String, PlanInk) {
     match &attachment.state {
-        RowState::Place(place) => (place_words(session, place, rule, lang), PlanInk::New),
+        RowState::Place(place) => (place_words(session, place, lang), PlanInk::New),
         RowState::AlreadyThere { target, path } => {
             (exists_words(session, target, path, lang), PlanInk::Dim)
         }
@@ -136,18 +134,23 @@ fn recognised(session: &MailSession, row: &MailPlanRow, lang: Language) -> Strin
     let read = first_fields(row)
         .and_then(read_words)
         .map(|what| say(lang, Msg::FilingViewMailRecognised, &[("what", &what)]));
-    // The first line of a file that is there already does not name the rule, so this one does.
+    // The first line does not name the rule: this one does, unless the rule is named like the
+    // sender, who stands in the name column already.
     let already_there = matches!(
         row.attachments.first().map(|first| &first.state),
         Some(RowState::AlreadyThere { .. })
     );
-    let rule = row.rule.filter(|_| already_there).map(|rule| {
-        say(
-            lang,
-            Msg::FilingViewMailAskHead,
-            &[("rule", session.rule_name(rule))],
-        )
-    });
+    let sender = row.facts.from.to_lowercase();
+    let rule = row
+        .rule
+        .filter(|rule| already_there || !sender.contains(&session.rule_name(*rule).to_lowercase()))
+        .map(|rule| {
+            say(
+                lang,
+                Msg::FilingViewMailAskHead,
+                &[("rule", session.rule_name(rule))],
+            )
+        });
     // A mail that fits several targets says in each candidate what happens to the mail.
     let note = (super::state::kind_of(row) != Kind::Several).then(|| mail_note(session, row, lang));
     [rule, read, note]
@@ -213,7 +216,7 @@ pub fn row_words(session: &MailSession, row: &MailPlanRow, lang: Language) -> Ro
             PlanInk::Warn,
         ),
         (None, false) => match row.attachments.first() {
-            Some(first) => attachment_words(session, first, &rule, lang),
+            Some(first) => attachment_words(session, first, lang),
             None => (
                 format!("{rule} \u{2192} {}", mail_note(session, row, lang)),
                 PlanInk::New,
@@ -237,7 +240,7 @@ pub fn row_words(session: &MailSession, row: &MailPlanRow, lang: Language) -> Ro
         row.attachments
             .iter()
             .skip(1)
-            .map(|attachment| attachment_words(session, attachment, &rule, lang))
+            .map(|attachment| attachment_words(session, attachment, lang))
             .collect()
     };
     RowWords {

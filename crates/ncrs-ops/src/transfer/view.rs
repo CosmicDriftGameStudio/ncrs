@@ -221,7 +221,7 @@ fn conflict_warning<'a>(
             &[("{count}", &count.to_string())],
         )
     };
-    kit::note_box(text, palette)
+    kit::warning_line(text, palette)
 }
 
 /// The confirmation before F5 or F6 starts anything.

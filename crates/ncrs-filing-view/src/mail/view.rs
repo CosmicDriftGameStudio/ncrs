@@ -5,7 +5,7 @@ use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::activity_rows::{inline_question, InlineQuestion, QuestionTone};
 use ncrs_ui_kit::fkeys_hinted::{view_hinted, SideHint};
-use ncrs_ui_kit::kit::{dim_line, enter_button, error_line, key_button, Tone, ENTER_KEY};
+use ncrs_ui_kit::kit::{button, dim_line, enter_button, error_line, Tone, ENTER_KEY};
 use ncrs_ui_kit::layout::FUNCTION_KEY_COUNT;
 use ncrs_ui_kit::plan_rows::plan_side_line;
 use ncrs_ui_kit::theme::{self, spacing};
@@ -201,16 +201,15 @@ fn automatic_ask<'a>(
             fine_print,
             note: None,
             buttons: vec![
-                key_button(
-                    lang.text(Msg::FilingViewMailAskNotNow),
-                    "Esc",
-                    Some(Message::Mail(MailMessage::Automatic(false))),
+                button(
+                    lang.text(Msg::ActivityAskYes),
+                    Some(Message::Mail(MailMessage::Automatic(true))),
                     Tone::Secondary,
                     ctx.palette,
                 ),
                 enter_button(
-                    lang.text(Msg::ActivityAskYes),
-                    Some(Message::Mail(MailMessage::Automatic(true))),
+                    lang.text(Msg::FilingViewMailAskNotNow),
+                    Some(Message::Mail(MailMessage::Automatic(false))),
                     Tone::Primary,
                     ctx.palette,
                 ),

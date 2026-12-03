@@ -229,29 +229,31 @@ fn mail_after_control<'a>(
         palette,
     ));
     if on {
-        line = line
-            .push(
-                container(page_kit::text_field(
-                    lang.text(Msg::RulesFormMailMoveToPlaceholder),
-                    &form.mail_move_to,
-                    MAIL_MOVE_FIELD_ID,
-                    Some(|typed| send_form(RuleFormMessage::MailMoveTo(typed))),
-                    save.clone(),
-                    palette,
-                ))
-                .width(FOLDER_WIDTH),
-            )
-            .push(page_kit::value_dim(
-                folder_shown(&proposal.account_label, &form.mail_move_to, lang),
+        line = line.push(
+            container(page_kit::text_field(
+                lang.text(Msg::RulesFormMailMoveToPlaceholder),
+                &form.mail_move_to,
+                MAIL_MOVE_FIELD_ID,
+                Some(|typed| send_form(RuleFormMessage::MailMoveTo(typed))),
+                save.clone(),
                 palette,
             ))
-            .push(page_kit::value_dim(
-                fill_template(
-                    lang.text(Msg::RulesMailConfirmOwnFolders),
-                    &[("{account}", &proposal.account_label)],
-                ),
+            .width(FOLDER_WIDTH),
+        );
+        let typed = form.mail_move_to.trim();
+        if format::folder_name_shown(typed, lang) != typed {
+            line = line.push(page_kit::value_dim(
+                folder_shown(&proposal.account_label, &form.mail_move_to, lang),
                 palette,
             ));
+        }
+        line = line.push(page_kit::value_dim(
+            fill_template(
+                lang.text(Msg::RulesMailConfirmOwnFolders),
+                &[("{account}", &proposal.account_label)],
+            ),
+            palette,
+        ));
     }
     line.spacing(GAP_S)
         .align_y(alignment::Vertical::Center)

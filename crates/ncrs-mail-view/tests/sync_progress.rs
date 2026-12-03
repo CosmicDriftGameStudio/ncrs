@@ -96,7 +96,7 @@ fn the_head_line_counts_the_folder_the_account_and_the_new_mails() {
         .filter(|mailbox| mailbox.account == PRIVAT)
         .count();
     let expected = format!(
-        "bisher {} im {} \u{b7} 412 in {folders} Ordnern \u{b7} {} neu",
+        "412 Mails aus {folders} Ordnern geladen, davon {} im {} \u{b7} {} neu",
         ncrs_ui_kit::format::grouped(inbox.total as u64, Language::German),
         inbox.folder_label,
         inbox.unread

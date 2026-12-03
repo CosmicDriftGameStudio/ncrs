@@ -336,7 +336,10 @@ pub fn view<'a, Message: Clone + 'a>(
                         return place_row_alert(
                             format::ellipsize_end(&row.shown_name(lang), name_chars),
                             alert,
-                            format!("{SEPARATOR}{}", format::ellipsize_end(&row.address, left)),
+                            format!(
+                                "{SEPARATOR}{}",
+                                format::ellipsize_middle(&row.address, left)
+                            ),
                             index == selected,
                             on_click(index),
                             palette,

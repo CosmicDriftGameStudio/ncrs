@@ -398,15 +398,15 @@ fn contains_query(haystack: &str, query: &str) -> bool {
 }
 
 /// Whether `feature` is in the list for `query`: its own name, or the name of
-/// any of its settings, matches.
+/// any of its groups or settings, matches.
 fn feature_matches(feature: SettingsFeature, query: &str, view: &SettingsView<'_>) -> bool {
     if query.is_empty() || feature_name_matches(feature, query, view.lang) {
         return true;
     }
-    groups_of(feature, view)
-        .iter()
-        .flat_map(|group| &group.rows)
-        .any(|setting| row_matches(setting, query))
+    groups_of(feature, view).iter().any(|group| {
+        contains_query(&group.title, query)
+            || group.rows.iter().any(|setting| row_matches(setting, query))
+    })
 }
 
 /// The page's label, its theme name or the title of one of its groups that the

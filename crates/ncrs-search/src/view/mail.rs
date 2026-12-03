@@ -206,19 +206,18 @@ pub fn mail_facts(found: &FoundMail, lang: Language, home: &Path) -> Vec<HitSpan
         );
     }
     let lead = parts.join(FACT_SEPARATOR);
-    let mut spans = if !lead.is_empty() {
+    let quoted = lead.is_empty() && (hit.attachment_names.is_empty() || hit.recognised.is_none());
+    let head = if !lead.is_empty() {
         vec![HitSpan::Plain(lead)]
-    } else if hit.attachment_names.is_empty() || hit.recognised.is_none() {
+    } else if quoted {
         snippet_spans(found)
     } else {
         Vec::new()
     };
     if hit.attachment_names.is_empty() {
-        return spans;
+        return head;
     }
-    if !spans.is_empty() {
-        spans.push(HitSpan::Plain(FACT_SEPARATOR.to_owned()));
-    }
+    let mut spans = Vec::new();
     let names = hit.attachment_names.join(", ");
     match &hit.filed_to {
         Some(path) => {
@@ -247,7 +246,16 @@ pub fn mail_facts(found: &FoundMail, lang: Language, home: &Path) -> Vec<HitSpan
             }));
         }
     }
-    spans
+    // The long quote goes last, so that cutting the line never takes the attachment's place.
+    let (first, second) = if quoted { (spans, head) } else { (head, spans) };
+    if first.is_empty() || second.is_empty() {
+        return first.into_iter().chain(second).collect();
+    }
+    first
+        .into_iter()
+        .chain(std::iter::once(HitSpan::Plain(FACT_SEPARATOR.to_owned())))
+        .chain(second)
+        .collect()
 }
 
 /// One mail as the kit's hit card: its subject, where it is, its tags and
@@ -336,6 +344,9 @@ pub fn mail_result_row<'a>(
             chips: mail_chips(found, kinds, lang),
             facts: mail_facts(found, lang, home),
             state,
+            state_tip: state
+                .map(|shown| state_label(shown, lang).to_owned())
+                .unwrap_or_default(),
             came_by_mail: None,
             hermes_column: true,
             faded: hit.gone_since.is_some(),
@@ -446,7 +457,7 @@ mod tests {
     }
 
     #[test]
-    fn a_mail_hermes_knows_nothing_of_shows_its_text_marked_before_the_attachment_below_home() {
+    fn a_mail_hermes_knows_nothing_of_shows_its_attachment_below_home_before_the_marked_text() {
         let mut mail = found(Some(&native_separators("/home/ada/Documents/bill.pdf")));
         mail.hit.recognised = None;
 
@@ -456,9 +467,11 @@ mod tests {
             Path::new(&native_separators("/home/ada")),
         );
 
-        assert_eq!(spans[0], HitSpan::Plain("the text ".to_owned()));
-        assert_eq!(spans[1], HitSpan::Match("around".to_owned()));
-        assert!(written(&spans).ends_with(&native_separators("\u{2192} ~/Documents")));
+        let text = written(&spans);
+        assert!(text.starts_with("Attachment "));
+        assert!(text.contains(&native_separators("\u{2192} ~/Documents")));
+        assert!(text.ends_with("the text around the words"));
+        assert!(spans.contains(&HitSpan::Match("around".to_owned())));
     }
 
     #[test]

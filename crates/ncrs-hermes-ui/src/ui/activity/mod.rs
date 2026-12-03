@@ -649,12 +649,29 @@ fn batch_row<'a>(
             || state
                 .result()
                 .is_some_and(|result| batch.moves.iter().any(|(_, to)| result.stayed.contains(to)));
-        let undone_word = if stayed {
-            Msg::ActivityPageUndonePartly
+        let stayed_count = if batch.stayed.is_empty() {
+            state.result().map_or(0, |result| {
+                batch
+                    .moves
+                    .iter()
+                    .filter(|(_, to)| result.stayed.contains(to))
+                    .count()
+            })
         } else {
-            Msg::ActivityPageUndone
+            batch.stayed.len()
         };
-        detail = format!("{detail} \u{b7} {} {undone_at}", lang.text(undone_word))
+        let undone_word = if stayed && stayed_count > 0 && stayed_count < batch.moves.len() {
+            fill_template(
+                lang.text(Msg::ActivityPageUndonePartly),
+                &[
+                    ("{undone}", &(batch.moves.len() - stayed_count).to_string()),
+                    ("{total}", &batch.moves.len().to_string()),
+                ],
+            )
+        } else {
+            lang.text(Msg::ActivityPageUndone).to_owned()
+        };
+        detail = format!("{detail} \u{b7} {undone_word} {undone_at}")
             .trim_end()
             .to_owned();
     }

@@ -70,7 +70,7 @@ pub fn removable_chip<'a, M: Clone + 'a>(
         .align_y(alignment::Vertical::Center),
     )
     .padding([1.0, spacing::XS])
-    .style(theme::own_chip(palette))
+    .style(theme::own_chip(palette, false))
     .into()
 }
 

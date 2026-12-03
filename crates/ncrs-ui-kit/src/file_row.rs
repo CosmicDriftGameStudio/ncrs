@@ -581,7 +581,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
                     .wrapping(text::Wrapping::None);
                 let boxed = container(label).padding([0.0, spacing::XS]);
                 if chip.own {
-                    boxed.style(theme::own_chip(&self.palette)).into()
+                    boxed.style(theme::own_chip(&self.palette, on_fill)).into()
                 } else {
                     boxed.style(theme::chip(&self.palette, on_fill)).into()
                 }

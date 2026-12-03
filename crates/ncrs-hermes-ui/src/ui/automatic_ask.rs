@@ -115,7 +115,7 @@ pub fn inline<'a>(
             ),
             Msg::ActivityAskNoteEarly,
             Msg::RulesAutomaticConfirmAnyway,
-            Msg::DialogCancel,
+            Msg::ActivityAskKeepWithOk,
         )
     };
     inline_question(
@@ -146,28 +146,15 @@ pub fn inline<'a>(
                 lines
             },
             note: None,
-            buttons: if enough {
-                vec![
-                    kit::key_button(
-                        lang.text(later),
-                        "Esc",
-                        Some(answer(false)),
-                        Tone::Secondary,
-                        palette,
-                    ),
-                    kit::enter_button(lang.text(yes), Some(answer(true)), Tone::Primary, palette),
-                ]
-            } else {
-                vec![
-                    kit::button(lang.text(yes), Some(answer(true)), Tone::Secondary, palette),
-                    kit::enter_button(
-                        lang.text(later),
-                        Some(answer(false)),
-                        Tone::Primary,
-                        palette,
-                    ),
-                ]
-            },
+            buttons: vec![
+                kit::button(lang.text(yes), Some(answer(true)), Tone::Secondary, palette),
+                kit::enter_button(
+                    lang.text(later),
+                    Some(answer(false)),
+                    Tone::Primary,
+                    palette,
+                ),
+            ],
         },
         palette,
     )

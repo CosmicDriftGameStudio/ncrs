@@ -170,7 +170,9 @@ pub fn card_dialog<'a>(
             palette,
         )]
         .spacing(spacing::M);
-        if let Some((reason, _)) = error_words(card, lang) {
+        if let Some((reason, _)) =
+            error_words(card, lang).filter(|_| card.error != Some(MailError::PasswordRejected))
+        {
             check_line = check_line.push(error_line(format!("\u{26a0} {reason}"), palette));
         }
         lines.push(check_line.into());
@@ -365,7 +367,15 @@ fn password_field_of<'a>(
         palette,
     );
     if card.error == Some(MailError::PasswordRejected) {
-        error_outlined(field, palette)
+        let outlined = error_outlined(field, palette);
+        match error_words(card, lang) {
+            Some((reason, _)) if card.kind == MailKind::Imap => {
+                column![outlined, error_line(format!("\u{26a0} {reason}"), palette)]
+                    .spacing(spacing::XS)
+                    .into()
+            }
+            _ => outlined,
+        }
     } else {
         field
     }

@@ -142,7 +142,7 @@ fn the_delete_question_has_its_button_and_a_refused_delete_names_the_rules() {
     assert!(shows(asking, "Remove tag"));
     assert!(shows(
         refused_delete(),
-        "“steuer” is used by these rules and stays: Company A. Take it out of them under Filing first."
+        "‘steuer’ stays because these rules use it: Company A. Take it out there first."
     ));
 }
 
