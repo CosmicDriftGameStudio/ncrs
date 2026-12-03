@@ -113,7 +113,9 @@ fn probe_view<'a, M: 'a>(heading: String, probe: MailProbe, palette: &Palette) -
                         .push(page_kit::value_in(result.good, palette.success))
                         .push(page_kit::value_dim(result.rest, palette))
                         .spacing(GAP_S)
-                        .align_y(alignment::Vertical::Center),
+                        .align_y(alignment::Vertical::Center)
+                        .wrap()
+                        .vertical_spacing(GAP_XS),
                 )
                 .push(page_kit::hint(result.explain, palette));
             let mut mails: Vec<Element<'a, M>> = result

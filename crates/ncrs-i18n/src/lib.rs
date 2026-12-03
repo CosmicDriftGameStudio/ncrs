@@ -790,6 +790,21 @@ mod tests {
             );
         }
     }
+
+    /// The build copies the texts as they are, so a `\n` in strings.json reaches
+    /// the screen as a backslash and an n.
+    #[test]
+    fn no_text_carries_a_line_break() {
+        for msg in ALL {
+            for lang in [Language::English, Language::German] {
+                let text = lang.text(*msg);
+                assert!(
+                    !text.contains('\n') && !text.contains("\\n"),
+                    "{msg:?} has a line break in {lang:?}"
+                );
+            }
+        }
+    }
 }
 
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the

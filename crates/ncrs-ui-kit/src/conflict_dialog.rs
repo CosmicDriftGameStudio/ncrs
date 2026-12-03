@@ -100,9 +100,12 @@ pub fn conflict_dialog<'a, M: Clone + 'a>(
             ));
         }
     }
-    if dialog.folder {
-        body = body.push(kit::dim(lang.text(Msg::ConflictMergeNote), palette));
-    }
+    let button_note = if dialog.folder {
+        Msg::ConflictMergeNote
+    } else {
+        Msg::ConflictOverwriteNote
+    };
+    body = body.push(kit::dim(lang.text(button_note), palette));
     body = body.push(kit::dim(lang.text(Msg::ConflictChoicesNote), palette));
 
     // The checkbox state comes from the app, not from here: the view is pure.

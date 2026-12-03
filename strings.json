@@ -967,6 +967,12 @@
       "de": "Zusammenführen kopiert hinein und ersetzt gleichnamige Dateien, alles andere bleibt."
     },
     {
+      "key": "conflict.overwrite_note",
+      "context": "Dim line in the conflict dialog when a file is copied onto a file of the same name: says what the Overwrite button does. The existing file is replaced and does not go to the trash.",
+      "en": "Overwrite replaces the existing file; the old one does not go to the trash.",
+      "de": "Überschreiben ersetzt die vorhandene Datei; die alte kommt nicht in den Papierkorb."
+    },
+    {
       "key": "conflict.cancel",
       "context": "Button: stop the whole operation, not just this file. Verb. Must be clearly distinct from conflict.keep, which skips one file and continues.",
       "en": "Cancel operation",
@@ -21519,8 +21525,8 @@
     {
       "key": "activity_page.stages_note",
       "context": "Explanation under the title of the stage group on the activity page. {count} is how many OKs in the plan without a change a rule needs before it may ask to become automatic.",
-      "en": "with OK: Hermes asks before every mail; you confirm in the plan.\nautomatic: Hermes files without asking. After {count} OKs without a change, ncrs asks whether the rule may run by itself.",
-      "de": "mit OK: Hermes fragt vor jeder Mail, du bestätigst im Plan.\nautomatisch: Hermes legt ohne Frage ab. Nach {count} OKs ohne Änderung fragt ncrs, ob die Regel allein laufen darf."
+      "en": "with OK: Hermes asks before every mail, you confirm in the plan. automatic: Hermes files without asking. After {count} OKs without a change, ncrs asks whether the rule may run by itself.",
+      "de": "mit OK: Hermes fragt vor jeder Mail, du bestätigst im Plan. automatisch: Hermes legt ohne Frage ab. Nach {count} OKs ohne Änderung fragt ncrs, ob die Regel allein laufen darf."
     },
     {
       "key": "activity_undo.mail_title",

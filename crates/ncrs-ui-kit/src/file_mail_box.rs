@@ -61,7 +61,8 @@ pub fn mail_box_dim<'a, M: 'a>(content: String, palette: &Palette) -> Element<'a
         .into()
 }
 
-/// The reason: an icon, the sentence in `ink` and a dim tail.
+/// The reason: an icon, the sentence in `ink` and, below it under the sentence, a dim tail
+/// that wraps inside the box.
 pub fn mail_box_reason<'a, M: 'a>(
     icon: Icon,
     icon_ink: Color,
@@ -70,7 +71,7 @@ pub fn mail_box_reason<'a, M: 'a>(
     dim_tail: Option<String>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut line = row![
+    let line = row![
         kit::icon(icon, icon_ink),
         text(content)
             .size(font_size::BODY)
@@ -79,15 +80,20 @@ pub fn mail_box_reason<'a, M: 'a>(
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
-    if let Some(tail) = dim_tail {
-        line = line.push(
-            text(format!("· {tail}"))
+    let Some(tail) = dim_tail else {
+        return line.into();
+    };
+    column![
+        line,
+        container(
+            text(tail)
                 .size(font_size::BODY)
                 .color(palette.dim_text)
-                .wrapping(Wrapping::None),
-        );
-    }
-    line.into()
+                .wrapping(Wrapping::Word),
+        )
+        .padding(Padding::ZERO.left(STEP_INDENT)),
+    ]
+    .into()
 }
 
 /// The steps that help, as buttons that wrap to a second line when the box is narrow. A step
