@@ -5,6 +5,7 @@ use iced::{alignment, Element, Length, Padding};
 use super::*;
 use crate::message::SettingsMessage;
 use crate::settings::*;
+use ncrs_ai::ConsentPurpose;
 use ncrs_config::config::ConfigError;
 use ncrs_config::SettingsFeature;
 use ncrs_i18n::fill_template;
@@ -106,9 +107,15 @@ pub fn heading<'a>(feature: SettingsFeature, view: &SettingsView<'a>) -> Element
         );
     }
     title = title.push(container("").width(Length::Fill));
-    if let Some(place) = feature_config_place(feature) {
-        title = title.push(mono(place.to_owned(), palette.dim_text));
-    }
+    let title: Element<'a, Message> = match feature_config_place(feature) {
+        Some(place) => kit::tooltip(
+            title,
+            place,
+            iced::widget::tooltip::Position::Bottom,
+            palette,
+        ),
+        None => title.into(),
+    };
     column![
         title,
         kit::dim(lang.text(feature_intro(feature)).to_owned(), palette)
@@ -147,6 +154,21 @@ pub fn page<'a>(shown: Option<SettingsFeature>, view: &SettingsView<'a>) -> Elem
                     ..Padding::ZERO
                 },
             ),
+        );
+    }
+    if feature == SettingsFeature::Ai
+        && view.state.server_agreed(ConsentPurpose::Inbox).is_some()
+        && view.state.legacy_agreement_dropped()
+    {
+        body = body.push(
+            container(kit::warning_box(
+                lang.text(Msg::SettingsAiConsentLegacyDropped).to_owned(),
+                palette,
+            ))
+            .padding(Padding {
+                top: spacing::M,
+                ..Padding::ZERO
+            }),
         );
     }
     let focus = view.state.focus;

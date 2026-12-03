@@ -193,11 +193,13 @@ impl App {
                                 self.sandbox.active,
                                 &self.active_panel().path,
                             ),
-                            on_failure_press: self
-                                .job_error
-                                .is_some()
-                                .then(|| self.job_error_press.clone())
-                                .flatten(),
+                            on_failure_press: if self.job_error.is_some() {
+                                self.job_error_press.clone()
+                            } else {
+                                self.config_error
+                                    .is_some()
+                                    .then_some(Message::OpenConfigFile)
+                            },
                             blocked_by_sandbox: cfg!(target_os = "macos") && self.sandbox.active,
                             notice: self.notice.as_deref(),
                             hermes_line: self.hermes_line(),
@@ -219,7 +221,9 @@ impl App {
                                 )
                             }),
                             date_format: self.columns.date_format,
-                            mail_trouble: self.mail_trouble_line(),
+                            mail_trouble: self
+                                .mail_trouble_line()
+                                .map(|line| (line, Message::OpenAccounts)),
                             mail: self.mail_status(),
                             mail_sync: self.file_panels_mail_sync(),
                         },

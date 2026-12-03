@@ -1,7 +1,7 @@
 //! The drive menu for Alt+F1 and Alt+F2: one row per place, the highlighted one
 //! is where Enter goes. Below the drives come the favourite folders.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::widget::{column, Column};
 use iced::{Element, Size};
@@ -201,6 +201,8 @@ pub struct MenuRows<'a> {
     pub servers: &'a [ServerRow],
     /// The last row: the trash, named for what this build can show of it.
     pub trash: Option<Msg>,
+    /// Paths under it are shown with `~`, which leaves more room for the folder name.
+    pub home: &'a Path,
 }
 
 /// What a click on a row and closing the menu send.
@@ -213,6 +215,10 @@ impl<Message> std::fmt::Debug for MenuMessages<'_, Message> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MenuMessages").finish_non_exhaustive()
     }
+}
+
+fn home_shortened(path: &str, home: &Path) -> String {
+    format::home_relative(Path::new(path), home)
 }
 
 /// How many characters of a row's text fit into `width`: measured at the size the rows draw
@@ -239,6 +245,7 @@ pub fn view<'a, Message: Clone + 'a>(
         mailboxes,
         servers,
         trash,
+        home,
     } = listed;
     let (subtitle, theme_name) = match side {
         PanelSide::Left => (Msg::VolumesSubtitleLeft, FuturamaName::ActionDriveMenuLeft),
@@ -354,7 +361,7 @@ pub fn view<'a, Message: Clone + 'a>(
             };
             kit::place_row(
                 shown_name,
-                format::ellipsize_keeping_folder(&path, path_chars),
+                format::ellipsize_keeping_folder(&home_shortened(&path, home), path_chars),
                 present,
                 is_selected,
                 on_click(index),

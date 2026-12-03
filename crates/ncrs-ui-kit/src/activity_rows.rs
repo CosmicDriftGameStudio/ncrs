@@ -71,6 +71,8 @@ pub struct RunRow<M> {
     pub is_open: bool,
     pub on_fold: Option<M>,
     pub title: String,
+    /// What a hover over the arrow says: that it shows the files.
+    pub fold_tip: String,
     pub chip: Option<(String, ChipTone)>,
     /// Rule or source and the time, dim, behind the chip.
     pub detail: String,
@@ -87,7 +89,8 @@ pub fn run_row<'a, M: Clone + 'a>(head: RunRow<M>, palette: &Palette) -> Setting
         if head.is_open { FOLD_OPEN } else { FOLD_SHUT },
         head.on_fold,
         Tone::Secondary,
-    );
+    )
+    .with_tip(head.fold_tip.clone());
     let mut presses = pressable(std::slice::from_ref(&fold));
     presses.extend(pressable(&head.buttons));
     let before_buttons = usize::from(fold.message.is_some());

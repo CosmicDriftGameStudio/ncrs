@@ -216,6 +216,14 @@ fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
             view,
         )
     }));
+    rows.push(add_folder_row(
+        AddAs::Indexed,
+        locations
+            .is_empty()
+            .then_some(Msg::SettingsIndexFoldersEmpty),
+        Vec::new(),
+        view,
+    ));
     if !used_for_sorting.is_empty() {
         rows.push(SettingRow::adding_buttons(
             Some(lang.text(Msg::SettingsIndexSortingNote).to_owned()),
@@ -240,14 +248,6 @@ fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
             view.palette,
         ));
     }
-    rows.push(add_folder_row(
-        AddAs::Indexed,
-        locations
-            .is_empty()
-            .then_some(Msg::SettingsIndexFoldersEmpty),
-        Vec::new(),
-        view,
-    ));
     rows
 }
 
@@ -315,10 +315,21 @@ fn ocr_section_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
             load_button(SettingsMessage::OpenOcrModels, view),
         )
     };
+    let (fallback_label, fallback_note) = if view.facts.system_reads_scans {
+        (
+            Msg::SettingsIndexRowOcrFallback,
+            Msg::SettingsIndexRowOcrFallbackNote,
+        )
+    } else {
+        (
+            Msg::SettingsIndexRowOcrFallbackOther,
+            Msg::SettingsIndexRowOcrFallbackNoteOther,
+        )
+    };
     rows.push(
         simple_row(
-            Msg::SettingsIndexRowOcrFallback,
-            Some(Msg::SettingsIndexRowOcrFallbackNote),
+            fallback_label,
+            Some(fallback_note),
             model_control(lang.text(state).to_owned(), color, vec![button]),
             lang,
         )

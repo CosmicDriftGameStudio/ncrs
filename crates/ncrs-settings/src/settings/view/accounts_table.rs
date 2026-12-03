@@ -366,7 +366,7 @@ mod tests {
         let account = posteo();
         let facts = MailAccountFacts::default();
         let (state, failed) = state_text(&account, Some(&facts), Language::German);
-        assert_eq!(state, "noch nicht abgeglichen");
+        assert_eq!(state, "erster Abgleich startet gleich");
         assert!(!failed);
     }
 

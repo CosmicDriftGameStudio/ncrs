@@ -8,7 +8,7 @@ use ncrs_config::config::{Filing, TargetSetting};
 use ncrs_config::palette::Palette;
 use ncrs_filing::rules_work::{SortTryRow, SortTryState};
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{DocumentFields, Kinds, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
+use ncrs_index::{ConditionKind, DocumentFields, Kinds, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_intake::{render_pattern_in, FILING_PLACEHOLDERS};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
@@ -174,21 +174,26 @@ fn form_dialog<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::key_button(
-            lang.text(Msg::RulesFormCancel),
-            "Esc",
-            Some(send_form(RuleFormMessage::Cancel)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
-            lang.text(save_label),
-            (form.is_changed() && !form.saving).then(|| send_form(RuleFormMessage::Save)),
-            Tone::Primary,
-            palette,
-        ),
-    ])
+    .buttons(
+        (!form.is_changed())
+            .then(|| kit::dim(lang.text(Msg::RulesFormUnchanged), palette))
+            .into_iter()
+            .chain([
+                kit::button(
+                    lang.text(Msg::RulesFormCancel),
+                    Some(send_form(RuleFormMessage::Cancel)),
+                    Tone::Secondary,
+                    palette,
+                ),
+                kit::button(
+                    lang.text(save_label),
+                    (form.is_changed() && !form.saving).then(|| send_form(RuleFormMessage::Save)),
+                    Tone::Primary,
+                    palette,
+                ),
+            ])
+            .collect(),
+    )
     .on_close(send_form(RuleFormMessage::Cancel))
     .hints(KeyHints {
         enter: false,
@@ -457,7 +462,7 @@ fn try_rows<'a>(
         .targets
         .iter()
         .position(|setting| setting.target.id == form.destination)
-        .map(|index| format!("T{}", index + 1));
+        .map(|index| format::target_number(index, lang));
     let mut rows: Vec<Element<'a, Message>> = vec![
         page_kit::section(lang.text(Msg::RulesTryHeading), palette),
         page_kit::hint(lang.text(Msg::RulesTryExplain), palette),
@@ -561,7 +566,7 @@ pub(in crate::ui) fn pattern_result(form: &RuleForm, lang: Language) -> Option<S
     };
     from_trial
         .or_else(|| first_mail_file(form))
-        .or_else(|| example_path(&form.pattern, lang))
+        .or_else(|| example_path(form, lang))
 }
 
 /// The first attachment the dry run over the mails would file, below its target folder.
@@ -577,9 +582,25 @@ fn first_mail_file(form: &RuleForm) -> Option<String> {
     Some(below_target.display().to_string())
 }
 
-fn example_path(pattern: &str, lang: Language) -> Option<String> {
+/// The sender of the example document is the one the rule asks for, so the preview
+/// matches the conditions next to it.
+fn example_sender(form: &RuleForm, lang: Language) -> String {
+    form.conditions
+        .rows
+        .iter()
+        .find(|condition| condition.kind == ConditionKind::Sender && !condition.negated)
+        .map(|condition| condition.value.trim())
+        .filter(|value| !value.is_empty())
+        .map_or_else(
+            || lang.text(Msg::FilingPiecesExampleSender).to_owned(),
+            str::to_owned,
+        )
+}
+
+fn example_path(form: &RuleForm, lang: Language) -> Option<String> {
+    let pattern = form.pattern.as_str();
     let fields = DocumentFields {
-        sender: Some("Telekom".to_owned()),
+        sender: Some(example_sender(form, lang)),
         recipient: Some(lang.text(Msg::FilingPiecesExampleRecipient).to_owned()),
         kind: Some(lang.text(Msg::FilingPiecesExampleKind).to_owned()),
         date: NaiveDate::from_ymd_opt(2026, 3, 9),
@@ -595,7 +616,7 @@ fn example_path(pattern: &str, lang: Language) -> Option<String> {
 }
 
 /// "T2 · Company": the chip's number and what the target is called.
-fn target_label(index: usize, setting: &TargetSetting) -> String {
+fn target_label(index: usize, setting: &TargetSetting, lang: Language) -> String {
     let target = &setting.target;
     let name = if target.name.is_empty() {
         target
@@ -605,7 +626,7 @@ fn target_label(index: usize, setting: &TargetSetting) -> String {
     } else {
         target.name.clone()
     };
-    format!("T{} · {name}", index + 1)
+    format!("{} · {name}", format::target_number(index, lang))
 }
 
 fn destination_row<'a>(
@@ -616,7 +637,7 @@ fn destination_row<'a>(
 ) -> Element<'a, Message> {
     page_kit::form_row(
         lang.text(Msg::SortingRuleTarget),
-        destination_control(form, filing, palette),
+        destination_control(form, filing, lang, palette),
         None,
         palette,
     )
@@ -625,6 +646,7 @@ fn destination_row<'a>(
 pub(in crate::ui) fn destination_control<'a>(
     form: &RuleForm,
     filing: &Filing,
+    lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
     let items: Vec<MenuItem<Message>> = filing
@@ -633,7 +655,7 @@ pub(in crate::ui) fn destination_control<'a>(
         .enumerate()
         .map(|(index, setting)| {
             MenuItem::new(
-                target_label(index, setting),
+                target_label(index, setting, lang),
                 send_form(RuleFormMessage::Destination(setting.target.id.clone())),
             )
         })
@@ -647,6 +669,21 @@ pub(in crate::ui) fn destination_control<'a>(
 }
 
 fn pattern_row<'a>(form: &'a RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {
+    page_kit::form_row(
+        lang.text(Msg::SortingRulePattern),
+        pattern_control(form, send_form(RuleFormMessage::Save), lang, palette),
+        None,
+        palette,
+    )
+}
+
+/// The pattern as a field with the block chips and the example it makes.
+pub(in crate::ui) fn pattern_control<'a>(
+    form: &'a RuleForm,
+    on_submit: Message,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
     let tokens: Vec<(String, Message)> = FILING_PLACEHOLDERS
         .iter()
         .map(|&name| {
@@ -672,21 +709,17 @@ fn pattern_row<'a>(form: &'a RuleForm, lang: Language, palette: &Palette) -> Ele
     } else {
         None
     };
-    page_kit::form_row(
-        lang.text(Msg::SortingRulePattern),
-        kit::pattern_field(
-            PatternField {
-                value: &form.pattern,
-                id: PATTERN_FIELD_ID,
-                on_input: Box::new(|typed| send_form(RuleFormMessage::Pattern(typed))),
-                on_submit: send_form(RuleFormMessage::Save),
-                tokens: &labelled,
-                preview,
-                problem,
-            },
-            palette,
-        ),
-        None,
+    kit::pattern_field(
+        PatternField {
+            value: &form.pattern,
+            id: PATTERN_FIELD_ID,
+            on_input: Box::new(|typed| send_form(RuleFormMessage::Pattern(typed))),
+            on_submit,
+            placeholder: lang.text(Msg::SortingPatternPlaceholder),
+            tokens: &labelled,
+            preview,
+            problem,
+        },
         palette,
     )
 }

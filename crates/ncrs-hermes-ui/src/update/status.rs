@@ -240,6 +240,7 @@ fn filing_status_step(
             let files: Vec<_> = hermes
                 .filing_status
                 .errors_newest_first()
+                .filter(|error| crate::ui::filing_status::retry_helps(&error.file, &error.message))
                 .map(|error| error.file.clone())
                 .collect();
             if !files.is_empty() {

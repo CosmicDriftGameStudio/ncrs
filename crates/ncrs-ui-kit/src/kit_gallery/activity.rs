@@ -35,6 +35,7 @@ fn the_runs_and_mails_of_the_journal_look_the_same() {
                     is_open: open,
                     on_fold: Some(()),
                     title: title.to_owned(),
+                    fold_tip: "Dateien zeigen".to_owned(),
                     chip: chip.map(|(word, tone)| (word.to_owned(), tone)),
                     detail: detail.to_owned(),
                     count: count.to_owned(),

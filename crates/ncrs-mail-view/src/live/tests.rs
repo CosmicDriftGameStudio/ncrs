@@ -312,7 +312,7 @@ fn a_mail_with_a_filed_attachment_says_where_the_file_lies() {
     assert_eq!(
         filed.detail,
         ncrs_ui_kit::snapshot_support::native_separators(
-            "Erkannt: Rechnung \u{b7} \u{2192} ~/Documents/Rechnungen/2026/2026-11-21 Rechnung.pdf"
+            "Erkannt: Rechnung \u{b7} \u{2192} ~/Documents/Rechnungen/2026/2026-11-21 R\u{2026}ung.pdf"
         )
     );
     let plain = items.iter().find(|item| item.id != mail).unwrap();

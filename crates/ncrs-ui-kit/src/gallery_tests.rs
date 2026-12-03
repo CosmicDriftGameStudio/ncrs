@@ -633,6 +633,7 @@ mod filing_blocks_ui_tests {
                     id: "gallery-pattern",
                     on_input: Box::new(|_| ()),
                     on_submit: (),
+                    placeholder: "e.g. {year}/{sender}",
                     tokens: &TOKENS,
                     preview: preview.map(str::to_owned),
                     problem: problem.map(str::to_owned),

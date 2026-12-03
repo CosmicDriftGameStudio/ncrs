@@ -11,7 +11,8 @@ use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use ncrs_ai::{ModelFileError, ModelPin, PartialDownload, LOCAL_MODEL};
 
@@ -64,6 +65,9 @@ impl fmt::Display for DownloadError {
     }
 }
 
+/// How long the speed is watched before a time left is shown.
+const MIN_SPEED_WINDOW: Duration = Duration::from_secs(3);
+
 /// The right to download into one folder, handed out by the card's button and
 /// by nothing else. `stop` on the card ends the download it belongs to.
 #[derive(Debug)]
@@ -101,6 +105,10 @@ pub struct AiModelCard {
     error: Option<DownloadError>,
     cancel: Option<Arc<AtomicBool>>,
     received: Arc<AtomicU64>,
+    /// The first reading of `received` that the view saw, with its time: the
+    /// download's speed counts from there, so bytes of an earlier run do not
+    /// make it look faster.
+    first_sample: Arc<Mutex<Option<(Instant, u64)>>>,
     /// The file was complete when the card opened.
     installed: bool,
     /// This card's download just ended with the file in place.
@@ -131,6 +139,7 @@ impl AiModelCard {
             error: None,
             cancel: None,
             received: Arc::new(AtomicU64::new(0)),
+            first_sample: Arc::new(Mutex::new(None)),
             installed: false,
             finished: false,
             outcome: None,
@@ -190,6 +199,25 @@ impl AiModelCard {
             .then(|| (self.received.load(Ordering::Relaxed), LOCAL_MODEL.size))
     }
 
+    /// Whole minutes the running download still needs at the speed seen so far,
+    /// rounded up; `None` until there are a few seconds of data to go by.
+    pub fn minutes_left(&self, now: Instant) -> Option<u64> {
+        let (received, total) = self.progress()?;
+        let mut first = self.first_sample.lock().ok()?;
+        let Some((since, base)) = *first else {
+            *first = Some((now, received));
+            return None;
+        };
+        let elapsed = now.saturating_duration_since(since);
+        let gained = received.checked_sub(base).filter(|&bytes| bytes > 0)?;
+        if elapsed < MIN_SPEED_WINDOW {
+            return None;
+        }
+        let per_second = gained as f64 / elapsed.as_secs_f64();
+        let seconds = total.saturating_sub(received) as f64 / per_second;
+        Some((seconds / 60.0).ceil() as u64)
+    }
+
     pub fn target(&self) -> Option<&Path> {
         self.target.as_deref()
     }
@@ -232,6 +260,7 @@ impl AiModelCard {
         let cancel = Arc::new(AtomicBool::new(false));
         let received = Arc::new(AtomicU64::new(0));
         self.received = Arc::clone(&received);
+        self.first_sample = Arc::new(Mutex::new(None));
         self.error = None;
         self.paused = false;
         self.downloading = true;

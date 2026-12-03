@@ -27,7 +27,7 @@ fn the_boxes_show_the_mode_and_nothing_is_touched() {
     assert_eq!(dialog.state(0), Check::On);
     assert_eq!(dialog.state(2), Check::Off);
     assert_eq!(dialog.state(6), Check::On);
-    assert_eq!(dialog.octal_text(LANG), "644");
+    assert_eq!(dialog.octal_text(), "644");
     assert_eq!(dialog.symbolic().as_deref(), Some("rw-r--r--"));
     assert_eq!(dialog.plan(), None);
 }
@@ -37,7 +37,7 @@ fn a_bit_that_differs_between_entries_is_mixed() {
     let dialog = dialog_of(vec![target("a", false, 0o644), target("b", false, 0o664)]);
     assert_eq!(dialog.state(4), Check::Mixed);
     assert_eq!(dialog.state(0), Check::On);
-    assert_eq!(dialog.octal_text(LANG), "mixed");
+    assert_eq!(dialog.octal_text(), "");
     assert_eq!(dialog.symbolic(), None);
 }
 
@@ -74,13 +74,13 @@ fn the_plan_sets_and_clears_only_touched_bits() {
 fn the_octal_field_follows_the_boxes_and_the_boxes_follow_the_field() {
     let mut dialog = one(0o644);
     dialog.click(2);
-    assert_eq!(dialog.octal_text(LANG), "744");
+    assert_eq!(dialog.octal_text(), "744");
 
     dialog.type_octal("600".into());
     assert_eq!(dialog.state(0), Check::On);
     assert_eq!(dialog.state(1), Check::On);
     assert_eq!(dialog.state(3), Check::Off);
-    assert_eq!(dialog.octal_text(LANG), "600");
+    assert_eq!(dialog.octal_text(), "600");
     let plan = dialog.plan().unwrap();
     assert_eq!(plan.edit.set, 0o600);
     assert_eq!(plan.edit.clear, 0o7777 & !0o600);
@@ -90,7 +90,7 @@ fn the_octal_field_follows_the_boxes_and_the_boxes_follow_the_field() {
 fn an_invalid_number_stays_in_the_field_only() {
     let mut dialog = one(0o644);
     dialog.type_octal("89".into());
-    assert_eq!(dialog.octal_text(LANG), "89");
+    assert_eq!(dialog.octal_text(), "89");
     assert_eq!(dialog.state(0), Check::On);
     assert_eq!(dialog.plan(), None);
     dialog.type_octal("12".into());
@@ -103,7 +103,7 @@ fn a_special_bit_opens_the_advanced_part_and_makes_four_digits() {
     assert!(!one(0o755).advanced_open());
     let dialog = one(0o4755);
     assert!(dialog.advanced_open());
-    assert_eq!(dialog.octal_text(LANG), "4755");
+    assert_eq!(dialog.octal_text(), "4755");
     assert_eq!(dialog.symbolic().as_deref(), Some("rwsr-xr-x"));
 
     let mut typed = one(0o644);

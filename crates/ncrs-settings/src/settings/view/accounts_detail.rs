@@ -494,11 +494,21 @@ fn learning_row<'a>(
             lang.text(Msg::SettingsAccountsLearnStarts).to_owned()
         }
         Some(MailLearning::HermesOff) => {
-            link_inline = true;
+            below.push(kit::button(
+                lang.text(Msg::SettingsAccountsLearnTurnOnHermes),
+                Some(SettingsMessage::Select(SettingsFeature::Ai)),
+                Tone::Secondary,
+                palette,
+            ));
             lang.text(Msg::SettingsAccountsLearnHermesOff).to_owned()
         }
         Some(MailLearning::ModelMissing) => {
-            link_inline = true;
+            below.push(kit::button(
+                lang.text(Msg::SettingsAccountsLearnLoadModel),
+                Some(SettingsMessage::Select(SettingsFeature::Index)),
+                Tone::Secondary,
+                palette,
+            ));
             lang.text(Msg::SettingsAccountsLearnModelMissing).to_owned()
         }
         Some(MailLearning::Running {
@@ -564,10 +574,12 @@ fn learning_row<'a>(
                 } else {
                     Check::Off
                 },
-                Some(send(AccountsMessage::SetLearn(
-                    account.id.clone(),
-                    !account.learn,
-                ))),
+                (!waiting_for_model).then(|| {
+                    send(AccountsMessage::SetLearn(
+                        account.id.clone(),
+                        !account.learn,
+                    ))
+                }),
                 palette,
             ),
             note(

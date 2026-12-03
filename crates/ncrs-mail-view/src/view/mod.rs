@@ -17,7 +17,7 @@ use iced::widget::{column, container, row, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
-use ncrs_ui_kit::conflict_dialog::{conflict_dialog, ConflictDialog};
+use ncrs_ui_kit::conflict_dialog::{conflict_dialog, ConflictDialog, ConflictEntry};
 use ncrs_ui_kit::format::{ellipsize_end, estimated_text_width, grouped};
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::hermes_state::HermesFileState;
@@ -360,7 +360,13 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
                     &[("{count}", &ask.mails.len().to_string())],
                 )
             } else {
-                ctx.lang.text(Msg::DeleteTitleTrash).to_owned()
+                ctx.lang
+                    .text(if cfg!(target_os = "windows") {
+                        Msg::DeleteTitleTrashWindows
+                    } else {
+                        Msg::DeleteTitleTrash
+                    })
+                    .to_owned()
             },
             body: if ask.mails.len() > 1 {
                 fill(
@@ -387,7 +393,11 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
                 key: Some(ESCAPE_KEY.to_owned()),
             },
             confirm: ConfirmButton {
-                label: ctx.lang.text(Msg::DeleteConfirmTrash),
+                label: ctx.lang.text(if cfg!(target_os = "windows") {
+                    Msg::DeleteConfirmTrashWindows
+                } else {
+                    Msg::DeleteConfirmTrash
+                }),
                 key: None,
             },
             tone: Tone::Danger,
@@ -519,6 +529,15 @@ fn save_conflict_dialog<'a>(
     conflict_dialog(
         ConflictDialog {
             name: &name,
+            existing: conflict
+                .existing
+                .first()
+                .and_then(|path| std::fs::symlink_metadata(path).ok())
+                .map(|meta| ConflictEntry {
+                    size: meta.is_file().then(|| meta.len()),
+                    modified: meta.modified().ok(),
+                }),
+            incoming: None,
             all: conflict.for_all,
             folder: false,
             focus: picker.cursor,

@@ -43,6 +43,8 @@ fn key_sentence(facts: &OverviewFacts, lang: Language) -> &'static str {
 pub struct ProtectionText {
     pub state: Option<&'static str>,
     pub good: bool,
+    /// The index is encrypted but its key is missing, so it cannot be opened.
+    pub locked: bool,
     pub sentence: &'static str,
     pub failure: Option<String>,
 }
@@ -51,7 +53,7 @@ pub fn protection_text(facts: &OverviewFacts, lang: Language) -> ProtectionText 
     let key_missing = facts.module == ModuleState::KeyMissing;
     let (state, sentence) = match facts.protection {
         Protection::Encrypted if key_missing => (
-            Some(Msg::HermesOverviewProtectionEncrypted),
+            Some(Msg::HermesOverviewProtectionLocked),
             key_sentence(facts, lang),
         ),
         Protection::Encrypted => (
@@ -92,6 +94,7 @@ pub fn protection_text(facts: &OverviewFacts, lang: Language) -> ProtectionText 
     ProtectionText {
         state: state.map(|word| lang.text(word)),
         good: facts.protection == Protection::Encrypted && !key_missing,
+        locked: facts.protection == Protection::Encrypted && key_missing,
         sentence,
         failure,
     }
@@ -116,7 +119,10 @@ pub fn protection_actions(facts: &OverviewFacts) -> Vec<ProtectionAction> {
         primary,
     };
     let mut actions = Vec::new();
-    if facts.module == ModuleState::NoIndex {
+    // The sentence "set it up" is also shown for a config without any index.
+    let nothing_set_up =
+        facts.module == ModuleState::Off && facts.protection == Protection::Unknown;
+    if facts.module == ModuleState::NoIndex || nothing_set_up {
         actions.push(action(
             Msg::IndexSetupConfirm,
             HermesOverviewMessage::OpenIndexSetup,
@@ -142,7 +148,7 @@ pub fn protection_actions(facts: &OverviewFacts) -> Vec<ProtectionAction> {
             Msg::HermesOverviewEncryptNow,
             HermesOverviewMessage::EncryptNow,
             facts.can_encrypt,
-            false,
+            facts.protection == Protection::Plain,
         ));
     }
     let changing = matches!(

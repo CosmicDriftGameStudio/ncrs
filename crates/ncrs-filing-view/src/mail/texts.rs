@@ -8,13 +8,17 @@ use crate::texts::say;
 
 /// Where the rule sends the mail: the target of its attachments, or the folder it moves a mail
 /// without attachment to.
-pub(in crate::mail) fn rule_target(session: &MailSession, row: &MailPlanRow) -> String {
+pub(in crate::mail) fn rule_target(
+    session: &MailSession,
+    row: &MailPlanRow,
+    lang: Language,
+) -> String {
     row.attachments
         .iter()
         .find_map(|attachment| match &attachment.state {
-            RowState::Place(place) => Some(session.target_number(&place.target)),
-            RowState::AlreadyThere { target, .. } => Some(session.target_number(target)),
-            RowState::NameTaken { place, .. } => Some(session.target_number(&place.target)),
+            RowState::Place(place) => Some(session.target_number(&place.target, lang)),
+            RowState::AlreadyThere { target, .. } => Some(session.target_number(target, lang)),
+            RowState::NameTaken { place, .. } => Some(session.target_number(&place.target, lang)),
             _ => None,
         })
         .or_else(|| {

@@ -364,7 +364,11 @@ fn status<'a>(
                 let holder_label = dialog.action_name(*holder);
                 fill_template(
                     lang.text(Msg::KeyBindingsClash),
-                    &[("{key}", &label_of(binding)), ("{action}", holder_label)],
+                    &[
+                        ("{key}", &label_of(binding)),
+                        ("{action}", holder_label),
+                        ("{target}", dialog.action_name(clash.action)),
+                    ],
                 )
             });
             return Some(kit::warning_box(

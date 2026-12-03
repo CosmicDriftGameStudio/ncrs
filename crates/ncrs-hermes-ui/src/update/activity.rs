@@ -7,7 +7,7 @@ use ncrs_core::INDEX_NOT_OPEN;
 use ncrs_filing::filing::{undo_activity_mail, undo_activity_run, ActivityUndo, FilingModule};
 use ncrs_filing::sorting::MailServer;
 use ncrs_i18n::Msg;
-use ncrs_index::RuleStage;
+use ncrs_index::{RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 
 use super::status::open_waiting;
 use crate::action::Action;
@@ -161,8 +161,9 @@ pub fn update(
                 confirm_undo(hermes, ctx, actions)
             } else if has_question {
                 return_rule_to_ok(hermes, actions)
-            } else if hermes.automatic.is_asking() {
-                super::rules::update(hermes, RulesMessage::AutomaticAnswer(true), ctx, actions)
+            } else if let Some(ask) = hermes.automatic.current() {
+                let enough = ask.oks >= UNCHANGED_OKS_FOR_AUTOMATIC;
+                super::rules::update(hermes, RulesMessage::AutomaticAnswer(enough), ctx, actions)
             } else {
                 open_waiting(hermes, actions);
                 Task::none()

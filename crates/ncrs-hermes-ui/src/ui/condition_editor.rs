@@ -12,7 +12,6 @@ use crate::condition_editor::{
 };
 use crate::message::Message;
 use ncrs_config::palette::Palette;
-use ncrs_i18n::fill_template;
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, MenuItem};
 use ncrs_ui_kit::kit::{self, Tone};
@@ -192,10 +191,7 @@ pub fn combinator_choice<'a>(chosen: Combinator, host: &ConditionHost<'_>) -> El
 fn problem_text(problem: &ConditionProblem, lang: Language) -> String {
     match problem {
         ConditionProblem::Empty => lang.text(Msg::ConditionEditorProblemEmpty).to_owned(),
-        ConditionProblem::InvalidRegex(reason) => fill_template(
-            lang.text(Msg::ConditionEditorProblemRegex),
-            &[("{reason}", reason)],
-        ),
+        ConditionProblem::InvalidRegex(_) => lang.text(Msg::ConditionEditorProblemRegex).to_owned(),
         ConditionProblem::InvalidIban => lang.text(Msg::ConditionEditorProblemIban).to_owned(),
     }
 }

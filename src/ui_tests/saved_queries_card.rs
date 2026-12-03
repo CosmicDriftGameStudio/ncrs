@@ -102,7 +102,7 @@ fn the_page_lists_the_reports_with_their_criteria_and_the_buttons_in_the_row() {
     for label in [
         "Company A 2024",
         "Taxes 2023",
-        "12 hits",
+        "12 filed",
         "Change",
         "Export …",
         "Remove",
@@ -243,9 +243,13 @@ fn the_view_matches_its_snapshots() {
 
 /// A search handed over to be saved: a dialog for a report not stored yet.
 fn unsaved_list() -> SavedQueries {
+    unsaved_list_named("")
+}
+
+fn unsaved_list_named(name: &str) -> SavedQueries {
     let mut list = SavedQueries::new(THIS_YEAR);
     list.prefill(Draft {
-        name: String::new(),
+        name: name.to_owned(),
         spec: ncrs_index::QuerySpec {
             year: Some(THIS_YEAR),
             full_text: Some("telekom".to_owned()),
@@ -260,7 +264,11 @@ fn unsaved_list() -> SavedQueries {
 
 #[test]
 fn a_search_handed_over_opens_the_dialog_with_a_save_button() {
-    click_sends(unsaved_list(), "Save", SavedQueriesMessage::Save);
+    click_sends(
+        unsaved_list_named("Telekom"),
+        "Save",
+        SavedQueriesMessage::Save,
+    );
 }
 
 #[test]

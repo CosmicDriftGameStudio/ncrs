@@ -12,7 +12,7 @@ use ncrs_ui_kit::file_row::RowClick;
 use ncrs_ui_kit::format::{clock_minutes, mail_day};
 use ncrs_ui_kit::hermes_kit::{chip, ChipKind};
 use ncrs_ui_kit::hermes_state::HermesFileState;
-use ncrs_ui_kit::kit::{dim_line, text_link};
+use ncrs_ui_kit::kit::{dim_line, text_link, tooltip};
 use ncrs_ui_kit::mail_kit::{
     plan_candidate_chars, plan_group_head, plan_mail_header, plan_mail_row, plan_what_chars,
     plan_what_cut, MailMarks, PlanAction, PlanCandidate, PlanMailRow,
@@ -41,7 +41,7 @@ fn link_label(session: &MailSession, row: &MailPlanRow, link: &Link, ctx: ViewCt
                     session.account_label(&row.facts.account),
                     ncrs_ui_kit::format::folder_name_shown(&folder, ctx.lang)
                 ),
-                None => session.target_number(target),
+                None => session.target_number(target, ctx.lang),
             };
             say(ctx.lang, Msg::FilingViewMailOnly, &[("place", &place)])
         }
@@ -79,7 +79,7 @@ fn candidate_texts(
                 .iter()
                 .find(|target| target.id == place.target)
                 .map_or("", |target| target.name.as_str());
-            let chip = format!("{} {name}", session.target_number(&place.target));
+            let chip = format!("{} {name}", session.target_number(&place.target, ctx.lang));
             let rule = say(
                 ctx.lang,
                 Msg::FilingViewMailCandidate,
@@ -173,6 +173,7 @@ fn mail_line<'a>(
             ),
             what_ink: words.what_ink,
             ok: words.ok.clone(),
+            ok_tip: ctx.lang.text(Msg::FilingViewMailStageTip).to_owned(),
             date,
             status: if waits {
                 HermesFileState::Inquiry
@@ -249,11 +250,16 @@ fn header<'a>(session: &MailSession, ctx: ViewCtx<'_>) -> Element<'a, Message> {
             format!("{} {place}", ctx.lang.text(Msg::SortingPlanSource)),
             ctx.palette
         ),
-        chip::<Message>(
-            ctx.lang.text(Msg::FilingViewMailRulesWithOk),
-            ChipKind::Automatic,
-            None,
-            ctx.palette
+        tooltip(
+            chip::<Message>(
+                ctx.lang.text(Msg::FilingViewMailRulesWithOk),
+                ChipKind::Automatic,
+                None,
+                ctx.palette
+            ),
+            ctx.lang.text(Msg::FilingViewMailStageTip),
+            iced::widget::tooltip::Position::Bottom,
+            ctx.palette,
         ),
     ]
     .spacing(spacing::M);

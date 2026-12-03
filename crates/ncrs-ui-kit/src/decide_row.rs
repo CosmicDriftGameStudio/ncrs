@@ -301,7 +301,7 @@ pub fn file_row<'a, M: Clone + 'a>(item: FileRow<M>, palette: &Palette) -> Eleme
             font_size::SMALL,
             crate::APP_FONT,
             dim_ink,
-            CutAt::End
+            CutAt::Middle
         ))
         .width(Length::FillPortion(FileColumns::REASON_PORTION))
         .clip(true),

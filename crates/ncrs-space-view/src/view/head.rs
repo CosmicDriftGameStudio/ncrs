@@ -132,7 +132,6 @@ fn drive_parts<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Messag
         rest,
         false,
     ));
-    legend.push(entry(Msg::SpaceLegendFree, free, free_color, true));
     let bar = match state.result() {
         Some(done) => {
             let parts = result_parts(state, done, total, palette);

@@ -159,7 +159,7 @@ pub fn card_dialog<'a>(
         MailKind::Imap => lines.extend(imap_fields(card, lang, palette, &above, &text_input)),
     }
     if card.kind == MailKind::Imap {
-        let check_row = row![kit::button(
+        let mut check_line = column![kit::button(
             lang.text(if card.phase == Phase::Checking {
                 Msg::SettingsAccountsChecking
             } else {
@@ -169,12 +169,10 @@ pub fn card_dialog<'a>(
             Tone::Secondary,
             palette,
         )]
-        .spacing(spacing::L)
-        .align_y(iced::alignment::Vertical::Center);
-        let check_line = match error_words(card, lang) {
-            Some((reason, _)) => check_row.push(error_line(format!("\u{26a0} {reason}"), palette)),
-            None => check_row,
-        };
+        .spacing(spacing::M);
+        if let Some((reason, _)) = error_words(card, lang) {
+            check_line = check_line.push(error_line(format!("\u{26a0} {reason}"), palette));
+        }
         lines.push(check_line.into());
     }
     lines.extend(status_lines(card, lang, palette));

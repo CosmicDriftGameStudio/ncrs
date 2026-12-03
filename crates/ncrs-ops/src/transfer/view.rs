@@ -373,7 +373,7 @@ pub fn progress<'a>(
         line_chars.saturating_sub(24),
     );
     let counter = fill_template(
-        lang.text(Msg::JobProgress),
+        lang.text(Msg::TransferProgressCount),
         &[
             ("{done}", &shown.done.to_string()),
             ("{total}", &shown.total.to_string()),
@@ -414,7 +414,7 @@ pub fn progress<'a>(
             palette,
         ),
         kit::button(
-            lang.text(Msg::JobAbort),
+            lang.text(Msg::TransferAbort),
             Some(OpsMessage::AbortJob),
             Tone::filled_if(focus == ABORT_FOCUS),
             palette,

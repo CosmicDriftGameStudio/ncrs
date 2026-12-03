@@ -93,15 +93,32 @@ fn label_cell<'a>(label: &'a str, palette: &Palette) -> Element<'a, ComposeMessa
 }
 
 /// "Senden", "Als Entwurf", "Verwerfen…".
-fn buttons<'a>(ctx: ViewCtx<'a>, is_enabled: bool) -> Element<'a, ComposeMessage> {
+fn buttons<'a>(
+    ctx: ViewCtx<'a>,
+    is_enabled: bool,
+    account_ready: bool,
+) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
     let press = |message: ComposeMessage| is_enabled.then_some(message);
-    row![
+    // Sending stays pressable: the account may have been fixed in the meantime.
+    let accounts_first = (!account_ready).then(|| {
+        kit::button(
+            ctx.lang.text(Msg::MailViewComposeOpenAccounts),
+            press(ComposeMessage::OpenAccounts),
+            Tone::Primary,
+            palette,
+        )
+    });
+    let usual = row![
         kit::key_button(
             ctx.lang.text(Msg::MailViewComposeSend),
             &send_key_label(),
             press(ComposeMessage::Send),
-            Tone::Primary,
+            if account_ready {
+                Tone::Primary
+            } else {
+                Tone::Secondary
+            },
             palette,
         ),
         kit::button(
@@ -118,8 +135,13 @@ fn buttons<'a>(ctx: ViewCtx<'a>, is_enabled: bool) -> Element<'a, ComposeMessage
         ),
     ]
     .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center)
-    .into()
+    .align_y(alignment::Vertical::Center);
+    Row::new()
+        .extend(accounts_first)
+        .push(usual)
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center)
+        .into()
 }
 
 fn head<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> {
@@ -141,19 +163,25 @@ fn head<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> 
             )],
         ),
         Phase::NotSent { failure, .. } => {
-            let mut actions = vec![kit::small_button(
-                ctx.lang.text(Msg::MailViewComposeSendAgain),
-                Some(ComposeMessage::Send),
-                Tone::Primary,
-                palette,
-            )];
+            let mut actions = Vec::new();
             if failure.needs_account() {
-                actions.push(kit::text_link(
+                actions.push(kit::small_button(
                     ctx.lang.text(Msg::MailViewComposeOpenAccounts),
-                    ComposeMessage::OpenAccounts,
+                    Some(ComposeMessage::OpenAccounts),
+                    Tone::Primary,
                     palette,
                 ));
             }
+            actions.push(kit::small_button(
+                ctx.lang.text(Msg::MailViewComposeSendAgain),
+                Some(ComposeMessage::Send),
+                if failure.retry_cannot_help() {
+                    Tone::Secondary
+                } else {
+                    Tone::Primary
+                },
+                palette,
+            ));
             (HeadTone::Failed, actions)
         }
     };
@@ -201,9 +229,9 @@ fn from_choice<'a>(
         .unavailable
         .first()
         .filter(|_| !form.is_sent())
-        .map(|(_, reason)| {
+        .map(|(label, reason)| {
             row![
-                kit::error_line(reason.as_str(), ctx.palette),
+                kit::error_line(format!("{label}: {reason}"), ctx.palette),
                 text("\u{b7}")
                     .size(font_size::BODY)
                     .color(ctx.palette.dim_text),
@@ -589,7 +617,11 @@ pub fn page<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Elemen
         .push(text_block(form, ctx))
         .push(attachments(form, ctx));
     if !form.is_sent() {
-        content = content.push(buttons(ctx, !form.is_sending()));
+        content = content.push(buttons(
+            ctx,
+            !form.is_sending(),
+            state.account_state(&form.account).is_ready(),
+        ));
     }
     content = content
         .push(theme::horizontal_rule(palette.border_inactive))

@@ -67,6 +67,7 @@ use ncrs_ui_kit::palette::{Palette, ThemePreset};
 pub struct ProtectionPanel {
     pub state: String,
     pub good: bool,
+    pub locked: bool,
     pub sentence: String,
     pub failure: Option<String>,
     pub buttons: Vec<ProtectionButton>,
@@ -461,7 +462,10 @@ pub fn search_targets(view: &SettingsView<'_>) -> Vec<SettingsTarget> {
                 .map(|setting| SettingsTarget {
                     feature,
                     row: Some(setting.label.clone()),
-                    label: setting.label,
+                    label: fill_template(
+                        lang.text(Msg::CommandPaletteSettingsRow),
+                        &[("{page}", page), ("{row}", &setting.label)],
+                    ),
                     theme_name: setting.theme_name,
                 }),
         );
@@ -635,7 +639,11 @@ pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
     let lang = bar.lang;
     let changed = (bar.changed > 0).then(|| {
         fill_template(
-            lang.text(Msg::SettingsStatusChanged),
+            lang.text(if bar.changed == 1 {
+                Msg::SettingsStatusChangedOne
+            } else {
+                Msg::SettingsStatusChanged
+            }),
             &[("{count}", &bar.changed.to_string())],
         )
     });

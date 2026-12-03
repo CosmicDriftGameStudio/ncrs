@@ -255,11 +255,16 @@ pub fn file_row<'a, M: Clone + 'a>(
             name.chars().count(),
         )
     });
-    let shown_name = match hermes.as_ref() {
-        Some(cell_of) if cell_of.has_tags() => format::ellipsize_middle(
-            &name,
-            HermesCell::<M>::name_room(cell_of.panel_width(), columns.fixed_width()),
-        ),
+    // Only a name that has chips behind it gives room away, and keeps its start and its extension.
+    let shown_name = match (hermes.as_ref(), fitted.as_ref()) {
+        (Some(cell_of), Some(tags)) if !tags.chips.is_empty() || tags.more > 0 => {
+            format::fit_middle(
+                &name,
+                HermesCell::<M>::name_room(cell_of.panel_width(), columns.fixed_width()) as f32
+                    * HermesCell::<M>::name_char_width(),
+                font_size::FILE,
+            )
+        }
         _ => name,
     };
     let note_color = if highlighted { color } else { palette.dim_text };
@@ -281,7 +286,11 @@ pub fn file_row<'a, M: Clone + 'a>(
             text(format::folder_below(&entry.path, scope))
                 .size(font_size::SMALL)
                 .font(crate::APP_FONT)
-                .color(if highlighted { color } else { palette.dim_text })
+                .color(if highlighted || mark.tagged {
+                    color
+                } else {
+                    palette.dim_text
+                })
                 .wrapping(text::Wrapping::None),
         ]
         .into(),
@@ -495,10 +504,6 @@ impl<'a, M: 'a> HermesCell<'a, M> {
         &self.tags
     }
 
-    fn has_tags(&self) -> bool {
-        !self.tags.chips.is_empty() || self.tags.more > 0
-    }
-
     const fn panel_width(&self) -> f32 {
         self.panel_width
     }
@@ -696,7 +701,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
             .align_y(alignment::Vertical::Center);
         let total = items.len();
         for (index, item) in items.iter().enumerate() {
-            let count = abbreviated(item.count);
+            let count = abbreviated(item.count, self.lang);
             let width = size::ICON
                 + ICON_COUNT_GAP
                 + count.chars().count() as f32 * font_size::SMALL * DIGIT_WIDTH_PER_SIZE

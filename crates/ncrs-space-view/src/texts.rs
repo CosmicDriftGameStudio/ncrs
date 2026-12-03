@@ -133,7 +133,7 @@ pub fn row_check(
     lang: Language,
 ) -> Option<(CheckTone, String)> {
     if row.group == Group::InUse {
-        return Some((CheckTone::Blocked, in_use_reason(row, lang)));
+        return Some((CheckTone::Blocked, short_in_use_reason(row, lang)));
     }
     match &row.kind {
         RowKind::Catalog(_) | RowKind::Worktree(_) if !processes_known => None,
@@ -180,6 +180,16 @@ fn short_decide_check(row: &DisplayRow, lang: Language) -> String {
         }
     };
     lang.text(short).to_owned()
+}
+
+fn short_in_use_reason(row: &DisplayRow, lang: Language) -> String {
+    match row.held_by.first() {
+        Some(holder) => fill_template(
+            lang.text(Msg::SpaceShortCheckToolRunning),
+            &[("{tool}", &holder.name)],
+        ),
+        None => lang.text(Msg::SpaceCheckUnknownUse).to_owned(),
+    }
 }
 
 fn in_use_reason(row: &DisplayRow, lang: Language) -> String {

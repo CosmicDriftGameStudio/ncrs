@@ -120,13 +120,23 @@ pub(in crate::update) fn remember_undo(state: &mut State, mail: &MailRef, what: 
     };
     last.mails.push(mail.clone());
     let count = last.mails.len().to_string();
-    let notice = match &last.now_in {
-        None => crate::texts::fill(
+    let subject = state
+        .items
+        .iter()
+        .find(|item| item.id == mail.id)
+        .map(|item| item.subject.as_str());
+    let notice = match (&last.now_in, subject) {
+        (None, Some(subject)) if last.mails.len() == 1 => crate::texts::fill(
+            ctx.lang,
+            Msg::MailViewNoticeDeletedOne,
+            &[("{subject}", subject), ("{key}", undo_key())],
+        ),
+        (None, _) => crate::texts::fill(
             ctx.lang,
             Msg::MailViewNoticeDeleted,
             &[("{count}", &count), ("{key}", undo_key())],
         ),
-        Some(folder) => {
+        (Some(folder), _) => {
             let label = crate::texts::folder_label(&state.mailboxes, &mail.account, folder);
             crate::texts::fill(
                 ctx.lang,

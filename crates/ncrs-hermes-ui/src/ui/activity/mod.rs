@@ -21,7 +21,7 @@ use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
 use crate::activity_page::{ActivityPage, MailSyncLine, RuleQuestion};
 use crate::automatic_ask::AutomaticAsk;
-use crate::hermes_status::{waiting_text, HermesStatus};
+use crate::hermes_status::HermesStatus;
 use crate::message::{ActivityMessage, Message};
 use crate::ui::activity_preview::{
     files_text, mails_text, undo_mail_preview, undo_preview, undo_senders,
@@ -89,14 +89,15 @@ pub fn groups<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Vec<Group<'a, Message>> {
-    let mut groups = vec![
-        Group {
+    let mut groups = Vec::new();
+    if let Some(summary) = summary_row_of(state, status, lang, palette) {
+        groups.push(Group {
             intro: None,
             title: String::new(),
-            rows: summary_row_of(state, status, lang, palette)
-                .into_iter()
-                .collect(),
-        },
+            rows: vec![summary],
+        });
+    }
+    groups.extend([
         Group {
             intro: None,
             title: heading(lang.text(Msg::ActivityPageGroupNow)),
@@ -107,7 +108,7 @@ pub fn groups<'a>(
             title: heading(lang.text(Msg::ActivityPageGroupJournal)),
             rows: journal_rows(state, home, lang, palette),
         },
-    ];
+    ]);
     if !state.stages().is_empty() {
         groups.push(Group {
             intro: Some(fill_template(
@@ -228,6 +229,16 @@ fn mail_sync_text(sync: &MailSyncLine, lang: Language) -> String {
     }
 }
 
+fn open_waiting_text(count: usize, lang: Language) -> String {
+    if count == 1 {
+        return lang.text(Msg::ActivityPageOpenWaitingOne).to_owned();
+    }
+    fill_template(
+        lang.text(Msg::ActivityPageOpenWaitingOther),
+        &[("{count}", &format::grouped(count as u64, lang))],
+    )
+}
+
 /// The status line, with the numbers that have a page of their own as links.
 fn now_row<'a>(
     status: Option<HermesStatus>,
@@ -248,7 +259,7 @@ fn now_row<'a>(
     let links = [
         link(
             known.waiting,
-            waiting_text(known.waiting, lang),
+            open_waiting_text(known.waiting, lang),
             ActivityMessage::OpenWaiting,
         ),
         link(
@@ -264,9 +275,9 @@ fn now_row<'a>(
     .flatten()
     .collect();
     let line = if reading_mails {
-        known.line_reading_mails(lang)
+        known.activity_line_reading_mails(lang)
     } else {
-        known.line(lang)
+        known.activity_line(lang)
     };
     said(line, links, palette)
 }
@@ -655,7 +666,7 @@ fn batch_row<'a>(
         Vec::new()
     } else {
         vec![RowButton::new(
-            lang.text(Msg::ActivityPageUndo),
+            lang.text(Msg::ActivityPageUndoRun),
             (!state.is_undoing()).then(|| send(ActivityMessage::AskUndo(batch.run))),
             Tone::Secondary,
         )]
@@ -665,6 +676,7 @@ fn batch_row<'a>(
             is_open: state.is_folded_open(batch.run),
             on_fold: Some(send(ActivityMessage::ToggleRun(batch.run))),
             title,
+            fold_tip: lang.text(Msg::ActivityPageShowFiles).to_owned(),
             chip,
             detail,
             count,
@@ -798,7 +810,7 @@ fn mail_row<'a>(
     }
     if !is_taken_back {
         buttons.push(RowButton::new(
-            lang.text(Msg::ActivityPageUndo),
+            lang.text(Msg::ActivityPageUndoMail),
             (!state.is_undoing()).then(|| {
                 send(ActivityMessage::AskUndoMail {
                     run: batch.run,

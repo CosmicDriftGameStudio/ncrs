@@ -95,6 +95,8 @@ pub enum SearchMessage {
     ToggleFacet(FacetValue),
     /// The cross of a filter: drops what is chosen of that facet.
     ClearFacet(Facet),
+    /// "Remove filters" under an empty list: drops every chosen filter at once.
+    ClearFilters,
     /// Opens the Reports page with a new report asking what the search asks.
     SaveAsReport,
     /// Writes what the search asks over the report it was opened for.

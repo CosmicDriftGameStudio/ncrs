@@ -40,6 +40,7 @@ impl App {
         settings_ui::ProtectionPanel {
             state: text.state.unwrap_or_default().to_owned(),
             good: text.good,
+            locked: text.locked,
             sentence: text.sentence.to_owned(),
             failure: text.failure,
             buttons: hermes_overview_ui::protection_actions(facts)

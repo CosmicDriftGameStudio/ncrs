@@ -10,8 +10,11 @@ use std::time::SystemTime;
 use ncrs_filing::sorting::{
     AttachmentRow, MailPlanRow, MailRunAttachment, MailRunEntry, RowPlace, RowState, WaitReason,
 };
+use ncrs_i18n::Language;
 use ncrs_index::{BatchId, DocumentId, RuleId, RuleStage, TargetId};
 use ncrs_intake::{sanitise_value, MailSortSource, SortTarget};
+
+use ncrs_ui_kit::format::target_number;
 
 use crate::run::RunProgress;
 use crate::state::next_session_id;
@@ -204,12 +207,12 @@ impl MailSession {
             .filter(|(_, target)| self.source.targets.contains(&target.id))
     }
 
-    /// "T1".
-    pub fn target_number(&self, id: &TargetId) -> String {
+    /// "T1" in English, "Z1" in German.
+    pub fn target_number(&self, id: &TargetId, lang: Language) -> String {
         self.targets
             .iter()
             .position(|target| target.id == *id)
-            .map_or_else(|| id.to_string(), |index| format!("T{}", index + 1))
+            .map_or_else(|| id.to_string(), |index| target_number(index, lang))
     }
 
     pub fn rule_name(&self, id: RuleId) -> &str {

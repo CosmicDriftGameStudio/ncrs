@@ -401,9 +401,9 @@ fn every_kind_has_a_sentence_in_both_languages_with_and_without_negation() {
 
 #[test]
 fn hits_are_counted_in_singular_and_plural() {
-    assert_eq!(hits_text(1, Language::English), "1 hit");
-    assert_eq!(hits_text(0, Language::English), "0 hits");
-    assert_eq!(hits_text(12, Language::German), "12 Treffer");
+    assert_eq!(hits_text(1, Language::English), "1 filed");
+    assert_eq!(hits_text(0, Language::English), "0 filed");
+    assert_eq!(hits_text(12, Language::German), "12 abgelegt");
 }
 
 #[test]
@@ -498,7 +498,7 @@ fn the_conditions_in_a_list_name_kind_and_value() {
 
     assert_eq!(
         conditions_short(&spec, Language::English, &KindCatalog::built_in()),
-        "Sender: Company A or Company B or Word in the text has not draft"
+        "Sender: Company A or Company B or Word in the text: not draft"
     );
 }
 

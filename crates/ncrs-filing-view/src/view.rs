@@ -26,7 +26,7 @@ pub fn trouble(session: &Session, ctx: ViewCtx<'_>) -> Vec<String> {
     let mut lines: Vec<String> = session
         .waiting
         .iter()
-        .map(|(id, reason)| waiting_line(ctx.lang, &session.target_number(id), *reason))
+        .map(|(id, reason)| waiting_line(ctx.lang, &session.target_number(id, ctx.lang), *reason))
         .collect();
     lines.extend(session.error.clone());
     let problems = session

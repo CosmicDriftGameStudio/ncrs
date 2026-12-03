@@ -175,6 +175,7 @@ impl ContextAction {
             ContextAction::GitBlame => Msg::ContextMenuGitBlame,
             ContextAction::AddFavourite => Msg::ContextMenuAddFavourite,
             ContextAction::RemoveFavourite => Msg::ContextMenuRemoveFavourite,
+            ContextAction::Trash if cfg!(target_os = "windows") => Msg::ContextMenuTrashWindows,
             ContextAction::Trash => Msg::ContextMenuTrash,
             ContextAction::DeletePermanently => Msg::ContextMenuDeletePermanently,
             ContextAction::ShowOnOtherSide => Msg::ContextMenuShowOnOtherSide,

@@ -24,7 +24,7 @@ fn utf8(path: &Path) -> Result<&str, IndexError> {
 pub enum BatchKind {
     Reorganisation,
     Filing,
-    /// A run the chat started.
+    /// A run the user started with OK in a plan.
     Hermes,
 }
 

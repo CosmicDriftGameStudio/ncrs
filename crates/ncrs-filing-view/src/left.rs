@@ -42,7 +42,7 @@ pub fn what_happens(
             palette.dim_text,
         ),
         Some(Change::Places(places)) => (
-            by_user(lang, &chosen_places(session, places)),
+            by_user(lang, &chosen_places(session, places, lang)),
             palette.success,
         ),
         None => planned(session, row, lang, palette),
@@ -53,13 +53,13 @@ fn by_user(lang: Language, line: &str) -> String {
     format!("{line}{}", lang.text(Msg::FilingViewByUser))
 }
 
-fn chosen_places(session: &Session, places: &[(TargetId, PathBuf)]) -> String {
+fn chosen_places(session: &Session, places: &[(TargetId, PathBuf)], lang: Language) -> String {
     let shown: Vec<String> = places
         .iter()
         .map(|(id, relative)| {
             format!(
                 "\u{2192} {} {}",
-                session.target_number(id),
+                session.target_number(id, lang),
                 relative.display()
             )
         })
@@ -73,7 +73,7 @@ fn place_line(session: &Session, place: &RowPlace, lang: Language) -> String {
         Msg::SortingStateRule,
         &[
             ("rule", session.rule_name(place.rule)),
-            ("target", &session.target_number(&place.target)),
+            ("target", &session.target_number(&place.target, lang)),
             ("path", &place.relative.display().to_string()),
         ],
     )
@@ -103,7 +103,7 @@ fn planned(session: &Session, row: &Row, lang: Language, palette: &Palette) -> (
                 lang,
                 Msg::FilingViewStateNameTaken,
                 &[
-                    ("target", &session.target_number(&place.target)),
+                    ("target", &session.target_number(&place.target, lang)),
                     ("path", &place.relative.display().to_string()),
                 ],
             ),
@@ -130,7 +130,7 @@ fn planned(session: &Session, row: &Row, lang: Language, palette: &Palette) -> (
                 lang,
                 Msg::SortingStatePresent,
                 &[
-                    ("target", &session.target_number(target)),
+                    ("target", &session.target_number(target, lang)),
                     ("path", &below_target(session, target, path)),
                 ],
             ),

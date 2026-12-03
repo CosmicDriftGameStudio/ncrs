@@ -10,7 +10,6 @@ use iced::widget::{Column, Row};
 use iced::{alignment, Element, Size};
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::amount_text;
 use ncrs_index::{KindCatalog, QuerySpec};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
@@ -261,6 +260,29 @@ fn delete_dialog<'a>(
     .into_element()
 }
 
+/// How many files the export copies; when some hits are gone, it says so.
+fn copies_text(state: &SavedQueries, lang: Language) -> String {
+    let copies = state.copies();
+    let missing = state.results().map_or(0, Results::missing);
+    if missing == 0 {
+        return copies.to_string();
+    }
+    fill_template(
+        lang.text(Msg::SavedQueriesExportCountOf),
+        &[
+            ("{copies}", &copies.to_string()),
+            (
+                "{hits}",
+                &state
+                    .results()
+                    .map_or(0, |results| results.hits.len())
+                    .to_string(),
+            ),
+            ("{missing}", &missing.to_string()),
+        ],
+    )
+}
+
 fn export_dialog<'a>(
     state: &SavedQueries,
     step: &ExportStep,
@@ -297,7 +319,7 @@ fn export_dialog<'a>(
         ))
         .push(page_kit::form_row(
             lang.text(Msg::SavedQueriesExportCount),
-            page_kit::value(state.copies().to_string(), palette),
+            page_kit::value(copies_text(state, lang), palette),
             None,
             palette,
         ))
@@ -360,7 +382,7 @@ fn edit_dialog<'a>(
     body = body.push(page_kit::form_row(
         lang.text(Msg::ColumnName),
         page_kit::text_field(
-            "",
+            lang.text(Msg::SavedQueriesNamePlaceholder),
             state.name(),
             NAME_ID,
             Some(|typed| send(SavedQueriesMessage::NameChanged(typed))),
@@ -396,7 +418,9 @@ fn edit_dialog<'a>(
         }
         None => {}
     }
-    let can_save = !state.is_busy() && (state.unsaved().is_some() || state.name_is_changed());
+    let can_save = !state.is_busy()
+        && !state.name().trim().is_empty()
+        && (state.unsaved().is_some() || state.name_is_changed());
     Frame::new(
         lang.text(if creating {
             Msg::SavedQueriesDialogNew
@@ -404,7 +428,7 @@ fn edit_dialog<'a>(
             Msg::SavedQueriesDialogEdit
         }),
         body,
-        DialogSize::Medium,
+        DialogSize::Wide,
         window,
         lang,
         palette,
@@ -474,7 +498,7 @@ fn result_rows<'a>(
             page_kit::value(
                 totals
                     .iter()
-                    .map(amount_text)
+                    .map(|amount| format::amount_shown(amount, lang))
                     .collect::<Vec<_>>()
                     .join(" · "),
                 palette,
@@ -530,7 +554,7 @@ fn hit_rows<'a>(results: &Results, lang: Language, palette: &Palette) -> Vec<Ele
         let date_and_sender = [
             hit.fields
                 .date
-                .map(|date| date.format("%Y-%m-%d").to_string()),
+                .map(|date| format::iso_day_in(&date.format("%Y-%m-%d").to_string(), lang)),
             hit.fields.sender.clone(),
         ]
         .into_iter()
@@ -540,10 +564,18 @@ fn hit_rows<'a>(results: &Results, lang: Language, palette: &Palette) -> Vec<Ele
         rows.push(page_kit::list_row_two(
             RowTwo {
                 primary: format::ellipsize_middle(&file_name, HIT_NAME_CHARS),
-                secondary: date_and_sender,
-                right: hit.fields.amount.as_ref().map(amount_text),
+                secondary: if hit.missing {
+                    lang.text(Msg::SavedQueriesHitMissing).to_owned()
+                } else {
+                    date_and_sender
+                },
+                right: hit
+                    .fields
+                    .amount
+                    .as_ref()
+                    .map(|amount| format::amount_shown(amount, lang)),
                 lead: None,
-                muted: false,
+                muted: hit.missing,
             },
             false,
             None,

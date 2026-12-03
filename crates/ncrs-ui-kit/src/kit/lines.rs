@@ -130,21 +130,28 @@ pub fn warning_line<'a, M: Clone + 'a>(
         .into()
 }
 
-/// A notice that is neither an error nor plain text: an outlined box with its
-/// line in the text color, like the warning that a name is taken.
+/// A notice that is neither an error nor plain text: a warning sign and its
+/// line in the text color, in a box outlined in the error color so that it does
+/// not look like an input field.
 pub fn warning_box<'a, M: Clone + 'a>(
     content: impl IntoFragment<'a>,
     palette: &Palette,
 ) -> Element<'a, M> {
     container(
-        text(content)
-            .size(font_size::BODY)
-            .color(palette.text)
-            .wrapping(Wrapping::Word),
+        row![
+            super::icon(super::Icon::TriangleAlert, palette.error),
+            text(content)
+                .size(font_size::BODY)
+                .color(palette.text)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        ]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center),
     )
     .padding([spacing::XS, spacing::M])
     .width(Length::Fill)
-    .style(theme::outlined_in(palette.dim_text))
+    .style(theme::outlined_in(palette.error))
     .into()
 }
 
@@ -284,8 +291,8 @@ pub fn panel_frame<'a, M: 'a>(
         .into()
 }
 
-/// A paragraph that can be pressed, in the accent: the name of a row that
-/// opens what it names.
+/// A paragraph that can be pressed, in the link color (the lilac, never the
+/// yellow of the focus): the name of a row that opens what it names.
 pub fn text_link<'a, M: Clone + 'a>(
     content: impl IntoFragment<'a>,
     on_press: M,
@@ -293,7 +300,7 @@ pub fn text_link<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let name = text(content)
         .size(font_size::BODY)
-        .color(palette.accent)
+        .color(palette.border)
         .wrapping(Wrapping::Word);
     button(name)
         .padding(0)

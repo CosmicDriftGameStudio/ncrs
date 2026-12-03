@@ -20,7 +20,7 @@ pub fn link_button(palette: &Palette) -> impl Fn(&Theme, button::Status) -> butt
     }
 }
 
-/// A flat button in the accent, for a name that opens what it names: it reads
+/// A flat button in the link color, for a name that opens what it names: it reads
 /// as a link and not as plain text.
 pub fn named_link_button(palette: &Palette) -> impl Fn(&Theme, button::Status) -> button::Style {
     let colors = *palette;
@@ -28,7 +28,7 @@ pub fn named_link_button(palette: &Palette) -> impl Fn(&Theme, button::Status) -
         let hovered = matches!(status, button::Status::Hovered | button::Status::Pressed);
         button::Style {
             background: hovered.then(|| hover_fill(&colors)),
-            text_color: colors.accent,
+            text_color: colors.border,
             border: Border::default(),
             ..button::Style::default()
         }

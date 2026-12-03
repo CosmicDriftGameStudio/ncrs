@@ -182,6 +182,8 @@ pub struct Frame<'a, M> {
     size: DialogSize,
     window: Size,
     hints: KeyHints,
+    /// What the footer says Esc does, where it is not simply "close".
+    escape_verb: Option<Msg>,
     page_hints: &'static [PageHint],
     /// The sidebar can take the arrow keys, so the footer names Left and Right.
     sidebar_keys: bool,
@@ -220,6 +222,7 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
             size,
             window,
             hints: KeyHints::default(),
+            escape_verb: None,
             page_hints: &[],
             sidebar_keys: false,
             lang,
@@ -271,6 +274,13 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
 
     pub const fn hints(mut self, hints: KeyHints) -> Self {
         self.hints = hints;
+        self
+    }
+
+    /// The verb next to Esc in the footer, for a dialog where Esc answers a
+    /// question instead of closing.
+    pub const fn escape_verb(mut self, verb: Msg) -> Self {
+        self.escape_verb = Some(verb);
         self
     }
 
@@ -341,21 +351,36 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
         let palette = self.palette;
         let start_buttons = std::mem::take(&mut self.start_buttons);
         let left: Element<'a, M> = match self.footer_note.take() {
-            _ if !start_buttons.is_empty() => row(start_buttons)
-                .spacing(spacing::M)
-                .align_y(alignment::Vertical::Center)
-                .into(),
+            _ if !start_buttons.is_empty() => {
+                let mut left = row(start_buttons)
+                    .spacing(spacing::M)
+                    .align_y(alignment::Vertical::Center);
+                if self.on_close.is_some() {
+                    left = left.push(key_hint_row(
+                        KeyHints::default(),
+                        &[],
+                        true,
+                        false,
+                        self.escape_verb,
+                        self.lang,
+                        f32::MAX,
+                        &palette,
+                    ));
+                }
+                left.into()
+            }
             Some(note) => text(note)
                 .size(font_size::BODY)
                 .color(palette.dim_text)
                 .wrapping(Wrapping::None)
                 .into(),
             None => {
-                let (hints, page, closable, sidebar_keys, lang) = (
+                let (hints, page, closable, sidebar_keys, escape_verb, lang) = (
                     self.hints,
                     self.page_hints,
                     self.on_close.is_some(),
                     self.sidebar_keys,
+                    self.escape_verb,
                     self.lang,
                 );
                 // The buttons take what they need; the hints get what is left
@@ -366,6 +391,7 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
                         page,
                         closable,
                         sidebar_keys,
+                        escape_verb,
                         lang,
                         room.width,
                         &palette,
@@ -520,13 +546,20 @@ fn key_hint_row<'a, M: Clone + 'a>(
     page: &[PageHint],
     closable: bool,
     sidebar_keys: bool,
+    escape_verb: Option<Msg>,
     lang: Language,
     room: f32,
     palette: &Palette,
 ) -> Element<'a, M> {
     let worded: Vec<(&'static str, &'static str)> = key_hints(hints, page, closable, sidebar_keys)
         .into_iter()
-        .map(|(key, verb)| (key, lang.text(verb)))
+        .map(|(key, verb)| {
+            let verb = match escape_verb {
+                Some(own) if key == ESCAPE_KEY => own,
+                _ => verb,
+            };
+            (key, lang.text(verb))
+        })
         .collect();
     let groups = hints_that_fit(&worded, room).iter().map(|(key, verb)| {
         row![

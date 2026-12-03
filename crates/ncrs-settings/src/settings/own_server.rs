@@ -22,6 +22,16 @@ impl SettingsState {
         self.field_text(SettingField::AiEndpoint).trim().to_owned()
     }
 
+    /// Something on the own-server rows differs from what is saved, so Save
+    /// has something to write.
+    pub fn server_unsaved(&self) -> bool {
+        self.ai_key.is_some()
+            || self.provider() != self.saved_provider()
+            || [SettingField::AiEndpoint, SettingField::AiModel]
+                .into_iter()
+                .any(|field| self.field_text(field).trim() != self.saved_text(field).trim())
+    }
+
     /// The key is typed again: what the test said about the old one is stale.
     pub fn type_key(&mut self, key: Secret) {
         self.ai_key = Some(key);

@@ -129,7 +129,8 @@ impl ContextMenu {
     }
 
     /// The menu of a row of the search results: the hit list's, without
-    /// taking the file off the list, since a new search rebuilds the results.
+    /// taking the file off the list, since a new search rebuilds the results,
+    /// and without renaming, which a result row cannot do.
     pub fn for_search_results(
         anchor: Point,
         window: Size,
@@ -137,7 +138,7 @@ impl ContextMenu {
     ) -> Self {
         Self::of_groups(
             &HIT_LIST_GROUPS,
-            &[ContextAction::RemoveFromList],
+            &[ContextAction::RemoveFromList, ContextAction::Rename],
             anchor,
             window,
             is_enabled,

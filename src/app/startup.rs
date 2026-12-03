@@ -27,6 +27,18 @@ pub(in crate::app) enum ConfigProblem {
     Kinds(KindWarning),
 }
 
+impl ConfigProblem {
+    pub(in crate::app) fn path(&self) -> &Path {
+        match self {
+            ConfigProblem::Invalid(err) => err.path(),
+            ConfigProblem::LowContrast(warning) => &warning.path,
+            ConfigProblem::VscodeTheme(warning) => &warning.path,
+            ConfigProblem::UnknownLanguage(warning) => &warning.path,
+            ConfigProblem::Kinds(warning) => &warning.path,
+        }
+    }
+}
+
 /// Where the app finds its config and index and what holds the index key.
 #[derive(Clone)]
 pub struct Environment {
@@ -414,6 +426,14 @@ impl App {
     }
 
     pub(in crate::app) fn config_error_text(&self, problem: &ConfigProblem) -> String {
+        format!(
+            "{} \u{b7} {}",
+            self.config_problem_text(problem),
+            self.lang.text(Msg::ErrorConfigHint)
+        )
+    }
+
+    fn config_problem_text(&self, problem: &ConfigProblem) -> String {
         match problem {
             ConfigProblem::Invalid(err) => {
                 let path = err.path().display().to_string();

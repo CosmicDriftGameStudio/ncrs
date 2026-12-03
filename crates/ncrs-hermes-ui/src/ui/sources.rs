@@ -17,7 +17,9 @@ use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
 use crate::message::Message;
-use crate::sorting_page::{SortingMessage, SortingPage, SourceFacts, SourceState};
+use crate::sorting_page::{
+    source_folder_name, SortingMessage, SortingPage, SourceFacts, SourceState,
+};
 use crate::source_dialog::MailAccountChoice;
 use crate::target_dialog::target_name;
 
@@ -78,12 +80,7 @@ fn source_row<'a>(
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
     let source = &setting.source;
-    let name = source
-        .path
-        .file_name()
-        .unwrap_or(source.path.as_os_str())
-        .to_string_lossy()
-        .into_owned();
+    let name = source_folder_name(&source.path);
     let status = state_text(state, source_summary(setting, lang), lang);
     let mut buttons = Vec::new();
     if let Some(SourceState::Ready {
@@ -110,7 +107,7 @@ fn source_row<'a>(
     ));
     buttons.push(RowButton::new(
         lang.text(Msg::SortingRemove),
-        Some(send(SortingMessage::RemoveSource(index))),
+        Some(send(SortingMessage::AskRemoveSource(index))),
         Tone::Secondary,
     ));
     SettingRow::listed_columns(

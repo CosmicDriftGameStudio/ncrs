@@ -172,12 +172,12 @@ fn adding_a_favourite_twice_keeps_one_and_says_so() {
     drop(app.update(Message::AddFavourite));
     assert_eq!(
         app.notice.as_deref(),
-        Some("/home/test/links added to favourites")
+        Some("/home/test/links added to favorites")
     );
     drop(app.update(Message::AddFavourite));
     assert_eq!(
         app.notice.as_deref(),
-        Some("/home/test/links is already a favourite")
+        Some("/home/test/links is already a favorite")
     );
     assert_eq!(app.panels.favourites, [PathBuf::from("/home/test/links")]);
 }
@@ -188,14 +188,14 @@ fn removing_a_favourite_takes_the_active_folder_out() {
     drop(app.update(Message::RemoveFavourite));
     assert_eq!(
         app.notice.as_deref(),
-        Some("/home/test/links is not a favourite")
+        Some("/home/test/links is not a favorite")
     );
     drop(app.update(Message::AddFavourite));
     drop(app.update(Message::RemoveFavourite));
     assert!(app.panels.favourites.is_empty());
     assert_eq!(
         app.notice.as_deref(),
-        Some("/home/test/links removed from favourites")
+        Some("/home/test/links removed from favorites")
     );
 }
 
@@ -213,7 +213,7 @@ fn two_drives() -> Vec<fs::Volume> {
 async fn the_favourites_action_needs_a_favourite_and_opens_on_the_first() {
     let mut app = App::with_fixed_panels().with_volumes(two_drives);
     app.settle_checks_for_test(Message::OpenFavourites).await;
-    assert_eq!(app.notice.as_deref(), Some("No favourites yet"));
+    assert_eq!(app.notice.as_deref(), Some("No favorites yet"));
     assert!(!app.volume_menu_is_open());
 
     app.panels.favourites = vec![PathBuf::from("/nowhere/at/all")];

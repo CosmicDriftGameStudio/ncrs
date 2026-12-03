@@ -128,7 +128,10 @@ fn type_row<'a>(index: usize, each: &TypeRow, view: &SettingsView<'a>) -> Settin
             .map(|problem| problem_text(problem, lang)),
         in_command_list: false,
         ..SettingRow::text(
-            lang.text(Msg::SettingsByTypeExtensions).to_owned(),
+            match each.extensions.trim() {
+                "" => lang.text(Msg::SettingsByTypeExtensions).to_owned(),
+                typed => typed.to_owned(),
+            },
             None,
             column![first_line, second_line]
                 .spacing(spacing::XS)

@@ -43,6 +43,14 @@ pub struct SourceFacts {
     pub rejected_after: Option<String>,
 }
 
+/// The last part of the folder of a source, which names it.
+pub fn source_folder_name(path: &Path) -> String {
+    path.file_name()
+        .unwrap_or(path.as_os_str())
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// Why a source does something, or nothing, right now.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourceState {
@@ -123,6 +131,9 @@ pub enum SortingMessage {
     ShowMailPlan,
     AddSource,
     ChangeSource(usize),
+    /// "Entfernen" on a folder source: asks first.
+    AskRemoveSource(usize),
+    /// The answer yes to that question.
     RemoveSource(usize),
     /// The mail source at this place of `Filing.mail_sources`.
     ChangeMailSource(usize),

@@ -40,7 +40,7 @@ pub const OPEN_SECTION: &str = "[open]";
 pub const KEYS_SECTION: &str = "[keys]";
 
 /// Where the Accounts page keeps its values: the mailboxes and the servers.
-pub const ACCOUNTS_SECTION: &str = "[[mail]] \u{b7} [[servers]]";
+pub const ACCOUNTS_SECTION: &str = "[[mail.account]] \u{b7} [[servers]]";
 pub const SYSTEM_SECTION: &str = "[system]";
 pub const NOTES_SECTION: &str = "[notes]";
 /// Where the Git page keeps its values.

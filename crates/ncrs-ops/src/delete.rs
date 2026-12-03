@@ -50,10 +50,17 @@ pub fn view<'a>(
             lang.text(Msg::DeleteConfirmPermanent),
         )
     } else {
-        (
-            lang.text(Msg::DeleteTitleTrash),
-            lang.text(Msg::DeleteConfirmTrash),
-        )
+        if cfg!(target_os = "windows") {
+            (
+                lang.text(Msg::DeleteTitleTrashWindows),
+                lang.text(Msg::DeleteConfirmTrashWindows),
+            )
+        } else {
+            (
+                lang.text(Msg::DeleteTitleTrash),
+                lang.text(Msg::DeleteConfirmTrash),
+            )
+        }
     };
 
     let line_chars = frame::content_chars(SIZE, window, 0.0);
@@ -69,7 +76,11 @@ pub fn view<'a>(
     let mut content = column![names].spacing(spacing::LINE_GAP);
     if permanent {
         content = content.push(kit::error_line(
-            lang.text(Msg::DeleteWarningPermanent),
+            lang.text(if cfg!(target_os = "windows") {
+                Msg::DeleteWarningPermanentWindows
+            } else {
+                Msg::DeleteWarningPermanent
+            }),
             palette,
         ));
     }

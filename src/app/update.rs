@@ -318,6 +318,18 @@ impl App {
                 Task::none()
             }
 
+            Message::OpenAccounts => {
+                self.show_setting(crate::messages::SettingsFeature::Servers, None)
+            }
+
+            Message::OpenConfigFile => {
+                if let Some(problem) = &self.config_problem {
+                    let path = problem.path().to_path_buf();
+                    self.launch_external(fs::OpenKind::Edit, path, None, CopyOf::Nothing, false);
+                }
+                Task::none()
+            }
+
             Message::DismissConfigError => {
                 self.config_error = None;
                 self.config_problem = None;

@@ -15,11 +15,13 @@ use crate::clock::Clock;
 use crate::load::Load;
 use crate::step::{Item, Step, StepOutcome};
 
+mod failure;
 mod gone;
 mod handle;
 mod snapshot;
 mod state;
 mod worker;
+pub use failure::FailureKind;
 use gone::GoneQueue;
 use handle::forward_watch_events;
 use snapshot::ChangeLog;

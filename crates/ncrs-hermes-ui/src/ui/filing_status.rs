@@ -8,7 +8,7 @@ use std::time::SystemTime;
 use iced::Element;
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{Language, Msg};
-use ncrs_ui_kit::format;
+use ncrs_pipeline::FailureKind;
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
@@ -35,7 +35,7 @@ pub fn groups<'a>(
         .errors_newest_first()
         .map(|error| {
             let mail_sender = status.mail_sender_of(&error.file);
-            let mut reason = reason_of(&error.file, &error.message);
+            let mut reason = reason_of(&error.file, &error.message, lang);
             if let Some(sender) = mail_sender {
                 reason.push_str(" \u{b7} ");
                 reason.push_str(&ncrs_i18n::fill_template(
@@ -62,13 +62,15 @@ pub fn groups<'a>(
                     Tone::Secondary,
                 ));
             }
-            buttons.push(RowButton::new(
-                lang.text(Msg::FilingStatusProcessAgain),
-                Some(send(FilingStatusMessage::ProcessOneAgain(
-                    error.file.clone(),
-                ))),
-                Tone::Secondary,
-            ));
+            if retry_helps(&error.file, &error.message) {
+                buttons.push(RowButton::new(
+                    lang.text(Msg::FilingStatusProcessAgain),
+                    Some(send(FilingStatusMessage::ProcessOneAgain(
+                        error.file.clone(),
+                    ))),
+                    Tone::Secondary,
+                ));
+            }
             SettingRow::listed_buttons(
                 file_label(&error.file),
                 Some(reason),
@@ -84,7 +86,12 @@ pub fn groups<'a>(
             None,
             Vec::new(),
         ));
-    } else if rows.len() >= MIN_ROWS_FOR_ALL_AT_ONCE {
+    } else if status
+        .errors_newest_first()
+        .filter(|error| retry_helps(&error.file, &error.message))
+        .count()
+        >= MIN_ROWS_FOR_ALL_AT_ONCE
+    {
         rows.push(SettingRow::adding_buttons(
             None,
             None,
@@ -116,10 +123,7 @@ pub fn pdf_missing_notice<'a>(
             lang.text(Msg::FilingStatusPdfMissing),
             ncrs_i18n::fill_template(
                 lang.text(Msg::FilingStatusPdfSearched),
-                &[(
-                    "{path}",
-                    &format::ellipsize_middle(&searched.display().to_string(), 60),
-                )],
+                &[("{path}", &searched.display().to_string(),)],
             ),
         ),
         palette,
@@ -139,6 +143,16 @@ fn is_stored_file(file: &Path) -> bool {
     file.is_absolute()
 }
 
+pub fn retry_helps(file: &Path, message: &str) -> bool {
+    FailureKind::retry_helps(reason_without_path(file, message))
+}
+
+fn reason_without_path<'a>(file: &Path, message: &'a str) -> &'a str {
+    message
+        .strip_prefix(&format!("{}: ", file.display()))
+        .unwrap_or(message)
+}
+
 fn file_label(file: &Path) -> String {
     file.file_name().map_or_else(
         || file.display().to_string(),
@@ -148,11 +162,14 @@ fn file_label(file: &Path) -> String {
 
 /// The reason of an error without the path in front of it: the file name is
 /// the title of the row already.
-fn reason_of(file: &Path, message: &str) -> String {
-    message
-        .strip_prefix(&format!("{}: ", file.display()))
-        .unwrap_or(message)
-        .to_owned()
+fn reason_of(file: &Path, message: &str, lang: Language) -> String {
+    let reason = reason_without_path(file, message);
+    match FailureKind::of_message(reason) {
+        Some(FailureKind::Stopped) => lang.text(Msg::FilingStatusReasonStopped).to_owned(),
+        Some(FailureKind::NoIndex) => lang.text(Msg::FilingStatusReasonNoIndex).to_owned(),
+        Some(FailureKind::NoDocument) => lang.text(Msg::FilingStatusReasonNoDocument).to_owned(),
+        None => reason.to_owned(),
+    }
 }
 
 /// How long ago an error happened, in whole minutes or hours.
@@ -182,6 +199,8 @@ fn age_label(status: &FilingStatus, at: SystemTime, lang: Language) -> String {
 mod tests {
     use std::path::Path;
 
+    use ncrs_i18n::Language;
+
     use super::{is_stored_file, reason_of};
 
     #[test]
@@ -193,9 +212,12 @@ mod tests {
     #[test]
     fn the_reason_leaves_out_the_path_in_front_of_it() {
         let file = Path::new("/archive/scan.pdf");
-        assert_eq!(reason_of(file, "/archive/scan.pdf: not a PDF"), "not a PDF");
         assert_eq!(
-            reason_of(file, "no text could be read"),
+            reason_of(file, "/archive/scan.pdf: not a PDF", Language::English),
+            "not a PDF"
+        );
+        assert_eq!(
+            reason_of(file, "no text could be read", Language::English),
             "no text could be read"
         );
     }

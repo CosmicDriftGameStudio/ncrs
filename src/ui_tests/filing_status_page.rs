@@ -122,8 +122,11 @@ fn an_error_is_a_row_with_its_reason_and_two_buttons_in_the_row() {
     with_error.errors = two_errors();
     let app = page(with_error);
 
-    assert!(shows(&app, "the step stopped unexpectedly"));
-    assert!(!shows(&app, "No errors"));
+    assert!(shows(
+        &app,
+        "Reading stopped unexpectedly. \u{201c}Process again\u{201d} tries once more."
+    ));
+    assert!(!shows(&app, "No file failed to read"));
     assert_eq!(
         messages_after_click(&app, "Show file"),
         [page_message(FilingStatusMessage::ErrorActivated(
@@ -150,7 +153,7 @@ fn an_error_of_a_mail_attachment_names_the_mail_and_opens_it() {
 
     assert!(shows(
         &app,
-        "the step stopped unexpectedly · Mail from Dr. Albers Praxis"
+        "Reading stopped unexpectedly. \u{201c}Process again\u{201d} tries once more. \u{b7} Mail from Dr. Albers Praxis"
     ));
     assert_eq!(
         messages_after_click(&app, "Show mail"),
@@ -164,7 +167,7 @@ fn an_error_of_a_mail_attachment_names_the_mail_and_opens_it() {
 fn without_errors_the_page_is_not_missing_but_says_so_in_a_row() {
     let app = page(snapshot(RunnerState::Idle, 0, 0));
 
-    assert!(shows(&app, "No errors"));
+    assert!(shows(&app, "No file failed to read"));
     assert!(!shows(&app, "Show file"));
 }
 
@@ -197,12 +200,12 @@ fn the_status_bar_names_waiting_files_and_failures() {
     let app = App::with_filing_snapshot(failing, taken_at()).with_questions(2421);
     assert!(shows(
         &app,
-        "Hermes idle \u{b7} 2,421 wait for you \u{b7} 2 failed"
+        "Hermes idle \u{b7} 2,421 files wait for you \u{b7} 2 failed"
     ));
     let german = app.in_language(Language::German);
     assert!(shows(
         &german,
-        "Hermes ruht \u{b7} 2.421 warten auf dich \u{b7} 2 Fehler"
+        "Hermes ruht \u{b7} 2.421 Dateien warten auf dich \u{b7} 2 mit Fehler"
     ));
 }
 
@@ -210,9 +213,15 @@ fn the_status_bar_names_waiting_files_and_failures() {
 fn a_missing_pdf_library_is_the_whole_status_line() {
     let app = App::with_filing_snapshot(snapshot(RunnerState::Running, 5, 0), taken_at())
         .with_pdf_library_missing(PathBuf::from("/opt/pdfium/lib"));
-    assert!(shows(&app, "PDF library missing, PDFs are not read"));
+    assert!(shows(
+        &app,
+        "The PDF reader is missing, so PDFs are not searched. Reinstalling ncrs fixes this."
+    ));
     assert_eq!(
-        messages_after_click(&app, "PDF library missing, PDFs are not read"),
+        messages_after_click(
+            &app,
+            "The PDF reader is missing, so PDFs are not searched. Reinstalling ncrs fixes this."
+        ),
         [page_message(FilingStatusMessage::Open)]
     );
 }

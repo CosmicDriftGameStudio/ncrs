@@ -140,9 +140,12 @@ fn the_delete_question_has_its_button_and_a_refused_delete_names_the_rules() {
     let mut asking = loaded_page();
     asking.ask_delete("steuer".to_owned());
     assert!(shows(asking, "Remove tag"));
+    let pattern = ncrs_intake::pattern_in_words("{year}/{sender}", crate::i18n::Language::English);
     assert!(shows(
         refused_delete(),
-        "‘steuer’ is a condition of these rules and stays: If the sender is “Company A” → Invoice …. Change the rules first."
+        &format!(
+            "‘steuer’ is used by these rules and stays: If the sender is “Company A” → Invoice · “steuer” · {pattern}. Take it out of them first."
+        )
     ));
 }
 

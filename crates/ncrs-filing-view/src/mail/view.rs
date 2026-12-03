@@ -28,7 +28,9 @@ pub fn trouble(state: &State, ctx: ViewCtx<'_>) -> Vec<String> {
     let mut lines: Vec<String> = session
         .waiting
         .iter()
-        .map(|(id, reason)| crate::run::waiting_line(ctx.lang, &session.target_number(id), *reason))
+        .map(|(id, reason)| {
+            crate::run::waiting_line(ctx.lang, &session.target_number(id, ctx.lang), *reason)
+        })
         .collect();
     let filed_accounts: Vec<&str> = session
         .entries()
@@ -172,7 +174,10 @@ fn automatic_ask<'a>(
         lang.text(Msg::ActivityAskTitleConfirmed),
         &[("{rule}", &asked.name), ("{times}", &times)],
     );
-    let mut fine_print = vec![asked.detail.clone()];
+    let mut fine_print = vec![
+        asked.detail.clone(),
+        lang.text(Msg::FilingViewMailAskConsequence).to_owned(),
+    ];
     if let Some(name) = next {
         fine_print.push(fill_template(
             lang.text(Msg::FilingViewMailAskNext),

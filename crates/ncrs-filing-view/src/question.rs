@@ -59,7 +59,7 @@ impl Question {
                 AskedPlace {
                     place: place_of(place),
                     index,
-                    number: session.target_number(&place.target),
+                    number: session.target_number(&place.target, lang),
                     name: session
                         .targets
                         .get(index)

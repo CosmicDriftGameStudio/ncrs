@@ -73,8 +73,8 @@ pub fn summary_items(summary: &FolderSummary) -> Vec<SummaryItem> {
     .collect()
 }
 
-/// Up to 9999 as it is, then with k and M: 12.4k, 31k, 1.2M. Cut, not rounded.
-pub fn abbreviated(count: u64) -> String {
+/// Up to 9999 as it is, then with k and M: 12.4k, 31k, 1.2M (12,4k in German). Cut, not rounded.
+pub fn abbreviated(count: u64, lang: Language) -> String {
     const THOUSAND: u64 = 1_000;
     const MILLION: u64 = 1_000_000;
     const SHOWN_IN_FULL: u64 = 9_999;
@@ -92,7 +92,7 @@ pub fn abbreviated(count: u64) -> String {
     if tenth == 0 || (suffix == 'k' && count >= ONE_DECIMAL_BELOW) {
         format!("{whole}{suffix}")
     } else {
-        format!("{whole}.{tenth}{suffix}")
+        crate::format::with_decimal_mark(format!("{whole}.{tenth}{suffix}"), lang)
     }
 }
 
@@ -139,12 +139,18 @@ mod tests {
             0, 7, 9_999, 10_000, 12_400, 31_000, 99_950, 100_000, 1_250_000,
         ]
         .into_iter()
-        .map(abbreviated)
+        .map(|count| abbreviated(count, Language::English))
         .collect();
         assert_eq!(
             shown,
             ["0", "7", "9999", "10k", "12.4k", "31k", "99.9k", "100k", "1.2M"]
         );
+    }
+
+    #[test]
+    fn german_abbreviations_have_the_decimal_comma() {
+        assert_eq!(abbreviated(12_400, Language::German), "12,4k");
+        assert_eq!(abbreviated(1_250_000, Language::German), "1,2M");
     }
 
     #[test]

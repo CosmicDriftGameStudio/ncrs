@@ -366,13 +366,15 @@ fn outbox_box<'a>(words: crate::OutboxWords, ctx: ViewCtx<'a>) -> Element<'a, Me
     let head = row![
         kit::icon(Icon::TriangleAlert, palette.error),
         container(kit::error_line(words.headline, palette)).width(Length::Fill),
+    ]
+    .extend((!words.needs_account).then(|| {
         kit::small_button(
             ctx.lang.text(Msg::MailViewComposeSendAgain),
             Some(Message::OutboxResend),
             Tone::Secondary,
             palette,
-        ),
-    ]
+        )
+    }))
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
     container(column![head, links].spacing(spacing::XS))

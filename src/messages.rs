@@ -42,6 +42,10 @@ pub enum Message {
     // --- copy / move (F5, F6) ---
     /// Escape with the config error up: take it off the status line.
     DismissConfigError,
+    /// A click on the config error: opens the config file in the editor.
+    OpenConfigFile,
+    /// A click on the mail trouble note of the status bar: Settings, Accounts.
+    OpenAccounts,
     /// One tick of a running transfer, sent from the blocking thread.
     JobProgress(crate::fs::transfer::Tick),
     /// F5 or F6, decided by the action rather than a message each.

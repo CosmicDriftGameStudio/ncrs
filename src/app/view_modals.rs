@@ -58,6 +58,7 @@ impl App {
                         mailboxes: &menu.mailboxes,
                         servers: &menu.servers,
                         trash: menu.trash,
+                        home: &self.home,
                     },
                     menu.selected,
                     window,
@@ -211,18 +212,9 @@ impl App {
                     .map(Message::from),
             ),
             Modal::Grant => scrim(grant_ui::view(focus, window, lang, palette)),
-            Modal::Conflict => scrim(
-                conflict::view(
-                    &self.ops.conflict_name(),
-                    lang,
-                    palette,
-                    self.ops.conflict_all,
-                    self.ops.conflict_folder,
-                    focus,
-                    window,
-                )
-                .map(Message::from),
-            ),
+            Modal::Conflict => {
+                scrim(conflict::view(&self.ops, lang, palette, focus, window).map(Message::from))
+            }
             Modal::TransferDialog => scrim(
                 transfer_ui::confirm(self.ops.transfer_dialog.as_ref()?, window, lang, palette)
                     .map(Message::from),

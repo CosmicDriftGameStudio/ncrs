@@ -3,6 +3,14 @@ use crate::ai_model::AiModelCard;
 use crate::messages::AiModelMessage;
 use std::path::PathBuf;
 
+fn model_size() -> String {
+    ncrs_ui_kit::format::size_shown(ncrs_ai::LOCAL_MODEL.size, Language::English)
+}
+
+fn download_label() -> String {
+    format!("Download ({})", model_size())
+}
+
 fn card() -> AiModelCard {
     AiModelCard::new(Some(PathBuf::from("/example/data/ai-models")), false)
 }
@@ -26,7 +34,7 @@ fn the_card_names_host_file_size_hash_license_and_folder_before_anything_is_sent
     for label in [
         "Download from: huggingface.co".to_owned(),
         format!("{}: {}", pin.name, crate::ui::format::megabytes(pin.size)),
-        format!("SHA-256 checksum: {}", pin.sha256),
+        super::as_drawn_in_medium_dialog(&format!("SHA-256 checksum: {}", pin.sha256)),
         "License: Apache-2.0".to_owned(),
         "Saved to: /example/data/ai-models".to_owned(),
     ] {
@@ -41,7 +49,7 @@ fn the_buttons_send_close_and_download_and_nothing_else() {
         [Message::AiModel(AiModelMessage::Close)]
     );
     assert_eq!(
-        messages_after_click(card(), "Download"),
+        messages_after_click(card(), &download_label()),
         [Message::AiModel(AiModelMessage::Download)]
     );
 }
@@ -62,7 +70,7 @@ fn a_running_download_has_only_the_stop_button() {
 fn a_partial_file_offers_to_continue() {
     let partial = AiModelCard::new(Some(PathBuf::from("/example/data/ai-models")), true);
     assert_eq!(
-        messages_after_click(partial, "Continue download"),
+        messages_after_click(partial, &format!("Continue ({})", model_size())),
         [Message::AiModel(AiModelMessage::Download)]
     );
 }
@@ -71,13 +79,17 @@ fn a_partial_file_offers_to_continue() {
 fn the_card_is_worded_in_german_too() {
     let app = App::with_ai_model_card(card()).in_language(Language::German);
     let mut sim = simulator(&app);
+    let german_download_label = format!(
+        "Laden ({})",
+        ncrs_ui_kit::format::size_shown(ncrs_ai::LOCAL_MODEL.size, Language::German)
+    );
     for label in [
         "KI-Modell laden",
         "Herunterladen von: huggingface.co",
         "Gespeichert in: /example/data/ai-models",
         "Lizenz: Apache-2.0",
         "Abbrechen",
-        "Laden",
+        german_download_label.as_str(),
     ] {
         assert!(sim.find(label).is_ok(), "{label}");
     }

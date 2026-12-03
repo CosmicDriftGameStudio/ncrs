@@ -69,7 +69,11 @@ fn header<'a>(session: &MailSession, ctx: ViewCtx<'_>) -> Element<'a, Message> {
         ctx.palette
     )];
     for (index, target) in session.source_targets() {
-        let label = format!("{} {}", session.target_number(&target.id), target.name);
+        let label = format!(
+            "{} {}",
+            session.target_number(&target.id, ctx.lang),
+            target.name
+        );
         chips = chips.push(target_chip_tight(index, &label, ctx.palette));
     }
     // The chips keep their room; the words of the checkbox give way at the edge.
@@ -176,7 +180,7 @@ pub fn right<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
                 open: Some(open),
                 label: format!(
                     "{} {} \u{b7} {}",
-                    session.target_number(&target.id),
+                    session.target_number(&target.id, ctx.lang),
                     target.name,
                     shown_path(&target.path, ctx.home)
                 ),

@@ -62,6 +62,7 @@ pub fn view<'a>(
                         first + offset,
                         quick_open.cursor(),
                         window,
+                        lang,
                         palette,
                     )
                 }),
@@ -76,6 +77,7 @@ pub fn view<'a>(
         ));
     }
 
+    let more_below = rows.len() > picker::visible_rows(window);
     picker::frame(
         picker::Content {
             title: subtitle,
@@ -86,6 +88,7 @@ pub fn view<'a>(
             field,
             status: status(quick_open, lang),
             rows,
+            more_below,
             on_close: (QuickOpenMessage::Close),
         },
         window,
@@ -99,6 +102,18 @@ fn status(quick_open: &QuickOpen, lang: Language) -> String {
     let filled = |message| fill_template(lang.text(message), &[("{count}", &count)]);
     if quick_open.has_query() && !quick_open.is_ranking() && quick_open.hits().is_empty() {
         lang.text(Msg::QuickopenNoMatch).to_owned()
+    } else if quick_open.has_query()
+        && !quick_open.is_ranking()
+        && !quick_open.walking()
+        && !quick_open.truncated()
+    {
+        fill_template(
+            lang.text(Msg::QuickopenStatusMatches),
+            &[
+                ("{hits}", &quick_open.hits().len().to_string()),
+                ("{count}", &count),
+            ],
+        )
     } else if quick_open.walking() {
         filled(Msg::QuickopenStatusWalking)
     } else if quick_open.truncated() {
@@ -163,12 +178,11 @@ const MARK_GAP_CHARS: usize = 8;
 /// A folder is never cut shorter than this.
 const MIN_FOLDER_CHARS: usize = 12;
 
-/// The mark after the name: how the text was read, nothing for plain text. The
-/// abbreviations are the same in every language and deliberately untranslated.
-fn read_by_mark(source: TextSource) -> Option<&'static str> {
+/// The mark after the name: how the text was read, nothing for plain text.
+fn read_by_mark(source: TextSource, lang: Language) -> Option<&'static str> {
     match source {
-        TextSource::Pdf => Some("PDF"),
-        TextSource::Ocr => Some("OCR"),
+        TextSource::Pdf => Some(lang.text(Msg::QuickopenSourcePdf)),
+        TextSource::Ocr => Some(lang.text(Msg::QuickopenSourceOcr)),
         TextSource::Text => None,
     }
 }
@@ -178,6 +192,7 @@ fn document_row<'a>(
     index: usize,
     cursor: usize,
     window: Size,
+    lang: Language,
     palette: &Palette,
 ) -> Element<'a, QuickOpenMessage> {
     let selected = index == cursor;
@@ -191,10 +206,11 @@ fn document_row<'a>(
         .parent()
         .map(|folder| folder.display().to_string())
         .unwrap_or_default();
-    let mark = read_by_mark(document.read_by).unwrap_or_default();
+    let mark = read_by_mark(document.read_by, lang).unwrap_or_default();
+    let mark_chars = mark.chars().count();
     let room = picker::row_chars(window, 0.0);
     let folder_room = room
-        .saturating_sub(name.chars().count() + mark.len() + MARK_GAP_CHARS)
+        .saturating_sub(name.chars().count() + mark_chars + MARK_GAP_CHARS)
         .max(MIN_FOLDER_CHARS);
     let line = row![
         container(
@@ -205,7 +221,7 @@ fn document_row<'a>(
             .spacing(spacing::SECTION_GAP)
         )
         .width(Length::Fill),
-        picker::highlighted_dim(mark, &[], selected, MARK_GAP_CHARS, palette),
+        picker::highlighted_dim(mark, &[], selected, mark_chars.max(1), palette),
     ]
     .align_y(alignment::Vertical::Center);
     kit::list_row(

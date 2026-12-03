@@ -427,7 +427,10 @@ pub fn conditions_short(spec: &RuleSpec, lang: Language, kinds: &KindCatalog) ->
         shown.push(if named == Some((condition.kind, condition.negated)) {
             value.into_owned()
         } else if condition.negated {
-            format!("{name} {} {value}", lang.text(Msg::ConditionEditorHasNot))
+            fill_template(
+                lang.text(Msg::RulesShortNegated),
+                &[("{name}", name), ("{value}", value.as_ref())],
+            )
         } else {
             format!("{name}: {value}")
         });

@@ -9,6 +9,7 @@ use ncrs_core::{PanelSide, TransferKind};
 use ncrs_fs::archive::ViewCopies;
 use ncrs_fs::transfer::OnConflict;
 use ncrs_fs::TrashedItem;
+use ncrs_ui_kit::conflict_dialog::ConflictEntry;
 use tokio::sync::watch;
 
 use crate::batch_rename::state::{ApplyFailure, BatchRename};
@@ -332,6 +333,36 @@ impl Ops {
             .or_else(|| path?.file_name())
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default()
+    }
+
+    /// What the open conflict dialog knows of the entry at the target and of
+    /// the one that comes, read from the disk when the dialog is drawn. A
+    /// restore from the trash knows only the entry in the way.
+    pub fn conflict_entries(&self) -> (Option<ConflictEntry>, Option<ConflictEntry>) {
+        let entry_at = |path: &Path| {
+            std::fs::symlink_metadata(path)
+                .ok()
+                .map(|meta| ConflictEntry {
+                    size: meta.is_file().then(|| meta.len()),
+                    modified: meta.modified().ok(),
+                })
+        };
+        if let Some(pending) = self.pending_conflict.as_ref() {
+            let transfer = &pending.transfer;
+            let name = self.conflict_name();
+            let existing = entry_at(&transfer.target_of(pending.index).join(name));
+            let incoming = transfer
+                .sources
+                .get(pending.index)
+                .and_then(|path| entry_at(path));
+            return (existing, incoming);
+        }
+        let restored = self
+            .restore_conflict
+            .zip(self.restoring.as_ref())
+            .and_then(|(index, restoring)| restoring.items.get(index))
+            .and_then(|item| entry_at(&item.original));
+        (restored, None)
     }
 
     /// What the dialog's button means: the tick belonged to the question just

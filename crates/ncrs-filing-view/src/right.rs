@@ -32,7 +32,7 @@ const LEVEL: usize = 2;
 fn root_label(session: &Session, target: &SortTarget, half_width: f32, ctx: ViewCtx<'_>) -> String {
     let label = format!(
         "{} {} · {}",
-        session.target_number(&target.id),
+        session.target_number(&target.id, ctx.lang),
         target.name,
         shown_path(&target.path, ctx.home)
     );
@@ -186,7 +186,11 @@ fn header<'a>(session: &Session, ctx: ViewCtx<'_>) -> Element<'a, Message> {
         ctx.palette
     )];
     for (index, target) in session.source_targets() {
-        let label = format!("{} {}", session.target_number(&target.id), target.name);
+        let label = format!(
+            "{} {}",
+            session.target_number(&target.id, ctx.lang),
+            target.name
+        );
         line = line.push(target_chip(index, &label, ctx.palette));
     }
     let filled_line = line

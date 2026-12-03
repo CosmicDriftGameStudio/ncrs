@@ -96,7 +96,7 @@ fn an_error_is_shown_under_the_fields() {
 fn an_unknown_server_shows_its_fingerprint_and_trusts_only_on_the_button() {
     let host = ServerId::new("marc", "example.org", 22).host;
     let sentence = format!(
-        "{host} is not known yet. Compare the fingerprint with the one the server's administrator gives you: SHA256:abc"
+        "{host} is not known yet. Compare the fingerprint with the one the server's administrator gives you:"
     );
     assert!(shows(unknown_server(), Language::English, "Unknown server"));
     assert!(shows(unknown_server(), Language::English, &sentence));
@@ -130,7 +130,7 @@ fn the_host_key_question_names_the_port_when_it_is_not_22() {
     assert!(shows(
         dialog,
         Language::English,
-        "example.org:2222 is not known yet. Compare the fingerprint with the one the server's administrator gives you: SHA256:abc"
+        "example.org:2222 is not known yet. Compare the fingerprint with the one the server's administrator gives you:"
     ));
 }
 

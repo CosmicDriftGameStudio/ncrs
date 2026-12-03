@@ -147,9 +147,10 @@ fn folders<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 depth: 0,
                 open: None,
                 label: label.clone(),
-                chosen: pick.move_after && index == pick.folder_cursor,
+                chosen: false,
                 dim: !pick.move_after,
-                lead: None,
+                lead: (pick.move_after && index == pick.folder_cursor)
+                    .then(|| ("\u{2713}".to_owned(), ctx.palette.text)),
                 trail: Vec::new(),
                 on_press: Message::TargetPick(TargetPickMessage::Folder(index)),
             },
@@ -201,7 +202,11 @@ pub fn dialog<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message
             palette,
         ),
         kit::enter_button(
-            ctx.lang.text(Msg::MailViewTargetFile),
+            ctx.lang.text(if pick.move_after {
+                Msg::MailViewTargetFileAndMove
+            } else {
+                Msg::MailViewTargetFile
+            }),
             Some(Message::MenuEnter),
             Tone::Primary,
             palette,

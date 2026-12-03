@@ -31,13 +31,14 @@ pub struct LegendEntry<'a> {
     pub series: usize,
 }
 
-/// Three series have a color of their own; every further one is the dim text
-/// color, which is where "Other" belongs.
+/// Three series have a color of their own, taken from tones that stay apart
+/// in every preset; every further one is the dim text color, which is where
+/// "Other" belongs.
 pub fn series_color(series: usize, palette: &Palette) -> Color {
     match series {
         0 => palette.border,
-        1 => palette.directory,
-        2 => palette.menu_shortcut,
+        1 => palette.success,
+        2 => palette.tagged,
         _ => palette.dim_text,
     }
 }
@@ -145,8 +146,8 @@ mod tests {
     fn three_series_have_roles_and_the_rest_is_dim() {
         let palette = Palette::default();
         assert_eq!(series_color(0, &palette), palette.border);
-        assert_eq!(series_color(1, &palette), palette.directory);
-        assert_eq!(series_color(2, &palette), palette.menu_shortcut);
+        assert_eq!(series_color(1, &palette), palette.success);
+        assert_eq!(series_color(2, &palette), palette.tagged);
         assert_eq!(series_color(3, &palette), palette.dim_text);
         assert_eq!(series_color(9, &palette), palette.dim_text);
     }

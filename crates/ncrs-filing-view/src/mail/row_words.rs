@@ -28,7 +28,7 @@ fn place_words(session: &MailSession, place: &RowPlace, rule: &str, lang: Langua
         Msg::FilingViewMailAttachmentPlace,
         &[
             ("name", rule),
-            ("target", &session.target_number(&place.target)),
+            ("target", &session.target_number(&place.target, lang)),
             ("path", &place.relative.display().to_string()),
         ],
     )
@@ -39,7 +39,7 @@ fn taken_words(session: &MailSession, place: &RowPlace, lang: Language) -> Strin
         lang,
         Msg::FilingViewMailTaken,
         &[
-            ("target", &session.target_number(&place.target)),
+            ("target", &session.target_number(&place.target, lang)),
             ("name", &place.relative.display().to_string()),
         ],
     )
@@ -58,7 +58,10 @@ fn exists_words(
     say(
         lang,
         Msg::FilingViewMailExists,
-        &[("target", &session.target_number(target)), ("name", &name)],
+        &[
+            ("target", &session.target_number(target, lang)),
+            ("name", &name),
+        ],
     )
 }
 
@@ -189,7 +192,7 @@ pub fn row_words(session: &MailSession, row: &MailPlanRow, lang: Language) -> Ro
             say(
                 lang,
                 Msg::FilingViewMailChosen,
-                &[("target", &session.target_number(target))],
+                &[("target", &session.target_number(target, lang))],
             ),
             PlanInk::New,
         ),

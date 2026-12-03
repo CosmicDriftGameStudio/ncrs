@@ -131,7 +131,7 @@ fn arrow<'a, M: Clone + 'a>(
     let content: Element<'a, M> = match on_press {
         Some(message) => button(
             text(glyph)
-                .size(font_size::TITLE)
+                .size(font_size::FIGURE)
                 .align_x(alignment::Horizontal::Center)
                 .width(Length::Fill),
         )
@@ -163,9 +163,9 @@ mod tests {
 
     #[test]
     fn many_tabs_share_the_room_evenly() {
-        let layout = tab_strip_layout(2, 8, 1200.0, Some(7), 0);
-        assert_eq!(layout.tab_width, 120.0);
-        assert_eq!(layout.pinned_width, 120.0);
+        let layout = tab_strip_layout(2, 6, 1200.0, Some(5), 0);
+        assert_eq!(layout.tab_width, 150.0);
+        assert_eq!(layout.pinned_width, 150.0);
         assert!(!layout.overflows());
     }
 

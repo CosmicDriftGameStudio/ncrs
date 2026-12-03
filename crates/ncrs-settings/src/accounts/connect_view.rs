@@ -59,7 +59,9 @@ fn connected<'a>(
     if index_missing {
         return connected_row(
             ConnectedRow {
-                text: format!("\u{26a0} {}", lang.text(Msg::MailViewNoIndexTitle)),
+                text: lang.text(Msg::MailViewNoIndexTitle).to_owned(),
+                warning: true,
+                note: Some(lang.text(Msg::MailViewNoIndexBlocks).to_owned()),
                 open_label: lang.text(Msg::MailViewNoIndexStart).to_owned(),
                 on_open: Some(SettingsMessage::OpenIndexSetup),
             },
@@ -68,6 +70,8 @@ fn connected<'a>(
     }
     connected_row(
         ConnectedRow {
+            warning: false,
+            note: None,
             text: format!(
                 "\u{2713} {}",
                 fill_template(

@@ -47,6 +47,8 @@ pub struct PatternField<'a, 't, M> {
     pub id: &'static str,
     pub on_input: Box<dyn Fn(String) -> M + 'a>,
     pub on_submit: M,
+    /// What the empty field shows as an example of a pattern.
+    pub placeholder: &'a str,
     /// The blocks that can be added: label and what pressing it sends.
     pub tokens: &'t [(&'t str, M)],
     /// What the pattern makes of an example, dimmed under the blocks.
@@ -63,7 +65,7 @@ pub fn pattern_field<'a, 't, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let mut lines = column![
         mono_text_field(
-            "",
+            field.placeholder,
             field.value,
             field.id,
             Some(field.on_input),

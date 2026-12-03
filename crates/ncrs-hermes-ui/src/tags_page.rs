@@ -148,6 +148,14 @@ impl TagsPage {
         }
     }
 
+    /// How many documents carry the tag; 0 for a tag the tally does not know.
+    pub fn documents_of(&self, group: TagGroup, tag: &str) -> u64 {
+        self.tags_of(group)
+            .iter()
+            .find(|(listed, _)| listed == tag)
+            .map_or(0, |(_, documents)| *documents)
+    }
+
     /// How many tags the group has.
     pub fn tag_count(&self, group: TagGroup) -> usize {
         self.tags_of(group).len()

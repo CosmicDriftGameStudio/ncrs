@@ -11,7 +11,7 @@ use ncrs_config::palette::Palette;
 use ncrs_filing::filing::{FilingModule, Phase};
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::KindCatalog;
-use ncrs_ui_kit::format::shown_path;
+use ncrs_ui_kit::format::{shown_path, target_number};
 use ncrs_ui_kit::setting_rows;
 use ncrs_ui_kit::theme::spacing;
 
@@ -204,7 +204,7 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
                 let at = targets.iter().position(|listed| listed.target.id == id)?;
                 let target = &targets.get(at)?.target;
                 Some(suggest_ui::TargetLabel {
-                    text: format!("T{} {}", at + 1, target.name),
+                    text: format!("{} {}", target_number(at, ctx.lang), target.name),
                     path: shown_path(&target.path, ctx.home),
                 })
             });
@@ -214,7 +214,11 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
                         .iter()
                         .position(|listed| &listed.target.id == id)
                         .and_then(|at| {
-                            Some(format!("T{} {}", at + 1, targets.get(at)?.target.name))
+                            Some(format!(
+                                "{} {}",
+                                target_number(at, ctx.lang),
+                                targets.get(at)?.target.name
+                            ))
                         })
                         .unwrap_or_else(|| id.as_str().to_owned())
                 };

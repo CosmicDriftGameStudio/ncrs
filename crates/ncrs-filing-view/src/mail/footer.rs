@@ -6,6 +6,7 @@ use iced::{Color, Element};
 use ncrs_filing::sorting::RowState;
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::compare_bar::{mode_tally_bar, Tally};
+use ncrs_ui_kit::format::target_number;
 use ncrs_ui_kit::kit::{button, key_button, Tone, ENTER_KEY};
 use ncrs_ui_kit::palette::Palette;
 
@@ -28,7 +29,7 @@ pub(in crate::mail) fn targets_and(lang: Language, names: &[String]) -> String {
 }
 
 /// The targets the mails that fit several have in common, in the order of the targets.
-fn several_targets(session: &MailSession) -> Vec<String> {
+fn several_targets(session: &MailSession, lang: Language) -> Vec<String> {
     let mut found: BTreeSet<usize> = BTreeSet::new();
     for row in session.listed_rows() {
         if super::state::kind_of(row) != Kind::Several {
@@ -46,7 +47,7 @@ fn several_targets(session: &MailSession) -> Vec<String> {
     }
     found
         .into_iter()
-        .map(|index| format!("T{}", index + 1))
+        .map(|index| target_number(index, lang))
         .collect()
 }
 
@@ -128,7 +129,10 @@ pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<
                 Msg::FilingViewMailFigureIn,
                 &[
                     ("count", &several.to_string()),
-                    ("targets", &targets_and(lang, &several_targets(session))),
+                    (
+                        "targets",
+                        &targets_and(lang, &several_targets(session, lang)),
+                    ),
                 ],
             ),
             open_color(palette),

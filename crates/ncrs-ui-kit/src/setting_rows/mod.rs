@@ -910,7 +910,15 @@ pub fn sections_with_focus<'a, M: Clone + 'a>(
             first = false;
             continue;
         }
-        sections.push(if first {
+        sections.push(if first && has_heading_row {
+            // The page description is above: the title keeps its distance from it.
+            container(kit::first_section(&group.title, content, palette))
+                .padding(Padding {
+                    top: spacing::M,
+                    ..Padding::ZERO
+                })
+                .into()
+        } else if first {
             kit::first_section(&group.title, content, palette)
         } else {
             kit::section(&group.title, content, palette)

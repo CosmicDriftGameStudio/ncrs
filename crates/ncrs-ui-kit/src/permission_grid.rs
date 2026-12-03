@@ -85,6 +85,8 @@ pub fn labelled_box<'a, M: Clone + 'a>(
 pub struct OctalTexts<'a> {
     pub label: &'a str,
     pub value: &'a str,
+    /// Shown grey while `value` is empty.
+    pub placeholder: &'a str,
     pub symbolic: &'a str,
     pub note: &'a str,
 }
@@ -101,7 +103,7 @@ pub fn octal_row<'a, M: Clone + 'a>(
     row![
         container(kit::paragraph(texts.label.to_owned(), palette)).width(LABEL_WIDTH),
         container(kit::text_field(
-            "",
+            texts.placeholder,
             texts.value,
             field_id,
             Some(on_input),

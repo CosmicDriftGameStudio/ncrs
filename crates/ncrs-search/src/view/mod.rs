@@ -33,6 +33,7 @@ use crate::filters::SearchFilters;
 use crate::message::SearchMessage;
 use crate::view_state::{FileResult, RowRef, SearchField, SearchView};
 
+mod empty;
 mod filters;
 mod mail;
 use filters::{filter_row, FilterControl};
@@ -88,10 +89,16 @@ pub fn view<'a>(
     });
 
     let body: Element<'a, SearchMessage> = if search.row_count() == 0 {
-        let note = text(empty_text(search, lang, home))
-            .size(font_size::ROW)
-            .color(palette.dim_text);
+        let note: Element<'a, SearchMessage> = if search.folder_missing {
+            kit::error_line(empty_text(search, lang, home), palette)
+        } else {
+            text(empty_text(search, lang, home))
+                .size(font_size::ROW)
+                .color(palette.dim_text)
+                .into()
+        };
         let mut lines = Column::new().push(note).spacing(spacing::LINE_GAP);
+        lines = lines.extend(empty::filters_line(search, lang, palette));
         if shows_mail_scope(search) {
             lines = lines.push(
                 row![
@@ -161,7 +168,7 @@ pub fn title_at(search: &SearchView, lang: Language, home: &Path) -> String {
 pub fn title_without_theme(search: &SearchView, lang: Language, home: &Path) -> String {
     fill_template(
         lang.text(Msg::SearchTitle),
-        &[("{path}", &format::home_relative(&search.root, home))],
+        &[("{path}", &folder_shown(search, home))],
     )
 }
 
@@ -245,12 +252,15 @@ fn header<'a>(
         .align_y(alignment::Vertical::Center)
     };
 
-    let names = field(
-        lang.text(Msg::SearchNamesPlaceholder),
-        &search.names,
-        NAMES_ID,
-        SearchMessage::NamesChanged,
-        SearchMessage::Activate,
+    let names = labelled(
+        Msg::SearchNamesLabel,
+        field(
+            lang.text(Msg::SearchNamesPlaceholder),
+            &search.names,
+            NAMES_ID,
+            SearchMessage::NamesChanged,
+            SearchMessage::Activate,
+        ),
     );
     let folder: Element<'a, SearchMessage> = if side_is_remote {
         text(&search.folder_text)
@@ -290,12 +300,15 @@ fn header<'a>(
         palette,
     );
     let query_row = row![
-        field(
-            lang.text(Msg::SearchQueryPlaceholder),
-            &search.query,
-            QUERY_ID,
-            SearchMessage::QueryChanged,
-            SearchMessage::Activate,
+        labelled(
+            Msg::SearchContentLabel,
+            field(
+                lang.text(Msg::SearchQueryPlaceholder),
+                &search.query,
+                QUERY_ID,
+                SearchMessage::QueryChanged,
+                SearchMessage::Activate,
+            ),
         ),
         toggle(
             "Aa",
@@ -415,16 +428,20 @@ const UI_FONT_ADVANCE_EM: f32 = 0.62;
 /// The width the longest label of the fields needs in `lang`, and a gap.
 fn label_column_width(lang: Language, origin_shown: bool) -> f32 {
     let origin = origin_shown.then_some(Msg::SearchOriginLabel);
-    let widest = [Msg::SearchExcludeLabel, Msg::SearchFolderLabel]
-        .into_iter()
-        .chain(origin)
-        .map(|label| {
-            let text = lang.text(label);
-            let advance =
-                text.chars().count() as f32 * UI_FONT_ADVANCE_EM * font_size::COLUMN_HEADER;
-            format::estimated_width(text, font_size::COLUMN_HEADER).max(advance)
-        })
-        .fold(0.0, f32::max);
+    let widest = [
+        Msg::SearchExcludeLabel,
+        Msg::SearchFolderLabel,
+        Msg::SearchNamesLabel,
+        Msg::SearchContentLabel,
+    ]
+    .into_iter()
+    .chain(origin)
+    .map(|label| {
+        let text = lang.text(label);
+        let advance = text.chars().count() as f32 * UI_FONT_ADVANCE_EM * font_size::COLUMN_HEADER;
+        format::estimated_width(text, font_size::COLUMN_HEADER).max(advance)
+    })
+    .fold(0.0, f32::max);
     widest + hermes_kit::GAP_S
 }
 
@@ -484,7 +501,11 @@ fn summary_row<'a>(
                 lang.text(Msg::DocumentSearchSum),
                 &[("{amount}", &format::amount_shown(&total, lang))],
             );
-            counts_text.push_str(&format!(" \u{b7} {sum}"));
+            counts_text = if counts_text.is_empty() {
+                sum
+            } else {
+                format!("{sum} \u{b7} {counts_text}")
+            };
         }
     }
     let counts = ncrs_ui_kit::page_text::ellipsis_line(
@@ -505,9 +526,10 @@ fn summary_row<'a>(
             .then_some((Msg::DocumentSearchSaveAsReport, SearchMessage::SaveAsReport)),
     };
     if let Some((label, message)) = link {
-        line = line.push(ncrs_ui_kit::kit::text_link(
+        line = line.push(ncrs_ui_kit::kit::button(
             lang.text(label),
-            message,
+            Some(message),
+            ncrs_ui_kit::kit::Tone::Secondary,
             palette,
         ));
     }
@@ -836,7 +858,9 @@ fn index_details(
         .map(|tag| mail::chip_text(kinds, lang, &tag))
         .collect();
     let facts = [
-        fields.date.map(|day| day.format("%Y-%m-%d").to_string()),
+        fields
+            .date
+            .map(|day| format::iso_day_in(&day.format("%Y-%m-%d").to_string(), lang)),
         fields
             .amount
             .as_ref()

@@ -2,7 +2,8 @@
 //! [`AiModelCard`]; it shows what would be fetched and from where before
 //! anything is.
 
-use iced::widget::text::Wrapping;
+use std::time::Instant;
+
 use iced::widget::{column, text};
 use iced::{Element, Size};
 use ncrs_ai::LOCAL_MODEL;
@@ -42,13 +43,20 @@ pub fn view<'a>(
     }
     let line_chars = frame::content_chars(SIZE, window, 0.0);
     let size = format::megabytes(LOCAL_MODEL.size);
+    let download_size = format::size_shown(LOCAL_MODEL.size, lang);
     let intro = if card.is_installed() {
         text(lang.text(Msg::AiModelInstalledState))
             .size(font_size::BODY)
             .color(palette.success)
             .into()
     } else {
-        paragraph(lang.text(Msg::AiModelIntro), palette)
+        paragraph(
+            fill_template(
+                lang.text(Msg::AiModelIntro),
+                &[("{size}", download_size.as_str())],
+            ),
+            palette,
+        )
     };
     let mut body = column![intro].spacing(spacing::LINE_GAP);
     if !card.is_installed() {
@@ -58,32 +66,14 @@ pub fn view<'a>(
             palette,
         ));
     }
-    body = body
-        .push(detail_line(
-            fill_template(
-                lang.text(Msg::AiModelFile),
-                &[("{name}", LOCAL_MODEL.name), ("{size}", size.as_str())],
-            ),
-            line_chars,
-            palette,
-        ))
-        .push(
-            text(fill_template(
-                lang.text(Msg::AiModelChecksum),
-                &[("{checksum}", LOCAL_MODEL.sha256)],
-            ))
-            .size(font_size::BODY)
-            .color(palette.dim_text)
-            .wrapping(Wrapping::Glyph),
-        )
-        .push(detail_line(
-            fill_template(
-                lang.text(Msg::AiModelLicense),
-                &[("{license}", AI_MODEL_LICENSE)],
-            ),
-            line_chars,
-            palette,
-        ));
+    body = body.push(detail_line(
+        fill_template(
+            lang.text(Msg::AiModelFile),
+            &[("{name}", LOCAL_MODEL.name), ("{size}", size.as_str())],
+        ),
+        line_chars,
+        palette,
+    ));
     if let Some(target) = card.target() {
         let folder = target.to_string_lossy();
         body = body.push(detail_line(
@@ -92,6 +82,23 @@ pub fn view<'a>(
             palette,
         ));
     }
+    body = body
+        .push(detail_line(
+            fill_template(
+                lang.text(Msg::AiModelChecksum),
+                &[("{checksum}", LOCAL_MODEL.sha256)],
+            ),
+            line_chars,
+            palette,
+        ))
+        .push(detail_line(
+            fill_template(
+                lang.text(Msg::AiModelLicense),
+                &[("{license}", AI_MODEL_LICENSE)],
+            ),
+            line_chars,
+            palette,
+        ));
     body = body.push(paragraph(
         fill_template(
             lang.text(Msg::AiModelSource),
@@ -111,6 +118,7 @@ pub fn view<'a>(
                 received,
                 total,
                 Msg::AiModelProgress,
+                card.minutes_left(Instant::now()),
                 lang,
                 palette,
             ));
@@ -138,7 +146,7 @@ pub fn view<'a>(
             ));
         }
         return Frame::new(
-            lang.text(Msg::AiModelTitle),
+            lang.text(Msg::AiModelTitleInstalled),
             body,
             SIZE,
             window,
@@ -163,8 +171,15 @@ pub fn view<'a>(
     } else {
         (Msg::AiModelDownload, Some(AiModelMessage::Download))
     };
+    let action_text = match action_label {
+        Msg::AiModelDownload | Msg::AiModelContinue => fill_template(
+            lang.text(action_label),
+            &[("{size}", download_size.as_str())],
+        ),
+        other => lang.text(other).to_owned(),
+    };
     let action_button = kit::button(
-        lang.text(action_label),
+        &action_text,
         action,
         Tone::filled_if(focus == DOWNLOAD_FOCUS || card.is_downloading()),
         palette,
@@ -195,7 +210,7 @@ pub fn view<'a>(
     // Enter presses the focused button, which starts on Cancel.
     .hints(KeyHints {
         enter: false,
-        tab: true,
+        tab: !card.is_downloading(),
     })
     .into_element()
 }
@@ -205,6 +220,7 @@ pub fn progress<'a, M: Clone + 'a>(
     received: u64,
     total: u64,
     line: Msg,
+    minutes_left: Option<u64>,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, M> {
@@ -214,22 +230,24 @@ pub fn progress<'a, M: Clone + 'a>(
     } else {
         received as f32 / total as f32
     };
-    column![
-        kit::progress_bar(fraction, palette),
-        dim(
-            fill_template(
-                lang.text(line),
-                &[
-                    ("{received}", done.as_str()),
-                    ("{total}", all.as_str()),
-                    ("{percent}", percent.as_str()),
-                ],
-            ),
-            palette,
-        ),
-    ]
-    .spacing(spacing::LINE_GAP)
-    .into()
+    let mut figures = fill_template(
+        lang.text(line),
+        &[
+            ("{received}", done.as_str()),
+            ("{total}", all.as_str()),
+            ("{percent}", percent.as_str()),
+        ],
+    );
+    if let Some(minutes) = minutes_left {
+        figures.push_str(" \u{b7} ");
+        figures.push_str(&fill_template(
+            lang.text(Msg::AiModelTimeLeft),
+            &[("{minutes}", &minutes.to_string())],
+        ));
+    }
+    column![kit::progress_bar(fraction, palette), dim(figures, palette)]
+        .spacing(spacing::LINE_GAP)
+        .into()
 }
 
 /// A card that only reports and has one button to leave by.
@@ -241,6 +259,7 @@ pub fn done_card<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
+    let has_second_button = second_button.is_some();
     let mut buttons = vec![kit::button(
         lang.text(Msg::DialogDone),
         Some(AiModelMessage::Close),
@@ -256,7 +275,7 @@ pub fn done_card<'a>(
         ));
     }
     Frame::new(
-        lang.text(Msg::AiModelTitle),
+        lang.text(Msg::AiModelTitleInstalled),
         body,
         SIZE,
         window,
@@ -267,7 +286,7 @@ pub fn done_card<'a>(
     .on_close(AiModelMessage::Close)
     .hints(KeyHints {
         enter: false,
-        tab: true,
+        tab: has_second_button,
     })
     .into_element()
 }

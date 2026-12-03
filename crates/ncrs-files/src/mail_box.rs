@@ -84,9 +84,18 @@ impl MailStep {
         match self {
             MailStep::ReadStoredText => Msg::MailViewReadStored,
             MailStep::ReadLabels => Msg::SettingsAccountsLabelsReadTitle,
-            MailStep::RemoveFromIndex => Msg::SearchMailRemoveFromIndex,
+            MailStep::RemoveFromIndex => Msg::FileMailBoxRemoveStored,
             MailStep::OpenAccounts => Msg::MailViewOpenAccounts,
         }
+    }
+}
+
+fn step_text(step: MailStep, block: &MailBlock, lang: Language) -> String {
+    match (step, block) {
+        (MailStep::ReadLabels, MailBlock::UnreadLabel { label }) => {
+            fill_template(lang.text(Msg::FileMailBoxReadLabel), &[("{label}", label)])
+        }
+        _ => lang.text(step.label()).to_owned(),
     }
 }
 
@@ -278,12 +287,7 @@ pub fn mail_box_view<'a>(
                 block
                     .steps()
                     .iter()
-                    .map(|&step| {
-                        (
-                            lang.text(step.label()).to_owned(),
-                            MailBoxMessage::Step(step),
-                        )
-                    })
+                    .map(|&step| (step_text(step, block, lang), MailBoxMessage::Step(step)))
                     .collect(),
                 palette,
             ));
@@ -310,7 +314,6 @@ pub fn mail_box_view<'a>(
                     Some(MailBoxMessage::SendByMail),
                     palette,
                 ),
-                mail_box_dim(lang.text(Msg::FileMailBoxNeither).to_owned(), palette),
             ],
             palette,
         ),
@@ -392,13 +395,16 @@ fn reason_line<'a>(
             palette,
         ),
         MailBlock::Unreachable { reason, .. } => {
-            let mut sentence = fill_template(
-                lang.text(Msg::FileMailBoxUnreachable),
-                &[("{account}", &trace.account)],
-            );
-            if let Some(detail) = reason {
-                sentence = format!("{sentence} · {detail}");
-            }
+            let sentence = match reason {
+                Some(detail) => fill_template(
+                    lang.text(Msg::FileMailBoxAccountReason),
+                    &[("{account}", &trace.account), ("{reason}", detail)],
+                ),
+                None => fill_template(
+                    lang.text(Msg::FileMailBoxUnreachable),
+                    &[("{account}", &trace.account)],
+                ),
+            };
             mail_box_reason(
                 Icon::TriangleAlert,
                 palette.error,

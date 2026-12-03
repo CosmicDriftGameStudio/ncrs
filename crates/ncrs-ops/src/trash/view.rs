@@ -28,6 +28,9 @@ const PORTIONS: [u16; 3] = [4, 5, 3];
 pub fn heading(reach: TrashReach, lang: Language) -> &'static str {
     lang.text(match reach {
         TrashReach::OwnDeletions => Msg::TrashTitleOwn,
+        TrashReach::Everything | TrashReach::FinderOnly if cfg!(target_os = "windows") => {
+            Msg::TrashTitleEverythingWindows
+        }
         TrashReach::Everything | TrashReach::FinderOnly => Msg::TrashTitleEverything,
     })
 }

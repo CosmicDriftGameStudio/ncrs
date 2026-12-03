@@ -231,7 +231,7 @@ pub fn mail_facts(found: &FoundMail, lang: Language, home: &Path) -> Vec<HitSpan
             ));
             spans.push(HitSpan::Plain(format!(
                 " \u{2192} {}",
-                home_relative(path, home)
+                home_relative(path.parent().unwrap_or(path), home)
             )));
         }
         None => {
@@ -413,7 +413,8 @@ mod tests {
             "{spans:?}"
         );
         let line = written(&spans);
-        assert!(line.contains("/docs/bill.pdf"), "{line}");
+        assert!(line.contains(&native_separators("/docs")), "{line}");
+        assert!(!line.contains("bill.pdf"), "{line}");
         assert!(!line.contains("the text around"), "{line}");
     }
 
@@ -457,7 +458,7 @@ mod tests {
 
         assert_eq!(spans[0], HitSpan::Plain("the text ".to_owned()));
         assert_eq!(spans[1], HitSpan::Match("around".to_owned()));
-        assert!(written(&spans).ends_with(&native_separators("\u{2192} ~/Documents/bill.pdf")));
+        assert!(written(&spans).ends_with(&native_separators("\u{2192} ~/Documents")));
     }
 
     #[test]

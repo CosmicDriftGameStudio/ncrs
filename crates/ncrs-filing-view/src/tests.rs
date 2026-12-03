@@ -371,8 +371,8 @@ fn every_row_says_what_happens_and_what_can_be_done() {
     setup.plan_again(&mut state);
     state.session.as_mut().unwrap().outcome = None;
     let place = Path::new("Invoices").join("A1.txt").display().to_string();
-    assert_eq!(what(&state, "a.txt"), format!("Invoices → T1 {place}"));
-    assert_eq!(what(&state, "both.txt"), "passt in T1 und T2");
+    assert_eq!(what(&state, "a.txt"), format!("Invoices → Z1 {place}"));
+    assert_eq!(what(&state, "both.txt"), "passt in Z1 und Z2");
     assert_eq!(what(&state, "none.txt"), LANG.text(Msg::SortingStateNoRule));
     assert_eq!(
         what(&state, "blank.txt"),
@@ -381,7 +381,7 @@ fn every_row_says_what_happens_and_what_can_be_done() {
     let there = Path::new("Invoices").join("OLD.txt").display().to_string();
     assert_eq!(
         what(&state, "copied.txt"),
-        format!("= schon da: T1 {there}")
+        format!("= schon da: Z1 {there}")
     );
 
     assert!(links(&state, "a.txt").is_empty());
@@ -399,7 +399,7 @@ fn every_row_says_what_happens_and_what_can_be_done() {
             "1 schon da",
             "1 ohne passende Regel",
             "1 ohne Text",
-            "1 in T1 und T2"
+            "1 in Z1 und Z2"
         ]
     );
 }

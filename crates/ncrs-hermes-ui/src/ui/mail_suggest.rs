@@ -51,8 +51,8 @@ const LIST_PORTION: u16 = 5;
 const PANE_PORTION: u16 = 4;
 const LABEL_WIDTH: f32 = 44.0;
 const DATE_WIDTH: f32 = 84.0;
-/// Header, Wenn, Dann, Mail danach and Beleg: five lines and their gaps.
-const RULE_ROW_HEIGHT: f32 = 112.0;
+/// Header, Wenn (which may wrap to a second line), Dann, Mail danach and Beleg, and their gaps.
+const RULE_ROW_HEIGHT: f32 = 130.0;
 
 fn send(message: SuggestMessage) -> Message {
     Message::Suggest(message)
@@ -264,7 +264,6 @@ fn new_list<'a>(
     if let Some(item) = found.fresh.get(state.cursor) {
         pane = pane.push(why(item, target_name, lang, palette));
     }
-    pane = pane.push(dismissed_pane(state, &found.dismissed, lang, palette));
     body = body.push(
         Row::new()
             .push(container(list).width(Length::FillPortion(LIST_PORTION)))
@@ -440,7 +439,11 @@ fn rule_row<'a>(
         .push(head)
         .push(labelled(
             lang.text(Msg::MailSuggestLabelIf),
-            cut_line(condition_words(item, lang, kinds), palette),
+            page_text::page_wrapped(
+                condition_words(item, lang, kinds),
+                font_size::BODY,
+                palette.text,
+            ),
             palette,
         ))
         .push(labelled(
@@ -648,26 +651,6 @@ fn dismissed_entry<'a>(
 }
 
 /// The turned down senders under the reasoning: they come back only when the user wants.
-fn dismissed_pane<'a>(
-    state: &Suggest,
-    dismissed: &[MailDecided],
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    let mut column = Column::new().spacing(GAP_XS).push(heading_with_note(
-        &fill_template(
-            lang.text(Msg::MailSuggestDismissedHead),
-            &[("{count}", &dismissed.len().to_string())],
-        ),
-        lang.text(Msg::MailSuggestDismissedNote).to_owned(),
-        palette,
-    ));
-    for (at, decided) in dismissed.iter().enumerate() {
-        column = column.push(dismissed_entry(state, at, decided, lang, palette));
-    }
-    column.into()
-}
-
 fn dismissed_list<'a>(
     mut body: Column<'a, Message>,
     state: &Suggest,

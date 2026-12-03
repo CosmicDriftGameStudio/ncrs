@@ -304,12 +304,7 @@ fn attachment<'a>(
         }
         (Some(state @ HermesFileState::Inquiry), _) => {
             after.push(state_glyph(state, palette, 0.0));
-            after.push(state_word(
-                state,
-                ctx.lang.text(Msg::MailViewReadWaitingRest),
-                ctx,
-                cursor_ink,
-            ));
+            after.push(state_word(state, "", ctx, cursor_ink));
         }
         _ => {}
     }

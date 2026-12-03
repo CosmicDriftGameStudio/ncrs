@@ -5,7 +5,7 @@ use ncrs_ui_kit::focus::release_focus;
 
 use crate::action::Action;
 use crate::ctx::Ctx;
-use crate::filters::SearchFilters;
+use crate::filters::{Facet, SearchFilters};
 use crate::message::SearchMessage;
 use crate::state::Search;
 use crate::view::{field_id, NAMES_ID, QUERY_ID};
@@ -326,6 +326,20 @@ fn update_view(
         SearchMessage::ClearFacet(facet) => {
             if let Some(filters) = view.filters.as_mut() {
                 filters.clear(facet);
+            }
+            only(search.filters_changed(ctx))
+        }
+        SearchMessage::ClearFilters => {
+            if let Some(filters) = view.filters.as_mut() {
+                for facet in [
+                    Facet::Year,
+                    Facet::Sender,
+                    Facet::Recipient,
+                    Facet::Kind,
+                    Facet::Tags,
+                ] {
+                    filters.clear(facet);
+                }
             }
             only(search.filters_changed(ctx))
         }

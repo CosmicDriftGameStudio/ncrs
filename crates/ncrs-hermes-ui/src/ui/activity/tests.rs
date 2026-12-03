@@ -38,7 +38,7 @@ fn now_rows(status: Option<HermesStatus>) -> Vec<SettingRow<'static, Message>> {
         &Palette::default(),
     )
     .into_iter()
-    .nth(1)
+    .next()
     .unwrap()
     .rows
 }
@@ -59,7 +59,7 @@ fn the_mailbox_line_names_the_last_sync_before_the_accounts_with_trouble() {
             &Palette::default(),
         )
         .into_iter()
-        .nth(1)
+        .next()
         .unwrap()
         .rows
     };
@@ -90,7 +90,7 @@ fn a_running_first_read_is_a_line_of_its_own_above_the_status_line() {
         &Palette::default(),
     )
     .into_iter()
-    .nth(1)
+    .next()
     .unwrap()
     .rows;
     assert_eq!(

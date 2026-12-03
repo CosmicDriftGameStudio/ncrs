@@ -11,7 +11,7 @@ use ncrs_filing::rules_work::ListedRule;
 use ncrs_filing::sorting::{TargetState, WaitReason};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{RuleMail, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
-use ncrs_ui_kit::format::shown_path;
+use ncrs_ui_kit::format::{shown_path, target_number};
 use ncrs_ui_kit::hermes_kit as page_kit;
 use ncrs_ui_kit::kit::{Check, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, RuleStageCell, SettingRow};
@@ -140,7 +140,7 @@ fn target_rows<'a>(
     ));
     let mut head = SettingRow::folding_head(
         open,
-        page_kit::target_chip(index, &format!("T{}", index + 1), palette),
+        page_kit::target_chip(index, &target_number(index, lang), palette),
         target_name(target),
         Some(head_description(
             setting,
@@ -321,7 +321,8 @@ fn rule_row<'a>(
                     })
                 }),
                 Tone::Secondary,
-            ),
+            )
+            .with_tip(lang.text(Msg::RulesMoveUp)),
             RowButton::new(
                 "↓",
                 (idle && can_down).then(|| {
@@ -331,7 +332,8 @@ fn rule_row<'a>(
                     })
                 }),
                 Tone::Secondary,
-            ),
+            )
+            .with_tip(lang.text(Msg::RulesMoveDown)),
             RowButton::new(
                 lang.text(Msg::SortingChange),
                 idle.then(|| send_rule(RulesMessage::Edit(at))),

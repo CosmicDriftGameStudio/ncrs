@@ -10,27 +10,29 @@ use ncrs_ui_kit::palette::Palette;
 pub use ncrs_ui_kit::conflict_dialog::{CANCEL_FOCUS, KEEP_FOCUS, OVERWRITE_FOCUS};
 
 use crate::message::{ConflictChoice, OpsMessage};
+use crate::state::Ops;
 
 const fn choice_message(choice: ConflictChoice) -> OpsMessage {
     OpsMessage::TransferConflict(choice)
 }
 
-/// Renders the conflict dialog for `name`, the file that is in the way; `all`,
-/// `folder` and `focus` are what [`ConflictDialog`] says.
+/// Renders the conflict dialog for the name `ops` waits on; `focus` is what
+/// [`ConflictDialog`] says.
 pub fn view<'a>(
-    name: &str,
+    ops: &Ops,
     lang: Language,
     palette: &Palette,
-    all: bool,
-    folder: bool,
     focus: usize,
     window: Size,
 ) -> Element<'a, OpsMessage> {
+    let (existing, incoming) = ops.conflict_entries();
     conflict_dialog(
         ConflictDialog {
-            name,
-            all,
-            folder,
+            name: &ops.conflict_name(),
+            existing,
+            incoming,
+            all: ops.conflict_all,
+            folder: ops.conflict_folder,
             focus,
             on_cancel: choice_message(ConflictChoice::Cancel),
             on_keep: choice_message(ConflictChoice::ThisKeep),

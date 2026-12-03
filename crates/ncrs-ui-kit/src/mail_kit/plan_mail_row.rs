@@ -91,6 +91,8 @@ pub struct PlanMailRow<M> {
     pub what_ink: PlanInk,
     /// `OK 2 von 3`; empty leaves the chip out.
     pub ok: String,
+    /// What a hover over the `OK` chip explains.
+    pub ok_tip: String,
     /// The date, or `Stand 13:58` for a mail of an account that cannot be reached.
     pub date: String,
     pub status: HermesFileState,
@@ -272,11 +274,17 @@ pub fn plan_mail_row<'a, M: Clone + 'a>(
     .spacing(OK_CHIP_GAP)
     .align_y(alignment::Vertical::Center);
     if !mail.ok.is_empty() {
-        what = what.push(if on_tint {
+        let ok_chip = if on_tint {
             chip_on_row::<M>(&mail.ok, ink)
         } else {
             chip::<M>(&mail.ok, ChipKind::Automatic, None, palette)
-        });
+        };
+        what = what.push(kit::tooltip(
+            ok_chip,
+            mail.ok_tip.clone(),
+            iced::widget::tooltip::Position::Bottom,
+            palette,
+        ));
     }
     let first_line = row![
         cell(name.into(), NAME_COLUMN),

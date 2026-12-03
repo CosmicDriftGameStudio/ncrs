@@ -119,11 +119,20 @@ fn submenu<'a>(
                 let is_selected = index == menu.sub_selected();
                 let (label_color, _) = menu_entry_colors(palette, *enabled, is_selected);
                 let shortcut = (keys.hermes)(*action);
+                let note = action.unavailable_note().filter(|_| !enabled);
                 let content = row![text(lang.text(action.label()))
                     .size(font_size::ROW)
                     .color(label_color)
                     .wrapping(Wrapping::None)]
                 .push(Space::new().width(Length::Fill))
+                .extend(note.map(|note| {
+                    Element::from(
+                        text(lang.text(note))
+                            .size(font_size::ROW)
+                            .color(label_color)
+                            .wrapping(Wrapping::None),
+                    )
+                }))
                 .extend(
                     shortcut
                         .map(|caps| kit::key_cap_in_row(&caps, is_selected && *enabled, palette)),

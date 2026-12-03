@@ -347,8 +347,9 @@ fn page_tab<'a>(
     page_tab_named(title, title, id, active, shown_and_close, fit)
 }
 
-/// [`page_tab`] for a title with a prefix: once the tab is narrow, `name`
-/// alone is shown, and cut at the end only when that is still too long.
+/// [`page_tab`] for a title with a prefix: once the strip is narrow, `name`
+/// alone is shown on every such tab, so they read alike, and cut at the end
+/// only when that is still too long.
 fn page_tab_named<'a>(
     title: &str,
     name: &str,
@@ -358,7 +359,6 @@ fn page_tab_named<'a>(
     fit: TabFit<'_>,
 ) -> Element<'a, Message> {
     let label = match fit.chars {
-        Some(chars) if title.chars().count() <= chars => title.to_owned(),
         Some(chars) => ellipsize_end(name, chars),
         None => title.to_owned(),
     };

@@ -233,3 +233,16 @@ mod settings_index_page;
 // lint is meant for the production paths.
 #[cfg(test)]
 mod rename_row;
+
+/// A detail line of a medium dialog as it is drawn: cut in the middle where it does not fit.
+fn as_drawn_in_medium_dialog(line: &str) -> String {
+    use ncrs_ui_kit::frame::{content_chars, DialogSize};
+    ncrs_ui_kit::format::ellipsize_middle(
+        line,
+        content_chars(
+            DialogSize::Medium,
+            ncrs_ui_kit::layout::INITIAL_WINDOW_SIZE,
+            0.0,
+        ),
+    )
+}

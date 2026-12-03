@@ -9,9 +9,9 @@ use ncrs_config::file_list_tags::FileListTags;
 use ncrs_fs::OpenKind;
 use ncrs_i18n::fill_template;
 use ncrs_i18n::{Language, Msg};
-use ncrs_ui_kit::format::ellipsize_middle;
+use ncrs_ui_kit::format::{ellipsize_middle, with_decimal_mark};
 use ncrs_ui_kit::hermes_kit::{field_dropdown, MenuItem};
-use ncrs_ui_kit::kit::{self, Check, Tone};
+use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::layout::SETTINGS_WIDE_CONTROL_WIDTH;
 use ncrs_ui_kit::theme::{self, spacing};
 
@@ -68,16 +68,16 @@ pub fn look_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         },
         Group {
             intro: None,
+            title: String::new(),
+            rows: file_tags_rows(view),
+        },
+        Group {
+            intro: None,
             title: lang.text(Msg::SettingsGroupColors).to_owned(),
             rows: ColorRole::ALL
                 .iter()
                 .map(|&role| color_row(role, view))
                 .collect(),
-        },
-        Group {
-            intro: None,
-            title: String::new(),
-            rows: file_tags_rows(view),
         },
     ]
 }
@@ -92,7 +92,7 @@ pub fn file_tags_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
     };
     let show_row = simple_row(
         Msg::SettingsRowFileTagsShow,
-        None,
+        Some(Msg::SettingsRowFileTagsShowNote),
         switch(
             current.show,
             SettingChange::FileListTags(switched.clone()),
@@ -115,7 +115,13 @@ pub fn vscode_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         ),
     };
     let mut control = row![
-        container(file).width(Length::Fill),
+        container(file)
+            .width(Length::Fill)
+            .align_x(if view.vscode_theme.is_some() {
+                alignment::Horizontal::Left
+            } else {
+                alignment::Horizontal::Right
+            }),
         kit::button(
             lang.text(Msg::SettingsChoose),
             Some(SettingsMessage::PickThemeFile),
@@ -194,7 +200,10 @@ pub fn contrast_problem(role: ColorRole, view: &SettingsView<'_>) -> Option<Stri
                     "{background}",
                     view.lang.text(color_label(warning.background)),
                 ),
-                ("{ratio}", &format!("{:.1}", warning.ratio)),
+                (
+                    "{ratio}",
+                    &with_decimal_mark(format!("{:.1}", warning.ratio), view.lang),
+                ),
             ],
         )
     })
@@ -561,12 +570,10 @@ pub fn language_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             simple_row(
                 Msg::SettingsRowFuturamaNames,
                 Some(Msg::SettingsRowFuturamaNamesNote),
-                kit::checkbox(
-                    if futurama { Check::On } else { Check::Off },
-                    Some(change(SettingChange::Language(
-                        lang.base().with_futurama(!futurama),
-                    ))),
-                    view.palette,
+                switch(
+                    futurama,
+                    SettingChange::Language(lang.base().with_futurama(!futurama)),
+                    view,
                 ),
                 lang,
             )
@@ -585,13 +592,14 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
     let palette = view.palette;
     let color = if panel.good {
         palette.success
+    } else if panel.locked {
+        palette.error
     } else {
         palette.text
     };
     let build = |marked: Option<usize>| {
-        let mut control = column![status_text(panel.state.clone(), color)]
-            .spacing(spacing::M)
-            .align_x(alignment::Horizontal::Right);
+        let mut parts: Vec<Element<'a, SettingsMessage>> =
+            vec![status_text(panel.state.clone(), color).into()];
         let mut on = 0;
         for (position, button) in panel.buttons.iter().enumerate() {
             let is_marked = button.enabled && marked == Some(on);
@@ -601,7 +609,7 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
             } else {
                 Tone::Secondary
             };
-            control = control.push(kit::button(
+            parts.push(kit::button(
                 lang.text(button.label),
                 button
                     .enabled
@@ -610,7 +618,18 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
                 palette,
             ));
         }
-        control.into()
+        // Several buttons do not fit beside the state in the control column, so they stack.
+        if panel.buttons.len() > 1 {
+            iced::widget::Column::with_children(parts)
+                .spacing(spacing::M)
+                .align_x(alignment::Horizontal::Right)
+                .into()
+        } else {
+            iced::widget::Row::with_children(parts)
+                .spacing(spacing::M)
+                .align_y(alignment::Vertical::Center)
+                .into()
+        }
     };
     let enabled_buttons: Vec<SettingsMessage> = panel
         .buttons

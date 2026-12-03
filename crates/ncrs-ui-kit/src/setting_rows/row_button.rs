@@ -75,6 +75,8 @@ pub struct RowButton<M> {
     pub check: Option<Check>,
     /// The key that presses the button, shown on a small cap after the label.
     pub key: Option<String>,
+    /// What a hover over the button says, for a button without a word of its own.
+    pub tip: Option<String>,
 }
 
 impl<M> RowButton<M> {
@@ -85,6 +87,14 @@ impl<M> RowButton<M> {
             tone,
             check: None,
             key: None,
+            tip: None,
+        }
+    }
+
+    pub fn with_tip(self, tip: impl Into<String>) -> Self {
+        Self {
+            tip: Some(tip.into()),
+            ..self
         }
     }
 
@@ -140,7 +150,7 @@ pub fn button_row<'a, M: Clone + 'a>(
             (Some(_), false, Tone::Primary) => Tone::Secondary,
             _ => button.tone,
         };
-        strip = strip.push(match button.check {
+        let drawn: Element<'a, M> = match button.check {
             Some(state) => {
                 let tick = kit::checkbox(state, button.message.clone(), palette);
                 if is_marked {
@@ -158,6 +168,15 @@ pub fn button_row<'a, M: Clone + 'a>(
                 }
                 None => kit::button(&button.label, button.message.clone(), tone, palette),
             },
+        };
+        strip = strip.push(match &button.tip {
+            Some(tip) => kit::tooltip(
+                drawn,
+                tip.clone(),
+                iced::widget::tooltip::Position::Bottom,
+                palette,
+            ),
+            None => drawn,
         });
     }
     strip.into()

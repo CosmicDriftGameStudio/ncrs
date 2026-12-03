@@ -3,7 +3,7 @@
 //! Renaming and deleting an own tag ask in a small dialog. Pure view over
 //! [`TagsPage`].
 
-use iced::widget::container;
+use iced::widget::{container, Column, Space};
 use iced::{Element, Size};
 use ncrs_config::file_list_tags::{FileListTags, TagGroup};
 use ncrs_config::palette::Palette;
@@ -13,6 +13,7 @@ use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::hermes_kit as page_kit;
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::setting_rows::{switch, Group, RowButton, RowKey, SettingRow};
+use ncrs_ui_kit::theme::spacing;
 
 use crate::message::{Message, TagsMessage};
 use crate::rules_page::rule_sentence;
@@ -21,7 +22,6 @@ use crate::tags_page::{TagRow, TagStep, TagsPage, TagsProblem};
 pub const RENAME_ID: &str = "tags-rename";
 pub const SEARCH_ID: &str = "tags-search";
 
-const RULE_CHARS: usize = 40;
 const RENAME_WIDTH: f32 = 220.0;
 
 fn send(message: TagsMessage) -> Message {
@@ -42,9 +42,10 @@ pub fn groups<'a>(
         switch(setting.show, Message::ToggleFileListTags, lang, palette),
     )
     .keyed(RowKey::Press(Message::ToggleFileListTags));
-    show.problem = state
-        .problem()
-        .map(|problem| problem_text(problem, state, lang));
+    show.problem = match state.problem() {
+        Some(problem @ TagsProblem::Failed(_)) => Some(problem_text(problem, state, lang)),
+        _ => None,
+    };
     let search = SettingRow::text(
         lang.text(Msg::TagsSearchPlaceholder).to_owned(),
         None,
@@ -104,21 +105,16 @@ fn row_of<'a>(
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
     match tag_row {
-        TagRow::Group(group) => SettingRow::listed_buttons(
+        TagRow::Group(group) => SettingRow::folding_head(
+            state.is_open(*group),
+            Space::new().into(),
             lang.text(group_label(*group)).to_owned(),
-            None,
-            Some(state.tag_count(*group).to_string()),
-            vec![
-                RowButton::new(
-                    if state.is_open(*group) { "▾" } else { "▸" },
-                    Some(send(TagsMessage::ToggleOpen(*group))),
-                    Tone::Secondary,
-                ),
-                RowButton::check(
-                    state.group_check(setting, *group),
-                    Some(send(TagsMessage::ToggleGroup(*group))),
-                ),
-            ],
+            Some(group_count_text(state.tag_count(*group), lang)),
+            send(TagsMessage::ToggleOpen(*group)),
+            vec![RowButton::check(
+                state.group_check(setting, *group),
+                Some(send(TagsMessage::ToggleGroup(*group))),
+            )],
             palette,
         ),
         TagRow::Tag {
@@ -145,14 +141,20 @@ fn row_of<'a>(
                     Tone::Secondary,
                 ));
             }
-            SettingRow::listed_buttons(
+            let mut row = SettingRow::listed_buttons(
                 state.label(*group, tag),
                 None,
-                Some(format::grouped(*documents, lang)),
+                Some(format::files_counted(*documents as usize, lang)),
                 actions,
                 palette,
             )
-            .indented()
+            .indented();
+            if let Some(problem @ TagsProblem::InUse { tag: held, .. }) = state.problem() {
+                if *group == TagGroup::Own && held == tag {
+                    row.problem = Some(problem_text(problem, state, lang));
+                }
+            }
+            row
         }
         TagRow::More { group, rest } => SettingRow::listed(
             fill_template(lang.text(Msg::TagsMore), &[("{count}", &rest.to_string())]),
@@ -168,6 +170,16 @@ fn row_of<'a>(
         )
         .keyed(RowKey::Press(send(TagsMessage::Unfold(*group)))),
     }
+}
+
+fn group_count_text(count: usize, lang: Language) -> String {
+    if count == 1 {
+        return lang.text(Msg::TagsGroupCountOne).to_owned();
+    }
+    fill_template(
+        lang.text(Msg::TagsGroupCountOther),
+        &[("{count}", &format::grouped(count as u64, lang))],
+    )
 }
 
 fn group_label(group: TagGroup) -> Msg {
@@ -187,11 +199,10 @@ fn problem_text(problem: &TagsProblem, state: &TagsPage, lang: Language) -> Stri
                 .iter()
                 .map(|spec| {
                     let named = spec.name.as_deref().filter(|name| !name.is_empty());
-                    let text = named.map_or_else(
+                    named.map_or_else(
                         || rule_sentence(spec, lang, &state.kinds().catalog),
                         str::to_owned,
-                    );
-                    format::ellipsize_end(&text, RULE_CHARS)
+                    )
                 })
                 .collect();
             fill_template(
@@ -221,18 +232,35 @@ pub fn dialog<'a>(
         Message,
         Tone,
     ) = match state.step()? {
-        TagStep::Rename { text, .. } => (
+        TagStep::Rename { tag, text } => (
             Msg::TagsRenameTitle,
-            container(page_kit::text_field(
-                "",
-                text,
-                RENAME_ID,
-                Some(|typed| send(TagsMessage::RenameChanged(typed))),
-                send(TagsMessage::ConfirmRename),
-                palette,
-            ))
-            .width(RENAME_WIDTH)
-            .into(),
+            Column::new()
+                .push(
+                    container(page_kit::text_field(
+                        "",
+                        text,
+                        RENAME_ID,
+                        Some(|typed| send(TagsMessage::RenameChanged(typed))),
+                        send(TagsMessage::ConfirmRename),
+                        palette,
+                    ))
+                    .width(RENAME_WIDTH),
+                )
+                .push(page_kit::hint(
+                    fill_template(
+                        lang.text(Msg::TagsRenameHint),
+                        &[(
+                            "{documents}",
+                            &format::files_counted(
+                                state.documents_of(TagGroup::Own, tag) as usize,
+                                lang,
+                            ),
+                        )],
+                    ),
+                    palette,
+                ))
+                .spacing(spacing::LINE_GAP)
+                .into(),
             Msg::RulesFormSave,
             send(TagsMessage::ConfirmRename),
             Tone::Primary,

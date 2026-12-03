@@ -127,7 +127,11 @@ pub fn inline<'a>(
             },
             title,
             detail: None,
-            lines: Vec::new(),
+            lines: if enough {
+                Vec::new()
+            } else {
+                vec![lang.text(note).to_owned()]
+            },
             fine_print: {
                 let mut lines = Vec::new();
                 if enough && earlier_mails > 0 {
@@ -136,20 +140,34 @@ pub fn inline<'a>(
                         &[("{count}", &earlier_mails.to_string())],
                     ));
                 }
-                lines.push(lang.text(note).to_owned());
+                if enough {
+                    lines.push(lang.text(note).to_owned());
+                }
                 lines
             },
             note: None,
-            buttons: vec![
-                kit::key_button(
-                    lang.text(later),
-                    "Esc",
-                    Some(answer(false)),
-                    Tone::Secondary,
-                    palette,
-                ),
-                kit::enter_button(lang.text(yes), Some(answer(true)), Tone::Primary, palette),
-            ],
+            buttons: if enough {
+                vec![
+                    kit::key_button(
+                        lang.text(later),
+                        "Esc",
+                        Some(answer(false)),
+                        Tone::Secondary,
+                        palette,
+                    ),
+                    kit::enter_button(lang.text(yes), Some(answer(true)), Tone::Primary, palette),
+                ]
+            } else {
+                vec![
+                    kit::button(lang.text(yes), Some(answer(true)), Tone::Secondary, palette),
+                    kit::enter_button(
+                        lang.text(later),
+                        Some(answer(false)),
+                        Tone::Primary,
+                        palette,
+                    ),
+                ]
+            },
         },
         palette,
     )

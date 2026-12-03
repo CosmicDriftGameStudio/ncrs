@@ -15,7 +15,7 @@ use crate::theme::{self, font_size, spacing};
 const STEP_INDENT: f32 = 21.0;
 const PICK_HEIGHT_PAD: f32 = 2.0;
 
-/// The frame: `name` in bold on the left, the filed tick and, for a file with a mail, the
+/// The frame: `name` in bold on the left and, for a file with a mail, the filed tick and the
 /// envelope on the right; `lines` below.
 pub fn file_mail_box<'a, M: Clone + 'a>(
     name: &str,
@@ -23,11 +23,13 @@ pub fn file_mail_box<'a, M: Clone + 'a>(
     lines: Vec<Element<'a, M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut marks = row![kit::icon(Icon::CircleCheck, palette.success)]
+    let mut marks = row![]
         .spacing(spacing::XS)
         .align_y(alignment::Vertical::Center);
     if has_mail_mark {
-        marks = marks.push(kit::icon(Icon::Mail, palette.dim_text));
+        marks = marks
+            .push(kit::icon(Icon::CircleCheck, palette.success))
+            .push(kit::icon(Icon::Mail, palette.dim_text));
     }
     let head = row![
         text(name.to_owned())

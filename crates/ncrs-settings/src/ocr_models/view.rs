@@ -50,7 +50,16 @@ pub fn view<'a>(
             .color(palette.success)
             .into()
     } else {
-        paragraph(lang.text(Msg::OcrModelsIntro), palette)
+        let all_files: u64 = OCR_MODEL_FILES.iter().map(|file| file.size).sum();
+        let mut intro = fill_template(
+            lang.text(Msg::OcrModelsIntro),
+            &[("{size}", format::size_shown(all_files, lang).as_str())],
+        );
+        if cfg!(target_os = "macos") {
+            intro.push(' ');
+            intro.push_str(lang.text(Msg::OcrModelsIntroSystem));
+        }
+        paragraph(intro, palette)
     };
     let mut body = column![intro].spacing(spacing::LINE_GAP);
     body = body.push(detail_line(
@@ -72,15 +81,16 @@ pub fn view<'a>(
                 line_chars,
                 palette,
             ))
-            .push(
-                text(fill_template(
-                    lang.text(Msg::OcrModelsChecksum),
-                    &[("{checksum}", file.sha256)],
-                ))
-                .size(font_size::BODY)
-                .color(palette.dim_text)
-                .wrapping(Wrapping::Glyph),
-            );
+            .push(kit::one_line(
+                format::ellipsize_middle(
+                    &fill_template(
+                        lang.text(Msg::OcrModelsChecksum),
+                        &[("{checksum}", file.sha256)],
+                    ),
+                    line_chars,
+                ),
+                palette,
+            ));
     }
     if let Some(target) = card.target() {
         let folder = target.to_string_lossy();
@@ -108,6 +118,7 @@ pub fn view<'a>(
                 received,
                 total,
                 Msg::OcrModelsProgress,
+                None,
                 lang,
                 palette,
             ));
@@ -162,7 +173,7 @@ fn single_button_card<'a>(
     palette: &Palette,
 ) -> Element<'a, Message> {
     Frame::new(
-        lang.text(Msg::OcrModelsTitle),
+        lang.text(Msg::OcrModelsTitleInstalled),
         body,
         SIZE,
         window,

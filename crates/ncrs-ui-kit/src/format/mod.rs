@@ -223,7 +223,7 @@ pub fn size_shown(bytes: u64, lang: Language) -> String {
     with_decimal_mark(format!("{value:.1} {label}"), lang)
 }
 
-fn with_decimal_mark(text: String, lang: Language) -> String {
+pub fn with_decimal_mark(text: String, lang: Language) -> String {
     match lang {
         Language::German | Language::GermanFuturama => text.replacen('.', ",", 1),
         Language::English | Language::EnglishFuturama => text,
@@ -249,6 +249,14 @@ pub fn amount_shown(amount: &Amount, lang: Language) -> String {
         "{sign}{}{decimal_mark}{:02} {currency}",
         grouped(magnitude.div_euclid(unit), lang),
         magnitude.rem_euclid(unit)
+    )
+}
+
+/// The number of the target at `index` as the user reads it: "T1" in English, "Z1" in German.
+pub fn target_number(index: usize, lang: Language) -> String {
+    fill_template(
+        lang.text(Msg::FormatTargetNumber),
+        &[("{n}", &(index + 1).to_string())],
     )
 }
 

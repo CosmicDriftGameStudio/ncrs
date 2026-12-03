@@ -250,12 +250,24 @@ fn moved_to_trash_notice(ctx: &FlowCtx<'_>, deletion: &Deletion) -> Option<Strin
         return None;
     }
     let count = deletion.sources.len().to_string();
+    let windows = cfg!(target_os = "windows");
     Some(match &ctx.restore_last_key {
         Some(key) => fill_template(
-            ctx.lang.text(Msg::TrashMovedWithKey),
+            ctx.lang.text(if windows {
+                Msg::TrashMovedWithKeyWindows
+            } else {
+                Msg::TrashMovedWithKey
+            }),
             &[("{count}", &count), ("{key}", key)],
         ),
-        None => fill_template(ctx.lang.text(Msg::TrashMoved), &[("{count}", &count)]),
+        None => fill_template(
+            ctx.lang.text(if windows {
+                Msg::TrashMovedWindows
+            } else {
+                Msg::TrashMoved
+            }),
+            &[("{count}", &count)],
+        ),
     })
 }
 
@@ -274,6 +286,8 @@ pub fn delete_failure(ops: &Ops, ctx: &FlowCtx<'_>, index: usize, reason: &str) 
     let permanent_key = &ctx.permanent_delete_key;
     let template = match (permanent, permanent_key) {
         (true, _) => Msg::ErrorDeleteFailed,
+        (false, Some(_)) if cfg!(target_os = "windows") => Msg::ErrorTrashFailedWindows,
+        (false, None) if cfg!(target_os = "windows") => Msg::ErrorTrashFailedNoKeyWindows,
         (false, Some(_)) => Msg::ErrorTrashFailed,
         (false, None) => Msg::ErrorTrashFailedNoKey,
     };

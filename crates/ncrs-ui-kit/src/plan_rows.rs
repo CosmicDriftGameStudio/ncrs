@@ -184,8 +184,8 @@ fn plan_line<'a, M: Clone + 'a>(
     let links_width = links.as_ref().map_or(0.0, |(_, width)| *width);
     let room =
         line_width - 2.0 * spacing::CELL_PADDING_X - SCROLL_LANE - size::PLAN_NAME - chip_width;
-    // Links that would squeeze `what` stand in a line of their own.
-    let links_below = notes_below || (links_width > 0.0 && room - links_width < MIN_WHAT_WIDTH);
+    // Links stand in a line of their own: beside `what` they would be cut by it.
+    let links_below = notes_below || links_width > 0.0;
     let what_width = if links_below {
         room
     } else {
@@ -253,9 +253,6 @@ fn plan_line<'a, M: Clone + 'a>(
         palette,
     )
 }
-
-/// The least width `what` keeps before the links of a row move to a line of their own.
-const MIN_WHAT_WIDTH: f32 = 160.0;
 
 /// The most room the old name behind a renamed file takes: the new name comes
 /// first, a longer old name is cut with an ellipsis.

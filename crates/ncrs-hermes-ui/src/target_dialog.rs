@@ -215,6 +215,16 @@ pub fn target_name(target: &SortTarget) -> String {
 pub enum TargetQuestion {
     Remove(TargetRemoval),
     Confirm(TargetConfirmation),
+    /// The question before a folder source is removed; it shares the keys of the target questions.
+    RemoveSource(SourceRemoval),
+}
+
+/// The question before a folder source is removed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceRemoval {
+    /// The place of the source in the config.
+    pub index: usize,
+    pub name: String,
 }
 
 /// The question before a target is confirmed whose known documents are all

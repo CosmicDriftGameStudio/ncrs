@@ -64,6 +64,21 @@ impl HermesAction {
         }
     }
 
+    /// What the menu says next to the entry while it is greyed out.
+    pub fn unavailable_note(self) -> Option<Msg> {
+        match self {
+            HermesAction::WatchSource
+            | HermesAction::ChangeSource
+            | HermesAction::AddTarget
+            | HermesAction::ChangeTarget => Some(Msg::HermesMenuOnlyFolders),
+            HermesAction::Inspect => Some(Msg::HermesMenuOnlyReadErrors),
+            HermesAction::FileOnce
+            | HermesAction::ProcessAgain
+            | HermesAction::Exclude
+            | HermesAction::Include => None,
+        }
+    }
+
     pub fn label(self) -> Msg {
         match self {
             HermesAction::FileOnce => Msg::HermesMenuFileOnce,

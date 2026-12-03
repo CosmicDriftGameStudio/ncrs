@@ -90,6 +90,9 @@ impl Ops {
 /// What the last row of the drive menu is called, if this build has one.
 pub fn menu_row(reach: TrashReach) -> Option<Msg> {
     match reach {
+        TrashReach::Everything if cfg!(target_os = "windows") => {
+            Some(Msg::TrashTitleEverythingWindows)
+        }
         TrashReach::Everything => Some(Msg::TrashTitleEverything),
         TrashReach::OwnDeletions => Some(Msg::TrashTitleOwn),
         TrashReach::FinderOnly => cfg!(target_os = "macos").then_some(Msg::ActionOpenTrashInFinder),

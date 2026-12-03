@@ -8,25 +8,33 @@ use super::*;
 use ncrs_ai::{Totals, UsageSummary, CHART_MODELS};
 use ncrs_i18n::fill_template;
 use ncrs_ui_kit::day_bars::{day_bars, BarPart, LegendEntry};
+use ncrs_ui_kit::format::{iso_day_in, with_decimal_mark};
 use ncrs_ui_kit::kit::Figure;
 use ncrs_ui_kit::meter::{meter, Meter, MeterLevel};
 use ncrs_ui_kit::setting_rows::{simple_row, Group};
 use ncrs_ui_kit::theme::spacing;
 
 /// Tokens as people read them: 980, 12.4k, 3.2M.
-fn tokens_text(tokens: u64) -> String {
+fn tokens_text(tokens: u64, lang: Language) -> String {
     match tokens {
         0..=9_999 => tokens.to_string(),
-        10_000..=999_999 => format!("{:.1}k", tokens as f64 / 1_000.0),
-        _ => format!("{:.1}M", tokens as f64 / 1_000_000.0),
+        10_000..=999_999 => with_decimal_mark(format!("{:.1}k", tokens as f64 / 1_000.0), lang),
+        _ => with_decimal_mark(format!("{:.1}M", tokens as f64 / 1_000_000.0), lang),
     }
 }
 
-fn money_text(cost: f64) -> String {
-    if cost > 0.0 && cost < 0.01 {
-        format!("${cost:.4}")
+/// Prices come in US dollars from the providers: `$1.66` in English, `1,66 $` in German.
+fn money_text(cost: f64, lang: Language) -> String {
+    let number = if cost > 0.0 && cost < 0.01 {
+        format!("{cost:.4}")
     } else {
-        format!("${cost:.2}")
+        format!("{cost:.2}")
+    };
+    match lang {
+        Language::German | Language::GermanFuturama => {
+            format!("{} $", with_decimal_mark(number, lang))
+        }
+        Language::English | Language::EnglishFuturama => format!("${number}"),
     }
 }
 
@@ -36,7 +44,7 @@ fn percent_text(rate: Option<f64>) -> String {
 
 fn money_figure(cost: Option<f64>, view: &SettingsView<'_>) -> Figure {
     match cost {
-        Some(amount) => Figure::Value(money_text(amount)),
+        Some(amount) => Figure::Value(money_text(amount, view.lang)),
         None => Figure::Note(view.lang.text(Msg::SettingsUsageNotReported).to_owned()),
     }
 }
@@ -74,7 +82,7 @@ fn overview<'a>(summary: &UsageSummary, view: &SettingsView<'a>) -> Element<'a, 
         ),
         (
             lang.text(Msg::SettingsUsageTokens),
-            Figure::Value(tokens_text(totals.tokens())),
+            Figure::Value(tokens_text(totals.tokens(), lang)),
         ),
         (
             lang.text(Msg::SettingsUsageCacheRate),
@@ -169,17 +177,17 @@ fn per_day<'a>(summary: &UsageSummary, view: &SettingsView<'a>) -> Element<'a, M
         let peak_text = fill_template(
             lang.text(Msg::SettingsUsagePeak),
             &[
-                ("{tokens}", &tokens_text(peak.tokens.iter().sum())),
-                ("{day}", &peak.date.to_string()),
+                ("{tokens}", &tokens_text(peak.tokens.iter().sum(), lang)),
+                ("{day}", &iso_day_in(&peak.date.to_string(), lang)),
             ],
         );
         chart = chart.push(
             row![
-                kit::dim(first.date.to_string(), palette),
+                kit::dim(iso_day_in(&first.date.to_string(), lang), palette),
                 container("").width(Length::Fill),
                 kit::dim(peak_text, palette),
                 container("").width(Length::Fill),
-                kit::dim(last.date.to_string(), palette),
+                kit::dim(iso_day_in(&last.date.to_string(), lang), palette),
             ]
             .spacing(spacing::M),
         );
@@ -199,7 +207,7 @@ fn model_detail(totals: &Totals, view: &SettingsView<'_>) -> String {
         &[
             ("{requests}", &totals.requests.to_string()),
             ("{percent}", &percent_text(totals.cache_hit_rate())),
-            ("{cost}", &money_text(totals.cost)),
+            ("{cost}", &money_text(totals.cost, view.lang)),
         ],
     )
 }
@@ -212,7 +220,7 @@ fn by_model<'a>(summary: &UsageSummary, view: &SettingsView<'a>) -> Element<'a, 
         meter(
             Meter {
                 title: &model.model,
-                value: &tokens_text(tokens),
+                value: &tokens_text(tokens, view.lang),
                 fraction: tokens as f32 / all as f32,
                 level: MeterLevel::Normal,
                 detail: &detail,

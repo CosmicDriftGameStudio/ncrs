@@ -493,7 +493,7 @@ fn automatic_question(
         .iter()
         .find(|row| row.rule == Some(rule))
         .map(|row| {
-            let target = rule_target(session, row);
+            let target = rule_target(session, row, lang);
             let mail = mail_note(session, row, lang);
             format!(
                 "{} \u{2192} {target} \u{b7} {mail}",

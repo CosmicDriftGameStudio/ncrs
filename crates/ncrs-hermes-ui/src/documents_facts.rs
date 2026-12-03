@@ -20,9 +20,9 @@ use ncrs_intake::LocationMode;
 pub fn ai_detail(status: &AiStatus, lang: Language) -> Option<String> {
     match status {
         AiStatus::Loaded {
-            name,
             memory_bytes,
             compute,
+            ..
         } => {
             let computes_on = match compute {
                 Compute::Gpu(device) => device.as_str(),
@@ -31,8 +31,10 @@ pub fn ai_detail(status: &AiStatus, lang: Language) -> Option<String> {
             Some(fill_template(
                 lang.text(Msg::FilingStatusAiLoaded),
                 &[
-                    ("{name}", name),
-                    ("{memory}", &ncrs_ui_kit::format::size(*memory_bytes)),
+                    (
+                        "{memory}",
+                        &ncrs_ui_kit::format::size_shown(*memory_bytes, lang),
+                    ),
                     ("{compute}", computes_on),
                 ],
             ))

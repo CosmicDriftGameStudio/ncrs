@@ -18,8 +18,8 @@ use ncrs_ui_kit::mail_confirm::{
 
 use super::condition_editor::CONDITION_VALUE_FIELD_IDS;
 use super::rules::{
-    destination_control, pattern_result, problem_text, send_form, MAIL_MOVE_FIELD_ID,
-    NAME_FIELD_ID, PATTERN_FIELD_ID,
+    destination_control, pattern_control, problem_text, send_form, MAIL_MOVE_FIELD_ID,
+    NAME_FIELD_ID,
 };
 use crate::condition_editor::ConditionEdit;
 use crate::message::{Message, RuleFormMessage};
@@ -30,10 +30,8 @@ use crate::rules_page::{condition_sentence, RulesPage};
 const VISIBLE_MAILS: usize = 5;
 /// Characters of a subject or a file in the dry run.
 const TRY_CHARS: usize = 34;
-const RESULT_CHARS: usize = 28;
 const KIND_WIDTH: f32 = 150.0;
 const VALUE_WIDTH: f32 = 170.0;
-const PATTERN_WIDTH: f32 = 260.0;
 const FOLDER_WIDTH: f32 = 130.0;
 const ADD_CONDITION: &str = "+";
 const REMOVE_CONDITION: &str = "×";
@@ -65,11 +63,11 @@ pub(in crate::ui) fn dialog<'a>(
         },
         MailConfirmRow {
             label: lang.text(Msg::SortingRuleTarget).to_owned(),
-            control: destination_control(form, filing, palette),
+            control: destination_control(form, filing, lang, palette),
         },
         MailConfirmRow {
             label: lang.text(Msg::SortingRulePattern).to_owned(),
-            control: pattern_control(form, &save, lang, palette),
+            control: pattern_control(form, save.clone(), lang, palette),
         },
         MailConfirmRow {
             label: lang.text(Msg::RulesMailConfirmMailAfter).to_owned(),
@@ -204,39 +202,6 @@ fn condition_item<'a>(
     .spacing(GAP_S)
     .align_y(alignment::Vertical::Center)
     .into()
-}
-
-fn pattern_control<'a>(
-    form: &RuleForm,
-    save: &Message,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    let mut items: Vec<Element<'a, Message>> = vec![container(page_kit::text_field(
-        "",
-        &form.pattern,
-        PATTERN_FIELD_ID,
-        Some(|typed| send_form(RuleFormMessage::Pattern(typed))),
-        save.clone(),
-        palette,
-    ))
-    .width(PATTERN_WIDTH)
-    .into()];
-    if let Some(path) = pattern_result(form, lang) {
-        items.push(page_kit::value_dim(
-            fill_template(
-                lang.text(Msg::SortingPatternResult),
-                &[("{path}", &format::ellipsize_middle(&path, RESULT_CHARS))],
-            ),
-            palette,
-        ));
-    }
-    Row::with_children(items)
-        .spacing(GAP_S)
-        .align_y(alignment::Vertical::Center)
-        .wrap()
-        .vertical_spacing(GAP_S)
-        .into()
 }
 
 fn folder_shown(account: &str, folder: &str, lang: Language) -> String {
@@ -381,13 +346,7 @@ fn probe(state: &RulesPage, form: &RuleForm, lang: Language) -> MailProbe {
                             .file
                             .strip_prefix(&file.target_folder)
                             .unwrap_or(&file.file);
-                        format::ellipsize_middle(
-                            &std::path::Path::new(&file.target_name)
-                                .join(below)
-                                .display()
-                                .to_string(),
-                            TRY_CHARS,
-                        )
+                        format::ellipsize_middle(&below.display().to_string(), TRY_CHARS)
                     })
                     .collect(),
             })

@@ -56,11 +56,14 @@ fn marked_scope(state: &State, ask: &FilingAsk, ctx: ViewCtx<'_>) -> String {
     )
 }
 
-/// A planned file as the plan names it: the target, then the path inside it.
+/// The folder a planned file goes to as the plan names it: the target, then the path inside it.
+/// The file name stands in the tree of the targets already.
 fn target_path(planned: &PlannedFile, home: &Path) -> String {
-    match planned.file.strip_prefix(&planned.target_folder) {
+    let folder = planned.file.parent().unwrap_or(&planned.target_folder);
+    match folder.strip_prefix(&planned.target_folder) {
+        Ok(inside) if inside.as_os_str().is_empty() => planned.target_name.clone(),
         Ok(inside) => format!("{}/{}", planned.target_name, inside.display()),
-        Err(_) => shown_path(&planned.file, home),
+        Err(_) => shown_path(folder, home),
     }
 }
 
@@ -421,7 +424,14 @@ pub fn plan_panel<'a>(
             palette,
         ))
         .push(kit::enter_button(
-            &count_text(Msg::MailViewPlanMove, covered),
+            &count_text(
+                if ask.options.iter().any(|option| !option.files.is_empty()) {
+                    Msg::MailViewPlanFileAndMove
+                } else {
+                    Msg::MailViewPlanMove
+                },
+                covered,
+            ),
             (!ask.loading).then_some(Message::MenuEnter),
             Tone::Primary,
             palette,

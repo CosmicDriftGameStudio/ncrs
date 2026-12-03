@@ -230,7 +230,10 @@ async fn a_stored_password_that_no_longer_fits_is_forgotten_and_asked_for_again(
     open(&mut app, PanelSide::Left, url("/home"), None).await;
 
     let dialog = app.remote_ui.dialog.as_ref().unwrap();
-    assert_eq!(dialog.error(), Some("User name or password is wrong"));
+    assert_eq!(
+        dialog.error(),
+        Some("User name or password is wrong. Check both or choose a key file.")
+    );
     assert_eq!(dialog.value(ConnectField::Password), "");
     assert_eq!(
         passwords.get(&Fixture::id()).unwrap(),
@@ -512,7 +515,10 @@ async fn a_wrong_password_stays_in_the_dialog_with_the_reason() {
 
     let dialog = app.remote_ui.dialog.as_ref().unwrap();
     assert_eq!(*dialog.stage(), remote_dialog::Stage::Editing);
-    assert_eq!(dialog.error(), Some("User name or password is wrong"));
+    assert_eq!(
+        dialog.error(),
+        Some("User name or password is wrong. Check both or choose a key file.")
+    );
     assert!(!format!("{dialog:?}").contains("nope"));
 }
 

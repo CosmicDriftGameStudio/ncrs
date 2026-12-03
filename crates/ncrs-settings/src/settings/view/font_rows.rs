@@ -123,7 +123,7 @@ fn font_choices(view: &SettingsView<'_>) -> Vec<(FontChoice, String, Option<Stri
         view.state
             .installed_fonts
             .iter()
-            .filter(|family| Some(family.as_str()) != bundled)
+            .filter(|family| Some(family.as_str()) != bundled && **family != system_family)
             .map(|family| (FontChoice::Named(family.clone()), family.clone(), None)),
     );
     choices
@@ -134,7 +134,7 @@ fn font_choices(view: &SettingsView<'_>) -> Vec<(FontChoice, String, Option<Stri
 fn preview_panel<'a>(view: &SettingsView<'a>) -> Element<'a, Message> {
     let palette = view.palette;
     let nothing = SettingsMessage::Select(view.state.feature);
-    let rows = preview_entries()
+    let rows = preview_entries(view.lang)
         .into_iter()
         .enumerate()
         .map(|(position, entry)| {
@@ -170,7 +170,7 @@ fn preview_panel<'a>(view: &SettingsView<'a>) -> Element<'a, Message> {
         .into()
 }
 
-fn preview_entries() -> Vec<FileEntry> {
+fn preview_entries(lang: Language) -> Vec<FileEntry> {
     let sample = |name: &str, is_dir: bool, size: u64| FileEntry {
         name: name.into(),
         path: name.into(),
@@ -183,10 +183,10 @@ fn preview_entries() -> Vec<FileEntry> {
         details: EntryDetails::default(),
     };
     vec![
-        sample("Documents", true, 0),
-        sample("Invoices", true, 0),
-        sample("Invoice-2026-11.pdf", false, 1_433_600),
-        sample("notes.txt", false, 2_048),
-        sample("photo.jpg", false, 3_407_872),
+        sample(lang.text(Msg::SettingsPreviewFolderDocuments), true, 0),
+        sample(lang.text(Msg::SettingsPreviewFolderInvoices), true, 0),
+        sample(lang.text(Msg::SettingsPreviewFileInvoice), false, 1_433_600),
+        sample(lang.text(Msg::SettingsPreviewFileNotes), false, 2_048),
+        sample(lang.text(Msg::SettingsPreviewFilePhoto), false, 3_407_872),
     ]
 }

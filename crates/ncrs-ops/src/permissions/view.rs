@@ -4,7 +4,7 @@ use iced::widget::{column, row};
 use iced::{Element, Size};
 
 use ncrs_fs::permissions::{ForFiles, ForFolders};
-use ncrs_i18n::{Language, Msg};
+use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::palette::Palette;
@@ -104,14 +104,23 @@ fn rights<'a>(
         |row, column| send(PermissionsMessage::Toggle(row * 3 + column)),
         palette,
     );
-    let octal_text = dialog.octal_text(lang);
+    let octal_text = dialog.octal_text();
     let symbolic = dialog.symbolic().unwrap_or_default();
+    let mixed_note = fill_template(
+        lang.text(Msg::PermissionsOctalNoteMixed),
+        &[("{count}", &dialog.paths().len().to_string())],
+    );
     let octal = permission_grid::octal_row(
         &permission_grid::OctalTexts {
             label: lang.text(Msg::PermissionsOctal),
             value: &octal_text,
+            placeholder: lang.text(Msg::PermissionsDiffers),
             symbolic: &symbolic,
-            note: lang.text(Msg::PermissionsOctalNote),
+            note: if dialog.has_mixed_box() && dialog.is_untyped() {
+                &mixed_note
+            } else {
+                lang.text(Msg::PermissionsOctalNote)
+            },
         },
         OCTAL_FIELD_ID,
         |text| send(PermissionsMessage::OctalInput(text)),
@@ -122,6 +131,15 @@ fn rights<'a>(
         .push(grid)
         .push(octal)
         .push(kit::dim(lang.text(Msg::PermissionsCheckboxNote), palette));
+    if dialog.has_mixed_box() {
+        body = body.push(kit::dim(lang.text(Msg::PermissionsDashLegend), palette));
+    }
+    if dialog.runs_in_background() {
+        body = body.push(kit::dim(
+            lang.text(Msg::PermissionsRunsInBackground),
+            palette,
+        ));
+    }
 
     body = body.push(kit::disclosure(
         lang.text(Msg::PermissionsAdvanced),

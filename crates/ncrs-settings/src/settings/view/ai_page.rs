@@ -32,14 +32,9 @@ pub fn ai_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         },
     ];
     if view.state.server_agreed(ConsentPurpose::Inbox).is_some() {
-        let dropped = if view.state.legacy_agreement_dropped() {
-            format!("{}\n\n", lang.text(Msg::SettingsAiConsentLegacyDropped))
-        } else {
-            String::new()
-        };
         groups.push(Group {
             intro: Some(format!(
-                "{dropped}{}\n\n{}",
+                "{}\n\n{}",
                 lang.text(Msg::SettingsAiConsentIntro),
                 lang.text(Msg::SettingsAiConsentOutro)
             )),
@@ -281,7 +276,11 @@ fn key_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         key: Some(RowKey::Text(KEY_FIELD_ID)),
         ..simple_row(
             Msg::SettingsRowAiKey,
-            Some(Msg::SettingsRowAiKeyNote),
+            Some(if cfg!(target_os = "macos") {
+                Msg::SettingsRowAiKeyNoteMac
+            } else {
+                Msg::SettingsRowAiKeyNoteOther
+            }),
             kit::secret_field(
                 "",
                 &typed,
@@ -385,13 +384,26 @@ fn connection_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         Tone::Secondary,
         palette,
     );
+    let unsaved = view.state.server_unsaved();
     let save = kit::button(
         lang.text(Msg::SettingsServerDialogSave),
-        Some(SettingsMessage::SaveServer),
-        Tone::Primary,
+        unsaved.then_some(SettingsMessage::SaveServer),
+        if unsaved {
+            Tone::Primary
+        } else {
+            Tone::Secondary
+        },
         palette,
     );
-    let (description, problem) = connection_status(view);
+    let (tested, problem) = connection_status(view);
+    let description = match (unsaved, tested) {
+        (true, Some(tested)) => Some(format!(
+            "{} \u{b7} {tested}",
+            lang.text(Msg::SettingsAiNotSaved)
+        )),
+        (true, None) => Some(lang.text(Msg::SettingsAiNotSaved).to_owned()),
+        (false, tested) => tested,
+    };
     SettingRow {
         description,
         problem,

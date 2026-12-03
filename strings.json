@@ -91,6 +91,12 @@
       "de": "Ziel"
     },
     {
+      "key": "format.target_number",
+      "context": "Short number of a target folder in lists, chips and sentences, shown as a label before its name. {n} is its position in the list, starting at 1. English uses T for target; German uses Z for Ziel.",
+      "en": "T{n}",
+      "de": "Z{n}"
+    },
+    {
       "key": "hermes_column.excluded_word",
       "context": "Shown in the Hermes column of a folder the user excluded from Hermes, next to the excluded icon. One word, lower case.",
       "en": "excluded",
@@ -323,6 +329,24 @@
       "context": "Short word shown next to the Left and Right arrow key caps in the footer of a Hermes page: the keys move the focus between the sidebar and the page. Only the word, the key cap is drawn separately.",
       "en": "sidebar",
       "de": "Seitenleiste"
+    },
+    {
+      "key": "dialog.hint.escape_keep",
+      "context": "Verb shown next to the Esc key cap in the footer of the conflict dialog, where Esc answers the question like the Keep existing button. Only the verb, the key cap is drawn separately.",
+      "en": "keep existing",
+      "de": "Vorhandene behalten"
+    },
+    {
+      "key": "picker.hint_choose",
+      "context": "Verb shown next to the Enter key cap in the footer of Quick Open and of the command list: Enter takes the highlighted row. Only the verb, the key cap is drawn separately.",
+      "en": "choose",
+      "de": "auswählen"
+    },
+    {
+      "key": "picker.more_below",
+      "context": "Dim note at the right of the status line of Quick Open and of the command list when more rows lie below the ones shown. The arrow points down.",
+      "en": "more ↓",
+      "de": "weitere ↓"
     },
     {
       "key": "error.empty_name",
@@ -645,31 +669,31 @@
     {
       "key": "status.favourite_added",
       "context": "Status bar notice after the key action add_favourite added the active panel's folder to the favourites. Takes the folder path.",
-      "en": "{path} added to favourites",
+      "en": "{path} added to favorites",
       "de": "{path} zu den Favoriten hinzugefügt"
     },
     {
       "key": "status.favourite_already",
       "context": "Status bar notice when add_favourite finds the active folder already among the favourites. Takes the folder path.",
-      "en": "{path} is already a favourite",
+      "en": "{path} is already a favorite",
       "de": "{path} ist schon ein Favorit"
     },
     {
       "key": "status.favourite_removed",
       "context": "Status bar notice after remove_favourite took the active panel's folder out of the favourites. Takes the folder path.",
-      "en": "{path} removed from favourites",
+      "en": "{path} removed from favorites",
       "de": "{path} aus den Favoriten entfernt"
     },
     {
       "key": "status.favourite_not_one",
       "context": "Status bar notice when remove_favourite is used on a folder that is not a favourite. Takes the folder path.",
-      "en": "{path} is not a favourite",
+      "en": "{path} is not a favorite",
       "de": "{path} ist kein Favorit"
     },
     {
       "key": "status.no_favourites",
       "context": "Status bar notice when the favourites list is asked for and there is none yet.",
-      "en": "No favourites yet",
+      "en": "No favorites yet",
       "de": "Noch keine Favoriten"
     },
     {
@@ -771,13 +795,13 @@
     {
       "key": "context_menu.add_favourite",
       "context": "Entry of the context menu: adds the folder under the cursor, or the folder of the file under the cursor, to the favourites. Verb, imperative.",
-      "en": "Add to favourites",
+      "en": "Add to favorites",
       "de": "Zu Favoriten hinzufügen"
     },
     {
       "key": "context_menu.remove_favourite",
       "context": "Entry of the context menu, shown instead of the one that adds to the favourites when the folder is a favourite already: takes it out of the favourites. Verb, imperative.",
-      "en": "Remove from favourites",
+      "en": "Remove from favorites",
       "de": "Aus Favoriten entfernen"
     },
     {
@@ -896,15 +920,33 @@
     },
     {
       "key": "conflict.keep",
-      "context": "Button: leave the existing file alone and skip this one. Verb. NOT the same as Cancel — Cancel stops the whole operation, this skips one file.",
-      "en": "Keep",
-      "de": "Behalten"
+      "context": "Button: leave the existing file alone and skip this one; the file that comes is not copied. Verb phrase. NOT the same as Cancel, which stops the whole operation. It is also what Esc does in the dialog.",
+      "en": "Keep existing",
+      "de": "Vorhandene behalten"
     },
     {
       "key": "conflict.apply_all",
-      "context": "Checkbox or suffix meaning this answer applies to every remaining file, not just this one. Short. Translate as a checkbox label, so an infinitive or a short noun both work.",
-      "en": "For all files",
-      "de": "Für alle Dateien"
+      "context": "Checkbox in the conflict dialog for a file or a folder: this answer applies to every further conflict of the same operation, not just this one. Short, one checkbox label; it must fit files and folders.",
+      "en": "For all remaining conflicts",
+      "de": "Für alle weiteren Konflikte"
+    },
+    {
+      "key": "conflict.existing_line",
+      "context": "Dim line in the conflict dialog under the name: what is known of the entry that is already at the target. {details} is its size and its date, for example \"48.0 KB · 2026-11-27 10:15\".",
+      "en": "Existing: {details}",
+      "de": "Vorhanden: {details}"
+    },
+    {
+      "key": "conflict.incoming_line",
+      "context": "Dim line in the conflict dialog under the existing entry: what is known of the entry that is being copied or moved. {details} is its size and its date, for example \"47.0 KB · 2026-11-22 08:03\".",
+      "en": "New: {details}",
+      "de": "Neu: {details}"
+    },
+    {
+      "key": "conflict.merge_note",
+      "context": "Dim line in the conflict dialog when a folder is copied onto a folder of the same name: says what the Merge button does. The files that exist in both are replaced without asking again; everything else in the target stays.",
+      "en": "Merge copies into it and replaces files with the same name; everything else stays.",
+      "de": "Zusammenführen kopiert hinein und ersetzt gleichnamige Dateien, alles andere bleibt."
     },
     {
       "key": "conflict.cancel",
@@ -1011,7 +1053,7 @@
     {
       "key": "volumes.favourites_heading",
       "context": "Heading of the section of favourite folders below the drives in the drive menu (Alt+F1, Alt+F2). Plural noun, no punctuation.",
-      "en": "Favourites",
+      "en": "Favorites",
       "de": "Favoriten"
     },
     {
@@ -1023,7 +1065,7 @@
     {
       "key": "volumes.hint_remove_favourite",
       "context": "Verb next to the key cap (Del, ⌫ on macOS) in the footer of the drive menu, shown while a favourite is highlighted: the key removes it from the list. Only the verb, the key cap is drawn separately.",
-      "en": "remove favourite",
+      "en": "remove favorite",
       "de": "Favorit entfernen"
     },
     {
@@ -1162,7 +1204,7 @@
       "key": "search.exclude_label",
       "context": "Label in front of the field that lists patterns of files and directories to leave out of the search. Ends with a colon, kept short: the label column is narrow.",
       "en": "Exclude:",
-      "de": "Ohne:"
+      "de": "Ausschließen:"
     },
     {
       "key": "search.folder_label",
@@ -1177,16 +1219,28 @@
       "de": "Wählen…"
     },
     {
+      "key": "search.active_filters",
+      "context": "Line in the search view when a search found nothing while filters are chosen. {values} is the comma-separated list of the chosen filter values (year, sender, recipient, kind, tags). A link to remove them follows right after this text.",
+      "en": "Active filters: {values} ·",
+      "de": "Aktive Filter: {values} ·"
+    },
+    {
+      "key": "search.remove_filters",
+      "context": "Link after the list of chosen filters in the search view. Clicking it removes all chosen filters at once and searches again.",
+      "en": "Remove filters",
+      "de": "Filter entfernen"
+    },
+    {
       "key": "search.folder_missing",
       "context": "Shown in the empty result area of the search view when the folder typed in the folder field does not exist, is not a folder or may not be read, so nothing is searched.",
-      "en": "Folder not found or not readable",
-      "de": "Ordner nicht gefunden oder nicht lesbar"
+      "en": "This folder does not exist or ncrs may not read it. Choose another folder.",
+      "de": "Diesen Ordner gibt es nicht, oder ncrs darf ihn nicht lesen. Wähle einen anderen Ordner."
     },
     {
       "key": "search.names_placeholder",
       "context": "Placeholder of the first field of the search view, shown while it is empty. It takes names of files and folders: part of a name as plain text, or patterns with * and ? separated by semicolons (a * stands for any characters). A short example, no sentence.",
-      "en": "Name, e.g. invoice or *.pdf; xx*.md",
-      "de": "Name, z. B. Rechnung oder *.pdf; xx*.md"
+      "en": "Name, e.g. invoice or *.pdf",
+      "de": "Name, z. B. Rechnung oder *.pdf"
     },
     {
       "key": "search.in_files_label",
@@ -1197,8 +1251,8 @@
     {
       "key": "search.exclude_placeholder",
       "context": "Placeholder of the Exclude field in the search view: an example of patterns separated by semicolons. Patterns are globs, a trailing slash means a directory with everything in it.",
-      "en": "e.g. target/; *.min.js",
-      "de": "z. B. target/; *.min.js"
+      "en": "e.g. Drafts/; *.tmp",
+      "de": "z. B. Entwürfe/; *.tmp"
     },
     {
       "key": "search.tooltip_case",
@@ -1251,8 +1305,8 @@
     {
       "key": "search.no_results_in_folder",
       "context": "Shown in the empty result area of the search view when a finished search found nothing. {path} is the folder that was searched. Tells the user what was left out: links (symbolic links) and other drives are not followed.",
-      "en": "No results in {path} and its subfolders. Links and other drives are not searched.",
-      "de": "Keine Treffer in {path} und seinen Unterordnern. Links und andere Laufwerke werden nicht durchsucht."
+      "en": "No results in {path} and its subfolders. Symbolic links and other drives are not searched. Try a shorter term or another folder.",
+      "de": "Keine Treffer in {path} und seinen Unterordnern. Symbolische Links und andere Laufwerke werden nicht durchsucht. Versuche einen kürzeren Begriff oder einen anderen Ordner."
     },
     {
       "key": "search.hint",
@@ -1293,8 +1347,8 @@
     {
       "key": "quickopen.subtitle",
       "context": "Line below the title of the Quick Open box (Ctrl+P / Cmd+P), saying plainly what the box does. Takes {dir}, the name of the directory the files are listed from.",
-      "en": "Go to file in {dir}",
-      "de": "Zu Datei in {dir}"
+      "en": "Go to a file in {dir}",
+      "de": "Gehe zu Datei in {dir}"
     },
     {
       "key": "quickopen.placeholder",
@@ -1313,6 +1367,24 @@
       "context": "Status line of the Quick Open box once the whole directory tree is read. Takes the number of files.",
       "en": "{count} files",
       "de": "{count} Dateien"
+    },
+    {
+      "key": "quickopen.status_matches",
+      "context": "Status line of the quick open list while a query is typed and the search is done: how many files match out of all files looked at. Takes both numbers.",
+      "en": "{hits} of {count} files",
+      "de": "{hits} von {count} Dateien"
+    },
+    {
+      "key": "quickopen.source_pdf",
+      "context": "Mark at the right end of a document row in quick open: the text of the document came out of the PDF.",
+      "en": "PDF text",
+      "de": "PDF-Text"
+    },
+    {
+      "key": "quickopen.source_ocr",
+      "context": "Mark at the right end of a document row in quick open: the document is a scan whose text was recognised by text recognition (OCR).",
+      "en": "Scan, text recognised",
+      "de": "Scan, Text erkannt"
     },
     {
       "key": "quickopen.status_truncated",
@@ -1461,7 +1533,7 @@
     {
       "key": "menu.submenu_favourites",
       "context": "Title of a submenu of the Go menu that holds the commands for favourites: add the current folder, remove it and show the list.",
-      "en": "Favourites",
+      "en": "Favorites",
       "de": "Favoriten"
     },
     {
@@ -1487,6 +1559,12 @@
       "context": "Name of a settings page in the command palette, which lists the settings pages beside the commands. {page} is the name of the page, such as Programs or Look; keep the colon, which sets the page apart from the commands of the same name.",
       "en": "Settings: {page}",
       "de": "Einstellungen: {page}"
+    },
+    {
+      "key": "command_palette.settings_row",
+      "context": "Entry of a setting in the command list: the page it is on, then the setting. Takes the page name and the setting name.",
+      "en": "{page}: {row}",
+      "de": "{page}: {row}"
     },
     {
       "key": "command_palette.recent",
@@ -1701,19 +1779,19 @@
     {
       "key": "action.add_favourite",
       "context": "Entry of the command palette that runs the key action add_favourite. The name of what the action does, as short as a menu entry; the key bound to it is shown beside it.",
-      "en": "Add folder to favourites",
+      "en": "Add folder to favorites",
       "de": "Ordner zu Favoriten hinzufügen"
     },
     {
       "key": "action.remove_favourite",
       "context": "Entry of the command palette that runs the key action remove_favourite. The name of what the action does, as short as a menu entry; the key bound to it is shown beside it.",
-      "en": "Remove folder from favourites",
+      "en": "Remove folder from favorites",
       "de": "Ordner aus Favoriten entfernen"
     },
     {
       "key": "action.favourites",
       "context": "Entry of the command palette that runs the key action favourites. The name of what the action does, as short as a menu entry; the key bound to it is shown beside it.",
-      "en": "Favourites…",
+      "en": "Favorites…",
       "de": "Favoriten…"
     },
     {
@@ -1869,8 +1947,8 @@
     {
       "key": "filing.key_explain",
       "context": "Explanation in the recovery key card: the key is shown only once and must be stored safely.",
-      "en": "This key is shown only once. Store it somewhere safe: you need it if the system keystore ever loses the index key.",
-      "de": "Dieser Schlüssel wird nur einmal angezeigt. Bitte sicher aufbewahren: Er wird gebraucht, falls der Schlüsselbund des Systems den Indexschlüssel verliert."
+      "en": "This key is shown only once. Keep it safe: without it your index cannot be opened if the system credential store loses its key, for example after moving to a new system.",
+      "de": "Dieser Schlüssel wird nur einmal angezeigt. Bewahre ihn sicher auf: Ohne ihn lässt sich dein Index nicht mehr öffnen, falls der Schlüsselspeicher des Systems ihn verliert, etwa nach einem Systemwechsel."
     },
     {
       "key": "filing.key_copy",
@@ -1911,8 +1989,8 @@
     {
       "key": "filing.restore_missing",
       "context": "Explanation in the restore card: the system keystore holds no key for the existing encrypted index.",
-      "en": "The key for the index is not in the system keystore. Enter the recovery key to open the index.",
-      "de": "Der Schlüssel für den Index ist nicht im Schlüsselbund des Systems. Zum Öffnen des Index den Wiederherstellungsschlüssel eingeben."
+      "en": "The key for the index is not in the system credential store. Enter the recovery key to open the index.",
+      "de": "Der Schlüssel für den Index ist nicht im Schlüsselspeicher des Systems. Zum Öffnen des Index den Wiederherstellungsschlüssel eingeben."
     },
     {
       "key": "filing.restore_mismatch",
@@ -2055,20 +2133,20 @@
     {
       "key": "hermes.status.waiting_one",
       "context": "Part of the Hermes line in the status bar, and the button on the activity page that shows the question: one file of a source waits for an answer of the user. Pairs with hermes.status.waiting_other.",
-      "en": "1 waits for you",
-      "de": "1 wartet auf dich"
+      "en": "1 file waits for you",
+      "de": "1 Datei wartet auf dich"
     },
     {
       "key": "hermes.status.waiting_other",
       "context": "Part of the Hermes line in the status bar, and the button on the activity page that shows the questions: files of the sources that wait for an answer of the user. {count} is the number, more than one. Pairs with hermes.status.waiting_one.",
-      "en": "{count} wait for you",
-      "de": "{count} warten auf dich"
+      "en": "{count} files wait for you",
+      "de": "{count} Dateien warten auf dich"
     },
     {
       "key": "hermes.status.failed",
       "context": "Part of the Hermes line in the status bar: files that failed a step. Takes the number.",
       "en": "{count} failed",
-      "de": "{count} Fehler"
+      "de": "{count} mit Fehler"
     },
     {
       "key": "hermes.status.prefix",
@@ -2085,38 +2163,68 @@
     {
       "key": "hermes.status.pdf_missing",
       "context": "The whole Hermes line in the status bar while the PDF library cannot be loaded. One notice, no per-file errors.",
-      "en": "PDF library missing, PDFs are not read",
-      "de": "PDF-Bibliothek fehlt, PDFs werden nicht gelesen"
+      "en": "The PDF reader is missing, so PDFs are not searched. Reinstalling ncrs fixes this.",
+      "de": "Der PDF-Leser fehlt, PDFs werden nicht durchsucht. ncrs neu installieren behebt das."
     },
     {
       "key": "filing_status.errors_none",
       "context": "Shown in the error list of the filing status page when there are no errors.",
-      "en": "No errors",
-      "de": "Keine Fehler"
+      "en": "No file failed to read",
+      "de": "Keine Datei mit Lesefehler"
+    },
+    {
+      "key": "filing_status.reason_stopped",
+      "context": "Reason of a read error on the read errors page: the step stopped without an answer. The button Process again is on the same page.",
+      "en": "Reading stopped unexpectedly. “Process again” tries once more.",
+      "de": "Das Lesen ist unerwartet abgebrochen. „Erneut verarbeiten“ versucht es noch einmal."
+    },
+    {
+      "key": "filing_status.reason_no_index",
+      "context": "Reason of a read error on the read errors page: the index was not open while the file was read. The button Process again is on the same page.",
+      "en": "The index was not open. “Process again” tries once more.",
+      "de": "Der Index war nicht geöffnet. „Erneut verarbeiten“ versucht es noch einmal."
+    },
+    {
+      "key": "filing_status.reason_no_document",
+      "context": "Reason of a read error on the read errors page: the index has no entry for the file. The button Process again is on the same page.",
+      "en": "The index has no entry for this file. Reading it again would not change that.",
+      "de": "Der Index hat keinen Eintrag für diese Datei. Noch einmal lesen ändert daran nichts."
     },
     {
       "key": "filing_status.pdf_missing",
       "context": "Warning at the top of the Read errors page while the PDF library cannot be loaded.",
-      "en": "PDF library missing, PDFs are not read.",
-      "de": "PDF-Bibliothek fehlt, PDFs werden nicht gelesen."
+      "en": "The PDF reader is missing, so PDFs are not searched. Reinstalling ncrs fixes this.",
+      "de": "Der PDF-Leser fehlt, PDFs werden nicht durchsucht. ncrs neu installieren behebt das."
     },
     {
       "key": "filing_status.pdf_searched",
       "context": "Second line of the PDF library warning: where it was looked for. Takes the path.",
-      "en": "Looked for it in: {path}",
-      "de": "Gesucht in: {path}"
+      "en": "Details: {path}",
+      "de": "Details: {path}"
     },
     {
       "key": "saved_queries.summary_missing_one",
       "context": "Label of a figure under a run of a saved query when exactly one of the found documents is missing on disk; the figure itself is the number 1.",
-      "en": "file missing",
-      "de": "Datei fehlt"
+      "en": "no longer in place",
+      "de": "nicht mehr am Ort"
     },
     {
       "key": "saved_queries.summary_missing_other",
       "context": "Label of a figure under a run of a saved query when none or several of the found documents are missing on disk; the figure itself is the number.",
-      "en": "files missing",
-      "de": "Dateien fehlen"
+      "en": "no longer in place",
+      "de": "nicht mehr am Ort"
+    },
+    {
+      "key": "saved_queries.hit_missing",
+      "context": "Second line of a hit in the result list of a saved query when its file is no longer at the place the index knows.",
+      "en": "No longer in place",
+      "de": "Nicht mehr am Ort"
+    },
+    {
+      "key": "saved_queries.name_placeholder",
+      "context": "Placeholder of the name field of a new saved query: an example name.",
+      "en": "e.g. Telekom 2026",
+      "de": "z. B. Telekom 2026"
     },
     {
       "key": "filing_setup.rule_broken",
@@ -2193,14 +2301,14 @@
     {
       "key": "theme_fetch.placeholder",
       "context": "Placeholder of the text field in the theme download card, shown while it is empty. The extension ID has the form publisher.name; a link to the extension or an https link to a theme file (.json) is accepted too. Short: the field is narrow.",
-      "en": "publisher.name, link or theme.json URL",
-      "de": "Herausgeber.name, Link oder theme.json-URL"
+      "en": "e.g. dracula-theme.theme-dracula or a link",
+      "de": "z. B. dracula-theme.theme-dracula oder ein Link"
     },
     {
       "key": "theme_fetch.help",
       "context": "Help line under the text field in the theme download card. Open VSX is the open extension registry; the name stays as it is. Its downloads may come from a second Open VSX host, so the line names the registry, not a single host. A theme file link is fetched from the host it names, over https only.",
-      "en": "Downloads from Open VSX, or a theme file from the https link you give. Nothing goes out before you press Enter or Fetch.",
-      "de": "Lädt von Open VSX oder eine Theme-Datei vom https-Link, den du angibst. Es geht nichts raus, bevor du Enter oder Holen drückst."
+      "en": "Fetches a color theme from Open VSX, the open registry of editor extensions, or a theme file from an https link. Nothing goes out before you press Enter or Fetch.",
+      "de": "Holt ein Farbschema aus Open VSX, dem freien Verzeichnis für Editor-Erweiterungen, oder eine Theme-Datei von einem https-Link. Es geht nichts raus, bevor du Enter oder Holen drückst."
     },
     {
       "key": "theme_fetch.fetch",
@@ -2229,8 +2337,8 @@
     {
       "key": "theme_fetch.choose_hint",
       "context": "Line above the list of themes in the theme download card, shown when the downloaded extension contains several color themes and the user picks one.",
-      "en": "This extension has several color themes. Pick one with Up/Down and Enter.",
-      "de": "Diese Erweiterung hat mehrere Farbschemata. Wähle eins mit Auf/Ab und Enter."
+      "en": "This package holds several color themes. Click one or choose with Up/Down and Enter.",
+      "de": "Dieses Paket enthält mehrere Farbschemata. Klicke eins an oder wähle mit Auf/Ab und Enter."
     },
     {
       "key": "theme_fetch.extension",
@@ -2277,8 +2385,8 @@
     {
       "key": "theme_fetch.error_not_found",
       "context": "Error in the theme download card when Open VSX has no extension with the typed ID. Takes the ID.",
-      "en": "No extension {id} on Open VSX",
-      "de": "Keine Erweiterung {id} auf Open VSX"
+      "en": "Open VSX has no {id}. Check the spelling (publisher.name) or paste a link.",
+      "de": "{id} gibt es auf Open VSX nicht. Prüfe die Schreibweise (herausgeber.name) oder füge einen Link ein."
     },
     {
       "key": "theme_fetch.error_status",
@@ -2402,9 +2510,21 @@
     },
     {
       "key": "ocr_models.intro",
-      "context": "Explanation at the top of the card for the download of the OCR models. Scanned pages have no text of their own; the models read it from the picture. They are not part of ncrs and are downloaded once, only after the user presses the download button.",
-      "en": "Scanned pages are read with the text recognition of the ocrs project. It needs two model files that are not part of ncrs. Nothing is sent until you press Download. Each file is checked against its size and checksum before it is used. Where the system has its own text recognition (macOS), that one is used first and these models are only the fallback.",
-      "de": "Gescannte Seiten werden mit der Texterkennung des ocrs-Projekts gelesen. Dafür braucht es zwei Modelldateien, die nicht zu ncrs gehören. Es wird nichts gesendet, bevor du auf Laden drückst. Jede Datei wird vor der Nutzung gegen Größe und Prüfsumme geprüft. Wo das System eine eigene Texterkennung hat (macOS), wird zuerst diese genutzt und diese Modelle sind nur der Ersatz."
+      "context": "Intro of the card that asks before the models for reading scanned pages are downloaded. Takes the total size of both files ({size}).",
+      "en": "To read scanned pages, ncrs downloads two text recognition files ({size}). Nothing is downloaded until you press Download.",
+      "de": "Für gescannte Seiten lädt ncrs zwei Dateien zur Texterkennung ({size}). Geladen wird erst, wenn du auf „Laden“ drückst."
+    },
+    {
+      "key": "ocr_models.intro_system",
+      "context": "Second sentence of the OCR models card intro, shown on macOS only: the system reads scans first and these files are the fallback.",
+      "en": "On this Mac the system's own text recognition reads first; these files are only the fallback.",
+      "de": "Auf diesem Mac liest zuerst die Texterkennung des Systems, diese Dateien sind nur der Ersatz."
+    },
+    {
+      "key": "ocr_models.title_installed",
+      "context": "Title of the OCR models card once the files are in place or the download has finished. Noun.",
+      "en": "Text recognition",
+      "de": "Texterkennung"
     },
     {
       "key": "ocr_models.host",
@@ -2564,9 +2684,15 @@
     },
     {
       "key": "ai_model.intro",
-      "context": "Explanation at the top of the card for the download of the AI model. Some documents cannot be read by the rules alone; a small language model reads them. The model runs on this machine only and no document is sent anywhere. It is not part of ncrs and is downloaded only after the user presses the download button; an interrupted download continues where it stopped.",
-      "en": "Documents the rules cannot read are handed to a small AI model. It runs on this machine only; no document leaves it. The model is one file that is not part of ncrs. Nothing is sent until you press the button. An interrupted download continues where it stopped, and the file is checked against its size and checksum before it is used.",
-      "de": "Dokumente, die die Regeln nicht lesen können, übernimmt ein kleines KI-Modell. Es läuft nur auf diesem Rechner; kein Dokument verlässt ihn. Das Modell ist eine einzelne Datei, die nicht zu ncrs gehört. Es wird nichts gesendet, bevor du auf die Schaltfläche drückst. Ein unterbrochener Download wird dort fortgesetzt, wo er aufgehört hat, und die Datei wird vor der Nutzung gegen Größe und Prüfsumme geprüft."
+      "context": "Intro of the card that asks before the AI model is downloaded. Takes the download size ({size}, for example 2.7 GB).",
+      "en": "Hermes needs an AI model ({size}). It runs only on this computer; no document leaves it. The model is one file that is not part of ncrs. Nothing is downloaded until you press the button.",
+      "de": "Hermes braucht ein KI-Modell ({size}). Es läuft nur auf diesem Rechner, kein Dokument verlässt ihn. Das Modell ist eine einzelne Datei, die nicht zu ncrs gehört. Geladen wird erst, wenn du auf die Schaltfläche drückst."
+    },
+    {
+      "key": "ai_model.title_installed",
+      "context": "Title of the AI model card once the model is in place or the download has finished. Noun.",
+      "en": "AI model",
+      "de": "KI-Modell"
     },
     {
       "key": "ai_model.host",
@@ -2606,15 +2732,15 @@
     },
     {
       "key": "ai_model.download",
-      "context": "Button in the AI model card that starts the download. Verb.",
-      "en": "Download",
-      "de": "Laden"
+      "context": "Button of the AI model card that starts the download. Takes the download size ({size}, for example 2.7 GB).",
+      "en": "Download ({size})",
+      "de": "Laden ({size})"
     },
     {
       "key": "ai_model.continue",
-      "context": "Button in the AI model card that starts the download again after it was stopped or broke off. The file continues where it stopped. Verb.",
-      "en": "Continue download",
-      "de": "Download fortsetzen"
+      "context": "Button of the AI model card that continues an interrupted download. Takes the total download size ({size}, for example 2.7 GB).",
+      "en": "Continue ({size})",
+      "de": "Fortsetzen ({size})"
     },
     {
       "key": "ai_model.stop",
@@ -2645,6 +2771,12 @@
       "context": "Line under the progress bar of the AI model card while the file is downloaded. Takes the megabytes received, the megabytes in all (both plain numbers, 1 MB = 1,000,000 bytes) and the percent done as a number.",
       "en": "{received} / {total} MB · {percent} %",
       "de": "{received} / {total} MB · {percent} %"
+    },
+    {
+      "key": "ai_model.time_left",
+      "context": "Appended to the progress line of a running download after the percent: the minutes the download still needs at the speed so far. Takes the number of minutes.",
+      "en": "about {minutes} min left",
+      "de": "noch etwa {minutes} min"
     },
     {
       "key": "ai_model.installed_state",
@@ -3007,6 +3139,12 @@
       "de": "Dateien"
     },
     {
+      "key": "saved_queries.export_count_of",
+      "context": "Value of the number of files the export copies when some of the hits are gone. {copies} is how many are copied, {hits} how many were found, {missing} how many of them are no longer in place.",
+      "en": "{copies} of {hits} hits ({missing} no longer in place)",
+      "de": "{copies} von {hits} Treffern ({missing} nicht mehr am Ort)"
+    },
+    {
       "key": "saved_queries.export_csv",
       "context": "Label of the name of the CSV file the export writes.",
       "en": "CSV file",
@@ -3021,8 +3159,8 @@
     {
       "key": "saved_queries.export_csv_explain",
       "context": "Sentence in the export step: what the lines of the CSV file hold, in the order of its columns.",
-      "en": "One line per document: file name, name of the copy, original path, sender, kind, date, number, amount, currency, tags and whether it was copied.",
-      "de": "Eine Zeile je Dokument: Dateiname, Name der Kopie, Originalpfad, Absender, Art, Datum, Nummer, Betrag, Währung, Schlagworte und ob kopiert wurde."
+      "en": "One line per document with path, sender, date, amount and more.",
+      "de": "Eine Zeile je Dokument mit Pfad, Absender, Datum, Betrag und mehr."
     },
     {
       "key": "saved_queries.export_promise",
@@ -3075,8 +3213,14 @@
     {
       "key": "settings.status_changed",
       "context": "Right end of the status bar while the settings tab is open: how many settings were changed since the tab was opened. Takes the number.",
-      "en": "{count} changed",
-      "de": "{count} geändert"
+      "en": "{count} settings changed",
+      "de": "{count} Einstellungen geändert"
+    },
+    {
+      "key": "settings.status_changed_one",
+      "context": "Right end of the status bar while the settings tab is open: exactly one setting was changed since the tab was opened. Takes the number (1).",
+      "en": "{count} setting changed",
+      "de": "{count} Einstellung geändert"
     },
     {
       "key": "settings.search_placeholder",
@@ -3129,8 +3273,8 @@
     {
       "key": "settings.feature_tags_intro",
       "context": "Line under the heading of the tags page on the settings tab. Tags are the keywords Hermes attaches to documents.",
-      "en": "Names Hermes attaches to files. A tick shows the tag in the file list behind the file name.",
-      "de": "Namen, die Hermes an Dateien hängt. Ein Haken zeigt das Schlagwort in der Dateiliste hinter dem Dateinamen."
+      "en": "Names Hermes attaches to files. A tick shows the tag in the file list behind the file name. The tick on a group applies to all its tags; a dash means only some.",
+      "de": "Namen, die Hermes an Dateien hängt. Ein Haken zeigt das Schlagwort in der Dateiliste hinter dem Dateinamen. Der Haken an einer Gruppe gilt für alle ihre Schlagworte, ein Strich heißt: nur für einige."
     },
     {
       "key": "settings.feature_reports",
@@ -3207,14 +3351,14 @@
     {
       "key": "activity_rule.question_did_as",
       "context": "Explains the question about a rule after its automatic run was undone: what the run filed and as what kind. {date} is the day of the run, {subject} the subject of the mail, {kind} the kind the file got (for example invoice).",
-      "en": "It filed \"{subject}\" as {kind} ({date}).",
-      "de": "Sie hat „{subject}“ als {kind} abgelegt ({date})."
+      "en": "The rule filed \"{subject}\" as {kind} ({date}) and you undid it.",
+      "de": "Die Regel hat „{subject}“ als {kind} abgelegt ({date}), du hast das rückgängig gemacht."
     },
     {
       "key": "activity_page.stage_question_did_as",
       "context": "Second line of a rule on the activity page whose run was taken back and whose question is still open. {date} is the day of the run, {subject} the subject of the mail it filed, {kind} the kind the file got.",
-      "en": "{date} {subject} filed as {kind} · question open",
-      "de": "{date} {subject} als {kind} abgelegt · Frage offen"
+      "en": "{date} {subject} filed as {kind} · question in the history",
+      "de": "{date} {subject} als {kind} abgelegt · Frage im Verlauf"
     },
     {
       "key": "activity_page.undone_mail",
@@ -3283,6 +3427,18 @@
       "de": "Lesefehler ({count})"
     },
     {
+      "key": "activity_page.open_waiting_one",
+      "context": "Button on the activity page that shows the one open question of the user. Pairs with activity_page.open_waiting_other.",
+      "en": "See question",
+      "de": "Frage ansehen"
+    },
+    {
+      "key": "activity_page.open_waiting_other",
+      "context": "Button on the activity page that shows the open questions of the user. {count} is the number, more than one.",
+      "en": "See {count} questions",
+      "de": "{count} Fragen ansehen"
+    },
+    {
       "key": "activity_page.none",
       "context": "Line on the activity page when Hermes has not moved any file yet.",
       "en": "No file has been moved yet.",
@@ -3296,9 +3452,9 @@
     },
     {
       "key": "activity_page.kind_hermes",
-      "context": "Title of a run on the activity page: a run the user started in the chat.",
-      "en": "Done in the chat",
-      "de": "Im Chat ausgeführt"
+      "context": "Title of a run on the activity page: a run Hermes did, a filing run or a clean-up.",
+      "en": "Done after your OK",
+      "de": "Nach deinem OK ausgeführt"
     },
     {
       "key": "activity_page.kind_reorganisation",
@@ -3321,8 +3477,8 @@
     {
       "key": "settings.feature_usage_intro",
       "context": "Line under the heading of the usage page on the settings tab. Hermes is the module that sorts documents; the own server is an AI server the user set up.",
-      "en": "What Hermes used on your own server. Kept only on this computer.",
-      "de": "Was Hermes auf deinem eigenen Server verbraucht hat. Bleibt nur auf diesem Rechner."
+      "en": "What Hermes used on your own server. Kept only on this computer. Tokens are the text units the server bills by; what comes from the cache costs less.",
+      "de": "Was Hermes auf deinem eigenen Server verbraucht hat. Bleibt nur auf diesem Rechner. Tokens sind die Texteinheiten, nach denen der Server abrechnet; aus dem Cache Gelesenes ist billiger."
     },
     {
       "key": "settings.usage_none",
@@ -3381,8 +3537,8 @@
     {
       "key": "settings.usage_cost_per_million",
       "context": "Label over a number on the usage page: the money per one million tokens.",
-      "en": "Cost per 1M",
-      "de": "Kosten pro 1 Mio."
+      "en": "Cost per 1M tokens",
+      "de": "Kosten pro 1 Mio. Tokens"
     },
     {
       "key": "settings.usage_not_reported",
@@ -3453,8 +3609,8 @@
     {
       "key": "settings.row_preset_note",
       "context": "Explanation under the color scheme setting: colors from a VS Code theme or from the theme section of the file are laid over the scheme chosen here.",
-      "en": "The built-in look. Colors of a VS Code theme or of [theme] come on top.",
-      "de": "Das eingebaute Aussehen. Farben eines VS-Code-Themes oder aus [theme] kommen darüber."
+      "en": "The built-in look. Colors of a VS Code theme or of the config file come on top.",
+      "de": "Das eingebaute Aussehen. Farben eines VS-Code-Themes oder aus der Konfigurationsdatei kommen darüber."
     },
     {
       "key": "settings.preset_cosmic",
@@ -3489,8 +3645,8 @@
     {
       "key": "settings.row_vscode_note",
       "context": "Explanation under the VS Code theme setting: a theme file chosen on disk is laid over the color scheme.",
-      "en": "A theme file (JSON), laid over the color scheme.",
-      "de": "Eine Theme-Datei (JSON), über das Farbschema gelegt."
+      "en": "A VS Code theme file (JSON), laid over the color scheme.",
+      "de": "Eine Theme-Datei (JSON) aus VS Code, über das Farbschema gelegt."
     },
     {
       "key": "settings.vscode_none",
@@ -3681,8 +3837,8 @@
     {
       "key": "settings.row_open_vsx_note",
       "context": "Explanation under the Open VSX setting: a theme is downloaded by its ID or its link, or from an https link to a VS Code theme file (.json), and then used.",
-      "en": "Downloads a theme by its ID or link, or from an https link to a theme .json file, and uses it.",
-      "de": "Lädt ein Theme über seine ID oder seinen Link oder von einem https-Link auf eine Theme-.json-Datei und verwendet es."
+      "en": "Loads a color theme from Open VSX, the open catalog of VS Code extensions, by ID or link.",
+      "de": "Lädt ein Farbthema aus Open VSX, dem freien Katalog für VS-Code-Erweiterungen, über ID oder Link."
     },
     {
       "key": "settings.vscode_problem",
@@ -3801,8 +3957,8 @@
     {
       "key": "settings.contrast_low",
       "context": "Shown under a color setting whose text color is hard to read on its background. Takes the name of the background color setting and the contrast ratio, such as 2.1.",
-      "en": "Hard to read on {background}: contrast {ratio}:1.",
-      "de": "Schwer lesbar auf {background}: Kontrast {ratio}:1."
+      "en": "Hard to read on “{background}”: contrast {ratio}:1, 4.5:1 or more reads well. Clear the field to use the scheme's color.",
+      "de": "Auf „{background}“ schwer lesbar: Kontrast {ratio}:1, gut sind ab 4,5:1. Feld leeren nimmt die Farbe des Schemas."
     },
     {
       "key": "settings.group_own_details_intro",
@@ -3873,8 +4029,8 @@
     {
       "key": "settings.problem_program_relative",
       "context": "Shown under the viewer or editor setting when the program is a relative path, which would depend on the folder ncrs started in.",
-      "en": "Use a program name from PATH or an absolute path.",
-      "de": "Bitte einen Programmnamen aus PATH oder einen absoluten Pfad."
+      "en": "The program cannot be found like this. Pick it with “Choose…” or give its full path (e.g. /usr/local/bin/…).",
+      "de": "Das Programm wird so nicht gefunden. Wähle es mit „Auswählen…“ oder gib den vollen Pfad an (z. B. /usr/local/bin/…)."
     },
     {
       "key": "settings.problem_unclosed_quote",
@@ -3933,8 +4089,8 @@
     {
       "key": "settings.row_ai_endpoint_note",
       "context": "Explanation under the endpoint setting of the own AI server: the address of a server that speaks the OpenAI API, which many AI services and programs do.",
-      "en": "The address of a server that speaks the OpenAI API.",
-      "de": "Die Adresse eines Servers, der die OpenAI-Schnittstelle spricht."
+      "en": "Address of your AI server, e.g. Ollama (http://localhost:11434/v1) or LM Studio. It must speak the OpenAI API.",
+      "de": "Adresse deines KI-Servers, z. B. Ollama (http://localhost:11434/v1) oder LM Studio. Er muss die OpenAI-Schnittstelle sprechen."
     },
     {
       "key": "settings.row_ai_key",
@@ -3943,10 +4099,22 @@
       "de": "Schlüssel"
     },
     {
-      "key": "settings.row_ai_key_note",
+      "key": "settings.row_ai_key_note_mac",
       "context": "Explanation under the key field in the own server dialog. The keychain is the password store of the operating system.",
-      "en": "Kept in the keychain of this computer. Empty for a server without a key.",
-      "de": "Liegt im Schlüsselbund dieses Rechners. Leer für einen Server ohne Schlüssel."
+      "en": "Kept in the credential store of this computer. Empty for a server without a key.",
+      "de": "Liegt im Schlüsselspeicher dieses Rechners. Leer für einen Server ohne Schlüssel."
+    },
+    {
+      "key": "settings.row_ai_key_note_other",
+      "context": "Note under the key field of the own AI server on Windows and Linux. Says where the key is kept: in the credential store of the system.",
+      "en": "Kept in the system's credential store. Empty for a server without a key.",
+      "de": "Liegt im Schlüsselspeicher des Systems. Leer für einen Server ohne Schlüssel."
+    },
+    {
+      "key": "settings.ai_not_saved",
+      "context": "Description of the connection row on the AI page while the address, model or key typed there differs from what is saved. Short sentence.",
+      "en": "Not saved.",
+      "de": "Nicht gespeichert."
     },
     {
       "key": "settings.ai_test",
@@ -3981,8 +4149,8 @@
     {
       "key": "settings.ai_test_server_error",
       "context": "Status beside the Test connection button: the server answered, but with an HTTP error. Takes the status code, for example 400.",
-      "en": "The server reported error {status}.",
-      "de": "Der Server meldet Fehler {status}."
+      "en": "The server refused the request (error {status}). Check the address and the model name.",
+      "de": "Der Server hat die Anfrage abgelehnt (Fehler {status}). Prüfe Adresse und Modellname."
     },
     {
       "key": "hermes_overview.server_consent_missing",
@@ -4017,8 +4185,8 @@
     {
       "key": "settings.ai_consent_legacy_dropped",
       "context": "Dim line above the three rows about sending data to an AI server on another computer, shown when the settings file had the one agreement of an older version. That agreement no longer counts; the user allows each kind again.",
-      "en": "Allowing a server is now split by kind of data. Please allow again what may go to this server.",
-      "de": "Die Freigabe ist jetzt nach Art getrennt. Bitte gib neu frei, was an den Server darf."
+      "en": "Your earlier agreement no longer counts: you now allow each kind of data on its own. Please check the three rows below.",
+      "de": "Deine frühere Freigabe gilt nicht mehr: Du gibst jetzt jede Art von Daten einzeln frei. Bitte prüfe die drei Zeilen unten."
     },
     {
       "key": "settings.ai_consent_covers",
@@ -4107,8 +4275,8 @@
     {
       "key": "settings.ai_key_not_stored",
       "context": "Shown when the API key could not be put in the keychain (the password store of the operating system). {reason} is the system's explanation.",
-      "en": "The address was saved, but the key could not be stored in the keychain: {reason}",
-      "de": "Die Adresse ist gespeichert, aber der Schlüssel konnte nicht im Schlüsselbund abgelegt werden: {reason}"
+      "en": "The address was saved, but the key could not be stored in the system's credential store: {reason}",
+      "de": "Die Adresse ist gespeichert, aber der Schlüssel konnte nicht im Schlüsselspeicher des Systems abgelegt werden: {reason}"
     },
     {
       "key": "settings.server_dialog_save",
@@ -4149,8 +4317,8 @@
     {
       "key": "settings.keys_built_in",
       "context": "Value of the keys setting when every command has the keys it ships with.",
-      "en": "all built in",
-      "de": "alle eingebaut"
+      "en": "Defaults, nothing changed",
+      "de": "Standard, nichts geändert"
     },
     {
       "key": "settings.keys_edit",
@@ -4161,14 +4329,14 @@
     {
       "key": "settings.config_broken",
       "context": "Box at the top of the settings tab when the config file does not load: nothing can be saved until it is fixed. Takes the file path and the reason, which is English and stays untranslated.",
-      "en": "The config file {path} cannot be used: {reason}. Nothing is saved until it is fixed.",
-      "de": "Die Konfigurationsdatei {path} ist nicht verwendbar: {reason}. Bis sie behoben ist, wird nichts gespeichert."
+      "en": "{path} cannot be used. Nothing is saved until this is fixed. Message: {reason}",
+      "de": "{path} ist nicht verwendbar. Bis das behoben ist, wird nichts gespeichert. Meldung: {reason}"
     },
     {
       "key": "settings.config_broken_at_line",
       "context": "Box at the top of the settings tab when the config file has an error at a known line: nothing can be saved until it is fixed. Takes the file path, the line number and the reason, which is English and stays untranslated.",
-      "en": "The config file {path} has an error in line {line}: {reason}. Nothing is saved until it is fixed.",
-      "de": "Die Konfigurationsdatei {path} hat einen Fehler in Zeile {line}: {reason}. Bis sie behoben ist, wird nichts gespeichert."
+      "en": "There is an error in {path}, line {line}. Nothing is saved until it is fixed. Message: {reason}",
+      "de": "In {path}, Zeile {line}, steht ein Fehler. Bis er behoben ist, wird nichts gespeichert. Meldung: {reason}"
     },
     {
       "key": "transfer.title_copy",
@@ -4407,8 +4575,8 @@
     {
       "key": "transfer.progress_hint",
       "context": "Hint in the footer of the progress dialog: the Escape key stops the job. Starts with the key name, keep it.",
-      "en": "Esc stop",
-      "de": "Esc anhalten"
+      "en": "Esc cancels, finished files stay",
+      "de": "Esc bricht ab, fertige Dateien bleiben"
     },
     {
       "key": "status.quick_fix_excluded",
@@ -4461,8 +4629,8 @@
     {
       "key": "mail.view.filing_trust",
       "context": "Small text after a place in the list of places: the rule and how many OKs in a row left its plan as it was, of the number after which it files by itself. {name} is the rule name, {count} and {total} are numbers.",
-      "en": "Rule {name} (with OK, OK {count} of {total})",
-      "de": "Regel {name} (mit OK, OK {count} von {total})"
+      "en": "Rule {name} (still asks, {count} of {total} confirmed)",
+      "de": "Regel {name} (fragt noch, {count} von {total} bestätigt)"
     },
     {
       "key": "mail.view.filing_automatic",
@@ -4503,8 +4671,8 @@
     {
       "key": "mail.view.target_leave",
       "context": "Button of the question where the attachments go: nothing is filed, the mail stays.",
-      "en": "Leave it",
-      "de": "liegen lassen"
+      "en": "Don't file",
+      "de": "Nicht ablegen"
     },
     {
       "key": "mail.view.target_file",
@@ -4515,8 +4683,8 @@
     {
       "key": "mail.view.filing_make_rule",
       "context": "Line in the list of places: opens the rule form with a rule made from the mail.",
-      "en": "Rule from this…",
-      "de": "Regel daraus…"
+      "en": "Rule from this mail…",
+      "de": "Regel aus dieser Mail…"
     },
     {
       "key": "mail.view.filing_confirm",
@@ -4717,6 +4885,18 @@
       "de": "Kommandozeile"
     },
     {
+      "key": "command_line.focused_hint",
+      "context": "Dim hint in the command line while it has focus: what Enter and Esc do. Unix systems.",
+      "en": "Enter runs it in the shell · Esc back to the files",
+      "de": "Enter führt in der Shell aus · Esc zurück zu den Dateien"
+    },
+    {
+      "key": "command_line.focused_hint_windows",
+      "context": "Dim hint in the command line while it has focus, on Windows: what Enter and Esc do. cmd is the Windows Command Prompt.",
+      "en": "Enter runs it in the Command Prompt (cmd) · Esc back to the files",
+      "de": "Enter führt in der Eingabeaufforderung (cmd) aus · Esc zurück zu den Dateien"
+    },
+    {
       "key": "command_line.running",
       "context": "Right end of the command line while shell commands started from it are still running. {count} is the number of running commands.",
       "en": "Running: {count}",
@@ -4863,8 +5043,8 @@
     {
       "key": "key_bindings.clash",
       "context": "Warning in the keyboard shortcuts dialog before a key is taken from another action. {key} is the key combination, {action} the name of the action that has it now.",
-      "en": "{key} is bound to {action}. Take it from there?",
-      "de": "{key} liegt auf {action}. Dort wegnehmen?"
+      "en": "{key} already belongs to “{action}”. Take key moves it from “{action}” to “{target}”.",
+      "de": "{key} gehört schon zu „{action}“. Mit „Taste übernehmen“ verliert „{action}“ die Taste und „{target}“ bekommt sie."
     },
     {
       "key": "key_bindings.take",
@@ -5055,8 +5235,8 @@
     {
       "key": "error.remote_auth_failed",
       "context": "Error in the connect dialog when the server did not accept the user name and password.",
-      "en": "User name or password is wrong",
-      "de": "Benutzername oder Passwort falsch"
+      "en": "User name or password is wrong. Check both or choose a key file.",
+      "de": "Benutzername oder Passwort stimmt nicht. Prüfe beides oder wähle eine Schlüsseldatei."
     },
     {
       "key": "error.remote_passphrase_needed",
@@ -5109,8 +5289,8 @@
     {
       "key": "error.remote_keychain",
       "context": "Error in the connect dialog when the keychain could not be read or written while a saved password was looked up or stored. Takes the system's reason.",
-      "en": "The keychain could not be used: {reason}",
-      "de": "Schlüsselbund nicht nutzbar: {reason}"
+      "en": "The credential store could not be used: {reason}",
+      "de": "Schlüsselspeicher nicht nutzbar: {reason}"
     },
     {
       "key": "error.remote_unsafe_name",
@@ -5175,8 +5355,8 @@
     {
       "key": "remote.remember",
       "context": "Label of the checkbox in the connect dialog that stores the password in the system keychain, one entry per server, so the next connection asks for nothing.",
-      "en": "Remember password in the keychain",
-      "de": "Passwort im Schlüsselbund merken"
+      "en": "Remember password in the system's credential store",
+      "de": "Passwort im Schlüsselspeicher des Systems merken"
     },
     {
       "key": "remote.save",
@@ -5199,14 +5379,14 @@
     {
       "key": "remote.key_file_placeholder",
       "context": "Placeholder of the empty key file field in the connect dialog. Says what ncrs tries without being told: the ssh agent, the entries of ~/.ssh/config and the default key files such as ~/.ssh/id_ed25519. Keep ~/.ssh/config and id_ed25519 as they are.",
-      "en": "Found by itself: ssh agent, ~/.ssh/config, id_ed25519 …",
-      "de": "Wird selbst gefunden: ssh-Agent, ~/.ssh/config, id_ed25519 …"
+      "en": "Automatic: ssh agent, ~/.ssh/config, id_ed25519",
+      "de": "Automatisch: ssh-Agent, ~/.ssh/config, id_ed25519"
     },
     {
       "key": "remote.key_file_choose",
       "context": "Button next to the key file field in the connect dialog; opens the system dialog to pick the key file. The trailing dots show that a dialog follows.",
-      "en": "Choose …",
-      "de": "Wählen …"
+      "en": "Choose…",
+      "de": "Wählen…"
     },
     {
       "key": "remote.key_file_store_note",
@@ -5241,14 +5421,14 @@
     {
       "key": "remote.passphrase_body",
       "context": "Text of the dialog stage that asks for the passphrase of a key file. Takes the path of the key file, with ~ for the home folder.",
-      "en": "{key} is locked. The server asks for this key.",
-      "de": "{key} ist gesperrt. Der Server verlangt diesen Schlüssel."
+      "en": "{key} is protected by a passphrase, the password set when the key was created. The server asks for this key.",
+      "de": "{key} ist durch eine Passphrase geschützt, das Kennwort, das beim Anlegen des Schlüssels vergeben wurde. Der Server verlangt diesen Schlüssel."
     },
     {
       "key": "remote.passphrase_remember",
       "context": "Label of the checkbox in the passphrase stage of the connect dialog that stores the passphrase in the system keychain, so the key opens without asking next time.",
-      "en": "Remember passphrase in the keychain",
-      "de": "Passphrase im Schlüsselbund merken"
+      "en": "Remember passphrase in the system's credential store",
+      "de": "Passphrase im Schlüsselspeicher des Systems merken"
     },
     {
       "key": "remote.passphrase_unlock",
@@ -5282,9 +5462,9 @@
     },
     {
       "key": "remote.hostkey_body",
-      "context": "Text of the dialog stage that asks whether to trust an unknown server. Takes the host and the SHA256 fingerprint of its host key; the user compares it with the one the administrator of the server gives.",
-      "en": "{host} is not known yet. Compare the fingerprint with the one the server's administrator gives you: {fingerprint}",
-      "de": "{host} ist noch unbekannt. Fingerabdruck mit dem vom Server-Admin genannten vergleichen: {fingerprint}"
+      "context": "Text of the dialog stage that asks whether to trust an unknown server. Takes the host; the SHA256 fingerprint of its host key stands in a field right below this text, which the user compares with the one the administrator of the server gives.",
+      "en": "{host} is not known yet. Compare the fingerprint with the one the server's administrator gives you:",
+      "de": "{host} ist noch unbekannt. Fingerabdruck mit dem vom Server-Admin genannten vergleichen:"
     },
     {
       "key": "remote.hostkey_ca_note",
@@ -5391,8 +5571,8 @@
     {
       "key": "settings.feature_servers_intro",
       "context": "Line under the heading of the servers page on the settings tab. The servers are saved in the config file without their passwords; a password is kept in the keychain only if the user asked for it.",
-      "en": "Mailboxes and SFTP servers that open from the drive menu. Passwords and sign-ins stay in the keychain, never in the config.",
-      "de": "Postfächer und SFTP-Server, die sich im Laufwerksmenü öffnen lassen. Passwörter und Anmeldungen bleiben im Schlüsselbund, nie in der Konfiguration."
+      "en": "Mailboxes and SFTP servers that open from the drive menu. Passwords and sign-ins stay in the system's credential store, never in the config.",
+      "de": "Postfächer und SFTP-Server, die sich im Laufwerksmenü öffnen lassen. Passwörter und Anmeldungen bleiben im Schlüsselspeicher des Systems, nie in der Konfiguration."
     },
     {
       "key": "settings.servers_add",
@@ -5505,8 +5685,8 @@
     {
       "key": "settings.accounts.tile_gmail_note",
       "context": "Second line of the Gmail tile on the Accounts page of the settings tab: where the app password comes from.",
-      "en": "with app password",
-      "de": "mit App-Passwort"
+      "en": "with an extra password from Google",
+      "de": "mit extra Passwort von Google"
     },
     {
       "key": "settings.accounts.tile_imap",
@@ -5517,8 +5697,8 @@
     {
       "key": "settings.accounts.tile_imap_note",
       "context": "Second line of the IMAP tile on the Accounts page of the settings tab: what the person has to enter.",
-      "en": "Server and app password",
-      "de": "Server und App-Passwort"
+      "en": "e.g. GMX, Posteo, company mail",
+      "de": "z. B. GMX, Posteo, Firmen-Mail"
     },
     {
       "key": "settings.accounts.add_outlook",
@@ -5703,8 +5883,8 @@
     {
       "key": "settings.accounts.password_kept",
       "context": "Placeholder of the app password field in the dialog of a connected mailbox: the password is in the keychain already and a new one replaces it.",
-      "en": "Kept in the keychain, type a new one to replace it",
-      "de": "Liegt im Schlüsselbund, tippe ein neues zum Ersetzen"
+      "en": "Kept in the system's credential store, type a new one to replace it",
+      "de": "Liegt im Schlüsselspeicher des Systems, tippe ein neues zum Ersetzen"
     },
     {
       "key": "settings.accounts.hint_outlook",
@@ -5721,8 +5901,8 @@
     {
       "key": "settings.accounts.hint_imap",
       "context": "Hint in the IMAP mailbox dialog: the password is an app password made at the provider, and where it is kept.",
-      "en": "Create an app password at your provider. It stays in the keychain, never in the config.",
-      "de": "Ein App-Passwort legst du beim Anbieter an. Es bleibt im Schlüsselbund, nie in der Konfiguration."
+      "en": "Create an app password at your provider. It stays in the keychain, never in the config. If unsure, keep SSL/TLS; your provider's help page lists the values.",
+      "de": "Ein App-Passwort legst du beim Anbieter an. Es bleibt im Schlüsselbund, nie in der Konfiguration. Im Zweifel SSL/TLS lassen; die Werte stehen auf der Hilfeseite deines Anbieters."
     },
     {
       "key": "settings.accounts.open_google",
@@ -5799,14 +5979,14 @@
     {
       "key": "settings.accounts.remove_question",
       "context": "Question before a mailbox is removed on the Accounts page of the settings tab. Takes the name of the mailbox. The password or sign-in leaves the keychain.",
-      "en": "Remove {name}? ncrs stops reading it and deletes its password or sign-in from the keychain.",
-      "de": "{name} entfernen? ncrs liest es nicht mehr und löscht Passwort oder Anmeldung aus dem Schlüsselbund."
+      "en": "Remove {name}? ncrs stops reading it and deletes its password or sign-in from the system's credential store.",
+      "de": "{name} entfernen? ncrs liest es nicht mehr und löscht Passwort oder Anmeldung aus dem Schlüsselspeicher des Systems."
     },
     {
       "key": "settings.accounts.outgoing_title",
       "context": "Heading in the dialog of an own (IMAP) mailbox over the fields of the outgoing server, which sends mail. SMTP is the name of the protocol and stays.",
-      "en": "OUTGOING (SMTP)",
-      "de": "AUSGANG (SMTP)"
+      "en": "OUTGOING · sending mail (SMTP)",
+      "de": "AUSGANG · Mails senden (SMTP)"
     },
     {
       "key": "settings.accounts.copy_link",
@@ -5835,14 +6015,14 @@
     {
       "key": "settings.accounts.remove_index_note",
       "context": "Dim second paragraph of the question before a mailbox is removed: what leaves the index and the keychain. {mails} is the number of mails, {size} their size in the index.",
-      "en": "{mails} mails ({size}) leave the index. The app password is deleted from the keychain.",
-      "de": "Aus dem Index gehen {mails} Mails, {size}. Das App-Passwort wird aus dem Schlüsselbund gelöscht."
+      "en": "{mails} mails ({size}) leave the index. The app password is deleted from the system's credential store.",
+      "de": "Aus dem Index gehen {mails} Mails, {size}. Das App-Passwort wird aus dem Schlüsselspeicher des Systems gelöscht."
     },
     {
       "key": "settings.accounts.remove_index_note_sign_in",
       "context": "Dim second paragraph of the question before an Outlook mailbox (signed in through the browser) is removed: what leaves the index and the keychain. {mails} is the number of mails, {size} their size in the index.",
-      "en": "{mails} mails ({size}) leave the index. The sign-in is deleted from the keychain.",
-      "de": "Aus dem Index gehen {mails} Mails, {size}. Die Anmeldung wird aus dem Schlüsselbund gelöscht."
+      "en": "{mails} mails ({size}) leave the index. The sign-in is deleted from the system's credential store.",
+      "de": "Aus dem Index gehen {mails} Mails, {size}. Die Anmeldung wird aus dem Schlüsselspeicher des Systems gelöscht."
     },
     {
       "key": "settings.accounts.auth_outlook",
@@ -5883,8 +6063,8 @@
     {
       "key": "settings.accounts.state_not_synced",
       "context": "Cell of the State column of the table of mailboxes: the mailbox was added and has not been read yet.",
-      "en": "not synced yet",
-      "de": "noch nicht abgeglichen"
+      "en": "first sync starts shortly",
+      "de": "erster Abgleich startet gleich"
     },
     {
       "key": "settings.accounts.state_current_new",
@@ -6039,8 +6219,8 @@
     {
       "key": "settings.accounts.auth_note_password",
       "context": "Description of the sign-in row under the table of mailboxes for an account with an app password. The keychain is the system store for passwords.",
-      "en": "App password, kept in the keychain.",
-      "de": "App-Passwort, im Schlüsselbund."
+      "en": "App password, kept in the system's credential store.",
+      "de": "App-Passwort, im Schlüsselspeicher des Systems."
     },
     {
       "key": "settings.accounts.since_title",
@@ -6075,20 +6255,20 @@
     {
       "key": "settings.accounts.learn_starts",
       "context": "State of the learning row for a new mailbox that was not synced yet.",
-      "en": "starts after the first sync",
-      "de": "startet nach dem ersten Abgleich"
+      "en": "starts once all mails are read",
+      "de": "beginnt, sobald alle Mails gelesen sind"
     },
     {
       "key": "settings.accounts.learn_hermes_off",
       "context": "State of the learning row while Hermes is switched off. Learning needs the model.",
-      "en": "Hermes is off · learning needs the model",
-      "de": "Hermes aus · Lernen braucht das Modell"
+      "en": "Learning needs Hermes, which is off.",
+      "de": "Lernen braucht Hermes, Hermes ist aus."
     },
     {
       "key": "settings.accounts.learn_model_missing",
       "context": "State of the learning row while the model is not loaded.",
-      "en": "model not loaded",
-      "de": "Modell nicht geladen"
+      "en": "Learning needs the AI model.",
+      "de": "Lernen braucht das KI-Modell."
     },
     {
       "key": "settings.accounts.learn_running",
@@ -6105,8 +6285,8 @@
     {
       "key": "settings.accounts.learn_counts",
       "context": "Part of the state of the learning row: how many rules were proposed and what became of them. Takes four numbers.",
-      "en": "{proposals} proposals, {taken} accepted: {with_ok} with OK, {automatic} automatic",
-      "de": "{proposals} Vorschläge, {taken} übernommen: {with_ok} mit OK, {automatic} automatisch"
+      "en": "{taken} of {proposals} proposals accepted ({automatic} automatic)",
+      "de": "{taken} von {proposals} Vorschlägen übernommen ({automatic} automatisch)"
     },
     {
       "key": "settings.accounts.learn_new",
@@ -6125,6 +6305,18 @@
       "context": "Button of the learning row when Hermes or the model is missing: opens the AI page of the settings.",
       "en": "Open AI",
       "de": "KI öffnen"
+    },
+    {
+      "key": "settings.accounts.learn_turn_on_hermes",
+      "context": "Button under the learning switch of a mailbox while Hermes is off: opens the AI page, where Hermes is switched on. Ends with an ellipsis because it opens a page.",
+      "en": "Turn on Hermes…",
+      "de": "Hermes einschalten…"
+    },
+    {
+      "key": "settings.accounts.learn_load_model",
+      "context": "Button under the learning switch of a mailbox while the AI model is not loaded: opens the page where the model is downloaded. Ends with an ellipsis because it opens a page.",
+      "en": "Load AI model…",
+      "de": "KI-Modell laden…"
     },
     {
       "key": "settings.accounts.send_title",
@@ -6213,8 +6405,8 @@
     {
       "key": "settings.accounts.folders_kept_note",
       "context": "Note under the list of folders: sent mail and drafts are read, spam and trash are not.",
-      "en": "Sent and drafts are on: for \"Mail for this\" on sent files and for the sender when replying. Spam and trash are not read by ncrs.",
-      "de": "Gesendet und Entwürfe sind an: für „Mail dazu“ bei gesendeten Dateien und den Absender beim Antworten. Spam und Papierkorb liest ncrs nicht."
+      "en": "Sent and Drafts are read too, so “Mail for file” finds the mail a file went out with and replies use the right sender. ncrs does not read Spam and Trash.",
+      "de": "Gesendet und Entwürfe werden mitgelesen: so findet „Mail dazu“ die Mail zu einer verschickten Datei, und Antworten gehen vom richtigen Absender. Spam und Papierkorb liest ncrs nicht."
     },
     {
       "key": "settings.accounts.folder_excluded",
@@ -6267,8 +6459,8 @@
     {
       "key": "settings.accounts.repair_note",
       "context": "Help under the app password row in the details of a mailbox whose password was rejected. {host} is the mail server.",
-      "en": "For incoming and outgoing mail on {host}. Stays in the keychain, never in the config.",
-      "de": "Für Eingang und Ausgang auf {host}. Bleibt im Schlüsselbund, nie in der Konfiguration."
+      "en": "For incoming and outgoing mail on {host}. Stays in the system's credential store, never in the config.",
+      "de": "Für Eingang und Ausgang auf {host}. Bleibt im Schlüsselspeicher des Systems, nie in der Konfiguration."
     },
     {
       "key": "settings.accounts.repair_connected",
@@ -6315,8 +6507,8 @@
     {
       "key": "settings.accounts.fail_denied_reason",
       "context": "Dim reason for a refused Outlook sign-in.",
-      "en": "On the Microsoft approval page access was not allowed for ncrs.",
-      "de": "Auf der Freigabeseite von Microsoft wurde der Zugriff für ncrs nicht erlaubt."
+      "en": "On the Microsoft approval page access was not allowed for ncrs. After Try again, choose Accept on the Microsoft page; work accounts often need IT approval.",
+      "de": "Auf der Freigabeseite von Microsoft wurde der Zugriff für ncrs nicht erlaubt. Bei „Erneut versuchen“ auf der Microsoft-Seite „Akzeptieren“ wählen; bei Firmenkonten muss oft die IT zustimmen."
     },
     {
       "key": "settings.accounts.fail_timed_out_word",
@@ -6327,20 +6519,20 @@
     {
       "key": "settings.accounts.fail_timed_out_reason",
       "context": "Dim reason for an Outlook sign-in that timed out.",
-      "en": "No sign-in arrived from the browser.",
-      "de": "Im Browser kam keine Anmeldung an."
+      "en": "No sign-in arrived from the browser. Check that the browser opened and sign in there.",
+      "de": "Im Browser kam keine Anmeldung an. Prüfe, ob sich der Browser geöffnet hat, und melde dich dort an."
     },
     {
       "key": "settings.accounts.labels_once_note",
       "context": "Dim note under the label grid of a Gmail mailbox. {labels} is how many mails the labels hold together, {mails} how many different mails the index holds, {size} their size.",
-      "en": "A mail in several labels counts once: {labels} in the labels, {mails} mails · {size} in the index.",
-      "de": "Eine Mail in mehreren Labels zählt einmal: {labels} in den Labels, {mails} Mails · {size} im Index."
+      "en": "{mails} mails · {size} in the index (a mail in several labels counts once)",
+      "de": "{mails} Mails · {size} im Index (eine Mail in mehreren Labels zählt einmal)"
     },
     {
       "key": "settings.accounts.incoming_title",
       "context": "Heading of the incoming server part of the IMAP mailbox dialog.",
-      "en": "INCOMING (IMAP)",
-      "de": "EINGANG (IMAP)"
+      "en": "INCOMING · reading mail (IMAP)",
+      "de": "EINGANG · Mails lesen (IMAP)"
     },
     {
       "key": "settings.accounts.same_as_incoming",
@@ -6369,8 +6561,8 @@
     {
       "key": "settings.accounts.error_password_rejected",
       "context": "Error in the mailbox dialog when the mail server refused the user name or app password. Takes the server name. Says what to try.",
-      "en": "Password rejected. {host} did not accept this user name and app password. Many providers need a separate app password instead of your normal one.",
-      "de": "Passwort abgelehnt. {host} hat diesen Benutzernamen und das App-Passwort nicht akzeptiert. Viele Anbieter verlangen ein eigenes App-Passwort statt deines normalen Passworts."
+      "en": "Password rejected. {host} did not accept this user name and app password. Many providers need a separate app password instead of your normal one. You create an app password in your provider's security settings.",
+      "de": "Passwort abgelehnt. {host} hat diesen Benutzernamen und das App-Passwort nicht akzeptiert. Viele Anbieter verlangen ein eigenes App-Passwort statt deines normalen Passworts. Ein App-Passwort legst du in den Sicherheitseinstellungen deines Anbieters an."
     },
     {
       "key": "settings.accounts.error_unreachable",
@@ -6423,8 +6615,8 @@
     {
       "key": "settings.accounts.error_keychain_plain",
       "context": "Error in the mailbox dialog when the system keychain refused to keep or read the password and the system gave no technical detail.",
-      "en": "The keychain refused access.",
-      "de": "Der Schlüsselbund hat den Zugriff abgelehnt."
+      "en": "The credential store refused access.",
+      "de": "Der Schlüsselspeicher hat den Zugriff abgelehnt."
     },
     {
       "key": "settings.accounts.signed_in_again_saved",
@@ -6435,8 +6627,8 @@
     {
       "key": "settings.accounts.error_keychain",
       "context": "Error in the mailbox dialog when the system keychain refused to keep or read the password. Takes the technical detail from the system.",
-      "en": "The keychain refused access: {detail}",
-      "de": "Der Schlüsselbund hat den Zugriff abgelehnt: {detail}"
+      "en": "The credential store refused access: {detail}",
+      "de": "Der Schlüsselspeicher hat den Zugriff abgelehnt: {detail}"
     },
     {
       "key": "action.about",
@@ -6565,6 +6757,12 @@
       "de": "verschlüsselt"
     },
     {
+      "key": "hermes_overview.protection_locked",
+      "context": "Hermes overview (the first page of the Hermes card). Dimmed word after the protection heading when the index is encrypted but its key is missing, so it cannot be opened.",
+      "en": "locked",
+      "de": "gesperrt"
+    },
+    {
       "key": "hermes_overview.protection_plain",
       "context": "Hermes overview (the first page of the Hermes card, the one place for non-technical users). Dimmed word after the protection heading when the index is not encrypted.",
       "en": "not encrypted",
@@ -6603,14 +6801,14 @@
     {
       "key": "hermes_overview.key_missing_mac",
       "context": "Hermes overview (the first page of the Hermes card, the one place for non-technical users). Sentence in the protection section on macOS when the key of the encrypted index is not in the keychain.",
-      "en": "The key for the index is missing in the keychain.",
-      "de": "Der Schlüssel für den Index fehlt im Schlüsselbund."
+      "en": "The key for the index is missing in the keychain. Enter the recovery key you saved during setup.",
+      "de": "Der Schlüssel für den Index fehlt im Schlüsselbund. Gib den Wiederherstellungsschlüssel ein, den du beim Einrichten gesichert hast."
     },
     {
       "key": "hermes_overview.key_missing_other",
       "context": "Hermes overview (the first page of the Hermes card, the one place for non-technical users). Sentence in the protection section on other systems than macOS when the key of the encrypted index is not in the credential store.",
-      "en": "The key for the index is missing in the system's credential store.",
-      "de": "Der Schlüssel für den Index fehlt im Schlüsselspeicher des Systems."
+      "en": "The key for the index is missing in the system's credential store. Enter the recovery key you saved during setup.",
+      "de": "Der Schlüssel für den Index fehlt im Schlüsselspeicher des Systems. Gib den Wiederherstellungsschlüssel ein, den du beim Einrichten gesichert hast."
     },
     {
       "key": "hermes_overview.key_mismatch",
@@ -6633,8 +6831,8 @@
     {
       "key": "hermes_overview.start_over",
       "context": "Hermes overview (the first page of the Hermes card, the one place for non-technical users). Button in the protection section that opens the question whether to remove the index and begin again. The dots mean a question follows.",
-      "en": "Start over …",
-      "de": "Neu anfangen …"
+      "en": "Rebuild the index …",
+      "de": "Index neu anlegen …"
     },
     {
       "key": "hermes_overview.protection_encrypting",
@@ -6687,8 +6885,8 @@
     {
       "key": "hermes_overview.start_over_loss",
       "context": "Body of the question in the Hermes overview whether to start the index over: says that the index is set aside, not deleted, and what is in it. index.db.set-aside is the file name and stays as it is.",
-      "en": "The index is set aside, with its rules, rule suggestions, reports, the undo history, what ncrs knows about your documents and the entries waiting for review. It stays as index.db.set-aside in the data folder and can be brought back with the recovery key.",
-      "de": "Der Index wird zur Seite gelegt, mit seinen Regeln, Regelvorschlägen, Auswertungen, dem Rückgängig-Verlauf, dem Wissen von ncrs über deine Dokumente und den Einträgen, die auf Prüfung warten. Er bleibt als index.db.set-aside im Datenordner und lässt sich mit dem Wiederherstellungsschlüssel zurückholen."
+      "en": "Hermes starts with an empty index. The old index with its rules, reports and undo history is not deleted but kept in the data folder (index.db.set-aside). You can bring it back with the recovery key you got at setup.",
+      "de": "Hermes fängt mit einem leeren Index an. Der alte Index mit Regeln, Auswertungen und Rückgängig-Verlauf wird nicht gelöscht, sondern im Datenordner aufbewahrt (index.db.set-aside). Zurückholen geht mit dem Wiederherstellungsschlüssel, den du beim Einrichten bekommen hast."
     },
     {
       "key": "hermes_overview.start_over_files",
@@ -6699,8 +6897,8 @@
     {
       "key": "hermes_overview.start_over_confirm",
       "context": "Button of the question in the Hermes overview that sets the index aside and starts a new one. Destructive, red.",
-      "en": "Set the index aside",
-      "de": "Index zur Seite legen"
+      "en": "Set aside and start over",
+      "de": "Beiseitelegen und neu anfangen"
     },
     {
       "key": "hermes_overview.start_over_loss_plain",
@@ -7263,8 +7461,8 @@
     {
       "key": "condition_kind.regex",
       "context": "Kind of a condition: the document text matches a regular expression.",
-      "en": "Pattern",
-      "de": "Muster"
+      "en": "Regular expression",
+      "de": "Regulärer Ausdruck"
     },
     {
       "key": "condition_kind.sender",
@@ -7334,9 +7532,9 @@
     },
     {
       "key": "condition_editor.problem_regex",
-      "context": "Error line under a condition of the kind regular expression whose value cannot be compiled. Takes the reason, which stays in English.",
-      "en": "Not a valid regular expression: {reason}",
-      "de": "Kein gültiger regulärer Ausdruck: {reason}"
+      "context": "Error line under a condition of the kind regular expression whose value cannot be compiled.",
+      "en": "Not a valid regular expression: a bracket is not closed or a character is misplaced.",
+      "de": "Kein gültiger regulärer Ausdruck: eine Klammer ist nicht geschlossen oder ein Zeichen steht falsch."
     },
     {
       "key": "condition_editor.problem_iban",
@@ -7502,15 +7700,39 @@
     },
     {
       "key": "rules.hits_one",
-      "context": "Hits of a rule on the rules page when exactly one document was filed by it; the number is 1.",
-      "en": "1 hit",
-      "de": "1 Treffer"
+      "context": "Documents a rule filed, shown on the rules page when exactly one document was filed by it; the number is 1.",
+      "en": "1 filed",
+      "de": "1 abgelegt"
     },
     {
       "key": "rules.hits_other",
-      "context": "Hits of a rule on the rules page when none or several documents were filed by it. Takes the number.",
-      "en": "{count} hits",
-      "de": "{count} Treffer"
+      "context": "Documents a rule filed, shown on the rules page when none or several documents were filed by it. Takes the number.",
+      "en": "{count} filed",
+      "de": "{count} abgelegt"
+    },
+    {
+      "key": "rules.short_negated",
+      "context": "One condition of a rule in the rules list, excluding. {name} is the kind of the condition (for example Sender), {value} what it must not match.",
+      "en": "{name}: not {value}",
+      "de": "{name}: nicht {value}"
+    },
+    {
+      "key": "rules.move_up",
+      "context": "Hover text of the arrow button on a rule row that moves the rule up the list.",
+      "en": "Move up",
+      "de": "Nach oben"
+    },
+    {
+      "key": "rules.move_down",
+      "context": "Hover text of the arrow button on a rule row that moves the rule down the list.",
+      "en": "Move down",
+      "de": "Nach unten"
+    },
+    {
+      "key": "rules.form_unchanged",
+      "context": "Dim hint next to the buttons of the rule form while Save is grey because nothing was changed yet.",
+      "en": "Nothing changed yet",
+      "de": "Noch nichts geändert"
     },
     {
       "key": "rules.cancel",
@@ -7581,8 +7803,26 @@
     {
       "key": "tags.in_use",
       "context": "Error on the tags page: an own tag cannot be deleted because rules ask for it. {tag} is the tag, {rules} the names of the rules.",
-      "en": "‘{tag}’ is a condition of these rules and stays: {rules}. Change the rules first.",
-      "de": "‚{tag}‘ ist Bedingung dieser Regeln und bleibt deshalb: {rules}. Ändere zuerst die Regeln."
+      "en": "‘{tag}’ is used by these rules and stays: {rules}. Take it out of them first.",
+      "de": "‚{tag}‘ steht in diesen Regeln und bleibt: {rules}. Nimm es dort zuerst heraus."
+    },
+    {
+      "key": "tags.group_count_one",
+      "context": "Number on a tag group of the tags page: the group has exactly one tag. Pairs with tags.group_count_other.",
+      "en": "1 tag",
+      "de": "1 Schlagwort"
+    },
+    {
+      "key": "tags.group_count_other",
+      "context": "Number on a tag group of the tags page: how many tags the group has. {count} is the number, more than one.",
+      "en": "{count} tags",
+      "de": "{count} Schlagworte"
+    },
+    {
+      "key": "tags.rename_hint",
+      "context": "Hint under the field of the rename dialog of an own tag. {documents} is how many files carry the tag, for example 3 files.",
+      "en": "Applies to {documents}; rules that use this tag change with it. The files themselves stay as they are.",
+      "de": "Gilt für {documents}; Regeln mit diesem Schlagwort ändern sich mit. Die Dateien selbst bleiben unverändert."
     },
     {
       "key": "tags.problem_failed",
@@ -7861,6 +8101,12 @@
       "de": "Firma A GmbH"
     },
     {
+      "key": "filing_pieces.example_sender",
+      "context": "Sender of the example document the filing target is shown with when the rule names no sender.",
+      "en": "City Utilities",
+      "de": "Stadtwerke"
+    },
+    {
       "key": "filing_pieces.example_kind",
       "context": "Kind of the example document the filing target is shown with.",
       "en": "Invoice",
@@ -7922,21 +8168,21 @@
     },
     {
       "key": "condition_editor.has",
-      "context": "Choice at a tag condition in the rule form: the document has it.",
-      "en": "has",
-      "de": "hat"
+      "context": "Choice at a condition in the rule form: the document contains the value.",
+      "en": "contains",
+      "de": "enthält"
     },
     {
       "key": "condition_editor.has_not",
-      "context": "Choice at a condition in the rule form: the document does not have it, which excludes.",
-      "en": "has not",
-      "de": "hat nicht"
+      "context": "Choice at a condition in the rule form: the document does not contain the value, which excludes.",
+      "en": "does not contain",
+      "de": "enthält nicht"
     },
     {
       "key": "condition_editor.help",
-      "context": "Help text under the conditions of the rule form: how a value matches and what has not does.",
-      "en": "“firma-a” also matches firma-a-gmbh. “has not” excludes.",
-      "de": "„firma-a“ passt auch auf firma-a-gmbh. „hat nicht“ schließt aus."
+      "context": "Help text under the conditions of the rule form: a value also matches longer words, and what does not contain does.",
+      "en": "A value also matches longer words: “telekom” also finds “telekom-deutschland”. “does not contain” excludes.",
+      "de": "Ein Wert passt auch auf längere Wörter: „telekom“ findet auch „telekom-deutschland“. „enthält nicht“ schließt aus."
     },
     {
       "key": "rules.joiner_all_not",
@@ -8005,28 +8251,34 @@
       "de": "Schlagworte anzeigen"
     },
     {
+      "key": "settings.row_file_tags_show_note",
+      "context": "Note under the switch that shows the tags of a document behind its file name in the file lists, on the Appearance page.",
+      "en": "Shows a document's tags after the file name.",
+      "de": "Zeigt die Schlagworte eines Dokuments hinter dem Dateinamen."
+    },
+    {
       "key": "settings.file_tags_kind",
       "context": "Checkbox for the kind of document as a tag shown in the file lists, with examples.",
-      "en": "Kind (invoice, contract, notice …)",
-      "de": "Art (rechnung, vertrag, bescheid …)"
+      "en": "Kind, e.g. invoice or contract",
+      "de": "Art, z. B. Rechnung oder Vertrag"
     },
     {
       "key": "settings.file_tags_recipient",
       "context": "Checkbox for the recipient as a tag shown in the file lists, with an example.",
-      "en": "Recipient (firma-a-gmbh …)",
-      "de": "Empfänger (firma-a-gmbh …)"
+      "en": "Recipient, who the document is for",
+      "de": "Empfänger, an wen das Dokument geht"
     },
     {
       "key": "settings.file_tags_sender",
       "context": "Checkbox for the sender as a tag shown in the file lists, with an example.",
-      "en": "Sender (telekom …)",
-      "de": "Absender (telekom …)"
+      "en": "Sender, e.g. Telekom",
+      "de": "Absender, z. B. Telekom"
     },
     {
       "key": "settings.file_tags_year",
       "context": "Checkbox for the year as a tag shown in the file lists, with an example.",
-      "en": "Year (2026 …)",
-      "de": "Jahr (2026 …)"
+      "en": "Year",
+      "de": "Jahr"
     },
     {
       "key": "settings.file_tags_own",
@@ -8085,8 +8337,8 @@
     {
       "key": "search.hits_as_list_label",
       "context": "Label in front of the two buttons under the summary line of the Search view that open the hits as a list in a panel.",
-      "en": "Hits as list:",
-      "de": "Treffer als Liste:"
+      "en": "Show hits as a list:",
+      "de": "Treffer als Liste zeigen:"
     },
     {
       "key": "search.more_matches",
@@ -8097,14 +8349,14 @@
     {
       "key": "search.open_hits_left",
       "context": "Button under the summary line of the Search view: opens the hits as a list in the left panel. The arrow points to that panel.",
-      "en": "← Open left",
-      "de": "← Links öffnen"
+      "en": "← in left panel",
+      "de": "← im linken Panel"
     },
     {
       "key": "search.open_hits_right",
       "context": "Button under the summary line of the Search view: opens the hits as a list in the right panel. The arrow points to that panel.",
-      "en": "Open right →",
-      "de": "Rechts öffnen →"
+      "en": "in right panel →",
+      "de": "im rechten Panel →"
     },
     {
       "key": "action.open_hits_left",
@@ -8157,14 +8409,14 @@
     {
       "key": "context_menu.show_on_other_side",
       "context": "Entry of the context menu on a search hit: opens the folder of the file in the other panel with the cursor on it.",
-      "en": "Show on the other side",
-      "de": "Auf der anderen Seite zeigen"
+      "en": "Show in the other panel",
+      "de": "Im anderen Panel zeigen"
     },
     {
       "key": "context_menu.remove_from_list",
       "context": "Entry of the context menu on a search hit: takes the tagged rows, or the cursor row, out of the list. The files stay where they are.",
-      "en": "Remove from list",
-      "de": "Aus der Liste nehmen"
+      "en": "Remove from the hits (file stays)",
+      "de": "Aus den Treffern nehmen (Datei bleibt)"
     },
     {
       "key": "dialog.pack.subtitle_hits",
@@ -8337,8 +8589,8 @@
     {
       "key": "settings.feature_index_intro",
       "context": "Sentence under the title of the Index page of the settings tab. The index is the database in which ncrs keeps what it read from the files. The Protection group further down says whether it is encrypted.",
-      "en": "What ncrs knows about your files: text, sender, kind, date. Stored on this computer; Protection below says whether it is encrypted.",
-      "de": "Was ncrs über deine Dateien weiß: Text, Absender, Art, Datum. Liegt auf diesem Computer; unter Schutz steht, ob er verschlüsselt ist."
+      "en": "What ncrs knows about your files: text, sender, kind, date. Stored on this computer.",
+      "de": "Was ncrs über deine Dateien weiß: Text, Absender, Art, Datum. Liegt auf diesem Computer."
     },
     {
       "key": "settings.feature_hermes_sorting",
@@ -8433,8 +8685,8 @@
     {
       "key": "settings.index_folder_missing",
       "context": "Warning under a folder line on the Index and Hermes pages: the folder is on a drive that is not connected right now.",
-      "en": "not connected",
-      "de": "nicht angeschlossen"
+      "en": "Drive not connected: connect it and ncrs reads on.",
+      "de": "Laufwerk nicht angeschlossen: anschließen, dann liest ncrs weiter."
     },
     {
       "key": "settings.folder_add",
@@ -8493,26 +8745,38 @@
     {
       "key": "settings.index_row_ocr_fallback",
       "context": "Label of the row of the Index page about the second text recognizer that ncrs downloads.",
-      "en": "Fallback recognizer",
-      "de": "Ersatz-Erkenner"
+      "en": "Second text recognizer",
+      "de": "Zweite Texterkennung"
     },
     {
       "key": "settings.index_row_ocr_fallback_note",
       "context": "Description under the row about the fallback recognizer on the Index page. It consists of 2 files of 40 MB together.",
-      "en": "Steps in when macOS cannot read a page. 2 files, 40 MB. The only recognizer on Linux and Windows.",
-      "de": "Springt ein, wenn macOS eine Seite nicht lesen kann. 2 Dateien, 40 MB. Auf Linux und Windows der einzige Erkenner."
+      "en": "Reads pages macOS cannot read. 2 files, 40 MB.",
+      "de": "Liest Seiten, die macOS nicht lesen kann. 2 Dateien, 40 MB."
+    },
+    {
+      "key": "settings.index_row_ocr_fallback_other",
+      "context": "Label of the text recognition row on the Index page on Windows and Linux, where this is the only recognizer. Noun.",
+      "en": "Text recognizer",
+      "de": "Texterkennung"
+    },
+    {
+      "key": "settings.index_row_ocr_fallback_note_other",
+      "context": "Note under the text recognition row on the Index page on Windows and Linux.",
+      "en": "Reads scans and photos. 2 files, 40 MB.",
+      "de": "Liest Scans und Fotos. 2 Dateien, 40 MB."
     },
     {
       "key": "filing_status.ai_loaded",
-      "context": "Second line under the AI model row of the Index page of the settings tab when the model is in memory. Takes the file name, the memory it uses with its unit (for example 2.5 GB) and what it computes on: the name of the graphics device, or the word for the processor.",
-      "en": "{name} · {memory} in memory · runs on {compute}",
-      "de": "{name} · {memory} im Speicher · rechnet auf {compute}"
+      "context": "Second line under the AI model row of the Index page of the settings tab when the model is in memory. Takes the memory it uses with its unit (for example 2,7 GB) and what it computes on: the name of the graphics device, or the word for the processor.",
+      "en": "{memory} of memory · runs on {compute}",
+      "de": "{memory} Arbeitsspeicher · läuft auf {compute}"
     },
     {
       "key": "filing_status.ai_compute_cpu",
       "context": "Part of the second line under the AI model row of the Index page: the model computes on the processor, not on a graphics card. Follows the words 'runs on'.",
-      "en": "CPU",
-      "de": "dem Prozessor (CPU)"
+      "en": "the processor (slower)",
+      "de": "dem Prozessor (langsamer)"
     },
     {
       "key": "filing_status.ai_failed",
@@ -8523,8 +8787,8 @@
     {
       "key": "settings.index_row_ai_note",
       "context": "Description under the row about the AI model on this computer on the AI page. Qwen3.5-4B is the name of the model.",
-      "en": "Qwen3.5-4B. Without a model only file names and dates.",
-      "de": "Qwen3.5-4B. Ohne Modell nur Dateinamen und Datum."
+      "en": "An AI model (Qwen3.5-4B) that runs entirely on this computer. Without it, Hermes sorts only by file name and date.",
+      "de": "Ein KI-Modell (Qwen3.5-4B), das ganz auf diesem Computer läuft. Ohne Modell sortiert Hermes nur nach Dateiname und Datum."
     },
     {
       "key": "settings.index_ai_off",
@@ -8583,14 +8847,14 @@
     {
       "key": "settings.index_state_counts",
       "context": "Row on the Index page. {documents} is how many documents the index holds, {understood} how many of them the AI has read and sorted.",
-      "en": "{documents} documents, {understood} understood",
-      "de": "{documents} Dokumente, {understood} verstanden"
+      "en": "{documents} documents read, {understood} analyzed",
+      "de": "{documents} Dokumente gelesen, {understood} ausgewertet"
     },
     {
       "key": "settings.index_state_counts_with_mails",
       "context": "Row on the Index page when the index holds mails. {documents} is how many documents the index holds, mails included, {understood} how many of them the AI has read and sorted, {mails} how many of the documents are mails.",
-      "en": "{documents} documents, {understood} understood · {mails} of them mails",
-      "de": "{documents} Dokumente, {understood} verstanden · davon {mails} Mails"
+      "en": "{documents} documents read, {understood} analyzed · {mails} of them mails",
+      "de": "{documents} Dokumente gelesen, {understood} ausgewertet · davon {mails} Mails"
     },
     {
       "key": "settings.index_state_note",
@@ -8613,8 +8877,8 @@
     {
       "key": "settings.index_row_load",
       "context": "Label of the row of the Index page that chooses how much of the computer the index may use. Noun.",
-      "en": "Load",
-      "de": "Last"
+      "en": "CPU use",
+      "de": "Rechenlast"
     },
     {
       "key": "settings.index_row_load_note",
@@ -8661,8 +8925,8 @@
     {
       "key": "settings.hermes_row_switch_note",
       "context": "Description under the Hermes switch at the top of the AI page of the settings tab. Off: Hermes watches no sources and asks no AI model for sorting documents, the chat, rename suggestions or learning rules.",
-      "en": "Off: no folders watched, no model asked.",
-      "de": "Aus: keine Ordner beobachtet, kein Modell gefragt."
+      "en": "On: Hermes watches your sources and asks the model. Off: neither.",
+      "de": "An: Hermes beobachtet deine Quellen und fragt das Modell. Aus: nichts davon."
     },
     {
       "key": "settings.hermes_switch_on",
@@ -8739,14 +9003,14 @@
     {
       "key": "settings.model_remove_ocr",
       "context": "Question before the fallback text recognizer is deleted from this computer.",
-      "en": "Remove the fallback recognizer from this Mac? You can load it again later.",
-      "de": "Den Ersatz-Erkenner von diesem Mac entfernen? Du kannst ihn später wieder laden."
+      "en": "Remove the fallback recognizer from this computer? You can load it again later.",
+      "de": "Den Ersatz-Erkenner von diesem Computer entfernen? Du kannst ihn später wieder laden."
     },
     {
       "key": "settings.model_remove_ai",
       "context": "Question before the AI model is deleted from this computer.",
-      "en": "Remove the AI model from this Mac? You can load it again later.",
-      "de": "Das KI-Modell von diesem Mac entfernen? Du kannst es später wieder laden."
+      "en": "Remove the AI model from this computer? You can load it again later.",
+      "de": "Das KI-Modell von diesem Computer entfernen? Du kannst es später wieder laden."
     },
     {
       "key": "settings.model_remove_failed",
@@ -8877,14 +9141,14 @@
     {
       "key": "settings.row_system_status_swap",
       "context": "Label of the on/off switch that puts the swap use in the status bar, on the settings tab.",
-      "en": "In the status bar: Swap",
-      "de": "In der Statusleiste: Swap"
+      "en": "In the status bar: Swap (paging)",
+      "de": "In der Statusleiste: Auslagerung (Swap)"
     },
     {
       "key": "settings.row_system_status_load",
       "context": "Label of the on/off switch that puts the load average in the status bar, on the settings tab. Not offered on Windows.",
-      "en": "In the status bar: Load",
-      "de": "In der Statusleiste: Last"
+      "en": "In the status bar: CPU load",
+      "de": "In der Statusleiste: Prozessorlast"
     },
     {
       "key": "settings.row_system_status_network",
@@ -9441,8 +9705,8 @@
     {
       "key": "settings.terminal_automatic_none",
       "context": "Choice in the terminal list on the programs page when no terminal was found on the computer: the same 'Automatic' choice, without a name.",
-      "en": "Automatic (none found)",
-      "de": "Automatisch (keines gefunden)"
+      "en": "Automatic (none found, please choose one)",
+      "de": "Automatisch (keines gefunden, bitte eins wählen)"
     },
     {
       "key": "settings.terminal_own",
@@ -9507,8 +9771,8 @@
     {
       "key": "column.accessed",
       "context": "Column header above the date a file was last read. One word; may expand in some languages.",
-      "en": "Accessed",
-      "de": "Zugriff"
+      "en": "Last opened",
+      "de": "Letzter Zugriff"
     },
     {
       "key": "column.link_target",
@@ -9525,8 +9789,8 @@
     {
       "key": "column.menu_same_in_both",
       "context": "Switch in the column menu of a panel header: when on, both panels show the same columns in the same order; when off, each panel has its own.",
-      "en": "Same columns in both panels",
-      "de": "Gleiche Spalten in beiden Panels"
+      "en": "Same in both panels",
+      "de": "Beide Panels gleich"
     },
     {
       "key": "column.menu_configure",
@@ -9879,8 +10143,8 @@
     {
       "key": "settings.row_font_note",
       "context": "Note under the Font row on the Appearance page. System is the first option of the list. Monospace means every character is equally wide; the panel columns are measured in characters.",
-      "en": "System takes the system's monospace font. Monospace fonts only, because columns are measured in characters.",
-      "de": "System nimmt die Monospace-Schrift des Systems. Nur Monospace-Schriften, weil Spalten in Zeichen gerechnet werden."
+      "en": "System uses the system's fixed-width (monospace) font. Only such fonts, because columns are measured in characters.",
+      "de": "System nimmt die Schrift mit fester Zeichenbreite (Monospace) des Systems. Nur solche Schriften, weil Spalten in Zeichen gerechnet werden."
     },
     {
       "key": "settings.font_system",
@@ -9903,8 +10167,38 @@
     {
       "key": "settings.row_font_size_note",
       "context": "Note under the Font size row on the Appearance page. System is the first option of the list; text scaling is the setting of the operating system that makes text larger or smaller.",
-      "en": "System takes the system's size times its text scaling. Everything grows with it: rows, spacing, icons.",
-      "de": "System nimmt die Größe des Systems mal dessen Textskalierung. Alles wächst mit: Zeilen, Abstände, Symbole."
+      "en": "System follows your system's text size. Everything grows with it: rows, spacing, icons.",
+      "de": "System folgt der Textgröße deines Systems. Alles wächst mit: Zeilen, Abstände, Symbole."
+    },
+    {
+      "key": "settings.preview_folder_documents",
+      "context": "Sample folder name in the font preview of the Appearance page. A folder of documents.",
+      "en": "Documents",
+      "de": "Dokumente"
+    },
+    {
+      "key": "settings.preview_folder_invoices",
+      "context": "Sample folder name in the font preview of the Appearance page. A folder of invoices.",
+      "en": "Invoices",
+      "de": "Rechnungen"
+    },
+    {
+      "key": "settings.preview_file_invoice",
+      "context": "Sample file name in the font preview of the Appearance page. An invoice as PDF.",
+      "en": "Invoice-2026-11.pdf",
+      "de": "Rechnung-2026-11.pdf"
+    },
+    {
+      "key": "settings.preview_file_notes",
+      "context": "Sample file name in the font preview of the Appearance page. A plain text file with notes.",
+      "en": "notes.txt",
+      "de": "notizen.txt"
+    },
+    {
+      "key": "settings.preview_file_photo",
+      "context": "Sample file name in the font preview of the Appearance page. A photo.",
+      "en": "photo.jpg",
+      "de": "foto.jpg"
     },
     {
       "key": "settings.font_size_system",
@@ -10021,6 +10315,12 @@
       "de": "gemischt"
     },
     {
+      "key": "permissions.differs",
+      "context": "Grey placeholder in the empty octal number field of the permissions dialog when the selected files have different rights, so there is no single number to show. One lowercase word.",
+      "en": "differs",
+      "de": "verschieden"
+    },
+    {
       "key": "permissions.octal",
       "context": "Label of the field in the permissions dialog where the rights are typed as an octal number such as 755. One word.",
       "en": "Octal",
@@ -10041,8 +10341,8 @@
     {
       "key": "permissions.apply_to_contents",
       "context": "Label of the switch in the permissions dialog: the change also goes to everything inside the selected folders.",
-      "en": "Apply to the contents of folders",
-      "de": "Auf den Inhalt der Ordner anwenden"
+      "en": "Also apply to everything inside the folders (all subfolders)",
+      "de": "Auch auf alles in den Ordnern anwenden (alle Unterordner)"
     },
     {
       "key": "permissions.row_files",
@@ -10059,8 +10359,8 @@
     {
       "key": "permissions.choice_as_above",
       "context": "Option for the contents of folders in the permissions dialog: they get the same rights as set above.",
-      "en": "As above",
-      "de": "Wie oben"
+      "en": "As set above",
+      "de": "Wie oben eingestellt"
     },
     {
       "key": "permissions.choice_without_execute",
@@ -10076,9 +10376,9 @@
     },
     {
       "key": "permissions.checkbox_note",
-      "context": "Note under the checkboxes of the permissions dialog. A dash is the third state of a checkbox: the selected files differ in that right. The change runs in the background like copying.",
-      "en": "Only boxes you click change; a dash stays as it is on each file. Runs in the background like copying, with progress and cancel.",
-      "de": "Nur angeklickte Häkchen ändern sich, ein Strich bleibt, wie er bei jeder Datei ist. Läuft im Hintergrund wie Kopieren, mit Fortschritt und Abbrechen."
+      "context": "Note under the checkboxes of the permissions dialog: only the boxes the user clicks change the rights of the selected files.",
+      "en": "Only boxes you click change.",
+      "de": "Nur angeklickte Häkchen ändern sich."
     },
     {
       "key": "permissions.windows_read_only",
@@ -10137,55 +10437,55 @@
     {
       "key": "action.open_favourite_1",
       "context": "Entry of the command palette that runs the key action open_favourite_1: opens the first favourite in the active panel. The key bound to it is shown beside it.",
-      "en": "Open favourite 1",
+      "en": "Open favorite 1",
       "de": "Favorit 1 öffnen"
     },
     {
       "key": "action.open_favourite_2",
       "context": "Entry of the command palette that runs the key action open_favourite_2: opens the second favourite in the active panel. The key bound to it is shown beside it.",
-      "en": "Open favourite 2",
+      "en": "Open favorite 2",
       "de": "Favorit 2 öffnen"
     },
     {
       "key": "action.open_favourite_3",
       "context": "Entry of the command palette that runs the key action open_favourite_3: opens the third favourite in the active panel. The key bound to it is shown beside it.",
-      "en": "Open favourite 3",
+      "en": "Open favorite 3",
       "de": "Favorit 3 öffnen"
     },
     {
       "key": "action.open_favourite_4",
       "context": "Entry of the command palette that runs the key action open_favourite_4: opens the fourth favourite in the active panel. The key bound to it is shown beside it.",
-      "en": "Open favourite 4",
+      "en": "Open favorite 4",
       "de": "Favorit 4 öffnen"
     },
     {
       "key": "action.open_favourite_5",
       "context": "Entry of the command palette that runs the key action open_favourite_5: opens the fifth favourite in the active panel. The key bound to it is shown beside it.",
-      "en": "Open favourite 5",
+      "en": "Open favorite 5",
       "de": "Favorit 5 öffnen"
     },
     {
       "key": "action.open_favourite_6",
       "context": "Entry of the command palette that runs the key action open_favourite_6: opens the sixth favourite in the active panel. The key bound to it is shown beside it.",
-      "en": "Open favourite 6",
+      "en": "Open favorite 6",
       "de": "Favorit 6 öffnen"
     },
     {
       "key": "action.open_favourite_7",
       "context": "Entry of the command palette that runs the key action open_favourite_7: opens the seventh favourite in the active panel. The key bound to it is shown beside it.",
-      "en": "Open favourite 7",
+      "en": "Open favorite 7",
       "de": "Favorit 7 öffnen"
     },
     {
       "key": "action.open_favourite_8",
       "context": "Entry of the command palette that runs the key action open_favourite_8: opens the eighth favourite in the active panel. The key bound to it is shown beside it.",
-      "en": "Open favourite 8",
+      "en": "Open favorite 8",
       "de": "Favorit 8 öffnen"
     },
     {
       "key": "action.open_favourite_9",
       "context": "Entry of the command palette that runs the key action open_favourite_9: opens the ninth favourite in the active panel. The key bound to it is shown beside it.",
-      "en": "Open favourite 9",
+      "en": "Open favorite 9",
       "de": "Favorit 9 öffnen"
     },
     {
@@ -10275,7 +10575,7 @@
     {
       "key": "favourites_bar.manage",
       "context": "Last entry of the menu of a slot of the favourites bar: opens the Favourites page of the settings. The ellipsis belongs to the label.",
-      "en": "Manage favourites …",
+      "en": "Manage favorites …",
       "de": "Favoriten verwalten …"
     },
     {
@@ -10287,13 +10587,13 @@
     {
       "key": "favourites_bar.overflow_tooltip",
       "context": "Tooltip of the button at the right end of the favourites bar under the path tabs. The bar shows as many favourites as fit; the button opens a menu with the others. Short, no full stop.",
-      "en": "More favourites",
+      "en": "More favorites",
       "de": "Weitere Favoriten"
     },
     {
       "key": "settings.feature_favourites",
       "context": "Entry of the feature list on the settings tab, in the group of the files: the page for the favourite folders. One word, plural noun.",
-      "en": "Favourites",
+      "en": "Favorites",
       "de": "Favoriten"
     },
     {
@@ -10347,8 +10647,8 @@
     {
       "key": "settings.row_notes_folder_note",
       "context": "Note under the notes folder row on the Notes page of the settings: where the folder is changed. The config file is the file named config.toml.",
-      "en": "Set with the folder entry in [notes] of the config file.",
-      "de": "Wird mit dem Eintrag folder unter [notes] in der Konfigurationsdatei festgelegt."
+      "en": "Set in the config file (config.toml).",
+      "de": "Wird in der Konfigurationsdatei (config.toml) festgelegt."
     },
     {
       "key": "settings.row_notes_sync_folder",
@@ -10569,7 +10869,7 @@
     {
       "key": "settings.favourites_folders_intro_unbound",
       "context": "Sentence under the heading of the folder list on the Favourites page when no key is bound to adding the current folder.",
-      "en": "The order sets the number. The add-favourite action puts the folder you are in at the end.",
+      "en": "The order sets the number. The add-favorite action puts the folder you are in at the end.",
       "de": "Die Reihenfolge bestimmt die Nummer. Die Aktion Favorit hinzufügen fügt den Ordner, in dem du bist, am Ende an."
     },
     {
@@ -11127,8 +11427,8 @@
     {
       "key": "settings.by_type_extensions",
       "context": "Label of the field in a file type row where the file name endings are typed, separated by commas, for example md, markdown.",
-      "en": "Extensions",
-      "de": "Endungen"
+      "en": "File endings",
+      "de": "Dateiendungen"
     },
     {
       "key": "settings.by_type_extensions_placeholder",
@@ -11157,14 +11457,14 @@
     {
       "key": "settings.by_type_program_hint_internal",
       "context": "Hint in the place of the program field of a file type row that opens internally: no program is needed.",
-      "en": "Not needed: ncrs shows the file itself.",
-      "de": "Nicht nötig: ncrs zeigt die Datei selbst."
+      "en": "No program needed: ncrs shows the file itself.",
+      "de": "Kein Programm nötig: ncrs zeigt die Datei selbst."
     },
     {
       "key": "settings.by_type_program_hint_system",
       "context": "Hint in the place of the program field of a file type row that opens with the system: no program is needed.",
-      "en": "Not needed: the system decides.",
-      "de": "Nicht nötig: das System entscheidet."
+      "en": "No program needed: the system picks one.",
+      "de": "Kein Programm nötig: das System wählt eins."
     },
     {
       "key": "settings.by_type_program_pick",
@@ -11323,6 +11623,18 @@
       "de": "Ziel entfernen"
     },
     {
+      "key": "sorting.remove_source",
+      "context": "Title of the question before a folder source is removed, and its confirm button. Files already filed stay where they are.",
+      "en": "Remove source",
+      "de": "Quelle entfernen"
+    },
+    {
+      "key": "sorting.remove_source_question",
+      "context": "Question before a folder source is removed. {name} is the folder name of the source.",
+      "en": "Remove the source {name}? Its files stay where they are.",
+      "de": "Quelle {name} entfernen? Die Dateien darin bleiben, wo sie sind."
+    },
+    {
       "key": "sorting.remove_target_question",
       "context": "Question before a target with rules is removed. {name} is the target, {count} the number of its rules, which are deleted with it. The files in the folder stay.",
       "en": "Remove the target {name} with its {count} rules? The rules are deleted, the files in the folder stay. Sources lose this target; a source left without a target pauses.",
@@ -11384,9 +11696,9 @@
     },
     {
       "key": "sorting.no_scheme",
-      "context": "Filing page of the settings: warning on the line of a target that has no rules yet. A scheme is the set of rules that says which file goes into which folder.",
-      "en": "No scheme yet.",
-      "de": "Noch kein Schema."
+      "context": "Filing page of the settings: warning on the line of a target that has no rules yet. A rule says which file goes into which folder.",
+      "en": "No rules yet. Hermes can suggest some.",
+      "de": "Noch keine Regeln. Hermes kann welche vorschlagen."
     },
     {
       "key": "sorting.target_from",
@@ -11403,26 +11715,26 @@
     {
       "key": "sorting.source_summary",
       "context": "Filing page of the settings: status on the line of a source. {files} is what happens to the files (move or copy), {no_text} what happens to a file in which no text was found (ask or skip).",
-      "en": "{files} · without text: {no_text}",
-      "de": "{files} · ohne Text: {no_text}"
+      "en": "{files} · files without readable text: {no_text}",
+      "de": "{files} · Dateien ohne lesbaren Text: {no_text}"
     },
     {
       "key": "sorting.source_move",
       "context": "Filing page of the settings: part of the status of a source, the files are moved into the target. Lower case verb, fills {files} of the status.",
-      "en": "move",
-      "de": "verschieben"
+      "en": "moves",
+      "de": "verschiebt"
     },
     {
       "key": "sorting.source_copy",
       "context": "Filing page of the settings: part of the status of a source, the files are copied into the target. Lower case verb, fills {files} of the status.",
-      "en": "copy",
-      "de": "kopieren"
+      "en": "copies",
+      "de": "kopiert"
     },
     {
       "key": "sorting.source_no_text_ask",
       "context": "Filing page of the settings: part of the status of a source, a file without recognised text makes Hermes ask what to do. Lower case, fills {no_text} of the status.",
       "en": "ask",
-      "de": "fragen"
+      "de": "nachfragen"
     },
     {
       "key": "sorting.source_no_text_skip",
@@ -11719,6 +12031,12 @@
       "de": "Muster"
     },
     {
+      "key": "sorting.pattern_placeholder",
+      "context": "Grey example in the empty pattern field of the rule dialog. Keep the blocks in braces like {year} and {sender} as they are; translate only \"e.g.\".",
+      "en": "e.g. {year}/{sender}",
+      "de": "z. B. {year}/{sender}"
+    },
+    {
       "key": "sorting.pattern_result",
       "context": "Rule dialog: dimmed line under the pattern. {path} is the full path a real example document would get.",
       "en": "Result: {path}",
@@ -11901,8 +12219,8 @@
     {
       "key": "sorting.scheme_again",
       "context": "Button of the dialogs in which Hermes proposes rules: asks for a different proposal.",
-      "en": "Suggest differently",
-      "de": "Anders vorschlagen"
+      "en": "Get new suggestions",
+      "de": "Neue Vorschläge holen"
     },
     {
       "key": "sorting.take_rule",
@@ -13551,8 +13869,8 @@
     {
       "key": "store.model_note",
       "context": "Sentence on the Full version page about the model: one payment, no subscription, and what stays free after the trial has ended.",
-      "en": "One-time purchase, no subscription. After the trial you can still view, browse and search your files; changing them needs the full version.",
-      "de": "Einmaliger Kauf, kein Abo. Nach dem Testzeitraum kannst du Dateien weiter ansehen, durchsuchen und durchblättern; Ändern braucht die Vollversion."
+      "en": "One-time purchase, no subscription. After the trial you can still view, browse and search your files; copying, moving, renaming and deleting need the full version.",
+      "de": "Einmaliger Kauf, kein Abo. Nach dem Testzeitraum kannst du Dateien weiter ansehen, durchsuchen und durchblättern; Kopieren, Verschieben, Umbenennen und Löschen braucht die Vollversion."
     },
     {
       "key": "store.locked_not_started",
@@ -13563,8 +13881,8 @@
     {
       "key": "store.locked_press",
       "context": "Notice of a refused action with the pointer that opens the Full version page. The placeholder {reason} is the sentence that says why the action did not run.",
-      "en": "{reason} Open: Full version",
-      "de": "{reason} Öffnen: Vollversion"
+      "en": "{reason} Changing files needs the full version – click here to unlock",
+      "de": "{reason} Dateien ändern braucht die Vollversion – hier klicken zum Freischalten"
     },
     {
       "key": "store.badge_trial",
@@ -13797,8 +14115,8 @@
     {
       "key": "key_bindings.git_note",
       "context": "Note under the list of the keyboard shortcuts dialog: the keys of its Git actions cannot be changed here. [keys.git] is the name of a table in the config file; keep it as it is.",
-      "en": "The Git keys are shown only. Change them in the [keys.git] table of the config file.",
-      "de": "Die Git-Tasten sind nur zur Ansicht. Man ändert sie in der Tabelle [keys.git] der Konfigurationsdatei."
+      "en": "The Git keys are shown only. Change them in the config.toml file.",
+      "de": "Die Git-Tasten sind nur zur Ansicht. Ändern kannst du sie in der Datei config.toml."
     },
     {
       "key": "git_view.undo_ignored",
@@ -14073,7 +14391,7 @@
     {
       "key": "repos.group_favourites",
       "context": "Title of the first group of the Repos list: the repositories marked with a star.",
-      "en": "★ Favourites",
+      "en": "★ Favorites",
       "de": "★ Favoriten"
     },
     {
@@ -14181,7 +14499,7 @@
     {
       "key": "repos.toggle_favourite",
       "context": "Menu entry and command in the Repos tab: marks the repository as a favourite or takes the star away.",
-      "en": "Favourite on/off",
+      "en": "Favorite on/off",
       "de": "Favorit an/aus"
     },
     {
@@ -14211,7 +14529,7 @@
     {
       "key": "repos.hint",
       "context": "Hint in the status bar of the Repos tab: nothing runs until a button of the bulk actions is pressed.",
-      "en": "Nothing is changed until you press an action. Space ticks, * marks a favourite.",
+      "en": "Nothing is changed until you press an action. Space ticks, * marks a favorite.",
       "de": "Nichts wird geändert, bis du eine Aktion drückst. Leertaste wählt, * markiert einen Favoriten."
     },
     {
@@ -14643,7 +14961,7 @@
     {
       "key": "repos.scope_favourites",
       "context": "Added to the label of a bulk action button of the Repos tab when nothing is ticked and the action runs on the favourites. {n} is how many.",
-      "en": "{n} favourites",
+      "en": "{n} favorites",
       "de": "{n} Favoriten"
     },
     {
@@ -16021,12 +16339,6 @@
       "de": "sonst belegt"
     },
     {
-      "key": "space.legend_free",
-      "context": "Legend word under the bar of the drive: the free part. Lower case, short.",
-      "en": "free",
-      "de": "frei"
-    },
-    {
       "key": "space.legend_other",
       "context": "Legend word on the result bar: everything not in the other parts. Noun.",
       "en": "Other",
@@ -16097,6 +16409,12 @@
       "context": "Reason a folder is in use. {tool} is the running program, e.g. Chrome.",
       "en": "{tool} is running – measure again after quitting",
       "de": "{tool} läuft – nach dem Beenden neu messen"
+    },
+    {
+      "key": "space.short_check_tool_running",
+      "context": "Check column of a folder in the Make space list when the folder is in use. {tool} is the running program, e.g. Chrome. Short: the column is narrow.",
+      "en": "{tool} running – quit first",
+      "de": "{tool} läuft – erst beenden"
     },
     {
       "key": "space.check_unknown_use",
@@ -16989,8 +17307,8 @@
     {
       "key": "space.decide_trash_note",
       "context": "Note in the Decide pane: own files go to the trash and can be put back.",
-      "en": "Your own files go to the trash, with undo. Space is only freed when the trash is emptied.",
-      "de": "Eigene Dateien gehen in den Papierkorb, mit Rückgängig. Platz wird erst frei, wenn der Papierkorb geleert ist."
+      "en": "Your own files go to the trash, with undo.",
+      "de": "Eigene Dateien gehen in den Papierkorb, mit Rückgängig."
     },
     {
       "key": "space.decide_empty_trash",
@@ -17265,14 +17583,14 @@
     {
       "key": "space.decide_hint_unpacked",
       "context": "Dim hint after the title of the group of archives that are unpacked next to them.",
-      "en": "content lies next to it",
-      "de": "Inhalt liegt daneben"
+      "en": "already unpacked, the content stays",
+      "de": "schon entpackt, Inhalt bleibt"
     },
     {
       "key": "space.decide_hint_duplicates",
       "context": "Dim hint after the title of the group of files whose content exists elsewhere.",
-      "en": "same content elsewhere",
-      "de": "gleicher Inhalt woanders"
+      "en": "a copy, the original stays",
+      "de": "Kopie, das Original bleibt"
     },
     {
       "key": "space.decide_hint_untouched",
@@ -18319,6 +18637,12 @@
       "de": "Mail braucht den Dokumentenindex"
     },
     {
+      "key": "mail.view.no_index_blocks",
+      "context": "Second line of the warning that the document index is missing, shown after a mailbox was connected: says what does not work without the index.",
+      "en": "Without the index ncrs loads no mail.",
+      "de": "Ohne Index lädt ncrs keine Mails."
+    },
+    {
       "key": "mail.view.no_index_detail",
       "context": "Explanation in the box that replaces the mail list and the mail form when the document index does not exist yet. The button beside it opens the dialog that sets up the index.",
       "en": "ncrs keeps your mails in the index on this computer. Set it up and choose whether it is encrypted.",
@@ -18363,8 +18687,8 @@
     {
       "key": "index_setup.encrypted_text",
       "context": "First-start dialog that sets up the document index: text of the first choice tile. The key is kept in the keychain of the operating system (macOS Keychain, Windows credential store, Linux secret service); the master key is a second copy of it that the user is shown once and keeps; same word as the title of the next step (\"Your master key\").",
-      "en": "The key stays in the system keychain. You get a master key once to keep safe.",
-      "de": "Der Schlüssel liegt im Schlüsselbund des Systems. Du bekommst einmal einen Generalschlüssel zum Aufheben."
+      "en": "The key stays in the system credential store. You get a master key once to keep safe.",
+      "de": "Der Schlüssel liegt im Schlüsselspeicher des Systems. Du bekommst einmal einen Generalschlüssel zum Aufheben."
     },
     {
       "key": "index_setup.plain_title",
@@ -18525,14 +18849,14 @@
     {
       "key": "mail.view.gone_body",
       "context": "Text of the box over a mail the server no longer has: what stays.",
-      "en": "Header and text stay in the index.",
-      "de": "Kopf und Text bleiben im Index."
+      "en": "Sender, subject and text stay in the index.",
+      "de": "Absender, Betreff und Text bleiben im Index."
     },
     {
       "key": "mail.view.read_stored",
       "context": "Button in the box over a mail the server no longer has: shows the text kept in the index.",
-      "en": "Read stored text",
-      "de": "Gespeicherten Text lesen"
+      "en": "Open stored mail",
+      "de": "Gespeicherte Mail öffnen"
     },
     {
       "key": "mail.view.show_file",
@@ -18729,8 +19053,8 @@
     {
       "key": "mail.view.trouble_keychain",
       "context": "Title of the box over the mail list when the system keychain did not hand over the password of the account, for example because the user declined the prompt. {time} is the clock time since when.",
-      "en": "ncrs could not read the password from the keychain since {time}",
-      "de": "ncrs konnte das Passwort seit {time} nicht aus dem Schlüsselbund lesen"
+      "en": "ncrs could not read the password from the system's credential store since {time}",
+      "de": "ncrs konnte das Passwort seit {time} nicht aus dem Schlüsselspeicher des Systems lesen"
     },
     {
       "key": "mail.view.trouble_sign_in",
@@ -18753,14 +19077,14 @@
     {
       "key": "mail.view.trouble_note",
       "context": "Second line of the strip over the mail list of an account that cannot be reached (not a rejected password): what still works and what does not. {time} is the clock time of the list, {account} the account name. F6 and F8 are the keys that move and delete.",
-      "en": "List and text from the index, as of {time} · Sending, F6, F8 and filing do not work for {account} until the account is back",
-      "de": "Liste und Text aus dem Index, Stand {time} · Senden, F6, F8 und Einsortieren gehen für {account} erst wieder, wenn das Konto erreichbar ist"
+      "en": "As of {time} · Sending, F6, F8 and filing wait until {account} is back",
+      "de": "Stand {time} · Senden, F6, F8 und Einsortieren erst, wenn {account} erreichbar ist"
     },
     {
       "key": "mail.view.trouble_note_password",
       "context": "Second line of the strip over the mail list of an account whose password was rejected. {time} is the clock time of the list, {account} the account name. F6 and F8 are the keys that move and delete.",
-      "en": "List and text from the index, as of {time} · Sending, F6, F8 and filing do not work for {account} until the new password is in",
-      "de": "Liste und Text aus dem Index, Stand {time} · Senden, F6, F8 und Einsortieren gehen für {account} erst wieder mit dem neuen Passwort"
+      "en": "As of {time} · Sending, F6, F8 and filing wait for the new password",
+      "de": "Stand {time} · Senden, F6, F8 und Einsortieren erst wieder mit neuem Passwort"
     },
     {
       "key": "mail.view.trouble_reason_password",
@@ -19077,8 +19401,8 @@
     {
       "key": "mail.view.plan_file_there",
       "context": "First line of a mail in the plan beside the mail list: the attachment of the mail lies in its target already, so nothing is written. {file} is the path of the file.",
-      "en": "= already there: {file}",
-      "de": "= schon da: {file}"
+      "en": "already there, not filed again: {file}",
+      "de": "schon da, wird nicht erneut abgelegt: {file}"
     },
     {
       "key": "mail.view.plan_mail_after",
@@ -19101,8 +19425,8 @@
     {
       "key": "mail.view.plan_choices",
       "context": "Heading over the lines of the plan beside the mail list that the cursor moves over: the rules that fit, choosing a target, making a rule.",
-      "en": "Choices",
-      "de": "Auswahl"
+      "en": "Where to?",
+      "de": "Wohin damit?"
     },
     {
       "key": "mail.view.plan_places",
@@ -19136,9 +19460,9 @@
     },
     {
       "key": "mail.view.plan_move",
-      "context": "Button of the plan beside the mail list that files the mails. {count} is how many mails move.",
-      "en": "Move {count}",
-      "de": "{count} verschieben"
+      "context": "Button of the plan beside the mail list that files the mails. {count} is how many mails.",
+      "en": "File {count}",
+      "de": "{count} ablegen"
     },
     {
       "key": "mail.view.status_counts",
@@ -19257,8 +19581,8 @@
     {
       "key": "mail.view.state_keychain",
       "context": "Dim word after the account name in the mailbox list, and status bar message: the system keychain did not hand over the password of the account.",
-      "en": "Keychain refused the password",
-      "de": "Schlüsselbund hat das Passwort nicht herausgegeben"
+      "en": "Credential store refused the password",
+      "de": "Schlüsselspeicher hat das Passwort nicht herausgegeben"
     },
     {
       "key": "mail.view.state_sign_in",
@@ -19765,6 +20089,24 @@
       "de": "Rückgängig"
     },
     {
+      "key": "activity_page.undo_run",
+      "context": "Button on a run row of the activity page: take the whole run back, all its files and mails return.",
+      "en": "Undo run",
+      "de": "Lauf rückgängig"
+    },
+    {
+      "key": "activity_page.undo_mail",
+      "context": "Button on one mail row under a run on the activity page: take only this mail back.",
+      "en": "Undo mail",
+      "de": "Mail rückgängig"
+    },
+    {
+      "key": "activity_page.show_files",
+      "context": "Hover text of the arrow at the start of a run row of the activity page: the arrow unfolds the files of the run.",
+      "en": "Show files",
+      "de": "Dateien zeigen"
+    },
+    {
       "key": "activity_page.show_mail",
       "context": "Button on a mail of a run on the activity page: opens the mail in the mail tab.",
       "en": "Show mail",
@@ -19833,20 +20175,20 @@
     {
       "key": "activity_rule.question_note",
       "context": "Explains the question about a rule after its automatic run was undone: with OK the rule only proposes again and files after the user confirms.",
-      "en": "It filed by itself.",
-      "de": "Sie hat selbst eingeordnet."
+      "en": "The rule filed by itself.",
+      "de": "Die Regel hat selbst eingeordnet."
     },
     {
       "key": "activity_rule.question_did",
       "context": "Explains the question about a rule after its automatic run was undone, instead of the plain note: what the run filed. {date} is the day of the run, {subject} the subject of the mail.",
-      "en": "It filed \"{subject}\" ({date}).",
-      "de": "Sie hat „{subject}“ abgelegt ({date})."
+      "en": "The rule filed \"{subject}\" ({date}) and you undid it.",
+      "de": "Die Regel hat „{subject}“ abgelegt ({date}), du hast das rückgängig gemacht."
     },
     {
       "key": "activity_page.stage_question_did",
       "context": "Second line of a rule on the activity page whose run was taken back and whose question is still open. {date} is the day of the run, {subject} the subject of the mail it filed.",
-      "en": "{date} {subject} filed · question open",
-      "de": "{date} {subject} abgelegt · Frage offen"
+      "en": "{date} {subject} filed · question in the history",
+      "de": "{date} {subject} abgelegt · Frage im Verlauf"
     },
     {
       "key": "activity_page.stage_locked_conflict",
@@ -19863,14 +20205,14 @@
     {
       "key": "activity_rule.leave",
       "context": "Button: keep the rule running automatically.",
-      "en": "Leave it",
-      "de": "So lassen"
+      "en": "Keep automatic",
+      "de": "Weiter automatisch"
     },
     {
       "key": "activity_rule.change",
       "context": "Button: open the rule form to change the rule.",
-      "en": "Change…",
-      "de": "Ändern…"
+      "en": "Edit rule…",
+      "de": "Regel bearbeiten…"
     },
     {
       "key": "activity_rule.back_to_ok",
@@ -19946,9 +20288,9 @@
     },
     {
       "key": "filing_view.mail_button_move",
-      "context": "Filing tab for a mailbox: button that files the mails. {count} is the number of mails. The key cap is added next to it.",
-      "en": "Move {count}",
-      "de": "{count} verschieben"
+      "context": "Filing tab for a mailbox: button that files the mails (the attachments are copied and the mail moves). {count} is the number of mails. The key cap is added next to it.",
+      "en": "File {count}",
+      "de": "{count} ablegen"
     },
     {
       "key": "filing_view.mail_leave_all",
@@ -20041,6 +20383,12 @@
       "de": "Regeln mit OK"
     },
     {
+      "key": "filing_view.mail_stage_tip",
+      "context": "Hover text of the OK chips in the mail plan (\"OK 2 of 3\", \"Rules with OK\"): explains the stage of a rule. A rule asks for the OK of the user a few times before it may run by itself.",
+      "en": "After 3 OKs without a change ncrs asks whether the rule may run by itself.",
+      "de": "Nach 3 OKs ohne Änderung fragt ncrs, ob die Regel allein laufen darf."
+    },
+    {
       "key": "filing_view.mail_note_two",
       "context": "Filing tab for a mailbox: written in yellow right after the words 'Waiting for you'. The attachment fits the rules of two targets.",
       "en": ": fits two targets",
@@ -20121,8 +20469,8 @@
     {
       "key": "filing_view.mail_make_rule",
       "context": "Filing tab for a mailbox: button that opens the rule form with a rule made from this mail.",
-      "en": "Rule from this…",
-      "de": "Regel daraus…"
+      "en": "Rule from this mail…",
+      "de": "Regel aus dieser Mail…"
     },
     {
       "key": "filing_view.mail_activity_link",
@@ -20157,8 +20505,14 @@
     {
       "key": "filing_view.mail_left_come_back",
       "context": "Filing tab for a mailbox: dim sentence in the bar before the buttons. Mails the user leaves where they are come up again in the next plan.",
-      "en": "Mails left alone come back in the next plan.",
-      "de": "Liegengelassene kommen im nächsten Plan wieder."
+      "en": "Mails left alone come back in the next plan. Undo in Activity.",
+      "de": "Liegengelassene kommen im nächsten Plan wieder. Rückgängig in Aktivität."
+    },
+    {
+      "key": "filing_view.mail_ask_consequence",
+      "context": "Filing tab for a mailbox: dim sentence under the question whether a rule may run by itself from now on. What yes and not now do.",
+      "en": "From then on ncrs files this rule's mails without a plan; every run shows in Activity and can be undone. Not now: ncrs asks again at the next plan.",
+      "de": "Danach legt ncrs Mails dieser Regel ohne Plan ab; jeder Lauf steht in Aktivität und lässt sich rückgängig machen. Jetzt nicht: ncrs fragt beim nächsten Plan wieder."
     },
     {
       "key": "filing_view.mail_account_blocked",
@@ -20224,7 +20578,7 @@
       "key": "mail.view.menu_rule",
       "context": "Mail tab: entry of the menu of a mail row; opens the form for a new filing rule that starts from this mail, hence the dots.",
       "en": "Rule from this mail…",
-      "de": "Regel daraus…"
+      "de": "Regel aus dieser Mail…"
     },
     {
       "key": "mail_suggest.open",
@@ -20429,18 +20783,6 @@
       "context": "Right side of the heading Examples in the reasoning of a proposed mail rule: how many examples of how many mails are shown.",
       "en": "{shown} of {total}",
       "de": "{shown} von {total}"
-    },
-    {
-      "key": "mail_suggest.dismissed_head",
-      "context": "Heading in the right pane of the dialog Suggest rules over the senders the user turned down. Takes their count; shown in capitals.",
-      "en": "Turned down ({count})",
-      "de": "Verworfen ({count})"
-    },
-    {
-      "key": "mail_suggest.dismissed_note",
-      "context": "Dim note right of the heading of the turned down senders: they are only proposed again when the user asks.",
-      "en": "only come back if you want",
-      "de": "kommen nur wieder, wenn du willst"
     },
     {
       "key": "mail_suggest.dismissed_on",
@@ -20697,8 +21039,8 @@
     {
       "key": "mail.view.compose_too_large",
       "context": "Reason after “Not sent”: the server refuses a mail this big",
-      "en": "attachment too large",
-      "de": "Anhang zu groß"
+      "en": "mail too large for the server, remove or shrink attachments",
+      "de": "Mail zu groß für den Server, Anhänge entfernen oder verkleinern"
     },
     {
       "key": "mail.view.compose_rejected",
@@ -20860,7 +21202,7 @@
       "key": "job.mail_sync",
       "context": "Status bar: name of the running job that reads a mail account for the first time. The counter and the account name follow.",
       "en": "Syncing mail",
-      "de": "Gleiche ab…"
+      "de": "Mail-Abgleich"
     },
     {
       "key": "job.mail_sync_eta",
@@ -20870,9 +21212,9 @@
     },
     {
       "key": "mail_suggest.beleg",
-      "context": "Line of a suggested mail rule in the dialog Suggest rules: how many of the earlier mails of the sender lie the way the rule says. Coloured by how sure the rule is. Takes both numbers and the share in percent.",
-      "en": "Evidence {matching} of {total} · {percent} %",
-      "de": "Beleg {matching} von {total} · {percent} %"
+      "context": "Line of a suggested mail rule in the dialog Suggest rules: how many of the earlier mails of the sender fit the rule. Coloured by how sure the rule is. Takes both numbers and the share in percent.",
+      "en": "{matching} of {total} fit · {percent} %",
+      "de": "{matching} von {total} passen · {percent} %"
     },
     {
       "key": "mail_suggest.evidence_sure",
@@ -20889,8 +21231,8 @@
     {
       "key": "mail_suggest.evidence_too_unsure",
       "context": "Right side of a proposed mail rule: too few earlier mails of the sender fit, the rule should be changed first.",
-      "en": "too unsure – change first",
-      "de": "zu unsicher – erst ändern"
+      "en": "too unsure – narrow it with Change",
+      "de": "zu unsicher – mit Ändern eingrenzen"
     },
     {
       "key": "counted.mails_one",
@@ -20937,14 +21279,14 @@
     {
       "key": "activity_page.group_stages",
       "context": "Title of the group on the Hermes activity page that shows how far each rule has come on the way to filing mail by itself.",
-      "en": "Stage per rule · {count} rules · {automatic} automatic",
-      "de": "Stufe je Regel · {count} Regeln · {automatic} automatisch"
+      "en": "How each rule files · {count} rules · {automatic} without asking",
+      "de": "So legt jede Regel ab · {count} Regeln · {automatic} ohne Rückfrage"
     },
     {
       "key": "activity_page.stages_note",
       "context": "Explanation under the title of the stage group on the activity page. {count} is how many OKs in the plan without a change a rule needs before it may ask to become automatic.",
-      "en": "Suggestion → with OK → automatic. Automatic asks after {count} OKs in the plan without a change; earlier mails already filed that way count as evidence.",
-      "de": "Vorschlag → mit OK → automatisch. Automatisch fragt ncrs nach {count} OKs im Plan ohne Änderung; frühere, schon so abgelegte Mails zählen als Beleg."
+      "en": "with OK: Hermes puts the mail in the plan and you confirm. automatic: Hermes files without asking. After {count} OKs without a change ncrs asks whether the rule may run by itself; mails already filed that way count too.",
+      "de": "mit OK: Hermes stellt die Mail in den Plan, du bestätigst. automatisch: Hermes legt ab, ohne zu fragen. Nach {count} OKs ohne Änderung fragt ncrs, ob die Regel allein laufen darf; schon so abgelegte Mails zählen mit."
     },
     {
       "key": "activity_undo.mail_title",
@@ -21003,14 +21345,14 @@
     {
       "key": "activity_page.undo_stayed_reason_one",
       "context": "Second sentence of the result line after a run was taken back while exactly one file stayed: why it stayed.",
-      "en": "It changed, or its old place is taken.",
-      "de": "Sie hat sich geändert oder ihr alter Platz ist belegt."
+      "en": "The file changed since, or another file now sits at its old place.",
+      "de": "Die Datei wurde seitdem geändert, oder an ihrem alten Platz liegt schon eine andere."
     },
     {
       "key": "activity_page.undo_stayed_reason_many",
       "context": "Second sentence of the result line after a run was taken back while several files stayed: why they stayed.",
-      "en": "They changed, or their old places are taken.",
-      "de": "Sie haben sich geändert oder ihr alter Platz ist belegt."
+      "en": "The files changed since, or other files now sit at their old places.",
+      "de": "Die Dateien wurden seitdem geändert, oder an ihrem alten Platz liegt schon eine andere."
     },
     {
       "key": "activity_page.mailbox_trouble",
@@ -21051,8 +21393,8 @@
     {
       "key": "activity_page.summary_undone",
       "context": "Dim part of the summary line on the activity page. {count} is how many mails of the runs were taken back.",
-      "en": "of which {count} undone",
-      "de": "davon {count} rückgängig gemacht"
+      "en": "{count} undone",
+      "de": "{count} rückgängig gemacht"
     },
     {
       "key": "activity_page.summary_files",
@@ -21099,8 +21441,8 @@
     {
       "key": "activity_page.stage_question_open",
       "context": "Second line of a rule on the activity page whose run was taken back and whose question is still open.",
-      "en": "a run was taken back · question open",
-      "de": "ein Lauf wurde zurückgenommen · Frage offen"
+      "en": "a run was taken back · question in the history",
+      "de": "ein Lauf wurde zurückgenommen · Frage im Verlauf"
     },
     {
       "key": "activity_page.stage_taken_back",
@@ -21123,8 +21465,8 @@
     {
       "key": "activity_rule.question_wait",
       "context": "Dim note in the question about a rule on the activity page: what happens until the user answers.",
-      "en": "Until you choose, it keeps running; it will not touch the mail that was put back.",
-      "de": "Bis du wählst, läuft sie weiter; die zurückgelegte Mail fasst sie nicht mehr an."
+      "en": "Until you choose, the rule keeps filing without asking; it leaves the mail you took back alone.",
+      "de": "Bis du wählst, legt die Regel weiter ohne Rückfrage ab; die zurückgeholte Mail fasst sie nicht mehr an."
     },
     {
       "key": "activity_page.undo_stayed_many",
@@ -21261,8 +21603,8 @@
     {
       "key": "file_mail_box.in_label",
       "context": "Line in the box that replaces the mail tab when the mail of a file lies in a Gmail label that ncrs does not read. {label} is the label name.",
-      "en": "in the label {label}, which is not read",
-      "de": "im Label {label}, das nicht gelesen wird"
+      "en": "in the label {label}, which ncrs does not read in",
+      "de": "im Label {label}, das ncrs nicht einliest"
     },
     {
       "key": "file_mail_box.gone",
@@ -21273,8 +21615,8 @@
     {
       "key": "file_mail_box.gone_note",
       "context": "Dim end of the line about a mail the server no longer has: its head and text stay in the index of ncrs.",
-      "en": "head and text stay in the index",
-      "de": "Kopf und Text bleiben im Index"
+      "en": "sender, subject and text stay in the index",
+      "de": "Absender, Betreff und Text bleiben im Index"
     },
     {
       "key": "file_mail_box.unreachable",
@@ -21293,12 +21635,6 @@
       "context": "Grey note at the right of the disabled entry that shows the mail of a file, in the box for a file that has no mail.",
       "en": "no mail for this file",
       "de": "keine Mail zu dieser Datei"
-    },
-    {
-      "key": "file_mail_box.neither",
-      "context": "Dim line in the box for a file that neither came by mail nor was sent by mail.",
-      "en": "Did not come by mail and did not go by mail.",
-      "de": "Kam nicht per Mail und ging nicht per Mail."
     },
     {
       "key": "file_mail_box.choose_title",
@@ -21329,6 +21665,216 @@
       "context": "Added to the dim first line of the box when the account does not answer: when the account was last read, so the user sees how old the stored mail is. {clock} is the time of day, for example 13:58.",
       "en": "{line} · as of {clock}",
       "de": "{line} · Stand {clock}"
+    },
+    {
+      "key": "context_menu.trash_windows",
+      "context": "Context menu entry on Windows: moves the marked files to the Recycle Bin.",
+      "en": "Move to Recycle Bin",
+      "de": "In den Papierkorb"
+    },
+    {
+      "key": "delete.title_trash_windows",
+      "context": "Title of the delete dialog on Windows when the files go to the Recycle Bin.",
+      "en": "Move to Recycle Bin",
+      "de": "In den Papierkorb verschieben"
+    },
+    {
+      "key": "delete.confirm_trash_windows",
+      "context": "Confirm button of the delete dialog on Windows; the files go to the Recycle Bin.",
+      "en": "Move to Recycle Bin",
+      "de": "In den Papierkorb"
+    },
+    {
+      "key": "delete.warning_permanent_windows",
+      "context": "Warning in the delete dialog on Windows when files are deleted for good.",
+      "en": "This cannot be undone. Nothing goes to the Recycle Bin.",
+      "de": "Das lässt sich nicht rückgängig machen. Nichts landet im Papierkorb."
+    },
+    {
+      "key": "error.trash_failed_windows",
+      "context": "Error on Windows when moving to the Recycle Bin failed. {name}: file name, {reason}: system reason, {key}: key that deletes permanently.",
+      "en": "Could not move {name} to the Recycle Bin: {reason}. {key} deletes permanently.",
+      "de": "{name} konnte nicht in den Papierkorb: {reason}. {key} löscht endgültig."
+    },
+    {
+      "key": "error.trash_failed_no_key_windows",
+      "context": "Error on Windows when moving to the Recycle Bin failed and there is no key for permanent delete. {name}: file name, {reason}: system reason.",
+      "en": "Could not move {name} to the Recycle Bin: {reason}.",
+      "de": "{name} konnte nicht in den Papierkorb: {reason}."
+    },
+    {
+      "key": "trash.moved_windows",
+      "context": "Notice on Windows after files went to the Recycle Bin. {count}: number of files.",
+      "en": "Moved {count} to the Recycle Bin.",
+      "de": "{count} in den Papierkorb verschoben."
+    },
+    {
+      "key": "trash.moved_with_key_windows",
+      "context": "Notice on Windows after files went to the Recycle Bin, naming the undo key. {count}: number of files, {key}: the key.",
+      "en": "Moved {count} to the Recycle Bin. {key} puts it back.",
+      "de": "{count} in den Papierkorb verschoben. Mit {key} kommt es zurück."
+    },
+    {
+      "key": "trash.title_everything_windows",
+      "context": "Title of the trash view on Windows, which shows the Recycle Bin.",
+      "en": "Recycle Bin",
+      "de": "Papierkorb"
+    },
+    {
+      "key": "dialog.pack.target",
+      "context": "Line above the archive path field in the pack dialog; the archive format follows from the file ending.",
+      "en": "The ending of the name sets the format: .zip, .7z, .tar, .tar.gz or .tar.zst.",
+      "de": "Die Endung des Namens bestimmt das Format: .zip, .7z, .tar, .tar.gz oder .tar.zst."
+    },
+    {
+      "key": "dialog.pack.subtitle",
+      "context": "Subtitle of the pack dialog. {count}: number of files to pack.",
+      "en": "{count} files",
+      "de": "{count} Dateien"
+    },
+    {
+      "key": "dialog.pack.format_zip",
+      "context": "Note in the pack dialog for the ZIP format.",
+      "en": "ZIP: opens everywhere, also without extra programs.",
+      "de": "ZIP: lässt sich überall öffnen, auch ohne Zusatzprogramm."
+    },
+    {
+      "key": "dialog.pack.format_seven_zip",
+      "context": "Note in the pack dialog for the 7z format.",
+      "en": "7z: packs small, but other computers may need a 7-Zip program.",
+      "de": "7z: packt klein, andere Rechner brauchen eventuell ein 7-Zip-Programm."
+    },
+    {
+      "key": "dialog.pack.format_tar",
+      "context": "Note in the pack dialog for the plain tar format.",
+      "en": "tar: bundles files without making them smaller.",
+      "de": "tar: bündelt Dateien, ohne sie kleiner zu machen."
+    },
+    {
+      "key": "dialog.pack.format_tar_gz",
+      "context": "Note in the pack dialog for the tar.gz format.",
+      "en": "tar.gz: common on Linux and macOS, packs well.",
+      "de": "tar.gz: üblich unter Linux und macOS, packt gut."
+    },
+    {
+      "key": "dialog.pack.format_tar_zst",
+      "context": "Note in the pack dialog for the tar.zst format.",
+      "en": "tar.zst: packs well and fast, newer programs only.",
+      "de": "tar.zst: packt gut und schnell, nur neuere Programme öffnen es."
+    },
+    {
+      "key": "error.config_hint",
+      "context": "Hint after a configuration file problem in the status bar; clicking the message opens the file.",
+      "en": "Click to open the file.",
+      "de": "Klicken öffnet die Datei."
+    },
+    {
+      "key": "file_mail_box.account_reason",
+      "context": "Why a mail of an account cannot be shown. {account}: account name, {reason}: short reason.",
+      "en": "{account}: {reason}",
+      "de": "{account}: {reason}"
+    },
+    {
+      "key": "file_mail_box.read_label",
+      "context": "Step in the mail box dialog: ncrs starts reading a label. {label}: label name.",
+      "en": "Read the label {label} in",
+      "de": "Label {label} einlesen"
+    },
+    {
+      "key": "file_mail_box.remove_stored",
+      "context": "Step in the mail box dialog: removes the stored copy of the mail from the index only; the mail on the server stays.",
+      "en": "Remove the stored copy from ncrs",
+      "de": "Gespeicherte Kopie aus ncrs entfernen"
+    },
+    {
+      "key": "hermes_menu.only_folders",
+      "context": "Note under a disabled Hermes menu entry that only works on folders.",
+      "en": "Only for folders",
+      "de": "Nur für Ordner"
+    },
+    {
+      "key": "hermes_menu.only_read_errors",
+      "context": "Note under the disabled Hermes menu entry that only works on files Hermes could not read.",
+      "en": "Only for files Hermes could not read",
+      "de": "Nur für Dateien, die Hermes nicht lesen konnte"
+    },
+    {
+      "key": "mail.view.notice_deleted_one",
+      "context": "Notice after one mail went to the trash. {subject}: its subject, {key}: undo key.",
+      "en": "\"{subject}\" moved to the trash. {key} brings it back.",
+      "de": "„{subject}“ in den Papierkorb verschoben. {key} holt es zurück."
+    },
+    {
+      "key": "mail.view.plan_file_and_move",
+      "context": "Button of the mail filing plan that files the attachments and moves the mails. {count}: number of mails.",
+      "en": "File and move {count}",
+      "de": "{count} ablegen und verschieben"
+    },
+    {
+      "key": "mail.view.target_file_and_move",
+      "context": "Button of the target picker when the mail moves too after the file is filed.",
+      "en": "File and move mail",
+      "de": "Ablegen und Mail verschieben"
+    },
+    {
+      "key": "permissions.dash_legend",
+      "context": "Legend in the permissions dialog; a dash in the grid means the marked files differ in this right.",
+      "en": "A dash: the files differ here.",
+      "de": "Strich: die Dateien unterscheiden sich hier."
+    },
+    {
+      "key": "permissions.octal_note_mixed",
+      "context": "Note by the octal field when several files with different rights are marked. {count}: number of files.",
+      "en": "A number overwrites the rights of all {count} files",
+      "de": "Eine Zahl überschreibt die Rechte aller {count} Dateien"
+    },
+    {
+      "key": "permissions.runs_in_background",
+      "context": "Note in the permissions dialog: the change runs in the background for folders.",
+      "en": "Runs in the background; you can keep working.",
+      "de": "Läuft im Hintergrund, du kannst weiterarbeiten."
+    },
+    {
+      "key": "remote.hostkey_remembered",
+      "context": "Line in the unknown server dialog: after trust the fingerprint is stored and not asked again.",
+      "en": "After you trust it, ncrs remembers the fingerprint and does not ask again.",
+      "de": "Nach dem Vertrauen merkt sich ncrs den Fingerabdruck und fragt nicht erneut."
+    },
+    {
+      "key": "remote.remember_mac",
+      "context": "Checkbox on macOS: store the password in the Keychain.",
+      "en": "Remember password in the Keychain",
+      "de": "Passwort im Schlüsselbund merken"
+    },
+    {
+      "key": "remote.passphrase_remember_mac",
+      "context": "Checkbox on macOS: store the key passphrase in the Keychain.",
+      "en": "Remember passphrase in the Keychain",
+      "de": "Passphrase im Schlüsselbund merken"
+    },
+    {
+      "key": "search.content_label",
+      "context": "Label before the field that searches inside files.",
+      "en": "Content:",
+      "de": "Inhalt:"
+    },
+    {
+      "key": "search.names_label",
+      "context": "Label before the field that searches file names.",
+      "en": "Name:",
+      "de": "Name:"
+    },
+    {
+      "key": "transfer.abort",
+      "context": "Button of the copy or move progress dialog that stops the job.",
+      "en": "Cancel",
+      "de": "Abbrechen"
+    },
+    {
+      "key": "transfer.progress_count",
+      "context": "Counter in the copy progress. {done}: files done, {total}: all files.",
+      "en": "{done} of {total} files",
+      "de": "{done} von {total} Dateien"
     }
   ]
 }

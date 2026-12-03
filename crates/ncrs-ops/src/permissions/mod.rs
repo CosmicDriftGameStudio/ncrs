@@ -198,6 +198,22 @@ impl PermissionsDialog {
         self.targets.iter().any(|target| target.is_dir)
     }
 
+    /// More than one file or a folder: the change runs as a background job.
+    pub fn runs_in_background(&self) -> bool {
+        self.targets.len() > 1 || self.has_folder()
+    }
+
+    /// The octal field shows the boxes, not something the user typed.
+    pub fn is_untyped(&self) -> bool {
+        self.typed.is_none()
+    }
+
+    pub fn has_mixed_box(&self) -> bool {
+        self.cells
+            .iter()
+            .any(|cell| matches!(cell.now, Check::Mixed))
+    }
+
     pub fn is_windows(&self) -> bool {
         self.windows
     }
@@ -275,15 +291,15 @@ impl PermissionsDialog {
     }
 
     /// The octal field: what is typed, else the number of the boxes (four
-    /// digits with a special bit), else "mixed".
-    pub fn octal_text(&self, lang: Language) -> String {
+    /// digits with a special bit), else empty while the files differ.
+    pub fn octal_text(&self) -> String {
         if let Some(typed) = &self.typed {
             return typed.clone();
         }
         match self.value() {
             Some(value) if value & 0o7000 != 0 => format!("{value:04o}"),
             Some(value) => format!("{value:03o}"),
-            None => lang.text(Msg::PermissionsMixed).to_owned(),
+            None => String::new(),
         }
     }
 

@@ -204,7 +204,7 @@ pub fn key_with_marked_block<'a, M: 'a>(
                         })
                         .padding([0.0, theme::spacing::XS])
                 } else {
-                    piece.color(palette.dim_text)
+                    piece.color(palette.text)
                 }
             })
             .collect();

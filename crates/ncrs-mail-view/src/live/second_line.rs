@@ -4,9 +4,11 @@
 use std::path::Path;
 
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::format::home_relative;
+use ncrs_ui_kit::format::{ellipsize_keeping_folder, home_relative};
 
 const SEPARATOR: &str = " \u{b7} ";
+/// A long target path keeps its end, so the folder the file lies in stays readable.
+const PLACE_CHARS: usize = 48;
 
 pub(in crate::live) struct SecondLine<'a> {
     pub recognized: Vec<String>,
@@ -33,7 +35,10 @@ pub(in crate::live) fn second_line(facts: &SecondLine<'_>, home: &Path, lang: La
         ),
         _ => (None, facts.file),
     };
-    let arrow = format!("\u{2192} {}", home_relative(place, home));
+    let arrow = format!(
+        "\u{2192} {}",
+        ellipsize_keeping_folder(&home_relative(place, home), PLACE_CHARS)
+    );
     parts.push(match rule_text {
         Some(text) => format!("{text} {arrow}"),
         None => arrow,
@@ -73,10 +78,23 @@ mod tests {
         );
         assert_eq!(
             line,
-            native_separators(
-                "\u{2192} ~/Documents/Rechnungen/2026/2026-11-21 Hetzner Rechnung.pdf"
-            )
+            native_separators("\u{2192} ~/Documents/Rechnungen/2026/2026-11-21 H\u{2026}ung.pdf")
         );
+    }
+
+    #[test]
+    fn a_short_place_is_shown_whole() {
+        let line = second_line(
+            &SecondLine {
+                recognized: Vec::new(),
+                rule_name: None,
+                file: Path::new(&native_separators("/Users/m/Documents/Scan.pdf")),
+                mail_moved_to: None,
+            },
+            Path::new(&native_separators(HOME)),
+            Language::German,
+        );
+        assert_eq!(line, native_separators("\u{2192} ~/Documents/Scan.pdf"));
     }
 
     #[test]
