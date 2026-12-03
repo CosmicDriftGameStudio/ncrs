@@ -72,7 +72,7 @@ fn the_settings_hold_the_protection_and_the_question_before_starting_over() {
         [overview_message(HermesOverviewMessage::CancelStartOver)]
     );
     assert_eq!(
-        clicks(&asking, "Keep the old one and start over"),
+        clicks(&asking, "Yes, start over"),
         [overview_message(HermesOverviewMessage::ConfirmStartOver)]
     );
 }

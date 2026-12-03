@@ -184,9 +184,9 @@ fn the_status_bar_shows_progress_while_there_is_work_and_opens_the_page() {
         taken_at(),
     );
 
-    assert!(shows(&app, "Hermes running \u{b7} 328 queued"));
+    assert!(shows(&app, "Hermes running \u{b7} 328 waiting"));
     assert_eq!(
-        messages_after_click(&app, "Hermes running \u{b7} 328 queued"),
+        messages_after_click(&app, "Hermes running \u{b7} 328 waiting"),
         [page_message(FilingStatusMessage::Open)]
     );
 }
@@ -195,7 +195,7 @@ fn the_status_bar_shows_progress_while_there_is_work_and_opens_the_page() {
 fn the_status_bar_says_when_the_pipeline_is_paused() {
     let app = App::with_filing_snapshot(snapshot(RunnerState::Paused, 5, 0), taken_at());
 
-    assert!(shows(&app, "Hermes paused \u{b7} 5 queued"));
+    assert!(shows(&app, "Hermes paused \u{b7} 5 waiting"));
 }
 
 #[test]

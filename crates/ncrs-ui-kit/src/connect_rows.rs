@@ -93,7 +93,7 @@ pub fn connected_row<'a, M: Clone + 'a>(
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
     if connected.warning {
-        line = line.push(kit::icon(Icon::TriangleAlert, colors.error));
+        line = line.push(kit::icon(Icon::TriangleAlert, colors.accent));
     }
     line = line
         .push(
@@ -108,11 +108,15 @@ pub fn connected_row<'a, M: Clone + 'a>(
         )
         .push(Space::new().width(Length::Fill));
     if let Some(on_open) = connected.on_open {
-        line = line.push(kit::text_link(
-            format!("{} {}", kit::ENTER_KEY, connected.open_label),
-            on_open,
-            palette,
-        ));
+        line = line.push(if connected.warning {
+            kit::enter_button(&connected.open_label, Some(on_open), Tone::Primary, palette)
+        } else {
+            kit::text_link(
+                format!("{} {}", kit::ENTER_KEY, connected.open_label),
+                on_open,
+                palette,
+            )
+        });
     }
     let mut block = column![line].spacing(spacing::M);
     if let Some(note) = connected.note {

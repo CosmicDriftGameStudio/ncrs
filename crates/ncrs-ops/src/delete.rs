@@ -85,6 +85,18 @@ pub fn view<'a>(
         ));
     }
 
+    if !permanent {
+        content = content.push(kit::dim(
+            lang.text(if cfg!(target_os = "windows") {
+                Msg::DeleteNoteTrashWindows
+            } else {
+                Msg::DeleteNoteTrash
+            })
+            .to_owned(),
+            palette,
+        ));
+    }
+
     let confirm_tone = if permanent {
         Tone::Danger
     } else {

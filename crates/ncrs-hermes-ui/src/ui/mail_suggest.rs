@@ -453,7 +453,10 @@ fn rule_row<'a>(
                     lang.text(Msg::MailSuggestThenAttach),
                     &[
                         ("{target}", &target_name(&item.target)),
-                        ("{pattern}", &item.spec.filing_pattern),
+                        (
+                            "{pattern}",
+                            &ncrs_intake::pattern_in_words(&item.spec.filing_pattern, lang),
+                        ),
                     ],
                 ),
                 palette,

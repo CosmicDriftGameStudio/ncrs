@@ -304,12 +304,13 @@ fn rule_portions(
             conditions_short(&listed.rule.spec, lang, page.kinds())
         })
     });
-    let pattern = longest(&|listed| listed.rule.spec.filing_pattern.clone());
+    let pattern =
+        longest(&|listed| ncrs_intake::pattern_in_words(&listed.rule.spec.filing_pattern, lang));
     (condition, pattern)
 }
 
 const MIN_PORTION: usize = 10;
-const MAX_PORTION: usize = 60;
+const MAX_PORTION: usize = 40;
 
 /// `at` is the place of the rule in the whole list; `(can_up, can_down)` is
 /// whether it can move within its target.
@@ -335,7 +336,7 @@ fn rule_row<'a>(
         condition: rules.map_or_else(String::new, |page| {
             conditions_short(spec, lang, page.kinds())
         }),
-        pattern: spec.filing_pattern.clone(),
+        pattern: ncrs_intake::pattern_in_words(&spec.filing_pattern, lang),
         hits: if spec.enabled {
             hits_text(listed.hits, lang)
         } else {

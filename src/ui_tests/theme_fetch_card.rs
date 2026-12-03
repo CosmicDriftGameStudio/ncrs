@@ -6,7 +6,7 @@ use crate::theme_fetch::{Fetched, ThemeFetch};
 use crate::vsix::Brightness;
 
 const HELP: &str =
-    "Fetches a color theme from Open VSX, the open registry of editor extensions, or a theme file from a link. ncrs downloads nothing until you press Enter or Fetch.";
+    "Fetches a color theme from Open VSX, the open registry of editor extensions, or a theme file from a link. ncrs downloads nothing until you press Enter or Fetch. You find the names on open-vsx.org.";
 
 fn fetch_message(message: ThemeFetchMessage) -> Message {
     Message::ThemeFetch(message)

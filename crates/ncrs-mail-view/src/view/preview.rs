@@ -352,24 +352,28 @@ fn outbox_box<'a>(words: crate::OutboxWords, ctx: ViewCtx<'a>) -> Element<'a, Me
     } else {
         (Msg::MailViewComposeSendAgain, Message::OutboxResend)
     };
-    let head = row![
+    let strip_offers_accounts = words.needs_account && !words.account_ready;
+    let mut head_parts = row![
         kit::icon(Icon::TriangleAlert, palette.error),
         container(kit::error_line(words.headline, palette)).width(Length::Fill),
-        kit::small_button(
+    ];
+    if !strip_offers_accounts {
+        head_parts = head_parts.push(kit::small_button(
             ctx.lang.text(way_out_label),
             Some(way_out),
             Tone::Secondary,
             palette,
-        ),
-        kit::small_button(
+        ));
+    }
+    let head = head_parts
+        .push(kit::small_button(
             ctx.lang.text(Msg::MailViewOutboxOpenDraft),
             Some(Message::OutboxOpenDraft),
             Tone::Secondary,
             palette,
-        ),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
+        ))
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
     let links = kit::dim(words.reply_line, palette);
     container(column![head, links].spacing(spacing::XS))
         .padding(spacing::M)

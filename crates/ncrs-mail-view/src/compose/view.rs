@@ -16,7 +16,9 @@ use ncrs_ui_kit::column_header::ColumnLayout;
 use ncrs_ui_kit::compare_cell::CompareCell;
 use ncrs_ui_kit::confirm::ConfirmButton;
 use ncrs_ui_kit::file_row::{file_row, RowExtras, SizeProgress};
-use ncrs_ui_kit::format::{ellipsize_end, fit_middle, home_relative, size_compact, MONOSPACE_EM};
+use ncrs_ui_kit::format::{
+    ellipsize_middle, fit_middle, home_relative, size_compact, MONOSPACE_EM,
+};
 use ncrs_ui_kit::git_mark::GitCell;
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::hermes_state_line::{hermes_state_line, HermesStateLine, StateWord};
@@ -33,7 +35,7 @@ use ncrs_ui_kit::APP_FONT_BOLD;
 
 use super::addresses::shown_recipient;
 use super::message::Message as ComposeMessage;
-use super::state::{Attachment, Compose, Field, Phase};
+use super::state::{Attachment, Compose, Field, Phase, SendFailureKind};
 use super::texts::{drafts_path, recipient_label};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
@@ -97,6 +99,7 @@ fn buttons<'a>(
     ctx: ViewCtx<'a>,
     is_enabled: bool,
     account_ready: bool,
+    send_is_main: bool,
 ) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
     let press = |message: ComposeMessage| is_enabled.then_some(message);
@@ -114,7 +117,7 @@ fn buttons<'a>(
             ctx.lang.text(Msg::MailViewComposeSend),
             &send_key_label(),
             press(ComposeMessage::Send),
-            if account_ready {
+            if account_ready && send_is_main {
                 Tone::Primary
             } else {
                 Tone::Secondary
@@ -203,6 +206,11 @@ fn head<'a>(
     )
 }
 
+/// The head already says the account is the problem, so the From line does not repeat it.
+fn head_names_account_trouble(form: &Compose) -> bool {
+    matches!(&form.phase, Phase::NotSent { failure, .. } if failure.needs_account())
+}
+
 fn from_choice<'a>(
     state: &State,
     form: &'a Compose,
@@ -219,7 +227,11 @@ fn from_choice<'a>(
                 chip: &account.chip,
                 address: &account.address,
                 provider: &account.provider,
-                trouble: if form.is_sent() { "" } else { &account.trouble },
+                trouble: if form.is_sent() || head_names_account_trouble(form) {
+                    ""
+                } else {
+                    &account.trouble
+                },
                 chosen,
                 on_press: (form.is_open_for_edits() && (works || chosen))
                     .then(|| ComposeMessage::FromChosen(account.account.clone())),
@@ -247,6 +259,30 @@ fn from_choice<'a>(
             .align_y(alignment::Vertical::Center)
             .into()
         });
+    let chosen_cannot_send = !form.is_sent()
+        && !head_names_account_trouble(form)
+        && !state.account_state(&form.account).is_ready();
+    let closed_note = chosen_cannot_send.then(|| {
+        row![
+            kit::dim(
+                ctx.lang
+                    .text(Msg::MailViewComposeAccountCannotSend)
+                    .to_owned(),
+                ctx.palette,
+            ),
+            text("\u{b7}")
+                .size(font_size::BODY)
+                .color(ctx.palette.dim_text),
+            kit::text_link(
+                ctx.lang.text(Msg::MailViewComposeOpenAccounts),
+                ComposeMessage::OpenAccounts,
+                ctx.palette,
+            ),
+        ]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center)
+        .into()
+    });
     from_select(
         FromSelect {
             label: ctx.lang.text(Msg::MailViewFactFrom),
@@ -254,6 +290,7 @@ fn from_choice<'a>(
             open: form.from_open && form.is_open_for_edits(),
             on_toggle: ComposeMessage::ToggleFrom,
             footer,
+            closed_note,
         },
         ctx.palette,
     )
@@ -365,7 +402,7 @@ fn attachment_detail(file: &Attachment, ctx: ViewCtx<'_>, room_chars: usize) -> 
         .path
         .parent()
         .filter(|_| file.filed_in.is_some())
-        .map(|folder| ellipsize_end(&home_relative(folder, ctx.home), folder_room.max(8)))
+        .map(|folder| ellipsize_middle(&home_relative(folder, ctx.home), folder_room.max(8)))
         .into_iter()
         .collect();
     if let Some(words) = by_f5 {
@@ -623,6 +660,13 @@ pub fn page<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Elemen
             ctx,
             !form.is_sending(),
             state.account_state(&form.account).is_ready(),
+            !matches!(
+                form.phase,
+                Phase::NotSent {
+                    failure: SendFailureKind::TooLarge,
+                    ..
+                }
+            ),
         ));
     }
     content = content

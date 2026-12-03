@@ -343,7 +343,13 @@ fn compact_row<'a>(
             Some(&format!("{marker}{}", item.name)),
             palette,
         ))
-        .push(container(kit::dim(item.spec.filing_pattern.clone(), palette)).width(Length::Fill))
+        .push(
+            container(kit::dim(
+                ncrs_intake::pattern_in_words(&item.spec.filing_pattern, lang),
+                palette,
+            ))
+            .width(Length::Fill),
+        )
         .push(kit::dim(files_text(item.files, lang), palette))
         .push(reject_button(state, at, lang, palette))
         .spacing(GAP_M)

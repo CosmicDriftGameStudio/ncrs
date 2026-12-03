@@ -386,7 +386,10 @@ pub fn view<'a, Message: Clone + 'a>(
     .title_theme(lang.futurama_name(theme_name))
     .on_close(on_close)
     // Enter goes to the highlighted row, which the content defines.
-    .hints(KeyHints::default())
+    .hints(KeyHints {
+        enter: true,
+        ..KeyHints::default()
+    })
     .page_hints(if on_favourite {
         FAVOURITE_HINTS
     } else if on_connected_server {

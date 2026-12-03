@@ -456,7 +456,7 @@ fn sentence_part(
 
 /// "Kind is Invoice and recipient is Company A": the rule without what it
 /// does.
-fn conditions_text(spec: &RuleSpec, lang: Language, kinds: &KindCatalog) -> String {
+pub fn conditions_text(spec: &RuleSpec, lang: Language, kinds: &KindCatalog) -> String {
     let combinator = spec.conditions.combinator;
     let mut conditions = String::new();
     for (position, condition) in spec.conditions.list.iter().enumerate() {

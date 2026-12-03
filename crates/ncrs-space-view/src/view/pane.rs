@@ -146,7 +146,6 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         SpaceHermesPane {
             title: ctx.lang.text(Msg::SpacePaneTitle),
             task: ctx.lang.text(Msg::SpacePaneTask),
-            question: ctx.lang.text(Msg::SpacePaneQuestion),
             stamp,
             answer,
         },

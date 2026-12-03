@@ -76,7 +76,11 @@ impl Item {
                 Msg::SettingsSpaceHintNextBuild,
             ),
             Self::PackageCaches => (
-                Msg::SettingsSpaceItemPackages,
+                if cfg!(target_os = "macos") {
+                    Msg::SettingsSpaceItemPackagesBrew
+                } else {
+                    Msg::SettingsSpaceItemPackages
+                },
                 Msg::SettingsSpaceHintNextInstall,
             ),
             Self::DerivedData => (
@@ -251,9 +255,10 @@ pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                     ..SettingRow::text(
                         String::new(),
                         None,
-                        status_text(
-                            lang.text(Msg::SettingsSpaceWorktreesNote).to_owned(),
-                            view.palette.dim_text,
+                        kit::text_link(
+                            lang.text(Msg::SettingsSpaceWorktreesNote),
+                            SettingsMessage::Select(SettingsFeature::Git),
+                            view.palette,
                         ),
                     )
                 },

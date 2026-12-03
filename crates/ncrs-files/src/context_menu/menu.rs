@@ -5,6 +5,7 @@ use iced::{Point, Size};
 use ncrs_ui_kit::layout::{
     place, MENU_ITEM_HEIGHT, MENU_PADDING, MENU_SEPARATOR_HEIGHT, MENU_SUB_WIDTH, MENU_WIDTH,
 };
+use ncrs_ui_kit::popup_menu;
 
 use super::action::{is_left_out_unless_enabled, ContextAction, GROUPS, HIT_LIST_GROUPS};
 use super::hermes::{sub_groups, HermesAction, HermesMenu};
@@ -367,23 +368,18 @@ impl ContextMenu {
     pub fn submenu_origin(&self) -> Option<Point> {
         let sub = self.hermes.as_ref().filter(|sub| sub.open)?;
         let height = sub_height(&sub.entries);
-        let row_top = self.origin.y
-            + MENU_PADDING
-            + self
-                .entries
-                .iter()
-                .take(self.selected)
-                .map(entry_height)
-                .sum::<f32>();
-        let right = self.origin.x + MENU_WIDTH;
-        let x = if right + MENU_SUB_WIDTH > self.window.width {
-            self.origin.x - MENU_SUB_WIDTH
-        } else {
-            right
-        };
-        Some(Point::new(
-            x.max(0.0),
-            place(row_top - MENU_PADDING, height, self.window.height),
+        let row_offset = self
+            .entries
+            .iter()
+            .take(self.selected)
+            .map(entry_height)
+            .sum::<f32>();
+        Some(popup_menu::submenu_origin(
+            self.origin,
+            MENU_WIDTH,
+            row_offset,
+            Size::new(MENU_SUB_WIDTH, height),
+            self.window,
         ))
     }
 }

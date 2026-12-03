@@ -21,7 +21,7 @@ use super::condition_editor::{
 use super::mail_confirm;
 use crate::message::{Message, RuleFormMessage, RulesMessage};
 use crate::rule_form::{chip_text, RuleForm, RuleFormTarget, TryStatus};
-use crate::rules_page::{rule_sentence, RulesPage};
+use crate::rules_page::{conditions_text, RulesPage};
 
 /// Characters of a path of the try, so that it stays readable in the wide
 /// dialog.
@@ -86,11 +86,30 @@ fn delete_dialog<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let rule = state
+    let (name, conditions) = state
         .selected()
-        .map(|listed| rule_sentence(&listed.rule.spec, lang, state.kinds()))
+        .map(|listed| {
+            (
+                listed
+                    .rule
+                    .spec
+                    .name
+                    .clone()
+                    .filter(|name| !name.is_empty()),
+                conditions_text(&listed.rule.spec, lang, state.kinds()),
+            )
+        })
         .unwrap_or_default();
-    let question = fill_template(lang.text(Msg::RulesDeleteQuestion), &[("{rule}", &rule)]);
+    let question = match name {
+        Some(rule_name) => fill_template(
+            lang.text(Msg::RulesDeleteQuestion),
+            &[("{name}", &rule_name), ("{conditions}", &conditions)],
+        ),
+        None => fill_template(
+            lang.text(Msg::RulesDeleteQuestionUnnamed),
+            &[("{conditions}", &conditions)],
+        ),
+    };
     let mut body = Column::new().spacing(GAP_S);
     if let Some(detail) = state.problem() {
         body = body.push(page_kit::error_line(problem_text(detail, lang), palette));

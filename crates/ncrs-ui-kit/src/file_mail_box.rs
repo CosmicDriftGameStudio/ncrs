@@ -90,18 +90,20 @@ pub fn mail_box_reason<'a, M: 'a>(
     line.into()
 }
 
-/// The steps that help, as buttons that wrap to a second line when the box is narrow.
+/// The steps that help, as buttons that wrap to a second line when the box is narrow. A step
+/// that cannot be taken back is drawn in the danger tone.
 pub fn mail_box_steps<'a, M: Clone + 'a>(
-    steps: Vec<(String, M)>,
+    steps: Vec<(String, M, Tone)>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let line = Row::with_children(steps.into_iter().map(|(label, on_press)| {
-        kit::small_button(&label, Some(on_press), Tone::Secondary, palette)
-    }))
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center)
-    .wrap()
-    .vertical_spacing(spacing::XS);
+    let line =
+        Row::with_children(steps.into_iter().map(|(label, on_press, tone)| {
+            kit::small_button(&label, Some(on_press), tone, palette)
+        }))
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center)
+        .wrap()
+        .vertical_spacing(spacing::XS);
     container(line)
         .padding(Padding::ZERO.left(STEP_INDENT))
         .into()
@@ -185,7 +187,10 @@ mod tests {
                 &palette,
             ),
             mail_box_steps(
-                vec![("Read".to_owned(), 1), ("Remove".to_owned(), 2)],
+                vec![
+                    ("Read".to_owned(), 1, Tone::Secondary),
+                    ("Remove".to_owned(), 2, Tone::Danger),
+                ],
                 &palette,
             ),
             mail_box_pick(

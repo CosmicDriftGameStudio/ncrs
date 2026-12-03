@@ -69,9 +69,9 @@ pub const SIZE_NAME_PORTION: u16 = 10;
 pub const SIZE_REASON_PORTION: u16 = 8;
 /// The shares of name, folder and result in a result row: the result words get the room the
 /// folder column does not need.
-pub const SIZE_RESULT_NAME_PORTION: u16 = 12;
-pub const SIZE_RESULT_FOLDER_PORTION: u16 = 11;
-pub const SIZE_RESULT_REASON_PORTION: u16 = 8;
+pub const SIZE_RESULT_NAME_PORTION: u16 = 8;
+pub const SIZE_RESULT_FOLDER_PORTION: u16 = 10;
+pub const SIZE_RESULT_REASON_PORTION: u16 = 13;
 /// The height of the bar that shows how a drive is filled.
 pub const STACKED_BAR: f32 = 14.0;
 /// The share of the check of a size row; its text wraps instead of being cut.

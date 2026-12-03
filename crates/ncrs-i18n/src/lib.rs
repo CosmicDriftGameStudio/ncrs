@@ -374,6 +374,7 @@ mod tests {
                 | Msg::HermesStatusPrefix
                 // Only placeholders and an arrow, nothing to translate.
                 | Msg::MailViewPlanTargetFile
+                | Msg::DialogPackSubtitleOne
                 | Msg::SortingFieldTargetName
                 | Msg::RulesFormTagsOptional
                 | Msg::RuleSuggestionsConditionText

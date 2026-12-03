@@ -49,8 +49,16 @@ pub fn view<'a>(
             0,
             picker::group_header(
                 &fill_template(
-                    lang.text(Msg::QuickopenFilesGroup),
-                    &[("{dir}", &directory)],
+                    lang.text(if matches_counted(quick_open) {
+                        Msg::QuickopenFilesGroupCounted
+                    } else {
+                        Msg::QuickopenFilesGroup
+                    }),
+                    &[
+                        ("{dir}", &directory),
+                        ("{hits}", &quick_open.hits().len().to_string()),
+                        ("{count}", &quick_open.file_count().to_string()),
+                    ],
                 ),
                 &[],
                 palette,
@@ -108,16 +116,22 @@ pub fn view<'a>(
     )
 }
 
+/// The search is done and has file matches, so "x of y files" can be said.
+fn matches_counted(quick_open: &QuickOpen) -> bool {
+    quick_open.has_query()
+        && !quick_open.is_ranking()
+        && !quick_open.walking()
+        && !quick_open.truncated()
+}
+
 fn status(quick_open: &QuickOpen, lang: Language) -> String {
     let count = quick_open.file_count().to_string();
     let filled = |message| fill_template(lang.text(message), &[("{count}", &count)]);
     if quick_open.has_query() && !quick_open.is_ranking() && quick_open.hits().is_empty() {
         lang.text(Msg::QuickopenNoMatch).to_owned()
-    } else if quick_open.has_query()
-        && !quick_open.is_ranking()
-        && !quick_open.walking()
-        && !quick_open.truncated()
-    {
+    } else if matches_counted(quick_open) && !quick_open.documents().is_empty() {
+        String::new()
+    } else if matches_counted(quick_open) {
         fill_template(
             lang.text(Msg::QuickopenStatusMatches),
             &[
@@ -172,7 +186,7 @@ fn all_hits_row<'a>(
             .color(if selected {
                 palette.cursor_text
             } else {
-                palette.dim_text
+                palette.text
             })
             .wrapping(Wrapping::None)
             .into(),

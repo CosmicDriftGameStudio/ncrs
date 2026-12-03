@@ -584,6 +584,17 @@ fn status_line(search: &SearchView, lang: Language, palette: &Palette) -> (Strin
         let line = mails.unwrap_or_default();
         return (with_unfinished(line, search, lang), palette.dim_text);
     };
+    let nothing_to_add = totals.files == 0
+        && mails.is_none()
+        && totals.skipped == 0
+        && !totals.truncated
+        && search.not_shown == 0;
+    if nothing_to_add {
+        return (
+            with_unfinished(String::new(), search, lang),
+            palette.dim_text,
+        );
+    }
     let mut line = if search.is_name_search() {
         fill_template(
             lang.text(Msg::SearchSummaryNames),
@@ -617,6 +628,13 @@ fn status_line(search: &SearchView, lang: Language, palette: &Palette) -> (Strin
     if let Some(listed) = mails {
         line.push_str(" · ");
         line.push_str(&listed);
+    }
+    let marked = search.tagged_count();
+    if marked > 0 {
+        line.push_str(&fill_template(
+            lang.text(Msg::SearchSummaryMarked),
+            &[("{count}", &marked.to_string())],
+        ));
     }
     (with_unfinished(line, search, lang), palette.dim_text)
 }

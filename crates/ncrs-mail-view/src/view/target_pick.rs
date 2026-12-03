@@ -162,9 +162,23 @@ fn folders<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 
 pub fn dialog<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
+    let folder = pick
+        .current()
+        .map(|target| {
+            let place = match &pick.subfolder {
+                Some(below) => target.path.join(below),
+                None => target.path.clone(),
+            };
+            shown_path(&place, ctx.home)
+        })
+        .unwrap_or_default();
     let intro = match &pick.file_name {
-        Some(file) => fill(ctx.lang, Msg::MailViewTargetIntroFile, &[("{file}", file)]),
-        None => ctx.lang.text(Msg::MailViewTargetIntro).to_owned(),
+        Some(file) => fill(
+            ctx.lang,
+            Msg::MailViewTargetIntroFile,
+            &[("{file}", file), ("{folder}", &folder)],
+        ),
+        None => fill(ctx.lang, Msg::MailViewTargetIntro, &[("{folder}", &folder)]),
     };
     let mut body = column![kit::dim(intro, palette)].spacing(spacing::M);
     body = body.push(tree(pick, ctx));

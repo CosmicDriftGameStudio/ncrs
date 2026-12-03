@@ -12,7 +12,7 @@ use ncrs_ui_kit::file_mail_box::{
     mail_box_steps,
 };
 use ncrs_ui_kit::format::clock_minutes;
-use ncrs_ui_kit::kit::Icon;
+use ncrs_ui_kit::kit::{Icon, Tone};
 use ncrs_ui_kit::palette::Palette;
 
 use crate::action::Action;
@@ -83,7 +83,7 @@ impl MailBlock {
 impl MailStep {
     fn label(self) -> Msg {
         match self {
-            MailStep::ReadStoredText => Msg::MailViewReadStored,
+            MailStep::ReadStoredText => Msg::FileMailBoxReadStored,
             MailStep::ReadLabels => Msg::SettingsAccountsLabelsReadTitle,
             MailStep::RemoveFromIndex => Msg::FileMailBoxRemoveStored,
             MailStep::OpenAccounts => Msg::MailViewOpenAccounts,
@@ -288,7 +288,18 @@ pub fn mail_box_view<'a>(
                 block
                     .steps()
                     .iter()
-                    .map(|&step| (step_text(step, block, lang), MailBoxMessage::Step(step)))
+                    .map(|&step| {
+                        let tone = if step == MailStep::RemoveFromIndex {
+                            Tone::Danger
+                        } else {
+                            Tone::Secondary
+                        };
+                        (
+                            step_text(step, block, lang),
+                            MailBoxMessage::Step(step),
+                            tone,
+                        )
+                    })
                     .collect(),
                 palette,
             ));
@@ -414,7 +425,7 @@ fn reason_line<'a>(
                 palette.error,
                 sentence,
                 palette.error,
-                None,
+                Some(lang.text(Msg::FileMailBoxUnreachableNote).to_owned()),
                 palette,
             )
         }

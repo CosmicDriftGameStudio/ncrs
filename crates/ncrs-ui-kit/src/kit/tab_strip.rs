@@ -127,15 +127,16 @@ fn arrow<'a, M: Clone + 'a>(
     on_press: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let turn = if pointing_left {
-        std::f32::consts::PI
+    let chevron = if pointing_left {
+        Icon::ChevronLeft
     } else {
-        0.0
+        Icon::ChevronRight
     };
     let content: Element<'a, M> = match on_press {
         Some(message) => button(
-            container(super::icon_rotated(Icon::ChevronRight, palette.text, turn))
-                .center_x(Length::Fill),
+            container(super::icon(chevron, palette.text))
+                .center_x(Length::Fill)
+                .center_y(Length::Fill),
         )
         .on_press(message)
         .padding(0.0)

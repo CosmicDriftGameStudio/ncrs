@@ -175,14 +175,21 @@ pub fn view<'a, Message: Clone + 'a>(
         framed = framed.subtitle(subtitle_of_hits(state, lang));
     } else if state.kind() == PromptKind::Pack {
         let count = state.sources().len();
-        framed = framed.subtitle(fill_template(
-            lang.text(if count == 1 {
-                Msg::DialogPackSubtitleOne
-            } else {
-                Msg::DialogPackSubtitle
-            }),
-            &[("{count}", &count.to_string())],
-        ));
+        let one_name = state
+            .sources()
+            .first()
+            .and_then(|path| path.file_name())
+            .map(|name| ncrs_ui_kit::format::shown_name(&name.to_string_lossy()))
+            .filter(|_| count == 1);
+        framed = framed.subtitle(match one_name {
+            Some(name) => {
+                fill_template(lang.text(Msg::DialogPackSubtitleOne), &[("{name}", &name)])
+            }
+            None => fill_template(
+                lang.text(Msg::DialogPackSubtitle),
+                &[("{count}", &count.to_string())],
+            ),
+        });
     }
     if idle {
         framed = framed.on_close(on_cancel);

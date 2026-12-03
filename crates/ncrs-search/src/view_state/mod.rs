@@ -642,6 +642,14 @@ impl SearchView {
             .unwrap_or_default()
     }
 
+    /// How many of the files found carry the mark.
+    pub fn tagged_count(&self) -> usize {
+        self.results
+            .iter()
+            .filter(|result| self.tagged.contains(&result.path))
+            .count()
+    }
+
     pub fn is_tagged(&self, file: usize) -> bool {
         self.file_at(file)
             .is_some_and(|result| self.tagged.contains(&result.path))

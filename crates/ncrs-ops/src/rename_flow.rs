@@ -44,6 +44,9 @@ impl NameProblem {
         match self {
             NameProblem::Empty => lang.text(Msg::ErrorRenameEmpty).to_owned(),
             NameProblem::Dots => lang.text(Msg::ErrorRenameDots).to_owned(),
+            NameProblem::Separator if cfg!(windows) => {
+                lang.text(Msg::ErrorSeparatorNotAllowed).to_owned()
+            }
             NameProblem::Separator => lang.text(Msg::ErrorRenameSeparator).to_owned(),
             NameProblem::Control => lang.text(Msg::ErrorRenameControl).to_owned(),
             NameProblem::TrailingDotOrSpace => lang.text(Msg::ErrorRenameTrailing).to_owned(),

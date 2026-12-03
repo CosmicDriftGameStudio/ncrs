@@ -590,15 +590,11 @@ fn learning_row<'a>(
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center)
         .into(),
-        if link_inline {
-            row![note(format!("{state} \u{b7}"), palette), open_ai()]
-                .spacing(spacing::XS)
-                .align_y(alignment::Vertical::Center)
-                .into()
-        } else {
-            note(state, palette)
-        },
+        note(state, palette),
     ];
+    if link_inline {
+        below.insert(0, open_ai());
+    }
     lines.extend(below);
     row_with(
         lang.text(Msg::SettingsAccountsLearnTitle).to_owned(),

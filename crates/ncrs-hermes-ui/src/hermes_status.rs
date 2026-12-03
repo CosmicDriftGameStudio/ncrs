@@ -235,11 +235,11 @@ mod tests {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 5, 0, 2), 3, false).unwrap();
         assert_eq!(
             line(status, Language::English),
-            "Hermes running \u{b7} 2 working \u{b7} 5 queued \u{b7} 3 files wait for you"
+            "Hermes running \u{b7} 2 being processed \u{b7} 5 waiting \u{b7} 3 files wait for you"
         );
         assert_eq!(
             line(status, Language::German),
-            "Hermes l\u{e4}uft \u{b7} 2 in Arbeit \u{b7} 5 in der Warteschlange \u{b7} 3 Dateien warten auf dich"
+            "Hermes l\u{e4}uft \u{b7} 2 werden verarbeitet \u{b7} 5 warten \u{b7} 3 Dateien warten auf dich"
         );
         assert_eq!(status.tone(), Tone::Fine);
     }
@@ -297,7 +297,7 @@ mod tests {
         let queued = HermesStatus::of(&snapshot(RunnerState::Paused, 3, 0, 0), 0, false).unwrap();
         assert_eq!(
             line(queued, Language::English),
-            "Hermes paused \u{b7} 3 queued"
+            "Hermes paused \u{b7} 3 waiting"
         );
         assert_eq!(queued.tone(), Tone::Stuck);
         let empty = HermesStatus::of(&snapshot(RunnerState::Paused, 0, 0, 0), 0, false).unwrap();

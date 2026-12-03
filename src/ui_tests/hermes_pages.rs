@@ -118,7 +118,10 @@ fn the_activity_page_matches_its_snapshot() {
 fn the_activity_numbers_open_the_pages_they_count() {
     let app = activity_app();
     for (label, expected) in [
-        ("120 Fragen ansehen", ActivityMessage::OpenWaiting),
+        (
+            "120 offene Rückfragen ansehen",
+            ActivityMessage::OpenWaiting,
+        ),
         ("Lesefehler (3)", ActivityMessage::OpenReadErrors),
     ] {
         let mut sim = simulator_in(&app, WINDOW);

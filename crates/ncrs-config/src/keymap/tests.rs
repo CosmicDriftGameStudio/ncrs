@@ -86,9 +86,9 @@ fn the_bar_shows_the_function_keys_and_nothing_else() {
             Some("Edit"),
             Some("Copy"),
             Some("Move"),
-            Some("Mkdir"),
+            Some("Folder"),
             Some("Delete"),
-            Some("Lang"),
+            Some("Language"),
             Some("Quit"),
         ]
     );

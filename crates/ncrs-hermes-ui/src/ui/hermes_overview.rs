@@ -190,9 +190,14 @@ pub fn start_over_dialog<'a>(
             Msg::HermesOverviewStartOverConfirm,
         )
     };
+    let files = if index_is_plain {
+        Msg::HermesOverviewStartOverFilesPlain
+    } else {
+        Msg::HermesOverviewStartOverFiles
+    };
     let body = column![
         paragraph(lang.text(loss), palette),
-        paragraph(lang.text(Msg::HermesOverviewStartOverFiles), palette),
+        paragraph(lang.text(files), palette),
     ]
     .spacing(spacing::LINE_GAP);
     let cancel = send(HermesOverviewMessage::CancelStartOver);
