@@ -259,8 +259,8 @@ fn role_matches(role: ColorRole, view: &SettingsView<'_>) -> bool {
             || contains_query(role.name(), &query))
 }
 
-/// The color rows the search finds: what the page shows and the sidebar counts.
-pub(in crate::settings::view) fn color_hits(view: &SettingsView<'_>) -> usize {
+/// The color rows the search finds.
+fn color_hits(view: &SettingsView<'_>) -> usize {
     ColorRole::ALL
         .iter()
         .filter(|&&role| role_matches(role, view))
@@ -738,16 +738,31 @@ pub fn look_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     groups
 }
 
-/// The rows and sections the search hides, worded as a list.
-fn hidden_names(view: &SettingsView<'_>, query: &str) -> String {
-    let mut names: Vec<String> = look_groups(view)
+/// The named rows of the page, which the search shows or hides.
+fn named_rows<'a>(
+    view: &SettingsView<'a>,
+) -> impl Iterator<Item = ncrs_ui_kit::setting_rows::SettingRow<'a, Message>> + use<'a> {
+    look_groups(view)
         .into_iter()
         .flat_map(|group| group.rows)
         .filter(|setting| {
             matches!(setting.layout, RowLayout::Form | RowLayout::SectionBar)
                 && !setting.label.is_empty()
-                && !row_matches(setting, query)
         })
+}
+
+/// What the search found on the page: color roles and named rows.
+pub(in crate::settings::view) fn look_hits(view: &SettingsView<'_>, query: &str) -> usize {
+    color_hits(view)
+        + named_rows(view)
+            .filter(|setting| row_matches(setting, query))
+            .count()
+}
+
+/// The rows and sections the search hides, worded as a list.
+fn hidden_names(view: &SettingsView<'_>, query: &str) -> String {
+    let mut names: Vec<String> = named_rows(view)
+        .filter(|setting| !row_matches(setting, query))
         .map(|setting| setting.label)
         .collect();
     match names.pop() {
@@ -786,7 +801,7 @@ pub fn look_pinned<'a>(view: &SettingsView<'a>) -> iced::Element<'a, Message> {
     .spacing(spacing::XS);
     let query = query_of(view);
     if !query.is_empty() {
-        let hits = color_hits(view);
+        let hits = look_hits(view, &query);
         top = top.push(kit::dim(
             fill_template(
                 lang.text(Msg::SettingsLookSearchHint),

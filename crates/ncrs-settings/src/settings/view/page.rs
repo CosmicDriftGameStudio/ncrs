@@ -28,7 +28,7 @@ fn hit_count(feature: SettingsFeature, view: &SettingsView<'_>) -> Option<String
         return None;
     }
     if feature == SettingsFeature::Look {
-        let hits = look_page::color_hits(view);
+        let hits = look_page::look_hits(view, &query);
         return (hits > 0).then(|| hits.to_string());
     }
     let hits = groups_of(feature, view)
