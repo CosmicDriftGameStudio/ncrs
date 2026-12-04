@@ -199,6 +199,8 @@ pub struct SearchView {
     pub not_shown: usize,
     /// Which documents the search shows. Mails come from the index only.
     pub origin: Origin,
+    /// The origin was picked by hand: only one left untouched widens to all when just mails match.
+    pub origin_chosen: bool,
     /// The mails of the words; listed after the files while the origin has
     /// mails.
     pub mail: MailFilters,
@@ -248,6 +250,7 @@ impl SearchView {
             filters: None,
             not_shown: 0,
             origin: Origin::default(),
+            origin_chosen: false,
             mail: MailFilters::default(),
             files_found: None,
             mail_unfinished: Vec::new(),

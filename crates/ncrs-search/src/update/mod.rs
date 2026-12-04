@@ -59,8 +59,25 @@ pub fn update(
     if !search.open {
         return (task, action);
     }
+    let widened = widen_when_only_mails_match(search, ctx);
     let provenance = search.request_provenance(ctx);
-    (Task::batch([task, provenance]), action)
+    (Task::batch([task, widened, provenance]), action)
+}
+
+/// No file matched but mails did: an origin left on files shows them all, instead of "no hits"
+/// next to the count of the mails.
+fn widen_when_only_mails_match(search: &mut Search, ctx: &Ctx) -> Task<SearchMessage> {
+    let only_mails_match = search.view.as_ref().is_some_and(|view| {
+        view.origin == Origin::Files
+            && !view.origin_chosen
+            && view.is_empty_result()
+            && view.mail.shown_count() > 0
+    });
+    if only_mails_match {
+        search.origin_changed(Origin::All, ctx)
+    } else {
+        Task::none()
+    }
 }
 
 /// The messages of the folded-out filters and of the buttons of an empty result; `None` for all
@@ -338,6 +355,7 @@ fn update_view(
             only(Task::none())
         }
         SearchMessage::SetOrigin(origin) => {
+            view.origin_chosen = true;
             view.focused = SearchField::Origin;
             only(Task::batch([
                 search.origin_changed(origin, ctx),
@@ -348,6 +366,7 @@ fn update_view(
             if view.focused != SearchField::Origin {
                 return only(Task::none());
             }
+            view.origin_chosen = true;
             let at = Origin::CHOICES
                 .iter()
                 .position(|origin| *origin == view.origin)

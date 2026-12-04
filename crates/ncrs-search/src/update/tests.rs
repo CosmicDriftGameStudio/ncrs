@@ -613,3 +613,38 @@ fn the_tab_order_skips_folded_fields_and_ends_on_the_buttons() {
         SearchField::Names
     );
 }
+
+fn files_found_nothing(search: &mut Search) {
+    let shown = search.view.as_mut().unwrap();
+    shown.names = "rent".to_owned();
+    let generation = shown.generation;
+    let totals = ncrs_fs::search::SearchTotals {
+        scanned: 40,
+        files: 0,
+        folders: 0,
+        matches: 0,
+        skipped: 0,
+        truncated: false,
+    };
+    let finished = SearchMessage::Events {
+        generation,
+        events: vec![ncrs_fs::search::SearchEvent::Finished(totals)],
+    };
+    send(search, finished, &ctx(false));
+}
+
+#[test]
+fn only_mails_matching_widen_an_untouched_origin_to_all() {
+    let mut search = search_with_mails(Origin::Files);
+    files_found_nothing(&mut search);
+    assert_eq!(view(&search).origin, Origin::All, "the mail is listed");
+
+    let mut search = search_with_mails(Origin::Files);
+    search.view.as_mut().unwrap().origin_chosen = true;
+    files_found_nothing(&mut search);
+    assert_eq!(
+        view(&search).origin,
+        Origin::Files,
+        "a choice by hand stays"
+    );
+}
