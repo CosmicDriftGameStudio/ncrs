@@ -3,8 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use ncrs_git::{
-    ActionError, CleanupList, CleanupPlan, CleanupReport, CommitMessage, ConflictChoice, DiffHunk,
-    ForcePushPlan, Git, IntegrateOutcome, PullStrategy, ResetMode, UndoRecord,
+    ActionError, CleanupList, CleanupPlan, CleanupReport, CommitMessage, ConflictChoice,
+    DeletedBranches, DiffHunk, ForcePushPlan, Git, IntegrateOutcome, PullStrategy, ResetMode,
+    UndoRecord,
 };
 
 use crate::actions::Operation;
@@ -71,6 +72,13 @@ pub enum Job {
         name: String,
         force: bool,
     },
+    /// Several local branches at once; the answer says which ones were not merged.
+    DeleteBranches {
+        names: Vec<String>,
+        force: bool,
+        /// The undo of the first go, which the undo of this one takes over.
+        earlier: Option<UndoRecord>,
+    },
     RenameBranch {
         from: String,
         to: String,
@@ -131,6 +139,8 @@ pub enum Done {
         fetch_error: Option<String>,
     },
     Cleaned(CleanupReport),
+    /// Some local branches were deleted; others may be unmerged or have failed.
+    BranchesDeleted(DeletedBranches),
     /// A stash was applied but stopped on this many conflicting files.
     StashConflicts(usize),
     WorktreeRemoved(PathBuf),
@@ -200,6 +210,7 @@ impl Job {
             | Self::CheckoutRemote(_)
             | Self::StashAndCheckout { .. }
             | Self::DeleteBranch { .. }
+            | Self::DeleteBranches { .. }
             | Self::RenameBranch { .. }
             | Self::DeleteOnRemote { .. }
             | Self::CleanUp(_)
@@ -307,6 +318,15 @@ impl Job {
             Self::DeleteBranch { name, force } => git
                 .delete_branch(name, *force)
                 .map(|record| Done::Undoable(Some(record))),
+            Self::DeleteBranches {
+                names,
+                force,
+                earlier,
+            } => Ok(Done::BranchesDeleted(git.delete_branches(
+                names,
+                *force,
+                earlier.as_ref(),
+            ))),
             Self::RenameBranch { from, to } => git.rename_branch(from, to).map(|()| Done::Plain),
             Self::DeleteOnRemote {
                 remote,

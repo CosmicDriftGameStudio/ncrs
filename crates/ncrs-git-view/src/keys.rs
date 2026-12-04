@@ -76,6 +76,9 @@ pub fn git_view_key(
         if shortcut == Shortcut::ToggleStage && in_commit_list {
             return Some(Message::MarkCommit);
         }
+        if shortcut == Shortcut::ToggleStage && context.area == Area::Sidebar {
+            return Some(Message::MarkBranch);
+        }
         let applies = match shortcut {
             Shortcut::PreviousFile | Shortcut::NextFile => {
                 context.in_diff || context.area == Area::Detail
@@ -96,6 +99,15 @@ pub fn git_view_key(
     }
     if let Some(split) = context.area.split() {
         return splitter_key(split, key, modifiers);
+    }
+    let selecting =
+        context.area == Area::Sidebar || (context.area == Area::Commits && !context.list_covered);
+    if modifiers == Modifiers::SHIFT && selecting {
+        match key.as_ref() {
+            Key::Named(Named::ArrowUp) => return Some(Message::Extend(-1)),
+            Key::Named(Named::ArrowDown) => return Some(Message::Extend(1)),
+            _ => {}
+        }
     }
     if !modifiers.is_empty() {
         return None;

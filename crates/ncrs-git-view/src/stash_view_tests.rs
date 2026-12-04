@@ -17,6 +17,7 @@ fn snapshot_with_stashes(shas: &[&str]) -> Snapshot {
         changes: ChangeLists::default(),
         selected: None,
         diff: None,
+        preview: None,
         stashes: shas
             .iter()
             .map(|sha| StashEntry {

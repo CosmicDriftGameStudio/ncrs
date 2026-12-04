@@ -10,6 +10,7 @@ use ncrs_ui_kit::format::{ellipsize_end, fit_middle};
 use ncrs_ui_kit::git_rows::{
     change_row, diff_cell, diff_hunk_header, diff_unified_line, ChangeRow, DiffTone, COUNT_WIDTH,
 };
+use ncrs_ui_kit::image_compare::{image_compare, ImageSide};
 use ncrs_ui_kit::page_scroll::page_scroll;
 use ncrs_ui_kit::page_text::{page_heading, page_line};
 use ncrs_ui_kit::theme::{self, font_size, size, spacing};
@@ -24,6 +25,7 @@ use crate::commit_menu::compare_ends;
 use crate::ctx::ViewCtx;
 use crate::diff_layout::{hunk_title, pairs};
 use crate::file_views::commit_of;
+use crate::image_preview::ImagePreview;
 use crate::message::Message;
 use crate::state::{DiffState, State, Subject};
 
@@ -189,6 +191,10 @@ fn toolbar_rows<'a>(
 pub fn view<'a>(state: &'a State, shown: &'a DiffState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let body = match &shown.diff {
         _ if shown.files.is_empty() => notice(ctx, Msg::GitViewCompareNoDifferences),
+        Some(diff) if diff.binary => match &shown.preview {
+            Some(preview) => pictures(preview, ctx),
+            None => lines(DIFF_ID, diff, shown.unified, ctx),
+        },
         Some(diff) => lines(DIFF_ID, diff, shown.unified, ctx),
         None => notice(ctx, Msg::GitViewDiffLoading),
     };
@@ -200,6 +206,24 @@ pub fn view<'a>(state: &'a State, shown: &'a DiffState, ctx: ViewCtx<'a>) -> Ele
     ]
     .height(Length::Fill)
     .into()
+}
+
+/// An image file that is binary: the picture before and after, side by side in both layouts.
+pub(in crate::view) fn pictures<'a>(
+    preview: &ImagePreview,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
+    let (before, after) = (preview.before.clone(), preview.after.clone());
+    let side = |title: Msg, picture, absent: Msg| ImageSide {
+        title: ctx.lang.text(title).to_owned(),
+        picture,
+        absent: ctx.lang.text(absent).to_owned(),
+    };
+    image_compare(
+        side(Msg::GitViewImageBefore, before, Msg::GitViewImageAdded),
+        side(Msg::GitViewImageAfter, after, Msg::GitViewImageDeleted),
+        ctx.palette,
+    )
 }
 
 /// The right side of a comparison: the files that differ.

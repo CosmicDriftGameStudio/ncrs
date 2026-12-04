@@ -2,12 +2,13 @@
 
 use ncrs_git::askpass::{AskRequest, Secret};
 use ncrs_git::{
-    ActionError, Blame, ChangedFile, CommitDetail, FileDiff, FileHistory, Log, PullStrategy,
-    RefLabel, RefsOverview, ResetLoss,
+    ActionError, Blame, ChangedFile, CommitDetail, FileHistory, Log, PullStrategy, RefLabel,
+    RefsOverview, ResetLoss,
 };
 
 use crate::commit_menu::CommitAction;
 use crate::file_views::FileAction;
+use crate::image_preview::LoadedDiff;
 use crate::state::Subject;
 
 use ncrs_ui_kit::git_rows::CommitColumn;
@@ -30,7 +31,7 @@ pub enum Message {
     LogLoaded(u64, Box<Result<Log, String>>),
     DetailLoaded(u64, Box<Result<CommitDetail, String>>),
     WorkingLoaded(u64, Result<Vec<ChangedFile>, String>),
-    DiffLoaded(u64, Box<Result<FileDiff, String>>),
+    DiffLoaded(u64, Box<Result<LoadedDiff, String>>),
     /// The branches that contain the shown commit; they come after the detail.
     ContainingLoaded(u64, String, Box<Result<Vec<RefLabel>, String>>),
     /// What the actions show, read anew; the error says why there are none.
@@ -180,6 +181,12 @@ pub enum Message {
     MenuSubmenuCursor(usize),
     /// Space in the commit list: marks the commit to compare with, or lifts the mark.
     MarkCommit,
+    /// Shift with an arrow: the range of selected commits, or the marked branches, grow by one row.
+    Extend(isize),
+    /// Space in the left list: marks the local branch under the cursor for deleting, or lifts the mark.
+    MarkBranch,
+    /// The summed files of a range of commits: the generation of the read, what is summed.
+    RangeLoaded(u64, Subject, Box<Result<Vec<ChangedFile>, String>>),
     /// The user scrolled the commit list this far down.
     CommitsScrolled(f32),
     TagNameChanged(String),
@@ -196,7 +203,7 @@ pub enum Message {
     HistoryKey,
     BlameKey,
     HistoryLoaded(u64, Box<Result<FileHistory, String>>),
-    HistoryDiffLoaded(u64, Box<Result<FileDiff, String>>),
+    HistoryDiffLoaded(u64, Box<Result<LoadedDiff, String>>),
     BlameLoaded(u64, Box<Result<Blame, String>>),
     HistoryPressed(usize),
     HistoryMore,

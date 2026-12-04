@@ -229,3 +229,46 @@ fn switching_to_the_default_branch_uses_origin_head_and_makes_a_missing_local_br
     assert_eq!(git.switch_to_default().unwrap(), "feat");
     assert_eq!(git.current_branch().as_deref(), Some("feat"));
 }
+
+#[test]
+fn deleting_several_branches_leaves_the_unmerged_and_one_undo_brings_all_back() {
+    use ncrs_git::UndoSummary;
+
+    let repo = repo();
+    repo.git.create_branch("done-a", "main", false).unwrap();
+    repo.git.create_branch("done-b", "main", false).unwrap();
+    repo.git.create_branch("topic", "main", true).unwrap();
+    repo.commit_file("t.txt", "t\n", "topic work");
+    repo.git.checkout("main").unwrap();
+    let tips: Vec<String> = ["done-a", "done-b", "topic"]
+        .iter()
+        .map(|name| repo.sh(&["rev-parse", name]))
+        .collect();
+
+    let names: Vec<String> = ["done-a", "topic", "done-b"]
+        .iter()
+        .map(|name| (*name).to_owned())
+        .collect();
+    let first = repo.git.delete_branches(&names, false, None);
+    assert_eq!(first.unmerged, ["topic"]);
+    assert!(first.failure.is_none());
+    assert_eq!(
+        repo.sh(&["branch", "--format=%(refname:short)"]),
+        "main\ntopic"
+    );
+    let first_undo = first.undo.unwrap();
+    assert_eq!(first_undo.summary, UndoSummary::DeleteBranches { count: 2 });
+
+    let second = repo
+        .git
+        .delete_branches(&["topic".to_owned()], true, Some(&first_undo));
+    assert!(second.unmerged.is_empty());
+    let undo = second.undo.unwrap();
+    assert_eq!(undo.summary, UndoSummary::DeleteBranches { count: 3 });
+    assert_eq!(repo.sh(&["branch", "--format=%(refname:short)"]), "main");
+
+    repo.git.undo(&undo).unwrap();
+    for (name, tip) in ["done-a", "done-b", "topic"].iter().zip(&tips) {
+        assert_eq!(&repo.sh(&["rev-parse", name]), tip);
+    }
+}

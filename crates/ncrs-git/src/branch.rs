@@ -1,7 +1,18 @@
 use crate::cli::Git;
 use crate::refname::plain_ref;
-use crate::undo::{UndoAction, UndoRecord, UndoSummary};
+use crate::undo::{RecreatedBranch, UndoAction, UndoRecord, UndoSummary};
 use crate::ActionError;
+
+/// What deleting several local branches did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DeletedBranches {
+    /// Brings all the deleted branches back; `None` where none was deleted.
+    pub undo: Option<UndoRecord>,
+    /// The branches git refused to delete because they are not merged.
+    pub unmerged: Vec<String>,
+    /// The first failure that was not about a branch being unmerged.
+    pub failure: Option<ActionError>,
+}
 
 impl Git {
     /// Creates `name` at `from` (a branch, tag or sha), and switches to it when `checkout`.
@@ -77,6 +88,65 @@ impl Git {
                 sha,
             },
         })
+    }
+
+    /// Deletes each branch, `-d` or with `force` `-D`, and goes on where one fails:
+    /// the undo holds the tip of every branch that went. `earlier` is the undo of
+    /// a first go at the same branches: its branches are brought back by this undo too.
+    pub fn delete_branches(
+        &self,
+        names: &[String],
+        force: bool,
+        earlier: Option<&UndoRecord>,
+    ) -> DeletedBranches {
+        let mut gone: Vec<RecreatedBranch> = Vec::new();
+        if let Some(record) = earlier {
+            match &record.action {
+                UndoAction::RecreateBranches(before) => gone.extend(before.iter().cloned()),
+                UndoAction::RecreateBranch { name, sha } => gone.push(RecreatedBranch {
+                    name: name.clone(),
+                    sha: sha.clone(),
+                    upstream: None,
+                }),
+                _ => {}
+            }
+        }
+        let mut unmerged = Vec::new();
+        let mut failure = None;
+        for name in names {
+            match self.delete_branch(name, force) {
+                Ok(record) => {
+                    if let UndoAction::RecreateBranch { name: deleted, sha } = record.action {
+                        gone.push(RecreatedBranch {
+                            name: deleted,
+                            sha,
+                            upstream: None,
+                        });
+                    }
+                }
+                Err(ActionError::BranchNotMerged { branch }) => unmerged.push(branch),
+                Err(other) => {
+                    failure.get_or_insert(other);
+                }
+            }
+        }
+        let summary = match gone.as_slice() {
+            [] => None,
+            [only] => Some(UndoSummary::DeleteBranch {
+                name: only.name.clone(),
+            }),
+            many => Some(UndoSummary::DeleteBranches { count: many.len() }),
+        };
+        let undo = summary.map(|undo_summary| UndoRecord {
+            summary: undo_summary,
+            description: format!("Delete {} branch(es)", gone.len()),
+            action: UndoAction::RecreateBranches(gone),
+        });
+        DeletedBranches {
+            undo,
+            unmerged,
+            failure,
+        }
     }
 
     /// Switches to the default branch (what `origin/HEAD` names, else main or master),

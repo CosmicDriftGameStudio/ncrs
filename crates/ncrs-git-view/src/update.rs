@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use iced::widget::operation;
 use iced::widget::scrollable::AbsoluteOffset;
 use iced::Task;
-use ncrs_git::{ChangedFile, CommitDetail, DiffTarget, FileDiff, Log, RefsOverview};
+use ncrs_git::{ChangedFile, CommitDetail, DiffTarget, Log, RefsOverview};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::page_scroll::scroll_page_by;
@@ -13,15 +13,18 @@ use ncrs_ui_kit::theme::size;
 
 use crate::action::Action;
 use crate::actions::{Dialog, MenuTarget, OpenMenu};
+use crate::branch_marks;
 use crate::commit_menu;
 use crate::ctx::Ctx;
 use crate::diff_layout::rows_before;
 use crate::file_views;
 use crate::handlers;
+use crate::image_preview::LoadedDiff;
 use crate::load;
 use crate::message::Message;
 use crate::navigate;
 use crate::picker;
+use crate::range_select;
 use crate::state::{
     remotes_were_chosen, Area, ColumnDrag, Detail, DiffState, Fold, Section, SidebarItem, State,
     Subject, PAGE,
@@ -86,6 +89,7 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::FilterChanged(filter) => {
             state.filter = filter;
             state.limit = PAGE;
+            state.commit_anchor = None;
             state.commit_cursor = 0;
             state.detail = None;
             quiet(load::log(state))
@@ -106,9 +110,18 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::CommitPressed(row) => {
             state.area = Area::Commits;
+            if ctx.modifiers.shift() {
+                return quiet(range_select::extend_to(state, row));
+            }
+            state.commit_anchor = None;
             state.commit_cursor = row;
             close_wip_diff(state);
             quiet(ensure_detail(state))
+        }
+        Message::Extend(delta) => quiet(range_select::extend(state, delta)),
+        Message::MarkBranch => quiet(branch_marks::toggle(state)),
+        Message::RangeLoaded(generation, subject, result) => {
+            range_select::loaded(state, ctx, generation, subject, *result)
         }
         Message::FolderPressed => {
             state.area = Area::Detail;
@@ -412,7 +425,9 @@ fn log_loaded(
             let cursor_sha = state
                 .commit_at(state.commit_cursor)
                 .map(|commit| commit.id.clone());
+            let anchor = range_select::anchor_at(state);
             state.log = Some(log);
+            range_select::restore_anchor(state, anchor);
             if let Some(row) = cursor_sha.and_then(|sha| state.row_of_commit(&sha)) {
                 state.commit_cursor = row;
             }
@@ -480,15 +495,16 @@ fn diff_loaded(
     state: &mut State,
     ctx: &Ctx,
     generation: u64,
-    result: Result<FileDiff, String>,
+    result: Result<LoadedDiff, String>,
 ) -> Outcome {
     if !state.loads.diff.is_current(generation) {
         return quiet(Task::none());
     }
     match result {
-        Ok(diff) => {
+        Ok(LoadedDiff { diff, preview }) => {
             if let Some(shown) = state.diff.as_mut() {
                 shown.diff = Some(diff);
+                shown.preview = preview;
                 shown.hunk = 0;
             }
             quiet(operation::scroll_to(
@@ -528,6 +544,7 @@ fn open_menu(state: &mut State, target: MenuTarget) -> Outcome {
             return quiet(Task::none());
         };
         state.area = Area::Commits;
+        range_select::keep_if_inside(state, row);
         state.commit_cursor = row;
     }
     if let MenuTarget::File { path, .. } = &target {
@@ -555,7 +572,7 @@ pub fn failed(state: &mut State, ctx: &Ctx, reason: &str) -> Outcome {
 pub fn ensure_detail(state: &mut State) -> Task<Message> {
     let row = state.commit_cursor.min(state.row_count().saturating_sub(1));
     state.commit_cursor = row;
-    let Some(subject) = state.subject_at(row) else {
+    let Some(subject) = range_select::subject(state).or_else(|| state.subject_at(row)) else {
         return Task::none();
     };
     if state
@@ -571,7 +588,8 @@ pub fn ensure_detail(state: &mut State) -> Task<Message> {
     match subject {
         Subject::Working => load::working_changes(state),
         Subject::Commit(sha) => load::commit_detail(state, sha),
-        Subject::Compare { .. } | Subject::Stash(_) => Task::none(),
+        Subject::Compare { from, to } => load::range_files(state, from, to),
+        Subject::Stash(_) => Task::none(),
     }
 }
 
@@ -711,7 +729,7 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
 }
 
 /// The diff of a change is in the middle only while the working copy row is the chosen one.
-fn close_wip_diff(state: &mut State) {
+pub fn close_wip_diff(state: &mut State) {
     if state.commit_cursor != 0 {
         if let Some(local) = state.actions.local.as_mut() {
             local.diff_open = false;
@@ -734,7 +752,10 @@ fn move_cursor(state: &mut State, delta: isize) -> Task<Message> {
         };
         return file_views::key(state, &key);
     }
-    if state.diff.is_some() && matches!(state.area, Area::Commits | Area::Detail) {
+    if state.diff.is_some() && state.area == Area::Detail {
+        return step_diff_file(state, delta);
+    }
+    if state.diff.is_some() && state.area == Area::Commits {
         return scroll_page_by(DIFF_ID, delta as f32 * SCROLL_LINES * size::ROW);
     }
     match state.area {
@@ -744,6 +765,7 @@ fn move_cursor(state: &mut State, delta: isize) -> Task<Message> {
             Task::none()
         }
         Area::Commits => {
+            state.commit_anchor = None;
             let rows = state.row_count();
             state.commit_cursor = step(state.commit_cursor, delta, rows);
             close_wip_diff(state);
@@ -763,6 +785,29 @@ fn move_cursor(state: &mut State, delta: isize) -> Task<Message> {
         }
         Area::SidebarSplit | Area::DetailSplit => Task::none(),
     }
+}
+
+/// The arrows in the file list while a diff is open: the diff follows to the file,
+/// in the order of the list the cursor moves in, keeping its layout and whitespace choice.
+fn step_diff_file(state: &mut State, delta: isize) -> Task<Message> {
+    let len = if state.diff_has_own_list() {
+        state.diff.as_ref().map_or(0, |shown| shown.files.len())
+    } else {
+        state.files_in_detail().len()
+    };
+    let next = step(state.file_cursor, delta, len);
+    if next == state.file_cursor {
+        return Task::none();
+    }
+    state.file_cursor = next;
+    let Some(shown) = state.diff.as_mut().filter(|shown| next < shown.files.len()) else {
+        return Task::none();
+    };
+    shown.file = next;
+    shown.diff = None;
+    shown.preview = None;
+    shown.hunk = 0;
+    reload_diff(state)
 }
 
 fn target_of(subject: &Subject, file: &ChangedFile) -> DiffTarget {
@@ -791,6 +836,7 @@ fn open_diff(state: &mut State, index: usize) -> Task<Message> {
         unified: false,
         ignore_whitespace: false,
         hunk: 0,
+        preview: None,
     });
     reload_diff(state)
 }
@@ -898,6 +944,9 @@ fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
     if state.diff.take().is_some() {
         state.loads.diff.cancel();
         return quiet(Task::none());
+    }
+    if let Some(task) = range_select::escape_step(state) {
+        return quiet(task);
     }
     state.close();
     (Task::none(), Some(Action::Close))

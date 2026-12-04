@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use iced::keyboard::Modifiers;
 use iced::Size;
 use ncrs_config::keymap::Keymap;
 use ncrs_git::PullStrategy;
@@ -29,6 +30,8 @@ pub struct Ctx {
     pub repositories: Vec<RepoEntry>,
     /// How the Pull button joins the fetched commits; the Pull menu picks another way for one pull.
     pub pull_default: PullStrategy,
+    /// The keys held now: Shift on a press extends the selection.
+    pub modifiers: Modifiers,
 }
 
 impl Ctx {
@@ -41,6 +44,7 @@ impl Ctx {
             panes: PaneWidths::STANDARD,
             repositories: Vec::new(),
             pull_default: PullStrategy::FastForwardOnly,
+            modifiers: Modifiers::empty(),
         }
     }
 }

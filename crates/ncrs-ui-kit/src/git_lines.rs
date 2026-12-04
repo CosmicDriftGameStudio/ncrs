@@ -71,6 +71,8 @@ pub struct WipRow<M> {
     /// What it stands for is shown at the right while the keys are elsewhere:
     /// the row rests in grey.
     pub marked: bool,
+    /// The row is part of a selected range: it is tinted like a tagged file.
+    pub selected: bool,
     /// How many lanes the graph column of the list is wide.
     pub lanes: usize,
     pub columns: CommitColumns,
@@ -153,7 +155,15 @@ pub fn wip_row<'a, M: Clone + 'a>(
     .width(Length::Fill)
     .height(size::ROW)
     .padding(0.0)
-    .style(theme::marked_menu_item(palette, wip.chosen, wip.marked))
+    .style(git::graph_row(
+        palette,
+        git::RowMarks {
+            chosen: wip.chosen,
+            marked: wip.marked,
+            selected: wip.selected,
+        },
+        false,
+    ))
     .into()
 }
 

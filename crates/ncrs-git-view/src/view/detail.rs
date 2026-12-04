@@ -3,7 +3,7 @@
 use iced::widget::{column, container, row, Column, Row, Space};
 use iced::{Element, Length};
 use ncrs_git::CommitDetail;
-use ncrs_i18n::Msg;
+use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::format::{estimated_width, fit_middle};
 use ncrs_ui_kit::git_lines::{fact_row, purple_link, summarize_refs};
@@ -22,6 +22,7 @@ use crate::actions::MenuTarget;
 use crate::ctx::ViewCtx;
 use crate::file_views::commit_of;
 use crate::message::Message;
+use crate::range_select;
 use crate::shortcuts::Shortcut;
 use crate::state::{Area, DetailRow, State, Subject};
 
@@ -53,6 +54,37 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         head = head.push(page_heading_wrapped(
             ctx.lang.text(Msg::GitViewChangesAll),
             palette,
+        ));
+    }
+    if let (Subject::Compare { .. }, Some(ends)) = (&detail.subject, range_select::ends(state)) {
+        let (title, newest) = (
+            if ends.with_working {
+                Msg::GitViewRangeTitleWorking
+            } else {
+                Msg::GitViewRangeTitle
+            },
+            ends.newest
+                .unwrap_or_else(|| ctx.lang.text(Msg::GitViewCompareWorking).to_owned()),
+        );
+        head = head
+            .push(page_heading_wrapped(
+                &fill_template(
+                    ctx.lang.text(title),
+                    &[("{count}", &ends.commits.to_string())],
+                ),
+                palette,
+            ))
+            .push(page_line(
+                format!("{} \u{2192} {newest}", ends.oldest),
+                font_size::SMALL,
+                palette.dim_text,
+            ));
+    }
+    if range_select::is_blocked(state) {
+        head = head.push(page_paragraph(
+            ctx.lang.text(Msg::GitViewRangeUnsupported).to_owned(),
+            font_size::SMALL,
+            palette.dim_text,
         ));
     }
     if let Some(info) = &detail.info {
