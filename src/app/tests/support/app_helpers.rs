@@ -668,11 +668,13 @@ impl App {
     }
 
     /// The filing tab: the protocol run reads what it plans.
+    #[cfg(unix)]
     pub fn filing_session_for_test(&self) -> Option<&ncrs_filing_view::Session> {
         self.filing_view.session.as_ref()
     }
 
     /// The sources as the saved config has them.
+    #[cfg(unix)]
     pub fn sources_for_test(&self) -> &[ncrs_config::config::SourceSetting] {
         &self.hermes.filing_config.sources
     }

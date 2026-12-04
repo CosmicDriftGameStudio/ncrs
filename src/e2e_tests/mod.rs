@@ -423,7 +423,7 @@ impl<P: iced::Program<State = App, Message = Message> + 'static> Session<P> {
         // work itself — a copy that takes ten seconds is waited for, and a
         // test cannot be flaky because a sleep was too short.
         let mapped = StreamExt::map(stream, |action| match action {
-            Action::Output(message) => Outcome::Message(message),
+            Action::Output(message) => Outcome::Message(Box::new(message)),
             Action::Widget(operation) => Outcome::Widget(operation),
             Action::Clipboard(iced_test::runtime::clipboard::Action::Write {
                 target: iced_test::core::clipboard::Kind::Standard,
@@ -466,7 +466,7 @@ impl<P: iced::Program<State = App, Message = Message> + 'static> Session<P> {
             // Wait for the next thing to happen, or notice that nothing has.
             let outcome = self.next_outcome();
             match outcome {
-                Some(Outcome::Message(message)) => self.send(message),
+                Some(Outcome::Message(message)) => self.send(*message),
                 Some(Outcome::Widget(operation)) => self.operate(operation),
                 Some(Outcome::ClipboardWrite(contents)) => {
                     self.widgets.clipboard.content = Some(contents);
@@ -513,7 +513,7 @@ pub struct SubscriptionStream {
 /// A wrapper rather than the app's own `Message`, because "this task is done"
 /// is not something the app should have to know about.
 pub enum Outcome {
-    Message(Message),
+    Message(Box<Message>),
     /// A widget operation, such as focusing a field.
     Widget(Box<dyn iced_test::core::widget::Operation>),
     /// Text the app put on the system clipboard.

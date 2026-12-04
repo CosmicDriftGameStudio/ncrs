@@ -84,7 +84,7 @@ where
         });
         match got {
             Ok(Some(Outcome::Message(message))) => {
-                let task = session.send_held(message);
+                let task = session.send_held(*message);
                 session.drive(task);
             }
             Ok(Some(Outcome::Finished)) => session.in_flight -= 1,
