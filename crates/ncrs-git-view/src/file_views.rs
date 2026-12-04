@@ -20,6 +20,7 @@ use ncrs_ui_kit::theme::size;
 use crate::action::Action;
 use crate::actions::{MenuTarget, OpenMenu};
 use crate::ctx::Ctx;
+use crate::image_preview::{ImagePreview, LoadedDiff};
 use crate::load;
 use crate::message::Message;
 use crate::navigate;
@@ -40,6 +41,8 @@ pub struct HistoryState {
     pub cursor: usize,
     /// What the commit under the cursor changed in the file.
     pub diff: Option<FileDiff>,
+    /// The pictures of the diff when the file is a binary image.
+    pub preview: Option<ImagePreview>,
     /// How far down the list is, in pixels.
     pub scroll: f32,
 }
@@ -222,9 +225,10 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
                 return quiet(Task::none());
             }
             match *result {
-                Ok(diff) => {
+                Ok(LoadedDiff { diff, preview }) => {
                     if let Some(history) = state.history.as_mut() {
                         history.diff = Some(diff);
+                        history.preview = preview;
                     }
                     quiet(scroll_to(HISTORY_DIFF_ID, 0.0))
                 }
@@ -346,6 +350,7 @@ fn enter(state: &mut State) -> Task<Message> {
         unified: false,
         ignore_whitespace: false,
         hunk: 0,
+        preview: None,
     });
     reload_diff(state)
 }
@@ -380,6 +385,7 @@ fn open_history(state: &mut State, path: String) -> Task<Message> {
         limit: PAGE,
         cursor: 0,
         diff: None,
+        preview: None,
         scroll: 0.0,
     });
     Task::batch([
@@ -455,6 +461,7 @@ fn read_history_diff(state: &mut State) -> Task<Message> {
         return Task::none();
     };
     history.diff = None;
+    history.preview = None;
     let Some(entry) = history.entry() else {
         return Task::none();
     };

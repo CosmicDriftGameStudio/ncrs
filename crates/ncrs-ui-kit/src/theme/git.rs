@@ -289,18 +289,32 @@ pub fn splitter_dot(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
 
 // --- commit rows of the graph (#366 refs) ---
 
-/// A row of the commit list: the cursor row is filled; the row of the
-/// checked-out commit is tinted in purple.
+/// How a commit row stands to the cursor and to the range of selected rows.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RowMarks {
+    /// The row has the keys: it is in the accent.
+    pub chosen: bool,
+    /// The row is the cursor row while the keys are elsewhere: it rests in grey.
+    pub marked: bool,
+    /// The row is part of a selected range: it is tinted like a tagged file.
+    pub selected: bool,
+}
+
+/// A row of the commit list: the cursor row is filled; the rows of a selected
+/// range are tinted; the row of the checked-out commit is tinted in purple.
 pub fn graph_row(
     palette: &Palette,
-    chosen: bool,
+    marks: RowMarks,
     head: bool,
 ) -> impl Fn(&Theme, button::Status) -> button::Style {
     let colors = *palette;
-    let plain = super::menu_item(palette, chosen);
+    let plain = super::marked_menu_item(palette, marks.chosen, marks.marked);
     move |theme, status| {
         let mut style = plain(theme, status);
-        if head && !chosen {
+        let resting = !marks.chosen && !marks.marked;
+        if marks.selected && resting {
+            style.background = Some(Background::Color(colors.tagged));
+        } else if head && resting {
             style.background = Some(Background::Color(purple(&colors).scale_alpha(FILL_TINT)));
         }
         style

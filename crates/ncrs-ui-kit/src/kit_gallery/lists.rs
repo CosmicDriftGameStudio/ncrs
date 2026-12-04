@@ -192,6 +192,8 @@ fn the_ref_labels_look_the_same() {
                 message_width: 330.0,
                 show_sha: true,
                 chosen: false,
+                marked: false,
+                selected: false,
                 dimmed: false,
                 is_head: head,
                 on_press: (),
@@ -235,6 +237,7 @@ fn the_work_in_progress_row_looks_the_same() {
                 staged: Some(staged),
                 chosen,
                 marked: false,
+                selected: false,
                 lanes: 2,
                 columns,
                 show_sha: true,
@@ -403,4 +406,94 @@ fn the_blame_rows_look_the_same() {
     ]
     .padding(spacing::XXL);
     matches_picture("blame-rows", Size::new(900.0, 220.0), content.into());
+}
+
+#[test]
+fn the_image_comparison_looks_the_same() {
+    use iced::widget::image::Handle;
+
+    use crate::image_compare::{image_compare, ImageSide};
+
+    let p = palette();
+    let size: u32 = 48;
+    let picture = |tint: [u8; 3]| {
+        let pixels: Vec<u8> = (0..size * size)
+            .flat_map(|index| {
+                let (x, y) = (index % size, index.div_euclid(size));
+                let shade = u8::try_from(((x + y) * 255).div_euclid(2 * size)).unwrap_or(u8::MAX);
+                [
+                    tint[0].saturating_add(shade.div_euclid(2)),
+                    tint[1].saturating_add(shade.div_euclid(2)),
+                    tint[2].saturating_add(shade.div_euclid(2)),
+                    255,
+                ]
+            })
+            .collect();
+        Handle::from_rgba(size, size, pixels)
+    };
+    let side = |title: &str, shown: Option<Handle>, absent: &str| ImageSide {
+        title: title.to_owned(),
+        picture: shown,
+        absent: absent.to_owned(),
+    };
+    let both: Cell<'_> = image_compare(
+        side("Before", Some(picture([20, 60, 120])), "Added"),
+        side("After", Some(picture([140, 50, 40])), "Deleted"),
+        &p,
+    );
+    let added: Cell<'_> = image_compare(
+        side("Before", None, "Added"),
+        side("After", Some(picture([40, 120, 60])), "Deleted"),
+        &p,
+    );
+    let content = column![both, added];
+    matches_picture("image-compare", Size::new(640.0, 360.0), content.into());
+}
+
+#[test]
+fn the_commit_rows_of_a_selected_range_look_the_same() {
+    let p = palette();
+    let row_of = |chosen: bool, marked: bool, selected: bool| -> Cell<'_> {
+        commit_row(
+            CommitRow {
+                graph: graph_cell(
+                    GraphCell {
+                        lane: 0,
+                        lines: Vec::new(),
+                        merge: false,
+                        dimmed: false,
+                    },
+                    1,
+                    &p,
+                ),
+                chips: Vec::new(),
+                message: "Keep the decoded folder list".to_owned(),
+                author: "Marc".to_owned(),
+                date: "2026-11-24".to_owned(),
+                sha: "584a5b6".to_owned(),
+                columns: CommitColumns::STANDARD,
+                message_width: 330.0,
+                show_sha: true,
+                chosen,
+                marked,
+                selected,
+                dimmed: false,
+                is_head: false,
+                on_press: (),
+            },
+            &p,
+        )
+    };
+    let content = column![
+        kit::dim("plain, selected, chosen, selected, plain".to_owned(), &p),
+        row_of(false, false, false),
+        row_of(false, false, true),
+        row_of(true, false, true),
+        row_of(false, false, true),
+        kit::dim("the cursor row while the keys are elsewhere".to_owned(), &p),
+        row_of(false, true, false),
+    ]
+    .padding(spacing::XXL)
+    .width(Length::Fill);
+    matches_picture("commit-row-range", Size::new(760.0, 260.0), content.into());
 }

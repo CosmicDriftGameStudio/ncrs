@@ -13533,8 +13533,8 @@
     {
       "key": "git_view.status_commits",
       "context": "Git tab: status line while the commit list has the keys. Keep the key names as they are on the keyboard.",
-      "en": "↑↓ choose · Enter to the files · Tab next area · / filter · Esc closes",
-      "de": "↑↓ wählen · Enter zu den Dateien · Tab nächster Bereich · / Filter · Esc schließt"
+      "en": "↑↓ choose · ⇧↑↓ select range · Enter to the files · Tab next area · / filter · Esc closes",
+      "de": "↑↓ wählen · ⇧↑↓ Bereich markieren · Enter zu den Dateien · Tab nächster Bereich · / Filter · Esc schließt"
     },
     {
       "key": "git_view.status_detail",
@@ -13983,8 +13983,8 @@
     {
       "key": "git_view.status_sidebar_actions",
       "context": "Git tab: status line while the left list has the keys and the actions are on. {menu} opens the menu of the row, {new_branch} starts a new branch; both are keys as the platform spells them. Keep the other key names as they are on the keyboard.",
-      "en": "↑↓ choose · ←→ fold · Enter shows the worktree · {menu} actions · {new_branch} new branch · Tab next area · Esc closes",
-      "de": "↑↓ wählen · ←→ falten · Enter zeigt den Worktree · {menu} Aktionen · {new_branch} Neuer Branch · Tab nächster Bereich · Esc schließt"
+      "en": "↑↓ choose · ←→ fold · Enter shows the worktree · Space mark branch · {menu} actions · {new_branch} new branch · Tab next area · Esc closes",
+      "de": "↑↓ wählen · ←→ falten · Enter zeigt den Worktree · Leertaste markiert Branch · {menu} Aktionen · {new_branch} Neuer Branch · Tab nächster Bereich · Esc schließt"
     },
     {
       "key": "git_view.status_merge",
@@ -14725,6 +14725,108 @@
       "de": "{count} Branch(es) aufgeräumt"
     },
     {
+      "key": "git_view.menu_delete_marked",
+      "context": "Git tab, menu of a local branch while other branches are marked with Space: deletes all marked branches. {count} is how many, at least 1. Branch is the Git word and stays.",
+      "en": "Delete {count} branches",
+      "de": "{count} Branches löschen"
+    },
+    {
+      "key": "git_view.ask_delete_branches_title",
+      "context": "Git tab, question dialog before several marked local branches are deleted together: title.",
+      "en": "Delete branches",
+      "de": "Branches löschen"
+    },
+    {
+      "key": "git_view.ask_delete_branches_text",
+      "context": "Git tab, question dialog before several marked local branches are deleted together. {count} is how many, {names} their names separated by commas. Undo is the name of the toolbar button.",
+      "en": "These {count} branches are deleted: {names}. Undo can bring them back.",
+      "de": "Diese {count} Branches werden gelöscht: {names}. Rückgängig kann sie zurückholen."
+    },
+    {
+      "key": "git_view.ask_delete_branches_skipped",
+      "context": "Git tab, question dialog before several marked local branches are deleted: added line that names the marked branches which stay, because they are checked out in this folder or in another worktree. {names} are their names separated by commas.",
+      "en": "Not deleted, because they are checked out: {names}.",
+      "de": "Nicht gelöscht, weil sie ausgecheckt sind: {names}."
+    },
+    {
+      "key": "git_view.branches_not_merged",
+      "context": "Git tab: headline of the notice when several branches cannot be deleted because they have commits that are in no other branch.",
+      "en": "Branches not merged",
+      "de": "Branches nicht gemergt"
+    },
+    {
+      "key": "git_view.branches_not_merged_text",
+      "context": "Git tab: explanation of the notice about several branches that are not merged. {count} is how many, {branches} their names separated by commas. The question is answered by the buttons; the other marked branches are already deleted.",
+      "en": "{count} not merged: {branches}. They have commits that are in no other branch. Delete them anyway?",
+      "de": "{count} nicht gemergt: {branches}. Sie haben Commits, die in keinem anderen Branch sind. Trotzdem löschen?"
+    },
+    {
+      "key": "git_view.undo_deleted_branches",
+      "context": "Git tab, toolbar: what the undo button would take back, shown after \"Undo: \". Several branches were deleted together. {count} is how many, at least 2. Branch is the Git word and stays.",
+      "en": "deleted {count} branches",
+      "de": "{count} Branches gelöscht"
+    },
+    {
+      "key": "git_view.range_title",
+      "context": "Git tab, right pane, headline while several commits are selected in the list with Shift: the changes of all of them are summed. {count} is how many commits, at least 2.",
+      "en": "{count} commits selected",
+      "de": "{count} Commits ausgewählt"
+    },
+    {
+      "key": "git_view.range_title_working",
+      "context": "Git tab, right pane, headline while several rows are selected in the list with Shift and the local changes are one of them. {count} is how many commits besides the local changes, at least 1.",
+      "en": "{count} commits and the local changes selected",
+      "de": "{count} Commits und die lokalen Änderungen ausgewählt"
+    },
+    {
+      "key": "git_view.status_diff_files",
+      "context": "Git tab: status line while a diff is shown and the file list on the right has the keys. Keep the arrows, the keys n, p and F3 and the key name Esc.",
+      "en": "↑↓ other file · n/p next/previous change · F3 view file · Tab next area · Esc back",
+      "de": "↑↓ andere Datei · n/p nächste/vorige Änderung · F3 Datei ansehen · Tab nächster Bereich · Esc zurück"
+    },
+    {
+      "key": "git_view.image_before",
+      "context": "Git tab, diff of an image file: small title over the picture as it was before the change. One word.",
+      "en": "Before",
+      "de": "Vorher"
+    },
+    {
+      "key": "git_view.image_after",
+      "context": "Git tab, diff of an image file: small title over the picture as it is after the change. One word.",
+      "en": "After",
+      "de": "Nachher"
+    },
+    {
+      "key": "git_view.image_added",
+      "context": "Git tab, diff of an image file: shown in place of the picture before the change, because the file did not exist yet. One word.",
+      "en": "Added",
+      "de": "Neu"
+    },
+    {
+      "key": "git_view.image_deleted",
+      "context": "Git tab, diff of an image file: shown in place of the picture after the change, because the file is gone. One word.",
+      "en": "Deleted",
+      "de": "Gelöscht"
+    },
+    {
+      "key": "git_view.branches_checked_out",
+      "context": "Git tab: headline of the notice when the marked local branches cannot be deleted because every one of them is checked out, in this folder or in another worktree. Branch is the Git word and stays.",
+      "en": "Branches checked out",
+      "de": "Branches ausgecheckt"
+    },
+    {
+      "key": "git_view.branches_checked_out_text",
+      "context": "Git tab: explanation of the notice about marked branches that are all checked out. {branches} are their names separated by commas. Check out is the Git word for switching to a branch.",
+      "en": "Nothing was deleted: {branches} can not be deleted while checked out. Check out another branch first.",
+      "de": "Nichts wurde gelöscht: {branches} lässt sich nicht löschen, solange es ausgecheckt ist. Wechsle zuerst auf einen anderen Branch."
+    },
+    {
+      "key": "git_view.range_unsupported",
+      "context": "Git tab, right pane, small hint at the top while several commits are selected in the list with Shift but their changes cannot be summed: a filter is on, or the commits are not one after the other on a single line of history. Only the commit under the cursor is shown.",
+      "en": "The selected commits are not one line of history, or a filter is on: only the commit under the cursor is shown.",
+      "de": "Die gewählten Commits sind keine einzelne Linie der Historie, oder ein Filter ist an: gezeigt wird nur der Commit unter dem Cursor."
+    },
+    {
       "key": "git_view.picker_group_local",
       "context": "Git tab, branch list: small heading over the branches of this computer. Shown in upper case.",
       "en": "Local",
@@ -14847,8 +14949,8 @@
     {
       "key": "git_view.status_commits_keys",
       "context": "Git tab: status line while the commit list has the keys. {head} jumps to the checked-out commit, {wip} to the local changes, {parent} to the parent commit, {copy} copies the SHA; each is the key as written on the keyboard.",
-      "en": "↑↓ choose · Enter to the files · {head} HEAD · {wip} local changes · {parent} parent · {copy} copy SHA · Space mark for compare · Tab next area · / filter · Esc closes",
-      "de": "↑↓ wählen · Enter zu den Dateien · {head} HEAD · {wip} lokale Änderungen · {parent} Eltern · {copy} SHA kopieren · Leertaste markiert zum Vergleich · Tab nächster Bereich · / Filter · Esc schließt"
+      "en": "↑↓ choose · Enter to the files · {head} HEAD · {wip} local changes · {parent} parent · {copy} copy SHA · Space mark for compare · ⇧↑↓ select range · Tab next area · / filter · Esc closes",
+      "de": "↑↓ wählen · Enter zu den Dateien · {head} HEAD · {wip} lokale Änderungen · {parent} Eltern · {copy} SHA kopieren · Leertaste markiert zum Vergleich · ⇧↑↓ Bereich markieren · Tab nächster Bereich · / Filter · Esc schließt"
     },
     {
       "key": "git_view.command_repo_picker",

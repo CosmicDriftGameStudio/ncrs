@@ -72,6 +72,38 @@ pub struct FileDiff {
     /// Lines of the old and the new file; `None` where there is no text to count.
     pub old_total: Option<u32>,
     pub new_total: Option<u32>,
+    /// The bytes of both sides of a binary image file, for a preview.
+    pub images: Option<ImageSides>,
+}
+
+/// The old and the new bytes of a binary image; `None` where the side is missing.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ImageSides {
+    pub old: Option<Vec<u8>>,
+    pub new: Option<Vec<u8>>,
+}
+
+/// Larger images get no preview, and stay a binary file.
+pub const MAX_PREVIEW_BYTES: usize = 20 * 1024 * 1024;
+
+/// The file endings of the images the preview can decode.
+const IMAGE_ENDINGS: [&str; 6] = ["png", "jpg", "jpeg", "tif", "tiff", "bmp"];
+
+fn has_image_ending(path: &str) -> bool {
+    path.rsplit_once('.').is_some_and(|(_, ending)| {
+        IMAGE_ENDINGS
+            .iter()
+            .any(|known| known.eq_ignore_ascii_case(ending))
+    })
+}
+
+fn image_sides(path: &str, old: &[u8], new: &[u8]) -> Option<ImageSides> {
+    let fits = old.len() <= MAX_PREVIEW_BYTES && new.len() <= MAX_PREVIEW_BYTES;
+    let side = |bytes: &[u8]| (!bytes.is_empty()).then(|| bytes.to_vec());
+    (has_image_ending(path) && fits).then(|| ImageSides {
+        old: side(old),
+        new: side(new),
+    })
 }
 
 /// Which file of which commit, or of the working copy when `commit` is `None`.
@@ -148,6 +180,7 @@ pub fn diff_bytes(path: &str, old: &[u8], new: &[u8], ignore_whitespace: bool) -
     };
     if old.contains(&0) || new.contains(&0) {
         result.binary = true;
+        result.images = image_sides(path, old, new);
         return result;
     }
     if old.len() > MAX_DIFFED_BYTES || new.len() > MAX_DIFFED_BYTES {

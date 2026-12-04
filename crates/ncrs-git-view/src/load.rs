@@ -9,6 +9,7 @@ use iced::Task;
 use ncrs_git::{ActionError, ChangedFile, DiffTarget, Git, GitError};
 
 use crate::credentials::JobToken;
+use crate::image_preview::with_preview;
 use crate::job::{Finished, Job};
 use crate::message::Message;
 use crate::snapshot::{self, Want};
@@ -95,7 +96,9 @@ pub fn file_diff(state: &mut State, target: DiffTarget, ignore_whitespace: bool)
     let (generation, stop) = state.loads.diff.begin();
     blocking(
         stop,
-        move |cancelled| ncrs_git::file_diff(&root, &target, ignore_whitespace, cancelled),
+        move |cancelled| {
+            ncrs_git::file_diff(&root, &target, ignore_whitespace, cancelled).map(with_preview)
+        },
         move |result| Message::DiffLoaded(generation, Box::new(result)),
     )
 }
@@ -163,6 +166,24 @@ pub fn compare_files(state: &mut State, from: String, to: Option<String>) -> Tas
     )
 }
 
+/// The summed changes of a range of commits for the detail pane; it takes the
+/// place of the detail read, not of the diff.
+pub fn range_files(state: &mut State, from: String, to: Option<String>) -> Task<Message> {
+    let Some(root) = root_of(state) else {
+        return Task::none();
+    };
+    let (generation, stop) = state.loads.detail.begin();
+    let subject = Subject::Compare {
+        from: from.clone(),
+        to: to.clone(),
+    };
+    blocking(
+        stop,
+        move |cancelled| ncrs_git::compare_files(&root, &from, to.as_deref(), cancelled),
+        move |result| Message::RangeLoaded(generation, subject.clone(), Box::new(result)),
+    )
+}
+
 /// The files of a stash, untracked ones included.
 pub fn stash_files(state: &mut State, sha: String) -> Task<Message> {
     let Some(root) = root_of(state) else {
@@ -200,6 +221,7 @@ pub fn stash_diff(
                 ignore_whitespace,
                 cancelled,
             )
+            .map(with_preview)
         },
         move |result| Message::DiffLoaded(generation, Box::new(result)),
     )
@@ -228,6 +250,7 @@ pub fn compare_diff(
                 ignore_whitespace,
                 cancelled,
             )
+            .map(with_preview)
         },
         move |result| Message::DiffLoaded(generation, Box::new(result)),
     )
@@ -274,7 +297,7 @@ pub fn history_diff(state: &mut State, target: DiffTarget) -> Task<Message> {
     let (generation, stop) = state.loads.history_diff.begin();
     blocking(
         stop,
-        move |cancelled| ncrs_git::file_diff(&root, &target, false, cancelled),
+        move |cancelled| ncrs_git::file_diff(&root, &target, false, cancelled).map(with_preview),
         move |result| Message::HistoryDiffLoaded(generation, Box::new(result)),
     )
 }

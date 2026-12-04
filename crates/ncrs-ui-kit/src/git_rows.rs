@@ -194,6 +194,10 @@ pub struct CommitRow<'a, M> {
     /// The SHA column is left out where the message needs the room.
     pub show_sha: bool,
     pub chosen: bool,
+    /// The row is the cursor row while the keys are elsewhere: it rests in grey.
+    pub marked: bool,
+    /// The row is part of a selected range: it is tinted like a tagged file.
+    pub selected: bool,
     /// A merge commit is drawn in the dim ink.
     pub dimmed: bool,
     /// The checked-out commit: tinted in purple and bold.
@@ -322,6 +326,8 @@ pub fn commit_row<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let ink = if commit.chosen {
         palette.cursor_text
+    } else if commit.selected && !commit.marked {
+        theme::tagged_text_color(palette, true)
     } else if commit.dimmed {
         Color {
             a: palette.text.a * DIMMED_ALPHA,
@@ -332,6 +338,8 @@ pub fn commit_row<'a, M: Clone + 'a>(
     };
     let dim = if commit.chosen {
         palette.cursor_text
+    } else if commit.selected && !commit.marked {
+        theme::tagged_text_color(palette, true)
     } else {
         palette.dim_text
     };
@@ -376,7 +384,15 @@ pub fn commit_row<'a, M: Clone + 'a>(
     .width(Length::Fill)
     .height(size::ROW)
     .padding(0.0)
-    .style(git::graph_row(palette, commit.chosen, commit.is_head))
+    .style(git::graph_row(
+        palette,
+        git::RowMarks {
+            chosen: commit.chosen,
+            marked: commit.marked,
+            selected: commit.selected,
+        },
+        commit.is_head,
+    ))
     .into()
 }
 

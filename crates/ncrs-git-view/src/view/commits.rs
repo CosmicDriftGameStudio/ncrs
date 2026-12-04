@@ -21,6 +21,7 @@ use super::{notice, COMMITS_ID};
 use crate::actions::MenuTarget;
 use crate::ctx::ViewCtx;
 use crate::message::Message;
+use crate::range_select;
 use crate::state::{Area, State};
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -60,7 +61,8 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 changed: u32::try_from(changed).unwrap_or(u32::MAX),
                 staged,
                 chosen: state.area == Area::Commits && state.commit_cursor == 0,
-                marked: state.changes_shown(),
+                marked: state.changes_shown() || rests_on(state, 0),
+                selected: range_select::contains(state, 0),
                 lanes,
                 columns,
                 show_sha,
@@ -98,6 +100,8 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 message_width,
                 show_sha,
                 chosen: state.area == Area::Commits && state.commit_cursor == row,
+                marked: rests_on(state, row),
+                selected: range_select::contains(state, row),
                 dimmed: commit.is_merge,
                 is_head: log.head.as_deref() == Some(commit.id.as_str()),
                 on_press: Message::CommitPressed(row),
@@ -147,6 +151,11 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         )
     ]
     .into()
+}
+
+/// The cursor row while the keys are elsewhere: it stays in view as a grey row.
+fn rests_on(state: &State, row: usize) -> bool {
+    state.area != Area::Commits && state.commit_cursor == row
 }
 
 pub fn chip_kind(kind: RefKind) -> RefChipKind {

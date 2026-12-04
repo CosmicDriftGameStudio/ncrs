@@ -68,6 +68,8 @@ fn entry_row<'a>(
             ),
             show_sha,
             chosen: history.cursor == index,
+            marked: false,
+            selected: false,
             dimmed: commit.is_merge,
             is_head: false,
             on_press: Message::HistoryPressed(index),
@@ -151,7 +153,10 @@ pub fn diff_pane<'a>(
     };
     let head = format!("{} \u{b7} {}", entry.commit.short, entry.commit.summary);
     let body = match &history.diff {
-        Some(found) => diff::lines(HISTORY_DIFF_ID, found, true, ctx),
+        Some(found) => match &history.preview {
+            Some(preview) if found.binary => diff::pictures(preview, ctx),
+            _ => diff::lines(HISTORY_DIFF_ID, found, true, ctx),
+        },
         None => notice(ctx, Msg::GitViewDiffLoading),
     };
     column![

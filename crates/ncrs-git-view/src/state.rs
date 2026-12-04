@@ -1,6 +1,6 @@
 //! What the Git tab remembers.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -13,6 +13,7 @@ use ncrs_ui_kit::git_rows::{CommitColumn, CommitColumns};
 use crate::actions::{Actions, MenuTarget, WipFocus};
 use crate::credentials::JobToken;
 use crate::file_views::{self, BlameState, HistoryState};
+use crate::image_preview::ImagePreview;
 use crate::panes::{PaneDrag, Split};
 use crate::picker::Picker;
 
@@ -229,6 +230,8 @@ pub struct DiffState {
     pub unified: bool,
     pub ignore_whitespace: bool,
     pub hunk: usize,
+    /// The pictures of an image file that is binary; the diff then shows them.
+    pub preview: Option<ImagePreview>,
 }
 
 /// A blocking read in flight: a newer one stops the older and its answer is dropped.
@@ -319,6 +322,10 @@ pub struct State {
     pub copied_sha: Option<String>,
     /// The commit Space marked as the one to compare with.
     pub marked_commit: Option<String>,
+    /// The row where a range selection started; the range runs to the cursor row.
+    pub commit_anchor: Option<usize>,
+    /// The local branches Space marked in the left list, to be deleted together.
+    pub marked_branches: BTreeSet<String>,
     /// How far the user scrolled the commit list, in pixels.
     pub commits_scroll: f32,
     pub sidebar_cursor: usize,
@@ -544,6 +551,7 @@ impl State {
             && self.working_row_chosen()
             && self.diff.is_none()
             && self.history.is_none()
+            && !crate::range_select::is_active(self)
     }
 
     pub fn row_count(&self) -> usize {

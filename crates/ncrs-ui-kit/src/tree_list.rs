@@ -60,7 +60,34 @@ pub fn tree_row<'a, M: Clone + 'a>(row_of: TreeRow<M>, palette: &Palette) -> Ele
 /// [`tree_row`] with the label in bold: the one that is in use, such as the
 /// branch that is checked out.
 pub fn tree_row_strong<'a, M: Clone + 'a>(row_of: TreeRow<M>, palette: &Palette) -> Element<'a, M> {
-    tree_row_styled(row_of, false, None, true, palette)
+    tree_row_styled(row_of, RowLook::STRONG, None, palette)
+}
+
+/// [`tree_row`] tinted like a tagged file: the row is marked for something that
+/// acts on all marked rows at once, such as deleting several branches.
+pub fn tree_row_tagged<'a, M: Clone + 'a>(row_of: TreeRow<M>, palette: &Palette) -> Element<'a, M> {
+    tree_row_styled(row_of, RowLook::TAGGED, None, palette)
+}
+
+/// What a tree row is drawn with besides its content.
+#[derive(Clone, Copy, Default)]
+struct RowLook {
+    locked: bool,
+    strong: bool,
+    tagged: bool,
+}
+
+impl RowLook {
+    const STRONG: Self = Self {
+        locked: false,
+        strong: true,
+        tagged: false,
+    };
+    const TAGGED: Self = Self {
+        locked: false,
+        strong: false,
+        tagged: true,
+    };
 }
 
 /// The size of the lock after the label of a locked row.
@@ -89,18 +116,28 @@ pub fn tree_row_with_lock<'a, M: Clone + 'a>(
     on_lock: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    tree_row_styled(row_of, locked, on_lock, false, palette)
+    let look = RowLook {
+        locked,
+        ..RowLook::default()
+    };
+    tree_row_styled(row_of, look, on_lock, palette)
 }
 
 fn tree_row_styled<'a, M: Clone + 'a>(
     row_of: TreeRow<M>,
-    locked: bool,
+    look: RowLook,
     on_lock: Option<M>,
-    strong: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
+    let RowLook {
+        locked,
+        strong,
+        tagged,
+    } = look;
     let ink = if row_of.chosen {
         palette.cursor_text
+    } else if tagged {
+        theme::tagged_text_color(palette, true)
     } else if row_of.dim {
         palette.dim_text
     } else {
@@ -114,6 +151,8 @@ fn tree_row_styled<'a, M: Clone + 'a>(
     let cursor_ink = |color: Color| {
         if row_of.chosen {
             palette.cursor_text
+        } else if tagged {
+            theme::tagged_text_color(palette, true)
         } else {
             color
         }
@@ -173,7 +212,7 @@ fn tree_row_styled<'a, M: Clone + 'a>(
         .width(Length::Fill)
         .height(size::ROW)
         .padding(0.0)
-        .style(theme::menu_item(palette, row_of.chosen))
+        .style(theme::tagged_menu_item(palette, row_of.chosen, tagged))
         .into()
 }
 

@@ -8,6 +8,7 @@ use ncrs_git::{
 };
 
 use crate::actions::{ChangeSide, ConflictLine, LocalChanges, WipFocus};
+use crate::image_preview::{with_preview, ImagePreview, LoadedDiff};
 use crate::state::State;
 
 /// What the user has chosen, so a new read shows the same things.
@@ -69,6 +70,8 @@ pub struct Snapshot {
     pub changes: ChangeLists,
     pub selected: Option<(ChangeSide, usize)>,
     pub diff: Option<FileDiff>,
+    /// The pictures of the diff when the file is a binary image.
+    pub preview: Option<ImagePreview>,
     pub stashes: Vec<StashEntry>,
     pub integration: Option<IntegrationSnapshot>,
 }
@@ -146,7 +149,7 @@ pub fn read(root: &Path, want: &Want) -> Result<Snapshot, ActionError> {
     let git = Git::open_reading(root)?;
     let changes = git.changes()?;
     let selected = resolve_selection(&changes, want.change.as_ref());
-    let diff = selected.and_then(|(side, index)| {
+    let loaded = selected.and_then(|(side, index)| {
         let files = match side {
             ChangeSide::Unstaged => &changes.unstaged,
             ChangeSide::Staged => &changes.staged,
@@ -158,6 +161,10 @@ pub fn read(root: &Path, want: &Want) -> Result<Snapshot, ActionError> {
         )
         .ok()
     });
+    let (diff, preview) = match loaded.map(with_preview) {
+        Some(LoadedDiff { diff, preview }) => (Some(diff), preview),
+        None => (None, None),
+    };
     let stashes = git.stashes()?;
     let integration = git
         .integration_detail()
@@ -167,6 +174,7 @@ pub fn read(root: &Path, want: &Want) -> Result<Snapshot, ActionError> {
         changes,
         selected,
         diff,
+        preview,
         stashes,
         integration,
     })
@@ -253,5 +261,6 @@ impl LocalChanges {
             self.diff_open = false;
         }
         self.diff.clone_from(&snapshot.diff);
+        self.preview.clone_from(&snapshot.preview);
     }
 }

@@ -413,6 +413,9 @@ fn hint_line(state: &State, ctx: ViewCtx<'_>) -> String {
                 &[("{history}", &key(Shortcut::FileHistory))],
             ),
             Middle::History => ctx.lang.text(Msg::GitViewStatusHistory).to_owned(),
+            Middle::Diff if state.area == Area::Detail => {
+                ctx.lang.text(Msg::GitViewStatusDiffFiles).to_owned()
+            }
             _ => fill_template(
                 ctx.lang.text(Msg::GitViewStatusDiff),
                 &[

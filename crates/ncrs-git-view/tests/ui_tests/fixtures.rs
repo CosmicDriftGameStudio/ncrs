@@ -279,6 +279,7 @@ pub fn local_changes() -> LocalChanges {
         too_large: false,
         old_total: Some(120),
         new_total: Some(124),
+        images: None,
     };
     LocalChanges {
         unstaged: vec![

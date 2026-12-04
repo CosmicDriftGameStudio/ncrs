@@ -12,7 +12,8 @@ use ncrs_ui_kit::kit::dim;
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
 use ncrs_ui_kit::theme::{font_size, git, spacing};
 use ncrs_ui_kit::tree_list::{
-    tree_row, tree_row_strong, tree_scroll, TreeRow, LIST_INSET, ROW_OVERHEAD, TREE_INDENT,
+    tree_row, tree_row_strong, tree_row_tagged, tree_scroll, TreeRow, LIST_INSET, ROW_OVERHEAD,
+    TREE_INDENT,
 };
 
 use super::{sidebar_width, SIDEBAR_ID};
@@ -119,7 +120,9 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 },
                 on_press: Message::SidebarPressed(index),
             };
-            let row = if current {
+            let row = if is_marked_branch(state, item) {
+                tree_row_tagged(tree, ctx.palette)
+            } else if current {
                 tree_row_strong(tree, ctx.palette)
             } else {
                 tree_row(tree, ctx.palette)
@@ -137,6 +140,18 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         );
     }
     tree_scroll(SIDEBAR_ID, tree.into())
+}
+
+/// A local branch Space marked for deleting.
+fn is_marked_branch(state: &State, item: SidebarItem) -> bool {
+    let SidebarItem::Local(index) = item else {
+        return false;
+    };
+    state
+        .overview
+        .as_ref()
+        .and_then(|overview| overview.local.get(index))
+        .is_some_and(|branch| state.marked_branches.contains(&branch.name))
 }
 
 fn is_current_branch(state: &State, item: SidebarItem) -> bool {

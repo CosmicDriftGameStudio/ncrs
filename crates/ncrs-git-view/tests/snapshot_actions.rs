@@ -117,6 +117,7 @@ mod ui_tests {
             too_large: false,
             old_total: Some(120),
             new_total: Some(124),
+            images: None,
         }
     }
 
@@ -696,6 +697,7 @@ mod ui_tests {
             unified: false,
             ignore_whitespace: false,
             hunk: 0,
+            preview: None,
         });
         picture(&state, "tests/snapshots/git-compare-working-cosmic");
     }

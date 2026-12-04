@@ -20,6 +20,7 @@ impl App {
             panes: self.git_panes(),
             repositories: self.git_known_repositories(),
             pull_default: self.git_pull_default(),
+            modifiers: self.modifiers,
         }
     }
 

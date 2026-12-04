@@ -19,6 +19,7 @@ use crate::actions::{
     MenuTarget, MergeInProgress, NewBranch, Notice, Question, RenameBranch, Side, SyncBar,
     Unavailable, WipFocus,
 };
+use crate::branch_marks;
 use crate::cleanup;
 use crate::ctx::Ctx;
 use crate::job::{Done, Finished, Job};
@@ -230,6 +231,7 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
                 };
                 start(state, job)
             }
+            Some(Notice::BranchesNotMerged { .. }) => branch_marks::delete_anyway(state),
             _ => quiet(Task::none()),
         },
         Message::Retry => match state.actions.retry.take() {
@@ -342,6 +344,7 @@ fn select_change(state: &mut State, side: ChangeSide, index: usize) -> Outcome {
     local.focus = crate::wip::focus_of(side);
     local.diff_open = true;
     local.diff = None;
+    local.preview = None;
     state.area = crate::state::Area::Detail;
     quiet(load::actions(state))
 }
@@ -427,6 +430,11 @@ fn menu_pressed(state: &mut State, action: MenuAction) -> Outcome {
     }
     let target = menu_subject(state);
     state.actions.menu = None;
+    if action == MenuAction::Delete && matches!(target, Some(MenuTarget::LocalBranch(_))) {
+        if let Some(outcome) = branch_marks::ask_delete(state) {
+            return outcome;
+        }
+    }
     if action == MenuAction::NewBranchFrom {
         let from = target
             .and_then(|found| branch_of(state, &found))
@@ -802,6 +810,10 @@ fn undo_text(lang: Language, summary: &UndoSummary) -> String {
             lang.text(Msg::GitViewUndoDeletedBranch),
             &[("{name}", name)],
         ),
+        UndoSummary::DeleteBranches { count } => fill_template(
+            lang.text(Msg::GitViewUndoDeletedBranches),
+            &[("{count}", &count.to_string())],
+        ),
         UndoSummary::Ignore { pattern } => fill_template(
             lang.text(Msg::GitViewUndoIgnored),
             &[("{pattern}", pattern)],
@@ -846,6 +858,10 @@ fn finished_job(state: &mut State, ctx: &Ctx, finished: Finished) -> Outcome {
             removed_folders = cleanup::cleaned(state, report);
             Ok(Done::Plain)
         }
+        Ok(Done::BranchesDeleted(deleted)) => match branch_marks::deleted(state, deleted) {
+            Some(error) => Err(error),
+            None => Ok(Done::Plain),
+        },
         Ok(Done::WorktreeRemoved(folder)) => {
             removed_folders.push(folder);
             Ok(Done::Plain)
@@ -872,6 +888,7 @@ fn finished_job(state: &mut State, ctx: &Ctx, finished: Finished) -> Outcome {
                 | Done::ForcePlan(_)
                 | Done::CleanupScan { .. }
                 | Done::Cleaned(_)
+                | Done::BranchesDeleted(_)
                 | Done::WorktreeRemoved(_)
                 | Done::CommittedButNotPushed { .. } => {}
             }
