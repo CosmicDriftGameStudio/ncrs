@@ -26,6 +26,14 @@ pub enum Action {
     SuggestRule { source: PathBuf, path: PathBuf },
     /// Open the activity page.
     OpenActivity,
+    /// Open the activity page with the question whether this run is to be taken back.
+    AskUndoRun { run: BatchId },
+    /// Open this rule for editing on the sorting page.
+    EditRule(RuleId),
+    /// The explanation box of the plan is hidden (or shown again): the app keeps it in the config.
+    SetExplanationHidden(bool),
+    /// Open the settings page of the mail accounts.
+    OpenAccounts,
     /// Show the mail of the row in the mail tab.
     ShowMail(DocumentId),
     /// The user said yes to the question whether this rule may run by itself from now on.

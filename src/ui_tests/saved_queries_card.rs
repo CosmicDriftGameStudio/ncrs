@@ -104,7 +104,7 @@ fn the_page_lists_the_reports_with_their_criteria_and_the_buttons_in_the_row() {
         "Taxes 2023",
         "12 hits",
         "Change",
-        "Export …",
+        "Export…",
         "Remove",
     ] {
         assert!(shows(listing(), label), "{label}");
@@ -122,7 +122,7 @@ fn an_empty_list_says_so() {
 #[test]
 fn the_buttons_of_a_row_send_what_they_say_for_that_row() {
     click_sends(listing(), "Change", SavedQueriesMessage::Edit(0));
-    click_sends(listing(), "Export …", SavedQueriesMessage::StartExport(0));
+    click_sends(listing(), "Export…", SavedQueriesMessage::StartExport(0));
     click_sends(listing(), "Remove", SavedQueriesMessage::AskDelete(0));
 }
 
@@ -132,7 +132,7 @@ fn the_change_dialog_shows_name_criteria_and_result_and_hands_the_report_to_the_
         "Edit in search",
         "RESULT",
         "Hits",
-        "Show only these",
+        "Take out of the index when saving; no longer counted (1)",
         "Cancel",
         "Save",
     ] {
@@ -145,8 +145,8 @@ fn the_change_dialog_shows_name_criteria_and_result_and_hands_the_report_to_the_
     );
     click_sends(
         editing(),
-        "Show only these",
-        SavedQueriesMessage::ToggleMissing,
+        "Take out of the index when saving; no longer counted (1)",
+        SavedQueriesMessage::ToggleRemoveMissing,
     );
     click_sends(editing(), "Cancel", SavedQueriesMessage::CancelStep);
 }
@@ -166,14 +166,14 @@ fn the_export_step_says_what_happens_before_anything_is_copied() {
         "/Archive/Export",
         "Files to copy",
         "Copies only; moves and deletes nothing. Existing files stay untouched.",
-        "Choose folder …",
+        "Choose folder…",
         "Cancel",
     ] {
         assert!(shows(at_export(), label), "{label}");
     }
     click_sends(
         at_export(),
-        "Choose folder …",
+        "Choose folder…",
         SavedQueriesMessage::PickFolder,
     );
 }
@@ -182,7 +182,7 @@ fn the_export_step_says_what_happens_before_anything_is_copied() {
 fn deleting_asks_in_a_dialog_first() {
     assert!(shows(
         asking_to_delete(),
-        "Remove the report ‘Company A 2024’? Documents stay as they are."
+        "Remove the report “Company A 2024”? Documents stay unchanged."
     ));
 }
 
@@ -193,7 +193,7 @@ fn the_view_is_worded_in_german_too() {
     for label in [
         "Abbrechen",
         "Zielordner",
-        "Ordner wählen …",
+        "Ordner wählen…",
         "Kopiert nur, verschiebt und löscht nichts. Vorhandene Dateien bleiben unangetastet.",
     ] {
         assert!(sim.find(label).is_ok(), "{label}");
@@ -213,14 +213,34 @@ fn escape_closes_the_dialog_first_and_then_the_settings() {
     assert!(app.open_hermes_page().is_none());
 }
 
+const MARC_WINDOW: iced::Size = iced::Size::new(1740.0, 1130.0);
+
 fn matches_snapshot(list: SavedQueries, name: &str) {
+    matches_snapshot_in(list, name, None);
+}
+
+fn matches_snapshot_in(list: SavedQueries, name: &str, window: Option<iced::Size>) {
     let language = if name.contains("_de") {
         Language::German
     } else {
         Language::English
     };
-    let app = App::with_saved_queries(list).in_language(language);
-    let matches = simulator(&app)
+    let mut app = App::with_saved_queries(list).in_language(language);
+    if let Some(size) = window {
+        app = app.with_window_size_for_test(size);
+    }
+    let mut simulator = match window {
+        Some(size) => Simulator::with_size(
+            iced::Settings {
+                default_font: ncrs_ui_kit::APP_FONT,
+                ..iced::Settings::default()
+            },
+            size,
+            app.view(),
+        ),
+        None => simulator(&app),
+    };
+    let matches = simulator
         .snapshot(&iced::Theme::Dark)
         .unwrap()
         .matches_reference_image(format!("tests/snapshots/{name}.png"))
@@ -236,7 +256,11 @@ fn the_view_matches_its_snapshots() {
     for language in ["en", "de"] {
         matches_snapshot(listing(), &format!("saved_queries_{language}"));
         matches_snapshot(empty_list(), &format!("saved_queries_empty_{language}"));
-        matches_snapshot(editing(), &format!("saved_queries_edit_{language}"));
+        matches_snapshot_in(
+            editing(),
+            &format!("saved_queries_edit_{language}"),
+            Some(MARC_WINDOW),
+        );
         matches_snapshot(at_export(), &format!("saved_queries_export_{language}"));
         matches_snapshot(
             asking_to_delete(),
@@ -268,10 +292,15 @@ fn unsaved_list_named(name: &str) -> SavedQueries {
 
 #[test]
 fn a_search_handed_over_opens_the_dialog_with_a_save_button() {
-    click_sends(
-        unsaved_list_named("Telekom"),
-        "Save",
-        SavedQueriesMessage::Save,
+    let app = App::with_saved_queries(unsaved_list_named("Telekom"));
+    let mut sim = simulator(&app);
+    sim.click("Telekom").expect("the name field");
+    sim.tap_key(iced::keyboard::key::Named::Enter);
+    assert!(
+        sim.into_messages()
+            .map(without_focus)
+            .any(|message| message == queries_message(SavedQueriesMessage::Save)),
+        "Enter in the name saves"
     );
 }
 
@@ -297,4 +326,105 @@ fn editing_in_the_search_binds_the_report() {
 #[test]
 fn the_unsaved_row_matches_its_snapshot() {
     matches_snapshot(unsaved_list(), "saved_queries_unsaved_de");
+}
+
+fn gone(name: &str, folder: &str, minor_units: i64, since_seconds: i64) -> ncrs_index::QueryHit {
+    let mut found = hit(name, true);
+    found.path = PathBuf::from(folder).join(name);
+    found.missing_since = chrono::DateTime::from_timestamp(since_seconds, 0);
+    found.fields.amount = Some(ncrs_index::Amount {
+        minor_units,
+        currency: ncrs_index::Currency::new("EUR").expect("a currency"),
+    });
+    found
+}
+
+/// Three files that are gone and one on a drive that is not connected.
+fn editing_with_missing_files() -> SavedQueries {
+    let mut list = loaded_list();
+    let (serial, _) = list.begin_run().expect("a spec");
+    list.ran(
+        serial,
+        vec![
+            gone(
+                "Rechnung-2024-03.pdf",
+                "/Users/test/Downloads",
+                4_999,
+                1_731_542_400,
+            ),
+            gone(
+                "Rechnung-2024-04.pdf",
+                "/Users/test/Downloads",
+                4_999,
+                1_731_542_400,
+            ),
+            gone(
+                "Gutschrift-Mai.pdf",
+                "/Users/test/Documents/Telefon",
+                -1_240,
+                1_725_235_200,
+            ),
+            gone(
+                "Rechnung-2024-01.pdf",
+                "/Volumes/ncrs-test-absent-drive/Belege",
+                4_999,
+                1_732_752_000,
+            ),
+        ],
+    );
+    list.begin_edit(0);
+    list
+}
+
+#[test]
+fn the_missing_files_of_a_report_say_where_they_were_and_can_be_taken_out() {
+    matches_snapshot_in(
+        editing_with_missing_files(),
+        "saved_queries_missing_de",
+        Some(MARC_WINDOW),
+    );
+}
+
+#[test]
+fn the_box_counts_the_missing_files_and_makes_the_save_possible() {
+    let mut list = editing_with_missing_files();
+    assert!(!list.has_change());
+    list.toggle_remove_missing();
+    assert!(list.has_change());
+    let request = list.begin_save().expect("a request");
+    assert_eq!(request.forget.len(), 3);
+    assert!(!request.rename);
+}
+
+#[test]
+fn marking_hits_narrows_what_the_save_takes_out() {
+    let mut list = editing_with_missing_files();
+    list.toggle_remove_missing();
+    list.toggle_mark();
+    assert_eq!(list.counted_gone_len(), 1);
+    assert_eq!(list.begin_save().expect("a request").forget.len(), 1);
+}
+
+#[test]
+fn the_cursor_shows_the_folder_of_a_gone_file_and_never_marks_an_absent_drive() {
+    let mut list = editing_with_missing_files();
+    assert!(list.folder_to_show().is_some());
+    list.step_hit_cursor(3);
+    assert!(list.folder_to_show().is_none());
+    list.toggle_mark();
+    assert!(!list.has_marks());
+    assert_eq!(list.counted_gone_len(), 3);
+}
+
+#[test]
+fn tab_walks_from_the_name_over_the_hits_to_the_tick_box_and_round() {
+    use crate::saved_queries::EditFocus;
+    let mut list = editing_with_missing_files();
+    assert_eq!(list.edit_focus(), EditFocus::Hits);
+    list.step_edit_focus(false);
+    assert_eq!(list.edit_focus(), EditFocus::Check);
+    list.step_edit_focus(false);
+    assert_eq!(list.edit_focus(), EditFocus::Name);
+    list.step_edit_focus(true);
+    assert_eq!(list.edit_focus(), EditFocus::Check);
 }

@@ -127,11 +127,7 @@ pub fn inline<'a>(
             },
             title,
             detail: None,
-            lines: if enough {
-                Vec::new()
-            } else {
-                vec![lang.text(note).to_owned()]
-            },
+            lines: vec![lang.text(Msg::ActivityAskNoteEarly).to_owned()],
             fine_print: {
                 let mut lines = Vec::new();
                 if enough && earlier_mails > 0 {
@@ -145,6 +141,7 @@ pub fn inline<'a>(
                 }
                 lines
             },
+            head_link: None,
             note: None,
             buttons: vec![
                 kit::button(lang.text(yes), Some(answer(true)), Tone::Secondary, palette),

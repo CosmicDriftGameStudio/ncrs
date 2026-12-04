@@ -1,5 +1,5 @@
 use crate::app::*;
-use crate::messages::MenuMessage;
+use crate::messages::{MenuMessage, StoreMessage};
 
 /// Which keys the open delete dialog answers to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -25,6 +25,28 @@ pub(in crate::app) fn card_close_message(prompt: &PromptKeyState) -> Option<Mess
         Modal::OcrModels => Some(Message::OcrModels(OcrModelsMessage::Close)),
         Modal::AiModel => Some(Message::AiModel(AiModelMessage::Close)),
         Modal::Grant => Some(Message::Grant(GrantMessage::Later)),
+        Modal::TrialEnded => Some(Message::Store(StoreMessage::LockedLater)),
+        _ => None,
+    }
+}
+
+/// Right unfolds and Left folds the details of an installed model card.
+pub(in crate::app) fn model_details_key(
+    prompt: &PromptKeyState,
+    key: &Key,
+    key_modifiers: Modifiers,
+) -> Option<Message> {
+    if !prompt.model_details_keys || !key_modifiers.is_empty() {
+        return None;
+    }
+    let open = match key.as_ref() {
+        Key::Named(Named::ArrowRight) => true,
+        Key::Named(Named::ArrowLeft) => false,
+        _ => return None,
+    };
+    match prompt.top_modal()? {
+        Modal::OcrModels => Some(Message::OcrModels(OcrModelsMessage::SetDetails(open))),
+        Modal::AiModel => Some(Message::AiModel(AiModelMessage::SetDetails(open))),
         _ => None,
     }
 }
@@ -65,17 +87,52 @@ pub(in crate::app) fn conflict_key(
     key_modifiers: Modifiers,
     scope: KeyScope,
 ) -> Option<Message> {
-    let aborts = || {
-        bound_message(&prompt.keymap, &key, key_modifiers, scope)
-            == Some(Message::Ops(OpsMessage::AbortJob))
-    };
-    ncrs_ops::keys::conflict_key(&key, key_modifiers, aborts).map(|pressed| match pressed {
+    let bound = || ops_bound(&prompt.keymap, &key, key_modifiers, scope);
+    ncrs_ops::keys::conflict_key(&key, key_modifiers, bound).map(|pressed| match pressed {
         ConflictKey::Answer(choice) => {
             Message::from(ncrs_ops::OpsMessage::TransferConflict(choice))
         }
         ConflictKey::ToggleAll => Message::from(ncrs_ops::OpsMessage::ToggleConflictAll),
+        ConflictKey::ToggleLists => Message::Ops(OpsMessage::ToggleLists),
         ConflictKey::Dialog(dialog) => dialog_message(dialog),
     })
+}
+
+/// What a press is bound to, as far as the copy, conflict and progress overlays
+/// care. The keys of their own are panel keys: a search toggle on the same chord
+/// must not take them while a search is open.
+fn ops_bound(keymap: &Keymap, key: &Key, key_modifiers: Modifiers, scope: KeyScope) -> OpsBound {
+    let classify = |message| match message {
+        Some(Message::Quit) => OpsBound::Quit,
+        Some(Message::Ops(OpsMessage::AbortJob)) => OpsBound::AbortJob,
+        Some(Message::Ops(OpsMessage::ToggleLists)) => OpsBound::ToggleLists,
+        Some(Message::Ops(OpsMessage::TransferDialog(TransferDialogMessage::NextPolicy))) => {
+            OpsBound::NextPolicy
+        }
+        _ => OpsBound::Other,
+    };
+    match classify(bound_message(keymap, key, key_modifiers, scope)) {
+        OpsBound::Other => classify(bound_message(keymap, key, key_modifiers, KeyScope::Panel)),
+        found => found,
+    }
+}
+
+/// The copy dialog's own keys, resolved as the key routing does it, for the
+/// target field to claim before it types their character.
+pub fn transfer_key_for_press(
+    keymap: &Keymap,
+    key: Key,
+    physical_key: keyboard::key::Physical,
+    modifiers: Modifiers,
+) -> Option<ncrs_ops::OpsMessage> {
+    let bound_key = binding_key(key, physical_key, modifiers);
+    match bound_message(keymap, &bound_key, modifiers, KeyScope::Panel)? {
+        Message::Ops(
+            message @ (OpsMessage::ToggleLists
+            | OpsMessage::TransferDialog(TransferDialogMessage::NextPolicy)),
+        ) => Some(message),
+        _ => None,
+    }
 }
 
 pub(in crate::app) fn transfer_overlay_key(
@@ -84,11 +141,7 @@ pub(in crate::app) fn transfer_overlay_key(
     key_modifiers: Modifiers,
     scope: KeyScope,
 ) -> Option<Message> {
-    let bound = || match bound_message(&prompt.keymap, key, key_modifiers, scope) {
-        Some(Message::Quit) => OpsBound::Quit,
-        Some(Message::Ops(OpsMessage::AbortJob)) => OpsBound::AbortJob,
-        _ => OpsBound::Other,
-    };
+    let bound = || ops_bound(&prompt.keymap, key, key_modifiers, scope);
     ncrs_ops::keys::transfer_overlay_key(
         prompt.transfer_dialog,
         key,
@@ -98,6 +151,7 @@ pub(in crate::app) fn transfer_overlay_key(
     .map(|pressed| match pressed {
         TransferOverlayKey::Dialog(message) => Message::Ops(OpsMessage::TransferDialog(message)),
         TransferOverlayKey::Button(button) => dialog_message(button),
+        TransferOverlayKey::ToggleLists => Message::Ops(OpsMessage::ToggleLists),
         TransferOverlayKey::AbortJob => Message::Ops(OpsMessage::AbortJob),
         TransferOverlayKey::Quit => Message::Quit,
     })
@@ -224,7 +278,8 @@ fn settings_focus_key(key: &Key, modifiers: Modifiers) -> Option<FocusKey> {
         Key::Named(Named::ArrowDown) => Some(FocusKey::Down),
         Key::Named(Named::ArrowLeft) => Some(FocusKey::Left),
         Key::Named(Named::ArrowRight) => Some(FocusKey::Right),
-        Key::Named(Named::Enter | Named::Space) => Some(FocusKey::Press),
+        Key::Named(Named::Enter) => Some(FocusKey::Press),
+        Key::Named(Named::Space) => Some(FocusKey::Space),
         _ => None,
     }
 }
@@ -269,10 +324,35 @@ pub(in crate::app) fn settings_key(
     if matches!(key.as_ref(), Key::Named(Named::Escape)) {
         return None;
     }
+    if prompt.saved_query_edit {
+        if let Some(message) = ncrs_hermes_ui::keys::saved_query_edit_key(key, key_modifiers) {
+            return Some(message.into());
+        }
+    }
+    if prompt.tags_menu && key_modifiers.is_empty() {
+        if let Some(message) = ncrs_hermes_ui::keys::tags_row_menu_key(key) {
+            return Some(Message::from(message));
+        }
+    }
     if prompt.activity_page && key_modifiers.is_empty() {
         if let Some(message) = ncrs_hermes_ui::keys::activity_dialog_key(key) {
             return Some(Message::from(message));
         }
+    }
+    if prompt.activity_open {
+        if let Some(message) = ncrs_hermes_ui::keys::activity_page_key(key, key_modifiers) {
+            return Some(Message::from(message));
+        }
+    }
+    if prompt.read_errors_open {
+        if let Some(message) = read_errors_key(key, key_modifiers) {
+            return Some(message);
+        }
+    }
+    let backspace =
+        matches!(key.as_ref(), Key::Named(Named::Backspace)) && key_modifiers.is_empty();
+    if backspace && prompt.appearance_page {
+        return Some(Message::Settings(SettingsMessage::FocusKey(FocusKey::Back)));
     }
     if let Some(focus_key) = settings_focus_key(key, key_modifiers) {
         return Some(Message::Settings(SettingsMessage::FocusKey(focus_key)));
@@ -283,6 +363,27 @@ pub(in crate::app) fn settings_key(
     match ncrs_settings::keys::settings_key(key, || bound().is_some())? {
         SettingsKey::Close => Some(Message::Settings(SettingsMessage::Close)),
         SettingsKey::Bound => bound(),
+    }
+}
+
+/// The read errors page: R reads the file under the cursor again, ⌘C copies its technical
+/// message and Shift+Right opens every group.
+fn read_errors_key(key: &Key, key_modifiers: Modifiers) -> Option<Message> {
+    use ncrs_hermes_ui::ReadErrorCursorKey;
+    let status = |message| Some(Message::FilingStatus(message));
+    match key.as_ref() {
+        Key::Character(typed) if key_modifiers.is_empty() && typed.eq_ignore_ascii_case("r") => {
+            status(FilingStatusMessage::CursorKey(
+                ReadErrorCursorKey::ProcessAgain,
+            ))
+        }
+        Key::Character(typed) if key_modifiers == Modifiers::COMMAND && typed == "c" => status(
+            FilingStatusMessage::CursorKey(ReadErrorCursorKey::CopyReason),
+        ),
+        Key::Named(Named::ArrowRight) if key_modifiers == Modifiers::SHIFT => {
+            status(FilingStatusMessage::OpenAllGroups)
+        }
+        _ => None,
     }
 }
 

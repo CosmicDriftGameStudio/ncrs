@@ -30,6 +30,8 @@ pub struct ConfirmButton<'a> {
 pub struct Confirm<'a, M> {
     pub title: String,
     pub body: String,
+    /// The consequence in a line of its own, in bold, under the body.
+    pub note: Option<String>,
     /// What goes: the names, a count, the sizes.
     pub list: Option<Element<'a, M>>,
     pub cancel: ConfirmButton<'a>,
@@ -97,6 +99,14 @@ pub fn confirm_dialog_banded<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let mut content = column![kit::paragraph(confirm.body, palette)].spacing(spacing::M);
+    if let Some(note) = confirm.note {
+        content = content.push(kit::paragraph_with_bold(
+            String::new(),
+            note,
+            String::new(),
+            palette,
+        ));
+    }
     if let Some(list) = confirm.list {
         content = content.push(list);
     }
@@ -144,6 +154,14 @@ pub fn confirm_dialog<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let mut content = column![kit::paragraph(confirm.body, palette)].spacing(spacing::LINE_GAP);
+    if let Some(note) = confirm.note {
+        content = content.push(kit::paragraph_with_bold(
+            String::new(),
+            note,
+            String::new(),
+            palette,
+        ));
+    }
     if let Some(list) = confirm.list {
         content = content.push(list);
     }

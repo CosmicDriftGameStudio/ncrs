@@ -251,7 +251,7 @@ pub fn file_row<'a, M: Clone + 'a>(
         HermesCell::<M>::fit_tags(
             cell_of.tags(),
             cell_of.panel_width(),
-            columns.fixed_width(),
+            cell_of.columns_beside_name(columns.fixed_width()),
             name.chars().count(),
         )
     });
@@ -259,7 +259,10 @@ pub fn file_row<'a, M: Clone + 'a>(
     let shown_name = match (hermes.as_ref(), fitted.as_ref()) {
         (Some(cell_of), Some(_)) => format::fit_middle(
             &name,
-            HermesCell::<M>::name_room(cell_of.panel_width(), columns.fixed_width()) as f32
+            HermesCell::<M>::name_room(
+                cell_of.panel_width(),
+                cell_of.columns_beside_name(columns.fixed_width()),
+            ) as f32
                 * HermesCell::<M>::name_char_width(),
             font_size::FILE,
         ),
@@ -369,7 +372,7 @@ pub fn file_row<'a, M: Clone + 'a>(
         None => row![prefix].extend(cells),
     }
     .align_y(alignment::Vertical::Center);
-    if let Some(status_cell) = hermes {
+    if let Some(status_cell) = hermes.filter(|cell_of| cell_of.status_column) {
         content = content.push(status_cell.status());
     }
     match compare {
@@ -450,6 +453,8 @@ pub struct HermesCell<'a, M> {
     mail_label: Option<String>,
     /// The row text colour on a cursor or marked row: icons and counts take it instead of their meaning colours.
     ink: Option<Color>,
+    /// Whether the trailing status cell is drawn; without it its room goes to the name.
+    status_column: bool,
     _message: std::marker::PhantomData<&'a M>,
 }
 
@@ -486,6 +491,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
             panel_width,
             mail_label: None,
             ink: None,
+            status_column: true,
             _message: std::marker::PhantomData,
         }
     }
@@ -496,6 +502,22 @@ impl<'a, M: 'a> HermesCell<'a, M> {
     pub fn with_mail_mark(mut self, label: String) -> Self {
         self.mail_label = Some(label);
         self
+    }
+
+    /// Draws only the chips after the name, with no status cell at the end of the row.
+    #[must_use]
+    pub const fn chips_only(mut self) -> Self {
+        self.status_column = false;
+        self
+    }
+
+    /// What the columns beside the name take; the status cell counts only when it is drawn.
+    fn columns_beside_name(&self, columns_width: f32) -> f32 {
+        if self.status_column {
+            columns_width
+        } else {
+            columns_width - HERMES_COLUMN_WIDTH
+        }
     }
 
     fn tags(&self) -> &ShownTags {

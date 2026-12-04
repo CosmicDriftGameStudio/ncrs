@@ -11,9 +11,11 @@ use crate::message::{SettingChange, SettingsMessage};
 use ncrs_config::config::{same_folder, Filing, FilingLocation, OwnDetail};
 use ncrs_intake::LocationMode;
 use ncrs_pipeline::Load;
-use ncrs_ui_kit::list_kit::segmented_some_unavailable;
 
 pub fn index_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
+    if super::index_setup_page::has_no_index(view) {
+        return super::index_setup_page::setup_groups(view);
+    }
     let lang = view.lang;
     let mut groups = vec![
         titled(Msg::SettingsIndexSectionRead, None, read_rows(view), view),
@@ -46,7 +48,7 @@ pub fn index_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     groups
 }
 
-fn titled<'a>(
+pub(in crate::settings::view) fn titled<'a>(
     title: Msg,
     intro: Option<Msg>,
     rows: Vec<SettingRow<'a>>,
@@ -70,7 +72,7 @@ fn text_row<'a>(
 }
 
 /// The filing settings as the file says them, else as the module runs them.
-fn filing_of<'a>(view: &SettingsView<'a>) -> &'a Filing {
+pub(in crate::settings::view) fn filing_of<'a>(view: &SettingsView<'a>) -> &'a Filing {
     view.state
         .config()
         .map_or(view.filing, |config| &config.filing)
@@ -92,7 +94,7 @@ fn sorting_role(location: &FilingLocation, filing: &Filing) -> Option<Msg> {
     }
 }
 
-fn folder_name(location: &FilingLocation) -> String {
+pub(in crate::settings::view) fn folder_name(location: &FilingLocation) -> String {
     location
         .path
         .file_name()
@@ -101,14 +103,17 @@ fn folder_name(location: &FilingLocation) -> String {
         .into_owned()
 }
 
-fn folder_is_disconnected(location: &FilingLocation, view: &SettingsView<'_>) -> bool {
+pub(in crate::settings::view) fn folder_is_disconnected(
+    location: &FilingLocation,
+    view: &SettingsView<'_>,
+) -> bool {
     view.facts.disconnected.contains(&location.path)
 }
 
 /// The line of a folder: its name, where it is with how many documents the
 /// index holds from it when `files` says so, and a warning when its drive is
 /// not connected. `buttons` act on it.
-fn folder_row<'a>(
+pub(in crate::settings::view) fn folder_row<'a>(
     location: &FilingLocation,
     status: Option<String>,
     files: Option<usize>,
@@ -141,7 +146,10 @@ fn folder_row<'a>(
     }
 }
 
-fn remove_folder_button(location: &FilingLocation, view: &SettingsView<'_>) -> RowButton<Message> {
+pub(in crate::settings::view) fn remove_folder_button(
+    location: &FilingLocation,
+    view: &SettingsView<'_>,
+) -> RowButton<Message> {
     RowButton::new(
         view.lang.text(Msg::SettingsRemove),
         Some(SettingsMessage::RemoveFolder(location.path.clone())),
@@ -171,9 +179,9 @@ pub fn add_folder_row<'a>(
     )
 }
 
-fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
+pub(in crate::settings::view) fn scope_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     let lang = view.lang;
-    let scope = segmented_some_unavailable(
+    let scope = ncrs_ui_kit::list_kit::segmented_with_lock(
         &[
             (lang.text(Msg::SettingsIndexScopeAll), None),
             (
@@ -182,18 +190,24 @@ fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
             ),
         ],
         1,
+        Some(0),
         view.palette,
     );
-    let filing = filing_of(view);
-    let locations = &filing.locations;
-    let mut rows = vec![text_row(
+    text_row(
         lang.text(Msg::SettingsIndexRowScope).to_owned(),
         Some(lang.text(Msg::SettingsIndexScopeOnlyHint).to_owned()),
         scope,
     )
     .keyed(RowKey::Press(SettingsMessage::Select(
         SettingsFeature::Index,
-    )))];
+    )))
+}
+
+fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
+    let lang = view.lang;
+    let filing = filing_of(view);
+    let locations = &filing.locations;
+    let mut rows = vec![scope_row(view)];
     let (used_for_sorting, only_read): (Vec<_>, Vec<_>) = locations
         .iter()
         .map(|location| (location, sorting_role(location, filing)))
@@ -282,7 +296,9 @@ pub fn remove_model_button<'a>(kind: ModelKind, view: &SettingsView<'a>) -> Elem
     )
 }
 
-fn ocr_section_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
+pub(in crate::settings::view) fn ocr_section_rows<'a>(
+    view: &SettingsView<'a>,
+) -> Vec<SettingRow<'a>> {
     let lang = view.lang;
     let palette = view.palette;
     let mut rows = Vec::new();
@@ -409,6 +425,33 @@ pub fn own_detail_row<'a>(detail: OwnDetail, view: &SettingsView<'a>) -> Setting
     }
 }
 
+pub(in crate::settings::view) fn load_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
+    let lang = view.lang;
+    let loads = [
+        (Msg::SettingsIndexLoadGentle, Load::Gentle),
+        (Msg::SettingsIndexLoadBalanced, Load::Balanced),
+        (Msg::SettingsIndexLoadFull, Load::Full),
+    ];
+    let options: Vec<(&str, Message)> = loads
+        .iter()
+        .map(|&(label, load)| (lang.text(label), change(SettingChange::Load(load))))
+        .collect();
+    let chosen = loads
+        .iter()
+        .position(|&(_, load)| load == view.filing.load)
+        .unwrap_or(loads.len());
+    simple_row(
+        Msg::SettingsIndexRowLoad,
+        Some(Msg::SettingsIndexRowLoadNote),
+        kit::segmented(&options, chosen, true, view.palette),
+        lang,
+    )
+    .keyed_maybe(choice_key(
+        options.iter().map(|(_, message)| message.clone()).collect(),
+        chosen,
+    ))
+}
+
 fn state_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
     let lang = view.lang;
     let palette = view.palette;
@@ -458,19 +501,6 @@ fn state_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
         Tone::Secondary,
         palette,
     );
-    let loads = [
-        (Msg::SettingsIndexLoadGentle, Load::Gentle),
-        (Msg::SettingsIndexLoadBalanced, Load::Balanced),
-        (Msg::SettingsIndexLoadFull, Load::Full),
-    ];
-    let options: Vec<(&str, Message)> = loads
-        .iter()
-        .map(|&(label, load)| (lang.text(label), change(SettingChange::Load(load))))
-        .collect();
-    let chosen = loads
-        .iter()
-        .position(|&(_, load)| load == view.filing.load)
-        .unwrap_or(loads.len());
     let mut rows = vec![
         text_row(
             counts,
@@ -479,16 +509,7 @@ fn state_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
             pause,
         )
         .keyed(RowKey::Press(SettingsMessage::TogglePause)),
-        simple_row(
-            Msg::SettingsIndexRowLoad,
-            Some(Msg::SettingsIndexRowLoadNote),
-            kit::segmented(&options, chosen, true, palette),
-            lang,
-        )
-        .keyed_maybe(choice_key(
-            options.iter().map(|(_, message)| message.clone()).collect(),
-            chosen,
-        )),
+        load_row(view),
     ];
     if facts.unreadable > 0 {
         let text = match facts.unreadable {

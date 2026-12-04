@@ -2,7 +2,7 @@
 
 use ncrs_i18n::{Language, Msg};
 
-fn block_name(name: &str, lang: Language) -> Option<&'static str> {
+pub fn block_name(name: &str, lang: Language) -> Option<&'static str> {
     let key = match name {
         "year" => Msg::FilingPiecesFieldYear,
         "month" => Msg::FilingPiecesFieldMonth,
@@ -15,6 +15,11 @@ fn block_name(name: &str, lang: Language) -> Option<&'static str> {
         _ => return None,
     };
     Some(lang.text(key))
+}
+
+/// What the block `{name}` is called in the user's language.
+pub fn block_label(name: &str, lang: Language) -> Option<&'static str> {
+    block_name(name, lang)
 }
 
 /// The folders of the pattern, for example "Firma A / Year / Sender"; a file

@@ -80,6 +80,7 @@ pub fn transfer_checked(
     };
     let sources = open.sources().to_vec();
     let policy = open.policy();
+    let (same_names, scan_bytes) = (open.same_names().len(), open.scan().map(|scan| scan.bytes));
     if let Some(refusal) = unreachable_server_text(ctx.remote, &target, ctx.lang) {
         return actions(vec![Action::ShowError(refusal)]);
     }
@@ -87,6 +88,8 @@ pub fn transfer_checked(
         return busy_notice(ctx);
     }
     ops.transfer_dialog = None;
+    ops.same_names_total = same_names;
+    ops.transfer_scan_bytes = scan_bytes;
     let (started, asked) = start_validated_transfer(ops, kind, sources, target, policy, ctx);
     (Task::batch([release_focus(), started]), asked)
 }

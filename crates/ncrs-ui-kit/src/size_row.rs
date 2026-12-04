@@ -21,6 +21,9 @@ const PATH_CHARS: usize = 60;
 
 /// How many characters of a check that stays on one line show; the rest is an ellipsis.
 const CHECK_LINE_CHARS: usize = 32;
+/// The shares of the name with its path and of the reason in a slim row.
+const SLIM_NAME_PORTION: u16 = 3;
+const SLIM_REASON_PORTION: u16 = 2;
 const TICK_CELL: f32 = 28.0;
 const BAR_PORTIONS: u16 = 1000;
 const BAR_HEIGHT: f32 = 8.0;
@@ -288,6 +291,8 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
             SlimCells {
                 tick,
                 names,
+                reason: item.reason,
+                dim_ink,
                 size_text: item.size_text,
                 ink,
                 cursor: item.cursor,
@@ -482,6 +487,9 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
 struct SlimCells<'a, M> {
     tick: Element<'a, M>,
     names: Element<'a, M>,
+    /// The plain-language line of the row, dim, between the names and the check.
+    reason: String,
+    dim_ink: Color,
     size_text: String,
     ink: Color,
     cursor: bool,
@@ -510,7 +518,18 @@ fn slim_row<'a, M: Clone + 'a>(slim: SlimCells<'a, M>, palette: &Palette) -> Ele
     };
     let mut cells = row![
         container(slim.tick).width(TICK_CELL),
-        container(slim.names).width(Length::Fill).clip(true),
+        container(slim.names)
+            .width(Length::FillPortion(SLIM_NAME_PORTION))
+            .clip(true),
+        container(ellipsis_line(
+            slim.reason,
+            font_size::SMALL,
+            crate::APP_FONT,
+            slim.dim_ink,
+            CutAt::End,
+        ))
+        .width(Length::FillPortion(SLIM_REASON_PORTION))
+        .clip(true),
         check_cell,
         container(size_cell(slim.size_text, slim.ink, slim.gone))
             .width(SIZE_COLUMN_WIDTH)

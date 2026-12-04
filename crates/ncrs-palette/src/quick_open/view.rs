@@ -65,7 +65,10 @@ pub fn view<'a>(
             ),
         );
         rows.push(picker::group_header(
-            lang.text(Msg::QuickopenDocuments),
+            &fill_template(
+                lang.text(Msg::QuickopenDocuments),
+                &[("{count}", &quick_open.documents().len().to_string())],
+            ),
             &[],
             palette,
         ));

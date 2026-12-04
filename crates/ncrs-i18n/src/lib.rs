@@ -369,6 +369,8 @@ mod tests {
                 // The abbreviation for seconds is the same in German.
                 | Msg::SpaceTookSeconds
                 | Msg::SettingsUsageTokens
+                // The word Cache is the same in German.
+                | Msg::SettingsUsageColCache
                 | Msg::RulesFormName
                 // The name Hermes leads the status line in both languages.
                 | Msg::HermesStatusPrefix
@@ -384,7 +386,14 @@ mod tests {
                 | Msg::BatchRenameColumnProblem
                 // Only placeholders and an arrow, or two file patterns: nothing to translate.
                 | Msg::SortingStateRule
-                | Msg::ActivityPageMailFiled
+                | Msg::ActivityPageRunFacts
+                | Msg::PermissionsSummaryEntries
+                | Msg::PermissionsSummaryWhat
+                | Msg::TransferReplaceOlderIn
+                | Msg::TransferProgressPercent
+                // The product name Git is not translated.
+                | Msg::ContextMenuSubGit
+                | Msg::ActivityPageRecentRun
                 | Msg::ActivityPagePlanNamed
                 | Msg::RulesMailConfirmFolderShown
                 // "h" and "min" are the same abbreviations in German.

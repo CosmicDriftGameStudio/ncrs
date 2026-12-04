@@ -15,7 +15,7 @@ use crate::permissions_flow::{permissions_done, update_permissions};
 use crate::prompt_flow::{prompt_finished, submit_create_prompt};
 use crate::rename_flow::rename_done;
 use crate::state::Ops;
-use crate::transfer_flow::{answer_conflict, transfer_row_done};
+use crate::transfer_flow::{answer_conflict, conflict_overlap, transfer_row_done};
 use crate::trash_flow::update_trash_flow;
 use crate::view_copy_flow::view_extracted;
 
@@ -57,6 +57,23 @@ pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome 
             ops.conflict_all = !ops.conflict_all;
             idle()
         }
+        OpsMessage::ToggleLists => {
+            let list = ops.list_toggle_message();
+            update(ops, list, ctx)
+        }
+        OpsMessage::ToggleConflictList => {
+            ops.conflict_context.list_open = !ops.conflict_context.list_open;
+            idle()
+        }
+        OpsMessage::ToggleDecisionList => {
+            ops.decisions.list_open = !ops.decisions.list_open;
+            idle()
+        }
+        OpsMessage::ConflictOverlap {
+            generation,
+            index,
+            overlap,
+        } => conflict_overlap(ops, generation, index, overlap),
         OpsMessage::DeleteCancel => {
             ops.delete_dialog = None;
             idle()

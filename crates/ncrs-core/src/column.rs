@@ -57,9 +57,9 @@ impl Column {
         Column::ALL.into_iter().find(|column| column.key() == key)
     }
 
-    /// Owner and group exist only where files have a numeric owner.
+    /// Permissions, owner and group exist only where files have a Unix mode and a numeric owner.
     pub fn on_this_system(self) -> bool {
-        cfg!(unix) || !matches!(self, Column::Owner | Column::Group)
+        cfg!(unix) || !matches!(self, Column::Permissions | Column::Owner | Column::Group)
     }
 
     pub fn sort_column(self) -> Option<SortColumn> {

@@ -165,7 +165,9 @@ fn banner_head<'a, M: Clone + 'a>(
     let mut state_row = Row::new()
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
-    let status_wraps = !head.status.is_empty() && head.detail.is_empty();
+    // With buttons behind it the status takes the room that is left and wraps, so they stay whole.
+    let status_wraps =
+        !head.status.is_empty() && (head.detail.is_empty() || !head.actions.is_empty());
     if status_wraps {
         state_row = state_row.push(
             text(head.status)

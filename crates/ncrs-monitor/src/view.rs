@@ -257,7 +257,7 @@ fn drives_block<'a>(
                     TableCell {
                         text: size_compact_gb(shown, lang),
                         color: (state.drive_focus != Some(position)).then_some(color),
-                        cut: false,
+                        ..TableCell::plain(String::new())
                     },
                     TableCell::plain(size_compact_gb(drive.total, lang)),
                     TableCell::plain(rate_or_dash(drive.read_per_second, bits, lang)),

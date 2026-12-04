@@ -33,6 +33,9 @@ pub enum Extracted {
     NotApplicable,
 }
 
+/// What `TextError::Unreadable` says after the path for a PDF that asks for a password.
+pub const PASSWORD_PROTECTED: &str = "the file is password-protected";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TextError {

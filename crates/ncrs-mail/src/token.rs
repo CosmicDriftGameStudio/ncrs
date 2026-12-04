@@ -4,7 +4,7 @@ use std::time::Duration;
 use jsonc_parser::{parse_to_value, JsonValue, ParseOptions};
 use zeroize::Zeroizing;
 
-use crate::error::MailError;
+use crate::error::{Detail, MailError};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_ANSWER_BYTES: u64 = 64 * 1024;
@@ -125,8 +125,9 @@ pub fn post_token_form(url: &str, form: &[(&str, &str)]) -> Result<TokenSet, Mai
 fn network_error(error: ureq::Error) -> MailError {
     match error {
         ureq::Error::Timeout(_) => MailError::TimedOut,
-        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed | ureq::Error::Io(_) => {
-            MailError::Unreachable
+        ureq::Error::HostNotFound => MailError::HostNotFound(Detail::default()),
+        ureq::Error::ConnectionFailed | ureq::Error::Io(_) => {
+            MailError::Unreachable(Detail::default())
         }
         other => MailError::Protocol(other.to_string()),
     }

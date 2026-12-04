@@ -13,16 +13,16 @@ use ncrs_ui_kit::account_table::{account_table, AccountColumn, AccountRow, Run, 
 use ncrs_ui_kit::format::{grouped, size_compact};
 use ncrs_ui_kit::setting_rows::RowLayout;
 
-/// How wide the six columns are: account, sync, sign-in, folders and period are as wide as their
-/// longest words need (an address, the state and the time of the last sync, “App password · Gmail”,
-/// “12 months · from 2024-03-12”); sync comes second so a narrow window still shows it. The index
-/// takes what is left: its figures and the button “Sign in again” stand side by side.
-const COLUMN_WIDTHS: [Length; 6] = [
-    Length::Fixed(280.0),
-    Length::Fixed(310.0),
-    Length::Fixed(145.0),
-    Length::Fixed(110.0),
+/// How wide the five columns are: account, sync, folders and period are as wide as their longest
+/// words need (an address, the state and the time of the last sync, “12 months · from
+/// 2024-03-12”); sync comes second so a narrow window still shows it. The index takes what is
+/// left: its figures and the button “Sign in again” stand side by side. How a mailbox signs in
+/// is in the head of its details card, not a column.
+const COLUMN_WIDTHS: [Length; 5] = [
+    Length::Fixed(355.0),
+    Length::Fixed(385.0),
     Length::Fixed(170.0),
+    Length::Fixed(185.0),
     Length::Fill,
 ];
 
@@ -84,14 +84,6 @@ pub fn since_text(since: MailSince, lang: Language) -> String {
         ),
         known => lang.text(since_label(known)).to_owned(),
     }
-}
-
-pub(in crate::settings::view) fn login_text(kind: MailKind, lang: Language) -> &'static str {
-    lang.text(match kind {
-        MailKind::Outlook => Msg::SettingsAccountsAuthOutlook,
-        MailKind::Gmail => Msg::SettingsAccountsAuthGmail,
-        MailKind::Imap => Msg::SettingsAccountsAuthImap,
-    })
 }
 
 pub(in crate::settings::view) fn range_text(
@@ -261,19 +253,25 @@ pub fn table_row<'a>(
     chosen_id: &str,
 ) -> SettingRow<'a> {
     let (lang, palette) = (view.lang, view.palette);
-    let titles = [
-        Msg::SettingsAccountsColAccount,
-        Msg::SettingsAccountsColSync,
-        Msg::SettingsAccountsColLogin,
-        Msg::SettingsAccountsColFolders,
-        Msg::SettingsAccountsColRange,
-        Msg::SettingsAccountsColIndex,
+    let heads = [
+        (Msg::SettingsAccountsColAccount, None),
+        (
+            Msg::SettingsAccountsColSync,
+            Some(Msg::SettingsAccountsColSyncHint),
+        ),
+        (Msg::SettingsAccountsColFolders, None),
+        (Msg::SettingsAccountsColRange, None),
+        (
+            Msg::SettingsAccountsColIndex,
+            Some(Msg::SettingsAccountsColIndexHint),
+        ),
     ];
-    let columns: Vec<AccountColumn> = titles
+    let columns: Vec<AccountColumn> = heads
         .into_iter()
         .zip(COLUMN_WIDTHS)
-        .map(|(title, width)| AccountColumn {
+        .map(|((title, hint), width)| AccountColumn {
             title: lang.text(title).to_owned(),
+            hint: hint.map(|key| lang.text(key).to_owned()),
             width,
         })
         .collect();
@@ -290,7 +288,6 @@ pub fn table_row<'a>(
                         Run::new(account.address.clone(), RunTone::Dim),
                     ],
                     sync_runs(state, failed, sync_text(account, facts, lang)),
-                    plain(login_text(account.kind, lang).to_owned()),
                     plain(folders_text(account, facts, lang)),
                     plain(range_text(account, facts, lang)),
                     plain(index_text(facts, lang)),

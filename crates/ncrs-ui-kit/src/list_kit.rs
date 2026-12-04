@@ -29,6 +29,19 @@ pub fn segmented_with_lock<'a, M: Clone + 'a>(
     locked: Option<usize>,
     palette: &Palette,
 ) -> Element<'a, M> {
+    segmented_marked(options, selected, locked, false, palette)
+}
+
+/// As [`segmented_with_lock`]; on the cursor row (`is_cursor`) the segments take the selection's
+/// ink and the chosen one is inverted.
+pub fn segmented_marked<'a, M: Clone + 'a>(
+    options: &[(&str, Option<M>)],
+    selected: usize,
+    locked: Option<usize>,
+    is_cursor: bool,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let colors = *palette;
     let segments = options
         .iter()
         .enumerate()
@@ -48,10 +61,19 @@ pub fn segmented_with_lock<'a, M: Clone + 'a>(
                 .padding([0.0, SEGMENT_PADDING_X])
                 .height(size::ROW)
                 .on_press_maybe(message.clone())
-                .style(theme::segment_button(palette, index == selected))
+                .style(move |theme: &iced::Theme, status| {
+                    if is_cursor {
+                        theme::segment_button_on_cursor(&colors, index == selected)(theme, status)
+                    } else {
+                        theme::segment_button(&colors, index == selected)(theme, status)
+                    }
+                })
                 .into()
         });
-    container(Row::with_children(segments))
-        .style(theme::segment_group(palette))
-        .into()
+    let group = container(Row::with_children(segments));
+    if is_cursor {
+        group.style(theme::segment_group_on_cursor(palette)).into()
+    } else {
+        group.style(theme::segment_group(palette)).into()
+    }
 }

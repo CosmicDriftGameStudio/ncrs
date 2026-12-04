@@ -22,6 +22,8 @@ pub struct MailStateBox<'a, 'f, M> {
     pub moved: &'f str,
     /// The last line in the plain ink, empty for none.
     pub recognized: &'f str,
+    /// The dim last line: what the rule looks for; empty for none.
+    pub rule_when: &'f str,
 }
 
 impl<M> std::fmt::Debug for MailStateBox<'_, '_, M> {
@@ -65,6 +67,7 @@ pub fn mail_state_box<'a, M: Clone + 'a>(
     for (words, ink) in [
         (content.moved, palette.dim_text),
         (content.recognized, palette.text),
+        (content.rule_when, palette.dim_text),
     ] {
         if !words.is_empty() {
             lines = lines.push(row![Space::new().width(indent), line(words, ink)]);

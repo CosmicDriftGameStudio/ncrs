@@ -71,7 +71,10 @@ async fn the_last_tick_is_the_finished_one() {
         "expected more than one tick, got {}",
         ticks.len()
     );
-    assert_eq!(ticks.last().copied(), Some(Tick { done: 6, total: 6 }));
+    assert_eq!(
+        ticks.last().map(|tick| (tick.done, tick.total)),
+        Some((6, 6))
+    );
 }
 
 #[test]
@@ -86,11 +89,8 @@ fn a_flood_of_small_steps_sends_few_ticks_and_the_finished_one() {
     let ticks: Vec<Tick> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
     assert!(ticks.len() < 100, "{} ticks", ticks.len());
     assert_eq!(
-        ticks.last().copied(),
-        Some(Tick {
-            done: 5000,
-            total: 5000
-        })
+        ticks.last().map(|tick| (tick.done, tick.total)),
+        Some((5000, 5000))
     );
 }
 
@@ -172,7 +172,8 @@ async fn a_source_inside_an_archive_is_copied_out_with_progress() {
 
     assert_eq!(done, 1);
     assert_eq!(fs::read(dst.join("doc.txt")).unwrap(), b"content");
-    assert_eq!(rx.try_recv().ok(), Some(Tick { done: 1, total: 1 }));
+    let only = rx.try_recv().ok().map(|tick| (tick.done, tick.total));
+    assert_eq!(only, Some((1, 1)));
     assert!(archive.is_file(), "the archive stays");
 }
 

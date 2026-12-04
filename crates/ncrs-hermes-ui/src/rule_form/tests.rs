@@ -555,3 +555,83 @@ fn switching_the_mail_move_off_leaves_the_mail_and_keeps_the_folder_text() {
     assert_eq!(form.mail_write(), MailWrite::default());
     assert_eq!(form.mail_move_to, "Filed");
 }
+
+#[test]
+fn the_button_of_an_unknown_block_puts_the_block_it_meant_in_its_place() {
+    let mut form = filled_new();
+    form.update(RuleFormMessage::Pattern("{year}/{absender}".to_owned()));
+    assert_eq!(form.error_count(), 1);
+
+    form.update(RuleFormMessage::FixUnknownBlock("sender"));
+
+    assert_eq!(form.pattern, "{year}/{sender}");
+    assert_eq!(form.error_count(), 0);
+}
+
+#[test]
+fn every_red_place_of_the_form_counts_once() {
+    let mut form = filled_new();
+    form.update(RuleFormMessage::Pattern("{nope}".to_owned()));
+    form.update(RuleFormMessage::Condition(ConditionEdit::Value(
+        0,
+        String::new(),
+    )));
+    assert!(form.save_request().is_none());
+
+    assert!(form.error_count() >= 2, "{}", form.error_count());
+}
+
+#[test]
+fn a_refused_save_points_to_the_first_red_place_and_enter_goes_on_to_the_next() {
+    let mut form = filled_new();
+    form.update(RuleFormMessage::Pattern("{nope}".to_owned()));
+    form.update(RuleFormMessage::Condition(ConditionEdit::Value(
+        0,
+        String::new(),
+    )));
+    assert_eq!(form.red_spots(), vec![RedSpot::Pattern]);
+    assert!(form.save_request().is_none());
+
+    assert_eq!(
+        form.red_spots(),
+        vec![RedSpot::Condition(0), RedSpot::Pattern]
+    );
+    assert_eq!(form.first_red_spot(), Some(RedSpot::Condition(0)));
+    assert_eq!(form.next_red_spot(), Some(RedSpot::Condition(0)));
+    assert_eq!(form.next_red_spot(), Some(RedSpot::Pattern));
+    assert_eq!(form.next_red_spot(), Some(RedSpot::Condition(0)));
+}
+
+#[test]
+fn a_form_without_a_red_place_points_nowhere() {
+    let mut form = filled_new();
+    assert!(form.save_request().is_some());
+
+    assert_eq!(form.first_red_spot(), None);
+    assert_eq!(form.next_red_spot(), None);
+}
+
+#[test]
+fn the_folders_offered_are_those_of_the_account_the_rule_is_about() {
+    let choice = |account: &str, folder: &str| MailFolderChoice {
+        account: account.to_owned(),
+        folder: folder.to_owned(),
+        label: folder.to_owned(),
+    };
+    let all = [choice("privat", "Arzt"), choice("firma", "Belege")];
+    let mut form = RuleForm::new();
+    form.offer_mail_folders(&all);
+    assert!(form.mail_folders.is_empty());
+
+    form.update(RuleFormMessage::Condition(ConditionEdit::Kind(
+        0,
+        ConditionKind::Account,
+    )));
+    form.update(RuleFormMessage::Condition(ConditionEdit::Value(
+        0,
+        "privat".to_owned(),
+    )));
+    form.offer_mail_folders(&all);
+
+    assert_eq!(form.mail_folders, vec![choice("privat", "Arzt")]);
+}

@@ -58,10 +58,13 @@ fn the_buttons_send_close_and_download_and_nothing_else() {
 fn a_running_download_has_only_the_stop_button() {
     let mut running = card();
     running.start().unwrap();
-    assert!(shows(running.clone(), "Downloading…"));
+    assert!(shows(
+        running.clone(),
+        "Downloading… Pausing keeps what is already here."
+    ));
     assert!(!shows(running.clone(), "Cancel"));
     assert_eq!(
-        messages_after_click(running, "Stop"),
+        messages_after_click(running, "Pause"),
         [Message::AiModel(AiModelMessage::Stop)]
     );
 }
@@ -188,7 +191,7 @@ fn a_model_that_is_already_there_shows_installed_and_only_close() {
     let installed = AiModelCard::installed(Some(PathBuf::from("/example/data/ai-models")));
     assert!(shows(
         installed.clone(),
-        "Installed. Hermes uses it on this computer."
+        "The AI model is installed, Hermes (AI helper) uses it from now on. It runs on this computer only, no document leaves it."
     ));
     assert!(!shows(installed.clone(), "Download"));
     assert!(!shows(installed.clone(), "Download from: huggingface.co"));
@@ -202,4 +205,54 @@ fn a_model_that_is_already_there_shows_installed_and_only_close() {
         "ai_model_installed_en",
     );
     matches_card_snapshot(installed, Language::German, "ai_model_installed_de");
+}
+
+fn installed_models() -> AiModelCard {
+    AiModelCard::installed(Some(PathBuf::from("/example/data/ai-models")))
+}
+
+#[test]
+fn the_installed_card_with_open_details_matches_its_snapshots() {
+    let mut open = installed_models();
+    open.set_details(true);
+    matches_card_snapshot(
+        open.clone(),
+        Language::English,
+        "ai_model_installed_details_en",
+    );
+    matches_card_snapshot(open, Language::German, "ai_model_installed_details_de");
+}
+
+fn matches_ocr_snapshot(card: crate::ocr_models::OcrModelsCard, language: Language, name: &str) {
+    let app = App::with_ocr_models_card(card).in_language(language);
+    let matches = simulator(&app)
+        .snapshot(&iced::Theme::Dark)
+        .unwrap()
+        .matches_reference_image(format!("tests/snapshots/{name}.png"))
+        .expect("snapshot comparison");
+    assert!(
+        matches,
+        "the models card does not match tests/snapshots/{name}.png"
+    );
+}
+
+#[test]
+fn the_installed_text_recognition_card_matches_its_snapshots_closed_and_open() {
+    let closed = crate::ocr_models::OcrModelsCard::installed(Some(PathBuf::from(
+        "/example/data/ocr-models",
+    )));
+    let mut open = closed.clone();
+    open.set_details(true);
+    for (language, tag) in [(Language::English, "en"), (Language::German, "de")] {
+        matches_ocr_snapshot(
+            closed.clone(),
+            language,
+            &format!("ocr_models_installed_{tag}"),
+        );
+        matches_ocr_snapshot(
+            open.clone(),
+            language,
+            &format!("ocr_models_installed_details_{tag}"),
+        );
+    }
 }

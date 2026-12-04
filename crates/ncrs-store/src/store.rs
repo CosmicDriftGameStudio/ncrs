@@ -115,6 +115,21 @@ impl Store {
         }
     }
 
+    /// The price of the full version as the App Store shows it, `None` where
+    /// the store has none (other builds, no network).
+    #[cfg_attr(
+        not(all(feature = "storekit", target_os = "macos")),
+        allow(clippy::unused_self)
+    )]
+    pub fn full_price(&self) -> Option<String> {
+        match self.backend {
+            Backend::Off => None,
+            Backend::Simulated(_) => Some("9,99 €".to_owned()),
+            #[cfg(all(feature = "storekit", target_os = "macos"))]
+            Backend::StoreKit => crate::bridge::price(crate::FULL_PRODUCT_ID),
+        }
+    }
+
     /// Syncs with the App Store, then reads the status again.
     pub fn restore(&self) -> Entitlement {
         match self.backend {

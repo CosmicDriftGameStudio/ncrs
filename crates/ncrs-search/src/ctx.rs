@@ -46,6 +46,25 @@ pub struct ToggleShortcuts {
     pub case: Option<String>,
     pub whole_word: Option<String>,
     pub regex: Option<String>,
+    pub more_filters: Option<String>,
+    /// The key that jumps from the fields to the buttons of an empty result.
+    pub next_field: Option<String>,
+}
+
+/// A mail account that cannot be read right now, so the mail search leaves it out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockedMailbox {
+    pub account: String,
+    /// The password is what is wrong, as opposed to the server or the sign-in.
+    pub password_rejected: bool,
+}
+
+/// The first read of a mail account that is still running: how far it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailReading {
+    pub account: String,
+    pub done: usize,
+    pub of: usize,
 }
 
 /// Resolves a key press to the toggle it is bound to, if any.
@@ -68,6 +87,10 @@ pub struct ViewCtx<'a> {
     /// The toggle a press is bound to, so the fields claim it before they
     /// type its character.
     pub toggle_for_press: TogglePress<'a>,
+    /// The account whose first read is running, if any.
+    pub mail_reading: Option<MailReading>,
+    /// The accounts the mail search cannot read.
+    pub mail_blocked: Vec<BlockedMailbox>,
 }
 
 impl std::fmt::Debug for ViewCtx<'_> {

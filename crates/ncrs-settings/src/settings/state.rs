@@ -110,6 +110,10 @@ pub struct SettingsState {
     pub terminal_own: bool,
     /// The model the user is asked about removing.
     pub model_to_remove: Option<ModelKind>,
+    /// The folder the question names; `None` without a data folder.
+    pub model_to_remove_in: Option<std::path::PathBuf>,
+    /// The kinds of data on the AI page whose list of what is sent is unfolded.
+    pub consent_details_open: Vec<ConsentPurpose>,
     /// The mailbox dialog of the Accounts page, while it is open.
     pub account: Option<crate::accounts::AccountCard>,
     /// The id of the mailbox the user is asked about removing.
@@ -118,6 +122,12 @@ pub struct SettingsState {
     pub selected_account: Option<String>,
     /// The menu of the button "Add" under the table of mailboxes is open.
     pub add_menu_open: bool,
+    /// The folder list in the details of the chosen mailbox is unfolded.
+    pub account_folders_open: bool,
+    /// "More about this account" in the details of the chosen mailbox is unfolded.
+    pub account_more_open: bool,
+    /// "More settings" of the Index page without an index is unfolded.
+    pub index_more_open: bool,
     /// Why the last change of the folder lists was refused, worded.
     pub folder_note: Option<String>,
     /// What the app read for the Index page; `None` until it did.
@@ -144,6 +154,12 @@ pub struct SettingsState {
     pub ai_check: crate::settings::AiCheck,
     /// The period the Usage page shows, in days.
     pub usage_days: u32,
+    /// The day of the chart the arrow keys stand on, as an index into its days.
+    pub usage_day: Option<usize>,
+    /// The table with a line per day is unfolded.
+    pub usage_day_table_open: bool,
+    /// The by-model table lists the fewest tokens first.
+    pub usage_tokens_ascending: bool,
     /// The sums of the usage log per period; `None` until it was read.
     pub usage: Option<Vec<(u32, ncrs_ai::UsageSummary)>>,
     /// The system's text when the usage log could not be read whole.
@@ -151,6 +167,8 @@ pub struct SettingsState {
     /// What the Notes page shows besides the config: typed text, the sync
     /// and the recovery key.
     pub notes: NotesPage,
+    /// The sections, the question and the color picker of the Appearance page.
+    pub look: crate::look::LookState,
 }
 
 /// Why the value of a field was not written.
@@ -202,10 +220,15 @@ impl SettingsState {
             integration: ncrs_handoff::integration::State::default(),
             terminal_own: false,
             model_to_remove: None,
+            model_to_remove_in: None,
+            consent_details_open: Vec::new(),
             account: None,
             account_to_remove: None,
             selected_account: None,
             add_menu_open: false,
+            account_folders_open: false,
+            account_more_open: false,
+            index_more_open: false,
             folder_note: None,
             loaded: None,
             facts_requested: false,
@@ -219,9 +242,13 @@ impl SettingsState {
             ai_key: None,
             ai_check: crate::settings::AiCheck::Idle,
             usage_days: crate::settings::DEFAULT_USAGE_DAYS,
+            usage_day: None,
+            usage_day_table_open: false,
+            usage_tokens_ascending: false,
             usage: None,
             usage_problem: None,
             notes: NotesPage::default(),
+            look: crate::look::LookState::default(),
         }
     }
 
@@ -247,6 +274,10 @@ impl SettingsState {
     pub fn show(&mut self, feature: SettingsFeature, row: Option<String>) {
         self.feature = feature;
         self.query = row.clone().unwrap_or_default();
+        if feature == SettingsFeature::Look && row.is_none() {
+            // The first row of the Appearance page is the color scheme: ←→ changes it at once.
+            self.focus = crate::focus::Focus::in_rows(0);
+        }
         self.marked_row = row;
     }
 
@@ -580,6 +611,35 @@ impl SettingsState {
         }
     }
 
+    /// "Withdraw all" on the AI page: every kind of data is taken back for the
+    /// server as typed, and the change is saved.
+    pub fn withdraw_all_from_server(&mut self) -> Option<SettingChange> {
+        match self.http_change() {
+            Ok(SettingChange::AiProvider(choice)) => Some(SettingChange::AiProvider(
+                ConsentPurpose::ALL
+                    .into_iter()
+                    .fold(choice, crate::ai_consent::withdrawn),
+            )),
+            Ok(other) => Some(other),
+            Err((field, problem)) => {
+                self.problems.insert(field, problem);
+                None
+            }
+        }
+    }
+
+    pub fn consent_details_are_open(&self, purpose: ConsentPurpose) -> bool {
+        self.consent_details_open.contains(&purpose)
+    }
+
+    pub fn set_consent_details(&mut self, purpose: ConsentPurpose, open: bool) {
+        self.consent_details_open
+            .retain(|listed| *listed != purpose);
+        if open {
+            self.consent_details_open.push(purpose);
+        }
+    }
+
     /// A click on a provider. The model on this machine needs nothing more
     /// and is written at once; an own server waits for its address and model.
     pub fn choose_provider(&mut self, chosen: AiProviderName) -> Option<SettingChange> {
@@ -703,6 +763,7 @@ fn fields_of(change: &SettingChange) -> Vec<SettingField> {
         | SettingChange::Load(_)
         | SettingChange::HermesSwitch(_)
         | SettingChange::VscodeTheme(_)
+        | SettingChange::ColorsCleared(_)
         | SettingChange::Servers(_)
         | SettingChange::MailAccounts(_)
         | SettingChange::OpenRules(_)

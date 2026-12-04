@@ -17,7 +17,10 @@ use tokio::io::{AsyncBufReadExt as _, AsyncReadExt as _, AsyncWriteExt as _, Buf
 use tokio::net::{TcpListener, TcpStream};
 
 use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer, MailSince};
-use ncrs_mail::{send_plain, Address, Credential, NotSent, Outgoing, SendFailure, Sent};
+use ncrs_mail::{
+    send_plain, test_send_login_plain, Address, Credential, MailError, NotSent, Outgoing,
+    SendFailure, Sent,
+};
 
 #[derive(Default)]
 struct SmtpLog {
@@ -366,4 +369,41 @@ async fn gmail_files_a_sent_mail_itself() {
 
     assert_eq!(run.result.unwrap().sent_folder, None);
     assert_eq!(run.imap.appended_count(), 0);
+}
+
+#[tokio::test]
+async fn the_login_check_signs_in_without_sending() {
+    let smtp = FakeSmtp::start(ACCEPTING).await;
+    test_send_login_plain(
+        smtp.address,
+        &account(MailKind::Imap),
+        &Credential::AppPassword("pw"),
+        std::time::Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
+    let log = smtp.log.lock().unwrap();
+    assert!(log.rcpt.is_empty() && log.data.is_empty());
+}
+
+#[tokio::test]
+async fn the_login_check_names_a_refused_password() {
+    let smtp = FakeSmtp::start(SmtpMode {
+        auth_reply: "535 5.7.8 authentication failed",
+        data_reply: ACCEPTING.data_reply,
+    })
+    .await;
+    let outcome = test_send_login_plain(
+        smtp.address,
+        &account(MailKind::Imap),
+        &Credential::AppPassword("pw"),
+        std::time::Duration::from_secs(30),
+    )
+    .await;
+    match outcome.unwrap_err() {
+        MailError::PasswordRejected(detail) => {
+            assert!(detail.said.contains("authentication failed"), "{detail:?}");
+        }
+        other => panic!("{other:?}"),
+    }
 }

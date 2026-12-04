@@ -11,6 +11,7 @@ extern "C" {
     fn ncrs_store_status() -> *mut c_char;
     fn ncrs_store_purchase(product_id: *const c_char) -> *mut c_char;
     fn ncrs_store_restore() -> *mut c_char;
+    fn ncrs_store_price(product_id: *const c_char) -> *mut c_char;
     fn ncrs_store_free(pointer: *mut c_char);
 }
 
@@ -45,6 +46,20 @@ pub fn purchase(product_id: &str) -> Result<String, StoreError> {
     // copies it before returning.
     #[allow(unsafe_code)]
     take(unsafe { ncrs_store_purchase(id.as_ptr()) })
+}
+
+/// The price of `product_id` as the App Store shows it in the user's
+/// country, or `None` when the store has no answer.
+pub fn price(product_id: &str) -> Option<String> {
+    let id = CString::new(product_id).ok()?;
+    // SAFETY: `id` is a NUL-terminated string that outlives the call; the
+    // answer is null or a string for `take`.
+    #[allow(unsafe_code)]
+    let pointer = unsafe { ncrs_store_price(id.as_ptr()) };
+    if pointer.is_null() {
+        return None;
+    }
+    take(pointer).ok().filter(|text| !text.is_empty())
 }
 
 /// Copies the answer and gives the C string back to the Swift allocator.

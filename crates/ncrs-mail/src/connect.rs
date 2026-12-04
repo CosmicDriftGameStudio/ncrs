@@ -13,7 +13,7 @@ use zeroize::Zeroizing;
 
 use ncrs_config::config::MailAccount;
 
-use crate::error::MailError;
+use crate::error::{Detail, MailError};
 use crate::folder_name::FolderName;
 use crate::transport::{self, Opened, Transport};
 
@@ -88,7 +88,13 @@ pub async fn start_session(
     if !opened.greeting_read {
         match client.read_response().await {
             Ok(Some(_greeting)) => {}
-            Ok(None) | Err(_) => return Err(MailError::Unreachable),
+            Ok(None) => {
+                return Err(MailError::Unreachable(
+                    Detail::said("the server closed the connection")
+                        .at(&account.imap.host, account.imap.port),
+                ))
+            }
+            Err(error) => return Err(MailError::Unreachable(Detail::said(&error.to_string()))),
         }
     }
     sign_in(client, account, credential).await
@@ -126,7 +132,7 @@ async fn sign_in(
         Credential::AppPassword(password) => client
             .login(&account.user, password)
             .await
-            .map_err(|(error, _client)| sign_in_error(error, MailError::PasswordRejected)),
+            .map_err(|(error, _client)| sign_in_error(error, account, MailError::PasswordRejected)),
         Credential::AccessToken(token) => client
             .authenticate(
                 "XOAUTH2",
@@ -138,7 +144,9 @@ async fn sign_in(
                 },
             )
             .await
-            .map_err(|(error, _client)| sign_in_error(error, MailError::LoginExpired)),
+            .map_err(|(error, _client)| {
+                sign_in_error(error, account, |_said| MailError::LoginExpired)
+            }),
     }
 }
 
@@ -159,16 +167,26 @@ impl Authenticator for Xoauth2 {
     }
 }
 
-fn sign_in_error(error: ImapError, when_refused: MailError) -> MailError {
+/// A refusal keeps the server's own words for the details of the dialog.
+fn sign_in_error(
+    error: ImapError,
+    account: &MailAccount,
+    when_refused: impl FnOnce(Detail) -> MailError,
+) -> MailError {
+    let server = |said: &str| Detail::said(said).at(&account.imap.host, account.imap.port);
     match error {
-        ImapError::No(_) | ImapError::Validate(_) => when_refused,
+        ImapError::No(said) => when_refused(server(&said)),
+        ImapError::Validate(_) => when_refused(server("")),
         other => protocol_error(other),
     }
 }
 
 pub fn protocol_error(error: ImapError) -> MailError {
     match error {
-        ImapError::Io(_) | ImapError::ConnectionLost => MailError::Unreachable,
+        ImapError::Io(io_error) => MailError::Unreachable(Detail::said(&io_error.to_string())),
+        ImapError::ConnectionLost => {
+            MailError::Unreachable(Detail::said("the connection was lost"))
+        }
         other => MailError::Protocol(other.to_string()),
     }
 }

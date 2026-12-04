@@ -38,11 +38,11 @@ pub fn group_color(group: Group, palette: &Palette) -> Color {
     }
 }
 
-/// The column of the buttons exists only when a row of the list has one: a row a run skipped,
-/// or, outside a result, a folder the user decides about.
+/// The column of the buttons exists only when a row of the list has one: outside a result, a
+/// folder the user decides about. A result has none: its head button retries every skipped row.
 fn has_actions(state: &State) -> bool {
     match state.result() {
-        Some(done) => done.log.rows.iter().any(|row| row.outcome.is_err()),
+        Some(_) => false,
         None => state
             .rows()
             .iter()
@@ -177,8 +177,6 @@ fn one_row<'a>(
                     RunOutcome::Skipped
                 };
                 outcome = Some((kind, skip_text(skip, ctx.lang)));
-                ext.action_column = true;
-                ext.action = Some((ctx.lang.text(Msg::SpaceRetry).to_owned(), Message::Retry));
             }
             None => {
                 reason = match (&row.kind, row.group) {

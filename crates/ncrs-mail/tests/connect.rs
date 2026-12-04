@@ -161,7 +161,13 @@ async fn a_rejected_password_is_told_apart() {
     .await;
     let outcome =
         test_connection_plain(address, &account(), &Credential::AppPassword("wrong"), WAIT).await;
-    assert_eq!(outcome.unwrap_err(), MailError::PasswordRejected);
+    match outcome.unwrap_err() {
+        MailError::PasswordRejected(detail) => {
+            assert!(detail.said.contains("AUTHENTICATIONFAILED"), "{detail:?}");
+            assert!(!detail.said.contains("wrong"), "{detail:?}");
+        }
+        other => panic!("{other:?}"),
+    }
     server.await.unwrap();
 }
 
@@ -207,13 +213,24 @@ async fn a_refused_access_token_means_the_login_expired() {
 }
 
 #[tokio::test]
-async fn a_server_that_is_gone_is_unreachable() {
+async fn a_closed_port_is_told_apart_as_refused() {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     drop(listener);
     let outcome =
         test_connection_plain(address, &account(), &Credential::AppPassword("pw"), WAIT).await;
-    assert_eq!(outcome.unwrap_err(), MailError::Unreachable);
+    assert!(matches!(outcome, Err(MailError::Refused(_))), "{outcome:?}");
+}
+
+#[tokio::test]
+async fn a_name_that_does_not_exist_is_told_apart_as_not_found() {
+    let mut gone = account();
+    gone.imap.host = "no-such-host.invalid".to_owned();
+    let outcome = ncrs_mail::test_connection(&gone, &Credential::AppPassword("pw")).await;
+    match outcome.unwrap_err() {
+        MailError::HostNotFound(detail) => assert_eq!(detail.server, "no-such-host.invalid:143"),
+        other => panic!("{other:?}"),
+    }
 }
 
 #[tokio::test]
@@ -226,7 +243,10 @@ async fn a_connection_that_drops_during_the_login_is_unreachable() {
     .await;
     let outcome =
         test_connection_plain(address, &account(), &Credential::AppPassword("pw"), WAIT).await;
-    assert_eq!(outcome.unwrap_err(), MailError::Unreachable);
+    assert!(
+        matches!(outcome, Err(MailError::Unreachable(_))),
+        "{outcome:?}"
+    );
     server.await.unwrap();
 }
 

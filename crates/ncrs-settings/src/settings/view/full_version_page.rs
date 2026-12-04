@@ -7,15 +7,16 @@ pub fn full_version_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let entitlement = view.entitlement;
     let button_row = |label: Msg, button: StoreButton, caption: Msg, tone: Tone| {
         let message = SettingsMessage::Store(button);
+        let button_caption = match (button, view.full_price) {
+            (StoreButton::Buy, Some(price)) => {
+                fill_template(lang.text(Msg::StoreButtonBuyPrice), &[("{price}", price)])
+            }
+            _ => lang.text(caption).to_owned(),
+        };
         simple_row(
             label,
             None,
-            ncrs_ui_kit::kit::button(
-                lang.text(caption),
-                Some(message.clone()),
-                tone,
-                view.palette,
-            ),
+            ncrs_ui_kit::kit::button(&button_caption, Some(message.clone()), tone, view.palette),
             lang,
         )
         .keyed(RowKey::Press(message))

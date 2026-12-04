@@ -68,7 +68,9 @@ mod ui_tests {
             space_key: "",
             home,
             plan_sources: &[],
+            targets: &[],
             panel_active: true,
+            explanation_hidden: false,
         };
         let _ = app;
         let mut simulator = Simulator::with_size(
@@ -117,7 +119,9 @@ mod ui_tests {
             space_key: "",
             home,
             plan_sources: &[],
+            targets: &[],
             panel_active: true,
+            explanation_hidden: false,
         };
         let _ = app;
         let mut simulator = Simulator::with_size(
@@ -150,7 +154,9 @@ mod ui_tests {
             space_key: "",
             home: std::path::Path::new("/Users/marc"),
             plan_sources: &[],
+            targets: &[],
             panel_active: true,
+            explanation_hidden: false,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {

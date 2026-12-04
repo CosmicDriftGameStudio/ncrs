@@ -84,6 +84,7 @@ pub(in crate::app) fn board_activity() -> ncrs_hermes_ui::activity_page::Activit
                     })
                     .collect(),
                 stayed: Vec::new(),
+                stayed_why: Vec::new(),
                 name: None,
                 mail: Some(MailRun {
                     automatic,
@@ -102,6 +103,7 @@ pub(in crate::app) fn board_activity() -> ncrs_hermes_ui::activity_page::Activit
             undone_at: None,
             moves,
             stayed: Vec::new(),
+            stayed_why: Vec::new(),
             name: None,
             mail: None,
         };
@@ -282,6 +284,15 @@ pub(in crate::app) fn board_activity() -> ncrs_hermes_ui::activity_page::Activit
         account: Some(account.to_owned()),
         filed_mails: filed,
         taken_back: back,
+        spec: ncrs_index::RuleSpec {
+            name: Some(name.to_owned()),
+            conditions: ncrs_index::RuleConditions::all_of(vec![ncrs_index::Condition::new(
+                ncrs_index::ConditionKind::MailFrom,
+                format!("{}.de", name.to_lowercase().replace(' ', "-")),
+            )]),
+            filing_pattern: "Rechnungen/{year}/{sender}".to_owned(),
+            ..ncrs_index::RuleSpec::default()
+        },
         automatic_since: (stage == RuleStage::Automatic).then(|| {
             let day = if at == 2 { 20 } else { 6 };
             utc_seconds(11, day, 12, 0)

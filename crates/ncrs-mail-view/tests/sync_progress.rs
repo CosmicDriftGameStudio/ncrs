@@ -84,22 +84,14 @@ fn the_head_line_counts_the_folder_the_account_and_the_new_mails() {
         space_key: "",
         home: std::path::Path::new("/Users/marc"),
         plan_sources: &[],
+        targets: &[],
         panel_active: true,
+        explanation_hidden: false,
     };
     assert_eq!(sync_head_text(&state, view_ctx), None);
 
     send(&mut state, progress(412), &ctx);
-    let inbox = state.mailbox_of(PRIVAT, INBOX).unwrap();
-    let folders = state
-        .mailboxes()
-        .iter()
-        .filter(|mailbox| mailbox.account == PRIVAT)
-        .count();
-    let expected = format!(
-        "412 Mails aus {folders} Ordnern geladen, davon {} im {} \u{b7} {} neu",
-        ncrs_ui_kit::format::grouped(inbox.total as u64, Language::German),
-        inbox.folder_label,
-        inbox.unread
-    );
+    let unread = state.mailbox_of(PRIVAT, INBOX).unwrap().unread;
+    let expected = format!("412 Mails geladen \u{b7} {unread} neu");
     assert_eq!(sync_head_text(&state, view_ctx), Some(expected));
 }

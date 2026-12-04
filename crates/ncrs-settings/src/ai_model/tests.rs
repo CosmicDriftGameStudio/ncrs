@@ -688,10 +688,13 @@ fn an_installed_card_offers_to_turn_the_ai_on_only_while_it_is_off() {
     };
     assert!(settings.ai_model.as_ref().unwrap().has_turn_on_button());
     assert!(!settings.model_card_has_one_button());
+    assert!(settings.model_card_has_three_buttons());
 
     settings.ai_model = Some(AiModelCard::installed(dir.clone()).offering_turn_on(false));
     assert!(!settings.ai_model.as_ref().unwrap().has_turn_on_button());
-    assert!(settings.model_card_has_one_button());
+    // Close and "Im Panel zeigen".
+    assert!(!settings.model_card_has_one_button());
+    assert!(!settings.model_card_has_three_buttons());
 
     settings.ai_model = Some(AiModelCard::new(dir, false));
     assert!(!settings.ai_model.as_ref().unwrap().has_turn_on_button());
@@ -709,4 +712,19 @@ fn a_folder_with_only_the_previous_model_file_is_not_installed() {
     assert!(!card.is_installed());
     assert!(!card.is_downloading());
     assert!(previous.exists());
+}
+
+#[test]
+fn the_details_unfold_and_the_model_file_is_in_the_folder() {
+    let mut card = AiModelCard::installed(Some(PathBuf::from("data/ai-models")));
+    assert!(!card.details_are_open());
+    card.set_details(true);
+    assert!(card.details_are_open());
+    card.set_details(false);
+    assert!(!card.details_are_open());
+    assert_eq!(
+        card.model_file(),
+        Some(PathBuf::from("data/ai-models").join(LOCAL_MODEL.name))
+    );
+    assert_eq!(AiModelCard::installed(None).model_file(), None);
 }

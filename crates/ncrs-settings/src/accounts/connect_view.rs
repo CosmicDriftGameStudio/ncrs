@@ -125,26 +125,34 @@ pub fn browser_wait<'a>(lang: Language, palette: &Palette) -> Element<'a, Messag
 }
 
 fn failure_of(error: &MailError, lang: Language) -> Option<FailureRow<Message>> {
-    let (word, reason) = match error {
+    let (word, reasons) = match error {
         MailError::LoginCancelled => (
             Msg::SettingsAccountsFailCancelledWord,
-            Msg::SettingsAccountsFailCancelledReason,
+            vec![Msg::SettingsAccountsFailCancelledReason],
         ),
         MailError::AccessDenied => (
             Msg::SettingsAccountsFailDeniedWord,
-            Msg::SettingsAccountsFailDeniedReason,
+            vec![
+                Msg::SettingsAccountsFailDeniedReason,
+                Msg::SettingsAccountsFailDeniedAction,
+            ],
         ),
         MailError::TimedOut => (
             Msg::SettingsAccountsFailTimedOutWord,
-            Msg::SettingsAccountsFailTimedOutReason,
+            vec![Msg::SettingsAccountsFailTimedOutReason],
         ),
         _ => return None,
     };
     Some(FailureRow {
         word: lang.text(word).to_owned(),
-        reason: lang.text(reason).to_owned(),
-        retry_label: lang.text(Msg::SettingsAccountsRetry).to_owned(),
-        on_retry: send(AccountsMessage::SignIn),
+        reasons: reasons
+            .into_iter()
+            .map(|reason| lang.text(reason).to_owned())
+            .collect(),
+        retry: Some((
+            lang.text(Msg::SettingsAccountsRetry).to_owned(),
+            send(AccountsMessage::SignIn),
+        )),
     })
 }
 

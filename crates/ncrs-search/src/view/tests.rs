@@ -1,3 +1,4 @@
+use super::summary::with_unfinished;
 use super::*;
 
 fn result_with(lines: usize) -> FileResult {

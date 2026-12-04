@@ -9,8 +9,9 @@ use super::*;
 use crate::sorting::mail_sorting::{
     automatic_entries, plan_mail, run_mail, undo_mail_item, undo_mail_run, AttachmentRow,
     MailOutcome, MailPlan, MailPlanRow, MailRunAttachment, MailRunEntry, MailRunRequest,
-    MailServer, MailServerError,
+    MailServer, MailServerError, NameAnswer,
 };
+mod conflict;
 
 const ACCOUNT: &str = "work";
 
@@ -157,6 +158,7 @@ fn request_of_plan(plan: &MailPlan, only: &[DocumentId], automatic: bool) -> Mai
                         part: attachment.part.clone(),
                         hash: attachment.hash,
                         places: vec![(place.target.clone(), place.relative.clone())],
+                        on_taken: None,
                     }),
                     _ => None,
                 })
@@ -456,6 +458,7 @@ fn a_mail_without_a_rule_is_filed_once_to_a_chosen_target_and_undone() {
                 part: attachment.part.clone(),
                 hash: attachment.hash,
                 places: vec![(plan.source.targets[0].clone(), "Once/note.txt".into())],
+                on_taken: None,
             }],
             move_to_folder: Some("Filed".to_owned()),
         }],
@@ -554,8 +557,8 @@ fn a_mail_that_changed_since_the_plan_begins_nothing() {
     assert_eq!(
         report.entries,
         [
-            (lost, MailOutcome::ChangedSincePlan),
-            (changed, MailOutcome::ChangedSincePlan)
+            (lost, MailOutcome::MovedAway),
+            (changed, MailOutcome::AttachmentChanged)
         ]
     );
     assert!(!setup.path("T1/Invoices/A1.txt").exists());

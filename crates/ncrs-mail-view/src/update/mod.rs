@@ -824,16 +824,27 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::MenuUp | Message::MenuDown | Message::MenuEnter if state.target_pick.is_some() => {
             target_pick::key(state, &message)
         }
-        Message::MenuRow(index) if state.filing.is_some() => {
-            filing_ask::hover(state, index);
-            filing_ask::enter(state, ctx)
-        }
-        Message::MenuUp | Message::MenuDown | Message::MenuCursor(_) | Message::MenuEnter
+        Message::MenuUp
+        | Message::MenuDown
+        | Message::MenuCursor(_)
+        | Message::MenuEnter
+        | Message::MenuRow(_)
+        | Message::PlanMail(_)
+        | Message::MenuChoice(_)
+        | Message::ToggleTree
             if state.filing.is_some() =>
         {
             filing_ask::menu_key(state, &message, ctx)
         }
-        Message::MenuRow(_) => nothing(),
+        Message::ToggleExplanation if state.filing.is_some() => (
+            Task::none(),
+            vec![Action::SetExplanationHidden(!ctx.explanation_hidden)],
+        ),
+        Message::MenuRow(_)
+        | Message::MenuChoice(_)
+        | Message::PlanMail(_)
+        | Message::ToggleTree
+        | Message::ToggleExplanation => nothing(),
         Message::MenuUp | Message::MenuDown => {
             if let Some(picker) = state.move_picker.as_mut() {
                 let last = picker.folders.len().saturating_sub(1);

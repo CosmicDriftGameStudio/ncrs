@@ -145,5 +145,6 @@ pub fn view<'a>(
             enter: !permanent,
             tab: true,
         })
+        .tab_between_buttons()
         .into_element()
 }

@@ -4,11 +4,14 @@
 
 use std::sync::Arc;
 
+use iced::widget::operation;
 use iced::Task;
 use ncrs_ai::Secret;
-use ncrs_config::config::{derive_mail_account_id, MailAccount, MailKind};
-use ncrs_mail::{MailError, SecretKind};
+use ncrs_config::config::{derive_mail_account_id, MailAccount, MailKind, MailProvider};
+use ncrs_i18n::{fill_template, Msg};
+use ncrs_mail::{Detail, MailError, SecretKind};
 
+use crate::accounts::view::{PASSWORD_FIELD_ID, REPAIR_FIELD_ID};
 use crate::accounts::{
     saved_accounts, AccountCard, AccountField, AccountsMessage, CheckJob, Login, OutlookJob,
     OutlookTokens, Phase, GOOGLE_APP_PASSWORDS_URL,
@@ -36,6 +39,18 @@ pub fn update(
         AccountsMessage::ToggleAddMenu => {
             if let Some(state) = settings.page.as_mut() {
                 state.add_menu_open = !state.add_menu_open;
+            }
+            Task::none()
+        }
+        AccountsMessage::ToggleFolders => {
+            if let Some(state) = settings.page.as_mut() {
+                state.account_folders_open = !state.account_folders_open;
+            }
+            Task::none()
+        }
+        AccountsMessage::ToggleMore => {
+            if let Some(state) = settings.page.as_mut() {
+                state.account_more_open = !state.account_more_open;
             }
             Task::none()
         }
@@ -153,7 +168,7 @@ pub fn update(
             if let Some(state) = settings.page.as_mut() {
                 state.selected_account = Some(id);
             }
-            Task::none()
+            operation::focus(REPAIR_FIELD_ID)
         }
         AccountsMessage::TogglePause(id) => toggle_pause(settings, &id, ctx),
         AccountsMessage::OpenInPanel(id) => {
@@ -190,8 +205,62 @@ pub fn update(
             });
             Task::none()
         }
-        AccountsMessage::OutgoingSame(same) => {
-            with_card(settings, |card| card.set_outgoing_same(same));
+        AccountsMessage::Provider(provider) => {
+            with_card(settings, |card| {
+                card.provider_locked = true;
+                card.servers_toggled = false;
+                card.choose_provider(provider);
+                card.servers_open = provider.is_none();
+            });
+            Task::none()
+        }
+        AccountsMessage::ToggleServers => {
+            with_card(settings, |card| {
+                card.servers_open = !card.servers_open;
+                card.servers_toggled = true;
+            });
+            Task::none()
+        }
+        AccountsMessage::ToggleDetails => {
+            with_card(settings, |card| card.details_open = !card.details_open);
+            Task::none()
+        }
+        AccountsMessage::ReenterPassword => {
+            with_card(settings, |card| {
+                card.password = Secret::new(String::new());
+                card.error = None;
+                card.details_open = false;
+            });
+            operation::focus(PASSWORD_FIELD_ID)
+        }
+        AccountsMessage::CopyItQuestion => {
+            let typed_address = settings
+                .page
+                .as_ref()
+                .and_then(|state| state.account.as_ref())
+                .map(|card| card.address.trim().to_owned());
+            match typed_address {
+                Some(address) => iced::clipboard::write(fill_template(
+                    ctx.lang.text(Msg::SettingsAccountsItQuestion),
+                    &[("{address}", address.as_str())],
+                )),
+                None => Task::none(),
+            }
+        }
+        AccountsMessage::OpenProvider => {
+            let provider_site = settings
+                .page
+                .as_ref()
+                .and_then(|state| state.account.as_ref())
+                .and_then(|card| card.provider)
+                .map(MailProvider::site);
+            if let Some(site) = provider_site {
+                if let Err(reason) = (ctx.services.open_link)(site) {
+                    with_card(settings, |card| {
+                        card.error = Some(MailError::Protocol(reason))
+                    });
+                }
+            }
             Task::none()
         }
         AccountsMessage::SetLearn(id, learn) => {
@@ -230,6 +299,7 @@ fn start_check(card: &mut AccountCard, login: Login, ctx: &Ctx<'_>) -> Task<Mess
     };
     card.phase = Phase::Checking;
     card.error = None;
+    card.details_open = false;
     card.generation = card.generation.wrapping_add(1);
     let generation = card.generation;
     let job = CheckJob { account, login };
@@ -270,7 +340,7 @@ fn check(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
     match chosen {
         Some(password) => start_check(card, Login::AppPassword(password), ctx),
         None => {
-            card.error = Some(MailError::PasswordRejected);
+            card.error = Some(MailError::PasswordRejected(Detail::default()));
             Task::none()
         }
     }

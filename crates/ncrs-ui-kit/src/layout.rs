@@ -77,36 +77,59 @@ pub const HERMES_CELL_GAP: f32 = 12.0;
 pub const CHROME: f32 =
     size::STATUS_BAR + FKEYBAR_HEIGHT + size::COMMAND_LINE + size::TITLE_BAR + size::COLUMN_HEADER;
 
-/// The three fields and the summary line of the search view, above the result
-/// rows. Fixed, like the column header it replaces.
-pub const SEARCH_HEADER_HEIGHT: f32 =
-    124.0 + SEARCH_HIT_ROW_HEIGHT + 4.0 + SEARCH_FOLDER_ROW_HEIGHT;
-/// The folder row below the names field, with the gap above it.
-pub const SEARCH_FOLDER_ROW_HEIGHT: f32 = 32.0;
-/// The row that opens the hits as a list, below the summary line.
-pub const SEARCH_HIT_ROW_HEIGHT: f32 = 28.0;
-/// The row that chooses between files, mails and both, with the gap above it.
-pub const SEARCH_ORIGIN_EXTRA_HEIGHT: f32 = 28.0 + spacing::XS;
-/// What the origin row, the filter row, its hint and the taller summary row
-/// add to the header.
-pub const SEARCH_FILTER_EXTRA_HEIGHT: f32 = 64.0 + SEARCH_ORIGIN_EXTRA_HEIGHT;
-/// What the field for the text in files, with its toggles, adds to the header.
-pub const SEARCH_CONTENT_EXTRA_HEIGHT: f32 = 32.0;
+/// One row of the search form: a field, a choice, the filters or the summary line.
+pub const SEARCH_FORM_ROW_HEIGHT: f32 = 28.0;
+/// The padding above and below the search form.
+pub const SEARCH_FORM_PADDING: f32 = 2.0;
+/// The room the sentence on the content toggles has in the opened part: three lines.
+pub const SEARCH_LEGEND_NOTE_HEIGHT: f32 = 48.0;
+/// The room the note on the index has in the opened part: two lines.
+pub const SEARCH_INDEX_NOTE_HEIGHT: f32 = 32.0;
 
-/// The height of the search header: with filters, their row, hint and the
-/// taller summary row come on top; searching in files adds its field.
-pub fn search_header_height(filtered: bool, in_files: bool) -> f32 {
-    let filters = if filtered {
-        SEARCH_FILTER_EXTRA_HEIGHT
-    } else {
-        0.0
-    };
-    let content = if in_files {
-        SEARCH_CONTENT_EXTRA_HEIGHT
-    } else {
-        0.0
-    };
-    SEARCH_HEADER_HEIGHT + filters + content
+/// How much of the filters that are used rarely (recipient, account, mailbox,
+/// exclude) the search form shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SearchMore {
+    Folded,
+    /// Open; `mails` while mails are searched, which adds account and mailbox.
+    Open {
+        mails: bool,
+    },
+}
+
+/// What the open part adds to the form: the explanation of the content
+/// toggles while the text in files is asked, recipient, account and mailbox
+/// while mails are searched, exclude and the note on the index.
+pub fn search_more_height(in_files: bool, mails: bool) -> f32 {
+    let mut parts = vec![
+        SEARCH_FORM_ROW_HEIGHT,
+        SEARCH_FORM_ROW_HEIGHT,
+        SEARCH_INDEX_NOTE_HEIGHT,
+    ];
+    if in_files {
+        parts.push(SEARCH_FORM_ROW_HEIGHT + spacing::XS + SEARCH_LEGEND_NOTE_HEIGHT);
+    }
+    if mails {
+        parts.push(SEARCH_FORM_ROW_HEIGHT);
+    }
+    let gaps = (parts.len() - 1) as f32 * spacing::XS;
+    parts.iter().sum::<f32>() + gaps + 2.0 * SEARCH_FORM_PADDING + spacing::XS
+}
+
+/// The height of the search header. Names, folder and the box for the text in
+/// files come first, with the field of that text while it is asked. Without
+/// filters the exclude field and the summary line follow; with them the
+/// origin, the filter row, the bar of the filters used rarely (and what it
+/// has opened) and the summary line.
+pub fn search_header_height(filtered: bool, in_files: bool, more: SearchMore) -> f32 {
+    let after_fields = if filtered { 3 } else { 1 };
+    let rows = 3 + usize::from(in_files) + after_fields + 1;
+    let gaps = (rows - 1) as f32 * spacing::XS;
+    let folded = rows as f32 * SEARCH_FORM_ROW_HEIGHT + gaps + 2.0 * SEARCH_FORM_PADDING;
+    match more {
+        SearchMore::Open { mails } if filtered => folded + search_more_height(in_files, mails),
+        SearchMore::Open { .. } | SearchMore::Folded => folded,
+    }
 }
 
 /// Rows of a hit list that fit where `normal_rows` folder rows fit.
@@ -127,13 +150,34 @@ pub fn search_visible_rows(
     in_files: bool,
     row_height: f32,
 ) -> usize {
-    let header = search_header_height(filtered, in_files);
+    search_visible_rows_with(
+        window,
+        bar_height,
+        filtered,
+        in_files,
+        SearchMore::Folded,
+        row_height,
+    )
+}
+
+/// [`search_visible_rows`] for a form whose filters used rarely are `more`.
+pub fn search_visible_rows_with(
+    window: Size,
+    bar_height: f32,
+    filtered: bool,
+    in_files: bool,
+    more: SearchMore,
+    row_height: f32,
+) -> usize {
+    let header = search_header_height(filtered, in_files, more);
     let rows = ((window.height - CHROME - bar_height - header) / row_height).floor();
     (rows as isize).max(1) as usize
 }
 
 pub const MENU_ITEM_HEIGHT: f32 = 24.0;
 pub const MENU_WIDTH: f32 = 300.0;
+/// A menu whose entries carry a grey note beside the label.
+pub const MENU_WIDTH_WITH_NOTES: f32 = 400.0;
 /// The Hermes submenu has labels with a note and a key.
 pub const MENU_SUB_WIDTH: f32 = 520.0;
 pub const MENU_SEPARATOR_HEIGHT: f32 = 7.0;

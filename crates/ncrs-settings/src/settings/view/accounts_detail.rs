@@ -1,59 +1,93 @@
 //! The settings of the mailbox that is chosen in the table: sign-in, folders,
-//! period, attachments, learning, sending and the account itself.
+//! period, learning, and folded away the attachments, the servers, sending and the account itself.
 
 use iced::widget::{column, container, row};
 use iced::{alignment, Element, Length};
 
-use super::accounts_table::{folder_counts, never_synced, sync_text};
+use super::accounts_table::{folder_counts, never_synced};
 use super::*;
 use crate::accounts::error_text;
-use crate::accounts::view::since_label;
+use crate::accounts::view::{since_label, REPAIR_FIELD_ID};
 use crate::accounts::{AccountsMessage, SINCE_CHOICES};
 use crate::facts::{MailAccountFacts, MailFolderFact, MailLearning, MailSyncState};
-use ncrs_config::config::{MailAccount, MailKind};
+use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer};
 use ncrs_config::SettingsFeature;
 use ncrs_ui_kit::folder_grid::{folder_grid, FolderCell};
 use ncrs_ui_kit::format::{grouped, size_compact};
 use ncrs_ui_kit::hermes_kit::{chip, ChipKind};
-use ncrs_ui_kit::kit::Check;
-use ncrs_ui_kit::setting_rows::{card_title, status_text, RowButton, RowLayout};
-
-/// How wide the controls of the rows are that carry a grid or a choice.
-const WIDE_CONTROL: f32 = 640.0;
+use ncrs_ui_kit::setting_rows::{
+    arrow_gutter, button_row, card_title, disclosure_row, grid_disclosure_row, pressable,
+    strong_text, switch, RowButton, RowLayout,
+};
 
 fn send(message: AccountsMessage) -> Message {
     SettingsMessage::Accounts(message)
 }
 
-/// A dim line under a control.
-fn note<'a>(content: String, palette: &Palette) -> Element<'a, Message> {
-    status_text(content, palette.dim_text)
+/// One line of the control column of a row.
+enum Line {
+    Strong(String),
+    Dim(String),
+    Error(String),
 }
 
-/// A control column: the lines right-aligned under each other.
-fn stacked<'a>(lines: Vec<Element<'a, Message>>) -> Element<'a, Message> {
-    container(
-        lines
-            .into_iter()
-            .fold(column![].spacing(spacing::M), |all, line| all.push(line))
-            .align_x(alignment::Horizontal::Right),
-    )
+fn lines_column<'a>(lines: &[Line], palette: &Palette) -> Element<'a, Message> {
+    column(lines.iter().map(|line| match line {
+        Line::Strong(words) => strong_text(words.clone(), palette),
+        Line::Dim(words) => kit::dim(words.clone(), palette),
+        Line::Error(words) => kit::error_line(words.clone(), palette),
+    }))
+    .spacing(spacing::XS / 2.0)
     .width(Length::Fill)
-    .align_x(alignment::Horizontal::Right)
     .into()
 }
 
-fn row_with<'a>(
+/// A row of the details card: the label column with `description` dimmed under the label, the
+/// control after it. The place of the fold arrow stays free so the labels stand in one column.
+fn detail_row<'a>(
     label: String,
-    description: String,
+    description: Option<String>,
     control: Element<'a, Message>,
-    width: Option<f32>,
 ) -> SettingRow<'a> {
     SettingRow {
+        layout: RowLayout::CardDetail,
         in_command_list: true,
-        control_width: width,
-        ..SettingRow::text(label, Some(description), control)
+        control_width: None,
+        leading: Some(arrow_gutter()),
+        ..SettingRow::text(label, description, control)
     }
+}
+
+/// A detail row with `lines` and, at its right, buttons the keyboard reaches one by one.
+fn buttons_row<'a>(
+    label: String,
+    description: Option<String>,
+    lines: Vec<Line>,
+    buttons: Vec<RowButton<Message>>,
+    palette: &Palette,
+) -> SettingRow<'a> {
+    let build = |marked: Option<usize>| -> Element<'a, Message> {
+        row![
+            lines_column(&lines, palette),
+            button_row(None, &buttons, marked, palette),
+        ]
+        .spacing(spacing::L)
+        .align_y(alignment::Vertical::Top)
+        .into()
+    };
+    detail_row(label, description, build(None)).with_buttons(pressable(&buttons), build)
+}
+
+/// The lines at the left with `right` at the right end of the row.
+fn with_right<'a>(
+    lines: &[Line],
+    right: Element<'a, Message>,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    row![lines_column(lines, palette), right]
+        .spacing(spacing::L)
+        .align_y(alignment::Vertical::Top)
+        .into()
 }
 
 /// The settings of the chosen mailbox.
@@ -61,61 +95,25 @@ pub fn detail_rows<'a>(view: &SettingsView<'a>, account: &MailAccount) -> Vec<Se
     let (lang, palette) = (view.lang, view.palette);
     let facts = view.facts.mail.of(&account.id);
     let id = account.id.clone();
-    let button = |label: Msg, message: AccountsMessage| {
-        RowButton::new(lang.text(label), Some(send(message)), Tone::Secondary)
-    };
-    let info = |label: Msg, description: String, buttons: Vec<RowButton<Message>>| SettingRow {
-        in_command_list: true,
-        ..SettingRow::listed_buttons(
-            lang.text(label).to_owned(),
-            Some(description),
-            None,
-            buttons,
-            palette,
-        )
-    };
-    let mut rows = Vec::new();
-    let failed = facts.is_some_and(|known| matches!(known.sync, MailSyncState::Failed(_)));
-    if failed {
-        rows.extend(repair_rows(view, account, facts));
-    }
-    rows.push(info(
-        Msg::SettingsAccountsColLogin,
-        lang.text(if account.kind == MailKind::Outlook {
-            Msg::SettingsAccountsAuthNoteOutlook
-        } else {
-            Msg::SettingsAccountsAuthNotePassword
-        })
-        .to_owned(),
-        vec![button(
-            Msg::SettingsAccountsSignInAgainRow,
-            AccountsMessage::Edit(id.clone()),
-        )],
-    ));
+    let mut rows = vec![sign_in_row(view, account, facts)];
     rows.push(folders_row(view, account, facts));
-    rows.push(since_row(view, account, facts));
-    rows.push(attachments_row(view, account, facts));
+    rows.push(since_row(view, account));
     rows.push(learning_row(view, account, facts));
-    rows.push(row_with(
-        lang.text(Msg::SettingsAccountsSendTitle).to_owned(),
-        lang.text(Msg::SettingsAccountsSendNote).to_owned(),
-        note(
-            fill_template(
-                lang.text(Msg::SettingsAccountsSendSender),
-                &[("{address}", account.address.as_str())],
-            ),
-            palette,
-        ),
-        Some(WIDE_CONTROL),
-    ));
+    rows.extend(more_rows(view, account, facts));
     let pause = if account.paused {
         Msg::SettingsAccountsResume
     } else {
         Msg::SettingsAccountsPause
     };
-    rows.push(info(
-        Msg::SettingsAccountsAccountTitle,
-        lang.text(Msg::SettingsAccountsAccountNote).to_owned(),
+    let button = |label: Msg, message: AccountsMessage| {
+        RowButton::new(lang.text(label), Some(send(message)), Tone::Secondary)
+    };
+    rows.push(buttons_row(
+        lang.text(Msg::SettingsAccountsAccountTitle).to_owned(),
+        None,
+        vec![Line::Dim(
+            lang.text(Msg::SettingsAccountsAccountNote).to_owned(),
+        )],
         vec![
             button(
                 Msg::SettingsAccountsOpenInPanel,
@@ -127,51 +125,93 @@ pub fn detail_rows<'a>(view: &SettingsView<'a>, account: &MailAccount) -> Vec<Se
                 AccountsMessage::AskRemove(id),
             ),
         ],
+        palette,
     ));
-    for row in &mut rows {
-        row.layout = RowLayout::CardForm;
-    }
     rows
 }
 
-/// What is wrong with the sign-in and where to put it right: for an app password the field with
-/// the test and Save right in the details, for Outlook the button that signs in again.
-fn repair_rows<'a>(
+/// How the mailbox signs in. With a refused sign-in: what is wrong, what does not work until it
+/// is put right and, for an app password, the field to put it right in place.
+fn sign_in_row<'a>(
     view: &SettingsView<'a>,
     account: &MailAccount,
     facts: Option<&MailAccountFacts>,
-) -> Vec<SettingRow<'a>> {
+) -> SettingRow<'a> {
     let (lang, palette) = (view.lang, view.palette);
+    let label = lang.text(Msg::SettingsAccountsColLogin).to_owned();
+    let note = lang
+        .text(if account.kind == MailKind::Outlook {
+            Msg::SettingsAccountsAuthNoteOutlook
+        } else {
+            Msg::SettingsAccountsAuthNotePassword
+        })
+        .to_owned();
     let Some(MailSyncState::Failed(sync_error)) = facts.map(|known| &known.sync) else {
-        return Vec::new();
+        return buttons_row(
+            label,
+            None,
+            vec![Line::Dim(note)],
+            vec![RowButton::new(
+                lang.text(Msg::SettingsAccountsSignInAgainRow),
+                Some(send(AccountsMessage::Edit(account.id.clone()))),
+                Tone::Secondary,
+            )],
+            palette,
+        );
     };
     let last_sync = facts.and_then(|known| known.last_sync.as_deref());
-    let since = last_sync.unwrap_or("\u{2013}");
     let full_reason = error_text(sync_error, &account.imap.host, lang);
-    let reason = full_reason.split('.').next().unwrap_or(&full_reason);
-    let state = SettingRow {
-        in_command_list: true,
-        ..SettingRow::text(
-            lang.text(Msg::SettingsAccountsStateTitle).to_owned(),
-            None,
-            iced::widget::text({
-                let failed = fill_template(
-                    lang.text(Msg::SettingsAccountsStateFailedSince),
-                    &[("{reason}", reason), ("{time}", since)],
-                );
-                match last_sync {
-                    Some(_) => format!("{failed} \u{b7} {}", sync_text(account, facts, lang)),
-                    None => failed,
-                }
-            })
-            .size(font_size::BODY)
-            .color(palette.error)
-            .into(),
-        )
+    let (reason, explanation) = match full_reason.split_once(". ") {
+        Some((first, rest)) => (first.to_owned(), Some(rest.to_owned())),
+        None => (full_reason.trim_end_matches('.').to_owned(), None),
     };
+    let headline = fill_template(
+        lang.text(Msg::SettingsAccountsStateFailedSince),
+        &[
+            ("{reason}", &reason),
+            ("{time}", last_sync.unwrap_or("\u{2013}")),
+        ],
+    );
+    let follow_up = match last_sync {
+        Some(time) => fill_template(
+            lang.text(Msg::SettingsAccountsFailedFollowUp),
+            &[("{name}", account.name.as_str()), ("{time}", time)],
+        ),
+        None => fill_template(
+            lang.text(Msg::SettingsAccountsFailedFollowUpNoTime),
+            &[("{name}", account.name.as_str())],
+        ),
+    };
+    let mut lines = vec![Line::Error(headline)];
+    lines.extend(explanation.map(Line::Strong));
+    lines.push(Line::Dim(follow_up));
     if account.kind == MailKind::Outlook {
-        return vec![state];
+        return buttons_row(
+            label,
+            None,
+            lines,
+            vec![RowButton::new(
+                lang.text(Msg::SettingsAccountsSignInAgainRow),
+                Some(send(AccountsMessage::Edit(account.id.clone()))),
+                Tone::Primary,
+            )],
+            palette,
+        );
     }
+    let mut column_lines = vec![lines_column(&lines, palette)];
+    column_lines.extend(repair_field(view, account));
+    detail_row(
+        label,
+        Some(note),
+        iced::widget::Column::with_children(column_lines)
+            .spacing(spacing::M)
+            .into(),
+    )
+}
+
+/// The password field with the test and Save, and what the test found.
+fn repair_field<'a>(view: &SettingsView<'a>, account: &MailAccount) -> Vec<Element<'a, Message>> {
+    let (lang, palette) = (view.lang, view.palette);
     let draft = view.state.account.as_ref().filter(|open| {
         open.inline
             && open
@@ -186,11 +226,8 @@ fn repair_rows<'a>(
     let password_field = kit::secret_field(
         "",
         &typed,
-        "mail-account-repair",
-        Some({
-            let id = account_id.clone();
-            move |text: String| send(AccountsMessage::RepairTyped(id.clone(), text))
-        }),
+        REPAIR_FIELD_ID,
+        Some(move |text: String| send(AccountsMessage::RepairTyped(account_id.clone(), text))),
         send(AccountsMessage::Check),
         palette,
     );
@@ -201,22 +238,37 @@ fn repair_rows<'a>(
     };
     let can_check = draft.is_some_and(|open| open.can_check());
     let can_save = draft.is_some_and(|open| open.can_save());
-    let buttons = iced::widget::row![
-        kit::button(
+    let entry = row![
+        kit::dim_line(
+            lang.text(Msg::SettingsAccountsFieldPasswordImap).to_owned(),
+            palette
+        ),
+        container(shown_field).width(Length::Fill),
+        kit::enter_button(
             lang.text(Msg::SettingsAccountsCheck),
             can_check.then(|| send(AccountsMessage::Check)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
-            lang.text(Msg::SettingsAccountsSave),
-            can_save.then(|| send(AccountsMessage::Save)),
             Tone::Primary,
             palette,
         ),
+        kit::button(
+            lang.text(Msg::SettingsAccountsSave),
+            can_save.then(|| send(AccountsMessage::Save)),
+            Tone::Secondary,
+            palette,
+        ),
     ]
-    .spacing(spacing::M);
-    let mut lines: Vec<Element<'a, Message>> = vec![shown_field, buttons.into()];
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center);
+    let mut lines: Vec<Element<'a, Message>> = vec![
+        entry.into(),
+        kit::dim(
+            fill_template(
+                lang.text(Msg::SettingsAccountsRepairNote),
+                &[("{host}", account.imap.host.as_str())],
+            ),
+            palette,
+        ),
+    ];
     if let Some(open) = draft {
         if let Some(failure) = &open.error {
             lines.push(kit::error_line(
@@ -233,16 +285,7 @@ fn repair_rows<'a>(
             ));
         }
     }
-    let password = row_with(
-        lang.text(Msg::SettingsAccountsFieldPasswordImap).to_owned(),
-        fill_template(
-            lang.text(Msg::SettingsAccountsRepairNote),
-            &[("{host}", account.imap.host.as_str())],
-        ),
-        column(lines).spacing(spacing::M).into(),
-        Some(WIDE_CONTROL),
-    );
-    vec![state, password]
+    lines
 }
 
 /// "PRIVAT · privat@outlook.de" with how the account signs in at the right.
@@ -268,8 +311,9 @@ fn read_mails(account: &MailAccount, listed: &[MailFolderFact]) -> u64 {
         .sum()
 }
 
-/// The folders as a grid with their mail counts; without a list from the
-/// server only the words and a button for the dialog.
+/// The folders, folded: the names that are read and under the label how many and how many mails.
+/// Unfolded: the grid with their mail counts. Without a list from the server only the words and a
+/// button for the dialog.
 fn folders_row<'a>(
     view: &SettingsView<'a>,
     account: &MailAccount,
@@ -277,100 +321,132 @@ fn folders_row<'a>(
 ) -> SettingRow<'a> {
     let (lang, palette) = (view.lang, view.palette);
     let gmail = account.kind == MailKind::Gmail;
-    let title = lang.text(if gmail {
-        Msg::SettingsAccountsLabelsReadTitle
-    } else {
-        Msg::SettingsAccountsFoldersReadTitle
-    });
-    let count = folder_counts(account, facts)
-        .map(|(read, total)| {
-            fill_template(
-                lang.text(Msg::SettingsAccountsFoldersOf),
-                &[
-                    ("{read}", &read.to_string()),
-                    ("{total}", &total.to_string()),
-                ],
-            )
+    let title = lang
+        .text(if gmail {
+            Msg::SettingsAccountsLabelsReadTitle
+        } else {
+            Msg::SettingsAccountsFoldersReadTitle
         })
-        .unwrap_or_default();
-    let label = format!("{title} {count}");
+        .to_owned();
     let help = lang.text(Msg::SettingsAccountsFoldersHelp).to_owned();
     let listed = facts.map(|known| known.folders.as_slice()).unwrap_or(&[]);
     if listed.is_empty() {
-        return SettingRow {
-            in_command_list: true,
-            ..SettingRow::listed_buttons(
-                label,
-                Some(help),
-                None,
-                vec![RowButton::new(
-                    lang.text(Msg::SettingsAccountsDetails),
-                    Some(send(AccountsMessage::Edit(account.id.clone()))),
-                    Tone::Secondary,
-                )],
-                palette,
-            )
-        };
+        return buttons_row(
+            title,
+            None,
+            vec![Line::Dim(help)],
+            vec![RowButton::new(
+                lang.text(Msg::SettingsAccountsDetails),
+                Some(send(AccountsMessage::Edit(account.id.clone()))),
+                Tone::Secondary,
+            )],
+            palette,
+        );
     }
     let reads =
         |name: &str| account.folders.is_empty() || account.folders.iter().any(|f| f == name);
-    let names: Vec<&str> = listed.iter().map(|folder| folder.name.as_str()).collect();
-    let cells = listed
-        .iter()
-        .map(|folder| {
-            let after: Vec<String> = names
-                .iter()
-                .filter(|name| (**name == folder.name) != reads(name))
-                .map(|name| (*name).to_owned())
-                .collect();
-            let everything = after.len() == names.len();
-            FolderCell {
-                name: folder.label.clone(),
-                count: grouped(folder.mails, lang),
-                read: reads(&folder.name),
-                left_out: lang.text(Msg::SettingsAccountsFolderExcluded).to_owned(),
-                on_toggle: send(AccountsMessage::SetFolders(
+    let summary = folder_counts(account, facts).map(|(read, total)| {
+        fill_template(
+            lang.text(Msg::SettingsAccountsFoldersSummary),
+            &[
+                ("{read}", &read.to_string()),
+                ("{total}", &total.to_string()),
+                ("{mails}", &grouped(read_mails(account, listed), lang)),
+            ],
+        )
+    });
+    let open = view.state.account_folders_open;
+    let hint = lang
+        .text(if open {
+            Msg::SettingsAccountsDiscloseClose
+        } else {
+            Msg::SettingsAccountsDiscloseOpen
+        })
+        .to_owned();
+    if open {
+        let names: Vec<&str> = listed.iter().map(|folder| folder.name.as_str()).collect();
+        let toggles: Vec<Message> = listed
+            .iter()
+            .map(|folder| {
+                let after: Vec<String> = names
+                    .iter()
+                    .filter(|name| (**name == folder.name) != reads(name))
+                    .map(|name| (*name).to_owned())
+                    .collect();
+                let everything = after.len() == names.len();
+                send(AccountsMessage::SetFolders(
                     account.id.clone(),
                     if everything { Vec::new() } else { after },
-                )),
-            }
-        })
+                ))
+            })
+            .collect();
+        let note_text = match facts {
+            Some(known) if gmail => fill_template(
+                lang.text(Msg::SettingsAccountsLabelsOnceNote),
+                &[
+                    (
+                        "{labels}",
+                        &grouped(read_mails(account, &known.folders), lang),
+                    ),
+                    ("{mails}", &grouped(known.mails, lang)),
+                    ("{size}", &size_compact(known.bytes, lang)),
+                ],
+            ),
+            _ => lang.text(Msg::SettingsAccountsFoldersKeptNote).to_owned(),
+        };
+        let grid_hint = lang.text(Msg::SettingsAccountsFoldersGridHint).to_owned();
+        let cells_toggle = toggles.clone();
+        return grid_disclosure_row(
+            title,
+            summary,
+            move |marked, colors| {
+                let cells = listed
+                    .iter()
+                    .zip(&toggles)
+                    .enumerate()
+                    .map(|(at, (folder, toggle))| FolderCell {
+                        name: folder.label.clone(),
+                        count: grouped(folder.mails, lang),
+                        read: reads(&folder.name),
+                        left_out: lang.text(Msg::SettingsAccountsFolderExcluded).to_owned(),
+                        on_toggle: toggle.clone(),
+                        focused: marked == Some(at),
+                    })
+                    .collect();
+                column![
+                    kit::dim(help.clone(), colors),
+                    folder_grid(cells, colors),
+                    kit::dim(note_text.clone(), colors),
+                ]
+                .spacing(spacing::M)
+                .into()
+            },
+            cells_toggle,
+            grid_hint,
+            send(AccountsMessage::ToggleFolders),
+            palette,
+        );
+    }
+    let read_names: Vec<&str> = listed
+        .iter()
+        .filter(|folder| reads(&folder.name))
+        .map(|folder| folder.label.as_str())
         .collect();
-    let mut lines = vec![folder_grid(cells, palette)];
-    let note_text = match facts {
-        Some(known) if gmail => fill_template(
-            lang.text(Msg::SettingsAccountsLabelsOnceNote),
-            &[
-                (
-                    "{labels}",
-                    &grouped(read_mails(account, &known.folders), lang),
-                ),
-                ("{mails}", &grouped(known.mails, lang)),
-                ("{size}", &size_compact(known.bytes, lang)),
-            ],
+    disclosure_row(
+        false,
+        title,
+        summary,
+        lines_column(
+            &[Line::Strong(read_names.join(", ")), Line::Dim(help)],
+            palette,
         ),
-        _ => lang.text(Msg::SettingsAccountsFoldersKeptNote).to_owned(),
-    };
-    lines.push(
-        iced::widget::text(note_text)
-            .size(font_size::BODY)
-            .color(palette.dim_text)
-            .width(Length::Fill)
-            .into(),
-    );
-    row_with(
-        label,
-        help,
-        column(lines).spacing(spacing::M).into(),
-        Some(WIDE_CONTROL),
+        hint,
+        send(AccountsMessage::ToggleFolders),
+        palette,
     )
 }
 
-fn since_row<'a>(
-    view: &SettingsView<'a>,
-    account: &MailAccount,
-    facts: Option<&MailAccountFacts>,
-) -> SettingRow<'a> {
+fn since_row<'a>(view: &SettingsView<'a>, account: &MailAccount) -> SettingRow<'a> {
     let (lang, palette) = (view.lang, view.palette);
     let options: Vec<(&str, Message)> = SINCE_CHOICES
         .into_iter()
@@ -385,89 +461,21 @@ fn since_row<'a>(
         .iter()
         .position(|since| *since == account.since)
         .unwrap_or(SINCE_CHOICES.len() - 1);
-    let mut lines = vec![kit::segmented(&options, selected, true, palette)];
-    if let Some(known) = facts.filter(|known| !never_synced(known)) {
-        if let Some(day) = known.since_day.as_deref() {
-            lines.push(note(
-                fill_template(
-                    lang.text(Msg::SettingsAccountsSinceStats),
-                    &[
-                        ("{day}", day),
-                        ("{mails}", &grouped(known.mails, lang)),
-                        ("{size}", &size_compact(known.bytes, lang)),
-                    ],
-                ),
-                palette,
-            ));
-        }
-    }
-    row_with(
+    detail_row(
         lang.text(Msg::SettingsAccountsSinceTitle).to_owned(),
-        lang.text(Msg::SettingsAccountsSinceNote).to_owned(),
-        stacked(lines),
-        Some(WIDE_CONTROL),
+        None,
+        with_right(
+            &[Line::Dim(
+                lang.text(Msg::SettingsAccountsSinceNote).to_owned(),
+            )],
+            kit::segmented(&options, selected, true, palette),
+            palette,
+        ),
     )
 }
 
-fn attachments_row<'a>(
-    view: &SettingsView<'a>,
-    account: &MailAccount,
-    facts: Option<&MailAccountFacts>,
-) -> SettingRow<'a> {
-    let (lang, palette) = (view.lang, view.palette);
-    let toggle = row![
-        note(
-            lang.text(Msg::SettingsAccountsAttachmentsToggle).to_owned(),
-            palette
-        ),
-        kit::checkbox(
-            if account.skip_attachments {
-                Check::Off
-            } else {
-                Check::On
-            },
-            Some(send(AccountsMessage::SetSkipAttachments(
-                account.id.clone(),
-                !account.skip_attachments,
-            ))),
-            palette,
-        ),
-        note(
-            lang.text(if account.skip_attachments {
-                Msg::SettingsAccountsSwitchOff
-            } else {
-                Msg::SettingsAccountsSwitchOn
-            })
-            .to_owned(),
-            palette,
-        ),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
-    let mut lines: Vec<Element<'a, Message>> = vec![toggle.into()];
-    if let Some(known) = facts.filter(|known| !never_synced(known)) {
-        lines.push(note(
-            fill_template(
-                lang.text(Msg::SettingsAccountsAttachmentsStats),
-                &[
-                    ("{count}", &grouped(known.with_attachments, lang)),
-                    ("{size}", &size_compact(known.attachment_bytes, lang)),
-                    ("{text}", &size_compact(known.text_bytes, lang)),
-                ],
-            ),
-            palette,
-        ));
-    }
-    row_with(
-        lang.text(Msg::SettingsAccountsFieldAttachments).to_owned(),
-        lang.text(Msg::SettingsAccountsAttachmentsHelp).to_owned(),
-        stacked(lines),
-        Some(WIDE_CONTROL),
-    )
-}
-
-/// What Hermes does with the mail of the account: the box, the state in
-/// words, the new proposals and the way to what is missing.
+/// What Hermes does with the mail of the account: the switch, the state in words, the new
+/// proposals and the way to what is missing.
 fn learning_row<'a>(
     view: &SettingsView<'a>,
     account: &MailAccount,
@@ -475,16 +483,9 @@ fn learning_row<'a>(
 ) -> SettingRow<'a> {
     let (lang, palette) = (view.lang, view.palette);
     let id = account.id.as_str();
-    let open_ai = || {
-        kit::text_link(
-            lang.text(Msg::SettingsAccountsLearnOpenAi),
-            SettingsMessage::Select(SettingsFeature::Ai),
-            palette,
-        )
-    };
     let learning = facts.map(|known| &known.learning);
     let mut below: Vec<Element<'a, Message>> = Vec::new();
-    let mut link_inline = false;
+    let mut server_line: Option<String> = None;
     let waiting_for_model = matches!(
         learning,
         Some(MailLearning::HermesOff | MailLearning::ModelMissing)
@@ -504,7 +505,13 @@ fn learning_row<'a>(
         }
         Some(MailLearning::ModelMissing) => {
             below.push(kit::button(
-                lang.text(Msg::SettingsAccountsLearnLoadModel),
+                &fill_template(
+                    lang.text(Msg::SettingsAccountsLearnLoadModel),
+                    &[(
+                        "{size}",
+                        &ncrs_ui_kit::format::size_shown(ncrs_ai::LOCAL_MODEL.size, lang),
+                    )],
+                ),
                 Some(SettingsMessage::Select(SettingsFeature::Ai)),
                 Tone::Secondary,
                 palette,
@@ -534,11 +541,10 @@ fn learning_row<'a>(
                 ],
             );
             if let Some(server_name) = server {
-                parts.push(fill_template(
+                server_line = Some(fill_template(
                     lang.text(Msg::SettingsAccountsLearnServer),
                     &[("{server}", server_name)],
                 ));
-                link_inline = true;
             } else {
                 parts.push(counts);
             }
@@ -566,42 +572,232 @@ fn learning_row<'a>(
             parts.join(" \u{b7} ")
         }
     };
-    let mut lines: Vec<Element<'a, Message>> = vec![
+    let on = account.learn && !waiting_for_model;
+    // The button of the reason is the only control while Hermes or its model is missing.
+    let switch_when_ready: Option<Element<'a, Message>> = (!waiting_for_model).then(|| {
+        switch(
+            on,
+            send(AccountsMessage::SetLearn(
+                account.id.clone(),
+                !account.learn,
+            )),
+            lang,
+            palette,
+        )
+    });
+    let mut middle = vec![lines_column(
+        &[
+            Line::Strong(lang.text(Msg::SettingsAccountsLearnLabel).to_owned()),
+            Line::Dim(lang.text(Msg::SettingsAccountsLearnNote).to_owned()),
+            Line::Strong(state),
+        ],
+        palette,
+    )];
+    if let Some(line) = server_line {
+        middle.push(
+            row![
+                kit::dim(line, palette),
+                kit::text_link(
+                    lang.text(Msg::SettingsAccountsLearnOpenAi),
+                    SettingsMessage::Select(SettingsFeature::Ai),
+                    palette,
+                ),
+            ]
+            .spacing(spacing::M)
+            .into(),
+        );
+    }
+    let mut right = iced::widget::Column::new()
+        .spacing(spacing::M)
+        .align_x(alignment::Horizontal::Right);
+    if let Some(switch_element) = switch_when_ready {
+        right = right.push(switch_element);
+    }
+    for element in below {
+        right = right.push(element);
+    }
+    detail_row(
+        lang.text(Msg::SettingsAccountsLearnTitle).to_owned(),
+        Some(lang.text(Msg::SettingsAccountsLearnHermesName).to_owned()),
         row![
-            kit::checkbox(
-                if account.learn && !waiting_for_model {
-                    Check::On
-                } else {
-                    Check::Off
-                },
-                (!waiting_for_model).then(|| {
-                    send(AccountsMessage::SetLearn(
-                        account.id.clone(),
-                        !account.learn,
-                    ))
-                }),
+            iced::widget::Column::with_children(middle)
+                .spacing(spacing::XS)
+                .width(Length::Fill),
+            right,
+        ]
+        .spacing(spacing::L)
+        .align_y(alignment::Vertical::Top)
+        .into(),
+    )
+}
+
+fn attachments_switch<'a>(view: &SettingsView<'a>, account: &MailAccount) -> Element<'a, Message> {
+    let (lang, palette) = (view.lang, view.palette);
+    row![
+        kit::dim_line(
+            lang.text(Msg::SettingsAccountsAttachmentsToggle).to_owned(),
+            palette
+        ),
+        switch(
+            !account.skip_attachments,
+            send(AccountsMessage::SetSkipAttachments(
+                account.id.clone(),
+                !account.skip_attachments,
+            )),
+            lang,
+            palette,
+        ),
+    ]
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center)
+    .into()
+}
+
+/// "imap.firma.example · Port 993 · Verschlüsselung SSL/TLS".
+fn server_line(server: &MailServer, lang: Language) -> String {
+    let security = lang.text(match server.security {
+        MailSecurity::Tls => Msg::SettingsAccountsSecurityTls,
+        MailSecurity::StartTls => Msg::SettingsAccountsSecurityStarttls,
+    });
+    fill_template(
+        lang.text(Msg::SettingsAccountsServerLineDetail),
+        &[
+            ("{host}", server.host.as_str()),
+            ("{port}", &server.port.to_string()),
+            ("{security}", security),
+        ],
+    )
+}
+
+/// "More about this account": folded it says what is inside and keeps the attachments switch in
+/// reach; unfolded come the attachments, the two servers and sending as rows of their own.
+fn more_rows<'a>(
+    view: &SettingsView<'a>,
+    account: &MailAccount,
+    facts: Option<&MailAccountFacts>,
+) -> Vec<SettingRow<'a>> {
+    let (lang, palette) = (view.lang, view.palette);
+    let open = view.state.account_more_open;
+    let synced = facts.filter(|known| !never_synced(known));
+    let hint = lang
+        .text(if open {
+            Msg::SettingsAccountsDiscloseClose
+        } else {
+            Msg::SettingsAccountsDiscloseOpen
+        })
+        .to_owned();
+    let summary = lang.text(Msg::SettingsAccountsMoreSummary).to_owned();
+    let content: Element<'a, Message> = if open {
+        kit::dim(summary, palette)
+    } else {
+        match synced {
+            Some(known) => row![
+                attachments_switch(view, account),
+                kit::dim(
+                    fill_template(
+                        lang.text(Msg::SettingsAccountsMoreClosedLine),
+                        &[
+                            ("{count}", &grouped(known.with_attachments, lang)),
+                            ("{address}", account.address.as_str()),
+                        ],
+                    ),
+                    palette,
+                ),
+            ]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Top)
+            .into(),
+            None => kit::dim(summary, palette),
+        }
+    };
+    let mut rows = vec![disclosure_row(
+        open,
+        lang.text(Msg::SettingsAccountsMoreTitle).to_owned(),
+        None,
+        content,
+        hint,
+        send(AccountsMessage::ToggleMore),
+        palette,
+    )];
+    if !open {
+        return rows;
+    }
+    let mut attachment_lines = vec![Line::Dim(
+        lang.text(Msg::SettingsAccountsAttachmentsHelp).to_owned(),
+    )];
+    if let Some(known) = synced {
+        attachment_lines.push(Line::Dim(fill_template(
+            lang.text(Msg::SettingsAccountsAttachmentsStats),
+            &[
+                ("{count}", &grouped(known.with_attachments, lang)),
+                ("{size}", &size_compact(known.attachment_bytes, lang)),
+                ("{text}", &size_compact(known.text_bytes, lang)),
+            ],
+        )));
+    }
+    rows.push(detail_row(
+        lang.text(Msg::SettingsAccountsFieldAttachments).to_owned(),
+        None,
+        with_right(
+            &attachment_lines,
+            attachments_switch(view, account),
+            palette,
+        ),
+    ));
+    let details = || {
+        vec![RowButton::new(
+            lang.text(Msg::SettingsAccountsDetails),
+            Some(send(AccountsMessage::Edit(account.id.clone()))),
+            Tone::Secondary,
+        )]
+    };
+    rows.push(buttons_row(
+        lang.text(Msg::SettingsAccountsDetailIncoming).to_owned(),
+        None,
+        vec![
+            Line::Strong(server_line(&account.imap, lang)),
+            Line::Dim(fill_template(
+                lang.text(Msg::SettingsAccountsServerUser),
+                &[("{user}", account.user.as_str())],
+            )),
+        ],
+        details(),
+        palette,
+    ));
+    let outgoing = match &account.smtp {
+        Some(smtp) => vec![Line::Strong(server_line(smtp, lang))],
+        None => vec![
+            Line::Strong(format!(
+                "{}{}",
+                lang.text(Msg::SettingsAccountsServerSame),
+                server_line(&account.imap, lang)
+            )),
+            Line::Dim(lang.text(Msg::SettingsAccountsServerSameNote).to_owned()),
+        ],
+    };
+    rows.push(detail_row(
+        lang.text(Msg::SettingsAccountsDetailOutgoing).to_owned(),
+        None,
+        lines_column(&outgoing, palette),
+    ));
+    rows.push(detail_row(
+        lang.text(Msg::SettingsAccountsSendTitle).to_owned(),
+        None,
+        with_right(
+            &[Line::Dim(
+                lang.text(Msg::SettingsAccountsSendNote).to_owned(),
+            )],
+            kit::dim_line(
+                fill_template(
+                    lang.text(Msg::SettingsAccountsSendSender),
+                    &[("{address}", account.address.as_str())],
+                ),
                 palette,
             ),
-            note(
-                lang.text(Msg::SettingsAccountsLearnLabel).to_owned(),
-                palette
-            ),
-        ]
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center)
-        .into(),
-        note(state, palette),
-    ];
-    if link_inline {
-        below.insert(0, open_ai());
-    }
-    lines.extend(below);
-    row_with(
-        lang.text(Msg::SettingsAccountsLearnTitle).to_owned(),
-        lang.text(Msg::SettingsAccountsLearnNote).to_owned(),
-        stacked(lines),
-        Some(WIDE_CONTROL),
-    )
+            palette,
+        ),
+    ));
+    rows
 }
 
 #[cfg(test)]

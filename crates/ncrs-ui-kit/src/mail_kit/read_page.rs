@@ -265,7 +265,11 @@ pub fn mail_images_pill<'a, M: Clone + 'a>(
     };
     container(
         row![
-            plain(blocked.to_owned(), palette.dim_text, font_size::SMALL),
+            // The words give way: they wrap, the two links keep their room.
+            text(blocked.to_owned())
+                .size(font_size::SMALL)
+                .color(palette.dim_text)
+                .width(Length::Fill),
             dot(),
             link(once.0, once.1),
             dot(),

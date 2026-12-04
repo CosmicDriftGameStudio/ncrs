@@ -63,8 +63,14 @@ fn modal_key(
         ),
         Modal::BatchRename => ncrs_ops::keys::batch_rename_key(&key)
             .map(|inner| Message::from(ncrs_ops::OpsMessage::BatchRename(inner))),
-        Modal::Permissions => ncrs_ops::keys::permissions_key(&key)
-            .map(|inner| Message::from(ncrs_ops::OpsMessage::Permissions(inner))),
+        Modal::Permissions => {
+            ncrs_ops::keys::permissions_key(&key, key_modifiers).map(|pressed| match pressed {
+                ncrs_ops::keys::PermissionsKey::Message(inner) => {
+                    Message::from(ncrs_ops::OpsMessage::Permissions(inner))
+                }
+                ncrs_ops::keys::PermissionsKey::Dialog(dialog_key) => dialog_message(dialog_key),
+            })
+        }
         Modal::KeyBindings => key_bindings_key(prompt, &key, key_modifiers),
         // The fields take the typing and Enter; Tab goes from one to the
         // next. Of the bindings only quitting reaches past the dialog.
@@ -72,9 +78,15 @@ fn modal_key(
         Modal::Connect => connect_dialog_key(prompt, &key, key_modifiers, scope),
         // Cancel has the focus when a download card opens, so Enter alone
         // never downloads.
-        Modal::About | Modal::OcrModels | Modal::AiModel | Modal::Grant | Modal::StartOver => {
+        Modal::About
+        | Modal::OcrModels
+        | Modal::AiModel
+        | Modal::Grant
+        | Modal::TrialEnded
+        | Modal::StartOver => {
             let close = card_close_message(prompt)?;
-            card_dialog_key(close, key, key_modifiers)
+            model_details_key(prompt, &key, key_modifiers)
+                .or_else(|| card_dialog_key(close, key, key_modifiers))
         }
         Modal::Conflict => conflict_key(prompt, key, key_modifiers, scope),
         // The target field takes the typing and Enter on its own; Escape is

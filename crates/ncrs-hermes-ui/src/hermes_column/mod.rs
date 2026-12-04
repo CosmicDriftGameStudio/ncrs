@@ -236,6 +236,11 @@ impl HermesColumn {
         self.epoch
     }
 
+    /// The file has an open question of Hermes.
+    pub fn is_question(&self, path: &Path) -> bool {
+        self.state_of(path) == Some(HermesFileState::Inquiry)
+    }
+
     /// `None` for a file without a state, and for a folder: the column shows
     /// those through [`Self::summary_of`].
     pub fn state_of(&self, path: &Path) -> Option<HermesFileState> {
@@ -282,10 +287,18 @@ impl HermesColumn {
             line.push_str(": ");
             line.push_str(&reason);
         }
-        if state == HermesFileState::Inquiry {
-            line.push_str(lang.text(Msg::HermesColumnInquiryNext));
-        }
         Some(line)
+    }
+
+    /// The sentence after the reason of an open question, where the reason alone is not
+    /// plain: what Hermes does not know.
+    pub fn inquiry_explanation(&self, path: &Path, lang: Language) -> Option<String> {
+        match self.stored_state(path)?.review? {
+            ncrs_index::ReviewReason::NoMatchingRule => {
+                Some(lang.text(Msg::HermesColumnInquiryNoRule).to_owned())
+            }
+            _ => None,
+        }
     }
 
     fn reason_of(&self, path: &Path, state: HermesFileState, lang: Language) -> Option<String> {

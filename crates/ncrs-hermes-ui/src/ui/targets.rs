@@ -87,9 +87,18 @@ fn target_rows<'a>(
     palette: &Palette,
 ) -> Vec<SettingRow<'a, Message>> {
     let target = &setting.target;
-    let own: Vec<(usize, &ListedRule)> = rules
+    let in_target: Vec<(usize, &ListedRule)> = rules
         .map(|page| page.rows_of(&target.id).collect())
         .unwrap_or_default();
+    let none_at_all = in_target.is_empty();
+    let filtered = rules.is_some_and(|page| page.tag_filter().is_some());
+    let own: Vec<(usize, &ListedRule)> = in_target
+        .into_iter()
+        .filter(|(_, row)| rules.is_none_or(|page| page.is_shown(row)))
+        .collect();
+    if filtered && own.is_empty() {
+        return Vec::new();
+    }
     let open = rules.is_some_and(|page| page.is_unfolded(&target.id));
     let loaded = rules.is_some_and(|page| !page.is_busy());
     let state = rules.and_then(|page| page.target_state(&target.id));
@@ -100,13 +109,13 @@ fn target_rows<'a>(
             Tone::Secondary,
         ),
         RowButton::new(
-            lang.text(if own.is_empty() {
+            lang.text(if none_at_all {
                 Msg::SortingSuggestScheme
             } else {
                 Msg::SortingSuggestRules
             }),
             Some(send(TargetsMessage::Suggest(target.id.clone()))),
-            if own.is_empty() {
+            if none_at_all {
                 Tone::Primary
             } else {
                 Tone::Secondary
@@ -161,7 +170,7 @@ fn target_rows<'a>(
         buttons,
         palette,
     );
-    if loaded && own.is_empty() {
+    if loaded && none_at_all {
         head.warning = Some(lang.text(Msg::SortingNoScheme).to_owned());
     }
     let mut rows = vec![head];
@@ -180,7 +189,7 @@ fn target_rows<'a>(
             .filter(|mail| fed_by_mail || mail.move_to_folder.is_some());
         rows.push(rule_row(
             at,
-            (place > 0, place < last),
+            (place > 0 && !filtered, place < last && !filtered),
             listed,
             (rules, mail.as_ref()),
             portions,
@@ -272,7 +281,11 @@ fn head_description(
         )
         .collect();
     let line = if sources.is_empty() {
-        fill_template(lang.text(Msg::SortingTargetNoSource), &[("{path}", &path)])
+        if filing.sources.is_empty() && filing.mail_sources.is_empty() {
+            path.clone()
+        } else {
+            fill_template(lang.text(Msg::SortingTargetNoSource), &[("{path}", &path)])
+        }
     } else {
         fill_template(
             lang.text(Msg::SortingTargetFrom),

@@ -21,37 +21,112 @@ pub struct RowTwo<M> {
     pub primary: String,
     pub secondary: String,
     pub right: Option<String>,
+    /// A second line under `right`, in the same column.
+    pub right_second: Option<String>,
+    /// Two dimmed lines in a column of their own between the name and the figure.
+    pub middle: Option<(String, String)>,
     pub lead: Option<(Check, M)>,
     /// The row is switched off: its name is dimmed too.
     pub muted: bool,
+    /// A button in a column of its own at the right end of the row; on the cursor row it
+    /// carries the Enter key.
+    pub action: Option<RowAction<M>>,
+    /// The row has no action but stands in a list whose other rows do: its figures keep their
+    /// columns.
+    pub action_room: bool,
 }
 
-/// A row of 48 px.
+/// The button of a row of two lines.
+#[derive(Debug)]
+pub struct RowAction<M> {
+    pub label: String,
+    pub on_press: M,
+}
+
+const MIDDLE_PORTION: u16 = 8;
+const NAME_PORTION: u16 = 9;
+const RIGHT_COLUMN_WIDTH: f32 = 80.0;
+const ACTION_COLUMN_WIDTH: f32 = 136.0;
+
+/// A row of at least 48 px: the name with its dimmed second line, an optional place column, the
+/// figures and the action stand in columns that are the same in every row of a list. What does
+/// not fit wraps and makes the row taller. The cursor row is filled over its whole width.
 pub fn list_row_two<'a, M: Clone + 'a>(
     row_content: RowTwo<M>,
     selected: bool,
     on_press: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let marker = if selected {
-        palette.success
-    } else {
-        Color::TRANSPARENT
-    };
+    let colors = crate::setting_rows::ink(palette, selected);
     let name_color = if row_content.muted {
-        palette.dim_text
+        colors.dim_text
     } else {
-        palette.text
+        colors.text
+    };
+    let wrapped = |content: String, color: Color| -> Element<'a, M> {
+        text(content)
+            .size(TEXT_SMALL)
+            .line_height(LineHeight::Absolute(Pixels(SMALL_LINE)))
+            .color(color)
+            .wrapping(Wrapping::WordOrGlyph)
+            .into()
     };
     let lines = Column::new()
         .push(body(row_content.primary, name_color))
-        .push(small(row_content.secondary, palette.dim_text));
+        .push(wrapped(row_content.secondary, colors.dim_text));
+    let in_columns = row_content.middle.is_some();
     let mut line = Row::new()
-        .push(container(lines).width(Length::Fill).clip(true))
+        .push(
+            container(lines)
+                .width(if in_columns {
+                    Length::FillPortion(NAME_PORTION)
+                } else {
+                    Length::Fill
+                })
+                .clip(true),
+        )
         .spacing(GAP_S)
         .align_y(alignment::Vertical::Center);
-    if let Some(figure) = row_content.right {
-        line = line.push(small(figure, palette.dim_text));
+    if let Some((upper, lower)) = row_content.middle {
+        line = line.push(
+            container(
+                Column::new()
+                    .push(wrapped(upper, colors.dim_text))
+                    .push(wrapped(lower, colors.dim_text)),
+            )
+            .width(Length::FillPortion(MIDDLE_PORTION))
+            .clip(true),
+        );
+    }
+    if row_content.right.is_some() || in_columns {
+        let figures = match (row_content.right, row_content.right_second) {
+            (Some(figure), Some(second)) => Column::new()
+                .push(small(figure, colors.dim_text))
+                .push(small(second, colors.dim_text))
+                .align_x(alignment::Horizontal::Right),
+            (Some(figure), None) => Column::new().push(small(figure, colors.dim_text)),
+            (None, _) => Column::new(),
+        };
+        line = line.push(
+            container(figures)
+                .width(RIGHT_COLUMN_WIDTH)
+                .align_x(alignment::Horizontal::Right),
+        );
+    }
+    if let Some(action) = row_content.action {
+        let label = action.label;
+        let press = Some(action.on_press);
+        line = line.push(
+            container(if selected {
+                kit::key_button(&label, "\u{23ce}", press, kit::Tone::OnAccent, palette)
+            } else {
+                kit::button(&label, press, kit::Tone::Secondary, palette)
+            })
+            .width(ACTION_COLUMN_WIDTH)
+            .align_x(alignment::Horizontal::Right),
+        );
+    } else if row_content.action_room {
+        line = line.push(Space::new().width(ACTION_COLUMN_WIDTH));
     }
     let text_cell = button(
         container(line)
@@ -64,39 +139,35 @@ pub fn list_row_two<'a, M: Clone + 'a>(
                 right: GAP_M,
                 ..Padding::ZERO
             })
-            .width(Length::Fill)
-            .center_y(Length::Fill),
+            .width(Length::Fill),
     )
     .on_press_maybe(on_press)
     .width(Length::Fill)
-    .height(Length::Fill)
     .padding(0.0)
     .style(row_button(palette, false));
-    let mut cells = Row::new().push(bar(marker));
+    let mut cells = Row::new()
+        .push(Space::new().height(ROW_TWO_LINE - SEPARATOR_HEIGHT))
+        .push(Space::new().width(SELECTION_BAR))
+        .align_y(alignment::Vertical::Center);
     if let Some((state, toggle)) = row_content.lead {
         cells = cells.push(
             mouse_area(
-                container(kit::checkbox(state, None, palette))
-                    .padding(Padding {
-                        left: GAP_M - SELECTION_BAR,
-                        right: GAP_S,
-                        ..Padding::ZERO
-                    })
-                    .height(Length::Fill)
-                    .center_y(Length::Fill),
+                container(kit::checkbox(state, None, palette)).padding(Padding {
+                    left: GAP_M - SELECTION_BAR,
+                    right: GAP_S,
+                    ..Padding::ZERO
+                }),
             )
             .on_press(toggle),
         );
     }
     let fill = if selected {
-        palette.title
+        palette.cursor
     } else {
         Color::TRANSPARENT
     };
     column![
-        container(cells.push(text_cell))
-            .height(ROW_TWO_LINE - SEPARATOR_HEIGHT)
-            .style(fill_style(fill)),
+        container(cells.push(text_cell)).style(fill_style(fill)),
         theme::horizontal_rule(palette.border_inactive),
     ]
     .into()

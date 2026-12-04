@@ -18,6 +18,7 @@ use ncrs_pipeline::Load;
 use crate::condition_editor::ConditionEdit;
 use crate::filing_status::SourceQuestions;
 use crate::hermes_column::{ColumnReading, ColumnStage};
+use crate::read_errors::ReadErrorGroup;
 pub use crate::sorting_page::SortingMessage;
 pub use crate::suggest::SuggestMessage;
 pub use crate::target_dialog::TargetsMessage;
@@ -53,6 +54,13 @@ pub enum Message {
     ToggleFileListTags,
 }
 
+/// The keys of the read errors page that act on the cursor row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReadErrorCursorKey {
+    ProcessAgain,
+    CopyReason,
+}
+
 /// Everything the filing status page sends.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FilingStatusMessage {
@@ -61,6 +69,12 @@ pub enum FilingStatusMessage {
     /// Shows the questions that wait: the plan of their source, or the page of
     /// the sources when several have some.
     OpenWaiting,
+    /// The key or the link of the status bar: the question of the file under the cursor. The
+    /// app turns it into [`Self::OpenQuestionOf`], or into [`Self::Open`] where the cursor
+    /// file has no question.
+    OpenQuestion,
+    /// The question of this file: the plan of the source it lies in, on its row.
+    OpenQuestionOf(PathBuf),
     /// The once-a-second look at the pipeline.
     Tick,
     /// The module and runner of the previous settings are gone; the one of
@@ -73,15 +87,39 @@ pub enum FilingStatusMessage {
         counts: Result<HermesCounts, String>,
         questions: Result<Vec<SourceQuestions>, String>,
         mail_senders: std::collections::HashMap<PathBuf, String>,
+        excluded: Result<Vec<PathBuf>, String>,
     },
     /// The "Zeigen" of an error row: show its file in the panel.
     ErrorActivated(PathBuf),
     /// The "Mail zeigen" of an error row whose file came with a mail.
     ErrorMailActivated(PathBuf),
-    /// The button of one error row: that file is read again.
-    ProcessOneAgain(PathBuf),
+    /// The button of the detail: these files are read again.
+    ProcessFilesAgain(Vec<PathBuf>),
     /// The button under the list: every file of the list is read again.
     ProcessAllAgain,
+    /// The button of a group: its files are read again.
+    ProcessGroupAgain(ReadErrorGroup),
+    /// The head of a group of the read errors was pressed: it opens or closes.
+    ToggleGroup(ReadErrorGroup),
+    OpenGroup(ReadErrorGroup),
+    CloseGroup(ReadErrorGroup),
+    /// Shift+Right: every group is open.
+    OpenAllGroups,
+    /// Space on a file: it is marked, or no longer.
+    Mark(PathBuf),
+    /// The head of the technical message in the pane was pressed: it folds or opens.
+    ToggleTechnical,
+    /// The files Hermes leaves alone from now on.
+    ExcludeFiles(Vec<PathBuf>),
+    /// The file is part of Hermes again.
+    IncludeFile(PathBuf),
+    /// The technical message of the file goes to the clipboard.
+    CopyReason(PathBuf),
+    /// The button that loads the second text recognition.
+    LoadOcrModels,
+    /// A key of the page that acts on the file under the cursor. The app turns it into the
+    /// message of that file, since only it knows where the cursor is.
+    CursorKey(ReadErrorCursorKey),
     /// The documents of locations removed from the settings left the index.
     LocationsForgotten(Result<(), String>),
     /// The folders saved after the start, looked up in the background; empty
@@ -182,8 +220,20 @@ pub enum SavedQueriesMessage {
         serial: u64,
         result: Result<Vec<QueryHit>, String>,
     },
-    /// Lists the files that are gone, or the first hits again.
-    ToggleMissing,
+    /// The box that takes the missing hits out of the index with the save.
+    ToggleRemoveMissing,
+    /// ↑ and ↓ in the dialog: the cursor of the listed hits moves this far.
+    StepHit(isize),
+    /// ⇥ and ⇧⇥ in the dialog: the keys go to the next (previous) part of it.
+    StepFocus {
+        back: bool,
+    },
+    /// ⏎ in the dialog: acts on the part the keys are on.
+    EnterKey,
+    /// ␣ in the dialog: acts on the part the keys are on.
+    SpaceKey,
+    /// "Ordner zeigen" on a missing hit.
+    ShowFolderOf(PathBuf),
     /// "Exportieren" on the report at this position: it runs, then the
     /// dialog asks where to and shows what would be copied.
     StartExport(usize),
@@ -215,7 +265,10 @@ pub enum TagsMessage {
     /// The link behind a long group.
     Unfold(TagGroup),
     /// Opens the rules page, from the message that rules hold a tag.
-    ShowRules,
+    /// The rules that ask for this tag open under Sorting, filtered to it.
+    OpenRules(String),
+    /// One rule that asks for the tag opens under Sorting, with its dialog.
+    OpenRule(RuleId),
     ToggleTag {
         group: TagGroup,
         tag: String,
@@ -228,8 +281,23 @@ pub enum TagsMessage {
     ConfirmRename,
     AskDelete(String),
     ConfirmDelete,
+    /// "Take out of the rules and remove …" in the box of a tag that rules use:
+    /// the question with the rules before and after opens.
+    AskRelease(String),
+    ConfirmRelease,
+    /// Closes the box of a tag that rules use.
+    DismissProblem,
     /// Closes the dialog that is up.
     CancelStep,
+    /// The menu of the row of an own tag opens: Option tapped on its row or a
+    /// right click on its cells.
+    OpenRowMenu(String),
+    /// Up or Down in the menu of the row.
+    RowMenuStep(isize),
+    RowMenuHover(usize),
+    /// Enter, or a click on the entry.
+    RowMenuPick(Option<usize>),
+    CloseRowMenu,
 }
 
 /// What the Hermes commands do with the file under the cursor of the active
@@ -302,6 +370,8 @@ pub enum RulesMessage {
         generation: u64,
         result: Result<(), String>,
     },
+    /// Shows all rules again after the page was opened for one tag.
+    ClearTagFilter,
     /// "Ändern" on the rule at this position: its dialog opens.
     Edit(usize),
     Form(RuleFormMessage),
@@ -335,6 +405,13 @@ pub enum RuleFormMessage {
     Pattern(String),
     /// A block chip: adds `{name}` to the pattern.
     PatternChip(&'static str),
+    /// "{block} einsetzen": the first block of the pattern that does not exist
+    /// becomes `{name}`.
+    FixUnknownBlock(&'static str),
+    /// The pointer is over the block's chip, or left it: the line under the chips tells what it does.
+    FocusBlock(Option<&'static str>),
+    /// "Für Mails" folds open or shut.
+    ToggleMailSection,
     /// The target dropdown.
     Destination(ncrs_index::TargetId),
     TagInput(String),
@@ -375,8 +452,50 @@ pub enum ActivityMessage {
     OpenReadErrors,
     /// "Konten öffnen" beside a mailbox with trouble.
     OpenAccounts,
-    /// Folds the run open or shut.
-    ToggleRun(ncrs_index::BatchId),
+    /// The head of a day folds it open or shut; the key at its right and the arrows do the same.
+    ToggleDay(i64),
+    FoldDay(i64),
+    UnfoldDay(i64),
+    /// Enter on a row: the detail beside the list already shows what the cursor stands on.
+    Pick,
+    /// Enter on a row with a button in the detail ("Frage ansehen"): the keyboard goes there.
+    FocusDetail,
+    /// The button of the detail the keyboard is on; `None` gives the keyboard back to the list.
+    SetDetailFocus(Option<usize>),
+    /// "/": the filter field takes the keyboard.
+    FocusFilter,
+    /// "im Verlauf zeigen": the journal opens with that run under the cursor.
+    ShowRunInJournal(ncrs_index::BatchId),
+    /// "im Verlauf beantworten": the journal opens with the question under the cursor.
+    ShowQuestionInJournal,
+    SwitchView(crate::activity_page::ActivityView),
+    /// Typing in the filter field above the list.
+    Filter(String),
+    /// "Trotzdem zurücklegen…" on a file whose old place is taken: the question opens.
+    AskPutBack {
+        run: ncrs_index::BatchId,
+        path: PathBuf,
+    },
+    CancelPutBack,
+    /// The answer of the question: beside the other file, or replacing it.
+    PutBack(ncrs_filing::filing::PutBack),
+    /// "Trotzdem zurücklegen" on a file the user changed: no question follows.
+    PutBackNow {
+        run: ncrs_index::BatchId,
+        path: PathBuf,
+    },
+    /// "So lassen" on one file that stayed.
+    KeepStayed {
+        run: ncrs_index::BatchId,
+        path: PathBuf,
+    },
+    /// "Alle so lassen" on a run.
+    KeepAllStayed(ncrs_index::BatchId),
+    /// What settling files that stayed came to. Dropped when the page was closed meanwhile.
+    StayDecided {
+        generation: u64,
+        result: Result<Option<String>, String>,
+    },
     /// "Rückgängig" on a run: the question with the preview opens.
     AskUndo(ncrs_index::BatchId),
     /// "Rückgängig" on one mail of a run: the question with the preview opens.
@@ -406,6 +525,8 @@ pub enum ActivityMessage {
     ReturnRuleToOk,
     /// The question about the rule: change it in its form.
     ChangeRule,
+    /// "Regel bearbeiten…" in the detail of a rule: its form opens.
+    EditRule(ncrs_index::RuleId),
     /// The question about the rule: leave it as it is.
     LeaveRule,
     /// The "mit OK" side of the stage of a rule on the page.

@@ -303,25 +303,25 @@ pub(in crate::app) fn watch_session() -> MailSession {
                 attachment(
                     5,
                     "Fahrkarte_Hamburg_Berlin.pdf",
-                    RowState::Place(place(
-                        rules[4],
-                        5,
-                        "2026/2026-11-27 Deutsche Bahn Fahrkarte Hamburg-Berlin.pdf",
-                        fields("Fahrkarte Hamburg – Berlin", None, None),
-                    )),
-                ),
-                attachment(
-                    6,
-                    "Rechnung_DB.pdf",
                     RowState::NameTaken {
                         place: place(
                             rules[4],
                             5,
-                            "2026/2026-11-27 Deutsche Bahn Rechnung.pdf",
-                            DocumentFields::default(),
+                            "2026/2026-11-27 Deutsche Bahn Fahrkarte Hamburg-Berlin.pdf",
+                            fields("Fahrkarte Hamburg – Berlin", None, None),
                         ),
                         by: Taken::OnDisk,
                     },
+                ),
+                attachment(
+                    6,
+                    "Rechnung_DB.pdf",
+                    RowState::Place(place(
+                        rules[1],
+                        1,
+                        "2026/2026-11-27 Deutsche Bahn Rechnung.pdf",
+                        DocumentFields::default(),
+                    )),
                 ),
             ],
         }),
@@ -487,7 +487,7 @@ pub(in crate::app) fn watch_session() -> MailSession {
     session.existing.insert(
         (target(5), PathBuf::from("2026")),
         crowded(
-            &["2026-11-27 Deutsche Bahn Rechnung.pdf"],
+            &["2026-11-27 Deutsche Bahn Fahrkarte Hamburg-Berlin.pdf"],
             21,
             &[
                 "Deutsche Bahn Fahrkarte",
@@ -518,6 +518,7 @@ pub(in crate::app) fn watch_app() -> App {
         .unwrap()
         .mail_accounts;
     app.home = PathBuf::from(board::HOME);
+    app.filing_explanation_hidden = true;
     app.filing_view = ncrs_filing_view::State {
         session: None,
         mail: Some(watch_session()),
@@ -584,17 +585,24 @@ pub(in crate::app) fn after_the_run(app: &mut App) {
             filed(3),
             filed(4),
             filed(5),
-            (board::id(6), MailOutcome::ChangedSincePlan),
+            (board::id(6), MailOutcome::GoneOnServer),
         ],
         ask_automatic: vec![(vodafone, 3), (allianz, 3)],
     };
+    drop(app.update_filing_tab(ncrs_filing_view::Message::Mail(
+        ncrs_filing_view::MailMessage::AnswerTaken(
+            board::id(5),
+            ncrs_filing::sorting::NameAnswer::Suffix,
+        ),
+    )));
     drop(app.update_filing_tab(ncrs_filing_view::Message::Mail(
         ncrs_filing_view::MailMessage::Ran(session_id, Ok(Box::new(report))),
     )));
     // The test has no index to plan again with: the rows stay as before the run.
     let planned = app.filing_view.mail.as_mut().unwrap();
     planned.error = None;
-    planned.selected = planned.rows.first().map(|row| row.mail);
+    planned.selected = Some(board::id(6));
+    planned.last_run = Some(ncrs_index::BatchId::from_number(7));
 }
 
 /// One minute after the board time: the run that the board says ended at 14:21.

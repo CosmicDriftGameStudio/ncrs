@@ -9,7 +9,7 @@ use crate::file_row::state_glyph;
 use crate::hermes_state::HermesFileState;
 use crate::kit::{self, Icon, Tone};
 use crate::palette::Palette;
-use crate::setting_rows::{button_row, pressable, RowButton, RowLayout, SettingRow};
+use crate::setting_rows::{button_row, on_cursor, pressable, RowButton, RowLayout, SettingRow};
 use crate::theme::{self, font_size, radius, spacing};
 
 /// How a chip reads: the green of a run that filed by itself, or the plain outline.
@@ -98,19 +98,20 @@ pub fn run_row<'a, M: Clone + 'a>(head: RunRow<M>, palette: &Palette) -> Setting
     let description = head.detail.clone();
     let build = |marked: Option<usize>| {
         let marked_button = marked.and_then(|at| at.checked_sub(before_buttons));
+        let colors = on_cursor(palette, marked.is_some());
         let mut cells = row![
             button_row(None, std::slice::from_ref(&fold), marked, palette),
-            line(head.title.clone(), palette.text),
+            line(head.title.clone(), colors.text),
         ]
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
         if let Some((word, tone)) = &head.chip {
-            cells = cells.push(state_chip(word, *tone, palette));
+            cells = cells.push(state_chip(word, *tone, &colors));
         }
         cells = cells
-            .push(line(head.detail.clone(), palette.dim_text))
+            .push(line(head.detail.clone(), colors.dim_text))
             .push(Space::new().width(Length::Fill))
-            .push(line(head.count.clone(), palette.dim_text))
+            .push(line(head.count.clone(), colors.dim_text))
             .push(button_row(None, &head.buttons, marked_button, palette));
         cells.into()
     };
@@ -125,8 +126,8 @@ pub fn run_row<'a, M: Clone + 'a>(head: RunRow<M>, palette: &Palette) -> Setting
 /// What the second line of a mail of a run says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MailRunOutcome {
-    /// "Eingeordnet" in green, then where the file and the mail went.
-    Filed { word: String, detail: String },
+    /// "Eingeordnet" in green, then where the file and the mail went, one line each.
+    Filed { word: String, details: Vec<String> },
     /// A dim line with the undo arrow, for a mail taken back.
     TakenBack { text: String },
 }
@@ -149,44 +150,59 @@ pub fn mail_run_row<'a, M: Clone + 'a>(
     let presses = pressable(&mail.buttons);
     let label = mail.heading.clone();
     let description = match &mail.outcome {
-        MailRunOutcome::Filed { word, detail } => format!("{word} \u{2192} {detail}"),
+        MailRunOutcome::Filed { word, details } => {
+            format!("{word} \u{2192} {}", details.join(" \u{b7} "))
+        }
         MailRunOutcome::TakenBack { text } => text.clone(),
     };
     let build = |marked: Option<usize>| {
-        let ink = if dimmed {
-            palette.dim_text
-        } else {
-            palette.text
-        };
+        let colors = on_cursor(palette, marked.is_some());
+        let heading_ink = if dimmed { colors.dim_text } else { colors.text };
         let first = row![
-            kit::icon(Icon::Mail, palette.dim_text),
-            line(mail.heading.clone(), ink),
-            state_chip(&mail.account, ChipTone::Plain, palette),
-            Space::new().width(Length::Fill),
-            button_row(None, &mail.buttons, marked, palette),
+            kit::icon(Icon::Mail, colors.dim_text),
+            wrapped_line(mail.heading.clone(), heading_ink),
+            state_chip(&mail.account, ChipTone::Plain, &colors),
         ]
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
+        let buttons =
+            container(button_row(None, &mail.buttons, marked, palette)).padding([0.0, spacing::XL]);
         let second: Element<'a, M> = match &mail.outcome {
-            MailRunOutcome::Filed { word, detail } => row![
-                state_glyph(HermesFileState::Filed, palette, 0.0),
-                line(word.clone(), palette.success),
-                wrapped_line(format!("\u{2192} {detail}"), palette.dim_text),
-            ]
-            .spacing(spacing::XS + 2.0)
-            .align_y(alignment::Vertical::Center)
-            .into(),
+            MailRunOutcome::Filed { word, details } => {
+                let mut lines = details.iter();
+                let filed_line = row![
+                    state_glyph(HermesFileState::Filed, &colors, 0.0),
+                    line(word.clone(), colors.success),
+                    wrapped_line(
+                        format!("\u{2192} {}", lines.next().map_or("", String::as_str)),
+                        colors.dim_text,
+                    ),
+                ]
+                .spacing(spacing::XS + 2.0)
+                .align_y(alignment::Vertical::Center);
+                let mut all = iced::widget::Column::new()
+                    .push(filed_line)
+                    .spacing(spacing::XS);
+                for detail in lines {
+                    all = all.push(wrapped_line(format!("\u{2192} {detail}"), colors.dim_text));
+                }
+                all.into()
+            }
             MailRunOutcome::TakenBack { text } => row![
-                kit::icon(Icon::Undo, palette.dim_text),
-                wrapped_line(text.clone(), palette.dim_text),
+                kit::icon(Icon::Undo, colors.dim_text),
+                wrapped_line(text.clone(), colors.dim_text),
             ]
             .spacing(spacing::XS + 2.0)
             .align_y(alignment::Vertical::Center)
             .into(),
         };
-        column![first, container(second).padding([0.0, spacing::XL])]
-            .spacing(spacing::XS)
-            .into()
+        column![
+            first,
+            container(second).padding([0.0, spacing::XL]),
+            buttons
+        ]
+        .spacing(spacing::XS)
+        .into()
     };
     SettingRow {
         layout: RowLayout::Bare,
@@ -213,6 +229,8 @@ pub struct InlineQuestion<'a, M> {
     /// Dim lines under `lines`, for what the body names in detail.
     pub fine_print: Vec<String>,
     pub note: Option<String>,
+    /// A link in the head, behind the title.
+    pub head_link: Option<(String, M)>,
     pub buttons: Vec<Element<'a, M>>,
 }
 
@@ -228,11 +246,28 @@ pub fn inline_question<'a, M: Clone + 'a>(
     question: InlineQuestion<'a, M>,
     palette: &Palette,
 ) -> Element<'a, M> {
+    question_box(question, palette, false)
+}
+
+/// The same question for a narrow pane: the detail under the title and the note under the
+/// buttons, so nothing is squeezed beside anything.
+pub fn stacked_question<'a, M: Clone + 'a>(
+    question: InlineQuestion<'a, M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    question_box(question, palette, true)
+}
+
+fn question_box<'a, M: Clone + 'a>(
+    question: InlineQuestion<'a, M>,
+    palette: &Palette,
+    stacked: bool,
+) -> Element<'a, M> {
     let frame = match question.tone {
-        QuestionTone::Accent => palette.accent,
+        QuestionTone::Accent => palette.primary_button().0,
         QuestionTone::Warning => theme::hermes_state_color(palette, HermesFileState::Inquiry),
     };
-    let title_width = if question.detail.is_some() {
+    let title_width = if (question.detail.is_some() || question.head_link.is_some()) && !stacked {
         Length::Shrink
     } else {
         Length::Fill
@@ -244,10 +279,21 @@ pub fn inline_question<'a, M: Clone + 'a>(
         .wrapping(Wrapping::Word)]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
+    if let Some((label, on_press)) = question.head_link {
+        head = head.push(kit::text_link(label, on_press, palette));
+    }
+    let mut detail_below = None;
     if let Some(detail) = question.detail {
-        head = head.push(wrapped_line(detail, palette.dim_text));
+        if stacked {
+            detail_below = Some(wrapped_line(detail, palette.dim_text));
+        } else {
+            head = head.push(wrapped_line(detail, palette.dim_text));
+        }
     }
     let mut body = column![head].spacing(spacing::XS);
+    if let Some(detail) = detail_below {
+        body = body.push(detail);
+    }
     for shown in question.lines {
         body = body.push(
             text(shown)
@@ -264,8 +310,7 @@ pub fn inline_question<'a, M: Clone + 'a>(
                 .wrapping(Wrapping::Word),
         );
     }
-    let has_note = question.note.is_some();
-    let mut foot = if has_note {
+    let mut foot = if question.note.is_some() || stacked {
         row![]
     } else {
         row![Space::new().width(Length::Fill)]
@@ -275,16 +320,25 @@ pub fn inline_question<'a, M: Clone + 'a>(
     for button in question.buttons {
         foot = foot.push(button);
     }
-    if let Some(note) = question.note {
-        foot = foot.push(
-            text(note)
-                .size(font_size::BODY)
-                .color(palette.dim_text)
-                .width(Length::Fill)
-                .wrapping(Wrapping::Word),
-        );
+    let note_line = question.note.map(|note| {
+        text(note)
+            .size(font_size::BODY)
+            .color(palette.dim_text)
+            .width(Length::Fill)
+            .wrapping(Wrapping::Word)
+    });
+    if stacked {
+        body = body.push(foot);
+        if let Some(note_text) = note_line {
+            body = body.push(note_text);
+        }
+    } else {
+        if let Some(note_text) = note_line {
+            foot = foot.push(note_text);
+        }
+        body = body.push(foot);
     }
-    container(body.push(foot).spacing(spacing::M))
+    container(body.spacing(spacing::M))
         .padding(spacing::L)
         .width(Length::Fill)
         .style(move |_| container::Style {
@@ -335,18 +389,23 @@ pub fn notice_row<'a, M: Clone + 'a>(notice: NoticeRow<M>, palette: &Palette) ->
     let presses = pressable(&notice.buttons);
     let label = notice.text.clone();
     let build = |marked: Option<usize>| {
+        let colors = on_cursor(palette, marked.is_some());
         let first = row![
             if notice.settled {
-                kit::icon(Icon::CircleCheck, palette.success)
+                kit::icon(Icon::CircleCheck, colors.success)
             } else {
                 kit::icon(
                     Icon::TriangleAlert,
-                    theme::hermes_state_color(palette, HermesFileState::Inquiry),
+                    if marked.is_some() {
+                        colors.text
+                    } else {
+                        theme::hermes_state_color(palette, HermesFileState::Inquiry)
+                    },
                 )
             },
             text(notice.text.clone())
                 .size(font_size::BODY)
-                .color(palette.text)
+                .color(colors.text)
                 .width(Length::Fill)
                 .wrapping(Wrapping::Word),
             button_row(None, &notice.buttons, marked, palette),
@@ -355,9 +414,8 @@ pub fn notice_row<'a, M: Clone + 'a>(notice: NoticeRow<M>, palette: &Palette) ->
         .align_y(alignment::Vertical::Center);
         let mut cells = column![first].spacing(spacing::XS);
         if let Some(detail) = &notice.detail {
-            cells = cells.push(
-                container(line(detail.clone(), palette.dim_text)).padding([0.0, spacing::XL]),
-            );
+            cells = cells
+                .push(container(line(detail.clone(), colors.dim_text)).padding([0.0, spacing::XL]));
         }
         cells.into()
     };

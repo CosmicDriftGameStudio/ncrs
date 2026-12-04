@@ -6,13 +6,13 @@ use iced::widget::text::Wrapping;
 use iced::widget::{column, container, row, text, Column, Row};
 use iced::{alignment, Element, Length, Padding};
 
-use crate::hermes_kit::{self as page_kit, CONTROL_HEIGHT, GAP_S, GAP_XS};
+use crate::hermes_kit::{self as page_kit, ProbeRow, CONTROL_HEIGHT, GAP_S, GAP_XS};
 use crate::kit;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, spacing};
 use crate::APP_FONT_BOLD;
 
-const CARD_WIDTH: f32 = 650.0;
+const CARD_WIDTH: f32 = 724.0;
 const LABEL_WIDTH: f32 = 110.0;
 const OFFSET_TOP: f32 = 40.0;
 const OFFSET_RIGHT: f32 = 32.0;
@@ -31,12 +31,10 @@ pub struct MailProbeResult {
     /// Dimmed after `good`.
     pub rest: String,
     pub explain: String,
-    pub mails_head: String,
-    /// Date and subject of each mail shown.
-    pub mails: Vec<(String, String)>,
-    pub mails_more: Option<String>,
-    pub files_head: String,
-    pub files: Vec<String>,
+    /// The heads of the two columns of the table.
+    pub heads: (String, String),
+    pub rows: Vec<ProbeRow>,
+    pub more: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +50,8 @@ pub enum MailProbe {
 pub struct MailConfirm<'a, M> {
     pub title: String,
     pub subtitle: String,
+    /// Where the rule comes from, above the fields.
+    pub intro: Option<String>,
     pub rows: Vec<MailConfirmRow<'a, M>>,
     pub probe_heading: String,
     pub probe: MailProbe,
@@ -73,21 +73,6 @@ fn field_row<'a, M: Clone + 'a>(
     .spacing(GAP_S)
     .align_y(alignment::Vertical::Center)
     .into()
-}
-
-fn probe_column<'a, M: 'a>(
-    head: String,
-    lines: Vec<Element<'a, M>>,
-    palette: &Palette,
-) -> Element<'a, M> {
-    let mut column = Column::new()
-        .push(page_kit::hint(head, palette))
-        .spacing(GAP_XS)
-        .width(Length::FillPortion(1));
-    for line in lines {
-        column = column.push(line);
-    }
-    column.into()
 }
 
 fn probe_view<'a, M: 'a>(heading: String, probe: MailProbe, palette: &Palette) -> Element<'a, M> {
@@ -118,32 +103,10 @@ fn probe_view<'a, M: 'a>(heading: String, probe: MailProbe, palette: &Palette) -
                         .vertical_spacing(GAP_XS),
                 )
                 .push(page_kit::hint(result.explain, palette));
-            let mut mails: Vec<Element<'a, M>> = result
-                .mails
-                .into_iter()
-                .map(|(date, subject)| {
-                    row![
-                        page_kit::value_dim(date, palette),
-                        page_kit::value(subject, palette)
-                    ]
-                    .spacing(GAP_S)
-                    .into()
-                })
-                .collect();
-            if let Some(more) = result.mails_more {
-                mails.push(page_kit::hint(more, palette));
+            body = body.push(page_kit::probe_table(result.heads, result.rows, palette));
+            if let Some(more) = result.more {
+                body = body.push(page_kit::hint(more, palette));
             }
-            let files: Vec<Element<'a, M>> = result
-                .files
-                .into_iter()
-                .map(|file| page_kit::value(file, palette))
-                .collect();
-            body = body.push(
-                Row::new()
-                    .push(probe_column(result.mails_head, mails, palette))
-                    .push(probe_column(result.files_head, files, palette))
-                    .spacing(GAP_S),
-            );
         }
     }
     body.into()
@@ -173,6 +136,9 @@ pub fn mail_confirm_dialog<'a, M: Clone + 'a>(
         bottom: spacing::M,
     });
     let mut fields = Column::new().spacing(GAP_XS);
+    if let Some(intro) = confirm.intro {
+        fields = fields.push(page_kit::hint(intro, palette));
+    }
     for field in confirm.rows {
         fields = fields.push(field_row(field, palette));
     }

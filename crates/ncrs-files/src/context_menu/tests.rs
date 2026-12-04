@@ -1,11 +1,12 @@
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
 
+use super::action::{GIT_ENTRIES, MORE_ENTRIES};
 use super::menu::next_usable_index;
 use super::*;
 use iced::{Point, Size};
 use ncrs_i18n::Msg;
-use ncrs_ui_kit::layout::{MENU_SUB_WIDTH, MENU_WIDTH};
+use ncrs_ui_kit::layout::{MENU_SUB_WIDTH, MENU_WIDTH, MENU_WIDTH_WITH_NOTES};
 
 const WINDOW: Size = Size::new(1200.0, 760.0);
 
@@ -26,20 +27,20 @@ fn selected_action(menu: &ContextMenu) -> ContextAction {
 }
 
 #[test]
-fn the_menu_has_the_eight_groups_with_separators() {
+fn the_menu_has_the_seven_blocks_with_separators() {
     let menu = menu_with(&[]);
     let separators = menu
         .entries()
         .iter()
         .filter(|entry| **entry == MenuEntry::Separator)
         .count();
-    assert_eq!(separators, 7);
-    assert_eq!(menu.entries().len(), 22 + 7);
+    assert_eq!(separators, 6);
+    assert_eq!(menu.entries().len(), 18 + 6);
     assert_eq!(selected_action(&menu), ContextAction::Open);
 }
 
 #[test]
-fn extract_here_is_only_in_the_menu_of_an_archive_and_packing_has_its_own_group() {
+fn extract_here_is_only_in_the_menu_of_an_archive_and_packing_follows_it() {
     let actions = |menu: &ContextMenu| {
         menu.entries()
             .iter()
@@ -59,7 +60,7 @@ fn extract_here_is_only_in_the_menu_of_an_archive_and_packing_has_its_own_group(
         .position(|action| *action == ContextAction::ExtractHere)
         .unwrap();
     assert_eq!(on_an_archive[extract + 1], ContextAction::Pack);
-    assert_eq!(on_an_archive[extract - 1], ContextAction::NewFolder);
+    assert_eq!(on_an_archive[extract - 1], ContextAction::SendByMail);
 }
 
 #[test]
@@ -113,17 +114,13 @@ fn navigation_skips_separators_and_greyed_out_entries() {
     menu.move_by(-1);
     assert_eq!(selected_action(&menu), ContextAction::Trash);
     menu.move_by(-1);
-    assert_eq!(selected_action(&menu), ContextAction::GitBlame);
+    assert_eq!(menu.selected_submenu(), Some(SubmenuKind::More));
     menu.move_by(-1);
-    assert_eq!(selected_action(&menu), ContextAction::GitHistory);
-    menu.move_by(-1);
-    assert_eq!(selected_action(&menu), ContextAction::GitView);
+    assert_eq!(menu.selected_submenu(), Some(SubmenuKind::Git));
     menu.move_by(-1);
     assert_eq!(selected_action(&menu), ContextAction::CompareFolders);
     menu.move_by(-1);
-    assert_eq!(selected_action(&menu), ContextAction::ComputeFolderSizes);
-    menu.move_by(-1);
-    assert_eq!(selected_action(&menu), ContextAction::NoteOnFile);
+    assert_eq!(selected_action(&menu), ContextAction::CopyName);
     menu.select_first();
     assert_eq!(selected_action(&menu), ContextAction::Open);
 }
@@ -142,7 +139,7 @@ fn going_round_in_the_menu_skips_greyed_out_entries_at_both_ends() {
 #[test]
 fn going_round_in_the_submenu_skips_greyed_out_entries_at_both_ends() {
     let mut menu = hermes_menu(&[HermesAction::FileOnce, HermesAction::Inspect]);
-    menu.select_last();
+    menu.select_submenu(SubmenuKind::Hermes);
     menu.open_submenu();
     menu.select_first();
     let first = menu.selected_hermes_action();
@@ -231,13 +228,14 @@ fn hermes_menu(disabled: &'static [HermesAction]) -> ContextMenu {
             is_source: false,
             is_target: false,
             is_enabled: &enabled,
+            unavailable: &|_| None,
         }),
     )
 }
 
 /// The entries of the submenu on a folder with these roles.
 fn hermes_entries_of(is_source: bool, is_target: bool) -> Vec<HermesAction> {
-    ContextMenu::with_hermes(
+    let mut menu = ContextMenu::with_hermes(
         Point::new(10.0, 10.0),
         WINDOW,
         |_| true,
@@ -246,15 +244,18 @@ fn hermes_entries_of(is_source: bool, is_target: bool) -> Vec<HermesAction> {
             is_source,
             is_target,
             is_enabled: &|_| true,
+            unavailable: &|_| None,
         }),
-    )
-    .sub_entries()
-    .iter()
-    .filter_map(|entry| match entry {
-        SubEntry::Item { action, .. } => Some(*action),
-        SubEntry::Separator => None,
-    })
-    .collect()
+    );
+    assert!(menu.select_submenu(SubmenuKind::Hermes));
+    assert!(menu.open_submenu());
+    menu.sub_entries()
+        .iter()
+        .filter_map(|entry| match entry {
+            SubEntry::Item { action, .. } => Some(*action),
+            SubEntry::Separator | SubEntry::File { .. } => None,
+        })
+        .collect()
 }
 
 #[test]
@@ -288,18 +289,122 @@ fn a_source_and_a_target_offer_to_be_changed_instead() {
 }
 
 #[test]
-fn the_hermes_entry_is_last_and_only_there_with_the_column() {
+fn the_hermes_entry_sits_before_the_trash_and_only_there_with_the_column() {
     let menu = hermes_menu(&[]);
-    assert_eq!(menu.entries().last(), Some(&MenuEntry::Hermes));
-    assert!(!menu_with(&[]).entries().contains(&MenuEntry::Hermes));
+    let hermes = menu
+        .entries()
+        .iter()
+        .position(|entry| *entry == MenuEntry::Submenu(SubmenuKind::Hermes))
+        .unwrap();
+    assert_eq!(
+        menu.entries()[hermes + 1],
+        MenuEntry::Submenu(SubmenuKind::More)
+    );
+    assert_eq!(menu.entries()[hermes + 2], MenuEntry::Separator);
+    assert!(matches!(
+        menu.entries()[hermes + 3],
+        MenuEntry::Item {
+            action: ContextAction::Trash,
+            ..
+        }
+    ));
+    assert!(!menu_with(&[])
+        .entries()
+        .contains(&MenuEntry::Submenu(SubmenuKind::Hermes)));
+}
+
+fn submenu_kinds(menu: &ContextMenu) -> Vec<SubmenuKind> {
+    menu.entries()
+        .iter()
+        .filter_map(|entry| match entry {
+            MenuEntry::Submenu(kind) => Some(*kind),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn git_and_more_hold_the_rare_commands_and_are_left_out_where_nothing_is_left() {
+    let point = Point::new(10.0, 10.0);
+    let everything = ContextMenu::with_hermes(point, WINDOW, |_| true, None);
+    assert_eq!(
+        submenu_kinds(&everything),
+        [SubmenuKind::Git, SubmenuKind::More]
+    );
+    let outside_git =
+        ContextMenu::with_hermes(point, WINDOW, |action| !GIT_ENTRIES.contains(&action), None);
+    assert_eq!(submenu_kinds(&outside_git), [SubmenuKind::More]);
+    let locked = ContextMenu::with_hermes(
+        point,
+        WINDOW,
+        |action| !GIT_ENTRIES.contains(&action) && !MORE_ENTRIES.contains(&action),
+        None,
+    );
+    assert!(
+        submenu_kinds(&locked).is_empty(),
+        "left out, not greyed out"
+    );
+    assert_eq!(locked.width(), MENU_WIDTH);
+    assert_eq!(everything.width(), MENU_WIDTH_WITH_NOTES);
+}
+
+#[test]
+fn no_command_is_lost_and_the_name_stays_in_the_menu() {
+    let mut menu = ContextMenu::with_hermes(Point::new(10.0, 10.0), WINDOW, |_| true, None);
+    let mut found = actions_of(&menu);
+    for kind in [SubmenuKind::Git, SubmenuKind::More] {
+        assert!(menu.select_submenu(kind));
+        assert!(menu.open_submenu());
+        found.extend(menu.sub_entries().iter().filter_map(|entry| match entry {
+            SubEntry::File { action, .. } => Some(*action),
+            _ => None,
+        }));
+        assert!(menu.close_submenu());
+    }
+    for action in [
+        ContextAction::CopyName,
+        ContextAction::Permissions,
+        ContextAction::NoteOnFile,
+        ContextAction::ComputeFolderSizes,
+        ContextAction::GitView,
+        ContextAction::GitHistory,
+        ContextAction::GitBlame,
+    ] {
+        assert!(found.contains(&action), "{action:?} is gone");
+    }
+    let main = actions_of(&menu);
+    assert!(main.contains(&ContextAction::CopyName));
+    assert!(!main.contains(&ContextAction::Permissions));
+}
+
+#[test]
+fn a_submenu_entry_runs_through_the_choice_and_hovering_swaps_the_open_submenu() {
+    let mut menu = ContextMenu::with_hermes(Point::new(10.0, 10.0), WINDOW, |_| true, None);
+    assert!(menu.select_submenu(SubmenuKind::More));
+    assert!(menu.open_submenu());
+    assert_eq!(
+        menu.selected_sub_choice(),
+        Some(SubChoice::File(ContextAction::Permissions))
+    );
+    let git = menu
+        .entries()
+        .iter()
+        .position(|entry| *entry == MenuEntry::Submenu(SubmenuKind::Git))
+        .unwrap();
+    menu.hover(git);
+    assert_eq!(menu.open_submenu_kind(), Some(SubmenuKind::Git));
+    assert_eq!(
+        menu.selected_sub_choice(),
+        Some(SubChoice::File(ContextAction::GitView))
+    );
 }
 
 #[test]
 fn right_opens_the_submenu_on_the_hermes_entry_and_left_closes_it() {
     let mut menu = hermes_menu(&[]);
     assert!(!menu.open_submenu(), "the highlight is on Open");
-    menu.select_last();
-    assert!(menu.selected_is_hermes());
+    menu.select_submenu(SubmenuKind::Hermes);
+    assert_eq!(menu.selected_submenu(), Some(SubmenuKind::Hermes));
     assert!(menu.open_submenu());
     assert_eq!(menu.selected_hermes_action(), Some(HermesAction::FileOnce));
     assert!(menu.close_submenu());
@@ -310,7 +415,7 @@ fn right_opens_the_submenu_on_the_hermes_entry_and_left_closes_it() {
 #[test]
 fn the_submenu_skips_separators_and_greyed_entries() {
     let mut menu = hermes_menu(&[HermesAction::WatchSource, HermesAction::ProcessAgain]);
-    menu.select_last();
+    menu.select_submenu(SubmenuKind::Hermes);
     menu.open_submenu();
     menu.move_by(1);
     assert_eq!(menu.selected_hermes_action(), Some(HermesAction::AddTarget));
@@ -332,13 +437,17 @@ fn the_submenu_skips_separators_and_greyed_entries() {
     );
     menu.select_first();
     assert_eq!(menu.selected_hermes_action(), Some(HermesAction::FileOnce));
-    assert!(menu.selected_is_hermes(), "the parent keeps its highlight");
+    assert_eq!(
+        menu.selected_submenu(),
+        Some(SubmenuKind::Hermes),
+        "the parent keeps its highlight"
+    );
 }
 
 #[test]
 fn hovering_another_entry_closes_the_submenu() {
     let mut menu = hermes_menu(&[]);
-    menu.select_last();
+    menu.select_submenu(SubmenuKind::Hermes);
     let hermes = menu.selected();
     menu.hover(hermes);
     assert!(menu.submenu_is_open());
@@ -349,10 +458,10 @@ fn hovering_another_entry_closes_the_submenu() {
 #[test]
 fn the_submenu_folds_to_the_left_where_there_is_no_room() {
     let mut menu = hermes_menu(&[]);
-    menu.select_last();
+    menu.select_submenu(SubmenuKind::Hermes);
     menu.open_submenu();
     let origin = menu.submenu_origin().unwrap();
-    assert_eq!(origin.x, menu.origin().x + MENU_WIDTH);
+    assert_eq!(origin.x, menu.origin().x + menu.width());
 
     let mut right = ContextMenu::with_hermes(
         Point::new(WINDOW.width, 10.0),
@@ -363,9 +472,10 @@ fn the_submenu_folds_to_the_left_where_there_is_no_room() {
             is_source: false,
             is_target: false,
             is_enabled: &|_| true,
+            unavailable: &|_| None,
         }),
     );
-    right.select_last();
+    right.select_submenu(SubmenuKind::Hermes);
     right.open_submenu();
     assert_eq!(
         right.submenu_origin().unwrap().x,
@@ -385,19 +495,19 @@ fn actions_of(menu: &ContextMenu) -> Vec<ContextAction> {
         .iter()
         .filter_map(|entry| match entry {
             MenuEntry::Item { action, .. } => Some(*action),
-            MenuEntry::Separator | MenuEntry::Hermes => None,
+            MenuEntry::Separator | MenuEntry::Submenu(_) => None,
         })
         .collect()
 }
 
 #[test]
-fn permissions_sit_after_rename_in_the_menu_of_a_folder() {
+fn permissions_sit_in_the_more_submenu_not_in_the_menu() {
     let actions = actions_of(&menu_with(&[]));
     let rename = actions
         .iter()
         .position(|action| *action == ContextAction::Rename)
         .unwrap();
-    assert_eq!(actions[rename + 1], ContextAction::Permissions);
+    assert_eq!(actions[rename + 1], ContextAction::NewFolder);
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! title bar, the keys line under them and the parts of the status
 //! bar that speak for Hermes.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::widget::{container, Column, Row};
 use iced::{Element, Length, Size};
@@ -15,6 +15,7 @@ use ncrs_ui_kit::format::{shown_path, target_number};
 use ncrs_ui_kit::setting_rows;
 use ncrs_ui_kit::theme::spacing;
 
+use crate::activity_page::ActivityPage;
 use crate::hermes_overview::{ModuleState, OverviewFacts, Protection};
 use crate::hermes_status::HermesStatus;
 use crate::message::{FilingStatusMessage, HermesPage, Message};
@@ -41,6 +42,10 @@ pub struct ViewCtx<'a> {
     pub ai_download: Option<(u64, u64)>,
     /// What a leading `~` in a typed path stands for.
     pub home: &'a Path,
+    /// The models of the second text recognition are on the disk.
+    pub ocr_models_present: bool,
+    /// The system reads scans itself, so the text recognition that is downloaded is a second one.
+    pub system_reads_scans: bool,
 }
 
 /// The text of the badge in the status bar, whether it is red, and what a
@@ -97,49 +102,233 @@ pub fn page_content<'a, M: Clone + 'a>(
     wrap: impl Fn(Message) -> M + Copy + 'a,
     on_focus: impl Fn(usize, Option<M>) -> Option<M> + Copy + 'a,
 ) -> Element<'a, M> {
-    let mut content = Column::new();
-    if page == HermesPage::Inspection {
-        if let Some(searched) = hermes.pdf_library_missing.as_deref() {
-            content = content.push(
-                filing_status_ui::pdf_missing_notice(searched, ctx.lang, ctx.palette).map(wrap),
-            );
+    if page == HermesPage::Activity {
+        if let Some(state) = hermes.activity.as_ref() {
+            return activity_content(hermes, state, ctx, focus, wrap, on_focus);
         }
     }
+    if page == HermesPage::Inspection {
+        return inspection_content(hermes, ctx, focus, wrap, on_focus);
+    }
+    let mut content = Column::new();
     let groups = page_groups(hermes, page, ctx)
         .unwrap_or_default()
         .into_iter()
         .map(|group| group.map(wrap))
         .collect();
-    let mut sections =
+    let sections =
         setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, ctx.palette);
-    if page == HermesPage::Activity && sections.len() == ACTIVITY_SECTIONS_WITH_STAGES {
-        if let Some(stages) = sections.pop() {
-            let mut rest = sections.into_iter();
-            if let Some(summary) = rest.next() {
-                content = content.push(summary);
-            }
-            let journal = rest.fold(Column::new(), Column::push);
-            return content
-                .push(
-                    Row::new()
-                        .push(container(journal).width(Length::FillPortion(ACTIVITY_LEFT_PORTION)))
-                        .push(container(stages).width(Length::FillPortion(ACTIVITY_STAGES_PORTION)))
-                        .spacing(spacing::XXL),
-                )
-                .into();
-        }
-    }
     for section in sections {
         content = content.push(section);
     }
     content.into()
 }
 
-/// The summary line, "Jetzt", "Verlauf" and "Stufe je Regel": the stages stand to the right of
-/// "Jetzt" and "Verlauf", under the summary line, as on the board.
-const ACTIVITY_SECTIONS_WITH_STAGES: usize = 4;
-const ACTIVITY_LEFT_PORTION: u16 = 3;
-const ACTIVITY_STAGES_PORTION: u16 = 2;
+fn inspection_facts(hermes: &Hermes, ctx: &ViewCtx<'_>) -> filing_status_ui::Facts {
+    filing_status_ui::Facts {
+        lang: ctx.lang,
+        pdf_library_missing: hermes.pdf_library_missing.is_some(),
+        ocr_models_present: ctx.ocr_models_present,
+        system_reads_scans: ctx.system_reads_scans,
+    }
+}
+
+fn inspection_board<'a>(hermes: &Hermes, ctx: &ViewCtx<'a>) -> filing_status_ui::Board<'a> {
+    filing_status_ui::board(
+        &hermes.filing_status,
+        &inspection_facts(hermes, ctx),
+        ctx.home,
+        ctx.palette,
+    )
+}
+
+/// The file of the list the cursor is on, when it is on one.
+pub fn read_error_file_at<'a>(
+    hermes: &Hermes,
+    cursor_row: usize,
+    ctx: &ViewCtx<'a>,
+) -> Option<crate::read_errors::ReadErrorFile> {
+    inspection_board(hermes, ctx)
+        .entries
+        .into_iter()
+        .nth(cursor_row)
+        .flatten()
+}
+
+/// The files the keys of the page act on for the cursor row: the marked ones when the cursor
+/// file is one of them.
+pub fn read_error_targets<'a>(
+    hermes: &Hermes,
+    cursor_row: usize,
+    ctx: &ViewCtx<'a>,
+) -> Vec<PathBuf> {
+    read_error_file_at(hermes, cursor_row, ctx)
+        .map(|listed| filing_status_ui::targets_of(&hermes.filing_status, &listed.file))
+        .unwrap_or_default()
+}
+
+/// The read errors page: the list in groups, and the detail of the file under the cursor beside
+/// it.
+fn inspection_content<'a, M: Clone + 'a>(
+    hermes: &'a Hermes,
+    ctx: &ViewCtx<'a>,
+    focus: Option<setting_rows::RowFocus>,
+    wrap: impl Fn(Message) -> M + Copy + 'a,
+    on_focus: impl Fn(usize, Option<M>) -> Option<M> + Copy + 'a,
+) -> Element<'a, M> {
+    let (lang, palette) = (ctx.lang, ctx.palette);
+    let board = inspection_board(hermes, ctx);
+    let entry = focus
+        .and_then(|at| board.entries.get(at.row))
+        .cloned()
+        .flatten();
+    let has_files = board.entries.iter().any(Option::is_some);
+    let detail = filing_status_ui::detail(
+        &hermes.filing_status,
+        entry.as_ref(),
+        &inspection_facts(hermes, ctx),
+        ctx.home,
+        palette,
+    )
+    .map(wrap);
+    let has_summary = board.groups.len() > 1;
+    let groups = board
+        .groups
+        .into_iter()
+        .map(|group| group.map(wrap))
+        .collect();
+    let mut sections =
+        setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, palette)
+            .into_iter();
+    let mut page = Column::new().spacing(spacing::L);
+    if let Some(searched) = hermes.pdf_library_missing.as_deref() {
+        page = page.push(filing_status_ui::pdf_missing_notice(searched, lang, palette).map(wrap));
+    }
+    if has_summary {
+        page = page.extend(sections.next());
+    }
+    let list = sections
+        .fold(Column::new(), Column::push)
+        .spacing(spacing::L);
+    if !has_files {
+        return page.push(list).into();
+    }
+    page.push(
+        Row::new()
+            .push(container(list).width(Length::Fill))
+            .push(detail)
+            .spacing(spacing::XXL),
+    )
+    .into()
+}
+
+/// The activity page: the list with its switch and filter, and the detail of the row under the
+/// cursor beside it.
+fn activity_content<'a, M: Clone + 'a>(
+    hermes: &'a Hermes,
+    state: &'a ActivityPage,
+    ctx: &ViewCtx<'a>,
+    focus: Option<setting_rows::RowFocus>,
+    wrap: impl Fn(Message) -> M + Copy + 'a,
+    on_focus: impl Fn(usize, Option<M>) -> Option<M> + Copy + 'a,
+) -> Element<'a, M> {
+    let (lang, palette) = (ctx.lang, ctx.palette);
+    let board = activity_ui::board(
+        state,
+        hermes_status(hermes),
+        hermes.automatic.current(),
+        ctx.home,
+        lang,
+        palette,
+    );
+    let entry = focus
+        .and_then(|at| board.entries.get(at.row))
+        .cloned()
+        .flatten();
+    let detail = activity_ui::detail(
+        state,
+        entry.as_ref(),
+        ctx.home,
+        lang,
+        palette,
+        state.detail_focus(),
+    )
+    .map(wrap);
+    let groups = board
+        .groups
+        .into_iter()
+        .map(|group| group.map(wrap))
+        .collect();
+    let mut sections =
+        setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, palette)
+            .into_iter();
+    let mut list = Column::new();
+    if let Some(head) = sections.next() {
+        list = list.push(head);
+    }
+    list = list.push(activity_ui::header(state, lang, palette).map(wrap));
+    list = sections.fold(list, Column::push).spacing(spacing::L);
+    Row::new()
+        .push(container(list).width(Length::Fill))
+        .push(detail)
+        .spacing(spacing::XXL)
+        .into()
+}
+
+fn activity_board<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Option<activity_ui::Board<'a>> {
+    let state = hermes.activity.as_ref()?;
+    Some(activity_ui::board(
+        state,
+        hermes_status(hermes),
+        hermes.automatic.current(),
+        ctx.home,
+        ctx.lang,
+        ctx.palette,
+    ))
+}
+
+/// What the buttons of the activity detail send, in the order the keyboard walks them, for the
+/// row of the list the cursor is on.
+pub fn activity_detail_keys<'a>(
+    hermes: &'a Hermes,
+    cursor_row: usize,
+    ctx: &ViewCtx<'a>,
+) -> Vec<Message> {
+    let (Some(state), Some(board)) = (hermes.activity.as_ref(), activity_board(hermes, ctx)) else {
+        return Vec::new();
+    };
+    let entry = board.entries.get(cursor_row).cloned().flatten();
+    activity_ui::detail_messages(state, entry.as_ref(), ctx.home, ctx.lang, ctx.palette)
+}
+
+/// The place in the list of the row of an entry, when the list shows it.
+pub fn activity_entry_row<'a>(
+    hermes: &'a Hermes,
+    wanted: &activity_ui::Entry,
+    ctx: &ViewCtx<'a>,
+) -> Option<usize> {
+    activity_board(hermes, ctx)?
+        .entries
+        .iter()
+        .position(|entry| entry.as_ref() == Some(wanted))
+}
+
+/// The place in the list of the row a link asked for.
+pub fn activity_revealed_row<'a>(
+    hermes: &'a Hermes,
+    target: crate::activity_page::Reveal,
+    ctx: &ViewCtx<'a>,
+) -> Option<usize> {
+    use crate::activity_page::Reveal;
+    activity_entry_row(
+        hermes,
+        &match target {
+            Reveal::Question => activity_ui::Entry::RuleQuestion,
+            Reveal::Run(run) => activity_ui::Entry::Run(run),
+        },
+        ctx,
+    )
+}
 
 /// The rows of the page that answer the keyboard.
 pub fn page_keys<'a>(
@@ -176,7 +365,7 @@ fn page_groups<'a>(
             .as_ref()
             .map(|state| tags_ui::groups(state, ctx.file_list_tags, lang, palette)),
         HermesPage::Activity => hermes.activity.as_ref().map(|state| {
-            activity_ui::groups(
+            activity_ui::board(
                 state,
                 hermes_status(hermes),
                 hermes.automatic.current(),
@@ -184,13 +373,9 @@ fn page_groups<'a>(
                 lang,
                 palette,
             )
+            .groups
         }),
-        HermesPage::Inspection => Some(filing_status_ui::groups(
-            &hermes.filing_status,
-            hermes.pdf_library_missing.is_some(),
-            lang,
-            palette,
-        )),
+        HermesPage::Inspection => Some(inspection_board(hermes, ctx).groups),
     }
 }
 
@@ -259,11 +444,15 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
         hermes
             .saved_queries
             .as_ref()
-            .and_then(|state| saved_queries_ui::dialog(state, window, lang, palette)),
+            .and_then(|state| saved_queries_ui::dialog(state, ctx.home, window, lang, palette)),
         hermes
             .tags
             .as_ref()
             .and_then(|state| tags_ui::dialog(state, window, lang, palette)),
+        hermes
+            .tags
+            .as_ref()
+            .and_then(|state| tags_ui::row_menu(state, window, lang, palette)),
         hermes
             .automatic
             .current()
@@ -275,6 +464,10 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
             .index_setup
             .as_ref()
             .map(|setup| index_setup_ui::dialog(setup, window, lang, palette)),
+        hermes
+            .activity
+            .as_ref()
+            .and_then(|state| put_back_dialog(state, ctx)),
     ]
     .into_iter()
     .flatten()
@@ -330,9 +523,78 @@ pub fn filing_badge(hermes: &Hermes, lang: Language) -> Option<FilingBadge> {
 }
 
 /// What Hermes says about the file under the cursor of the active panel.
-pub fn hermes_line(hermes: &Hermes, cursor: Option<&Path>, lang: Language) -> Option<String> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HermesLine {
+    pub text: String,
+    /// The file has an open question: the line offers its answer.
+    pub is_question: bool,
+    /// What Hermes does not know, in a sentence; the first thing a narrow bar drops.
+    pub explanation: Option<String>,
+}
+
+pub fn hermes_line(hermes: &Hermes, cursor: Option<&Path>, lang: Language) -> Option<HermesLine> {
     if !hermes.is_active() {
         return None;
     }
-    hermes.hermes_column.status_line(cursor?, lang)
+    let path = cursor?;
+    let text = hermes.hermes_column.status_line(path, lang)?;
+    let is_question = hermes.hermes_column.is_question(path);
+    Some(HermesLine {
+        text,
+        is_question,
+        explanation: hermes
+            .hermes_column
+            .inquiry_explanation(path, lang)
+            .filter(|_| is_question),
+    })
+}
+
+/// The question before a file that stayed goes back over the one at its old place.
+fn put_back_dialog<'a>(state: &ActivityPage, ctx: &ViewCtx<'a>) -> Option<Element<'a, Message>> {
+    use crate::activity_page::FileFacts;
+    use crate::message::ActivityMessage;
+    use ncrs_filing::filing::{free_name_beside, PutBack};
+    use ncrs_i18n::fill_template;
+    use ncrs_ui_kit::activity_board::{put_back_chars, put_back_dialog as dialog, PutBackDialog};
+    use ncrs_ui_kit::format;
+
+    let ask = state.put_back_ask()?;
+    let lang = ctx.lang;
+    let facts = |message: Msg, found: &FileFacts| {
+        fill_template(
+            lang.text(message),
+            &[
+                ("{size}", &format::size_shown(found.size, lang)),
+                ("{when}", &state.time_text(found.changed)),
+            ],
+        )
+    };
+    let name_of = |place: &Path| {
+        place
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    };
+    let folder = ask.old_place.parent().map_or_else(String::new, |parent| {
+        format::ellipsize_middle(
+            &format::home_relative(parent, ctx.home),
+            put_back_chars(ctx.window_size),
+        )
+    });
+    Some(dialog(
+        PutBackDialog {
+            name: name_of(&ask.old_place),
+            folder,
+            restored: facts(Msg::ActivityPutBackRestoredFacts, &ask.restored),
+            existing: facts(Msg::ActivityPutBackExistingFacts, &ask.existing),
+            existing_is_newer: ask.existing.changed > ask.restored.changed,
+            beside_name: name_of(&free_name_beside(&ask.old_place)),
+            on_cancel: Message::Activity(ActivityMessage::CancelPutBack),
+            on_beside: Message::Activity(ActivityMessage::PutBack(PutBack::NextTo)),
+            on_replace: Message::Activity(ActivityMessage::PutBack(PutBack::ReplaceExisting)),
+        },
+        lang,
+        ctx.palette,
+        ctx.window_size,
+    ))
 }

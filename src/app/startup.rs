@@ -350,6 +350,7 @@ impl App {
                 self.apply_mail_keys(&config.mail_keys);
                 self.mail_accounts = config.mail_accounts;
                 self.mail_images_always = config.mail_section.images_always;
+                self.filing_explanation_hidden = config.filing_explanation_hidden.unwrap_or(false);
                 self.mail_source = None;
                 self.refresh_space_facts();
                 self.monitor.set_settings(config.system);
@@ -575,6 +576,7 @@ impl App {
             mail_accounts: Vec::new(),
             mail_last_read: Default::default(),
             mail_images_always: Vec::new(),
+            filing_explanation_hidden: false,
             mail_source: None,
             space_keys: Arc::default(),
             space: None,

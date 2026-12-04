@@ -220,6 +220,10 @@ pub fn update(
             actions.push(Action::OpenConfigFile);
             Task::none()
         }
+        SettingsMessage::ReloadConfig => {
+            actions.push(Action::ReloadConfig);
+            Task::none()
+        }
         SettingsMessage::OpenServerAdd => {
             actions.push(Action::OpenServerAdd);
             Task::none()
@@ -242,6 +246,7 @@ pub fn update(
         | SettingsMessage::ScanRepos
         | SettingsMessage::AddOwnDetail(_)
         | SettingsMessage::TogglePause
+        | SettingsMessage::ToggleIndexMore
         | SettingsMessage::FactsLoaded(_)
         | SettingsMessage::MailFactsLoaded(_)
         | SettingsMessage::OpenAiModel
@@ -256,9 +261,14 @@ pub fn update(
         | SettingsMessage::AiChecked { .. }
         | SettingsMessage::ConfirmAiConsent(_)
         | SettingsMessage::WithdrawAiConsent(_)
+        | SettingsMessage::WithdrawAllAiConsent
+        | SettingsMessage::SetConsentDetails { .. }
         | SettingsMessage::SaveServer
         | SettingsMessage::AiKeyStored(_)
         | SettingsMessage::UsagePeriod(_)
+        | SettingsMessage::UsageSelectDay(_)
+        | SettingsMessage::UsageToggleDayTable
+        | SettingsMessage::UsageToggleSort
         | SettingsMessage::UsageLoaded(..)) => own_server::update(settings, own, ctx),
         SettingsMessage::Change(change) => write_setting(settings, change, ctx),
         SettingsMessage::Accounts(accounts_message) => {
@@ -266,6 +276,7 @@ pub fn update(
         }
         SettingsMessage::Columns(edit) => columns_edit(settings, edit, ctx),
         SettingsMessage::Notes(edit) => notes::update(settings, edit, ctx, actions),
+        SettingsMessage::Look(edit) => in_settings(settings, ctx, |state| state.look_edit(edit)),
         SettingsMessage::Store(button) => {
             actions.push(Action::Store(button));
             Task::none()
@@ -529,9 +540,17 @@ pub fn show_setting(
     feature: SettingsFeature,
     row: Option<String>,
 ) -> Task<Message> {
+    // The field exists only on the card of an account whose password the server rejected; for
+    // any other account focusing it finds nothing.
+    let repair = if feature == SettingsFeature::Servers {
+        iced::widget::operation::focus(crate::accounts::view::REPAIR_FIELD_ID)
+    } else {
+        Task::none()
+    };
     Task::batch([
         open_on(settings, ctx, feature, row),
         ncrs_ui_kit::nav_list::chosen_into_view(),
+        repair,
     ])
 }
 

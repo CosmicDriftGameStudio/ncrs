@@ -511,6 +511,12 @@ fn an_action_that_works_in_both_areas_conflicts_with_a_search_toggle() {
 }
 
 #[test]
+fn alt_f_folds_the_more_filters_of_the_search_and_conflicts_with_a_two_area_action() {
+    let (_, reason) = failure("[keys]\nview = \"alt+f\"\n");
+    assert!(reason.contains("search_more_filters"), "{reason}");
+}
+
+#[test]
 fn the_trash_actions_are_offered_only_where_they_work() {
     let on_a_mac = cfg!(target_os = "macos");
     assert_eq!(KeyAction::OpenTrashInFinder.is_offered(), on_a_mac);

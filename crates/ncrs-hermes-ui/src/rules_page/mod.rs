@@ -13,6 +13,7 @@ use ncrs_index::{
 use crate::rule_form::{RuleForm, RuleFormTarget, RuleSave};
 use ncrs_filing::rules_work::{ListedRule, RuleChange, RulesLoad};
 use ncrs_filing::sorting::TargetState;
+use ncrs_filing::tags_work::spec_asks_for_tag;
 use ncrs_i18n::fill_template;
 use ncrs_i18n::{Language, Msg};
 use ncrs_intake::pattern_in_words;
@@ -42,6 +43,8 @@ pub struct RulesPage {
     target_states: Vec<(TargetId, TargetState)>,
     /// The mail part of the rules that have one, read with the list.
     mails: Vec<(RuleId, RuleMail)>,
+    /// Set: only the rules that ask for this tag are listed.
+    tag_filter: Option<String>,
 }
 
 impl Default for RulesPage {
@@ -66,7 +69,30 @@ impl RulesPage {
             folded: BTreeSet::new(),
             target_states: Vec::new(),
             mails: Vec::new(),
+            tag_filter: None,
         }
+    }
+
+    pub fn with_tag_filter(self, tag: Option<String>) -> Self {
+        Self {
+            tag_filter: tag,
+            ..self
+        }
+    }
+
+    pub fn tag_filter(&self) -> Option<&str> {
+        self.tag_filter.as_deref()
+    }
+
+    pub fn clear_tag_filter(&mut self) {
+        self.tag_filter = None;
+    }
+
+    /// Whether the list shows the rule: always, unless it is filtered by a tag.
+    pub fn is_shown(&self, listed: &ListedRule) -> bool {
+        self.tag_filter
+            .as_deref()
+            .is_none_or(|tag| spec_asks_for_tag(&listed.rule.spec, tag))
     }
 
     /// A page that only holds `form`: not busy, the list stays empty.

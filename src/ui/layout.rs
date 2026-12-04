@@ -77,23 +77,23 @@ mod tests {
     #[test]
     fn the_search_view_gives_its_header_and_its_row_height_the_rows_they_need() {
         let window = Size::new(1200.0, 760.0);
-        // (634 - 188) / 44 = 10.1 and (634 - 188) / 66 = 6.8
+        // (634 - 160) / 44 = 10.8 and (634 - 160) / 66 = 7.2
         assert_eq!(
             search_visible_rows(window, 0.0, false, false, HIT_LIST_ROW_HEIGHT),
             10
         );
         assert_eq!(
             search_visible_rows(window, 0.0, false, false, SEARCH_CONTENT_ROW_HEIGHT),
-            6
+            7
         );
-        // (634 - 284) / 44 = 7.95 and (634 - 284) / 66 = 5.3
+        // (634 - 224) / 44 = 9.3 and (634 - 224) / 66 = 6.2
         assert_eq!(
             search_visible_rows(window, 0.0, true, false, HIT_LIST_ROW_HEIGHT),
-            7
+            9
         );
         assert_eq!(
             search_visible_rows(window, 0.0, true, false, SEARCH_CONTENT_ROW_HEIGHT),
-            5
+            6
         );
         assert_eq!(
             search_visible_rows(

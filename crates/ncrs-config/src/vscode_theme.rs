@@ -153,6 +153,13 @@ impl VscodeTheme {
         keys.iter().find_map(|key| self.colors.get(*key).copied())
     }
 
+    /// Whether the theme has a color for `role`.
+    pub fn defines(&self, role: ColorRole) -> bool {
+        MAPPING
+            .iter()
+            .any(|(mapped, keys, _)| *mapped == role && self.first(keys).is_some())
+    }
+
     /// Sets what the theme defines on `palette`; everything else keeps the
     /// value the palette has.
     pub fn apply(&self, palette: &mut Palette) {

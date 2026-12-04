@@ -1,5 +1,7 @@
 use super::{CANNOT_BE_CHECKED, PANIC_MESSAGE};
-use crate::steps::{CRASHED_READING, NO_DOCUMENT, NO_INDEX};
+use ncrs_intake::PASSWORD_PROTECTED;
+
+use crate::steps::{CRASHED_READING, NO_DOCUMENT, NO_INDEX, NO_TEXT};
 
 /// The reasons a step fails for that the user can be told in words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,6 +16,10 @@ pub enum FailureKind {
     Crashed,
     /// The step could not look at the file after the scan.
     CannotBeChecked,
+    /// The file was read and holds no text a recognizer could find.
+    NoText,
+    /// The file asks for a password, so no reading will ever get its text.
+    PasswordProtected,
 }
 
 impl FailureKind {
@@ -25,6 +31,8 @@ impl FailureKind {
             NO_DOCUMENT => Some(Self::NoDocument),
             CRASHED_READING => Some(Self::Crashed),
             CANNOT_BE_CHECKED => Some(Self::CannotBeChecked),
+            NO_TEXT => Some(Self::NoText),
+            PASSWORD_PROTECTED => Some(Self::PasswordProtected),
             _ => None,
         }
     }
@@ -32,8 +40,12 @@ impl FailureKind {
     /// Whether reading the file again can get past this reason; a missing entry stays missing.
     pub fn is_transient(self) -> bool {
         match self {
-            Self::Stopped | Self::NoIndex | Self::Crashed | Self::CannotBeChecked => true,
-            Self::NoDocument => false,
+            Self::Stopped
+            | Self::NoIndex
+            | Self::Crashed
+            | Self::CannotBeChecked
+            | Self::NoText => true,
+            Self::NoDocument | Self::PasswordProtected => false,
         }
     }
 
@@ -69,6 +81,12 @@ mod tests {
             FailureKind::of_message(CANNOT_BE_CHECKED),
             Some(FailureKind::CannotBeChecked)
         );
+        assert_eq!(FailureKind::of_message(NO_TEXT), Some(FailureKind::NoText));
+        assert_eq!(
+            FailureKind::of_message(PASSWORD_PROTECTED),
+            Some(FailureKind::PasswordProtected)
+        );
+        assert!(!FailureKind::retry_helps(PASSWORD_PROTECTED));
         assert_eq!(FailureKind::of_message("disk full"), None);
         assert!(FailureKind::retry_helps("disk full"));
         assert!(FailureKind::retry_helps(NO_INDEX));

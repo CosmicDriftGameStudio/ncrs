@@ -4,6 +4,7 @@
 
 mod activity;
 mod decide;
+mod filing_plan;
 mod hits;
 mod lists;
 mod mail;

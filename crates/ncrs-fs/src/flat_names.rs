@@ -26,6 +26,29 @@ pub fn target_name(path: &Path, taken: &mut HashSet<String>) -> Option<OsString>
     })
 }
 
+/// The path `taken` becomes when both entries stay: the first free
+/// `stem (n).ext` beside it. The names already in its folder count as taken.
+pub fn keep_both_path(taken: &Path) -> PathBuf {
+    let Some(folder) = taken.parent() else {
+        return taken.to_path_buf();
+    };
+    let mut names: HashSet<String> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().to_lowercase())
+        .collect();
+    // The name itself is in the way even where the listing cannot say so.
+    names.insert(
+        taken
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_lowercase(),
+    );
+    target_name(taken, &mut names).map_or_else(|| taken.to_path_buf(), |name| folder.join(name))
+}
+
 /// Whether the sources come from more than one folder, which is when equal
 /// names can occur at all.
 pub fn from_several_folders(sources: &[PathBuf]) -> bool {

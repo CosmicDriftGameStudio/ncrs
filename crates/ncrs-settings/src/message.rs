@@ -58,6 +58,8 @@ pub enum SettingChange {
         role: ColorRole,
         color: Option<String>,
     },
+    /// Drops these own colors from `[theme]`, all in one write.
+    ColorsCleared(Vec<ColorRole>),
     AiProvider(AiProviderChoice),
     /// The whole list of saved SFTP servers, as it is to be written.
     Servers(Vec<ServerEntry>),
@@ -196,6 +198,8 @@ pub enum SettingsMessage {
     Columns(ColumnsEdit),
     Favourites(FavouritesEdit),
     Notes(NotesEdit),
+    /// A section, the reset question or the color picker of the Appearance page.
+    Look(crate::look::LookEdit),
     Store(StoreButton),
     Edit {
         field: SettingField,
@@ -221,6 +225,8 @@ pub enum SettingsMessage {
     /// "Index einrichten" where a feature finds no index: the setup dialog, not the page.
     OpenIndexSetup,
     OpenConfigFile,
+    /// "Neu einlesen" beside a broken config.toml.
+    ReloadConfig,
     /// The button that adds a saved server.
     OpenServerAdd,
     /// The button of the saved server with this address.
@@ -266,6 +272,14 @@ pub enum SettingsMessage {
     /// "Withdraw" for one kind of data: only that kind is taken back for the
     /// server as typed, and the change is saved.
     WithdrawAiConsent(ncrs_ai::ConsentPurpose),
+    /// "Withdraw all": every kind of data is taken back for the server as
+    /// typed, and the change is saved.
+    WithdrawAllAiConsent,
+    /// Unfolds or folds the list of what is sent for one kind of data.
+    SetConsentDetails {
+        purpose: ncrs_ai::ConsentPurpose,
+        open: bool,
+    },
     /// Save on the AI page: address, model and key together.
     SaveServer,
     /// The mailbox dialog and the question before a mailbox is removed.
@@ -274,10 +288,18 @@ pub enum SettingsMessage {
     AiKeyStored(Result<(), String>),
     /// The period of the Usage page, in days.
     UsagePeriod(u32),
+    /// The arrow keys move the selected day of the chart: -1 or 1.
+    UsageSelectDay(i32),
+    /// Shows or hides the table with a line per day.
+    UsageToggleDayTable,
+    /// Turns the order of the by-model table round.
+    UsageToggleSort,
     /// The sums of the usage log, per period, and the system's text when the
     /// log could not be read whole.
     UsageLoaded(Vec<(u32, ncrs_ai::UsageSummary)>, Option<String>),
     TogglePause,
+    /// Folds or unfolds "More settings" of the Index page without an index.
+    ToggleIndexMore,
     /// The app read the facts the Index page shows.
     FactsLoaded(LoadedFacts),
     /// The app read the mailbox figures from the index.
@@ -401,6 +423,14 @@ pub enum OcrModelsMessage {
     Download,
     /// The 250 ms look at the byte counter of the running download.
     Progress,
+    /// Unfolds (`true`) or folds (`false`) the technical details.
+    SetDetails(bool),
+    /// Puts the folder of the models on the clipboard.
+    CopyPath,
+    /// Shows the folder of the models in the active panel and closes the card.
+    ShowInPanel,
+    /// Closes the card and asks whether the models are deleted.
+    Delete,
     /// The download of the generation is done. Dropped when the card was
     /// closed or opened again meanwhile.
     Downloaded {
@@ -422,6 +452,16 @@ pub enum AiModelMessage {
     Progress,
     /// Writes the AI switch on and closes the card.
     TurnOn,
+    /// Unfolds (`true`) or folds (`false`) the technical details.
+    SetDetails(bool),
+    /// Puts the folder of the model on the clipboard.
+    CopyPath,
+    /// Puts the checksum of the model file on the clipboard.
+    CopyChecksum,
+    /// Shows the folder of the model in the active panel and closes the card.
+    ShowInPanel,
+    /// Closes the card and asks whether the model is deleted.
+    Delete,
     /// The download of the generation has ended. Dropped when the card was
     /// closed or opened again meanwhile.
     Downloaded {

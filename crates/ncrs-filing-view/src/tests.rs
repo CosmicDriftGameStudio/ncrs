@@ -148,6 +148,7 @@ impl Setup {
             access: Some(self.access.clone()),
             mail_server: None,
             mail_accounts: Vec::new(),
+            explanation_hidden: false,
         }
     }
 
@@ -315,6 +316,7 @@ fn without_the_index_the_tab_says_so() {
         access: None,
         mail_server: None,
         mail_accounts: Vec::new(),
+        explanation_hidden: false,
     };
     let _none = open(&mut state, setup.source(), true, &ctx);
     assert_eq!(
@@ -443,7 +445,7 @@ fn the_button_hands_the_run_over_and_no_second_one_starts() {
     assert!(matches!(message, Message::File(LocationTransfer::Move)));
     let (_dropped_run, action) = update(&mut state, message, &setup.ctx());
     assert_eq!(action, None);
-    assert_eq!(texts(&state), ["0 von 1 werden einsortiert …"]);
+    assert_eq!(texts(&state), ["0 von 1 werden einsortiert…"]);
     assert!(!session(&state).can_file());
 
     select(&mut state, "a.txt", &setup.ctx());

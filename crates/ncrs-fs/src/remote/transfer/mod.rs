@@ -479,7 +479,7 @@ pub fn upload<P: Progress>(
     let existing = link.lstat(&target)?;
     if existing.is_some() {
         match conflict {
-            OnConflict::Fail => {
+            OnConflict::Fail | OnConflict::OverwriteIfNewer | OnConflict::KeepBoth => {
                 return Err(io::Error::new(
                     io::ErrorKind::AlreadyExists,
                     format!("{} already exists", target.to_path_buf().display()),

@@ -19,6 +19,16 @@ impl std::fmt::Debug for Bin {
     }
 }
 
+/// A folder of a mail account the rule form offers for "move the mail to".
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailFolderChoice {
+    pub account: String,
+    /// What the index calls the folder; this is what a rule stores.
+    pub folder: String,
+    /// The name to show.
+    pub label: String,
+}
+
 /// What `update` reads from the app.
 #[derive(Clone)]
 pub struct Ctx<'a> {
@@ -61,6 +71,8 @@ pub struct Ctx<'a> {
     /// The files the F5/F6/F8 commands would act on; filled only for "process
     /// again".
     pub action_sources: Vec<PathBuf>,
+    /// The folders of the mail accounts, for the rule form that moves mail.
+    pub mail_folders: Vec<MailFolderChoice>,
 }
 
 impl std::fmt::Debug for Ctx<'_> {

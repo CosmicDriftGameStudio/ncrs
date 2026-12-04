@@ -26,9 +26,9 @@ fn mail_error_of(
     use ncrs_mail::MailError;
     use ncrs_mail_view::SourceError;
     match error {
-        SourceError::PasswordRejected => MailError::PasswordRejected,
+        SourceError::PasswordRejected => MailError::PasswordRejected(Default::default()),
         SourceError::SignInExpired => MailError::LoginExpired,
-        SourceError::Unreachable { .. } => MailError::Unreachable,
+        SourceError::Unreachable { .. } => MailError::Unreachable(Default::default()),
         SourceError::KeychainRefused => MailError::Keychain(String::new()),
         other => MailError::Protocol(ncrs_mail_view::source_error_text(other, lang)),
     }
@@ -353,7 +353,7 @@ pub(in crate::app) fn source_facts(facts: &[MailAccountFacts]) -> Vec<SourceFact
             new_mails: account.new_mails,
             rejected_after: matches!(
                 account.sync,
-                MailSyncState::Failed(ncrs_mail::MailError::PasswordRejected)
+                MailSyncState::Failed(ncrs_mail::MailError::PasswordRejected(_))
             )
             .then(|| account.last_sync.clone().unwrap_or_else(|| "–".to_owned())),
         })

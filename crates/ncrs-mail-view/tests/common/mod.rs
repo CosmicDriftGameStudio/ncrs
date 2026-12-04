@@ -295,6 +295,7 @@ fn body_of(item: &MailItem) -> MailBody {
             automatic: Some(true),
             rule: None,
             rule_name: Some("Stadtwerke".to_owned()),
+            rule_when: "Absender der Mail: rechnung@stadtwerke.example".to_owned(),
             recognized: Some(ncrs_mail_view::Recognized {
                 kind: Some("Rechnung".to_owned()),
                 amount: Some("122,00 EUR".to_owned()),

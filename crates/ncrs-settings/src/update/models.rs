@@ -1,6 +1,7 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::Task;
+use ncrs_ai::LOCAL_MODEL;
 
 use crate::action::Action;
 use crate::ai_model::view::CANCEL_FOCUS as AI_CANCEL_FOCUS;
@@ -8,6 +9,7 @@ use crate::ai_model::{
     model_is_installed, AiModelCard, DownloadError as AiDownloadError, InstallOutcome,
 };
 use crate::ctx::Ctx;
+use crate::facts::ModelKind;
 use crate::message::{AiModelMessage, Message, OcrModelsMessage, SettingChange};
 use crate::ocr_models::view::CANCEL_FOCUS as OCR_CANCEL_FOCUS;
 use crate::ocr_models::{DownloadError, OcrModelsCard};
@@ -26,6 +28,37 @@ pub fn update_ocr(
         OcrModelsMessage::Close => close_ocr(settings),
         OcrModelsMessage::Download => start_ocr_download(settings, ctx),
         OcrModelsMessage::Progress => Task::none(),
+        OcrModelsMessage::SetDetails(open) => {
+            if let Some(card) = settings.ocr_models.as_mut() {
+                card.set_details(open);
+            }
+            Task::none()
+        }
+        OcrModelsMessage::CopyPath => settings
+            .ocr_models
+            .as_ref()
+            .and_then(OcrModelsCard::target)
+            .map_or_else(Task::none, |dir| {
+                iced::clipboard::write(dir.to_string_lossy().into_owned())
+            }),
+        OcrModelsMessage::ShowInPanel => {
+            let shown = settings
+                .ocr_models
+                .take()
+                .and_then(|card| card.first_model_file());
+            actions.extend(shown.map(Action::ShowModelInPanel));
+            Task::none()
+        }
+        OcrModelsMessage::Delete => {
+            let dir = settings
+                .ocr_models
+                .as_ref()
+                .and_then(|card| card.target().map(Path::to_path_buf));
+            if ask_to_remove(settings, ModelKind::Ocr, dir) {
+                settings.ocr_models = None;
+            }
+            Task::none()
+        }
         OcrModelsMessage::Downloaded { generation, result } => {
             ocr_downloaded(settings, generation, result, actions)
         }
@@ -118,6 +151,35 @@ pub fn update_ai(
             settings.ai_model = None;
             write_setting(settings, SettingChange::HermesSwitch(true), ctx)
         }
+        AiModelMessage::SetDetails(open) => {
+            if let Some(card) = settings.ai_model.as_mut() {
+                card.set_details(open);
+            }
+            Task::none()
+        }
+        AiModelMessage::CopyPath => settings
+            .ai_model
+            .as_ref()
+            .and_then(AiModelCard::target)
+            .map_or_else(Task::none, |dir| {
+                iced::clipboard::write(dir.to_string_lossy().into_owned())
+            }),
+        AiModelMessage::CopyChecksum => iced::clipboard::write(LOCAL_MODEL.sha256.to_owned()),
+        AiModelMessage::ShowInPanel => {
+            let shown = settings.ai_model.take().and_then(|card| card.model_file());
+            actions.extend(shown.map(Action::ShowModelInPanel));
+            Task::none()
+        }
+        AiModelMessage::Delete => {
+            let dir = settings
+                .ai_model
+                .as_ref()
+                .and_then(|card| card.target().map(Path::to_path_buf));
+            if ask_to_remove(settings, ModelKind::Ai, dir) {
+                settings.ai_model = None;
+            }
+            Task::none()
+        }
         AiModelMessage::Open => open_ai(settings, ctx, actions),
         AiModelMessage::Close => close_ai(settings),
         AiModelMessage::Download => start_ai_download(settings, ctx),
@@ -131,6 +193,17 @@ pub fn update_ai(
             ai_downloaded(settings, generation, result, ctx, actions)
         }
     }
+}
+
+/// The question before the files are deleted lives on the open settings page;
+/// without one the card stays and nothing is asked.
+fn ask_to_remove(settings: &mut Settings, kind: ModelKind, folder: Option<PathBuf>) -> bool {
+    let Some(state) = settings.page.as_mut() else {
+        return false;
+    };
+    state.model_to_remove = Some(kind);
+    state.model_to_remove_in = folder;
+    true
 }
 
 fn open_ai(settings: &mut Settings, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {

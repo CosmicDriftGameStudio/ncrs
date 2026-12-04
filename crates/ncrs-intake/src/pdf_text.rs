@@ -6,12 +6,16 @@ use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use pdfium_render::prelude::{PdfBitmapFormat, PdfRenderConfig, Pdfium};
+use pdfium_render::prelude::{
+    PdfBitmapFormat, PdfRenderConfig, Pdfium, PdfiumError, PdfiumInternalError,
+};
 
 use crate::location::without_verbatim_prefix;
 use crate::page_budget::{collect_within_budget, MAX_SCAN_TOTAL_BYTES};
 use crate::page_trim::trim_to_content;
-use crate::text::{Extracted, PageImage, TextError, TextSource, MAX_TEXT_BYTES};
+use crate::text::{
+    Extracted, PageImage, TextError, TextSource, MAX_TEXT_BYTES, PASSWORD_PROTECTED,
+};
 
 const PDF_HEADER: &[u8] = b"%PDF-";
 /// The header may follow some leading bytes, as pdfium accepts it.
@@ -188,7 +192,12 @@ impl TextSource for PdfText {
         let document = self
             .pdfium
             .load_pdf_from_reader(file, None)
-            .map_err(|err| unreadable(format!("cannot open the PDF: {err:?}")))?;
+            .map_err(|err| match err {
+                PdfiumError::PdfiumLibraryInternalError(PdfiumInternalError::PasswordError) => {
+                    unreadable(PASSWORD_PROTECTED.to_owned())
+                }
+                other => unreadable(format!("cannot open the PDF: {other:?}")),
+            })?;
         let mut pages = Vec::new();
         let mut collected: usize = 0;
         for page in document.pages().iter() {

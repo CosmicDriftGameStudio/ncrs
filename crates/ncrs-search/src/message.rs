@@ -29,6 +29,9 @@ pub enum SearchMessage {
     ToggleCase,
     ToggleWholeWord,
     ToggleRegex,
+    /// Folds the filters used rarely (recipient, account, mailbox, exclude) in or out; the
+    /// focus goes to the first field inside when they open.
+    ToggleMore,
     /// Tag the cursor's file and move to the next file row.
     ToggleTag,
     /// Tag the cursor's file and move to the next (`1`) or previous (`-1`) file row.
@@ -112,11 +115,12 @@ pub enum SearchMessage {
 }
 
 impl SearchMessage {
-    /// One of the three switches of the query: case, whole word, regex.
+    /// One of the switches that have a key of their own, which the fields must not type:
+    /// case, whole word, regex, and the fold of the more filters.
     pub fn is_toggle(&self) -> bool {
         matches!(
             self,
-            Self::ToggleCase | Self::ToggleWholeWord | Self::ToggleRegex
+            Self::ToggleCase | Self::ToggleWholeWord | Self::ToggleRegex | Self::ToggleMore
         )
     }
 }

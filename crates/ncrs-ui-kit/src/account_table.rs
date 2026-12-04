@@ -41,6 +41,8 @@ impl Run {
 #[derive(Debug, Clone)]
 pub struct AccountColumn {
     pub title: String,
+    /// Shown in a box when the pointer rests on the heading.
+    pub hint: Option<String>,
     pub width: Length,
 }
 
@@ -82,7 +84,16 @@ pub fn account_table<'a, M: Clone + 'a>(
             .size(font_size::COLUMN_HEADER)
             .color(palette.dim_text)
             .wrapping(Wrapping::None);
-        cells.push(container(label).width(column.width).clip(true))
+        let head: Element<'a, M> = match &column.hint {
+            Some(hint) => kit::tooltip(
+                label,
+                hint.clone(),
+                iced::widget::tooltip::Position::Bottom,
+                palette,
+            ),
+            None => label.into(),
+        };
+        cells.push(container(head).width(column.width).clip(true))
     });
     let header = container(header_cells.spacing(spacing::M).height(ROW_HEIGHT))
         .padding([0.0, spacing::L])

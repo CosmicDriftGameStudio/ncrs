@@ -24,11 +24,19 @@ pub enum TransferDialogMessage {
         edit: u64,
         count: usize,
     },
+    /// As `ConflictsCounted`, with the names themselves and what each side holds.
+    SameNamesFound {
+        dialog: u64,
+        edit: u64,
+        names: Vec<crate::transfer::same_names::SameName>,
+    },
     TargetInput(String),
     SetKind(TransferKind),
     /// Tab: the other one of copy and move.
     ToggleKind,
     SetPolicy(Policy),
+    /// The key that turns through the policies.
+    NextPolicy,
     ToggleList,
     Confirm,
     Cancel,
@@ -88,6 +96,21 @@ pub enum PermissionsMessage {
     ToggleContents,
     SetForFiles(ForFiles),
     SetForFolders(ForFolders),
+    /// A ready-made choice: the octal number it sets.
+    Preset(u32),
+    /// Enter in the octal field: applies, unless the change goes into folders.
+    Submit,
+    ToggleForeign,
+    /// The count of a recursive change is ready; `None` when it was stopped.
+    Counted {
+        generation: u64,
+        count: Option<ncrs_fs::permissions::WorkCount>,
+    },
+    /// The running count has seen this many entries so far.
+    CountProgress {
+        generation: u64,
+        seen: usize,
+    },
     Confirm,
     Cancel,
 }
@@ -103,8 +126,10 @@ pub enum PermissionsMessage {
 pub enum ConflictChoice {
     AllOverwrite,
     AllKeep,
+    AllKeepBoth,
     ThisOverwrite,
     ThisKeep,
+    ThisKeepBoth,
     Cancel,
 }
 
@@ -120,6 +145,9 @@ impl ConflictChoice {
             ConflictChoice::AllKeep | ConflictChoice::ThisKeep => {
                 ncrs_fs::transfer::OnConflict::Skip
             }
+            ConflictChoice::AllKeepBoth | ConflictChoice::ThisKeepBoth => {
+                ncrs_fs::transfer::OnConflict::KeepBoth
+            }
             ConflictChoice::Cancel => ncrs_fs::transfer::OnConflict::Fail,
         }
     }
@@ -129,13 +157,17 @@ impl ConflictChoice {
         match self {
             ConflictChoice::ThisOverwrite => ConflictChoice::AllOverwrite,
             ConflictChoice::ThisKeep => ConflictChoice::AllKeep,
+            ConflictChoice::ThisKeepBoth => ConflictChoice::AllKeepBoth,
             other => other,
         }
     }
 
     /// Whether the answer also settles every later one.
     pub fn applies_to_all(self) -> bool {
-        matches!(self, ConflictChoice::AllOverwrite | ConflictChoice::AllKeep)
+        matches!(
+            self,
+            ConflictChoice::AllOverwrite | ConflictChoice::AllKeep | ConflictChoice::AllKeepBoth
+        )
     }
 }
 
@@ -166,6 +198,20 @@ pub enum OpsMessage {
     TransferConflict(ConflictChoice),
     /// Ticks or unticks "for all files" in the conflict dialog.
     ToggleConflictAll,
+    /// The key that opens or folds the list of whichever overlay is up: the
+    /// names of the copy dialog, the files of the conflict, the answers so far.
+    ToggleLists,
+    /// Opens or closes the list of files two merging folders have in common.
+    ToggleConflictList,
+    /// Opens or closes the names of the answers so far, in the progress mask.
+    ToggleDecisionList,
+    /// What the folders of the open conflict have in common. Dropped when
+    /// `generation` is not the current one.
+    ConflictOverlap {
+        generation: u64,
+        index: usize,
+        overlap: Option<crate::transfer::same_names::Overlap>,
+    },
     DeleteCancel,
     OpenFileCancel,
     OpenFileConfirm,

@@ -2,29 +2,33 @@
 //! back and asks what becomes of the rules of an automatic mail run that was
 //! taken back.
 
+use std::path::PathBuf;
+
 use iced::Task;
 use ncrs_core::INDEX_NOT_OPEN;
-use ncrs_filing::filing::{undo_activity_mail, undo_activity_run, ActivityUndo, FilingModule};
+use ncrs_filing::filing::{
+    decide_stayed, keep_all_stayed, undo_activity_mail, undo_activity_run, ActivityBatch,
+    ActivityUndo, FilingModule, PutBack, StayDecision,
+};
 use ncrs_filing::sorting::MailServer;
 use ncrs_i18n::Msg;
 use ncrs_index::RuleStage;
 
 use super::status::open_waiting;
 use crate::action::Action;
-use crate::activity_page::ActivityPage;
+use crate::activity_page::{ActivityPage, FileFacts, PutBackAsk, Reveal};
 use crate::ctx::Ctx;
 use crate::message::{ActivityMessage, HermesPage, Message, RulesMessage};
 use crate::state::Hermes;
 
-/// Enter on the activity page has something to do: a question is up, or items wait for the user
-/// ("Plan zeigen"). Otherwise the key stays with the button that has the focus.
+/// Enter on the activity page has something to do: a question is up. Otherwise the key stays with
+/// the row that has the cursor.
 pub fn enter_has_work(hermes: &Hermes) -> bool {
     hermes
         .activity
         .as_ref()
-        .is_some_and(ActivityPage::dialog_is_open)
+        .is_some_and(ActivityPage::enter_cancels)
         || hermes.automatic.is_asking()
-        || hermes.filing_status.waiting() > 0
 }
 
 pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
@@ -95,6 +99,32 @@ pub(in crate::update) fn read(hermes: &Hermes) -> Option<Task<Message>> {
     ]))
 }
 
+fn runs_arrived(hermes: &mut Hermes, result: Result<Vec<ActivityBatch>, String>) {
+    let Some(page) = hermes.activity.as_mut() else {
+        return;
+    };
+    match result {
+        Ok(batches) => {
+            page.loaded(batches);
+            if let Some(run) = hermes.undo_to_ask.take() {
+                page.ask_undo(run);
+            }
+        }
+        Err(detail) => {
+            hermes.undo_to_ask = None;
+            page.failed(detail);
+        }
+    }
+}
+
+/// While the runs are still being read the question waits for them.
+fn ask_undo_run(hermes: &mut Hermes, run: ncrs_index::BatchId) {
+    match hermes.activity.as_mut() {
+        Some(page) if !page.is_loading() => page.ask_undo(run),
+        _ => hermes.undo_to_ask = Some(run),
+    }
+}
+
 pub fn update(
     hermes: &mut Hermes,
     message: ActivityMessage,
@@ -104,12 +134,7 @@ pub fn update(
     match message {
         ActivityMessage::Loaded { generation, result } => {
             if generation == hermes.activity_generation {
-                if let Some(page) = hermes.activity.as_mut() {
-                    match result {
-                        Ok(batches) => page.loaded(batches),
-                        Err(detail) => page.failed(detail),
-                    }
-                }
+                runs_arrived(hermes, result);
             }
         }
         ActivityMessage::ShowFile(path) => actions.push(Action::RevealFile(path)),
@@ -117,15 +142,115 @@ pub fn update(
         ActivityMessage::OpenWaiting => open_waiting(hermes, actions),
         ActivityMessage::OpenAccounts => actions.push(Action::OpenAccounts),
         ActivityMessage::OpenReadErrors => actions.push(Action::ShowPage(HermesPage::Inspection)),
-        ActivityMessage::ToggleRun(run) => {
+        ActivityMessage::ToggleDay(day) => {
             if let Some(page) = hermes.activity.as_mut() {
-                page.toggle(run);
+                page.toggle_day(day);
+            }
+        }
+        ActivityMessage::FoldDay(day) => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.set_day_open(day, false);
+            }
+        }
+        ActivityMessage::UnfoldDay(day) => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.set_day_open(day, true);
+            }
+        }
+        ActivityMessage::Pick => {}
+        ActivityMessage::FocusDetail => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.set_detail_focus(Some(0));
+            }
+        }
+        ActivityMessage::SetDetailFocus(focus) => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.set_detail_focus(focus);
+            }
+        }
+        ActivityMessage::FocusFilter => {
+            return iced::widget::operation::focus(crate::ui::activity::FILTER_FIELD_ID);
+        }
+        ActivityMessage::ShowRunInJournal(run) => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.reveal(Reveal::Run(run));
+            }
+        }
+        ActivityMessage::ShowQuestionInJournal => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.reveal(Reveal::Question);
+            }
+        }
+        ActivityMessage::SwitchView(view) => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.switch_view(view);
+            }
+        }
+        ActivityMessage::Filter(text) => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.set_filter(text);
+            }
+        }
+        ActivityMessage::AskPutBack { run, path } => {
+            if let Some(page) = hermes.activity.as_mut() {
+                ask_put_back(page, run, path);
+            }
+        }
+        ActivityMessage::CancelPutBack => {
+            if let Some(page) = hermes.activity.as_mut() {
+                page.cancel_put_back();
+            }
+        }
+        ActivityMessage::PutBack(how) => {
+            let asked = hermes.activity.as_mut().and_then(|page| {
+                let ask = page.put_back_ask().cloned();
+                page.cancel_put_back();
+                ask
+            });
+            if let Some(ask) = asked {
+                return settle(
+                    hermes,
+                    ctx,
+                    actions,
+                    ask.run,
+                    Settle::One(ask.path, StayDecision::PutBack(how)),
+                );
+            }
+        }
+        ActivityMessage::PutBackNow { run, path } => {
+            return settle(
+                hermes,
+                ctx,
+                actions,
+                run,
+                Settle::One(path, StayDecision::PutBack(PutBack::ReplaceExisting)),
+            );
+        }
+        ActivityMessage::KeepStayed { run, path } => {
+            return settle(
+                hermes,
+                ctx,
+                actions,
+                run,
+                Settle::One(path, StayDecision::Keep),
+            );
+        }
+        ActivityMessage::KeepAllStayed(run) => {
+            return settle(hermes, ctx, actions, run, Settle::All);
+        }
+        ActivityMessage::StayDecided { generation, result } => {
+            if generation == hermes.activity_generation {
+                match result {
+                    Ok(None) => {
+                        actions.extend([Action::ReloadPanels, Action::RequestHermesCounts]);
+                        return read(hermes).unwrap_or_else(Task::none);
+                    }
+                    Ok(Some(reason)) | Err(reason) => actions.push(Action::ShowError(reason)),
+                }
             }
         }
         ActivityMessage::AskUndo(run) => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.ask_undo(run);
-            }
+            ask_undo_run(hermes, run);
         }
         ActivityMessage::AskUndoMail { run, mail } => {
             if let Some(page) = hermes.activity.as_mut() {
@@ -152,21 +277,20 @@ pub fn update(
             }
         }
         ActivityMessage::ConfirmUndo => return confirm_undo(hermes, ctx, actions),
+        // Enter takes the default of the question that is up, and in every one of them it is "Abbrechen".
         ActivityMessage::Enter => {
-            let open_page = hermes.activity.as_ref();
-            let asking = open_page
-                .is_some_and(|shown| shown.asked_batch().is_some() || shown.asked_mail().is_some());
-            let has_question = open_page.is_some_and(|shown| shown.question().is_some());
-            return if asking {
-                confirm_undo(hermes, ctx, actions)
-            } else if has_question {
-                return_rule_to_ok(hermes, actions)
-            } else if hermes.automatic.current().is_some() {
-                super::rules::update(hermes, RulesMessage::AutomaticAnswer(false), ctx, actions)
-            } else {
-                open_waiting(hermes, actions);
-                Task::none()
-            };
+            let cancelled = hermes
+                .activity
+                .as_mut()
+                .is_some_and(|page| page.cancel_put_back() || page.cancel_undo());
+            if !cancelled && hermes.automatic.current().is_some() {
+                return super::rules::update(
+                    hermes,
+                    RulesMessage::AutomaticAnswer(false),
+                    ctx,
+                    actions,
+                );
+            }
         }
         ActivityMessage::Undone { generation, result } => {
             return undone(hermes, generation, result, actions);
@@ -181,6 +305,10 @@ pub fn update(
                 hermes.rule_to_edit = Some(question.rule);
                 actions.push(Action::ShowPage(HermesPage::Sorting));
             }
+        }
+        ActivityMessage::EditRule(rule) => {
+            hermes.rule_to_edit = Some(rule);
+            actions.push(Action::ShowPage(HermesPage::Sorting));
         }
         ActivityMessage::LeaveRule => {
             if let Some(page) = hermes.activity.as_mut() {
@@ -280,6 +408,7 @@ fn undone(
     };
     match result {
         Ok(report) => {
+            actions.extend(page.undoing_run().map(Action::RunUndone));
             page.undone(&report);
             actions.extend([Action::ReloadPanels, Action::RequestHermesCounts]);
             read(hermes).unwrap_or_else(Task::none)
@@ -320,6 +449,61 @@ fn set_rule_with_ok(
             Message::Activity(ActivityMessage::RuleStageSet(
                 joined.unwrap_or_else(|join| Err(join.to_string())),
             ))
+        },
+    )
+}
+
+/// What settling the files that stayed does.
+enum Settle {
+    One(PathBuf, StayDecision),
+    All,
+}
+
+/// "Trotzdem zurücklegen…": the question opens with what is known about both files.
+fn ask_put_back(page: &mut ActivityPage, run: ncrs_index::BatchId, path: PathBuf) {
+    let Some(old_place) = page
+        .batch(run)
+        .and_then(|batch| batch.moves.iter().find(|(_, to)| *to == path))
+        .map(|(from, _)| from.clone())
+    else {
+        return;
+    };
+    page.ask_put_back(PutBackAsk {
+        run,
+        restored: FileFacts::of(&path),
+        existing: FileFacts::of(&old_place),
+        path,
+        old_place,
+    });
+}
+
+/// Settles files of a run that an undo left behind, off the UI thread.
+fn settle(
+    hermes: &mut Hermes,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+    run: ncrs_index::BatchId,
+    what: Settle,
+) -> Task<Message> {
+    let Some(access) = hermes
+        .filing
+        .as_ref()
+        .and_then(|module| module.sorting_access(std::sync::Arc::clone(&ctx.trash.0)))
+    else {
+        actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
+        return Task::none();
+    };
+    let generation = hermes.activity_generation;
+    Task::perform(
+        tokio::task::spawn_blocking(move || match what {
+            Settle::One(path, decision) => decide_stayed(&access, run, &path, decision),
+            Settle::All => keep_all_stayed(&access, run).map(|_| None),
+        }),
+        move |joined| {
+            Message::Activity(ActivityMessage::StayDecided {
+                generation,
+                result: joined.unwrap_or_else(|err| Err(err.to_string())),
+            })
         },
     )
 }

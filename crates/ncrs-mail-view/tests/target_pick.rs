@@ -62,7 +62,7 @@ fn chosen_to_pick() -> (State, Ctx, Arc<Fake>) {
         },
     };
     answer(&mut state, job, &fake, &ctx);
-    send(&mut state, Message::MenuEnter, &ctx);
+    send(&mut state, Message::MenuChoice(1), &ctx);
     (state, ctx, fake)
 }
 

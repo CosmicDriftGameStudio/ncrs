@@ -48,6 +48,8 @@ pub enum Action {
         subfolder: std::path::PathBuf,
         move_after: Option<String>,
     },
+    /// The explanation box of the plan is hidden (or shown again): the app keeps it in the config.
+    SetExplanationHidden(bool),
     /// Open the filing tab on the plan for this mailbox.
     OpenFilingPlan(MailSortSource),
     /// Open the drive menu, whose Mailboxes group lists the folders to read.

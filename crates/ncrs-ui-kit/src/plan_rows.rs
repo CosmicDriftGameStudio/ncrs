@@ -11,7 +11,10 @@ use crate::frame::{SCROLLBAR_MARGIN, SCROLLBAR_WIDTH};
 use crate::kit::{list_row, list_row_of_height, SCROLL_LANE};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
-use crate::tree_list::{tree_row, TreeRow, LABEL_LEAD, TREE_INDENT};
+use crate::tree_list::{
+    tree_row, TreeRow, LABEL_LEAD, SIGN_DONE, SIGN_NEW, SIGN_OF_THE_MAIL, SIGN_OLD_NAME,
+    TREE_INDENT,
+};
 
 /// A file of the read folder.
 #[derive(Debug)]
@@ -292,11 +295,21 @@ pub struct NewFileRow<M> {
     pub new_name: String,
     pub old_name: Option<String>,
     pub chosen: bool,
+    /// The file belongs to the mail at the bar: the sign of the mail stands before the old name.
+    pub of_the_mail: bool,
+    /// The file was filed by the run just now: a check mark stands in the place of the plus.
+    pub filed_now: bool,
     pub on_press: M,
     pub on_double_press: M,
 }
 
 pub fn new_file_row<'a, M: Clone + 'a>(file: NewFileRow<M>, palette: &Palette) -> Element<'a, M> {
+    let shown = match (file.old_name, file.of_the_mail) {
+        (Some(old), true) => Some(format!("{SIGN_OF_THE_MAIL} {SIGN_OLD_NAME} {old}")),
+        (Some(old), false) => Some(format!("{SIGN_OLD_NAME} {old}")),
+        (None, true) => Some(SIGN_OF_THE_MAIL.to_owned()),
+        (None, false) => None,
+    };
     let row = tree_row(
         TreeRow {
             depth: file.depth,
@@ -304,13 +317,15 @@ pub fn new_file_row<'a, M: Clone + 'a>(file: NewFileRow<M>, palette: &Palette) -
             label: file.new_name,
             chosen: file.chosen,
             dim: false,
-            lead: Some(("+".to_owned(), palette.text)),
-            trail: file
-                .old_name
-                .map(|old| {
-                    let shown = format!("\u{2190} {old}");
+            lead: Some(if file.filed_now {
+                (SIGN_DONE.to_owned(), palette.success)
+            } else {
+                (SIGN_NEW.to_owned(), palette.text)
+            }),
+            trail: shown
+                .map(|words| {
                     (
-                        format::fit_end(&shown, OLD_NAME_WIDTH, font_size::SMALL),
+                        format::fit_end(&words, OLD_NAME_WIDTH, font_size::SMALL),
                         palette.dim_text,
                     )
                 })

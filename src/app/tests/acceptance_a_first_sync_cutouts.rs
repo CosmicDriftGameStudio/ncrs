@@ -84,6 +84,10 @@ async fn first_sync_part_read_errors_lists_the_attachment_that_cannot_be_read() 
     .await;
     // Opening the page takes a fresh snapshot of the pipeline, which the fixture has none of.
     read_failure_of_the_board(&mut app);
+    // The head of the group, then the file; a single file has no button for all.
+    drop(app.update(Message::Settings(SettingsMessage::SetFocus(
+        ncrs_settings::focus::Focus::in_rows(1),
+    ))));
     matches_snapshot(&app, "acceptance_mail_first_sync_read_errors");
 }
 

@@ -47,6 +47,8 @@ pub struct Shown {
     pub moved_line: String,
     /// "Erkannt: Rechnung · 64,00 EUR · 2026-11-27"; empty when the index has nothing.
     pub recognized_line: String,
+    /// "Regel: Absender der Mail: …", what the rule that filed the mail looks for.
+    pub rule_when: String,
     /// "Eingeordnet → /pfad" per attachment of the body; empty where Hermes has not filed it.
     pub attachment_targets: Vec<String>,
     /// "Anhang Eingeordnet → Rechnung.pdf": the footer of the list, when an attachment is filed.
@@ -75,7 +77,7 @@ fn state_line_of(filing: &crate::source::MailFiling, now: SystemTime, lang: Lang
     parts.join(" \u{b7} ")
 }
 
-fn recognized_line_of(filing: &crate::source::MailFiling, lang: Language) -> String {
+pub fn recognized_line_of(filing: &crate::source::MailFiling, lang: Language) -> String {
     let Some(found) = &filing.recognized else {
         return String::new();
     };
@@ -242,6 +244,7 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
                 );
             }
             shown.recognized_line = recognized_line_of(filing, lang);
+            shown.rule_when.clone_from(&filing.rule_when);
         }
         shown.attachment_targets = body
             .attachments

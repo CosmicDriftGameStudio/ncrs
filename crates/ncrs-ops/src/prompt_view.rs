@@ -45,6 +45,7 @@ pub fn view<'a, Message: Clone + 'a>(
     window: Size,
     lang: Language,
     palette: &Palette,
+    folder: &str,
     messages: PromptMessages<'a, Message>,
 ) -> Option<Element<'a, Message>> {
     let PromptMessages {
@@ -127,6 +128,12 @@ pub fn view<'a, Message: Clone + 'a>(
         ));
     }
     body = body.push(field);
+    if state.kind() == PromptKind::CreateDir {
+        body = body.push(kit::dim_line(
+            fill_template(lang.text(Msg::DialogMkdirWhere), &[("{folder}", folder)]),
+            palette,
+        ));
+    }
     if state.kind() == PromptKind::Pack {
         body = body.push(format_choice(state.archive_format(), &on_format, palette));
         if let Some(format) = state.archive_format() {

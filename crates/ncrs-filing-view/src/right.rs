@@ -131,6 +131,8 @@ fn item_row<'a>(
                         new_name,
                         old_name,
                         chosen,
+                        of_the_mail: false,
+                        filed_now: false,
                         on_press: Message::Select(from),
                         on_double_press: Message::StartRename,
                     },

@@ -120,7 +120,7 @@ fn run_restore_row(ops: &mut Ops, index: usize, overwrite: bool, ctx: &FlowCtx<'
         )
     });
     actions(vec![
-        Action::SetJobProgress(fs::transfer::Tick { done: index, total }),
+        Action::SetJobProgress(fs::transfer::Tick::items(index, total)),
         Action::StartJob(StartJob { job, build }),
     ])
 }
@@ -219,9 +219,12 @@ pub fn resume_restore(
     }
     match choice.conflict() {
         fs::transfer::OnConflict::Overwrite => run_restore_row(ops, index, true, ctx),
-        fs::transfer::OnConflict::Skip | fs::transfer::OnConflict::Fail => {
-            skip_restore_row(ops, index, ctx)
-        }
+        // The dialog of a restore offers neither of the other two; if one came, the
+        // entry in the way is the safe answer.
+        fs::transfer::OnConflict::Skip
+        | fs::transfer::OnConflict::Fail
+        | fs::transfer::OnConflict::OverwriteIfNewer
+        | fs::transfer::OnConflict::KeepBoth => skip_restore_row(ops, index, ctx),
     }
 }
 

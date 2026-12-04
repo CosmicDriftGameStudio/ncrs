@@ -40,11 +40,17 @@ pub enum Action {
     ShowPage(HermesPage),
     /// Shows the file in the active panel.
     RevealFile(PathBuf),
+    /// Puts the text on the clipboard.
+    CopyText(String),
+    /// Opens the question that loads the models of the second text recognition.
+    OpenOcrModels,
     /// Opens the mail the file came with.
     ShowMailOfFile(PathBuf),
     /// The module of the previous settings is gone: the one of this
     /// generation starts now.
     FilingRestarted(u64),
+    /// The activity page took this run back.
+    RunUndone(ncrs_index::BatchId),
     /// Both panels read their folder again, keeping the cursor.
     ReloadPanels,
     ShowNotice(String),
@@ -89,6 +95,11 @@ pub enum Action {
     OpenPlan {
         source: ncrs_intake::SortSource,
         once: bool,
+    },
+    /// Opens the plan of this source with the row of `file` (a full path) selected.
+    OpenPlanAt {
+        source: ncrs_intake::SortSource,
+        file: PathBuf,
     },
     /// The mail opens in the mail tab.
     ShowMail(ncrs_index::DocumentId),

@@ -8,9 +8,9 @@ use iced::{alignment, Element, Length};
 use crate::activity_rows::{state_chip, ChipTone};
 use crate::hermes_state::HermesFileState;
 use crate::kit;
-use crate::list_kit::segmented_with_lock;
+use crate::list_kit::segmented_marked;
 use crate::palette::Palette;
-use crate::setting_rows::{RowLayout, SettingRow};
+use crate::setting_rows::{on_cursor, RowLayout, SettingRow};
 use crate::theme::{self, font_size, spacing};
 
 const FILLED_DOT: char = '\u{25cf}';
@@ -45,7 +45,10 @@ pub enum NoteInk {
     Error,
 }
 
-fn ink_of(ink: NoteInk, palette: &Palette) -> iced::Color {
+fn ink_of(ink: NoteInk, is_cursor: bool, palette: &Palette) -> iced::Color {
+    if is_cursor {
+        return palette.cursor_text;
+    }
     match ink {
         NoteInk::Dim => palette.dim_text,
         NoteInk::Warning => theme::hermes_state_color(palette, HermesFileState::Inquiry),
@@ -62,15 +65,17 @@ pub fn dots(done: usize, of: usize) -> String {
 pub fn stage_control<'a, M: Clone + 'a>(
     control: StageControl<'a, M>,
     automatic_is_locked: bool,
+    is_cursor: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let choice = segmented_with_lock(
+    let choice = segmented_marked(
         &[
             (control.with_ok_label, control.on_with_ok),
             (control.automatic_label, control.on_automatic),
         ],
         usize::from(control.automatic_is_on),
         automatic_is_locked.then_some(1),
+        is_cursor,
         palette,
     );
     let mut line = row![choice]
@@ -113,14 +118,24 @@ pub fn stage_row<'a, M: Clone + 'a>(
     keys: Vec<M>,
     palette: &Palette,
 ) -> SettingRow<'a, M> {
-    let build = |_marked: Option<usize>| {
+    let build = |marked: Option<usize>| {
+        let is_cursor = marked.is_some();
+        let colors = &on_cursor(palette, is_cursor);
+        let link_colors = Palette {
+            border: if is_cursor {
+                palette.cursor_text
+            } else {
+                palette.border
+            },
+            ..*colors
+        };
         let mut first = row![container(
             text(stage.name.clone())
                 .size(font_size::BODY)
                 .color(if stage.is_locked {
-                    palette.dim_text
+                    colors.dim_text
                 } else {
-                    palette.text
+                    colors.text
                 })
                 .wrapping(Wrapping::None)
         )
@@ -129,7 +144,7 @@ pub fn stage_row<'a, M: Clone + 'a>(
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
         if let Some(account) = &stage.account {
-            first = first.push(state_chip(account, ChipTone::Plain, palette));
+            first = first.push(state_chip(account, ChipTone::Plain, colors));
         }
         first = first
             .push(Space::new().width(Length::Fill))
@@ -151,24 +166,29 @@ pub fn stage_row<'a, M: Clone + 'a>(
                     }),
                 },
                 stage.is_locked,
-                palette,
+                is_cursor,
+                colors,
             ));
         if let Some((note, ink)) = &stage.trailing {
             first = first.push(
                 text(note.clone())
                     .size(font_size::BODY)
-                    .color(ink_of(*ink, palette))
+                    .color(ink_of(*ink, is_cursor, colors))
                     .wrapping(Wrapping::None),
             );
         }
         if let Some((label, on_press)) = &stage.back_to_ok {
-            first = first.push(kit::text_link(label.clone(), on_press.clone(), palette));
+            first = first.push(kit::text_link(
+                label.clone(),
+                on_press.clone(),
+                &link_colors,
+            ));
         }
         column![
             first,
             text(stage.explanation.clone())
                 .size(font_size::BODY)
-                .color(ink_of(stage.explanation_ink, palette))
+                .color(ink_of(stage.explanation_ink, is_cursor, colors))
                 .wrapping(Wrapping::Word)
         ]
         .spacing(spacing::XS)

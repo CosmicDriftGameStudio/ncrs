@@ -600,6 +600,7 @@ impl DemoMail {
                 automatic: Some(true),
                 rule: Some(ncrs_index::RuleId::unused_in(&[])),
                 rule_name: Some("Nordlicht Energie".to_owned()),
+                rule_when: "Absender der Mail: rechnung@nordlicht.example · Betreff: Abschlag".to_owned(),
                 recognized: Some(Recognized {
                     kind: Some(pick(language, "Rechnung", "Invoice").to_owned()),
                     amount: Some(pick(language, "122,00 €", "€122.00").to_owned()),

@@ -36,6 +36,7 @@ impl App {
             mail_accounts: Vec::new(),
             mail_last_read: Default::default(),
             mail_images_always: Vec::new(),
+            filing_explanation_hidden: false,
             mail_source: None,
             space_keys: Arc::default(),
             space: None,
@@ -489,7 +490,7 @@ impl App {
         let index = app.panels.right.selected;
         app.open_context_menu(PanelSide::Right, index, None);
         if let Some(menu) = app.panels.context_menu.as_mut() {
-            menu.select_last();
+            menu.select_submenu(crate::context_menu::SubmenuKind::Hermes);
             menu.open_submenu();
         }
         app
@@ -722,6 +723,13 @@ impl App {
     pub fn with_licenses_finder(mut self, finder: fn() -> Option<PathBuf>) -> Self {
         self.find_third_party_licenses = finder;
         self
+    }
+
+    /// Puts the focus of the open settings page on row `row`.
+    pub fn focus_settings_row(&mut self, row: usize) {
+        if let Some(page) = self.settings.page.as_mut() {
+            page.focus = ncrs_settings::focus::Focus::in_rows(row);
+        }
     }
 
     pub fn ocr_models_for_test(&self) -> Option<&OcrModelsCard> {

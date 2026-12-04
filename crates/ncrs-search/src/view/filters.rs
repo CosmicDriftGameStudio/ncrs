@@ -20,6 +20,11 @@ pub(in crate::view) struct FilterControl {
     pub items: Vec<MenuItem<SearchMessage>>,
 }
 
+/// Number of filters of the files that stay in the row: kind, year, sender, tags. The recipient
+/// that comes after them is folded away with the rest.
+const ROW_FILTERS: usize = 4;
+
+/// The five filters of the files: the four of the row, then the recipient.
 fn filter_controls(filters: &SearchFilters, lang: Language) -> Vec<FilterControl> {
     let counts = filters.counts();
     let selection = filters.selection();
@@ -43,7 +48,7 @@ fn filter_controls(filters: &SearchFilters, lang: Language) -> Vec<FilterControl
             .collect::<Vec<_>>()
             .join(", ")
     });
-    vec![
+    let mut controls = vec![
         FilterControl {
             label: Msg::DocumentSearchFacetTags,
             clear: SearchMessage::ClearFacet(Facet::Tags),
@@ -111,23 +116,45 @@ fn filter_controls(filters: &SearchFilters, lang: Language) -> Vec<FilterControl
                 })
                 .collect(),
         },
-    ]
+    ];
+    if let Some(row_filters) = controls.get_mut(..ROW_FILTERS) {
+        row_filters.rotate_left(1);
+    }
+    controls
+}
+
+/// The filters that are folded away: the recipient, then account and mailbox while mails are
+/// listed.
+pub(in crate::view) fn more_filter_controls(
+    filters: &SearchFilters,
+    mail: Option<&MailFilters>,
+    lang: Language,
+) -> Vec<FilterControl> {
+    filter_controls(filters, lang)
+        .into_iter()
+        .skip(ROW_FILTERS)
+        .chain(mail.map(mail_filter_controls).unwrap_or_default())
+        .collect()
 }
 
 /// Padding, arrow or cross of a filter beside its text, so each gets a share of the row by what it shows.
 const FILTER_CHROME_WIDTH: f32 = 48.0;
 
-/// The five filters of the files, always: one without values is shown dimmed.
-/// Account and mailbox come after them while mails are listed.
+/// The four filters of the row, always: one without values is shown dimmed. A folded-away filter
+/// with a value shows as a chip behind them.
 pub(in crate::view) fn filter_row<'a>(
     filters: &'a SearchFilters,
     mail: Option<&MailFilters>,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, SearchMessage> {
+    let chips = more_filter_controls(filters, mail, lang)
+        .into_iter()
+        .filter(|control| control.chosen.is_some());
     let controls = filter_controls(filters, lang)
         .into_iter()
-        .chain(mail.map(mail_filter_controls).unwrap_or_default());
+        .take(ROW_FILTERS)
+        .chain(chips);
     Row::with_children(controls.map(|control| {
         let caption = match control.chosen.as_deref() {
             Some(value) => format!("{}: {value}", lang.text(control.label)),

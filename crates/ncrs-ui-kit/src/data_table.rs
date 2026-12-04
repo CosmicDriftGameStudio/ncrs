@@ -43,6 +43,13 @@ pub struct TableCell {
     pub color: Option<Color>,
     /// A text wider than its column ends in `…` instead of being cut hard.
     pub cut: bool,
+    /// A swatch of this series in front of the text.
+    pub swatch: Option<usize>,
+    /// A bar over the whole width of the column instead of a text, in the
+    /// color of this series: the part, the whole it is a part of, and the series.
+    pub meter: Option<(u64, u64, usize)>,
+    /// A dim text after the text.
+    pub note: Option<String>,
 }
 
 impl TableCell {
@@ -51,6 +58,31 @@ impl TableCell {
             text: text.into(),
             color: None,
             cut: false,
+            swatch: None,
+            meter: None,
+            note: None,
+        }
+    }
+
+    pub fn with_swatch(self, series: usize) -> Self {
+        Self {
+            swatch: Some(series),
+            ..self
+        }
+    }
+
+    /// A cell that holds only a bar.
+    pub fn meter(part: u64, whole: u64, series: usize) -> Self {
+        Self {
+            meter: Some((part, whole, series)),
+            ..Self::plain(String::new())
+        }
+    }
+
+    pub fn with_note(self, note: impl Into<String>) -> Self {
+        Self {
+            note: Some(note.into()),
+            ..self
         }
     }
 
@@ -68,6 +100,42 @@ pub struct TableRow<M> {
     pub is_cursor: bool,
     pub on_press: Option<M>,
     pub on_right_press: Option<M>,
+}
+
+const SWATCH_SIDE: f32 = 8.0;
+const SHARE_BAR_HEIGHT: f32 = 6.0;
+const SHARE_STEPS: u64 = 1000;
+
+/// The bar of a share: filled up to the share, in the color of its series, on
+/// a neutral track.
+fn share_bar<'a, M: 'a>(part: u64, whole: u64, series: usize, palette: &Palette) -> Element<'a, M> {
+    let steps = (part.saturating_mul(SHARE_STEPS))
+        .div_euclid(whole.max(1))
+        .min(SHARE_STEPS);
+    let filled = u16::try_from(steps).unwrap_or_default();
+    let mut bar = row![].width(Length::Fill).height(SHARE_BAR_HEIGHT);
+    if filled > 0 {
+        let piece = container("")
+            .width(Length::FillPortion(filled))
+            .height(Length::Fill);
+        bar = bar.push(if crate::day_bars::series_is_hollow(series) {
+            piece.style(crate::day_bars::hollow_style(
+                crate::day_bars::series_color(series, palette),
+            ))
+        } else {
+            piece.style(theme::line(crate::day_bars::series_color(series, palette)))
+        });
+    }
+    let rest = u16::try_from(SHARE_STEPS - steps).unwrap_or_default();
+    if rest > 0 {
+        bar = bar.push(
+            container("")
+                .width(Length::FillPortion(rest))
+                .height(Length::Fill)
+                .style(theme::line(palette.border_inactive)),
+        );
+    }
+    bar.into()
 }
 
 fn aligned<'a, M: 'a>(content: Element<'a, M>, width: Length, right: bool) -> Element<'a, M> {
@@ -139,7 +207,7 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
             .zip(table_row.cells)
             .map(|(column, cell)| {
                 let ink = cell.color.unwrap_or(text_color);
-                let label: Element<'a, M> = if cell.cut {
+                let plain: Element<'a, M> = if cell.cut {
                     crate::page_text::ellipsis_line(
                         cell.text,
                         font_size::ROW,
@@ -153,6 +221,31 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
                         .color(ink)
                         .wrapping(Wrapping::None)
                         .into()
+                };
+                let noted: Element<'a, M> = match cell.note {
+                    Some(note) => row![
+                        plain,
+                        text(note)
+                            .size(font_size::ROW)
+                            .color(palette.dim_text)
+                            .wrapping(Wrapping::None)
+                    ]
+                    .spacing(spacing::XS)
+                    .into(),
+                    None => plain,
+                };
+                let label = if let Some(series) = cell.swatch {
+                    row![
+                        crate::day_bars::series_swatch(series, SWATCH_SIDE, palette),
+                        noted
+                    ]
+                    .spacing(spacing::XS)
+                    .align_y(alignment::Vertical::Center)
+                    .into()
+                } else if let Some((part, whole, series)) = cell.meter {
+                    share_bar(part, whole, series, palette)
+                } else {
+                    noted
                 };
                 aligned(label, column.width, column.align_right)
             })

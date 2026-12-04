@@ -3,9 +3,10 @@
 
 use std::path::PathBuf;
 
+use crate::execute::{is_undecided_stay, StayReason};
 use ncrs_index::{
     BatchId, BatchInfo, BatchKind, DocumentId, Index, JournalItem, JournalState, RuleId, RuleMail,
-    RuleStage,
+    RuleSpec, RuleStage,
 };
 
 /// One run that moved files: what started it, when it ended and what it
@@ -22,8 +23,10 @@ pub struct ActivityBatch {
     pub undone_at: Option<i64>,
     /// The files, taken back or not.
     pub moves: Vec<(PathBuf, PathBuf)>,
-    /// Files an undo left where they are.
+    /// Files an undo left where they are and the user has not settled yet.
     pub stayed: Vec<PathBuf>,
+    /// Why each of `stayed` stayed.
+    pub stayed_why: Vec<(PathBuf, StayReason)>,
     /// What the run was called when it started: the instruction of a chat run.
     pub name: Option<String>,
     /// Set for a run of mail.
@@ -93,6 +96,7 @@ pub(in crate::filing) fn grouped_by_run(
                     undone_at: None,
                     moves: Vec::new(),
                     stayed: Vec::new(),
+                    stayed_why: Vec::new(),
                     name: info.name.clone(),
                     mail: None,
                 },
@@ -114,8 +118,12 @@ pub(in crate::filing) fn grouped_by_run(
                 JournalState::Undone | JournalState::UndoSkipped => group.undo_ran = true,
                 _ => {}
             }
-            if item.state == JournalState::UndoSkipped {
+            if is_undecided_stay(&item) {
                 group.activity.stayed.push(item.to.clone());
+                group.activity.stayed_why.push((
+                    item.to.clone(),
+                    StayReason::of_journal(item.reason.as_deref()),
+                ));
             }
             if item.state == JournalState::Undone {
                 group.undone_files.push(item.to.clone());
@@ -247,6 +255,8 @@ pub struct ActivityRuleStage {
     pub taken_back: u64,
     /// When (unix seconds) the rule switched to running by itself, if the index kept it.
     pub automatic_since: Option<i64>,
+    /// The rule as it is kept: its conditions and where it files.
+    pub spec: RuleSpec,
 }
 
 /// The rules that work on mail: they move mails, wait for OKs or run by
@@ -263,12 +273,17 @@ pub(in crate::filing) fn mail_rule_stages(index: &Index) -> Result<Vec<ActivityR
             let tally = index.rule_mail_tally(rule.id).map_err(failed)?;
             stages.push(ActivityRuleStage {
                 rule: rule.id,
-                name: rule.spec.name.unwrap_or(rule.spec.filing_pattern),
+                name: rule
+                    .spec
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| rule.spec.filing_pattern.clone()),
                 mail,
                 account: tally.account,
                 filed_mails: tally.filed_mails,
                 taken_back: tally.taken_back,
                 automatic_since: index.rule_automatic_since(rule.id).map_err(failed)?,
+                spec: rule.spec,
             });
         }
     }

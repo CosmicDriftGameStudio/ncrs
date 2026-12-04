@@ -129,19 +129,30 @@ pub(in crate::app) fn gmail_app() -> App {
     app
 }
 
+pub(in crate::app) const GMX_ADDRESS: &str = "name.mueller@gmx.de";
+
+/// The IMAP dialog of a known provider: the address alone fills in the servers.
 pub(in crate::app) fn imap_app() -> App {
     let mut app = connect_app();
     accounts(&mut app, AccountsMessage::Add(MailKind::Imap));
+    type_into(&mut app, AccountField::Address, GMX_ADDRESS);
+    type_into(&mut app, AccountField::Password, APP_PASSWORD);
+    app
+}
+
+/// The IMAP dialog of a company address no provider list knows: the servers are typed.
+pub(in crate::app) fn imap_company_app() -> App {
+    let mut app = connect_app();
+    accounts(&mut app, AccountsMessage::Add(MailKind::Imap));
+    type_into(&mut app, AccountField::Address, IMAP_ADDRESS);
     type_into(&mut app, AccountField::Host, IMAP_HOST);
     type_into(&mut app, AccountField::User, IMAP_ADDRESS);
-    type_into(&mut app, AccountField::Address, IMAP_ADDRESS);
     type_into(&mut app, AccountField::Password, APP_PASSWORD);
     app
 }
 
 /// The server answered the check of the IMAP dialog with `error`.
-pub(in crate::app) fn imap_refused_app(error: MailError) -> App {
-    let mut app = imap_app();
+pub(in crate::app) fn imap_failed_app(mut app: App, error: MailError) -> App {
     let card = card_of(&mut app);
     card.phase = Phase::Checking;
     let generation = card.generation;
@@ -168,7 +179,7 @@ pub(in crate::app) fn outlook_connected_app() -> App {
 /// The server accepted the IMAP login: the check lists the folders, then the config file takes
 /// the mailbox.
 pub(in crate::app) fn imap_connected_app() -> App {
-    let mut app = imap_app();
+    let mut app = imap_company_app();
     let card = card_of(&mut app);
     card.phase = Phase::Checking;
     let generation = card.generation;

@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 
-use ncrs_filing::sorting::{MailPlanRow, MailRunReport, MailUndoReport, WaitReason};
+use ncrs_filing::sorting::{MailPlanRow, MailRunReport, NameAnswer, WaitReason};
 use ncrs_index::{DocumentId, RuleId, TargetId};
 use ncrs_intake::SortTarget;
 
@@ -41,8 +41,30 @@ pub enum MailMessage {
     /// F3: the mail of the selected row in the mail tab.
     ShowSelected,
     Ran(u64, Result<Box<MailRunReport>, String>),
+    /// Take the last run back: the app opens the activity page with its question for the last run.
     Undo,
-    Undone(u64, Result<Box<MailUndoReport>, String>),
+    /// The link in the head of the question: the rule opens for editing.
+    EditRule(ncrs_index::RuleId),
+    /// The activity page took this run back: the tab has nothing left to take back.
+    RunUndone(ncrs_index::BatchId),
+    /// The mail's name is taken: file it as "Name (2).pdf", or replace the old file (it goes
+    /// to the trash). Without an answer the mail stays.
+    AnswerTaken(DocumentId, NameAnswer),
+    /// Read the mail's attachments again from the server and plan the mail again.
+    Reread(DocumentId),
+    RereadDone(u64, Result<usize, String>),
+    /// A digit key: the link of that place under the mail at the bar (1 is the first link).
+    PressLink(usize),
+    /// The folded rows of the plan show, or fold again.
+    ToggleUnfolded,
+    /// After a run: the filed mails show all, or only the first few.
+    ToggleDone,
+    /// After a run: the mails that wait show, or fold into their head.
+    ToggleWaits,
+    /// Hide the explanation box, or bring it back.
+    ToggleExplanation,
+    /// The button of the bar about an account that cannot be reached.
+    OpenAccounts,
     /// The answer to the question whether the first rule asked about may run by itself.
     Automatic(bool),
     /// The checkbox "only folders with something new".

@@ -9,78 +9,13 @@ use ncrs_config::file_list_tags::FileListTags;
 use ncrs_fs::OpenKind;
 use ncrs_i18n::fill_template;
 use ncrs_i18n::{Language, Msg};
-use ncrs_ui_kit::format::{ellipsize_middle, with_decimal_mark};
+use ncrs_ui_kit::format::ellipsize_middle;
 use ncrs_ui_kit::hermes_kit::{field_dropdown, MenuItem};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::layout::SETTINGS_WIDE_CONTROL_WIDTH;
-use ncrs_ui_kit::theme::{self, spacing};
+use ncrs_ui_kit::theme::spacing;
 
-use ncrs_ui_kit::palette::{hex, ColorRole, ThemePreset};
-
-pub fn look_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
-    let lang = view.lang;
-    let palette = view.palette;
-    let options: Vec<(&str, Message)> = ThemePreset::ALL
-        .iter()
-        .map(|&preset| {
-            (
-                lang.text(preset_label(preset)),
-                change(SettingChange::Preset(preset)),
-            )
-        })
-        .collect();
-    let chosen = ThemePreset::ALL
-        .iter()
-        .position(|&preset| preset == view.preset)
-        .unwrap_or_default();
-    let mut plain_preset_row = simple_row(
-        Msg::SettingsRowPreset,
-        Some(Msg::SettingsRowPresetNote),
-        kit::segmented(&options, chosen, true, palette),
-        lang,
-    );
-    plain_preset_row.control_width = Some(SETTINGS_WIDE_CONTROL_WIDTH);
-    let preset_row = plain_preset_row.keyed_maybe(choice_key(
-        options.iter().map(|(_, message)| message.clone()).collect(),
-        chosen,
-    ));
-
-    let open_vsx_row = simple_row(
-        Msg::SettingsRowOpenVsx,
-        Some(Msg::SettingsRowOpenVsxNote),
-        kit::button(
-            lang.text(Msg::SettingsVscodeFetch),
-            Some(SettingsMessage::OpenThemeFetch),
-            Tone::Secondary,
-            palette,
-        ),
-        lang,
-    )
-    .keyed(RowKey::Press(SettingsMessage::OpenThemeFetch));
-    vec![
-        Group {
-            intro: None,
-            title: String::new(),
-            rows: [preset_row, vscode_row(view), open_vsx_row]
-                .into_iter()
-                .chain(font_rows(view))
-                .collect(),
-        },
-        Group {
-            intro: None,
-            title: String::new(),
-            rows: file_tags_rows(view),
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsGroupColors).to_owned(),
-            rows: ColorRole::ALL
-                .iter()
-                .map(|&role| color_row(role, view))
-                .collect(),
-        },
-    ]
-}
+use ncrs_ui_kit::palette::ColorRole;
 
 /// The switch for the tags after the file names.
 pub fn file_tags_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
@@ -139,16 +74,40 @@ pub fn vscode_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
             palette,
         ));
     }
-    let warning = view
+    let missing = missing_theme_roles(view);
+    let missing_note = (!missing.is_empty()).then(|| {
+        let roles = missing
+            .iter()
+            .map(|&role| lang.text(color_label(role)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        fill_template(
+            lang.text(if missing.len() == 1 {
+                Msg::SettingsLookVscodeMissingOne
+            } else {
+                Msg::SettingsLookVscodeMissing
+            }),
+            &[
+                ("{count}", &missing.len().to_string()),
+                ("{roles}", &roles),
+                ("{scheme}", &look_page::scheme_name(view)),
+            ],
+        )
+    });
+    let reasons: Vec<String> = view
         .state
         .config()
         .and_then(|config| config.vscode_warning.as_ref())
-        .map(|warning| {
-            fill_template(
-                lang.text(Msg::SettingsVscodeProblem),
-                &[("{reason}", &warning.reason)],
-            )
-        });
+        .map(|warning| warning.reason.clone())
+        .into_iter()
+        .chain(missing_note)
+        .collect();
+    let warning = (!reasons.is_empty()).then(|| {
+        fill_template(
+            lang.text(Msg::SettingsVscodeProblem),
+            &[("{reason}", &reasons.join(" "))],
+        )
+    });
     SettingRow {
         key: Some(RowKey::Press(SettingsMessage::PickThemeFile)),
         problem: warning,
@@ -186,63 +145,6 @@ pub fn color_label(role: ColorRole) -> Msg {
         ColorRole::Accent => Msg::SettingsColorAccent,
         ColorRole::Success => Msg::SettingsColorSuccess,
         ColorRole::Error => Msg::SettingsColorError,
-    }
-}
-
-/// The contrast warning of the file, at the row of its text color.
-pub fn contrast_problem(role: ColorRole, view: &SettingsView<'_>) -> Option<String> {
-    let warning = view.state.config()?.contrast_warning.as_ref()?;
-    (warning.foreground == role).then(|| {
-        fill_template(
-            view.lang.text(Msg::SettingsContrastLow),
-            &[
-                (
-                    "{background}",
-                    view.lang.text(color_label(warning.background)),
-                ),
-                (
-                    "{ratio}",
-                    &with_decimal_mark(format!("{:.1}", warning.ratio), view.lang),
-                ),
-            ],
-        )
-    })
-}
-
-pub fn color_row<'a>(role: ColorRole, view: &SettingsView<'a>) -> SettingRow<'a> {
-    let palette = view.palette;
-    let field = SettingField::Color(role);
-    let shown = palette.color(role);
-    let swatch = container("")
-        .width(SWATCH_SIZE)
-        .height(SWATCH_SIZE)
-        .style(theme::swatch(shown, palette.dim_text));
-    let contrast = contrast_problem(role, view);
-    let mut control = row![
-        swatch,
-        setting_field(field, role.field_id(), &hex(shown), true, view)
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
-    if contrast.is_some() {
-        control = control.push(kit::button(
-            view.lang.text(Msg::SettingsColorUseScheme),
-            Some(change(SettingChange::Color { role, color: None })),
-            Tone::Secondary,
-            palette,
-        ));
-    }
-    SettingRow {
-        key: Some(RowKey::Text(role.field_id())),
-        config_key: Some(role.name().to_owned()),
-        problem: field_problem(field, view).or(contrast),
-        control_width: None,
-        in_command_list: true,
-        ..SettingRow::text(
-            view.lang.text(color_label(role)).to_owned(),
-            None,
-            control.into(),
-        )
     }
 }
 
@@ -667,14 +569,17 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
             .collect()
     };
     let protection = SettingRow {
-        problem: panel.failure.clone(),
+        problem: panel
+            .failure
+            .clone()
+            .or_else(|| (panel.locked && !panel.state.is_empty()).then(|| panel.state.clone())),
         description: Some(panel.sentence.clone()),
         in_command_list: false,
         list_indent: None,
         marked_controls: Vec::new(),
         label_action: None,
         leading: None,
-        label: if panel.state.is_empty() {
+        label: if panel.state.is_empty() || panel.locked {
             lang.text(label).to_owned()
         } else {
             format!("{} \u{b7} {}", lang.text(label), panel.state)

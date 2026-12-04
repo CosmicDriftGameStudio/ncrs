@@ -130,17 +130,49 @@ impl App {
         if self.hermes_dialog_keys() == HermesDialogKeys::Target {
             return next_target_field();
         }
+        let picker_open = self.shown_tab == ShownTab::Settings
+            && self
+                .settings
+                .page
+                .as_ref()
+                .is_some_and(|page| page.look.picker.is_some());
+        if picker_open {
+            return self.tab_in_color_picker(field_focused);
+        }
         if self.shown_tab != ShownTab::Settings || field_focused {
             return in_widgets();
         }
         let Some(page) = self.settings.page.as_ref() else {
             return Task::none();
         };
+        if page.focus.area == ncrs_settings::focus::Area::Rows
+            && page.feature == crate::messages::SettingsFeature::Activity
+        {
+            return self.switch_activity_view();
+        }
         let key = match page.focus.area {
             ncrs_settings::focus::Area::Pages => FocusKey::Right,
             ncrs_settings::focus::Area::Rows => FocusKey::Escape,
         };
         self.settings_focus_key(key)
+    }
+
+    /// Tab in an open color picker walks between its tones and its hex field.
+    fn tab_in_color_picker(&mut self, field_focused: bool) -> Task<Message> {
+        let Some(focus) = self.settings.page.as_ref().map(|page| page.focus) else {
+            return Task::none();
+        };
+        let into_field = !field_focused;
+        let set = self.update_settings(SettingsMessage::SetFocus(ncrs_settings::focus::Focus {
+            field: into_field,
+            ..focus
+        }));
+        let field_task = if into_field {
+            operation::focus(ncrs_ui_kit::color_picker::COLOR_PICKER_HEX_FIELD_ID)
+        } else {
+            release_focus()
+        };
+        Task::batch([set, field_task])
     }
 
     pub(in crate::app) fn switch_tab(&mut self, direction: TabDirection) -> Task<Message> {

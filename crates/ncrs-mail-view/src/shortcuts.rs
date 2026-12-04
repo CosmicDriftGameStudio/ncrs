@@ -233,6 +233,20 @@ fn compose_key(key: &Key, modifiers: Modifiers, mode: KeyMode) -> Option<Message
     }
 }
 
+/// The keys of the plan beside the list: 1 to 3 answer for the mail at the bar, ? the explanation,
+/// Option and Left the tree. Menus that are not the plan ignore them.
+fn plan_key(key: &Key, modifiers: Modifiers) -> Option<Message> {
+    let plain = modifiers.difference(Modifiers::SHIFT).is_empty();
+    match key.as_ref() {
+        Key::Character("1") if plain => Some(Message::MenuChoice(1)),
+        Key::Character("2") if plain => Some(Message::MenuChoice(2)),
+        Key::Character("3") if plain => Some(Message::MenuChoice(3)),
+        Key::Character("?") if plain => Some(Message::ToggleExplanation),
+        Key::Named(Named::ArrowLeft) if modifiers == Modifiers::ALT => Some(Message::ToggleTree),
+        _ => None,
+    }
+}
+
 /// The message of a press. Escape is not here: the app sends [`Message::Escape`] whatever
 /// field took the key.
 pub fn mail_key(
@@ -257,6 +271,9 @@ pub fn mail_key(
         };
     }
     if mode.move_open || mode.row_menu_open {
+        if let Some(message) = plan_key(key, modifiers) {
+            return Some(message);
+        }
         if !modifiers.is_empty() {
             return None;
         }

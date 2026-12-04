@@ -208,6 +208,7 @@ mod ui_tests {
             palette: &palette,
             window: WINDOW,
             home: Path::new("/home/anna"),
+            explanation_hidden: true,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {

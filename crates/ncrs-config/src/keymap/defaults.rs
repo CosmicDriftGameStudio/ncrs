@@ -355,6 +355,19 @@ pub fn default_bindings_for(mac: bool) -> Vec<(KeyAction, Binding)> {
             A::SearchRegex,
             Binding::with_modifiers(Character("r".into()), Modifiers::ALT),
         ),
+        (
+            A::SearchMoreFilters,
+            Binding::with_modifiers(Character("f".into()), Modifiers::ALT),
+        ),
+        // In the copy dialog, the conflict question and the progress mask.
+        (
+            A::TransferNextPolicy,
+            Binding::with_modifiers(Character("p".into()), Modifiers::ALT),
+        ),
+        (
+            A::TransferToggleLists,
+            Binding::with_modifiers(Character("l".into()), Modifiers::ALT),
+        ),
     ];
     // Ctrl is not Cmd on a Mac, so Ctrl+C can keep stopping a job there;
     // elsewhere Ctrl+C is copy_files.

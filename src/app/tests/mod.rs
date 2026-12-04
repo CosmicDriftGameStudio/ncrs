@@ -136,6 +136,8 @@ mod about_tests;
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
 #[cfg(test)]
+mod config_reload_tests;
+#[cfg(test)]
 mod grant_tests;
 mod mail_tests;
 #[cfg(test)]
@@ -145,7 +147,6 @@ mod remote_panel_tests;
 #[cfg(test)]
 mod repos_tests;
 mod space_tests;
-#[cfg(test)]
 mod store_tests;
 #[cfg(test)]
 mod terminal_tests;

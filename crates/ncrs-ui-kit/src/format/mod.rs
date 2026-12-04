@@ -13,10 +13,11 @@ pub use ncrs_index_types::{amount_digits, amount_text, MINOR_UNITS_PER_UNIT};
 
 mod short;
 pub use short::{
-    size_compact, size_compact_gb, stamp_as_of, stamp_dated_of, stamp_short, stamp_short_of,
+    size_compact, size_compact_gb, stamp_as_of, stamp_dated_of, stamp_inline_of, stamp_short,
+    stamp_short_of,
 };
 mod weekday;
-pub use weekday::{day_with_weekday, stamp_with_weekday};
+pub use weekday::{day_with_weekday, stamp_with_weekday, weekday_day_short_in};
 
 /// Appended to a computed folder size that missed unreadable parts. Untranslated
 /// like the markers.
@@ -407,6 +408,18 @@ pub fn iso_day_in(day: &str, lang: Language) -> String {
     }
 }
 
+/// Like [`iso_day_in`], without the year: `18.11.` or `Nov 18`.
+pub fn iso_day_short_in(day: &str, lang: Language) -> String {
+    let Ok(parsed) = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") else {
+        return day.to_owned();
+    };
+    let mut written = String::new();
+    match write!(written, "{}", parsed.format(lang.text(Msg::FormatDateDay))) {
+        Ok(()) => written,
+        Err(_) => day.to_owned(),
+    }
+}
+
 /// A time as a date column writes it. Empty when unknown.
 pub fn time_in(time: Option<SystemTime>, format: DateFormat, lang: Language) -> String {
     time.and_then(local_time)
@@ -722,6 +735,33 @@ pub fn fit_keeping_folder(text: &str, width_px: f32, font_size: f32) -> String {
         return fit_middle(text, width_px, font_size);
     }
     format!("{folder}{}", fit_middle(name, name_room, font_size))
+}
+
+/// The key that copies in a list: `⌘C` on the Mac, `Ctrl+C` elsewhere.
+pub fn copy_key_label() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "\u{2318}C"
+    } else {
+        "Ctrl+C"
+    }
+}
+
+/// The key that opens a context menu when it is tapped alone: the Mac's `⌥`, `Alt` elsewhere.
+pub fn menu_key_label() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "\u{2325}"
+    } else {
+        "Alt"
+    }
+}
+
+/// The menu key with a direction arrow behind it, as the chord table spells it: `⌥←`, `Alt+←`.
+pub fn menu_key_arrow_label(arrow: char) -> String {
+    if cfg!(target_os = "macos") {
+        format!("{}{arrow}", menu_key_label())
+    } else {
+        format!("{}+{arrow}", menu_key_label())
+    }
 }
 
 /// [`fit_keeping_folder`] counted in characters.

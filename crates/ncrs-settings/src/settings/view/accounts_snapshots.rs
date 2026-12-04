@@ -9,7 +9,7 @@ mod ui_tests {
     use ncrs_config::config::{Filing, MailKind, ServerEntry};
     use ncrs_config::SettingsFeature;
     use ncrs_i18n::Language;
-    use ncrs_mail::MailError;
+    use ncrs_mail::{Detail, MailError};
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
     use ncrs_ui_kit::theme;
@@ -124,7 +124,7 @@ host = \"mail.firma.example\"
                     MailAccountFacts {
                         folders_total: 5,
                         last_sync: Some("13:58".to_owned()),
-                        sync: MailSyncState::Failed(MailError::PasswordRejected),
+                        sync: MailSyncState::Failed(MailError::PasswordRejected(Detail::default())),
                         ..account("rechnungen@firma.example", 640, 300_000_000, 260, 0)
                     },
                 ],
@@ -188,6 +188,7 @@ host = \"mail.firma.example\"
             keys_changed: 0,
             updates_listed: true,
             entitlement: ncrs_store::Entitlement::Unrestricted,
+            full_price: None,
             facts,
             favourites: FavouritesFacts::default(),
             repos_scan: ReposScanFacts::default(),
@@ -292,6 +293,7 @@ folders = [\"INBOX\", \"Rechnungen\"]
             keys_changed: 0,
             updates_listed: true,
             entitlement: ncrs_store::Entitlement::Unrestricted,
+            full_price: None,
             facts: DocumentsFacts::default(),
             favourites: FavouritesFacts::default(),
             repos_scan: ReposScanFacts::default(),
@@ -311,9 +313,8 @@ folders = [\"INBOX\", \"Rechnungen\"]
 
     fn imap_card() -> AccountCard {
         let mut card = AccountCard::new(MailKind::Imap);
-        card.set_field(AccountField::Host, "mail.firma.example".to_owned());
-        card.set_field(AccountField::User, "rechnungen@firma.example".to_owned());
-        card.set_field(AccountField::Address, "rechnungen@firma.example".to_owned());
+        card.set_field(AccountField::User, "name.mueller@gmx.de".to_owned());
+        card.set_field(AccountField::Address, "name.mueller@gmx.de".to_owned());
         card.set_field(AccountField::Password, "abcdefghijklmnop".to_owned());
         card
     }
@@ -334,17 +335,24 @@ folders = [\"INBOX\", \"Rechnungen\"]
     #[test]
     fn the_imap_dialog_marks_a_refused_password() {
         imap_shot(
-            Some(MailError::PasswordRejected),
+            Some(MailError::PasswordRejected(Detail::default())),
             "settings-accounts-imap-rejected",
         );
     }
 
     #[test]
-    fn the_imap_dialog_says_when_the_server_does_not_answer() {
-        imap_shot(
-            Some(MailError::Unreachable),
-            "settings-accounts-imap-unreachable",
-        );
+    fn the_imap_dialog_says_when_the_server_is_not_found() {
+        let mut card = AccountCard::new(MailKind::Imap);
+        card.set_field(AccountField::Address, "rechnungen@firma.example".to_owned());
+        card.set_field(AccountField::Host, "mail.firma.example".to_owned());
+        card.set_field(AccountField::Password, "abcdefghijklmnop".to_owned());
+        card.error = Some(MailError::HostNotFound(Detail::new(
+            "mail.firma.example:993",
+            "",
+        )));
+        let mut state = state_of("");
+        state.account = Some(card);
+        shot(&state, &[], true, "settings-accounts-imap-not-found");
     }
 
     #[test]
@@ -479,7 +487,7 @@ folders = [\"INBOX\", \"Rechnungen\"]
     #[test]
     fn a_rejected_password_shows_in_the_dialog() {
         let mut card = checked_gmail_card();
-        card.error = Some(MailError::PasswordRejected);
+        card.error = Some(MailError::PasswordRejected(Detail::default()));
         let mut state = state_of("");
         state.account = Some(card);
         shot(&state, &[], true, "settings-accounts-error");

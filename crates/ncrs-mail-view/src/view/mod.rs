@@ -3,6 +3,7 @@
 
 mod body;
 mod filing;
+mod filing_plan;
 mod filing_tree;
 mod list;
 mod notice;
@@ -61,7 +62,6 @@ pub fn tab_title(state: &State, ctx: ViewCtx<'_>) -> String {
 }
 
 const SCROLL_KEYS: &str = "\u{2191}\u{2193} Bild\u{2191}\u{2193}";
-const MENU_KEY: &str = "\u{2325}";
 
 fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     let own = |shortcut: Shortcut| (ctx.keys.label(shortcut), shortcut.label_message());
@@ -95,7 +95,10 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
                 Msg::MailViewKeyCopy,
             ),
             own(Shortcut::Reply),
-            (MENU_KEY.to_owned(), Msg::MailViewHintMenu),
+            (
+                ncrs_ui_kit::format::menu_key_label().to_owned(),
+                Msg::MailViewHintMenu,
+            ),
             ("Tab".to_owned(), Msg::MailViewKeySwitchView),
             (
                 ESCAPE_KEY.to_owned(),
@@ -179,14 +182,33 @@ pub fn side_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, String)> {
             ctx.lang.text(Msg::MailViewKeyUndo).to_owned(),
         )
     });
-    undo.into_iter()
+    let choosing = state
+        .filing
+        .as_ref()
+        .is_some_and(|ask| ask.mail_at_the_bar().is_some())
+        .then(|| {
+            [
+                (
+                    "1\u{2013}3".to_owned(),
+                    ctx.lang.text(Msg::MailViewPlanHintChoose).to_owned(),
+                ),
+                (
+                    "\u{2191}\u{2193}".to_owned(),
+                    ctx.lang.text(Msg::MailViewPlanHintNext).to_owned(),
+                ),
+            ]
+        })
+        .into_iter()
+        .flatten();
+    choosing
+        .chain(undo)
         .chain([
             (
                 ctx.keys.label(Shortcut::Reply),
                 ctx.lang.text(Msg::MailViewKeyReply).to_owned(),
             ),
             (
-                "\u{2325}".to_owned(),
+                ncrs_ui_kit::format::menu_key_label().to_owned(),
                 ctx.lang.text(Msg::MailViewHintMenu).to_owned(),
             ),
             (
@@ -387,6 +409,7 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
                     ],
                 )
             },
+            note: None,
             list: None,
             cancel: ConfirmButton {
                 label: ctx.lang.text(Msg::DialogCancel),
@@ -528,6 +551,12 @@ fn save_conflict_dialog<'a>(
         .unwrap_or_default();
     conflict_dialog(
         ConflictDialog {
+            keep_both: None,
+            position: None,
+            left: None,
+            overlap_note: None,
+            which: None,
+            abort_key: None,
             name: &name,
             existing: conflict
                 .existing
@@ -536,6 +565,7 @@ fn save_conflict_dialog<'a>(
                 .map(|meta| ConflictEntry {
                     size: meta.is_file().then_some(meta.len()),
                     modified: meta.modified().ok(),
+                    contents: None,
                 }),
             incoming: None,
             all: conflict.for_all,
@@ -614,7 +644,7 @@ pub fn side_list<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message>
 /// While a form is open the other side stays a file panel, so this is not asked then.
 pub fn side_other<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     match state.filing() {
-        Some(ask) => filing::plan_panel(ask, state, ctx),
+        Some(ask) => filing_plan::plan_panel(ask, state, ctx),
         None => preview_view(state, ctx),
     }
 }

@@ -12,9 +12,10 @@ use crate::condition_editor::{
 };
 use crate::message::Message;
 use ncrs_config::palette::Palette;
-use ncrs_i18n::{Language, Msg};
+use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_intake::{regex_fault, RegexCause};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, MenuItem};
-use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::kit::{self, ErrorBlock, ErrorMark, Tone};
 use ncrs_ui_kit::theme::spacing;
 
 pub const CONDITION_VALUE_FIELD_IDS: [&str; MAX_CONDITION_ROWS] = [
@@ -41,7 +42,7 @@ const KIND_WIDTH: f32 = 200.0;
 const NEGATION_WIDTH: f32 = 104.0;
 
 /// What is wrong with the row, and the control.
-pub type ConditionRow<'a> = (Option<String>, Element<'a, Message>);
+pub type ConditionRow<'a> = (Option<ErrorBlock<Message>>, Element<'a, Message>);
 
 /// How the rows send their edits and what Enter in a value field does.
 #[derive(Debug)]
@@ -64,7 +65,7 @@ pub fn condition_editor_rows<'a>(
         .enumerate()
         .map(|(index, ((condition, problem), id))| {
             (
-                problem.map(|found| problem_text(&found, host.lang)),
+                problem.map(|found| problem_block(editor, index, condition, &found, host)),
                 condition_row(editor, index, condition, id, host),
             )
         })
@@ -188,10 +189,101 @@ pub fn combinator_choice<'a>(chosen: Combinator, host: &ConditionHost<'_>) -> El
     page_kit::segmented(&options, selected, host.palette)
 }
 
-fn problem_text(problem: &ConditionProblem, lang: Language) -> String {
+fn problem_block(
+    editor: &ConditionEditor,
+    index: usize,
+    condition: &Condition,
+    problem: &ConditionProblem,
+    host: &ConditionHost<'_>,
+) -> ErrorBlock<Message> {
+    let lang = host.lang;
     match problem {
-        ConditionProblem::Empty => lang.text(Msg::ConditionEditorProblemEmpty).to_owned(),
-        ConditionProblem::InvalidRegex(_) => lang.text(Msg::ConditionEditorProblemRegex).to_owned(),
-        ConditionProblem::InvalidIban => lang.text(Msg::ConditionEditorProblemIban).to_owned(),
+        ConditionProblem::Empty => ErrorBlock::plain(lang.text(Msg::ConditionEditorProblemEmpty)),
+        ConditionProblem::InvalidRegex(_) => regex_block(editor, index, condition, host),
+        ConditionProblem::InvalidIban => {
+            ErrorBlock::plain(lang.text(Msg::ConditionEditorProblemIban))
+        }
+    }
+}
+
+/// The value with the brackets it lacks, when that makes it compile.
+fn with_closed_groups(value: &str) -> Option<String> {
+    (1..=3)
+        .map(|missing| format!("{}{}", value.trim_end(), ")".repeat(missing)))
+        .find(|closed| regex_fault(closed).is_none())
+}
+
+/// A regular expression that does not compile: the cause in words, the place under the field
+/// and the ways out with what they make of the value.
+fn regex_block(
+    editor: &ConditionEditor,
+    index: usize,
+    condition: &Condition,
+    host: &ConditionHost<'_>,
+) -> ErrorBlock<Message> {
+    let lang = host.lang;
+    let Some(fault) = regex_fault(&condition.value) else {
+        return ErrorBlock::plain(lang.text(Msg::ConditionEditorProblemRegex));
+    };
+    let at = (fault.column + 1).to_string();
+    let cause = match fault.cause {
+        RegexCause::UnclosedGroup => Msg::ConditionEditorRegexUnclosedGroup,
+        RegexCause::UnopenedGroup => Msg::ConditionEditorRegexUnopenedGroup,
+        RegexCause::UnclosedClass => Msg::ConditionEditorRegexUnclosedClass,
+        RegexCause::NothingToRepeat => Msg::ConditionEditorRegexNothingToRepeat,
+        RegexCause::Other => {
+            return ErrorBlock::plain(lang.text(Msg::ConditionEditorProblemRegex));
+        }
+    };
+    let mut fixes = Vec::new();
+    let mut preview = Vec::new();
+    let closable = (fault.cause == RegexCause::UnclosedGroup)
+        .then(|| with_closed_groups(&condition.value))
+        .flatten();
+    if let Some(closed) = closable {
+        preview.push(fill_template(
+            lang.text(Msg::ConditionEditorRegexCloseGroupPreview),
+            &[("{value}", &closed)],
+        ));
+        fixes.push((
+            lang.text(Msg::ConditionEditorRegexCloseGroup).to_owned(),
+            (host.wrap)(ConditionEdit::Value(index, closed)),
+        ));
+    }
+    preview.push(fill_template(
+        lang.text(Msg::ConditionEditorRegexAsTextPreview),
+        &[
+            (
+                "{kind}",
+                lang.text(kit::condition_kind_name(ConditionKind::Substring)),
+            ),
+            ("{value}", condition.value.trim()),
+        ],
+    ));
+    fixes.push((
+        lang.text(Msg::ConditionEditorRegexAsText).to_owned(),
+        (host.wrap)(ConditionEdit::Kind(index, ConditionKind::Substring)),
+    ));
+    let before_field = KIND_WIDTH
+        + spacing::M
+        + if editor.negation {
+            NEGATION_WIDTH + spacing::M
+        } else {
+            0.0
+        };
+    ErrorBlock {
+        text: fill_template(
+            lang.text(Msg::ConditionEditorProblemRegexCause),
+            &[(
+                "{cause}",
+                &fill_template(lang.text(cause), &[("{at}", &at)]),
+            )],
+        ),
+        fixes,
+        preview: Some(preview.join(" ")),
+        mark: Some(ErrorMark {
+            indent: before_field,
+            column: fault.column,
+        }),
     }
 }

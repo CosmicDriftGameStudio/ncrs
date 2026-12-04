@@ -178,6 +178,8 @@ pub struct MailFiling {
     pub automatic: Option<bool>,
     pub rule: Option<ncrs_index::RuleId>,
     pub rule_name: Option<String>,
+    /// What the rule looks for, worded: "Absender: rechnung@… · Betreff: Abschlag"; empty when unknown.
+    pub rule_when: String,
     pub recognized: Option<Recognized>,
     /// A question about one of its files waits for the user.
     pub waiting: bool,

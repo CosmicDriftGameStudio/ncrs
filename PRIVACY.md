@@ -16,14 +16,15 @@ ncrs connects to the network only for the purposes below. The update check runs 
 - **Themes:** when you download a theme, ncrs fetches it from Open VSX (open-vsx.org), whose downloads come from openvsx.eclipsecontent.org. When you enter a link to a theme file, ncrs fetches it from the host in that link.
 - **AI model:** when you download the AI model for Hermes, ncrs fetches it from Hugging Face (huggingface.co and its download hosts below hf.co).
 - **Text recognition models (Windows and Linux):** when you download the text recognition models, ncrs fetches them from ocrs-models.s3-accelerate.amazonaws.com (Amazon S3). macOS recognises text with the system and downloads nothing.
-- **Hermes AI server:** when you point Hermes at a model server, ncrs sends the text of the documents you file to that server. You choose that server; it can be on your own computer or on another one. When it is on another computer, you agree to three kinds of data one by one in Settings, for that server. Of a kind you have not agreed to, nothing is sent. Over https, the three kinds are:
+- **Hermes AI server:** when you point Hermes at a model server, ncrs sends the text of the documents you file to that server. You choose that server; it can be on your own computer or on another one. When it is on another computer, you agree to four kinds of data one by one in Settings, for that server. Of a kind you have not agreed to, nothing is sent. Over https, the four kinds are:
   - incoming documents, the text of every document Hermes reads to sort it, including the text recognised in scans and photos, also of all documents in sources, targets and the folders of the index, again after updates that change what Hermes reads;
   - filed documents, the text and the fields Hermes found in documents that are already filed, which it shows the server when it learns rules from them;
   - folders and file names, in four cases:
     - when Hermes works out how a folder is organised: the folders and file names of sample documents and what Hermes found in them (sender, recipient, kind, date, number, tags);
     - when you ask Hermes to suggest rules for a target: the folders and file names of up to 12 sample documents per folder of the target and what Hermes found in them (sender, recipient, kind, date, number, tags);
     - when you ask Hermes for a rule for one file: what Hermes found in that file (sender, kind), the folders of up to 12 sample documents of the target and what Hermes found in them (sender, recipient, kind, date, number, tags);
-    - when you rename several files at once: the names of up to 30 files of the folder, also in folders on another computer (SFTP).
+    - when you rename several files at once: the names of up to 30 files of the folder, also in folders on another computer (SFTP);
+  - mail: when Hermes proposes a condition for a mail rule: the sender, and the subject and the first 300 characters of the text of up to 8 mails that fit the rule and 8 that do not.
 
   Working out how a folder is organised and suggesting a rule send both filed documents and folders and file names, so they need both agreements. A settings file from before this split, with its single agreement for a server, no longer counts: you are asked again for each kind. Of a document's text ncrs sends at most the first 16,000 characters. Cancelling keeps the model you had. Nothing goes to a server on another computer that you did not agree to. The API key for the server is kept in the system's credential store, not in the settings file.
 

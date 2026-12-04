@@ -70,7 +70,10 @@ fn the_runs_and_mails_of_the_journal_look_the_same() {
             "Privat",
             MailRunOutcome::Filed {
                 word: "Eingeordnet".to_owned(),
-                detail: "PDF ~/Documents/Rechnungen/2026/2026-11-27 Stadtwerke Nord Abschlag Dezember.pdf · Mail nach Privat › Rechnungen".to_owned(),
+                details: vec![
+                    "PDF ~/Documents/Rechnungen/2026/2026-11-27 Stadtwerke Nord Abschlag Dezember.pdf".to_owned(),
+                    "Mail nach Privat › Rechnungen".to_owned(),
+                ],
             },
             &["Mail zeigen", "Datei zeigen", "Rückgängig"],
         ),
@@ -107,6 +110,7 @@ fn the_question_under_a_row_looks_the_same() {
         detail: Some("Sie hat eine Auftragsbestätigung als Rechnung abgelegt.".to_owned()),
         fine_print: Vec::new(),
         lines: Vec::new(),
+        head_link: None,
         note: Some("Bis du wählst, läuft sie weiter.".to_owned()),
         buttons: vec![
             kit::enter_button("Zurück auf „mit OK“", Some(()), Tone::Primary, &p),
@@ -122,6 +126,7 @@ fn the_question_under_a_row_looks_the_same() {
         lines: vec![
             "4 Mails gehen zurück nach Privat › Posteingang und Gmail › Posteingang, 4 PDFs in den Papierkorb.".to_owned(),
         ],
+        head_link: None,
         note: None,
         buttons: vec![
             kit::button("Abbrechen", Some(()), Tone::Secondary, &p),

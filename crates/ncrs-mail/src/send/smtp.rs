@@ -11,6 +11,7 @@ use lettre::{AsyncSmtpTransport, AsyncTransport as _, Tokio1Executor};
 use ncrs_config::config::{MailAccount, MailSecurity, MailServer};
 
 use crate::connect::Credential;
+use crate::error::{Detail, MailError};
 
 use super::{Outgoing, SendFailure};
 
@@ -70,6 +71,36 @@ pub(in crate::send) fn connect_plain(
         .tls(Tls::None)
         .timeout(Some(COMMAND_TIMEOUT));
     signed_in(builder, account, credential).build()
+}
+
+/// Connects, upgrades, signs in and says goodbye; nothing is sent. The name and the port are
+/// tried first, so a name that is unknown is told apart from a port that is closed.
+pub(in crate::send) async fn check_login(
+    smtp: &Smtp,
+    host: &str,
+    port: u16,
+    probe: bool,
+) -> Result<(), MailError> {
+    if probe {
+        drop(crate::transport::connect_tcp(host, port).await?);
+    }
+    let server = format!("{host}:{port}");
+    match smtp.test_connection().await {
+        Ok(_connected) => Ok(()),
+        Err(error) if error.is_timeout() => Err(MailError::TimedOut),
+        Err(error) => {
+            let detail = Detail::new(server, &error.to_string());
+            Err(match error.status().map(u16::from) {
+                Some(534 | 535) => MailError::PasswordRejected(detail),
+                _ if error.is_tls() => MailError::Protocol(format!("TLS: {}", detail.said)),
+                Some(_) => MailError::Protocol(detail.said),
+                None if error.is_response() || error.is_client() => {
+                    MailError::Protocol(detail.said)
+                }
+                None => MailError::Unreachable(detail),
+            })
+        }
+    }
 }
 
 fn smtp_address(address: &str) -> Result<SmtpAddress, SendFailure> {

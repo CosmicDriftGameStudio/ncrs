@@ -116,7 +116,7 @@ pub fn hit_detail_link<'a, M: Clone + 'a>(
     .into()
 }
 
-fn state_icon(state: HermesFileState) -> Icon {
+pub fn state_icon(state: HermesFileState) -> Icon {
     match state {
         HermesFileState::Unread => Icon::Clock,
         HermesFileState::Planned => Icon::CircleArrowRight,

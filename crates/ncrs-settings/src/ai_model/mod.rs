@@ -117,6 +117,7 @@ pub struct AiModelCard {
     /// The AI was off when the card opened: an installed card then offers to
     /// turn it on.
     turn_on_offered: bool,
+    details_open: bool,
 }
 
 impl PartialEq for DownloadJob {
@@ -144,7 +145,21 @@ impl AiModelCard {
             finished: false,
             outcome: None,
             turn_on_offered: false,
+            details_open: false,
         }
+    }
+
+    pub fn details_are_open(&self) -> bool {
+        self.details_open
+    }
+
+    pub fn set_details(&mut self, open: bool) {
+        self.details_open = open;
+    }
+
+    /// The file of the model in its folder.
+    pub fn model_file(&self) -> Option<PathBuf> {
+        self.target.as_ref().map(|dir| dir.join(LOCAL_MODEL.name))
     }
 
     pub fn offering_turn_on(self, offered: bool) -> Self {

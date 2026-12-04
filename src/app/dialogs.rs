@@ -77,6 +77,7 @@ impl App {
                 search_case: search.is_some_and(|view| view.case_sensitive),
                 search_whole_word: search.is_some_and(|view| view.whole_word),
                 search_regex: search.is_some_and(|view| view.regex),
+                search_more_filters: search.is_some_and(|view| view.more_is_open()),
                 file_list_tags: self.file_list_tags.show,
             },
         }
@@ -170,9 +171,14 @@ impl App {
             3
         } else if self.settings.model_card_has_one_button() {
             1
+        } else if self.settings.model_card_has_three_buttons()
+            || self.store.locked_dialog().is_some()
+        {
+            3
         } else if self.ops.delete_dialog.is_some()
             || self.ops.open_file_dialog.is_some()
             || self.ops.quit_dialog
+            || self.ops.permissions_dialog.is_some()
             || self.start_over_dialog
             || self.settings.ocr_models.is_some()
             || self.settings.ai_card_is_shown()
@@ -180,7 +186,11 @@ impl App {
         {
             2
         } else if self.ops.conflict_is_open() {
-            3
+            if self.ops.conflict_context.keep_both_name.is_some() {
+                4
+            } else {
+                3
+            }
         } else if self.ops.progress_mask_is_open() {
             2
         } else {
@@ -207,6 +217,14 @@ impl App {
                 self.ops.delete_dialog = None;
                 Task::none()
             };
+        }
+        if self.ops.permissions_dialog.is_some() {
+            let pressed = if self.dialog_focus == delete_dialog_view::CONFIRM_FOCUS {
+                ncrs_ops::PermissionsMessage::Confirm
+            } else {
+                ncrs_ops::PermissionsMessage::Cancel
+            };
+            return self.with_ops(|ops, _| ncrs_ops::update_permissions(ops, pressed));
         }
         if self.ops.quit_dialog {
             return if self.dialog_focus == ncrs_ops::quit_dialog::CONFIRM_FOCUS {
@@ -238,6 +256,35 @@ impl App {
                 self.update_ai_model(AiModelMessage::Close)
             };
         }
+        if let Some(card) = self
+            .settings
+            .ai_model
+            .as_ref()
+            .filter(|card| card.is_installed())
+        {
+            let show = ai_model_ui::show_in_panel_focus(card);
+            let turn_on =
+                card.has_turn_on_button() && self.dialog_focus == ai_model_ui::DOWNLOAD_FOCUS;
+            return if self.dialog_focus == show {
+                self.update_ai_model(AiModelMessage::ShowInPanel)
+            } else if turn_on {
+                self.update_ai_model(AiModelMessage::TurnOn)
+            } else {
+                self.update_ai_model(AiModelMessage::Close)
+            };
+        }
+        if self
+            .settings
+            .ocr_models
+            .as_ref()
+            .is_some_and(|card| card.is_installed() && !card.is_finished())
+        {
+            return if self.dialog_focus == ocr_models_ui::SHOW_IN_PANEL_FOCUS {
+                self.update_ocr_models(OcrModelsMessage::ShowInPanel)
+            } else {
+                self.update_ocr_models(OcrModelsMessage::Close)
+            };
+        }
         if self
             .settings
             .ai_model
@@ -264,6 +311,9 @@ impl App {
                 self.update_ai_model(AiModelMessage::Close)
             };
         }
+        if self.store.locked_dialog().is_some() {
+            return self.activate_trial_ended_button();
+        }
         if self.grant_dialog {
             return if self.dialog_focus == grant_ui::GRANT_FOCUS {
                 self.update_grant(GrantMessage::Choose)
@@ -272,7 +322,10 @@ impl App {
             };
         }
         if self.ops.conflict_is_open() {
-            let choice = choice_of_focus(self.dialog_focus);
+            let choice = choice_of_focus(
+                self.dialog_focus,
+                self.ops.conflict_context.keep_both_name.is_some(),
+            );
             return self.with_ops(|ops, ctx| ncrs_ops::answer_conflict(ops, choice, ctx));
         }
         if self.ops.progress_mask_is_open() {
@@ -373,6 +426,7 @@ impl App {
             || self.settings.ocr_models.is_some()
             || self.settings.ai_card_is_shown()
             || self.grant_dialog
+            || self.store.locked_dialog().is_some()
             || self.remote_ui.dialog.is_some()
             || self.compare.dialog_is_open()
     }
@@ -516,10 +570,13 @@ impl App {
 }
 
 /// The answer Enter gives for the button that has the focus.
-pub(in crate::app) fn choice_of_focus(focus: usize) -> ConflictChoice {
-    match focus {
-        conflict::OVERWRITE_FOCUS => ConflictChoice::ThisOverwrite,
-        conflict::KEEP_FOCUS => ConflictChoice::ThisKeep,
+pub(in crate::app) fn choice_of_focus(focus: usize, keep_both: bool) -> ConflictChoice {
+    match (focus, keep_both) {
+        (conflict::KEEP_FOCUS, _) => ConflictChoice::ThisKeep,
+        (conflict::KEEP_BOTH_FOCUS, true) => ConflictChoice::ThisKeepBoth,
+        (conflict::OVERWRITE_AFTER_BOTH_FOCUS, true) | (conflict::OVERWRITE_FOCUS, false) => {
+            ConflictChoice::ThisOverwrite
+        }
         _ => ConflictChoice::Cancel,
     }
 }

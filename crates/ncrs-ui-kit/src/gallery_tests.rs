@@ -636,7 +636,10 @@ mod filing_blocks_ui_tests {
                     placeholder: "e.g. {year}/{sender}",
                     tokens: &TOKENS,
                     preview: preview.map(str::to_owned),
-                    problem: problem.map(str::to_owned),
+                    problem: problem.map(crate::kit::ErrorBlock::plain),
+                    in_words: None,
+                    focused_hint: None,
+                    on_token_focus: None,
                 },
                 p,
             )

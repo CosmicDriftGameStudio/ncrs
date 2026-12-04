@@ -4,7 +4,9 @@
 
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ncrs_index::{Index, IndexError, RuleSpec, TagGroup, TagTally};
+use ncrs_index::{
+    tag_name, ConditionKind, Index, IndexError, RuleId, RuleSpec, TagGroup, TagTally,
+};
 
 use ncrs_config::file_list_tags::TagExceptions;
 use ncrs_core::INDEX_NOT_OPEN;
@@ -23,7 +25,7 @@ pub struct TagsLoaded {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TagsFailure {
     /// The tag is a condition of these rules, which have to change first.
-    InUse(Vec<RuleSpec>),
+    InUse(Vec<(RuleId, RuleSpec)>),
     Other(String),
 }
 
@@ -81,6 +83,34 @@ impl TagsAccess {
         self.with_index(|index| index.delete_own_tag(name))
     }
 
+    /// Takes the condition on the tag out of every rule that asks for it, then
+    /// deletes the tag. No rule changes unless each of them keeps another
+    /// condition, since a rule needs one.
+    pub fn release_from_rules_and_delete(&self, name: &str) -> Result<TagsLoaded, TagsFailure> {
+        let tag = tag_name(name);
+        self.with_index(|index| {
+            let asking = match index.delete_own_tag(&tag) {
+                Err(IndexError::TagInUse { rules }) => rules,
+                other => return other,
+            };
+            let mut released = Vec::new();
+            for id in asking {
+                let Some(rule) = index.rule(id)? else {
+                    continue;
+                };
+                let spec = spec_without_tag(&rule.spec, &tag);
+                if spec.conditions.list.is_empty() {
+                    return Err(IndexError::RuleWithoutCondition);
+                }
+                released.push((id, spec));
+            }
+            for (id, spec) in &released {
+                index.update_rule(*id, spec)?;
+            }
+            index.delete_own_tag(&tag)
+        })
+    }
+
     /// Runs `change`, then reads what the page shows. A tag that rules ask for
     /// comes back with those rules.
     fn with_index(
@@ -97,7 +127,7 @@ impl TagsAccess {
                 let specs = rules
                     .into_iter()
                     .filter_map(|id| index.rule(id).ok().flatten())
-                    .map(|rule| rule.spec)
+                    .map(|rule| (rule.id, rule.spec))
                     .collect();
                 return Err(TagsFailure::InUse(specs));
             }
@@ -114,6 +144,110 @@ impl TagsAccess {
     }
 }
 
+/// The rule without the conditions that ask for the tag.
+pub fn spec_without_tag(spec: &RuleSpec, tag: &str) -> RuleSpec {
+    let wanted = tag_name(tag);
+    let mut released = spec.clone();
+    released.conditions.list.retain(|condition| {
+        condition.kind != ConditionKind::Tag || tag_name(&condition.value) != wanted
+    });
+    released
+}
+
+/// Whether a condition of the rule asks for the tag.
+pub fn spec_asks_for_tag(spec: &RuleSpec, tag: &str) -> bool {
+    let wanted = tag_name(tag);
+    spec.conditions.list.iter().any(|condition| {
+        condition.kind == ConditionKind::Tag && tag_name(&condition.value) == wanted
+    })
+}
+
 fn failure_text(err: IndexError) -> String {
     err.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use ncrs_index::{Condition, RuleConditions};
+
+    use super::*;
+
+    fn rule_asking_for_the_tag(conditions: Vec<Condition>) -> RuleSpec {
+        RuleSpec {
+            name: None,
+            conditions: RuleConditions::all_of(conditions),
+            extract_number: None,
+            extract_date: None,
+            extract_amount: None,
+            kind: None,
+            tags: BTreeSet::new(),
+            filing_pattern: "{year}".to_owned(),
+            confirmed: false,
+            enabled: true,
+        }
+    }
+
+    fn access_with(specs: &[RuleSpec]) -> (tempfile::TempDir, TagsAccess, Vec<RuleId>) {
+        let dir = tempfile::TempDir::new().unwrap();
+        let mut index = Index::create_plain(&dir.path().join("index.db")).unwrap();
+        let ids = specs
+            .iter()
+            .map(|spec| index.create_rule(spec).unwrap())
+            .collect();
+        let access = TagsAccess::new(Arc::new(Mutex::new(Some(index))));
+        (dir, access, ids)
+    }
+
+    fn conditions_of(access: &TagsAccess, id: RuleId) -> Vec<Condition> {
+        let guard = access.slot.lock().unwrap();
+        guard
+            .as_ref()
+            .unwrap()
+            .rule(id)
+            .unwrap()
+            .unwrap()
+            .spec
+            .conditions
+            .list
+    }
+
+    #[test]
+    fn a_tag_that_rules_ask_for_is_released_from_them_and_then_deleted() {
+        let sender = Condition::new(ConditionKind::Sender, "Tax office");
+        let asks = Condition::new(ConditionKind::Tag, "Steuer");
+        let (_dir, access, ids) = access_with(&[
+            rule_asking_for_the_tag(vec![sender.clone(), asks.clone()]),
+            rule_asking_for_the_tag(vec![asks, sender.clone()]),
+        ]);
+
+        let Err(TagsFailure::InUse(rules)) = access.delete("steuer") else {
+            panic!("the tag is in use");
+        };
+        assert_eq!(rules.iter().map(|(id, _)| *id).collect::<Vec<_>>(), ids);
+
+        access.release_from_rules_and_delete("steuer").unwrap();
+
+        for id in ids {
+            assert_eq!(conditions_of(&access, id), std::slice::from_ref(&sender));
+        }
+        access.delete("steuer").unwrap();
+    }
+
+    #[test]
+    fn no_rule_changes_when_one_of_them_would_be_left_without_a_condition() {
+        let sender = Condition::new(ConditionKind::Sender, "Tax office");
+        let asks = Condition::new(ConditionKind::Tag, "steuer");
+        let (_dir, access, ids) = access_with(&[
+            rule_asking_for_the_tag(vec![sender, asks.clone()]),
+            rule_asking_for_the_tag(vec![asks.clone()]),
+        ]);
+
+        let result = access.release_from_rules_and_delete("steuer");
+
+        assert!(matches!(result, Err(TagsFailure::Other(_))), "{result:?}");
+        assert_eq!(conditions_of(&access, ids[0]).len(), 2);
+        assert_eq!(conditions_of(&access, ids[1]), [asks]);
+    }
 }

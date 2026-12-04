@@ -19,13 +19,27 @@ use crate::automatic_ask::AutomaticAsk;
 use crate::ctx::Ctx;
 use crate::message::{Message, RuleFormMessage, RulesMessage};
 use crate::rule_form::{
-    FormTry, MailProposal, MailWrite, RuleForm, RulePrefill, RuleSave, TRY_DEBOUNCE,
+    FormTry, MailProposal, MailWrite, RedSpot, RuleForm, RulePrefill, RuleSave, TRY_DEBOUNCE,
 };
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
+use crate::ui::condition_editor::CONDITION_VALUE_FIELD_IDS;
 
 /// The analysis starts with the view; the list appears when it is done.
 pub fn update(
+    hermes: &mut Hermes,
+    message: RulesMessage,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
+    let task = update_page(hermes, message, ctx, actions);
+    if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
+        form.offer_mail_folders(&ctx.mail_folders);
+    }
+    task
+}
+
+fn update_page(
     hermes: &mut Hermes,
     message: RulesMessage,
     ctx: &Ctx<'_>,
@@ -156,6 +170,12 @@ pub fn update(
                 view.begin_new_in(target);
             }
             Task::batch([focus_rule_form(hermes), schedule_rule_try(hermes)])
+        }
+        RulesMessage::ClearTagFilter => {
+            if let Some(view) = hermes.rules.as_mut() {
+                view.clear_tag_filter();
+            }
+            Task::none()
         }
         RulesMessage::Edit(index) => {
             if let Some(view) = hermes.rules.as_mut() {
@@ -431,12 +451,21 @@ fn update_rule_form(
         RuleFormMessage::Save => {
             let save = view.begin_save();
             let mail = view.form().map(RuleForm::mail_write).unwrap_or_default();
-            let pattern_missing = save.is_none()
-                && view
-                    .form()
-                    .is_some_and(|form| !form.saving && form.problems().no_target);
-            if pattern_missing {
-                return operation::focus(crate::ui::rules::PATTERN_FIELD_ID);
+            let refused = save.is_none() && view.form().is_some_and(|form| !form.saving);
+            let red_spot = view
+                .form_mut()
+                .filter(|_| refused)
+                .and_then(RuleForm::next_red_spot);
+            match red_spot {
+                Some(RedSpot::Condition(row)) => {
+                    if let Some(id) = CONDITION_VALUE_FIELD_IDS.get(row) {
+                        return operation::focus(*id);
+                    }
+                }
+                Some(RedSpot::Pattern) => {
+                    return operation::focus(crate::ui::rules::PATTERN_FIELD_ID);
+                }
+                None => {}
             }
             run_rule_save(hermes, save, mail)
         }
@@ -471,6 +500,12 @@ fn update_rule_form(
             }
             operation::focus(crate::ui::rules::TAG_FIELD_ID)
         }
+        looked_at @ (RuleFormMessage::FocusBlock(_) | RuleFormMessage::ToggleMailSection) => {
+            if let Some(form) = view.form_mut() {
+                form.update(looked_at);
+            }
+            Task::none()
+        }
         field_change => {
             if let Some(form) = view.form_mut() {
                 form.update(field_change);
@@ -490,7 +525,11 @@ pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Ta
     }
     actions.push(Action::CloseContextMenu);
     hermes.rules_generation = hermes.rules_generation.wrapping_add(1);
-    hermes.rules = Some(RulesPage::new().with_kinds(Arc::clone(&ctx.kinds.catalog)));
+    hermes.rules = Some(
+        RulesPage::new()
+            .with_kinds(Arc::clone(&ctx.kinds.catalog))
+            .with_tag_filter(hermes.rules_tag_filter.take()),
+    );
     Task::batch([
         run_rules_load(hermes),
         super::targets::load_states(hermes, ctx),

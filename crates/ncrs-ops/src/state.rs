@@ -14,7 +14,7 @@ use tokio::sync::watch;
 
 use crate::batch_rename::state::{ApplyFailure, BatchRename};
 use crate::clipboard_paste::PastedContent;
-use crate::message::ConflictChoice;
+use crate::message::{ConflictChoice, OpsMessage, TransferDialogMessage};
 use crate::permissions::PermissionsDialog;
 use crate::prompt::Prompt;
 use crate::transfer::TransferDialog;
@@ -259,6 +259,21 @@ pub struct Ops {
     pub transfer_mask_visible: bool,
     /// How many rows (top-level entries) of the running transfer are done.
     pub transfer_rows_done: usize,
+    /// What the user answered during the running transfer.
+    pub decisions: crate::decisions::Decisions,
+    /// What the open conflict dialog knows beyond the name.
+    pub conflict_context: crate::decisions::ConflictContext,
+    /// How many names the target had of the selection when it was confirmed.
+    pub same_names_total: usize,
+    /// The bytes the dialog counted for the whole selection, if it did.
+    pub transfer_scan_bytes: Option<u64>,
+    /// Bytes of the rows that are done, and of the row that runs.
+    pub transfer_bytes_before: u64,
+    pub transfer_row_bytes: u64,
+    /// The latest tick of the running transfer.
+    pub transfer_tick: Option<ncrs_fs::transfer::Tick>,
+    /// The pace of the running transfer.
+    pub transfer_pace: Option<crate::transfer::pace::Pace>,
     /// The folders F3 unpacks archive files into. `None` when there is no
     /// cache folder to put them in.
     pub view_copies: Option<ViewCopies>,
@@ -296,6 +311,37 @@ pub struct Ops {
 impl Ops {
     pub fn bump_generation(&mut self) {
         self.generation = self.generation.wrapping_add(1);
+    }
+
+    /// Takes in the latest tick of the running transfer: the bytes of the row
+    /// it belongs to and the pace over all rows.
+    pub fn note_tick(&mut self, tick: &ncrs_fs::transfer::Tick, now: std::time::Instant) {
+        self.transfer_row_bytes = tick.bytes_done;
+        if let Some(pace) = self.transfer_pace.as_mut() {
+            pace.observe(self.transfer_bytes_before + tick.bytes_done, now);
+        }
+        self.transfer_tick = Some(tick.clone());
+    }
+
+    /// How many bytes the running transfer has written, in all rows.
+    pub fn transfer_bytes_done(&self) -> u64 {
+        self.transfer_bytes_before + self.transfer_row_bytes
+    }
+
+    /// How many bytes the running transfer writes in all, when that is known:
+    /// from the scan of the dialog, or from the one row it has.
+    pub fn transfer_bytes_total(&self) -> Option<u64> {
+        let single_row = self
+            .transfer
+            .as_ref()
+            .is_some_and(|transfer| transfer.sources.len() == 1);
+        let own = single_row
+            .then(|| self.transfer_tick.as_ref().map(|tick| tick.bytes_total))
+            .flatten();
+        self.transfer_scan_bytes
+            .or(own)
+            .filter(|total| *total > 0)
+            .map(|total| total.max(self.transfer_bytes_done()))
     }
 
     /// Whether a name that is taken waits for an answer, in a transfer or in
@@ -352,6 +398,7 @@ impl Ops {
                 .map(|meta| ConflictEntry {
                     size: meta.is_file().then_some(meta.len()),
                     modified: meta.modified().ok(),
+                    contents: None,
                 })
         };
         if let Some(pending) = self.pending_conflict.as_ref() {
@@ -382,6 +429,17 @@ impl Ops {
         };
         self.conflict_all = false;
         choice
+    }
+
+    /// What the list key does now: the overlay on top owns the list.
+    pub fn list_toggle_message(&self) -> OpsMessage {
+        if self.transfer_dialog.is_some() {
+            OpsMessage::TransferDialog(TransferDialogMessage::ToggleList)
+        } else if self.pending_conflict.is_some() {
+            OpsMessage::ToggleConflictList
+        } else {
+            OpsMessage::ToggleDecisionList
+        }
     }
 
     /// Whether the progress mask is up over a running transfer.

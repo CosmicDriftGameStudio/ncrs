@@ -426,6 +426,8 @@ fn with_tried_form() -> RulesPage {
         ],
         more: 0,
         no_text: 2,
+        placed: 3,
+        stays: 3,
     });
     page
 }

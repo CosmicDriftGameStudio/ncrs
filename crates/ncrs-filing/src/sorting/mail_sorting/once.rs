@@ -66,6 +66,7 @@ pub fn file_mail_once(
                 part: attachment.part.clone(),
                 hash: attachment.hash,
                 places: vec![(target.clone(), placed)],
+                on_taken: None,
             }
         })
         .collect();
@@ -96,7 +97,10 @@ pub fn file_mail_once(
         Some(MailOutcome::Incomplete(outcome)) => {
             Err(FileOnceError::Failed(format!("{outcome:?}")))
         }
-        Some(MailOutcome::ChangedSincePlan) | None => Err(FileOnceError::NotFound),
+        Some(
+            MailOutcome::MovedAway | MailOutcome::GoneOnServer | MailOutcome::AttachmentChanged,
+        )
+        | None => Err(FileOnceError::NotFound),
     }
 }
 

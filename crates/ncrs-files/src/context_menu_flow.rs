@@ -6,10 +6,11 @@
 use iced::{Point, Size};
 use ncrs_core::PanelSide;
 use ncrs_fs::archive::is_archive_name;
+use ncrs_i18n::Msg;
 use ncrs_ui_kit::layout;
 
 use crate::action::Action;
-use crate::context_menu::{ContextAction, ContextMenu, HermesAction, HermesMenu};
+use crate::context_menu::{ContextAction, ContextMenu, HermesAction, HermesMenu, SubChoice};
 use crate::folder_size::folder_size_targets;
 use crate::state::Panels;
 use crate::update::is_local_app_bundle;
@@ -165,6 +166,26 @@ impl MenuFacts {
 }
 
 impl HermesFacts {
+    /// Why an entry without a fixed note is greyed out.
+    pub fn unavailable_reason(&self, action: HermesAction) -> Option<Msg> {
+        let excluded = self.cursor.is_some_and(|cursor| cursor.excluded);
+        match action {
+            HermesAction::FileOnce
+            | HermesAction::ProcessAgain
+            | HermesAction::Exclude
+            | HermesAction::Include
+                if !self.active =>
+            {
+                Some(Msg::HermesMenuOnlyWhenOn)
+            }
+            HermesAction::ProcessAgain if !self.has_live_pipeline => {
+                Some(Msg::HermesMenuOnlyWhileRunning)
+            }
+            HermesAction::ProcessAgain if excluded => Some(Msg::HermesMenuOnlyNotExcluded),
+            _ => None,
+        }
+    }
+
     pub fn action_enabled(&self, action: HermesAction) -> bool {
         let Some(cursor) = self.cursor else {
             return false;
@@ -241,12 +262,14 @@ impl Panels {
             let on_server = panel.remote().is_some() && !action.allowed_on_server();
             !in_archive && !on_server && facts.hermes.action_enabled(action)
         };
+        let unavailable_reason = |action: HermesAction| facts.hermes.unavailable_reason(action);
         let cursor = facts.hermes.cursor.unwrap_or_default();
         let hermes = facts.hermes.ready.then_some(HermesMenu {
             excluded: cursor.excluded,
             is_source: cursor.is_source,
             is_target: cursor.is_target,
             is_enabled: &hermes_enabled,
+            unavailable: &unavailable_reason,
         });
         let is_enabled = |action| facts.action_enabled(action, self);
         let menu = if self.panel(side).is_hit_list() {
@@ -303,7 +326,7 @@ impl Panels {
                 menu.select_sub(index);
             } else {
                 menu.select(index);
-                if menu.selected_is_hermes() {
+                if menu.selected_submenu().is_some() {
                     menu.open_submenu();
                     return Vec::new();
                 }
@@ -320,7 +343,7 @@ impl Panels {
         let Some(open) = self.context_menu.as_mut() else {
             return Vec::new();
         };
-        if open.selected_is_hermes() && !open.submenu_is_open() {
+        if open.selected_submenu().is_some() && !open.submenu_is_open() {
             open.open_submenu();
             return Vec::new();
         }
@@ -328,7 +351,10 @@ impl Panels {
             return Vec::new();
         };
         let chosen = if menu.submenu_is_open() {
-            menu.selected_hermes_action().map(Action::RunHermesEntry)
+            menu.selected_sub_choice().map(|choice| match choice {
+                SubChoice::Hermes(action) => Action::RunHermesEntry(action),
+                SubChoice::File(action) => Action::RunContextEntry(action),
+            })
         } else {
             menu.selected_action().map(|action| match action {
                 // Enter on a result shows it in the other panel.

@@ -10,7 +10,7 @@ use crate::format::fit_end;
 use crate::mail_kit::stage_dots;
 use crate::theme::{font_size, spacing};
 
-use super::{button_row, ink, pressable, status_text, RowButton, RowLayout, SettingRow};
+use super::{button_row, on_cursor, pressable, status_text, RowButton, RowLayout, SettingRow};
 
 /// The columns of a rule; the condition and the pattern share what is left.
 const RULE_NAME_WIDTH: f32 = 190.0;
@@ -60,7 +60,7 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         let mut presses = pressable(std::slice::from_ref(&tick));
         presses.extend(pressable(&buttons));
         let build = |marked: Option<usize>| {
-            let colors = ink(palette, marked.is_some());
+            let colors = on_cursor(palette, marked.is_some());
             let marked_button = marked.and_then(|at| at.checked_sub(before_buttons));
             row![
                 button_row(None, std::slice::from_ref(&tick), marked, palette),

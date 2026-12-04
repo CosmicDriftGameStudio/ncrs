@@ -125,42 +125,44 @@ pub fn connected_row<'a, M: Clone + 'a>(
     boxed(block.into(), colors).into()
 }
 
-/// One way a sign-in fails: the word in red, why, and the button to try again.
+/// One way a sign-in fails: the word in red, why (one dim line per reason), and the button to try again, if there is one.
 #[derive(Debug, Clone)]
 pub struct FailureRow<M> {
     pub word: String,
-    pub reason: String,
-    pub retry_label: String,
-    pub on_retry: M,
+    pub reasons: Vec<String>,
+    pub retry: Option<(String, M)>,
 }
 
+/// Word and reason use the full width and the button stands on its own line below, so a long
+/// reason wraps at the width of the dialog instead of in a narrow column.
 pub fn failure_rows<'a, M: Clone + 'a>(
     rows: Vec<FailureRow<M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
     let colors = *palette;
     let shown = rows.into_iter().map(|failure| {
-        row![
-            row![
-                kit::icon(Icon::TriangleAlert, colors.error),
-                text(failure.word)
-                    .size(font_size::BODY)
-                    .color(colors.error)
-                    .wrapping(Wrapping::None),
-            ]
-            .spacing(spacing::M)
-            .align_y(alignment::Vertical::Center),
-            container(kit::dim(failure.reason, palette)).width(Length::Fill),
-            kit::button(
-                &failure.retry_label,
-                Some(failure.on_retry),
-                Tone::Secondary,
-                palette
-            ),
+        let mut lines = column![row![
+            kit::icon(Icon::TriangleAlert, colors.error),
+            text(failure.word)
+                .size(font_size::BODY)
+                .color(colors.error)
+                .wrapping(Wrapping::None),
         ]
-        .spacing(spacing::L)
-        .align_y(alignment::Vertical::Center)
-        .into()
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center),]
+        .spacing(spacing::XS);
+        for reason in failure.reasons {
+            lines = lines.push(kit::dim(reason, palette));
+        }
+        if let Some((label, on_retry)) = failure.retry {
+            lines = lines.push(kit::button(
+                &label,
+                Some(on_retry),
+                Tone::Secondary,
+                palette,
+            ));
+        }
+        lines.into()
     });
     boxed(
         column(shown.collect::<Vec<Element<'a, M>>>())

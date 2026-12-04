@@ -8,7 +8,7 @@
 
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, responsive, row, scrollable, text};
+use iced::widget::{button, column, container, responsive, row, scrollable, text, Space};
 use iced::{alignment, Element, Length, Padding, Size};
 
 use super::kit;
@@ -116,7 +116,7 @@ impl DialogSize {
             Self::Broad => (Extent::fixed(1000.0), Extent::new(0.9, 360.0, 900.0)),
             Self::Board => (
                 Extent::new(0.62, 640.0, 1200.0),
-                Extent::new(0.9, 360.0, 900.0),
+                Extent::new(0.9, 360.0, 1200.0),
             ),
             Self::Card => (Extent::fixed(1000.0), Extent::fixed(690.0)),
         }
@@ -173,6 +173,9 @@ pub struct Frame<'a, M> {
     content: Element<'a, M>,
     sidebar: Option<Element<'a, M>>,
     footer_note: Option<String>,
+    under_line: Option<String>,
+    under_keys: &'static [PageHint],
+    header_aside: Option<String>,
     start_buttons: Vec<Element<'a, M>>,
     buttons: Vec<Element<'a, M>>,
     on_close: Option<M>,
@@ -182,6 +185,8 @@ pub struct Frame<'a, M> {
     size: DialogSize,
     window: Size,
     hints: KeyHints,
+    /// Tab moves between buttons only, there is no field in the dialog.
+    tab_between_buttons: bool,
     /// What the footer says Esc does, where it is not simply "close".
     escape_verb: Option<Msg>,
     page_hints: &'static [PageHint],
@@ -215,6 +220,9 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
             content: content.into(),
             sidebar: None,
             footer_note: None,
+            under_line: None,
+            under_keys: &[],
+            header_aside: None,
             start_buttons: Vec::new(),
             buttons: Vec::new(),
             on_close: None,
@@ -222,6 +230,7 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
             size,
             window,
             hints: KeyHints::default(),
+            tab_between_buttons: false,
             escape_verb: None,
             page_hints: &[],
             sidebar_keys: false,
@@ -245,6 +254,31 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
     /// Text in the footer where the key hints would be.
     pub fn footer_note(mut self, note: impl Into<String>) -> Self {
         self.footer_note = Some(note.into());
+        self
+    }
+
+    /// [`Self::under_line`] where there is one.
+    pub fn under_line_maybe(mut self, line: Option<String>) -> Self {
+        self.under_line = line;
+        self
+    }
+
+    /// A dimmed note at the right end of the header, before the close cross.
+    pub fn header_aside(mut self, note: Option<String>) -> Self {
+        self.header_aside = note;
+        self
+    }
+
+    /// A line of keys or explanation on a row of its own under the buttons.
+    /// The footer then names no keys beside the buttons.
+    pub fn under_line(mut self, line: impl Into<String>) -> Self {
+        self.under_line = Some(line.into());
+        self
+    }
+
+    /// Key caps with their verbs on a row of their own under the buttons.
+    pub const fn under_keys(mut self, keys: &'static [PageHint]) -> Self {
+        self.under_keys = keys;
         self
     }
 
@@ -274,6 +308,13 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
 
     pub const fn hints(mut self, hints: KeyHints) -> Self {
         self.hints = hints;
+        self
+    }
+
+    /// The dialog has buttons and no field: the footer words Tab as moving to
+    /// the next button.
+    pub const fn tab_between_buttons(mut self) -> Self {
+        self.tab_between_buttons = true;
         self
     }
 
@@ -322,6 +363,14 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
                 right: spacing::M,
                 ..Padding::ZERO
             });
+        if let Some(note) = self.header_aside.clone() {
+            header = header.push(
+                text(note)
+                    .size(font_size::BODY)
+                    .color(palette.dim_text)
+                    .wrapping(Wrapping::None),
+            );
+        }
         if self.banded {
             header = header.push(
                 text(ESCAPE_KEY)
@@ -350,16 +399,18 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
     fn footer(&mut self) -> Element<'a, M> {
         let palette = self.palette;
         let start_buttons = std::mem::take(&mut self.start_buttons);
+        let under_line = self.under_line.take();
         let left: Element<'a, M> = match self.footer_note.take() {
             _ if !start_buttons.is_empty() => {
                 let mut left = row(start_buttons)
                     .spacing(spacing::M)
                     .align_y(alignment::Vertical::Center);
-                if self.on_close.is_some() {
+                if self.on_close.is_some() && under_line.is_none() {
                     let worded = worded_hints(
                         KeyHints::default(),
                         &[],
                         true,
+                        false,
                         false,
                         self.escape_verb,
                         self.lang,
@@ -373,12 +424,14 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
                 .color(palette.dim_text)
                 .wrapping(Wrapping::None)
                 .into(),
+            None if under_line.is_some() => Space::new().into(),
             None => {
                 let worded = worded_hints(
                     self.hints,
                     self.page_hints,
                     self.on_close.is_some(),
                     self.sidebar_keys,
+                    self.tab_between_buttons,
                     self.escape_verb,
                     self.lang,
                 );
@@ -392,7 +445,7 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
                 .into()
             }
         };
-        row![
+        let buttons = row![
             container(left).width(Length::Fill).clip(true),
             row(std::mem::take(&mut self.buttons))
                 .spacing(spacing::M)
@@ -405,8 +458,44 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
             left: spacing::L,
             right: spacing::M,
             ..Padding::ZERO
-        })
-        .into()
+        });
+        match under_line {
+            Some(line) => column![
+                buttons,
+                container(
+                    text(line)
+                        .size(font_size::BODY)
+                        .color(palette.dim_text)
+                        .wrapping(Wrapping::Word),
+                )
+                .padding(Padding {
+                    left: spacing::L,
+                    right: spacing::L,
+                    bottom: spacing::M,
+                    ..Padding::ZERO
+                })
+                .width(Length::Fill)
+            ]
+            .into(),
+            None if !self.under_keys.is_empty() => {
+                let worded: Vec<(&'static str, &'static str)> = self
+                    .under_keys
+                    .iter()
+                    .map(|hint| (hint.key, self.lang.text(hint.verb)))
+                    .collect();
+                column![
+                    buttons,
+                    container(key_hint_row(&worded, f32::MAX, &palette)).padding(Padding {
+                        left: spacing::L,
+                        right: spacing::L,
+                        bottom: spacing::M,
+                        ..Padding::ZERO
+                    })
+                ]
+                .into()
+            }
+            None => buttons.into(),
+        }
     }
 
     pub fn into_element(mut self) -> Element<'a, M> {
@@ -480,13 +569,21 @@ fn key_hints(
     page: &[PageHint],
     closable: bool,
     sidebar_keys: bool,
+    tab_between_buttons: bool,
 ) -> Vec<(&'static str, Msg)> {
     let mut named = Vec::new();
     if closable {
         named.push((ESCAPE_KEY, Msg::DialogHintEscape));
     }
     if hints.tab {
-        named.push((TAB_KEY, Msg::DialogHintTab));
+        named.push((
+            TAB_KEY,
+            if tab_between_buttons {
+                Msg::DialogHintTabButton
+            } else {
+                Msg::DialogHintTab
+            },
+        ));
     }
     named.extend(page.iter().map(|hint| (hint.key, hint.verb)));
     if sidebar_keys {
@@ -535,10 +632,11 @@ fn worded_hints(
     page: &[PageHint],
     closable: bool,
     sidebar_keys: bool,
+    tab_between_buttons: bool,
     escape_verb: Option<Msg>,
     lang: Language,
 ) -> Vec<(&'static str, &'static str)> {
-    key_hints(hints, page, closable, sidebar_keys)
+    key_hints(hints, page, closable, sidebar_keys, tab_between_buttons)
         .into_iter()
         .map(|(key, verb)| {
             let shown = match escape_verb {
@@ -654,7 +752,7 @@ mod tests {
     }
 
     fn names(hints: KeyHints, closable: bool) -> Vec<&'static str> {
-        key_hints(hints, &[], closable, false)
+        key_hints(hints, &[], closable, false, false)
             .into_iter()
             .map(|(key, _)| key)
             .collect()
@@ -677,7 +775,7 @@ mod tests {
             enter: true,
             tab: true,
         };
-        let verbs: Vec<&str> = key_hints(both, &[], true, false)
+        let verbs: Vec<&str> = key_hints(both, &[], true, false, false)
             .into_iter()
             .map(|(_, verb)| Language::English.text(verb))
             .collect();

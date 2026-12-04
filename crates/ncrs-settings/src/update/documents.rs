@@ -143,11 +143,21 @@ pub fn update(
             actions.push(Action::TogglePause);
             Task::none()
         }
+        SettingsMessage::ToggleIndexMore => page_flag(settings, |state| {
+            state.index_more_open = !state.index_more_open;
+        }),
         SettingsMessage::OpenAiModel => {
             models::update_ai(settings, AiModelMessage::Open, ctx, actions)
         }
         SettingsMessage::AskRemoveModel(kind) => {
-            page_flag(settings, |state| state.model_to_remove = Some(kind))
+            let folder = match kind {
+                ModelKind::Ocr => ctx.ocr_models_dir.clone(),
+                ModelKind::Ai => ctx.ai_models_dir.clone(),
+            };
+            page_flag(settings, |state| {
+                state.model_to_remove = Some(kind);
+                state.model_to_remove_in = folder;
+            })
         }
         SettingsMessage::CancelRemoveModel => {
             page_flag(settings, |state| state.model_to_remove = None)

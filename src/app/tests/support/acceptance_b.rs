@@ -332,6 +332,7 @@ impl MailSource for BoardSource {
                     automatic: None,
                     rule: None,
                     rule_name: None,
+                    rule_when: String::new(),
                     recognized: None,
                     waiting: true,
                 }),
@@ -446,6 +447,7 @@ pub(in crate::app) fn board_search(home: &Path) -> ncrs_search::view_state::Sear
                     mtime: SystemTime::from(abschlag_mail_time(*month, *day))
                         + std::time::Duration::from_secs(60),
                 }),
+                missing_since: None,
                 from_mail: Some(MailOrigin {
                     sender: "Stadtwerke Nord <service@stadtwerke-nord.example>".to_owned(),
                     sent_at: Some(abschlag_mail_time(*month, *day)),

@@ -80,7 +80,8 @@ fn the_suggestions_of_the_filing_are_shown_with_rule_and_trust_and_the_ways_out(
         vec![
             FilingRow::Suggestion(0),
             FilingRow::Choose,
-            FilingRow::RuleFromMail
+            FilingRow::RuleFromMail,
+            FilingRow::Leave
         ]
     );
     assert!(state.move_picker().is_none());
@@ -113,8 +114,8 @@ fn choose_a_place_opens_the_folders_and_the_pick_moves_the_mail() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = asked(&fake);
     assert!(state.filing().unwrap().options.is_empty());
-    assert_eq!(state.filing().unwrap().current_row(), FilingRow::Choose);
-    send(&mut state, Message::MenuEnter, &ctx);
+    assert_eq!(state.filing().unwrap().current_row(), FilingRow::Leave);
+    send(&mut state, Message::MenuChoice(1), &ctx);
     assert!(state.filing().is_none());
     let mails = match &state.move_picker().unwrap().purpose {
         PickerPurpose::Move(mails) => mails.clone(),
@@ -138,13 +139,9 @@ fn the_rule_line_asks_for_a_rule_made_from_the_mail_and_escape_closes_the_questi
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = asked(&fake);
     let mail = current_mail(&state).reference();
-    send(&mut state, Message::MenuDown, &ctx);
+    assert_eq!(state.filing().unwrap().current_row(), FilingRow::Leave);
     assert_eq!(
-        state.filing().unwrap().current_row(),
-        FilingRow::RuleFromMail
-    );
-    assert_eq!(
-        send(&mut state, Message::MenuEnter, &ctx),
+        send(&mut state, Message::MenuChoice(2), &ctx),
         vec![Action::RuleFromMail(mail)]
     );
     let (mut second, second_ctx) = asked(&fake);

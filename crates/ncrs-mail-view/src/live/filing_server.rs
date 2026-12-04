@@ -20,11 +20,13 @@ fn is_current(server_validity: Option<u32>, place: &MailPlace) -> Result<(), Mai
 
 fn server_error(error: &MailError) -> MailServerError {
     match error {
-        MailError::PasswordRejected
+        MailError::PasswordRejected(_)
         | MailError::LoginExpired
         | MailError::AccessDenied
         | MailError::NotConfigured
-        | MailError::Unreachable
+        | MailError::Unreachable(_)
+        | MailError::HostNotFound(_)
+        | MailError::Refused(_)
         | MailError::TimedOut => MailServerError::Unreachable(error.to_string()),
         MailError::LoginCancelled
         | MailError::Protocol(_)

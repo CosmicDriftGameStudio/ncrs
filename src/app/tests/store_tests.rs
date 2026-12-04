@@ -40,6 +40,25 @@ async fn an_expired_trial_holds_f5_back_and_the_notice_opens_the_page() {
     drop(app.update(Message::Transfer(TransferKind::Copy)));
 
     assert!(app.ops.transfer_dialog.is_none(), "the dialog opened");
+    let sentence = app
+        .store
+        .locked_dialog()
+        .map(str::to_owned)
+        .expect("the first refusal asks");
+    assert!(
+        sentence.starts_with("“a.txt” was not copied."),
+        "{sentence}"
+    );
+    assert!(
+        app.job_error.is_none(),
+        "the dialog replaces the status line"
+    );
+    assert_eq!(app.dialog_focus, ncrs_settings::trial_ended::LATER_FOCUS);
+
+    drop(app.update(Message::Store(StoreMessage::LockedLater)));
+    assert!(app.store.locked_dialog().is_none());
+    drop(app.update(Message::Transfer(TransferKind::Copy)));
+    assert!(app.store.locked_dialog().is_none(), "once per session");
     assert_eq!(app.job_error.as_deref(), Some(refusal(&app, None).as_str()));
     assert_eq!(
         app.job_error_press,
@@ -102,6 +121,9 @@ fn typing() -> Message {
 async fn editing_a_note_waits_for_the_full_version_but_moving_the_cursor_does_not() {
     let mut locked = app_with_a_file(Entitlement::Expired);
     drop(locked.update(typing()));
+    assert!(locked.store.locked_dialog().is_some());
+    drop(locked.update(Message::Store(StoreMessage::LockedLater)));
+    drop(locked.update(typing()));
     assert_eq!(
         locked.job_error.as_deref(),
         Some(refusal(&locked, None).as_str())
@@ -162,6 +184,9 @@ async fn answering_an_open_question_waits_for_the_full_version_but_deciding_in_a
 
     let mut watched = with_session(false);
     drop(watched.update(answer()));
+    assert!(watched.store.locked_dialog().is_some());
+    drop(watched.update(Message::Store(StoreMessage::LockedLater)));
+    drop(watched.update(answer()));
     assert_eq!(
         watched.job_error.as_deref(),
         Some(refusal(&watched, None).as_str())
@@ -191,4 +216,38 @@ fn the_status_bar_reminds_in_the_last_days_and_after_the_trial() {
         hint(Entitlement::Expired),
         Some(lang.text(Msg::StoreBadgeExpired).to_owned())
     );
+}
+
+#[tokio::test]
+async fn enter_in_the_trial_over_dialog_is_later_and_tab_then_enter_buys() {
+    let mut app = app_with_a_file(Entitlement::Expired);
+    drop(app.update(Message::Transfer(TransferKind::Copy)));
+    assert_eq!(app.dialog_button_count(), 3);
+    drop(app.activate_dialog_button());
+    assert!(app.store.locked_dialog().is_none(), "Enter pressed Later");
+
+    let mut expired_app = app_with_a_file(Entitlement::Expired);
+    drop(expired_app.update(Message::Transfer(TransferKind::Move)));
+    let sentence = expired_app
+        .store
+        .locked_dialog()
+        .map(str::to_owned)
+        .unwrap_or_default();
+    assert!(
+        sentence.starts_with("One file was not moved."),
+        "{sentence}"
+    );
+    expired_app.dialog_focus = ncrs_settings::trial_ended::BUY_FOCUS;
+    drop(expired_app.activate_dialog_button());
+    assert!(
+        expired_app.store.locked_dialog().is_none(),
+        "Buy closes the dialog too"
+    );
+}
+
+#[tokio::test]
+async fn a_trial_that_was_not_started_gets_no_dialog() {
+    let mut app = app_with_a_file(Entitlement::TrialNotStarted);
+    drop(app.update(Message::Transfer(TransferKind::Copy)));
+    assert!(app.store.locked_dialog().is_none());
 }

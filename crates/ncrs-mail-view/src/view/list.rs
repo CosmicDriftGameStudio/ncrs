@@ -130,7 +130,7 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 lang: ctx.lang,
             },
             Some(list_width),
-            ctx.panel_active,
+            ctx.panel_active && state.filing().is_none(),
             ctx.palette,
             move |click| match click {
                 RowClick::Tag | RowClick::Cursor => Message::RowPressed(index),
@@ -145,10 +145,17 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         });
     }
     // The list ends at its own bottom edge: a row cut by it must not draw into the status bar.
-    container(page_scroll_floating(LIST_ID, list.into(), Padding::ZERO))
-        .height(Length::Fill)
-        .clip(true)
-        .into()
+    container(page_scroll_floating(
+        LIST_ID,
+        list.into(),
+        Padding {
+            bottom: spacing::M,
+            ..Padding::ZERO
+        },
+    ))
+    .height(Length::Fill)
+    .clip(true)
+    .into()
 }
 
 /// The list takes half the window, less the rule between the panels.
@@ -166,12 +173,8 @@ pub(in crate::view) fn has_plan(state: &State, ctx: ViewCtx<'_>) -> bool {
     state.plan_among(active).is_some()
 }
 
-/// The account trouble strip stands over the list of the broken account's own folder only.
 fn trouble_strip<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
-    match state.scope() {
-        Scope::Folder { .. } => notice::trouble(state, ctx),
-        Scope::AllInboxes => None,
-    }
+    notice::trouble(state, ctx)
 }
 
 fn count_of(state: &State, status: HermesFileState) -> usize {
@@ -218,7 +221,7 @@ fn hint_row<'a>(state: &State, ctx: ViewCtx<'a>, plan: bool) -> Option<Element<'
             }),
             plan_link: (plan && done.is_none()).then_some((
                 ctx.lang.text(Msg::MailViewShowPlan),
-                notice::ENTER_KEY,
+                "",
                 Message::ShowPlan,
             )),
         },
@@ -256,11 +259,25 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             &[("{count}", &state.marked().len().to_string())],
         )
     };
-    let note = shown.map_or("", |text| text.note.as_str());
-    let full_detail = if state.shown.footer_attachment.is_empty() {
+    let row_note = shown.map_or("", |text| text.note.as_str());
+    let filed_detail = [
+        state.shown.state_line.as_str(),
+        state.shown.footer_attachment.as_str(),
+    ]
+    .iter()
+    .filter(|part| !part.is_empty())
+    .copied()
+    .collect::<Vec<_>>()
+    .join(" \u{b7} ");
+    let full_detail = if filed_detail.is_empty() {
         shown.map_or("", |text| text.detail.as_str())
     } else {
-        state.shown.footer_attachment.as_str()
+        filed_detail.as_str()
+    };
+    let note = if filed_detail.is_empty() {
+        row_note
+    } else {
+        ""
     };
     let link_chars = file.as_ref().map_or(0, |_| {
         ctx.lang.text(Msg::MailViewFooterShowFile).chars().count()

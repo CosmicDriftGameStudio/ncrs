@@ -7,6 +7,7 @@ use crate::app::tests::support::shots::{mail_board_app, matches_snapshot};
 use crate::app::*;
 use ncrs_filing::filing::{ActivityUndo, AskedRule, UndoneFiling, UndoneMail};
 use ncrs_hermes_ui::automatic_ask::AutomaticAsk;
+use ncrs_hermes_ui::ui::activity::Entry;
 use ncrs_index::{BatchId, DocumentId};
 
 /// The page with Hermes at rest, two files waiting and one that failed.
@@ -38,10 +39,6 @@ fn activity_app(step: impl FnOnce(&mut ncrs_hermes_ui::activity_page::ActivityPa
     drop(app.update(Message::FilingStatus(FilingStatusMessage::Open)));
     let mut page = board_activity();
     page.set_mail_synced_at(Some(local_time(11, 27, 14, 19)));
-    page.toggle(BatchId::from_number(1));
-    page.toggle(BatchId::from_number(2));
-    page.toggle(BatchId::from_number(4));
-    page.toggle(BatchId::from_number(6));
     page.ask_rule(ncrs_hermes_ui::activity_page::RuleQuestion {
         rule: rule_ids(11)[1],
         name: "Telekom".to_owned(),
@@ -97,7 +94,8 @@ fn no_undo(rules: Vec<AskedRule>, stayed: Vec<PathBuf>) -> ActivityUndo {
 #[tokio::test]
 async fn activity_the_question_before_a_run_is_taken_back() {
     let app = activity_app(|page| page.ask_undo(BatchId::from_number(6)));
-    matches_snapshot(&app, "acceptance_b_activity_undo_run_de");
+    let on_row = cursor_on(app, &Entry::Run(BatchId::from_number(6)));
+    matches_snapshot(&on_row, "acceptance_b_activity_undo_run_de");
 }
 
 #[tokio::test]
@@ -106,7 +104,8 @@ async fn activity_the_question_before_one_mail_is_taken_back() {
     let app = activity_app(|page| {
         page.ask_undo_mail(BatchId::from_number(4), DocumentId::from_number(4));
     });
-    matches_snapshot(&app, "acceptance_b_activity_undo_mail_de");
+    let on_row = cursor_on(app, &Entry::Run(BatchId::from_number(4)));
+    matches_snapshot(&on_row, "acceptance_b_activity_undo_mail_de");
 }
 
 #[tokio::test]
@@ -121,19 +120,15 @@ async fn activity_the_result_of_an_undo_with_a_file_that_stayed() {
             )],
         ));
     });
-    matches_snapshot(&app, "acceptance_b_activity_undo_result_de");
+    let on_row = cursor_on(app, &Entry::Run(BatchId::from_number(6)));
+    matches_snapshot(&on_row, "acceptance_b_activity_undo_result_de");
 }
 
 #[tokio::test]
 async fn activity_the_question_about_the_rule_of_an_undone_run() {
     let telekom = rule_ids(11)[1];
     let app = activity_app(|page| {
-        // folded, so that the question under run 5 fits above the status bar
         page.take_question();
-        for run in [2, 4, 6] {
-            page.toggle(BatchId::from_number(run));
-        }
-        page.toggle(BatchId::from_number(5));
         let filed_at = local_time(11, 25, 18, 40)
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| i64::try_from(since.as_secs()).unwrap_or(0));
@@ -158,13 +153,15 @@ async fn activity_the_question_about_the_rule_of_an_undone_run() {
         }];
         page.undone(&undo);
     });
-    matches_snapshot(&app, "acceptance_b_activity_rule_question_de");
+    let on_row = cursor_on(app, &Entry::RuleQuestion);
+    matches_snapshot(&on_row, "acceptance_b_activity_rule_question_de");
 }
 
 #[tokio::test]
 async fn activity_the_question_whether_a_rule_may_run_by_itself() {
     let sparkasse = rule_ids(11)[2];
     let mut app = activity_app(|page| {
+        page.switch_view(ncrs_hermes_ui::activity_page::ActivityView::Rules);
         let mut stages = page.stages().to_vec();
         stages[2].mail.stage = ncrs_index::RuleStage::WithOk;
         stages[2].automatic_since = None;
@@ -182,25 +179,54 @@ async fn activity_the_question_whether_a_rule_may_run_by_itself() {
         rule: sparkasse,
         oks: 3,
     });
-    matches_snapshot(&app, "acceptance_b_activity_automatic_de");
+    let on_row = cursor_on(app, &Entry::Rule(sparkasse));
+    matches_snapshot(&on_row, "acceptance_b_activity_automatic_de");
 }
 
 #[tokio::test]
 async fn activity_the_question_whether_a_rule_may_run_by_itself_too_early() {
     let bahn = rule_ids(11)[7];
-    let mut app = activity_app(|_| {});
+    let mut app =
+        activity_app(|page| page.switch_view(ncrs_hermes_ui::activity_page::ActivityView::Rules));
     app.hermes
         .automatic
         .push(AutomaticAsk { rule: bahn, oks: 1 });
-    matches_snapshot(&app, "acceptance_b_activity_automatic_early_de");
+    let on_row = cursor_on(app, &Entry::Rule(bahn));
+    matches_snapshot(&on_row, "acceptance_b_activity_automatic_early_de");
 }
 
 #[tokio::test]
 async fn activity_the_journal_and_the_rules() {
+    let app = activity_app(|_| {});
+    let on_row = cursor_on(app, &Entry::Run(BatchId::from_number(6)));
+    matches_snapshot(&on_row, "acceptance_b_activity_de");
+}
+
+#[tokio::test]
+async fn activity_the_rules_view() {
     let app = activity_app(|page| {
-        // run 6 folded, so that the question under run 5 and "Alles zeigen" fit above the status bar
-        page.toggle(BatchId::from_number(6));
-        page.toggle(BatchId::from_number(5));
+        page.switch_view(ncrs_hermes_ui::activity_page::ActivityView::Rules);
     });
-    matches_snapshot(&app, "acceptance_b_activity_de");
+    let on_row = cursor_on(app, &Entry::Rule(rule_ids(11)[1]));
+    matches_snapshot(&on_row, "acceptance_b_activity_rules_de");
+}
+
+/// The cursor of the settings page on the row of `entry`; its detail is what the picture shows.
+fn cursor_on(mut app: App, entry: &ncrs_hermes_ui::ui::activity::Entry) -> App {
+    let row = {
+        let ctx = app.hermes_view_ctx();
+        ncrs_hermes_ui::activity_entry_row(&app.hermes, entry, &ctx)
+            .unwrap_or_else(|| panic!("the list has no row for {entry:?}"))
+    };
+    let page = app
+        .settings
+        .page
+        .as_mut()
+        .expect("the settings page is open");
+    page.focus = ncrs_settings::focus::Focus {
+        area: ncrs_settings::focus::Area::Rows,
+        row,
+        ..ncrs_settings::focus::Focus::default()
+    };
+    app
 }

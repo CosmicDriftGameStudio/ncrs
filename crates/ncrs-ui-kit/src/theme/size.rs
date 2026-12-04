@@ -14,10 +14,15 @@ pub const LIST_BOX_HEIGHT: f32 = 160.0;
 /// A short field or dropdown, and a wide one, beside its label.
 pub const FIELD_SHORT: f32 = 160.0;
 pub const FIELD_WIDE: f32 = 280.0;
+/// The label column of a one-line row (a color) and the width of its hex field.
+pub const LINE_LABEL_WIDTH: f32 = 230.0;
+pub const HEX_FIELD_WIDTH: f32 = 120.0;
 /// The name column of a filing plan.
 pub const PLAN_NAME: f32 = 270.0;
 /// The side pane of a two-pane page.
 pub const SIDE_PANE: f32 = 300.0;
+/// The wide detail beside a list, for a question with three buttons (Activity and its rules).
+pub const LIST_DETAIL: f32 = 560.0;
 
 /// The main window: the bars across top and bottom, the column titles and
 /// the path tabs.
@@ -36,7 +41,7 @@ pub const TAB_WIDTH: f32 = 240.0;
 /// The narrowest a title bar tab gets before the tabs scroll.
 pub const TAB_MIN_WIDTH: f32 = 140.0;
 /// The room of the arrow at each end of scrolling title bar tabs.
-pub const TAB_ARROW: f32 = 24.0;
+pub const TAB_ARROW: f32 = 32.0;
 /// The side of a status or folder icon: the line height of a panel row's text.
 pub const ICON: f32 = 14.0;
 /// The gap between two columns of a list of rows.
@@ -98,3 +103,11 @@ pub const MAIL_ACCOUNT_COLUMN: f32 = 76.0;
 pub const MAIL_DATE_COLUMN: f32 = 96.0;
 /// The bar that shows how many of the checked mails a rule fits.
 pub const EVIDENCE_BAR: f32 = 120.0;
+/// The mark column of a table of agreements (a tick or an empty circle).
+pub const MATRIX_MARK: f32 = 22.0;
+/// The label column of a table of agreements: about 28 characters.
+pub const MATRIX_LABEL: f32 = 250.0;
+/// The state column of a table of agreements.
+pub const MATRIX_STATE: f32 = 160.0;
+/// The column of the button at the end of a row of a table of agreements.
+pub const MATRIX_ACTION: f32 = 134.0;

@@ -102,6 +102,8 @@ pub struct HermesMenu<'a> {
     pub is_source: bool,
     pub is_target: bool,
     pub is_enabled: &'a dyn Fn(HermesAction) -> bool,
+    /// Why an entry is greyed out, for those whose reason is not fixed.
+    pub unavailable: &'a dyn Fn(HermesAction) -> Option<Msg>,
 }
 
 impl std::fmt::Debug for HermesMenu<'_> {

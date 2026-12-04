@@ -14,6 +14,7 @@ use ncrs_priority::{set_current_thread_priority, ThreadPriority};
 use crate::clock::Clock;
 use crate::load::Load;
 use crate::step::{Item, Step, StepOutcome};
+use crate::steps::NO_TEXT;
 
 mod failure;
 mod gone;

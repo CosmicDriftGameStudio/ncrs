@@ -52,6 +52,10 @@ impl KeyActionMessage for KeyAction {
             Self::ShowProgress => Message::Ops(OpsMessage::TransferDialog(
                 TransferDialogMessage::ShowProgress,
             )),
+            Self::TransferNextPolicy => Message::Ops(OpsMessage::TransferDialog(
+                TransferDialogMessage::NextPolicy,
+            )),
+            Self::TransferToggleLists => Message::Ops(OpsMessage::ToggleLists),
             Self::CopyPath => Message::CopyToClipboard(ClipboardKind::Path),
             Self::CopyName => Message::CopyToClipboard(ClipboardKind::Name),
             Self::CopyFiles => Message::CopyFilesToClipboard,
@@ -111,7 +115,7 @@ impl KeyActionMessage for KeyAction {
             Self::QuickOpen => Message::QuickOpen(QuickOpenMessage::Open),
             Self::CommandLine => Message::CommandLine(CommandLineMessage::Focus),
             Self::CommandPalette => Message::CommandPalette(CommandPaletteMessage::Toggle),
-            Self::FilingStatus => Message::FilingStatus(FilingStatusMessage::Open),
+            Self::FilingStatus => Message::FilingStatus(FilingStatusMessage::OpenQuestion),
             Self::Rules => Message::HermesPage(HermesPage::Sorting),
             Self::HermesProcessAgain => Message::HermesFile(HermesFileMessage::ProcessAgain),
             Self::HermesFileOnce => Message::HermesFile(HermesFileMessage::FileOnce),
@@ -143,6 +147,7 @@ impl KeyActionMessage for KeyAction {
             Self::SearchCase => Message::Search(SearchMessage::ToggleCase),
             Self::SearchWholeWord => Message::Search(SearchMessage::ToggleWholeWord),
             Self::SearchRegex => Message::Search(SearchMessage::ToggleRegex),
+            Self::SearchMoreFilters => Message::Search(SearchMessage::ToggleMore),
             Self::OpenHitsLeft => Message::Search(SearchMessage::OpenHitList(PanelSide::Left)),
             Self::OpenHitsRight => Message::Search(SearchMessage::OpenHitList(PanelSide::Right)),
             Self::FileListTagsToggle => Message::Settings(SettingsMessage::ToggleFileListTags),

@@ -32,13 +32,11 @@ fn an_empty_channel_is_pending_without_waking_anyone() {
     assert!(poll_once(&mut stream, &wakes).is_pending());
     assert_eq!(wakes.0.load(Ordering::SeqCst), 0, "no busy polling");
 
-    sender
-        .send(fs::transfer::Tick { done: 1, total: 2 })
-        .unwrap();
+    sender.send(fs::transfer::Tick::items(1, 2)).unwrap();
     assert_eq!(wakes.0.load(Ordering::SeqCst), 1, "a tick wakes the task");
     assert_eq!(
         poll_once(&mut stream, &wakes),
-        Poll::Ready(Some(fs::transfer::Tick { done: 1, total: 2 }))
+        Poll::Ready(Some(fs::transfer::Tick::items(1, 2)))
     );
 
     drop(sender);

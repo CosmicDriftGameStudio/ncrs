@@ -155,6 +155,7 @@ pub struct Toggles {
     pub search_case: bool,
     pub search_whole_word: bool,
     pub search_regex: bool,
+    pub search_more_filters: bool,
     pub file_list_tags: bool,
 }
 
@@ -165,6 +166,7 @@ impl Toggles {
             KeyAction::SearchCase => self.search_case,
             KeyAction::SearchWholeWord => self.search_whole_word,
             KeyAction::SearchRegex => self.search_regex,
+            KeyAction::SearchMoreFilters => self.search_more_filters,
             KeyAction::FileListTagsToggle => self.file_list_tags,
             _ => false,
         }
@@ -450,6 +452,7 @@ mod tests {
             search_case: true,
             search_whole_word: true,
             search_regex: true,
+            search_more_filters: true,
             file_list_tags: true,
         };
         for command in commands::all().filter(|command| command.menu.kind == EntryKind::Toggle) {

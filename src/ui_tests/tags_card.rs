@@ -1,7 +1,7 @@
 use super::app_simulator as simulator;
 use std::collections::BTreeSet;
 
-use ncrs_index::{Condition, ConditionKind, RuleConditions, RuleSpec};
+use ncrs_index::{Condition, ConditionKind, RuleConditions, RuleId, RuleSpec};
 
 use super::*;
 use crate::config::Filing;
@@ -67,21 +67,24 @@ fn refused_delete() -> TagsPage {
     let mut page = with_sender_group_open();
     page.ask_delete("steuer".to_owned());
     assert_eq!(page.begin_delete().as_deref(), Some("steuer"));
-    page.failed(TagsFailure::InUse(vec![RuleSpec {
-        name: None,
-        conditions: RuleConditions::all_of(vec![Condition::new(
-            ConditionKind::Sender,
-            "Company A",
-        )]),
-        extract_number: None,
-        extract_date: None,
-        extract_amount: None,
-        kind: Some("Invoice".to_owned()),
-        tags: BTreeSet::from(["steuer".to_owned()]),
-        filing_pattern: "{year}/{sender}".to_owned(),
-        confirmed: true,
-        enabled: true,
-    }]));
+    page.failed(TagsFailure::InUse(vec![(
+        RuleId::unused_in(&[]),
+        RuleSpec {
+            name: None,
+            conditions: RuleConditions::all_of(vec![Condition::new(
+                ConditionKind::Sender,
+                "Company A",
+            )]),
+            extract_number: None,
+            extract_date: None,
+            extract_amount: None,
+            kind: Some("Invoice".to_owned()),
+            tags: BTreeSet::from(["steuer".to_owned()]),
+            filing_pattern: "{year}/{sender}".to_owned(),
+            confirmed: true,
+            enabled: true,
+        },
+    )]));
     page
 }
 
@@ -140,10 +143,50 @@ fn the_delete_question_has_its_button_and_a_refused_delete_names_the_rules() {
     let mut asking = loaded_page();
     asking.ask_delete("steuer".to_owned());
     assert!(shows(asking, "Remove tag"));
-    assert!(shows(
-        refused_delete(),
-        "‘steuer’ stays because these rules use it: Company A. Take it out there first."
-    ));
+    for label in [
+        "‘steuer’ is used by 1 rule, so it cannot be removed.",
+        "Open rules",
+        "Take out of the rule and remove…",
+        "Click a rule name to open that rule. “Year” means one folder per year of the document.",
+    ] {
+        assert!(shows(refused_delete(), label), "{label}");
+    }
+}
+
+#[test]
+fn the_release_question_shows_the_rule_before_and_after() {
+    let mut asking = refused_delete();
+    asking.ask_release("steuer".to_owned());
+    let app = App::with_tags(asking);
+    let mut sim = simulator(&app);
+    sim.click(button_repeating_the_title("Take out of rules and remove"))
+        .expect("the confirm button");
+    assert!(sim
+        .into_messages()
+        .any(|message| matches!(message, Message::Tags(TagsMessage::ConfirmRelease))));
+}
+
+#[test]
+fn the_buttons_of_the_box_open_the_rules_or_ask_to_release() {
+    let app = App::with_tags(refused_delete());
+    let mut sim = simulator(&app);
+    sim.click("Open rules").expect("the button");
+    sim.click("Take out of the rule and remove…")
+        .expect("the button");
+    let messages: Vec<_> = sim.into_messages().collect();
+    let sent = |wanted: TagsMessage| {
+        messages.iter().any(|message| {
+            matches!(message, Message::FocusPageThen(_, Some(inner)) if **inner == Message::Tags(wanted.clone()))
+        })
+    };
+    assert!(
+        sent(TagsMessage::OpenRules("steuer".to_owned())),
+        "{messages:?}"
+    );
+    assert!(
+        sent(TagsMessage::AskRelease("steuer".to_owned())),
+        "{messages:?}"
+    );
 }
 
 #[test]
@@ -164,6 +207,14 @@ fn escape_closes_the_dialog_first_and_then_the_settings() {
     assert!(app.open_hermes_page().is_some());
     let _ = app.update(Message::Settings(SettingsMessage::Close));
     assert!(app.open_hermes_page().is_none());
+}
+
+#[test]
+fn escape_closes_the_box_of_a_tag_in_use_before_the_settings() {
+    let mut app = App::with_tags(refused_delete());
+    let _ = app.update(Message::Settings(SettingsMessage::Close));
+    assert!(app.tags_for_test().is_some_and(|page| !page.shows_in_use()));
+    assert!(app.open_hermes_page().is_some());
 }
 
 #[test]
@@ -237,24 +288,57 @@ fn matches_snapshot(page: TagsPage, name: &str) {
 }
 
 #[test]
-fn the_open_menu_shows_its_entries_in_full() {
-    let app = App::with_tags(with_sender_group_open()).in_language(Language::German);
-    let mut sim = simulator(&app);
-    sim.point_at(iced::Point::new(907.0, 247.0));
-    let _ = sim.simulate(iced_test::simulator::click());
-    let matches = sim
-        .snapshot(&iced::Theme::Dark)
-        .unwrap()
-        .matches_reference_image("tests/snapshots/menu_open_tags_de.png")
-        .expect("snapshot comparison");
-    assert!(matches, "the view does not match menu_open_tags_de.png");
-}
-
-#[test]
 fn the_view_matches_its_snapshots() {
     for suffix in ["en", "de"] {
         matches_snapshot(with_sender_group_open(), &format!("hermes_tags_{suffix}"));
         matches_snapshot(renaming(), &format!("hermes_tags_rename_{suffix}"));
         matches_snapshot(refused_delete(), &format!("hermes_tags_in_use_{suffix}"));
     }
+}
+
+#[test]
+fn the_open_menu_shows_its_entries_in_full() {
+    let mut page = with_sender_group_open();
+    page.open_row_menu("steuer");
+    matches_snapshot(page, "menu_open_tags_de");
+}
+
+#[test]
+fn a_right_click_on_the_cells_of_an_own_tag_opens_its_menu() {
+    let app = App::with_tags(with_sender_group_open());
+    let mut sim = simulator(&app);
+    sim.point_at(iced::Point::new(750.0, 250.0));
+    sim.simulate([iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
+        iced::mouse::Button::Right,
+    ))]);
+    let wanted = Message::Tags(TagsMessage::OpenRowMenu("steuer".to_owned()));
+    let messages: Vec<_> = sim.into_messages().collect();
+    assert!(
+        messages.iter().any(|message| {
+            *message == wanted
+                || matches!(message, Message::FocusPageThen(_, Some(inner)) if **inner == wanted)
+        }),
+        "{messages:?}"
+    );
+}
+
+#[test]
+fn an_option_tap_opens_the_menu_of_the_own_tag_the_keyboard_is_on() {
+    let mut app = App::with_tags(with_sender_group_open());
+    let _ = app.update(Message::OpenTagsRowMenu);
+    assert!(app
+        .tags_for_test()
+        .is_some_and(|page| page.row_menu().is_none()));
+
+    // Rows with a key: the switch, the search, the head of the own tags, then "steuer".
+    let _ = app.update(Message::Settings(SettingsMessage::SetFocus(
+        ncrs_settings::focus::Focus::in_rows(3),
+    )));
+    let _ = app.update(Message::OpenTagsRowMenu);
+    assert_eq!(
+        app.tags_for_test()
+            .and_then(|page| page.row_menu())
+            .map(|menu| menu.tag.as_str()),
+        Some("steuer")
+    );
 }

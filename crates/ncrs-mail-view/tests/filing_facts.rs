@@ -81,7 +81,7 @@ fn filing_marked_mails_moves_all_of_them_to_the_chosen_folder() {
     send(&mut state, Message::ToggleMark, &ctx);
     send(&mut state, Message::ToggleMark, &ctx);
     send(&mut state, Message::RowMenuPicked(RowEntry::File), &ctx);
-    send(&mut state, Message::MenuEnter, &ctx);
+    send(&mut state, Message::MenuChoice(1), &ctx);
     let mails = match &state.move_picker().unwrap().purpose {
         PickerPurpose::Move(mails) => mails.clone(),
         other => panic!("{other:?}"),

@@ -193,7 +193,7 @@ fn run_delete_row(ops: &mut Ops, index: usize, ctx: &FlowCtx<'_>) -> Outcome {
         )
     });
     actions(vec![
-        Action::SetJobProgress(fs::transfer::Tick { done: index, total }),
+        Action::SetJobProgress(fs::transfer::Tick::items(index, total)),
         Action::StartJob(StartJob { job, build }),
     ])
 }

@@ -126,7 +126,7 @@ fn each_key_card_shows_its_own_prompt() {
     });
     assert!(shows(
         &confirmation,
-        "Type block 4 (the highlighted four characters) to show that you saved the key."
+        "Type block 4 (the highlighted four characters) to show that you saved the key. Then Continue turns on."
     ));
     assert!(shows(&confirmation, "Copy"));
 

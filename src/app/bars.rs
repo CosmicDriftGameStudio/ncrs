@@ -134,7 +134,7 @@ impl App {
         let hints = [
             (send_key, self.lang.text(Msg::ActionSendByMail).to_owned()),
             (
-                "\u{2325}".to_owned(),
+                ncrs_ui_kit::format::menu_key_label().to_owned(),
                 self.lang.text(Msg::MailViewHintMenu).to_owned(),
             ),
             (
@@ -180,7 +180,7 @@ impl App {
                 self.lang.text(Msg::MailViewHintMark).to_owned(),
             ),
             (
-                "\u{2325}".to_owned(),
+                ncrs_ui_kit::format::menu_key_label().to_owned(),
                 self.lang.text(Msg::MailViewHintMenu).to_owned(),
             ),
             (
@@ -235,7 +235,9 @@ impl App {
     }
 
     pub(in crate::app) fn search_status(&self) -> Option<String> {
-        let status = self.search.status(self.search_has_keys())?;
+        let status = self
+            .search
+            .status_with_hermes(self.search_has_keys(), self.lang)?;
         if status.is_empty() {
             return self
                 .search
@@ -267,7 +269,7 @@ impl App {
     /// along it is, how many wait, and whether Escape will stop it.
     pub(in crate::app) fn job_status(&self) -> Option<statusbar::JobStatus> {
         let Some(running) = self.jobs.running() else {
-            if let Some(tick) = self.space_progress {
+            if let Some(tick) = self.space_progress.as_ref() {
                 return Some(statusbar::JobStatus {
                     label: self.lang.text(Msg::SpaceTabTitle),
                     done: tick.done,
@@ -306,7 +308,7 @@ impl App {
         // The tick from the blocking thread, not a row counter: F5 on one
         // directory with fifty thousand files is one row and fifty thousand
         // items, and the bar has to say the second number.
-        let (done, total) = match self.job_progress {
+        let (done, total) = match &self.job_progress {
             Some(tick) => (tick.done, tick.total),
             None => (0, running.total.unwrap_or(0)),
         };
@@ -318,7 +320,10 @@ impl App {
             // Escape belongs to the prompt while one is open, so the hint is
             // only true when nothing else is claiming the key.
             abortable: self.ops.prompt.is_none() && !self.ops.conflict_is_open(),
-            detail: None,
+            detail: self
+                .ops
+                .running_progress()
+                .and_then(|shown| ncrs_ops::transfer::view::status_detail(&shown, self.lang)),
         })
     }
 
@@ -464,9 +469,21 @@ impl App {
         })
     }
 
-    pub(in crate::app) fn hermes_line(&self) -> Option<String> {
+    pub(in crate::app) fn hermes_line(&self) -> Option<statusbar::HermesStatusLine<Message>> {
         let cursor = self.active_panel().selected_entry()?;
-        ncrs_hermes_ui::hermes_line(&self.hermes, Some(&cursor.path), self.lang)
+        let line = ncrs_hermes_ui::hermes_line(&self.hermes, Some(&cursor.path), self.lang)?;
+        let question = line.is_question.then(|| statusbar::QuestionAnswer {
+            explanation: line.explanation,
+            key: self.keymap.shortcut_label(&Message::FilingStatus(
+                ncrs_hermes_ui::FilingStatusMessage::OpenQuestion,
+            )),
+            link: self.lang.text(Msg::StatusAnswerQuestion).to_owned(),
+            on_press: Message::FilingStatus(ncrs_hermes_ui::FilingStatusMessage::OpenQuestion),
+        });
+        Some(statusbar::HermesStatusLine {
+            text: line.text,
+            question,
+        })
     }
 
     pub(in crate::app) fn title_bar_view(&self) -> Element<'_, Message> {

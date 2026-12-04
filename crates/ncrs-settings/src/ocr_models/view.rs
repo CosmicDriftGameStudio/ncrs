@@ -7,6 +7,9 @@ use iced::widget::{column, text};
 use iced::{Element, Size};
 
 use crate::message::OcrModelsMessage;
+use crate::model_details::{
+    details_fold, details_key_hint, overview_line, DeleteAction, ModelDetails,
+};
 use ncrs_i18n::fill_template;
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::format;
@@ -44,12 +47,10 @@ pub fn view<'a>(
         );
     }
     let line_chars = frame::content_chars(SIZE, window, 0.0);
-    let intro = if card.is_installed() {
-        text(lang.text(Msg::OcrModelsInstalledState))
-            .size(font_size::BODY)
-            .color(palette.success)
-            .into()
-    } else {
+    if card.is_installed() {
+        return installed_view(card, focus, window, lang, palette);
+    }
+    let intro = {
         let all_files: u64 = OCR_MODEL_FILES.iter().map(|file| file.size).sum();
         let mut intro = fill_template(
             lang.text(Msg::OcrModelsIntro),
@@ -122,9 +123,6 @@ pub fn view<'a>(
         body = body.push(error_line(error_text(error, lang), palette));
     }
 
-    if card.is_installed() {
-        return single_button_card(body.into(), Msg::DialogClose, focus, window, lang, palette);
-    }
     let download = (!card.is_downloading()).then_some(OcrModelsMessage::Download);
     let cancel = (!card.is_downloading()).then_some(OcrModelsMessage::Close);
     let frame = Frame::new(
@@ -160,6 +158,114 @@ pub fn view<'a>(
     } else {
         frame.on_close(OcrModelsMessage::Close).into_element()
     }
+}
+
+/// The focus of "Im Panel zeigen" on the installed card.
+pub const SHOW_IN_PANEL_FOCUS: usize = 1;
+
+fn installed_view<'a>(
+    card: &OcrModelsCard,
+    focus: usize,
+    window: Size,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let line_chars = frame::content_chars(SIZE, window, 0.0);
+    let all_files: u64 = OCR_MODEL_FILES.iter().map(|file| file.size).sum();
+    let shown_size = format::size_shown(all_files, lang);
+    let overview = overview_line(lang.text(Msg::OcrModelsInstalledState), palette);
+    let mut lines: Vec<Element<'a, Message>> = Vec::new();
+    for file in &OCR_MODEL_FILES {
+        let size = format::size_shown(file.size, lang);
+        lines.push(detail_line(
+            fill_template(
+                lang.text(Msg::OcrModelsFile),
+                &[("{name}", file.name), ("{size}", size.as_str())],
+            ),
+            line_chars,
+            palette,
+        ));
+        lines.push(kit::one_line(
+            checksum_line(lang.text(Msg::OcrModelsChecksum), file.sha256, line_chars),
+            palette,
+        ));
+    }
+    if let Some(target) = card.target() {
+        lines.push(detail_line(
+            fill_template(
+                lang.text(Msg::OcrModelsTarget),
+                &[("{folder}", &target.to_string_lossy())],
+            ),
+            line_chars,
+            palette,
+        ));
+    }
+    lines.push(paragraph(
+        fill_template(
+            lang.text(Msg::OcrModelsSource),
+            &[("{project}", OCR_MODELS_PROJECT)],
+        ),
+        palette,
+    ));
+    let copy_buttons = card
+        .target()
+        .map(|_| {
+            (
+                lang.text(Msg::ModelDetailsCopyPath).to_owned(),
+                OcrModelsMessage::CopyPath,
+            )
+        })
+        .into_iter()
+        .collect();
+    let details = details_fold(
+        ModelDetails {
+            label: lang.text(Msg::ModelDetailsLabelOcr).to_owned(),
+            open: card.details_are_open(),
+            on_toggle: OcrModelsMessage::SetDetails(!card.details_are_open()),
+            lines,
+            copy_buttons,
+            delete: Some(DeleteAction {
+                label: lang.text(Msg::ModelDetailsDelete).to_owned(),
+                on_press: OcrModelsMessage::Delete,
+                note: fill_template(
+                    lang.text(Msg::ModelDetailsDeleteNoteOcr),
+                    &[("{size}", shown_size.as_str())],
+                ),
+            }),
+        },
+        palette,
+    );
+    let body = column![overview, details].spacing(spacing::LINE_GAP);
+    Frame::new(
+        lang.text(Msg::OcrModelsTitleInstalled),
+        body,
+        SIZE,
+        window,
+        lang,
+        palette,
+    )
+    .buttons(vec![
+        kit::button(
+            lang.text(Msg::ModelDetailsShowInPanel),
+            card.first_model_file()
+                .map(|_| OcrModelsMessage::ShowInPanel),
+            Tone::filled_if(focus == SHOW_IN_PANEL_FOCUS),
+            palette,
+        ),
+        kit::button(
+            lang.text(Msg::DialogClose),
+            Some(OcrModelsMessage::Close),
+            Tone::filled_if(focus == CANCEL_FOCUS),
+            palette,
+        ),
+    ])
+    .on_close(OcrModelsMessage::Close)
+    .page_hints(details_key_hint(card.details_are_open()))
+    .hints(KeyHints {
+        enter: false,
+        tab: true,
+    })
+    .into_element()
 }
 
 /// Only the hash is shortened, so the label in front of it always stays whole.

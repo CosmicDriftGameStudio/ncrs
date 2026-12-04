@@ -27,49 +27,46 @@ fn idle() -> HermesStatus {
     }
 }
 
-fn now_rows(status: Option<HermesStatus>) -> Vec<SettingRow<'static, Message>> {
-    let page = ActivityPage::new();
-    groups(
-        &page,
+fn board_of(page: &ActivityPage, status: Option<HermesStatus>) -> Board<'static> {
+    board(
+        page,
         status,
         None,
         Path::new(""),
         Language::German,
         &Palette::default(),
     )
-    .into_iter()
-    .next()
-    .unwrap()
-    .rows
 }
 
-#[test]
-fn the_mailbox_line_names_the_last_sync_before_the_accounts_with_trouble() {
-    let mut page = ActivityPage::new();
-    page.set_mail_synced_at(Some(
-        SystemTime::UNIX_EPOCH + Duration::from_secs(86_400 * 3),
-    ));
-    let rows_of = |shown: &ActivityPage| {
-        groups(
-            shown,
-            Some(idle()),
-            None,
-            Path::new(""),
-            Language::German,
-            &Palette::default(),
-        )
+fn now_rows(status: Option<HermesStatus>) -> Vec<SettingRow<'static, Message>> {
+    board_of(&ActivityPage::new(), status)
+        .groups
         .into_iter()
         .next()
         .unwrap()
         .rows
+}
+
+#[test]
+fn the_mailbox_line_names_the_last_sync_and_then_the_accounts_with_trouble() {
+    let mut page = ActivityPage::new();
+    page.set_mail_synced_at(Some(
+        SystemTime::UNIX_EPOCH + Duration::from_secs(86_400 * 3),
+    ));
+    let status_line = |shown: &ActivityPage| {
+        board_of(shown, Some(idle()))
+            .groups
+            .into_iter()
+            .next()
+            .unwrap()
+            .rows
+            .pop()
+            .unwrap()
+            .label
     };
-    let calm = rows_of(&page);
-    assert!(calm[1].label.starts_with("Postfächer: Abgleich "));
-    assert!(!calm[1].label.ends_with(SEGMENT_SEPARATOR));
+    assert!(status_line(&page).starts_with("Hermes bereit \u{b7} Postfächer: Abgleich "));
     page.set_mailbox_trouble(vec!["Firma: Passwort abgelehnt".to_owned()]);
-    let troubled = rows_of(&page);
-    assert!(troubled[1].label.starts_with("Postfächer: Abgleich "));
-    assert!(troubled[1].label.ends_with(SEGMENT_SEPARATOR));
+    assert!(status_line(&page).ends_with(&format!("{SEGMENT_SEPARATOR}Firma: Passwort abgelehnt")));
 }
 
 #[test]
@@ -81,23 +78,12 @@ fn a_running_first_read_is_a_line_of_its_own_above_the_status_line() {
         of: 2876,
         minutes_left: Some(6),
     }));
-    let rows = groups(
-        &page,
-        Some(idle()),
-        None,
-        Path::new(""),
-        Language::German,
-        &Palette::default(),
-    )
-    .into_iter()
-    .next()
-    .unwrap()
-    .rows;
+    let rows = board_of(&page, Some(idle())).groups.remove(0).rows;
     assert_eq!(
         rows[0].label,
         "Privat: Abgleich 412 von 2.876 \u{b7} etwa 6 min"
     );
-    assert_eq!(rows[1].label, "Hermes liest Mails … \u{b7} bereit");
+    assert_eq!(rows[1].label, "Hermes liest Mails… \u{b7} bereit");
 }
 
 #[test]
@@ -105,31 +91,32 @@ fn an_idle_hermes_says_its_word_and_leaves_no_empty_row() {
     let rows = now_rows(Some(idle()));
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].label, "Hermes bereit");
-    // a row without a link is a note: it shows the line as its text, not as an empty title
-    assert_eq!(rows[0].description.as_deref(), Some("Hermes bereit"));
 }
 
 #[test]
-fn files_that_wait_are_a_link_to_their_questions() {
-    let rows = now_rows(Some(HermesStatus {
-        waiting: 2,
-        ..idle()
-    }));
-
-    assert!(rows[0]
+fn files_that_wait_are_a_line_under_waits_for_you_with_a_link_to_their_questions() {
+    let board = board_of(
+        &ActivityPage::new(),
+        Some(HermesStatus {
+            waiting: 2,
+            ..idle()
+        }),
+    );
+    let waiting = &board.groups[1];
+    assert!(waiting
+        .title
+        .contains(Language::German.text(Msg::ActivityPageWaitingPinned)));
+    assert!(waiting.rows[0]
         .key
         .as_ref()
         .is_some_and(|key| *key == RowKey::Buttons(vec![send(ActivityMessage::OpenWaiting)])));
+    assert_eq!(board.entries.last(), Some(&Some(Entry::Files)));
 }
 
 #[test]
 fn a_hermes_that_is_off_says_so_in_the_label() {
     let rows = now_rows(None);
     assert_eq!(rows[0].label, Language::German.text(Msg::ActivityPageOff));
-    assert_eq!(
-        rows[0].description.as_deref(),
-        Some(Language::German.text(Msg::ActivityPageOff))
-    );
 }
 
 fn plain_mail(file: &str) -> ActivityMail {
@@ -153,6 +140,7 @@ fn run_of_mails(mail: MailRun) -> ActivityBatch {
         undone_at: None,
         moves: Vec::new(),
         stayed: Vec::new(),
+        stayed_why: Vec::new(),
         name: None,
         mail: Some(mail),
     }

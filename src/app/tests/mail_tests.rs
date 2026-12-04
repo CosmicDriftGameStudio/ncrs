@@ -414,6 +414,17 @@ mod one_mail {
     }
 
     #[tokio::test]
+    async fn the_undo_of_a_plan_run_opens_the_activity_page_and_waits_for_its_runs() {
+        let mut app = app_with_one_mail();
+        let run = ncrs_index::BatchId::from_number(7);
+        app.hermes.activity = None;
+        drop(app.update(Message::from(ncrs_hermes_ui::Message::Activity(
+            ncrs_hermes_ui::ActivityMessage::AskUndo(run),
+        ))));
+        assert_eq!(app.hermes.undo_to_ask, Some(run));
+    }
+
+    #[tokio::test]
     async fn the_files_filed_by_hand_are_told_in_the_status_line_with_their_folder() {
         let mut app = app_with_one_mail();
         let placed = std::env::temp_dir().join("aw7-filed").join("invoice.pdf");

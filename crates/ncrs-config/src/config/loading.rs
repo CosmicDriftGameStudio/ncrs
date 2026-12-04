@@ -146,6 +146,7 @@ pub fn parse_config(source: &str, path: &Path, home: Option<&Path>) -> Result<Co
                     line: line_at(source.as_bytes(), err.span.start),
                     reason: err.reason,
                 })?;
+        config.role_origins = configured.origins(vscode.as_ref().map(|layer| &layer.theme));
         config.vscode_warning = vscode.and_then(|layer| {
             Some(VscodeWarning {
                 path: path.to_path_buf(),

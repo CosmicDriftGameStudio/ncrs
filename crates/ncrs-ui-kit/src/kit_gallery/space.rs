@@ -115,6 +115,7 @@ fn the_confirm_dialog_and_the_keyed_chip_look_the_same() {
         Confirm {
             title: "Delete 6 folders for good?".to_owned(),
             body: "These are made again by their tools. There is no undo.".to_owned(),
+            note: None,
             list: Some(list),
             cancel: ConfirmButton {
                 label: "Cancel",

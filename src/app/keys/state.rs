@@ -27,6 +27,17 @@ impl App {
         input.permissions_dialog = state.permissions_dialog;
         input.batch_rename_dialog = state.batch_rename_dialog;
         input.settings = self.settings_shown() && !self.blocking_overlay_is_open();
+        input.tags_menu_key = input.settings
+            && self
+                .settings
+                .page
+                .as_ref()
+                .is_some_and(|page| page.feature == ncrs_config::SettingsFeature::Tags)
+            && self
+                .hermes
+                .tags
+                .as_ref()
+                .is_some_and(|page| !page.dialog_is_open() && page.row_menu().is_none());
         input.monitor = state.monitor;
         input.viewer = state.viewer;
         input.notes = self.notes_shown() && !self.blocking_overlay_is_open();
@@ -84,9 +95,34 @@ impl App {
             .is_some_and(ContextMenu::submenu_is_open);
         let confirm_again = self.hermes.confirm_again.is_some();
         let hermes_dialog = self.hermes_dialog_keys();
+        let activity_open = self.settings_shown()
+            && self.hermes.open_page() == Some(HermesPage::Activity)
+            && self.hermes.activity.is_some();
+        let read_errors_open =
+            self.settings_shown() && self.hermes.open_page() == Some(HermesPage::Inspection);
+        let saved_query_edit = self.settings_shown()
+            && self
+                .hermes
+                .saved_queries
+                .as_ref()
+                .is_some_and(ncrs_hermes_ui::saved_queries::SavedQueries::edit_is_open);
         let activity_page = self.settings_shown()
             && self.hermes.open_page() == Some(HermesPage::Activity)
             && ncrs_hermes_ui::enter_has_work(&self.hermes);
+        let tags_menu = self.settings_shown()
+            && self
+                .hermes
+                .tags
+                .as_ref()
+                .is_some_and(|page| page.row_menu().is_some());
+        let appearance_page = self.settings_shown()
+            && self.settings.page.as_ref().is_some_and(|page| {
+                matches!(
+                    page.feature,
+                    crate::messages::SettingsFeature::Look
+                        | crate::messages::SettingsFeature::Index
+                )
+            });
         let path_editing =
             self.panels.path_field.is_some() || self.panels.renaming_side().is_some();
         let command_line = self.command_line.is_focused();
@@ -110,7 +146,9 @@ impl App {
         let about = self.about.is_some();
         let ocr_models = self.settings.ocr_models.is_some();
         let ai_model = self.settings.ai_card_is_shown();
+        let model_details_keys = self.settings.model_card_has_details();
         let grant_dialog = self.grant_dialog;
+        let trial_dialog = self.store.locked_dialog().is_some();
         let connect_dialog = self.remote_ui.dialog.is_some();
         let compare_dialog = self.compare.dialog_is_open();
         let settings = self.settings_shown();
@@ -189,6 +227,11 @@ impl App {
             confirm_again,
             hermes_dialog,
             activity_page,
+            saved_query_edit,
+            activity_open,
+            read_errors_open,
+            tags_menu,
+            appearance_page,
             path_editing,
             command_line,
             search,
@@ -203,7 +246,9 @@ impl App {
             about,
             ocr_models,
             ai_model,
+            model_details_keys,
             grant_dialog,
+            trial_dialog,
             connect_dialog,
             compare_dialog,
             settings,

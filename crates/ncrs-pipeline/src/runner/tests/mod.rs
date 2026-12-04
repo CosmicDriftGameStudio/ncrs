@@ -175,6 +175,11 @@ fn nothing_busy(report: &Snapshot) -> bool {
     busy_count(report) == 0
 }
 
+/// A file that holds no text is noted as a read error on purpose; any other entry is a failure.
+fn only_no_text_notes(errors: &[ErrorEntry]) -> bool {
+    errors.iter().all(|entry| entry.message == NO_TEXT)
+}
+
 fn is_idle(snapshot: &Snapshot) -> bool {
     snapshot.state == RunnerState::Idle
 }
@@ -752,6 +757,7 @@ fn dropping_a_runner_right_after_the_start_does_not_hang() {
 mod archive_fields;
 
 mod gone_tests;
+mod no_text_tests;
 mod reading_tests;
 use reading_tests::{archive_scan, first_document_status, reviewed_once, FixedText};
 mod ai_late_tests;

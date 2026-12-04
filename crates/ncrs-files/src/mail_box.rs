@@ -83,9 +83,9 @@ impl MailBlock {
 impl MailStep {
     fn label(self) -> Msg {
         match self {
-            MailStep::ReadStoredText => Msg::FileMailBoxReadStored,
+            MailStep::ReadStoredText => Msg::MailViewReadStored,
             MailStep::ReadLabels => Msg::SettingsAccountsLabelsReadTitle,
-            MailStep::RemoveFromIndex => Msg::FileMailBoxRemoveStored,
+            MailStep::RemoveFromIndex => Msg::SearchMailRemoveFromIndex,
             MailStep::OpenAccounts => Msg::MailViewOpenAccounts,
         }
     }

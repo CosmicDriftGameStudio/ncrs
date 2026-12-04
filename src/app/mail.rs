@@ -191,6 +191,7 @@ impl App {
         ctx.save_folder = self.mail_save_folder();
         ctx.home.clone_from(&self.home);
         ctx.images_always.clone_from(&self.mail_images_always);
+        ctx.explanation_hidden = self.filing_explanation_hidden;
         ctx.sync_failures.clone_from(&self.mail_last_read.failures);
         Some(ctx)
     }
@@ -292,8 +293,10 @@ impl App {
             space_key: self.monitor.space.key.as_str(),
             home: &self.home,
             plan_sources,
+            targets: &self.hermes.filing_config.targets,
             panel_active: self.shown_tab != ShownTab::Panels
                 || self.panels.active == self.mail_side,
+            explanation_hidden: self.filing_explanation_hidden,
         }
     }
 
@@ -800,8 +803,19 @@ impl App {
                 self.shown_tab = ShownTab::Panels;
                 self.reveal_file(&path)
             }
-            Ask::OpenAccounts { .. } => {
-                self.show_setting(crate::messages::SettingsFeature::Servers, None)
+            Ask::OpenAccounts { account } => {
+                let opened = self.show_setting(crate::messages::SettingsFeature::Servers, None);
+                match account {
+                    Some(id) => {
+                        let chosen = self.update(Message::Settings(
+                            crate::messages::SettingsMessage::Accounts(
+                                ncrs_settings::accounts::AccountsMessage::Select(id),
+                            ),
+                        ));
+                        Task::batch([opened, chosen])
+                    }
+                    None => opened,
+                }
             }
             Ask::ShowActivity => self.show_hermes_page(HermesPage::Activity),
             Ask::ShowMail(id) => self.show_mail(id),
@@ -811,6 +825,14 @@ impl App {
                 self.mail_last_read.failures.clear();
                 self.mail_last_read.progress = None;
                 self.mail_last_read.generation += 1;
+                Task::none()
+            }
+            Ask::SetExplanationHidden(hidden) => {
+                if let Some(path) = self.config_path.as_deref() {
+                    let _written =
+                        ncrs_config::config::write_filing_explanation_hidden(path, hidden);
+                }
+                self.filing_explanation_hidden = hidden;
                 Task::none()
             }
             Ask::AllowImagesFrom(sender) => {

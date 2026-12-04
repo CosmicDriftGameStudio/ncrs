@@ -50,6 +50,7 @@ pub fn confirm_open_file(ops: &mut Ops) -> Outcome {
 /// `focus` is the button Enter would press.
 pub fn view<'a>(
     name: &str,
+    folder: &str,
     focus: usize,
     window: Size,
     lang: Language,
@@ -60,10 +61,14 @@ pub fn view<'a>(
         lang.text(Msg::OpenFileTitle),
         &[("{name}", &format::ellipsize_middle(name, line_chars))],
     );
-    let content = column![kit::paragraph(
-        lang.text(Msg::OpenFileHint).to_owned(),
-        palette
-    )]
+    let location = fill_template(
+        lang.text(Msg::OpenFileFolder),
+        &[("{folder}", &format::ellipsize_middle(folder, line_chars))],
+    );
+    let content = column![
+        kit::paragraph(lang.text(Msg::OpenFileHint).to_owned(), palette),
+        kit::dim_line(location, palette),
+    ]
     .spacing(spacing::LINE_GAP);
     let choice = |label: &'static str, message: OpsMessage, own_focus: usize| {
         let tone = Tone::filled_if(focus == own_focus);
@@ -91,5 +96,6 @@ pub fn view<'a>(
             enter: true,
             tab: true,
         })
+        .tab_between_buttons()
         .into_element()
 }

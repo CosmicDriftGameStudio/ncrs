@@ -1,6 +1,6 @@
 use super::fixtures::{listed, page, rule_id, spec};
 use super::*;
-use ncrs_index::{Index, RuleConditions};
+use ncrs_index::{Condition, ConditionKind, Index, RuleConditions};
 use std::collections::BTreeSet;
 
 #[test]
@@ -516,4 +516,24 @@ fn a_rule_without_a_name_is_called_by_what_it_looks_for() {
     assert_eq!(title(&spec), "Company A, invoice");
     spec.name = Some("Bills".to_owned());
     assert_eq!(title(&spec), "Bills");
+}
+
+#[test]
+fn a_tag_filter_lists_only_the_rules_that_ask_for_the_tag() {
+    let tagged = |id| {
+        let mut row = listed(id, 0);
+        row.rule.spec = spec(RuleConditions::all_of(vec![Condition::new(
+            ConditionKind::Tag,
+            "Steuer",
+        )]));
+        row
+    };
+    let (asking, other) = (tagged(1), listed(2, 1));
+
+    let mut page = RulesPage::new().with_tag_filter(Some("steuer".to_owned()));
+    assert!(page.is_shown(&asking), "the tag is compared by its name");
+    assert!(!page.is_shown(&other));
+
+    page.clear_tag_filter();
+    assert!(page.is_shown(&other));
 }

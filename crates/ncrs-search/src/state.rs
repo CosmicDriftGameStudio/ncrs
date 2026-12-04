@@ -73,11 +73,16 @@ impl Search {
             .view
             .as_ref()
             .map_or(HIT_LIST_ROW_HEIGHT, SearchView::row_height);
-        layout::search_visible_rows(
+        let more = self
+            .view
+            .as_ref()
+            .map_or(layout::SearchMore::Folded, SearchView::search_more);
+        layout::search_visible_rows_with(
             window,
             bar_height,
             self.filtered(),
             self.in_files(),
+            more,
             row_height,
         )
     }

@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+pub mod pace;
+pub mod same_names;
+pub mod same_view;
 pub mod view;
 
 pub use crate::message::TransferDialogMessage;
@@ -38,11 +41,36 @@ pub enum Policy {
     #[default]
     Ask,
     Overwrite,
+    /// Merge folders, and replace only the files whose source is newer.
+    OverwriteIfNewer,
     Skip,
+    /// Number the new entry beside the old one.
+    KeepBoth,
 }
 
 impl Policy {
-    pub const ALL: [Self; 3] = [Self::Ask, Self::Overwrite, Self::Skip];
+    pub const ALL: [Self; 5] = [
+        Self::Ask,
+        Self::Overwrite,
+        Self::OverwriteIfNewer,
+        Self::Skip,
+        Self::KeepBoth,
+    ];
+
+    /// The next one in the order of [`Self::ALL`], the last one back to the first.
+    pub fn next(self) -> Self {
+        let at = Self::ALL
+            .iter()
+            .position(|policy| *policy == self)
+            .unwrap_or_default();
+        Self::ALL.get(at + 1).copied().unwrap_or(Self::Ask)
+    }
+
+    /// Whether a server or an archive as target can carry the policy out. They
+    /// know only asking, overwriting and skipping.
+    pub const fn works_everywhere(self) -> bool {
+        !matches!(self, Self::OverwriteIfNewer | Self::KeepBoth)
+    }
 
     /// What the filesystem layer does with the first row. `Ask` lets it fail
     /// on a taken name, which is what opens the question.
@@ -50,7 +78,9 @@ impl Policy {
         match self {
             Self::Ask => OnConflict::Fail,
             Self::Overwrite => OnConflict::Overwrite,
+            Self::OverwriteIfNewer => OnConflict::OverwriteIfNewer,
             Self::Skip => OnConflict::Skip,
+            Self::KeepBoth => OnConflict::KeepBoth,
         }
     }
 
@@ -59,7 +89,9 @@ impl Policy {
         match self {
             Self::Ask => None,
             Self::Overwrite => Some(OnConflict::Overwrite),
+            Self::OverwriteIfNewer => Some(OnConflict::OverwriteIfNewer),
             Self::Skip => Some(OnConflict::Skip),
+            Self::KeepBoth => Some(OnConflict::KeepBoth),
         }
     }
 }
@@ -326,6 +358,10 @@ pub struct TransferDialog {
     policy: Policy,
     scan: Option<Scan>,
     conflicts: Option<usize>,
+    /// The names the target has, with both sides, once they are known.
+    same_names: Vec<same_names::SameName>,
+    /// What the sources of the listed names are, read when the list opens.
+    source_facts: Vec<Option<same_names::Facts>>,
     edit: u64,
     list_open: bool,
     refusal: Option<Refusal>,
@@ -362,6 +398,8 @@ impl TransferDialog {
             policy: Policy::default(),
             scan: None,
             conflicts: None,
+            same_names: Vec::new(),
+            source_facts: Vec::new(),
             edit: 0,
             list_open: false,
             refusal: None,
@@ -480,6 +518,36 @@ impl TransferDialog {
 
     pub fn toggle_list(&mut self) {
         self.list_open = !self.list_open;
+        if self.list_open && self.source_facts.is_empty() {
+            self.source_facts = self
+                .sources
+                .iter()
+                .take(LISTED_NAMES)
+                .map(|source| same_names::Facts::of(source))
+                .collect();
+        }
+    }
+
+    /// The names the target has already, with what each side holds.
+    pub fn same_names(&self) -> &[same_names::SameName] {
+        &self.same_names
+    }
+
+    /// What the source of the listed name at `index` is; empty until the list was opened.
+    pub fn source_facts(&self, index: usize) -> Option<same_names::Facts> {
+        self.source_facts.get(index).copied().flatten()
+    }
+
+    pub fn set_same_names(&mut self, edit: u64, names: Vec<same_names::SameName>) {
+        if edit == self.edit {
+            self.conflicts = Some(names.len());
+            self.same_names = names;
+        }
+    }
+
+    /// The next policy, for the key that turns through them.
+    pub fn next_policy(&mut self) {
+        self.policy = self.policy.next();
     }
 
     pub const fn refusal(&self) -> Option<Refusal> {
@@ -498,6 +566,7 @@ impl TransferDialog {
         self.stop_conflicts = Arc::new(AtomicBool::new(false));
         self.edit = self.edit.wrapping_add(1);
         self.conflicts = None;
+        self.same_names.clear();
         self.refusal = None;
     }
 

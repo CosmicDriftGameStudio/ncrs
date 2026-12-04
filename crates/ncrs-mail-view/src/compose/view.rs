@@ -17,7 +17,7 @@ use ncrs_ui_kit::compare_cell::CompareCell;
 use ncrs_ui_kit::confirm::ConfirmButton;
 use ncrs_ui_kit::file_row::{file_row, RowExtras, SizeProgress};
 use ncrs_ui_kit::format::{
-    ellipsize_middle, fit_middle, home_relative, size_compact, MONOSPACE_EM,
+    ellipsize_keeping_folder, fit_middle, home_relative, size_compact, MONOSPACE_EM,
 };
 use ncrs_ui_kit::git_mark::GitCell;
 use ncrs_ui_kit::hermes_state::HermesFileState;
@@ -99,12 +99,13 @@ fn buttons<'a>(
     ctx: ViewCtx<'a>,
     is_enabled: bool,
     account_ready: bool,
+    accounts_in_head: bool,
     send_is_main: bool,
 ) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
     let press = |message: ComposeMessage| is_enabled.then_some(message);
     // Sending stays pressable: the account may have been fixed in the meantime.
-    let accounts_first = (!account_ready).then(|| {
+    let accounts_first = (!account_ready && !accounts_in_head).then(|| {
         kit::button(
             ctx.lang.text(Msg::MailViewComposeOpenAccounts),
             press(ComposeMessage::OpenAccounts),
@@ -147,11 +148,7 @@ fn buttons<'a>(
         .into()
 }
 
-fn head<'a>(
-    form: &'a Compose,
-    ctx: ViewCtx<'a>,
-    account_ready: bool,
-) -> Element<'a, ComposeMessage> {
+fn head<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
     let (tone, actions) = match &form.phase {
         Phase::Editing => (HeadTone::Plain, Vec::new()),
@@ -171,7 +168,7 @@ fn head<'a>(
         ),
         Phase::NotSent { failure, .. } => {
             let mut actions = Vec::new();
-            if failure.needs_account() && account_ready {
+            if failure.needs_account() {
                 actions.push(kit::small_button(
                     ctx.lang.text(Msg::MailViewComposeOpenAccounts),
                     Some(ComposeMessage::OpenAccounts),
@@ -216,6 +213,9 @@ fn from_choice<'a>(
     form: &'a Compose,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, ComposeMessage> {
+    let chosen_cannot_send = !form.is_sent()
+        && !head_names_account_trouble(form)
+        && !state.account_state(&form.account).is_ready();
     let choices = form
         .shown
         .accounts
@@ -227,7 +227,10 @@ fn from_choice<'a>(
                 chip: &account.chip,
                 address: &account.address,
                 provider: &account.provider,
-                trouble: if form.is_sent() || head_names_account_trouble(form) {
+                trouble: if form.is_sent()
+                    || head_names_account_trouble(form)
+                    || (chosen && chosen_cannot_send)
+                {
                     ""
                 } else {
                     &account.trouble
@@ -259,29 +262,13 @@ fn from_choice<'a>(
             .align_y(alignment::Vertical::Center)
             .into()
         });
-    let chosen_cannot_send = !form.is_sent()
-        && !head_names_account_trouble(form)
-        && !state.account_state(&form.account).is_ready();
     let closed_note = chosen_cannot_send.then(|| {
-        row![
-            kit::dim(
-                ctx.lang
-                    .text(Msg::MailViewComposeAccountCannotSend)
-                    .to_owned(),
-                ctx.palette,
-            ),
-            text("\u{b7}")
-                .size(font_size::BODY)
-                .color(ctx.palette.dim_text),
-            kit::text_link(
-                ctx.lang.text(Msg::MailViewComposeOpenAccounts),
-                ComposeMessage::OpenAccounts,
-                ctx.palette,
-            ),
-        ]
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center)
-        .into()
+        kit::dim(
+            ctx.lang
+                .text(Msg::MailViewComposeAccountCannotSend)
+                .to_owned(),
+            ctx.palette,
+        )
     });
     from_select(
         FromSelect {
@@ -402,7 +389,9 @@ fn attachment_detail(file: &Attachment, ctx: ViewCtx<'_>, room_chars: usize) -> 
         .path
         .parent()
         .filter(|_| file.filed_in.is_some())
-        .map(|folder| ellipsize_middle(&home_relative(folder, ctx.home), folder_room.max(8)))
+        .map(|folder| {
+            ellipsize_keeping_folder(&home_relative(folder, ctx.home), folder_room.max(8))
+        })
         .into_iter()
         .collect();
     if let Some(words) = by_f5 {
@@ -620,7 +609,7 @@ pub fn page<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Elemen
         palette,
     );
     let mut content = column![
-        head(form, ctx, state.account_state(&form.account).is_ready()),
+        head(form, ctx),
         from_choice(state, form, ctx),
         address_row(
             form,
@@ -660,6 +649,7 @@ pub fn page<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Elemen
             ctx,
             !form.is_sending(),
             state.account_state(&form.account).is_ready(),
+            head_names_account_trouble(form),
             !matches!(
                 form.phase,
                 Phase::NotSent {

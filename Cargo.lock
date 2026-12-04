@@ -5231,6 +5231,7 @@ dependencies = [
 name = "ncrs-settings"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "iced",
  "iced_test",
  "jsonc-parser",

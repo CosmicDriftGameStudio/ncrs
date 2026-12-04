@@ -122,6 +122,9 @@ pub struct InputState {
     /// The Platz tab is up and neither the filter, its menu nor its confirm has the keys: an
     /// Option tap opens the menu of the row.
     pub space_menu_key: bool,
+    /// The tags page of the settings is up with nothing over it: an Option tap opens the menu of
+    /// the tag the keyboard is on.
+    pub tags_menu_key: bool,
     /// The Mail tab is up and neither the delete question, the folder choice, the mailboxes nor
     /// its row menu has the keys: an Option tap opens the menu of the row.
     pub mail_menu_key: bool,
@@ -264,6 +267,9 @@ impl InputState {
                     && !self.permissions_dialog
                     && !self.batch_rename_dialog
                     && !self.settings;
+                if self.settings {
+                    return (tapped && self.tags_menu_key).then_some(Message::OpenTagsRowMenu);
+                }
                 if self.repos {
                     return (nothing_else_up && self.repos_menu_key)
                         .then_some(Message::Repos(ncrs_repos::Message::OpenMenuKey));
@@ -346,6 +352,28 @@ mod tests {
             ],
         );
         assert_eq!(messages, [Message::Files(MenuMessage::ContextMenuKey)]);
+    }
+
+    #[test]
+    fn tapping_option_on_the_tags_page_opens_the_menu_of_its_row_and_nothing_elsewhere_in_settings()
+    {
+        let tap = [
+            modifiers(Modifiers::ALT),
+            key_pressed(Key::Named(Named::Alt)),
+            modifiers(Modifiers::empty()),
+        ];
+        let mut tags = InputState {
+            settings: true,
+            tags_menu_key: true,
+            ..InputState::default()
+        };
+        assert_eq!(feed(&mut tags, &tap), [Message::OpenTagsRowMenu]);
+
+        let mut other = InputState {
+            settings: true,
+            ..InputState::default()
+        };
+        assert_eq!(feed(&mut other, &tap), []);
     }
 
     #[test]

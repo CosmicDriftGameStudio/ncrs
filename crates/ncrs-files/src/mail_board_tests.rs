@@ -18,7 +18,7 @@ use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::palette::{Palette, ThemePreset};
 use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
-use crate::context_menu::{ContextAction, ContextMenu, HermesAction, HermesMenu};
+use crate::context_menu::{ContextAction, ContextMenu, HermesAction, HermesMenu, SubmenuKind};
 use crate::context_menu_view::{self, EntryKeys};
 use crate::ctx::{ColumnSettings, ViewCtx};
 use crate::mail_box::{
@@ -327,10 +327,11 @@ fn the_menu_of_a_file_offers_its_mail_and_the_hermes_submenu() {
             is_source: false,
             is_target: false,
             is_enabled: &hermes_enabled,
+            unavailable: &|_| None,
         }),
         None,
     );
-    menu.select_last();
+    menu.select_submenu(SubmenuKind::Hermes);
     assert!(menu.open_submenu());
     let keys = EntryKeys {
         context: &menu_keys,

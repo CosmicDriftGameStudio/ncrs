@@ -70,6 +70,8 @@ impl App {
                         side_is_remote: self.panel(side).remote().is_some(),
                         date_format: self.columns.date_format,
                         shortcuts: self.toggle_shortcuts(),
+                        mail_reading: self.mail_reading(),
+                        mail_blocked: self.search_blocked_mailboxes(),
                         toggle_for_press: Rc::new(move |key, physical_key, modifiers| {
                             search_toggle_for_press(keymap, key, physical_key, modifiers)
                         }),
@@ -299,6 +301,12 @@ impl App {
                 .filter(|card| card.is_downloading())
                 .and_then(AiModelCard::progress),
             home: &self.home,
+            ocr_models_present: self
+                .settings
+                .page
+                .as_ref()
+                .is_some_and(|page| page.ocr_models_present),
+            system_reads_scans: self.system_reads_scans,
         }
     }
 }

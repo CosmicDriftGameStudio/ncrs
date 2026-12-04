@@ -246,6 +246,7 @@ fn state_box<'a>(state: &'a State, has_rule: bool, ctx: ViewCtx<'a>) -> Element<
             }),
             moved: state.shown.moved_line.as_str(),
             recognized: state.shown.recognized_line.as_str(),
+            rule_when: state.shown.rule_when.as_str(),
         },
         palette,
     )
@@ -327,10 +328,15 @@ fn waiting_box<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 Tone::Primary,
                 palette,
             ),
-            kit::button(
-                ctx.lang.text(Msg::MailViewSuggestRule),
-                Some(Message::SuggestRule),
-                Tone::Secondary,
+            kit::tooltip(
+                kit::button(
+                    ctx.lang.text(Msg::MailViewSuggestRule),
+                    Some(Message::SuggestRule),
+                    Tone::Secondary,
+                    palette,
+                ),
+                ctx.lang.text(Msg::MailViewSuggestRuleHint),
+                iced::widget::tooltip::Position::Bottom,
                 palette,
             ),
         ]

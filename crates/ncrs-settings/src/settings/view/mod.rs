@@ -9,9 +9,13 @@ mod full_version_page;
 mod git_page;
 mod groups;
 mod index_page;
+mod index_setup_page;
+mod look_page;
 mod notes_page;
 mod page;
+mod preview;
 mod space_page;
+mod status_bar;
 mod system_page;
 mod type_rows;
 mod usage_page;
@@ -20,16 +24,19 @@ use accounts_page::accounts_groups;
 use ai_page::ai_groups;
 use columns_page::columns_groups;
 use favourites_page::favourites_groups;
-use font_rows::font_rows;
 use full_version_page::full_version_groups;
 use git_page::git_groups;
 use groups::*;
 use index_page::index_groups;
+pub use index_setup_page::has_no_index;
+pub use look_page::first_hit_row;
+use look_page::{look_groups, look_pinned, missing_theme_roles};
 use notes_page::notes_groups;
 pub use page::focus_facts;
 use page::*;
 use space_page::space_groups;
 pub use space_page::{space_list_target, space_without, ListTarget};
+pub use status_bar::status_bar;
 use system_page::system_groups;
 use type_rows::by_type_group;
 use usage_page::usage_sections;
@@ -106,6 +113,8 @@ pub struct SettingsView<'a> {
     /// What the App Store build allows; the Full version page is listed only
     /// while it is not `Unrestricted`.
     pub entitlement: ncrs_store::Entitlement,
+    /// The price of the full version as the App Store shows it, once known.
+    pub full_price: Option<&'a str>,
     pub lang: Language,
     pub palette: &'a Palette,
 }
@@ -264,29 +273,29 @@ fn feature_beta_mark(feature: SettingsFeature) -> Option<Msg> {
     }
 }
 
-fn feature_intro(feature: SettingsFeature) -> Msg {
+fn feature_intro(feature: SettingsFeature) -> Option<Msg> {
     match feature {
-        SettingsFeature::Look => Msg::SettingsFeatureLookIntro,
-        SettingsFeature::Language => Msg::SettingsFeatureLanguageIntro,
-        SettingsFeature::Programs => Msg::SettingsFeatureProgramsIntro,
-        SettingsFeature::Keys => Msg::SettingsFeatureKeysIntro,
-        SettingsFeature::Servers => Msg::SettingsFeatureServersIntro,
-        SettingsFeature::Columns => Msg::SettingsFeatureColumnsIntro,
-        SettingsFeature::Favourites => Msg::SettingsFeatureFavouritesIntro,
-        SettingsFeature::Notes => Msg::SettingsFeatureNotesIntro,
-        SettingsFeature::Git => Msg::SettingsFeatureGitIntro,
-        SettingsFeature::Space => Msg::SettingsSpaceIntro,
-        SettingsFeature::System => Msg::SettingsFeatureSystemIntro,
-        SettingsFeature::Updates => Msg::SettingsFeatureUpdatesIntro,
-        SettingsFeature::FullVersion => Msg::SettingsFeatureFullVersionIntro,
-        SettingsFeature::Index => Msg::SettingsFeatureIndexIntro,
-        SettingsFeature::Ai => Msg::SettingsFeatureAiIntro,
-        SettingsFeature::Hermes => Msg::SortingIntro,
-        SettingsFeature::Tags => Msg::SettingsFeatureTagsIntro,
-        SettingsFeature::Reports => Msg::SettingsFeatureReportsIntro,
-        SettingsFeature::ReadErrors => Msg::SettingsFeatureReadErrorsIntro,
-        SettingsFeature::Activity => Msg::SettingsFeatureActivityIntro,
-        SettingsFeature::Usage => Msg::SettingsFeatureUsageIntro,
+        SettingsFeature::Look => Some(Msg::SettingsFeatureLookIntro),
+        SettingsFeature::Language => Some(Msg::SettingsFeatureLanguageIntro),
+        SettingsFeature::Programs => Some(Msg::SettingsFeatureProgramsIntro),
+        SettingsFeature::Keys => Some(Msg::SettingsFeatureKeysIntro),
+        SettingsFeature::Servers => Some(Msg::SettingsFeatureServersIntro),
+        SettingsFeature::Columns => Some(Msg::SettingsFeatureColumnsIntro),
+        SettingsFeature::Favourites => Some(Msg::SettingsFeatureFavouritesIntro),
+        SettingsFeature::Notes => Some(Msg::SettingsFeatureNotesIntro),
+        SettingsFeature::Git => Some(Msg::SettingsFeatureGitIntro),
+        SettingsFeature::Space => Some(Msg::SettingsSpaceIntro),
+        SettingsFeature::System => Some(Msg::SettingsFeatureSystemIntro),
+        SettingsFeature::Updates => Some(Msg::SettingsFeatureUpdatesIntro),
+        SettingsFeature::FullVersion => Some(Msg::SettingsFeatureFullVersionIntro),
+        SettingsFeature::Index => Some(Msg::SettingsFeatureIndexIntro),
+        SettingsFeature::Ai => Some(Msg::SettingsFeatureAiIntro),
+        SettingsFeature::Hermes => Some(Msg::SortingIntro),
+        SettingsFeature::Tags => Some(Msg::SettingsFeatureTagsIntro),
+        SettingsFeature::Reports => Some(Msg::SettingsFeatureReportsIntro),
+        SettingsFeature::ReadErrors => Some(Msg::SettingsFeatureReadErrorsIntro),
+        SettingsFeature::Activity => None,
+        SettingsFeature::Usage => Some(Msg::SettingsFeatureUsageIntro),
     }
 }
 
@@ -428,6 +437,7 @@ fn row_matches(setting: &SettingRow<'_>, query: &str) -> bool {
             .theme_name
             .iter()
             .chain(&setting.config_key)
+            .chain(&setting.search_key)
             .any(|name| contains_query(name, query))
 }
 
@@ -531,23 +541,58 @@ pub fn view_with<'a, M: 'a>(
     };
     let max_width = if matches!(
         shown,
-        Some(SettingsFeature::Hermes | SettingsFeature::Servers | SettingsFeature::Space)
+        Some(
+            SettingsFeature::Hermes
+                | SettingsFeature::Servers
+                | SettingsFeature::Space
+                | SettingsFeature::Look
+        )
     ) {
         SETTINGS_WIDE_PAGE_MAX_WIDTH
     } else {
         SETTINGS_PAGE_MAX_WIDTH
     };
-    let content = scrollable(container(body).max_width(max_width).padding(spacing::XXL))
-        .direction(Direction::Vertical(
-            Scrollbar::new()
-                .width(SCROLLBAR_WIDTH)
-                .scroller_width(SCROLLBAR_WIDTH)
-                .margin(SCROLLBAR_MARGIN)
-                .spacing(0.0),
-        ))
-        .id(PAGE_SCROLL_ID)
-        .width(Length::Fill)
-        .height(Length::Fill);
+    let pinned_look = (shown == Some(SettingsFeature::Look)).then(|| look_pinned(view));
+    let page_scroll = scrollable(container(body).max_width(max_width).padding(iced::Padding {
+        top: if pinned_look.is_some() {
+            spacing::M
+        } else {
+            spacing::XXL
+        },
+        ..iced::Padding::from(spacing::XXL)
+    }))
+    .direction(Direction::Vertical(
+        Scrollbar::new()
+            .width(SCROLLBAR_WIDTH)
+            .scroller_width(SCROLLBAR_WIDTH)
+            .margin(SCROLLBAR_MARGIN)
+            .spacing(0.0),
+    ))
+    .id(PAGE_SCROLL_ID)
+    .width(Length::Fill)
+    .height(Length::Fill);
+    let scrolled = if shown == Some(SettingsFeature::Look) {
+        page_scroll.on_scroll(move |viewport| {
+            wrap(Message::Look(crate::look::LookEdit::FrontRowsHidden(
+                viewport.absolute_offset().y > FRONT_ROWS_HEIGHT,
+            )))
+        })
+    } else {
+        page_scroll
+    };
+    let content: Element<'a, M> = match pinned_look {
+        Some(top) => iced::widget::column![
+            container(top.map(wrap))
+                .max_width(max_width)
+                .padding(iced::Padding {
+                    bottom: 0.0,
+                    ..iced::Padding::from(spacing::XXL)
+                }),
+            scrolled
+        ]
+        .into(),
+        None => scrolled.into(),
+    };
     row![
         Element::from(nav(&listed, shown, view)).map(wrap),
         theme::vertical_rule(palette.border_inactive),
@@ -557,6 +602,9 @@ pub fn view_with<'a, M: 'a>(
     .into()
 }
 
+/// How far the Appearance page scrolls before its rows in front of the colors are out of sight.
+const FRONT_ROWS_HEIGHT: f32 = 200.0;
+
 const PAGE_SCROLL_ID: &str = "settings-page-scroll";
 
 /// Scrolls the page just far enough that the row the keyboard is on shows
@@ -565,17 +613,107 @@ pub fn scroll_to_row<T: Send + 'static>() -> iced::Task<T> {
     ncrs_ui_kit::row_scroll::focused_row_into_view(PAGE_SCROLL_ID)
 }
 
+/// Which keys the status bar names on the tags page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TagsKeys {
+    Table,
+    InUse,
+}
+
+/// A page or dialog of the tab whose keys the status bar names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageKeys {
+    /// The Index page while no index exists.
+    IndexSetup,
+    /// The dialog of a report is open.
+    ReportDialog,
+}
+
+/// The row of the Appearance page the keyboard is on, which decides the keys the status line shows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LookKeys {
+    Scheme,
+    /// A dropdown row (font, size); `open` while its list shows.
+    Dropdown {
+        open: bool,
+    },
+    Row,
+    Bar,
+    /// A color row: the name of what it goes back to, whether the color is the user's own and
+    /// whether Enter goes back (a hard to read own color).
+    Color {
+        back: String,
+        own: bool,
+        rescue: bool,
+    },
+    /// The tones of an open picker; the name its own color goes back to.
+    Picker {
+        back: Option<String>,
+    },
+}
+
+/// The keys of the focused row on the Appearance page, `None` while the keyboard is not in the rows.
+pub fn look_keys(view: &SettingsView<'_>) -> Option<LookKeys> {
+    use ncrs_ui_kit::setting_rows::RowKey;
+    if view.state.feature != SettingsFeature::Look
+        || view.state.focus.area != crate::focus::Area::Rows
+    {
+        return None;
+    }
+    let (_, _, rows) = focus_facts(view)?;
+    let at = view.state.focus.row;
+    Some(match rows.get(at)? {
+        RowKey::Dropdown { .. } => LookKeys::Dropdown {
+            open: view.state.focus.open.is_some(),
+        },
+        RowKey::Choice { .. } => LookKeys::Scheme,
+        RowKey::Fold { .. } | RowKey::Buttons(_) => LookKeys::Bar,
+        RowKey::Color { press, reset } => LookKeys::Color {
+            back: look_page::focused_color_role(view).map_or_else(
+                || look_page::scheme_name(view),
+                |role| look_page::fallback_name(role, view),
+            ),
+            own: reset.is_some(),
+            rescue: reset.as_ref() == Some(press),
+        },
+        RowKey::Tones { .. } => LookKeys::Picker {
+            back: at
+                .checked_sub(1)
+                .and_then(|above| rows.get(above))
+                .is_some_and(|key| matches!(key, RowKey::Color { reset: Some(_), .. }))
+                .then(|| {
+                    look_page::focused_color_role(view).map_or_else(
+                        || look_page::scheme_name(view),
+                        |role| look_page::fallback_name(role, view),
+                    )
+                }),
+        },
+        _ => LookKeys::Row,
+    })
+}
+
 /// What the status bar shows while the tab is open.
 #[derive(Debug)]
 pub struct StatusBar<'a> {
+    /// The Appearance page is open: the line shows the keys of the row that has the focus.
+    pub look_keys: Option<LookKeys>,
     pub changed: usize,
     /// A failed write, which takes the place of the hint.
     pub failure: Option<&'a str>,
     pub notice: Option<&'a str>,
     /// The Platz page is open: the line shows its keys.
     pub platz_keys: bool,
+    /// The mailbox dialog is open: the line shows the keys of its fields.
+    pub dialog_keys: bool,
     /// The Accounts page is open: how many mailboxes and servers it holds; the line shows its keys.
     pub accounts_count: Option<(usize, usize)>,
+    /// The tags page is open: the line shows the keys of the table, or of the box about a tag in use.
+    pub tags_keys: Option<TagsKeys>,
+    /// The Index setup or the dialog of a report is up: the line shows its keys.
+    pub page_keys: Option<PageKeys>,
+    /// The read errors page is open: how many documents the index holds. The line shows the keys
+    /// of the page and the count at the right end.
+    pub read_errors_documents: Option<u64>,
     /// The free space of the home drive, dim at the right end.
     pub space_free: Option<String>,
     /// "Abgleich 14:19 · Privat · Gmail", the state of the mail accounts, dim at the right end.
@@ -594,15 +732,20 @@ pub struct StatusBar<'a> {
     pub palette: &'a Palette,
 }
 
-/// "Hermes › Aktivität" for a page of the Hermes group; the other pages keep the plain hint.
+/// "Dokumente › Index": the group and the page.
+fn place_of(feature: SettingsFeature, lang: Language) -> String {
+    format!(
+        "{} \u{203a} {}",
+        lang.text(group_label(feature.group())),
+        lang.text(feature_label(feature))
+    )
+}
+
+/// "Hermes › Aktivität" for a page of the Hermes group and "Dokumente › Lesefehler" for the read
+/// errors; the other pages keep the plain hint.
 fn hermes_place(feature: SettingsFeature, lang: Language) -> Option<String> {
-    (feature.group() == SettingsGroup::Hermes).then(|| {
-        format!(
-            "{} \u{203a} {}",
-            lang.text(group_label(SettingsGroup::Hermes)),
-            lang.text(feature_label(feature))
-        )
-    })
+    (feature.group() == SettingsGroup::Hermes || feature == SettingsFeature::ReadErrors)
+        .then(|| place_of(feature, lang))
 }
 
 /// "Accounts · 1 mailbox · 2 servers": each noun in its singular or plural form.
@@ -637,101 +780,11 @@ fn accounts_summary(mailboxes: usize, servers: usize, lang: Language) -> String 
     )
 }
 
-pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
-    let lang = bar.lang;
-    let changed = (bar.changed > 0).then(|| {
-        fill_template(
-            lang.text(if bar.changed == 1 {
-                Msg::SettingsStatusChangedOne
-            } else {
-                Msg::SettingsStatusChanged
-            }),
-            &[("{count}", &bar.changed.to_string())],
-        )
-    });
-    let add_key = if cfg!(target_os = "macos") {
-        "\u{2318}N"
-    } else {
-        "Ctrl+N"
-    };
-    let remove_key = if cfg!(target_os = "macos") {
-        "\u{232b}"
-    } else {
-        "Backspace"
-    };
-    let platz_keys = [
-        ("\u{2191}\u{2193}", lang.text(Msg::SettingsSpaceKeySelect)),
-        ("Tab", lang.text(Msg::SpaceKeyNextArea)),
-        (
-            lang.text(Msg::SettingsAccountsKeySpace),
-            lang.text(Msg::SettingsSpaceKeyToggle),
-        ),
-        ("Enter", lang.text(Msg::SettingsSpaceKeyButton)),
-        (add_key, lang.text(Msg::SettingsSpaceKeyAdd)),
-        (remove_key, lang.text(Msg::SettingsSpaceKeyRemove)),
-        ("Esc", lang.text(Msg::SettingsSpaceKeyClose)),
-    ];
-    let accounts_keys = [
-        ("\u{2191}\u{2193}", lang.text(Msg::SettingsSpaceKeySelect)),
-        ("Tab", lang.text(Msg::SpaceKeyNextArea)),
-        (
-            lang.text(Msg::SettingsAccountsKeySpace),
-            lang.text(Msg::SettingsSpaceKeyToggle),
-        ),
-        ("\u{23ce}", lang.text(Msg::MonitorHintKeyOpen)),
-        ("Esc", lang.text(Msg::SettingsSpaceKeyClose)),
-    ];
-    let summary = bar
-        .accounts_count
-        .map(|(mailboxes, servers)| accounts_summary(mailboxes, servers, lang));
-    let hermes_keys = [
-        ("\u{2191}\u{2193}", lang.text(Msg::SettingsSpaceKeySelect)),
-        ("\u{23ce}", lang.text(Msg::MonitorHintKeyOpen)),
-        ("Esc", lang.text(Msg::SettingsSpaceKeyClose)),
-    ];
-    let place_text;
-    let line = match (bar.failure, bar.notice) {
-        (Some(failure), _) => PageStatusLine::Failure(failure),
-        (None, Some(notice)) => PageStatusLine::Notice(notice),
-        (None, None) if bar.config_broken => {
-            PageStatusLine::Hint(lang.text(Msg::SettingsStatusNotSaved))
-        }
-        (None, None) if bar.platz_keys => PageStatusLine::Keys(&platz_keys),
-        (None, None) if bar.accounts_count.is_some() => PageStatusLine::Keys(&accounts_keys),
-        (None, None) => match hermes_place(bar.feature, lang) {
-            Some(place) => {
-                place_text = place;
-                PageStatusLine::PlaceKeys(&place_text, &hermes_keys)
-            }
-            None => PageStatusLine::Hint(lang.text(Msg::SettingsStatusHint)),
-        },
-    };
-    let right = [
-        summary,
-        changed,
-        bar.space_free.clone(),
-        bar.mail_sync.clone(),
-    ]
-    .into_iter()
-    .flatten()
-    .collect::<Vec<_>>()
-    .join(" \u{b7} ");
-    page_status_bar_with_trouble(
-        PageStatusBar {
-            mode: lang.text(Msg::SettingsMode),
-            line,
-            right: (!right.is_empty()).then_some(right.as_str()),
-        },
-        DiskWarning::of(bar.disk_warning, lang, Message::AskWhyDiskFull)
-            .map(|warning| warning.with_key(bar.space_key)),
-        bar.mail_trouble.as_deref(),
-        bar.palette,
-    )
-}
-
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
 #[cfg(test)]
 mod accounts_snapshots;
+#[cfg(test)]
+mod ai_snapshots;
 #[cfg(test)]
 mod tests;

@@ -111,6 +111,7 @@ pub fn automatic_entries(plan: &MailPlan) -> Vec<MailRunEntry> {
                         part: attachment.part.clone(),
                         hash: attachment.hash,
                         places: vec![(place.target.clone(), place.relative.clone())],
+                        on_taken: None,
                     }),
                     RowState::AlreadyThere { .. } => {}
                     _ => return None,

@@ -7,7 +7,7 @@ use ncrs_core::Selection;
 use ncrs_i18n::Language;
 
 use crate::file_row::{state_glyph_inked, tag_star, RowClick};
-use crate::format::{ellipsize_end, estimated_width, fit_middle, MONOSPACE_EM};
+use crate::format::{ellipsize_end, estimated_width, fit_end, MONOSPACE_EM};
 use crate::hermes_state::{state_label, HermesFileState};
 use crate::hermes_state_line::{hermes_state_line, HermesStateLine, StateWord, DETAIL_SEPARATOR};
 use crate::kit::{self, Icon};
@@ -158,7 +158,7 @@ fn fitted_detail(mail: &MailRow<'_>, list_width: f32) -> String {
             + HERMES_COLUMN_WIDTH
             + 2.0 * spacing::CELL_PADDING_X
             + SUBJECT_MARGIN);
-    fit_middle(
+    fit_end(
         mail.detail,
         room - estimated_width(&lead, font_size::SMALL),
         font_size::SMALL,
@@ -224,17 +224,10 @@ pub fn mail_row_fitted<'a, 'text, M: Clone + 'a>(
     ]
     .spacing(size::COLUMN_GAP);
     if !mail.account.is_empty() {
-        let chip = if on_tint {
-            crate::hermes_kit::chip_on_row(mail.account, ink)
-        } else {
-            crate::hermes_kit::chip(
-                mail.account,
-                crate::hermes_kit::ChipKind::Automatic,
-                None::<M>,
-                palette,
-            )
-        };
-        first_line = first_line.push(fixed(chip, size::MAIL_ACCOUNT_COLUMN));
+        first_line = first_line.push(fixed(
+            line(mail.account, APP_FONT, quiet),
+            size::MAIL_ACCOUNT_COLUMN,
+        ));
     }
     first_line = first_line.push(
         fixed(line(mail.date, APP_FONT, quiet), size::MAIL_DATE_COLUMN)
@@ -264,7 +257,7 @@ pub fn mail_row_fitted<'a, 'text, M: Clone + 'a>(
                 font_size::SMALL,
                 APP_FONT,
                 quiet,
-                CutAt::Middle,
+                CutAt::End,
             ),
         ]
         .align_y(alignment::Vertical::Center)

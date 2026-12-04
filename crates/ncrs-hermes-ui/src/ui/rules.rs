@@ -6,31 +6,34 @@ use iced::widget::{Column, Row};
 use iced::{alignment, Element, Length, Size};
 use ncrs_config::config::{Filing, TargetSetting};
 use ncrs_config::palette::Palette;
-use ncrs_filing::rules_work::{SortTryRow, SortTryState};
+use ncrs_filing::rules_work::SortTryState;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{ConditionKind, DocumentFields, Kinds, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
-use ncrs_intake::{render_pattern_in, FILING_PLACEHOLDERS};
+use ncrs_intake::{
+    block_label, closest_block, pattern_sentence, render_pattern_in, unknown_placeholder,
+    FILING_PLACEHOLDERS,
+};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
-use ncrs_ui_kit::hermes_kit::{self as page_kit, ChipKind, MenuItem, RowTwo, GAP_S, GAP_XS};
-use ncrs_ui_kit::kit::{self, PatternField, Tone};
+use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints, PageHint};
+use ncrs_ui_kit::hermes_kit::{self as page_kit, ChipKind, MenuItem, GAP_S, GAP_XS};
+use ncrs_ui_kit::kit::{self, ErrorBlock, PatternField, Tone};
 
+use super::block_hint::{block_hint, blocks_legend};
 use super::condition_editor::{
     add_condition_link, combinator_choice, condition_editor_rows, ConditionHost,
 };
-use super::mail_confirm;
+use super::{mail_confirm, rule_try};
 use crate::message::{Message, RuleFormMessage, RulesMessage};
 use crate::rule_form::{chip_text, RuleForm, RuleFormTarget, TryStatus};
 use crate::rules_page::{conditions_text, rule_title, RulesPage};
 
-/// Characters of a path of the try, so that it stays readable in the wide
-/// dialog.
-const TRY_PATH_CHARS: usize = 64;
-
-/// Files of the try listed at once.
-const TRY_VISIBLE_ROWS: usize = 8;
-
 const TARGET_DROPDOWN_WIDTH: f32 = 320.0;
+
+/// While a red place is left, Enter in a field goes to the next one.
+const NEXT_RED_HINT: &[PageHint] = &[PageHint {
+    key: "⏎",
+    verb: Msg::RulesFormNextRed,
+}];
 
 pub const NAME_FIELD_ID: &str = "rule-form-name";
 pub const TAG_FIELD_ID: &str = "rule-form-tag";
@@ -168,7 +171,7 @@ fn form_dialog<'a>(
         }
     };
     let mut body = Column::new().spacing(GAP_S);
-    if let Some(detail) = state.problem() {
+    if let Some(detail) = state.problem().filter(|_| form.failure.is_none()) {
         body = body.push(page_kit::error_line(problem_text(detail, lang), palette));
     }
     let name_placeholder = match &form.target {
@@ -181,55 +184,77 @@ fn form_dialog<'a>(
     for element in form_rows(form, filing, &name_placeholder, lang, palette) {
         body = body.push(element);
     }
-    for element in try_rows(form, filing, lang, palette) {
+    for element in rule_try::try_rows(form, filing, lang, palette) {
         body = body.push(element);
     }
-    if state.edited_index().is_some() {
-        body = body.push(kit::button(
-            lang.text(Msg::SortingRemove),
+    let errors = form.error_count();
+    let remove_button = state.edited_index().map(|_| {
+        kit::button(
+            lang.text(Msg::RulesFormRemove),
             remove_message(state, form).map(send),
             Tone::Danger,
             palette,
-        ));
-    }
-    Frame::new(
+        )
+    });
+    let mut frame = Frame::new(
         lang.text(title),
         body,
-        DialogSize::Wide,
+        DialogSize::Board,
         window,
         lang,
         palette,
-    )
-    .buttons(
-        (!form.is_changed())
-            .then(|| kit::dim(lang.text(Msg::RulesFormUnchanged), palette))
-            .into_iter()
-            .chain([
-                kit::button(
-                    lang.text(if form.is_changed() {
-                        Msg::RulesFormCancel
-                    } else {
-                        Msg::DialogClose
-                    }),
-                    Some(send_form(RuleFormMessage::Cancel)),
-                    Tone::Secondary,
-                    palette,
-                ),
-                kit::button(
-                    lang.text(save_label),
-                    (form.is_changed() && !form.saving).then(|| send_form(RuleFormMessage::Save)),
-                    Tone::Primary,
-                    palette,
-                ),
-            ])
-            .collect(),
-    )
-    .on_close(send_form(RuleFormMessage::Cancel))
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
-    .into_element()
+    );
+    if let Some(remove) = remove_button {
+        frame = frame.start_buttons(vec![remove]);
+    }
+    if errors > 0 {
+        frame = frame.page_hints(NEXT_RED_HINT);
+    }
+    frame
+        .buttons(
+            (!form.is_changed())
+                .then(|| kit::dim(lang.text(Msg::RulesFormUnchanged), palette))
+                .into_iter()
+                .chain((errors > 0).then(|| error_count_text(errors, lang, palette)))
+                .chain([
+                    kit::button(
+                        lang.text(if form.is_changed() {
+                            Msg::RulesFormCancel
+                        } else {
+                            Msg::DialogClose
+                        }),
+                        Some(send_form(RuleFormMessage::Cancel)),
+                        Tone::Secondary,
+                        palette,
+                    ),
+                    kit::button(
+                        lang.text(save_label),
+                        (form.is_changed() && !form.saving && errors == 0)
+                            .then(|| send_form(RuleFormMessage::Save)),
+                        Tone::Primary,
+                        palette,
+                    ),
+                ])
+                .collect(),
+        )
+        .on_close(send_form(RuleFormMessage::Cancel))
+        .hints(KeyHints {
+            enter: false,
+            tab: false,
+        })
+        .into_element()
+}
+
+fn error_count_text<'a>(errors: usize, lang: Language, palette: &Palette) -> Element<'a, Message> {
+    let text = if errors == 1 {
+        lang.text(Msg::RulesFormErrorsOne).to_owned()
+    } else {
+        fill_template(
+            lang.text(Msg::RulesFormErrorsOther),
+            &[("{count}", &errors.to_string())],
+        )
+    };
+    kit::error_line(text, palette)
 }
 
 fn form_rows<'a>(
@@ -279,10 +304,10 @@ fn form_rows<'a>(
     let last = condition_rows.len().saturating_sub(1);
     for (position, (problem, control)) in condition_rows.into_iter().enumerate() {
         let missing = (position == last && problems.no_condition)
-            .then(|| lang.text(Msg::RulesFormProblemNoCondition).to_owned());
+            .then(|| ErrorBlock::plain(lang.text(Msg::RulesFormProblemNoCondition)));
         let note = problem
             .or(missing)
-            .map(|text| page_kit::error_line(text, palette));
+            .map(|block| kit::error_block(block, palette));
         rows.push(full_width(control, note));
     }
     if form.conditions.rows.is_empty() {
@@ -302,13 +327,41 @@ fn form_rows<'a>(
     rows.push(destination_row(form, filing, lang, palette));
     rows.push(pattern_row(form, lang, palette));
     rows.push(tags_row(form, lang, palette));
-    rows.push(page_kit::section(
-        lang.text(Msg::RulesFormMailSection),
-        palette,
-    ));
-    rows.push(mail_move_row(form, lang, palette));
     rows.push(stage_row(form, lang, palette));
+    rows.push(mail_fold(form, lang, palette));
+    if form.mail_open {
+        rows.push(mail_move_row(form, lang, palette));
+    }
     rows
+}
+
+/// The head of "Für Mails": the arrow and the title open and close it, the dim words say what is
+/// inside.
+fn mail_fold<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {
+    let arrow = if form.mail_open { "▾" } else { "▸" };
+    let summary = if form.mail_open {
+        form.asks_about_mail()
+            .then(|| lang.text(Msg::RulesFormMailOpenBecause).to_owned())
+    } else if form.mail_move_on && !form.mail_move_to.trim().is_empty() {
+        Some(fill_template(
+            lang.text(Msg::RulesFormMailMoves),
+            &[("{folder}", form.mail_move_to.trim())],
+        ))
+    } else {
+        Some(lang.text(Msg::RulesFormMailStays).to_owned())
+    };
+    let mut head = Row::new()
+        .push(page_kit::link(
+            &format!("{arrow} {}", lang.text(Msg::RulesFormMailSection)),
+            Some(send_form(RuleFormMessage::ToggleMailSection)),
+            palette,
+        ))
+        .spacing(GAP_S)
+        .align_y(alignment::Vertical::Center);
+    if let Some(words) = summary {
+        head = head.push(page_kit::value_dim(format!("· {words}"), palette));
+    }
+    head.into()
 }
 
 /// A control over the whole width of the dialog, with its note under it: the
@@ -327,19 +380,61 @@ fn full_width<'a>(
     column.into()
 }
 
+/// The folder a mail is moved to: a choice of the folders of its account, or a field to type it
+/// in while none is known.
+pub(in crate::ui) fn mail_folder_control<'a>(
+    form: &RuleForm,
+    width: f32,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let typed = form.mail_move_to.trim();
+    if form.mail_folders.is_empty() {
+        return page_kit::text_field(
+            lang.text(Msg::RulesFormMailMoveToPlaceholder),
+            &form.mail_move_to,
+            MAIL_MOVE_FIELD_ID,
+            Some(|moved_to| send_form(RuleFormMessage::MailMoveTo(moved_to))),
+            send_form(RuleFormMessage::Save),
+            palette,
+        );
+    }
+    let choose = |folder: &str| send_form(RuleFormMessage::MailMoveTo(folder.to_owned()));
+    let mut items: Vec<MenuItem<Message>> = Vec::new();
+    let mut selected = 0;
+    if typed.is_empty() {
+        items.push(MenuItem::new(
+            lang.text(Msg::RulesFormMailMoveToPlaceholder).to_owned(),
+            choose(""),
+        ));
+    } else if !form
+        .mail_folders
+        .iter()
+        .any(|choice| choice.folder == typed)
+    {
+        items.push(MenuItem::new(
+            format::folder_name_shown(typed, lang),
+            choose(typed),
+        ));
+    }
+    for choice in &form.mail_folders {
+        if choice.folder == typed {
+            selected = items.len();
+        }
+        items.push(MenuItem::new(
+            format::folder_name_shown(&choice.label, lang),
+            choose(&choice.folder),
+        ));
+    }
+    page_kit::field_dropdown(width, &items, selected, palette)
+}
+
 /// "Mail danach verschieben nach": the folder of the mail account; the mail is
 /// never deleted.
 fn mail_move_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {
     page_kit::form_row(
         lang.text(Msg::RulesFormMailMoveTo),
-        page_kit::text_field(
-            lang.text(Msg::RulesFormMailMoveToPlaceholder),
-            &form.mail_move_to,
-            MAIL_MOVE_FIELD_ID,
-            Some(|typed| send_form(RuleFormMessage::MailMoveTo(typed))),
-            send_form(RuleFormMessage::Save),
-            palette,
-        ),
+        mail_folder_control(form, TARGET_DROPDOWN_WIDTH, lang, palette),
         Some(page_kit::hint(
             lang.text(Msg::RulesFormMailMoveToHint).to_owned(),
             palette,
@@ -364,29 +459,31 @@ fn stage_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<
                 ("{of}", &UNCHANGED_OKS_FOR_AUTOMATIC.to_string()),
             ],
         ),
-        RuleStage::Automatic => lang.text(Msg::RulesFormStageAutomaticNote).to_owned(),
+        RuleStage::Automatic => String::new(),
     };
-    page_kit::form_row(
-        lang.text(Msg::RulesFormStage),
-        kit::focusable_segmented(
-            &[
-                (
-                    lang.text(Msg::RulesStageWithOk),
-                    send_form(RuleFormMessage::SetStage(RuleStage::WithOk)),
-                ),
-                (
-                    lang.text(Msg::RulesStageAutomatic),
-                    send_form(RuleFormMessage::SetStage(RuleStage::Automatic)),
-                ),
-            ],
-            usize::from(form.stage == RuleStage::Automatic),
-            true,
-            false,
-            palette,
-        ),
-        Some(page_kit::hint(note, palette)),
+    let means = match form.stage {
+        RuleStage::WithOk => Msg::RulesFormStageWithOkMeans,
+        RuleStage::Automatic => Msg::RulesFormStageAutomaticNote,
+    };
+    let switch = kit::focusable_segmented(
+        &[
+            (
+                lang.text(Msg::RulesStageWithOk),
+                send_form(RuleFormMessage::SetStage(RuleStage::WithOk)),
+            ),
+            (
+                lang.text(Msg::RulesStageAutomatic),
+                send_form(RuleFormMessage::SetStage(RuleStage::Automatic)),
+            ),
+        ],
+        usize::from(form.stage == RuleStage::Automatic),
+        true,
+        false,
         palette,
-    )
+    );
+    let control = page_kit::cell(vec![switch, page_kit::hint(lang.text(means), palette)]);
+    let note_hint = (form.stage == RuleStage::WithOk).then(|| page_kit::hint(note, palette));
+    page_kit::form_row(lang.text(Msg::RulesFormStage), control, note_hint, palette)
 }
 
 /// "Trotzdem automatisch": the rule has fewer OKs behind it than Hermes wants
@@ -481,110 +578,6 @@ fn tags_row<'a>(form: &RuleForm, lang: Language, palette: &Palette) -> Element<'
     )
 }
 
-/// The files the rule as it stands in the form would sort, in the target it is
-/// set to.
-fn try_rows<'a>(
-    form: &RuleForm,
-    filing: &Filing,
-    lang: Language,
-    palette: &Palette,
-) -> Vec<Element<'a, Message>> {
-    let chip = filing
-        .targets
-        .iter()
-        .position(|setting| setting.target.id == form.destination)
-        .map(|index| format::target_number(index, lang));
-    let mut rows: Vec<Element<'a, Message>> = vec![
-        page_kit::section(lang.text(Msg::RulesTryHeading), palette),
-        page_kit::hint(lang.text(Msg::RulesTryExplain), palette),
-    ];
-    match &form.live_try.status {
-        TryStatus::Idle => {}
-        TryStatus::Waiting | TryStatus::Running => {
-            rows.push(page_kit::hint(lang.text(Msg::RulesTryLooking), palette));
-        }
-        TryStatus::Failed(detail) => rows.push(page_kit::error_line(
-            fill_template(
-                lang.text(Msg::RulesTryFailed),
-                &[("{detail}", &format::ellipsize_end(detail, TRY_PATH_CHARS))],
-            ),
-            palette,
-        )),
-        TryStatus::Ready(tried) if tried.rows.is_empty() && tried.no_text == 0 => {
-            if form.is_valid() {
-                rows.push(page_kit::hint(lang.text(Msg::RulesTryEmpty), palette));
-            }
-        }
-        TryStatus::Ready(tried) => {
-            for row in tried.rows.iter().take(TRY_VISIBLE_ROWS) {
-                rows.push(try_row(row, chip.clone(), lang, palette));
-            }
-            let hidden = tried
-                .rows
-                .len()
-                .saturating_sub(TRY_VISIBLE_ROWS)
-                .saturating_add(tried.more);
-            if hidden > 0 {
-                rows.push(page_kit::hint(
-                    fill_template(
-                        lang.text(Msg::RulesTryMore),
-                        &[("{count}", &hidden.to_string())],
-                    ),
-                    palette,
-                ));
-            }
-            if tried.no_text > 0 {
-                rows.push(page_kit::hint(
-                    fill_template(
-                        lang.text(Msg::SortingTryNoText),
-                        &[("{count}", &tried.no_text.to_string())],
-                    ),
-                    palette,
-                ));
-            }
-        }
-    }
-    rows
-}
-
-fn try_row<'a>(
-    row: &SortTryRow,
-    chip: Option<String>,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    page_kit::list_row_two(
-        RowTwo {
-            primary: format::ellipsize_middle(&row.relative.display().to_string(), TRY_PATH_CHARS),
-            secondary: try_state_text(&row.state, lang),
-            right: chip,
-            lead: None,
-            muted: false,
-        },
-        false,
-        None,
-        palette,
-    )
-}
-
-fn try_state_text(state: &SortTryState, lang: Language) -> String {
-    match state {
-        SortTryState::Filed(path) => format!(
-            "→ {}",
-            format::ellipsize_middle(&path.display().to_string(), TRY_PATH_CHARS)
-        ),
-        SortTryState::MissingValue(field) => fill_template(
-            lang.text(Msg::SortingStateNoDate),
-            &[("{block}", &chip_text(field.as_str()))],
-        ),
-        SortTryState::BadName => lang.text(Msg::SortingTryBadName).to_owned(),
-        SortTryState::NameTaken(path) => fill_template(
-            lang.text(Msg::SortingTryNameTaken),
-            &[("{path}", &path.display().to_string())],
-        ),
-    }
-}
-
 fn real_result(form: &RuleForm) -> Option<String> {
     let from_trial = match &form.live_try.status {
         TryStatus::Ready(tried) => tried.rows.iter().find_map(|row| match &row.state {
@@ -619,7 +612,11 @@ fn first_mail_file(form: &RuleForm) -> Option<String> {
         .file
         .strip_prefix(&planned.target_folder)
         .unwrap_or(&planned.file);
-    Some(below_target.display().to_string())
+    Some(if form.mail_proposal.is_some() {
+        format!("{}/{}", planned.target_name, below_target.display())
+    } else {
+        below_target.display().to_string()
+    })
 }
 
 /// The sender of the example document is the one the rule asks for, so the preview
@@ -728,7 +725,7 @@ pub(in crate::ui) fn pattern_control<'a>(
         .iter()
         .map(|&name| {
             (
-                chip_text(name),
+                format!("+{}", block_label(name, lang).unwrap_or(name)),
                 send_form(RuleFormMessage::PatternChip(name)),
             )
         })
@@ -737,12 +734,10 @@ pub(in crate::ui) fn pattern_control<'a>(
         .iter()
         .map(|(label, message)| (label.as_str(), message.clone()))
         .collect();
-    let problem = form.problems().unknown_placeholder.map(|name| {
-        fill_template(
-            lang.text(Msg::SortingPatternUnknownBlock),
-            &[("{block}", &chip_text(&name))],
-        )
-    });
+    let problem = form
+        .problems()
+        .unknown_placeholder
+        .map(|name| unknown_block_problem(form, &name, lang));
     let preview = if problem.is_none() {
         pattern_preview(form, lang)
     } else {
@@ -758,9 +753,74 @@ pub(in crate::ui) fn pattern_control<'a>(
             tokens: &labelled,
             preview,
             problem,
+            in_words: in_words(form, lang),
+            focused_hint: focused_hint(form, lang),
+            on_token_focus: Some(Box::new(|position| {
+                send_form(RuleFormMessage::FocusBlock(
+                    position.and_then(|at| FILING_PLACEHOLDERS.get(at).copied()),
+                ))
+            })),
         },
         palette,
     )
+}
+
+/// What the block under the pointer does; in the card that confirms a proposed rule the blocks
+/// the pattern uses when no chip is pointed at.
+fn focused_hint(form: &RuleForm, lang: Language) -> Option<String> {
+    form.focused_block
+        .and_then(|name| block_hint(name, lang))
+        .or_else(|| {
+            form.mail_proposal.as_ref()?;
+            blocks_legend(&form.pattern, lang)
+        })
+}
+
+/// The sentence that tells what the pattern makes, until the pattern has a block that
+/// does not exist.
+fn in_words(form: &RuleForm, lang: Language) -> Option<String> {
+    if unknown_placeholder(&form.pattern).is_some() {
+        return None;
+    }
+    let sentence = pattern_sentence(form.pattern.trim(), lang);
+    (!sentence.is_empty()).then(|| {
+        fill_template(
+            lang.text(Msg::RulesFormReadsAs),
+            &[("{sentence}", &sentence)],
+        )
+    })
+}
+
+/// A block of the pattern that does not exist: with the block it most likely meant, the
+/// pattern as it would be and what that reads as.
+fn unknown_block_problem(form: &RuleForm, unknown: &str, lang: Language) -> ErrorBlock<Message> {
+    let block = chip_text(unknown);
+    let Some(name) = closest_block(unknown) else {
+        return ErrorBlock::plain(fill_template(
+            lang.text(Msg::SortingPatternUnknownBlock),
+            &[("{block}", &block)],
+        ));
+    };
+    let label = block_label(name, lang).unwrap_or(name);
+    let fixed = form.pattern.replacen(&block, &chip_text(name), 1);
+    ErrorBlock {
+        text: fill_template(
+            lang.text(Msg::SortingPatternUnknownBlockGuess),
+            &[("{block}", &block), ("{name}", label)],
+        ),
+        fixes: vec![(
+            fill_template(lang.text(Msg::SortingPatternUseBlock), &[("{name}", label)]),
+            send_form(RuleFormMessage::FixUnknownBlock(name)),
+        )],
+        preview: Some(fill_template(
+            lang.text(Msg::SortingPatternUseBlockPreview),
+            &[
+                ("{pattern}", &fixed),
+                ("{sentence}", &pattern_sentence(fixed.trim(), lang)),
+            ],
+        )),
+        mark: None,
+    }
 }
 
 #[cfg(test)]
@@ -819,5 +879,35 @@ mod tests {
         let form = rules.form().unwrap();
 
         assert_eq!(remove_message(&rules, form), None);
+    }
+}
+
+#[cfg(test)]
+mod pattern_problem_tests {
+    use super::*;
+
+    #[test]
+    fn a_mistyped_block_offers_the_real_one_and_says_what_it_would_make() {
+        let mut form = RuleForm::new();
+        form.pattern = "{year}/{absender}".to_owned();
+
+        let block = unknown_block_problem(&form, "absender", Language::German);
+
+        assert_eq!(block.text, "{absender} gibt es nicht. Meinst du Absender?");
+        assert_eq!(block.fixes.len(), 1);
+        assert_eq!(block.fixes[0].0, "Absender einsetzen");
+        assert_eq!(
+            block.preview.as_deref(),
+            Some("wird zu „{year}/{sender}“. Ein Ordner je Jahr; der Dateiname aus Absender.")
+        );
+    }
+
+    #[test]
+    fn a_block_without_a_near_one_offers_nothing() {
+        let form = RuleForm::new();
+
+        let block = unknown_block_problem(&form, "zzzzzz", Language::German);
+
+        assert!(block.fixes.is_empty());
     }
 }

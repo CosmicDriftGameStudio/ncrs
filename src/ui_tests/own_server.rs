@@ -260,3 +260,26 @@ fn a_file_with_the_single_agreement_of_before_shows_that_it_was_dropped() {
         matches_snapshot_in_marcs_window(&mut app, name);
     }
 }
+
+#[test]
+fn a_chosen_open_row_of_the_agreements_matches_its_snapshots() {
+    for (language, name) in [
+        (Language::German, "settings_ki_remote_selected_open_de"),
+        (Language::English, "settings_ki_remote_selected_open_en"),
+    ] {
+        let mut app = remote_server_app(
+            "consented_inbox = [\"https://api.example.com\"]\n\
+             consented_archive = []\nconsented_folders = [\"https://api.example.com\"]\n\
+             consented_mail = []\n",
+        )
+        .in_language(language);
+        drop(
+            app.update(Message::Settings(SettingsMessage::SetConsentDetails {
+                purpose: ncrs_ai::ConsentPurpose::Archive,
+                open: true,
+            })),
+        );
+        app.focus_settings_row(9);
+        matches_snapshot_in_marcs_window(&mut app, name);
+    }
+}

@@ -37,6 +37,7 @@ pub fn write_setting_change(
         SettingChange::VscodeTheme(Some(file)) => config::write_vscode_theme(path, &file),
         SettingChange::VscodeTheme(None) => config::remove_vscode_theme(path),
         SettingChange::Color { role, color } => config::write_color(path, role, color.as_deref()),
+        SettingChange::ColorsCleared(roles) => config::write_colors_cleared(path, &roles),
         SettingChange::AiProvider(choice) => config::write_ai_provider(path, &choice),
         SettingChange::Servers(servers) => config::write_servers(path, &servers),
         SettingChange::MailAccounts(accounts) => config::write_mail_accounts(path, &accounts),

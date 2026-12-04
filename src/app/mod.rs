@@ -159,6 +159,7 @@ use tokio::sync::mpsc;
 mod bars;
 mod columns;
 mod compare;
+mod config_reload;
 mod context_menu;
 mod dialogs;
 mod favourites_bar;
@@ -284,6 +285,8 @@ pub struct App {
     mail_last_read: mail::MailLastRead,
     /// `[mail] images_always`: senders whose mails load remote images without asking.
     mail_images_always: Vec<String>,
+    /// The `filing_explanation_hidden` switch: the box that explains the filing plan is hidden.
+    filing_explanation_hidden: bool,
     /// What the Mail tab reads and acts through; built on first use, dropped when the accounts change.
     mail_source: Option<Arc<dyn ncrs_mail_view::MailSource>>,
     /// The keys of the Platz tab: the built-in ones, or those of `[keys.space]`.
@@ -577,8 +580,13 @@ pub struct PromptKeyState {
     pub ocr_models: bool,
     /// The AI model card is up, so keys answer it like a button dialog.
     pub ai_model: bool,
+    /// The installed model card is up: the arrow keys fold and unfold its details
+    /// instead of moving the button focus.
+    pub model_details_keys: bool,
     /// The dialog that asks for access to the home folder is up.
     pub grant_dialog: bool,
+    /// The dialog after the first action the ended trial held back is up.
+    pub trial_dialog: bool,
     /// The dialog that connects to a server is up, so the text fields take the
     /// typing and Tab moves between them.
     pub connect_dialog: bool,
@@ -675,6 +683,18 @@ pub struct PromptKeyState {
     pub hermes_dialog: HermesDialogKeys,
     /// The activity page is the settings page on show: Enter on it follows what waits.
     pub activity_page: bool,
+    /// The dialog of a report is up over the settings: it has keys of its own for the hits.
+    pub saved_query_edit: bool,
+    /// The activity page is on show: "/" filters it and Tab switches its view.
+    pub activity_open: bool,
+    /// The read errors page is on show: R reads the file under the cursor again, ⌘C copies its
+    /// message and Shift+Right opens every group.
+    pub read_errors_open: bool,
+    /// The menu of the row of a tag is up on the tags page: the arrows and Enter are its.
+    pub tags_menu: bool,
+    /// The Appearance or Index page is on show: Backspace takes the color row under the keyboard back, or
+    /// removes the folder row.
+    pub appearance_page: bool,
     /// Whether the operation is running; keys are ignored then.
     pub busy: bool,
     /// The name typed so far.
@@ -722,7 +742,9 @@ impl Default for PromptKeyState {
             about: false,
             ocr_models: false,
             ai_model: false,
+            model_details_keys: false,
             grant_dialog: false,
+            trial_dialog: false,
             connect_dialog: false,
             compare_dialog: false,
             settings: false,
@@ -770,6 +792,11 @@ impl Default for PromptKeyState {
             confirm_again: false,
             hermes_dialog: HermesDialogKeys::default(),
             activity_page: false,
+            saved_query_edit: false,
+            activity_open: false,
+            read_errors_open: false,
+            tags_menu: false,
+            appearance_page: false,
             busy: false,
             typed: Arc::default(),
         }

@@ -21,6 +21,8 @@ use crate::step::{with_index_value, IndexAccess, Item, Step, StepOutcome};
 
 pub const NO_INDEX: &str = "index not open";
 pub const NO_DOCUMENT: &str = "the file has no document";
+/// The note of a file that was read but held no text.
+pub const NO_TEXT: &str = "no text could be read";
 /// What `TextError::Quarantined` says after the path.
 pub const CRASHED_READING: &str = "the app crashed while reading this file";
 
@@ -268,7 +270,10 @@ impl Step for TextStep {
             .and_then(|file| self.chain.read_open(&item.path, &file));
         item.text = match reading {
             Ok(ChainReading::Text(text)) => Some(text),
-            Ok(ChainReading::NoText { .. }) => None,
+            Ok(ChainReading::NoText { .. }) => {
+                item.no_text = true;
+                None
+            }
             Err(TextError::LibraryMissing { .. }) => return Ok(StepOutcome::Unchanged),
             Err(err) => {
                 // Without a stored text the document would be read (and fail)

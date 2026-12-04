@@ -74,11 +74,11 @@ fn enter_on_the_focused_keep_button_keeps() {
     use crate::app::dialogs::choice_of_focus;
 
     assert_eq!(
-        choice_of_focus(ncrs_ops::conflict::KEEP_FOCUS),
+        choice_of_focus(ncrs_ops::conflict::KEEP_FOCUS, false),
         ConflictChoice::ThisKeep
     );
     assert_ne!(
-        choice_of_focus(ncrs_ops::conflict::KEEP_FOCUS),
+        choice_of_focus(ncrs_ops::conflict::KEEP_FOCUS, false),
         ConflictChoice::ThisOverwrite
     );
 }
@@ -149,5 +149,23 @@ fn without_a_dialog_the_keys_are_unchanged() {
     assert_eq!(
         press(&app, Key::Named(Named::Escape), Modifiers::default()),
         None
+    );
+}
+
+#[test]
+fn the_focus_of_the_four_buttons_gives_the_answer_beside_it() {
+    use crate::app::dialogs::choice_of_focus;
+    use ncrs_ops::conflict::{KEEP_BOTH_FOCUS, OVERWRITE_AFTER_BOTH_FOCUS, OVERWRITE_FOCUS};
+    assert_eq!(
+        choice_of_focus(KEEP_BOTH_FOCUS, true),
+        ConflictChoice::ThisKeepBoth
+    );
+    assert_eq!(
+        choice_of_focus(OVERWRITE_AFTER_BOTH_FOCUS, true),
+        ConflictChoice::ThisOverwrite
+    );
+    assert_eq!(
+        choice_of_focus(OVERWRITE_FOCUS, false),
+        ConflictChoice::ThisOverwrite
     );
 }

@@ -100,7 +100,7 @@ pub(in crate::app) fn three_accounts() -> Vec<MailAccountFacts> {
         MailAccountFacts {
             folders_total: 5,
             last_sync: Some("13:58".to_owned()),
-            sync: MailSyncState::Failed(MailError::PasswordRejected),
+            sync: MailSyncState::Failed(MailError::PasswordRejected(Default::default())),
             attachment_bytes: 240_000_000,
             text_bytes: 50_000_000,
             rules: 3,

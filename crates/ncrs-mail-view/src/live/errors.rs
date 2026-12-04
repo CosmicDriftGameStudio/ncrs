@@ -7,11 +7,14 @@ use crate::source::SourceError;
 
 pub fn source_error(error: &MailError, account: &MailAccount) -> SourceError {
     match error {
-        MailError::PasswordRejected => SourceError::PasswordRejected,
+        MailError::PasswordRejected(_) => SourceError::PasswordRejected,
         MailError::LoginExpired | MailError::AccessDenied | MailError::NotConfigured => {
             SourceError::SignInExpired
         }
-        MailError::Unreachable | MailError::TimedOut => SourceError::Unreachable {
+        MailError::Unreachable(_)
+        | MailError::HostNotFound(_)
+        | MailError::Refused(_)
+        | MailError::TimedOut => SourceError::Unreachable {
             host: account.imap.host.clone(),
         },
         MailError::Keychain(_) => SourceError::KeychainRefused,

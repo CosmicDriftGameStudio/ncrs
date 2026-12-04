@@ -187,14 +187,19 @@ pub(in crate::setting_rows) fn card<'a, M: Clone + 'a>(
             right: spacing::L,
         }));
     }
-    let boxed = container(column![
-        head_band(title, palette),
-        theme::horizontal_rule(palette.border_inactive),
-        body
-    ])
-    .padding(spacing::BORDER_WIDTH)
-    .width(Length::Fill)
-    .style(theme::outlined(palette));
+    let framed = if title.is_empty() {
+        column![body]
+    } else {
+        column![
+            head_band(title, palette),
+            theme::horizontal_rule(palette.border_inactive),
+            body
+        ]
+    };
+    let boxed = container(framed)
+        .padding(spacing::BORDER_WIDTH)
+        .width(Length::Fill)
+        .style(theme::outlined(palette));
     container(boxed)
         .padding(Padding {
             bottom: spacing::L,

@@ -9,9 +9,12 @@ use iced::Element;
 use ncrs_filing::sorting::PlannedFile;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::format::{estimated_width, fit_end};
-use ncrs_ui_kit::kit::{self, SCROLL_LANE};
+use ncrs_ui_kit::kit::SCROLL_LANE;
 use ncrs_ui_kit::theme::{font_size, spacing};
-use ncrs_ui_kit::tree_list::{tree_row, TreeRow, LABEL_LEAD, LEAD_WIDTH, TREE_INDENT};
+use ncrs_ui_kit::tree_list::{
+    tree_legend, tree_row, TreeRow, LABEL_LEAD, LEAD_WIDTH, SIGN_NEW, SIGN_OLD_NAME,
+    SIGN_SAME_CONTENT, TREE_INDENT,
+};
 
 use crate::ctx::ViewCtx;
 use crate::message::Message;
@@ -79,6 +82,21 @@ fn row_of<'a>(line: Line, option: usize, ctx: ViewCtx<'a>) -> Element<'a, Messag
     )
 }
 
+/// `Z3 Versicherung`: the target with the number it has in the filing tab.
+pub(in crate::view) fn target_label(ctx: ViewCtx<'_>, name: &str) -> String {
+    match ctx
+        .targets
+        .iter()
+        .position(|setting| setting.target.name == name)
+    {
+        Some(at) => format!(
+            "{} {name}",
+            ncrs_ui_kit::format::target_number(at, ctx.lang)
+        ),
+        None => name.to_owned(),
+    }
+}
+
 fn plus(count: usize, ctx: ViewCtx<'_>) -> (String, iced::Color) {
     (format!("+{count}"), ctx.palette.success)
 }
@@ -126,7 +144,11 @@ fn target_rows<'a>(
         let root = Line {
             depth: 0,
             open: Some(true),
-            label: name.to_owned(),
+            label: format!(
+                "{} \u{b7} {}",
+                target_label(ctx, name),
+                ncrs_ui_kit::format::shown_path(folder, ctx.home)
+            ),
             lead: None,
             trail: vec![plus(files.len(), ctx)],
             dim: false,
@@ -159,7 +181,7 @@ fn target_rows<'a>(
                 depth: folders.len() + 1,
                 open: None,
                 label: last_part(&arriving.planned.file),
-                lead: Some(if there { "=" } else { "+" }),
+                lead: Some(if there { SIGN_SAME_CONTENT } else { SIGN_NEW }),
                 trail: Vec::new(),
                 dim: there,
             };
@@ -212,14 +234,14 @@ fn mail_folder_rows<'a>(
                 .find(|item| item.id == mail.id)
                 .map_or_else(|| ask.subject.clone(), |item| item.subject.clone());
             let from = format!(
-                "\u{2190} {}",
+                "{SIGN_OLD_NAME} {}",
                 folder_label(mailboxes, &mail.account, &mail.folder)
             );
             let leaf = Line {
                 depth: 1,
                 open: None,
                 label: subject,
-                lead: Some("+"),
+                lead: Some(SIGN_NEW),
                 trail: vec![(from, ctx.palette.dim_text)],
                 dim: false,
             };
@@ -235,7 +257,17 @@ pub fn goals<'a>(ask: &'a FilingAsk, state: &State, ctx: ViewCtx<'a>) -> Element
     let rows = mail_folder_rows(ask, state, ctx, list);
     column![
         rows,
-        kit::dim(ctx.lang.text(Msg::MailViewPlanTreeLegend), ctx.palette)
+        tree_legend(
+            &[
+                (SIGN_NEW, ctx.lang.text(Msg::MailViewPlanLegendNew)),
+                (
+                    SIGN_SAME_CONTENT,
+                    ctx.lang.text(Msg::MailViewPlanLegendSame)
+                ),
+                (SIGN_OLD_NAME, ctx.lang.text(Msg::MailViewPlanLegendOldName)),
+            ],
+            ctx.palette
+        )
     ]
     .spacing(spacing::M)
     .into()

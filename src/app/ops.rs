@@ -139,6 +139,7 @@ impl App {
                 Task::none()
             }
             Ask::SetJobProgress(tick) => {
+                self.ops.note_tick(&tick, std::time::Instant::now());
                 self.job_progress = Some(tick);
                 Task::none()
             }

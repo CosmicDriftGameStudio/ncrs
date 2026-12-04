@@ -282,10 +282,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
                 return nothing();
             };
             running.done = done;
-            let tick = Tick {
-                done,
-                total: running.total,
-            };
+            let tick = Tick::items(done, running.total);
             (Task::none(), vec![Action::SetJobProgress(tick)])
         }
         Message::RunFinished(finished) => run_finished(state, ctx, finished),
@@ -744,7 +741,7 @@ fn accept(state: &mut State, ctx: &Ctx) -> Outcome {
         ctx.log_dir.clone(),
         stop,
     );
-    let tick = Tick { done: 0, total };
+    let tick = Tick::items(0, total);
     (task, vec![Action::SetJobProgress(tick)])
 }
 

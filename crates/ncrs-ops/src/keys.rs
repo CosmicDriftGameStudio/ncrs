@@ -3,11 +3,46 @@
 //! The app asks the keymap what the key is bound to and passes that in as far
 //! as the overlay lets it through.
 
-use iced::keyboard::key::Named;
+use std::rc::Rc;
+
+use iced::keyboard::key::{Named, Physical};
 use iced::keyboard::{Key, Modifiers};
 
 use crate::batch_rename::state::BatchRenameMessage;
-use crate::message::{ConflictChoice, PermissionsMessage, TransferDialogMessage, TrashMessage};
+use crate::message::{
+    ConflictChoice, OpsMessage, PermissionsMessage, TransferDialogMessage, TrashMessage,
+};
+
+/// What the copy, conflict and progress views show of the keys, as they are
+/// bound, and how the target field hands them to the app before it types them.
+#[derive(Clone)]
+pub struct TransferKeys {
+    pub toggle_lists: Option<String>,
+    pub next_policy: Option<String>,
+    pub abort: Option<String>,
+    pub claim: Rc<dyn Fn(Key, Physical, Modifiers) -> Option<OpsMessage>>,
+}
+
+impl std::fmt::Debug for TransferKeys {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TransferKeys")
+            .field("toggle_lists", &self.toggle_lists)
+            .field("next_policy", &self.next_policy)
+            .field("abort", &self.abort)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Default for TransferKeys {
+    fn default() -> Self {
+        Self {
+            toggle_lists: None,
+            next_policy: None,
+            abort: None,
+            claim: Rc::new(|_, _, _| None),
+        }
+    }
+}
 
 /// The keys every button dialog shares.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,16 +68,17 @@ pub fn dialog_focus_key(key: &Key, modifiers: Modifiers) -> Option<DialogKey> {
 pub enum ConflictKey {
     Answer(ConflictChoice),
     ToggleAll,
+    ToggleLists,
     Dialog(DialogKey),
 }
 
-/// Keys while a copy asks what to do with a file that exists. `aborts` is
+/// Keys while a copy asks what to do with a file that exists. `bound` is
 /// asked only for a key the dialog does not know: whether it is bound to the
-/// abort of a job.
+/// abort of a job or to the list.
 pub fn conflict_key(
     key: &Key,
     modifiers: Modifiers,
-    aborts: impl FnOnce() -> bool,
+    bound: impl FnOnce() -> Bound,
 ) -> Option<ConflictKey> {
     match key.as_ref() {
         // Escape means "no" to a question, and "keep" is the no that does
@@ -56,7 +92,11 @@ pub fn conflict_key(
         // job then cancels the whole operation.
         _ => dialog_focus_key(key, modifiers)
             .map(ConflictKey::Dialog)
-            .or_else(|| aborts().then_some(ConflictKey::Answer(ConflictChoice::Cancel))),
+            .or_else(|| match bound() {
+                Bound::AbortJob => Some(ConflictKey::Answer(ConflictChoice::Cancel)),
+                Bound::ToggleLists => Some(ConflictKey::ToggleLists),
+                Bound::Quit | Bound::NextPolicy | Bound::Other => None,
+            }),
     }
 }
 
@@ -65,12 +105,17 @@ pub fn conflict_key(
 pub enum Bound {
     Quit,
     AbortJob,
+    /// The key that turns through the answers for a name the target has.
+    NextPolicy,
+    /// The key that opens or folds the list of the overlay.
+    ToggleLists,
     Other,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TransferOverlayKey {
     Dialog(TransferDialogMessage),
+    ToggleLists,
     /// Focus or press a button of the progress mask.
     Button(DialogKey),
     AbortJob,
@@ -91,8 +136,12 @@ pub fn transfer_overlay_key(
             Key::Named(Named::Escape) => dialog(TransferDialogMessage::Cancel),
             Key::Named(Named::Enter) => dialog(TransferDialogMessage::Confirm),
             Key::Named(Named::Tab) => dialog(TransferDialogMessage::ToggleKind),
-            _ => (bound() == Bound::Quit && not_typed_by_text_field)
-                .then_some(TransferOverlayKey::Quit),
+            _ => match bound() {
+                Bound::Quit if not_typed_by_text_field => Some(TransferOverlayKey::Quit),
+                Bound::NextPolicy => dialog(TransferDialogMessage::NextPolicy),
+                Bound::ToggleLists => Some(TransferOverlayKey::ToggleLists),
+                _ => None,
+            },
         };
     }
     // The progress mask has no field. Escape stops the job, as it does with the
@@ -108,7 +157,8 @@ pub fn transfer_overlay_key(
         _ => match bound() {
             Bound::Quit => Some(TransferOverlayKey::Quit),
             Bound::AbortJob => Some(TransferOverlayKey::AbortJob),
-            Bound::Other => None,
+            Bound::ToggleLists => Some(TransferOverlayKey::ToggleLists),
+            Bound::NextPolicy | Bound::Other => None,
         },
     }
 }
@@ -168,11 +218,22 @@ pub fn trash_key(
     }
 }
 
-/// Keys while the permissions dialog is up: Escape closes it, Enter applies.
-pub fn permissions_key(key: &Key) -> Option<PermissionsMessage> {
+/// What a key does in the permissions dialog.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PermissionsKey {
+    Message(PermissionsMessage),
+    Dialog(DialogKey),
+}
+
+/// Keys while the permissions dialog is up: Escape closes it, Tab moves
+/// between the buttons and Enter presses the focused one. The arrows are the
+/// octal field's, so they do not move the focus here.
+pub fn permissions_key(key: &Key, modifiers: Modifiers) -> Option<PermissionsKey> {
     match key.as_ref() {
-        Key::Named(Named::Escape) => Some(PermissionsMessage::Cancel),
-        Key::Named(Named::Enter) => Some(PermissionsMessage::Confirm),
+        Key::Named(Named::Escape) => Some(PermissionsKey::Message(PermissionsMessage::Cancel)),
+        Key::Named(Named::Enter | Named::Tab) => {
+            dialog_focus_key(key, modifiers).map(PermissionsKey::Dialog)
+        }
         _ => None,
     }
 }

@@ -100,6 +100,7 @@ mod ui_tests {
                                 .unwrap(),
                         ),
                     }),
+                    missing_since: None,
                     from_mail: (number < 3).then(|| MailOrigin {
                         sender: "Stadtwerke Nord <service@stadtwerke-nord.example>".to_owned(),
                         sent_at: Some(Utc.with_ymd_and_hms(2026, 11, 27, 9, 0, 0).unwrap()),
@@ -166,6 +167,8 @@ mod ui_tests {
             side_is_remote: false,
             shortcuts: ToggleShortcuts::default(),
             toggle_for_press: press,
+            mail_reading: None,
+            mail_blocked: Vec::new(),
             date_format: ncrs_core::DateFormat::default(),
         };
         let mut simulator = Simulator::with_size(
@@ -207,5 +210,26 @@ mod ui_tests {
         search.mail_ran(Vec::new());
         search.cursor = None;
         matches_snapshot(&search, "search-empty");
+    }
+
+    #[test]
+    fn search_more_filters_open() {
+        let mut search = crowded_search();
+        search.more_requested = true;
+        matches_snapshot(&search, "search-more-open");
+    }
+
+    #[test]
+    fn search_invalid_pattern_box() {
+        let mut search = crowded_search();
+        search.clear_results();
+        search.mail_ran(Vec::new());
+        search.regex = true;
+        search.query = "Rech(2026".to_owned();
+        search.error = Some(ncrs_search::engine::SearchError::Regex(
+            "regex parse error:\n    Rech(2026\n        ^\nerror: unclosed group".to_owned(),
+        ));
+        search.cursor = None;
+        matches_snapshot(&search, "search-invalid-pattern");
     }
 }

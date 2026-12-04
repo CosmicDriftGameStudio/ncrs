@@ -131,7 +131,7 @@ impl App {
             file_list_tags: &self.file_list_tags,
             filing_status_shortcut: self
                 .keymap
-                .shortcut_label(&Message::FilingStatus(FilingStatusMessage::Open)),
+                .shortcut_label(&Message::FilingStatus(FilingStatusMessage::OpenQuestion)),
             active_panel_path: &panel.path,
             other_panel_path: &self.panel(side.other()).path,
             search_open: self.search.open,
@@ -154,7 +154,21 @@ impl App {
                 .map(|entry| (entry.path.as_path(), entry.is_dir)),
             overlay_open: self.overlay_is_open(),
             action_sources: Vec::new(),
+            mail_folders: self.mail_folder_choices(),
         }
+    }
+
+    fn mail_folder_choices(&self) -> Vec<ncrs_hermes_ui::ctx::MailFolderChoice> {
+        self.mail.as_ref().map_or_else(Vec::new, |mail| {
+            mail.mailboxes
+                .iter()
+                .map(|mailbox| ncrs_hermes_ui::ctx::MailFolderChoice {
+                    account: mailbox.account.clone(),
+                    folder: mailbox.folder.clone(),
+                    label: mailbox.folder_label.clone(),
+                })
+                .collect()
+        })
     }
 
     fn panel_facts(&self, side: PanelSide) -> ncrs_hermes_ui::ctx::PanelFacts<'_> {
@@ -221,12 +235,17 @@ impl App {
         match action {
             Ask::OpenAccounts => self.show_setting(crate::messages::SettingsFeature::Servers, None),
             Ask::RevealFile(path) => self.reveal_file(&path),
+            Ask::CopyText(text) => iced::clipboard::write(text),
+            Ask::OpenOcrModels => self.update_settings(SettingsMessage::OpenOcrModels),
             Ask::ShowMailOfFile(path) => self.show_mail_of_file(&path),
             Ask::FilingRestarted(generation) => self.filing_restarted(generation),
             Ask::CloseContextMenu => {
                 self.close_context_menu();
                 Task::none()
             }
+            Ask::RunUndone(run) => self.update_filing_tab(ncrs_filing_view::Message::Mail(
+                ncrs_filing_view::MailMessage::RunUndone(run),
+            )),
             Ask::ShowNotice(text) => self.show_notice(text),
             Ask::ShowError(detail) => {
                 let shown = if detail == ncrs_core::INDEX_NOT_OPEN {
@@ -282,6 +301,7 @@ impl App {
                 Message::Targets(ncrs_hermes_ui::TargetsMessage::FolderPicked(folder))
             }),
             Ask::OpenPlan { source, once } => self.open_filing_plan(source, once),
+            Ask::OpenPlanAt { source, file } => self.open_filing_plan_at(source, &file),
             Ask::OpenMailPlan(source) => self.open_mail_filing_plan(source),
             Ask::ShowMail(mail) => self.show_mail(mail),
             Ask::RulesChanged => self.update_filing_tab(ncrs_filing_view::Message::RulesChanged),

@@ -377,6 +377,22 @@ pub fn dialog_button(
     }
 }
 
+/// A dialog button that Enter presses while another one is the filled action: a secondary
+/// button with the focus outline.
+pub fn focused_dialog_button(
+    palette: &Palette,
+) -> impl Fn(&Theme, button::Status) -> button::Style {
+    let secondary = dialog_button(palette, false);
+    let border = focus_border(palette);
+    move |theme, status| {
+        let mut style = secondary(theme, status);
+        if !matches!(status, button::Status::Disabled) {
+            style.border = border;
+        }
+        style
+    }
+}
+
 /// The button of a destructive action: filled in the error color.
 pub fn danger_button(palette: &Palette) -> impl Fn(&Theme, button::Status) -> button::Style {
     let colors = *palette;
@@ -566,6 +582,37 @@ pub fn segment_button(
     }
 }
 
+/// A segment on the cursor row: the chosen one inverts (the selection's ink as fill, the cursor
+/// fill as text) so it still stands out, the others take the selection's ink.
+pub fn segment_button_on_cursor(
+    palette: &Palette,
+    chosen: bool,
+) -> impl Fn(&Theme, button::Status) -> button::Style {
+    let (fill, ink) = (palette.cursor_text, palette.cursor);
+    move |_theme, _status| button::Style {
+        background: chosen.then_some(Background::Color(fill)),
+        text_color: if chosen { ink } else { fill },
+        border: Border {
+            radius: radius::CORNER.into(),
+            ..Border::default()
+        },
+        ..button::Style::default()
+    }
+}
+
+/// The outline of a group of segments on the cursor row, in the selection's ink.
+pub fn segment_group_on_cursor(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
+    let outline = palette.cursor_text;
+    move |_theme| container::Style {
+        border: Border {
+            color: outline,
+            width: spacing::BORDER_WIDTH,
+            radius: radius::CORNER.into(),
+        },
+        ..container::Style::default()
+    }
+}
+
 /// The one grey outline around a group of segments.
 pub fn segment_group(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
     segment_group_focusable(palette, false)
@@ -602,6 +649,19 @@ pub fn divider(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
 pub fn sidebar(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
     let colors = *palette;
     move |_theme| filled(colors.panel, colors.text)
+}
+
+/// A note on a muted surface without an outline, so it cannot be taken for an
+/// input field.
+pub fn note_surface(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
+    let colors = *palette;
+    move |_theme| container::Style {
+        border: Border {
+            radius: radius::CORNER.into(),
+            ..Border::default()
+        },
+        ..filled(colors.panel, colors.text)
+    }
 }
 
 /// A box of the kit with a 1 px outline and no fill: a table or a summary.
@@ -643,24 +703,16 @@ pub fn swatch(fill: Color, outline: Color) -> impl Fn(&Theme) -> container::Styl
     }
 }
 
-/// An inquiry is yellow in every preset; the palette has no warning role.
-const INQUIRY_YELLOW: Color = Color {
-    r: 0.898,
-    g: 0.753,
-    b: 0.482,
-    a: 1.0,
-};
-
 /// How much of the dim text color an excluded file keeps.
 const EXCLUDED_OPACITY: f32 = 0.55;
 
-/// The color of a Hermes state in the status column.
+/// The color of a Hermes state in the status column. An inquiry has no color of its own: the word is bold and the glyph a question mark, yellow is for the focus.
 pub fn hermes_state_color(palette: &Palette, state: HermesFileState) -> Color {
     match state {
         HermesFileState::Unread | HermesFileState::Planned => palette.dim_text,
         HermesFileState::Reading => palette.primary_button().0,
         HermesFileState::Filed => palette.success,
-        HermesFileState::Inquiry => INQUIRY_YELLOW,
+        HermesFileState::Inquiry => palette.text,
         HermesFileState::Error => palette.error,
         HermesFileState::Excluded => Color {
             a: EXCLUDED_OPACITY,

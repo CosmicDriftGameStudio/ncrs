@@ -14,6 +14,8 @@ use crate::fs::ReadError;
 use crate::i18n::{Language, Msg};
 use crate::messages::PanelSide;
 use crate::palette::Palette;
+use hermes_line::hermes_details;
+pub use hermes_line::{HermesStatusLine, QuestionAnswer};
 
 /// The path at the left of the bar: a text field, with a button that copies
 /// the panel's path. The messages are the caller's, so
@@ -272,7 +274,7 @@ pub struct Activity<'a, M> {
     pub notice: Option<&'a str>,
     /// What Hermes says about the file under the cursor: its state, why, and
     /// where it would go. Shown in place of the entry info.
-    pub hermes_line: Option<String>,
+    pub hermes_line: Option<HermesStatusLine<M>>,
     /// "Note: …": the first line of the note on the file under the cursor.
     pub note_line: Option<String>,
     /// The repository the active panel is in, at the right of the file info.
@@ -882,23 +884,6 @@ fn mail_trouble_note<'a, M: Clone + 'a>(
     .into()
 }
 
-/// The cursor file's name, then what Hermes says about it.
-fn hermes_details<'a, M: 'a>(name: &str, line: String, palette: &Palette) -> Element<'a, M> {
-    let small = |content: String| {
-        text(content)
-            .size(font_size::SMALL)
-            .wrapping(text::Wrapping::None)
-    };
-    row![
-        small(name.to_owned())
-            .font(ncrs_ui_kit::APP_FONT)
-            .color(palette.dim_text),
-        small(ENTRY_SEPARATOR.to_owned()).color(palette.dim_text),
-        small(line),
-    ]
-    .into()
-}
-
 /// Renders a read error in the current language. The path comes from the panel
 /// that failed, the reason from the OS; both templates name their placeholders
 /// identically in every language, so word order is free to differ.
@@ -967,5 +952,6 @@ fn mail_line_and_sync<M>(
 
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
+mod hermes_line;
 #[cfg(test)]
 mod tests;

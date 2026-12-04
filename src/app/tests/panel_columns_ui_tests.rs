@@ -16,6 +16,7 @@ use ncrs_config::panel_columns::PanelColumns;
 
 const WINDOW: iced::Size = iced::Size::new(1740.0, 1130.0);
 const PAGE_WINDOW: iced::Size = iced::Size::new(1200.0, 1100.0);
+const BOARD_WINDOW: iced::Size = iced::Size::new(1740.0, 1130.0);
 
 fn entry(name: &str, is_dir: bool, size: u64, mode: u32, owner: &str) -> FileEntry {
     FileEntry {
@@ -179,6 +180,8 @@ fn the_panel_shows_icons_and_extra_columns_on_a_dense_tree() {
 fn the_header_menu_matches_its_snapshots() {
     for (language, suffix) in LANGUAGES {
         let mut app = panel_app(language);
+        // A right click on the header of the left panel: the menu opens under the pointer.
+        app.set_pointer_for_test(iced::Point::new(300.0, 44.0));
         drop(app.update(Message::Panel(PanelMessage::HeaderContext(PanelSide::Left))));
         matches_snapshot(&app, WINDOW, &format!("panel_header_menu_{suffix}"));
     }
@@ -198,9 +201,12 @@ fn the_font_rows_and_their_preview_match_their_snapshots() {
     for (language, suffix) in LANGUAGES {
         let app =
             App::with_settings_open(SettingsFeature::Look, Filing::default()).in_language(language);
-        matches_snapshot(&app, PAGE_WINDOW, &format!("settings_font_{suffix}"));
+        matches_snapshot(&app, BOARD_WINDOW, &format!("settings_font_{suffix}"));
     }
 }
+
+/// The box of the grid for "Others · Read".
+const OTHERS_READ_BOX: usize = 6;
 
 #[test]
 fn the_permissions_dialog_for_one_file_matches_its_snapshots() {
@@ -209,6 +215,9 @@ fn the_permissions_dialog_for_one_file_matches_its_snapshots() {
         app.panel_mut(PanelSide::Left).selected = 17;
         drop(app.update(Message::PermissionsPrompt));
         assert!(app.ops.permissions_dialog.is_some());
+        drop(app.update(Message::from(ncrs_ops::OpsMessage::Permissions(
+            PermissionsMessage::Toggle(OTHERS_READ_BOX),
+        ))));
         matches_snapshot(&app, WINDOW, &format!("permissions_one_{suffix}"));
     }
 }
@@ -223,6 +232,9 @@ fn the_permissions_dialog_for_several_files_shows_the_mixed_state() {
         }
         drop(app.update(Message::PermissionsPrompt));
         assert!(app.ops.permissions_dialog.is_some());
+        drop(app.update(Message::from(ncrs_ops::OpsMessage::Permissions(
+            PermissionsMessage::Toggle(OTHERS_READ_BOX),
+        ))));
         matches_snapshot(&app, WINDOW, &format!("permissions_several_{suffix}"));
     }
 }
@@ -247,24 +259,20 @@ fn focus_key(app: &mut App, key: ncrs_settings::focus::FocusKey) {
 #[test]
 fn the_keyboard_moves_the_focus_frame_to_the_font_size_row() {
     use ncrs_settings::focus::{Area, FocusKey};
+    let dir = tempfile::tempdir().unwrap();
     for (language, suffix) in LANGUAGES {
-        let mut app =
-            App::with_settings_open(SettingsFeature::Look, Filing::default()).in_language(language);
-        for key in [
-            FocusKey::Right,
-            FocusKey::Down,
-            FocusKey::Down,
-            FocusKey::Down,
-            FocusKey::Down,
-        ] {
+        let mut app = App::with_settings_open(SettingsFeature::Look, Filing::default())
+            .in_language(language)
+            .with_config_path_for_test(dir.path().join("config.toml"));
+        for key in [FocusKey::Right, FocusKey::Down, FocusKey::Down] {
             focus_key(&mut app, key);
         }
         let focus = app.settings.page.as_ref().map(|page| page.focus);
         assert_eq!(
             focus.map(|held| (held.area, held.row)),
-            Some((Area::Rows, 4))
+            Some((Area::Rows, 2))
         );
-        matches_snapshot(&app, PAGE_WINDOW, &format!("settings_font_focus_{suffix}"));
+        matches_snapshot(&app, BOARD_WINDOW, &format!("settings_font_focus_{suffix}"));
 
         focus_key(&mut app, FocusKey::Escape);
         let area = app.settings.page.as_ref().map(|page| page.focus.area);
@@ -284,31 +292,28 @@ fn the_keyboard_moves_the_focus_frame_to_the_font_size_row() {
 #[test]
 fn the_font_dropdown_opens_on_the_keyboard_and_shows_the_highlighted_row() {
     use ncrs_settings::focus::{Area, FocusKey};
+    let dir = tempfile::tempdir().unwrap();
     for (language, suffix) in LANGUAGES {
-        let mut app =
-            App::with_settings_open(SettingsFeature::Look, Filing::default()).in_language(language);
+        let mut app = App::with_settings_open(SettingsFeature::Look, Filing::default())
+            .in_language(language)
+            .with_config_path_for_test(dir.path().join("config.toml"));
         if let Some(page) = app.settings.page.as_mut() {
             page.installed_fonts = ["Menlo", "Courier New", "Fira Code", "Iosevka", "Hack"]
                 .map(String::from)
                 .to_vec();
         }
-        for key in [
-            FocusKey::Right,
-            FocusKey::Down,
-            FocusKey::Down,
-            FocusKey::Down,
-        ] {
+        for key in [FocusKey::Right, FocusKey::Down] {
             focus_key(&mut app, key);
         }
         focus_key(&mut app, FocusKey::Press);
         focus_key(&mut app, FocusKey::Down);
         let focus = app.settings.page.as_ref().map(|page| page.focus);
         let open_focus = focus.expect("the tab is open");
-        assert_eq!((open_focus.area, open_focus.row), (Area::Rows, 3));
+        assert_eq!((open_focus.area, open_focus.row), (Area::Rows, 1));
         assert_eq!(open_focus.open, Some(1));
         matches_snapshot(
             &app,
-            PAGE_WINDOW,
+            BOARD_WINDOW,
             &format!("settings_font_dropdown_focus_{suffix}"),
         );
 

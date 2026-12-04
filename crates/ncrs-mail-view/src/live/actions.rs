@@ -53,7 +53,7 @@ pub(in crate::live) fn secret_of(
             .secrets
             .get(&account.id, SecretKind::AppPassword)?
             .map(Secret::Password)
-            .ok_or(MailError::PasswordRejected),
+            .ok_or(MailError::PasswordRejected(Default::default())),
     }
 }
 

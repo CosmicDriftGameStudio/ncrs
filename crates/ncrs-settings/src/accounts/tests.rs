@@ -1,13 +1,13 @@
 use ncrs_config::config::{MailKind, MailSince};
 use ncrs_i18n::Language;
-use ncrs_mail::{FolderName, MailError};
+use ncrs_mail::{Detail, FolderName, MailError};
 
 use super::*;
 
 fn all_errors() -> Vec<MailError> {
     vec![
-        MailError::PasswordRejected,
-        MailError::Unreachable,
+        MailError::PasswordRejected(Detail::default()),
+        MailError::Unreachable(Detail::default()),
         MailError::LoginCancelled,
         MailError::AccessDenied,
         MailError::TimedOut,

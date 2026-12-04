@@ -48,9 +48,15 @@ pub struct Hermes {
     pub tags_generation: u64,
     pub activity: Option<ActivityPage>,
     pub activity_generation: u64,
+    /// The run whose undo question is to open as soon as the activity page has read its runs;
+    /// the filing tab asks while the page is still being opened.
+    pub undo_to_ask: Option<ncrs_index::BatchId>,
     /// The rule the activity page asked to change: its form opens when the
     /// rules are read.
     pub rule_to_edit: Option<ncrs_index::RuleId>,
+    /// The tag the tags page asked the rules of: the rules page shows only
+    /// those, from when it opens.
+    pub rules_tag_filter: Option<String>,
     /// What the filing status page and the status bar show of the pipeline.
     pub filing_status: FilingStatus,
     /// What the index says about the files and folders the panels show.
@@ -161,6 +167,7 @@ impl Hermes {
         self.saved_queries = None;
         self.tags = None;
         self.activity = None;
+        self.undo_to_ask = None;
         self.filing_status.close_page();
     }
 }

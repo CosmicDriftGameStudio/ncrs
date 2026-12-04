@@ -19,21 +19,46 @@ pub enum Figure {
 }
 
 fn figure_cells<'a, M: Clone + 'a>(figures: &[(&str, Figure)], palette: &Palette) -> Row<'a, M> {
-    let cells = figures.iter().map(|(label, figure)| {
+    let noted: Vec<(&str, Figure, Option<String>)> = figures
+        .iter()
+        .map(|(label, figure)| (*label, figure.clone(), None))
+        .collect();
+    figure_cells_noted(&noted, palette)
+}
+
+fn figure_cells_noted<'a, M: Clone + 'a>(
+    figures: &[(&str, Figure, Option<String>)],
+    palette: &Palette,
+) -> Row<'a, M> {
+    let cells = figures.iter().map(|(label, figure, under)| {
         let shown: Element<'a, M> = match figure {
             Figure::Value(value) => text(value.clone())
                 .size(font_size::FIGURE)
                 .color(palette.text)
                 .wrapping(Wrapping::None)
                 .into(),
-            Figure::Note(note) => dim(note.clone(), palette),
+            Figure::Note(text) => dim(text.clone(), palette),
         };
-        container(column![dim(label.to_string(), palette), shown].spacing(spacing::XS / 2.0))
+        let mut cell = column![dim(label.to_string(), palette), shown].spacing(spacing::XS / 2.0);
+        if let Some(note) = under {
+            cell = cell.push(dim(note.clone(), palette));
+        }
+        container(cell)
             .padding([spacing::M, BUTTON_PADDING_X])
             .width(Length::FillPortion(1))
             .into()
     });
     Row::with_children(cells)
+}
+
+/// [`figure_row`] with a short dim line under the number of the figures that have one.
+pub fn figure_row_noted<'a, M: Clone + 'a>(
+    figures: &[(&str, Figure, Option<String>)],
+    palette: &Palette,
+) -> Element<'a, M> {
+    container(figure_cells_noted(figures, palette))
+        .style(theme::outlined(palette))
+        .into()
 }
 
 /// The numbers of [`count_summary`] alone, in the same outlined box and without
@@ -55,10 +80,25 @@ pub fn disclosure<'a, M: Clone + 'a>(
     on_toggle: M,
     palette: &Palette,
 ) -> Element<'a, M> {
+    disclosure_with_key(label, None, open, on_toggle, palette)
+}
+
+/// [`disclosure`] with the key that does the same, as a cap after the label.
+pub fn disclosure_with_key<'a, M: Clone + 'a>(
+    label: &str,
+    key: Option<&str>,
+    open: bool,
+    on_toggle: M,
+    palette: &Palette,
+) -> Element<'a, M> {
     let chevron = if open { "v" } else { ">" };
     widget_button(
         container(
-            row![label_text(chevron), label_text(label)]
+            key.into_iter()
+                .fold(
+                    row![label_text(chevron), label_text(label)],
+                    |cells, chord| cells.push(key_cap(chord, palette)),
+                )
                 .spacing(spacing::M)
                 .align_y(alignment::Vertical::Center),
         )
@@ -79,12 +119,12 @@ pub fn count_summary<'a, M: Clone + 'a>(
     note: Option<Element<'a, M>>,
     expanded: bool,
     on_toggle: M,
-    show_label: &str,
-    hide_label: &str,
+    (show_label, hide_label): (&str, &str),
+    key: Option<&str>,
     palette: &Palette,
 ) -> Element<'a, M> {
     let label = if expanded { hide_label } else { show_label };
-    let toggle = disclosure(label, expanded, on_toggle, palette);
+    let toggle = disclosure_with_key(label, key, expanded, on_toggle, palette);
     let mut parts = column![figure_cells(figures, palette), divider(palette)];
     if let Some(between) = note {
         parts = parts.push(container(between).padding([spacing::M, BUTTON_PADDING_X]));

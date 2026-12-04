@@ -247,6 +247,10 @@ fn new_list<'a>(
     if found.fresh.is_empty() {
         return body.push(page_kit::hint(lang.text(Msg::MailSuggestNone), palette));
     }
+    body = body.push(page_kit::hint(
+        lang.text(Msg::MailSuggestEvidenceLegend),
+        palette,
+    ));
     let kinds = KindCatalog::default();
     let mut list = Column::new().spacing(GAP_XS);
     for (at, item) in found.fresh.iter().enumerate() {
@@ -281,7 +285,7 @@ fn evidence_look(level: Evidence, palette: &Palette) -> (Msg, Color) {
         ),
         Evidence::Check => (
             Msg::MailSuggestEvidenceCheck,
-            hermes_state_color(palette, HermesFileState::Inquiry),
+            ncrs_ui_kit::theme::git::orange(),
         ),
         Evidence::TooUnsure => (
             Msg::MailSuggestEvidenceTooUnsure,
@@ -448,7 +452,7 @@ fn rule_row<'a>(
         ))
         .push(labelled(
             lang.text(Msg::MailSuggestLabelThen),
-            cut_line(
+            page_text::page_wrapped(
                 fill_template(
                     lang.text(Msg::MailSuggestThenAttach),
                     &[
@@ -459,7 +463,8 @@ fn rule_row<'a>(
                         ),
                     ],
                 ),
-                palette,
+                font_size::BODY,
+                palette.text,
             ),
             palette,
         ))
@@ -685,10 +690,24 @@ fn dismissed_list<'a>(
             palette,
         ));
     }
-    body = body.push(page_kit::hint(
-        lang.text(Msg::MailSuggestNeverNote),
-        palette,
-    ));
+    body = body.push(
+        container(
+            Column::new()
+                .spacing(GAP_XS)
+                .push(page_kit::hint(
+                    lang.text(Msg::MailSuggestAgainNote),
+                    palette,
+                ))
+                .push(page_kit::hint(
+                    lang.text(Msg::MailSuggestNeverNote),
+                    palette,
+                )),
+        )
+        .padding(iced::Padding {
+            bottom: GAP_XS,
+            ..iced::Padding::ZERO
+        }),
+    );
     for (at, decided) in dismissed.iter().enumerate() {
         body = body.push(kit::list_row_of_height(
             dismissed_entry(state, at, decided, lang, palette),

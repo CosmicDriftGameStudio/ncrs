@@ -4,7 +4,7 @@
 
 use std::time::Instant;
 
-use iced::widget::{column, text};
+use iced::widget::column;
 use iced::{Element, Size};
 use ncrs_ai::LOCAL_MODEL;
 
@@ -12,12 +12,15 @@ use crate::ai_model::{
     AiModelCard, DownloadError, InstallOutcome, AI_MODEL_HOST, AI_MODEL_LICENSE, AI_MODEL_PROJECT,
 };
 use crate::message::AiModelMessage;
+use crate::model_details::{
+    details_fold, details_key_hint, overview_line, DeleteAction, ModelDetails,
+};
 use ncrs_i18n::fill_template;
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{self, DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{self, dim, error_line, one_line, paragraph, Tone};
-use ncrs_ui_kit::theme::{font_size, spacing};
+use ncrs_ui_kit::theme::spacing;
 
 type Message = AiModelMessage;
 use ncrs_ui_kit::palette::Palette;
@@ -44,29 +47,24 @@ pub fn view<'a>(
     let line_chars = frame::content_chars(SIZE, window, 0.0);
     let size = format::megabytes(LOCAL_MODEL.size);
     let download_size = format::size_shown(LOCAL_MODEL.size, lang);
-    let intro = if card.is_installed() {
-        text(lang.text(Msg::AiModelInstalledState))
-            .size(font_size::BODY)
-            .color(palette.success)
-            .into()
-    } else {
-        paragraph(
-            fill_template(
-                lang.text(Msg::AiModelIntro),
-                &[("{size}", download_size.as_str())],
-            ),
-            palette,
-        )
-    };
-    let mut body = column![intro].spacing(spacing::LINE_GAP);
-    if !card.is_installed() {
-        body = body.push(detail_line(
-            fill_template(lang.text(Msg::AiModelHost), &[("{host}", AI_MODEL_HOST)]),
-            line_chars,
-            palette,
-        ));
+    if card.is_installed() {
+        return installed_view(card, focus, window, lang, palette);
     }
-    body = body.push(detail_line(
+    let mut intro_text = fill_template(
+        lang.text(Msg::AiModelIntro),
+        &[("{size}", download_size.as_str())],
+    );
+    if !card.is_downloading() && !card.is_paused() {
+        intro_text.push(' ');
+        intro_text.push_str(lang.text(Msg::AiModelIntroAsk));
+    }
+    let mut body = column![paragraph(intro_text, palette)].spacing(spacing::LINE_GAP);
+    let mut lines = vec![detail_line(
+        fill_template(lang.text(Msg::AiModelHost), &[("{host}", AI_MODEL_HOST)]),
+        line_chars,
+        palette,
+    )];
+    lines.push(detail_line(
         fill_template(
             lang.text(Msg::AiModelFile),
             &[("{name}", LOCAL_MODEL.name), ("{size}", size.as_str())],
@@ -76,38 +74,43 @@ pub fn view<'a>(
     ));
     if let Some(target) = card.target() {
         let folder = target.to_string_lossy();
-        body = body.push(detail_line(
+        lines.push(detail_line(
             fill_template(lang.text(Msg::AiModelTarget), &[("{folder}", &folder)]),
             line_chars,
             palette,
         ));
     }
-    if !card.is_installed() {
-        body = body
-            .push(one_line(
-                checksum_line(
-                    lang.text(Msg::AiModelChecksum),
-                    LOCAL_MODEL.sha256,
-                    line_chars,
-                ),
-                palette,
-            ))
-            .push(detail_line(
-                fill_template(
-                    lang.text(Msg::AiModelLicense),
-                    &[("{license}", AI_MODEL_LICENSE)],
-                ),
-                line_chars,
-                palette,
-            ));
-    }
-    body = body.push(paragraph(
+    lines.push(one_line(
+        checksum_line(
+            lang.text(Msg::AiModelChecksum),
+            LOCAL_MODEL.sha256,
+            line_chars,
+        ),
+        palette,
+    ));
+    lines.push(detail_line(
+        fill_template(
+            lang.text(Msg::AiModelLicense),
+            &[("{license}", AI_MODEL_LICENSE)],
+        ),
+        line_chars,
+        palette,
+    ));
+    lines.push(paragraph(
         fill_template(
             lang.text(Msg::AiModelSource),
             &[("{project}", AI_MODEL_PROJECT)],
         ),
         palette,
     ));
+    let mut folded_lines = Vec::new();
+    if card.is_downloading() {
+        folded_lines = lines;
+    } else {
+        for line in lines {
+            body = body.push(line);
+        }
+    }
     if card.is_downloading() {
         let line = if card.is_stopping() {
             Msg::AiModelStopping
@@ -131,38 +134,20 @@ pub fn view<'a>(
     if let Some(error) = card.error() {
         body = body.push(error_line(error_text(error, lang), palette));
     }
-
-    if card.is_installed() {
-        let mut buttons = vec![kit::button(
-            lang.text(Msg::DialogClose),
-            Some(AiModelMessage::Close),
-            Tone::filled_if(focus == CANCEL_FOCUS),
+    if card.is_downloading() {
+        body = body.push(details_fold(
+            ModelDetails {
+                label: lang.text(Msg::ModelDetailsLabelAi).to_owned(),
+                open: card.details_are_open(),
+                on_toggle: AiModelMessage::SetDetails(!card.details_are_open()),
+                lines: folded_lines,
+                copy_buttons: Vec::new(),
+                delete: None,
+            },
             palette,
-        )];
-        if card.has_turn_on_button() {
-            buttons.push(kit::button(
-                lang.text(Msg::AiModelTurnOn),
-                Some(AiModelMessage::TurnOn),
-                Tone::filled_if(focus == DOWNLOAD_FOCUS),
-                palette,
-            ));
-        }
-        return Frame::new(
-            lang.text(Msg::AiModelTitleInstalled),
-            body,
-            SIZE,
-            window,
-            lang,
-            palette,
-        )
-        .buttons(buttons)
-        .on_close(AiModelMessage::Close)
-        .hints(KeyHints {
-            enter: false,
-            tab: card.has_turn_on_button(),
-        })
-        .into_element();
+        ));
     }
+
     let (action_label, action) = if card.is_downloading() {
         (
             Msg::AiModelStop,
@@ -219,6 +204,150 @@ pub fn view<'a>(
     } else {
         frame.on_close(AiModelMessage::Close).into_element()
     }
+}
+
+/// The focus of "Im Panel zeigen": last, after the turn-on button when there is one.
+pub fn show_in_panel_focus(card: &AiModelCard) -> usize {
+    if card.has_turn_on_button() {
+        DOWNLOAD_FOCUS + 1
+    } else {
+        DOWNLOAD_FOCUS
+    }
+}
+
+/// The overview of the installed model; file, folder, checksum, license and
+/// origin sit in the unfolded details.
+fn installed_view<'a>(
+    card: &AiModelCard,
+    focus: usize,
+    window: Size,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let line_chars = frame::content_chars(SIZE, window, 0.0);
+    let size = format::megabytes(LOCAL_MODEL.size);
+    let shown_size = format::size_shown(LOCAL_MODEL.size, lang);
+    let overview = overview_line(
+        &fill_template(
+            lang.text(Msg::AiModelInstalledState),
+            &[("{size}", shown_size.as_str())],
+        ),
+        palette,
+    );
+    let mut lines = vec![detail_line(
+        fill_template(
+            lang.text(Msg::AiModelFile),
+            &[("{name}", LOCAL_MODEL.name), ("{size}", size.as_str())],
+        ),
+        line_chars,
+        palette,
+    )];
+    if let Some(target) = card.target() {
+        lines.push(detail_line(
+            fill_template(
+                lang.text(Msg::AiModelTarget),
+                &[("{folder}", &target.to_string_lossy())],
+            ),
+            line_chars,
+            palette,
+        ));
+    }
+    lines.push(one_line(
+        checksum_line(
+            lang.text(Msg::AiModelChecksum),
+            LOCAL_MODEL.sha256,
+            line_chars,
+        ),
+        palette,
+    ));
+    lines.push(detail_line(
+        fill_template(
+            lang.text(Msg::AiModelLicense),
+            &[("{license}", AI_MODEL_LICENSE)],
+        ),
+        line_chars,
+        palette,
+    ));
+    lines.push(paragraph(
+        fill_template(
+            lang.text(Msg::AiModelSource),
+            &[("{project}", AI_MODEL_PROJECT)],
+        ),
+        palette,
+    ));
+    let mut copy_buttons = vec![(
+        lang.text(Msg::ModelDetailsCopyChecksum).to_owned(),
+        AiModelMessage::CopyChecksum,
+    )];
+    if card.target().is_some() {
+        copy_buttons.insert(
+            0,
+            (
+                lang.text(Msg::ModelDetailsCopyPath).to_owned(),
+                AiModelMessage::CopyPath,
+            ),
+        );
+    }
+    let details = details_fold(
+        ModelDetails {
+            label: lang.text(Msg::ModelDetailsLabelAi).to_owned(),
+            open: card.details_are_open(),
+            on_toggle: AiModelMessage::SetDetails(!card.details_are_open()),
+            lines,
+            copy_buttons,
+            delete: Some(DeleteAction {
+                label: lang.text(Msg::ModelDetailsDelete).to_owned(),
+                on_press: AiModelMessage::Delete,
+                note: fill_template(
+                    lang.text(Msg::ModelDetailsDeleteNoteAi),
+                    &[("{size}", shown_size.as_str())],
+                ),
+            }),
+        },
+        palette,
+    );
+    let body = column![
+        overview,
+        paragraph(lang.text(Msg::AiModelInstalledNote).to_owned(), palette),
+        details
+    ]
+    .spacing(spacing::LINE_GAP);
+    let mut buttons = vec![kit::button(
+        lang.text(Msg::ModelDetailsShowInPanel),
+        card.target().map(|_| AiModelMessage::ShowInPanel),
+        Tone::filled_if(focus == show_in_panel_focus(card)),
+        palette,
+    )];
+    if card.has_turn_on_button() {
+        buttons.push(kit::button(
+            lang.text(Msg::AiModelTurnOn),
+            Some(AiModelMessage::TurnOn),
+            Tone::filled_if(focus == DOWNLOAD_FOCUS),
+            palette,
+        ));
+    }
+    buttons.push(kit::button(
+        lang.text(Msg::DialogClose),
+        Some(AiModelMessage::Close),
+        Tone::filled_if(focus == CANCEL_FOCUS),
+        palette,
+    ));
+    Frame::new(
+        lang.text(Msg::AiModelTitleInstalled),
+        body,
+        SIZE,
+        window,
+        lang,
+        palette,
+    )
+    .buttons(buttons)
+    .on_close(AiModelMessage::Close)
+    .page_hints(details_key_hint(card.details_are_open()))
+    .hints(KeyHints {
+        enter: false,
+        tab: true,
+    })
+    .into_element()
 }
 
 /// The bar of a download and the line of figures under it.

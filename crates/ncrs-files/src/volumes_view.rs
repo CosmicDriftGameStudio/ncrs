@@ -11,6 +11,7 @@ use ncrs_fs::remote::ServerId;
 use ncrs_fs::Volume;
 use ncrs_i18n::{fill_template, FuturamaName, Language, Msg};
 use ncrs_ui_kit::frame::{self, DialogSize, Frame, KeyHints, PageHint};
+use ncrs_ui_kit::kit::ENTER_KEY;
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::place_row_alert::place_row_alert;
 use ncrs_ui_kit::theme::{font_size, spacing};
@@ -137,27 +138,38 @@ pub struct ServerRow {
     pub connected: bool,
 }
 
-const SERVER_HINTS: &[PageHint] = &[PageHint {
-    key: if cfg!(target_os = "macos") {
-        "⌫"
-    } else {
-        "Del"
+const OPEN_HINT: PageHint = PageHint {
+    key: ENTER_KEY,
+    verb: Msg::VolumesHintOpen,
+};
+
+const SERVER_HINTS: &[PageHint] = &[
+    OPEN_HINT,
+    PageHint {
+        key: if cfg!(target_os = "macos") {
+            "⌫"
+        } else {
+            "Del"
+        },
+        verb: Msg::VolumesHintDisconnect,
     },
-    verb: Msg::VolumesHintDisconnect,
-}];
+];
 
 /// The footer names the key that removes a favourite only while one is
 /// highlighted.
-const FAVOURITE_HINTS: &[PageHint] = &[PageHint {
-    // The Mac key that sends Backspace is labelled ⌫ and has no Del.
-    key: if cfg!(target_os = "macos") {
-        "⌫"
-    } else {
-        "Del"
+const FAVOURITE_HINTS: &[PageHint] = &[
+    OPEN_HINT,
+    PageHint {
+        // The Mac key that sends Backspace is labelled ⌫ and has no Del.
+        key: if cfg!(target_os = "macos") {
+            "⌫"
+        } else {
+            "Del"
+        },
+        verb: Msg::VolumesHintRemoveFavourite,
     },
-    verb: Msg::VolumesHintRemoveFavourite,
-}];
-const NO_HINTS: &[PageHint] = &[];
+];
+const NO_HINTS: &[PageHint] = &[OPEN_HINT];
 
 /// Index of the first line shown when the line at `position` is highlighted:
 /// the window only moves once the highlight would leave it. Lines are the
@@ -330,16 +342,10 @@ pub fn view<'a, Message: Clone + 'a>(
                 Line::Mailbox(index, row) => {
                     if let MailboxState::Trouble(word) = &row.state {
                         let alert = format::ellipsize_end(word, path_chars);
-                        const SEPARATOR: &str = " \u{b7} ";
-                        let left = path_chars
-                            .saturating_sub(alert.chars().count() + SEPARATOR.chars().count());
                         return place_row_alert(
                             format::ellipsize_end(&row.shown_name(lang), name_chars),
                             alert,
-                            format!(
-                                "{SEPARATOR}{}",
-                                format::ellipsize_middle(&row.address, left)
-                            ),
+                            String::new(),
                             index == selected,
                             on_click(index),
                             palette,

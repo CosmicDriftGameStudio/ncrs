@@ -44,6 +44,10 @@ pub enum Message {
     DismissConfigError,
     /// A click on the config error: opens the config file in the editor.
     OpenConfigFile,
+    /// "Neu einlesen" or the watcher: read config.toml again after a repair.
+    ReloadConfig,
+    /// The clock that looks whether a broken config.toml was saved again.
+    ConfigWatchTick,
     /// A click on the mail trouble note of the status bar: Settings, Accounts.
     OpenAccounts,
     /// One tick of a running transfer, sent from the blocking thread.
@@ -75,6 +79,8 @@ pub enum Message {
     /// A click on a row of a page the app fills, or on its control: the
     /// keyboard focus moves to the row and the control's message is handled.
     FocusPageThen(usize, Option<Box<Message>>),
+    /// Option tapped on the tags page: the menu of the tag the keyboard is on.
+    OpenTagsRowMenu,
     /// The answer: a field keeps Tab for moving between fields, else Tab moves
     /// between the stops of the page.
     TabInPageAnswered {
@@ -342,6 +348,12 @@ pub enum StoreMessage {
     PurchaseDone(ncrs_store::PurchaseOutcome),
     /// "Restore purchase" has been answered.
     Restored(ncrs_store::Entitlement),
+    /// The App Store price of the full version, or none.
+    PriceFetched(Option<String>),
+    /// "Later" or Esc in the trial-over dialog.
+    LockedLater,
+    /// A button of the trial-over dialog.
+    Press(ncrs_settings::StoreButton),
 }
 
 /// Which of the open Git tabs a message or a tab stop belongs to; stays the

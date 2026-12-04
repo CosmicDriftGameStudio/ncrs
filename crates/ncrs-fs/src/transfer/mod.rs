@@ -128,6 +128,17 @@ pub trait Progress {
         Ok(())
     }
 
+    /// How many bytes the files of this run hold, once the run has counted them.
+    fn bytes_known(&mut self, _total: u64) {}
+
+    /// More bytes of a file reached the target. Like `keep_going`, `Err` stops the run.
+    fn wrote(&mut self, _bytes: u64) -> io::Result<()> {
+        self.keep_going()
+    }
+
+    /// The entry the run starts on and its size.
+    fn current(&mut self, _name: &str, _size: u64) {}
+
     /// Something was left out of the copy while the rest went on. The default
     /// drops it; `Reporting` collects it for the caller.
     fn skipped(&mut self, _skipped: Skipped) {}
@@ -146,10 +157,33 @@ impl Progress for Counting {
 /// How far a running transfer has got. One tick per change, not per file: a
 /// directory with a thousand entries in it would otherwise send a thousand
 /// messages that all say the same thing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Tick {
     pub done: usize,
     pub total: usize,
+    /// Bytes written so far in this run; 0 for a run that does not count bytes.
+    pub bytes_done: u64,
+    /// Bytes the run will write in all; 0 while unknown.
+    pub bytes_total: u64,
+    /// The entry being copied now and its size.
+    pub current: Option<(String, u64)>,
+    /// How many entries the run has left out so far (links, special files,
+    /// attributes, taken names).
+    pub left_out: usize,
+}
+
+impl Tick {
+    /// A tick that counts items only.
+    pub const fn items(done: usize, total: usize) -> Self {
+        Self {
+            done,
+            total,
+            bytes_done: 0,
+            bytes_total: 0,
+            current: None,
+            left_out: 0,
+        }
+    }
 }
 
 /// Reports progress over a channel, so a copy on a blocking thread can tell the
@@ -166,6 +200,11 @@ pub struct Reporting<'a> {
     /// lie, except for the one that finishes the run.
     last_sent_at: Option<Instant>,
     skipped: Vec<Skipped>,
+    done: usize,
+    total: usize,
+    bytes_done: u64,
+    bytes_total: u64,
+    current: Option<(String, u64)>,
 }
 
 /// A hundred thousand small files would otherwise be a hundred thousand
@@ -179,7 +218,39 @@ impl<'a> Reporting<'a> {
             last_sent: 0,
             last_sent_at: None,
             skipped: Vec::new(),
+            done: 0,
+            total: 0,
+            bytes_done: 0,
+            bytes_total: 0,
+            current: None,
         }
+    }
+
+    fn tick(&self) -> Tick {
+        Tick {
+            done: self.done,
+            total: self.total,
+            bytes_done: self.bytes_done,
+            bytes_total: self.bytes_total,
+            current: self.current.clone(),
+            left_out: self.skipped.len(),
+        }
+    }
+
+    fn due(&self) -> bool {
+        self.last_sent_at
+            .is_none_or(|sent| sent.elapsed() >= TICK_EVERY)
+    }
+
+    fn send(&mut self) -> io::Result<()> {
+        self.last_sent = self.done;
+        self.last_sent_at = Some(Instant::now());
+        // A closed channel means the app is gone, and that is the one case that
+        // should stop a copy — it is also how a stopped app reaches the blocking
+        // thread.
+        self.sender
+            .send(self.tick())
+            .map_err(|closed| io::Error::other(format!("the app is gone: {closed}")))
     }
 
     /// What the run left out, in the order it met it. Empties the list.
@@ -190,25 +261,32 @@ impl<'a> Reporting<'a> {
 
 impl Progress for Reporting<'_> {
     fn advanced(&mut self, done: usize, total: usize) -> io::Result<()> {
+        self.done = done;
+        self.total = total;
         if done == self.last_sent {
             return Ok(());
         }
         let finishing = total > 0 && done >= total;
-        let due = finishing
-            || self
-                .last_sent_at
-                .is_none_or(|sent| sent.elapsed() >= TICK_EVERY);
-        if !due {
+        if !(finishing || self.due()) {
             return self.keep_going();
         }
-        self.last_sent = done;
-        self.last_sent_at = Some(Instant::now());
-        // A closed channel means the app is gone, and that is the one case that
-        // should stop a copy — it is also how a stopped app reaches the blocking
-        // thread.
-        self.sender
-            .send(Tick { done, total })
-            .map_err(|closed| io::Error::other(format!("the app is gone: {closed}")))
+        self.send()
+    }
+
+    fn bytes_known(&mut self, total: u64) {
+        self.bytes_total = total;
+    }
+
+    fn wrote(&mut self, bytes: u64) -> io::Result<()> {
+        self.bytes_done += bytes;
+        if self.due() {
+            return self.send();
+        }
+        self.keep_going()
+    }
+
+    fn current(&mut self, name: &str, size: u64) {
+        self.current = Some((name.to_owned(), size));
     }
 
     fn keep_going(&mut self) -> io::Result<()> {
@@ -236,6 +314,11 @@ pub enum OnConflict {
     Overwrite,
     /// Leave what is there alone and do nothing for this item.
     Skip,
+    /// Replace a file only when the source is newer by its change date; a
+    /// folder is merged the same way, file by file. Equal dates are not newer.
+    OverwriteIfNewer,
+    /// Put the new entry beside the old one under the first free `name (2)`.
+    KeepBoth,
 }
 
 /// Copies or moves `source` into `target_dir`, keeping its name.
@@ -340,10 +423,12 @@ pub fn resolve_conflict(target: &Path, conflict: OnConflict) -> io::Result<bool>
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(true),
         Err(error) => Err(error),
         Ok(_) => match conflict {
-            OnConflict::Fail => Err(io::Error::new(
-                io::ErrorKind::AlreadyExists,
-                format!("{} already exists", target.display()),
-            )),
+            OnConflict::Fail | OnConflict::OverwriteIfNewer | OnConflict::KeepBoth => {
+                Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!("{} already exists", target.display()),
+                ))
+            }
             OnConflict::Skip => Ok(false),
             OnConflict::Overwrite => Ok(true),
         },
@@ -522,3 +607,6 @@ mod tests;
 
 #[cfg(test)]
 mod reporting_tests;
+
+#[cfg(test)]
+mod conflict_tests;

@@ -1,14 +1,26 @@
-//! The open context menu: its entries, the highlight and the Hermes submenu.
+//! The open context menu: its entries, the highlight and its submenus.
 
 use iced::{Point, Size};
+use ncrs_i18n::Msg;
 
 use ncrs_ui_kit::layout::{
     place, MENU_ITEM_HEIGHT, MENU_PADDING, MENU_SEPARATOR_HEIGHT, MENU_SUB_WIDTH, MENU_WIDTH,
+    MENU_WIDTH_WITH_NOTES,
 };
 use ncrs_ui_kit::popup_menu;
 
-use super::action::{is_left_out_unless_enabled, ContextAction, GROUPS, HIT_LIST_GROUPS};
+use super::action::{
+    is_left_out_unless_enabled, ContextAction, GIT_ENTRIES, GROUPS, HIT_LIST_GROUPS, MORE_ENTRIES,
+};
 use super::hermes::{sub_groups, HermesAction, HermesMenu};
+
+/// Which of the submenus an entry of the menu opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubmenuKind {
+    Git,
+    Hermes,
+    More,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuEntry {
@@ -17,15 +29,15 @@ pub enum MenuEntry {
         action: ContextAction,
         enabled: bool,
     },
-    /// The entry that opens the Hermes submenu.
-    Hermes,
+    /// The entry that opens a submenu.
+    Submenu(SubmenuKind),
 }
 
 impl MenuEntry {
     fn is_usable(self) -> bool {
         matches!(
             self,
-            MenuEntry::Item { enabled: true, .. } | MenuEntry::Hermes
+            MenuEntry::Item { enabled: true, .. } | MenuEntry::Submenu(_)
         )
     }
 }
@@ -33,20 +45,40 @@ impl MenuEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SubEntry {
     Separator,
-    Item { action: HermesAction, enabled: bool },
+    Item {
+        action: HermesAction,
+        enabled: bool,
+        /// What the menu says next to the entry while it is greyed out.
+        note: Option<Msg>,
+    },
+    /// An entry of the menu that sits in a submenu: the same command, the same key.
+    File {
+        action: ContextAction,
+        enabled: bool,
+    },
 }
 
 impl SubEntry {
     fn is_usable(self) -> bool {
-        matches!(self, SubEntry::Item { enabled: true, .. })
+        matches!(
+            self,
+            SubEntry::Item { enabled: true, .. } | SubEntry::File { enabled: true, .. }
+        )
     }
+}
+
+/// What the highlighted entry of the open submenu stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubChoice {
+    Hermes(HermesAction),
+    File(ContextAction),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 struct Submenu {
+    kind: SubmenuKind,
     entries: Vec<SubEntry>,
     selected: usize,
-    open: bool,
 }
 
 /// The usable index after (or before, for a negative `delta`) `from`, going
@@ -78,7 +110,8 @@ pub struct ContextMenu {
     /// Index into `entries`; always a usable item.
     selected: usize,
     window: Size,
-    hermes: Option<Submenu>,
+    submenus: Vec<Submenu>,
+    open: Option<SubmenuKind>,
 }
 
 impl ContextMenu {
@@ -89,7 +122,7 @@ impl ContextMenu {
         Self::with_hermes(anchor, window, is_enabled, None)
     }
 
-    /// As [`Self::new`], with the Hermes entry after the file groups when
+    /// As [`Self::new`], with the Hermes entry before the trash when
     /// `hermes` says the column is up.
     pub fn with_hermes(
         anchor: Point,
@@ -116,7 +149,19 @@ impl ContextMenu {
             Some(false) => &[ContextAction::RemoveFavourite],
             None => &[ContextAction::AddFavourite, ContextAction::RemoveFavourite],
         };
-        Self::of_groups(&GROUPS, left_out, anchor, window, is_enabled, hermes)
+        let mut submenus = Vec::new();
+        submenus.extend(Submenu::of_actions(
+            SubmenuKind::Git,
+            GIT_ENTRIES,
+            &is_enabled,
+        ));
+        submenus.extend(hermes.as_ref().map(Submenu::of_hermes));
+        submenus.extend(Submenu::of_actions(
+            SubmenuKind::More,
+            MORE_ENTRIES,
+            &is_enabled,
+        ));
+        Self::of_groups(&GROUPS, left_out, anchor, window, is_enabled, submenus)
     }
 
     /// The menu of a row of a search-hit list.
@@ -126,7 +171,12 @@ impl ContextMenu {
         is_enabled: impl Fn(ContextAction) -> bool,
         hermes: Option<HermesMenu<'_>>,
     ) -> Self {
-        Self::of_groups(&HIT_LIST_GROUPS, &[], anchor, window, is_enabled, hermes)
+        let submenus = hermes
+            .as_ref()
+            .map(Submenu::of_hermes)
+            .into_iter()
+            .collect();
+        Self::of_groups(&HIT_LIST_GROUPS, &[], anchor, window, is_enabled, submenus)
     }
 
     /// The menu of a row of the search results: the hit list's, without
@@ -143,7 +193,7 @@ impl ContextMenu {
             anchor,
             window,
             is_enabled,
-            None,
+            Vec::new(),
         )
     }
 
@@ -153,11 +203,15 @@ impl ContextMenu {
         anchor: Point,
         window: Size,
         is_enabled: impl Fn(ContextAction) -> bool,
-        hermes: Option<HermesMenu<'_>>,
+        submenus: Vec<Submenu>,
     ) -> Self {
         let mut entries = Vec::new();
         for (group_index, group) in groups.iter().enumerate() {
             if group_index > 0 {
+                entries.push(MenuEntry::Separator);
+            }
+            if group.contains(&ContextAction::Trash) && !submenus.is_empty() {
+                entries.extend(submenus.iter().map(|sub| MenuEntry::Submenu(sub.kind)));
                 entries.push(MenuEntry::Separator);
             }
             entries.extend(
@@ -172,11 +226,6 @@ impl ContextMenu {
                     }),
             );
         }
-        let submenu = hermes.map(|menu| {
-            entries.push(MenuEntry::Separator);
-            entries.push(MenuEntry::Hermes);
-            Submenu::new(&menu)
-        });
         let selected = entries
             .iter()
             .position(|entry| entry.is_usable())
@@ -190,19 +239,30 @@ impl ContextMenu {
             entries,
             selected,
             window,
-            hermes: submenu,
+            submenus,
+            open: None,
         }
     }
 
     pub fn size_of(entries: &[MenuEntry]) -> Size {
-        let height: f32 = entries
+        let height: f32 = entries.iter().map(entry_height).sum();
+        Size::new(Self::width_of(entries), height + 2.0 * MENU_PADDING)
+    }
+
+    /// Wider when an entry carries a note, as the submenu entries do.
+    pub fn width_of(entries: &[MenuEntry]) -> f32 {
+        if entries
             .iter()
-            .map(|entry| match entry {
-                MenuEntry::Separator => MENU_SEPARATOR_HEIGHT,
-                MenuEntry::Item { .. } | MenuEntry::Hermes => MENU_ITEM_HEIGHT,
-            })
-            .sum();
-        Size::new(MENU_WIDTH, height + 2.0 * MENU_PADDING)
+            .any(|entry| matches!(entry, MenuEntry::Submenu(_)))
+        {
+            MENU_WIDTH_WITH_NOTES
+        } else {
+            MENU_WIDTH
+        }
+    }
+
+    pub fn width(&self) -> f32 {
+        Self::width_of(&self.entries)
     }
 
     pub fn origin(&self) -> Point {
@@ -238,12 +298,28 @@ impl ContextMenu {
         }
     }
 
-    /// The pointer is over the entry at `index`: the Hermes entry opens its
-    /// submenu, any other closes it.
+    /// Highlights the entry of the submenu `kind`; false when the menu has none.
+    pub fn select_submenu(&mut self, kind: SubmenuKind) -> bool {
+        match self
+            .entries
+            .iter()
+            .position(|entry| *entry == MenuEntry::Submenu(kind))
+        {
+            Some(index) => {
+                self.selected = index;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The pointer is over the entry at `index`: an entry with a submenu
+    /// opens it (and closes the one that was open), any other closes it.
     pub fn hover(&mut self, index: usize) {
         self.select(index);
         if self.selected == index {
-            if self.selected_is_hermes() {
+            if self.selected_submenu().is_some() {
+                self.close_submenu();
                 self.open_submenu();
             } else {
                 self.close_submenu();
@@ -288,29 +364,45 @@ impl ContextMenu {
     }
 
     fn open_sub_mut(&mut self) -> Option<&mut Submenu> {
-        self.hermes.as_mut().filter(|sub| sub.open)
+        let kind = self.open?;
+        self.submenus.iter_mut().find(|sub| sub.kind == kind)
     }
 
-    pub fn selected_is_hermes(&self) -> bool {
-        matches!(self.entries.get(self.selected), Some(MenuEntry::Hermes))
+    fn open_sub(&self) -> Option<&Submenu> {
+        let kind = self.open?;
+        self.submenus.iter().find(|sub| sub.kind == kind)
+    }
+
+    /// The submenu the highlighted entry opens, if it is such an entry.
+    pub fn selected_submenu(&self) -> Option<SubmenuKind> {
+        match self.entries.get(self.selected) {
+            Some(MenuEntry::Submenu(kind)) => Some(*kind),
+            _ => None,
+        }
     }
 
     pub fn submenu_is_open(&self) -> bool {
-        self.hermes.as_ref().is_some_and(|sub| sub.open)
+        self.open.is_some()
     }
 
-    /// Opens the submenu of the highlighted Hermes entry, with its first
-    /// usable entry highlighted. False when the highlight is on another entry.
+    /// The submenu that is open, if one is.
+    pub fn open_submenu_kind(&self) -> Option<SubmenuKind> {
+        self.open
+    }
+
+    /// Opens the submenu of the highlighted entry, with its first usable
+    /// entry highlighted. False when the highlight is on another entry.
     pub fn open_submenu(&mut self) -> bool {
-        if !self.selected_is_hermes() {
+        let Some(kind) = self.selected_submenu() else {
             return false;
+        };
+        if self.open == Some(kind) {
+            return true;
         }
-        match self.hermes.as_mut() {
+        match self.submenus.iter_mut().find(|sub| sub.kind == kind) {
             Some(sub) => {
-                if !sub.open {
-                    sub.selected = sub.first_usable();
-                }
-                sub.open = true;
+                sub.selected = sub.first_usable();
+                self.open = Some(kind);
                 true
             }
             None => false,
@@ -319,23 +411,15 @@ impl ContextMenu {
 
     /// True when a submenu was open.
     pub fn close_submenu(&mut self) -> bool {
-        match self.hermes.as_mut() {
-            Some(sub) if sub.open => {
-                sub.open = false;
-                true
-            }
-            _ => false,
-        }
+        self.open.take().is_some()
     }
 
     pub fn sub_entries(&self) -> &[SubEntry] {
-        self.hermes
-            .as_ref()
-            .map_or(&[], |sub| sub.entries.as_slice())
+        self.open_sub().map_or(&[], |sub| sub.entries.as_slice())
     }
 
     pub fn sub_selected(&self) -> usize {
-        self.hermes.as_ref().map_or(0, |sub| sub.selected)
+        self.open_sub().map_or(0, |sub| sub.selected)
     }
 
     /// Highlights the entry of the open submenu at `index` if it can be used.
@@ -351,22 +435,34 @@ impl ContextMenu {
         }
     }
 
-    pub fn selected_hermes_action(&self) -> Option<HermesAction> {
-        let sub = self.hermes.as_ref().filter(|sub| sub.open)?;
+    pub fn selected_sub_choice(&self) -> Option<SubChoice> {
+        let sub = self.open_sub()?;
         match sub.entries.get(sub.selected) {
             Some(SubEntry::Item {
                 action,
                 enabled: true,
-            }) => Some(*action),
+                ..
+            }) => Some(SubChoice::Hermes(*action)),
+            Some(SubEntry::File {
+                action,
+                enabled: true,
+            }) => Some(SubChoice::File(*action)),
             _ => None,
         }
     }
 
-    /// Where the open submenu goes: beside the Hermes entry, to the right or,
+    pub fn selected_hermes_action(&self) -> Option<HermesAction> {
+        match self.selected_sub_choice() {
+            Some(SubChoice::Hermes(action)) => Some(action),
+            Some(SubChoice::File(_)) | None => None,
+        }
+    }
+
+    /// Where the open submenu goes: beside its entry, to the right or,
     /// where that has no room, to the left, and up as far as it must to stay
     /// in the window. `None` while it is closed.
     pub fn submenu_origin(&self) -> Option<Point> {
-        let sub = self.hermes.as_ref().filter(|sub| sub.open)?;
+        let sub = self.open_sub()?;
         let height = sub_height(&sub.entries);
         let row_offset = self
             .entries
@@ -376,7 +472,7 @@ impl ContextMenu {
             .sum::<f32>();
         Some(popup_menu::submenu_origin(
             self.origin,
-            MENU_WIDTH,
+            self.width(),
             row_offset,
             Size::new(MENU_SUB_WIDTH, height),
             self.window,
@@ -385,21 +481,53 @@ impl ContextMenu {
 }
 
 impl Submenu {
-    fn new(menu: &HermesMenu<'_>) -> Self {
+    fn of_hermes(menu: &HermesMenu<'_>) -> Self {
         let mut entries = Vec::new();
         for (group_index, group) in sub_groups(menu).iter().enumerate() {
             if group_index > 0 {
                 entries.push(SubEntry::Separator);
             }
-            entries.extend(group.iter().map(|&action| SubEntry::Item {
-                action,
-                enabled: (menu.is_enabled)(action),
+            entries.extend(group.iter().map(|&action| {
+                let enabled = (menu.is_enabled)(action);
+                SubEntry::Item {
+                    action,
+                    enabled,
+                    note: if enabled {
+                        None
+                    } else {
+                        action
+                            .unavailable_note()
+                            .or_else(|| (menu.unavailable)(action))
+                    },
+                }
             }));
         }
+        Self::with_entries(SubmenuKind::Hermes, entries)
+    }
+
+    /// The submenu of `actions` that can be used here; `None` when none can, so
+    /// the entry is left out rather than greyed out.
+    fn of_actions(
+        kind: SubmenuKind,
+        actions: &[ContextAction],
+        is_enabled: &dyn Fn(ContextAction) -> bool,
+    ) -> Option<Self> {
+        let entries: Vec<SubEntry> = actions
+            .iter()
+            .filter(|&&action| is_enabled(action))
+            .map(|&action| SubEntry::File {
+                action,
+                enabled: true,
+            })
+            .collect();
+        (!entries.is_empty()).then(|| Self::with_entries(kind, entries))
+    }
+
+    fn with_entries(kind: SubmenuKind, entries: Vec<SubEntry>) -> Self {
         let mut sub = Self {
+            kind,
             entries,
             selected: 0,
-            open: false,
         };
         sub.selected = sub.first_usable();
         sub
@@ -416,7 +544,7 @@ impl Submenu {
 fn entry_height(entry: &MenuEntry) -> f32 {
     match entry {
         MenuEntry::Separator => MENU_SEPARATOR_HEIGHT,
-        MenuEntry::Item { .. } | MenuEntry::Hermes => MENU_ITEM_HEIGHT,
+        MenuEntry::Item { .. } | MenuEntry::Submenu(_) => MENU_ITEM_HEIGHT,
     }
 }
 
@@ -425,7 +553,7 @@ pub fn sub_height(entries: &[SubEntry]) -> f32 {
         .iter()
         .map(|entry| match entry {
             SubEntry::Separator => MENU_SEPARATOR_HEIGHT,
-            SubEntry::Item { .. } => MENU_ITEM_HEIGHT,
+            SubEntry::Item { .. } | SubEntry::File { .. } => MENU_ITEM_HEIGHT,
         })
         .sum();
     inner + 2.0 * MENU_PADDING

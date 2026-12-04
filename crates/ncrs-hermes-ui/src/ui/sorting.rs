@@ -18,7 +18,7 @@ use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 use ncrs_ui_kit::theme::spacing;
 
 use super::{sources, targets};
-use crate::message::{Message, SuggestMessage};
+use crate::message::{Message, RulesMessage, SuggestMessage};
 use crate::rules_page::RulesPage;
 use crate::sorting_page::{SortingMessage, SortingPage, RUNS_SHOWN};
 
@@ -31,6 +31,9 @@ pub fn groups<'a>(
     palette: &Palette,
 ) -> Vec<Group<'a, Message>> {
     let mut groups = Vec::new();
+    if let Some(tag) = rules.and_then(RulesPage::tag_filter) {
+        groups.push(tag_filter_group(tag, lang, palette));
+    }
     if !filing.mail_sources.is_empty() {
         groups.push(mail_buttons_group(lang, palette));
         groups.push(stages_group(lang, palette));
@@ -45,6 +48,28 @@ pub fn groups<'a>(
     ));
     groups.push(history_group(state, lang, palette));
     groups
+}
+
+/// The page was opened for one tag: only its rules are listed, and the button shows all again.
+fn tag_filter_group<'a>(tag: &str, lang: Language, palette: &Palette) -> Group<'a, Message> {
+    let button = RowButton::new(
+        lang.text(Msg::RulesTagFilterClear),
+        Some(Message::Rules(RulesMessage::ClearTagFilter)),
+        Tone::Secondary,
+    );
+    Group {
+        intro: None,
+        title: String::new(),
+        rows: vec![SettingRow::adding_buttons(
+            Some(fill_template(
+                lang.text(Msg::RulesTagFilterNote),
+                &[("{tag}", tag)],
+            )),
+            None,
+            vec![button],
+            palette,
+        )],
+    }
 }
 
 /// Under the intro of a page with mail sources: Hermes proposes rules, and the plan of the mail.

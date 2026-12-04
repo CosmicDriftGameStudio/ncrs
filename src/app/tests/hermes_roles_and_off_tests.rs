@@ -1,5 +1,5 @@
 use crate::app::*;
-use crate::context_menu::{HermesAction, SubEntry};
+use crate::context_menu::{HermesAction, SubEntry, SubmenuKind};
 use crate::messages::SettingsFeature;
 use iced_test::futures::futures::StreamExt as _;
 use iced_test::runtime::{task, Action};
@@ -47,14 +47,16 @@ fn submenu_items(app: &mut App) -> Vec<(HermesAction, bool)> {
         index: DOCUMENTS,
     })));
     let menu = app.panels.context_menu.as_mut().unwrap();
-    menu.select_last();
-    assert!(menu.selected_is_hermes());
+    assert!(menu.select_submenu(SubmenuKind::Hermes));
+    assert_eq!(menu.selected_submenu(), Some(SubmenuKind::Hermes));
     menu.open_submenu();
     menu.sub_entries()
         .iter()
         .filter_map(|entry| match entry {
-            SubEntry::Item { action, enabled } => Some((*action, *enabled)),
-            SubEntry::Separator => None,
+            SubEntry::Item {
+                action, enabled, ..
+            } => Some((*action, *enabled)),
+            SubEntry::Separator | SubEntry::File { .. } => None,
         })
         .collect()
 }
@@ -115,7 +117,7 @@ fn a_hermes_command_while_hermes_restarts_says_so_and_opens_nothing() {
     drop(app.update(Message::HermesFile(HermesFileMessage::WatchSource)));
 
     assert!(app.settings_for_test().is_none());
-    assert_eq!(app.notice_for_test(), Some("Hermes restarting …"));
+    assert_eq!(app.notice_for_test(), Some("Hermes restarting…"));
 }
 
 #[tokio::test]

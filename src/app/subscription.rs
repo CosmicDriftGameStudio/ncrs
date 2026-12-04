@@ -133,6 +133,7 @@ impl App {
                     }
                 }),
             self.store_subscription(),
+            self.config_watch_subscription(),
             Subscription::run(git_requests).map(Message::GitAsked),
             match self.git_settings.fetch.period() {
                 Some(every)

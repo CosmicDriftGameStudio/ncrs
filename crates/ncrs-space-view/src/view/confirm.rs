@@ -129,7 +129,7 @@ pub fn dialog<'a>(
     let listed_rows = shown_lines
         .len()
         .saturating_sub(usize::from(!ask.worktrees_taken().is_empty()));
-    let (title, body) = match ask.kind {
+    let (title, body, note) = match ask.kind {
         ConfirmKind::Worktrees => (
             fill_plural(
                 Msg::SpaceConfirmWorktreesTitleOne,
@@ -139,6 +139,7 @@ pub fn dialog<'a>(
                 ctx.lang,
             ),
             fill_size(Msg::SpaceConfirmWorktreesBody, bytes, ctx.lang),
+            None,
         ),
         ConfirmKind::Safe | ConfirmKind::One => (
             fill_size(Msg::SpaceConfirmTitle, bytes, ctx.lang),
@@ -153,6 +154,7 @@ pub fn dialog<'a>(
                 ask.worktrees_taken().len(),
                 ctx.lang,
             ),
+            Some(ctx.lang.text(Msg::SpaceConfirmUndone).to_owned()),
         ),
     };
     let sum = ConfirmSum {
@@ -209,6 +211,7 @@ pub fn dialog<'a>(
         Confirm {
             title,
             body,
+            note,
             list: Some(list.into()),
             cancel: ConfirmButton {
                 label: ctx.lang.text(Msg::DialogCancel),

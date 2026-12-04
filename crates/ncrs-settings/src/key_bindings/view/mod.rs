@@ -22,9 +22,9 @@ use ncrs_ui_kit::palette::Palette;
 pub const SEARCH_FIELD_ID: &str = "key-bindings-query";
 
 /// The shares of a row: the action, its group, its keys.
-const ACTION_PORTION: u16 = 6;
+const ACTION_PORTION: u16 = 7;
 const GROUP_PORTION: u16 = 2;
-const KEYS_PORTION: u16 = 4;
+const KEYS_PORTION: u16 = 3;
 
 /// A theme name cut shorter than this many characters says nothing, so it is
 /// left out instead.
@@ -93,12 +93,12 @@ pub fn view<'a>(
         KeyBindingsMessage::Scrolled,
         palette,
     );
-    let mut content = column![
-        field,
-        list,
-        kit::dim(lang.text(Msg::KeyBindingsHowTo), palette)
-    ]
-    .spacing(spacing::M);
+    let on_editable_row =
+        matches!(dialog.mode(), Mode::Browsing) && dialog.cursor() < dialog.rows().len();
+    let mut content = column![field, list].spacing(spacing::M);
+    if on_editable_row {
+        content = content.push(kit::dim(lang.text(Msg::KeyBindingsHowTo), palette));
+    }
     let git_in_view = dialog.cursor() >= first_git || offset + VISIBLE_ROWS > first_git;
     if !git_shown.is_empty() && git_in_view {
         content = content.push(
@@ -131,7 +131,8 @@ pub fn view<'a>(
     .buttons(buttons(dialog, lang, palette));
     match dialog.mode() {
         Mode::Recording { .. } => frame.footer_note(lang.text(Msg::KeyBindingsRecordingNote)),
-        Mode::Browsing => frame.page_hints(HINTS),
+        Mode::Browsing if on_editable_row => frame.page_hints(HINTS),
+        Mode::Browsing => frame,
         Mode::Clash(_) | Mode::ResetAllQuestion => frame,
     }
     .into_element()
@@ -262,10 +263,15 @@ fn action_row<'a>(
             .wrapping(Wrapping::None)
     };
     let changed_mark = (!entry.is_built_in).then(|| lang.text(Msg::KeyBindingsChanged));
-    let mut name = row![one_line(entry.label.to_owned(), color)].spacing(spacing::M);
+    let label_room = width
+        - changed_mark.map_or(0.0, |mark| {
+            format::estimated_width(mark, font_size::ROW) + spacing::M
+        });
+    let label = format::fit_end(entry.label, label_room, font_size::ROW);
+    let mut name = row![one_line(label.clone(), color)].spacing(spacing::M);
     if let Some(theme_name) = entry
         .theme_name
-        .and_then(|theme_name| fitted_theme_name(entry.label, theme_name, changed_mark, width))
+        .and_then(|theme_name| fitted_theme_name(&label, theme_name, changed_mark, width))
     {
         name = name.push(one_line(theme_name, dim_color));
     }

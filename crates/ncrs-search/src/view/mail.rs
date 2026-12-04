@@ -20,7 +20,8 @@ use ncrs_ui_kit::mail_kit::{segment_choice, SegmentChoice, SegmentOption};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::spacing;
 
-use super::{FilterControl, FIELD_ROW_HEIGHT};
+use super::filters::FilterControl;
+use super::FIELD_ROW_HEIGHT;
 use crate::filters::{FoundMail, MailFacet, MailFacetValue, MailFilters};
 use crate::message::SearchMessage;
 use crate::view_state::{SearchField, SearchView};
@@ -107,21 +108,6 @@ pub fn mail_filter_controls(mail: &MailFilters) -> Vec<FilterControl> {
                 .collect(),
         },
     ]
-}
-
-/// How many mails are listed; nothing without any.
-pub fn mails_summary(search: &SearchView, lang: Language) -> Option<String> {
-    let count = search.mail_count();
-    let msg = match count {
-        0 if super::shows_mail_scope(search) => Msg::SearchSummaryMails,
-        0 => return None,
-        1 => Msg::SearchSummaryMailsOne,
-        _ => Msg::SearchSummaryMails,
-    };
-    Some(fill_template(
-        lang.text(msg),
-        &[("{count}", &count.to_string())],
-    ))
 }
 
 const FACT_SEPARATOR: &str = " \u{b7} ";

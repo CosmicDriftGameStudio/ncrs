@@ -4,6 +4,7 @@ use super::accounts_detail::{detail_card_title, detail_rows};
 use super::accounts_table::{chosen, table_row, total_row};
 use super::*;
 use crate::accounts::{saved_accounts, AccountsMessage};
+use crate::facts::MailSyncState;
 use ncrs_config::config::MailKind;
 use ncrs_ui_kit::choice_tiles::{choice_tiles, Tile};
 use ncrs_ui_kit::kit::Icon;
@@ -125,9 +126,24 @@ fn mail_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                 Tone::Secondary,
             )]
         };
-        let selected = view.state.selected_account.as_deref();
+        let failing = accounts
+            .iter()
+            .find(|account| {
+                view.facts
+                    .mail
+                    .of(&account.id)
+                    .is_some_and(|known| matches!(known.sync, MailSyncState::Failed(_)))
+            })
+            .map(|account| account.id.as_str());
+        let selected = view.state.selected_account.as_deref().or(failing);
         let mut rows = Vec::new();
         if let Some(current) = chosen(&accounts, selected) {
+            rows.push(SettingRow::adding_buttons(
+                Some(lang.text(Msg::SettingsAccountsReadOnlyNote).to_owned()),
+                None,
+                Vec::new(),
+                palette,
+            ));
             rows.push(table_row(view, &accounts, &current.id));
             rows.extend(total_row(view));
             rows.push(SettingRow {

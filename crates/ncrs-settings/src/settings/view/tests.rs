@@ -44,6 +44,7 @@ fn searching_the_theme_name_of_a_page_lists_it() {
             keys_changed: 0,
             updates_listed: true,
             entitlement: ncrs_store::Entitlement::Unrestricted,
+            full_price: None,
             facts: DocumentsFacts::default(),
             favourites: FavouritesFacts::default(),
             repos_scan: ReposScanFacts::default(),
@@ -83,6 +84,7 @@ fn the_full_version_page_is_nowhere_when_nothing_is_locked() {
             keys_changed: 0,
             updates_listed: true,
             entitlement,
+            full_price: None,
             facts: DocumentsFacts::default(),
             favourites: FavouritesFacts::default(),
             repos_scan: ReposScanFacts::default(),
@@ -116,6 +118,7 @@ fn the_command_list_gets_every_page_and_every_row_the_tab_search_filters() {
         keys_changed: 0,
         updates_listed: true,
         entitlement: ncrs_store::Entitlement::TrialNotStarted,
+        full_price: None,
         facts: DocumentsFacts::default(),
         favourites: FavouritesFacts::default(),
         repos_scan: ReposScanFacts::default(),
@@ -583,6 +586,7 @@ fn rows_of(feature: SettingsFeature, state: &SettingsState, lang: Language) -> V
         keys_changed: 0,
         updates_listed: true,
         entitlement: ncrs_store::Entitlement::Unrestricted,
+        full_price: None,
         facts: DocumentsFacts::default(),
         favourites: FavouritesFacts::default(),
         repos_scan: ReposScanFacts::default(),
@@ -615,23 +619,46 @@ fn the_columns_page_lists_every_column_of_this_system_in_both_languages() {
 }
 
 #[test]
-fn the_look_page_has_the_font_size_and_preview_rows_one_after_the_other() {
+fn the_look_page_starts_with_scheme_font_and_size_and_keeps_the_colors_folded() {
     let state = state_of("");
     for lang in [Language::English, Language::German] {
         let labels = rows_of(SettingsFeature::Look, &state, lang);
         let expected = [
+            Msg::SettingsRowPreset,
             Msg::SettingsRowFont,
             Msg::SettingsRowFontSize,
-            Msg::SettingsRowFontPreview,
         ]
         .map(|msg| lang.text(msg));
-        let at = labels
-            .iter()
-            .position(|label| label == lang.text(Msg::SettingsRowFont))
-            .unwrap();
-        let found: Vec<&str> = labels.iter().skip(at).take(3).map(String::as_str).collect();
+        let found: Vec<&str> = labels.iter().take(3).map(String::as_str).collect();
         assert_eq!(found, expected, "{lang:?}");
+        assert!(
+            labels
+                .iter()
+                .any(|label| label == lang.text(Msg::SettingsLookSectionColors)),
+            "{lang:?}"
+        );
+        assert!(
+            !labels
+                .iter()
+                .any(|label| label == lang.text(Msg::SettingsColorText)),
+            "the color rows stay folded while nothing is set: {lang:?}"
+        );
     }
+}
+
+#[test]
+fn own_colors_open_their_section_and_the_search_finds_a_color_by_its_config_name() {
+    let state = state_of("[theme]\ntext = \"#ffffff\"\n");
+    let labels = rows_of(SettingsFeature::Look, &state, Language::English);
+    assert!(labels
+        .iter()
+        .any(|label| label == Language::English.text(Msg::SettingsColorText)));
+    let mut folded = state_of("");
+    folded.query = "tagged".to_owned();
+    let found = rows_of(SettingsFeature::Look, &folded, Language::English);
+    assert!(found
+        .iter()
+        .any(|label| label == Language::English.text(Msg::SettingsColorTagged)));
 }
 
 fn ai_view<'a>(
@@ -651,6 +678,7 @@ fn ai_view<'a>(
         keys_changed: 0,
         updates_listed: true,
         entitlement: ncrs_store::Entitlement::Unrestricted,
+        full_price: None,
         facts: DocumentsFacts::default(),
         favourites: FavouritesFacts::default(),
         repos_scan: ReposScanFacts::default(),
@@ -819,6 +847,7 @@ mod ui_tests {
             keys_changed: 0,
             updates_listed: true,
             entitlement: ncrs_store::Entitlement::Unrestricted,
+            full_price: None,
             facts: DocumentsFacts::default(),
             favourites: FavouritesFacts::default(),
             repos_scan: ReposScanFacts::default(),
@@ -881,7 +910,12 @@ fn the_status_bar_names_a_mail_account_that_is_out_of_reach() {
         failure: None,
         notice: None,
         platz_keys: false,
+        dialog_keys: false,
         accounts_count: None,
+        tags_keys: None,
+        page_keys: None,
+        look_keys: None,
+        read_errors_documents: None,
         space_free: None,
         mail_sync: None,
         mail_trouble: trouble.map(str::to_owned),

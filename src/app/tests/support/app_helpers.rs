@@ -36,7 +36,7 @@ impl App {
         let mut app = Self::with_fixed_panels();
         app.hermes.filing_config = filing;
         let mut state = settings_ui::SettingsState::new(false, Ok(Box::default()), false);
-        state.feature = feature;
+        state.show(feature, None);
         app.settings.page = Some(state);
         app.shown_tab = ShownTab::Settings;
         app
@@ -132,6 +132,35 @@ impl App {
             count,
         };
         self.hermes.filing_status.questions_arrived(Ok(vec![asked]));
+        self
+    }
+
+    /// The files the index leaves out of Hermes, listed on the read errors page.
+    pub fn with_excluded_files(mut self, files: Vec<PathBuf>) -> Self {
+        self.hermes.filing_status.excluded_arrived(Ok(files));
+        self
+    }
+
+    /// Every group of the read errors page folded open.
+    pub fn with_every_read_error_group_open(mut self) -> Self {
+        self.hermes.filing_status.read_errors_mut().open_all();
+        self
+    }
+
+    /// The size on disk of a file of the read errors page, without a file to measure.
+    pub fn with_read_error_size(mut self, file: PathBuf, bytes: u64) -> Self {
+        self.hermes
+            .filing_status
+            .read_errors_mut()
+            .set_size(file, bytes);
+        self
+    }
+
+    /// The keyboard of the settings on the row with this number among the keyed rows.
+    pub fn with_cursor_on_row(mut self, row: usize) -> Self {
+        drop(self.update(crate::messages::Message::Settings(
+            crate::messages::SettingsMessage::SetFocus(ncrs_settings::focus::Focus::in_rows(row)),
+        )));
         self
     }
 
@@ -804,7 +833,7 @@ impl App {
             names: Vec::new(),
             targets: Vec::new(),
         });
-        self.job_progress = Some(fs::transfer::Tick { done, total });
+        self.job_progress = Some(fs::transfer::Tick::items(done, total));
         self.ops.transfer_mask_visible = true;
     }
 

@@ -15,7 +15,7 @@ use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
 use crate::connect::{protocol_error, Credential};
-use crate::error::MailError;
+use crate::error::{Detail, MailError};
 use crate::folder_name::FolderName;
 use crate::oauth::OAuthClient;
 use crate::secrets::{MailSecrets, SecretKind};
@@ -106,7 +106,7 @@ async fn run<F>(
 fn ends_the_sync(error: &MailError) -> bool {
     matches!(
         error,
-        MailError::PasswordRejected
+        MailError::PasswordRejected(_)
             | MailError::LoginExpired
             | MailError::AccessDenied
             | MailError::NotConfigured
@@ -157,10 +157,10 @@ async fn resolve_secret(
         MailKind::Gmail | MailKind::Imap => shared_secrets
             .get(&id, SecretKind::AppPassword)?
             .map(Secret::Password)
-            .ok_or(MailError::PasswordRejected),
+            .ok_or_else(|| MailError::PasswordRejected(Detail::default())),
     })
     .await
-    .unwrap_or(Err(MailError::Unreachable))
+    .unwrap_or_else(|_| Err(MailError::Unreachable(Detail::default())))
 }
 
 /// One connection: every folder once, then waiting and reading again until the stop. `Ok` means
@@ -288,7 +288,12 @@ impl Run<'_> {
             .await;
             match reported {
                 Ok(report) => self.announce(folder, &report).await?,
-                Err(error @ (MailError::Unreachable | MailError::TimedOut)) => return Err(error),
+                Err(
+                    error @ (MailError::Unreachable(_)
+                    | MailError::HostNotFound(_)
+                    | MailError::Refused(_)
+                    | MailError::TimedOut),
+                ) => return Err(error),
                 Err(error) => {
                     all_read = false;
                     self.send(SyncEvent::Failed(error)).await?;
@@ -313,7 +318,7 @@ impl Run<'_> {
         self.events
             .send(event)
             .await
-            .map_err(|_closed| MailError::Unreachable)
+            .map_err(|_closed| MailError::Unreachable(Detail::default()))
     }
 }
 

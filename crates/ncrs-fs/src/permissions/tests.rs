@@ -158,7 +158,9 @@ fn a_folder_swapped_for_a_link_after_the_count_is_not_followed() {
     };
     let chosen = [top.clone()];
     let (sender, _receiver) = mpsc::unbounded_channel();
-    let total = count_work(&chosen, &plan, &sender).unwrap();
+    let total = count_work(&chosen, &plan, &|| sender.is_closed())
+        .unwrap()
+        .ticks;
     assert_eq!(total, 3);
 
     fs::remove_dir_all(&inner).unwrap();
@@ -181,7 +183,10 @@ fn counting_stops_when_the_receiver_is_gone() {
     let (sender, receiver) = mpsc::unbounded_channel();
     drop(receiver);
 
-    assert_eq!(count_work(std::slice::from_ref(&top), &plan, &sender), None);
+    assert_eq!(
+        count_work(std::slice::from_ref(&top), &plan, &|| sender.is_closed()),
+        None
+    );
     let outcome = change_permissions(std::slice::from_ref(&top), &plan, &sender);
 
     assert!(outcome.cancelled);

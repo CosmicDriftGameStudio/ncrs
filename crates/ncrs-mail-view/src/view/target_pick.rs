@@ -142,18 +142,10 @@ fn subfolder_row<'a>(
 fn folders<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let mut list = Column::new();
     for (index, (_, label)) in pick.folders.iter().enumerate() {
-        list = list.push(tree_row(
-            TreeRow {
-                depth: 0,
-                open: None,
-                label: label.clone(),
-                chosen: false,
-                dim: !pick.move_after,
-                lead: (pick.move_after && index == pick.folder_cursor)
-                    .then(|| ("\u{2713}".to_owned(), ctx.palette.text)),
-                trail: Vec::new(),
-                on_press: Message::TargetPick(TargetPickMessage::Folder(index)),
-            },
+        list = list.push(kit::radio_choice(
+            label,
+            pick.move_after && index == pick.folder_cursor,
+            Message::TargetPick(TargetPickMessage::Folder(index)),
             ctx.palette,
         ));
     }

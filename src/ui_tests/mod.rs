@@ -134,6 +134,7 @@ mod context_menu_overlay;
 
 #[cfg(test)]
 mod status_notice;
+mod status_waiting;
 
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.

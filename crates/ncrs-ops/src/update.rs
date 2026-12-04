@@ -31,6 +31,22 @@ pub fn update_transfer_dialog(
             }
             None
         }
+        TransferDialogMessage::SameNamesFound {
+            dialog: id,
+            edit,
+            names,
+        } => {
+            if let Some(open) = dialog.as_mut().filter(|d| d.id() == id) {
+                open.set_same_names(edit, names);
+            }
+            None
+        }
+        TransferDialogMessage::NextPolicy => {
+            if let Some(open) = dialog.as_mut() {
+                open.next_policy();
+            }
+            None
+        }
         TransferDialogMessage::TargetInput(typed) => {
             let open = dialog.as_mut()?;
             open.type_target(typed);

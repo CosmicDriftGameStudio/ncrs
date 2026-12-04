@@ -192,6 +192,57 @@ pub fn trash_run(
     run_planned(index, name, root, planned, trash)
 }
 
+/// What `trash_replaced` did: the batch it journaled, and why the file did not go.
+#[derive(Debug)]
+pub struct ReplacedTrash {
+    pub batch: BatchId,
+    pub refused: Option<SkipReason>,
+}
+
+/// Puts the file that a newer one takes the place of in the trash, journaled as a batch of its
+/// own, so that the undo can put it back after the newer one is taken away.
+pub fn trash_replaced(
+    index: &Index,
+    name: &str,
+    root: &Path,
+    path: &Path,
+    trash: &dyn Trash,
+) -> Result<ReplacedTrash, ExecuteError> {
+    let (hash, check) = match refusal_replaced(root, path) {
+        Ok(hash) => (hash, None),
+        Err(reason) => (ContentHash([0; 32]), Some(reason)),
+    };
+    let planned = vec![Planned {
+        path: path.to_path_buf(),
+        hash,
+        check,
+    }];
+    let run = run_planned_detailed(index, name, root, planned, trash)?;
+    match run.error {
+        Some(err) => Err(err),
+        None => Ok(ReplacedTrash {
+            batch: run.batch,
+            refused: run.refused.into_iter().next(),
+        }),
+    }
+}
+
+fn refusal_replaced(root: &Path, path: &Path) -> Result<ContentHash, SkipReason> {
+    if !is_below(root, path) {
+        return Err(SkipReason::OutsideLocation);
+    }
+    match has_symlink_ancestor_under(root, path) {
+        Ok(false) => {}
+        Ok(true) => return Err(SkipReason::LeavesLocation),
+        Err(err) => return Err(SkipReason::Failed(err.to_string())),
+    }
+    match hash_path(path) {
+        Ok(hash) => Ok(hash),
+        Err(err) if is_not_found(&err) => Err(SkipReason::SourceMissing),
+        Err(err) => Err(SkipReason::Failed(err.to_string())),
+    }
+}
+
 fn run_planned(
     index: &Index,
     name: &str,

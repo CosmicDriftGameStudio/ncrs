@@ -495,6 +495,7 @@ fn a_saved_search_finds_the_documents_the_page_showed() {
             .map(|document| QueryHit {
                 missing: document.missing_since.is_some(),
                 stamp: document.stamp,
+                missing_since: None,
                 from_mail: None,
                 path: document.path,
                 fields: document.fields,
