@@ -355,7 +355,28 @@ async fn folders_to_sync(
         .filter(chosen)
         .map(|name| name.raw)
         .collect();
-    Ok((to_sync, shown))
+    Ok((inbox_first(to_sync), shown))
+}
+
+/// The inbox is read before the other folders: it is what the mail tab opens on, and the
+/// server lists the folders in its own order.
+fn inbox_first(mut folders: Vec<String>) -> Vec<String> {
+    folders.sort_by_key(|folder| !folder.eq_ignore_ascii_case(INBOX));
+    folders
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inbox_first;
+
+    #[test]
+    fn the_inbox_is_read_first_and_the_rest_keeps_the_server_order() {
+        let listed = ["Archive", "Deleted Items", "Inbox", "Sent Items"].map(str::to_owned);
+        assert_eq!(
+            inbox_first(listed.to_vec()),
+            ["Inbox", "Archive", "Deleted Items", "Sent Items"]
+        );
+    }
 }
 
 /// Waits on the inbox until it says something, the wait times out, or the stop comes.
