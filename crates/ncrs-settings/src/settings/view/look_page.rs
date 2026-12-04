@@ -751,11 +751,12 @@ fn named_rows<'a>(
         })
 }
 
-/// What the search found on the page: color roles and named rows.
+/// What the search found on the page: color roles and named rows. The colors bar that shows only
+/// because its colors match (its `search_key` is the query then) is not counted on top of them.
 pub(in crate::settings::view) fn look_hits(view: &SettingsView<'_>, query: &str) -> usize {
     color_hits(view)
         + named_rows(view)
-            .filter(|setting| row_matches(setting, query))
+            .filter(|setting| setting.search_key.is_none() && row_matches(setting, query))
             .count()
 }
 

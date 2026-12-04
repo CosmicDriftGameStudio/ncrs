@@ -514,11 +514,14 @@ impl App {
         // ponytail: fixed grace period. The runtime waits at its end for running blocking tasks
         // that have no stop (mail sync: keychain, attachment text), which kept the app alive for
         // minutes after ⌘Q. Upgrade: make those tasks stop-aware.
-        const QUIT_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
-        std::thread::spawn(|| {
-            std::thread::sleep(QUIT_GRACE);
-            std::process::exit(0);
-        });
+        // Not in tests: the exit would end the test binary green while tests still run.
+        if !cfg!(test) {
+            const QUIT_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
+            std::thread::spawn(|| {
+                std::thread::sleep(QUIT_GRACE);
+                std::process::exit(0);
+            });
+        }
         // Freeing the model on the GPU takes seconds and must finish before
         // the process ends, and the runtime waits for the running blocking
         // tasks at its end, so the window goes away first.
