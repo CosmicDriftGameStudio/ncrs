@@ -365,20 +365,6 @@ fn inbox_first(mut folders: Vec<String>) -> Vec<String> {
     folders
 }
 
-#[cfg(test)]
-mod tests {
-    use super::inbox_first;
-
-    #[test]
-    fn the_inbox_is_read_first_and_the_rest_keeps_the_server_order() {
-        let listed = ["Archive", "Deleted Items", "Inbox", "Sent Items"].map(str::to_owned);
-        assert_eq!(
-            inbox_first(listed.to_vec()),
-            ["Inbox", "Archive", "Deleted Items", "Sent Items"]
-        );
-    }
-}
-
 /// Waits on the inbox until it says something, the wait times out, or the stop comes.
 async fn idle_inbox(
     mut session: ImapSession,
@@ -404,4 +390,18 @@ async fn idle_inbox(
         Some(Err(error)) => return Err(protocol_error(error)),
     };
     Ok((back, woke))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inbox_first;
+
+    #[test]
+    fn the_inbox_is_read_first_and_the_rest_keeps_the_server_order() {
+        let listed = ["Archive", "Deleted Items", "Inbox", "Sent Items"].map(str::to_owned);
+        assert_eq!(
+            inbox_first(listed.to_vec()),
+            ["Inbox", "Archive", "Deleted Items", "Sent Items"]
+        );
+    }
 }

@@ -133,7 +133,10 @@ pub(in crate::view) fn more_filter_controls(
     filter_controls(filters, lang)
         .into_iter()
         .skip(ROW_FILTERS)
-        .chain(mail.map(mail_filter_controls).unwrap_or_default())
+        .chain(
+            mail.map(|mail_filters| mail_filter_controls(mail_filters, lang))
+                .unwrap_or_default(),
+        )
         .collect()
 }
 

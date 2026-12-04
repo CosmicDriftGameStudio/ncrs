@@ -638,7 +638,10 @@ fn only_mails_matching_widen_an_untouched_origin_to_all() {
     let mut search = search_with_mails(Origin::Files);
     files_found_nothing(&mut search);
     assert_eq!(view(&search).origin, Origin::All, "the mail is listed");
+}
 
+#[test]
+fn an_origin_picked_by_hand_stays_when_only_mails_match() {
     let mut search = search_with_mails(Origin::Files);
     search.view.as_mut().unwrap().origin_chosen = true;
     files_found_nothing(&mut search);

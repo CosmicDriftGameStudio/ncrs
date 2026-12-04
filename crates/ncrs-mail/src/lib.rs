@@ -22,7 +22,6 @@ pub use connect::{test_connection, ConnectionInfo, Credential};
 pub use error::{Detail, MailError};
 pub use folder_name::FolderName;
 pub use loopback::LoopbackListener;
-pub use ncrs_index::decode_mailbox_name;
 pub use oauth::{OAuthClient, Redirect, SignIn, MICROSOFT_CLIENT_ID, OUTLOOK_SCOPES};
 pub use pkce::{challenge_for, random_state, Pkce};
 pub use random::{RandomSource, SystemRandom};

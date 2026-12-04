@@ -78,7 +78,7 @@ pub fn mails_to_filter(search: &SearchView) -> Option<&MailFilters> {
 }
 
 /// Account and mailbox of the mails found.
-pub fn mail_filter_controls(mail: &MailFilters) -> Vec<FilterControl> {
+pub fn mail_filter_controls(mail: &MailFilters, lang: Language) -> Vec<FilterControl> {
     let counts = mail.counts();
     let selection = mail.selection();
     let item = |label: &str, count: usize, value: MailFacetValue| {
@@ -102,11 +102,20 @@ pub fn mail_filter_controls(mail: &MailFilters) -> Vec<FilterControl> {
         FilterControl {
             label: Msg::SearchFacetMailbox,
             clear: SearchMessage::ClearMailFacet(MailFacet::Mailbox),
-            chosen: selection.mailbox.clone(),
+            chosen: selection
+                .mailbox
+                .as_deref()
+                .map(|folder| folder_name_shown(folder, lang)),
             items: counts
                 .mailboxes
                 .iter()
-                .map(|(name, count)| item(name, *count, MailFacetValue::Mailbox(name.clone())))
+                .map(|(name, count)| {
+                    item(
+                        &folder_name_shown(name, lang),
+                        *count,
+                        MailFacetValue::Mailbox(name.clone()),
+                    )
+                })
                 .collect(),
         },
     ]
