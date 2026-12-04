@@ -109,12 +109,14 @@ fn the_head_sum_is_what_is_ticked() {
 }
 
 #[test]
-fn the_delete_stays_off_while_the_measure_runs() {
+fn a_new_measure_starts_with_an_empty_list_and_nothing_to_delete_until_it_finds_something() {
     let app = ctx();
     let (mut state, _) = tab(scan_with_small_caches(3), &app);
+    assert!(state.chosen_count() > 0);
     send(&mut state, Message::Rescan, &app);
     assert!(state.is_measuring());
-    assert!(state.chosen_count() > 0);
+    assert!(state.rows().is_empty());
+    assert_eq!(state.chosen_count(), 0);
     send(&mut state, Message::DeleteSafe, &app);
     assert!(state.confirm().is_none());
 }

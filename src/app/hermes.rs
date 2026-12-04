@@ -294,6 +294,11 @@ impl App {
             Ask::OpenSearchFor { spec, report } => self.open_search_for(&spec, report),
             Ask::PickExportFolder(start_in) => (self.pick_folder)(&start_in)
                 .map(|folder| Message::SavedQueries(SavedQueriesMessage::FolderPicked(folder))),
+            Ask::PickRuleSubfolder(start_in) => (self.pick_folder)(&start_in).map(|folder| {
+                Message::Rules(ncrs_hermes_ui::RulesMessage::Form(
+                    ncrs_hermes_ui::RuleFormMessage::SubfolderPicked(folder),
+                ))
+            }),
             Ask::PickSourceFolder(start_in) => self.pick_granted_folder(start_in, |folder| {
                 Message::Sorting(ncrs_hermes_ui::SortingMessage::FolderPicked(folder))
             }),

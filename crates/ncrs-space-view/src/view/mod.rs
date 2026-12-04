@@ -93,7 +93,7 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
     popup_under_row(
         RowAnchor {
             window_height: ctx.window.height,
-            list_top: if state.result().is_some() {
+            list_top: if state.in_run_view() {
                 LIST_TOP
             } else {
                 LIST_TOP + size::SUMMARY_HEAD
@@ -122,7 +122,7 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
             ctx.lang.text(Msg::SpaceKeyNameTab).to_owned(),
             Msg::SpaceKeyNextButton,
         )];
-        if ask.offers_worktrees(ctx.store_build) {
+        if ask.offers_worktrees(ctx.store_build) || ask.asks_about_in_use() {
             hints.push((
                 ctx.lang.text(Msg::SpaceKeyNameSpace).to_owned(),
                 Msg::SpaceKeyCheck,
@@ -210,7 +210,9 @@ fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         head::view(state, ctx),
         theme::horizontal_rule(palette.border_inactive),
     ];
-    if let Some(done) = state.result() {
+    if let Some(running) = state.running() {
+        page = page.push(result::running_banner(running, ctx));
+    } else if let Some(done) = state.result() {
         page = page.push(result::banner(state, done, ctx));
     } else {
         page = page.push(result::summary(state, ctx));

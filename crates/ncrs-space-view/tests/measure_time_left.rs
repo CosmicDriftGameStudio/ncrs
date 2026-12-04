@@ -31,6 +31,7 @@ fn the_head_names_the_minutes_left_before_the_folder_it_is_on() {
         done: 23,
         total: 112,
         current: Some(Path::new("/Users/marc/code/foo/target").to_path_buf()),
+        ..ncrs_space::MeasureProgress::default()
     };
     send(&mut state, Message::ScanProgress { run, progress }, &app);
     let palette = ThemePreset::Cosmic.palette();

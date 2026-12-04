@@ -18,6 +18,8 @@ use ncrs_filing::rules_work::{RuleTry, SortTry};
 use ncrs_filing::sorting::MailTry;
 use ncrs_intake::unknown_placeholder;
 
+pub mod subfolder;
+
 /// A pattern block chip adds `{name}` to the end of the pattern.
 pub fn chip_text(name: &str) -> String {
     format!("{{{name}}}")
@@ -79,6 +81,8 @@ pub struct RuleForm {
     pub tag_input_open: bool,
     /// The pattern as typed: folders and the file name, blocks in braces.
     pub pattern: String,
+    /// The folder below the target as typed; the filing pattern follows it.
+    pub subfolder: String,
     /// The target the rule belongs to.
     pub destination: TargetId,
     pub saving: bool,
@@ -275,6 +279,7 @@ impl RuleForm {
             tag_input: String::new(),
             tag_input_open: false,
             pattern: pattern.to_owned(),
+            subfolder: String::new(),
             destination,
             saving: false,
             initial: None,
@@ -303,6 +308,9 @@ impl RuleForm {
             &spec.filing_pattern,
             rule.target.clone(),
         );
+        let (subfolder, pattern) = subfolder::split(&spec.filing_pattern);
+        form.subfolder = subfolder;
+        form.pattern = pattern;
         form.name = spec.name.clone().unwrap_or_default();
         form.kept_kind = spec.kind.clone();
         form.tags = spec.tags.clone();
@@ -353,6 +361,7 @@ impl RuleForm {
             RuleFormMessage::Name(name) => self.name = name,
             RuleFormMessage::Condition(edit) => self.conditions.apply(edit),
             RuleFormMessage::Pattern(text) => self.pattern = text,
+            RuleFormMessage::Subfolder(text) => self.subfolder = text,
             RuleFormMessage::PatternChip(name) => {
                 self.pattern.push_str(&chip_text(name));
                 self.focused_block = Some(name);
@@ -409,7 +418,11 @@ impl RuleForm {
             RuleFormMessage::RemoveTag(tag) => {
                 self.tags.remove(&tag);
             }
-            RuleFormMessage::Save | RuleFormMessage::Cancel | RuleFormMessage::Saved { .. } => {
+            RuleFormMessage::Save
+            | RuleFormMessage::Cancel
+            | RuleFormMessage::ChooseSubfolder
+            | RuleFormMessage::SubfolderPicked(_)
+            | RuleFormMessage::Saved { .. } => {
                 return;
             }
         }
@@ -492,10 +505,30 @@ impl RuleForm {
             extract_amount: kept.and_then(|spec| spec.extract_amount.clone()),
             kind: self.kept_kind.clone(),
             tags: self.tags.clone(),
-            filing_pattern: self.pattern.trim().to_owned(),
+            filing_pattern: self.full_pattern(),
             confirmed: kept.is_none_or(|spec| spec.confirmed),
             enabled: kept.is_none_or(|spec| spec.enabled),
         }
+    }
+
+    /// The pattern as stored: the subfolder, then the pattern.
+    pub fn full_pattern(&self) -> String {
+        subfolder::join(&self.subfolder, self.pattern.trim())
+    }
+
+    /// The subfolder as it is stored, without what a path cannot hold.
+    pub fn subfolder_cleaned(&self) -> String {
+        subfolder::clean(&self.subfolder)
+    }
+
+    /// Takes the folder the chooser gave; `false` when it lies outside the target.
+    pub fn subfolder_picked(&mut self, root: &std::path::Path, picked: &std::path::Path) -> bool {
+        let Some(relative) = subfolder::below(root, picked) else {
+            return false;
+        };
+        self.subfolder = relative;
+        self.failure = None;
+        true
     }
 
     fn save_was_tried(&self) -> bool {

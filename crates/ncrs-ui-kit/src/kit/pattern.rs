@@ -1,13 +1,16 @@
 //! A text pattern with the building blocks that can be added to it.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, mouse_area, text, Row};
-use iced::{alignment, Element};
+use iced::widget::{column, container, mouse_area, text, Row, Space};
+use iced::{alignment, Element, Length};
 
 use crate::palette::Palette;
 use crate::theme::{font_size, spacing};
 
 use super::{button, dim, error_block, mono_text_field, ErrorBlock, Tone};
+
+/// Two lines of body text: what a block's hint needs at most.
+const HINT_HEIGHT: f32 = font_size::BODY * 1.3 * 2.0;
 
 fn token_buttons<'a, M: Clone + 'a>(
     tokens: &[(&str, M)],
@@ -110,7 +113,15 @@ pub fn pattern_field<'a, 't, M: Clone + 'a>(
         .vertical_spacing(spacing::XS),
     ]
     .spacing(spacing::XS);
-    if let Some(hint) = field.focused_hint {
+    if field.on_token_focus.is_some() {
+        // The line has its room before the pointer reaches a chip: a line that appears on hover
+        // grows the dialog, the dialog centres again, the chip leaves the pointer and the line
+        // goes, over and over.
+        let hint = field
+            .focused_hint
+            .map_or_else(|| Space::new().into(), |hint| dim(hint, palette));
+        lines = lines.push(container(hint).height(Length::Fixed(HINT_HEIGHT)));
+    } else if let Some(hint) = field.focused_hint {
         lines = lines.push(dim(hint, palette));
     }
     if let Some(words) = field.in_words {

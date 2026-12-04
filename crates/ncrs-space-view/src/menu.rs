@@ -22,7 +22,7 @@ pub fn menu_items(state: &State) -> Vec<MenuItem> {
     let deletable = state
         .menu_path()
         .and_then(|path| state.row_by_path(path))
-        .is_some_and(|row| row.is_deletable());
+        .is_some_and(|row| state.can_tick(row));
     vec![
         MenuItem {
             label: Msg::SpaceShowInPanel,

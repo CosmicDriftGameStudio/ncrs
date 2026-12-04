@@ -13,6 +13,7 @@ publish = false
 iced = { version = "0.14", default-features = false, features = ["tokio", "advanced", "markdown"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time"] }
 ncrs-core = { path = "../ncrs-core", version = "0.0.0" }
+ncrs-fs = { path = "../ncrs-fs", version = "0.0.0" }
 ncrs-i18n = { path = "../ncrs-i18n", version = "0.0.0" }
 ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0" }
 ncrs-user-verify = { path = "../ncrs-user-verify", version = "0.0.0" }

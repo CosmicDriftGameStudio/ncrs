@@ -41,6 +41,9 @@ impl App {
         input.monitor = state.monitor;
         input.viewer = state.viewer;
         input.notes = self.notes_shown() && !self.blocking_overlay_is_open();
+        input.notes_menu_key = input.notes
+            && self.notes.key_mode() == ncrs_notes::KeyMode::Tree
+            && !self.notes.searching();
         input.filing = self.filing_shown() && !self.blocking_overlay_is_open();
         input.filing_renaming = input.filing && state.filing_keys.renaming;
         input.filing_question = input.filing && state.filing_keys.question;
@@ -161,7 +164,11 @@ impl App {
         let viewer = self.viewer_shown();
         let viewer_markdown = viewer && self.viewer.shows_markdown();
         let notes = self.notes_shown();
-        let notes_editing = notes && self.notes.editing();
+        let notes_keys = if notes {
+            self.notes.key_mode()
+        } else {
+            ncrs_notes::KeyMode::Tree
+        };
         let filing = self.filing_shown();
         let filing_keys = ncrs_filing_view::key_facts(&self.filing_view);
         let repos = self.repos_shown();
@@ -261,7 +268,7 @@ impl App {
             viewer,
             viewer_markdown,
             notes,
-            notes_editing,
+            notes_keys,
             filing,
             filing_keys,
             git,

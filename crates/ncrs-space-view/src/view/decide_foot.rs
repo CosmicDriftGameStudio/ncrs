@@ -94,8 +94,8 @@ fn note<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 fn summary(pane: &DecideState, state: &State, ctx: ViewCtx<'_>) -> String {
-    let free = state.scan().map_or(0, |scan| {
-        scan.volume.available.saturating_add(pane.chosen_bytes())
+    let free = state.volume_now().map_or(0, |volume| {
+        volume.available.saturating_add(pane.chosen_bytes())
     });
     ncrs_i18n::fill_template(
         ctx.lang.text(Msg::SpaceDecideSummary),

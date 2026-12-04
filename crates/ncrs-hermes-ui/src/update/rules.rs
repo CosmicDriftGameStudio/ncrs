@@ -10,6 +10,7 @@ use ncrs_filing::rules_work::{
     try_in_target, DocumentForRule, RuleChange, RuleTry, RulesAccess, SortTry,
 };
 use ncrs_filing::sorting::{try_mail_rule, MailCandidate};
+use ncrs_i18n::Msg;
 use ncrs_index::{DocumentId, RuleId, RuleStage, TargetId};
 use ncrs_intake::{MailSortSource, SortSource};
 use ncrs_ui_kit::focus::release_focus;
@@ -183,7 +184,7 @@ fn update_page(
             }
             Task::batch([focus_rule_form(hermes), schedule_rule_try(hermes)])
         }
-        RulesMessage::Form(form_message) => update_rule_form(hermes, form_message, actions),
+        RulesMessage::Form(form_message) => update_rule_form(hermes, form_message, ctx, actions),
         RulesMessage::TryElapsed(generation) => run_rule_try(hermes, generation, ctx),
         RulesMessage::Tried { generation, result } => {
             if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
@@ -442,12 +443,53 @@ fn run_mail_try(
 fn update_rule_form(
     hermes: &mut Hermes,
     message: RuleFormMessage,
+    ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
+    let target_roots: Vec<(TargetId, std::path::PathBuf)> = hermes
+        .filing_config
+        .targets
+        .iter()
+        .map(|setting| (setting.target.id.clone(), setting.target.path.clone()))
+        .collect();
     let Some(view) = hermes.rules.as_mut() else {
         return Task::none();
     };
+    let root_of = |form: &RuleForm| {
+        target_roots
+            .iter()
+            .find(|(id, _)| *id == form.destination)
+            .map(|(_, path)| path.clone())
+    };
     match message {
+        RuleFormMessage::ChooseSubfolder => {
+            if let Some(form) = view.form() {
+                if let Some(root) = root_of(form) {
+                    let typed = root.join(form.subfolder_cleaned());
+                    actions.push(Action::PickRuleSubfolder(if typed.is_dir() {
+                        typed
+                    } else {
+                        root
+                    }));
+                }
+            }
+            Task::none()
+        }
+        RuleFormMessage::SubfolderPicked(picked) => {
+            let Some(form) = view.form_mut() else {
+                return Task::none();
+            };
+            let (Some(folder), Some(root)) = (picked, root_of(form)) else {
+                return Task::none();
+            };
+            if !form.subfolder_picked(&root, &folder) {
+                actions.push(Action::ShowNotice(
+                    ctx.lang.text(Msg::RulesFormSubfolderOutside).to_owned(),
+                ));
+                return Task::none();
+            }
+            schedule_rule_try(hermes)
+        }
         RuleFormMessage::Save => {
             let save = view.begin_save();
             let mail = view.form().map(RuleForm::mail_write).unwrap_or_default();

@@ -612,8 +612,8 @@ pub struct PromptKeyState {
     pub viewer_markdown: bool,
     /// The notes tab is up: its keys move in the tree and Escape leaves it.
     pub notes: bool,
-    /// A note is being edited, so the arrow keys are the text's.
-    pub notes_editing: bool,
+    /// Who has the keys of the notes tab: the tree, the editor, a question or a menu.
+    pub notes_keys: ncrs_notes::KeyMode,
     /// The filing tab is up: its keys move in the list and pick a folder.
     pub filing: bool,
     /// What the keys of the filing tab depend on.
@@ -757,7 +757,7 @@ impl Default for PromptKeyState {
             viewer: false,
             viewer_markdown: false,
             notes: false,
-            notes_editing: false,
+            notes_keys: ncrs_notes::KeyMode::Tree,
             filing: false,
             filing_keys: ncrs_filing_view::KeyFacts::default(),
             git: None,

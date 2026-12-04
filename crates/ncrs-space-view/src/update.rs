@@ -7,18 +7,19 @@ use iced::Task;
 use ncrs_fs::transfer::Tick;
 use ncrs_i18n::Msg;
 use ncrs_space::decide::DecideKind;
-use ncrs_space::{Entry, EntryKind, Group, MeasureProgress, WorktreeSpace};
+use ncrs_space::{Group, MeasureProgress, Scan};
 use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::row_scroll::{row_into_view, FOCUSED_ROW_ID};
 
 use crate::action::Action;
-use crate::confirm::{ConfirmKind, ConfirmState};
+use crate::confirm::ConfirmKind;
 use crate::ctx::Ctx;
 use crate::decide::{self, DecideMessage};
+use crate::delete_flow::{accept, open_confirm, retry, run_finished};
 use crate::menu::{menu_items, next_enabled};
 use crate::message::{DecideTarget, MenuEntry, Message};
-use crate::rows::{DisplayRow, RowKind};
-use crate::state::{CursorKey, Measuring, MenuState, ResultState, Running, State};
+use crate::rows::RowKind;
+use crate::state::{CursorKey, Measuring, MenuState, State};
 use crate::tasks;
 
 /// The id of the scrollable around the groups.
@@ -48,11 +49,13 @@ pub fn open(ctx: &Ctx) -> (State, Task<Message>) {
     if let Some(last) = &ctx.last_scan {
         state.take_scan(Arc::clone(last), &ctx.home, ctx.store_build);
     }
-    let task = start_measure(&mut state, ctx);
+    let before = state.scan.clone();
+    let task = start_measure(&mut state, ctx, before);
     (state, task)
 }
 
-fn start_measure(state: &mut State, ctx: &Ctx) -> Task<Message> {
+/// Starts a measure; `before` are the rows the list keeps until the measure replaces them.
+pub fn start_measure(state: &mut State, ctx: &Ctx, before: Option<Arc<Scan>>) -> Task<Message> {
     if let Some(measuring) = &state.measuring {
         measuring.stop.store(true, Ordering::Relaxed);
     }
@@ -64,7 +67,7 @@ fn start_measure(state: &mut State, ctx: &Ctx) -> Task<Message> {
         progress: MeasureProgress::default(),
         started: ctx.now,
         found: Vec::new(),
-        before: state.scan.clone(),
+        before,
     });
     state.failure = None;
     tasks::measure(state.scan_run, tasks::request_of(ctx), stop)
@@ -98,9 +101,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             nothing()
         }
         Message::Toggle => {
-            if state.result.is_none() {
-                toggle_at_cursor(state);
-            }
+            toggle_at_cursor(state);
             nothing()
         }
         Message::Enter => enter(state, ctx),
@@ -134,7 +135,11 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             if state.running.is_some() {
                 return nothing();
             }
-            let measure = start_measure(state, ctx);
+            // A new measure starts from nothing: no row of the earlier one stays until it is
+            // found again, and the drive is read fresh.
+            state.result = None;
+            state.forget_rows();
+            let measure = start_measure(state, ctx, None);
             let sort = state
                 .decide
                 .as_ref()
@@ -265,15 +270,20 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             nothing()
         }
         Message::ConfirmWithWorktreesToggled => {
-            if !ctx.store_build {
-                if let Some(confirm) = state
-                    .confirm
-                    .as_mut()
-                    .filter(|c| c.kind == ConfirmKind::Safe)
-                {
+            if let Some(confirm) = state.confirm.as_mut() {
+                if confirm.offers_worktrees(ctx.store_build) {
                     confirm.with_worktrees = !confirm.with_worktrees;
-                    confirm.refresh_label(ctx.lang);
+                } else if confirm.asks_about_in_use() {
+                    confirm.with_in_use = !confirm.with_in_use;
                 }
+                confirm.refresh_label(ctx.lang);
+            }
+            nothing()
+        }
+        Message::ConfirmInUseToggled => {
+            if let Some(confirm) = state.confirm.as_mut().filter(|c| c.asks_about_in_use()) {
+                confirm.with_in_use = !confirm.with_in_use;
+                confirm.refresh_label(ctx.lang);
             }
             nothing()
         }
@@ -283,6 +293,15 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             };
             running.done = done;
             let tick = Tick::items(done, running.total);
+            (Task::none(), vec![Action::SetJobProgress(tick)])
+        }
+        Message::RunRow { run, row } => {
+            let Some(running) = state.running.as_mut().filter(|r| r.run == run) else {
+                return nothing();
+            };
+            running.rows.push(*row);
+            running.done = running.rows.len();
+            let tick = Tick::items(running.done, running.total);
             (Task::none(), vec![Action::SetJobProgress(tick)])
         }
         Message::RunFinished(finished) => run_finished(state, ctx, finished),
@@ -307,6 +326,10 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::HeadTicked(group) => {
             state.cursor = Some(CursorKey::Head(group));
             toggle_at_cursor(state);
+            nothing()
+        }
+        Message::Decide(DecideMessage::Trashed(paths)) if state.decide.is_none() => {
+            state.remove_entries(&paths, &ctx.home, ctx.store_build);
             nothing()
         }
         Message::Decide(inner) => update_decide(state, inner, ctx),
@@ -401,12 +424,8 @@ fn toggle_fold(state: &mut State, group: Group) {
 }
 
 fn toggle_row(state: &mut State, path: &std::path::Path) {
-    let deletable = state
-        .row_by_path(path)
-        .is_some_and(DisplayRow::is_deletable);
-    if deletable && !state.unticked.remove(path) {
-        state.unticked.insert(path.to_path_buf());
-    }
+    let on = state.is_path_ticked(path);
+    state.set_ticked(path, !on);
 }
 
 /// On a row: ticks or unticks it. On a head: ticks the whole group, or unticks it when all of it was ticked.
@@ -417,7 +436,7 @@ fn toggle_at_cursor(state: &mut State) {
         Some(CursorKey::Head(group)) => {
             let paths: Vec<PathBuf> = state
                 .group_rows(group)
-                .filter(|row| row.is_deletable())
+                .filter(|row| state.can_tick(row) && !state.is_done(row))
                 .map(|row| row.path.clone())
                 .collect();
             toggle_paths(state, paths);
@@ -428,13 +447,9 @@ fn toggle_at_cursor(state: &mut State) {
 
 /// Ticks all the paths, or unticks them when all of them were ticked.
 fn toggle_paths(state: &mut State, paths: Vec<PathBuf>) {
-    let all_ticked = paths.iter().all(|path| !state.unticked.contains(path));
+    let all_ticked = paths.iter().all(|path| state.is_path_ticked(path));
     for path in paths {
-        if all_ticked {
-            state.unticked.insert(path);
-        } else {
-            state.unticked.remove(&path);
-        }
+        state.set_ticked(&path, !all_ticked);
     }
 }
 
@@ -442,7 +457,7 @@ fn toggle_small_ticks(state: &mut State, group: Group) {
     let paths: Vec<PathBuf> = state
         .small_rows(group)
         .into_iter()
-        .filter(|row| row.is_deletable())
+        .filter(|row| state.can_tick(row))
         .map(|row| row.path.clone())
         .collect();
     toggle_paths(state, paths);
@@ -605,162 +620,4 @@ fn scanned(state: &mut State, ctx: &Ctx, run: u64, scan: Option<Arc<ncrs_space::
             nothing()
         }
     }
-}
-
-fn entry_of_row<'a>(state: &'a State, row: &'a DisplayRow) -> impl Iterator<Item = &'a Entry> {
-    let entries = state
-        .scan
-        .as_deref()
-        .map(|scan| scan.entries.as_slice())
-        .unwrap_or_default();
-    row.entries
-        .iter()
-        .filter_map(move |place| entries.get(*place))
-}
-
-fn worktree_of(entry: &Entry) -> Option<WorktreeSpace> {
-    match &entry.kind {
-        EntryKind::Worktree(worktree) => Some(worktree.clone()),
-        EntryKind::Catalog(_) | EntryKind::Decide(_) => None,
-    }
-}
-
-/// Builds the dialog for what the button takes: the ticked rows, or the row under the cursor.
-fn open_confirm(state: &mut State, kind: ConfirmKind, ctx: &Ctx) -> Outcome {
-    if state.running.is_some() || state.measuring.is_some() || state.decide.is_some() {
-        return nothing();
-    }
-    if kind == ConfirmKind::Worktrees && ctx.store_build {
-        return nothing();
-    }
-    let rows: Vec<&DisplayRow> = match kind {
-        ConfirmKind::Safe => state.open_ticked_rows(Group::Safe).collect(),
-        ConfirmKind::Worktrees => state.open_ticked_rows(Group::Worktrees).collect(),
-        ConfirmKind::One => state
-            .cursor_row()
-            .filter(|row| row.is_deletable())
-            .into_iter()
-            .collect(),
-    };
-    let mut safe = Vec::new();
-    let mut worktrees = Vec::new();
-    for row in &rows {
-        for entry in entry_of_row(state, row) {
-            match worktree_of(entry) {
-                Some(worktree) => worktrees.push(worktree),
-                None => safe.push(entry.clone()),
-            }
-        }
-    }
-    if kind == ConfirmKind::Safe {
-        worktrees = state
-            .open_ticked_rows(Group::Worktrees)
-            .flat_map(|row| entry_of_row(state, row))
-            .filter_map(worktree_of)
-            .collect();
-    }
-    if safe.is_empty() && worktrees.is_empty() {
-        return nothing();
-    }
-    let mut ask = ConfirmState::new(kind, safe, worktrees, !ctx.processes_known, ctx.lang);
-    ask.with_worktrees = ask.offers_worktrees(ctx.store_build);
-    ask.refresh_label(ctx.lang);
-    state.confirm = Some(ask);
-    nothing()
-}
-
-/// The skipped rows of the last run, asked once more.
-fn retry(state: &mut State, ctx: &Ctx) -> Outcome {
-    let Some(result) = &state.result else {
-        return nothing();
-    };
-    let skipped: Vec<PathBuf> = result
-        .log
-        .rows
-        .iter()
-        .filter(|row| row.outcome.is_err())
-        .map(|row| row.path.clone())
-        .collect();
-    if skipped.is_empty() || state.running.is_some() || state.measuring.is_some() {
-        return nothing();
-    }
-    let mut safe = Vec::new();
-    let mut worktrees = Vec::new();
-    for row in state
-        .rows
-        .iter()
-        .filter(|row| row.is_deletable() && row.members.iter().any(|path| skipped.contains(path)))
-    {
-        for entry in entry_of_row(state, row).filter(|entry| skipped.contains(&entry.path)) {
-            match worktree_of(entry) {
-                Some(worktree) => worktrees.push(worktree),
-                None => safe.push(entry.clone()),
-            }
-        }
-    }
-    if safe.is_empty() && worktrees.is_empty() {
-        return nothing();
-    }
-    state.confirm = Some(ConfirmState::new(
-        ConfirmKind::One,
-        safe,
-        worktrees,
-        !ctx.processes_known,
-        ctx.lang,
-    ));
-    nothing()
-}
-
-fn accept(state: &mut State, ctx: &Ctx) -> Outcome {
-    let Some(confirm) = state.confirm.take() else {
-        return nothing();
-    };
-    let plan = confirm.plan();
-    let kind = confirm.kind;
-    let total = plan.safe.len() + plan.worktrees.len();
-    if total == 0 {
-        return nothing();
-    }
-    state.run_id += 1;
-    let stop = Arc::new(AtomicBool::new(false));
-    let free_before = state.volume_now().map_or(0, |volume| volume.available);
-    state.running = Some(Running {
-        run: state.run_id,
-        stop: Arc::clone(&stop),
-        plan: plan.clone(),
-        kind,
-        done: 0,
-        total,
-        free_before,
-    });
-    state.settle_result(&ctx.home, ctx.store_build);
-    let task = tasks::delete(
-        state.run_id,
-        plan,
-        ctx.home.clone(),
-        ctx.log_dir.clone(),
-        stop,
-    );
-    let tick = Tick::items(0, total);
-    (task, vec![Action::SetJobProgress(tick)])
-}
-
-fn run_finished(state: &mut State, ctx: &Ctx, finished: crate::message::Finished) -> Outcome {
-    let Some(running) = state.running.take_if(|running| running.run == finished.run) else {
-        return nothing();
-    };
-    state.failure = finished.log_error;
-    state.result = Some(ResultState {
-        log: Arc::clone(&finished.log),
-        unknown: running.plan.unknown,
-        free_before: running.free_before,
-        free_after: finished.free_after,
-        kind: running.kind,
-        log_run: None,
-    });
-    let again = start_measure(state, ctx);
-    (
-        Task::batch([again, tasks::read_log(ctx.log_dir.clone())]),
-        vec![Action::ClearJobProgress, Action::RunDone(finished.log)],
-    )
 }

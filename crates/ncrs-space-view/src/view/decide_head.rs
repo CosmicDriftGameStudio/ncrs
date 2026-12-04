@@ -66,8 +66,9 @@ fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let Some(scan) = state.scan() else {
         return Space::new().into();
     };
-    let total = scan.volume.total;
-    let free = scan.volume.available.min(total);
+    let volume = state.volume_now().unwrap_or(scan.volume);
+    let total = volume.total;
+    let free = volume.available.min(total);
     let used = total - free;
     let groups = [Group::Safe, Group::Worktrees, Group::Decide, Group::InUse];
     let sizes: Vec<u64> = groups

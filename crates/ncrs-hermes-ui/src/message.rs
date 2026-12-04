@@ -403,6 +403,12 @@ pub enum RuleFormMessage {
     Condition(ConditionEdit),
     /// The text of the pattern field.
     Pattern(String),
+    /// The text of the subfolder field.
+    Subfolder(String),
+    /// "Unterordner wählen…": the app asks for a folder inside the target.
+    ChooseSubfolder,
+    /// The folder the chooser gave, `None` when it was cancelled.
+    SubfolderPicked(Option<PathBuf>),
     /// A block chip: adds `{name}` to the pattern.
     PatternChip(&'static str),
     /// "{block} einsetzen": the first block of the pattern that does not exist

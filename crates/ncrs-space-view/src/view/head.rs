@@ -66,10 +66,9 @@ pub fn status_info(state: &State, ctx: ViewCtx<'_>) -> String {
 /// and what would be free after the cleanup.
 fn drive_parts<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Message>> {
     let palette = ctx.palette;
-    let Some(scan) = state.scan() else {
+    let Some(volume) = state.volume_now() else {
         return Vec::new();
     };
-    let volume = state.volume_now().unwrap_or(scan.volume);
     let total = volume.total;
     if total == 0 {
         return Vec::new();

@@ -37,6 +37,7 @@ const NEXT_RED_HINT: &[PageHint] = &[PageHint {
 
 pub const NAME_FIELD_ID: &str = "rule-form-name";
 pub const TAG_FIELD_ID: &str = "rule-form-tag";
+pub const SUBFOLDER_FIELD_ID: &str = "rule-form-subfolder";
 pub const PATTERN_FIELD_ID: &str = "rule-form-pattern";
 pub const MAIL_MOVE_FIELD_ID: &str = "rule-form-mail-move";
 
@@ -325,6 +326,7 @@ fn form_rows<'a>(
 
     rows.push(page_kit::section(lang.text(Msg::SortingRuleThen), palette));
     rows.push(destination_row(form, filing, lang, palette));
+    rows.push(subfolder_row(form, filing, lang, palette));
     rows.push(pattern_row(form, lang, palette));
     rows.push(tags_row(form, lang, palette));
     rows.push(stage_row(form, lang, palette));
@@ -635,7 +637,12 @@ fn example_sender(form: &RuleForm, lang: Language) -> String {
 }
 
 fn example_path(form: &RuleForm, lang: Language) -> Option<String> {
-    let pattern = form.pattern.as_str();
+    let full_pattern = form.full_pattern();
+    let pattern = if form.pattern.trim().is_empty() {
+        form.pattern.as_str()
+    } else {
+        full_pattern.as_str()
+    };
     let fields = DocumentFields {
         sender: Some(example_sender(form, lang)),
         recipient: Some(lang.text(Msg::FilingPiecesExampleRecipient).to_owned()),
@@ -703,6 +710,75 @@ pub(in crate::ui) fn destination_control<'a>(
         .position(|setting| setting.target.id == form.destination)
         .unwrap_or(0);
     page_kit::field_dropdown(TARGET_DROPDOWN_WIDTH, &items, selected, palette)
+}
+
+fn subfolder_row<'a>(
+    form: &RuleForm,
+    filing: &Filing,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    page_kit::form_row(
+        lang.text(Msg::RulesFormSubfolder),
+        subfolder_control(form, filing, lang, palette),
+        Some(page_kit::hint(
+            lang.text(Msg::RulesFormSubfolderHint),
+            palette,
+        )),
+        palette,
+    )
+}
+
+/// "Z1 › Versicherung/Kfz": the target and the folder below it a file goes to.
+pub(in crate::ui) fn subfolder_shown(
+    form: &RuleForm,
+    filing: &Filing,
+    lang: Language,
+) -> Option<String> {
+    let folder = form.subfolder_cleaned();
+    if folder.is_empty() {
+        return None;
+    }
+    let number = filing
+        .targets
+        .iter()
+        .position(|setting| setting.target.id == form.destination)
+        .map_or_else(String::new, |index| format::target_number(index, lang));
+    Some(format!("{number} › {folder}"))
+}
+
+/// The folder below the target: typed as a relative path, or chosen in the system chooser that
+/// starts in the target.
+pub(in crate::ui) fn subfolder_control<'a>(
+    form: &RuleForm,
+    filing: &Filing,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let field = page_kit::cell(vec![
+        page_kit::text_field(
+            lang.text(Msg::RulesFormSubfolderPlaceholder),
+            &form.subfolder,
+            SUBFOLDER_FIELD_ID,
+            Some(|typed| send_form(RuleFormMessage::Subfolder(typed))),
+            send_form(RuleFormMessage::Save),
+            palette,
+        ),
+        kit::button(
+            lang.text(Msg::RulesFormSubfolderChoose),
+            Some(send_form(RuleFormMessage::ChooseSubfolder)),
+            Tone::Secondary,
+            palette,
+        ),
+    ]);
+    match subfolder_shown(form, filing, lang) {
+        Some(shown) => Column::new()
+            .push(field)
+            .push(page_kit::value_dim(shown, palette))
+            .spacing(GAP_XS)
+            .into(),
+        None => field,
+    }
 }
 
 fn pattern_row<'a>(form: &'a RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {

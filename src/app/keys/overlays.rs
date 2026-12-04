@@ -550,7 +550,7 @@ pub(in crate::app) fn notes_page_key(
     key_modifiers: Modifiers,
     scope: KeyScope,
 ) -> Option<Message> {
-    if let Some(message) = ncrs_notes::notes_key(key, key_modifiers, prompt.notes_editing) {
+    if let Some(message) = ncrs_notes::notes_key(key, key_modifiers, prompt.notes_keys) {
         return Some(Message::Notes(message));
     }
     bound_message(&prompt.keymap, key, key_modifiers, scope).filter(is_page_spanning)

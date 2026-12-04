@@ -19,7 +19,7 @@ use ncrs_ui_kit::mail_confirm::{
 use super::condition_editor::{add_condition_link, condition_editor_rows, ConditionHost};
 use super::rules::{
     destination_control, mail_folder_control, pattern_control, problem_text, send_form,
-    NAME_FIELD_ID,
+    subfolder_control, NAME_FIELD_ID,
 };
 use crate::condition_editor::ConditionEdit;
 use crate::message::{Message, RuleFormMessage};
@@ -60,6 +60,10 @@ pub(in crate::ui) fn dialog<'a>(
         MailConfirmRow {
             label: lang.text(Msg::SortingRuleTarget).to_owned(),
             control: destination_control(form, filing, lang, palette),
+        },
+        MailConfirmRow {
+            label: lang.text(Msg::RulesFormSubfolder).to_owned(),
+            control: subfolder_control(form, filing, lang, palette),
         },
         MailConfirmRow {
             label: lang.text(Msg::SortingRulePattern).to_owned(),

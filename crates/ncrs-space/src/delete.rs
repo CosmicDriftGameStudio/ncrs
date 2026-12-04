@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
 use crate::catalog::CatalogId;
-use crate::checks::{check_entry, ProcessSource, Skip, UnknownUse};
+use crate::checks::{check_entry, InUsePolicy, ProcessSource, Skip, UnknownUse};
 use crate::log::{LogRow, RunLog};
 use crate::scan::{Entry, EntryKind, Group};
 
@@ -13,6 +13,19 @@ pub fn delete_safe(
     probes: &dyn ProcessSource,
     unknown: UnknownUse,
     stop: &AtomicBool,
+    on_row: impl FnMut(&LogRow),
+) -> RunLog {
+    delete_chosen(entries, probes, unknown, InUsePolicy::Respect, stop, on_row)
+}
+
+/// [`delete_safe`] that also takes the entries of the in-use group, which the user chose to
+/// delete anyway when `in_use` is [`InUsePolicy::Override`]; with `Respect` they are skipped.
+pub fn delete_chosen(
+    entries: &[Entry],
+    probes: &dyn ProcessSource,
+    unknown: UnknownUse,
+    in_use: InUsePolicy,
+    stop: &AtomicBool,
     mut on_row: impl FnMut(&LogRow),
 ) -> RunLog {
     let mut log = RunLog::new(SystemTime::now());
@@ -20,7 +33,7 @@ pub fn delete_safe(
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        let (outcome, use_checked) = delete_one(entry, probes, unknown);
+        let (outcome, use_checked) = delete_one(entry, probes, unknown, in_use);
         let row = LogRow {
             path: entry.path.clone(),
             size: entry.size.bytes,
@@ -40,11 +53,12 @@ fn delete_one(
     entry: &Entry,
     probes: &dyn ProcessSource,
     unknown: UnknownUse,
+    in_use: InUsePolicy,
 ) -> (Result<u64, Skip>, bool) {
-    if entry.group != Group::Safe {
+    if !matches!(entry.group, Group::Safe | Group::InUse) {
         return (Err(Skip::Failed("not a safe entry".to_owned())), false);
     }
-    match check_entry(entry, probes, unknown) {
+    match check_entry(entry, probes, unknown, in_use) {
         Ok(answered) => (remove(entry), answered),
         Err(skip) => (Err(skip), false),
     }

@@ -10,6 +10,7 @@ use ncrs_core::notes_sync::{NotesSyncDirection, NotesSyncWhen};
 use ncrs_ui_kit::markdown_view::{parse_markdown, MarkdownItem};
 
 use crate::crypt::{is_encrypted_path, NoteKey};
+use crate::manage::{Dialog, TrashSlot};
 use crate::message::Mode;
 use crate::search::{search_where, Hit};
 use crate::store::{Expect, Kind, Ledger, Note, Replaced, Scan};
@@ -83,6 +84,12 @@ pub struct State {
     /// What was asked while the key had to be fetched first: the rows to seal
     /// (`true`) or unseal (`false`).
     pub pending_seal: Option<(Seal, bool)>,
+    /// The question over the tab: a new name, the folder to move to, the delete.
+    pub dialog: Option<Dialog>,
+    /// The entry of the open menu the keys are on; `None` while it was opened with the mouse.
+    pub menu_cursor: Option<usize>,
+    /// Where deleted notes and folders go.
+    pub trash: TrashSlot,
 }
 
 /// What the encryption of notes is applied to.

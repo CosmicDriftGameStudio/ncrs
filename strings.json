@@ -14373,8 +14373,8 @@
     {
       "key": "notes.status_view",
       "context": "Status line of the notes tab while a note is shown. Takes {key}, the key that starts a new note, spelled for the platform (e.g. ⌘N or Ctrl+N); keep {key} as is. The other keys are written as they are on the keyboard.",
-      "en": "{key} new note · Enter edits · Esc closes",
-      "de": "{key} neue Notiz · Enter bearbeitet · Esc schließt"
+      "en": "{key} new note · F7 new folder · Shift+F6 rename · F6 move · F8 delete · Enter edits · Esc closes",
+      "de": "{key} neue Notiz · F7 neuer Ordner · Umschalt+F6 umbenennen · F6 verschieben · F8 löschen · Enter bearbeitet · Esc schließt"
     },
     {
       "key": "notes.status_edit",
@@ -14459,6 +14459,102 @@
       "context": "Notes tab: entry of the menu in the tree that takes the key out of memory at once, so encrypted notes are locked until the next unlock. Verb, imperative, short.",
       "en": "Lock encrypted notes now",
       "de": "Verschlüsselte Notizen jetzt sperren"
+    },
+    {
+      "key": "notes.menu_move",
+      "context": "Notes tab: entry of the menu on a note or folder in the tree (right click, menu key) that asks for another folder to move it to (key F6). The dots say a choice follows. Verb, imperative, short.",
+      "en": "Move to…",
+      "de": "Verschieben nach…"
+    },
+    {
+      "key": "notes.rename_title_note",
+      "context": "Notes tab: title of the dialog that asks for a new name of a note (key Shift+F6). Imperative.",
+      "en": "Rename note",
+      "de": "Notiz umbenennen"
+    },
+    {
+      "key": "notes.rename_title_folder",
+      "context": "Notes tab: title of the dialog that asks for a new name of a folder of notes (key Shift+F6). Imperative.",
+      "en": "Rename folder",
+      "de": "Ordner umbenennen"
+    },
+    {
+      "key": "notes.rename_empty",
+      "context": "Notes tab: shown under the name field of the rename dialog when the name is empty or has nothing a file name can hold.",
+      "en": "Enter a name.",
+      "de": "Bitte einen Namen eingeben."
+    },
+    {
+      "key": "notes.renamed_taken",
+      "context": "Notes tab: notice after a rename whose name was in use in that folder, so the note or folder got another one. {name} is the name it got.",
+      "en": "That name is taken. Renamed to “{name}”.",
+      "de": "Der Name ist vergeben. Umbenannt in „{name}“."
+    },
+    {
+      "key": "notes.moved_taken",
+      "context": "Notes tab: notice after a move whose target folder already has something of that name, so the moved note or folder got another one. {name} is the name it got.",
+      "en": "The folder already has that name. Moved as “{name}”.",
+      "de": "Der Ordner hat den Namen schon. Verschoben als „{name}“."
+    },
+    {
+      "key": "notes.move_title",
+      "context": "Notes tab: title of the dialog that asks for the folder a note or folder is moved to (key F6). The name of what is moved stands under it. Imperative.",
+      "en": "Move to folder",
+      "de": "In Ordner verschieben"
+    },
+    {
+      "key": "notes.move_confirm",
+      "context": "Notes tab: button of the move dialog that moves the note or folder into the chosen folder. Verb, imperative, short.",
+      "en": "Move",
+      "de": "Verschieben"
+    },
+    {
+      "key": "notes.move_none",
+      "context": "Notes tab: notice when a note or folder cannot be moved because there is no other folder to move it to.",
+      "en": "There is no other folder to move it to.",
+      "de": "Es gibt keinen anderen Ordner zum Verschieben."
+    },
+    {
+      "key": "notes.delete_note_body",
+      "context": "Notes tab: question before a note goes to the trash. {name} is the title of the note.",
+      "en": "“{name}” is moved to the trash.",
+      "de": "„{name}“ wird in den Papierkorb verschoben."
+    },
+    {
+      "key": "notes.delete_folder_body",
+      "context": "Notes tab: question before a folder of notes goes to the trash. {name} is the name of the folder. The next line says how many notes are in it.",
+      "en": "The folder “{name}” is moved to the trash.",
+      "de": "Der Ordner „{name}“ wird in den Papierkorb verschoben."
+    },
+    {
+      "key": "notes.delete_folder_empty",
+      "context": "Notes tab: line in the bold of the delete question for a folder that holds no notes.",
+      "en": "It holds no notes.",
+      "de": "Er enthält keine Notizen."
+    },
+    {
+      "key": "notes.delete_folder_one",
+      "context": "Notes tab: line in the bold of the delete question for a folder that holds one note, in its subfolders too.",
+      "en": "It holds 1 note, which goes with it.",
+      "de": "Er enthält 1 Notiz, die mitgeht."
+    },
+    {
+      "key": "notes.delete_folder_many",
+      "context": "Notes tab: line in the bold of the delete question for a folder that holds several notes, in its subfolders too. {count} is the number of notes, at least 2.",
+      "en": "It holds {count} notes, which go with it.",
+      "de": "Er enthält {count} Notizen, die mitgehen."
+    },
+    {
+      "key": "notes.file_note_fixed",
+      "context": "Notes tab: notice when a note on a file is to be renamed or moved: it is named after its file and lives in a place of its own.",
+      "en": "A note on a file is named after the file and cannot be renamed or moved.",
+      "de": "Eine Notiz an einer Datei heißt wie die Datei und lässt sich nicht umbenennen oder verschieben."
+    },
+    {
+      "key": "notes.change_failed",
+      "context": "Error when a note or a folder of the notes cannot be renamed, moved or deleted. {reason} is the system's reason with the path.",
+      "en": "Cannot change the notes: {reason}",
+      "de": "Die Notizen lassen sich nicht ändern: {reason}"
     },
     {
       "key": "notes.locked_body",
@@ -19934,15 +20030,15 @@
     },
     {
       "key": "space.group_decide_result_hint",
-      "context": "Dimmed text after the heading \"You decide\" on the result of the Platz tab.",
-      "en": "Hermes explains, deletes nothing",
-      "de": "Hermes erklärt, löscht nichts"
+      "context": "Dimmed text after the heading \"You decide\" on the result of the Platz tab: nothing is deleted by itself; what the user ticks goes to the trash after a question.",
+      "en": "Hermes explains, what you tick goes to the trash",
+      "de": "Hermes erklärt, was du ankreuzt, kommt in den Papierkorb"
     },
     {
       "key": "space.group_in_use_hint",
-      "context": "Dimmed text after the heading \"In use\" on the result of the Platz tab: those folders were skipped.",
-      "en": "running right now, skipped",
-      "de": "läuft gerade, übersprungen"
+      "context": "Dimmed text after the heading \"In use\" in the Platz tab: a program runs on those folders; they can be ticked, and the question before deleting asks first.",
+      "en": "running right now, asked before deleting",
+      "de": "läuft gerade, Löschen fragt vorher nach"
     },
     {
       "key": "space.group_worktrees_many_hint",
@@ -20567,6 +20663,78 @@
       "context": "Delete button in the question before deleting when the app cannot see which programs run.",
       "en": "Delete anyway · {size}",
       "de": "Trotzdem löschen · {size}"
+    },
+    {
+      "key": "space.confirm_in_use",
+      "context": "Tick box in the question before deleting, for folders a running program holds. {programs} are the names of the programs, such as \"bun, chrome\". Unticked, those folders stay.",
+      "en": "Delete anyway, {programs} is running",
+      "de": "Trotzdem löschen, {programs} läuft gerade"
+    },
+    {
+      "key": "space.confirm_in_use_unknown",
+      "context": "Tick box in the question before deleting, for folders a program holds that the app cannot name. Unticked, those folders stay.",
+      "en": "Delete anyway, a program is using these folders",
+      "de": "Trotzdem löschen, ein Programm nutzt diese Ordner"
+    },
+    {
+      "key": "space.confirm_in_use_count",
+      "context": "Dimmed text after the tick box for folders a running program holds. {count} is the number of folders, {size} their size.",
+      "en": "({count}, {size}; left out when unticked)",
+      "de": "({count}, {size}; ohne Haken bleiben sie stehen)"
+    },
+    {
+      "key": "space.confirm_title_own",
+      "context": "Title of the question before the user's own files and folders of the group \"You decide\" go to the trash. {size} is the total size.",
+      "en": "Move {size} to the trash?",
+      "de": "{size} in den Papierkorb legen?"
+    },
+    {
+      "key": "space.confirm_body_own",
+      "context": "Text of the question before own files go to the trash. {count} is the number of files and folders. Undo brings them back.",
+      "en": "{count} of your own files and folders go to the trash, not away for good. Undo brings them back.",
+      "de": "{count} eigene Dateien und Ordner kommen in den Papierkorb, nicht endgültig weg. Rückgängig holt sie zurück."
+    },
+    {
+      "key": "space.confirm_button_own",
+      "context": "Button in the question before own files go to the trash. {size} is the total size.",
+      "en": "Move {size} to the trash",
+      "de": "{size} in den Papierkorb"
+    },
+    {
+      "key": "space.run_title",
+      "context": "Heading of the bar over the Platz tab while the delete runs. Short.",
+      "en": "Deleting …",
+      "de": "Löschen läuft …"
+    },
+    {
+      "key": "space.run_freed",
+      "context": "Fact in the bar while the delete runs; grows with every folder. {size} is the freed space so far.",
+      "en": "{size} freed so far",
+      "de": "bisher {size} frei"
+    },
+    {
+      "key": "space.run_count",
+      "context": "Fact in the bar while the delete runs. {done} folders are finished of {total}.",
+      "en": "{done} of {total} folders",
+      "de": "{done} von {total} Ordnern"
+    },
+    {
+      "key": "space.run_stop",
+      "context": "Button in the bar while the delete runs: stops after the folder that is being deleted. Verb.",
+      "en": "Stop",
+      "de": "Anhalten"
+    },
+    {
+      "key": "space.run_row_deleting",
+      "context": "Result column of a folder while it is being deleted, in the list of the Platz tab.",
+      "en": "being deleted …",
+      "de": "wird gelöscht …"
+    },
+    {
+      "key": "space.run_row_waiting",
+      "context": "Result column of a folder the delete has not reached yet, in the list of the Platz tab.",
+      "en": "waiting",
+      "de": "wartet"
     },
     {
       "key": "space.confirm_worktrees_title",
@@ -23735,6 +23903,36 @@
       "context": "Note under the field for the folder the mail is moved to. A rule never deletes mail.",
       "en": "Empty leaves the mail where it is. Mail is never deleted.",
       "de": "Leer lässt die Mail, wo sie ist. Mails werden nie gelöscht."
+    },
+    {
+      "key": "rules.form_subfolder",
+      "context": "Label of the field in the rule form under the target: a folder inside the target the rule files into.",
+      "en": "Subfolder",
+      "de": "Unterordner"
+    },
+    {
+      "key": "rules.form_subfolder_placeholder",
+      "context": "Placeholder of the field for the subfolder of the target in the rule form; the example is a path of folders separated by slashes.",
+      "en": "e.g. Insurance/Car",
+      "de": "z. B. Versicherung/Kfz"
+    },
+    {
+      "key": "rules.form_subfolder_choose",
+      "context": "Button in the rule form that opens the system folder chooser inside the target, to pick the subfolder the rule files into.",
+      "en": "Choose subfolder…",
+      "de": "Unterordner wählen…"
+    },
+    {
+      "key": "rules.form_subfolder_hint",
+      "context": "Note under the subfolder field of the rule form. The folder is made when the first file goes there; the pattern comes after it.",
+      "en": "A folder inside the target, made when the first file goes there. The pattern is applied below it.",
+      "de": "Ein Ordner im Ziel, der angelegt wird, sobald die erste Datei dorthin kommt. Das Muster gilt darunter."
+    },
+    {
+      "key": "rules.form_subfolder_outside",
+      "context": "Notice when the folder picked for the subfolder of a rule is not inside the target of the rule.",
+      "en": "That folder is not inside the target of the rule.",
+      "de": "Dieser Ordner liegt nicht im Ziel der Regel."
     },
     {
       "key": "rules.form_stage",

@@ -5085,6 +5085,7 @@ dependencies = [
  "iced_test",
  "keyring",
  "ncrs-core",
+ "ncrs-fs",
  "ncrs-i18n",
  "ncrs-ui-kit",
  "ncrs-user-verify",

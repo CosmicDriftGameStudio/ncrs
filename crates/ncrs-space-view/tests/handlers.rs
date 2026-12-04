@@ -164,16 +164,17 @@ fn space_unticks_a_row_and_the_total_follows() {
 }
 
 #[test]
-fn a_row_in_use_cannot_be_ticked() {
+fn a_row_in_use_is_not_in_the_delete_until_it_is_ticked() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
+    assert!(!state.is_ticked(&row_of(&state, "/Users/marc/.gradle")));
     send(
         &mut state,
         Message::RowPressed(path("/Users/marc/.gradle")),
         &ctx,
     );
     send(&mut state, Message::Toggle, &ctx);
-    assert!(!state.is_ticked(&row_of(&state, "/Users/marc/.gradle")));
+    assert!(state.is_ticked(&row_of(&state, "/Users/marc/.gradle")));
 }
 
 #[test]

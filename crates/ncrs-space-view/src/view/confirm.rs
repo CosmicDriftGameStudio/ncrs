@@ -4,7 +4,7 @@ use std::path::Path;
 
 use iced::widget::column;
 use iced::Element;
-use ncrs_i18n::Msg;
+use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::confirm::{confirm_dialog_banded, Confirm, ConfirmButton};
 use ncrs_ui_kit::confirm_list::{confirm_list, ConfirmLine, ConfirmSum, LINE_HEIGHT};
 use ncrs_ui_kit::format::{shown_path, size_compact_gb};
@@ -50,7 +50,7 @@ fn short_check(row: &DisplayRow, ctx: ViewCtx<'_>) -> Option<String> {
 /// merged worktrees: the folders inside a row are not listed one by one.
 fn lines(ask: &ConfirmState, state: &State, ctx: ViewCtx<'_>) -> Vec<ConfirmLine> {
     let mut grouped: Vec<(Option<&DisplayRow>, &Path, u64)> = Vec::new();
-    for entry in &ask.safe {
+    for entry in ask.safe.iter().chain(ask.in_use_taken()).chain(&ask.own) {
         let row = state
             .rows()
             .iter()
@@ -130,6 +130,11 @@ pub fn dialog<'a>(
         .len()
         .saturating_sub(usize::from(!ask.worktrees_taken().is_empty()));
     let (title, body, note) = match ask.kind {
+        _ if ask.own_only() => (
+            fill_size(Msg::SpaceConfirmTitleOwn, bytes, ctx.lang),
+            fill_count(Msg::SpaceConfirmBodyOwn, ask.own.len(), ctx.lang),
+            None,
+        ),
         ConfirmKind::Worktrees => (
             fill_plural(
                 Msg::SpaceConfirmWorktreesTitleOne,
@@ -143,15 +148,19 @@ pub fn dialog<'a>(
         ),
         ConfirmKind::Safe | ConfirmKind::One => (
             fill_size(Msg::SpaceConfirmTitle, bytes, ctx.lang),
-            body_with_worktrees(
-                fill_plural(
-                    Msg::SpaceConfirmBodyOne,
-                    Msg::SpaceConfirmBody,
-                    listed_rows,
-                    0,
+            body_with_own(
+                body_with_worktrees(
+                    fill_plural(
+                        Msg::SpaceConfirmBodyOne,
+                        Msg::SpaceConfirmBody,
+                        listed_rows,
+                        0,
+                        ctx.lang,
+                    ),
+                    ask.worktrees_taken().len(),
                     ctx.lang,
                 ),
-                ask.worktrees_taken().len(),
+                ask.own.len(),
                 ctx.lang,
             ),
             Some(ctx.lang.text(Msg::SpaceConfirmUndone).to_owned()),
@@ -197,6 +206,47 @@ pub fn dialog<'a>(
             palette,
         ));
     }
+    if ask.asks_about_in_use() {
+        let held_count = ask.in_use.len() + ask.in_use_worktrees.len();
+        let held_bytes = ask
+            .in_use
+            .iter()
+            .map(|entry| entry.size.bytes)
+            .chain(
+                ask.in_use_worktrees
+                    .iter()
+                    .map(|worktree| worktree.size.bytes),
+            )
+            .fold(0, u64::saturating_add);
+        let question = if ask.holders.is_empty() {
+            ctx.lang.text(Msg::SpaceConfirmInUseUnknown).to_owned()
+        } else {
+            fill_template(
+                ctx.lang.text(Msg::SpaceConfirmInUse),
+                &[("{programs}", &ask.holders.join(", "))],
+            )
+        };
+        let label = format!(
+            "{question} {}",
+            fill_count_size(
+                Msg::SpaceConfirmInUseCount,
+                held_count,
+                held_bytes,
+                ctx.lang
+            )
+        );
+        let checked = if ask.with_in_use {
+            Check::On
+        } else {
+            Check::Off
+        };
+        list = list.push(kit::labelled_checkbox(
+            checked,
+            Some(Message::ConfirmInUseToggled),
+            Some(&label),
+            palette,
+        ));
+    }
     if ask.unknown_use {
         list = list.push(kit::warning_line(
             ctx.lang.text(Msg::SpaceConfirmUnknownUse),
@@ -232,6 +282,14 @@ pub fn dialog<'a>(
         },
         palette,
     )
+}
+
+/// Own files go to the trash, not away for good: they get a sentence of their own.
+fn body_with_own(body: String, own: usize, lang: Language) -> String {
+    if own == 0 {
+        return body;
+    }
+    format!("{body} {}", fill_count(Msg::SpaceConfirmBodyOwn, own, lang))
 }
 
 /// The worktrees are removed, not made again: they get a sentence of their own.

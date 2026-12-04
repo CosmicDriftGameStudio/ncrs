@@ -16,7 +16,7 @@ use crate::confirm::ConfirmKind;
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::shortcuts::Shortcut;
-use crate::state::{ResultState, State};
+use crate::state::{ResultState, Running, State};
 use crate::texts::{fill_count, fill_size, measure_step_text, time_left, took_text};
 
 fn title(done: &ResultState, ctx: ViewCtx<'_>) -> &'static str {
@@ -34,7 +34,7 @@ const CURRENT_FOLDER_CHARS: usize = 60;
 /// while the measure runs, how far it is and on which folder. One button deletes what is ticked.
 pub fn summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let idle = !state.is_measuring() && state.running().is_none();
+    let idle = state.running().is_none();
     let measured: u64 = state
         .rows()
         .iter()
@@ -136,13 +136,28 @@ pub fn banner<'a>(
     .spacing(spacing::XXL)
     .align_y(alignment::Vertical::Center);
     line = line.push(Space::new().width(Length::Fill));
-    let idle = !state.is_measuring() && state.running().is_none();
+    let idle = state.running().is_none();
     if skipped > 0 {
         line = line.push(kit::key_button(
             ctx.lang.text(Msg::SpaceRetrySkipped),
             &ctx.keys.label(Shortcut::Retry),
             idle.then_some(Message::Retry),
             Tone::Secondary,
+            palette,
+        ));
+    }
+    let others = state
+        .chosen_count()
+        .saturating_sub(state.open_ticked_count(Group::Worktrees));
+    if others > 0 {
+        let bytes = state
+            .chosen_bytes()
+            .saturating_sub(state.open_ticked_bytes(Group::Worktrees));
+        line = line.push(kit::key_button(
+            &fill_size(Msg::SpaceConfirmButton, bytes, ctx.lang),
+            &ctx.keys.label(Shortcut::DeleteSafe),
+            idle.then_some(Message::DeleteSafe),
+            Tone::Primary,
             palette,
         ));
     }
@@ -166,5 +181,40 @@ pub fn banner<'a>(
         Tone::Secondary,
         palette,
     ));
+    banded_head(line, palette)
+}
+
+/// The banner while the delete runs: what it has freed so far and how many folders are done.
+/// The list under it shows what became of each folder, live.
+pub fn running_banner<'a>(running: &'a Running, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let palette = ctx.palette;
+    let figure = |text: String, ink| page_line(text, font_size::BODY, ink);
+    let line = row![
+        page_heading(ctx.lang.text(Msg::SpaceRunTitle), palette),
+        figure(
+            fill_size(Msg::SpaceRunFreed, running.freed(), ctx.lang),
+            palette.success
+        ),
+        figure(
+            fill_template(
+                ctx.lang.text(Msg::SpaceRunCount),
+                &[
+                    ("{done}", &running.done.to_string()),
+                    ("{total}", &running.total.to_string()),
+                ],
+            ),
+            palette.text
+        ),
+        Space::new().width(Length::Fill),
+        kit::key_button(
+            ctx.lang.text(Msg::SpaceRunStop),
+            ctx.lang.text(Msg::SpaceKeyNameEscape),
+            Some(Message::Escape),
+            Tone::Secondary,
+            palette,
+        ),
+    ]
+    .spacing(spacing::XXL)
+    .align_y(alignment::Vertical::Center);
     banded_head(line, palette)
 }

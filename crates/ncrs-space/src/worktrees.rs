@@ -10,7 +10,7 @@ use ncrs_git::{
     RefsOverview, RemoteState,
 };
 
-use crate::checks::{check_subject, ProcessSource, Skip, Subject, UnknownUse};
+use crate::checks::{check_subject, InUsePolicy, ProcessSource, Skip, Subject, UnknownUse};
 use crate::log::{LogRow, RunLog};
 
 /// A linked worktree whose branch is merged, without local changes or unpushed commits.
@@ -219,13 +219,14 @@ impl JudgedWorktree {
             skip: &|_| false,
             known,
         };
-        let size = ncrs_fs::measure_folder_depth_with(
+        let size = crate::limited::measure_within(
             &self.path,
             stop,
             0,
+            crate::limited::PLACE_LIMIT,
             report_every,
             &rules,
-            |bytes| on_running(counted.saturating_add(bytes)),
+            |bytes, _| on_running(counted.saturating_add(bytes)),
         )?
         .total;
         let modified = modified_of(&self.path);
@@ -350,19 +351,41 @@ pub fn remove_worktrees(
     unknown: UnknownUse,
     stop: &Arc<AtomicBool>,
 ) -> RunLog {
+    remove_worktrees_reporting(
+        worktrees,
+        probes,
+        unknown,
+        InUsePolicy::Respect,
+        stop,
+        |_| {},
+    )
+}
+
+/// [`remove_worktrees`] that hands over each row as soon as the worktree is done, and that
+/// can leave the in-use check out for worktrees the user chose to remove anyway.
+pub fn remove_worktrees_reporting(
+    worktrees: &[WorktreeSpace],
+    probes: &dyn ProcessSource,
+    unknown: UnknownUse,
+    in_use: InUsePolicy,
+    stop: &Arc<AtomicBool>,
+    mut on_row: impl FnMut(&LogRow),
+) -> RunLog {
     let mut log = RunLog::new(SystemTime::now());
     for worktree in worktrees {
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        let (outcome, use_checked) = remove_one(worktree, probes, unknown, stop);
-        log.rows.push(LogRow {
+        let (outcome, use_checked) = remove_one(worktree, probes, unknown, in_use, stop);
+        let row = LogRow {
             path: worktree.path.clone(),
             size: worktree.size.bytes,
             use_checked,
             last_used: worktree.modified,
             outcome,
-        });
+        };
+        on_row(&row);
+        log.rows.push(row);
     }
     log.finished = SystemTime::now();
     log
@@ -373,6 +396,7 @@ fn remove_one(
     worktree: &WorktreeSpace,
     probes: &dyn ProcessSource,
     unknown: UnknownUse,
+    in_use: InUsePolicy,
     stop: &Arc<AtomicBool>,
 ) -> (Result<u64, Skip>, bool) {
     let checked = check_subject(
@@ -382,6 +406,7 @@ fn remove_one(
             bytes: Some(worktree.size.bytes),
             modified: worktree.modified,
             device: None,
+            in_use,
         },
         probes,
         unknown,

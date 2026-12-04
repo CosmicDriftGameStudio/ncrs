@@ -14,6 +14,7 @@ use ncrs_ui_kit::markdown_view::{classify, parse_markdown, Link};
 use crate::action::Action;
 use crate::crypt::{is_encrypted_path, NoteKey};
 use crate::ctx::Ctx;
+use crate::manage::{self, MenuEnter};
 use crate::message::{Message, Mode};
 use crate::secure;
 use crate::state::{State, Write};
@@ -100,7 +101,42 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
             state.refresh_hits();
             nothing
         }
-        Message::SearchSubmit | Message::Enter => (enter(state, ctx), None),
+        Message::SearchSubmit | Message::Enter => match manage::enter_menu(state) {
+            MenuEnter::Pick(picked) => update_inner(state, picked, ctx),
+            MenuEnter::Nothing => nothing,
+            MenuEnter::NoMenu => {
+                manage::enter_dialog(state, ctx).unwrap_or_else(|| (enter(state, ctx), None))
+            }
+        },
+        Message::OpenMenuKey => {
+            manage::open_menu_key(state);
+            nothing
+        }
+        Message::Rename => manage::ask_rename(state, ctx),
+        Message::RenameInput(text) => {
+            manage::rename_input(state, text);
+            nothing
+        }
+        Message::RenameSubmit => manage::rename_submit(state, ctx),
+        Message::MoveTo => manage::ask_move(state, ctx),
+        Message::MoveChoose(index) => {
+            manage::move_choose(state, index);
+            nothing
+        }
+        Message::Delete => manage::ask_delete(state, ctx),
+        Message::DeleteConfirm => manage::delete_confirm(state, ctx),
+        Message::DialogToggleFocus => {
+            manage::toggle_focus(state);
+            nothing
+        }
+        Message::DialogCancel => {
+            manage::close_overlay(state);
+            nothing
+        }
+        Message::OpenMenu(row) => {
+            manage::point_at(state, &row);
+            secure::handle(state, Message::OpenMenu(row), ctx)
+        }
         Message::FocusSearch => (operation::focus(SEARCH_ID), None),
         Message::NewNote => new_note(state, ctx),
         Message::NewFolder => (new_folder(state, ctx), None),
@@ -116,11 +152,15 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
         Message::LinksResolved(asked, answer) => links_resolved(state, &asked, answer, ctx),
         Message::EditNoteOn(file) => edit_note_on(state, file, ctx),
         Message::Up => {
-            step(state, -1);
+            if !manage::step(state, -1) {
+                step(state, -1);
+            }
             nothing
         }
         Message::Down => {
-            step(state, 1);
+            if !manage::step(state, 1) {
+                step(state, 1);
+            }
             nothing
         }
         Message::Left => {
@@ -135,6 +175,7 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
             secure::handle(state, Message::Lock, ctx)
         }
         Message::ToggleLock => secure::handle(state, Message::Unlock, ctx),
+        Message::Escape if manage::close_overlay(state) => nothing,
         Message::Escape => escape(state, ctx),
         Message::AskWhyDiskFull => (Task::none(), Some(Action::AskWhyDiskFull)),
         Message::Close => close(state),
@@ -143,7 +184,6 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
         | Message::Unlocked(..)
         | Message::UnlockDenied(_)
         | Message::Lock
-        | Message::OpenMenu(_)
         | Message::CloseMenu
         | Message::Seal(..)
         | Message::RecoveryRequested
@@ -629,7 +669,7 @@ fn step(state: &mut State, by: isize) {
     }
 }
 
-fn set_mode(state: &mut State, mode: Mode, ctx: &Ctx) -> Task<Message> {
+pub fn set_mode(state: &mut State, mode: Mode, ctx: &Ctx) -> Task<Message> {
     if state.current.is_none() {
         return Task::none();
     }

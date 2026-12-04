@@ -27,7 +27,7 @@ fn row_of(state: &ncrs_space_view::State, wanted: &str) -> ncrs_space_view::Disp
 }
 
 #[test]
-fn a_found_folder_is_listed_while_the_measure_runs_and_the_delete_stays_off() {
+fn a_found_folder_is_listed_while_the_measure_runs_and_can_be_deleted() {
     let ctx = ctx();
     let (mut state, _task) = ncrs_space_view::open(&ctx);
     let run = state.scan_run();
@@ -51,7 +51,8 @@ fn a_found_folder_is_listed_while_the_measure_runs_and_the_delete_stays_off() {
     assert_eq!(state.rows().len(), 1);
     assert_eq!(state.rows()[0].path, path(CACHE_ROW));
     send(&mut state, Message::DeleteSafe, &ctx);
-    assert!(state.confirm().is_none());
+    assert!(state.confirm().is_some());
+    send(&mut state, Message::ConfirmCancel, &ctx);
 
     send(
         &mut state,

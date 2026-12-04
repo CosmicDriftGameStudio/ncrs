@@ -2,11 +2,13 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use ncrs_config::space::{Depth, SpaceSettings};
 use ncrs_core::FolderSize;
-use ncrs_fs::{measure_folder_depth_with, MeasuredTree, WalkRules, RUNNING_REPORT_INTERVAL};
+use ncrs_fs::{MeasuredTree, WalkRules};
+
+use crate::limited::{measure_within, HOME_FOLDER_LIMIT, HOME_WALK_LIMIT};
 
 use super::named::named_entries;
 use super::{
@@ -208,6 +210,7 @@ fn big_folder_entries(
     let home_device = device_of_path(home);
     let mut below: Vec<(PathBuf, FolderSize)> = Vec::new();
     let mut walked: u64 = 0;
+    let walk_started = Instant::now();
     for (offset, folder) in home_walk_folders(home, settings).iter().enumerate() {
         on_progress(DecideProgress::Step {
             index: DECIDE_FIXED_STEPS + offset,
@@ -221,17 +224,24 @@ fn big_folder_entries(
             continue;
         }
         let mut last_running: u64 = 0;
+        let limit = HOME_FOLDER_LIMIT.min(HOME_WALK_LIMIT.saturating_sub(walk_started.elapsed()));
+        let step_index = DECIDE_FIXED_STEPS + offset;
         let Some(MeasuredTree {
             total,
             below: deeper,
-        }) = measure_folder_depth_with(
+        }) = measure_within(
             folder,
             stop,
             depth - 1,
-            RUNNING_REPORT_INTERVAL,
+            limit,
+            ncrs_fs::RUNNING_REPORT_INTERVAL,
             &rules,
-            |bytes| {
+            |bytes, inside| {
                 last_running = bytes;
+                on_progress(DecideProgress::Step {
+                    index: step_index,
+                    path: Some(inside.unwrap_or(folder)),
+                });
                 on_progress(DecideProgress::Bytes(walked.saturating_add(bytes)));
             },
         )

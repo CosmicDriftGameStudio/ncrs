@@ -112,6 +112,8 @@ pub enum Action {
     PickSourceFolder(Option<PathBuf>),
     /// Asks for the folder of a target, starting at the path if there is one.
     PickTargetFolder(Option<PathBuf>),
+    /// Asks for a folder inside the target of a rule form, starting at the path.
+    PickRuleSubfolder(PathBuf),
     /// Rules, targets or sources changed: the plans decide again.
     RulesChanged,
 }

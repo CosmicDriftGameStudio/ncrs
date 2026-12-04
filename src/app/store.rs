@@ -98,6 +98,9 @@ fn changes_files(message: &Message) -> bool {
         | Message::Notes(
             ncrs_notes::Message::NewNote
             | ncrs_notes::Message::NewFolder
+            | ncrs_notes::Message::Rename
+            | ncrs_notes::Message::MoveTo
+            | ncrs_notes::Message::Delete
             | ncrs_notes::Message::EditNoteOn(_)
             | ncrs_notes::Message::Seal(..),
         ) => true,

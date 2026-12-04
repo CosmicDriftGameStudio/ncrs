@@ -236,6 +236,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let (ink, dim_ink) = row_inks(item.cursor, &ext, palette);
+    let has_tick = item.check.is_some();
     let tick: Element<'a, M> = match item.check {
         Some(_) if ext.unavailable => kit::checkbox_unavailable(palette),
         Some(state) => kit::checkbox(state, item.on_toggle, palette),
@@ -349,10 +350,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         size_bar(item.fraction, bar_color)
     };
     if ext.result_layout {
-        let mark: Element<'a, M> = match mark_kind {
-            Some(kind) => outcome_glyph(kind, true, kind.color(palette)),
-            None => Space::new().into(),
-        };
+        let mark = result_mark(mark_kind, has_tick.then_some(tick), palette);
         let folder = ellipsis_line(
             item.path.clone(),
             font_size::SMALL,
@@ -717,6 +715,20 @@ fn outcome_glyph<'a, M: 'a>(outcome: RunOutcome, bare: bool, ink: Color) -> Elem
         .color(ink)
         .wrapping(Wrapping::None)
         .into()
+}
+
+/// The first cell of a result row: the mark of what became of it, else its box when it can still
+/// be ticked.
+fn result_mark<'a, M: 'a>(
+    outcome: Option<RunOutcome>,
+    box_cell: Option<Element<'a, M>>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    match (outcome, box_cell) {
+        (Some(kind), _) => outcome_glyph(kind, true, kind.color(palette)),
+        (None, Some(cell)) => cell,
+        (None, None) => Space::new().into(),
+    }
 }
 
 #[cfg(test)]

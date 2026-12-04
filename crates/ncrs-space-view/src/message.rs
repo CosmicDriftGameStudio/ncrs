@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ncrs_space::{Entry, Group, MeasureProgress, RunLog, Scan};
+use ncrs_space::{Entry, Group, LogRow, MeasureProgress, RunLog, Scan};
 
 use crate::decide::DecideMessage;
 
@@ -106,10 +106,17 @@ pub enum Message {
     ConfirmEnter,
     ConfirmSwitchFocus,
     ConfirmWithWorktreesToggled,
+    /// The box "delete anyway" of the question about the programs that hold what was ticked.
+    ConfirmInUseToggled,
     // The run and its result.
     RunProgress {
         run: u64,
         done: usize,
+    },
+    /// One folder of the running delete is done, deleted or skipped.
+    RunRow {
+        run: u64,
+        row: Box<LogRow>,
     },
     RunFinished(Finished),
     CloseResult,

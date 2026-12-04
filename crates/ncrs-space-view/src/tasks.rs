@@ -84,6 +84,7 @@ pub fn scan_once(ctx: &crate::ctx::Ctx) -> Task<Option<Arc<ncrs_space::Scan>>> {
 }
 
 /// The delete run: the rows one after the other, then the worktrees; the log file at the end.
+/// Every folder is reported the moment it is done, so the list can show what became of it.
 pub fn delete(
     run: u64,
     plan: RunPlan,
@@ -91,38 +92,43 @@ pub fn delete(
     log_dir: Option<PathBuf>,
     stop: Arc<AtomicBool>,
 ) -> Task<Message> {
+    // Room for every folder of the run: a report that is dropped would leave a row waiting.
+    let room = plan.run_total() + REPORTS_KEPT;
     Task::run(
-        iced::stream::channel(REPORTS_KEPT, async move |mut output| {
+        iced::stream::channel(room, async move |mut output| {
             let mut progress = output.clone();
             let done = tokio::task::spawn_blocking(move || {
-                let safe_count = plan.safe.len();
-                let mut done_rows: usize = 0;
-                let mut log = ncrs_space::delete_safe(
+                let mut report = |row: &ncrs_space::LogRow| {
+                    drop(progress.try_send(Message::RunRow {
+                        run,
+                        row: Box::new(row.clone()),
+                    }));
+                };
+                let mut log = ncrs_space::delete_chosen(
                     &plan.safe,
                     &SystemProbes,
                     plan.unknown,
+                    plan.in_use,
                     &stop,
-                    |_row| {
-                        done_rows += 1;
-                        drop(progress.try_send(Message::RunProgress {
-                            run,
-                            done: done_rows,
-                        }));
-                    },
+                    &mut report,
                 );
-                if !plan.worktrees.is_empty() && !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                    let removed = ncrs_space::remove_worktrees(
-                        &plan.worktrees,
+                for (worktrees, in_use) in [
+                    (&plan.worktrees, ncrs_space::InUsePolicy::Respect),
+                    (&plan.in_use_worktrees, ncrs_space::InUsePolicy::Override),
+                ] {
+                    if worktrees.is_empty() || stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        continue;
+                    }
+                    let removed = ncrs_space::remove_worktrees_reporting(
+                        worktrees,
                         &SystemProbes,
                         plan.unknown,
+                        in_use,
                         &stop,
+                        &mut report,
                     );
                     log.finished = removed.finished;
                     log.rows.extend(removed.rows);
-                    drop(progress.try_send(Message::RunProgress {
-                        run,
-                        done: safe_count + plan.worktrees.len(),
-                    }));
                 }
                 let log_error = log_dir
                     .as_deref()

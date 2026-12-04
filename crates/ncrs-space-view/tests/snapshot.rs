@@ -401,6 +401,7 @@ mod ui_tests {
                     done: 23,
                     total: 112,
                     current: Some(path("/Users/marc/code/foo/target")),
+                    ..ncrs_space::MeasureProgress::default()
                 },
             },
             &app,
@@ -555,6 +556,7 @@ mod measuring_summary {
             done: 23,
             total: 112,
             current: Some(Path::new("/Users/marc/code/foo/target").to_path_buf()),
+            ..ncrs_space::MeasureProgress::default()
         };
         crate::common::send(&mut state, Message::ScanProgress { run, progress }, &app);
         let palette = ThemePreset::Cosmic.palette();

@@ -102,6 +102,8 @@ pub struct InputState {
     /// The notes tab is up with nothing over it: Escape is its own, whatever
     /// field took it, and an Option tap opens no menu.
     pub notes: bool,
+    /// The notes tab is up with the tree under the keys: an Option tap opens the menu of the row.
+    pub notes_menu_key: bool,
     /// The filing tab is up and a name is typed in it: Escape leaves the field.
     pub filing_renaming: bool,
     /// A question is open in the filing tab: Escape leaves it alone.
@@ -286,7 +288,11 @@ impl InputState {
                     return (nothing_else_up && self.mail_menu_key)
                         .then_some(Message::Mail(ncrs_mail_view::Message::OpenMenuKey));
                 }
-                if self.viewer || self.notes || self.filing {
+                if self.notes {
+                    return (nothing_else_up && self.notes_menu_key)
+                        .then_some(Message::Notes(ncrs_notes::Message::OpenMenuKey));
+                }
+                if self.viewer || self.filing {
                     return None;
                 }
                 if self.monitor {

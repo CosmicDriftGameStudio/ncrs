@@ -23,7 +23,7 @@ use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::rows::{matches_filter, DisplayRow, RowKind, GROUP_ORDER};
-use crate::state::{CursorKey, State};
+use crate::state::{CursorKey, RunStatus, State};
 use crate::texts::{
     fill_count, fill_count_size, fill_size, group_title, row_check, row_name, row_reason, skip_text,
 };
@@ -38,16 +38,14 @@ pub fn group_color(group: Group, palette: &Palette) -> Color {
     }
 }
 
-/// The column of the buttons exists only when a row of the list has one: outside a result, a
-/// folder the user decides about. A result has none: its head button retries every skipped row.
+/// The column of the buttons exists when a row of the list has one: a folder the user decides
+/// about. In a result and during a run it is there too, as the head of those columns has it.
 fn has_actions(state: &State) -> bool {
-    match state.result() {
-        Some(_) => false,
-        None => state
+    state.in_run_view()
+        || state
             .rows()
             .iter()
-            .any(|row| row.group == Group::Decide && row.can_trash()),
-    }
+            .any(|row| row.group == Group::Decide && row.can_trash())
 }
 
 /// How many characters of the folder list of the merged row fit under its name.
@@ -82,7 +80,7 @@ fn build_parts<'a>(
         .filter_map(|place| entries.get(*place))
         .map(|entry| (row_part_name(&entry.path), entry.size.bytes))
         .collect();
-    let in_result = state.result().is_some();
+    let in_result = state.in_run_view();
     column(parts.into_iter().map(|(name, bytes)| {
         size_row_ext(
             SizeRow {
@@ -117,6 +115,35 @@ fn row_part_name(path: &std::path::Path) -> String {
     )
 }
 
+/// What the list says about a row while a run is on the page, or after it.
+enum RowRun<'a> {
+    /// The run took the row: deleted.
+    Done(u64),
+    Skipped(&'a ncrs_space::Skip),
+    Deleting,
+    Waiting,
+    /// The run did not reach the row.
+    Untouched,
+}
+
+fn row_run<'a>(state: &'a State, row: &DisplayRow) -> Option<RowRun<'a>> {
+    if let Some(running) = state.running() {
+        return Some(match running.status_of(row) {
+            RunStatus::Done(freed) => RowRun::Done(freed),
+            RunStatus::Skipped(skip) => RowRun::Skipped(skip),
+            RunStatus::Deleting => RowRun::Deleting,
+            RunStatus::Waiting => RowRun::Waiting,
+            RunStatus::NotInRun => RowRun::Untouched,
+        });
+    }
+    let result = state.result()?;
+    Some(match result.outcome_of(row) {
+        Some(Ok(freed)) => RowRun::Done(freed),
+        Some(Err(skip)) => RowRun::Skipped(skip),
+        None => RowRun::Untouched,
+    })
+}
+
 fn one_row<'a>(
     row: &'a DisplayRow,
     biggest: u64,
@@ -124,15 +151,19 @@ fn one_row<'a>(
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let is_cursor = state.cursor == Some(CursorKey::Row(row.path.clone()));
-    let in_result = state.result().is_some();
-    let check = if in_result {
+    let in_run = state.in_run_view();
+    let shown_run = row_run(state, row);
+    let finished = matches!(shown_run, Some(RowRun::Done(_)));
+    let check = if state.running().is_some() || finished {
         None
-    } else if row.is_deletable() {
+    } else if state.can_tick(row) {
         Some(if state.is_ticked(row) {
             Check::On
         } else {
             Check::Off
         })
+    } else if in_run {
+        None
     } else {
         Some(Check::Off)
     };
@@ -154,54 +185,62 @@ fn one_row<'a>(
     let mut ext = SizeRowExt {
         chip,
         inline_path: true,
-        result_layout: in_result,
-        unavailable: row.group == Group::InUse,
-        slim: !in_result,
+        result_layout: in_run,
+        slim: !in_run,
         ..SizeRowExt::default()
     };
     let mut reason = row_reason(row, ctx.lang);
     let mut outcome = None;
-    if let Some(result) = state.result() {
-        match result.outcome_of(row) {
-            Some(Ok(freed)) => {
-                ext.gone = true;
-                outcome = Some((
-                    RunOutcome::Updated,
-                    fill_size(Msg::SpaceResultRowDeleted, freed, ctx.lang),
-                ));
-            }
-            Some(Err(skip)) => {
-                let kind = if matches!(skip, ncrs_space::Skip::Failed(_)) {
-                    RunOutcome::Failed
-                } else {
-                    RunOutcome::Skipped
-                };
-                outcome = Some((kind, skip_text(skip, ctx.lang)));
-            }
-            None => {
-                reason = match (&row.kind, row.group) {
-                    (_, Group::InUse) => row.held_by.first().map_or(reason, |holder| {
-                        fill_template(
-                            ctx.lang.text(Msg::SpaceResultRowInUse),
-                            &[("{tool}", &holder.name)],
-                        )
-                    }),
-                    (RowKind::Place(DecideKind::ModelCache), _) => {
-                        ctx.lang.text(Msg::SpaceResultRowUntouchedModels).to_owned()
-                    }
-                    _ => ctx.lang.text(Msg::SpaceResultRowUntouched).to_owned(),
-                };
-            }
-        }
-    } else {
-        ext.check = row_check(row, ctx.processes_known, ctx.lang)
-            .filter(|(tone, _)| *tone != CheckTone::Ok || matches!(row.kind, RowKind::Worktree(_)));
-        if row.group == Group::Decide && row.can_trash() {
-            ext.action = Some((
-                ctx.lang.text(Msg::SpaceViewDetails).to_owned(),
-                Message::RowOpened(row.path.clone()),
+    match shown_run {
+        Some(RowRun::Done(freed)) => {
+            ext.gone = true;
+            outcome = Some((
+                RunOutcome::Updated,
+                fill_size(Msg::SpaceResultRowDeleted, freed, ctx.lang),
             ));
         }
+        Some(RowRun::Skipped(skip)) => {
+            let kind = if matches!(skip, ncrs_space::Skip::Failed(_)) {
+                RunOutcome::Failed
+            } else {
+                RunOutcome::Skipped
+            };
+            outcome = Some((kind, skip_text(skip, ctx.lang)));
+        }
+        Some(RowRun::Deleting) => {
+            outcome = Some((
+                RunOutcome::Running,
+                ctx.lang.text(Msg::SpaceRunRowDeleting).to_owned(),
+            ));
+        }
+        Some(RowRun::Waiting) => {
+            reason = ctx.lang.text(Msg::SpaceRunRowWaiting).to_owned();
+        }
+        Some(RowRun::Untouched) => {
+            reason = match (&row.kind, row.group) {
+                (_, Group::InUse) => row.held_by.first().map_or(reason, |holder| {
+                    fill_template(
+                        ctx.lang.text(Msg::SpaceResultRowInUse),
+                        &[("{tool}", &holder.name)],
+                    )
+                }),
+                (RowKind::Place(DecideKind::ModelCache), _) => {
+                    ctx.lang.text(Msg::SpaceResultRowUntouchedModels).to_owned()
+                }
+                _ => ctx.lang.text(Msg::SpaceResultRowUntouched).to_owned(),
+            };
+        }
+        None => {
+            ext.check = row_check(row, ctx.processes_known, ctx.lang).filter(|(tone, _)| {
+                *tone != CheckTone::Ok || matches!(row.kind, RowKind::Worktree(_))
+            });
+        }
+    }
+    if state.running().is_none() && row.group == Group::Decide && row.can_trash() {
+        ext.action = Some((
+            ctx.lang.text(Msg::SpaceViewDetails).to_owned(),
+            Message::RowOpened(row.path.clone()),
+        ));
     }
     ext.action_column = has_actions(state);
     let built = size_row_ext(
@@ -216,8 +255,8 @@ fn one_row<'a>(
             outcome,
             cursor: is_cursor,
             on_press: Some(Message::RowPressed(row.path.clone())),
-            on_toggle: row
-                .is_deletable()
+            on_toggle: state
+                .can_tick(row)
                 .then(|| Message::RowToggled(row.path.clone())),
         },
         ext,
@@ -290,7 +329,7 @@ fn small_row<'a>(group: Group, state: &'a State, ctx: ViewCtx<'a>) -> Element<'a
 
 /// What the head of a group says next to its title.
 fn head_hint(group: Group, state: &State, ctx: ViewCtx<'_>) -> Option<String> {
-    let in_result = state.result().is_some();
+    let in_result = state.in_run_view();
     Some(match group {
         Group::Safe if in_result => ctx.lang.text(Msg::SpaceGroupSafeResultHint).to_owned(),
         Group::Safe => return None,
@@ -327,31 +366,38 @@ fn head_hint(group: Group, state: &State, ctx: ViewCtx<'_>) -> Option<String> {
     })
 }
 
-/// The box of a head: on, off or partly, of the rows the group lets the user tick.
+/// The box of a head: on, off or partly, of the rows the group lets the user tick. In a result
+/// the worktrees are two summary lines and have no box; while a run goes nothing can be ticked.
 fn head_box<'a>(group: Group, state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
-    if state.result().is_some() {
+    if state.running().is_some() || (state.result().is_some() && group == Group::Worktrees) {
         return None;
     }
-    match group {
-        Group::Safe | Group::Worktrees => {
-            let rows = state.group_rows(group).count();
-            let ticked = state.ticked_count(group);
-            let shown = if ticked == 0 {
-                Check::Off
-            } else if ticked == rows {
-                Check::On
-            } else {
-                Check::Mixed
-            };
-            Some(kit::checkbox(
-                shown,
-                Some(Message::HeadTicked(group)),
-                ctx.palette,
-            ))
-        }
-        Group::InUse => Some(kit::checkbox_unavailable(ctx.palette)),
-        Group::Decide => Some(kit::checkbox(Check::Off, None, ctx.palette)),
+    let open_rows = state
+        .group_rows(group)
+        .filter(|row| state.can_tick(row) && !state.is_done(row))
+        .count();
+    if open_rows == 0 {
+        return match group {
+            Group::InUse | Group::Decide => Some(kit::checkbox(Check::Off, None, ctx.palette)),
+            Group::Safe | Group::Worktrees => state
+                .result()
+                .is_none()
+                .then(|| kit::checkbox(Check::Off, Some(Message::HeadTicked(group)), ctx.palette)),
+        };
     }
+    let ticked = state.open_ticked_count(group);
+    let shown = if ticked == 0 {
+        Check::Off
+    } else if ticked == open_rows {
+        Check::On
+    } else {
+        Check::Mixed
+    };
+    Some(kit::checkbox(
+        shown,
+        Some(Message::HeadTicked(group)),
+        ctx.palette,
+    ))
 }
 
 fn group_view<'a>(
@@ -367,7 +413,7 @@ fn group_view<'a>(
     if rows.is_empty() {
         return None;
     }
-    let in_result = state.result().is_some();
+    let in_result = state.in_run_view();
     let title = if in_result && group == Group::Safe {
         ctx.lang.text(Msg::SpaceGroupSafeResult).to_owned()
     } else {
@@ -411,7 +457,7 @@ fn group_view<'a>(
         ctx.palette,
     );
     let mut body = column![head];
-    if in_result && group == Group::Worktrees {
+    if state.result().is_some() && group == Group::Worktrees {
         if !state.is_folded(group) {
             body = body.push(worktree_summary(state, ctx));
         }
@@ -593,7 +639,7 @@ fn groups<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 
 fn column_header<'a>(state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let word = |msg: Msg| ctx.lang.text(msg).to_owned();
-    if state.result().is_some() {
+    if state.in_run_view() {
         return result_row_header(
             ResultRowHeader {
                 name: word(Msg::SpaceColumnName),
@@ -614,7 +660,7 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let mut line = row![]
         .spacing(spacing::XL)
         .align_y(alignment::Vertical::Center);
-    let note = if state.result().is_some() {
+    let note = if state.in_run_view() {
         Msg::SpaceResultNote
     } else {
         Msg::SpacePermanentNote
@@ -624,7 +670,7 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         font_size::SMALL,
         palette.dim_text,
     ));
-    if state.result().is_none() {
+    if !state.in_run_view() {
         line = line
             .push(Space::new().width(Length::Fill))
             .push(kit::text_link(

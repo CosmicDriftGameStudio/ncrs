@@ -44,9 +44,15 @@ pub struct DisplayRow {
 }
 
 impl DisplayRow {
-    /// What a delete of the tab may remove: safe folders and merged worktrees.
+    /// What a delete of the tab may remove: safe folders and merged worktrees, and what a
+    /// running program holds, once the user answered the question about it.
     pub const fn is_deletable(&self) -> bool {
-        matches!(self.group, Group::Safe | Group::Worktrees)
+        matches!(self.group, Group::Safe | Group::Worktrees | Group::InUse)
+    }
+
+    /// Own files and folders: they go to the trash, after a result, with a question first.
+    pub fn is_trashable(&self) -> bool {
+        self.group == Group::Decide && self.can_trash()
     }
 
     /// Whether the folder may be opened to choose what goes to the trash.

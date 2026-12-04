@@ -6,7 +6,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use ncrs_config::space::SpaceSettings;
 use ncrs_core::FolderSize;
-use ncrs_fs::{measure_folder_depth, RUNNING_REPORT_INTERVAL};
+use ncrs_fs::{WalkRules, RUNNING_REPORT_INTERVAL};
 use ncrs_os_probe::{FolderUse, Holder, VolumeSpace};
 
 use crate::catalog::{catalog_for, touches_protected, CatalogId, Os};
@@ -14,6 +14,7 @@ use crate::checks::{device_of, runs_tool, ProcessSource, FOLDER_USE_LIMIT};
 use crate::decide::{home_walk_folders, DecideKind, DecideProgress, DECIDE_FIXED_STEPS};
 use crate::drives::drive_name_of;
 use crate::facts::{EntryFacts, UseCheck};
+use crate::limited::{measure_within, PLACE_LIMIT};
 use crate::parallel::run_parallel;
 use crate::simulators::{device_bytes, Availability};
 use crate::worktrees::{
@@ -81,6 +82,9 @@ pub struct MeasureProgress {
     pub done: usize,
     pub total: usize,
     pub current: Option<PathBuf>,
+    /// The drive as the disk reported it when this measure began; the figure of the head reads it
+    /// instead of the one of an earlier measure.
+    pub volume: Option<VolumeSpace>,
 }
 
 /// Blocking; run on a worker thread. `None` when `stop` was set.
@@ -168,8 +172,11 @@ pub fn scan_reporting(
             done,
             total,
             current: current.map(Path::to_path_buf),
+            volume,
         });
     };
+
+    report(0, 0, None);
 
     let mut entries: Vec<Entry> = Vec::new();
     let mut found_places: Vec<Option<Entry>> = places.iter().map(|_| None).collect();
@@ -385,9 +392,15 @@ fn measure(
             partial: false,
         }
     } else if metadata.is_dir() {
-        let tree = measure_folder_depth(path, stop, 0, RUNNING_REPORT_INTERVAL, |bytes| {
-            publish(bytes);
-        })?;
+        let tree = measure_within(
+            path,
+            stop,
+            0,
+            PLACE_LIMIT,
+            RUNNING_REPORT_INTERVAL,
+            &WalkRules::NONE,
+            |bytes, _| publish(bytes),
+        )?;
         tree.total
     } else {
         FolderSize {
