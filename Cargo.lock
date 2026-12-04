@@ -4962,6 +4962,7 @@ dependencies = [
 name = "ncrs-index-types"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "unicode-normalization",
 ]
 

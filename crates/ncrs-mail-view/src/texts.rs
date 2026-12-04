@@ -100,12 +100,7 @@ pub fn fill(lang: Language, msg: Msg, values: &[(&str, &str)]) -> String {
 /// A folder as the user reads it: the server's name decoded, and the names every server shares
 /// (INBOX, Drafts, Sent, Trash) in the words of `lang`.
 pub fn folder_name_shown(raw: &str, lang: Language) -> String {
-    let shared = ncrs_ui_kit::format::folder_name_shown(raw, lang);
-    if shared == raw {
-        ncrs_mail::decode_mailbox_name(raw)
-    } else {
-        shared
-    }
+    ncrs_ui_kit::format::folder_name_shown(raw, lang)
 }
 
 /// The label of a folder the list knows, else the shared name of the server's folder.

@@ -608,14 +608,14 @@ pub fn grouped(count: u64, lang: Language) -> String {
 }
 
 /// A mail folder as the user reads it: the names every server shares (INBOX, Drafts, Sent, Trash)
-/// in the words of `lang`; any other name as the server wrote it.
+/// in the words of `lang`; any other name decoded from the server's modified UTF-7.
 pub fn folder_name_shown(raw: &str, lang: Language) -> String {
     let msg = match raw.to_ascii_lowercase().as_str() {
         "inbox" => Msg::MailViewFolderInbox,
         "drafts" => Msg::MailViewComposeDraftsWord,
         "sent" | "sent items" => Msg::MailViewComposeSentWord,
         "trash" | "deleted items" => Msg::MailViewFolderTrash,
-        _ => return raw.to_owned(),
+        _ => return ncrs_index_types::decode_mailbox_name(raw),
     };
     lang.text(msg).to_owned()
 }

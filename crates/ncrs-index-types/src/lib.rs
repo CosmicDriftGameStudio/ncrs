@@ -6,6 +6,7 @@ mod amount;
 mod condition_kind;
 pub mod kinds;
 mod mail;
+mod mailbox_name;
 mod names;
 mod status_counts;
 mod target;
@@ -16,6 +17,7 @@ pub use kinds::{
     CustomKind, KindCatalog, KindEntry, KindLanguage, KindSkip, Kinds, MAX_FREE_KIND_CHARS,
 };
 pub use mail::{MailFacts, MailPlace, MailSyncState, Origin};
+pub use mailbox_name::decode_mailbox_name;
 pub use names::{name_key, tag_name};
 pub use status_counts::StatusCounts;
 pub use target::{InvalidTargetId, TargetId};

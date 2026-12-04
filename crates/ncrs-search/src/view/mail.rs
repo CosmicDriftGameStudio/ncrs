@@ -10,7 +10,9 @@ use ncrs_core::Selection;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{KindCatalog, Origin};
 use ncrs_ui_kit::file_row::{tag_star, RowClick};
-use ncrs_ui_kit::format::{amount_shown, home_relative, iso_day_in, size_compact, stamp_short_of};
+use ncrs_ui_kit::format::{
+    amount_shown, folder_name_shown, home_relative, iso_day_in, size_compact, stamp_short_of,
+};
 use ncrs_ui_kit::hermes_kit::MenuItem;
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::hit_card::{
@@ -267,7 +269,7 @@ pub fn mail_result_row<'a>(
         lang.text(Msg::SearchMailPlace),
         &[
             ("{account}", &hit.account),
-            ("{folder}", &hit.folder),
+            ("{folder}", &folder_name_shown(&hit.folder, lang)),
             ("{sender}", sender_name(&hit.sender)),
         ],
     );
