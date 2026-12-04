@@ -501,7 +501,15 @@ fn event(state: &mut State, event: MailEvent, ctx: &Ctx) -> Outcome {
                 if state.sync.is_none() {
                     state.sync_started = Some(ctx.now);
                 }
+                let shown = scope_folders(state).iter().any(|(account, folder)| {
+                    *account == progress.account && *folder == progress.folder
+                });
                 state.sync = (progress.done < progress.of).then_some(progress);
+                // The first read stores the newest mails first, so the list shows them as they
+                // arrive. A reload still running is not replaced: a slow one would never land.
+                if shown && !state.loading {
+                    return quiet(start_list(state, ctx));
+                }
             }
             nothing()
         }
