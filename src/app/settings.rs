@@ -216,6 +216,9 @@ impl App {
             Ask::AskWhyDiskFull => self.open_space(),
             Ask::ReadTextlessAgain => self.read_textless_again(),
             Ask::OpenMailInPanel(account) => self.open_inbox_of(&account),
+            Ask::RemoveFolderMails { account, folders } => {
+                self.remove_folder_mails(account, folders)
+            }
             Ask::ShowMailSuggestions(_) => self.run_hermes_flow(|hermes, hermes_ctx| {
                 ncrs_hermes_ui::open_suggest_mail(hermes, hermes_ctx)
             }),

@@ -660,6 +660,9 @@ pub(in crate::app) fn list_app(source: board::BoardSource) -> App {
     app.shown_tab = ShownTab::Panels;
     app.mail_side = PanelSide::Left;
     app.panels.active = PanelSide::Left;
+    if let Some(state) = app.mail.as_mut() {
+        state.preview_open = true;
+    }
     app.publish_key_state();
     let feed = |target: &mut App, job| {
         drop(target.update_mail(ncrs_mail_view::run_job(shared.as_ref(), job)));

@@ -54,13 +54,17 @@ fn entry_of(attachment: &AttachmentItem) -> FileEntry {
 fn attachment<'a>(
     item: &'a AttachmentItem,
     target: &'a str,
+    on_cursor: bool,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
     let open = item.filed_as.clone().map(Message::ShowFile);
     let listed = file_row(
         &entry_of(item),
-        Selection::default(),
+        Selection {
+            cursor: on_cursor,
+            ..Selection::default()
+        },
         true,
         palette,
         move |click| match (click, open.clone()) {
@@ -514,7 +518,12 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
                     .attachment_targets
                     .get(place)
                     .map_or("", String::as_str);
-                attachment(listed, target, ctx)
+                attachment(
+                    listed,
+                    target,
+                    state.focus() == Pane::Preview && place == state.attachment_cursor(),
+                    ctx,
+                )
             })
             .collect()
     });

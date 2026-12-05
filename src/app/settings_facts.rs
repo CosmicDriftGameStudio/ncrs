@@ -437,7 +437,7 @@ pub(in crate::app) fn learning_counts_of(
     }
 }
 
-fn read_mail_facts(
+pub(in crate::app) fn read_mail_facts(
     index_path: &std::path::Path,
     store: &dyn ncrs_index::KeyStore,
 ) -> Vec<MailAccountFacts> {

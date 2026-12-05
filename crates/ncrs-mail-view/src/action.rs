@@ -56,6 +56,12 @@ pub enum Action {
     OpenMailboxMenu,
     /// Tab from the last field of the form: the keyboard goes to the other panel.
     LeaveForm,
+    /// Enter opened the mail in the other panel: the keys go there.
+    OpenedPreview,
+    /// Esc closed the preview: the other panel shows its files again, the keys go back to the list.
+    ClosedPreview,
+    /// Tab: the keys go to the other panel.
+    SwitchPanel,
     /// Nothing is left to leave with Esc: the app may close the tab.
     Closed,
 }

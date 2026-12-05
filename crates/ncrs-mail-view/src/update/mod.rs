@@ -16,7 +16,7 @@ mod jobs;
 mod moves;
 mod row_menu;
 mod target_pick;
-use attachments::{conflict_side, conflict_toggle_all, save_attachments};
+use attachments::{ask_save, conflict_side, conflict_toggle_all};
 pub use filing_ask::{FilingAsk, FilingOption, FilingRow};
 pub use jobs::{job_task, run_job, Job};
 use moves::{
@@ -125,6 +125,7 @@ fn scroll_to_cursor() -> Task<Message> {
 }
 
 fn load_body(state: &mut State, ctx: &Ctx) -> Task<Message> {
+    state.attachment_cursor = 0;
     state.earlier_cursor = 0;
     state.body = None;
     state.stored_shown = false;
@@ -221,7 +222,21 @@ fn previewing(state: &State) -> bool {
 }
 
 /// The keys of the list scroll the mail in the other panel while it has the focus.
-fn scroll_preview(message: &Message, ctx: &Ctx) -> Outcome {
+fn scroll_preview(state: &mut State, message: &Message, ctx: &Ctx) -> Outcome {
+    let attachments = state.body().map_or(0, |body| body.attachments.len());
+    if attachments > 0 {
+        match message {
+            Message::Up => {
+                state.attachment_cursor = state.attachment_cursor.saturating_sub(1);
+                return nothing();
+            }
+            Message::Down => {
+                state.attachment_cursor = (state.attachment_cursor + 1).min(attachments - 1);
+                return nothing();
+            }
+            _ => {}
+        }
+    }
     let page = (ctx.window.height * 0.7).max(SCROLL_STEP);
     quiet(match message {
         Message::Up => scroll_page_by(PREVIEW_ID, -SCROLL_STEP),
@@ -233,14 +248,8 @@ fn scroll_preview(message: &Message, ctx: &Ctx) -> Outcome {
     })
 }
 
-fn switch_pane(state: &mut State) -> Outcome {
-    if state.mode == Mode::List && state.current().is_some() {
-        state.focus = match state.focus {
-            Pane::List => Pane::Preview,
-            Pane::Preview => Pane::List,
-        };
-    }
-    nothing()
+fn switch_pane() -> Outcome {
+    ask(Action::SwitchPanel)
 }
 
 fn toggle_mark(state: &mut State, ctx: &Ctx) -> Outcome {
@@ -257,6 +266,18 @@ fn toggle_mark(state: &mut State, ctx: &Ctx) -> Outcome {
         None => state.marked.push(id),
     }
     move_cursor(state, 1, ctx)
+}
+
+/// Enter on a mail: its content opens in the other panel, which keeps its folder underneath, and
+/// the keys go there.
+fn open_preview(state: &mut State) -> Outcome {
+    if state.current().is_none() {
+        return nothing();
+    }
+    state.preview_open = true;
+    state.focus = Pane::Preview;
+    state.attachment_cursor = 0;
+    ask(Action::OpenedPreview)
 }
 
 /// Enter or F3 on a mail: it is read big, and Esc comes back to this list on this mail.
@@ -280,13 +301,15 @@ pub fn choose_scope(state: &mut State, scope: Scope, ctx: &Ctx) -> Outcome {
     state.pending_cursor = None;
     state.marked.clear();
     state.focus = Pane::List;
+    state.preview_open = false;
     quiet(start_list(state, ctx))
 }
 
 fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
     let has_mail = state.current().is_some();
     match (state.mode, has_mail) {
-        (Mode::List, true) => open_big(state),
+        (Mode::List, true) if previewing(state) => open_big(state),
+        (Mode::List, true) => open_preview(state),
         (Mode::List, false) => plan_source(state, ctx)
             .map_or_else(nothing, |source| ask(Action::OpenFilingPlan(source))),
         (Mode::Reading, _) => open_earlier(state, state.earlier_cursor),
@@ -326,6 +349,11 @@ fn escape(state: &mut State) -> Outcome {
         || state.row_menu.take().is_some()
     {
         return nothing();
+    }
+    if state.preview_open && state.mode == Mode::List {
+        state.preview_open = false;
+        state.focus = Pane::List;
+        return ask(Action::ClosedPreview);
     }
     if state.mode == Mode::Reading && state.back_to_list {
         state.mode = Mode::List;
@@ -668,7 +696,7 @@ fn saved(
 
 fn open_row(state: &mut State, index: usize, ctx: &Ctx) -> Outcome {
     let (load, _) = set_cursor(state, index, ctx);
-    (load, open_big(state).1)
+    (load, open_preview(state).1)
 }
 
 fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
@@ -685,10 +713,10 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         | Message::Last
             if previewing(state) =>
         {
-            scroll_preview(&message, ctx)
+            scroll_preview(state, &message, ctx)
         }
         Message::WhichMail(mails) => show_which_mail(state, mails),
-        Message::SwitchPane => switch_pane(state),
+        Message::SwitchPane => switch_pane(),
         Message::ToggleMark => toggle_mark(state, ctx),
         Message::Up if reading_earlier(state) => move_earlier(state, -1),
         Message::Down if reading_earlier(state) => move_earlier(state, 1),
@@ -732,7 +760,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             nothing()
         }
         Message::LoadImagesAlways => allow_images_always(state),
-        Message::SaveAttachments => save_attachments(state, ctx),
+        Message::SaveAttachments => ask_save(state, ctx),
         Message::Reply => compose::open_reply(state, false, ctx),
         Message::ReplyAll => compose::open_reply(state, true, ctx),
         Message::Compose(inner) => compose::update(state, inner, ctx),

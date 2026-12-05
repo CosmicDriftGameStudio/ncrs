@@ -37,8 +37,8 @@ use crate::message::{Message, Scope};
 use crate::shortcuts::Shortcut;
 use crate::source::AccountState;
 use crate::state::{
-    DeleteAsk, MovePicker, Pane, PickerPurpose, RowMenu, SaveConflict, State, CONFLICT_ALL,
-    CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
+    ConfirmPurpose, DeleteAsk, MovePicker, Pane, PickerPurpose, RowMenu, SaveAsk, SaveConflict,
+    State, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 use crate::texts::{failure_text, fill};
 
@@ -373,6 +373,9 @@ fn panels<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    if let ConfirmPurpose::SaveAttachments(save) = &ask.purpose {
+        return save_dialog(ask, save, ctx);
+    }
     confirm_dialog(
         Confirm {
             title: if ask.mails.len() > 1 {
@@ -685,4 +688,46 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
+}
+
+/// F5: the question before attachments are copied; it names the folder they go to.
+fn save_dialog<'a>(ask: &'a DeleteAsk, save: &SaveAsk, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let folder = save.folder.display().to_string();
+    confirm_dialog(
+        Confirm {
+            title: if save.files > 1 {
+                fill(
+                    ctx.lang,
+                    Msg::MailViewSaveTitleMany,
+                    &[("{count}", &save.files.to_string())],
+                )
+            } else {
+                ctx.lang.text(Msg::MailViewSaveTitleOne).to_owned()
+            },
+            body: fill(
+                ctx.lang,
+                Msg::MailViewSaveBody,
+                &[("{subject}", &ask.subject), ("{folder}", &folder)],
+            ),
+            note: None,
+            list: None,
+            cancel: ConfirmButton {
+                label: ctx.lang.text(Msg::DialogCancel),
+                key: Some(ESCAPE_KEY.to_owned()),
+            },
+            confirm: ConfirmButton {
+                label: ctx.lang.text(Msg::MailViewSaveConfirm),
+                key: None,
+            },
+            tone: Tone::Primary,
+            focus: ask.focus,
+            on_cancel: Message::ConfirmCancel,
+            on_confirm: Message::ConfirmAccept,
+            window: ctx.window,
+            lang: ctx.lang,
+            size: DialogSize::Large,
+            hint: Some(ctx.lang.text(Msg::MailViewConfirmHint).to_owned()),
+        },
+        ctx.palette,
+    )
 }

@@ -478,6 +478,7 @@ mod ui_tests {
         app.save_folder = Some(folder.path().to_path_buf());
         go_to(&mut state, 12, &fake, &app);
         send(&mut state, Message::SaveAttachments, &app);
+        send(&mut state, Message::ConfirmAccept, &app);
         assert!(matches_picture(
             &state,
             &app,

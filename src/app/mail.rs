@@ -372,33 +372,42 @@ impl App {
     }
 
     /// The list is in the panels, the page shows what the state is in: a read mail has its own
-    /// page, and with a list the keyboard follows the pane the state focuses.
-    pub(in crate::app) fn sync_mail_panels(&mut self, had_form: bool) {
+    /// page; the keys stay where the user put them.
+    pub(in crate::app) fn sync_mail_panels(&mut self) {
         let Some(state) = self.mail.as_ref() else {
             return;
         };
         let reading = state.is_reading();
-        let form = state.compose().is_some();
-        let on_preview = state.focus() == ncrs_mail_view::Pane::Preview;
         if reading && self.shown_tab == ShownTab::Panels {
             self.shown_tab = ShownTab::Mail;
         } else if !reading && self.shown_tab == ShownTab::Mail {
             self.shown_tab = ShownTab::Panels;
         }
-        if !self.mail_sides() {
+        self.sync_mail_focus();
+    }
+
+    /// The keys decide which pane has the focus: the preview while its panel is the active one.
+    pub(in crate::app) fn sync_mail_focus(&mut self) {
+        let on_preview_side = self.panels.active == self.mail_side.other();
+        let shown = self.mail_owns_side(self.mail_side.other());
+        if let Some(state) = self.mail.as_mut() {
+            state.set_focus(if on_preview_side && shown {
+                ncrs_mail_view::Pane::Preview
+            } else {
+                ncrs_mail_view::Pane::List
+            });
+        }
+    }
+
+    /// The other panel shows its files again where it showed a mail.
+    pub(in crate::app) fn end_mail_preview_on(&mut self, side: PanelSide) {
+        if self.mail.is_none() || side != self.mail_side.other() {
             return;
         }
-        if form {
-            if !had_form {
-                self.panels.active = self.mail_side;
-            }
-        } else {
-            self.panels.active = if on_preview {
-                self.mail_side.other()
-            } else {
-                self.mail_side
-            };
+        if let Some(state) = self.mail.as_mut() {
+            state.preview_open = false;
         }
+        self.sync_mail_focus();
     }
 
     fn start_mail(
@@ -421,7 +430,7 @@ impl App {
         self.mail = Some(state);
         self.follow_opened_pages(was_open);
         self.shown_tab = ShownTab::Panels;
-        self.sync_mail_panels(false);
+        self.sync_mail_panels();
         task.map(Message::Mail)
     }
 
@@ -713,14 +722,15 @@ impl App {
         };
         let placed_files = matches!(
             &message,
-            ncrs_mail_view::Message::FiledOnce { result: Ok(placed), .. } if !placed.is_empty()
+            ncrs_mail_view::Message::FiledOnce { result: Ok(placed), .. }
+                | ncrs_mail_view::Message::Saved(Ok(placed))
+                if !placed.is_empty()
         );
         let Some(state) = self.mail.as_mut() else {
             return reload;
         };
-        let had_form = state.compose().is_some();
         let (task, actions) = ncrs_mail_view::update(state, message, &ctx);
-        self.sync_mail_panels(had_form);
+        self.sync_mail_panels();
         let blocked = self.sync_blocked_accounts();
         let reloaded = if placed_files {
             self.reload_panels()
@@ -871,6 +881,21 @@ impl App {
             Ask::OpenMailboxMenu => self.request_volume_menu(self.mail_side, false),
             Ask::LeaveForm => {
                 self.panels.active = self.mail_side.other();
+                Task::none()
+            }
+            Ask::OpenedPreview => {
+                self.panels.active = self.mail_side.other();
+                self.sync_mail_focus();
+                Task::none()
+            }
+            Ask::ClosedPreview => {
+                self.panels.active = self.mail_side;
+                self.sync_mail_focus();
+                Task::none()
+            }
+            Ask::SwitchPanel => {
+                self.panels.active = self.panels.active.other();
+                self.sync_mail_focus();
                 Task::none()
             }
             Ask::Closed => {

@@ -571,6 +571,48 @@ pub fn remove_note_text(
 }
 
 /// The question before a mailbox goes: its password or sign-in leaves the keychain.
+pub fn leave_folders_dialog<'a>(
+    leave: &crate::settings::FolderLeave,
+    window: Size,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    Frame::new(
+        lang.text(Msg::SettingsAccountsLeaveFoldersTitle).to_owned(),
+        paragraph(
+            fill_template(
+                lang.text(Msg::SettingsAccountsLeaveFoldersQuestion),
+                &[("{mails}", &leave.mails.to_string())],
+            ),
+            palette,
+        ),
+        DialogSize::Small,
+        window,
+        lang,
+        palette,
+    )
+    .buttons(vec![
+        kit::button(
+            lang.text(Msg::DialogCancel),
+            Some(send(AccountsMessage::CancelRemove)),
+            Tone::Secondary,
+            palette,
+        ),
+        kit::button(
+            lang.text(Msg::SettingsAccountsLeaveFoldersConfirm),
+            Some(send(AccountsMessage::ConfirmLeaveFolders)),
+            Tone::Danger,
+            palette,
+        ),
+    ])
+    .on_close(send(AccountsMessage::CancelRemove))
+    .hints(KeyHints {
+        enter: false,
+        tab: false,
+    })
+    .into_element()
+}
+
 pub fn remove_dialog<'a>(
     name: &str,
     kind: MailKind,

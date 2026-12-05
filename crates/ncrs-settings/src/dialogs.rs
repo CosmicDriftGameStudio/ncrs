@@ -96,6 +96,11 @@ pub fn open_dialog<'a>(view: &SettingsView<'a>, window: Size) -> Option<Element<
             palette,
         ));
     }
+    if let Some(leave) = &state.folders_to_leave {
+        return Some(crate::accounts::view::leave_folders_dialog(
+            leave, window, lang, palette,
+        ));
+    }
     state.model_to_remove.map(|kind| {
         remove_model_dialog(
             kind,

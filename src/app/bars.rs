@@ -596,8 +596,8 @@ impl App {
             && self.mail.as_ref().is_some_and(|mail| !mail.is_reading())
     }
 
-    /// The panel of `side` shows mail. While a form is open only the list side does: the form
-    /// stands there and the other panel stays a file panel. A search open on a side keeps it:
+    /// The panel of `side` shows mail: the list side always, the other side while a mail is open
+    /// in it (or the plan of "Einsortieren…"); otherwise it stays a file panel. A search open on a side keeps it:
     /// the results stand there and the mailbox on the other side.
     pub(in crate::app) fn mail_owns_side(&self, side: PanelSide) -> bool {
         self.mail_sides()
@@ -606,7 +606,7 @@ impl App {
                 || self
                     .mail
                     .as_ref()
-                    .is_some_and(|mail| mail.compose().is_none()))
+                    .is_some_and(|mail| mail.other_side_shown()))
     }
 
     pub(in crate::app) fn mail_is_read(&self) -> bool {

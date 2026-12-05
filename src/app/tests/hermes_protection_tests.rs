@@ -280,10 +280,14 @@ async fn confirming_removes_the_index_files_and_the_key_and_starts_afresh() {
     settle(&mut app, enter.expect("the setup dialog takes Enter")).await;
     assert!(!db.with_file_name("index.db.encrypting").exists());
     assert!(db.with_file_name("index.db.bak").exists());
-    assert!(matches!(
-        app.hermes.filing.as_ref().unwrap().phase(),
-        Phase::ShowRecoveryKey { .. }
-    ));
+    let module = app.hermes.filing.as_ref().unwrap();
+    assert!(
+        matches!(module.phase(), Phase::ShowRecoveryKey { .. }),
+        "phase {:?}, setup {:?}, creation error {:?}",
+        module.phase(),
+        app.hermes.index_setup,
+        module.index_creation_error()
+    );
     assert!(store.snapshot().is_some(), "a new key was kept");
     assert_eq!(
         app.hermes.filing_config.locations.len(),

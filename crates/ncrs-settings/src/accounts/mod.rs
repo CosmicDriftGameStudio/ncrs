@@ -80,6 +80,10 @@ pub enum AccountsMessage {
     ShowSuggestions(String),
     /// The folders an account reads, set from its row; an empty list reads all.
     SetFolders(String, Vec<String>),
+    /// The same, from the grid: asks first when a folder that leaves holds mails of the index.
+    AskFolders(String, Vec<String>),
+    /// "Aus dem Index nehmen": the folders go, and their mails with them.
+    ConfirmLeaveFolders,
     /// How far back an account reads, set from its row.
     SetSince(String, MailSince),
     /// Whether an account leaves the attachments out of the index, set from its row.

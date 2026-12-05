@@ -137,6 +137,11 @@ async fn option_f1_and_f2_open_the_drive_menu_of_their_side_over_mail() {
 async fn the_list_stands_on_its_side_and_the_preview_on_the_other() {
     let mut app = app_with_mail_tab();
     app.mail_side = PanelSide::Right;
+    assert!(
+        !app.mail_owns_side(PanelSide::Left),
+        "a file panel until a mail is opened in it"
+    );
+    app.mail.as_mut().unwrap().preview_open = true;
     assert!(app.mail_owns_side(PanelSide::Left));
     assert!(app.mail_owns_side(PanelSide::Right));
     assert!(!app.mail_page_shown());
@@ -164,7 +169,7 @@ async fn a_mail_that_is_read_has_its_own_page_and_the_list_returns_to_the_panels
         ncrs_mail_view::Mode::Reading,
     ));
     app.shown_tab = ShownTab::Panels;
-    app.sync_mail_panels(false);
+    app.sync_mail_panels();
     assert_eq!(app.shown_tab, ShownTab::Mail);
     assert!(app.mail_page_shown());
     assert!(!app.mail_sides());
@@ -172,7 +177,7 @@ async fn a_mail_that_is_read_has_its_own_page_and_the_list_returns_to_the_panels
         ncrs_mail_view::Scope::AllInboxes,
         ncrs_mail_view::Mode::List,
     ));
-    app.sync_mail_panels(false);
+    app.sync_mail_panels();
     assert_eq!(app.shown_tab, ShownTab::Panels);
     assert!(app.mail_sides());
 }

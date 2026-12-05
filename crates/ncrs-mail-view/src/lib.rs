@@ -36,8 +36,9 @@ pub use source::{
     Recognized, SourceError, SyncProgress,
 };
 pub use state::{
-    minutes_left, DeleteAsk, Failure, Mode, MovePicker, Pane, PickerPurpose, RowMenu, SaveConflict,
-    State, Undo, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_CHOICES, CONFLICT_REPLACE, CONFLICT_SKIP,
+    minutes_left, ConfirmPurpose, DeleteAsk, Failure, Mode, MovePicker, Pane, PickerPurpose,
+    RowMenu, SaveAsk, SaveConflict, State, Undo, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_CHOICES,
+    CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 pub use texts::{source_error_text, state_word};
 pub use update::{

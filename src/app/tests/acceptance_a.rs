@@ -29,6 +29,9 @@ fn app_on(source: BoardSource, scope: ncrs_mail_view::Scope) -> App {
     app.shown_tab = ShownTab::Panels;
     app.mail_side = PanelSide::Left;
     app.panels.active = PanelSide::Left;
+    if let Some(state) = app.mail.as_mut() {
+        state.preview_open = true;
+    }
     app.publish_key_state();
     feed(&mut app, &shared, Job::Boxes);
     let list = ncrs_mail_view::list_job(app.mail.as_ref().unwrap());
@@ -93,7 +96,7 @@ async fn mail_view_the_mail_read_big_in_a_tab_of_its_own() {
         ncrs_mail_view::Scope::AllInboxes,
     );
     go_to(&mut app, 5);
-    drop(app.update_mail(MailMessage::Enter));
+    drop(app.update_mail(MailMessage::OpenBig));
     read_current(&mut app);
     matches_snapshot(&app, "acceptance_mail_view_read");
 }
@@ -103,7 +106,7 @@ async fn mail_view_the_mail_of_kunde_petersen_waits_for_the_user() {
     // Firma stays out of reach since 13:58: the folder line says so.
     let mut app = app_on(board::reading_board(), ncrs_mail_view::Scope::AllInboxes);
     go_to(&mut app, 15);
-    drop(app.update_mail(MailMessage::Enter));
+    drop(app.update_mail(MailMessage::OpenBig));
     read_current(&mut app);
     matches_snapshot(&app, "acceptance_mail_view_petersen");
 }

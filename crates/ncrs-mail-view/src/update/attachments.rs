@@ -1,13 +1,16 @@
 //! F5: handing over the attachments of the marked mails, and the answer to a name already taken.
 
 use iced::Task;
+use ncrs_i18n::Msg;
+use ncrs_ui_kit::confirm::ConfirmFocus;
 
 use super::{ask, nothing, Outcome};
 use crate::action::Action;
 use crate::ctx::Ctx;
+use crate::source::MailRef;
 use crate::state::{
-    MovePicker, PickerPurpose, SaveConflict, State, CONFLICT_ALL, CONFLICT_CANCEL,
-    CONFLICT_CHOICES, CONFLICT_REPLACE, CONFLICT_SKIP,
+    ConfirmPurpose, DeleteAsk, Mode, MovePicker, Pane, PickerPurpose, SaveAsk, SaveConflict, State,
+    CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_CHOICES, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 
 /// The dialog that asks what to do with the file that is there already; the entries follow the
@@ -110,55 +113,150 @@ pub(in crate::update) fn resolve_conflict(
     })
 }
 
-/// F5: the marked mails hand over all their attachments; one mail hands over the parts Hermes
-/// can read, and asks first when a file with the name of one is in the folder already.
-pub(in crate::update) fn save_attachments(state: &mut State, ctx: &Ctx) -> Outcome {
-    if !state.marked.is_empty() {
-        let actions: Vec<Action> = state
+/// F5: asks first, in the words of the file copy, which attachments go where. In the preview the
+/// attachment under the cursor is meant, in the list the marked mails or the one under the cursor.
+pub(in crate::update) fn ask_save(state: &mut State, ctx: &Ctx) -> Outcome {
+    let Some(folder) = ctx.save_folder.clone() else {
+        return nothing();
+    };
+    let on_preview = state.mode == Mode::List && state.focus == Pane::Preview;
+    let usable: Vec<&crate::source::AttachmentItem> = state
+        .body()
+        .map(|body| {
+            body.attachments
+                .iter()
+                .filter(|attachment| attachment.problem.is_none())
+                .collect()
+        })
+        .unwrap_or_default();
+    let (mails, subject, account_label, files, parts) = if on_preview {
+        let Some(item) = state.current() else {
+            return nothing();
+        };
+        let chosen: Vec<String> = state
+            .body()
+            .and_then(|body| body.attachments.get(state.attachment_cursor))
+            .filter(|attachment| attachment.problem.is_none())
+            .map(|attachment| attachment.part.clone())
+            .into_iter()
+            .collect();
+        (
+            vec![item.reference()],
+            item.subject.clone(),
+            item.account_label.clone(),
+            chosen.len(),
+            chosen,
+        )
+    } else if !state.marked.is_empty() {
+        let withs: Vec<&crate::source::MailItem> = state
             .targets()
             .into_iter()
             .filter(|item| item.attachments > 0 && item.gone_since.is_none())
-            .map(|item| Action::SaveAttachments {
-                mail: item.reference(),
+            .collect();
+        let Some(first) = withs.first() else {
+            return no_attachments(state, ctx);
+        };
+        (
+            withs.iter().map(|item| item.reference()).collect(),
+            first.subject.clone(),
+            first.account_label.clone(),
+            withs.iter().map(|item| item.attachments as usize).sum(),
+            Vec::new(),
+        )
+    } else {
+        let Some(item) = state.current() else {
+            return nothing();
+        };
+        let (files, parts) = if state.body().is_some() {
+            (
+                usable.len(),
+                usable
+                    .iter()
+                    .map(|attachment| attachment.part.clone())
+                    .collect(),
+            )
+        } else {
+            (item.attachments as usize, Vec::new())
+        };
+        (
+            vec![item.reference()],
+            item.subject.clone(),
+            item.account_label.clone(),
+            files,
+            parts,
+        )
+    };
+    if files == 0 {
+        return no_attachments(state, ctx);
+    }
+    state.confirm = Some(DeleteAsk {
+        mails,
+        subject,
+        account_label,
+        focus: ConfirmFocus::Confirm,
+        purpose: ConfirmPurpose::SaveAttachments(SaveAsk {
+            folder,
+            files,
+            parts,
+        }),
+    });
+    nothing()
+}
+
+fn no_attachments(state: &mut State, ctx: &Ctx) -> Outcome {
+    state.notice = Some(ctx.lang.text(Msg::MailViewNoAttachmentsToSave).to_owned());
+    nothing()
+}
+
+/// The answer "Copy" of the question of F5: several mails hand over everything; one mail hands
+/// over its parts, and asks first when a file with the name of one is in the folder already.
+pub(in crate::update) fn save_confirmed(
+    state: &mut State,
+    mails: Vec<MailRef>,
+    save: SaveAsk,
+) -> Outcome {
+    let [mail] = mails.as_slice() else {
+        let actions = mails
+            .into_iter()
+            .map(|mail| Action::SaveAttachments {
+                mail,
                 parts: Vec::new(),
                 replace: Vec::new(),
             })
             .collect();
         return (Task::none(), actions);
-    }
-    let (Some(item), Some(body)) = (state.current(), state.body()) else {
-        return nothing();
     };
-    let wanted: Vec<&crate::source::AttachmentItem> = body
-        .attachments
-        .iter()
-        .filter(|attachment| attachment.problem.is_none())
-        .collect();
-    if wanted.is_empty() {
-        return nothing();
-    }
-    let parts: Vec<String> = wanted
-        .iter()
-        .map(|attachment| attachment.part.clone())
-        .collect();
-    let clashing: Vec<(String, std::path::PathBuf)> =
-        ctx.save_folder.as_ref().map_or_else(Vec::new, |folder| {
-            wanted
+    let parts = if save.parts.is_empty() {
+        Vec::new()
+    } else {
+        save.parts
+    };
+    let named: Vec<(String, String)> = state
+        .body()
+        .map(|body| {
+            body.attachments
                 .iter()
-                .map(|attachment| {
-                    (
-                        attachment.part.clone(),
-                        folder.join(crate::live::clean_attachment_name(&attachment.file_name)),
-                    )
-                })
-                .filter(|(_, path)| path.exists())
+                .filter(|attachment| parts.is_empty() || parts.contains(&attachment.part))
+                .filter(|attachment| attachment.problem.is_none())
+                .map(|attachment| (attachment.part.clone(), attachment.file_name.clone()))
                 .collect()
-        });
-    let mail = item.reference();
+        })
+        .unwrap_or_default();
+    let wanted: Vec<String> = named.iter().map(|(part, _)| part.clone()).collect();
+    let clashing: Vec<(String, std::path::PathBuf)> = named
+        .iter()
+        .map(|(part, name)| {
+            (
+                part.clone(),
+                save.folder.join(crate::live::clean_attachment_name(name)),
+            )
+        })
+        .filter(|(_, path)| path.exists())
+        .collect();
     if clashing.is_empty() {
         return ask(Action::SaveAttachments {
-            mail,
-            parts,
+            mail: mail.clone(),
+            parts: if wanted.is_empty() { parts } else { wanted },
             replace: Vec::new(),
         });
     }
@@ -166,8 +264,8 @@ pub(in crate::update) fn save_attachments(state: &mut State, ctx: &Ctx) -> Outco
         clashing.into_iter().unzip();
     state.move_picker = Some(conflict_picker(
         SaveConflict {
-            mail,
-            parts,
+            mail: mail.clone(),
+            parts: wanted,
             existing,
             clashing_parts,
             replace: Vec::new(),

@@ -204,6 +204,9 @@ pub(in crate::app) fn inboxes_app(suggestions: Vec<FilingSuggestion>) -> App {
     app.shown_tab = ShownTab::Panels;
     app.mail_side = PanelSide::Left;
     app.panels.active = PanelSide::Left;
+    if let Some(state) = app.mail.as_mut() {
+        state.preview_open = true;
+    }
     app.publish_key_state();
     feed(&mut app, ncrs_mail_view::Job::Boxes);
     let list = ncrs_mail_view::list_job(app.mail.as_ref().unwrap());

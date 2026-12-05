@@ -217,6 +217,11 @@ fn moved(app: &mut App, count: usize) {
 #[test]
 fn the_notice_after_a_delete_names_the_restore_key_or_leaves_it_out() {
     let (_folder, mut app) = app_with_a_trash_that_lists();
+    let bin = if cfg!(windows) {
+        "Recycle Bin"
+    } else {
+        "trash"
+    };
     moved(&mut app, 2);
     let key = app
         .keymap
@@ -224,7 +229,7 @@ fn the_notice_after_a_delete_names_the_restore_key_or_leaves_it_out() {
         .unwrap();
     assert_eq!(
         app.notice_for_test(),
-        Some(format!("Moved 2 to the trash. {key} puts it back.").as_str())
+        Some(format!("Moved 2 to the {bin}. {key} puts it back.").as_str())
     );
 
     let (_other, app_without_key) = app_with_a_trash_that_lists();
@@ -233,7 +238,7 @@ fn the_notice_after_a_delete_names_the_restore_key_or_leaves_it_out() {
     moved(&mut unbound, 1);
     assert_eq!(
         unbound.notice_for_test(),
-        Some("Moved 1 to the trash."),
+        Some(format!("Moved 1 to the {bin}.").as_str()),
         "a missing key left a hole in the sentence"
     );
 }

@@ -10,7 +10,7 @@ use super::{nothing, offline_failure, quiet, show_chosen_mail, Outcome};
 use crate::ctx::Ctx;
 use crate::message::Done;
 use crate::source::{MailItem, MailRef, SourceError};
-use crate::state::{DeleteAsk, Failure, MovePicker, PickerPurpose, State, Undo};
+use crate::state::{ConfirmPurpose, DeleteAsk, Failure, MovePicker, PickerPurpose, State, Undo};
 
 /// The mail is on the server and its account answers: it can be deleted or moved.
 pub(in crate::update) fn can_act_on(state: &State, item: &MailItem) -> bool {
@@ -40,6 +40,7 @@ pub(in crate::update) fn ask_delete(state: &mut State) -> Outcome {
         subject: first.subject.clone(),
         account_label: first.account_label.clone(),
         focus: ConfirmFocus::Cancel,
+        purpose: ConfirmPurpose::Delete,
     };
     state.failure = None;
     state.confirm = Some(question);
@@ -78,6 +79,11 @@ pub(in crate::update) fn ask_move(state: &mut State) -> Outcome {
 
 pub(in crate::update) fn accept_delete(state: &mut State, ctx: &Ctx) -> Outcome {
     match state.confirm.take() {
+        Some(DeleteAsk {
+            purpose: ConfirmPurpose::SaveAttachments(save),
+            mails,
+            ..
+        }) => super::attachments::save_confirmed(state, mails, save),
         Some(ask) => {
             state.undo = Some(Undo {
                 what: Done::Deleted,

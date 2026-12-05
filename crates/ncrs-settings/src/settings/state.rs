@@ -18,6 +18,18 @@ use ncrs_ui_kit::font::SystemFont;
 use ncrs_ui_kit::palette::{parse_color, ColorRole};
 use ncrs_ui_kit::theme::spacing;
 
+/// Folders the user left out of what an account reads, while they hold mails of the index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderLeave {
+    pub account: String,
+    /// What the account reads afterwards; empty reads every folder.
+    pub keep: Vec<String>,
+    /// The server names of the folders that leave.
+    pub leaving: Vec<String>,
+    /// How many mails of the index they hold.
+    pub mails: u64,
+}
+
 /// A folder of one of the lists of the Platz page: the list and the entry's place in what it shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SpaceSelection {
@@ -118,6 +130,8 @@ pub struct SettingsState {
     pub account: Option<crate::accounts::AccountCard>,
     /// The id of the mailbox the user is asked about removing.
     pub account_to_remove: Option<String>,
+    /// Folders the user left out whose mails are in the index: asked once before they go.
+    pub folders_to_leave: Option<FolderLeave>,
     /// The row of the table of mailboxes whose settings are shown below it.
     pub selected_account: Option<String>,
     /// The menu of the button "Add" under the table of mailboxes is open.
@@ -224,6 +238,7 @@ impl SettingsState {
             consent_details_open: Vec::new(),
             account: None,
             account_to_remove: None,
+            folders_to_leave: None,
             selected_account: None,
             add_menu_open: false,
             account_folders_open: false,
@@ -258,11 +273,13 @@ impl SettingsState {
         self.model_to_remove.is_some()
             || self.account.as_ref().is_some_and(|card| !card.inline)
             || self.account_to_remove.is_some()
+            || self.folders_to_leave.is_some()
     }
 
     pub fn close_dialog(&mut self) {
         self.model_to_remove = None;
         self.account_to_remove = None;
+        self.folders_to_leave = None;
         if let Some(card) = self.account.as_mut() {
             card.cancel_wait();
         }

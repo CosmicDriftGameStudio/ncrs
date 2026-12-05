@@ -175,6 +175,23 @@ pub fn update(
             actions.push(Action::OpenMailInPanel(id));
             Task::none()
         }
+        AccountsMessage::AskFolders(id, folders) => ask_folders(settings, id, folders, ctx),
+        AccountsMessage::ConfirmLeaveFolders => {
+            let Some(leave) = settings
+                .page
+                .as_mut()
+                .and_then(|state| state.folders_to_leave.take())
+            else {
+                return Task::none();
+            };
+            actions.push(Action::RemoveFolderMails {
+                account: leave.account.clone(),
+                folders: leave.leaving,
+            });
+            change_account(settings, &leave.account, ctx, |account| {
+                account.folders = leave.keep;
+            })
+        }
         AccountsMessage::SetFolders(id, folders) => {
             change_account(settings, &id, ctx, |account| account.folders = folders)
         }
@@ -464,6 +481,53 @@ fn keep_secrets(card: &AccountCard, id: &str, ctx: &Ctx<'_>) -> Result<(), MailE
             .set(id, SecretKind::RefreshToken, refresh.expose())?;
     }
     Ok(())
+}
+
+/// Writes the folders `keep` the account reads; a folder that leaves with mails in the index asks
+/// first. `keep` empty reads every folder; leaving every folder is not a state.
+fn ask_folders(
+    settings: &mut Settings,
+    id: String,
+    keep: Vec<String>,
+    ctx: &Ctx<'_>,
+) -> Task<Message> {
+    let Some(page) = settings.page.as_ref() else {
+        return Task::none();
+    };
+    let Some(current) = saved_accounts(page)
+        .into_iter()
+        .find(|saved| saved.id == id)
+    else {
+        return Task::none();
+    };
+    let listed = page
+        .mail_facts
+        .as_ref()
+        .and_then(|facts| facts.iter().find(|known| known.id == id))
+        .map(|facts| facts.folders.clone())
+        .unwrap_or_default();
+    let reads = |name: &str, list: &[String]| list.is_empty() || list.iter().any(|f| f == name);
+    let going: Vec<&crate::facts::MailFolderFact> = listed
+        .iter()
+        .filter(|folder| reads(&folder.name, &current.folders) && !reads(&folder.name, &keep))
+        .collect();
+    if listed.is_empty() || (!keep.is_empty() && going.len() == listed.len()) {
+        return Task::none();
+    }
+    let mails: u64 = going.iter().map(|folder| folder.mails).sum();
+    if mails == 0 {
+        return change_account(settings, &id, ctx, |edited| edited.folders = keep);
+    }
+    let leaving: Vec<String> = going.iter().map(|folder| folder.name.clone()).collect();
+    if let Some(open) = settings.page.as_mut() {
+        open.folders_to_leave = Some(crate::settings::FolderLeave {
+            account: id,
+            keep,
+            leaving,
+            mails,
+        });
+    }
+    Task::none()
 }
 
 /// Takes the mailbox out of the config; its secrets go once the file is written.

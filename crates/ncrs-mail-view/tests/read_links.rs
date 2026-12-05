@@ -28,7 +28,7 @@ fn privat_inbox() -> Scope {
 fn the_activity_link_asks_the_app_for_the_activity_page() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
-    send(&mut state, Message::Enter, &ctx);
+    send(&mut state, Message::OpenBig, &ctx);
     assert_eq!(
         send(&mut state, Message::ShowActivity, &ctx),
         vec![Action::ShowActivity]
@@ -40,7 +40,7 @@ fn enter_on_the_read_page_and_a_click_open_an_earlier_mail_of_the_sender() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = all_inboxes(&fake);
     go_to(&mut state, 12, &fake, &ctx);
-    send(&mut state, Message::Enter, &ctx);
+    send(&mut state, Message::OpenBig, &ctx);
     let earlier: Vec<_> = state
         .body()
         .expect("the text of the mail is read")
@@ -66,7 +66,7 @@ fn the_arrows_walk_the_earlier_mails_and_enter_opens_the_row_under_the_cursor() 
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = all_inboxes(&fake);
     go_to(&mut state, 12, &fake, &ctx);
-    send(&mut state, Message::Enter, &ctx);
+    send(&mut state, Message::OpenBig, &ctx);
     let earlier: Vec<_> = state
         .body()
         .expect("the text of the mail is read")

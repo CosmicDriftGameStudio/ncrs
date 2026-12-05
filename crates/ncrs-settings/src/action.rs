@@ -68,6 +68,11 @@ pub enum Action {
     ShowModelInPanel(PathBuf),
     /// "Im Panel öffnen" of the mailbox with this id.
     OpenMailInPanel(String),
+    /// The user left these folders out of what the account reads: their mails leave the index.
+    RemoveFolderMails {
+        account: String,
+        folders: Vec<String>,
+    },
     /// "Vorschläge ansehen" of the mailbox with this id: the rules Hermes
     /// proposes from its mail.
     ShowMailSuggestions(String),

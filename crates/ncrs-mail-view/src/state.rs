@@ -21,6 +21,25 @@ pub struct DeleteAsk {
     pub subject: String,
     pub account_label: String,
     pub focus: ConfirmFocus,
+    pub purpose: ConfirmPurpose,
+}
+
+/// What the question stands for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ConfirmPurpose {
+    Delete,
+    /// F5: the attachments of these mails go into the folder of the other panel.
+    SaveAttachments(SaveAsk),
+}
+
+/// The attachments F5 is about to hand over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SaveAsk {
+    pub folder: PathBuf,
+    /// How many files the folder gets.
+    pub files: usize,
+    /// The parts to fetch of the one mail; empty for every attachment of every mail asked for.
+    pub parts: Vec<String>,
 }
 
 /// What F5 found in the folder: files that carry the name of an attachment already.
@@ -157,6 +176,10 @@ pub struct State {
     /// The row of "Frühere Mails" that Enter opens on the page of a mail read big.
     pub earlier_cursor: usize,
     pub focus: Pane,
+    /// The mail under the cursor is open in the other panel, which shows it instead of its files.
+    pub preview_open: bool,
+    /// The attachment the arrow keys are on while the preview has the focus.
+    pub attachment_cursor: usize,
     /// The mails marked with Space, in the order they were marked.
     pub marked: Vec<DocumentId>,
     pub failure: Option<Failure>,
@@ -206,6 +229,8 @@ impl State {
             row_menu: None,
             back_to_list: false,
             focus: Pane::List,
+            preview_open: false,
+            attachment_cursor: 0,
             marked: Vec::new(),
             failure: None,
             compose: None,
@@ -272,6 +297,27 @@ impl State {
 
     pub fn focus(&self) -> Pane {
         self.focus
+    }
+
+    /// The app moves the keys between the panels; the state follows them.
+    pub fn set_focus(&mut self, focus: Pane) {
+        self.focus = focus;
+    }
+
+    pub fn preview_open(&self) -> bool {
+        self.preview_open
+    }
+
+    /// The other panel shows mail: the preview, or the plan of "Einsortieren…". Otherwise it is
+    /// a file panel.
+    pub fn other_side_shown(&self) -> bool {
+        self.mode == Mode::List
+            && self.compose.is_none()
+            && (self.preview_open || self.filing.is_some())
+    }
+
+    pub fn attachment_cursor(&self) -> usize {
+        self.attachment_cursor
     }
 
     /// What F5, F6 and F8 act on: the marked mails that are in the list, else the one under

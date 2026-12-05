@@ -139,6 +139,8 @@ mod about_tests;
 mod config_reload_tests;
 #[cfg(test)]
 mod grant_tests;
+#[cfg(test)]
+mod mail_panels_tests;
 mod mail_tests;
 #[cfg(test)]
 mod open_file_tests;
@@ -146,6 +148,8 @@ mod open_file_tests;
 mod remote_panel_tests;
 #[cfg(test)]
 mod repos_tests;
+#[cfg(test)]
+mod settings_folders_tests;
 mod space_tests;
 mod store_tests;
 #[cfg(test)]

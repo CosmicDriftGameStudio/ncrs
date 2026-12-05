@@ -7645,6 +7645,36 @@
       "de": "Speichern"
     },
     {
+      "key": "settings.accounts.leave_folders_title",
+      "context": "Title of the question on the Accounts page when the user stops reading a folder of a mailbox whose mails are already in the index.",
+      "en": "Take the mails out of the index?",
+      "de": "Mails aus dem Index nehmen?"
+    },
+    {
+      "key": "settings.accounts.leave_folders_question",
+      "context": "Question on the Accounts page when the user stops reading folders. {mails} is how many mails of these folders the index holds. The mails stay on the mail server.",
+      "en": "{mails} mails of these folders leave the index and are no longer searchable. They stay on the mail server.",
+      "de": "{mails} Mails aus diesen Ordnern werden aus dem Index genommen und sind nicht mehr durchsuchbar. Auf dem Mailserver bleiben sie."
+    },
+    {
+      "key": "settings.accounts.leave_folders_confirm",
+      "context": "Button of the question about stopping to read folders: removes their mails from the index.",
+      "en": "Take out",
+      "de": "Herausnehmen"
+    },
+    {
+      "key": "settings.accounts.folders_button_all",
+      "context": "Button above the folder grid of a mailbox: reads every folder.",
+      "en": "All",
+      "de": "Alle"
+    },
+    {
+      "key": "settings.accounts.folders_button_inbox_only",
+      "context": "Button above the folder grid of a mailbox: reads only the inbox and leaves every other folder out.",
+      "en": "Inbox only",
+      "de": "Nur Posteingang"
+    },
+    {
       "key": "settings.accounts.remove_title",
       "context": "Title of the question before a mailbox is removed on the Accounts page of the settings tab.",
       "en": "Remove account {name}?",
@@ -22790,9 +22820,9 @@
     },
     {
       "key": "mail.view.preview_hint",
-      "context": "Last line of the mail preview panel: the keys that work while the preview has the focus. F3 reads the mail big; Tab goes back to the list.",
-      "en": "↑ ↓ PgUp PgDn scroll · Tab to the list · F3 read big",
-      "de": "↑ ↓ Bild↑ Bild↓ blättern · Tab zur Liste · F3 groß"
+      "context": "Last line of the mail preview panel: the keys that work while the preview has the focus. Arrows pick an attachment, PgUp and PgDn scroll, Tab goes to the other panel, F3 reads the mail big, F5 copies the attachment, Esc closes the preview.",
+      "en": "↑ ↓ attachment · PgUp PgDn scroll · F5 copy · F3 read big · Esc close",
+      "de": "↑ ↓ Anhang · Bild↑ Bild↓ blättern · F5 kopieren · F3 groß · Esc schließen"
     },
     {
       "key": "mail.view.attachment_filed",
@@ -23075,6 +23105,36 @@
       "context": "Text of the question before a mail is moved to the trash. {subject} is its subject, {account} the account name.",
       "en": "“{subject}” goes to the trash of the mailbox {account}. The text stays in the index.",
       "de": "„{subject}“ kommt in den Papierkorb des Postfachs {account}. Der Text bleibt im Index."
+    },
+    {
+      "key": "mail.view.save_title_one",
+      "context": "Title of the question before F5 copies one attachment of a mail into the folder of the other panel.",
+      "en": "Copy attachment",
+      "de": "Anhang kopieren"
+    },
+    {
+      "key": "mail.view.save_title_many",
+      "context": "Title of the question before F5 copies several attachments of mails into the folder of the other panel. {count} is how many files.",
+      "en": "Copy {count} attachments",
+      "de": "{count} Anhänge kopieren"
+    },
+    {
+      "key": "mail.view.save_body",
+      "context": "Text of the question before F5 copies attachments. {subject} is the subject of the first mail, {folder} the full path of the folder of the other panel that gets the files. A file with the same name there is asked about afterwards.",
+      "en": "From the mail \"{subject}\" to the folder\n{folder}\nA file that is there already is asked about.",
+      "de": "Aus der Mail „{subject}“ in den Ordner\n{folder}\nBei einer Datei mit gleichem Namen wird gefragt."
+    },
+    {
+      "key": "mail.view.save_confirm",
+      "context": "Button of the question before F5 copies attachments: does it.",
+      "en": "Copy",
+      "de": "Kopieren"
+    },
+    {
+      "key": "mail.view.no_attachments_to_save",
+      "context": "Notice in the status bar when F5 is pressed on a mail that has no attachment to copy.",
+      "en": "This mail has no attachments to copy.",
+      "de": "Diese Mail hat keine Anhänge zum Kopieren."
     },
     {
       "key": "mail.view.confirm_hint",

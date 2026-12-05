@@ -195,6 +195,7 @@ impl App {
         };
         self.refit_for_favourites_bar();
         self.refresh_special_folders();
+        self.sync_mail_focus();
         // The keyboard subscription cannot see `&self`, so it reads the routing
         // state from a cell kept current here. This runs last: published any
         // earlier, the cell would describe the state from before the message

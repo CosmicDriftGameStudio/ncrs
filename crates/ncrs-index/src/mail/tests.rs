@@ -572,3 +572,24 @@ fn only_a_mail_the_server_lost_can_be_removed_from_the_index() {
     assert_eq!(found.iter().map(|hit| hit.id).collect::<Vec<_>>(), [kept]);
     assert!(index.mail_places(lost).unwrap().is_empty());
 }
+
+#[test]
+fn leaving_a_folder_out_removes_its_mails_and_keeps_the_ones_that_lie_elsewhere_too() {
+    let (_dir, mut index) = plain_index();
+    let only_archive = index.insert_mail(&mail(1, "Archiv", 1)).unwrap().id;
+    let in_both = index.insert_mail(&mail(2, "Archiv", 2)).unwrap().id;
+    index.insert_mail(&mail(2, "INBOX", 7)).unwrap();
+    let inbox = index.insert_mail(&mail(3, "INBOX", 3)).unwrap().id;
+
+    assert_eq!(index.remove_folder_mails("work", "Archiv").unwrap(), 1);
+
+    assert!(index.mail_places(only_archive).unwrap().is_empty());
+    assert_eq!(
+        index.mail_places(in_both).unwrap().len(),
+        1,
+        "the other place stays"
+    );
+    assert_eq!(index.mail_places(inbox).unwrap().len(), 1);
+    assert!(index.mails_in("work", "Archiv").unwrap().is_empty());
+    assert_eq!(index.remove_folder_mails("work", "Archiv").unwrap(), 0);
+}

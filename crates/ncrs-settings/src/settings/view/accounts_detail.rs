@@ -374,7 +374,7 @@ fn folders_row<'a>(
                     .map(|name| (*name).to_owned())
                     .collect();
                 let everything = after.len() == names.len();
-                send(AccountsMessage::SetFolders(
+                send(AccountsMessage::AskFolders(
                     account.id.clone(),
                     if everything { Vec::new() } else { after },
                 ))
@@ -396,6 +396,14 @@ fn folders_row<'a>(
         };
         let grid_hint = lang.text(Msg::SettingsAccountsFoldersGridHint).to_owned();
         let cells_toggle = toggles.clone();
+        let inbox = listed
+            .iter()
+            .find(|folder| folder.name.eq_ignore_ascii_case("INBOX"))
+            .or(listed.first())
+            .map(|folder| folder.name.clone())
+            .unwrap_or_default();
+        let everything = send(AccountsMessage::AskFolders(account.id.clone(), Vec::new()));
+        let inbox_only = send(AccountsMessage::AskFolders(account.id.clone(), vec![inbox]));
         return grid_disclosure_row(
             title,
             summary,
@@ -405,7 +413,7 @@ fn folders_row<'a>(
                     .zip(&toggles)
                     .enumerate()
                     .map(|(at, (folder, toggle))| FolderCell {
-                        name: folder.label.clone(),
+                        name: ncrs_ui_kit::format::folder_name_shown(&folder.name, lang),
                         count: grouped(folder.mails, lang),
                         read: reads(&folder.name),
                         left_out: lang.text(Msg::SettingsAccountsFolderExcluded).to_owned(),
@@ -415,6 +423,21 @@ fn folders_row<'a>(
                     .collect();
                 column![
                     kit::dim(help.clone(), colors),
+                    row![
+                        kit::button(
+                            lang.text(Msg::SettingsAccountsFoldersButtonAll),
+                            Some(everything.clone()),
+                            kit::Tone::Secondary,
+                            colors,
+                        ),
+                        kit::button(
+                            lang.text(Msg::SettingsAccountsFoldersButtonInboxOnly),
+                            Some(inbox_only.clone()),
+                            kit::Tone::Secondary,
+                            colors,
+                        ),
+                    ]
+                    .spacing(spacing::M),
                     folder_grid(cells, colors),
                     kit::dim(note_text.clone(), colors),
                 ]
