@@ -353,7 +353,7 @@ fn the_advanced_section_matches_its_snapshots_with_a_partial_theme_and_a_contras
     std::fs::write(
         &config,
         format!(
-            "[theme]\ntext = \"#4a4a4a\"\npreset = \"cosmic\"\nvscode = \"{}\"\n",
+            "[theme]\ntext = \"#4a4a4a\"\npreset = \"cosmic\"\nvscode = '{}'\n",
             theme.display()
         ),
     )
@@ -397,7 +397,7 @@ fn the_advanced_section_scrolled_into_view_matches_its_snapshots() {
     std::fs::write(
         &config,
         format!(
-            "[theme]\ntext = \"#4a4a4a\"\npreset = \"cosmic\"\nvscode = \"{}\"\n",
+            "[theme]\ntext = \"#4a4a4a\"\npreset = \"cosmic\"\nvscode = '{}'\n",
             theme.display()
         ),
     )

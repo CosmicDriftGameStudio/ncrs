@@ -238,20 +238,25 @@ async fn confirming_removes_the_index_files_and_the_key_and_starts_afresh() {
     let store = Arc::new(ncrs_index::InMemoryKeyStore::empty());
     encrypted_index_with_sidecars(&db, &store);
     let mut app = app_over_index(&db, Arc::clone(&store) as Arc<dyn KeyStore + Send + Sync>);
+    // Absolute on every system: the config refuses a location that is not, and "/home/…" has no drive on Windows.
+    let inbox = dir.path().join("inbox").display().to_string();
+    let target = dir.path().join("target").display().to_string();
     let config_path = dir.path().join("config.toml");
     std::fs::write(
         &config_path,
-        "[modules.filing]\nenabled = true\n\n\
-         [[modules.filing.locations]]\npath = \"/home/test/inbox\"\nmode = \"inbox\"\n\n\
-         [[modules.filing.locations]]\npath = \"/home/test/target\"\nmode = \"archive\"\ntarget = true\n",
+        format!(
+            "[modules.filing]\nenabled = true\n\n\
+             [[modules.filing.locations]]\npath = '{inbox}'\nmode = \"inbox\"\n\n\
+             [[modules.filing.locations]]\npath = '{target}'\nmode = \"archive\"\ntarget = true\n"
+        ),
     )
     .unwrap();
     app.config_path = Some(config_path);
     app.hermes.filing_config = Filing {
         enabled: true,
         locations: vec![
-            location("/home/test/inbox", LocationMode::Inbox, false),
-            location("/home/test/target", LocationMode::Archive, true),
+            location(&inbox, LocationMode::Inbox, false),
+            location(&target, LocationMode::Archive, true),
         ],
         ..Filing::default()
     };
