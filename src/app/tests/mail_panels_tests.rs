@@ -444,10 +444,27 @@ mod settings_dialogs {
 
     #[tokio::test]
     async fn answering_the_question_about_removing_an_account_leaves_the_settings_tab_open() {
-        for (name, answer) in [("esc", 0), ("click cancel", 1), ("enter", 2)] {
+        for (name, answer) in [
+            ("esc", 0),
+            ("click cancel", 1),
+            ("enter", 2),
+            ("esc with the focus in the rows", 3),
+        ] {
             let mut app = app_asking_to_remove();
             match answer {
                 0 => press(&mut app, Named::Escape).await,
+                3 => {
+                    let in_rows = ncrs_settings::focus::Focus {
+                        area: ncrs_settings::focus::Area::Rows,
+                        ..ncrs_settings::focus::Focus::default()
+                    };
+                    drop(app.update(Message::Settings(SettingsMessage::SetFocus(in_rows))));
+                    press(&mut app, Named::Escape).await;
+                    assert!(
+                        !app.settings.page.as_ref().unwrap().dialog_is_open(),
+                        "{name}: Escape left the question up"
+                    );
+                }
                 1 => {
                     let cancel = ncrs_settings::accounts::AccountsMessage::CancelRemove;
                     settle_message(
