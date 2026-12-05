@@ -410,7 +410,7 @@ impl App {
         self.sync_mail_focus();
     }
 
-    fn start_mail(
+    pub(in crate::app) fn start_mail(
         &mut self,
         start: impl FnOnce(
             &ncrs_mail_view::Ctx,
@@ -975,23 +975,5 @@ impl App {
             return self.replace_mail_accounts(self.mail_accounts.clone());
         }
         Task::none()
-    }
-
-    /// The accounts changed: the source is built anew, and an open tab starts over on it.
-    pub(in crate::app) fn replace_mail_accounts(
-        &mut self,
-        accounts: Vec<ncrs_config::config::MailAccount>,
-    ) -> Task<Message> {
-        self.mail_accounts = accounts;
-        self.mail_last_read = MailLastRead {
-            generation: self.mail_last_read.generation + 1,
-            ..MailLastRead::default()
-        };
-        self.mail_source = None;
-        if self.mail.is_none() {
-            return Task::none();
-        }
-        self.mail = None;
-        self.start_mail(|ctx| ncrs_mail_view::open(Scope::AllInboxes, ctx))
     }
 }

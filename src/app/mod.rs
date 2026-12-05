@@ -172,6 +172,7 @@ mod hermes;
 mod hermes_pages;
 mod keys;
 mod mail;
+mod mail_accounts;
 mod mail_filing;
 mod monitor;
 mod notes;

@@ -475,3 +475,27 @@ mod settings_dialogs {
         }
     }
 }
+
+#[test]
+fn saving_an_account_on_the_settings_page_keeps_the_page_and_the_mail_panel() {
+    let mut app = app_with_mail_on(PanelSide::Right, false);
+    drop(app.update(Message::Settings(SettingsMessage::Toggle)));
+    assert_eq!(app.shown_tab, ShownTab::Settings);
+    app.panels.active = PanelSide::Left;
+
+    drop(app.restart_mail());
+
+    assert_eq!(
+        app.shown_tab,
+        ShownTab::Settings,
+        "the Settings tab went away"
+    );
+    assert!(app.settings.page.is_some());
+    assert_eq!(
+        app.mail_side,
+        PanelSide::Right,
+        "the mail moved to another panel"
+    );
+    assert_eq!(app.panels.active, PanelSide::Left);
+    assert!(app.mail.is_some(), "the mail did not start again");
+}
