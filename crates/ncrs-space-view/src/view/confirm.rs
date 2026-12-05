@@ -179,7 +179,9 @@ pub fn dialog<'a>(
         shown_lines.len().min(CONFIRM_ROWS_SHOWN) as f32 * LINE_HEIGHT + 2.0 * spacing::XS;
     let mut list =
         column![confirm_list(shown_lines, Some(sum), scroll_height, palette,)].spacing(spacing::M);
-    list = list.push(kit::dim(ctx.lang.text(Msg::SpaceConfirmRecheck), palette));
+    if !ask.own_only() {
+        list = list.push(kit::dim(ctx.lang.text(Msg::SpaceConfirmRecheck), palette));
+    }
     if ask.offers_worktrees(ctx.store_build) {
         let worktree_bytes = ask.worktrees.iter().fold(0, |so_far: u64, worktree| {
             so_far.saturating_add(worktree.size.bytes)

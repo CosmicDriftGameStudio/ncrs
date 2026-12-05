@@ -771,14 +771,13 @@ pub(in crate::ui) fn subfolder_control<'a>(
             palette,
         ),
     ]);
-    match subfolder_shown(form, filing, lang) {
-        Some(shown) => Column::new()
-            .push(field)
-            .push(page_kit::value_dim(shown, palette))
-            .spacing(GAP_XS)
-            .into(),
-        None => field,
+    // Always a column: if the field's place in the tree changed when the "Z1 › …" line comes
+    // or goes, iced would drop the field's state and the typing would lose the focus.
+    let mut lines = Column::new().push(field).spacing(GAP_XS);
+    if let Some(shown) = subfolder_shown(form, filing, lang) {
+        lines = lines.push(page_kit::value_dim(shown, palette));
     }
+    lines.into()
 }
 
 fn pattern_row<'a>(form: &'a RuleForm, lang: Language, palette: &Palette) -> Element<'a, Message> {

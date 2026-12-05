@@ -19,6 +19,7 @@ mod rules;
 use iced::widget::{column, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::{fill_template, Msg};
+use ncrs_space::Group;
 use ncrs_ui_kit::kit::scrim;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
@@ -148,10 +149,16 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     if state.result().is_some() {
         let mut hints = vec![
             ("\u{2191}\u{2193}".to_owned(), Msg::SpaceKeyChoose),
+            (space_key, Msg::SpaceKeyToggle),
             ("\u{21b5}".to_owned(), Msg::SpaceKeyShowInPanel),
             (own(Shortcut::Retry), Msg::SpaceKeyRetry),
         ];
-        if !ctx.store_build {
+        // The same conditions as the buttons of the result head.
+        let worktrees_ticked = state.open_ticked_count(Group::Worktrees);
+        if state.chosen_count() > worktrees_ticked {
+            hints.push((own(Shortcut::DeleteSafe), Msg::SpaceKeyDeleteSafe));
+        }
+        if !ctx.store_build && worktrees_ticked > 0 {
             hints.push((own(Shortcut::RemoveWorktrees), Msg::SpaceKeyRemoveWorktrees));
         }
         hints.extend([("Esc".to_owned(), Msg::SpaceKeyCloseResult)]);
