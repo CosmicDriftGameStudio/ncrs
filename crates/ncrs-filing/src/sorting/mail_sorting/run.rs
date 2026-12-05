@@ -317,6 +317,8 @@ impl Staging {
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_nanos());
         let mut builder = fs::DirBuilder::new();
+        // A folder that is there already is an error, so it is never taken over.
+        builder.recursive(false);
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt as _;
