@@ -23121,8 +23121,8 @@
     {
       "key": "mail.view.save_body",
       "context": "Text of the question before F5 copies attachments. {subject} is the subject of the first mail, {folder} the full path of the folder of the other panel that gets the files. A file with the same name there is asked about afterwards.",
-      "en": "From the mail \"{subject}\" to the folder\n{folder}\nA file that is there already is asked about.",
-      "de": "Aus der Mail „{subject}“ in den Ordner\n{folder}\nBei einer Datei mit gleichem Namen wird gefragt."
+      "en": "From the mail \"{subject}\" to the folder {folder}. A file that is there already is asked about.",
+      "de": "Aus der Mail „{subject}“ in den Ordner {folder}. Bei einer Datei mit gleichem Namen wird gefragt."
     },
     {
       "key": "mail.view.save_confirm",
