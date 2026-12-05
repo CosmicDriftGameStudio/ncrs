@@ -628,6 +628,17 @@ fn build() -> Learned {
     for decided in &mut found.dismissed {
         decided.decided_at = Utc.with_ymd_and_hms(2026, 11, 12, 9, 0, 0).unwrap();
     }
+    // The index read them in the order of the clock of this run; the board's days decide, in the
+    // order the index keeps (newest first, then account and sender).
+    for decided in [&mut found.taken, &mut found.dismissed] {
+        decided.sort_by(|left, right| {
+            right
+                .decided_at
+                .cmp(&left.decided_at)
+                .then_with(|| left.key.account.cmp(&right.key.account))
+                .then_with(|| left.key.sender.cmp(&right.key.sender))
+        });
+    }
     let rules = setup.index(|index| {
         index
             .rules()
