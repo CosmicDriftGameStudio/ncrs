@@ -5,11 +5,13 @@
 //! Gmail account `folder` is that `All Mail` folder.
 
 use std::collections::{HashMap, HashSet};
+use std::pin::pin;
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_imap::types::{Fetch, Flag};
 use chrono::{DateTime, Months, Utc};
-use futures_util::TryStreamExt as _;
+use futures_util::StreamExt as _;
 use ncrs_config::config::{MailAccount, MailKind, MailSince};
 use ncrs_index::{DocumentId, Index, MailPlace, MailSyncState};
 use ncrs_intake::TextChain;
@@ -24,6 +26,11 @@ use super::{index_error, is_stopped, Progress, RunOptions, StopSignal, SyncRepor
 /// Mails fetched with one command: the bodies of a batch are in memory at once.
 const BATCH: usize = 25;
 
+/// How long a server may stay silent in the middle of a fetch before the run gives up. Without it
+/// a server that stops answering holds the sync forever and the reconnect never starts. It counts
+/// per answered message, not per batch, so a batch of big mails still passes.
+pub const SILENCE: Duration = Duration::from_secs(120);
+
 pub async fn sync_folder(
     session: &mut ImapSession,
     account: &MailAccount,
@@ -34,6 +41,7 @@ pub async fn sync_folder(
 ) -> Result<SyncReport, MailError> {
     let mut options = RunOptions {
         now: Utc::now(),
+        silence: SILENCE,
         on_progress: &mut |_progress: Progress| {},
     };
     sync_folder_at(
@@ -76,7 +84,7 @@ pub async fn sync_folder_at(
         .map_or(0, |saved| saved.last_uid);
     let gmail = account.kind == MailKind::Gmail;
 
-    let listing = list_server(session, gmail, mailbox.exists).await?;
+    let listing = list_server(session, gmail, mailbox.exists, options.silence).await?;
     let server_uids: HashSet<u32> = listing.iter().map(|entry| entry.uid).collect();
     let since_uids = match account.since {
         MailSince::Months(months) if first_run => Some(search_since(session, now, months).await?),
@@ -143,7 +151,7 @@ pub async fn sync_folder_at(
             .map(|entry| entry.uid.to_string())
             .collect::<Vec<_>>()
             .join(",");
-        for body in fetch_bodies(session, &uids).await? {
+        for body in fetch_bodies(session, &uids, options.silence).await? {
             if let Some(entry) = batch.iter().find(|entry| entry.uid == body.uid) {
                 store_mail(index, &context, entry, &body, &mut report).await?;
             }
@@ -270,6 +278,7 @@ async fn list_server(
     session: &mut ImapSession,
     gmail: bool,
     exists: u32,
+    silence: Duration,
 ) -> Result<Vec<Listed>, MailError> {
     if exists == 0 {
         return Ok(Vec::new());
@@ -279,13 +288,7 @@ async fn list_server(
     } else {
         "(UID FLAGS)"
     };
-    let fetches: Vec<Fetch> = session
-        .uid_fetch("1:*", query)
-        .await
-        .map_err(protocol_error)?
-        .try_collect()
-        .await
-        .map_err(protocol_error)?;
+    let fetches = fetch_within(session, "1:*", query, silence).await?;
     let mut listing: Vec<Listed> = fetches
         .iter()
         .filter_map(|fetch| {
@@ -303,14 +306,34 @@ async fn list_server(
     Ok(listing)
 }
 
-async fn fetch_bodies(session: &mut ImapSession, uids: &str) -> Result<Vec<Body>, MailError> {
-    let fetches: Vec<Fetch> = session
-        .uid_fetch(uids, "(UID INTERNALDATE BODY.PEEK[])")
+/// `UID FETCH` where the command and every answered message must come within `silence`.
+async fn fetch_within(
+    session: &mut ImapSession,
+    uids: &str,
+    query: &str,
+    silence: Duration,
+) -> Result<Vec<Fetch>, MailError> {
+    let started = tokio::time::timeout(silence, session.uid_fetch(uids, query))
         .await
-        .map_err(protocol_error)?
-        .try_collect()
-        .await
+        .map_err(|_elapsed| MailError::TimedOut)?
         .map_err(protocol_error)?;
+    let mut stream = pin!(started);
+    let mut fetches = Vec::new();
+    while let Some(next) = tokio::time::timeout(silence, stream.next())
+        .await
+        .map_err(|_elapsed| MailError::TimedOut)?
+    {
+        fetches.push(next.map_err(protocol_error)?);
+    }
+    Ok(fetches)
+}
+
+async fn fetch_bodies(
+    session: &mut ImapSession,
+    uids: &str,
+    silence: Duration,
+) -> Result<Vec<Body>, MailError> {
+    let fetches = fetch_within(session, uids, "(UID INTERNALDATE BODY.PEEK[])", silence).await?;
     Ok(fetches
         .iter()
         .filter_map(|fetch| {

@@ -1,12 +1,7 @@
 //! The mail tab: what a message does to the state, what is asked of the app, and the calls on
 //! the mail source that run off the interface thread.
 
-use std::hash::{Hash, Hasher};
-use std::sync::Arc;
-
-use iced::futures::stream::BoxStream;
-use iced::futures::StreamExt as _;
-use iced::{Subscription, Task};
+use iced::Task;
 use ncrs_index::DocumentId;
 use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_page_to_edge};
@@ -21,7 +16,7 @@ mod jobs;
 mod moves;
 mod row_menu;
 mod target_pick;
-use attachments::{conflict_side, conflict_toggle_all, save_attachments};
+use attachments::{ask_save, conflict_side, conflict_toggle_all};
 pub use filing_ask::{FilingAsk, FilingOption, FilingRow};
 pub use jobs::{job_task, run_job, Job};
 use moves::{
@@ -33,7 +28,7 @@ use row_menu::{enter_row_menu, measure_row, open_row_menu, pick_row_entry, step_
 pub use target_pick::TargetPick;
 
 use crate::message::{Done, Message, Scope};
-use crate::source::{MailEvent, MailItem, MailRef, MailSource, SourceError};
+use crate::source::{AccountState, MailEvent, MailItem, MailRef, SourceError};
 use crate::state::{Failure, Mode, MovePicker, Pane, PickerPurpose, State};
 
 pub type Outcome = (Task<Message>, Vec<Action>);
@@ -99,30 +94,6 @@ fn which_mail_picker(mails: Vec<(MailRef, String)>) -> MovePicker {
     }
 }
 
-#[derive(Clone)]
-struct Watch {
-    account: String,
-    folder: String,
-    round: u32,
-    source: Arc<dyn MailSource>,
-}
-
-impl Hash for Watch {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.account.hash(state);
-        self.folder.hash(state);
-        self.round.hash(state);
-    }
-}
-
-fn watch_stream(watch: &Watch) -> BoxStream<'static, Message> {
-    watch
-        .source
-        .watch(&watch.account, &watch.folder)
-        .map(Message::Event)
-        .boxed()
-}
-
 fn scope_folders(state: &State) -> Vec<(String, String)> {
     match &state.scope {
         Scope::AllInboxes => state
@@ -133,21 +104,6 @@ fn scope_folders(state: &State) -> Vec<(String, String)> {
             .collect(),
         Scope::Folder { account, folder } => vec![(account.clone(), folder.clone())],
     }
-}
-
-/// One watch per folder the list shows; it restarts exactly when the list goes elsewhere.
-pub fn subscription(state: &State, ctx: &Ctx) -> Subscription<Message> {
-    Subscription::batch(scope_folders(state).into_iter().map(|(account, folder)| {
-        Subscription::run_with(
-            Watch {
-                account,
-                folder,
-                round: state.watch_round,
-                source: Arc::clone(&ctx.source),
-            },
-            watch_stream,
-        )
-    }))
 }
 
 /// The call that reads the list the state is waiting for.
@@ -169,6 +125,7 @@ fn scroll_to_cursor() -> Task<Message> {
 }
 
 fn load_body(state: &mut State, ctx: &Ctx) -> Task<Message> {
+    state.attachment_cursor = 0;
     state.earlier_cursor = 0;
     state.body = None;
     state.stored_shown = false;
@@ -265,7 +222,21 @@ fn previewing(state: &State) -> bool {
 }
 
 /// The keys of the list scroll the mail in the other panel while it has the focus.
-fn scroll_preview(message: &Message, ctx: &Ctx) -> Outcome {
+fn scroll_preview(state: &mut State, message: &Message, ctx: &Ctx) -> Outcome {
+    let attachments = state.body().map_or(0, |body| body.attachments.len());
+    if attachments > 0 {
+        match message {
+            Message::Up => {
+                state.attachment_cursor = state.attachment_cursor.saturating_sub(1);
+                return nothing();
+            }
+            Message::Down => {
+                state.attachment_cursor = (state.attachment_cursor + 1).min(attachments - 1);
+                return nothing();
+            }
+            _ => {}
+        }
+    }
     let page = (ctx.window.height * 0.7).max(SCROLL_STEP);
     quiet(match message {
         Message::Up => scroll_page_by(PREVIEW_ID, -SCROLL_STEP),
@@ -277,14 +248,8 @@ fn scroll_preview(message: &Message, ctx: &Ctx) -> Outcome {
     })
 }
 
-fn switch_pane(state: &mut State) -> Outcome {
-    if state.mode == Mode::List && state.current().is_some() {
-        state.focus = match state.focus {
-            Pane::List => Pane::Preview,
-            Pane::Preview => Pane::List,
-        };
-    }
-    nothing()
+fn switch_pane() -> Outcome {
+    ask(Action::SwitchPanel)
 }
 
 fn toggle_mark(state: &mut State, ctx: &Ctx) -> Outcome {
@@ -301,6 +266,18 @@ fn toggle_mark(state: &mut State, ctx: &Ctx) -> Outcome {
         None => state.marked.push(id),
     }
     move_cursor(state, 1, ctx)
+}
+
+/// Enter on a mail: its content opens in the other panel, which keeps its folder underneath, and
+/// the keys go there.
+fn open_preview(state: &mut State) -> Outcome {
+    if state.current().is_none() {
+        return nothing();
+    }
+    state.preview_open = true;
+    state.focus = Pane::Preview;
+    state.attachment_cursor = 0;
+    ask(Action::OpenedPreview)
 }
 
 /// Enter or F3 on a mail: it is read big, and Esc comes back to this list on this mail.
@@ -324,13 +301,15 @@ pub fn choose_scope(state: &mut State, scope: Scope, ctx: &Ctx) -> Outcome {
     state.pending_cursor = None;
     state.marked.clear();
     state.focus = Pane::List;
+    state.preview_open = false;
     quiet(start_list(state, ctx))
 }
 
 fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
     let has_mail = state.current().is_some();
     match (state.mode, has_mail) {
-        (Mode::List, true) => open_big(state),
+        (Mode::List, true) if previewing(state) => open_big(state),
+        (Mode::List, true) => open_preview(state),
         (Mode::List, false) => plan_source(state, ctx)
             .map_or_else(nothing, |source| ask(Action::OpenFilingPlan(source))),
         (Mode::Reading, _) => open_earlier(state, state.earlier_cursor),
@@ -370,6 +349,11 @@ fn escape(state: &mut State) -> Outcome {
         || state.row_menu.take().is_some()
     {
         return nothing();
+    }
+    if state.preview_open && state.mode == Mode::List {
+        state.preview_open = false;
+        state.focus = Pane::List;
+        return ask(Action::ClosedPreview);
     }
     if state.mode == Mode::Reading && state.back_to_list {
         state.mode = Mode::List;
@@ -513,34 +497,66 @@ fn finished(
     }
 }
 
-fn reads_folder(state: &State, account: &str, folder: &str) -> bool {
+fn reads_account(state: &State, account: &str) -> bool {
     scope_folders(state)
         .iter()
-        .any(|(read_account, read_folder)| read_account == account && read_folder == folder)
+        .any(|(read_account, _folder)| read_account == account)
+}
+
+/// The background sync of `account` stopped: the account carries the reason until the sync is
+/// online again, and the list of mailboxes does not wipe it.
+pub fn note_watch_failure(state: &mut State, account: &str, error: SourceError, ctx: &Ctx) {
+    let after = match &error {
+        SourceError::Failed(reason) => AccountState::SyncFailing {
+            reason: reason.clone(),
+            since: ctx.now,
+        },
+        other => state.account_state(account).after(other, ctx.now),
+    };
+    if !after.is_ready() {
+        state.account_states.insert(account.to_owned(), after);
+        state.watch_states.insert(account.to_owned());
+    }
+    if error == SourceError::NoIndex {
+        state.no_index = true;
+    }
 }
 
 fn event(state: &mut State, event: MailEvent, ctx: &Ctx) -> Outcome {
     match event {
         MailEvent::Progress(progress) => {
-            if reads_folder(state, &progress.account, &progress.folder) {
+            if reads_account(state, &progress.account) {
                 if state.sync.is_none() {
                     state.sync_started = Some(ctx.now);
                 }
+                let shown = scope_folders(state).iter().any(|(account, folder)| {
+                    *account == progress.account && *folder == progress.folder
+                });
                 state.sync = (progress.done < progress.of).then_some(progress);
+                // The first read stores the newest mails first, so the list shows them as they
+                // arrive. A reload still running is not replaced: a slow one would never land.
+                if shown && !state.loading {
+                    return quiet(start_list(state, ctx));
+                }
             }
             nothing()
         }
-        MailEvent::Changed { account, folder } => {
+        MailEvent::Changed { account, .. } => {
             state.synced_at = Some(ctx.now);
             let boxes = job_task(ctx, Job::Boxes);
-            if reads_folder(state, &account, &folder) {
+            if reads_account(state, &account) {
                 quiet(Task::batch([boxes, start_list(state, ctx)]))
             } else {
                 quiet(boxes)
             }
         }
         MailEvent::Failed { account, error } => {
-            note_error(state, Some(&account), error, ctx);
+            note_watch_failure(state, &account, error, ctx);
+            nothing()
+        }
+        MailEvent::Online { account } => {
+            state.account_states.remove(&account);
+            state.watch_states.remove(&account);
             nothing()
         }
     }
@@ -567,7 +583,10 @@ fn boxes_loaded(
             state.no_index = false;
             let first = state.mailboxes.is_empty();
             state.mailboxes = mailboxes;
-            state.account_states.clear();
+            let watched = &state.watch_states;
+            state
+                .account_states
+                .retain(|account, _state| watched.contains(account));
             let filed = job_task(ctx, Job::FiledToday(start_of_day(ctx.now)));
             if first {
                 quiet(Task::batch([start_list(state, ctx), filed]))
@@ -596,6 +615,11 @@ pub fn sender_address(from: &str) -> String {
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
+    for (account, error) in &ctx.sync_failures {
+        if !state.watch_states.contains(account) {
+            note_watch_failure(state, account, error.clone(), ctx);
+        }
+    }
     for sender in &ctx.images_always {
         if !state.images_always.contains(sender) {
             state.images_always.push(sender.clone());
@@ -672,7 +696,7 @@ fn saved(
 
 fn open_row(state: &mut State, index: usize, ctx: &Ctx) -> Outcome {
     let (load, _) = set_cursor(state, index, ctx);
-    (load, open_big(state).1)
+    (load, open_preview(state).1)
 }
 
 fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
@@ -689,10 +713,10 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         | Message::Last
             if previewing(state) =>
         {
-            scroll_preview(&message, ctx)
+            scroll_preview(state, &message, ctx)
         }
         Message::WhichMail(mails) => show_which_mail(state, mails),
-        Message::SwitchPane => switch_pane(state),
+        Message::SwitchPane => switch_pane(),
         Message::ToggleMark => toggle_mark(state, ctx),
         Message::Up if reading_earlier(state) => move_earlier(state, -1),
         Message::Down if reading_earlier(state) => move_earlier(state, 1),
@@ -736,7 +760,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             nothing()
         }
         Message::LoadImagesAlways => allow_images_always(state),
-        Message::SaveAttachments => save_attachments(state, ctx),
+        Message::SaveAttachments => ask_save(state, ctx),
         Message::Reply => compose::open_reply(state, false, ctx),
         Message::ReplyAll => compose::open_reply(state, true, ctx),
         Message::Compose(inner) => compose::update(state, inner, ctx),
@@ -746,8 +770,8 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::ComposeSwitchAsk => compose::switch_ask_focus(state),
         Message::ShowActivity => ask(Action::ShowActivity),
         Message::OpenEarlier(place) => open_earlier(state, place),
-        Message::AskHermes => ask(Action::AskHermes(state.current().map(MailItem::reference))),
-        Message::StartHermes => ask(Action::AskHermes(None)),
+        Message::OpenSpace => ask(Action::OpenSpace),
+        Message::StartHermes => ask(Action::StartHermes),
         Message::OpenMailboxes => ask(Action::OpenMailboxMenu),
         Message::ChooseScope(scope) => choose_scope(state, scope, ctx),
         Message::OpenAccounts => ask(Action::OpenAccounts {
@@ -766,8 +790,8 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::Retry => {
             state.failure = None;
             state.account_states.clear();
-            state.watch_round += 1;
-            quiet(job_task(ctx, Job::Boxes))
+            state.watch_states.clear();
+            (job_task(ctx, Job::Boxes), vec![Action::RestartSync])
         }
         Message::ConfirmAccept => accept_delete(state, ctx),
         Message::ConfirmCancel => {
@@ -836,16 +860,27 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::MenuUp | Message::MenuDown | Message::MenuEnter if state.target_pick.is_some() => {
             target_pick::key(state, &message)
         }
-        Message::MenuRow(index) if state.filing.is_some() => {
-            filing_ask::hover(state, index);
-            filing_ask::enter(state, ctx)
-        }
-        Message::MenuUp | Message::MenuDown | Message::MenuCursor(_) | Message::MenuEnter
+        Message::MenuUp
+        | Message::MenuDown
+        | Message::MenuCursor(_)
+        | Message::MenuEnter
+        | Message::MenuRow(_)
+        | Message::PlanMail(_)
+        | Message::MenuChoice(_)
+        | Message::ToggleTree
             if state.filing.is_some() =>
         {
             filing_ask::menu_key(state, &message, ctx)
         }
-        Message::MenuRow(_) => nothing(),
+        Message::ToggleExplanation if state.filing.is_some() => (
+            Task::none(),
+            vec![Action::SetExplanationHidden(!ctx.explanation_hidden)],
+        ),
+        Message::MenuRow(_)
+        | Message::MenuChoice(_)
+        | Message::PlanMail(_)
+        | Message::ToggleTree
+        | Message::ToggleExplanation => nothing(),
         Message::MenuUp | Message::MenuDown => {
             if let Some(picker) = state.move_picker.as_mut() {
                 let last = picker.folders.len().saturating_sub(1);

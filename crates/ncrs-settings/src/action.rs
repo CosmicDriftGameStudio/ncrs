@@ -30,6 +30,12 @@ pub enum Action {
     },
     PickThemeFile,
     OpenServerAdd,
+    /// The dialog that sets up the index.
+    OpenIndexSetup,
+    /// Opens config.toml in the editor, for a broken file or to change what the page cannot.
+    OpenConfigFile,
+    /// Read config.toml again, after the user fixed it.
+    ReloadConfig,
     OpenServer(PathBuf),
     /// The button at this position of the protection of the index.
     Protection(usize),
@@ -57,8 +63,16 @@ pub enum Action {
     /// The keymap read back after an edit of the keys.
     KeymapChanged(Arc<Keymap>),
     RefreshAiModel,
+    /// "Im Panel zeigen" of a model card: the active panel shows the folder
+    /// of this file with the cursor on it.
+    ShowModelInPanel(PathBuf),
     /// "Im Panel öffnen" of the mailbox with this id.
     OpenMailInPanel(String),
+    /// The user left these folders out of what the account reads: their mails leave the index.
+    RemoveFolderMails {
+        account: String,
+        folders: Vec<String>,
+    },
     /// "Vorschläge ansehen" of the mailbox with this id: the rules Hermes
     /// proposes from its mail.
     ShowMailSuggestions(String),

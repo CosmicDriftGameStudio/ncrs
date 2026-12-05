@@ -1,5 +1,6 @@
 //! A row of tiles side by side, each with an icon, a bold title and a dim
-//! line; a press chooses one. The first has the focus frame.
+//! line; a press chooses one. The first has the focus frame, or the chosen one
+//! where the caller keeps a choice.
 
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, text};
@@ -18,6 +19,25 @@ pub struct Tile<M> {
 }
 
 pub fn choice_tiles<'a, M: Clone + 'a>(tiles: Vec<Tile<M>>, palette: &Palette) -> Element<'a, M> {
+    tiles_row(tiles, 0, Wrapping::None, palette)
+}
+
+/// Tiles of which one is chosen: it has the focus frame, and the notes wrap
+/// where they are longer than a tile is wide.
+pub fn choice_tiles_selected<'a, M: Clone + 'a>(
+    tiles: Vec<Tile<M>>,
+    selected: usize,
+    palette: &Palette,
+) -> Element<'a, M> {
+    tiles_row(tiles, selected, Wrapping::Word, palette)
+}
+
+fn tiles_row<'a, M: Clone + 'a>(
+    tiles: Vec<Tile<M>>,
+    selected: usize,
+    note_wrapping: Wrapping,
+    palette: &Palette,
+) -> Element<'a, M> {
     let colors = *palette;
     let shown = tiles.into_iter().enumerate().map(|(index, tile)| {
         let body = column![
@@ -34,10 +54,10 @@ pub fn choice_tiles<'a, M: Clone + 'a>(tiles: Vec<Tile<M>>, palette: &Palette) -
             text(tile.note)
                 .size(font_size::BODY)
                 .color(colors.dim_text)
-                .wrapping(Wrapping::None),
+                .wrapping(note_wrapping),
         ]
         .spacing(spacing::XS);
-        let framed = index == 0;
+        let framed = index == selected;
         Element::from(
             button(container(body).padding(spacing::L).width(Length::Fill))
                 .padding(0)

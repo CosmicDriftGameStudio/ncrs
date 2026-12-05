@@ -73,6 +73,7 @@ pub struct OcrModelsCard {
     finished: bool,
     /// The files were all there when the card opened.
     installed: bool,
+    details_open: bool,
 }
 
 impl OcrModelsCard {
@@ -84,7 +85,22 @@ impl OcrModelsCard {
             received: Arc::new(AtomicU64::new(0)),
             finished: false,
             installed: false,
+            details_open: false,
         }
+    }
+
+    pub fn details_are_open(&self) -> bool {
+        self.details_open
+    }
+
+    pub fn set_details(&mut self, open: bool) {
+        self.details_open = open;
+    }
+
+    /// The first file of the models in their folder.
+    pub fn first_model_file(&self) -> Option<PathBuf> {
+        let first = OCR_MODEL_FILES.first()?;
+        self.target.as_ref().map(|dir| dir.join(first.name))
     }
 
     /// A card for models that are already in place.

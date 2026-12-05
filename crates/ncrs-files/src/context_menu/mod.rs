@@ -6,7 +6,7 @@ mod menu;
 
 pub use action::{ContextAction, GROUPS};
 pub use hermes::{HermesAction, HermesMenu};
-pub use menu::{sub_height, ContextMenu, MenuEntry, SubEntry};
+pub use menu::{sub_height, ContextMenu, MenuEntry, SubChoice, SubEntry, SubmenuKind};
 
 #[cfg(test)]
 mod tests;

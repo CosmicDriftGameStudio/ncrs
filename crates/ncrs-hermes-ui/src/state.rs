@@ -10,6 +10,7 @@ use crate::activity_page::ActivityPage;
 use crate::automatic_ask::AutomaticQueue;
 use crate::filing_status::FilingStatus;
 use crate::hermes_column::{ColumnStage, HermesColumn};
+use crate::index_setup::IndexSetup;
 use crate::mail_watching::MailWatching;
 use crate::message::HermesPage;
 use crate::reading_again::ReadingAgain;
@@ -47,9 +48,15 @@ pub struct Hermes {
     pub tags_generation: u64,
     pub activity: Option<ActivityPage>,
     pub activity_generation: u64,
+    /// The run whose undo question is to open as soon as the activity page has read its runs;
+    /// the filing tab asks while the page is still being opened.
+    pub undo_to_ask: Option<ncrs_index::BatchId>,
     /// The rule the activity page asked to change: its form opens when the
     /// rules are read.
     pub rule_to_edit: Option<ncrs_index::RuleId>,
+    /// The tag the tags page asked the rules of: the rules page shows only
+    /// those, from when it opens.
+    pub rules_tag_filter: Option<String>,
     /// What the filing status page and the status bar show of the pipeline.
     pub filing_status: FilingStatus,
     /// What the index says about the files and folders the panels show.
@@ -66,6 +73,11 @@ pub struct Hermes {
     pub pdf_library_missing: Option<PathBuf>,
     /// Files the user asked to read again and whose end is not yet reported.
     pub reading_again: ReadingAgain,
+    /// The dialog that sets up the index.
+    pub index_setup: Option<IndexSetup>,
+    /// The dialog was offered at this start: leaving it with "Not now" keeps
+    /// it from coming back until the next start.
+    pub index_setup_offered: bool,
     /// The filing settings of the config file, as last loaded or written.
     pub filing_config: Filing,
     /// The filing module, when the config switches it on.
@@ -155,6 +167,7 @@ impl Hermes {
         self.saved_queries = None;
         self.tags = None;
         self.activity = None;
+        self.undo_to_ask = None;
         self.filing_status.close_page();
     }
 }

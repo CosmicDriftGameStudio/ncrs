@@ -14,6 +14,8 @@ use crate::fs::ReadError;
 use crate::i18n::{Language, Msg};
 use crate::messages::PanelSide;
 use crate::palette::Palette;
+use hermes_line::hermes_details;
+pub use hermes_line::{HermesStatusLine, QuestionAnswer};
 
 /// The path at the left of the bar: a text field, with a button that copies
 /// the panel's path. The messages are the caller's, so
@@ -272,7 +274,7 @@ pub struct Activity<'a, M> {
     pub notice: Option<&'a str>,
     /// What Hermes says about the file under the cursor: its state, why, and
     /// where it would go. Shown in place of the entry info.
-    pub hermes_line: Option<String>,
+    pub hermes_line: Option<HermesStatusLine<M>>,
     /// "Note: …": the first line of the note on the file under the cursor.
     pub note_line: Option<String>,
     /// The repository the active panel is in, at the right of the file info.
@@ -288,8 +290,9 @@ pub struct Activity<'a, M> {
     pub test_folder: Option<String>,
     /// How the date of the entry under the cursor is written.
     pub date_format: ncrs_core::DateFormat,
-    /// The mail account that is out of reach, in the error colour at the right end.
-    pub mail_trouble: Option<String>,
+    /// The mail account that is out of reach, in the error colour at the right end,
+    /// with the message a click on it sends.
+    pub mail_trouble: Option<(String, M)>,
     /// The line of a panel that shows mail; it takes the place of the file's details.
     pub mail: Option<MailStatus<M>>,
     /// When the mail accounts were last read, for the right end of the bar over file panels.
@@ -691,7 +694,9 @@ pub fn view<'a, M: Clone + 'a>(
         )
     }));
     bar = bar.extend(mail_sync.map(|line| mail_sync_note(line, trouble_follows, palette.dim_text)));
-    bar = bar.extend(mail_trouble.map(|trouble| mail_trouble_note(trouble, sync_leads, palette)));
+    bar = bar.extend(
+        mail_trouble.map(|(trouble, press)| mail_trouble_note(trouble, press, sync_leads, palette)),
+    );
 
     container(column![
         theme::horizontal_rule(palette.border_inactive),
@@ -851,8 +856,9 @@ fn mail_place_line<'a, M: Clone + 'a>(
 /// The width of one space of the monospace font at the small size.
 const WORD_GAP: f32 = 6.0;
 
-fn mail_trouble_note<'a, M: 'a>(
+fn mail_trouble_note<'a, M: Clone + 'a>(
     trouble: String,
+    on_press: M,
     after_sync: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
@@ -864,29 +870,17 @@ fn mail_trouble_note<'a, M: 'a>(
         iced::Padding::from([0.0, FIELD_PADDING_X])
     };
     container(
-        text(trouble)
-            .size(font_size::SMALL)
-            .color(palette.error)
-            .wrapping(text::Wrapping::None),
+        button(
+            text(trouble)
+                .size(font_size::SMALL)
+                .color(palette.error)
+                .wrapping(text::Wrapping::None),
+        )
+        .padding(0)
+        .style(theme::icon_button(palette))
+        .on_press(on_press),
     )
     .padding(padding)
-    .into()
-}
-
-/// The cursor file's name, then what Hermes says about it.
-fn hermes_details<'a, M: 'a>(name: &str, line: String, palette: &Palette) -> Element<'a, M> {
-    let small = |content: String| {
-        text(content)
-            .size(font_size::SMALL)
-            .wrapping(text::Wrapping::None)
-    };
-    row![
-        small(name.to_owned())
-            .font(ncrs_ui_kit::APP_FONT)
-            .color(palette.dim_text),
-        small(ENTRY_SEPARATOR.to_owned()).color(palette.dim_text),
-        small(line),
-    ]
     .into()
 }
 
@@ -958,5 +952,6 @@ fn mail_line_and_sync<M>(
 
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
+mod hermes_line;
 #[cfg(test)]
 mod tests;

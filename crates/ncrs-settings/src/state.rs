@@ -34,17 +34,38 @@ impl Settings {
             .is_some_and(OcrModelsCard::is_downloading)
     }
 
-    /// A model card that has nothing left to ask: it only reports, and has
-    /// Close or Done. The AI card that could not turn the AI on has a second
-    /// button.
+    /// A model card that only reports after a download, with Done. The AI card
+    /// that could not turn the AI on has a second button. The cards of installed
+    /// models have Close and "Im Panel zeigen".
     pub fn model_card_has_one_button(&self) -> bool {
         let ocr = self
             .ocr_models
             .as_ref()
-            .is_some_and(|card| card.is_installed() || card.is_finished());
-        let ai = self.ai_model.as_ref().is_some_and(|card| {
-            (card.is_installed() || card.is_finished()) && !card.has_turn_on_button()
-        });
+            .is_some_and(OcrModelsCard::is_finished);
+        let ai = self
+            .ai_model
+            .as_ref()
+            .is_some_and(|card| card.is_finished() && !card.has_turn_on_button());
+        ocr || ai
+    }
+
+    /// The installed AI card with the button that turns the AI on has three buttons.
+    pub fn model_card_has_three_buttons(&self) -> bool {
+        self.ai_model
+            .as_ref()
+            .is_some_and(|card| card.is_installed() && card.has_turn_on_button())
+    }
+
+    /// An installed model card with the fold "Details" is up: its arrow keys fold it.
+    pub fn model_card_has_details(&self) -> bool {
+        let ocr = self
+            .ocr_models
+            .as_ref()
+            .is_some_and(|card| card.is_installed() && !card.is_finished());
+        let ai = self
+            .ai_model
+            .as_ref()
+            .is_some_and(|card| card.is_installed() && !card.is_finished());
         ocr || ai
     }
 

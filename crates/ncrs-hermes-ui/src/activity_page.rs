@@ -54,13 +54,67 @@ pub struct MailSyncLine {
     pub minutes_left: Option<u32>,
 }
 
+/// The two views of the page: the runs by day, and the rules that file mail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ActivityView {
+    #[default]
+    Journal,
+    Rules,
+}
+
+/// A row of the journal a link leads to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reveal {
+    /// The question about a rule among what waits.
+    Question,
+    Run(BatchId),
+}
+
+/// How many of the newest days with runs are open when the page opens.
+const OPEN_DAYS: usize = 3;
+
+/// "Trotzdem zurücklegen…" on a file whose old place is taken: the question with what it knows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PutBackAsk {
+    pub run: BatchId,
+    /// The file that stayed.
+    pub path: PathBuf,
+    /// The place it would go back to.
+    pub old_place: PathBuf,
+    /// Size and change time of the file that stayed and of the one at the old place.
+    pub restored: FileFacts,
+    pub existing: FileFacts,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FileFacts {
+    pub size: u64,
+    pub changed: Option<std::time::SystemTime>,
+}
+
+impl FileFacts {
+    pub fn of(path: &std::path::Path) -> Self {
+        let found = std::fs::metadata(path).ok();
+        Self {
+            size: found.as_ref().map_or(0, std::fs::Metadata::len),
+            changed: found.and_then(|meta| meta.modified().ok()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActivityPage {
     reading: Reading,
+    view: ActivityView,
+    filter: String,
+    /// Days whose open or shut state the user turned against the default.
+    day_toggles: Vec<i64>,
+    putting_back: Option<PutBackAsk>,
+    /// The run whose undo `result` tells about.
+    result_run: Option<BatchId>,
     utc_times: bool,
     /// The mail accounts, `(id, name)`: a mail run names the account it filed.
     accounts: Vec<(String, String)>,
-    opened: Vec<BatchId>,
     asking: Option<BatchId>,
     /// "Rückgängig" on one mail of a run: the run and the mail.
     asking_mail: Option<(BatchId, DocumentId)>,
@@ -86,15 +140,23 @@ pub struct ActivityPage {
     /// The day of the oldest run that exists, when runs older than the listed ones do.
     older_runs_until: Option<i64>,
     now: std::time::SystemTime,
+    /// The button of the detail pane the keyboard is on; `None` while it is in the list.
+    detail_focus: Option<usize>,
+    /// What the list was asked to bring under the cursor; the app moves the cursor and takes it.
+    reveal: Option<Reveal>,
 }
 
 impl ActivityPage {
     pub fn new() -> Self {
         Self {
             reading: Reading::Loading,
+            view: ActivityView::Journal,
+            filter: String::new(),
+            day_toggles: Vec::new(),
+            putting_back: None,
+            result_run: None,
             utc_times: false,
             accounts: Vec::new(),
-            opened: Vec::new(),
             asking: None,
             asking_mail: None,
             stages: Vec::new(),
@@ -111,6 +173,8 @@ impl ActivityPage {
             shows_all: false,
             older_runs_until: None,
             now: std::time::SystemTime::now(),
+            detail_focus: None,
+            reveal: None,
         }
     }
 
@@ -299,6 +363,21 @@ impl ActivityPage {
             .map_or(stamp.clone(), |(day, _clock)| day.to_owned())
     }
 
+    /// "14:02": the clock time of a moment.
+    pub fn clock(&self, at: i64) -> String {
+        use chrono::TimeZone as _;
+        if self.utc_times {
+            return chrono::DateTime::<chrono::Utc>::from_timestamp(at, 0)
+                .map(|when| when.format("%H:%M").to_string())
+                .unwrap_or_default();
+        }
+        chrono::Local
+            .timestamp_opt(at, 0)
+            .single()
+            .map(|when| when.format("%H:%M").to_string())
+            .unwrap_or_default()
+    }
+
     pub fn time_text(&self, at: Option<std::time::SystemTime>) -> String {
         if !self.utc_times {
             return ncrs_ui_kit::format::time(at);
@@ -341,17 +420,131 @@ impl ActivityPage {
         self.batches().iter().find(|batch| batch.run == run)
     }
 
-    pub fn toggle(&mut self, run: BatchId) {
-        match self.opened.iter().position(|open| *open == run) {
-            Some(at) => {
-                self.opened.remove(at);
+    pub fn view(&self) -> ActivityView {
+        self.view
+    }
+
+    pub fn switch_view(&mut self, view: ActivityView) {
+        self.view = view;
+        self.filter.clear();
+        self.detail_focus = None;
+    }
+
+    pub fn detail_focus(&self) -> Option<usize> {
+        self.detail_focus
+    }
+
+    pub fn set_detail_focus(&mut self, focus: Option<usize>) {
+        self.detail_focus = focus;
+    }
+
+    /// The journal shows that row under the cursor next: the view switches, a shut day opens.
+    pub fn reveal(&mut self, target: Reveal) {
+        self.switch_view(ActivityView::Journal);
+        if let Reveal::Run(run) = target {
+            if let Some(at) = self.batch(run).map(|batch| batch.at) {
+                self.set_day_open(self.day_of(at), true);
             }
-            None => self.opened.push(run),
+        }
+        self.reveal = Some(target);
+    }
+
+    pub fn take_reveal(&mut self) -> Option<Reveal> {
+        self.reveal.take()
+    }
+
+    pub fn filter(&self) -> &str {
+        &self.filter
+    }
+
+    pub fn set_filter(&mut self, filter: String) {
+        self.filter = filter;
+    }
+
+    /// The day a moment falls on, as a day number the days are told apart by.
+    pub fn day_of(&self, at: i64) -> i64 {
+        use chrono::{Datelike as _, TimeZone as _};
+        let day = if self.utc_times {
+            chrono::DateTime::<chrono::Utc>::from_timestamp(at, 0).map(|when| when.date_naive())
+        } else {
+            chrono::Local
+                .timestamp_opt(at, 0)
+                .single()
+                .map(|when| when.date_naive())
+        };
+        day.map_or(0, |date| i64::from(date.num_days_from_ce()))
+    }
+
+    /// The newest days with runs: open when the page opens, the older ones shut.
+    fn default_open_days(&self) -> Vec<i64> {
+        let mut days: Vec<i64> = self
+            .batches()
+            .iter()
+            .map(|batch| self.day_of(batch.at))
+            .collect();
+        days.sort_unstable_by(|first, second| second.cmp(first));
+        days.dedup();
+        days.truncate(OPEN_DAYS);
+        days
+    }
+
+    /// A day is open when it is one of the newest, or the user opened it, unless the user shut it.
+    pub fn day_is_open(&self, day: i64) -> bool {
+        self.default_open_days().contains(&day) != self.day_toggles.contains(&day)
+    }
+
+    pub fn set_day_open(&mut self, day: i64, open: bool) {
+        if self.day_is_open(day) == open {
+            return;
+        }
+        match self.day_toggles.iter().position(|turned| *turned == day) {
+            Some(at) => {
+                self.day_toggles.remove(at);
+            }
+            None => self.day_toggles.push(day),
         }
     }
 
-    pub fn is_folded_open(&self, run: BatchId) -> bool {
-        self.opened.contains(&run)
+    pub fn toggle_day(&mut self, day: i64) {
+        self.set_day_open(day, !self.day_is_open(day));
+    }
+
+    /// The question before a file goes back to a place that is taken opens.
+    pub fn ask_put_back(&mut self, ask: PutBackAsk) {
+        self.putting_back = Some(ask);
+    }
+
+    pub fn put_back_ask(&self) -> Option<&PutBackAsk> {
+        self.putting_back.as_ref()
+    }
+
+    pub fn cancel_put_back(&mut self) -> bool {
+        self.putting_back.take().is_some()
+    }
+
+    /// The run an undo just took back, for the line of its result in the detail.
+    pub fn result_run(&self) -> Option<BatchId> {
+        self.result_run
+    }
+
+    /// The rules whose mail the rule `rule` shares: the other rules that fit the same attachment.
+    pub fn overlapping_rule_names(&self, rule: RuleId) -> Vec<&str> {
+        self.rule_conflicts
+            .iter()
+            .filter_map(|(first, second)| {
+                let other = if *first == rule {
+                    *second
+                } else if *second == rule {
+                    *first
+                } else {
+                    return None;
+                };
+                self.stages
+                    .iter()
+                    .find(|stage| stage.rule == other)
+                    .map(|stage| stage.name.as_str())
+            })
+            .collect()
     }
 
     /// "Rückgängig" on a run: the question with its preview opens.
@@ -400,6 +593,7 @@ impl ActivityPage {
         Some(asked)
     }
 
+    /// The question before an undo is closed. True when one was up.
     pub fn cancel_undo(&mut self) -> bool {
         let mail = self.asking_mail.take().is_some();
         self.asking.take().is_some() || mail
@@ -423,6 +617,11 @@ impl ActivityPage {
 
     pub fn is_undoing(&self) -> bool {
         self.undoing
+    }
+
+    /// The run the page is taking back right now.
+    pub fn undoing_run(&self) -> Option<BatchId> {
+        self.undoing_run
     }
 
     pub fn undone(&mut self, report: &ActivityUndo) {
@@ -450,8 +649,10 @@ impl ActivityPage {
     /// mail that could not go back does.
     fn mark_taken_back(&mut self, report: &ActivityUndo) {
         let Some(run) = self.undoing_run.take() else {
+            self.result_run = None;
             return;
         };
+        self.result_run = Some(run);
         if !report.mails_left.is_empty() {
             return;
         }
@@ -485,7 +686,16 @@ impl ActivityPage {
     }
 
     pub fn dialog_is_open(&self) -> bool {
-        self.asking.is_some() || self.asking_mail.is_some() || !self.questions.is_empty()
+        self.asking.is_some() || self.asking_mail.is_some() || self.putting_back.is_some()
+    }
+
+    /// Enter answers the question that is up with its default, "Abbrechen". Not while the
+    /// keyboard is in the detail pane: there Enter presses the button it is on, and a question
+    /// in a dialog still takes it.
+    pub fn enter_cancels(&self) -> bool {
+        self.putting_back.is_some()
+            || ((self.asking.is_some() || self.asking_mail.is_some())
+                && self.detail_focus.is_none())
     }
 }
 
@@ -511,6 +721,7 @@ mod tests {
             undone_at: None,
             moves: Vec::new(),
             stayed: Vec::new(),
+            stayed_why: Vec::new(),
             name: None,
             mail: None,
         }
@@ -549,6 +760,7 @@ mod tests {
             filed_mails: 0,
             taken_back: 0,
             automatic_since: None,
+            spec: ncrs_index::RuleSpec::default(),
         }
     }
 

@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ncrs_fs::transfer::Progress;
@@ -18,10 +19,13 @@ use ncrs_intake::{canonical_path, hash_path};
 
 use super::{
     MailOutcome, MailRunAttachment, MailRunEntry, MailRunReport, MailRunRequest, MailServer,
-    MailServerError, MailUndoReport,
+    MailServerError, MailUndoReport, NameAnswer,
 };
 use crate::chat_work::{undo_run, undo_run_matching};
-use crate::execute::{open_run_batch, run_one, ExecutionItem, ItemOutcome, RunPlaces, SkipReason};
+use crate::execute::{
+    free_name_beside, open_run_batch, run_one, trash_replaced, ExecutionItem, ItemOutcome,
+    RunPlaces, SkipReason,
+};
 use crate::sorting::access::{text, SortingAccess};
 use crate::sorting::ready::TargetState;
 use crate::sorting::run::{is_usable, PlaceOutcome, RunError};
@@ -156,8 +160,8 @@ fn files_of_mail(
         batches.push(batch);
     }
     let mut written = Vec::new();
-    for part in batches {
-        for item in index.journal_items(part).map_err(text)? {
+    for part in &batches {
+        for item in index.journal_items(*part).map_err(text)? {
             let Some(document) = item.document_id else {
                 continue;
             };
@@ -167,6 +171,18 @@ fn files_of_mail(
                 .iter()
                 .any(|header| header.id == mail);
             if belongs {
+                written.push(item.to);
+            }
+        }
+    }
+    // A file the mail replaced went to the trash from the place its new file lies at.
+    let new_files = written.clone();
+    for part in &batches {
+        if index.batch_transfer(*part).map_err(text)? != Some(Transfer::Trash) {
+            continue;
+        }
+        for item in index.journal_items(*part).map_err(text)? {
+            if new_files.contains(&item.from) {
                 written.push(item.to);
             }
         }
@@ -287,30 +303,45 @@ fn count_oks(
 
 /// A folder of the system's temporary files that only the user can read, taken
 /// away again when the run is over.
-struct Staging {
+pub(in crate::sorting::mail_sorting) struct Staging {
     dir: PathBuf,
     staged: usize,
 }
 
 impl Staging {
-    fn new() -> Result<Self, String> {
+    pub(in crate::sorting::mail_sorting) fn new() -> Result<Self, String> {
+        // The clock ticks in microseconds on macOS, so two runs started at once had the same
+        // folder, wrote over each other's files and took the folder from under each other.
+        static STARTED: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_nanos());
-        let wanted = std::env::temp_dir().join(format!("ncrs-mail-{}-{stamp}", std::process::id()));
         let mut builder = fs::DirBuilder::new();
-        builder.recursive(true);
+        // A folder that is there already is an error, so it is never taken over.
+        builder.recursive(false);
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt as _;
             builder.mode(0o700)
         };
-        builder.create(&wanted).map_err(text)?;
+        let wanted = loop {
+            let run = STARTED.fetch_add(1, Ordering::Relaxed);
+            let wanted = std::env::temp_dir()
+                .join(format!("ncrs-mail-{}-{stamp}-{run}", std::process::id()));
+            match builder.create(&wanted) {
+                Ok(()) => break wanted,
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(err) => return Err(text(err)),
+            }
+        };
         let dir = canonical_path(&wanted).map_err(text)?;
         Ok(Self { dir, staged: 0 })
     }
 
-    fn put(&mut self, bytes: &[u8]) -> Result<PathBuf, String> {
+    pub(in crate::sorting::mail_sorting) fn put(
+        &mut self,
+        bytes: &[u8],
+    ) -> Result<PathBuf, String> {
         self.staged += 1;
         let path = self.dir.join(self.staged.to_string());
         fs::write(&path, bytes).map_err(text)?;
@@ -369,7 +400,7 @@ impl Job<'_> {
             .get(&entry.mail)
             .is_some_and(|places| places.contains(&entry.place));
         if !is_there {
-            return Ok(MailOutcome::ChangedSincePlan);
+            return Ok(MailOutcome::MovedAway);
         }
         let mut staged: Vec<(&MailRunAttachment, PathBuf)> = Vec::new();
         for attachment in entry
@@ -379,13 +410,13 @@ impl Job<'_> {
         {
             let bytes = match self.server.fetch_attachment(&entry.place, &attachment.part) {
                 Ok(bytes) => bytes,
-                Err(MailServerError::Gone) => return Ok(MailOutcome::ChangedSincePlan),
+                Err(MailServerError::Gone) => return Ok(MailOutcome::GoneOnServer),
                 Err(err) => return Ok(MailOutcome::ServerFailed(err)),
             };
             let path = self.staging.put(&bytes)?;
             match hash_path(&path) {
                 Ok(hash) if hash == attachment.hash => staged.push((attachment, path)),
-                Ok(_) => return Ok(MailOutcome::ChangedSincePlan),
+                Ok(_) => return Ok(MailOutcome::AttachmentChanged),
                 Err(err) => {
                     return Ok(MailOutcome::ServerFailed(MailServerError::Failed(
                         err.to_string(),
@@ -398,15 +429,11 @@ impl Job<'_> {
         for (attachment, from) in &staged {
             for (target, relative) in &attachment.places {
                 match self.place(target, relative, from, attachment)? {
-                    PlaceOutcome::Done => {
+                    (PlaceOutcome::Done, at) => {
                         files += 1;
-                        placed.extend(
-                            self.access
-                                .target(target)
-                                .map(|found| found.path.join(relative)),
-                        );
+                        placed.extend(at);
                     }
-                    problem => return Ok(MailOutcome::Incomplete(problem)),
+                    (problem, _) => return Ok(MailOutcome::Incomplete(problem)),
                 }
             }
         }
@@ -428,21 +455,31 @@ impl Job<'_> {
         relative: &Path,
         from: &Path,
         attachment: &MailRunAttachment,
-    ) -> Result<PlaceOutcome, String> {
+    ) -> Result<(PlaceOutcome, Option<PathBuf>), String> {
         let is_allowed = self.request.source.targets.contains(id) && is_usable(relative);
         let (Some(target), true) = (self.access.target(id), is_allowed) else {
-            return Ok(PlaceOutcome::BadPlace);
+            return Ok((PlaceOutcome::BadPlace, None));
         };
         if let TargetState::Waiting(reason) = self.access.target_state(id) {
-            return Ok(PlaceOutcome::Waiting(reason));
+            return Ok((PlaceOutcome::Waiting(reason), None));
         }
-        let to = target.path.join(relative);
+        let mut to = target.path.join(relative);
+        let mut replaces = false;
         if fs::symlink_metadata(&to).is_ok() {
             // What an earlier run or an earlier mail of this run wrote is there.
-            return Ok(match hash_path(&to) {
-                Ok(there) if there == attachment.hash => PlaceOutcome::Done,
-                _ => PlaceOutcome::Skipped(SkipReason::TargetExists),
-            });
+            if hash_path(&to).is_ok_and(|there| there == attachment.hash) {
+                return Ok((PlaceOutcome::Done, Some(to)));
+            }
+            match attachment.on_taken {
+                None => return Ok((PlaceOutcome::Skipped(SkipReason::TargetExists), None)),
+                Some(NameAnswer::Suffix) => to = free_name_beside(&to),
+                Some(NameAnswer::Replace) => {
+                    if let Some(reason) = self.trash_old(&target.path, &to)? {
+                        return Ok((PlaceOutcome::Skipped(reason), None));
+                    }
+                    replaces = true;
+                }
+            }
         }
         let places = RunPlaces {
             source: &self.staging.dir,
@@ -458,11 +495,14 @@ impl Job<'_> {
             // place of the document, nor the undo ask for it.
             duplicate: true,
         };
+        // The undo takes the batches back last to first: after a replacement the new file
+        // has a batch of its own that is newer than the one that holds the old file's trash.
         let open = self
             .batches
             .iter()
             .find(|batch| batch.target.as_ref() == Some(id))
-            .map(|batch| batch.id);
+            .map(|batch| batch.id)
+            .filter(|_| !replaces);
         let run = self.batches.first().map(|batch| batch.id);
         let (batch, outcome) = self.access.with_index(|index| {
             let batch = match open {
@@ -489,9 +529,31 @@ impl Job<'_> {
         }
         // An error leaves the journal entry `pending` for `reconcile`.
         match outcome.map_err(text)? {
-            ItemOutcome::Moved => Ok(PlaceOutcome::Done),
-            ItemOutcome::Skipped(reason) => Ok(PlaceOutcome::Skipped(reason)),
+            ItemOutcome::Moved => Ok((PlaceOutcome::Done, Some(item.to))),
+            ItemOutcome::Skipped(reason) => Ok((PlaceOutcome::Skipped(reason), None)),
         }
+    }
+
+    /// The file that lies at `old` goes to the trash as a batch of the run; the reason when it
+    /// could not.
+    fn trash_old(&mut self, root: &Path, old: &Path) -> Result<Option<SkipReason>, String> {
+        if self.batches.is_empty() {
+            self.run_batch()?;
+        }
+        let run = self.batches.first().map(|batch| batch.id);
+        let name = &self.request.name;
+        let automatic = self.request.automatic;
+        let trash = self.access.trash.as_ref();
+        self.access.with_index(|index| {
+            let trashed = trash_replaced(index, name, root, old, trash).map_err(text)?;
+            index
+                .join_run(trashed.batch, run.unwrap_or(trashed.batch))
+                .map_err(text)?;
+            index
+                .record_mail_run(trashed.batch, automatic)
+                .map_err(text)?;
+            Ok(trashed.refused)
+        })
     }
 
     /// The files are filed; a mail the server does not move stays.
@@ -561,5 +623,21 @@ impl Job<'_> {
                 .with_index(|index| index.finish_batch(batch.id).map_err(text))?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Staging;
+
+    #[test]
+    fn two_runs_started_at_once_never_share_a_staging_folder() {
+        let stagings: Vec<Staging> = std::iter::repeat_with(|| Staging::new().unwrap())
+            .take(64)
+            .collect();
+        let mut folders: Vec<_> = stagings.iter().map(|staging| staging.dir.clone()).collect();
+        folders.sort();
+        folders.dedup();
+        assert_eq!(folders.len(), stagings.len());
     }
 }

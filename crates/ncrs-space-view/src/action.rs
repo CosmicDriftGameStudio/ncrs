@@ -11,8 +11,6 @@ use ncrs_space::{RunLog, Scan};
 pub enum Action {
     /// Show this folder in the active file panel.
     ShowInPanel(PathBuf),
-    /// Open the Hermes chat on the space card.
-    AskHermes,
     /// Ask the user for access to the home folder (the sandbox build); the tab measures again once it is given.
     GrantHome,
     /// A measure finished: Hermes and the Monitor read the same numbers.

@@ -28,7 +28,7 @@ pub fn compare_bar<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let line = row![
         small(title.to_owned(), palette.text),
-        figures_and_controls(tallies, controls),
+        figures_and_controls(tallies, controls, palette.dim_text),
     ]
     .spacing(HINT_GAP)
     .align_y(alignment::Vertical::Center);
@@ -52,7 +52,7 @@ pub fn mode_tally_bar<'a, M: Clone + 'a>(
     controls: Vec<Element<'a, M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let rest = container(figures_and_controls(tallies, controls))
+    let rest = container(figures_and_controls(tallies, controls, palette.dim_text))
         .padding([0.0, ROW_PADDING_X])
         .width(Length::Fill)
         .clip(true);
@@ -75,10 +75,15 @@ fn small<'a>(content: String, color: Color) -> text::Text<'a> {
 fn figures_and_controls<'a, M: 'a>(
     tallies: Vec<Tally>,
     controls: Vec<Element<'a, M>>,
+    separator_color: Color,
 ) -> Row<'a, M> {
-    let figures = tallies
-        .into_iter()
-        .map(|tally| small(tally.text, tally.color).into());
+    let mut figures: Vec<Element<'a, M>> = Vec::new();
+    for (at, tally) in tallies.into_iter().enumerate() {
+        if at > 0 {
+            figures.push(small("\u{b7}".to_owned(), separator_color).into());
+        }
+        figures.push(small(tally.text, tally.color).into());
+    }
     row![
         Row::with_children(figures).spacing(HINT_GAP),
         Space::new().width(Length::Fill),

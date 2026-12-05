@@ -43,17 +43,25 @@ pub struct OutlookJob {
 pub struct OutlookTokens {
     pub access: Secret,
     pub refresh: Secret,
+    /// The address the browser sign-in was for, when Microsoft named one.
+    pub address: Option<String>,
 }
 
-/// Connects, signs in and lists the folders. Blocks: run it on the blocking pool.
+/// Connects, signs in and lists the folders; with a password it signs in to the outgoing server
+/// as well, so a mailbox that reads but cannot send is found now. Blocks: run it on the
+/// blocking pool.
 pub fn check_connection(job: &CheckJob) -> Result<Vec<FolderName>, MailError> {
     let credential = match &job.login {
         Login::AppPassword(secret) => Credential::AppPassword(secret.expose()),
         Login::AccessToken(secret) => Credential::AccessToken(secret.expose()),
     };
-    Handle::current()
-        .block_on(ncrs_mail::test_connection(&job.account, &credential))
-        .map(|info| info.folders)
+    Handle::current().block_on(async {
+        let info = ncrs_mail::test_connection(&job.account, &credential).await?;
+        if matches!(job.login, Login::AppPassword(_)) {
+            ncrs_mail::test_send_login(&job.account, &credential).await?;
+        }
+        Ok(info.folders)
+    })
 }
 
 /// Opens the browser at Microsoft and waits for it to come back. Blocks: run it
@@ -100,6 +108,7 @@ pub fn sign_in_outlook(job: &OutlookJob) -> Result<OutlookTokens, MailError> {
     Ok(OutlookTokens {
         access: Secret::new(tokens.access_token.to_string()),
         refresh: Secret::new(refresh.to_string()),
+        address: tokens.signed_in_address,
     })
 }
 

@@ -76,6 +76,7 @@ pub fn view<'a>(
             field,
             status: status.to_owned(),
             rows: rows.collect(),
+            more_below: visible.end < command_palette.rows().len(),
             on_close: CommandPaletteMessage::Close,
         },
         window,

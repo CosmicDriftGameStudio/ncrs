@@ -136,7 +136,11 @@ mod about_tests;
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
 #[cfg(test)]
+mod config_reload_tests;
+#[cfg(test)]
 mod grant_tests;
+#[cfg(test)]
+mod mail_panels_tests;
 mod mail_tests;
 #[cfg(test)]
 mod open_file_tests;
@@ -144,8 +148,9 @@ mod open_file_tests;
 mod remote_panel_tests;
 #[cfg(test)]
 mod repos_tests;
-mod space_tests;
 #[cfg(test)]
+mod settings_folders_tests;
+mod space_tests;
 mod store_tests;
 #[cfg(test)]
 mod terminal_tests;
@@ -164,8 +169,6 @@ mod folder_size_tests;
 #[cfg(test)]
 mod handoff_tests;
 #[cfg(test)]
-mod hermes_chat_ai_tests;
-#[cfg(test)]
 mod hermes_model_order_tests;
 #[cfg(test)]
 mod hermes_roles_and_off_tests;
@@ -173,16 +176,10 @@ mod hermes_roles_and_off_tests;
 mod receiver_stream_tests;
 
 #[cfg(test)]
-#[cfg(test)]
-mod hermes_chat_areas_ui_tests;
-#[cfg(test)]
-mod hermes_chat_ui_tests;
-mod hermes_flow_matrix_shots;
-#[cfg(test)]
 mod hermes_protection_tests;
-mod hermes_real_model_tests;
 #[cfg(test)]
 mod hit_list_tests;
+mod index_setup_tests;
 #[cfg(test)]
 mod monitor_tests;
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
@@ -190,9 +187,7 @@ mod monitor_tests;
 #[cfg(test)]
 mod conflict_folder_ui_tests;
 #[cfg(test)]
-mod hermes_tab_tests;
 #[cfg(test)]
-mod hermes_tab_ui_tests;
 #[cfg(test)]
 mod one_concept_ui_tests;
 #[cfg(test)]

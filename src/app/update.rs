@@ -134,7 +134,6 @@ fn leaves_bar_fields(message: &Message) -> bool {
             | Message::Panel(PanelMessage::RowActivated { .. })
             | Message::Transfer(_)
             | Message::OpenSearch
-            | Message::HermesChat(HermesChatMessage::Open)
             | Message::QuickOpen(QuickOpenMessage::Open)
             | Message::CommandPalette(CommandPaletteMessage::Toggle)
             | Message::KeyBindings(KeyBindingsMessage::Open)
@@ -149,6 +148,7 @@ fn leaves_bar_fields(message: &Message) -> bool {
             | Message::Compare(CompareMessage::Open)
             | Message::Settings(_)
             | Message::FilingStatus(FilingStatusMessage::Open)
+            | Message::FilingStatus(FilingStatusMessage::OpenQuestion)
             | Message::Files(MenuMessage::ContextMenuAt { .. })
             | Message::Files(MenuMessage::ContextMenuKey)
             | Message::CopyToClipboard(_)
@@ -195,7 +195,7 @@ impl App {
         };
         self.refit_for_favourites_bar();
         self.refresh_special_folders();
-        let chat = self.tell_chat_hermes_is_ready();
+        self.sync_mail_focus();
         // The keyboard subscription cannot see `&self`, so it reads the routing
         // state from a cell kept current here. This runs last: published any
         // earlier, the cell would describe the state from before the message
@@ -204,7 +204,7 @@ impl App {
         self.publish_key_state();
         #[cfg(target_os = "macos")]
         native_menu::sync(self.lang, &self.keymap, self.menu_state());
-        Task::batch([task, compare, repos, chat])
+        Task::batch([task, compare, repos])
     }
 
     fn update_message(&mut self, message: Message) -> Task<Message> {
@@ -316,9 +316,40 @@ impl App {
             // A tick from the copy on the blocking thread. The only thing the
             // status bar needs, and nothing more.
             Message::JobProgress(tick) => {
+                self.ops.note_tick(&tick, std::time::Instant::now());
                 self.job_progress = Some(tick);
                 Task::none()
             }
+
+            Message::OpenAccounts => {
+                self.show_setting(crate::messages::SettingsFeature::Servers, None)
+            }
+
+            Message::OpenConfigFile => {
+                let config_file = match &self.config_problem {
+                    Some(problem) => Some(problem.path().to_path_buf()),
+                    None => self.config_path.clone(),
+                };
+                let broken_line = match &self.config_problem {
+                    Some(ConfigProblem::Invalid(error)) => {
+                        error.line().and_then(|line| u64::try_from(line).ok())
+                    }
+                    _ => None,
+                };
+                if let Some(path) = config_file {
+                    self.launch_external(
+                        fs::OpenKind::Edit,
+                        path,
+                        broken_line,
+                        CopyOf::Nothing,
+                        false,
+                    );
+                }
+                Task::none()
+            }
+
+            Message::ReloadConfig => self.reload_config(),
+            Message::ConfigWatchTick => self.watch_config(),
 
             Message::DismissConfigError => {
                 self.config_error = None;
@@ -449,8 +480,6 @@ impl App {
             }
             Message::OpenSearch => self.open_search(),
             Message::Search(search) => self.update_search(search),
-            Message::HermesChat(chat) => self.update_hermes_chat(chat),
-            Message::HermesChatToCommandLine => self.hermes_chat_to_command_line(),
             Message::QuickOpen(quick_open) => self.update_quick_open(quick_open),
             Message::CommandPalette(command_palette) => {
                 self.update_command_palette(command_palette)
@@ -500,7 +529,6 @@ impl App {
                 self.space_hint_measured(volume);
                 Task::none()
             }
-            Message::SpaceHermesMeasured(scan) => self.space_measured_for_chat(scan),
             Message::SpaceTrashed {
                 paths,
                 failed,
@@ -513,7 +541,6 @@ impl App {
                 Task::none()
             }
             Message::SpaceUndone { undone, left } => self.space_undone(undone, left),
-            Message::HermesChatKey(key) => self.hermes_chat_key(key),
             Message::GitView(id, git_message) => self.update_git_tab(id, git_message),
             Message::GitAsked(request) => self.route_git_request(request),
             Message::GitFetchDue => self.fetch_git_tabs_in_background(),
@@ -544,12 +571,35 @@ impl App {
             Message::Settings(SettingsMessage::Close) => {
                 match ncrs_hermes_ui::close_dialog(&mut self.hermes) {
                     Some(closed) => closed.map(Message::from),
+                    None if self
+                        .hermes
+                        .tags
+                        .as_mut()
+                        .is_some_and(|page| page.close_row_menu() || page.dismiss_problem()) =>
+                    {
+                        Task::none()
+                    }
                     None => self.update_settings(SettingsMessage::Close),
                 }
             }
             Message::Settings(SettingsMessage::FocusKey(key)) => self.settings_focus_key(key),
+            Message::OpenTagsRowMenu => self.open_tags_row_menu(),
             Message::Settings(settings_message) => self.update_settings(settings_message),
             plain @ Message::Filing(_) => self.update_hermes_plain(plain),
+            Message::FilingStatus(FilingStatusMessage::OpenQuestion) => {
+                let open_message = match self
+                    .active_panel()
+                    .selected_entry()
+                    .filter(|cursor| self.hermes.hermes_column.is_question(&cursor.path))
+                {
+                    Some(cursor) => FilingStatusMessage::OpenQuestionOf(cursor.path.clone()),
+                    None => FilingStatusMessage::Open,
+                };
+                self.update_hermes_plain(Message::FilingStatus(open_message))
+            }
+            Message::FilingStatus(FilingStatusMessage::CursorKey(key)) => {
+                self.update_read_error_cursor_key(key)
+            }
             plain @ Message::FilingStatus(_) => self.update_hermes_plain(plain),
             plain @ Message::HermesColumn(_) => self.update_hermes_plain(plain),
             plain @ Message::HermesOverview(_) => self.update_hermes_plain(plain),

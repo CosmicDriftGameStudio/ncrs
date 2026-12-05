@@ -3,6 +3,7 @@
 //! attachment bytes do not, the file is fetched when it is needed.
 
 use std::fmt;
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use ncrs_index::{DocumentId, IndexError};
@@ -21,7 +22,7 @@ pub use actions::{
     append_draft, append_sent, fetch_attachment, find_uid_by_message_id, mark_seen, move_to,
     restore, to_trash, trash_folder,
 };
-pub use folder::{sync_folder, sync_folder_at};
+pub use folder::{sync_folder, sync_folder_at, SILENCE};
 #[cfg(feature = "test-support")]
 pub use session::open_session_plain;
 pub use session::{open_session, ImapSession};
@@ -51,6 +52,8 @@ pub struct Progress {
 /// found gone), and who hears of every batch that was read.
 pub struct RunOptions<'a> {
     pub now: DateTime<Utc>,
+    /// How long the server may stay silent in a fetch before the run ends with `TimedOut`.
+    pub silence: Duration,
     pub on_progress: &'a mut (dyn FnMut(Progress) + Send),
 }
 

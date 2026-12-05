@@ -1,7 +1,7 @@
 //! The drive menu for Alt+F1 and Alt+F2: one row per place, the highlighted one
 //! is where Enter goes. Below the drives come the favourite folders.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use iced::widget::{column, Column};
 use iced::{Element, Size};
@@ -11,6 +11,7 @@ use ncrs_fs::remote::ServerId;
 use ncrs_fs::Volume;
 use ncrs_i18n::{fill_template, FuturamaName, Language, Msg};
 use ncrs_ui_kit::frame::{self, DialogSize, Frame, KeyHints, PageHint};
+use ncrs_ui_kit::kit::ENTER_KEY;
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::place_row_alert::place_row_alert;
 use ncrs_ui_kit::theme::{font_size, spacing};
@@ -121,7 +122,7 @@ impl MailboxRow {
                     &[("{count}", &format::grouped(*count as u64, lang))],
                 )
             ),
-            MailboxState::Trouble(word) => format!("{word} \u{b7} {}", self.address),
+            MailboxState::Trouble(word) => word.clone(),
         }
     }
 }
@@ -137,27 +138,38 @@ pub struct ServerRow {
     pub connected: bool,
 }
 
-const SERVER_HINTS: &[PageHint] = &[PageHint {
-    key: if cfg!(target_os = "macos") {
-        "⌫"
-    } else {
-        "Del"
+const OPEN_HINT: PageHint = PageHint {
+    key: ENTER_KEY,
+    verb: Msg::VolumesHintOpen,
+};
+
+const SERVER_HINTS: &[PageHint] = &[
+    OPEN_HINT,
+    PageHint {
+        key: if cfg!(target_os = "macos") {
+            "⌫"
+        } else {
+            "Del"
+        },
+        verb: Msg::VolumesHintDisconnect,
     },
-    verb: Msg::VolumesHintDisconnect,
-}];
+];
 
 /// The footer names the key that removes a favourite only while one is
 /// highlighted.
-const FAVOURITE_HINTS: &[PageHint] = &[PageHint {
-    // The Mac key that sends Backspace is labelled ⌫ and has no Del.
-    key: if cfg!(target_os = "macos") {
-        "⌫"
-    } else {
-        "Del"
+const FAVOURITE_HINTS: &[PageHint] = &[
+    OPEN_HINT,
+    PageHint {
+        // The Mac key that sends Backspace is labelled ⌫ and has no Del.
+        key: if cfg!(target_os = "macos") {
+            "⌫"
+        } else {
+            "Del"
+        },
+        verb: Msg::VolumesHintRemoveFavourite,
     },
-    verb: Msg::VolumesHintRemoveFavourite,
-}];
-const NO_HINTS: &[PageHint] = &[];
+];
+const NO_HINTS: &[PageHint] = &[OPEN_HINT];
 
 /// Index of the first line shown when the line at `position` is highlighted:
 /// the window only moves once the highlight would leave it. Lines are the
@@ -201,6 +213,8 @@ pub struct MenuRows<'a> {
     pub servers: &'a [ServerRow],
     /// The last row: the trash, named for what this build can show of it.
     pub trash: Option<Msg>,
+    /// Paths under it are shown with `~`, which leaves more room for the folder name.
+    pub home: &'a Path,
 }
 
 /// What a click on a row and closing the menu send.
@@ -213,6 +227,10 @@ impl<Message> std::fmt::Debug for MenuMessages<'_, Message> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("MenuMessages").finish_non_exhaustive()
     }
+}
+
+fn home_shortened(path: &str, home: &Path) -> String {
+    format::home_relative(Path::new(path), home)
 }
 
 /// How many characters of a row's text fit into `width`: measured at the size the rows draw
@@ -239,6 +257,7 @@ pub fn view<'a, Message: Clone + 'a>(
         mailboxes,
         servers,
         trash,
+        home,
     } = listed;
     let (subtitle, theme_name) = match side {
         PanelSide::Left => (Msg::VolumesSubtitleLeft, FuturamaName::ActionDriveMenuLeft),
@@ -323,13 +342,10 @@ pub fn view<'a, Message: Clone + 'a>(
                 Line::Mailbox(index, row) => {
                     if let MailboxState::Trouble(word) = &row.state {
                         let alert = format::ellipsize_end(word, path_chars);
-                        const SEPARATOR: &str = " \u{b7} ";
-                        let left = path_chars
-                            .saturating_sub(alert.chars().count() + SEPARATOR.chars().count());
                         return place_row_alert(
                             format::ellipsize_end(&row.shown_name(lang), name_chars),
                             alert,
-                            format!("{SEPARATOR}{}", format::ellipsize_end(&row.address, left)),
+                            String::new(),
                             index == selected,
                             on_click(index),
                             palette,
@@ -354,7 +370,7 @@ pub fn view<'a, Message: Clone + 'a>(
             };
             kit::place_row(
                 shown_name,
-                format::ellipsize_keeping_folder(&path, path_chars),
+                format::ellipsize_path_middle(&home_shortened(&path, home), path_chars),
                 present,
                 is_selected,
                 on_click(index),
@@ -379,7 +395,10 @@ pub fn view<'a, Message: Clone + 'a>(
     .title_theme(lang.futurama_name(theme_name))
     .on_close(on_close)
     // Enter goes to the highlighted row, which the content defines.
-    .hints(KeyHints::default())
+    .hints(KeyHints {
+        enter: true,
+        ..KeyHints::default()
+    })
     .page_hints(if on_favourite {
         FAVOURITE_HINTS
     } else if on_connected_server {
@@ -406,11 +425,11 @@ mod tests {
     }
 
     #[test]
-    fn an_account_in_trouble_carries_its_state_word_before_the_address() {
+    fn an_account_in_trouble_shows_only_its_state_word() {
         let detail =
             row(MailboxState::Trouble("Passwort abgelehnt".into())).shown_detail(Language::German);
 
-        assert_eq!(detail, "Passwort abgelehnt \u{b7} marc@firma.test");
+        assert_eq!(detail, "Passwort abgelehnt");
     }
 
     #[test]

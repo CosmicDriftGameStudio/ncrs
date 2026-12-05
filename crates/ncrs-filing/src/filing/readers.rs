@@ -32,6 +32,13 @@ impl HermesCountsReader {
             .collect()
     }
 
+    /// Every path Hermes leaves alone, for the group of exclusions on the read errors page.
+    pub fn excluded_paths(&self) -> Result<Vec<std::path::PathBuf>, String> {
+        let guard = lock(&self.slot);
+        let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
+        index.all_excluded_paths().map_err(|err| err.to_string())
+    }
+
     pub fn read(self) -> Result<HermesCounts, String> {
         let guard = lock(&self.slot);
         let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;

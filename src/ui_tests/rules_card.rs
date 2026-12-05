@@ -152,7 +152,7 @@ fn the_page_lists_the_rules_with_their_buttons_in_the_row() {
         "Telekom-Rechnungen",
         "Strom",
         "Erinnerungen",
-        "12 hits",
+        "12 filed",
         "off",
         "↑",
         "↓",
@@ -165,8 +165,11 @@ fn the_page_lists_the_rules_with_their_buttons_in_the_row() {
 
 #[test]
 fn a_target_without_rules_says_so() {
-    assert!(shows(empty(), "No scheme yet."));
-    assert!(!shows(three_rules(), "No scheme yet."));
+    assert!(shows(empty(), "No rules yet. Hermes can suggest some."));
+    assert!(!shows(
+        three_rules(),
+        "No rules yet. Hermes can suggest some."
+    ));
 }
 
 #[test]
@@ -423,6 +426,8 @@ fn with_tried_form() -> RulesPage {
         ],
         more: 0,
         no_text: 2,
+        placed: 3,
+        stays: 3,
     });
     page
 }

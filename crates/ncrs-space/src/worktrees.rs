@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use ncrs_core::FolderSize;
 use ncrs_git::{
@@ -10,7 +10,7 @@ use ncrs_git::{
     RefsOverview, RemoteState,
 };
 
-use crate::checks::{check_subject, ProcessSource, Skip, Subject, UnknownUse};
+use crate::checks::{check_subject, InUsePolicy, ProcessSource, Skip, Subject, UnknownUse};
 use crate::log::{LogRow, RunLog};
 
 /// A linked worktree whose branch is merged, without local changes or unpushed commits.
@@ -169,73 +169,169 @@ fn new_root(path: &Path) -> WorktreeRoot {
 }
 
 /// Blocking. Reads only what is known locally, no fetch. A repository that cannot be read is left out.
-pub fn merged_worktrees(repos: &[PathBuf], stop: &AtomicBool) -> Vec<WorktreeSpace> {
-    collect(repos, stop, false).merged
+pub fn merged_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> Vec<WorktreeSpace> {
+    collect(repos, stop, false, Duration::MAX, &mut |_| {}).merged
 }
 
 /// [`merged_worktrees`] and the worktrees that stay, measured, with their reasons.
-pub fn scan_worktrees(repos: &[PathBuf], stop: &AtomicBool) -> WorktreeScan {
-    collect(repos, stop, true)
+pub fn scan_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> WorktreeScan {
+    scan_worktrees_reporting(repos, stop, Duration::MAX, &mut |_| {})
 }
 
-fn collect(repos: &[PathBuf], stop: &AtomicBool, with_kept: bool) -> WorktreeScan {
-    // ponytail: git reads one repository without a stop; `stop` is checked between repositories and worktrees.
-    let unstoppable = Arc::new(AtomicBool::new(false));
-    let mut found = WorktreeScan::default();
+/// [`scan_worktrees`] that calls `on_running` with the bytes of all worktrees counted so far,
+/// at most every `report_every`. The bytes only grow.
+pub fn scan_worktrees_reporting(
+    repos: &[PathBuf],
+    stop: &Arc<AtomicBool>,
+    report_every: Duration,
+    on_running: &mut impl FnMut(u64),
+) -> WorktreeScan {
+    collect(repos, stop, true, report_every, on_running)
+}
+
+/// A linked worktree git has judged but nobody has measured yet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgedWorktree {
+    pub repo: PathBuf,
+    pub path: PathBuf,
+    pub branch: Option<String>,
+    pub ignored_files: Vec<String>,
+    /// `None`: merged, clean and without ignored files, so it can go.
+    pub stays: Option<KeptWhy>,
+}
+
+impl JudgedWorktree {
+    pub fn can_go(&self) -> bool {
+        self.stays.is_none() && self.ignored_files.is_empty()
+    }
+
+    /// Blocking. `None` when stopped. `counted` is added to every report of `on_running`;
+    /// `known` gives the size of folders measured before, which are not read again.
+    pub fn measure(
+        self,
+        stop: &Arc<AtomicBool>,
+        report_every: Duration,
+        counted: u64,
+        known: &dyn Fn(&Path) -> Option<FolderSize>,
+        on_running: &mut impl FnMut(u64),
+    ) -> Option<MeasuredWorktree> {
+        let rules = ncrs_fs::WalkRules {
+            skip: &|_| false,
+            known,
+        };
+        let size = crate::limited::measure_within(
+            &self.path,
+            stop,
+            0,
+            crate::limited::PLACE_LIMIT,
+            report_every,
+            &rules,
+            |bytes, _| on_running(counted.saturating_add(bytes)),
+        )?
+        .total;
+        let modified = modified_of(&self.path);
+        if self.can_go() {
+            return Some(MeasuredWorktree::Merged(WorktreeSpace {
+                repo: self.repo,
+                branch: self.branch.unwrap_or_default(),
+                path: self.path,
+                size,
+                modified,
+                ignored_files: self.ignored_files,
+            }));
+        }
+        let why = self.stays.unwrap_or(KeptWhy::IgnoredFiles);
+        Some(MeasuredWorktree::Kept(KeptWorktree {
+            repo: self.repo,
+            path: self.path,
+            branch: self.branch,
+            size,
+            modified,
+            why,
+        }))
+    }
+}
+
+/// A [`JudgedWorktree`] with its size.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MeasuredWorktree {
+    Merged(WorktreeSpace),
+    Kept(KeptWorktree),
+}
+
+impl MeasuredWorktree {
+    pub const fn bytes(&self) -> u64 {
+        match self {
+            Self::Merged(worktree) => worktree.size.bytes,
+            Self::Kept(kept) => kept.size.bytes,
+        }
+    }
+}
+
+/// Blocking. Asks git about every linked worktree of the repositories, measures nothing, so it is
+/// quick. Stops between repositories.
+pub fn judge_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> Vec<JudgedWorktree> {
+    let mut judged: Vec<JudgedWorktree> = Vec::new();
+    let mut staying: Vec<JudgedWorktree> = Vec::new();
     for repo in main_folders(repos) {
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        let Some((list, overview)) = judged_in(&repo, &unstoppable) else {
+        let Some((list, overview)) = judged_in(&repo, stop) else {
             continue;
         };
-        for worktree in list.worktrees {
-            let Some(size) = ncrs_fs::measure_folder(&worktree.path, stop) else {
-                return found;
-            };
-            let modified = modified_of(&worktree.path);
-            if !worktree.ignored_files.is_empty() {
-                if with_kept {
-                    found.kept.push(KeptWorktree {
-                        repo: repo.clone(),
-                        branch: Some(worktree.branch.name),
-                        path: worktree.path,
-                        size,
-                        modified,
-                        why: KeptWhy::IgnoredFiles,
-                    });
-                }
-                continue;
-            }
-            found.merged.push(WorktreeSpace {
-                repo: repo.clone(),
-                branch: worktree.branch.name,
-                path: worktree.path,
-                size,
-                modified,
-                ignored_files: worktree.ignored_files,
-            });
+        if stop.load(Ordering::Relaxed) {
+            break;
         }
-        if !with_kept {
-            continue;
+        for worktree in list.worktrees {
+            judged.push(JudgedWorktree {
+                repo: repo.clone(),
+                path: worktree.path,
+                branch: Some(worktree.branch.name),
+                ignored_files: worktree.ignored_files,
+                stays: None,
+            });
         }
         for kept in list.kept.into_iter().filter(|kept| kept.is_worktree) {
             let path = PathBuf::from(&kept.name);
-            let Some(size) = ncrs_fs::measure_folder(&path, stop) else {
-                return found;
-            };
-            found.kept.push(KeptWorktree {
+            staying.push(JudgedWorktree {
                 repo: repo.clone(),
                 branch: overview
                     .worktrees
                     .iter()
                     .find(|worktree| worktree.path == path)
                     .and_then(|worktree| worktree.branch.clone()),
-                modified: modified_of(&path),
-                why: KeptWhy::of(kept.why),
                 path,
-                size,
+                ignored_files: Vec::new(),
+                stays: Some(KeptWhy::of(kept.why)),
             });
+        }
+    }
+    judged.extend(staying);
+    judged
+}
+
+fn collect(
+    repos: &[PathBuf],
+    stop: &Arc<AtomicBool>,
+    with_kept: bool,
+    report_every: Duration,
+    on_running: &mut impl FnMut(u64),
+) -> WorktreeScan {
+    let mut counted: u64 = 0;
+    let mut found = WorktreeScan::default();
+    for judged in judge_worktrees(repos, stop) {
+        if !with_kept && !judged.can_go() {
+            continue;
+        }
+        let Some(measured) = judged.measure(stop, report_every, counted, &|_| None, on_running)
+        else {
+            return found;
+        };
+        counted = counted.saturating_add(measured.bytes());
+        match measured {
+            MeasuredWorktree::Merged(worktree) => found.merged.push(worktree),
+            MeasuredWorktree::Kept(kept) => found.kept.push(kept),
         }
     }
     found
@@ -255,19 +351,41 @@ pub fn remove_worktrees(
     unknown: UnknownUse,
     stop: &Arc<AtomicBool>,
 ) -> RunLog {
+    remove_worktrees_reporting(
+        worktrees,
+        probes,
+        unknown,
+        InUsePolicy::Respect,
+        stop,
+        |_| {},
+    )
+}
+
+/// [`remove_worktrees`] that hands over each row as soon as the worktree is done, and that
+/// can leave the in-use check out for worktrees the user chose to remove anyway.
+pub fn remove_worktrees_reporting(
+    worktrees: &[WorktreeSpace],
+    probes: &dyn ProcessSource,
+    unknown: UnknownUse,
+    in_use: InUsePolicy,
+    stop: &Arc<AtomicBool>,
+    mut on_row: impl FnMut(&LogRow),
+) -> RunLog {
     let mut log = RunLog::new(SystemTime::now());
     for worktree in worktrees {
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        let (outcome, use_checked) = remove_one(worktree, probes, unknown, stop);
-        log.rows.push(LogRow {
+        let (outcome, use_checked) = remove_one(worktree, probes, unknown, in_use, stop);
+        let row = LogRow {
             path: worktree.path.clone(),
             size: worktree.size.bytes,
             use_checked,
             last_used: worktree.modified,
             outcome,
-        });
+        };
+        on_row(&row);
+        log.rows.push(row);
     }
     log.finished = SystemTime::now();
     log
@@ -278,6 +396,7 @@ fn remove_one(
     worktree: &WorktreeSpace,
     probes: &dyn ProcessSource,
     unknown: UnknownUse,
+    in_use: InUsePolicy,
     stop: &Arc<AtomicBool>,
 ) -> (Result<u64, Skip>, bool) {
     let checked = check_subject(
@@ -287,6 +406,7 @@ fn remove_one(
             bytes: Some(worktree.size.bytes),
             modified: worktree.modified,
             device: None,
+            in_use,
         },
         probes,
         unknown,

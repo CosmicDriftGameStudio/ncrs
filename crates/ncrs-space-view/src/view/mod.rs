@@ -19,12 +19,14 @@ mod rules;
 use iced::widget::{column, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::{fill_template, Msg};
+use ncrs_space::Group;
 use ncrs_ui_kit::kit::scrim;
-use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
+use ncrs_ui_kit::page_status_bar::{page_status_bar, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
     menu_rows_height, popup_layer, popup_menu_rows, popup_under_row, MenuRow, PopupEntry,
     RightPress, RowAnchor, POPUP_MENU_WIDTH,
 };
+use ncrs_ui_kit::size_row::SIZE_ROW_COMPACT;
 use ncrs_ui_kit::theme::{self, size};
 
 use crate::confirm::ConfirmKind;
@@ -76,7 +78,7 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
     let mut content_top = 0.0;
     for item in state.items() {
         let at_cursor = match item {
-            Item::Head(_) => false,
+            Item::Head(_) | Item::Small(_) => false,
             Item::Row(place) => {
                 state.rows().get(place).map(|row| row.path.as_path()) == state.menu_path()
             }
@@ -86,15 +88,19 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
         }
         content_top += match item {
             Item::Head(_) => size::SECTION_HEAD,
-            Item::Row(_) => size::SIZE_ROW,
+            Item::Row(_) | Item::Small(_) => SIZE_ROW_COMPACT,
         };
     }
     popup_under_row(
         RowAnchor {
             window_height: ctx.window.height,
-            list_top: LIST_TOP,
+            list_top: if state.in_run_view() {
+                LIST_TOP
+            } else {
+                LIST_TOP + size::SUMMARY_HEAD
+            },
             below_list: BELOW_LIST,
-            row_height: size::SIZE_ROW,
+            row_height: SIZE_ROW_COMPACT,
             row_offset: content_top,
             scroll: state.list_scroll,
         },
@@ -117,7 +123,7 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
             ctx.lang.text(Msg::SpaceKeyNameTab).to_owned(),
             Msg::SpaceKeyNextButton,
         )];
-        if ask.offers_worktrees(ctx.store_build) {
+        if ask.offers_worktrees(ctx.store_build) || ask.asks_about_in_use() {
             hints.push((
                 ctx.lang.text(Msg::SpaceKeyNameSpace).to_owned(),
                 Msg::SpaceKeyCheck,
@@ -143,16 +149,19 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     if state.result().is_some() {
         let mut hints = vec![
             ("\u{2191}\u{2193}".to_owned(), Msg::SpaceKeyChoose),
+            (space_key, Msg::SpaceKeyToggle),
             ("\u{21b5}".to_owned(), Msg::SpaceKeyShowInPanel),
             (own(Shortcut::Retry), Msg::SpaceKeyRetry),
         ];
-        if !ctx.store_build {
+        // The same conditions as the buttons of the result head.
+        let worktrees_ticked = state.open_ticked_count(Group::Worktrees);
+        if state.chosen_count() > worktrees_ticked {
+            hints.push((own(Shortcut::DeleteSafe), Msg::SpaceKeyDeleteSafe));
+        }
+        if !ctx.store_build && worktrees_ticked > 0 {
             hints.push((own(Shortcut::RemoveWorktrees), Msg::SpaceKeyRemoveWorktrees));
         }
-        hints.extend([
-            (own(Shortcut::AskHermes), Msg::SpaceKeyHermes),
-            ("Esc".to_owned(), Msg::SpaceKeyCloseResult),
-        ]);
+        hints.extend([("Esc".to_owned(), Msg::SpaceKeyCloseResult)]);
         return hints;
     }
     vec![
@@ -187,8 +196,7 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             line,
             right: right.as_deref(),
         },
-        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskHermes)
-            .map(|warning| warning.with_key(ctx.space_key)),
+        None,
         ctx.palette,
     )
 }
@@ -209,8 +217,12 @@ fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         head::view(state, ctx),
         theme::horizontal_rule(palette.border_inactive),
     ];
-    if let Some(done) = state.result() {
+    if let Some(running) = state.running() {
+        page = page.push(result::running_banner(running, ctx));
+    } else if let Some(done) = state.result() {
         page = page.push(result::banner(state, done, ctx));
+    } else {
+        page = page.push(result::summary(state, ctx));
     }
     page = page.push(list::view(state, ctx));
     if let Some(done) = state.result() {

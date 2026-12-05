@@ -55,6 +55,7 @@ fn journal() -> Vec<ActivityBatch> {
             undone: number == 6,
             undone_at: None,
             stayed: Vec::new(),
+            stayed_why: Vec::new(),
             name: None,
             mail: None,
             moves: (0..count)
@@ -118,8 +119,8 @@ fn the_activity_page_matches_its_snapshot() {
 fn the_activity_numbers_open_the_pages_they_count() {
     let app = activity_app();
     for (label, expected) in [
-        ("120 warten auf dich", ActivityMessage::OpenWaiting),
-        ("Lesefehler (3)", ActivityMessage::OpenReadErrors),
+        ("Fragen ansehen", ActivityMessage::OpenWaiting),
+        ("Lesefehler zeigen", ActivityMessage::OpenReadErrors),
     ] {
         let mut sim = simulator_in(&app, WINDOW);
         sim.click(label).expect("the link");

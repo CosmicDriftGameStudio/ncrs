@@ -4,7 +4,7 @@ use std::time::Duration;
 use jsonc_parser::{parse_to_value, JsonValue, ParseOptions};
 use zeroize::Zeroizing;
 
-use crate::error::MailError;
+use crate::error::{Detail, MailError};
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_ANSWER_BYTES: u64 = 64 * 1024;
@@ -15,6 +15,9 @@ pub struct TokenSet {
     /// Absent when the server keeps the old one valid.
     pub refresh_token: Option<Zeroizing<String>>,
     pub expires_in_seconds: u64,
+    /// The address the sign-in was for, read from the `id_token`. For display only: the token is
+    /// not verified and never decides what an account may do.
+    pub signed_in_address: Option<String>,
 }
 
 impl fmt::Debug for TokenSet {
@@ -64,11 +67,36 @@ pub fn parse_token_response(status: u16, body: &str) -> Result<TokenSet, MailErr
                 .and_then(|text| text.parse().ok())
         })
         .ok_or_else(|| MailError::Protocol("the token answer has no expires_in".to_owned()))?;
+    let signed_in_address = answer
+        .get_string("id_token")
+        .and_then(|token| address_from_id_token(token.as_ref()));
     Ok(TokenSet {
         access_token,
         refresh_token,
         expires_in_seconds,
+        signed_in_address,
     })
+}
+
+/// The address in the claims of an `id_token`: `email`, else `preferred_username`. The token comes
+/// from the token endpoint over TLS and is only read for the line "Signed in as"; a token that
+/// does not parse gives no address.
+fn address_from_id_token(token: &str) -> Option<String> {
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use base64::Engine as _;
+
+    let claims = token.split('.').nth(1)?;
+    let bytes = URL_SAFE_NO_PAD.decode(claims.trim_end_matches('=')).ok()?;
+    let text = std::str::from_utf8(&bytes).ok()?;
+    let Some(JsonValue::Object(object)) = parse_to_value(text, &ParseOptions::default()).ok()?
+    else {
+        return None;
+    };
+    ["email", "preferred_username"]
+        .into_iter()
+        .find_map(|claim| object.get_string(claim))
+        .map(|address| address.trim().to_owned())
+        .filter(|address| !address.is_empty())
 }
 
 /// Blocks; run it on the blocking pool.
@@ -97,8 +125,9 @@ pub fn post_token_form(url: &str, form: &[(&str, &str)]) -> Result<TokenSet, Mai
 fn network_error(error: ureq::Error) -> MailError {
     match error {
         ureq::Error::Timeout(_) => MailError::TimedOut,
-        ureq::Error::HostNotFound | ureq::Error::ConnectionFailed | ureq::Error::Io(_) => {
-            MailError::Unreachable
+        ureq::Error::HostNotFound => MailError::HostNotFound(Detail::default()),
+        ureq::Error::ConnectionFailed | ureq::Error::Io(_) => {
+            MailError::Unreachable(Detail::default())
         }
         other => MailError::Protocol(other.to_string()),
     }
@@ -159,6 +188,56 @@ mod tests {
             parse_token_response(200, r#"{"expires_in":1}"#).unwrap_err(),
             MailError::Protocol(_)
         ));
+    }
+
+    fn id_token(claims: &str) -> String {
+        use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+        use base64::Engine as _;
+        format!(
+            "{}.{}.signature",
+            URL_SAFE_NO_PAD.encode(r#"{"alg":"none"}"#),
+            URL_SAFE_NO_PAD.encode(claims)
+        )
+    }
+
+    fn answer_with(id_token: &str) -> String {
+        format!(r#"{{"access_token":"AT","expires_in":60,"id_token":"{id_token}"}}"#)
+    }
+
+    #[test]
+    fn the_address_comes_from_the_email_claim_of_the_id_token() {
+        let token = id_token(r#"{"email":"alex@example.org","preferred_username":"other"}"#);
+        let tokens = parse_token_response(200, &answer_with(&token)).unwrap();
+        assert_eq!(
+            tokens.signed_in_address.as_deref(),
+            Some("alex@example.org")
+        );
+    }
+
+    #[test]
+    fn without_an_email_claim_the_preferred_username_is_the_address() {
+        let token = id_token(r#"{"preferred_username":"alex@example.org"}"#);
+        let tokens = parse_token_response(200, &answer_with(&token)).unwrap();
+        assert_eq!(
+            tokens.signed_in_address.as_deref(),
+            Some("alex@example.org")
+        );
+    }
+
+    #[test]
+    fn an_id_token_without_a_claim_or_a_broken_one_gives_no_address() {
+        for broken in [
+            id_token(r#"{"name":"Marc"}"#),
+            id_token("not json"),
+            "only-one-part".to_owned(),
+            "a.%%%.c".to_owned(),
+            String::new(),
+        ] {
+            let tokens = parse_token_response(200, &answer_with(&broken)).unwrap();
+            assert_eq!(tokens.signed_in_address, None, "{broken}");
+        }
+        let tokens = parse_token_response(200, r#"{"access_token":"AT","expires_in":1}"#).unwrap();
+        assert_eq!(tokens.signed_in_address, None);
     }
 
     #[test]

@@ -120,15 +120,23 @@ fn the_permanent_dialog_needs_a_deliberate_focus_change_and_a_fresh_enter() {
     );
 }
 
-/// Tab and Shift+Tab walk the three conflict buttons; Enter presses the
-/// focused one.
+/// Tab and Shift+Tab walk the four conflict buttons (cancel, keep, keep both,
+/// overwrite); Enter presses the focused one.
 #[test]
 fn the_conflict_dialog_is_answered_with_focus_and_enter() {
     for (keys, expected) in [
-        (vec![(Named::Tab, Modifiers::default())], "new"),
+        (
+            vec![
+                (Named::Tab, Modifiers::default()),
+                (Named::Tab, Modifiers::default()),
+            ],
+            "new",
+        ),
+        (vec![(Named::Tab, Modifiers::default())], "old"),
         (vec![(Named::Tab, Modifiers::SHIFT)], "old"),
         (
             vec![
+                (Named::ArrowRight, Modifiers::default()),
                 (Named::ArrowRight, Modifiers::default()),
                 (Named::ArrowRight, Modifiers::default()),
             ],

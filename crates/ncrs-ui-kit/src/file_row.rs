@@ -251,14 +251,20 @@ pub fn file_row<'a, M: Clone + 'a>(
         HermesCell::<M>::fit_tags(
             cell_of.tags(),
             cell_of.panel_width(),
-            columns.fixed_width(),
+            cell_of.columns_beside_name(columns.fixed_width()),
             name.chars().count(),
         )
     });
-    let shown_name = match hermes.as_ref() {
-        Some(cell_of) if cell_of.has_tags() => format::ellipsize_middle(
+    // The name beside a Hermes cell is cut to its room, keeping its start and its extension.
+    let shown_name = match (hermes.as_ref(), fitted.as_ref()) {
+        (Some(cell_of), Some(_)) => format::fit_middle(
             &name,
-            HermesCell::<M>::name_room(cell_of.panel_width(), columns.fixed_width()),
+            HermesCell::<M>::name_room(
+                cell_of.panel_width(),
+                cell_of.columns_beside_name(columns.fixed_width()),
+            ) as f32
+                * HermesCell::<M>::name_char_width(),
+            font_size::FILE,
         ),
         _ => name,
     };
@@ -281,7 +287,11 @@ pub fn file_row<'a, M: Clone + 'a>(
             text(format::folder_below(&entry.path, scope))
                 .size(font_size::SMALL)
                 .font(crate::APP_FONT)
-                .color(if highlighted { color } else { palette.dim_text })
+                .color(if highlighted || mark.tagged {
+                    color
+                } else {
+                    palette.dim_text
+                })
                 .wrapping(text::Wrapping::None),
         ]
         .into(),
@@ -362,7 +372,7 @@ pub fn file_row<'a, M: Clone + 'a>(
         None => row![prefix].extend(cells),
     }
     .align_y(alignment::Vertical::Center);
-    if let Some(status_cell) = hermes {
+    if let Some(status_cell) = hermes.filter(|cell_of| cell_of.status_column) {
         content = content.push(status_cell.status());
     }
     match compare {
@@ -443,6 +453,8 @@ pub struct HermesCell<'a, M> {
     mail_label: Option<String>,
     /// The row text colour on a cursor or marked row: icons and counts take it instead of their meaning colours.
     ink: Option<Color>,
+    /// Whether the trailing status cell is drawn; without it its room goes to the name.
+    status_column: bool,
     _message: std::marker::PhantomData<&'a M>,
 }
 
@@ -479,6 +491,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
             panel_width,
             mail_label: None,
             ink: None,
+            status_column: true,
             _message: std::marker::PhantomData,
         }
     }
@@ -491,12 +504,24 @@ impl<'a, M: 'a> HermesCell<'a, M> {
         self
     }
 
-    fn tags(&self) -> &ShownTags {
-        &self.tags
+    /// Draws only the chips after the name, with no status cell at the end of the row.
+    #[must_use]
+    pub const fn chips_only(mut self) -> Self {
+        self.status_column = false;
+        self
     }
 
-    fn has_tags(&self) -> bool {
-        !self.tags.chips.is_empty() || self.tags.more > 0
+    /// What the columns beside the name take; the status cell counts only when it is drawn.
+    fn columns_beside_name(&self, columns_width: f32) -> f32 {
+        if self.status_column {
+            columns_width
+        } else {
+            columns_width - HERMES_COLUMN_WIDTH
+        }
+    }
+
+    fn tags(&self) -> &ShownTags {
+        &self.tags
     }
 
     const fn panel_width(&self) -> f32 {
@@ -578,7 +603,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
                     .wrapping(text::Wrapping::None);
                 let boxed = container(label).padding([0.0, spacing::XS]);
                 if chip.own {
-                    boxed.style(theme::own_chip(&self.palette)).into()
+                    boxed.style(theme::own_chip(&self.palette, on_fill)).into()
                 } else {
                     boxed.style(theme::chip(&self.palette, on_fill)).into()
                 }
@@ -696,7 +721,7 @@ impl<'a, M: 'a> HermesCell<'a, M> {
             .align_y(alignment::Vertical::Center);
         let total = items.len();
         for (index, item) in items.iter().enumerate() {
-            let count = abbreviated(item.count);
+            let count = abbreviated(item.count, self.lang);
             let width = size::ICON
                 + ICON_COUNT_GAP
                 + count.chars().count() as f32 * font_size::SMALL * DIGIT_WIDTH_PER_SIZE

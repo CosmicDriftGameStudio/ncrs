@@ -164,16 +164,17 @@ fn space_unticks_a_row_and_the_total_follows() {
 }
 
 #[test]
-fn a_row_in_use_cannot_be_ticked() {
+fn a_row_in_use_is_not_in_the_delete_until_it_is_ticked() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
+    assert!(!state.is_ticked(&row_of(&state, "/Users/marc/.gradle")));
     send(
         &mut state,
         Message::RowPressed(path("/Users/marc/.gradle")),
         &ctx,
     );
     send(&mut state, Message::Toggle, &ctx);
-    assert!(!state.is_ticked(&row_of(&state, "/Users/marc/.gradle")));
+    assert!(state.is_ticked(&row_of(&state, "/Users/marc/.gradle")));
 }
 
 #[test]
@@ -473,7 +474,6 @@ fn the_row_menu_opens_from_the_keyboard_and_delete_only_this_asks_about_that_row
     send(&mut state, Message::OpenMenuKey, &ctx);
     assert!(state.menu_open());
     send(&mut state, Message::MenuDown, &ctx);
-    send(&mut state, Message::MenuDown, &ctx);
     send(&mut state, Message::MenuEnter, &ctx);
     assert!(!state.menu_open());
     let ask = state.confirm().unwrap();
@@ -483,16 +483,12 @@ fn the_row_menu_opens_from_the_keyboard_and_delete_only_this_asks_about_that_row
 }
 
 #[test]
-fn the_menu_entries_show_in_panel_and_ask_hermes_answer_with_actions() {
+fn the_menu_entry_show_in_panel_and_the_grant_answer_with_actions() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
     send(&mut state, Message::RowPressed(path(CACHE_ROW)), &ctx);
     let actions = send(&mut state, Message::ShowInPanelAtCursor, &ctx);
     assert_eq!(actions, [Action::ShowInPanel(path(CACHE_ROW))]);
-    assert_eq!(
-        send(&mut state, Message::AskHermes, &ctx),
-        [Action::AskHermes]
-    );
     assert_eq!(
         send(&mut state, Message::GrantHome, &ctx),
         [Action::GrantHome]
@@ -685,7 +681,7 @@ fn every_key_of_the_tab_does_what_the_plan_says() {
     );
     assert_eq!(
         press(&keys, Key::Named(Named::F2), Modifiers::empty()),
-        Some(Message::AskHermes)
+        None
     );
     assert_eq!(
         press(&keys, letter("f"), command | Modifiers::ALT),
@@ -966,14 +962,15 @@ fn the_decide_footer_counts_the_groups_that_have_something_chosen() {
 }
 
 #[test]
-fn the_free_space_after_the_cleanup_counts_the_safe_rows_and_not_the_worktrees() {
+fn the_free_space_after_the_cleanup_counts_what_the_delete_button_takes() {
     let app = ctx();
     let (mut state, _) = tab(common::board_scan(true), &app);
     let free = state.scan().unwrap().volume.available;
     let safe = state.open_ticked_bytes(Group::Safe);
+    let worktrees = state.open_ticked_bytes(Group::Worktrees);
     assert!(safe > 0);
-    assert!(state.open_ticked_bytes(Group::Worktrees) > 0);
-    assert_eq!(state.free_after_safe(), Some(free + safe));
+    assert!(worktrees > 0);
+    assert_eq!(state.free_after_chosen(), Some(free + safe + worktrees));
     send(&mut state, Message::HeadTicked(Group::Safe), &app);
-    assert_eq!(state.free_after_safe(), Some(free));
+    assert_eq!(state.free_after_chosen(), Some(free + worktrees));
 }

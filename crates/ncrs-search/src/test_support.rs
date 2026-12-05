@@ -32,6 +32,7 @@ pub fn found_hit(
         },
         missing: false,
         stamp: None,
+        missing_since: None,
         from_mail: None,
     }
 }

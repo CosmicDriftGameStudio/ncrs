@@ -2,11 +2,11 @@
 //! or on a server), what goes to a server off this computer, and how long chats stay.
 
 use iced::alignment;
-use iced::widget::row;
+use iced::widget::{container, row, Column};
 
 use super::index_page::{load_button, model_control, remove_model_button};
 use super::*;
-use crate::ai_consent::announced_items;
+use crate::ai_consent::{also_needed, announced_items};
 use crate::ai_server::AiCheckResult;
 use crate::facts::{AiState, ModelKind};
 use ncrs_ai::ConsentPurpose;
@@ -14,8 +14,19 @@ use ncrs_ai::Secret;
 use ncrs_config::config::AiProviderName;
 use ncrs_ui_kit::hermes_kit::{field_dropdown, MenuItem};
 use ncrs_ui_kit::layout::SETTINGS_WIDE_CONTROL_WIDTH;
+use ncrs_ui_kit::setting_rows::{
+    matrix_control, matrix_header, matrix_mark, status_text, RowLayout,
+};
 
 const KEY_FIELD_ID: &str = "settings-ai-key";
+
+/// The kinds of data in the order of the table: what the user meets first.
+const CONSENT_ORDER: [ConsentPurpose; 4] = [
+    ConsentPurpose::Mail,
+    ConsentPurpose::Inbox,
+    ConsentPurpose::Archive,
+    ConsentPurpose::Folders,
+];
 
 pub fn ai_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let lang = view.lang;
@@ -32,64 +43,126 @@ pub fn ai_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         },
     ];
     if view.state.server_agreed(ConsentPurpose::Inbox).is_some() {
-        let dropped = if view.state.legacy_agreement_dropped() {
-            format!("{}\n\n", lang.text(Msg::SettingsAiConsentLegacyDropped))
-        } else {
-            String::new()
-        };
+        // A kind of data nothing sends yet has nothing to agree to.
+        let shown: Vec<ConsentPurpose> = CONSENT_ORDER
+            .into_iter()
+            .filter(|purpose| announced_items(*purpose).next().is_some())
+            .collect();
+        let mut rows = Vec::new();
+        if view.state.legacy_agreement_dropped() {
+            rows.push(legacy_dropped_row(view));
+        }
+        rows.push(consent_summary_row(&shown, view));
+        rows.extend(shown.iter().map(|purpose| consent_row(*purpose, view)));
+        rows.push(consent_key_hints_row(view));
         groups.push(Group {
-            intro: Some(format!(
-                "{dropped}{}\n\n{}",
-                lang.text(Msg::SettingsAiConsentIntro),
-                lang.text(Msg::SettingsAiConsentOutro)
-            )),
+            intro: Some(lang.text(Msg::SettingsAiConsentIntro).to_owned()),
             title: lang.text(Msg::SettingsAiSectionSent).to_owned(),
-            // A kind of data nothing sends yet has nothing to agree to.
-            rows: ConsentPurpose::ALL
-                .into_iter()
-                .filter(|purpose| announced_items(*purpose).next().is_some())
-                .map(|purpose| consent_row(purpose, view))
-                .collect(),
+            rows,
         });
     }
-    groups.push(Group {
-        intro: None,
-        title: lang.text(Msg::SettingsHermesSectionChats).to_owned(),
-        rows: vec![chat_keep_row(view)],
-    });
     groups
 }
 
-fn chat_keep_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
+/// The caution that the agreement of an older version no longer counts.
+fn legacy_dropped_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
+    SettingRow {
+        layout: RowLayout::Bare,
+        ..SettingRow::text(
+            String::new(),
+            None,
+            kit::warning_box(
+                view.lang
+                    .text(Msg::SettingsAiConsentLegacyDropped)
+                    .to_owned(),
+                view.palette,
+            ),
+        )
+    }
+}
+
+/// How many kinds of data are agreed to for the server, with the button that
+/// takes them all back; under it the effect of withdrawing and the titles of the
+/// table.
+fn consent_summary_row<'a>(shown: &[ConsentPurpose], view: &SettingsView<'a>) -> SettingRow<'a> {
+    let (lang, palette) = (view.lang, view.palette);
+    let given = shown
+        .iter()
+        .filter(|purpose| view.state.server_agreed(**purpose) == Some(true))
+        .count();
+    let host = ncrs_ai::endpoint_host(&view.state.typed_endpoint()).unwrap_or_default();
+    let summary = fill_template(
+        lang.text(Msg::SettingsAiConsentSummary),
+        &[
+            ("{given}", &given.to_string()),
+            ("{total}", &shown.len().to_string()),
+            ("{host}", &host),
+        ],
+    );
+    let (count_part, host_part) = summary
+        .split_once(" \u{b7} ")
+        .map_or((summary.as_str(), String::new()), |(count, rest)| {
+            (count, format!(" \u{b7} {rest}"))
+        });
+    let count_color = if given > 0 {
+        palette.success
+    } else {
+        palette.text
+    };
+    let withdraw_all = (given > 0).then_some(SettingsMessage::WithdrawAllAiConsent);
+    let button = kit::button(
+        lang.text(Msg::SettingsAiConsentWithdrawAll),
+        withdraw_all.clone(),
+        Tone::Secondary,
+        palette,
+    );
+    let summary_line = row![
+        status_text(count_part.to_owned(), count_color),
+        status_text(host_part, palette.dim_text),
+        iced::widget::Space::new().width(iced::Length::Fill),
+        button,
+    ]
+    .align_y(alignment::Vertical::Center);
+    let table_head = matrix_header(
+        [
+            lang.text(Msg::SettingsAiConsentColData),
+            lang.text(Msg::SettingsAiConsentColPurpose),
+            lang.text(Msg::SettingsAiConsentColState),
+        ],
+        palette,
+    );
+    let control = Column::new()
+        .push(summary_line)
+        .push(kit::paragraph(
+            lang.text(Msg::SettingsAiConsentWithdrawEffect).to_owned(),
+            palette,
+        ))
+        .push(table_head)
+        .spacing(spacing::XS);
+    SettingRow {
+        key: withdraw_all.map(RowKey::Press),
+        layout: RowLayout::Bare,
+        ..SettingRow::text(String::new(), None, control.into())
+    }
+}
+
+/// The keys of the agreements, named under them.
+fn consent_key_hints_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     let lang = view.lang;
-    let choices = [
-        (Msg::SettingsHermesChatKeepNever, None),
-        (Msg::SettingsHermesChatKeep30, Some(30)),
-        (Msg::SettingsHermesChatKeep90, Some(90)),
+    let hints = [
+        ("\u{2191}\u{2193}", lang.text(Msg::SettingsAiConsentKeyPick)),
+        ("\u{2192}", lang.text(Msg::SettingsAiConsentKeyOpen)),
+        ("\u{2190}", lang.text(Msg::SettingsAiConsentKeyClose)),
+        ("\u{23ce}", lang.text(Msg::SettingsAiConsentKeyEnter)),
     ];
-    let options: Vec<(&str, Message)> = choices
-        .iter()
-        .map(|&(label, days)| {
-            (
-                lang.text(label),
-                change(SettingChange::HermesChatKeepDays(days)),
-            )
-        })
-        .collect();
-    let chosen = choices
-        .iter()
-        .position(|&(_, days)| days == view.facts.chat_keep_days)
-        .unwrap_or(0);
-    simple_row(
-        Msg::SettingsHermesRowChatKeep,
-        Some(Msg::SettingsHermesRowChatKeepNote),
-        kit::segmented(&options, chosen, true, view.palette),
-        lang,
-    )
-    .keyed_maybe(choice_key(
-        options.iter().map(|(_, message)| message.clone()).collect(),
-        chosen,
-    ))
+    SettingRow {
+        layout: RowLayout::Bare,
+        ..SettingRow::text(
+            String::new(),
+            None,
+            kit::key_hint_line(&hints, view.palette),
+        )
+    }
 }
 
 /// The one switch of Hermes: off, no read folder is watched and no model is
@@ -225,6 +298,14 @@ fn local_model_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     // Without a running module the file on disk tells whether the model is there.
     let ai = match (&view.facts.ai, view.state.ai_model_present) {
         (AiState::Missing, true) => &AiState::Ready,
+        // The own server only counts once it is saved; until then this row is about the file.
+        (AiState::OwnServer { .. }, present) => {
+            if present {
+                &AiState::Ready
+            } else {
+                &AiState::Missing
+            }
+        }
         (other, _) => other,
     };
     let (state, color) = ai_state_text(ai, view);
@@ -319,7 +400,11 @@ fn key_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         key: Some(RowKey::Text(KEY_FIELD_ID)),
         ..simple_row(
             Msg::SettingsRowAiKey,
-            Some(Msg::SettingsRowAiKeyNote),
+            Some(if cfg!(target_os = "macos") {
+                Msg::SettingsRowAiKeyNoteMac
+            } else {
+                Msg::SettingsRowAiKeyNoteOther
+            }),
             kit::secret_field(
                 "",
                 &typed,
@@ -423,13 +508,26 @@ fn connection_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         Tone::Secondary,
         palette,
     );
+    let unsaved = view.state.server_unsaved();
     let save = kit::button(
         lang.text(Msg::SettingsServerDialogSave),
-        Some(SettingsMessage::SaveServer),
-        Tone::Primary,
+        unsaved.then_some(SettingsMessage::SaveServer),
+        if unsaved {
+            Tone::Primary
+        } else {
+            Tone::Secondary
+        },
         palette,
     );
-    let (description, problem) = connection_status(view);
+    let (tested, problem) = connection_status(view);
+    let description = match (unsaved, tested) {
+        (true, Some(when)) => Some(format!(
+            "{} \u{b7} {when}",
+            lang.text(Msg::SettingsAiNotSaved)
+        )),
+        (true, None) => Some(lang.text(Msg::SettingsAiNotSaved).to_owned()),
+        (false, shown) => shown,
+    };
     SettingRow {
         description,
         problem,
@@ -450,53 +548,147 @@ fn connection_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     }
 }
 
-/// The agreement to send one kind of data to a server off this computer: what
-/// it covers under the label, and the state with the button that allows it.
+/// The agreement to send one kind of data to a server off this computer: a
+/// row of the table with what it is for, the state and the button that allows
+/// or takes it back.
 fn consent_row<'a>(purpose: ConsentPurpose, view: &SettingsView<'a>) -> SettingRow<'a> {
     let (lang, palette) = (view.lang, view.palette);
     let agreed = view.state.server_agreed(purpose).unwrap_or(false);
-    let (state, buttons) = if agreed {
-        let withdraw = kit::button(
+    let (state, button, press) = if agreed {
+        let withdraw = SettingsMessage::WithdrawAiConsent(purpose);
+        let button = kit::button(
             lang.text(Msg::SettingsAiConsentWithdraw),
-            Some(SettingsMessage::WithdrawAiConsent(purpose)),
+            Some(withdraw.clone()),
             Tone::Secondary,
             palette,
         );
-        (Msg::SettingsAiConsentStateGiven, vec![withdraw])
+        let given = status_text(
+            lang.text(Msg::SettingsAiConsentStateGiven).to_owned(),
+            palette.success,
+        );
+        (given, button, withdraw)
     } else {
-        let allow = kit::button(
+        let allow = SettingsMessage::ConfirmAiConsent(purpose);
+        let button = kit::button(
             lang.text(Msg::SettingsAiConsentConfirm),
-            Some(SettingsMessage::ConfirmAiConsent(purpose)),
+            Some(allow.clone()),
             Tone::Secondary,
             palette,
         );
-        (Msg::SettingsAiConsentStateMissing, vec![allow])
+        let missing = status_text(
+            lang.text(Msg::SettingsAiConsentStateMissing).to_owned(),
+            palette.text,
+        );
+        (missing, button, allow)
     };
-    let label = match purpose {
+    let benefit = match purpose {
+        ConsentPurpose::Inbox => Msg::SettingsAiConsentBenefitInbox,
+        ConsentPurpose::Archive => Msg::SettingsAiConsentBenefitArchive,
+        ConsentPurpose::Folders => Msg::SettingsAiConsentBenefitFolders,
+        ConsentPurpose::Mail => Msg::SettingsAiConsentBenefitMail,
+    };
+    let open = view.state.consent_details_are_open(purpose);
+    SettingRow {
+        key: Some(RowKey::Fold {
+            is_open: open,
+            press,
+            open: SettingsMessage::SetConsentDetails {
+                purpose,
+                open: true,
+            },
+            close: SettingsMessage::SetConsentDetails {
+                purpose,
+                open: false,
+            },
+        }),
+        description: Some(lang.text(benefit).to_owned()),
+        below: Some(consent_below(purpose, agreed, open, view)),
+        leading: Some(matrix_mark(agreed, palette)),
+        layout: RowLayout::Matrix,
+        ..simple_row(
+            consent_label(purpose),
+            None,
+            matrix_control(state, button),
+            lang,
+        )
+    }
+}
+
+fn consent_label(purpose: ConsentPurpose) -> Msg {
+    match purpose {
         ConsentPurpose::Inbox => Msg::SettingsAiConsentPurposeInbox,
         ConsentPurpose::Archive => Msg::SettingsAiConsentPurposeArchive,
         ConsentPurpose::Folders => Msg::SettingsAiConsentPurposeFolders,
         ConsentPurpose::Mail => Msg::SettingsAiConsentPurposeMail,
+    }
+}
+
+/// Under the purpose of a row: what does not work without the agreement, what
+/// else it needs, and the fold with the points that are sent.
+fn consent_below<'a>(
+    purpose: ConsentPurpose,
+    agreed: bool,
+    open: bool,
+    view: &SettingsView<'a>,
+) -> Element<'a, Message> {
+    let (lang, palette) = (view.lang, view.palette);
+    let mut below = Column::new().spacing(spacing::XS / 2.0);
+    if !agreed {
+        let without = match purpose {
+            ConsentPurpose::Inbox => Msg::SettingsAiConsentWithoutInbox,
+            ConsentPurpose::Archive => Msg::SettingsAiConsentWithoutArchive,
+            ConsentPurpose::Folders => Msg::SettingsAiConsentWithoutFolders,
+            ConsentPurpose::Mail => Msg::SettingsAiConsentWithoutMail,
+        };
+        below = below.push(kit::dim(lang.text(without).to_owned(), palette));
+    }
+    for other in also_needed(purpose) {
+        let state = if view.state.server_agreed(other) == Some(true) {
+            Msg::SettingsAiConsentStateGiven
+        } else {
+            Msg::SettingsAiConsentStateMissing
+        };
+        below = below.push(
+            row![
+                kit::paragraph(
+                    fill_template(
+                        lang.text(Msg::SettingsAiConsentAlsoNeeded),
+                        &[("{name}", lang.text(consent_label(other)))],
+                    ),
+                    palette,
+                ),
+                kit::dim(format!("({})", lang.text(state)), palette),
+            ]
+            .spacing(spacing::XS),
+        );
+    }
+    let items: Vec<Msg> = announced_items(purpose).collect();
+    let label = match items.len() {
+        1 => lang.text(Msg::SettingsAiConsentDetailsOne).to_owned(),
+        count => fill_template(
+            lang.text(Msg::SettingsAiConsentDetails),
+            &[("{count}", &count.to_string())],
+        ),
     };
-    let mut covers = announced_items(purpose)
-        .map(|item| format!("\u{2022} {}", lang.text(item)))
-        .collect::<Vec<_>>()
-        .join("\n");
-    if purpose == ConsentPurpose::Folders {
-        covers.push('\n');
-        covers.push_str(lang.text(Msg::SettingsAiConsentRulesNeedBoth));
+    below = below.push(kit::disclosure(
+        &label,
+        open,
+        SettingsMessage::SetConsentDetails {
+            purpose,
+            open: !open,
+        },
+        palette,
+    ));
+    if open {
+        let points = items
+            .into_iter()
+            .fold(Column::new().spacing(spacing::XS / 2.0), |points, item| {
+                points.push(kit::dim(format!("\u{2022} {}", lang.text(item)), palette))
+            });
+        below = below.push(container(points).padding(iced::Padding {
+            left: spacing::L,
+            ..iced::Padding::ZERO
+        }));
     }
-    SettingRow {
-        key: (!agreed).then_some(RowKey::Press(SettingsMessage::ConfirmAiConsent(purpose))),
-        description: Some(format!(
-            "{}\n{covers}",
-            lang.text(Msg::SettingsAiConsentCovers)
-        )),
-        ..simple_row(
-            label,
-            None,
-            model_control(lang.text(state).to_owned(), palette.dim_text, buttons),
-            lang,
-        )
-    }
+    below.into()
 }

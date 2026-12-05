@@ -8,7 +8,7 @@ use std::process::Command;
 
 use iced::keyboard::key::Named;
 use iced::keyboard::Key;
-use ncrs_files::context_menu::ContextAction;
+use ncrs_files::context_menu::{ContextAction, SubChoice, SubmenuKind};
 use ncrs_ui_kit::git_mark::GitMark;
 
 use super::acceptance_v160::{go_to, pump_until, shoot, Live, World};
@@ -465,19 +465,20 @@ fn open_git_view_from_the_context_menu<P: Live>(session: &mut Session<P>) {
         if session
             .app
             .context_menu_for_test()
-            .and_then(|menu| menu.selected_action())
-            == Some(ContextAction::GitView)
+            .and_then(|menu| menu.selected_submenu())
+            == Some(SubmenuKind::Git)
         {
             break;
         }
         session.press(Key::Named(Named::ArrowDown));
     }
+    session.send(Message::Files(MenuMessage::ContextMenuOpenSub));
     assert_eq!(
         session
             .app
             .context_menu_for_test()
-            .and_then(|menu| menu.selected_action()),
-        Some(ContextAction::GitView)
+            .and_then(|menu| menu.selected_sub_choice()),
+        Some(SubChoice::File(ContextAction::GitView))
     );
     session.press(Key::Named(Named::Enter));
     session.settle();

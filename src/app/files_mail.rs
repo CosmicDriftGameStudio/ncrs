@@ -137,6 +137,39 @@ impl App {
             .collect()
     }
 
+    /// The mails of folders the user left out go from the index; the Accounts page reads its
+    /// figures again afterwards.
+    pub(in crate::app) fn remove_folder_mails(
+        &mut self,
+        account: String,
+        folders: Vec<String>,
+    ) -> Task<Message> {
+        let (Some(index_path), Some(store)) = (
+            self.hermes.index_path.clone(),
+            self.hermes
+                .key_store
+                .as_ref()
+                .map(|handle| Arc::clone(&handle.0)),
+        ) else {
+            return Task::none();
+        };
+        Task::perform(
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    if let Ok(index) = ncrs_index::Index::open(&index_path, store.as_ref()) {
+                        for folder in &folders {
+                            let _removed = index.remove_folder_mails(&account, folder);
+                        }
+                    }
+                    super::settings_facts::read_mail_facts(&index_path, store.as_ref())
+                })
+                .await
+                .unwrap_or_default()
+            },
+            |facts| Message::Settings(SettingsMessage::MailFactsLoaded(facts)),
+        )
+    }
+
     pub(in crate::app) fn remove_gone_mail(&mut self, id: i64) -> Task<Message> {
         let (Some(index_path), Some(store)) = (
             self.hermes.index_path.clone(),

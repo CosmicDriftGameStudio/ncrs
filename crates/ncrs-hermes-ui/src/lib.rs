@@ -14,9 +14,11 @@ pub mod filing_status;
 pub mod hermes_column;
 pub mod hermes_overview;
 pub mod hermes_status;
+pub mod index_setup;
 pub mod keys;
 pub mod mail_watching;
 pub mod message;
+pub mod read_errors;
 pub mod reading_again;
 pub mod rule_form;
 pub mod rules_page;
@@ -35,10 +37,11 @@ pub mod watching;
 pub use action::{Action, ProgressJobBuilder, ProtectionStep, StartProgressJob};
 pub use ctx::{Bin, Ctx};
 pub use cursor_roles::CursorRoles;
+pub use index_setup::{IndexSetup, IndexSetupMessage, SetupChoice, SetupStage};
 pub use message::{
     ActivityMessage, FilingStatusMessage, HermesColumnMessage, HermesFileMessage,
-    HermesOverviewMessage, HermesPage, Message, RuleFormMessage, RulesMessage, SavedQueriesMessage,
-    SortingMessage, SuggestMessage, TagsMessage, TargetsMessage,
+    HermesOverviewMessage, HermesPage, Message, ReadErrorCursorKey, RuleFormMessage, RulesMessage,
+    SavedQueriesMessage, SortingMessage, SuggestMessage, TagsMessage, TargetsMessage,
 };
 pub use source_dialog::SourceDialogKind;
 pub use state::{Hermes, KeyStoreHandle};
@@ -54,7 +57,8 @@ pub use update::{
     update_sorting, update_tags, Outcome, SavedFilingApplies,
 };
 pub use view::{
-    confirm_again_dialog, dialogs, filing_badge, hermes_line, hermes_status, overview_facts,
-    page_content, page_keys, FilingBadge, ViewCtx,
+    activity_detail_keys, activity_entry_row, activity_revealed_row, confirm_again_dialog, dialogs,
+    filing_badge, hermes_line, hermes_status, overview_facts, page_content, page_keys,
+    read_error_file_at, read_error_targets, FilingBadge, HermesLine, ViewCtx,
 };
 pub use watching::{SourceRun, Watching};

@@ -602,6 +602,10 @@ fn assign_in_any_order(entry: &Entry, words: &[Word], query: &[Vec<char>]) -> Op
     Some(assignment)
 }
 
+/// A match on the internal command name carries no highlight in the visible label, so a short
+/// query would show rows without any mark.
+const MIN_CONFIG_NAME_CHARS: usize = 3;
+
 struct Match {
     tier: Tier,
     label_highlight: Vec<Range<usize>>,
@@ -623,9 +627,10 @@ fn match_words(entry: &Entry, query: &[Vec<char>], typed: &str) -> Option<Match>
     else {
         // Whole-word prefixes, not fuzzy: a fuzzy name match would also find
         // unrelated commands. There is nothing to highlight in the label.
-        let named = entry
-            .command()
-            .is_some_and(|action| words_start_name(typed, action.name()));
+        let named = typed.trim().chars().count() >= MIN_CONFIG_NAME_CHARS
+            && entry
+                .command()
+                .is_some_and(|action| words_start_name(typed, action.name()));
         return named.then(|| Match {
             tier: Tier::ConfigName,
             label_highlight: Vec::new(),

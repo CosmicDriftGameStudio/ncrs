@@ -27,9 +27,83 @@ pub struct ConfiguredPalette {
     pub preset_span: Option<Range<usize>>,
     pub vscode_span: Option<Range<usize>>,
     pub role_spans: Vec<(ColorRole, Range<usize>)>,
+    /// The colors before the roles of `[theme]` were laid over them.
+    pub base: Palette,
+}
+
+/// Where the color of a role in effect comes from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RoleOrigin {
+    /// Written in `[theme]` by the user.
+    Own,
+    /// Taken from the VS Code theme file.
+    VscodeTheme,
+    /// The color scheme (preset).
+    #[default]
+    Preset,
+}
+
+/// The origin of every role, and the roles a loaded VS Code theme leaves to the preset.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct RoleOrigins {
+    origins: Vec<(ColorRole, RoleOrigin)>,
+    missing_in_theme: Vec<ColorRole>,
+    base: Option<Palette>,
+}
+
+impl RoleOrigins {
+    pub fn of(&self, role: ColorRole) -> RoleOrigin {
+        self.origins
+            .iter()
+            .find(|(known, _)| *known == role)
+            .map_or(RoleOrigin::Preset, |(_, origin)| *origin)
+    }
+
+    /// The color `role` has without its own color: from the VS Code theme or the scheme.
+    pub fn base_color(&self, role: ColorRole) -> Option<iced_core::Color> {
+        self.base.map(|base| base.color(role))
+    }
+
+    pub fn count(&self, origin: RoleOrigin) -> usize {
+        ColorRole::ALL
+            .iter()
+            .filter(|&&role| self.of(role) == origin)
+            .count()
+    }
+
+    /// The roles the VS Code theme in use has no color for, own or not.
+    pub fn missing_in_theme(&self) -> &[ColorRole] {
+        &self.missing_in_theme
+    }
 }
 
 impl ConfiguredPalette {
+    pub fn origins(&self, vscode: Option<&VscodeTheme>) -> RoleOrigins {
+        let mut missing_in_theme = Vec::new();
+        let origins = ColorRole::ALL
+            .iter()
+            .map(|&role| {
+                let in_theme = vscode.is_some_and(|theme| theme.defines(role));
+                if vscode.is_some() && !in_theme {
+                    missing_in_theme.push(role);
+                }
+                let origin = if self.span_of(role).is_some() {
+                    RoleOrigin::Own
+                } else if in_theme {
+                    RoleOrigin::VscodeTheme
+                } else {
+                    RoleOrigin::Preset
+                };
+                (role, origin)
+            })
+            .collect();
+        RoleOrigins {
+            origins,
+            missing_in_theme,
+            base: Some(self.base),
+        }
+    }
+
     pub fn span_of(&self, role: ColorRole) -> Option<Range<usize>> {
         self.role_spans
             .iter()
@@ -106,6 +180,7 @@ impl PaletteFromSection for Palette {
             preset_span,
             vscode_span,
             role_spans,
+            base: before_roles,
         })
     }
 }
@@ -302,5 +377,42 @@ mod tests {
             load_text("[theme]\nbackground = \"#000\"\npreset = \"classic\"\ntext = \"#0000aa\"\n");
         let warning = config.contrast_warning.unwrap();
         assert_eq!(warning.line, Some(4));
+    }
+
+    #[test]
+    fn clearing_colors_drops_only_the_named_roles_in_one_write() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = write(
+            &dir,
+            "[theme]\npreset = \"classic\"\ntext = \"#ffffff\"\nerror = \"#ff0000\"\ntagged = \"#00ff00\"\n",
+        );
+        let written =
+            crate::config::write_colors_cleared(&path, &[ColorRole::Text, ColorRole::Error])
+                .unwrap();
+        let kept: Vec<&str> = written
+            .theme
+            .entries
+            .iter()
+            .map(|entry| entry.key.get_ref().as_str())
+            .collect();
+        assert_eq!(kept, ["preset", "tagged"]);
+    }
+
+    #[test]
+    fn origins_tell_own_theme_and_scheme_roles_apart() {
+        let section = load_text("[theme]\ntext = \"#ffffff\"\n").theme;
+        let mut theme = VscodeTheme::default();
+        theme
+            .colors
+            .insert("editor.background".to_owned(), Color::from_rgb8(1, 2, 3));
+        let configured = Palette::from_section(&section, Some(&theme)).unwrap();
+        let origins = configured.origins(Some(&theme));
+        assert_eq!(origins.of(ColorRole::Text), RoleOrigin::Own);
+        assert_eq!(origins.of(ColorRole::Panel), RoleOrigin::VscodeTheme);
+        assert_eq!(origins.of(ColorRole::Accent), RoleOrigin::Preset);
+        assert!(origins.missing_in_theme().contains(&ColorRole::Accent));
+        assert!(!origins.missing_in_theme().contains(&ColorRole::Panel));
+        assert_eq!(origins.count(RoleOrigin::Own), 1);
+        assert!(configured.origins(None).missing_in_theme().is_empty());
     }
 }

@@ -7,13 +7,27 @@ const MAIL_UNUSED_FUNCTION_KEYS: [usize; 3] = [3, 6, 8];
 /// F6 (move) and F8 (delete) change the mailbox.
 const MAIL_WRITING_FUNCTION_KEYS: [usize; 2] = [5, 7];
 
-/// The two things the right end of the status bar keeps saying about the mail accounts after the
-/// Mail tab is closed: "Abgleich 14:19 · Privat · Gmail" and "Firma: Passwort abgelehnt".
+/// What the app keeps of the mail sync, which runs with or without the Mail tab: the last sync
+/// line of the status bar ("Abgleich 14:19 · Privat · Gmail") after the tab is closed, the
+/// accounts whose sync fails ("Firma: Passwort abgelehnt") and which generation of the sync runs.
 #[derive(Debug, Default)]
 pub(in crate::app) struct MailLastRead {
     pub sync: Option<String>,
-    pub trouble: Option<String>,
+    pub failures: Vec<(String, ncrs_mail_view::SourceError)>,
+    /// A new number ends every running sync and starts them over.
+    pub generation: u64,
+    /// The folder read that runs now and when its account started, for the Accounts page while
+    /// no tab shows it.
+    pub progress: Option<(ncrs_mail_view::SyncProgress, std::time::SystemTime)>,
+    /// When the Accounts page read the index figures last because of a sync event.
+    pub facts_reloaded_at: Option<std::time::SystemTime>,
+    /// The source the sync uses while no tab has made one.
+    pub background: std::sync::Mutex<Option<Arc<dyn MailSource>>>,
 }
+
+/// The Accounts page reads the index figures again at most this often while the sync brings
+/// mails in.
+const FACTS_RELOAD_EVERY: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// How far back the index reads: the widest `since` of the accounts.
 fn since_of(
@@ -177,7 +191,75 @@ impl App {
         ctx.save_folder = self.mail_save_folder();
         ctx.home.clone_from(&self.home);
         ctx.images_always.clone_from(&self.mail_images_always);
+        ctx.explanation_hidden = self.filing_explanation_hidden;
+        ctx.sync_failures.clone_from(&self.mail_last_read.failures);
         Some(ctx)
+    }
+
+    /// The source of the sync: the one of the tab, else one kept for the sync alone.
+    fn mail_sync_source(&self) -> Option<Arc<dyn MailSource>> {
+        if let Some(source) = &self.mail_source {
+            return Some(Arc::clone(source));
+        }
+        let mut kept = self.mail_last_read.background.lock().ok()?;
+        if kept.is_none() {
+            let live: Arc<dyn MailSource> = self.live_mail_source()?;
+            *kept = Some(live);
+        }
+        kept.clone()
+    }
+
+    /// The index is being encrypted, removed, rebuilt or used by Hermes work that must not be cut
+    /// in two: a sync that holds the index open would break that. The subscription returns with
+    /// the same keys afterwards and opens the index afresh. The phases cover the whole job, up to
+    /// the replaced or deleted files.
+    pub(in crate::app) fn mail_sync_paused(&self) -> bool {
+        let protection_job_running = self.hermes.filing.as_ref().is_some_and(|module| {
+            matches!(
+                module.phase(),
+                crate::filing::Phase::Encrypting | crate::filing::Phase::StartingOver
+            )
+        });
+        let index_work_running = self
+            .hermes
+            .filing
+            .as_ref()
+            .is_some_and(FilingModule::index_work_running);
+        self.hermes.is_restarting() || protection_job_running || index_work_running
+    }
+
+    /// One connection per mailbox that is not paused, from the moment the index exists.
+    pub(in crate::app) fn mail_sync_subscription(&self) -> Subscription<Message> {
+        let index_exists = self.hermes.index_path.as_deref().is_some_and(Path::exists);
+        let keys = ncrs_mail_view::sync_keys(
+            &self.mail_accounts,
+            index_exists,
+            self.mail_last_read.generation,
+        );
+        let Some(source) = self
+            .mail_sync_source()
+            .filter(|_| !keys.is_empty() && !self.mail_sync_paused())
+        else {
+            return Subscription::none();
+        };
+        ncrs_mail_view::sync(keys, &source)
+            .map(|event| Message::Mail(ncrs_mail_view::Message::Event(event)))
+    }
+
+    /// "Firma: Passwort abgelehnt" for every mailbox whose sync fails.
+    pub(in crate::app) fn mail_failure_lines(&self) -> Vec<String> {
+        self.mail_accounts
+            .iter()
+            .filter_map(|account| {
+                let (_, error) = self
+                    .mail_last_read
+                    .failures
+                    .iter()
+                    .find(|(id, _)| *id == account.id)?;
+                let word = ncrs_mail_view::failure_word(error);
+                Some(format!("{}: {}", account.name, self.lang.text(word)))
+            })
+            .collect()
     }
 
     /// The folder of the other file panel; when that one shows no folder (a search or a page of
@@ -211,8 +293,10 @@ impl App {
             space_key: self.monitor.space.key.as_str(),
             home: &self.home,
             plan_sources,
+            targets: &self.hermes.filing_config.targets,
             panel_active: self.shown_tab != ShownTab::Panels
                 || self.panels.active == self.mail_side,
+            explanation_hidden: self.filing_explanation_hidden,
         }
     }
 
@@ -288,36 +372,45 @@ impl App {
     }
 
     /// The list is in the panels, the page shows what the state is in: a read mail has its own
-    /// page, and with a list the keyboard follows the pane the state focuses.
-    pub(in crate::app) fn sync_mail_panels(&mut self, had_form: bool) {
+    /// page; the keys stay where the user put them.
+    pub(in crate::app) fn sync_mail_panels(&mut self) {
         let Some(state) = self.mail.as_ref() else {
             return;
         };
         let reading = state.is_reading();
-        let form = state.compose().is_some();
-        let on_preview = state.focus() == ncrs_mail_view::Pane::Preview;
         if reading && self.shown_tab == ShownTab::Panels {
             self.shown_tab = ShownTab::Mail;
         } else if !reading && self.shown_tab == ShownTab::Mail {
             self.shown_tab = ShownTab::Panels;
         }
-        if !self.mail_sides() {
-            return;
-        }
-        if form {
-            if !had_form {
-                self.panels.active = self.mail_side;
-            }
-        } else {
-            self.panels.active = if on_preview {
-                self.mail_side.other()
+        self.sync_mail_focus();
+    }
+
+    /// The keys decide which pane has the focus: the preview while its panel is the active one.
+    pub(in crate::app) fn sync_mail_focus(&mut self) {
+        let on_preview_side = self.panels.active == self.mail_side.other();
+        let shown = self.mail_owns_side(self.mail_side.other());
+        if let Some(state) = self.mail.as_mut() {
+            state.set_focus(if on_preview_side && shown {
+                ncrs_mail_view::Pane::Preview
             } else {
-                self.mail_side
-            };
+                ncrs_mail_view::Pane::List
+            });
         }
     }
 
-    fn start_mail(
+    /// The other panel shows its files again where it showed a mail.
+    pub(in crate::app) fn end_mail_preview_on(&mut self, side: PanelSide) {
+        if self.mail.is_none() || side != self.mail_side.other() {
+            return;
+        }
+        if let Some(state) = self.mail.as_mut() {
+            state.preview_open = false;
+        }
+        self.sync_mail_focus();
+    }
+
+    pub(in crate::app) fn start_mail(
         &mut self,
         start: impl FnOnce(
             &ncrs_mail_view::Ctx,
@@ -337,7 +430,7 @@ impl App {
         self.mail = Some(state);
         self.follow_opened_pages(was_open);
         self.shown_tab = ShownTab::Panels;
-        self.sync_mail_panels(false);
+        self.sync_mail_panels();
         task.map(Message::Mail)
     }
 
@@ -438,7 +531,6 @@ impl App {
     pub(in crate::app) fn mail_form_waits_for_files(&self) -> bool {
         self.shown_tab == ShownTab::Panels
             && !self.overlay_is_open()
-            && !self.hermes_pane_focused()
             && !self.mail_owns_side(self.panels.active)
             && self
                 .mail
@@ -492,12 +584,8 @@ impl App {
 
     pub(in crate::app) fn close_mail(&mut self) {
         let was_open = self.open_pages();
-        self.mail_hermes_pane = false;
         if let Some(state) = self.mail.as_ref() {
-            self.mail_last_read = MailLastRead {
-                sync: ncrs_mail_view::sync_text(state, self.mail_view_ctx(&[])),
-                trouble: self.mail_trouble_line(),
-            };
+            self.mail_last_read.sync = ncrs_mail_view::sync_text(state, self.mail_view_ctx(&[]));
         }
         self.mail = None;
         if self.shown_tab == ShownTab::Mail {
@@ -605,11 +693,13 @@ impl App {
         &mut self,
         message: ncrs_mail_view::Message,
     ) -> Task<Message> {
-        if message == ncrs_mail_view::Message::SwitchPane && self.hermes_pane_focused() {
-            return self.leave_hermes_pane();
-        }
-        let Some(ctx) = self.mail_ctx() else {
-            return Task::none();
+        let reload = match &message {
+            ncrs_mail_view::Message::Event(event) => {
+                ncrs_mail_view::keep_failures(&mut self.mail_last_read.failures, event);
+                self.keep_progress(event);
+                self.reload_mail_facts_after(event)
+            }
+            _ => Task::none(),
         };
         let changed = match &message {
             ncrs_mail_view::Message::Event(ncrs_mail_view::MailEvent::Changed {
@@ -618,16 +708,29 @@ impl App {
             }) => Some((account.clone(), folder.clone())),
             _ => None,
         };
+        // The filing looks at what the sync brought in: rules that run by themselves go on.
+        let filing = changed.map(|(account, folder)| {
+            self.run_hermes_flow(|hermes, hermes_ctx| {
+                (
+                    ncrs_hermes_ui::mail_changed(hermes, &account, &folder, hermes_ctx),
+                    Vec::new(),
+                )
+            })
+        });
+        let Some(ctx) = self.mail_ctx().filter(|_| self.mail.is_some()) else {
+            return Task::batch([reload].into_iter().chain(filing));
+        };
         let placed_files = matches!(
             &message,
-            ncrs_mail_view::Message::FiledOnce { result: Ok(placed), .. } if !placed.is_empty()
+            ncrs_mail_view::Message::FiledOnce { result: Ok(placed), .. }
+                | ncrs_mail_view::Message::Saved(Ok(placed))
+                if !placed.is_empty()
         );
         let Some(state) = self.mail.as_mut() else {
-            return Task::none();
+            return reload;
         };
-        let had_form = state.compose().is_some();
         let (task, actions) = ncrs_mail_view::update(state, message, &ctx);
-        self.sync_mail_panels(had_form);
+        self.sync_mail_panels();
         let blocked = self.sync_blocked_accounts();
         let reloaded = if placed_files {
             self.reload_panels()
@@ -638,21 +741,70 @@ impl App {
             .into_iter()
             .map(|action| self.run_mail_action(action, &ctx))
             .collect();
-        // The filing looks at what the sync brought in: rules that run by themselves go on.
-        let filing = changed.map(|(account, folder)| {
-            self.run_hermes_flow(|hermes, hermes_ctx| {
-                (
-                    ncrs_hermes_ui::mail_changed(hermes, &account, &folder, hermes_ctx),
-                    Vec::new(),
-                )
-            })
-        });
         Task::batch(
-            [task.map(Message::Mail), blocked, reloaded]
+            [task.map(Message::Mail), blocked, reloaded, reload]
                 .into_iter()
                 .chain(asked)
                 .chain(filing),
         )
+    }
+
+    /// What the read of folders has come to, kept for the Accounts page while no tab shows it.
+    fn keep_progress(&mut self, event: &ncrs_mail_view::MailEvent) {
+        use ncrs_mail_view::MailEvent;
+        let kept = &mut self.mail_last_read.progress;
+        match event {
+            MailEvent::Progress(progress) if progress.done < progress.of => {
+                let started = match kept {
+                    Some((known, started)) if known.account == progress.account => *started,
+                    _ => self.wall_clock.now(),
+                };
+                *kept = Some((progress.clone(), started));
+            }
+            MailEvent::Progress(progress) => {
+                if kept
+                    .as_ref()
+                    .is_some_and(|(known, _)| known.account == progress.account)
+                {
+                    *kept = None;
+                }
+            }
+            MailEvent::Online { account } | MailEvent::Failed { account, .. } => {
+                if kept
+                    .as_ref()
+                    .is_some_and(|(known, _)| known.account == *account)
+                {
+                    *kept = None;
+                }
+            }
+            MailEvent::Changed { .. } => {}
+        }
+    }
+
+    /// The figures of the Accounts page come from the index: they are read again when the sync
+    /// brings mails in, a busy sync at most every 15 seconds.
+    fn reload_mail_facts_after(&mut self, event: &ncrs_mail_view::MailEvent) -> Task<Message> {
+        use ncrs_mail_view::MailEvent;
+        let now = self.wall_clock.now();
+        match event {
+            MailEvent::Online { .. } => {}
+            MailEvent::Changed { .. } => {
+                let recent = self.mail_last_read.facts_reloaded_at.is_some_and(|last| {
+                    now.duration_since(last)
+                        .is_ok_and(|passed| passed < FACTS_RELOAD_EVERY)
+                });
+                if recent {
+                    return Task::none();
+                }
+            }
+            MailEvent::Progress(_) | MailEvent::Failed { .. } => return Task::none(),
+        }
+        let Some(state) = self.settings.page.as_mut() else {
+            return Task::none();
+        };
+        state.mail_facts_requested = false;
+        self.mail_last_read.facts_reloaded_at = Some(now);
+        self.load_mail_facts()
     }
 
     fn run_mail_action(&mut self, action: Ask, ctx: &ncrs_mail_view::Ctx) -> Task<Message> {
@@ -661,12 +813,38 @@ impl App {
                 self.shown_tab = ShownTab::Panels;
                 self.reveal_file(&path)
             }
-            Ask::OpenAccounts { .. } => {
-                self.show_setting(crate::messages::SettingsFeature::Servers, None)
+            Ask::OpenAccounts { account } => {
+                let opened = self.show_setting(crate::messages::SettingsFeature::Servers, None);
+                match account {
+                    Some(id) => {
+                        let chosen = self.update(Message::Settings(
+                            crate::messages::SettingsMessage::Accounts(
+                                ncrs_settings::accounts::AccountsMessage::Select(id),
+                            ),
+                        ));
+                        Task::batch([opened, chosen])
+                    }
+                    None => opened,
+                }
             }
             Ask::ShowActivity => self.show_hermes_page(HermesPage::Activity),
             Ask::ShowMail(id) => self.show_mail(id),
-            Ask::AskHermes(_) => self.update_hermes_chat(HermesChatMessage::Open),
+            Ask::StartHermes => self.open_index_setup(),
+            Ask::OpenSpace => self.open_space(),
+            Ask::RestartSync => {
+                self.mail_last_read.failures.clear();
+                self.mail_last_read.progress = None;
+                self.mail_last_read.generation += 1;
+                Task::none()
+            }
+            Ask::SetExplanationHidden(hidden) => {
+                if let Some(path) = self.config_path.as_deref() {
+                    let _written =
+                        ncrs_config::config::write_filing_explanation_hidden(path, hidden);
+                }
+                self.filing_explanation_hidden = hidden;
+                Task::none()
+            }
             Ask::AllowImagesFrom(sender) => {
                 // The tab keeps the sender for this session; the file keeps it for the next.
                 if let Some(path) = self.config_path.as_deref() {
@@ -677,8 +855,8 @@ impl App {
                 }
                 Task::none()
             }
-            // Nothing in Hermes opens a rule by its id yet; the arm waits for that entry point.
-            Ask::OpenRule(_) => self.update_hermes_chat(HermesChatMessage::Open),
+            // Hermes does not select a rule by its id yet: the link opens the rules page.
+            Ask::OpenRule(_) => self.show_hermes_page(HermesPage::Sorting),
             Ask::OpenFilingPlan(source) => self.open_mail_filing_plan(source),
             Ask::RuleFromMail(mail) => self.run_hermes_flow(|hermes, hermes_ctx| {
                 ncrs_hermes_ui::open_rule_form(hermes, None, Some(mail.id), None, hermes_ctx)
@@ -694,26 +872,6 @@ impl App {
                         ncrs_mail_view::ComposeMessage::AttachmentPicked(picked),
                     ))
                 }),
-            Ask::AskHermesForText(form) => {
-                let opened = self.update_hermes_chat(HermesChatMessage::Open);
-                if !self.hermes_chat.open {
-                    return opened;
-                }
-                let chat_ctx = self.hermes_chat_ctx();
-                let facts = ncrs_hermes_chat::MailDraftFacts {
-                    account: form.account,
-                    from: form.from,
-                    to: form.to,
-                    subject: form.subject,
-                    replied_text: form.replied_text,
-                    attachment_names: form.attachment_names,
-                    has_text: form.has_text,
-                };
-                let drafting =
-                    ncrs_hermes_chat::start_mail_draft(&mut self.hermes_chat, facts, &chat_ctx)
-                        .map(Message::HermesChat);
-                Task::batch([opened, drafting])
-            }
             Ask::FileMailTo {
                 mail,
                 target,
@@ -723,6 +881,21 @@ impl App {
             Ask::OpenMailboxMenu => self.request_volume_menu(self.mail_side, false),
             Ask::LeaveForm => {
                 self.panels.active = self.mail_side.other();
+                Task::none()
+            }
+            Ask::OpenedPreview => {
+                self.panels.active = self.mail_side.other();
+                self.sync_mail_focus();
+                Task::none()
+            }
+            Ask::ClosedPreview => {
+                self.panels.active = self.mail_side;
+                self.sync_mail_focus();
+                Task::none()
+            }
+            Ask::SwitchPanel => {
+                self.panels.active = self.panels.active.other();
+                self.sync_mail_focus();
                 Task::none()
             }
             Ask::Closed => {
@@ -802,20 +975,5 @@ impl App {
             return self.replace_mail_accounts(self.mail_accounts.clone());
         }
         Task::none()
-    }
-
-    /// The accounts changed: the source is built anew, and an open tab starts over on it.
-    pub(in crate::app) fn replace_mail_accounts(
-        &mut self,
-        accounts: Vec<ncrs_config::config::MailAccount>,
-    ) -> Task<Message> {
-        self.mail_accounts = accounts;
-        self.mail_last_read = MailLastRead::default();
-        self.mail_source = None;
-        if self.mail.is_none() {
-            return Task::none();
-        }
-        self.mail = None;
-        self.start_mail(|ctx| ncrs_mail_view::open(Scope::AllInboxes, ctx))
     }
 }

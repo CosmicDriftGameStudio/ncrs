@@ -105,7 +105,7 @@ fn read_errors_app(count: usize) -> App {
         .map(|sequence| ErrorEntry {
             file: PathBuf::from(format!("/tmp/inbox/scan-{sequence}.pdf")),
             task: Task::Step("probe"),
-            message: "no text could be read".to_owned(),
+            message: "the step stopped unexpectedly".to_owned(),
             at: taken_at,
             sequence: sequence as u64,
         })
@@ -118,7 +118,7 @@ fn process_all_again_comes_with_two_errors_and_reads_every_shown_file_again() {
     let app = read_errors_app(2);
     let mut simulator = simulator_of(&app, WINDOW);
     simulator
-        .click("Process all again")
+        .click("Process all again (2)")
         .expect("the button for all");
     assert!(simulator.into_messages().any(|message| matches!(
         message,
@@ -151,7 +151,7 @@ fn process_all_again_comes_with_two_errors_and_reads_every_shown_file_again() {
 fn a_single_error_has_no_button_for_all() {
     let app = read_errors_app(1);
     assert!(shows(&app, "Process again"));
-    assert!(!shows(&app, "Process all again"));
+    assert!(!shows(&app, "Process all again (1)"));
 }
 
 #[test]

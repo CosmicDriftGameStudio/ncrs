@@ -53,6 +53,17 @@ pub fn menu_item<'a, M: Clone + 'a>(
     menu_item_toned(content, is_selected, false, on_press, on_hover, palette)
 }
 
+/// [`menu_item`] for an entry that cannot be taken back: the cursor is filled in the error color.
+pub fn menu_item_danger<'a, M: Clone + 'a>(
+    content: impl Into<Element<'a, M>>,
+    is_selected: bool,
+    on_press: Option<M>,
+    on_hover: Option<M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    menu_item_toned(content, is_selected, true, on_press, on_hover, palette)
+}
+
 /// [`menu_item`], with the cursor filled in the error color when `danger`.
 fn menu_item_toned<'a, M: Clone + 'a>(
     content: impl Into<Element<'a, M>>,
@@ -261,7 +272,8 @@ pub fn menu_rows_height<M>(rows: &[MenuRow<M>]) -> f32 {
 /// Where the corner of a submenu goes. It opens at the right of its parent
 /// menu with its first row level with the parent entry, which is
 /// `row_offset` below the top of the parent menu's rows; it folds to the left
-/// where `window` has no room at the right, and up where it has none below.
+/// where `window` has no room at the right, and up where it has none below: its
+/// bottom edge then lines up with the bottom of the parent entry.
 pub fn submenu_origin(
     parent_origin: Point,
     parent_width: f32,
@@ -276,7 +288,14 @@ pub fn submenu_origin(
         right
     };
     let top = parent_origin.y + row_offset;
-    let y = top.min(window.height - submenu.height).max(0.0);
+    let y = if top + submenu.height <= window.height {
+        top
+    } else {
+        let level_with_entry_bottom = top + MENU_ITEM_HEIGHT + MENU_PADDING - submenu.height;
+        level_with_entry_bottom
+            .min(window.height - submenu.height)
+            .max(0.0)
+    };
     Point::new(x, y)
 }
 

@@ -16,19 +16,37 @@ use crate::message::{Finished, Message};
 
 /// How many reports wait for the UI before further ones are dropped.
 const REPORTS_KEPT: usize = 4;
+/// Room for every folder a measure finds, so none is dropped before the list takes it.
+const FOUND_KEPT: usize = 256;
 /// How many run log files the log view reads: the newest.
 const LOG_FILES_READ: usize = 3;
 
 /// The measure of the drive: progress as bytes counted, then the scan; `None` when stopped.
 pub fn measure(run: u64, request: ScanRequest, stop: Arc<AtomicBool>) -> Task<Message> {
     Task::run(
-        iced::stream::channel(REPORTS_KEPT, async move |mut output| {
+        iced::stream::channel(FOUND_KEPT, async move |mut output| {
             let mut progress = output.clone();
+            let mut found = output.clone();
             let done = tokio::task::spawn_blocking(move || {
-                ncrs_space::scan(&request, &SystemProbes, &stop, |bytes| {
-                    // A full channel drops a report: the next one is larger anyway.
-                    drop(progress.try_send(Message::ScanProgress { run, bytes }));
-                })
+                ncrs_space::scan_reporting(
+                    &request,
+                    &SystemProbes,
+                    &stop,
+                    |update| {
+                        // A full channel drops a report: the next one is larger anyway.
+                        drop(progress.try_send(Message::ScanProgress {
+                            run,
+                            progress: update,
+                        }));
+                    },
+                    |entry| {
+                        // A dropped folder shows with the result at the end.
+                        drop(found.try_send(Message::ScanFound {
+                            run,
+                            entry: Box::new(entry.clone()),
+                        }));
+                    },
+                )
             })
             .await;
             let scan = done.ok().flatten().map(Arc::new);
@@ -53,7 +71,7 @@ pub fn scan_once(ctx: &crate::ctx::Ctx) -> Task<Option<Arc<ncrs_space::Scan>>> {
     Task::perform(
         async move {
             tokio::task::spawn_blocking(move || {
-                let stop = AtomicBool::new(false);
+                let stop = Arc::new(AtomicBool::new(false));
                 ncrs_space::scan(&request, &SystemProbes, &stop, |_| {})
             })
             .await
@@ -66,6 +84,7 @@ pub fn scan_once(ctx: &crate::ctx::Ctx) -> Task<Option<Arc<ncrs_space::Scan>>> {
 }
 
 /// The delete run: the rows one after the other, then the worktrees; the log file at the end.
+/// Every folder is reported the moment it is done, so the list can show what became of it.
 pub fn delete(
     run: u64,
     plan: RunPlan,
@@ -73,38 +92,43 @@ pub fn delete(
     log_dir: Option<PathBuf>,
     stop: Arc<AtomicBool>,
 ) -> Task<Message> {
+    // Room for every folder of the run: a report that is dropped would leave a row waiting.
+    let room = plan.run_total() + REPORTS_KEPT;
     Task::run(
-        iced::stream::channel(REPORTS_KEPT, async move |mut output| {
+        iced::stream::channel(room, async move |mut output| {
             let mut progress = output.clone();
             let done = tokio::task::spawn_blocking(move || {
-                let safe_count = plan.safe.len();
-                let mut done_rows: usize = 0;
-                let mut log = ncrs_space::delete_safe(
+                let mut report = |row: &ncrs_space::LogRow| {
+                    drop(progress.try_send(Message::RunRow {
+                        run,
+                        row: Box::new(row.clone()),
+                    }));
+                };
+                let mut log = ncrs_space::delete_chosen(
                     &plan.safe,
                     &SystemProbes,
                     plan.unknown,
+                    plan.in_use,
                     &stop,
-                    |_row| {
-                        done_rows += 1;
-                        drop(progress.try_send(Message::RunProgress {
-                            run,
-                            done: done_rows,
-                        }));
-                    },
+                    &mut report,
                 );
-                if !plan.worktrees.is_empty() && !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                    let removed = ncrs_space::remove_worktrees(
-                        &plan.worktrees,
+                for (worktrees, in_use) in [
+                    (&plan.worktrees, ncrs_space::InUsePolicy::Respect),
+                    (&plan.in_use_worktrees, ncrs_space::InUsePolicy::Override),
+                ] {
+                    if worktrees.is_empty() || stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        continue;
+                    }
+                    let removed = ncrs_space::remove_worktrees_reporting(
+                        worktrees,
                         &SystemProbes,
                         plan.unknown,
+                        in_use,
                         &stop,
+                        &mut report,
                     );
                     log.finished = removed.finished;
                     log.rows.extend(removed.rows);
-                    drop(progress.try_send(Message::RunProgress {
-                        run,
-                        done: safe_count + plan.worktrees.len(),
-                    }));
                 }
                 let log_error = log_dir
                     .as_deref()

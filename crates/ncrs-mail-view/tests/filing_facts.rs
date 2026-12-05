@@ -45,7 +45,7 @@ fn a_filed_mail_shows_when_how_and_by_which_rule_it_was_filed() {
         "{line}"
     );
     assert!(state.shown.recognized_line.contains("Rechnung"));
-    assert!(state.shown.attachment_targets[0].starts_with("Eingeordnet → "));
+    assert!(state.shown.attachment_targets[0].starts_with("Abgelegt → "));
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn filing_marked_mails_moves_all_of_them_to_the_chosen_folder() {
     send(&mut state, Message::ToggleMark, &ctx);
     send(&mut state, Message::ToggleMark, &ctx);
     send(&mut state, Message::RowMenuPicked(RowEntry::File), &ctx);
-    send(&mut state, Message::MenuEnter, &ctx);
+    send(&mut state, Message::MenuChoice(1), &ctx);
     let mails = match &state.move_picker().unwrap().purpose {
         PickerPurpose::Move(mails) => mails.clone(),
         other => panic!("{other:?}"),

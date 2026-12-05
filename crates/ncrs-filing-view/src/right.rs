@@ -32,7 +32,7 @@ const LEVEL: usize = 2;
 fn root_label(session: &Session, target: &SortTarget, half_width: f32, ctx: ViewCtx<'_>) -> String {
     let label = format!(
         "{} {} · {}",
-        session.target_number(&target.id),
+        session.target_number(&target.id, ctx.lang),
         target.name,
         shown_path(&target.path, ctx.home)
     );
@@ -131,6 +131,8 @@ fn item_row<'a>(
                         new_name,
                         old_name,
                         chosen,
+                        of_the_mail: false,
+                        filed_now: false,
                         on_press: Message::Select(from),
                         on_double_press: Message::StartRename,
                     },
@@ -186,7 +188,11 @@ fn header<'a>(session: &Session, ctx: ViewCtx<'_>) -> Element<'a, Message> {
         ctx.palette
     )];
     for (index, target) in session.source_targets() {
-        let label = format!("{} {}", session.target_number(&target.id), target.name);
+        let label = format!(
+            "{} {}",
+            session.target_number(&target.id, ctx.lang),
+            target.name
+        );
         line = line.push(target_chip(index, &label, ctx.palette));
     }
     let filled_line = line
@@ -219,5 +225,13 @@ pub fn right<'a>(session: &'a Session, half_width: f32, ctx: ViewCtx<'_>) -> Ele
                 .map(|item| item_row(session, target, item, half_width, ctx)),
         );
     }
-    column![header(session, ctx), pane_scroll(RIGHT_SCROLL_ID, rows)].into()
+    column![
+        header(session, ctx),
+        plan_side_line(dim_line(
+            ctx.lang.text(Msg::FilingViewTreeLegend).to_owned(),
+            ctx.palette
+        )),
+        pane_scroll(RIGHT_SCROLL_ID, rows)
+    ]
+    .into()
 }

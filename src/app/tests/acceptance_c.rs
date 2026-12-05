@@ -38,14 +38,11 @@ async fn file_mail_board_menu_on_mail_dazu_zeigen() {
 async fn file_mail_board_menu_with_the_hermes_submenu() {
     let mut app = file_mail_app();
     app.hermes.pipeline = Some(a_running_pipeline());
-    drive(
-        &mut app,
-        [
-            Message::Files(MenuMessage::ContextMenuKey),
-            Message::Files(MenuMessage::ContextMenuLast),
-            Message::Files(MenuMessage::ContextMenuOpenSub),
-        ],
-    );
+    drop(app.update(Message::Files(MenuMessage::ContextMenuKey)));
+    let menu = app.panels.context_menu.as_mut().unwrap();
+    assert!(menu.select_submenu(crate::context_menu::SubmenuKind::Hermes));
+    drop(app.update(Message::Files(MenuMessage::ContextMenuOpenSub)));
+    assert!(app.panels.context_menu.as_ref().unwrap().submenu_is_open());
     matches_board_snapshot(&app, "acceptance_c_file_mail_menu_hermes");
 }
 

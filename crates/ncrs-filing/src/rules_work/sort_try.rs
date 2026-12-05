@@ -44,6 +44,10 @@ pub struct SortTry {
     pub more: usize,
     /// Files without text: they are asked about, not sorted.
     pub no_text: usize,
+    /// Files the rule would file, listed or not.
+    pub placed: usize,
+    /// Files the rule fits but that stay where they are, listed or not.
+    pub stays: usize,
 }
 
 /// Plans `source` with `candidate` as a rule of `target`. A source the rule
@@ -115,6 +119,12 @@ pub fn try_in_target(
             RowState::BadName { rule, .. } if rule == candidate_id => SortTryState::BadName,
             _ => continue,
         };
+        match state {
+            SortTryState::Filed(_) => tried.placed += 1,
+            SortTryState::MissingValue(_) | SortTryState::BadName | SortTryState::NameTaken(_) => {
+                tried.stays += 1;
+            }
+        }
         if tried.rows.len() < MAX_SORT_TRY_ROWS {
             tried.rows.push(SortTryRow {
                 relative: row.relative,

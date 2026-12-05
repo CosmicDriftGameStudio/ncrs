@@ -19,6 +19,8 @@ pub struct Ctx {
     pub mail_server: Option<Server>,
     /// `(id, name)` of the mail accounts.
     pub mail_accounts: Vec<(String, String)>,
+    /// The user hid the explanation box of the plan.
+    pub explanation_hidden: bool,
 }
 
 /// What `view` reads from the app.
@@ -29,4 +31,6 @@ pub struct ViewCtx<'a> {
     pub window: Size,
     /// Paths below it are shown with `~`.
     pub home: &'a Path,
+    /// The explanation box of the plan is hidden; its link in the head brings it back.
+    pub explanation_hidden: bool,
 }

@@ -171,7 +171,7 @@ mod tests {
         open.ask(PathBuf::from("/in/a.pdf"), 0);
         assert_eq!(
             open.line(Language::English).as_deref(),
-            Some("Reading a.pdf again …")
+            Some("Reading a.pdf again…")
         );
         open.ask(PathBuf::from("/in/b.pdf"), 0);
         assert_eq!(

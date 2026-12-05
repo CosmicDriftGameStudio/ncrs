@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 use ncrs_os_probe::{FolderUse, Holder};
 
 use crate::catalog::CatalogId;
-use crate::scan::{Entry, EntryKind};
+use crate::scan::{Entry, EntryKind, Group};
 
 /// How long one look at the open files of a folder may take.
 pub const FOLDER_USE_LIMIT: Duration = Duration::from_secs(5);
@@ -39,6 +39,17 @@ pub enum UnknownUse {
     Skip,
     /// The user confirmed that ncrs cannot check here.
     AllowAfterConfirm,
+}
+
+/// What a delete does with an entry a running tool or an open file holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InUsePolicy {
+    /// The entry is skipped.
+    #[default]
+    Respect,
+    /// The user was asked and said "delete anyway": the checks for running tools, open files and
+    /// changes since the measure (a running tool writes) are left out.
+    Override,
 }
 
 /// Why an entry was left alone.
@@ -100,6 +111,7 @@ pub struct Subject<'a> {
     pub bytes: Option<u64>,
     pub modified: Option<SystemTime>,
     pub device: Option<u64>,
+    pub in_use: InUsePolicy,
 }
 
 pub fn check_before_delete(
@@ -107,7 +119,7 @@ pub fn check_before_delete(
     probes: &dyn ProcessSource,
     unknown: UnknownUse,
 ) -> Result<(), Skip> {
-    check_entry(entry, probes, unknown).map(drop)
+    check_entry(entry, probes, unknown, InUsePolicy::Respect).map(drop)
 }
 
 /// [`check_before_delete`] that also says whether the in-use check got a real answer
@@ -116,6 +128,7 @@ pub fn check_entry(
     entry: &Entry,
     probes: &dyn ProcessSource,
     unknown: UnknownUse,
+    in_use: InUsePolicy,
 ) -> Result<bool, Skip> {
     let tools = match &entry.kind {
         EntryKind::Catalog(id) => id.tools(),
@@ -129,9 +142,15 @@ pub fn check_entry(
         &Subject {
             path: &entry.path,
             tools,
-            bytes: measurable.then_some(entry.size.bytes),
+            // A size cut short by the time limit cannot be matched by a second walk.
+            bytes: (measurable && !entry.size.partial).then_some(entry.size.bytes),
             modified: entry.modified,
             device: entry.device,
+            in_use: if entry.group == Group::InUse {
+                in_use
+            } else {
+                InUsePolicy::Respect
+            },
         },
         probes,
         unknown,
@@ -151,6 +170,9 @@ pub fn check_subject(
     }
     if subject.device.is_some() && device_of(subject.path, &metadata) != subject.device {
         return Err(Skip::OtherDrive);
+    }
+    if subject.in_use == InUsePolicy::Override {
+        return Ok(false);
     }
     match probes.processes() {
         Some(running) => {

@@ -11,6 +11,7 @@ use ncrs_filing::sorting::{PlanRow, ReadProblem, RowPlace, RowState, RunEntry, W
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::{ContentHash, DocumentId, RuleId, TargetId};
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource, SortTarget};
+use ncrs_ui_kit::format::target_number;
 
 use crate::mail::MailSession;
 use crate::question::Question;
@@ -187,10 +188,10 @@ impl Session {
         self.targets.iter().position(|target| target.id == *id)
     }
 
-    /// "T1".
-    pub fn target_number(&self, id: &TargetId) -> String {
+    /// "T1" in English, "Z1" in German.
+    pub fn target_number(&self, id: &TargetId, lang: Language) -> String {
         self.target_index(id)
-            .map_or_else(|| id.to_string(), |index| format!("T{}", index + 1))
+            .map_or_else(|| id.to_string(), |index| target_number(index, lang))
     }
 
     pub fn rule_name(&self, id: RuleId) -> &str {

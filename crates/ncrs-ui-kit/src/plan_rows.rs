@@ -11,7 +11,10 @@ use crate::frame::{SCROLLBAR_MARGIN, SCROLLBAR_WIDTH};
 use crate::kit::{list_row, list_row_of_height, SCROLL_LANE};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
-use crate::tree_list::{tree_row, TreeRow, LABEL_LEAD, TREE_INDENT};
+use crate::tree_list::{
+    tree_row, TreeRow, LABEL_LEAD, SIGN_DONE, SIGN_NEW, SIGN_OF_THE_MAIL, SIGN_OLD_NAME,
+    TREE_INDENT,
+};
 
 /// A file of the read folder.
 #[derive(Debug)]
@@ -100,6 +103,26 @@ pub fn plan_action_row<'a, M: Clone + 'a>(
         } else {
             palette.dim_text
         };
+        if at > 0 {
+            let separator_ink = if chosen {
+                palette.cursor_text
+            } else {
+                palette.dim_text
+            };
+            width += spacing::M + format::estimated_width("\u{b7}", font_size::SMALL);
+            strip = strip.push(
+                container(
+                    text("\u{b7}")
+                        .size(font_size::SMALL)
+                        .color(separator_ink)
+                        .wrapping(Wrapping::None),
+                )
+                .padding(Padding {
+                    left: spacing::M,
+                    ..Padding::ZERO
+                }),
+            );
+        }
         let label = text(link.label)
             .size(font_size::SMALL)
             .color(ink)
@@ -126,7 +149,7 @@ pub fn plan_action_row<'a, M: Clone + 'a>(
     }
     plan_line(
         action.file,
-        Some((strip.into(), width)),
+        Some((strip.wrap().into(), width)),
         line_width,
         palette,
     )
@@ -184,8 +207,8 @@ fn plan_line<'a, M: Clone + 'a>(
     let links_width = links.as_ref().map_or(0.0, |(_, width)| *width);
     let room =
         line_width - 2.0 * spacing::CELL_PADDING_X - SCROLL_LANE - size::PLAN_NAME - chip_width;
-    // Links that would squeeze `what` stand in a line of their own.
-    let links_below = notes_below || (links_width > 0.0 && room - links_width < MIN_WHAT_WIDTH);
+    // Links stand in a line of their own: beside `what` they would be cut by it.
+    let links_below = notes_below || links_width > 0.0;
     let what_width = if links_below {
         room
     } else {
@@ -222,27 +245,33 @@ fn plan_line<'a, M: Clone + 'a>(
     if !links_below {
         return list_row(line.into(), file.on_press, file.chosen, true, palette);
     }
-    let line_count = 1 + usize::from(links_line.is_some()) + file.notes.len();
+    // The links wrap when they are wider than the line, so none is cut off.
+    let links_lines = if room > 0.0 {
+        (links_width / room).ceil().max(1.0) as usize
+    } else {
+        1
+    };
+    let line_count = 1 + if links_line.is_some() { links_lines } else { 0 } + file.notes.len();
     let note_color = if file.chosen {
         palette.cursor_text
     } else {
         palette.dim_text
     };
-    let below = |content: Element<'a, M>| {
+    let below = |content: Element<'a, M>, lines: usize| {
         row![
             Space::new().width(size::PLAN_NAME),
             container(content).width(Length::Fill).clip(true)
         ]
-        .height(size::ROW)
+        .height(size::ROW * lines as f32)
         .align_y(alignment::Vertical::Center)
     };
     let mut lines = column![line];
     if let Some(after) = links_line {
-        lines = lines.push(below(after));
+        lines = lines.push(below(after, links_lines));
     }
     for note in file.notes {
         let shown = format::fit_end(&note, what_width.max(0.0), font_size::BODY);
-        lines = lines.push(below(one_line(shown, note_color).into()));
+        lines = lines.push(below(one_line(shown, note_color).into(), 1));
     }
     list_row_of_height(
         lines.into(),
@@ -253,9 +282,6 @@ fn plan_line<'a, M: Clone + 'a>(
         palette,
     )
 }
-
-/// The least width `what` keeps before the links of a row move to a line of their own.
-const MIN_WHAT_WIDTH: f32 = 160.0;
 
 /// The most room the old name behind a renamed file takes: the new name comes
 /// first, a longer old name is cut with an ellipsis.
@@ -269,11 +295,21 @@ pub struct NewFileRow<M> {
     pub new_name: String,
     pub old_name: Option<String>,
     pub chosen: bool,
+    /// The file belongs to the mail at the bar: the sign of the mail stands before the old name.
+    pub of_the_mail: bool,
+    /// The file was filed by the run just now: a check mark stands in the place of the plus.
+    pub filed_now: bool,
     pub on_press: M,
     pub on_double_press: M,
 }
 
 pub fn new_file_row<'a, M: Clone + 'a>(file: NewFileRow<M>, palette: &Palette) -> Element<'a, M> {
+    let shown = match (file.old_name, file.of_the_mail) {
+        (Some(old), true) => Some(format!("{SIGN_OF_THE_MAIL} {SIGN_OLD_NAME} {old}")),
+        (Some(old), false) => Some(format!("{SIGN_OLD_NAME} {old}")),
+        (None, true) => Some(SIGN_OF_THE_MAIL.to_owned()),
+        (None, false) => None,
+    };
     let row = tree_row(
         TreeRow {
             depth: file.depth,
@@ -281,13 +317,15 @@ pub fn new_file_row<'a, M: Clone + 'a>(file: NewFileRow<M>, palette: &Palette) -
             label: file.new_name,
             chosen: file.chosen,
             dim: false,
-            lead: Some(("+".to_owned(), palette.text)),
-            trail: file
-                .old_name
-                .map(|old| {
-                    let shown = format!("\u{2190} {old}");
+            lead: Some(if file.filed_now {
+                (SIGN_DONE.to_owned(), palette.success)
+            } else {
+                (SIGN_NEW.to_owned(), palette.text)
+            }),
+            trail: shown
+                .map(|words| {
                     (
-                        format::fit_end(&shown, OLD_NAME_WIDTH, font_size::SMALL),
+                        format::fit_end(&words, OLD_NAME_WIDTH, font_size::SMALL),
                         palette.dim_text,
                     )
                 })

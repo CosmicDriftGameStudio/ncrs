@@ -16,7 +16,9 @@ use ncrs_ui_kit::column_header::ColumnLayout;
 use ncrs_ui_kit::compare_cell::CompareCell;
 use ncrs_ui_kit::confirm::ConfirmButton;
 use ncrs_ui_kit::file_row::{file_row, RowExtras, SizeProgress};
-use ncrs_ui_kit::format::{ellipsize_end, fit_middle, home_relative, size_compact, MONOSPACE_EM};
+use ncrs_ui_kit::format::{
+    ellipsize_keeping_folder, fit_middle, home_relative, size_compact, MONOSPACE_EM,
+};
 use ncrs_ui_kit::git_mark::GitCell;
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::hermes_state_line::{hermes_state_line, HermesStateLine, StateWord};
@@ -33,7 +35,7 @@ use ncrs_ui_kit::APP_FONT_BOLD;
 
 use super::addresses::shown_recipient;
 use super::message::Message as ComposeMessage;
-use super::state::{Attachment, Compose, Field, Phase};
+use super::state::{Attachment, Compose, Field, Phase, SendFailureKind};
 use super::texts::{drafts_path, recipient_label};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
@@ -49,7 +51,6 @@ const SCROLL_ID: &str = "mail-compose";
 const TEXT_HEIGHT: f32 = 240.0;
 const TEXT_HEIGHT_WITH_QUOTE: f32 = 170.0;
 const SEND_KEY: Named = Named::Enter;
-const HERMES_KEY: &str = "F2";
 const ATTACH_KEY: &str = "F5";
 
 /// The key that sends, as this platform spells it.
@@ -93,16 +94,35 @@ fn label_cell<'a>(label: &'a str, palette: &Palette) -> Element<'a, ComposeMessa
     .into()
 }
 
-/// "Senden", "Als Entwurf", "Verwerfen…" at the left, "Hermes schreibt den Text" at the right.
-fn buttons<'a>(ctx: ViewCtx<'a>, is_enabled: bool) -> Element<'a, ComposeMessage> {
+/// "Senden", "Als Entwurf", "Verwerfen…".
+fn buttons<'a>(
+    ctx: ViewCtx<'a>,
+    is_enabled: bool,
+    account_ready: bool,
+    accounts_in_head: bool,
+    send_is_main: bool,
+) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
     let press = |message: ComposeMessage| is_enabled.then_some(message);
-    row![
+    // Sending stays pressable: the account may have been fixed in the meantime.
+    let accounts_first = (!account_ready && !accounts_in_head).then(|| {
+        kit::button(
+            ctx.lang.text(Msg::MailViewComposeOpenAccounts),
+            press(ComposeMessage::OpenAccounts),
+            Tone::Primary,
+            palette,
+        )
+    });
+    let usual = row![
         kit::key_button(
             ctx.lang.text(Msg::MailViewComposeSend),
             &send_key_label(),
             press(ComposeMessage::Send),
-            Tone::Primary,
+            if account_ready && send_is_main {
+                Tone::Primary
+            } else {
+                Tone::Secondary
+            },
             palette,
         ),
         kit::button(
@@ -117,18 +137,15 @@ fn buttons<'a>(ctx: ViewCtx<'a>, is_enabled: bool) -> Element<'a, ComposeMessage
             Tone::Secondary,
             palette,
         ),
-        Space::new().width(Length::Fill),
-        kit::key_button(
-            ctx.lang.text(Msg::MailViewComposeHermesText),
-            HERMES_KEY,
-            press(ComposeMessage::HermesText),
-            Tone::Secondary,
-            palette,
-        ),
     ]
     .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center)
-    .into()
+    .align_y(alignment::Vertical::Center);
+    Row::new()
+        .extend(accounts_first)
+        .push(usual)
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center)
+        .into()
 }
 
 fn head<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> {
@@ -150,16 +167,20 @@ fn head<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> 
             )],
         ),
         Phase::NotSent { failure, .. } => {
-            let mut actions = vec![kit::small_button(
-                ctx.lang.text(Msg::MailViewComposeSendAgain),
-                Some(ComposeMessage::Send),
-                Tone::Primary,
-                palette,
-            )];
+            let mut actions = Vec::new();
             if failure.needs_account() {
-                actions.push(kit::text_link(
+                actions.push(kit::small_button(
                     ctx.lang.text(Msg::MailViewComposeOpenAccounts),
-                    ComposeMessage::OpenAccounts,
+                    Some(ComposeMessage::OpenAccounts),
+                    Tone::Primary,
+                    palette,
+                ));
+            }
+            if !failure.retry_cannot_help() {
+                actions.push(kit::small_button(
+                    ctx.lang.text(Msg::MailViewComposeSendAgain),
+                    Some(ComposeMessage::Send),
+                    Tone::Primary,
                     palette,
                 ));
             }
@@ -182,11 +203,19 @@ fn head<'a>(form: &'a Compose, ctx: ViewCtx<'a>) -> Element<'a, ComposeMessage> 
     )
 }
 
+/// The head already says the account is the problem, so the From line does not repeat it.
+fn head_names_account_trouble(form: &Compose) -> bool {
+    matches!(&form.phase, Phase::NotSent { failure, .. } if failure.needs_account())
+}
+
 fn from_choice<'a>(
     state: &State,
     form: &'a Compose,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, ComposeMessage> {
+    let chosen_cannot_send = !form.is_sent()
+        && !head_names_account_trouble(form)
+        && !state.account_state(&form.account).is_ready();
     let choices = form
         .shown
         .accounts
@@ -198,7 +227,14 @@ fn from_choice<'a>(
                 chip: &account.chip,
                 address: &account.address,
                 provider: &account.provider,
-                trouble: if form.is_sent() { "" } else { &account.trouble },
+                trouble: if form.is_sent()
+                    || head_names_account_trouble(form)
+                    || (chosen && chosen_cannot_send)
+                {
+                    ""
+                } else {
+                    &account.trouble
+                },
                 chosen,
                 on_press: (form.is_open_for_edits() && (works || chosen))
                     .then(|| ComposeMessage::FromChosen(account.account.clone())),
@@ -210,9 +246,9 @@ fn from_choice<'a>(
         .unavailable
         .first()
         .filter(|_| !form.is_sent())
-        .map(|(_, reason)| {
+        .map(|(label, reason)| {
             row![
-                kit::error_line(reason.as_str(), ctx.palette),
+                kit::error_line(format!("{label}: {reason}"), ctx.palette),
                 text("\u{b7}")
                     .size(font_size::BODY)
                     .color(ctx.palette.dim_text),
@@ -226,6 +262,14 @@ fn from_choice<'a>(
             .align_y(alignment::Vertical::Center)
             .into()
         });
+    let closed_note = chosen_cannot_send.then(|| {
+        kit::dim(
+            ctx.lang
+                .text(Msg::MailViewComposeAccountCannotSend)
+                .to_owned(),
+            ctx.palette,
+        )
+    });
     from_select(
         FromSelect {
             label: ctx.lang.text(Msg::MailViewFactFrom),
@@ -233,6 +277,7 @@ fn from_choice<'a>(
             open: form.from_open && form.is_open_for_edits(),
             on_toggle: ComposeMessage::ToggleFrom,
             footer,
+            closed_note,
         },
         ctx.palette,
     )
@@ -344,7 +389,9 @@ fn attachment_detail(file: &Attachment, ctx: ViewCtx<'_>, room_chars: usize) -> 
         .path
         .parent()
         .filter(|_| file.filed_in.is_some())
-        .map(|folder| ellipsize_end(&home_relative(folder, ctx.home), folder_room.max(8)))
+        .map(|folder| {
+            ellipsize_keeping_folder(&home_relative(folder, ctx.home), folder_room.max(8))
+        })
         .into_iter()
         .collect();
     if let Some(words) = by_f5 {
@@ -598,7 +645,19 @@ pub fn page<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Elemen
         .push(text_block(form, ctx))
         .push(attachments(form, ctx));
     if !form.is_sent() {
-        content = content.push(buttons(ctx, !form.is_sending()));
+        content = content.push(buttons(
+            ctx,
+            !form.is_sending(),
+            state.account_state(&form.account).is_ready(),
+            head_names_account_trouble(form),
+            !matches!(
+                form.phase,
+                Phase::NotSent {
+                    failure: SendFailureKind::TooLarge,
+                    ..
+                }
+            ),
+        ));
     }
     content = content
         .push(theme::horizontal_rule(palette.border_inactive))

@@ -72,6 +72,7 @@ fn the_drive_menu_lists_the_mailboxes() {
                 mailboxes: &mailboxes,
                 servers: &[],
                 trash: None,
+                home: std::path::Path::new(""),
             },
             1,
             window,

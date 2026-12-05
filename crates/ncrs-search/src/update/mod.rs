@@ -59,8 +59,77 @@ pub fn update(
     if !search.open {
         return (task, action);
     }
+    let widened = widen_when_only_mails_match(search, ctx);
     let provenance = search.request_provenance(ctx);
-    (Task::batch([task, provenance]), action)
+    (Task::batch([task, widened, provenance]), action)
+}
+
+/// No file matched but mails did: an origin left on files shows them all, instead of "no hits"
+/// next to the count of the mails.
+fn widen_when_only_mails_match(search: &mut Search, ctx: &Ctx) -> Task<SearchMessage> {
+    let only_mails_match = search.view.as_ref().is_some_and(|view| {
+        view.origin == Origin::Files
+            && !view.origin_chosen
+            && view.is_empty_result()
+            && view.mail.shown_count() > 0
+    });
+    if only_mails_match {
+        search.origin_changed(Origin::All, ctx)
+    } else {
+        Task::none()
+    }
+}
+
+/// The messages of the folded-out filters and of the buttons of an empty result; `None` for all
+/// others. Esc folds the part that was opened as long as the focus is in it; a value in exclude
+/// keeps it open, and then Esc leaves the search as everywhere. On the buttons Enter presses the
+/// green one.
+fn update_more_or_buttons(
+    search: &mut Search,
+    message: &SearchMessage,
+    ctx: &Ctx,
+) -> Option<(Task<SearchMessage>, Option<Action>)> {
+    let view = search.view.as_ref()?;
+    match message {
+        SearchMessage::ToggleMore => Some((toggle_more(search, ctx), None)),
+        SearchMessage::Close if view.escape_folds_more() => Some((toggle_more(search, ctx), None)),
+        SearchMessage::Activate if view.focused == SearchField::Actions => {
+            Some(press_empty_fix(search, ctx))
+        }
+        _ => None,
+    }
+}
+
+/// Enter on the buttons of an empty result: the green one, then the focus is back in the field.
+fn press_empty_fix(search: &mut Search, ctx: &Ctx) -> (Task<SearchMessage>, Option<Action>) {
+    let Some(view) = search.view.as_mut() else {
+        return (Task::none(), None);
+    };
+    let Some(fix) = view.empty_fix() else {
+        return (Task::none(), None);
+    };
+    view.focused = view.content_field();
+    let focus = operation::focus(field_id(view.focused));
+    let (task, action) = update_view(search, fix.message(), ctx);
+    (Task::batch([task, focus]), action)
+}
+
+/// Opens the folded-out filters or folds them again; the focus goes to the first field of them
+/// on opening and back to the content field on folding.
+fn toggle_more(search: &mut Search, ctx: &Ctx) -> Task<SearchMessage> {
+    let Some(view) = search.view.as_mut().filter(|view| view.filters.is_some()) else {
+        return Task::none();
+    };
+    // A value in exclude keeps the part open, so there is nothing to fold.
+    view.more_requested = !view.more_is_open();
+    view.focused = if view.more_is_open() {
+        SearchField::Exclude
+    } else {
+        view.content_field()
+    };
+    let focus = operation::focus(field_id(view.focused));
+    search.refresh_rows(ctx);
+    focus
 }
 
 fn update_view(
@@ -73,6 +142,9 @@ fn update_view(
     }
     if needs_keys(&message) && !ctx.has_keys {
         return (Task::none(), None);
+    }
+    if let Some(handled) = update_more_or_buttons(search, &message, ctx) {
+        return handled;
     }
     let rows = search.rows;
     let Some(view) = search.view.as_mut() else {
@@ -104,6 +176,7 @@ fn update_view(
         SearchMessage::ExcludeChanged(text) => {
             view.exclude = text;
             view.focused = SearchField::Exclude;
+            search.refresh_rows(ctx);
             only(search.schedule())
         }
         // A server's folder is not one this computer can walk or choose.
@@ -206,7 +279,10 @@ fn update_view(
         // A list taken while the search runs would hold only the hits so far.
         SearchMessage::OpenHitList(_) if view.running => only(Task::none()),
         SearchMessage::OpenHitList(side) => (Task::none(), Some(Action::OpenHitList(side))),
+        // Handled before this match, with the folding by Esc and the buttons of an empty result.
+        SearchMessage::ToggleMore => only(Task::none()),
         SearchMessage::OpenAccounts => (Task::none(), Some(Action::OpenAccounts)),
+        SearchMessage::SetUpIndex => (Task::none(), Some(Action::SetUpIndex)),
         SearchMessage::IndexRan { generation, result } => {
             let Some(filters) = view
                 .filters
@@ -279,6 +355,7 @@ fn update_view(
             only(Task::none())
         }
         SearchMessage::SetOrigin(origin) => {
+            view.origin_chosen = true;
             view.focused = SearchField::Origin;
             only(Task::batch([
                 search.origin_changed(origin, ctx),
@@ -289,6 +366,7 @@ fn update_view(
             if view.focused != SearchField::Origin {
                 return only(Task::none());
             }
+            view.origin_chosen = true;
             let at = Origin::CHOICES
                 .iter()
                 .position(|origin| *origin == view.origin)
@@ -328,6 +406,7 @@ fn update_view(
             }
             only(search.filters_changed(ctx))
         }
+        SearchMessage::ClearFilters => only(search.clear_filters(ctx)),
         SearchMessage::SaveAsReport => {
             let unsaved = view
                 .filters

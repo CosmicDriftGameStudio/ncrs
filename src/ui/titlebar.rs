@@ -14,8 +14,7 @@ use crate::i18n::{Language, Msg};
 use crate::messages::PanelMessage;
 use crate::messages::{GitTabId, ShownTab};
 use crate::messages::{
-    HermesChatMessage, HitListMessage, Message, PanelSide, ResizeEdge, SettingsMessage,
-    TitleBarMessage,
+    HitListMessage, Message, PanelSide, ResizeEdge, SettingsMessage, TitleBarMessage,
 };
 use crate::palette::Palette;
 
@@ -30,7 +29,6 @@ pub const REPOS_TAB_ID: &str = "title-tab-repos";
 pub const SPACE_TAB_ID: &str = "title-tab-space";
 pub const MAIL_TAB_ID: &str = "title-tab-mail";
 pub const GIT_TAB_ID: &str = "title-tab-git";
-pub const HERMES_TAB_ID: &str = "title-tab-hermes";
 /// Characters of room the cross of a hit list tab takes from its title.
 const CROSS_CHARS: usize = 3;
 
@@ -86,7 +84,6 @@ pub enum PageTab {
     Filing(String),
     /// A Git tab; the title is already worded, the name is the repository alone.
     Git(GitTabId, String, String),
-    Hermes,
 }
 
 pub struct PageTabState {
@@ -301,16 +298,6 @@ pub fn view<'a>(bar: &TitleBar<'a>) -> Element<'a, Message> {
                 ),
                 wide_fit(fit),
             ),
-            PageTab::Hermes => page_tab(
-                lang.text(Msg::HermesChatTitle),
-                HERMES_TAB_ID,
-                open.active,
-                (
-                    ShownTab::Hermes,
-                    Message::HermesChat(HermesChatMessage::Close),
-                ),
-                fit,
-            ),
         });
     }
 
@@ -360,8 +347,9 @@ fn page_tab<'a>(
     page_tab_named(title, title, id, active, shown_and_close, fit)
 }
 
-/// [`page_tab`] for a title with a prefix: once the tab is narrow, `name`
-/// alone is shown, and cut at the end only when that is still too long.
+/// [`page_tab`] for a title with a prefix: once the strip is narrow, `name`
+/// alone is shown on every such tab, so they read alike, and cut at the end
+/// only when that is still too long.
 fn page_tab_named<'a>(
     title: &str,
     name: &str,
@@ -371,7 +359,6 @@ fn page_tab_named<'a>(
     fit: TabFit<'_>,
 ) -> Element<'a, Message> {
     let label = match fit.chars {
-        Some(chars) if title.chars().count() <= chars => title.to_owned(),
         Some(chars) => ellipsize_end(name, chars),
         None => title.to_owned(),
     };

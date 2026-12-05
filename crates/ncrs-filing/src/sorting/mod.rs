@@ -22,10 +22,10 @@ mod watched;
 pub use access::SortingAccess;
 pub use mail_sorting::planned_files;
 pub use mail_sorting::{
-    attachments_per_rule, automatic_entries, file_mail_once, plan_mail, rules_on_the_same_mail,
-    run_mail, undo_mail_item, undo_mail_run, AttachmentRow, FileOnceError, MailOutcome, MailPlan,
-    MailPlanRow, MailRunAttachment, MailRunEntry, MailRunReport, MailRunRequest, MailServer,
-    MailServerError, MailUndoReport, PlannedFile,
+    attachments_per_rule, automatic_entries, file_mail_once, plan_mail, reread_mail,
+    rules_on_the_same_mail, run_mail, undo_mail_item, undo_mail_run, AttachmentRow, FileOnceError,
+    MailOutcome, MailPlan, MailPlanRow, MailRunAttachment, MailRunEntry, MailRunReport,
+    MailRunRequest, MailServer, MailServerError, MailUndoReport, NameAnswer, PlannedFile,
 };
 pub use mail_sorting::{plan_mail_with, try_mail_rule, MailCandidate, MailTry, TriedMail};
 pub use mail_suggest::{

@@ -5,6 +5,7 @@ mod activity;
 mod column;
 mod filing_job;
 mod hermes_file;
+mod index_setup;
 mod lifecycle;
 mod mail_runs;
 mod overview;
@@ -92,7 +93,8 @@ pub fn closing(hermes: &Hermes) {
 
 /// A dialog of the page is up, and the next Escape closes it.
 pub fn dialog_is_open(hermes: &Hermes) -> bool {
-    hermes.automatic.is_asking()
+    hermes.index_setup.is_some()
+        || hermes.automatic.is_asking()
         || hermes
             .activity
             .as_ref()
@@ -128,12 +130,18 @@ pub fn close_dialog(hermes: &mut Hermes) -> Option<Task<Message>> {
     if !dialog_is_open(hermes) {
         return None;
     }
-    // The question before an undo goes away; the question about a rule is
-    // answered "so lassen", which changes nothing.
+    // The setup dialog lies over everything; while it saves, Escape waits.
+    if let Some(setup) = hermes.index_setup.as_ref() {
+        if setup.is_choosing() {
+            hermes.index_setup = None;
+        }
+        return Some(Task::none());
+    }
+    // The question before a file goes back or before an undo goes away.
     if let Some(page) = hermes.activity.as_mut() {
         if page.dialog_is_open() {
-            if !page.cancel_undo() {
-                page.take_question();
+            if !page.cancel_put_back() {
+                page.cancel_undo();
             }
             return Some(Task::none());
         }

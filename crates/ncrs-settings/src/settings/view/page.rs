@@ -21,6 +21,24 @@ fn group_mark(group: SettingsGroup) -> Option<Msg> {
     }
 }
 
+/// The rows of `feature` the search found, shown after its name; none when the name itself matches.
+fn hit_count(feature: SettingsFeature, view: &SettingsView<'_>) -> Option<String> {
+    let query = view.state.query.trim().to_lowercase();
+    if query.is_empty() || feature_name_matches(feature, &query, view.lang) {
+        return None;
+    }
+    if feature == SettingsFeature::Look {
+        let hits = look_page::look_hits(view, &query);
+        return (hits > 0).then(|| hits.to_string());
+    }
+    let hits = groups_of(feature, view)
+        .into_iter()
+        .flat_map(|group| group.rows)
+        .filter(|setting| !setting.label.is_empty() && row_matches(setting, &query))
+        .count();
+    (hits > 0).then(|| hits.to_string())
+}
+
 pub fn nav<'a>(
     listed: &[SettingsFeature],
     shown: Option<SettingsFeature>,
@@ -43,7 +61,7 @@ pub fn nav<'a>(
         let group = feature.group();
         let item = NavItem {
             label: lang.text(feature_label(feature)).to_owned(),
-            suffix: None,
+            suffix: hit_count(feature, view),
             chosen: shown == Some(feature),
             dimmed: view.state.focus.area == crate::focus::Area::Rows,
             on_press: SettingsMessage::Select(feature),
@@ -63,31 +81,31 @@ pub fn nav<'a>(
     }
     let entries = nav_list(groups, palette);
     let from_config_file = shown.and_then(feature_config_place).is_some();
-    let footer: Element<'a, Message> = if from_config_file {
-        text(lang.text(Msg::SettingsNavFooter))
-            .size(font_size::SMALL)
-            .color(palette.dim_text)
-            .wrapping(Wrapping::Word)
-            .into()
-    } else {
-        container("").into()
-    };
-    container(
-        column![
-            container(search).padding(Padding {
-                bottom: spacing::M,
-                ..Padding::ZERO
-            }),
-            entries,
-            container(footer).padding(spacing::M),
-        ]
-        .height(Length::Fill),
-    )
-    .padding([NAV_PADDING_Y, spacing::M])
-    .width(SETTINGS_NAV_WIDTH)
-    .height(Length::Fill)
-    .style(theme::statusbar(palette))
-    .into()
+    let mut nav = column![
+        container(search).padding(Padding {
+            bottom: spacing::M,
+            ..Padding::ZERO
+        }),
+        entries,
+    ]
+    .height(Length::Fill);
+    if from_config_file {
+        nav = nav.push(
+            container(
+                text(lang.text(Msg::SettingsNavFooter))
+                    .size(font_size::SMALL)
+                    .color(palette.dim_text)
+                    .wrapping(Wrapping::Word),
+            )
+            .padding(spacing::M),
+        );
+    }
+    container(nav)
+        .padding([NAV_PADDING_Y, spacing::M])
+        .width(SETTINGS_NAV_WIDTH)
+        .height(Length::Fill)
+        .style(theme::statusbar(palette))
+        .into()
 }
 
 pub fn heading<'a>(feature: SettingsFeature, view: &SettingsView<'a>) -> Element<'a, Message> {
@@ -106,15 +124,25 @@ pub fn heading<'a>(feature: SettingsFeature, view: &SettingsView<'a>) -> Element
         );
     }
     title = title.push(container("").width(Length::Fill));
-    if let Some(place) = feature_config_place(feature) {
-        title = title.push(mono(place.to_owned(), palette.dim_text));
+    let heading: Element<'a, Message> = match feature_config_place(feature) {
+        Some(place) => kit::tooltip(
+            title,
+            place,
+            iced::widget::tooltip::Position::Bottom,
+            palette,
+        ),
+        None => title.into(),
+    };
+    let mut head = column![heading].spacing(spacing::XS);
+    if let Some(intro) = feature_intro(feature) {
+        let mut sentence = lang.text(intro).to_owned();
+        if feature == SettingsFeature::Ai {
+            sentence.push(' ');
+            sentence.push_str(lang.text(Msg::SettingsFeatureAiIntroHermes));
+        }
+        head = head.push(kit::dim(sentence, palette));
     }
-    column![
-        title,
-        kit::dim(lang.text(feature_intro(feature)).to_owned(), palette)
-    ]
-    .spacing(spacing::XS)
-    .into()
+    head.into()
 }
 
 pub fn page<'a>(shown: Option<SettingsFeature>, view: &SettingsView<'a>) -> Element<'a, Message> {
@@ -135,18 +163,49 @@ pub fn page<'a>(shown: Option<SettingsFeature>, view: &SettingsView<'a>) -> Elem
     }
     let query = view.state.query.trim().to_lowercase();
     let whole_feature = query.is_empty() || feature_name_matches(feature, &query, lang);
-    let mut body = Column::new().push(heading(feature, view));
+    let mut body = Column::new();
+    if feature != SettingsFeature::Look {
+        body = body.push(heading(feature, view));
+    }
     if feature == SettingsFeature::Space {
         body = body.push(iced::widget::Space::new().height(spacing::SECTION_LEAD));
     }
     if let Err(broken) = &view.state.file {
         body = body.push(
-            container(kit::warning_box(config_broken_text(broken, view), palette)).padding(
-                Padding {
-                    top: spacing::M,
-                    ..Padding::ZERO
-                },
-            ),
+            container(
+                Column::new()
+                    .push(kit::warning_box_with_next(
+                        config_broken_text(broken, view),
+                        config_broken_next_text(broken, lang),
+                        palette,
+                    ))
+                    .push(
+                        row![
+                            kit::key_button(
+                                lang.text(Msg::SettingsConfigOpen),
+                                kit::ENTER_KEY,
+                                Some(SettingsMessage::OpenConfigFile),
+                                kit::Tone::Primary,
+                                palette,
+                            ),
+                            kit::button(
+                                lang.text(Msg::SettingsConfigReload),
+                                Some(SettingsMessage::ReloadConfig),
+                                kit::Tone::Secondary,
+                                palette,
+                            ),
+                            kit::dim(config_open_hint(broken, lang), palette),
+                        ]
+                        .spacing(spacing::M)
+                        .align_y(alignment::Vertical::Center),
+                    )
+                    .push(kit::dim(config_technical_text(broken, view), palette))
+                    .spacing(spacing::XS),
+            )
+            .padding(Padding {
+                top: spacing::M,
+                ..Padding::ZERO
+            }),
         );
     }
     let focus = view.state.focus;
@@ -177,17 +236,46 @@ pub fn focus_facts(
     let shown = shown_feature(view)?;
     let query = view.state.query.trim().to_lowercase();
     let whole_feature = query.is_empty() || feature_name_matches(shown, &query, view.lang);
-    let rows = ncrs_ui_kit::setting_rows::keyed_rows(groups_of(shown, view), |setting| {
-        whole_feature || row_matches(setting, &query)
-    });
+    let rows = if shown == SettingsFeature::Usage {
+        // The page draws its own sections; the arrow keys choose the day of the chart.
+        vec![ncrs_ui_kit::setting_rows::RowKey::Choice {
+            previous: SettingsMessage::UsageSelectDay(-1),
+            next: SettingsMessage::UsageSelectDay(1),
+        }]
+    } else {
+        ncrs_ui_kit::setting_rows::keyed_rows(groups_of(shown, view), |setting| {
+            whole_feature || row_matches(setting, &query)
+        })
+    };
     Some((listed_features(view), shown, rows))
 }
 
 pub fn config_broken_text(broken: &ConfigError, view: &SettingsView<'_>) -> String {
-    let path = shown_path(broken.path(), view.home);
     match broken.line() {
         Some(line) => fill_template(
             view.lang.text(Msg::SettingsConfigBrokenAtLine),
+            &[("{line}", &line.to_string())],
+        ),
+        None => view.lang.text(Msg::SettingsConfigBroken).to_owned(),
+    }
+}
+
+fn config_broken_next_text(broken: &ConfigError, lang: Language) -> String {
+    match broken.line() {
+        Some(line) => fill_template(
+            lang.text(Msg::SettingsConfigBrokenNextAtLine),
+            &[("{line}", &line.to_string())],
+        ),
+        None => lang.text(Msg::SettingsConfigBrokenNext).to_owned(),
+    }
+}
+
+/// The message of the reader, word for word, under the box.
+fn config_technical_text(broken: &ConfigError, view: &SettingsView<'_>) -> String {
+    let path = shown_path(broken.path(), view.home);
+    match broken.line() {
+        Some(line) => fill_template(
+            view.lang.text(Msg::SettingsConfigTechnicalAtLine),
             &[
                 ("{path}", &path),
                 ("{line}", &line.to_string()),
@@ -195,8 +283,18 @@ pub fn config_broken_text(broken: &ConfigError, view: &SettingsView<'_>) -> Stri
             ],
         ),
         None => fill_template(
-            view.lang.text(Msg::SettingsConfigBroken),
+            view.lang.text(Msg::SettingsConfigTechnical),
             &[("{path}", &path), ("{reason}", broken.reason())],
         ),
+    }
+}
+
+fn config_open_hint(broken: &ConfigError, lang: Language) -> String {
+    match broken.line() {
+        Some(line) => fill_template(
+            lang.text(Msg::SettingsConfigOpenHintAtLine),
+            &[("{line}", &line.to_string())],
+        ),
+        None => lang.text(Msg::SettingsConfigOpenHint).to_owned(),
     }
 }

@@ -33,19 +33,16 @@ impl App {
             mail_keys: Arc::default(),
             mail: None,
             mail_side: PanelSide::Left,
-            mail_hermes_pane: false,
             mail_accounts: Vec::new(),
             mail_last_read: Default::default(),
             mail_images_always: Vec::new(),
+            filing_explanation_hidden: false,
             mail_source: None,
             space_keys: Arc::default(),
             space: None,
             space_settings: ncrs_config::space::SpaceSettings::default(),
             space_processes_known: true,
             space_last_scan: None,
-            space_run_ask: None,
-            space_chat_confirm: false,
-            space_chat_run: false,
             space_progress: None,
             last_own_trash: Vec::new(),
             last_own_batch: None,
@@ -91,11 +88,8 @@ impl App {
             notes: ncrs_notes::State::new(PathBuf::from("/home/test/Notes")),
             filing_view: ncrs_filing_view::State::default(),
             shown_tab: crate::messages::ShownTab::default(),
-            hermes_chat: ncrs_hermes_chat::State::default(),
-            chat_model: None,
-            chat_model_setting: None,
-            chat_model_error: None,
-            turning_hermes_on: false,
+            hermes_model: None,
+            hermes_model_setting: None,
             quick_open: None,
             command_palette: None,
             recent_commands: Vec::new(),
@@ -117,7 +111,6 @@ impl App {
             hermes: ncrs_hermes_ui::Hermes::default(),
             theme_preset: ThemePreset::Cosmic,
             vscode_theme: None,
-            resolve_folder: |folder| Ok(folder.to_path_buf()),
             pick_folder: |_| Task::none(),
             pick_file: |_| Task::none(),
             read_clipboard: || Task::done(None),
@@ -497,7 +490,7 @@ impl App {
         let index = app.panels.right.selected;
         app.open_context_menu(PanelSide::Right, index, None);
         if let Some(menu) = app.panels.context_menu.as_mut() {
-            menu.select_last();
+            menu.select_submenu(crate::context_menu::SubmenuKind::Hermes);
             menu.open_submenu();
         }
         app
@@ -730,6 +723,13 @@ impl App {
     pub fn with_licenses_finder(mut self, finder: fn() -> Option<PathBuf>) -> Self {
         self.find_third_party_licenses = finder;
         self
+    }
+
+    /// Puts the focus of the open settings page on row `row`.
+    pub fn focus_settings_row(&mut self, row: usize) {
+        if let Some(page) = self.settings.page.as_mut() {
+            page.focus = ncrs_settings::focus::Focus::in_rows(row);
+        }
     }
 
     pub fn ocr_models_for_test(&self) -> Option<&OcrModelsCard> {

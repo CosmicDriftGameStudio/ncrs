@@ -1,6 +1,6 @@
 use super::fixtures::{listed, page, rule_id, spec};
 use super::*;
-use ncrs_index::{Index, RuleConditions};
+use ncrs_index::{Condition, ConditionKind, Index, RuleConditions};
 use std::collections::BTreeSet;
 
 #[test]
@@ -401,9 +401,9 @@ fn every_kind_has_a_sentence_in_both_languages_with_and_without_negation() {
 
 #[test]
 fn hits_are_counted_in_singular_and_plural() {
-    assert_eq!(hits_text(1, Language::English), "1 hit");
-    assert_eq!(hits_text(0, Language::English), "0 hits");
-    assert_eq!(hits_text(12, Language::German), "12 Treffer");
+    assert_eq!(hits_text(1, Language::English), "1 filed");
+    assert_eq!(hits_text(0, Language::English), "0 filed");
+    assert_eq!(hits_text(12, Language::German), "12 abgelegt");
 }
 
 #[test]
@@ -498,7 +498,7 @@ fn the_conditions_in_a_list_name_kind_and_value() {
 
     assert_eq!(
         conditions_short(&spec, Language::English, &KindCatalog::built_in()),
-        "Sender: Company A or Company B or Word in the text has not draft"
+        "Sender: Company A or Company B or Word in the text: not draft"
     );
 }
 
@@ -516,4 +516,24 @@ fn a_rule_without_a_name_is_called_by_what_it_looks_for() {
     assert_eq!(title(&spec), "Company A, invoice");
     spec.name = Some("Bills".to_owned());
     assert_eq!(title(&spec), "Bills");
+}
+
+#[test]
+fn a_tag_filter_lists_only_the_rules_that_ask_for_the_tag() {
+    let tagged = |id| {
+        let mut row = listed(id, 0);
+        row.rule.spec = spec(RuleConditions::all_of(vec![Condition::new(
+            ConditionKind::Tag,
+            "Steuer",
+        )]));
+        row
+    };
+    let (asking, other) = (tagged(1), listed(2, 1));
+
+    let mut page = RulesPage::new().with_tag_filter(Some("steuer".to_owned()));
+    assert!(page.is_shown(&asking), "the tag is compared by its name");
+    assert!(!page.is_shown(&other));
+
+    page.clear_tag_filter();
+    assert!(page.is_shown(&other));
 }

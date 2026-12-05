@@ -130,6 +130,10 @@ pub struct Config {
     /// The `favourites_bar` switch; `None` shows the bar.
     #[serde(default)]
     pub favourites_bar: Option<bool>,
+    /// The `filing_explanation_hidden` switch: the user closed the explanation box of the
+    /// filing plan; `None` shows it.
+    #[serde(default)]
+    pub filing_explanation_hidden: Option<bool>,
     /// The `[hermes]` switch as written; `load` leaves `filing.ai` off for it.
     #[serde(default)]
     pub hermes: HermesSection,
@@ -180,6 +184,9 @@ pub struct Config {
     /// The colors in effect: the built-in ones with `theme` applied.
     #[serde(skip)]
     pub palette: Palette,
+    /// Where each color role of `palette` comes from.
+    #[serde(skip)]
+    pub role_origins: crate::palette::RoleOrigins,
     /// Set when the palette is legal but hard to read. It does not stop the
     /// palette from being used.
     #[serde(skip)]
@@ -286,6 +293,7 @@ mod git_writes;
 pub mod instance_lock;
 mod loading;
 mod mail;
+mod mail_provider;
 mod mail_sorting;
 mod mail_writes;
 mod paths;
@@ -310,6 +318,7 @@ pub use self::mail::{
     MailAccountSection, MailKind, MailSection, MailSecurity, MailServer, MailServerSection,
     MailSince,
 };
+pub use self::mail_provider::{domain_of, MailProvider, PasswordName};
 pub use self::mail_sorting::{
     pause_unknown_accounts, resolve_mail_sources, MailSourceEntry, MailSourceSetting,
 };
@@ -333,10 +342,11 @@ pub use self::sections::{
 };
 pub use self::setting_writes::{
     remove_vscode_theme, write_ai_provider, write_appearance, write_check_for_updates, write_color,
-    write_columns, write_favourites_bar, write_file_list_tags, write_filing_load, write_git_view,
-    write_hermes_chat_keep_days, write_hermes_enabled, write_keys, write_language,
-    write_notes_settings, write_open_rules, write_own_details, write_program,
-    write_system_settings, write_theme_preset, AiProviderChoice, KeyChange, OwnDetail,
+    write_colors_cleared, write_columns, write_favourites_bar, write_file_list_tags,
+    write_filing_explanation_hidden, write_filing_load, write_git_view, write_hermes_enabled,
+    write_keys, write_language, write_notes_settings, write_open_rules, write_own_details,
+    write_program, write_system_settings, write_theme_preset, AiProviderChoice, KeyChange,
+    OwnDetail,
 };
 use self::sorting::*;
 pub use self::sorting::{

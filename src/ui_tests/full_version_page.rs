@@ -104,7 +104,7 @@ fn main_window_matches(app: &mut App, name: &str) {
 }
 
 #[test]
-fn the_error_bar_after_f5_in_an_expired_trial() {
+fn the_dialog_after_the_first_f5_in_an_expired_trial() {
     let mut app = App::with_fixed_panels()
         .in_language(Language::English)
         .with_entitlement(Entitlement::Expired);
@@ -112,6 +112,37 @@ fn the_error_bar_after_f5_in_an_expired_trial() {
         crate::messages::TransferKind::Copy,
     )));
     main_window_matches(&mut app, "main_window_trial_expired_f5_en");
+}
+
+#[test]
+fn the_dialog_names_the_price_the_app_store_gave() {
+    let mut app = App::with_fixed_panels()
+        .in_language(Language::German)
+        .with_entitlement(Entitlement::Expired);
+    drop(app.update(crate::messages::Message::Store(
+        crate::messages::StoreMessage::PriceFetched(Some("9,99 \u{20ac}".to_owned())),
+    )));
+    drop(app.update(crate::messages::Message::Transfer(
+        crate::messages::TransferKind::Copy,
+    )));
+    main_window_matches(&mut app, "main_window_trial_expired_f5_price_de");
+}
+
+#[test]
+fn the_error_bar_after_the_second_f5_in_an_expired_trial() {
+    let mut app = App::with_fixed_panels()
+        .in_language(Language::English)
+        .with_entitlement(Entitlement::Expired);
+    drop(app.update(crate::messages::Message::Transfer(
+        crate::messages::TransferKind::Copy,
+    )));
+    drop(app.update(crate::messages::Message::Store(
+        crate::messages::StoreMessage::LockedLater,
+    )));
+    drop(app.update(crate::messages::Message::Transfer(
+        crate::messages::TransferKind::Copy,
+    )));
+    main_window_matches(&mut app, "main_window_trial_expired_f5_again_en");
 }
 
 #[test]

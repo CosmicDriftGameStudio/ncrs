@@ -54,13 +54,17 @@ fn entry_of(attachment: &AttachmentItem) -> FileEntry {
 fn attachment<'a>(
     item: &'a AttachmentItem,
     target: &'a str,
+    on_cursor: bool,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
     let open = item.filed_as.clone().map(Message::ShowFile);
     let listed = file_row(
         &entry_of(item),
-        Selection::default(),
+        Selection {
+            cursor: on_cursor,
+            ..Selection::default()
+        },
         true,
         palette,
         move |click| match (click, open.clone()) {
@@ -173,13 +177,9 @@ fn actions<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
             ctx.palette,
         )
     };
-    row![
-        button(Shortcut::Reply),
-        button(Shortcut::ReplyAll),
-        button(Shortcut::AskHermes),
-    ]
-    .spacing(spacing::M)
-    .into()
+    row![button(Shortcut::Reply), button(Shortcut::ReplyAll),]
+        .spacing(spacing::M)
+        .into()
 }
 
 fn gone_box<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -250,6 +250,7 @@ fn state_box<'a>(state: &'a State, has_rule: bool, ctx: ViewCtx<'a>) -> Element<
             }),
             moved: state.shown.moved_line.as_str(),
             recognized: state.shown.recognized_line.as_str(),
+            rule_when: state.shown.rule_when.as_str(),
         },
         palette,
     )
@@ -331,10 +332,15 @@ fn waiting_box<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 Tone::Primary,
                 palette,
             ),
-            kit::button(
-                ctx.lang.text(Msg::MailViewSuggestRule),
-                Some(Message::SuggestRule),
-                Tone::Secondary,
+            kit::tooltip(
+                kit::button(
+                    ctx.lang.text(Msg::MailViewSuggestRule),
+                    Some(Message::SuggestRule),
+                    Tone::Secondary,
+                    palette,
+                ),
+                ctx.lang.text(Msg::MailViewSuggestRuleHint),
+                iced::widget::tooltip::Position::Bottom,
                 palette,
             ),
         ]
@@ -351,34 +357,34 @@ fn waiting_box<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 /// The answer to this mail did not go out: it stays as a draft, and can be sent again.
 fn outbox_box<'a>(words: crate::OutboxWords, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let mut links = Row::new()
-        .spacing(spacing::M)
-        .push(kit::dim(words.reply_line, palette));
-    links = links.push(kit::text_link(
-        ctx.lang.text(Msg::MailViewOutboxOpenDraft),
-        Message::OutboxOpenDraft,
-        palette,
-    ));
-    if words.needs_account {
-        links = links.push(kit::dim("\u{b7}", palette));
-        links = links.push(kit::text_link(
-            ctx.lang.text(Msg::MailViewComposeOpenAccounts),
-            Message::OpenAccounts,
+    let (way_out_label, way_out) = if words.needs_account {
+        (Msg::MailViewComposeOpenAccounts, Message::OpenAccounts)
+    } else {
+        (Msg::MailViewComposeSendAgain, Message::OutboxResend)
+    };
+    let strip_offers_accounts = words.needs_account && !words.account_ready;
+    let mut head_parts = row![
+        kit::icon(Icon::TriangleAlert, palette.error),
+        container(kit::error_line(words.headline, palette)).width(Length::Fill),
+    ];
+    if !strip_offers_accounts {
+        head_parts = head_parts.push(kit::small_button(
+            ctx.lang.text(way_out_label),
+            Some(way_out),
+            Tone::Secondary,
             palette,
         ));
     }
-    let head = row![
-        kit::icon(Icon::TriangleAlert, palette.error),
-        container(kit::error_line(words.headline, palette)).width(Length::Fill),
-        kit::small_button(
-            ctx.lang.text(Msg::MailViewComposeSendAgain),
-            Some(Message::OutboxResend),
+    let head = head_parts
+        .push(kit::small_button(
+            ctx.lang.text(Msg::MailViewOutboxOpenDraft),
+            Some(Message::OutboxOpenDraft),
             Tone::Secondary,
             palette,
-        ),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
+        ))
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
+    let links = kit::dim(words.reply_line, palette);
     container(column![head, links].spacing(spacing::XS))
         .padding(spacing::M)
         .width(Length::Fill)
@@ -512,7 +518,12 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
                     .attachment_targets
                     .get(place)
                     .map_or("", String::as_str);
-                attachment(listed, target, ctx)
+                attachment(
+                    listed,
+                    target,
+                    state.focus() == Pane::Preview && place == state.attachment_cursor(),
+                    ctx,
+                )
             })
             .collect()
     });

@@ -14,10 +14,15 @@ pub const LIST_BOX_HEIGHT: f32 = 160.0;
 /// A short field or dropdown, and a wide one, beside its label.
 pub const FIELD_SHORT: f32 = 160.0;
 pub const FIELD_WIDE: f32 = 280.0;
+/// The label column of a one-line row (a color) and the width of its hex field.
+pub const LINE_LABEL_WIDTH: f32 = 230.0;
+pub const HEX_FIELD_WIDTH: f32 = 120.0;
 /// The name column of a filing plan.
 pub const PLAN_NAME: f32 = 270.0;
 /// The side pane of a two-pane page.
 pub const SIDE_PANE: f32 = 300.0;
+/// The wide detail beside a list, for a question with three buttons (Activity and its rules).
+pub const LIST_DETAIL: f32 = 560.0;
 
 /// The main window: the bars across top and bottom, the column titles and
 /// the path tabs.
@@ -34,9 +39,9 @@ pub const COLUMN_HEADER: f32 = 22.0;
 pub const PANEL_FOOTER: f32 = 22.0;
 pub const TAB_WIDTH: f32 = 240.0;
 /// The narrowest a title bar tab gets before the tabs scroll.
-pub const TAB_MIN_WIDTH: f32 = 100.0;
+pub const TAB_MIN_WIDTH: f32 = 140.0;
 /// The room of the arrow at each end of scrolling title bar tabs.
-pub const TAB_ARROW: f32 = 24.0;
+pub const TAB_ARROW: f32 = 32.0;
 /// The side of a status or folder icon: the line height of a panel row's text.
 pub const ICON: f32 = 14.0;
 /// The gap between two columns of a list of rows.
@@ -52,6 +57,9 @@ pub const DETAIL_PANE: f32 = 450.0;
 pub const REPO_ROW: f32 = 26.0;
 /// The dark bar that heads a group of rows.
 pub const SECTION_HEAD: f32 = 26.0;
+/// The summary head of a page: figure, status line and the line of the progress bar. Fixed, so a
+/// popup can be placed under the rows below it and the page does not jump while a job runs.
+pub const SUMMARY_HEAD: f32 = 76.0;
 /// The label column of the facts of a commit (author, committer, parent, SHA).
 pub const FACT_LABEL: f32 = 90.0;
 /// A row of a list with ticks (Git clean-up, Repos clean-up).
@@ -66,9 +74,9 @@ pub const SIZE_NAME_PORTION: u16 = 10;
 pub const SIZE_REASON_PORTION: u16 = 8;
 /// The shares of name, folder and result in a result row: the result words get the room the
 /// folder column does not need.
-pub const SIZE_RESULT_NAME_PORTION: u16 = 10;
-pub const SIZE_RESULT_FOLDER_PORTION: u16 = 9;
-pub const SIZE_RESULT_REASON_PORTION: u16 = 12;
+pub const SIZE_RESULT_NAME_PORTION: u16 = 8;
+pub const SIZE_RESULT_FOLDER_PORTION: u16 = 10;
+pub const SIZE_RESULT_REASON_PORTION: u16 = 13;
 /// The height of the bar that shows how a drive is filled.
 pub const STACKED_BAR: f32 = 14.0;
 /// The share of the check of a size row; its text wraps instead of being cut.
@@ -88,10 +96,18 @@ pub const MAIL_ROW: f32 = 44.0;
 /// The column of the mail marks (new, answered, attachments) in front of the sender.
 pub const MAIL_MARK_COLUMN: f32 = 58.0;
 /// The sender column of a mail list: about 23 characters.
-pub const MAIL_SENDER_COLUMN: f32 = 170.0;
+pub const MAIL_SENDER_COLUMN: f32 = 200.0;
 /// The account column of a mail list.
 pub const MAIL_ACCOUNT_COLUMN: f32 = 76.0;
 /// The date column of a mail list.
 pub const MAIL_DATE_COLUMN: f32 = 96.0;
 /// The bar that shows how many of the checked mails a rule fits.
 pub const EVIDENCE_BAR: f32 = 120.0;
+/// The mark column of a table of agreements (a tick or an empty circle).
+pub const MATRIX_MARK: f32 = 22.0;
+/// The label column of a table of agreements: about 28 characters.
+pub const MATRIX_LABEL: f32 = 250.0;
+/// The state column of a table of agreements.
+pub const MATRIX_STATE: f32 = 160.0;
+/// The column of the button at the end of a row of a table of agreements.
+pub const MATRIX_ACTION: f32 = 134.0;

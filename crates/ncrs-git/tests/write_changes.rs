@@ -251,3 +251,31 @@ fn amend_changes_message_or_content() {
     );
     assert_eq!(repo.sh(&["rev-list", "--count", "HEAD"]), "1");
 }
+
+#[test]
+fn a_new_or_deleted_file_shows_its_whole_text_but_refuses_hunk_actions() {
+    let repo = repo();
+    write(repo.path(), "fresh.txt", "one\ntwo\n");
+    let untracked = repo
+        .git
+        .hunks_shown("fresh.txt", HunkSide::Unstaged, false)
+        .unwrap();
+    assert_eq!((untracked.added, untracked.removed), (2, 0));
+    repo.git
+        .stage_hunk("fresh.txt", &untracked.hunks[0])
+        .unwrap_err();
+
+    repo.git.stage(&["fresh.txt"]).unwrap();
+    let staged = repo
+        .git
+        .hunks_shown("fresh.txt", HunkSide::Staged, false)
+        .unwrap();
+    assert_eq!((staged.added, staged.removed), (2, 0));
+
+    std::fs::remove_file(repo.path().join("a.txt")).unwrap();
+    let deleted = repo
+        .git
+        .hunks_shown("a.txt", HunkSide::Unstaged, false)
+        .unwrap();
+    assert_eq!((deleted.added, deleted.removed), (0, 3));
+}

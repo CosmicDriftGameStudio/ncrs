@@ -154,7 +154,7 @@ fn list_rows<'a>(
             None,
             None,
             vec![kit::button(
-                lang.text(Msg::ColumnMenuRestore),
+                lang.text(Msg::SettingsColumnsRestore),
                 Some(edit(ColumnsEdit::Restore)),
                 Tone::Secondary,
                 palette,

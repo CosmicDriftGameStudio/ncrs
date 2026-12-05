@@ -11,7 +11,7 @@ use ncrs_ui_kit::mail_kit::DraftFocus;
 
 use super::addresses::{fragment, split_complete, whole_recipient, with_picked};
 use super::message::Message as ComposeMessage;
-use super::open::{add_file, compose_facts};
+use super::open::add_file;
 use super::outgoing::{build, run_send, Problem};
 use super::state::{Ask, Compose, Field, Phase, Recipient, SendFailureKind, SendResult};
 use super::view::{ID_TEXT, ID_TO};
@@ -594,10 +594,6 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
             }
             nothing()
         }
-        ComposeMessage::HermesText => match compose_facts(state) {
-            Some(facts) => ask_app(Action::AskHermesForText(facts)),
-            None => nothing(),
-        },
         ComposeMessage::OpenSent => open_sent(state, ctx),
         ComposeMessage::OpenAccounts => {
             let account = state.compose.as_ref().map(|form| form.account.clone());

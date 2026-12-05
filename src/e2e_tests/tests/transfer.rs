@@ -172,8 +172,9 @@ fn answering_the_dialog_overwrites() {
     cursor_to(&mut session, "alpha.txt");
     session.press(Key::Named(Named::F5));
     session.press(Key::Named(Named::Enter));
-    // Enter presses the focused button, which is "Keep"; Tab moves to
-    // "Overwrite".
+    // Enter presses the focused button, which is "Keep"; Tab moves to "Keep
+    // both" and the second Tab to "Overwrite".
+    session.press(Key::Named(Named::Tab));
     session.press(Key::Named(Named::Tab));
     session.press(Key::Named(Named::Enter));
 
@@ -181,6 +182,32 @@ fn answering_the_dialog_overwrites() {
         std::fs::read_to_string(home.join("alpha.txt")).expect("the file"),
         "new",
         "answering the dialog did not overwrite"
+    );
+}
+
+/// "Keep both" is the button after "Keep": the old file stays and the new one
+/// lands beside it under a numbered name.
+#[test]
+fn keep_both_puts_the_new_file_beside_the_old_one() {
+    let dir = scratch("keep-both");
+    let home = dir.path().join("home");
+    write(&dir.path().join("alpha.txt"), "new");
+    write(&home.join("alpha.txt"), "old");
+
+    let mut session = session_in(dir.path());
+    cursor_to(&mut session, "alpha.txt");
+    session.press(Key::Named(Named::F5));
+    session.press(Key::Named(Named::Enter));
+    session.press(Key::Named(Named::Tab));
+    session.press(Key::Named(Named::Enter));
+
+    assert_eq!(
+        std::fs::read_to_string(home.join("alpha.txt")).unwrap(),
+        "old"
+    );
+    assert_eq!(
+        std::fs::read_to_string(home.join("alpha (2).txt")).expect("the numbered copy"),
+        "new"
     );
 }
 
@@ -326,6 +353,7 @@ fn keep_with_for_all_ticked_does_not_ask_again() {
 #[test]
 fn overwrite_with_for_all_ticked_does_not_ask_again() {
     let (_dir, home, mut session) = all_ticked_on_three_conflicts();
+    session.press(Key::Named(Named::Tab));
     session.press(Key::Named(Named::Tab));
     session.press(Key::Named(Named::Enter));
 

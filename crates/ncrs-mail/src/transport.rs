@@ -15,7 +15,7 @@ use tokio_rustls::TlsConnector;
 
 use ncrs_config::config::{MailSecurity, MailServer};
 
-use crate::error::MailError;
+use crate::error::{Detail, MailError};
 
 const MAX_LINE_BYTES: usize = 8 * 1024;
 const STARTTLS_TAG: &str = "a001";
@@ -79,10 +79,44 @@ pub struct Opened {
     pub greeting_read: bool,
 }
 
-pub async fn open(server: &MailServer) -> Result<Opened, MailError> {
-    let connection = TcpStream::connect((server.host.as_str(), server.port))
+/// What a failed TCP connection means: a closed port, no answer, or no way there at all.
+fn connect_failure(error: &io::Error, detail: Detail) -> MailError {
+    match error.kind() {
+        io::ErrorKind::ConnectionRefused => MailError::Refused(detail),
+        io::ErrorKind::TimedOut => MailError::TimedOut,
+        _ => MailError::Unreachable(detail),
+    }
+}
+
+/// Looks the name up and connects; a name that does not resolve is told apart from a port that
+/// is closed.
+pub async fn connect_tcp(host: &str, port: u16) -> Result<TcpStream, MailError> {
+    let server = format!("{host}:{port}");
+    let addresses: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host, port))
         .await
-        .map_err(|_unreachable| MailError::Unreachable)?;
+        .map_err(|error| MailError::HostNotFound(Detail::new(server.clone(), &error.to_string())))?
+        .collect();
+    if addresses.is_empty() {
+        return Err(MailError::HostNotFound(Detail::new(
+            server,
+            "the name has no address",
+        )));
+    }
+    let mut failure = io::Error::from(io::ErrorKind::NotConnected);
+    for address in addresses {
+        match TcpStream::connect(address).await {
+            Ok(connection) => return Ok(connection),
+            Err(error) => failure = error,
+        }
+    }
+    Err(connect_failure(
+        &failure,
+        Detail::new(server, &failure.to_string()),
+    ))
+}
+
+pub async fn open(server: &MailServer) -> Result<Opened, MailError> {
+    let connection = connect_tcp(&server.host, server.port).await?;
     match server.security {
         MailSecurity::Tls => Ok(Opened {
             transport: upgrade(connection, &server.host).await?,
@@ -100,9 +134,10 @@ pub async fn open(server: &MailServer) -> Result<Opened, MailError> {
 
 #[cfg(feature = "test-support")]
 pub async fn open_plain(address: std::net::SocketAddr) -> Result<Opened, MailError> {
-    let tcp = TcpStream::connect(address)
-        .await
-        .map_err(|_unreachable| MailError::Unreachable)?;
+    let tcp = TcpStream::connect(address).await.map_err(|error| {
+        let detail = Detail::new(address.to_string(), &error.to_string());
+        connect_failure(&error, detail)
+    })?;
     Ok(Opened {
         transport: Transport::Plain(tcp),
         greeting_read: false,
@@ -141,7 +176,7 @@ async fn negotiate_starttls(mut tcp: TcpStream) -> Result<TcpStream, MailError> 
     }
     tcp.write_all(format!("{STARTTLS_TAG} STARTTLS\r\n").as_bytes())
         .await
-        .map_err(|_lost| MailError::Unreachable)?;
+        .map_err(|error| MailError::Unreachable(Detail::said(&error.to_string())))?;
     loop {
         let line = read_line(&mut tcp).await?;
         if let Some(rest) = line.strip_prefix(STARTTLS_TAG) {
@@ -162,7 +197,7 @@ async fn read_line(tcp: &mut TcpStream) -> Result<String, MailError> {
         let byte = tcp
             .read_u8()
             .await
-            .map_err(|_lost| MailError::Unreachable)?;
+            .map_err(|error| MailError::Unreachable(Detail::said(&error.to_string())))?;
         if byte == b'\n' {
             break;
         }

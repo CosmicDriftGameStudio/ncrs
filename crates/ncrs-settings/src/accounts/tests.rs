@@ -1,13 +1,13 @@
 use ncrs_config::config::{MailKind, MailSince};
 use ncrs_i18n::Language;
-use ncrs_mail::{FolderName, MailError};
+use ncrs_mail::{Detail, FolderName, MailError};
 
 use super::*;
 
 fn all_errors() -> Vec<MailError> {
     vec![
-        MailError::PasswordRejected,
-        MailError::Unreachable,
+        MailError::PasswordRejected(Detail::default()),
+        MailError::Unreachable(Detail::default()),
         MailError::LoginCancelled,
         MailError::AccessDenied,
         MailError::TimedOut,
@@ -64,4 +64,12 @@ fn a_period_the_file_sets_by_hand_is_kept() {
     card.since = MailSince::Months(18);
     card.set_field(AccountField::Address, "a@gmail.com".to_owned());
     assert_eq!(card.account("a").unwrap().since, MailSince::Months(18));
+}
+
+#[test]
+fn a_keychain_refusal_without_detail_has_no_dangling_colon() {
+    for language in [Language::English, Language::German] {
+        let words = error_text(&MailError::Keychain(String::new()), "host", language);
+        assert!(!words.trim_end().ends_with(':'), "{words}");
+    }
 }

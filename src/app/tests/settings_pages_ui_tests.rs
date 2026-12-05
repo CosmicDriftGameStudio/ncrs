@@ -79,13 +79,20 @@ fn page(
 const WHOLE_PAGE_HEIGHT: f32 = 1100.0;
 const WINDOW_HEIGHT: f32 = 760.0;
 
+/// The width of a window in which the status bar of the index setup holds all its keys.
+const WIDE_WINDOW: iced::Size = iced::Size::new(1740.0, WINDOW_HEIGHT);
+
 fn matches_snapshot(app: &App, name: &str, height: f32) -> TestResult {
+    matches_snapshot_sized(app, name, iced::Size::new(1200.0, height))
+}
+
+fn matches_snapshot_sized(app: &App, name: &str, size: iced::Size) -> TestResult {
     let mut simulator = Simulator::with_size(
         iced::Settings {
             default_font: ncrs_ui_kit::APP_FONT,
             ..iced::Settings::default()
         },
-        iced::Size::new(1200.0, height),
+        size,
         app.view(),
     );
     let matches = simulator
@@ -105,9 +112,25 @@ fn in_both_languages(
     name: &str,
     height: f32,
 ) -> TestResult {
+    in_both_languages_sized(
+        feature,
+        source,
+        loaded,
+        name,
+        iced::Size::new(1200.0, height),
+    )
+}
+
+fn in_both_languages_sized(
+    feature: SettingsFeature,
+    source: &str,
+    loaded: Option<LoadedFacts>,
+    name: &str,
+    size: iced::Size,
+) -> TestResult {
     for (language, suffix) in [(Language::German, "de"), (Language::English, "en")] {
         let app = page(feature, source, loaded.clone())?.in_language(language);
-        matches_snapshot(&app, &format!("{name}_{suffix}"), height)?;
+        matches_snapshot_sized(&app, &format!("{name}_{suffix}"), size)?;
     }
     Ok(())
 }
@@ -134,6 +157,37 @@ fn the_index_page_matches_its_snapshots_empty() -> TestResult {
     )
 }
 
+#[test]
+fn the_index_setup_with_chosen_folders_matches_its_snapshots() -> TestResult {
+    let source = concat!(
+        "[modules.filing]\nenabled = true\n\n[[modules.filing.locations]]\npath = \"",
+        home!(),
+        "/Documents\"\nmode = \"archive\"\n\n[[modules.filing.locations]]\npath = \"",
+        home!(),
+        "/Downloads/Scans\"\nmode = \"inbox\"\n\n[[modules.filing.locations]]\npath = \"",
+        home!(),
+        "/Archiv/Belege\"\nmode = \"inbox\"\n"
+    );
+    in_both_languages_sized(
+        SettingsFeature::Index,
+        source,
+        None,
+        "settings_index_setup_folders",
+        WIDE_WINDOW,
+    )
+}
+
+#[test]
+fn the_index_setup_without_a_folder_matches_its_snapshots() -> TestResult {
+    in_both_languages_sized(
+        SettingsFeature::Index,
+        "[modules.filing]\nenabled = true\n",
+        None,
+        "settings_index_setup_empty",
+        WIDE_WINDOW,
+    )
+}
+
 #[tokio::test]
 async fn zeigen_on_the_unreadable_files_opens_the_inspection_page() -> TestResult {
     let mut app = page(
@@ -142,11 +196,11 @@ async fn zeigen_on_the_unreadable_files_opens_the_inspection_page() -> TestResul
         Some(loaded_facts()),
     )?;
     let mut simulator = page_simulator(&app);
-    simulator.click("Show")?;
+    simulator.click("Show read errors")?;
     let messages: Vec<Message> = simulator.into_messages().collect();
     let show = settings(SettingsMessage::Select(SettingsFeature::ReadErrors));
     let focused = settings(SettingsMessage::FocusThen(
-        10,
+        9,
         Some(Box::new(SettingsMessage::Select(
             SettingsFeature::ReadErrors,
         ))),
@@ -175,7 +229,12 @@ const CROSS_OFFSET: f32 = 12.0;
 #[tokio::test]
 async fn the_cross_on_an_own_name_takes_it_away_and_writes_the_file() -> TestResult {
     let dir = tempfile::tempdir()?;
-    let mut app = app_with_file(SettingsFeature::Index, filled_config(), &dir)?;
+    let mut app =
+        app_with_file(SettingsFeature::Index, filled_config(), &dir)?.with_ready_index_for_test();
+    if let Some(state) = app.settings.page.as_mut() {
+        state.loaded = Some(loaded_facts());
+        state.facts_requested = true;
+    }
     let mut simulator = page_simulator(&app);
     let chip = simulator.find("Max Muster")?.bounds();
     simulator.point_at(iced::Point::new(

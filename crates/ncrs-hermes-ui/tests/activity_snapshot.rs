@@ -24,9 +24,10 @@ mod ui_tests {
         ActivityBatch, ActivityMail, ActivityMailMove, ActivityRuleStage, ActivityUndo, AskedRule,
         MailRun, UndoneFiling,
     };
-    use ncrs_hermes_ui::activity_page::ActivityPage;
+    use ncrs_hermes_ui::activity_page::{ActivityPage, ActivityView};
     use ncrs_hermes_ui::automatic_ask::AutomaticAsk;
     use ncrs_hermes_ui::filing_status::SourceQuestions;
+    use ncrs_hermes_ui::ui::activity::Entry;
     use ncrs_hermes_ui::{dialogs, page_content, Hermes, HermesPage, Message, ViewCtx};
     use ncrs_i18n::Language;
     use ncrs_index::{
@@ -35,6 +36,7 @@ mod ui_tests {
     };
     use ncrs_pipeline::{RunnerState, Snapshot};
     use ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH;
+    use ncrs_ui_kit::setting_rows::RowFocus;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
     use std::collections::BTreeSet;
 
@@ -137,6 +139,7 @@ mod ui_tests {
                 })
                 .collect(),
             stayed: Vec::new(),
+            stayed_why: Vec::new(),
             name: None,
             mail: Some(MailRun {
                 automatic,
@@ -163,6 +166,7 @@ mod ui_tests {
                 })
                 .collect(),
             stayed: Vec::new(),
+            stayed_why: Vec::new(),
             name: None,
             mail: None,
         }
@@ -202,6 +206,17 @@ mod ui_tests {
                 account: Some(account.to_owned()),
                 filed_mails,
                 taken_back,
+                spec: ncrs_index::RuleSpec {
+                    name: Some(name.to_owned()),
+                    conditions: ncrs_index::RuleConditions::all_of(vec![
+                        ncrs_index::Condition::new(
+                            ncrs_index::ConditionKind::MailFrom,
+                            format!("{}.de", name.to_lowercase().replace(' ', "-")),
+                        ),
+                    ]),
+                    filing_pattern: "Rechnungen/{year}/{sender}".to_owned(),
+                    ..ncrs_index::RuleSpec::default()
+                },
                 automatic_since: (stage == RuleStage::Automatic).then_some(1_762_300_800),
                 mail: RuleMail {
                     move_to_folder: None,
@@ -252,7 +267,8 @@ mod ui_tests {
         hermes
     }
 
-    fn picture(hermes: &Hermes, name: &str) {
+    /// `on` is the row of the list the cursor stands on; its detail is on the picture.
+    fn picture(hermes: &Hermes, name: &str, on: Entry) {
         let palette = ThemePreset::Cosmic.palette();
         let tags = FileListTags::default();
         let ctx = ViewCtx {
@@ -263,6 +279,8 @@ mod ui_tests {
             jobs_busy: false,
             ai_download: None,
             home: Path::new(HOME),
+            ocr_models_present: false,
+            system_reads_scans: false,
         };
         let shown: Element<'_, Message> = match dialogs(hermes, &ctx).pop() {
             Some(dialog) => container(dialog).center(Length::Fill).into(),
@@ -271,7 +289,11 @@ mod ui_tests {
                     hermes,
                     HermesPage::Activity,
                     &ctx,
-                    None,
+                    ncrs_hermes_ui::activity_entry_row(hermes, &on, &ctx).map(|row| RowFocus {
+                        row,
+                        open: None,
+                        button: 0,
+                    }),
                     |message| message,
                     |_, pressed| pressed,
                 ))
@@ -298,8 +320,9 @@ mod ui_tests {
     #[test]
     fn the_journal_with_a_mail_run_folded_open_picture() {
         picture(
-            &page(|page| page.toggle(BatchId::from_number(8))),
+            &page(|_| {}),
             "activity-mail-runs",
+            Entry::Run(BatchId::from_number(8)),
         );
     }
 
@@ -308,6 +331,7 @@ mod ui_tests {
         picture(
             &page(|page| page.ask_undo(BatchId::from_number(8))),
             "activity-undo-question",
+            Entry::Run(BatchId::from_number(8)),
         );
     }
 
@@ -328,6 +352,7 @@ mod ui_tests {
                 });
             }),
             "activity-undo-result",
+            Entry::Run(BatchId::from_number(8)),
         );
     }
 
@@ -335,31 +360,35 @@ mod ui_tests {
     fn the_question_before_one_mail_is_taken_back_picture() {
         picture(
             &page(|page| {
-                page.toggle(BatchId::from_number(8));
                 page.ask_undo_mail(BatchId::from_number(8), DocumentId::from_number(801));
             }),
             "activity-undo-mail-question",
+            Entry::Run(BatchId::from_number(8)),
         );
     }
 
     #[test]
     fn the_question_whether_a_rule_may_run_by_itself_picture() {
-        let mut hermes = page(|_| {});
+        let mut hermes = page(|page| page.switch_view(ActivityView::Rules));
         hermes.automatic.push(AutomaticAsk {
             rule: rule_id(2),
             oks: 3,
         });
-        picture(&hermes, "activity-automatic-ask");
+        picture(&hermes, "activity-automatic-ask", Entry::Rule(rule_id(2)));
     }
 
     #[test]
     fn the_question_before_a_rule_was_confirmed_often_enough_picture() {
-        let mut hermes = page(|_| {});
+        let mut hermes = page(|page| page.switch_view(ActivityView::Rules));
         hermes.automatic.push(AutomaticAsk {
             rule: rule_id(3),
             oks: 1,
         });
-        picture(&hermes, "activity-automatic-ask-early");
+        picture(
+            &hermes,
+            "activity-automatic-ask-early",
+            Entry::Rule(rule_id(3)),
+        );
     }
 
     #[test]
@@ -386,6 +415,7 @@ mod ui_tests {
                 });
             }),
             "activity-rule-question",
+            Entry::RuleQuestion,
         );
     }
 }

@@ -26,7 +26,7 @@ fn the_backlog_is_taken_in_and_read_and_no_document_gets_a_review() {
     assert_eq!(report.steps[1].name, "text");
     assert_eq!(report.steps[2].name, "fields");
     assert_eq!(report.steps.len(), 3);
-    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert!(only_no_text_notes(&report.errors), "{:?}", report.errors);
     let index = fixture.index.lock().unwrap();
     assert_eq!(index.documents_under(&inbox.path).unwrap().len(), 2);
     let archived = index.documents_under(&archive.path).unwrap();
@@ -357,7 +357,7 @@ fn a_scan_without_the_ocr_models_leaves_the_file_new_without_text() {
         is_idle(snapshot) && snapshot.steps[2].done == 1
     });
 
-    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert!(only_no_text_notes(&report.errors), "{:?}", report.errors);
     let index = fixture.index.lock().unwrap();
     assert!(index.open_reviews().unwrap().is_empty());
     assert!(index.search_text("4711", 10).unwrap().is_empty());

@@ -95,6 +95,21 @@ impl Search {
         Some(relative.display().to_string())
     }
 
+    /// The path of the hit under the cursor with what the Hermes column marks for it, for the
+    /// status bar. Empty without a cursor, as in `status`.
+    pub fn status_with_hermes(&self, has_keys: bool, lang: Language) -> Option<String> {
+        let path = self.status(has_keys)?;
+        let hermes = self
+            .view
+            .as_ref()
+            .and_then(|view| crate::view::cursor_hermes_note(view, lang));
+        Some(match hermes {
+            Some(note) if path.is_empty() => note,
+            Some(note) => format!("{path}  \u{b7}  {note}"),
+            None => path,
+        })
+    }
+
     /// "Suche in ~ · Stadtwerke Nord · Abschlag": where the search looks, the sender it is
     /// narrowed to and the words it asks for, for the status bar while no file is under the cursor.
     pub fn summary_line(&self, home: &Path, lang: Language) -> Option<String> {

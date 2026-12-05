@@ -10,7 +10,9 @@ use ncrs_core::Selection;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{KindCatalog, Origin};
 use ncrs_ui_kit::file_row::{tag_star, RowClick};
-use ncrs_ui_kit::format::{amount_shown, home_relative, iso_day_in, size_compact, stamp_short_of};
+use ncrs_ui_kit::format::{
+    amount_shown, folder_name_shown, home_relative, iso_day_in, size_compact, stamp_short_of,
+};
 use ncrs_ui_kit::hermes_kit::MenuItem;
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::hit_card::{
@@ -20,7 +22,8 @@ use ncrs_ui_kit::mail_kit::{segment_choice, SegmentChoice, SegmentOption};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::spacing;
 
-use super::{FilterControl, FIELD_ROW_HEIGHT};
+use super::filters::FilterControl;
+use super::FIELD_ROW_HEIGHT;
 use crate::filters::{FoundMail, MailFacet, MailFacetValue, MailFilters};
 use crate::message::SearchMessage;
 use crate::view_state::{SearchField, SearchView};
@@ -75,7 +78,7 @@ pub fn mails_to_filter(search: &SearchView) -> Option<&MailFilters> {
 }
 
 /// Account and mailbox of the mails found.
-pub fn mail_filter_controls(mail: &MailFilters) -> Vec<FilterControl> {
+pub fn mail_filter_controls(mail: &MailFilters, lang: Language) -> Vec<FilterControl> {
     let counts = mail.counts();
     let selection = mail.selection();
     let item = |label: &str, count: usize, value: MailFacetValue| {
@@ -99,29 +102,23 @@ pub fn mail_filter_controls(mail: &MailFilters) -> Vec<FilterControl> {
         FilterControl {
             label: Msg::SearchFacetMailbox,
             clear: SearchMessage::ClearMailFacet(MailFacet::Mailbox),
-            chosen: selection.mailbox.clone(),
+            chosen: selection
+                .mailbox
+                .as_deref()
+                .map(|folder| folder_name_shown(folder, lang)),
             items: counts
                 .mailboxes
                 .iter()
-                .map(|(name, count)| item(name, *count, MailFacetValue::Mailbox(name.clone())))
+                .map(|(name, count)| {
+                    item(
+                        &folder_name_shown(name, lang),
+                        *count,
+                        MailFacetValue::Mailbox(name.clone()),
+                    )
+                })
                 .collect(),
         },
     ]
-}
-
-/// How many mails are listed; nothing without any.
-pub fn mails_summary(search: &SearchView, lang: Language) -> Option<String> {
-    let count = search.mail_count();
-    let msg = match count {
-        0 if super::shows_mail_scope(search) => Msg::SearchSummaryMails,
-        0 => return None,
-        1 => Msg::SearchSummaryMailsOne,
-        _ => Msg::SearchSummaryMails,
-    };
-    Some(fill_template(
-        lang.text(msg),
-        &[("{count}", &count.to_string())],
-    ))
 }
 
 const FACT_SEPARATOR: &str = " \u{b7} ";
@@ -206,19 +203,18 @@ pub fn mail_facts(found: &FoundMail, lang: Language, home: &Path) -> Vec<HitSpan
         );
     }
     let lead = parts.join(FACT_SEPARATOR);
-    let mut spans = if !lead.is_empty() {
+    let quoted = lead.is_empty() && (hit.attachment_names.is_empty() || hit.recognised.is_none());
+    let head = if !lead.is_empty() {
         vec![HitSpan::Plain(lead)]
-    } else if hit.attachment_names.is_empty() || hit.recognised.is_none() {
+    } else if quoted {
         snippet_spans(found)
     } else {
         Vec::new()
     };
     if hit.attachment_names.is_empty() {
-        return spans;
+        return head;
     }
-    if !spans.is_empty() {
-        spans.push(HitSpan::Plain(FACT_SEPARATOR.to_owned()));
-    }
+    let mut spans = Vec::new();
     let names = hit.attachment_names.join(", ");
     match &hit.filed_to {
         Some(path) => {
@@ -231,7 +227,7 @@ pub fn mail_facts(found: &FoundMail, lang: Language, home: &Path) -> Vec<HitSpan
             ));
             spans.push(HitSpan::Plain(format!(
                 " \u{2192} {}",
-                home_relative(path, home)
+                home_relative(path.parent().unwrap_or(path), home)
             )));
         }
         None => {
@@ -247,7 +243,16 @@ pub fn mail_facts(found: &FoundMail, lang: Language, home: &Path) -> Vec<HitSpan
             }));
         }
     }
-    spans
+    // The long quote goes last, so that cutting the line never takes the attachment's place.
+    let (first, second) = if quoted { (spans, head) } else { (head, spans) };
+    if first.is_empty() || second.is_empty() {
+        return first.into_iter().chain(second).collect();
+    }
+    first
+        .into_iter()
+        .chain(std::iter::once(HitSpan::Plain(FACT_SEPARATOR.to_owned())))
+        .chain(second)
+        .collect()
 }
 
 /// One mail as the kit's hit card: its subject, where it is, its tags and
@@ -273,7 +278,7 @@ pub fn mail_result_row<'a>(
         lang.text(Msg::SearchMailPlace),
         &[
             ("{account}", &hit.account),
-            ("{folder}", &hit.folder),
+            ("{folder}", &folder_name_shown(&hit.folder, lang)),
             ("{sender}", sender_name(&hit.sender)),
         ],
     );
@@ -336,6 +341,9 @@ pub fn mail_result_row<'a>(
             chips: mail_chips(found, kinds, lang),
             facts: mail_facts(found, lang, home),
             state,
+            state_tip: state
+                .map(|shown| state_label(shown, lang).to_owned())
+                .unwrap_or_default(),
             came_by_mail: None,
             hermes_column: true,
             faded: hit.gone_since.is_some(),
@@ -403,7 +411,7 @@ mod tests {
     #[test]
     fn a_filed_attachment_is_named_filed_in_green_with_its_place() {
         let spans = mail_facts(
-            &found(Some("/docs/bill.pdf")),
+            &found(Some(&native_separators("/docs/bill.pdf"))),
             Language::English,
             Path::new("/home/ada"),
         );
@@ -413,7 +421,8 @@ mod tests {
             "{spans:?}"
         );
         let line = written(&spans);
-        assert!(line.contains("/docs/bill.pdf"), "{line}");
+        assert!(line.contains(&native_separators("/docs")), "{line}");
+        assert!(!line.contains("bill.pdf"), "{line}");
         assert!(!line.contains("the text around"), "{line}");
     }
 
@@ -445,7 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn a_mail_hermes_knows_nothing_of_shows_its_text_marked_before_the_attachment_below_home() {
+    fn a_mail_hermes_knows_nothing_of_shows_its_attachment_below_home_before_the_marked_text() {
         let mut mail = found(Some(&native_separators("/home/ada/Documents/bill.pdf")));
         mail.hit.recognised = None;
 
@@ -455,9 +464,11 @@ mod tests {
             Path::new(&native_separators("/home/ada")),
         );
 
-        assert_eq!(spans[0], HitSpan::Plain("the text ".to_owned()));
-        assert_eq!(spans[1], HitSpan::Match("around".to_owned()));
-        assert!(written(&spans).ends_with(&native_separators("\u{2192} ~/Documents/bill.pdf")));
+        let text = written(&spans);
+        assert!(text.starts_with("Attachment "));
+        assert!(text.contains(&native_separators("\u{2192} ~/Documents")));
+        assert!(text.ends_with("the text around the words"));
+        assert!(spans.contains(&HitSpan::Match("around".to_owned())));
     }
 
     #[test]

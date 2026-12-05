@@ -1,24 +1,29 @@
 //! What a message does to the filing tab of a mailbox.
 
 use iced::Task;
-use ncrs_filing::sorting::{MailOutcome, MailRunReport, MailServerError, MailUndoReport};
+use ncrs_filing::sorting::{
+    MailOutcome, MailRunReport, MailServerError, NameAnswer, RowState, Taken,
+};
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::{DocumentId, TargetId};
 use ncrs_intake::{canonical_path, LocationTransfer, MailSortSource};
 use ncrs_ui_kit::row_scroll::row_into_view;
 
 use super::message::{Decided, MailMessage};
-use super::row_words::mail_note;
-use super::state::{AutomaticQuestion, Change, Link, MailSession, Outcome};
+use super::row_words::mail_folder;
+use super::state::{
+    kind_of, AutomaticQuestion, Change, FiledMail, Kind, Link, MailSession, NotFiled,
+    NotFiledCause, Outcome, Reread,
+};
 use super::texts::rule_target;
-use super::work::{plan_task, run_task, undo_task};
+use super::work::{plan_task, reread_task, run_task};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::folders::names_in;
 use crate::message::Message;
 use crate::scroll::{LEFT_ROW_ID, LEFT_SCROLL_ID, RIGHT_ROW_ID, RIGHT_SCROLL_ID};
 use crate::state::{Session, State};
-use crate::texts::{count, say};
+use crate::texts::say;
 
 type Step = (Task<Message>, Option<Action>);
 
@@ -103,7 +108,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
         Message::PickFolder => pick_folder(session),
         Message::FolderPicked(folder) => folder_picked(session, folder, ctx),
         Message::Stay => toggle_selected(session),
-        Message::File(_) if !session.questions.is_empty() => answer_question(session, true),
+        Message::File(_) if !session.questions.is_empty() => answer_question(session, false),
         Message::File(_) => only(file(session, ctx)),
         _ => nothing(),
     }
@@ -126,7 +131,19 @@ fn mail_update(session: &mut MailSession, message: MailMessage, ctx: &Ctx) -> St
         }
         MailMessage::ToggleSelected => toggle_selected(session),
         MailMessage::Choose(mail, target) => change(session, mail, pick(target, None)),
-        MailMessage::Leave(mail) => change(session, mail, Change::Stay),
+        MailMessage::Leave(mail)
+            if session.not_filed().iter().any(|held| held.row.mail == mail) =>
+        {
+            if let Some(outcome) = session.outcome.as_mut() {
+                outcome.not_filed.retain(|held| held.row.mail != mail);
+            }
+            nothing()
+        }
+        MailMessage::Leave(mail) => {
+            let step = change(session, mail, Change::Stay);
+            next_waiting_after_taken(session, mail);
+            step
+        }
         MailMessage::Assign(mail) => {
             select(session, mail);
             pick_folder(session)
@@ -141,8 +158,52 @@ fn mail_update(session: &mut MailSession, message: MailMessage, ctx: &Ctx) -> St
         }
         MailMessage::ShowSelected => (Task::none(), session.selected.map(Action::ShowMail)),
         MailMessage::Ran(id, result) => ran(session, id, result, ctx),
-        MailMessage::Undo => only(undo(session, ctx)),
-        MailMessage::Undone(id, result) => undone(session, id, result, ctx),
+        MailMessage::Undo => (
+            Task::none(),
+            session
+                .last_run
+                .filter(|_| !session.is_busy())
+                .map(|run| Action::AskUndoRun { run }),
+        ),
+        MailMessage::EditRule(rule) => (Task::none(), Some(Action::EditRule(rule))),
+        MailMessage::RunUndone(run) => {
+            if session.last_run == Some(run) {
+                session.last_run = None;
+            }
+            nothing()
+        }
+        MailMessage::AnswerTaken(mail, answer) => {
+            let step = answer_taken(session, mail, answer);
+            next_waiting_after_taken(session, mail);
+            step
+        }
+        MailMessage::PressLink(at) => {
+            let pressed = session
+                .selected_row()
+                .and_then(|row| Some((row.mail, session.links(row).get(at)?.clone())));
+            match pressed {
+                Some((mail, link)) => mail_update(session, link_message(link, mail), ctx),
+                None => nothing(),
+            }
+        }
+        MailMessage::ToggleUnfolded => {
+            session.plan_unfolded = !session.plan_unfolded;
+            nothing()
+        }
+        MailMessage::ToggleDone => {
+            session.done_unfolded = !session.done_unfolded;
+            nothing()
+        }
+        MailMessage::ToggleWaits => {
+            session.waits_unfolded = !session.waits_unfolded;
+            nothing()
+        }
+        MailMessage::ToggleExplanation => (
+            Task::none(),
+            Some(Action::SetExplanationHidden(!ctx.explanation_hidden)),
+        ),
+        MailMessage::Reread(mail) => only(reread(session, mail, ctx)),
+        MailMessage::RereadDone(id, result) => reread_done(session, id, result, ctx),
         MailMessage::Automatic(yes) => answer_question(session, yes),
         MailMessage::ToggleOnlyNew => {
             session.only_new = !session.only_new;
@@ -161,6 +222,7 @@ fn mail_update(session: &mut MailSession, message: MailMessage, ctx: &Ctx) -> St
             nothing()
         }
         MailMessage::OpenActivity => (Task::none(), Some(Action::OpenActivity)),
+        MailMessage::OpenAccounts => (Task::none(), Some(Action::OpenAccounts)),
         MailMessage::SetBlocked(blocked) => {
             session.blocked = blocked;
             nothing()
@@ -269,6 +331,8 @@ pub fn link_message(link: Link, mail: DocumentId) -> MailMessage {
         Link::PickTarget => MailMessage::Assign(mail),
         Link::MakeRule => MailMessage::MakeRule(mail),
         Link::Leave => MailMessage::Leave(mail),
+        Link::Suffix => MailMessage::AnswerTaken(mail, NameAnswer::Suffix),
+        Link::Replace => MailMessage::AnswerTaken(mail, NameAnswer::Replace),
     }
 }
 
@@ -399,17 +463,37 @@ fn outcome_of(session: &MailSession, report: &MailRunReport, lang: Language) -> 
         let problem =
             |msg: Msg, reason: &str| say(lang, msg, &[("mail", &subject), ("reason", reason)]);
         match result {
-            MailOutcome::Filed { .. } => outcome.filed += 1,
-            MailOutcome::ChangedSincePlan => {
+            MailOutcome::Filed { .. } => {
+                outcome.filed += 1;
+                if let Some(row) = session.row(*mail) {
+                    let answer = match session.changes.get(mail) {
+                        Some(Change::OnTaken(answer)) => Some(*answer),
+                        _ => None,
+                    };
+                    let suffixed = (answer == Some(NameAnswer::Suffix))
+                        .then(|| session.free_name(row))
+                        .flatten();
+                    outcome.done.push(FiledMail {
+                        row: row.clone(),
+                        answer,
+                        suffixed,
+                    });
+                }
+            }
+            MailOutcome::MovedAway | MailOutcome::GoneOnServer | MailOutcome::AttachmentChanged => {
                 outcome.changed += 1;
-                let who = session.row(*mail).map_or_else(String::new, |row| {
-                    format!("{} \u{b7} {}", row.facts.from, row.facts.subject)
-                });
-                outcome.problems.push(say(
-                    lang,
-                    Msg::FilingViewMailProblemChanged,
-                    &[("mail", &who)],
-                ));
+                let cause = match result {
+                    MailOutcome::MovedAway => NotFiledCause::MovedAway,
+                    MailOutcome::GoneOnServer => NotFiledCause::GoneOnServer,
+                    _ => NotFiledCause::AttachmentChanged,
+                };
+                if let Some(row) = session.row(*mail) {
+                    outcome.not_filed.push(NotFiled {
+                        row: row.clone(),
+                        cause,
+                        reread: Reread::Idle,
+                    });
+                }
             }
             MailOutcome::ServerFailed(error) => {
                 outcome.server_failed += 1;
@@ -488,24 +572,36 @@ fn automatic_question(
     oks: u32,
     lang: Language,
 ) -> AutomaticQuestion {
-    let detail = session
+    let example = session
         .rows
         .iter()
         .find(|row| row.rule == Some(rule))
         .map(|row| {
-            let target = rule_target(session, row);
-            let mail = mail_note(session, row, lang);
-            format!(
-                "{} \u{2192} {target} \u{b7} {mail}",
-                session.rule_name(rule)
-            )
+            let rule_name = session.rule_name(rule);
+            let target = rule_target(session, row, lang);
+            match mail_folder(session, row, lang) {
+                Some(folder) => say(
+                    lang,
+                    Msg::FilingViewMailAskExample,
+                    &[
+                        ("rule", rule_name),
+                        ("target", &target),
+                        ("folder", &folder),
+                    ],
+                ),
+                None => say(
+                    lang,
+                    Msg::FilingViewMailAskExampleStays,
+                    &[("rule", rule_name), ("target", &target)],
+                ),
+            }
         })
         .unwrap_or_default();
     AutomaticQuestion {
         rule,
         oks,
         name: session.rule_name(rule).to_owned(),
-        detail,
+        example,
     }
 }
 
@@ -524,52 +620,99 @@ fn answer_question(session: &mut MailSession, yes: bool) -> Step {
     )
 }
 
-fn undo(session: &mut MailSession, ctx: &Ctx) -> Task<Message> {
-    if session.is_busy() || session.last_run.is_none() {
+/// Only a name that lies on the disk can be replaced; one that another mail of the plan takes
+/// has no file to put in the trash yet.
+/// A mail that was waiting for its answer is done with; the bar goes on to the next one that waits.
+fn next_waiting_after_taken(session: &mut MailSession, answered: DocumentId) {
+    let was_taken = session
+        .row(answered)
+        .is_some_and(|row| kind_of(row) == Kind::Taken);
+    if !was_taken || session.selected != Some(answered) {
+        return;
+    }
+    if let Some(next) = session.listed().1.first().map(|row| row.mail) {
+        select(session, next);
+    }
+}
+
+fn answer_taken(session: &mut MailSession, mail: DocumentId, answer: NameAnswer) -> Step {
+    let replaceable = session.row(mail).is_some_and(|row| {
+        row.attachments.iter().any(|attachment| {
+            matches!(
+                attachment.state,
+                RowState::NameTaken {
+                    by: Taken::OnDisk,
+                    ..
+                }
+            )
+        })
+    });
+    let allowed = match answer {
+        NameAnswer::Suffix => session
+            .row(mail)
+            .is_some_and(|row| kind_of(row) == Kind::Taken),
+        NameAnswer::Replace => replaceable,
+    };
+    if !allowed {
+        return nothing();
+    }
+    change(session, mail, Change::OnTaken(answer))
+}
+
+fn reread(session: &mut MailSession, mail: DocumentId, ctx: &Ctx) -> Task<Message> {
+    let Some(place) = session.row(mail).map(|row| row.place.clone()) else {
+        return Task::none();
+    };
+    if session.is_busy() {
         return Task::none();
     }
     let (Some(access), Some(server)) = (ctx.access.clone(), ctx.mail_server.clone()) else {
         session.error = Some(ctx.lang.text(Msg::FilingViewMailNoServer).to_owned());
         return Task::none();
     };
-    session.outcome = None;
     session.error = None;
-    undo_task(session, access, server)
+    set_reread(session, mail, Reread::Reading);
+    // The new plan replaces the old rows; what the user chose for the mail was about those.
+    session.changes.remove(&mail);
+    reread_task(session, access, server, place, mail)
 }
 
-fn undone(
+fn reread_done(
     session: &mut MailSession,
     id: u64,
-    result: Result<Box<MailUndoReport>, String>,
+    result: Result<usize, String>,
     ctx: &Ctx,
 ) -> Step {
     if id != session.id {
         return nothing();
     }
-    session.undoing = false;
+    session.rereading = false;
     let task = plan_again(session, ctx);
-    match result {
-        Ok(report) => {
-            session.last_run = None;
-            session.notice = Some(say(
-                ctx.lang,
-                Msg::FilingViewMailUndone,
-                &[
-                    ("files", &report.files.undone.to_string()),
-                    ("mails", &report.mails_moved_back.to_string()),
-                ],
-            ));
-            session.error = (!report.mails_left.is_empty()).then(|| {
-                count(
-                    ctx.lang,
-                    Msg::FilingViewMailUndoLeft,
-                    report.mails_left.len(),
-                )
-            });
+    let reading = session
+        .not_filed()
+        .iter()
+        .find_map(|held| (held.reread == Reread::Reading).then_some(held.row.mail));
+    match reading {
+        Some(mail) => set_reread(session, mail, Reread::Done(result)),
+        None => {
+            if let Err(reason) = result {
+                session.error = Some(reason);
+            }
         }
-        Err(reason) => session.error = Some(reason),
     }
     only(task)
+}
+
+/// Where the new reading of a mail the run did not file stands.
+fn set_reread(session: &mut MailSession, mail: DocumentId, state: Reread) {
+    if let Some(held) = session.outcome.as_mut().and_then(|outcome| {
+        outcome
+            .not_filed
+            .iter_mut()
+            .find(|held| held.row.mail == mail)
+    }) {
+        held.reread = state;
+    }
 }
 
 /// A run is stopped first and the tab stays to show what it did.

@@ -22,6 +22,9 @@ const SIZE: DialogSize = DialogSize::Medium;
 /// The width of the port field.
 const PORT_WIDTH: f32 = 90.0;
 
+/// The read-only field that shows the fingerprint, so it can be selected and copied.
+const FINGERPRINT_ID: &str = "remote-fingerprint";
+
 /// The id of the field of the passphrase stage.
 pub const PASSPHRASE_ID: &str = "remote-passphrase";
 
@@ -119,8 +122,15 @@ fn labelled<'a>(
         .spacing(spacing::XS)
         .into()
     } else {
+        let hint = dialog.ssh_hint();
+        let placeholder = match field {
+            ConnectField::Port => hint.port.map_or_else(|| "22".to_owned(), |p| p.to_string()),
+            ConnectField::User => hint.user.clone().unwrap_or_default(),
+            ConnectField::StartPath => "/".to_owned(),
+            _ => label.to_owned(),
+        };
         kit::mono_text_field(
-            label,
+            &placeholder,
             dialog.value(field),
             field_id(field),
             typing.then_some(move |text: String| Message::Field(field, text)),
@@ -177,7 +187,11 @@ fn form<'a>(
     body = body
         .push(labelled(ConnectField::StartPath, dialog, lang, palette))
         .push(tick(
-            lang.text(Msg::RemoteRemember),
+            lang.text(if cfg!(target_os = "macos") {
+                Msg::RemoteRememberMac
+            } else {
+                Msg::RemoteRemember
+            }),
             dialog.remember(),
             Message::ToggleRemember,
             locked,
@@ -190,11 +204,11 @@ fn form<'a>(
             locked,
             palette,
         ));
-    if locked {
-        body = body.push(dim(lang.text(Msg::RemoteConnecting), palette));
-    }
     if let Some(error) = dialog.error() {
         body = body.push(error_line(error.to_owned(), palette));
+    }
+    if locked {
+        body = body.push(dim(lang.text(Msg::RemoteConnecting), palette));
     }
     let cancel = Message::Cancel;
     Frame::new(
@@ -271,13 +285,21 @@ fn host_key<'a>(
     palette: &Palette,
 ) -> Element<'a, Message> {
     let host = shown_target(dialog, judged);
-    let mut body = column![paragraph(
-        fill_template(
-            lang.text(Msg::RemoteHostkeyBody),
-            &[("{host}", &host), ("{fingerprint}", fingerprint)],
+    let mut body = column![
+        paragraph(
+            fill_template(lang.text(Msg::RemoteHostkeyBody), &[("{host}", &host)]),
+            palette,
         ),
-        palette,
-    )]
+        kit::mono_text_field(
+            "",
+            fingerprint,
+            FINGERPRINT_ID,
+            None::<fn(String) -> Message>,
+            Message::Cancel,
+            palette,
+        ),
+        dim(lang.text(Msg::RemoteHostkeyRemembered), palette),
+    ]
     .spacing(spacing::LINE_GAP);
     if cert_authority_listed {
         body = body.push(paragraph(
@@ -367,7 +389,11 @@ fn passphrase<'a>(
             palette,
         ),
         tick(
-            lang.text(Msg::RemotePassphraseRemember),
+            lang.text(if cfg!(target_os = "macos") {
+                Msg::RemotePassphraseRememberMac
+            } else {
+                Msg::RemotePassphraseRemember
+            }),
             dialog.remember_passphrase(),
             Message::ToggleRememberPassphrase,
             false,

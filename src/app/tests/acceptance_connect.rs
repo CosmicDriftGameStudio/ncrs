@@ -3,7 +3,7 @@
 
 use crate::app::tests::support::acceptance_connect::*;
 use crate::app::tests::support::shots::matches_snapshot;
-use ncrs_mail::MailError;
+use ncrs_mail::{Detail, MailError};
 
 #[tokio::test]
 async fn connect_without_a_mailbox_offers_the_three_tiles() {
@@ -21,23 +21,32 @@ async fn connect_gmail_asks_for_the_app_password() {
 }
 
 #[tokio::test]
-async fn connect_imap_asks_for_server_and_app_password() {
+async fn connect_imap_asks_for_address_and_password() {
     matches_snapshot(&imap_app(), "acceptance_connect_imap");
 }
 
 #[tokio::test]
 async fn connect_imap_password_refused() {
     matches_snapshot(
-        &imap_refused_app(MailError::PasswordRejected),
+        &imap_failed_app(
+            imap_app(),
+            MailError::PasswordRejected(Detail::new(
+                "imap.gmx.net:993",
+                "[AUTHENTICATIONFAILED] Invalid credentials",
+            )),
+        ),
         "acceptance_connect_imap_rejected",
     );
 }
 
 #[tokio::test]
-async fn connect_imap_server_not_reachable() {
+async fn connect_imap_server_not_found() {
     matches_snapshot(
-        &imap_refused_app(MailError::Unreachable),
-        "acceptance_connect_imap_unreachable",
+        &imap_failed_app(
+            imap_company_app(),
+            MailError::HostNotFound(Detail::new("mail.firma.example:993", "")),
+        ),
+        "acceptance_connect_imap_not_found",
     );
 }
 

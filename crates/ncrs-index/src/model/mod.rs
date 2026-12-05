@@ -607,7 +607,7 @@ impl RuleConditions {
 }
 
 /// The extract patterns are regex sources the index only stores.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RuleSpec {
     /// What the user calls the rule; shown in lists.
     pub name: Option<String>,

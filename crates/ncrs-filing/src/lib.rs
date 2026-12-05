@@ -9,6 +9,7 @@ pub mod execute;
 pub mod filing;
 mod index_slot;
 pub mod index_work;
+pub mod old_chats;
 pub mod paths_work;
 pub mod query_work;
 mod reading_support;

@@ -11,76 +11,11 @@ use ncrs_i18n::fill_template;
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::format::ellipsize_middle;
 use ncrs_ui_kit::hermes_kit::{field_dropdown, MenuItem};
-use ncrs_ui_kit::kit::{self, Check, Tone};
+use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::layout::SETTINGS_WIDE_CONTROL_WIDTH;
-use ncrs_ui_kit::theme::{self, spacing};
+use ncrs_ui_kit::theme::spacing;
 
-use ncrs_ui_kit::palette::{hex, ColorRole, ThemePreset};
-
-pub fn look_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
-    let lang = view.lang;
-    let palette = view.palette;
-    let options: Vec<(&str, Message)> = ThemePreset::ALL
-        .iter()
-        .map(|&preset| {
-            (
-                lang.text(preset_label(preset)),
-                change(SettingChange::Preset(preset)),
-            )
-        })
-        .collect();
-    let chosen = ThemePreset::ALL
-        .iter()
-        .position(|&preset| preset == view.preset)
-        .unwrap_or_default();
-    let mut plain_preset_row = simple_row(
-        Msg::SettingsRowPreset,
-        Some(Msg::SettingsRowPresetNote),
-        kit::segmented(&options, chosen, true, palette),
-        lang,
-    );
-    plain_preset_row.control_width = Some(SETTINGS_WIDE_CONTROL_WIDTH);
-    let preset_row = plain_preset_row.keyed_maybe(choice_key(
-        options.iter().map(|(_, message)| message.clone()).collect(),
-        chosen,
-    ));
-
-    let open_vsx_row = simple_row(
-        Msg::SettingsRowOpenVsx,
-        Some(Msg::SettingsRowOpenVsxNote),
-        kit::button(
-            lang.text(Msg::SettingsVscodeFetch),
-            Some(SettingsMessage::OpenThemeFetch),
-            Tone::Secondary,
-            palette,
-        ),
-        lang,
-    )
-    .keyed(RowKey::Press(SettingsMessage::OpenThemeFetch));
-    vec![
-        Group {
-            intro: None,
-            title: String::new(),
-            rows: [preset_row, vscode_row(view), open_vsx_row]
-                .into_iter()
-                .chain(font_rows(view))
-                .collect(),
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsGroupColors).to_owned(),
-            rows: ColorRole::ALL
-                .iter()
-                .map(|&role| color_row(role, view))
-                .collect(),
-        },
-        Group {
-            intro: None,
-            title: String::new(),
-            rows: file_tags_rows(view),
-        },
-    ]
-}
+use ncrs_ui_kit::palette::ColorRole;
 
 /// The switch for the tags after the file names.
 pub fn file_tags_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
@@ -92,7 +27,7 @@ pub fn file_tags_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
     };
     let show_row = simple_row(
         Msg::SettingsRowFileTagsShow,
-        None,
+        Some(Msg::SettingsRowFileTagsShowNote),
         switch(
             current.show,
             SettingChange::FileListTags(switched.clone()),
@@ -115,7 +50,13 @@ pub fn vscode_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         ),
     };
     let mut control = row![
-        container(file).width(Length::Fill),
+        container(file)
+            .width(Length::Fill)
+            .align_x(if view.vscode_theme.is_some() {
+                alignment::Horizontal::Left
+            } else {
+                alignment::Horizontal::Right
+            }),
         kit::button(
             lang.text(Msg::SettingsChoose),
             Some(SettingsMessage::PickThemeFile),
@@ -133,16 +74,40 @@ pub fn vscode_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
             palette,
         ));
     }
-    let warning = view
+    let missing = missing_theme_roles(view);
+    let missing_note = (!missing.is_empty()).then(|| {
+        let roles = missing
+            .iter()
+            .map(|&role| lang.text(color_label(role)))
+            .collect::<Vec<_>>()
+            .join(", ");
+        fill_template(
+            lang.text(if missing.len() == 1 {
+                Msg::SettingsLookVscodeMissingOne
+            } else {
+                Msg::SettingsLookVscodeMissing
+            }),
+            &[
+                ("{count}", &missing.len().to_string()),
+                ("{roles}", &roles),
+                ("{scheme}", &look_page::scheme_name(view)),
+            ],
+        )
+    });
+    let reasons: Vec<String> = view
         .state
         .config()
         .and_then(|config| config.vscode_warning.as_ref())
-        .map(|warning| {
-            fill_template(
-                lang.text(Msg::SettingsVscodeProblem),
-                &[("{reason}", &warning.reason)],
-            )
-        });
+        .map(|warning| warning.reason.clone())
+        .into_iter()
+        .chain(missing_note)
+        .collect();
+    let warning = (!reasons.is_empty()).then(|| {
+        fill_template(
+            lang.text(Msg::SettingsVscodeProblem),
+            &[("{reason}", &reasons.join(" "))],
+        )
+    });
     SettingRow {
         key: Some(RowKey::Press(SettingsMessage::PickThemeFile)),
         problem: warning,
@@ -180,51 +145,6 @@ pub fn color_label(role: ColorRole) -> Msg {
         ColorRole::Accent => Msg::SettingsColorAccent,
         ColorRole::Success => Msg::SettingsColorSuccess,
         ColorRole::Error => Msg::SettingsColorError,
-    }
-}
-
-/// The contrast warning of the file, at the row of its text color.
-pub fn contrast_problem(role: ColorRole, view: &SettingsView<'_>) -> Option<String> {
-    let warning = view.state.config()?.contrast_warning.as_ref()?;
-    (warning.foreground == role).then(|| {
-        fill_template(
-            view.lang.text(Msg::SettingsContrastLow),
-            &[
-                (
-                    "{background}",
-                    view.lang.text(color_label(warning.background)),
-                ),
-                ("{ratio}", &format!("{:.1}", warning.ratio)),
-            ],
-        )
-    })
-}
-
-pub fn color_row<'a>(role: ColorRole, view: &SettingsView<'a>) -> SettingRow<'a> {
-    let palette = view.palette;
-    let field = SettingField::Color(role);
-    let shown = palette.color(role);
-    let swatch = container("")
-        .width(SWATCH_SIZE)
-        .height(SWATCH_SIZE)
-        .style(theme::swatch(shown, palette.border_inactive));
-    let control = row![
-        swatch,
-        setting_field(field, role.field_id(), &hex(shown), true, view)
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
-    SettingRow {
-        key: Some(RowKey::Text(role.field_id())),
-        config_key: Some(role.name().to_owned()),
-        problem: field_problem(field, view).or_else(|| contrast_problem(role, view)),
-        control_width: None,
-        in_command_list: true,
-        ..SettingRow::text(
-            view.lang.text(color_label(role)).to_owned(),
-            None,
-            control.into(),
-        )
     }
 }
 
@@ -435,17 +355,20 @@ pub fn keys_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     vec![Group {
         intro: None,
         title: String::new(),
-        rows: vec![simple_row(
-            Msg::SettingsRowKeys,
-            Some(Msg::SettingsRowKeysNote),
-            with_button(
-                status_text(state, palette.dim_text),
-                lang.text(Msg::SettingsKeysEdit),
-                SettingsMessage::OpenKeyBindings,
-                palette,
-            ),
-            lang,
-        )
+        rows: vec![SettingRow {
+            control_width: Some(SETTINGS_WIDE_CONTROL_WIDTH),
+            ..simple_row(
+                Msg::SettingsRowKeys,
+                Some(Msg::SettingsRowKeysNote),
+                with_button(
+                    status_text(state, palette.dim_text),
+                    lang.text(Msg::SettingsKeysEdit),
+                    SettingsMessage::OpenKeyBindings,
+                    palette,
+                ),
+                lang,
+            )
+        }
         .keyed(RowKey::Press(SettingsMessage::OpenKeyBindings))],
     }]
 }
@@ -561,12 +484,10 @@ pub fn language_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             simple_row(
                 Msg::SettingsRowFuturamaNames,
                 Some(Msg::SettingsRowFuturamaNamesNote),
-                kit::checkbox(
-                    if futurama { Check::On } else { Check::Off },
-                    Some(change(SettingChange::Language(
-                        lang.base().with_futurama(!futurama),
-                    ))),
-                    view.palette,
+                switch(
+                    futurama,
+                    SettingChange::Language(lang.base().with_futurama(!futurama)),
+                    view,
                 ),
                 lang,
             )
@@ -583,17 +504,24 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
     let panel = view.protection.as_ref()?;
     let lang = view.lang;
     let palette = view.palette;
-    let color = if panel.good {
-        palette.success
-    } else {
-        palette.text
+    // "Start over" sits in a row of its own: it sets the whole index aside and wants its own sentence.
+    let is_start_over = |button: &ProtectionButton| button.label == Msg::HermesOverviewStartOver;
+    let positions = |start_over: bool| -> Vec<usize> {
+        panel
+            .buttons
+            .iter()
+            .enumerate()
+            .filter(|(_, button)| is_start_over(button) == start_over)
+            .map(|(position, _)| position)
+            .collect()
     };
-    let build = |marked: Option<usize>| {
-        let mut control = column![status_text(panel.state.clone(), color)]
-            .spacing(spacing::M)
-            .align_x(alignment::Horizontal::Right);
+    let build = |start_over: bool, marked: Option<usize>| {
+        let mut parts: Vec<Element<'a, SettingsMessage>> = Vec::new();
         let mut on = 0;
-        for (position, button) in panel.buttons.iter().enumerate() {
+        for position in positions(start_over) {
+            let Some(button) = panel.buttons.get(position) else {
+                continue;
+            };
             let is_marked = button.enabled && marked == Some(on);
             on += usize::from(button.enabled);
             let tone = if is_marked || (button.primary && marked.is_none()) {
@@ -601,7 +529,7 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
             } else {
                 Tone::Secondary
             };
-            control = control.push(kit::button(
+            parts.push(kit::button(
                 lang.text(button.label),
                 button
                     .enabled
@@ -610,29 +538,73 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
                 palette,
             ));
         }
-        control.into()
+        // Several buttons do not fit side by side in the control column, so they stack.
+        if parts.len() > 1 {
+            iced::widget::Column::with_children(parts)
+                .spacing(spacing::M)
+                .align_x(alignment::Horizontal::Right)
+                .into()
+        } else {
+            iced::widget::Row::with_children(parts)
+                .spacing(spacing::M)
+                .align_y(alignment::Vertical::Center)
+                .into()
+        }
     };
-    let enabled_buttons: Vec<SettingsMessage> = panel
-        .buttons
-        .iter()
-        .enumerate()
-        .filter(|(_, button)| button.enabled)
-        .map(|(position, _)| SettingsMessage::Protection(position))
-        .collect();
+    let label = if view.facts.index_missing || panel.state.is_empty() {
+        Msg::SettingsIndexRowSetup
+    } else {
+        Msg::SettingsIndexRowEncryption
+    };
+    let enabled_of = |start_over: bool| -> Vec<SettingsMessage> {
+        positions(start_over)
+            .into_iter()
+            .filter(|&position| {
+                panel
+                    .buttons
+                    .get(position)
+                    .is_some_and(|button| button.enabled)
+            })
+            .map(SettingsMessage::Protection)
+            .collect()
+    };
     let protection = SettingRow {
-        problem: panel.failure.clone(),
+        problem: panel
+            .failure
+            .clone()
+            .or_else(|| (panel.locked && !panel.state.is_empty()).then(|| panel.state.clone())),
         description: Some(panel.sentence.clone()),
         in_command_list: false,
         list_indent: None,
         marked_controls: Vec::new(),
         label_action: None,
         leading: None,
-        ..simple_row(Msg::SettingsIndexRowEncryption, None, build(None), lang)
+        label: if panel.state.is_empty() || panel.locked {
+            lang.text(label).to_owned()
+        } else {
+            format!("{} \u{b7} {}", lang.text(label), panel.state)
+        },
+        ..simple_row(label, None, build(false, None), lang)
     }
-    .with_buttons(enabled_buttons, build);
+    .with_buttons(enabled_of(false), |marked| build(false, marked));
+    let mut rows = vec![protection];
+    if !positions(true).is_empty() {
+        rows.push(
+            SettingRow {
+                in_command_list: false,
+                ..simple_row(
+                    Msg::SettingsIndexRowStartOver,
+                    Some(Msg::SettingsIndexRowStartOverNote),
+                    build(true, None),
+                    lang,
+                )
+            }
+            .with_buttons(enabled_of(true), |marked| build(true, marked)),
+        );
+    }
     Some(Group {
         intro: None,
         title: String::new(),
-        rows: vec![protection],
+        rows,
     })
 }

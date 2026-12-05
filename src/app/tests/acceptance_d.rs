@@ -1,7 +1,7 @@
 //! Wave 9: the Platz boards of the designs as pictures of the whole window.
 
 use crate::app::tests::support::acceptance_d::{
-    confirm_app, decide_app, main_app, monitor_app, platz_app, result_app, rules_app, settings_app,
+    confirm_app, decide_app, monitor_app, platz_app, result_app, rules_app, settings_app,
 };
 use crate::app::tests::support::shots::matches_snapshot;
 
@@ -39,9 +39,4 @@ async fn space_settings() {
 #[tokio::test]
 async fn space_monitor() {
     matches_snapshot(&monitor_app(), "acceptance_d_monitor_de");
-}
-
-#[tokio::test]
-async fn space_main() {
-    matches_snapshot(&main_app(), "acceptance_d_main_de");
 }

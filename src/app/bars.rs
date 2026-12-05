@@ -134,7 +134,7 @@ impl App {
         let hints = [
             (send_key, self.lang.text(Msg::ActionSendByMail).to_owned()),
             (
-                "\u{2325}".to_owned(),
+                ncrs_ui_kit::format::menu_key_label().to_owned(),
                 self.lang.text(Msg::MailViewHintMenu).to_owned(),
             ),
             (
@@ -180,7 +180,7 @@ impl App {
                 self.lang.text(Msg::MailViewHintMark).to_owned(),
             ),
             (
-                "\u{2325}".to_owned(),
+                ncrs_ui_kit::format::menu_key_label().to_owned(),
                 self.lang.text(Msg::MailViewHintMenu).to_owned(),
             ),
             (
@@ -235,7 +235,9 @@ impl App {
     }
 
     pub(in crate::app) fn search_status(&self) -> Option<String> {
-        let status = self.search.status(self.search_has_keys())?;
+        let status = self
+            .search
+            .status_with_hermes(self.search_has_keys(), self.lang)?;
         if status.is_empty() {
             return self
                 .search
@@ -267,7 +269,7 @@ impl App {
     /// along it is, how many wait, and whether Escape will stop it.
     pub(in crate::app) fn job_status(&self) -> Option<statusbar::JobStatus> {
         let Some(running) = self.jobs.running() else {
-            if let Some(tick) = self.space_progress {
+            if let Some(tick) = self.space_progress.as_ref() {
                 return Some(statusbar::JobStatus {
                     label: self.lang.text(Msg::SpaceTabTitle),
                     done: tick.done,
@@ -306,7 +308,7 @@ impl App {
         // The tick from the blocking thread, not a row counter: F5 on one
         // directory with fifty thousand files is one row and fifty thousand
         // items, and the bar has to say the second number.
-        let (done, total) = match self.job_progress {
+        let (done, total) = match &self.job_progress {
             Some(tick) => (tick.done, tick.total),
             None => (0, running.total.unwrap_or(0)),
         };
@@ -318,7 +320,10 @@ impl App {
             // Escape belongs to the prompt while one is open, so the hint is
             // only true when nothing else is claiming the key.
             abortable: self.ops.prompt.is_none() && !self.ops.conflict_is_open(),
-            detail: None,
+            detail: self
+                .ops
+                .running_progress()
+                .and_then(|shown| ncrs_ops::transfer::view::status_detail(&shown, self.lang)),
         })
     }
 
@@ -326,7 +331,7 @@ impl App {
     /// reach, for the right end of the status bar, in red.
     pub(in crate::app) fn mail_trouble_line(&self) -> Option<String> {
         let Some(mail) = self.mail.as_ref() else {
-            return self.mail_last_read.trouble.clone();
+            return self.mail_failure_lines().into_iter().next();
         };
         self.mail_accounts.iter().find_map(|account| {
             let word = ncrs_mail_view::state_word(&mail.account_state(&account.id))?;
@@ -338,7 +343,7 @@ impl App {
     /// activity page.
     pub(in crate::app) fn mail_trouble_lines(&self) -> Vec<String> {
         let Some(mail) = self.mail.as_ref() else {
-            return Vec::new();
+            return self.mail_failure_lines();
         };
         self.mail_accounts
             .iter()
@@ -464,9 +469,21 @@ impl App {
         })
     }
 
-    pub(in crate::app) fn hermes_line(&self) -> Option<String> {
+    pub(in crate::app) fn hermes_line(&self) -> Option<statusbar::HermesStatusLine<Message>> {
         let cursor = self.active_panel().selected_entry()?;
-        ncrs_hermes_ui::hermes_line(&self.hermes, Some(&cursor.path), self.lang)
+        let line = ncrs_hermes_ui::hermes_line(&self.hermes, Some(&cursor.path), self.lang)?;
+        let question = line.is_question.then(|| statusbar::QuestionAnswer {
+            explanation: line.explanation,
+            key: self.keymap.shortcut_label(&Message::FilingStatus(
+                ncrs_hermes_ui::FilingStatusMessage::OpenQuestion,
+            )),
+            link: self.lang.text(Msg::StatusAnswerQuestion).to_owned(),
+            on_press: Message::FilingStatus(ncrs_hermes_ui::FilingStatusMessage::OpenQuestion),
+        });
+        Some(statusbar::HermesStatusLine {
+            text: line.text,
+            question,
+        })
     }
 
     pub(in crate::app) fn title_bar_view(&self) -> Element<'_, Message> {
@@ -542,7 +559,6 @@ impl App {
             space: self.space.is_some(),
             mail: self.mail_is_read(),
             git: self.git_tabs.ids(),
-            hermes: self.hermes_chat.open && !self.mail_hermes_pane,
         }
     }
 
@@ -580,18 +596,17 @@ impl App {
             && self.mail.as_ref().is_some_and(|mail| !mail.is_reading())
     }
 
-    /// The panel of `side` shows mail. While a form is open only the list side does: the form
-    /// stands there and the other panel stays a file panel. A search open on a side keeps it:
+    /// The panel of `side` shows mail: the list side always, the other side while a mail is open
+    /// in it (or the plan of "Einsortieren…"); otherwise it stays a file panel. A search open on a side keeps it:
     /// the results stand there and the mailbox on the other side.
     pub(in crate::app) fn mail_owns_side(&self, side: PanelSide) -> bool {
         self.mail_sides()
             && !(self.search.open && side == self.search.side)
-            && !(self.hermes_pane_shown() && side == self.mail_side.other())
             && (side == self.mail_side
                 || self
                     .mail
                     .as_ref()
-                    .is_some_and(|mail| mail.compose().is_none()))
+                    .is_some_and(|mail| mail.other_side_shown()))
     }
 
     pub(in crate::app) fn mail_is_read(&self) -> bool {
@@ -622,26 +637,6 @@ impl App {
 
     pub(in crate::app) fn filing_shown(&self) -> bool {
         ncrs_filing_view::is_open(&self.filing_view) && self.shown_tab == ShownTab::Filing
-    }
-
-    /// The chat has the whole window as a tab.
-    pub(in crate::app) fn hermes_tab_shown(&self) -> bool {
-        self.hermes_chat.open && self.shown_tab == ShownTab::Hermes
-    }
-
-    /// The chat stands beside the mail, in the panel opposite the list.
-    pub(in crate::app) fn hermes_pane_shown(&self) -> bool {
-        self.mail_hermes_pane && self.hermes_chat.open && self.mail_sides()
-    }
-
-    /// The pane has the keys.
-    pub(in crate::app) fn hermes_pane_focused(&self) -> bool {
-        self.hermes_pane_shown() && self.panels.active == self.mail_side.other()
-    }
-
-    /// The chat is what the user sees and what takes the keys.
-    pub(in crate::app) fn hermes_chat_shown(&self) -> bool {
-        self.hermes_tab_shown() || self.hermes_pane_focused()
     }
 
     pub(in crate::app) fn page_tabs(&self) -> Vec<titlebar::PageTabState> {
@@ -708,12 +703,6 @@ impl App {
             tabs.push(titlebar::PageTabState {
                 page: titlebar::PageTab::Filing(title),
                 active: self.shown_tab == ShownTab::Filing,
-            });
-        }
-        if self.hermes_chat.open && !self.mail_hermes_pane {
-            tabs.push(titlebar::PageTabState {
-                page: titlebar::PageTab::Hermes,
-                active: self.shown_tab == ShownTab::Hermes,
             });
         }
         tabs

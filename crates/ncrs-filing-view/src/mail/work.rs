@@ -1,4 +1,4 @@
-//! Planning, running and undoing for a mailbox, off the UI thread.
+//! Planning, running and reading again for a mailbox, off the UI thread.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -6,10 +6,10 @@ use std::sync::{Arc, PoisonError};
 
 use iced::Task;
 use ncrs_filing::sorting::{
-    plan_mail, run_mail, undo_mail_run, MailRunRequest, MailServer, RowState, SortingAccess,
+    plan_mail, reread_mail, run_mail, MailRunRequest, MailServer, RowState, SortingAccess,
 };
 use ncrs_i18n::{Language, Msg};
-use ncrs_index::{RuleId, TargetId};
+use ncrs_index::{DocumentId, MailPlace, RuleId, TargetId};
 use ncrs_intake::MailSortSource;
 
 use super::message::{Decided, MailMessage};
@@ -191,23 +191,21 @@ pub fn run_task(
     )
 }
 
-pub fn undo_task(
+pub fn reread_task(
     session: &mut MailSession,
     access: SortingAccess,
     server: Server,
+    place: MailPlace,
+    mail: DocumentId,
 ) -> Task<Message> {
-    let Some(batch) = session.last_run else {
-        return Task::none();
-    };
-    session.undoing = true;
+    session.rereading = true;
     let id = session.id;
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || undo_mail_run(&access, &*server.0, batch))
+            tokio::task::spawn_blocking(move || reread_mail(&access, &*server.0, &place, mail))
                 .await
                 .unwrap_or_else(|err| Err(err.to_string()))
-                .map(Box::new)
         },
-        move |result| Message::Mail(MailMessage::Undone(id, result)),
+        move |result| Message::Mail(MailMessage::RereadDone(id, result)),
     )
 }

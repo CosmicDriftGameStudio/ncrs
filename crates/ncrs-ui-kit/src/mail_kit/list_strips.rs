@@ -149,7 +149,9 @@ pub fn mail_hint_row<'a, M: Clone + 'a>(
             cells = cells.push(dim_text("\u{b7}".to_owned(), palette));
         }
         cells = cells.push(small_link(label.to_owned(), on_press, palette));
-        cells = cells.push(kit::key_cap(key, palette));
+        if !key.is_empty() {
+            cells = cells.push(kit::key_cap(key, palette));
+        }
     }
     container(cells)
         .padding([0.0, spacing::L])
@@ -251,13 +253,19 @@ pub fn mail_trouble_strip<'a, M: Clone + 'a>(
     }
     first = first.push(Space::new().width(Length::Fill));
     if let Some((label, key, on_press)) = strip.link {
-        first = first
-            .push(small_link(label.to_owned(), on_press, palette))
-            .push(kit::key_cap(key, palette));
+        first = first.push(small_link(label.to_owned(), on_press, palette));
+        if !key.is_empty() {
+            first = first.push(kit::key_cap(key, palette));
+        }
     }
     let mut lines = column![first].spacing(spacing::XS);
     if !strip.note.is_empty() {
-        lines = lines.push(container(dim_text(strip.note.to_owned(), palette)).clip(true));
+        lines = lines.push(
+            text(strip.note.to_owned())
+                .size(font_size::SMALL)
+                .color(palette.dim_text)
+                .wrapping(Wrapping::Word),
+        );
     }
     container(
         container(lines)

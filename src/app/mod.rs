@@ -30,7 +30,6 @@ use crate::file_list_tags::{FileListTags, TagExceptions};
 #[cfg(test)]
 use crate::filing::Phase;
 use crate::filing::{DocumentFinder, FilingMessage, FilingModule};
-use crate::filing_setup;
 use crate::fs;
 use crate::fs::remote::credentials::KeyringPasswords;
 use crate::fs::remote::credentials::PasswordStore;
@@ -52,11 +51,11 @@ use crate::keymap::{KeyActionMessage as _, KeymapMessages as _};
 use crate::menu::Availability;
 use crate::messages::{
     AboutMessage, AiModelMessage, ClipboardKind, CommandLineMessage, CommandPaletteMessage,
-    CompareMessage, ConflictChoice, FilingStatusMessage, GitTabId, GrantMessage, HermesChatMessage,
-    HermesFileMessage, HermesOverviewMessage, HermesPage, HitListMessage, KeyBindingsMessage,
-    MenuMessage, Message, OcrModelsMessage, OpsMessage, PanelSide, QuickOpenMessage, RemoteMessage,
-    SavedQueriesMessage, SearchMessage, SettingChange, SettingsMessage, ShownTab,
-    ThemeFetchMessage, TitleBarMessage, TransferKind, TrashMessage,
+    CompareMessage, ConflictChoice, FilingStatusMessage, GitTabId, GrantMessage, HermesFileMessage,
+    HermesOverviewMessage, HermesPage, HitListMessage, KeyBindingsMessage, MenuMessage, Message,
+    OcrModelsMessage, OpsMessage, PanelSide, QuickOpenMessage, RemoteMessage, SavedQueriesMessage,
+    SearchMessage, SettingChange, SettingsMessage, ShownTab, ThemeFetchMessage, TitleBarMessage,
+    TransferKind, TrashMessage,
 };
 #[cfg(target_os = "macos")]
 use crate::native_menu;
@@ -160,6 +159,7 @@ use tokio::sync::mpsc;
 mod bars;
 mod columns;
 mod compare;
+mod config_reload;
 mod context_menu;
 mod dialogs;
 mod favourites_bar;
@@ -169,10 +169,10 @@ mod git_tab;
 mod git_tabs;
 mod handoff;
 mod hermes;
-mod hermes_chat;
 mod hermes_pages;
 mod keys;
 mod mail;
+mod mail_accounts;
 mod mail_filing;
 mod monitor;
 mod notes;
@@ -279,8 +279,6 @@ pub struct App {
     mail: Option<ncrs_mail_view::State>,
     /// The side whose panel holds the mail list; the other side shows the preview.
     mail_side: PanelSide,
-    /// Hermes stands in the panel opposite the mail list, inside the mail view.
-    mail_hermes_pane: bool,
     /// The mailboxes of the config.
     mail_accounts: Vec<ncrs_config::config::MailAccount>,
     /// What the status bar over file panels says about the mail accounts once the Mail tab is
@@ -288,6 +286,8 @@ pub struct App {
     mail_last_read: mail::MailLastRead,
     /// `[mail] images_always`: senders whose mails load remote images without asking.
     mail_images_always: Vec<String>,
+    /// The `filing_explanation_hidden` switch: the box that explains the filing plan is hidden.
+    filing_explanation_hidden: bool,
     /// What the Mail tab reads and acts through; built on first use, dropped when the accounts change.
     mail_source: Option<Arc<dyn ncrs_mail_view::MailSource>>,
     /// The keys of the Platz tab: the built-in ones, or those of `[keys.space]`.
@@ -298,14 +298,8 @@ pub struct App {
     space_settings: ncrs_config::space::SpaceSettings,
     /// The running processes can be listed here; asked once at the start.
     space_processes_known: bool,
-    /// The last measure of the drive, which the chat answers from while it is fresh.
+    /// The last measure of the drive.
     space_last_scan: Option<Arc<ncrs_space::Scan>>,
-    /// The run Hermes asked the tab for: its confirm opens once the measure is in, and the result goes back.
-    space_run_ask: Option<ncrs_space_view::ConfirmKind>,
-    /// The confirm of a run Hermes asked for is up; the user has neither accepted nor cancelled it.
-    space_chat_confirm: bool,
-    /// The user accepted a run Hermes asked for: its end is answered in the chat.
-    space_chat_run: bool,
     /// How far the delete run of the tab has come, for the status bar.
     space_progress: Option<fs::transfer::Tick>,
     /// What the last trash run of the Platz tab moved, for its undo.
@@ -423,17 +417,10 @@ pub struct App {
     favourite_menu: Option<ncrs_files::FavouriteMenu>,
     /// Asks GitHub for the newest release. Injected so tests need no network.
     fetch_latest_release: ncrs_updates::FetchFn,
-    /// The Hermes chat (F2): its thread is kept when it is closed.
-    hermes_chat: ncrs_hermes_chat::State,
-    /// The local model the chat talks to; shared with the field AI, created on first use.
-    chat_model: Option<Arc<dyn ncrs_ai::ChatModel>>,
-    /// The setting `chat_model` was built for.
-    chat_model_setting: Option<crate::config::AiSetting>,
-    /// Why `chat_model` could not be built, said in the chat.
-    chat_model_error: Option<ncrs_ai::ModelProblem>,
-    /// The setting that switches Hermes on is being written; the chat counts
-    /// Hermes as starting meanwhile.
-    turning_hermes_on: bool,
+    /// The local model the field AI talks to, created on first use.
+    hermes_model: Option<Arc<dyn ncrs_ai::ChatModel>>,
+    /// The setting `hermes_model` was built for.
+    hermes_model_setting: Option<crate::config::AiSetting>,
     /// The protection phase a quit was held back in; a second quit in the
     /// same phase ends the app, a quit in another phase is held back again.
     protection_quit_warned: Option<std::mem::Discriminant<crate::filing::Phase>>,
@@ -482,9 +469,6 @@ pub struct App {
     /// or written.
     theme_preset: ThemePreset,
     vscode_theme: Option<String>,
-    /// Looks up a folder the chat adds, on a blocking thread. Injected so
-    /// tests add their fixed folders without a disk.
-    resolve_folder: fn(&Path) -> Result<PathBuf, String>,
     /// Must be called from `update`: on macOS rfd sets up the panel as soon as
     /// the dialog is asked for, and AppKit allows that only on the main thread,
     /// which is the one that runs `update`.
@@ -574,10 +558,6 @@ pub struct PromptKeyState {
     pub command_line: bool,
     /// The search view is up, so the cursor keys move in its results.
     pub search: bool,
-    /// The Hermes chat is up: its field types, Escape and F2 close it.
-    pub hermes_chat: bool,
-    /// The chat is the pane beside the mail, not a tab: Tab and Escape lead back to the mail.
-    pub hermes_pane: bool,
     /// The trash view is up, so the cursor keys move in its rows and Enter
     /// restores.
     pub trash: bool,
@@ -601,8 +581,13 @@ pub struct PromptKeyState {
     pub ocr_models: bool,
     /// The AI model card is up, so keys answer it like a button dialog.
     pub ai_model: bool,
+    /// The installed model card is up: the arrow keys fold and unfold its details
+    /// instead of moving the button focus.
+    pub model_details_keys: bool,
     /// The dialog that asks for access to the home folder is up.
     pub grant_dialog: bool,
+    /// The dialog after the first action the ended trial held back is up.
+    pub trial_dialog: bool,
     /// The dialog that connects to a server is up, so the text fields take the
     /// typing and Tab moves between them.
     pub connect_dialog: bool,
@@ -628,8 +613,8 @@ pub struct PromptKeyState {
     pub viewer_markdown: bool,
     /// The notes tab is up: its keys move in the tree and Escape leaves it.
     pub notes: bool,
-    /// A note is being edited, so the arrow keys are the text's.
-    pub notes_editing: bool,
+    /// Who has the keys of the notes tab: the tree, the editor, a question or a menu.
+    pub notes_keys: ncrs_notes::KeyMode,
     /// The filing tab is up: its keys move in the list and pick a folder.
     pub filing: bool,
     /// What the keys of the filing tab depend on.
@@ -699,6 +684,18 @@ pub struct PromptKeyState {
     pub hermes_dialog: HermesDialogKeys,
     /// The activity page is the settings page on show: Enter on it follows what waits.
     pub activity_page: bool,
+    /// The dialog of a report is up over the settings: it has keys of its own for the hits.
+    pub saved_query_edit: bool,
+    /// The activity page is on show: "/" filters it and Tab switches its view.
+    pub activity_open: bool,
+    /// The read errors page is on show: R reads the file under the cursor again, ⌘C copies its
+    /// message and Shift+Right opens every group.
+    pub read_errors_open: bool,
+    /// The menu of the row of a tag is up on the tags page: the arrows and Enter are its.
+    pub tags_menu: bool,
+    /// The Appearance or Index page is on show: Backspace takes the color row under the keyboard back, or
+    /// removes the folder row.
+    pub appearance_page: bool,
     /// Whether the operation is running; keys are ignored then.
     pub busy: bool,
     /// The name typed so far.
@@ -735,8 +732,6 @@ impl Default for PromptKeyState {
             path_editing: false,
             command_line: false,
             search: false,
-            hermes_chat: false,
-            hermes_pane: false,
             trash: false,
             hit_list: false,
             quick_open: false,
@@ -748,7 +743,9 @@ impl Default for PromptKeyState {
             about: false,
             ocr_models: false,
             ai_model: false,
+            model_details_keys: false,
             grant_dialog: false,
+            trial_dialog: false,
             connect_dialog: false,
             compare_dialog: false,
             settings: false,
@@ -761,7 +758,7 @@ impl Default for PromptKeyState {
             viewer: false,
             viewer_markdown: false,
             notes: false,
-            notes_editing: false,
+            notes_keys: ncrs_notes::KeyMode::Tree,
             filing: false,
             filing_keys: ncrs_filing_view::KeyFacts::default(),
             git: None,
@@ -796,6 +793,11 @@ impl Default for PromptKeyState {
             confirm_again: false,
             hermes_dialog: HermesDialogKeys::default(),
             activity_page: false,
+            saved_query_edit: false,
+            activity_open: false,
+            read_errors_open: false,
+            tags_menu: false,
+            appearance_page: false,
             busy: false,
             typed: Arc::default(),
         }

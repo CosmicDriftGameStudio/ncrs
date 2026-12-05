@@ -2,21 +2,31 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::SystemTime;
 
 use ncrs_space::decide::DecideKind;
-use ncrs_space::{Group, LoggedRun, RunLog, Scan, UnknownUse};
+use ncrs_space::{Entry, Group, LogRow, LoggedRun, MeasureProgress, RunLog, Scan, UnknownUse};
 
 use crate::confirm::{ConfirmKind, ConfirmState, RunPlan};
 use crate::decide::DecideState;
 use crate::message::DecideTarget;
-use crate::rows::{matches_filter, rows_of, DisplayRow, Item, RowKind, GROUP_ORDER};
+use crate::rows::{
+    matches_filter, rows_of, DisplayRow, Item, RowKind, GROUP_ORDER, MIN_SMALL_ROWS,
+    SMALL_ROW_BYTES,
+};
 
-/// A measure that runs: the flag stops it, `bytes` is what it has counted so far.
+/// A measure that runs: the flag stops it, `progress` is how far it has come.
 #[derive(Debug, Clone)]
 pub struct Measuring {
     pub run: u64,
     pub stop: Arc<AtomicBool>,
-    pub bytes: u64,
+    pub progress: MeasureProgress,
+    /// When the measure began, for the time left.
+    pub started: SystemTime,
+    /// The folders measured so far, shown in the list before the measure ends.
+    pub found: Vec<Entry>,
+    /// The finished measure the list showed when this one began; its rows stay until replaced.
+    pub before: Option<Arc<Scan>>,
 }
 
 /// A delete run that goes on.
@@ -29,6 +39,86 @@ pub struct Running {
     pub done: usize,
     pub total: usize,
     pub free_before: u64,
+    /// The folders the run has finished so far, in the order it works through them.
+    pub rows: Vec<LogRow>,
+}
+
+/// What a run does with a row of the list at this moment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RunStatus<'a> {
+    /// The run does not touch the row.
+    NotInRun,
+    Waiting,
+    Deleting,
+    Done(u64),
+    Skipped(&'a ncrs_space::Skip),
+}
+
+impl Running {
+    /// The folders of the run in the order it works through them: the folders, then the worktrees.
+    fn planned(&self) -> impl Iterator<Item = &Path> {
+        self.plan
+            .safe
+            .iter()
+            .map(|entry| entry.path.as_path())
+            .chain(
+                self.plan
+                    .worktrees
+                    .iter()
+                    .chain(&self.plan.in_use_worktrees)
+                    .map(|worktree| worktree.path.as_path()),
+            )
+    }
+
+    fn logged(&self, path: &Path) -> Option<&LogRow> {
+        self.rows.iter().find(|row| row.path == path)
+    }
+
+    /// The folder the run works on now: the first one it has not finished.
+    pub fn current(&self) -> Option<&Path> {
+        self.planned().find(|path| self.logged(path).is_none())
+    }
+
+    /// What the folders finished so far freed.
+    pub fn freed(&self) -> u64 {
+        self.rows
+            .iter()
+            .filter_map(|row| row.outcome.as_ref().ok().copied())
+            .fold(0, u64::saturating_add)
+    }
+
+    pub fn status_of(&self, row: &DisplayRow) -> RunStatus<'_> {
+        let planned: Vec<&Path> = self.planned().collect();
+        let mine: Vec<&PathBuf> = row
+            .members
+            .iter()
+            .filter(|member| planned.contains(&member.as_path()))
+            .collect();
+        if mine.is_empty() {
+            return RunStatus::NotInRun;
+        }
+        let mut freed: u64 = 0;
+        let mut finished = 0;
+        for member in &mine {
+            match self.logged(member).map(|logged| &logged.outcome) {
+                Some(Err(skip)) => return RunStatus::Skipped(skip),
+                Some(Ok(bytes)) => {
+                    freed = freed.saturating_add(*bytes);
+                    finished += 1;
+                }
+                None => {}
+            }
+        }
+        if finished == mine.len() {
+            return RunStatus::Done(freed);
+        }
+        let current = self.current();
+        if mine.iter().any(|member| Some(member.as_path()) == current) {
+            RunStatus::Deleting
+        } else {
+            RunStatus::Waiting
+        }
+    }
 }
 
 /// The merged worktrees listed before the rest folds into one row.
@@ -94,6 +184,7 @@ impl ResultState {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CursorKey {
     Head(Group),
+    Small(Group),
     Row(PathBuf),
 }
 
@@ -112,6 +203,9 @@ pub struct State {
     pub measuring: Option<Measuring>,
     pub folded: HashSet<Group>,
     pub unticked: HashSet<PathBuf>,
+    /// The ticked rows of the groups that start unticked: what a running program holds, and the
+    /// own files of a result.
+    pub chosen_extra: HashSet<PathBuf>,
     pub cursor: Option<CursorKey>,
     pub filter: String,
     pub filter_focused: bool,
@@ -127,6 +221,8 @@ pub struct State {
     pub worktrees_expanded: bool,
     /// The folders of the merged Rust-build row are listed under it.
     pub builds_expanded: bool,
+    /// The groups whose small rows are listed, not one line.
+    pub small_open: HashSet<Group>,
     /// The log panel under the result is folded to its title line.
     pub log_folded: bool,
     /// A measure that ended while the result was up: the rows follow when it closes, so
@@ -144,14 +240,23 @@ impl State {
     /// The drive as it is now: after a run the newer measure, else the one of the list.
     /// Drive line, chips, status bar and result banner all read this one place.
     pub fn volume_now(&self) -> Option<ncrs_space::VolumeSpace> {
-        let scan = self.pending_scan.as_ref().or(self.scan.as_ref())?;
-        let mut volume = scan.volume;
-        if self.pending_scan.is_none() {
+        let fresh = self
+            .pending_scan
+            .as_ref()
+            .map(|scan| scan.volume)
+            .or_else(|| self.measuring_volume());
+        let mut volume = fresh.or_else(|| self.scan.as_ref().map(|scan| scan.volume))?;
+        if fresh.is_none() {
             if let Some(free) = self.result.as_ref().and_then(|result| result.free_after) {
                 volume.available = free;
             }
         }
         Some(volume)
+    }
+
+    /// A run or its result is on the page: the list shows what became of each folder.
+    pub fn in_run_view(&self) -> bool {
+        self.result.is_some() || self.running.is_some()
     }
 
     /// The number of the measure that runs or ran last; its answers carry it.
@@ -239,9 +344,61 @@ impl State {
         self.folded.contains(&group)
     }
 
-    /// Whether the row is in the next delete: a deletable row is, unless it was unticked.
+    /// Whether the row has a box the user can use: the rows a delete takes, and, in a result,
+    /// the own files that go to the trash.
+    pub fn can_tick(&self, row: &DisplayRow) -> bool {
+        row.is_deletable() || (self.result.is_some() && row.is_trashable())
+    }
+
+    /// Whether the row starts unticked and is ticked only by the user.
+    fn starts_unticked(row: &DisplayRow) -> bool {
+        matches!(row.group, Group::InUse | Group::Decide)
+    }
+
+    /// Whether the row is in the next delete: a deletable row of the safe groups is, unless it
+    /// was unticked; a row of the in-use or decide group only when it was ticked.
     pub fn is_ticked(&self, row: &DisplayRow) -> bool {
-        row.is_deletable() && !self.unticked.contains(&row.path)
+        if !self.can_tick(row) {
+            return false;
+        }
+        if Self::starts_unticked(row) {
+            self.chosen_extra.contains(&row.path)
+        } else {
+            !self.unticked.contains(&row.path)
+        }
+    }
+
+    /// Ticks or unticks the row at `path`; a row without a box stays as it is.
+    pub fn set_ticked(&mut self, path: &Path, on: bool) {
+        let Some(row) = self.row_by_path(path).filter(|row| self.can_tick(row)) else {
+            return;
+        };
+        let opt_in = Self::starts_unticked(row);
+        let owned = path.to_path_buf();
+        match (opt_in, on) {
+            (true, true) => {
+                self.chosen_extra.insert(owned);
+            }
+            (true, false) => {
+                self.chosen_extra.remove(&owned);
+            }
+            (false, true) => {
+                self.unticked.remove(&owned);
+            }
+            (false, false) => {
+                self.unticked.insert(owned);
+            }
+        }
+    }
+
+    /// The drive as the running measure read it from the disk, once it has said so.
+    fn measuring_volume(&self) -> Option<ncrs_space::VolumeSpace> {
+        self.measuring.as_ref()?.progress.volume
+    }
+
+    pub fn is_path_ticked(&self, path: &Path) -> bool {
+        self.row_by_path(path)
+            .is_some_and(|row| self.is_ticked(row))
     }
 
     /// The stops of the keyboard: the heads of the groups with rows, and the rows of the open
@@ -249,23 +406,81 @@ impl State {
     pub fn items(&self) -> Vec<Item> {
         let mut items = Vec::new();
         for group in GROUP_ORDER {
-            let rows: Vec<usize> = self
-                .rows
-                .iter()
-                .enumerate()
-                .filter(|(_, row)| row.group == group && matches_filter(row, &self.filter))
-                .map(|(place, _)| place)
-                .collect();
-            if rows.is_empty() {
+            let (big, small) = self.split_small(group);
+            if big.is_empty() && small.is_empty() {
                 continue;
             }
             items.push(Item::Head(group));
             let listed_apart = self.result.is_some() && group == Group::Worktrees;
             if !self.is_folded(group) && !listed_apart {
-                items.extend(rows.into_iter().take(self.row_limit(group)).map(Item::Row));
+                items.extend(big.into_iter().take(self.row_limit(group)).map(Item::Row));
+                if !small.is_empty() {
+                    items.push(Item::Small(group));
+                    if self.small_open.contains(&group) {
+                        items.extend(small.into_iter().map(Item::Row));
+                    }
+                }
             }
         }
         items
+    }
+
+    /// The places of the rows of a group that the filter lets through: the ones listed one by
+    /// one, and the small ones the group folds into a line. Nothing folds in a result or while
+    /// the filter is in use.
+    pub fn split_small(&self, group: Group) -> (Vec<usize>, Vec<usize>) {
+        let places: Vec<usize> = self
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.group == group && matches_filter(row, &self.filter))
+            .map(|(place, _)| place)
+            .collect();
+        if self.in_run_view() || !self.filter.trim().is_empty() {
+            return (places, Vec::new());
+        }
+        let (small, big): (Vec<usize>, Vec<usize>) = places.iter().copied().partition(|place| {
+            self.rows
+                .get(*place)
+                .is_some_and(|row| row.bytes < SMALL_ROW_BYTES)
+        });
+        if small.len() < MIN_SMALL_ROWS {
+            (places, Vec::new())
+        } else {
+            (big, small)
+        }
+    }
+
+    /// The small rows of the group as rows, in list order.
+    pub fn small_rows(&self, group: Group) -> Vec<&DisplayRow> {
+        self.split_small(group)
+            .1
+            .into_iter()
+            .filter_map(|place| self.rows.get(place))
+            .collect()
+    }
+
+    /// How many of the small rows of the group can be ticked, and how many are.
+    pub fn small_ticks(&self, group: Group) -> (usize, usize) {
+        let rows = self.small_rows(group);
+        let tickable = rows.iter().filter(|row| self.can_tick(row)).count();
+        let ticked = rows.iter().filter(|row| self.is_ticked(row)).count();
+        (ticked, tickable)
+    }
+
+    /// What the next delete takes: the ticked rows not yet deleted, in all groups.
+    pub fn chosen_bytes(&self) -> u64 {
+        GROUP_ORDER
+            .iter()
+            .map(|group| self.open_ticked_bytes(*group))
+            .fold(0, u64::saturating_add)
+    }
+
+    pub fn chosen_count(&self) -> usize {
+        GROUP_ORDER
+            .iter()
+            .map(|group| self.open_ticked_count(*group))
+            .sum()
     }
 
     pub fn cursor_index(&self) -> Option<usize> {
@@ -283,7 +498,7 @@ impl State {
     pub fn cursor_row(&self) -> Option<&DisplayRow> {
         match self.cursor_item()? {
             Item::Row(place) => self.rows.get(place),
-            Item::Head(_) => None,
+            Item::Head(_) | Item::Small(_) => None,
         }
     }
 
@@ -294,6 +509,7 @@ impl State {
     pub(crate) fn key_of(&self, item: Item) -> CursorKey {
         match item {
             Item::Head(group) => CursorKey::Head(group),
+            Item::Small(group) => CursorKey::Small(group),
             Item::Row(place) => self
                 .rows
                 .get(place)
@@ -373,15 +589,14 @@ impl State {
             .fold(0, |sum, row| sum.saturating_add(row.bytes))
     }
 
-    /// What would be free after the safe rows that are ticked are deleted: the worktrees are a
-    /// second step with their own button, so they are not in it.
-    pub fn free_after_safe(&self) -> Option<u64> {
+    /// What would be free after the next delete: the same rows the head counts and the button takes.
+    pub fn free_after_chosen(&self) -> Option<u64> {
         let volume = self.volume_now()?;
         Some(
             volume
                 .available
                 .min(volume.total)
-                .saturating_add(self.open_ticked_bytes(Group::Safe)),
+                .saturating_add(self.chosen_bytes()),
         )
     }
 
@@ -391,21 +606,77 @@ impl State {
 
     /// What the last run freed out of the rows of the group.
     pub fn freed_in(&self, group: Group) -> u64 {
-        let Some(result) = &self.result else {
-            return 0;
+        let logged = |path: &PathBuf| -> Option<u64> {
+            let row = match (&self.result, &self.running) {
+                (Some(result), _) => result.logged(path),
+                (None, Some(running)) => running.logged(path),
+                (None, None) => None,
+            }?;
+            row.outcome.as_ref().ok().copied()
         };
         self.group_rows(group)
             .flat_map(|row| row.members.iter())
-            .filter_map(|path| result.logged(path)?.outcome.as_ref().ok().copied())
+            .filter_map(logged)
             .fold(0, u64::saturating_add)
     }
 
-    /// Takes the measure the result held back.
+    /// The scan of the list without the folders the last run deleted, and with the free space
+    /// the disk had after it. `None` without a result or a scan.
+    pub fn scan_without_deleted(&self) -> Option<Arc<Scan>> {
+        let result = self.result.as_ref()?;
+        let scan = self.scan.as_ref()?;
+        Some(Arc::new(scan_without_deleted(scan, result)))
+    }
+
+    /// Takes the measure the result held back; without one, the list of the scan loses what the
+    /// run deleted, so no row of a folder that is gone stays.
     pub(crate) fn settle_result(&mut self, home: &Path, store_build: bool) {
+        let pruned = if self.pending_scan.is_none() {
+            self.scan_without_deleted()
+        } else {
+            None
+        };
         self.result = None;
-        if let Some(scan) = self.pending_scan.take() {
+        if let Some(scan) = self.pending_scan.take().or(pruned) {
             self.take_scan(scan, home, store_build);
         }
+    }
+
+    /// Takes the entries of these paths out of every list: the folders were put in the trash.
+    pub fn remove_entries(&mut self, paths: &[PathBuf], home: &Path, store_build: bool) {
+        let without = |scan: &Arc<Scan>| {
+            let mut next = (**scan).clone();
+            next.entries.retain(|entry| !paths.contains(&entry.path));
+            Arc::new(next)
+        };
+        if let Some(scan) = &self.scan {
+            let next = without(scan);
+            self.rows = rows_of(&next, home, store_build);
+            self.scan = Some(next);
+        }
+        if let Some(pending) = &self.pending_scan {
+            self.pending_scan = Some(without(pending));
+        }
+        if let Some(measuring) = &mut self.measuring {
+            measuring.found.retain(|entry| !paths.contains(&entry.path));
+            measuring.before = measuring.before.as_ref().map(without);
+        }
+        let rows = &self.rows;
+        self.unticked
+            .retain(|path| rows.iter().any(|row| &row.path == path));
+        self.chosen_extra
+            .retain(|path| rows.iter().any(|row| &row.path == path));
+        if self.cursor_index().is_none() {
+            self.set_cursor_index(0);
+        }
+    }
+
+    /// Drops the rows and the scan of an earlier measure: a new measure starts from nothing.
+    pub fn forget_rows(&mut self) {
+        self.scan = None;
+        self.pending_scan = None;
+        self.rows.clear();
+        self.cursor = None;
     }
 
     /// Replaces the scan, keeping the unticks of rows that are still there.
@@ -419,6 +690,8 @@ impl State {
         let rows = &self.rows;
         self.unticked
             .retain(|path| rows.iter().any(|row| &row.path == path));
+        self.chosen_extra
+            .retain(|path| rows.iter().any(|row| &row.path == path));
         if self.cursor_index().is_none() {
             let items = self.items();
             let first = items
@@ -426,6 +699,64 @@ impl State {
                 .find(|item| matches!(item, Item::Row(_)))
                 .or_else(|| items.first());
             self.cursor = first.map(|item| self.key_of(*item));
+        }
+    }
+
+    /// The list while a measure runs: what it has found, over the rows of the measure before.
+    pub(crate) fn show_found(&mut self, home: &Path, store_build: bool) {
+        let Some(measuring) = &self.measuring else {
+            return;
+        };
+        let mut entries = measuring.found.clone();
+        let before = measuring.before.as_deref();
+        if let Some(earlier) = before {
+            entries.extend(
+                earlier
+                    .entries
+                    .iter()
+                    .filter(|old| !measuring.found.iter().any(|found| found.path == old.path))
+                    .cloned(),
+            );
+        }
+        entries.sort_by_key(|entry| std::cmp::Reverse(entry.size.bytes));
+        let partial = Scan {
+            volume: before.map_or(
+                ncrs_space::VolumeSpace {
+                    total: 0,
+                    available: 0,
+                },
+                |earlier| earlier.volume,
+            ),
+            volume_name: before
+                .map(|earlier| earlier.volume_name.clone())
+                .unwrap_or_default(),
+            worktree_roots: before
+                .map(|earlier| earlier.worktree_roots.clone())
+                .unwrap_or_default(),
+            entries,
+            partial: true,
+            processes_known: before.is_none_or(|earlier| earlier.processes_known),
+            measured_at: before.map_or(std::time::SystemTime::UNIX_EPOCH, |earlier| {
+                earlier.measured_at
+            }),
+            took: std::time::Duration::ZERO,
+        };
+        self.take_scan(Arc::new(partial), home, store_build);
+    }
+
+    /// A measure that ended without a result: the list goes back to the rows of the one before.
+    pub(crate) fn show_before(
+        &mut self,
+        before: Option<Arc<Scan>>,
+        home: &Path,
+        store_build: bool,
+    ) {
+        match before {
+            Some(scan) => self.take_scan(scan, home, store_build),
+            None => {
+                self.scan = None;
+                self.rows.clear();
+            }
         }
     }
 
@@ -438,4 +769,19 @@ impl State {
             running.stop.store(true, Ordering::Relaxed);
         }
     }
+}
+
+/// `scan` without the folders `result` deleted, its free space set to what the disk had after.
+pub fn scan_without_deleted(scan: &Scan, result: &ResultState) -> Scan {
+    let mut next = scan.clone();
+    next.entries.retain(|entry| {
+        !matches!(
+            result.logged(&entry.path),
+            Some(LogRow { outcome: Ok(_), .. })
+        )
+    });
+    if let Some(free) = result.free_after {
+        next.volume.available = free;
+    }
+    next
 }

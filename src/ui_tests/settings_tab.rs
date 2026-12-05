@@ -82,8 +82,51 @@ pub fn filing_page_app() -> App {
     app
 }
 
+const BOARD_WINDOW: iced::Size = iced::Size::new(1740.0, 1130.0);
+
 fn matches_snapshot(app: &App, name: &str) {
-    let matches = simulator(app)
+    matches_snapshot_in(app, name, iced::Size::new(1200.0, 760.0));
+}
+
+fn matches_snapshot_in(app: &App, name: &str, size: iced::Size) {
+    let matches = Simulator::with_size(
+        iced::Settings {
+            default_font: ncrs_ui_kit::APP_FONT,
+            ..iced::Settings::default()
+        },
+        size,
+        app.view(),
+    )
+    .snapshot(&iced::Theme::Dark)
+    .unwrap()
+    .matches_reference_image(format!("tests/snapshots/{name}.png"))
+    .expect("snapshot comparison");
+    assert!(matches, "the tab does not match tests/snapshots/{name}.png");
+}
+
+/// The page scrolled to its end with the wheel, as in the app: the scroll messages go to `app`
+/// (the pinned preview reacts to them) and the wheel turns again on the view that follows.
+fn matches_scrolled_snapshot(app: &mut App, name: &str, size: iced::Size) {
+    let settings = || iced::Settings {
+        default_font: ncrs_ui_kit::APP_FONT,
+        ..iced::Settings::default()
+    };
+    let wheel = || {
+        [iced::Event::Mouse(iced::mouse::Event::WheelScrolled {
+            delta: iced::mouse::ScrollDelta::Lines { x: 0.0, y: -80.0 },
+        })]
+    };
+    let mut first = Simulator::with_size(settings(), size, app.view());
+    first.point_at(iced::Point::new(700.0, 400.0));
+    let _first_statuses = first.simulate(wheel());
+    let messages: Vec<Message> = first.into_messages().collect();
+    for message in messages {
+        drop(app.update(message));
+    }
+    let mut second = Simulator::with_size(settings(), size, app.view());
+    second.point_at(iced::Point::new(700.0, 400.0));
+    let _second_statuses = second.simulate(wheel());
+    let matches = second
         .snapshot(&iced::Theme::Dark)
         .unwrap()
         .matches_reference_image(format!("tests/snapshots/{name}.png"))
@@ -94,35 +137,28 @@ fn matches_snapshot(app: &App, name: &str) {
 #[test]
 fn the_appearance_page_matches_its_snapshots() {
     let app = || App::with_settings_open(SettingsFeature::Look, Filing::default());
-    matches_snapshot(
+    matches_snapshot_in(
         &app().in_language(Language::German),
         "settings_appearance_de",
+        BOARD_WINDOW,
     );
-    matches_snapshot(
+    matches_snapshot_in(
         &app().in_language(Language::English),
         "settings_appearance_en",
+        BOARD_WINDOW,
     );
 }
 
 #[test]
 fn the_tags_row_of_the_appearance_page_matches_its_snapshots() {
-    let scrolled_snapshot = |language: Language, name: &str| {
-        let app =
+    for (language, name) in [
+        (Language::German, "settings_appearance_tags_de"),
+        (Language::English, "settings_appearance_tags_en"),
+    ] {
+        let mut app =
             App::with_settings_open(SettingsFeature::Look, Filing::default()).in_language(language);
-        let mut sim = simulator(&app);
-        sim.point_at(iced::Point::new(700.0, 400.0));
-        let _statuses = sim.simulate([iced::Event::Mouse(iced::mouse::Event::WheelScrolled {
-            delta: iced::mouse::ScrollDelta::Lines { x: 0.0, y: -80.0 },
-        })]);
-        let matches = sim
-            .snapshot(&iced::Theme::Dark)
-            .unwrap()
-            .matches_reference_image(format!("tests/snapshots/{name}.png"))
-            .expect("snapshot comparison");
-        assert!(matches, "the tab does not match tests/snapshots/{name}.png");
-    };
-    scrolled_snapshot(Language::German, "settings_appearance_tags_de");
-    scrolled_snapshot(Language::English, "settings_appearance_tags_en");
+        matches_scrolled_snapshot(&mut app, name, BOARD_WINDOW);
+    }
 }
 
 #[test]
@@ -178,19 +214,17 @@ fn the_keys_page_matches_its_snapshots() {
 
 #[test]
 fn the_colors_match_their_snapshots_with_a_contrast_warning_at_its_row() {
-    both_languages(
-        || {
-            let mut app = settings_with(
-                SettingsFeature::Look,
-                "[theme]\ntext = \"#4a4a4a\"\naccent = \"#e0b050\"\npreset = \"cosmic\"\n",
-            );
-            drop(app.update(Message::Settings(SettingsMessage::SearchChanged(
-                "text".to_owned(),
-            ))));
-            app
-        },
-        "settings_colors",
-    );
+    for (language, suffix) in [(Language::German, "de"), (Language::English, "en")] {
+        let mut app = settings_with(
+            SettingsFeature::Look,
+            "[theme]\ntext = \"#4a4a4a\"\naccent = \"#e0b050\"\npreset = \"cosmic\"\n",
+        )
+        .in_language(language);
+        drop(app.update(Message::Settings(SettingsMessage::SearchChanged(
+            "text".to_owned(),
+        ))));
+        matches_snapshot_in(&app, &format!("settings_colors_{suffix}"), BOARD_WINDOW);
+    }
 }
 
 #[test]
@@ -276,4 +310,109 @@ fn a_click_on_a_page_of_hermes_selects_it_and_the_search_finds_it_by_name() {
     simulator(&app)
         .find("Reports")
         .expect("the search finds the page by its name");
+}
+
+fn look_edit(app: &mut App, edit: ncrs_settings::look::LookEdit) {
+    drop(app.update(Message::Settings(SettingsMessage::Look(edit))));
+}
+
+#[test]
+fn the_open_colors_with_the_picker_match_their_snapshots() {
+    use ncrs_settings::look::{LookEdit, LookSection};
+    let app = || {
+        let mut app = settings_with(
+            SettingsFeature::Look,
+            "[theme]\ntext = \"#e8e8f0\"\ntagged = \"#e0b050\"\npreset = \"cosmic\"\n",
+        );
+        look_edit(&mut app, LookEdit::Toggle(LookSection::Colors, true));
+        look_edit(
+            &mut app,
+            LookEdit::OpenPicker(ncrs_core::palette::ColorRole::Tagged),
+        );
+        app
+    };
+    for (language, name) in [
+        (Language::German, "settings_colors_open_de"),
+        (Language::English, "settings_colors_open_en"),
+    ] {
+        matches_scrolled_snapshot(&mut app().in_language(language), name, BOARD_WINDOW);
+    }
+}
+
+#[test]
+fn the_advanced_section_matches_its_snapshots_with_a_partial_theme_and_a_contrast_error() {
+    use ncrs_settings::look::{LookEdit, LookSection};
+    let dir = tempfile::tempdir().unwrap();
+    let theme = dir.path().join("One Dark Pro.json");
+    std::fs::write(
+        &theme,
+        r##"{"colors": {"editor.background": "#282c34", "editor.foreground": "#abb2bf", "list.activeSelectionBackground": "#2c313a"}}"##,
+    )
+    .unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[theme]\ntext = \"#4a4a4a\"\npreset = \"cosmic\"\nvscode = '{}'\n",
+            theme.display()
+        ),
+    )
+    .unwrap();
+    let app = || {
+        let mut app = App::with_settings_file(
+            SettingsFeature::Look,
+            Ok(crate::config::load(&config).unwrap()),
+        );
+        look_edit(&mut app, LookEdit::Toggle(LookSection::Colors, true));
+        look_edit(&mut app, LookEdit::Toggle(LookSection::Advanced, true));
+        // The keyboard stands on the row with the contrast warning, the one to put right.
+        drop(app.update(Message::Settings(SettingsMessage::SetFocus(
+            ncrs_settings::focus::Focus::in_rows(12),
+        ))));
+        app
+    };
+    matches_snapshot_in(
+        &app().in_language(Language::German),
+        "settings_colors_theme_de",
+        BOARD_WINDOW,
+    );
+    matches_snapshot_in(
+        &app().in_language(Language::English),
+        "settings_colors_theme_en",
+        BOARD_WINDOW,
+    );
+}
+
+#[test]
+fn the_advanced_section_scrolled_into_view_matches_its_snapshots() {
+    use ncrs_settings::look::{LookEdit, LookSection};
+    let dir = tempfile::tempdir().unwrap();
+    let theme = dir.path().join("One Dark Pro.json");
+    std::fs::write(
+        &theme,
+        r##"{"colors": {"editor.background": "#282c34", "editor.foreground": "#abb2bf", "list.activeSelectionBackground": "#2c313a"}}"##,
+    )
+    .unwrap();
+    let config = dir.path().join("config.toml");
+    std::fs::write(
+        &config,
+        format!(
+            "[theme]\ntext = \"#4a4a4a\"\npreset = \"cosmic\"\nvscode = '{}'\n",
+            theme.display()
+        ),
+    )
+    .unwrap();
+    for (language, name) in [
+        (Language::German, "settings_colors_theme_advanced_de"),
+        (Language::English, "settings_colors_theme_advanced_en"),
+    ] {
+        let mut app = App::with_settings_file(
+            SettingsFeature::Look,
+            Ok(crate::config::load(&config).unwrap()),
+        )
+        .in_language(language);
+        look_edit(&mut app, LookEdit::Toggle(LookSection::Colors, true));
+        look_edit(&mut app, LookEdit::Toggle(LookSection::Advanced, true));
+        matches_scrolled_snapshot(&mut app, name, BOARD_WINDOW);
+    }
 }

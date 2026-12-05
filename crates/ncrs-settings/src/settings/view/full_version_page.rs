@@ -5,17 +5,18 @@ use ncrs_store::{Entitlement, FullKind};
 pub fn full_version_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let lang = view.lang;
     let entitlement = view.entitlement;
-    let button_row = |label: Msg, button: StoreButton, caption: Msg| {
+    let button_row = |label: Msg, button: StoreButton, caption: Msg, tone: Tone| {
         let message = SettingsMessage::Store(button);
+        let button_caption = match (button, view.full_price) {
+            (StoreButton::Buy, Some(price)) => {
+                fill_template(lang.text(Msg::StoreButtonBuyPrice), &[("{price}", price)])
+            }
+            _ => lang.text(caption).to_owned(),
+        };
         simple_row(
             label,
             None,
-            ncrs_ui_kit::kit::button(
-                lang.text(caption),
-                Some(message.clone()),
-                Tone::Secondary,
-                view.palette,
-            ),
+            ncrs_ui_kit::kit::button(&button_caption, Some(message.clone()), tone, view.palette),
             lang,
         )
         .keyed(RowKey::Press(message))
@@ -24,7 +25,11 @@ pub fn full_version_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let mut rows = vec![simple_row(
         Msg::StoreRowStatus,
         None,
-        status_text(status_sentence(entitlement, lang), view.palette.text),
+        wrapped_value_text(
+            status_sentence(entitlement, lang),
+            font_size::BODY,
+            view.palette.text,
+        ),
         lang,
     )];
     if entitlement == Entitlement::TrialNotStarted {
@@ -32,6 +37,7 @@ pub fn full_version_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             Msg::StoreRowTrial,
             StoreButton::StartTrial,
             Msg::StoreButtonStartTrial,
+            Tone::Primary,
         ));
     }
     if !matches!(entitlement, Entitlement::Full(_)) {
@@ -39,15 +45,24 @@ pub fn full_version_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             Msg::StoreRowBuy,
             StoreButton::Buy,
             Msg::StoreButtonBuy,
+            if entitlement == Entitlement::TrialNotStarted {
+                Tone::Secondary
+            } else {
+                Tone::Primary
+            },
         ));
     }
-    rows.push(button_row(
-        Msg::StoreRowRestore,
-        StoreButton::Restore,
-        Msg::StoreButtonRestore,
-    ));
+    if !matches!(entitlement, Entitlement::Full(_)) {
+        rows.push(button_row(
+            Msg::StoreRowRestore,
+            StoreButton::Restore,
+            Msg::StoreButtonRestore,
+            Tone::Secondary,
+        ));
+    }
     vec![Group {
-        intro: Some(lang.text(Msg::StoreModelNote).to_owned()),
+        intro: (!matches!(entitlement, Entitlement::Full(_)))
+            .then(|| lang.text(Msg::StoreModelNote).to_owned()),
         title: String::new(),
         rows,
     }]

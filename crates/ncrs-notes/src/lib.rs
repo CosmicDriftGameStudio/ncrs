@@ -6,6 +6,8 @@ pub mod crypt;
 pub mod ctx;
 pub mod frontmatter;
 pub mod keys;
+pub mod manage;
+pub mod manage_view;
 pub mod message;
 pub mod search;
 pub mod secure;
@@ -20,7 +22,8 @@ pub mod view;
 
 pub use action::Action;
 pub use ctx::{Ctx, ViewCtx};
-pub use keys::notes_key;
+pub use keys::{notes_key, KeyMode};
+pub use manage::TrashSlot;
 pub use message::{Message, Mode};
 pub use secure::apply_settings;
 pub use state::{Seal, State};

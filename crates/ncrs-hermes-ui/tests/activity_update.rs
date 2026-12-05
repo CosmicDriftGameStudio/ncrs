@@ -81,6 +81,7 @@ fn with_ctx<R>(step: impl FnOnce(&Ctx<'_>) -> R) -> R {
         cursor_row: None,
         overlay_open: false,
         action_sources: Vec::new(),
+        mail_folders: Vec::new(),
     };
     step(&ctx)
 }
@@ -191,6 +192,7 @@ fn stage_of(rule: RuleId, account: &str) -> ActivityRuleStage {
         filed_mails: 5,
         taken_back: 0,
         automatic_since: None,
+        spec: ncrs_index::RuleSpec::default(),
     }
 }
 
@@ -221,10 +223,102 @@ fn a_rule_of_an_account_with_a_rejected_password_cannot_go_automatic() {
         let mut page = ActivityPage::new().with_accounts(accounts.clone());
         page.set_stages(vec![stage_of(rule_id(), "f")]);
         page.set_mailbox_trouble(trouble);
+        page.switch_view(ncrs_hermes_ui::activity_page::ActivityView::Rules);
         page
     };
     assert!(asks_for_automatic(&page(Vec::new())));
     assert!(!asks_for_automatic(&page(vec![
         "Firma: Passwort abgelehnt".to_owned()
     ])));
+}
+
+#[test]
+fn enter_on_the_question_before_an_undo_cancels_it_and_never_undoes() {
+    use ncrs_index::BatchId;
+    let mut page = ActivityPage::new();
+    page.loaded(vec![ncrs_filing::filing::ActivityBatch {
+        kind: ncrs_index::BatchKind::Hermes,
+        run: BatchId::from_number(1),
+        at: 0,
+        undone: false,
+        undone_at: None,
+        moves: Vec::new(),
+        stayed: Vec::new(),
+        stayed_why: Vec::new(),
+        name: None,
+        mail: None,
+    }]);
+    page.ask_undo(BatchId::from_number(1));
+    let mut hermes = hermes_with(page);
+    drop(with_ctx(|ctx| {
+        update_activity(&mut hermes, ActivityMessage::Enter, ctx)
+    }));
+    let after = hermes.activity.as_ref().unwrap();
+    assert!(after.asked_batch().is_none());
+    assert!(!after.is_undoing());
+}
+
+#[test]
+fn editing_a_rule_from_its_detail_opens_its_form() {
+    let rule = rule_id();
+    let mut hermes = hermes_with(ActivityPage::new());
+    let (_, actions) =
+        with_ctx(|ctx| update_activity(&mut hermes, ActivityMessage::EditRule(rule), ctx));
+    assert_eq!(hermes.rule_to_edit, Some(rule));
+    assert!(actions.iter().any(|action| matches!(
+        action,
+        Action::ShowPage(ncrs_hermes_ui::message::HermesPage::Sorting)
+    )));
+}
+
+#[test]
+fn a_run_that_was_taken_back_is_told_to_the_app() {
+    use ncrs_index::BatchId;
+    let run = BatchId::from_number(1);
+    let mut page = ActivityPage::new();
+    page.loaded(vec![ncrs_filing::filing::ActivityBatch {
+        kind: ncrs_index::BatchKind::Hermes,
+        run,
+        at: 0,
+        undone: false,
+        undone_at: None,
+        moves: Vec::new(),
+        stayed: Vec::new(),
+        stayed_why: Vec::new(),
+        name: None,
+        mail: None,
+    }]);
+    page.ask_undo(run);
+    page.begin_undo();
+    let mut hermes = hermes_with(page);
+    let generation = hermes.activity_generation;
+    let (_, actions) = with_ctx(|ctx| {
+        update_activity(
+            &mut hermes,
+            ActivityMessage::Undone {
+                generation,
+                result: Ok(ActivityUndo {
+                    undone: 1,
+                    left: 0,
+                    mails_moved_back: 0,
+                    mails_left: Vec::new(),
+                    stayed: Vec::new(),
+                    undone_mails: Vec::new(),
+                    ask_rules: Vec::new(),
+                }),
+            },
+            ctx,
+        )
+    });
+    assert!(actions
+        .iter()
+        .any(|action| matches!(action, Action::RunUndone(done) if *done == run)));
+}
+
+#[test]
+fn closing_the_pages_drops_the_question_that_waited_for_the_runs() {
+    let mut hermes = hermes_with(ActivityPage::new());
+    hermes.undo_to_ask = Some(ncrs_index::BatchId::from_number(1));
+    hermes.close_pages();
+    assert_eq!(hermes.undo_to_ask, None);
 }

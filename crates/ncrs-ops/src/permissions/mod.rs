@@ -1,15 +1,18 @@
 //! The permissions dialog: what the entries have now, what the user has
 //! touched, and the plan that comes out of it.
 
+mod summary;
 pub mod view;
 
 #[cfg(test)]
 mod tests;
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 
 use ncrs_core::FileEntry;
-use ncrs_fs::permissions::{ForFiles, ForFolders, PermissionEdit, PermissionPlan};
+use ncrs_fs::permissions::{ForFiles, ForFolders, PermissionEdit, PermissionPlan, WorkCount};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format::permission_string;
 use ncrs_ui_kit::kit::Check;
@@ -34,6 +37,8 @@ pub struct PermissionTarget {
     pub owner: Option<String>,
     pub group: Option<String>,
     pub read_only: Option<bool>,
+    /// The user the app runs as owns it.
+    pub owned_by_me: bool,
 }
 
 impl PermissionTarget {
@@ -45,6 +50,7 @@ impl PermissionTarget {
             owner: entry.details.owner.clone(),
             group: entry.details.group.clone(),
             read_only: entry.details.windows.map(|windows| windows.read_only),
+            owned_by_me: ncrs_fs::permissions::is_owned_by_me(&entry.path),
         }
     }
 }
@@ -138,6 +144,36 @@ fn parse_octal(text: &str) -> Option<u32> {
     u32::from_str_radix(trimmed, 8).ok()
 }
 
+/// Where the count of a change into folders stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Counting {
+    /// The change does not go into folders, or its number is not valid.
+    Idle,
+    Running,
+    Done(WorkCount),
+}
+
+/// Tells a running count that nobody waits for it any more.
+#[derive(Debug, Clone, Default)]
+struct CountStop(Arc<AtomicBool>);
+
+impl PartialEq for CountStop {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for CountStop {}
+
+/// What the background count needs.
+#[derive(Debug)]
+pub struct CountJob {
+    pub generation: u64,
+    pub paths: Vec<PathBuf>,
+    pub plan: PermissionPlan,
+    pub stopped: Arc<AtomicBool>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PermissionsDialog {
     targets: Vec<PermissionTarget>,
@@ -152,6 +188,12 @@ pub struct PermissionsDialog {
     contents: bool,
     for_files: ForFiles,
     for_folders: ForFolders,
+    owner_is_me: bool,
+    foreign_open: bool,
+    counting: Counting,
+    count_generation: u64,
+    count_seen: usize,
+    count_stop: CountStop,
 }
 
 impl PermissionsDialog {
@@ -173,6 +215,7 @@ impl PermissionsDialog {
         let advanced = cells
             .get(SETUID..=STICKY)
             .is_some_and(|special| special.iter().any(|cell| cell.start != Check::Off));
+        let owner_is_me = !targets.is_empty() && targets.iter().all(|target| target.owned_by_me);
         Self {
             owner: who_of(targets.iter().map(|target| target.owner.clone())),
             group: who_of(targets.iter().map(|target| target.group.clone())),
@@ -184,6 +227,12 @@ impl PermissionsDialog {
             contents: false,
             for_files: ForFiles::AsAbove,
             for_folders: ForFolders::AsAbove,
+            owner_is_me,
+            foreign_open: false,
+            counting: Counting::Idle,
+            count_generation: 0,
+            count_seen: 0,
+            count_stop: CountStop::default(),
         }
     }
 
@@ -196,6 +245,22 @@ impl PermissionsDialog {
 
     pub fn has_folder(&self) -> bool {
         self.targets.iter().any(|target| target.is_dir)
+    }
+
+    /// More than one file or a folder: the change runs as a background job.
+    pub fn runs_in_background(&self) -> bool {
+        self.targets.len() > 1 || self.has_folder()
+    }
+
+    /// The octal field shows the boxes, not something the user typed.
+    pub fn is_untyped(&self) -> bool {
+        self.typed.is_none()
+    }
+
+    pub fn has_mixed_box(&self) -> bool {
+        self.cells
+            .iter()
+            .any(|cell| matches!(cell.now, Check::Mixed))
     }
 
     pub fn is_windows(&self) -> bool {
@@ -275,15 +340,15 @@ impl PermissionsDialog {
     }
 
     /// The octal field: what is typed, else the number of the boxes (four
-    /// digits with a special bit), else "mixed".
-    pub fn octal_text(&self, lang: Language) -> String {
+    /// digits with a special bit), else empty while the files differ.
+    pub fn octal_text(&self) -> String {
         if let Some(typed) = &self.typed {
             return typed.clone();
         }
         match self.value() {
             Some(value) if value & 0o7000 != 0 => format!("{value:04o}"),
             Some(value) => format!("{value:03o}"),
-            None => lang.text(Msg::PermissionsMixed).to_owned(),
+            None => String::new(),
         }
     }
 
@@ -339,23 +404,119 @@ impl PermissionsDialog {
         fill_template(lang.text(Msg::PermissionsTitleMany), &[("{parts}", &parts)])
     }
 
-    /// The line with owner and group, `None` where the system knows neither.
-    pub fn owner_and_group(&self, lang: Language) -> Option<String> {
-        if self.owner == Who::Unknown && self.group == Who::Unknown {
-            return None;
-        }
-        let shown = |who: &Who| match who {
-            Who::Unknown => "–".to_owned(),
-            Who::Same(name) => name.clone(),
+    /// The dimmed line under the Owner row: the name, and that it is the user.
+    pub fn owner_hint(&self, lang: Language) -> String {
+        match &self.owner {
+            Who::Unknown => String::new(),
             Who::Mixed => lang.text(Msg::PermissionsMixed).to_owned(),
+            Who::Same(name) if self.owner_is_me => {
+                fill_template(lang.text(Msg::PermissionsOwnerHint), &[("{name}", name)])
+            }
+            Who::Same(name) => name.clone(),
+        }
+    }
+
+    /// The dimmed line under the Group row.
+    pub fn group_hint(&self, lang: Language) -> String {
+        match &self.group {
+            Who::Unknown => String::new(),
+            Who::Mixed => lang.text(Msg::PermissionsMixed).to_owned(),
+            Who::Same(name) => name.clone(),
+        }
+    }
+
+    pub fn all_folders(&self) -> bool {
+        !self.targets.is_empty() && self.targets.iter().all(|target| target.is_dir)
+    }
+
+    /// The ready-made choices: the words and the number each sets. Files and
+    /// folders need different ones, so a mixed selection has none.
+    pub fn presets(&self) -> &'static [(Msg, u32)] {
+        const FILES: [(Msg, u32); 3] = [
+            (Msg::PermissionsPresetOnlyMe, 0o600),
+            (Msg::PermissionsPresetAllRead, 0o644),
+            (Msg::PermissionsPresetAllRun, 0o755),
+        ];
+        const FOLDERS: [(Msg, u32); 3] = [
+            (Msg::PermissionsPresetOnlyMe, 0o700),
+            (Msg::PermissionsPresetAllRead, 0o755),
+            (Msg::PermissionsPresetGroupWrites, 0o775),
+        ];
+        if self.all_folders() {
+            &FOLDERS
+        } else if self.has_folder() {
+            &[]
+        } else {
+            &FILES
+        }
+    }
+
+    pub fn apply_preset(&mut self, mode: u32) {
+        self.type_octal(format!("{mode:03o}"));
+    }
+
+    pub fn foreign_open(&self) -> bool {
+        self.foreign_open
+    }
+
+    pub fn toggle_foreign(&mut self) {
+        self.foreign_open = !self.foreign_open;
+    }
+
+    /// The change goes into the folders, so the entries there are counted.
+    pub fn is_recursive(&self) -> bool {
+        self.contents && self.has_folder()
+    }
+
+    pub fn counting(&self) -> &Counting {
+        &self.counting
+    }
+
+    /// Stops a count in flight, if any.
+    pub fn stop_count(&mut self) {
+        self.count_stop.0.store(true, Ordering::Relaxed);
+    }
+
+    /// Starts counting anew for the boxes as they are now; `None` when the
+    /// change does not go into folders or its number is not valid.
+    pub fn begin_count(&mut self) -> Option<CountJob> {
+        self.stop_count();
+        let wanted = self.plan().filter(|_| self.is_recursive());
+        let Some(plan) = wanted else {
+            self.counting = Counting::Idle;
+            return None;
         };
-        Some(fill_template(
-            lang.text(Msg::PermissionsOwnerAndGroup),
-            &[
-                ("{owner}", &shown(&self.owner)),
-                ("{group}", &shown(&self.group)),
-            ],
-        ))
+        self.count_generation += 1;
+        self.count_stop = CountStop::default();
+        self.counting = Counting::Running;
+        self.count_seen = 0;
+        Some(CountJob {
+            generation: self.count_generation,
+            paths: self.paths(),
+            plan,
+            stopped: Arc::clone(&self.count_stop.0),
+        })
+    }
+
+    /// How far the running count is; one of an earlier state is dropped.
+    pub fn note_count_progress(&mut self, generation: u64, seen: usize) {
+        if generation == self.count_generation {
+            self.count_seen = seen;
+        }
+    }
+
+    /// Entries the running count has seen so far.
+    pub fn count_seen(&self) -> usize {
+        self.count_seen
+    }
+
+    /// A count came back; one that belongs to an earlier state is dropped.
+    pub fn finish_count(&mut self, generation: u64, counted: Option<WorkCount>) {
+        if generation == self.count_generation && self.counting == Counting::Running {
+            if let Some(count) = counted {
+                self.counting = Counting::Done(count);
+            }
+        }
     }
 
     fn touched_bits(&self, state: Check) -> u32 {

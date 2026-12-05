@@ -34,7 +34,10 @@ fn the_card_names_host_files_sizes_hashes_and_folder_before_anything_is_sent() {
             file.name,
             crate::ui::format::size(file.size)
         ));
-        labels.push(format!("SHA-256 checksum: {}", file.sha256));
+        labels.push(super::checksum_as_drawn_in_medium_dialog(
+            "SHA-256 checksum: ",
+            file.sha256,
+        ));
     }
     for label in labels {
         assert!(shows(card(), &label), "{label}");

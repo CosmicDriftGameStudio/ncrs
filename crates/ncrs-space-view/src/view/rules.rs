@@ -117,15 +117,32 @@ fn safe_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
         entry(format!("%LOCALAPPDATA%\\{known}\\Cache"), None, ctx),
         entry("%TEMP%".to_owned(), Some(Msg::SpaceRulesHintOlderWeek), ctx),
     ];
-    let lines = vec![
-        card_text(ctx.lang.text(Msg::SpaceRulesSafeText), palette),
-        os_block(Msg::SpaceRulesOsMacos, mac, ctx),
-        os_block(Msg::SpaceRulesOsLinux, linux, ctx),
-        os_block(Msg::SpaceRulesOsWindows, windows, ctx),
+    let mut systems = vec![
+        (Msg::SpaceRulesOsMacos, mac),
+        (Msg::SpaceRulesOsLinux, linux),
+        (Msg::SpaceRulesOsWindows, windows),
+    ];
+    let own = if cfg!(target_os = "macos") {
+        0
+    } else if cfg!(target_os = "windows") {
+        2
+    } else {
+        1
+    };
+    if let Some(head) = systems.get_mut(..=own) {
+        head.rotate_right(1);
+    }
+    let mut lines = vec![card_text(ctx.lang.text(Msg::SpaceRulesSafeText), palette)];
+    lines.extend(
+        systems
+            .into_iter()
+            .map(|(title, entries)| os_block(title, entries, ctx)),
+    );
+    lines.extend([
         os_block(Msg::SpaceRulesOsAll, everywhere, ctx),
         theme::horizontal_rule(palette.border_inactive),
         card_note(ctx.lang.text(Msg::SpaceRulesExactPaths), palette),
-    ];
+    ]);
     info_card(
         ctx.lang.text(Msg::SpaceRulesSafeHead),
         Some(group_color(Group::Safe, palette)),

@@ -25,16 +25,6 @@ pub const MODEL_CALL_SITES: &[ModelCallSite] = &[
         announced_as: Msg::SettingsAiConsentItemDocuments,
     },
     ModelCallSite {
-        file: "crates/ncrs-hermes-chat/src/understand.rs",
-        needs: &[ConsentPurpose::Archive],
-        announced_as: Msg::SettingsAiConsentItemChat,
-    },
-    ModelCallSite {
-        file: "crates/ncrs-hermes-chat/src/rule_flow/ask.rs",
-        needs: &[ConsentPurpose::Archive, ConsentPurpose::Folders],
-        announced_as: Msg::SettingsAiConsentItemRules,
-    },
-    ModelCallSite {
         file: "crates/ncrs-filing/src/sorting/suggest_file.rs",
         needs: &[ConsentPurpose::Archive, ConsentPurpose::Folders],
         announced_as: Msg::SettingsAiConsentItemSuggestFile,
@@ -48,6 +38,11 @@ pub const MODEL_CALL_SITES: &[ModelCallSite] = &[
         file: "crates/ncrs-ops/src/batch_rename/flow.rs",
         needs: &[ConsentPurpose::Folders],
         announced_as: Msg::SettingsAiConsentItemNames,
+    },
+    ModelCallSite {
+        file: "crates/ncrs-filing/src/sorting/mail_suggest.rs",
+        needs: &[ConsentPurpose::Mail],
+        announced_as: Msg::SettingsAiConsentItemMailCondition,
     },
 ];
 
@@ -85,12 +80,27 @@ fn unagreed_origin(
     Some(origin)
 }
 
-/// What the AI page lists under `purpose`, in this order.
+/// What the AI page lists under `purpose`, in this order. A place that needs
+/// several agreements is listed once, under the first of them.
 pub fn announced_items(purpose: ConsentPurpose) -> impl Iterator<Item = Msg> {
     MODEL_CALL_SITES
         .iter()
-        .filter(move |site| site.needs.contains(&purpose))
+        .filter(move |site| site.needs.first() == Some(&purpose))
         .map(|site| site.announced_as)
+}
+
+/// The other agreements the places listed under `purpose` need as well, each
+/// once, in the order of the kinds.
+pub fn also_needed(purpose: ConsentPurpose) -> Vec<ConsentPurpose> {
+    ConsentPurpose::ALL
+        .into_iter()
+        .filter(|other| {
+            *other != purpose
+                && MODEL_CALL_SITES
+                    .iter()
+                    .any(|site| site.needs.first() == Some(&purpose) && site.needs.contains(other))
+        })
+        .collect()
 }
 
 /// The agreement a server still needs.
@@ -194,6 +204,7 @@ mod tests {
         ".recognize_levels_again(",
         ".revise_levels(",
         "propose_name_spec(",
+        ".propose_mail_condition(",
     ];
 
     fn repository() -> PathBuf {
@@ -299,7 +310,7 @@ mod tests {
     }
 
     #[test]
-    fn every_line_of_the_list_is_announced_once_for_each_agreement_it_needs() {
+    fn every_line_of_the_list_is_announced_once_under_the_first_agreement_it_needs() {
         let mut lines: Vec<(String, &str)> = ConsentPurpose::ALL
             .into_iter()
             .flat_map(|purpose| {
@@ -310,13 +321,12 @@ mod tests {
         lines.sort_unstable();
         lines.dedup();
         assert_eq!(lines.len(), listed);
+        assert_eq!(listed, MODEL_CALL_SITES.len());
         assert_eq!(
-            listed,
-            MODEL_CALL_SITES
-                .iter()
-                .map(|site| site.needs.len())
-                .sum::<usize>()
+            also_needed(ConsentPurpose::Archive),
+            vec![ConsentPurpose::Folders]
         );
+        assert!(also_needed(ConsentPurpose::Folders).is_empty());
         assert!(
             MODEL_CALL_SITES.iter().all(|site| !site.needs.is_empty()),
             "a place that calls the model needs at least one agreement"
@@ -470,7 +480,6 @@ mod tests {
     #[test]
     fn every_agreement_about_sample_documents_names_all_their_fields() {
         for item in [
-            Msg::SettingsAiConsentItemRules,
             Msg::SettingsAiConsentItemSuggest,
             Msg::SettingsAiConsentItemSuggestFile,
         ] {

@@ -97,6 +97,15 @@ fn the_link_of_the_empty_mail_search_opens_the_accounts() {
 }
 
 #[test]
+fn the_link_of_a_search_without_an_index_opens_the_setup() {
+    let mut search = search_with_mails(Origin::Mails);
+
+    let action = send(&mut search, SearchMessage::SetUpIndex, &ctx(false));
+
+    assert_eq!(action, Some(Action::SetUpIndex));
+}
+
+#[test]
 fn an_account_that_is_still_reading_is_named_while_mails_are_searched() {
     let mut search = search_with_mails(Origin::Mails);
     search.set_mail_unfinished(vec!["Privat".to_owned()]);
@@ -560,4 +569,85 @@ async fn the_file_rows_in_view_are_looked_up_in_one_batch_and_marked_filed() {
         .provenance_of(Path::new("/root/a.txt"))
         .unwrap();
     assert!(first.filed);
+}
+
+#[test]
+fn the_folded_filters_open_with_the_key_and_fold_again() {
+    let mut search = open_search(&std::env::temp_dir());
+    let ctx = ctx(false);
+    send(&mut search, SearchMessage::ToggleMore, &ctx);
+    assert!(!view(&search).more_is_open(), "no filters, nothing to fold");
+
+    search.view.as_mut().unwrap().filters =
+        Some(crate::filters::SearchFilters::new(Arc::default()));
+    send(&mut search, SearchMessage::ToggleMore, &ctx);
+    assert!(view(&search).more_is_open());
+    assert_eq!(view(&search).focused, SearchField::Exclude);
+
+    send(&mut search, SearchMessage::ToggleMore, &ctx);
+    assert!(!view(&search).more_is_open());
+}
+
+#[test]
+fn a_value_in_exclude_keeps_the_filters_open() {
+    let mut search = open_search(&std::env::temp_dir());
+    let view_mut = search.view.as_mut().unwrap();
+    view_mut.filters = Some(crate::filters::SearchFilters::new(Arc::default()));
+    view_mut.exclude = "*.tmp".to_owned();
+    assert!(view(&search).more_is_open());
+    assert_eq!(view(&search).more_set_count(), 1);
+}
+
+#[test]
+fn the_tab_order_skips_folded_fields_and_ends_on_the_buttons() {
+    assert_eq!(
+        SearchField::Query.next_among(true, false, true),
+        SearchField::Actions
+    );
+    assert_eq!(
+        SearchField::Query.next_among(true, true, true),
+        SearchField::Exclude
+    );
+    assert_eq!(
+        SearchField::Actions.next_among(true, false, true),
+        SearchField::Names
+    );
+}
+
+fn files_found_nothing(search: &mut Search) {
+    let shown = search.view.as_mut().unwrap();
+    shown.names = "rent".to_owned();
+    let generation = shown.generation;
+    let totals = ncrs_fs::search::SearchTotals {
+        scanned: 40,
+        files: 0,
+        folders: 0,
+        matches: 0,
+        skipped: 0,
+        truncated: false,
+    };
+    let finished = SearchMessage::Events {
+        generation,
+        events: vec![ncrs_fs::search::SearchEvent::Finished(totals)],
+    };
+    send(search, finished, &ctx(false));
+}
+
+#[test]
+fn only_mails_matching_widen_an_untouched_origin_to_all() {
+    let mut search = search_with_mails(Origin::Files);
+    files_found_nothing(&mut search);
+    assert_eq!(view(&search).origin, Origin::All, "the mail is listed");
+}
+
+#[test]
+fn an_origin_picked_by_hand_stays_when_only_mails_match() {
+    let mut search = search_with_mails(Origin::Files);
+    search.view.as_mut().unwrap().origin_chosen = true;
+    files_found_nothing(&mut search);
+    assert_eq!(
+        view(&search).origin,
+        Origin::Files,
+        "a choice by hand stays"
+    );
 }

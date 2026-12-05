@@ -120,7 +120,7 @@ fn toolbar_rows<'a>(
         .push(compact_button(
             lang.text(hunk_label),
             hunk_tip,
-            (total > 0 && !local.ignore_whitespace).then_some(hunk_message),
+            (total > 0 && !local.ignore_whitespace && takes_hunks(local)).then_some(hunk_message),
             Tone::Secondary,
             palette,
         ))
@@ -253,6 +253,12 @@ fn hunk_actions<'a>(
     }
 }
 
+/// Git takes a single hunk only of a file both sides hold; a new, deleted or
+/// renamed file is staged or discarded whole.
+fn takes_hunks(local: &LocalChanges) -> bool {
+    crate::wip::selected(local).is_some_and(|(_, _, file)| file.kind == ChangeKind::Modified)
+}
+
 fn hunks<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let Some(diff) = &local.diff else {
@@ -262,14 +268,19 @@ fn hunks<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> Eleme
         return super::diff::pictures(preview, ctx);
     }
     let staged = matches!(local.selected, Some((ChangeSide::Staged, _)));
+    let takes = takes_hunks(local);
     let current = local.hunk.min(diff.hunks.len().saturating_sub(1));
     let mut rows = Column::new().width(Length::Fill);
     for (index, hunk) in diff.hunks.iter().enumerate() {
-        let mut block = Column::new().width(Length::Fill).push(hunk_bar(
-            hunk_title(hunk),
-            hunk_actions(local, staged, index, ctx),
-            palette,
-        ));
+        let actions = if takes {
+            hunk_actions(local, staged, index, ctx)
+        } else {
+            Vec::new()
+        };
+        let mut block =
+            Column::new()
+                .width(Length::Fill)
+                .push(hunk_bar(hunk_title(hunk), actions, palette));
         for line in hunk_lines(hunk, local.unified, ctx) {
             block = block.push(line);
         }

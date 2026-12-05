@@ -38,8 +38,6 @@ mod ui_tests {
         let palette = ThemePreset::Cosmic.palette();
         let keys = SpaceKeys::defaults_for(true);
         let ctx = ViewCtx {
-            disk_warning: None,
-            space_key: "",
             lang: Language::German,
             palette: &palette,
             window: WINDOW,
@@ -346,19 +344,168 @@ mod ui_tests {
     }
 
     #[test]
+    fn space_measuring_with_rows() {
+        let app = ctx();
+        let (mut state, _task) = ncrs_space_view::open(&app);
+        let run = state.scan_run();
+        for entry in board_scan(true).entries.iter().take(8) {
+            send(
+                &mut state,
+                Message::ScanFound {
+                    run,
+                    entry: Box::new(entry.clone()),
+                },
+                &app,
+            );
+        }
+        send(
+            &mut state,
+            Message::ScanProgress {
+                run,
+                progress: ncrs_space::MeasureProgress {
+                    bytes: 162 * GB,
+                    ..ncrs_space::MeasureProgress::default()
+                },
+            },
+            &app,
+        );
+        assert!(state.is_measuring());
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-measuring-with-rows"
+        ));
+    }
+
+    #[test]
+    fn space_measuring_with_progress() {
+        let app = ctx();
+        let (mut state, _task) = ncrs_space_view::open(&app);
+        let run = state.scan_run();
+        for entry in board_scan(true).entries.iter().take(8) {
+            send(
+                &mut state,
+                Message::ScanFound {
+                    run,
+                    entry: Box::new(entry.clone()),
+                },
+                &app,
+            );
+        }
+        send(
+            &mut state,
+            Message::ScanProgress {
+                run,
+                progress: ncrs_space::MeasureProgress {
+                    bytes: 149 * GB,
+                    done: 23,
+                    total: 112,
+                    current: Some(path("/Users/marc/code/foo/target")),
+                    ..ncrs_space::MeasureProgress::default()
+                },
+            },
+            &app,
+        );
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-measuring-with-progress"
+        ));
+    }
+
+    /// 24 entries: the small ones of the safe group and of the others fold into one line each.
+    fn dense_scan() -> std::sync::Arc<ncrs_space::Scan> {
+        use crate::common::{catalog, decide, in_use, scan_of, worktree};
+        use ncrs_space::CatalogId;
+        const MB: u64 = 1_000_000;
+        let mut entries = vec![
+            catalog(
+                "/Users/marc/.cargo-target/ncrs",
+                CatalogId::CargoTarget,
+                40 * GB,
+            ),
+            catalog("/Users/marc/.yarn/cache", CatalogId::Yarn, 6 * GB),
+            catalog(
+                "/Users/marc/Library/Caches/Homebrew",
+                CatalogId::AppCache("Homebrew"),
+                3 * GB,
+            ),
+            catalog("/Users/marc/.npm/_cacache", CatalogId::Npm, 2 * GB),
+        ];
+        for (place, name) in [
+            "go-build",
+            "typescript",
+            "node-gyp",
+            "pypoetry",
+            "Cypress",
+            "uv",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            entries.push(catalog(
+                &format!("/Users/marc/Library/Caches/{name}"),
+                CatalogId::AppCache(name),
+                (place as u64 + 2) * 10 * MB,
+            ));
+        }
+        for (place, gigabytes) in [11, 7, 5].into_iter().enumerate() {
+            entries.push(worktree(
+                &format!("/Users/marc/code/ncrs/.wt/old-{place}"),
+                &format!("feat/old-{place}"),
+                gigabytes * GB,
+            ));
+        }
+        for place in 0..4 {
+            entries.push(worktree(
+                &format!("/Users/marc/code/ncrs/.wt/tiny-{place}"),
+                &format!("fix/tiny-{place}"),
+                (place + 1) * 12 * MB,
+            ));
+        }
+        entries.push(decide("/Users/marc/Downloads/Setup.dmg", 3 * GB));
+        entries.push(decide("/Users/marc/Movies", 30 * GB));
+        entries.push(decide("/Users/marc/Documents/archive", 8 * GB));
+        entries.push(in_use(
+            "/Users/marc/.gradle",
+            CatalogId::Gradle,
+            5 * GB,
+            "gradle",
+        ));
+        entries.push(in_use("/Users/marc/.bun", CatalogId::Bun, GB, "bun"));
+        scan_of(entries, true)
+    }
+
+    #[test]
+    fn space_finished_dense() {
+        let app = ctx();
+        let (mut state, _) = tab(dense_scan(), &app);
+        assert_eq!(state.small_rows(ncrs_space::Group::Safe).len(), 6);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-finished-dense"
+        ));
+        send(
+            &mut state,
+            Message::SmallToggled(ncrs_space::Group::Safe),
+            &app,
+        );
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-finished-dense-open"
+        ));
+    }
+
+    #[test]
     fn the_result_hides_the_delete_and_remove_buttons_of_the_head() {
         use ncrs_i18n::Msg;
         let app = ctx();
         let (mut state, _) = tab(board_scan(true), &app);
         let safe_bytes = state.open_ticked_bytes(ncrs_space::Group::Safe);
         assert!(safe_bytes > 0);
-        let delete = ncrs_i18n::fill_template(
-            Language::German.text(Msg::SpaceDeleteAllSafe),
-            &[(
-                "{size}",
-                &ncrs_ui_kit::format::size_compact(safe_bytes, Language::German),
-            )],
-        );
+        let delete = Language::German.text(Msg::SpaceDeleteChosen).to_owned();
         assert!(with_simulator(&state, &app, |simulator| simulator
             .find(delete.as_str())
             .is_ok()));
@@ -383,5 +530,77 @@ mod ui_tests {
         assert!(with_simulator(&state, &app, |simulator| simulator
             .find(rescan)
             .is_ok()));
+    }
+}
+
+mod measuring_summary {
+    use std::path::Path;
+
+    use iced::Size;
+    use iced_test::Simulator;
+    use ncrs_i18n::{fill_template, Language, Msg};
+    use ncrs_space_view::{open, view, Message, SpaceKeys, ViewCtx};
+    use ncrs_ui_kit::format::size_compact_gb;
+    use ncrs_ui_kit::palette::ThemePreset;
+    use ncrs_ui_kit::snapshot_support::native_separators;
+
+    use crate::common::{ctx, HOME};
+
+    #[test]
+    fn while_measuring_the_head_says_how_far_and_on_which_folder_and_claims_no_result() {
+        let app = ctx();
+        let (mut state, _task) = open(&app);
+        let run = state.scan_run();
+        let bytes = 3 * crate::common::GB;
+        let progress = ncrs_space::MeasureProgress {
+            bytes,
+            done: 23,
+            total: 112,
+            current: Some(
+                Path::new(&native_separators("/Users/marc/code/foo/target")).to_path_buf(),
+            ),
+            ..ncrs_space::MeasureProgress::default()
+        };
+        crate::common::send(&mut state, Message::ScanProgress { run, progress }, &app);
+        let palette = ThemePreset::Cosmic.palette();
+        let keys = SpaceKeys::defaults_for(true);
+        let view_ctx = ViewCtx {
+            lang: Language::German,
+            palette: &palette,
+            window: Size::new(1740.0, 1130.0),
+            keys: &keys,
+            home: Path::new(HOME),
+            now: crate::common::now(),
+            store_build: app.store_build,
+            processes_known: app.processes_known,
+            trash_can_purge: app.trash_can_purge,
+            can_undo_trash: app.can_undo_trash,
+            warn_from_percent: 90,
+            open_key: None,
+        };
+        let mut simulator = Simulator::with_size(
+            iced::Settings::default(),
+            Size::new(1740.0, 1130.0),
+            view(&state, view_ctx).map(|message: Message| message),
+        );
+        let status = fill_template(
+            Language::German.text(Msg::SpaceSummaryMeasuring),
+            &[("{size}", &size_compact_gb(bytes, Language::German))],
+        );
+        let has_status = simulator.find(status.as_str()).is_ok();
+        assert!(has_status);
+        let step = fill_template(
+            Language::German.text(Msg::SpaceSummaryStepAt),
+            &[
+                ("{done}", "23"),
+                ("{total}", "112"),
+                ("{path}", &native_separators("~/code/foo/target")),
+            ],
+        );
+        let has_step = simulator.find(step.as_str()).is_ok();
+        assert!(has_step);
+        let claim = Language::German.text(Msg::SpacePaneTitle);
+        let has_claim = simulator.find(claim).is_ok();
+        assert!(!has_claim);
     }
 }

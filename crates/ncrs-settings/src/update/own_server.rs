@@ -21,6 +21,12 @@ pub fn update(settings: &mut Settings, message: SettingsMessage, ctx: &Ctx<'_>) 
         SettingsMessage::WithdrawAiConsent(purpose) => {
             in_settings(settings, ctx, |state| state.withdraw_from_server(purpose))
         }
+        SettingsMessage::WithdrawAllAiConsent => {
+            in_settings(settings, ctx, SettingsState::withdraw_all_from_server)
+        }
+        SettingsMessage::SetConsentDetails { purpose, open } => in_page(settings, |state| {
+            state.set_consent_details(purpose, open);
+        }),
         SettingsMessage::TestAiServer => test_server(settings, ctx),
         SettingsMessage::AiChecked { endpoint, result } => {
             in_page(settings, |state| state.checked(&endpoint, result))
@@ -34,7 +40,19 @@ pub fn update(settings: &mut Settings, message: SettingsMessage, ctx: &Ctx<'_>) 
             ));
             Task::none()
         }
-        SettingsMessage::UsagePeriod(days) => in_page(settings, |state| state.usage_days = days),
+        SettingsMessage::UsagePeriod(days) => in_page(settings, |state| {
+            state.usage_days = days;
+            state.usage_day = None;
+        }),
+        SettingsMessage::UsageSelectDay(step) => {
+            in_page(settings, |state| state.select_usage_day(step))
+        }
+        SettingsMessage::UsageToggleDayTable => in_page(settings, |state| {
+            state.usage_day_table_open = !state.usage_day_table_open;
+        }),
+        SettingsMessage::UsageToggleSort => in_page(settings, |state| {
+            state.usage_tokens_ascending = !state.usage_tokens_ascending;
+        }),
         SettingsMessage::UsageLoaded(sums, problem) => in_page(settings, |state| {
             state.usage = Some(sums);
             state.usage_problem = problem;

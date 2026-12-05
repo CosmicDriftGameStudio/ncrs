@@ -30,6 +30,8 @@ pub struct FromSelect<'a, M> {
     pub on_toggle: M,
     /// Under the open list: the way to the accounts when one does not work.
     pub footer: Option<Element<'a, M>>,
+    /// Under the closed field: why the chosen account cannot send, with the way to the accounts.
+    pub closed_note: Option<Element<'a, M>>,
 }
 
 impl<M> std::fmt::Debug for FromSelect<'_, M> {
@@ -133,6 +135,12 @@ pub fn from_select<'a, M: Clone + 'a>(
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
     let mut block = column![field].spacing(spacing::XS);
+    if let Some(note) = select.closed_note.filter(|_| !select.open) {
+        block = block.push(row![
+            Space::new().width(size::FORM_LABEL + spacing::M),
+            note
+        ]);
+    }
     if select.open {
         let mut list = column![];
         for choice in &select.choices {

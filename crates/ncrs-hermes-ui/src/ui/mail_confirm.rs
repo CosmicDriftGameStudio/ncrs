@@ -3,40 +3,34 @@
 //! fold. The board is "Vorgeschlagene Regel bestätigen" of the learn mask.
 
 use chrono::NaiveDate;
-use iced::widget::{container, row, Row};
+use iced::widget::{container, Column, Row};
 use iced::{alignment, Element};
 use ncrs_config::config::Filing;
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{Combinator, Condition, ConditionKind};
+use ncrs_index::{Combinator, ConditionKind};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::hermes_kit::{self as page_kit, ChipKind, MenuItem, GAP_S};
+use ncrs_ui_kit::hermes_kit::{self as page_kit, ProbeRow, GAP_S, GAP_XS};
 use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::mail_confirm::{
     mail_confirm_dialog, MailConfirm, MailConfirmRow, MailProbe, MailProbeResult,
 };
 
-use super::condition_editor::CONDITION_VALUE_FIELD_IDS;
+use super::condition_editor::{add_condition_link, condition_editor_rows, ConditionHost};
 use super::rules::{
-    destination_control, pattern_result, problem_text, send_form, MAIL_MOVE_FIELD_ID,
-    NAME_FIELD_ID, PATTERN_FIELD_ID,
+    destination_control, mail_folder_control, pattern_control, problem_text, send_form,
+    subfolder_control, NAME_FIELD_ID,
 };
 use crate::condition_editor::ConditionEdit;
 use crate::message::{Message, RuleFormMessage};
 use crate::rule_form::{MailProposal, RuleForm};
-use crate::rules_page::{condition_sentence, RulesPage};
+use crate::rules_page::RulesPage;
 
 /// Mails listed in the dry run.
 const VISIBLE_MAILS: usize = 5;
 /// Characters of a subject or a file in the dry run.
 const TRY_CHARS: usize = 34;
-const RESULT_CHARS: usize = 28;
-const KIND_WIDTH: f32 = 150.0;
-const VALUE_WIDTH: f32 = 170.0;
-const PATTERN_WIDTH: f32 = 260.0;
-const FOLDER_WIDTH: f32 = 130.0;
-const ADD_CONDITION: &str = "+";
-const REMOVE_CONDITION: &str = "×";
+const FOLDER_WIDTH: f32 = 220.0;
 
 pub(in crate::ui) fn dialog<'a>(
     state: &'a RulesPage,
@@ -61,25 +55,30 @@ pub(in crate::ui) fn dialog<'a>(
         },
         MailConfirmRow {
             label: lang.text(Msg::RulesMailConfirmWhen).to_owned(),
-            control: conditions_control(state, form, &save, lang, palette),
+            control: conditions_control(form, &save, lang, palette),
         },
         MailConfirmRow {
             label: lang.text(Msg::SortingRuleTarget).to_owned(),
-            control: destination_control(form, filing, palette),
+            control: destination_control(form, filing, lang, palette),
+        },
+        MailConfirmRow {
+            label: lang.text(Msg::RulesFormSubfolder).to_owned(),
+            control: subfolder_control(form, filing, lang, palette),
         },
         MailConfirmRow {
             label: lang.text(Msg::SortingRulePattern).to_owned(),
-            control: pattern_control(form, &save, lang, palette),
+            control: pattern_control(form, save.clone(), lang, palette),
         },
         MailConfirmRow {
             label: lang.text(Msg::RulesMailConfirmMailAfter).to_owned(),
-            control: mail_after_control(form, proposal, &save, lang, palette),
+            control: mail_after_control(form, proposal, lang, palette),
         },
     ];
     mail_confirm_dialog(
         MailConfirm {
             title: lang.text(Msg::RulesFormTitleConfirm).to_owned(),
             subtitle: format!("{} · {}", proposal.sender_name, proposal.account_label),
+            intro: derivation(form, lang),
             rows,
             probe_heading: lang.text(Msg::RulesTryHeading).to_owned(),
             probe: probe(state, form, lang),
@@ -103,139 +102,106 @@ pub(in crate::ui) fn dialog<'a>(
     )
 }
 
-fn edit(edit: ConditionEdit) -> Message {
+/// Where the rule comes from, so that it can be checked against the dry run in the same card:
+/// the mails of the dry run and what the conditions ask of them. `None` until the dry run is in.
+fn derivation(form: &RuleForm, lang: Language) -> Option<String> {
+    let Some(Ok(tried)) = &form.mail_try else {
+        return None;
+    };
+    let count = tried.mails.len();
+    if count == 0 {
+        return None;
+    }
+    let mut reasons: Vec<String> = form
+        .conditions
+        .rows
+        .iter()
+        .filter(|condition| !condition.negated && !condition.value.trim().is_empty())
+        .filter_map(|condition| match condition.kind {
+            ConditionKind::MailFrom => Some(lang.text(Msg::RulesMailReasonSender).to_owned()),
+            ConditionKind::Subject => Some(fill_template(
+                lang.text(Msg::RulesMailReasonSubject),
+                &[("{value}", condition.value.trim())],
+            )),
+            _ => None,
+        })
+        .collect();
+    let target_name = tried
+        .mails
+        .iter()
+        .flat_map(|mail| &mail.files)
+        .map(|file| file.target_name.as_str())
+        .next();
+    if let (true, Some(target)) = (tried.lying == count, target_name) {
+        reasons.push(fill_template(
+            lang.text(Msg::RulesMailReasonLying),
+            &[("{target}", target)],
+        ));
+    }
+    let because = if reasons.is_empty() {
+        String::new()
+    } else {
+        format!(": {}", reasons.join(", "))
+    };
+    let (text, count_text) = if count == 1 {
+        (Msg::RulesMailConfirmDerivedOne, String::new())
+    } else {
+        (Msg::RulesMailConfirmDerived, count.to_string())
+    };
+    Some(fill_template(
+        lang.text(text),
+        &[("{count}", &count_text), ("{because}", &because)],
+    ))
+}
+
+fn wrap_condition(edit: ConditionEdit) -> Message {
     send_form(RuleFormMessage::Condition(edit))
 }
 
-/// The conditions in one wrapping line: the sender as a chip, the others as fields, "und"
-/// between them and a plus at the end. The account is in the title.
+/// The conditions as the field rows of the rule dialog, so that one rule reads the same in both.
+/// The account is in the title.
 fn conditions_control<'a>(
-    state: &RulesPage,
     form: &RuleForm,
     save: &Message,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let joiner = lang.text(match form.conditions.combinator {
-        Combinator::AllOf => Msg::RulesJoinerAll,
-        Combinator::AnyOf => Msg::RulesJoinerAny,
-    });
-    let mut items: Vec<Element<'a, Message>> = Vec::new();
-    for (index, condition) in form.conditions.rows.iter().enumerate() {
-        if condition.kind == ConditionKind::Account {
+    let host = ConditionHost {
+        wrap: wrap_condition,
+        on_submit: save,
+        lang,
+        palette,
+    };
+    let mut column = Column::new().spacing(GAP_XS);
+    for (index, (problem, control)) in condition_editor_rows(&form.conditions, &host)
+        .into_iter()
+        .enumerate()
+    {
+        if form
+            .conditions
+            .rows
+            .get(index)
+            .is_some_and(|condition| condition.kind == ConditionKind::Account)
+        {
             continue;
         }
-        if !items.is_empty() {
-            items.push(page_kit::value_dim(joiner, palette));
+        column = column.push(control);
+        if let Some(block) = problem {
+            column = column.push(kit::error_block(block, palette));
         }
-        items.push(condition_item(
-            state, form, index, condition, save, lang, palette,
-        ));
     }
-    items.push(kit::button(
-        ADD_CONDITION,
-        form.conditions.can_add().then(|| edit(ConditionEdit::Add)),
-        Tone::Secondary,
-        palette,
-    ));
-    Row::with_children(items)
-        .spacing(GAP_S)
-        .align_y(alignment::Vertical::Center)
-        .wrap()
-        .vertical_spacing(GAP_S)
-        .into()
-}
-
-fn condition_item<'a>(
-    state: &RulesPage,
-    form: &RuleForm,
-    index: usize,
-    condition: &Condition,
-    save: &Message,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    if condition.kind == ConditionKind::MailFrom || condition.negated {
-        return page_kit::chip(
-            &condition_sentence(condition, lang, state.kinds()),
-            ChipKind::Own,
-            Some(edit(ConditionEdit::Remove(index))),
-            palette,
-        );
-    }
-    let choices = form.conditions.kind_choices(index);
-    let kinds: Vec<MenuItem<Message>> = choices
-        .iter()
-        .map(|&kind| {
-            MenuItem::new(
-                lang.text(kit::condition_kind_name(kind)),
-                edit(ConditionEdit::Kind(index, kind)),
-            )
-        })
-        .collect();
-    let selected = choices
-        .iter()
-        .position(|&kind| kind == condition.kind)
-        .unwrap_or_default();
-    let value = CONDITION_VALUE_FIELD_IDS.get(index).map_or_else(
-        || page_kit::value(condition.value.clone(), palette),
-        |&id| {
-            container(page_kit::text_field(
-                "",
-                &condition.value,
-                id,
-                Some(move |typed| edit(ConditionEdit::Value(index, typed))),
-                save.clone(),
-                palette,
-            ))
-            .width(VALUE_WIDTH)
-            .into()
-        },
-    );
-    row![
-        page_kit::dropdown(KIND_WIDTH, &kinds, selected, palette),
-        value,
-        page_kit::icon_button(
-            REMOVE_CONDITION,
-            edit(ConditionEdit::Remove(index)),
-            palette
-        ),
-    ]
-    .spacing(GAP_S)
-    .align_y(alignment::Vertical::Center)
-    .into()
-}
-
-fn pattern_control<'a>(
-    form: &RuleForm,
-    save: &Message,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    let mut items: Vec<Element<'a, Message>> = vec![container(page_kit::text_field(
-        "",
-        &form.pattern,
-        PATTERN_FIELD_ID,
-        Some(|typed| send_form(RuleFormMessage::Pattern(typed))),
-        save.clone(),
-        palette,
-    ))
-    .width(PATTERN_WIDTH)
-    .into()];
-    if let Some(path) = pattern_result(form, lang) {
-        items.push(page_kit::value_dim(
-            fill_template(
-                lang.text(Msg::SortingPatternResult),
-                &[("{path}", &format::ellipsize_middle(&path, RESULT_CHARS))],
-            ),
-            palette,
-        ));
-    }
-    Row::with_children(items)
-        .spacing(GAP_S)
-        .align_y(alignment::Vertical::Center)
-        .wrap()
-        .vertical_spacing(GAP_S)
+    let joined = lang.text(match form.conditions.combinator {
+        Combinator::AllOf => Msg::RulesMailConfirmAllMustMatch,
+        Combinator::AnyOf => Msg::RulesMailConfirmOneMustMatch,
+    });
+    column
+        .push(
+            Row::new()
+                .push(add_condition_link(&form.conditions, &host))
+                .push(page_kit::value_dim(joined, palette))
+                .spacing(GAP_S)
+                .align_y(alignment::Vertical::Center),
+        )
         .into()
 }
 
@@ -252,7 +218,6 @@ fn folder_shown(account: &str, folder: &str, lang: Language) -> String {
 fn mail_after_control<'a>(
     form: &RuleForm,
     proposal: &MailProposal,
-    save: &Message,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
@@ -264,34 +229,29 @@ fn mail_after_control<'a>(
         palette,
     ));
     if on {
-        line = line
-            .push(
-                container(page_kit::text_field(
-                    lang.text(Msg::RulesFormMailMoveToPlaceholder),
-                    &form.mail_move_to,
-                    MAIL_MOVE_FIELD_ID,
-                    Some(|typed| send_form(RuleFormMessage::MailMoveTo(typed))),
-                    save.clone(),
-                    palette,
-                ))
-                .width(FOLDER_WIDTH),
-            )
-            .push(page_kit::value_dim(
+        line = line.push(
+            container(mail_folder_control(form, FOLDER_WIDTH, lang, palette)).width(FOLDER_WIDTH),
+        );
+        let typed = form.mail_move_to.trim();
+        if format::folder_name_shown(typed, lang) != typed {
+            line = line.push(page_kit::value_dim(
                 folder_shown(&proposal.account_label, &form.mail_move_to, lang),
                 palette,
-            ))
-            .push(page_kit::value_dim(
-                fill_template(
-                    lang.text(Msg::RulesMailConfirmOwnFolders),
-                    &[("{account}", &proposal.account_label)],
-                ),
-                palette,
             ));
+        }
     }
-    line.spacing(GAP_S)
-        .align_y(alignment::Vertical::Center)
-        .wrap()
-        .vertical_spacing(GAP_S)
+    Column::new()
+        .push(
+            line.spacing(GAP_S)
+                .align_y(alignment::Vertical::Center)
+                .wrap()
+                .vertical_spacing(GAP_S),
+        )
+        .push(page_kit::hint(
+            lang.text(Msg::RulesMailConfirmOwnFolders),
+            palette,
+        ))
+        .spacing(GAP_XS)
         .into()
 }
 
@@ -342,54 +302,52 @@ fn probe(state: &RulesPage, form: &RuleForm, lang: Language) -> MailProbe {
                         ("{hits}", &tried.mails.len().to_string()),
                     ],
                 ),
-                rest: fill_template(
-                    lang.text(Msg::RulesMailTryLieBefore),
-                    &[
-                        ("{before_lying}", &tried.before_lying.to_string()),
-                        ("{before}", &tried.before.to_string()),
-                    ],
-                ),
+                rest: if form.is_edited() {
+                    fill_template(
+                        lang.text(Msg::RulesMailTryLieBefore),
+                        &[
+                            ("{before_lying}", &tried.before_lying.to_string()),
+                            ("{before}", &tried.before.to_string()),
+                        ],
+                    )
+                } else {
+                    String::new()
+                },
                 explain: lang.text(Msg::RulesMailTryExplain).to_owned(),
-                mails_head: fill_template(
-                    lang.text(Msg::RulesMailTryMails),
-                    &[("{count}", &tried.mails.len().to_string())],
+                heads: (
+                    fill_template(
+                        lang.text(Msg::RulesMailTryMails),
+                        &[("{count}", &tried.mails.len().to_string())],
+                    ),
+                    fill_template(
+                        lang.text(Msg::RulesMailTryFiles),
+                        &[("{count}", &tried.file_count().to_string())],
+                    ),
                 ),
-                mails: shown
-                    .clone()
+                rows: shown
                     .map(|mail| {
-                        (
-                            date_text(mail.sent_at, lang),
-                            format::ellipsize_end(&mail.subject, TRY_CHARS),
-                        )
+                        let mut files = mail.files.iter().map(|file| {
+                            let below = file
+                                .file
+                                .strip_prefix(&file.target_folder)
+                                .unwrap_or(&file.file);
+                            format::ellipsize_middle(&below.display().to_string(), TRY_CHARS)
+                        });
+                        ProbeRow {
+                            lead: Some(date_text(mail.sent_at, lang)),
+                            left: format::ellipsize_end(&mail.subject, TRY_CHARS),
+                            right: files.next().unwrap_or_default(),
+                            tag: (mail.files.len() > 1)
+                                .then(|| format!("+{}", mail.files.len() - 1)),
+                        }
                     })
                     .collect(),
-                mails_more: (hidden > 0).then(|| {
+                more: (hidden > 0).then(|| {
                     fill_template(
                         lang.text(Msg::RulesMailTryMore),
                         &[("{count}", &hidden.to_string())],
                     )
                 }),
-                files_head: fill_template(
-                    lang.text(Msg::RulesMailTryFiles),
-                    &[("{count}", &tried.file_count().to_string())],
-                ),
-                files: shown
-                    .flat_map(|mail| &mail.files)
-                    .take(VISIBLE_MAILS)
-                    .map(|file| {
-                        let below = file
-                            .file
-                            .strip_prefix(&file.target_folder)
-                            .unwrap_or(&file.file);
-                        format::ellipsize_middle(
-                            &std::path::Path::new(&file.target_name)
-                                .join(below)
-                                .display()
-                                .to_string(),
-                            TRY_CHARS,
-                        )
-                    })
-                    .collect(),
             })
         }
     }
@@ -398,6 +356,7 @@ fn probe(state: &RulesPage, form: &RuleForm, lang: Language) -> MailProbe {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::condition_editor::ConditionEdit;
 
     #[test]
     fn the_inbox_is_shown_by_its_name_not_the_server_name() {
@@ -409,5 +368,57 @@ mod tests {
             folder_shown("Privat", "Arzt", Language::German),
             "Privat › Arzt"
         );
+    }
+
+    fn tried_mail(subject: &str) -> ncrs_filing::sorting::TriedMail {
+        ncrs_filing::sorting::TriedMail {
+            subject: subject.to_owned(),
+            sent_at: None,
+            files: vec![ncrs_filing::sorting::PlannedFile {
+                file: "/docs/2026/a.pdf".into(),
+                already_there: true,
+                target_name: "Z1 Rechnungen".to_owned(),
+                target_folder: "/docs".into(),
+            }],
+        }
+    }
+
+    fn form_asking_for_a_sender(lying: usize) -> RuleForm {
+        let mut form = RuleForm::new();
+        form.update(RuleFormMessage::Condition(ConditionEdit::Kind(
+            0,
+            ConditionKind::MailFrom,
+        )));
+        form.update(RuleFormMessage::Condition(ConditionEdit::Value(
+            0,
+            "amazon.example".to_owned(),
+        )));
+        form.mail_try = Some(Ok(ncrs_filing::sorting::MailTry {
+            mails: vec![tried_mail("Rechnung 1"), tried_mail("Rechnung 2")],
+            before: 0,
+            lying,
+            before_lying: 0,
+        }));
+        form
+    }
+
+    #[test]
+    fn the_derivation_names_the_mails_the_sender_and_where_they_lie_already() {
+        let text = derivation(&form_asking_for_a_sender(2), Language::German).unwrap();
+
+        assert!(text.contains("aus den 2 Mails"), "{text}");
+        assert!(
+            text.contains(": gleicher Absender, alle schon in Z1 Rechnungen."),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn the_derivation_does_not_claim_that_all_lie_there_when_some_do_not() {
+        let text = derivation(&form_asking_for_a_sender(1), Language::German).unwrap();
+
+        assert!(text.contains(": gleicher Absender."), "{text}");
+        assert!(!text.contains("alle schon"), "{text}");
+        assert_eq!(derivation(&RuleForm::new(), Language::German), None);
     }
 }

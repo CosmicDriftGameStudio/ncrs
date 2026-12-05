@@ -369,11 +369,14 @@ mod tests {
                 // The abbreviation for seconds is the same in German.
                 | Msg::SpaceTookSeconds
                 | Msg::SettingsUsageTokens
+                // The word Cache is the same in German.
+                | Msg::SettingsUsageColCache
                 | Msg::RulesFormName
                 // The name Hermes leads the status line in both languages.
                 | Msg::HermesStatusPrefix
                 // Only placeholders and an arrow, nothing to translate.
                 | Msg::MailViewPlanTargetFile
+                | Msg::DialogPackSubtitleOne
                 | Msg::SortingFieldTargetName
                 | Msg::RulesFormTagsOptional
                 | Msg::RuleSuggestionsConditionText
@@ -383,7 +386,14 @@ mod tests {
                 | Msg::BatchRenameColumnProblem
                 // Only placeholders and an arrow, or two file patterns: nothing to translate.
                 | Msg::SortingStateRule
-                | Msg::ActivityPageMailFiled
+                | Msg::ActivityPageRunFacts
+                | Msg::PermissionsSummaryEntries
+                | Msg::PermissionsSummaryWhat
+                | Msg::TransferReplaceOlderIn
+                | Msg::TransferProgressPercent
+                // The product name Git is not translated.
+                | Msg::ContextMenuSubGit
+                | Msg::ActivityPageRecentRun
                 | Msg::ActivityPagePlanNamed
                 | Msg::RulesMailConfirmFolderShown
                 // "h" and "min" are the same abbreviations in German.
@@ -416,7 +426,6 @@ mod tests {
                 | Msg::SettingsAccountsTitleOutlook
                 | Msg::SettingsAccountsSecurityTls
                 | Msg::SettingsAccountsSecurityStarttls
-                | Msg::MailViewKeyHermes
                 // "OK" and "Browser" are the German words too.
                 | Msg::MailViewFilingConfirm
                 | Msg::MailViewColumnHermes
@@ -493,7 +502,6 @@ mod tests {
                 | Msg::SettingsSpaceItemDerivedData
                 | Msg::SettingsSpaceItemSimulatorsHint
                 // Names that German writes like English: Backups, Downloads, Hermes, Worktrees, Auto.
-                | Msg::SpaceDecideBackups
                 | Msg::SpaceDecideDownloads
                 | Msg::SpaceRulesHermesHead
                 | Msg::SettingsSpaceWorktreesLabel
@@ -504,18 +512,13 @@ mod tests {
                 | Msg::SpaceConfirmWithWorktreesCount
                 | Msg::SpaceLogSpan
                 | Msg::MonitorSpacePercent
-                | Msg::HermesChatSpaceCardDrive
-                | Msg::HermesChatSpaceWhyHead
                 // A number and a unit, the same in every language.
                 | Msg::SplitterWidth
-                | Msg::SettingsHermesSectionChats
                 | Msg::SettingsNotesKeyHidden
                 | Msg::SettingsNotesTitleHermes
                 | Msg::SettingsNotesTitleSync
                 // Only placeholders and a dot, the same in every language.
-                | Msg::HermesChatListDetail
                 // A key chord with a placeholder for the modifier, the same in every language.
-                | Msg::HermesChatListNewKey
                 // Only placeholders and a comma.
                 | Msg::PermissionsTitlePartsJoined
                 // Only placeholders and a colon.
@@ -533,14 +536,18 @@ mod tests {
                 // The German plural of Panel, as in "Panel wechseln".
                 | Msg::SettingsRowColumnsPanels
                 | Msg::DialogMkdirLabel
+                // A label and a path, the same in both languages.
+                | Msg::FilingStatusPdfSearched
+                // Only the placeholders page and row with a colon between them.
+                | Msg::CommandPaletteSettingsRow
                 // A bare placeholder: the dialog frames the name around it, so
                 // there is nothing to translate in the string itself.
                 | Msg::ConflictName
+                // Only placeholders and "in", the same in both languages.
+                | Msg::ConflictNameIn
                 // Only placeholders and a dot between them.
                 | Msg::HermesOverviewFlowFiledNote
                 | Msg::DeleteOne
-                // A sign and a number, nothing to translate.
-                | Msg::SearchMoreMatches
                 // Only placeholders, a comma and a dot between them.
                 | Msg::PanelFooterTotals
                 // The loanword, the same in both languages.
@@ -551,6 +558,11 @@ mod tests {
                 // Only the two names with an arrow between.
                 | Msg::SettingsHermesHistoryTo
                 | Msg::SettingsFeatureIndex
+                | Msg::SettingsIndexRowSetup
+                // Only placeholders and a colon between them.
+                | Msg::FileMailBoxAccountReason
+                // The same word in both languages.
+                | Msg::SearchNamesLabel
                 // The same word in both languages: the name of the Monitor page.
                 | Msg::SettingsFeatureSystem
                 | Msg::ActionSystemMonitor
@@ -590,10 +602,6 @@ mod tests {
                 // A plus sign only.
                 | Msg::SettingsIndexOwnAdd
                 // The name, the same word and a bare placeholder pair, in both languages.
-                | Msg::HermesChatTitle
-                | Msg::ShortcutHermesChat
-                | Msg::HermesChatFolderDownloads
-                | Msg::HermesChatWhenDate
                 // Names of color schemes.
                 | Msg::SettingsPresetCosmic
                 | Msg::SettingsPresetDracula
@@ -612,14 +620,9 @@ mod tests {
                 | Msg::RemoteHost
                 | Msg::RemotePort
                 // Platz: only placeholders and the signs between them.
-                | Msg::HermesChatSpaceAlsoMany
-                | Msg::HermesChatSpaceAlsoOne
-                | Msg::HermesChatSpaceDayDated
-                | Msg::HermesChatSpaceHintPart
                 | Msg::SettingsSpaceWarnUnit
                 // Platz: words German writes like English (Caches, Name, Hermes, Audio, Video,
                 // PDF, Installer), key names, operating systems and tool names.
-                | Msg::HermesChatSpaceRowCaches
                 | Msg::SpaceDecideColumnName
                 | Msg::SpaceDecideHermesLabel
                 | Msg::SpaceDecideKindAudio
@@ -794,6 +797,21 @@ mod tests {
                 placeholder_names(de),
                 "{msg:?} uses different placeholders in the two languages"
             );
+        }
+    }
+
+    /// The build copies the texts as they are, so a `\n` in strings.json reaches
+    /// the screen as a backslash and an n.
+    #[test]
+    fn no_text_carries_a_line_break() {
+        for msg in ALL {
+            for lang in [Language::English, Language::German] {
+                let text = lang.text(*msg);
+                assert!(
+                    !text.contains('\n') && !text.contains("\\n"),
+                    "{msg:?} has a line break in {lang:?}"
+                );
+            }
         }
     }
 }

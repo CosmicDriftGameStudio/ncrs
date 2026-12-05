@@ -19,13 +19,15 @@ use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::documents_facts::run_facts;
 use crate::message::Message;
-use crate::sorting_page::{own_volume_to_save, source_state, Loaded, SortingMessage, SortingPage};
+use crate::sorting_page::{
+    own_volume_to_save, source_folder_name, source_state, Loaded, SortingMessage, SortingPage,
+};
 use crate::source_dialog::{
     look_up_folder, FolderCheck, MailAccountChoice, SourceDialog, SourceDialogKind, SourceField,
     SourceMedium,
 };
 use crate::state::Hermes;
-use crate::target_dialog::{TargetDialog, TargetsMessage};
+use crate::target_dialog::{SourceRemoval, TargetDialog, TargetQuestion, TargetsMessage};
 use crate::ui::source_dialog::{
     EXCLUDE_FIELD_ID, FOLDER_FIELD_ID, INCLUDE_FIELD_ID, MAIL_FOLDER_FIELD_ID,
 };
@@ -193,6 +195,18 @@ pub fn update(
                 .get(index)
                 .map(|setting| setting.source.path.clone());
             open_dialog(hermes, folder, SourceDialogKind::Watched)
+        }
+        SortingMessage::AskRemoveSource(index) => {
+            if let Some(setting) = hermes.filing_config.sources.get(index) {
+                // A question that is up is answered first.
+                hermes.target_removal.get_or_insert_with(|| {
+                    TargetQuestion::RemoveSource(SourceRemoval {
+                        index,
+                        name: source_folder_name(&setting.source.path),
+                    })
+                });
+            }
+            Task::none()
         }
         SortingMessage::RemoveSource(index) => remove(hermes, index, ctx, actions),
         SortingMessage::ChangeMailSource(index) => {
@@ -564,7 +578,7 @@ fn show_plan(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
     )
 }
 
-fn remove(
+pub(in crate::update) fn remove(
     hermes: &Hermes,
     index: usize,
     ctx: &Ctx<'_>,
@@ -754,6 +768,7 @@ mod tests {
             cursor_row: None,
             overlay_open: false,
             action_sources: Vec::new(),
+            mail_folders: Vec::new(),
         };
         let mut actions = Vec::new();
         drop(update(hermes, message, &ctx, &mut actions));

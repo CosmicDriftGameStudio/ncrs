@@ -746,3 +746,9 @@ fn running_a_setting_gives_its_target() {
         })
     );
 }
+
+#[test]
+fn the_space_tab_is_found_by_its_english_and_german_words() {
+    assert!(found(Language::English, "space").contains(&KeyAction::Space));
+    assert!(found(Language::German, "platz").contains(&KeyAction::Space));
+}

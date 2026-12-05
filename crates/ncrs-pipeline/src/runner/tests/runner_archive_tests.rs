@@ -130,7 +130,7 @@ fn a_whole_archive_gets_fields_and_dates_without_plans_or_reviews() {
 
     let first = scan_with_files(&fixture, &location, &calls);
 
-    assert!(first.errors.is_empty(), "{:?}", first.errors);
+    assert!(only_no_text_notes(&first.errors), "{:?}", first.errors);
     let index = fixture.index.lock().unwrap();
     assert!(index.open_reviews().unwrap().is_empty());
     let documents = index.documents_under(&location.path).unwrap();

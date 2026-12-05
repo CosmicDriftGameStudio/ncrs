@@ -5,13 +5,16 @@
 
 pub mod app_scheme;
 pub mod connect_view;
+pub mod imap_view;
 pub mod jobs;
 pub mod view;
 
 use std::sync::{Arc, Mutex};
 
 use ncrs_ai::Secret;
-use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer, MailSince};
+use ncrs_config::config::{
+    domain_of, MailAccount, MailKind, MailProvider, MailSecurity, MailServer, MailSince,
+};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_mail::{FolderName, MailError};
 use tokio::sync::Notify;
@@ -37,6 +40,10 @@ pub enum AccountsMessage {
     Add(MailKind),
     /// Opens or closes the menu of the button "Add" under the table of mailboxes.
     ToggleAddMenu,
+    /// Unfolds or folds the folder list of the chosen mailbox.
+    ToggleFolders,
+    /// Unfolds or folds "More about this account".
+    ToggleMore,
     Edit(String),
     Close,
     Typed(AccountField, String),
@@ -73,6 +80,10 @@ pub enum AccountsMessage {
     ShowSuggestions(String),
     /// The folders an account reads, set from its row; an empty list reads all.
     SetFolders(String, Vec<String>),
+    /// The same, from the grid: asks first when a folder that leaves holds mails of the index.
+    AskFolders(String, Vec<String>),
+    /// "Aus dem Index nehmen": the folders go, and their mails with them.
+    ConfirmLeaveFolders,
     /// How far back an account reads, set from its row.
     SetSince(String, MailSince),
     /// Whether an account leaves the attachments out of the index, set from its row.
@@ -81,8 +92,19 @@ pub enum AccountsMessage {
     SetLearn(String, bool),
     /// A letter typed into the repair row of an account whose sign-in fails.
     RepairTyped(String, String),
-    /// The check box "same as incoming" of the outgoing server of an IMAP mailbox.
-    OutgoingSame(bool),
+    /// The provider list of an IMAP mailbox: a provider fills the servers in, none means the
+    /// servers are typed.
+    Provider(Option<MailProvider>),
+    /// Opens or closes "Enter servers myself".
+    ToggleServers,
+    /// Opens or closes the "Details" of a failure.
+    ToggleDetails,
+    /// "Enter password again": empties the field and puts the cursor in it.
+    ReenterPassword,
+    /// Puts a ready question for the IT department on the clipboard.
+    CopyItQuestion,
+    /// Opens the site of the provider in the browser.
+    OpenProvider,
 }
 
 /// The months each segment of the period choice stands for.
@@ -158,6 +180,17 @@ pub struct AccountCard {
     pub host: String,
     pub port: String,
     pub security: MailSecurity,
+    /// The provider the servers come from; none for a server typed by hand.
+    pub provider: Option<MailProvider>,
+    /// The provider was chosen from the list or a server was typed: the address no longer
+    /// decides.
+    pub provider_locked: bool,
+    /// "Enter servers myself" is open.
+    pub servers_open: bool,
+    /// The person opened or closed it: it no longer follows the address.
+    pub servers_toggled: bool,
+    /// The "Details" of the failure are open.
+    pub details_open: bool,
     /// Empty: the outgoing server is the incoming one.
     pub smtp_host: String,
     pub smtp_port: String,
@@ -165,6 +198,8 @@ pub struct AccountCard {
     pub password: Secret,
     /// The sign-in of Outlook, kept here until the account is saved.
     pub refresh_token: Option<Secret>,
+    /// The address Microsoft named in the browser sign-in; it can differ from the typed one.
+    pub signed_in_address: Option<String>,
     /// What the server listed, after a check; none before.
     pub folders: Option<Vec<FolderChoice>>,
     pub since: MailSince,
@@ -181,6 +216,8 @@ pub struct AccountCard {
     pub announce: Option<String>,
     /// The account is saved and its first sync starts.
     pub connected: bool,
+    /// A saved Outlook account signed in again: the new sign-in is saved by itself.
+    pub signed_in_again: bool,
     /// "Verbinden" of a new mailbox with a password: the check that follows saves it too.
     pub connect_after_check: bool,
     /// The card is the repair row in the details of the account, not a dialog.
@@ -198,11 +235,17 @@ impl AccountCard {
             host: String::new(),
             port: DEFAULT_IMAP_PORT.to_owned(),
             security: MailSecurity::Tls,
+            provider: None,
+            provider_locked: false,
+            servers_open: false,
+            servers_toggled: false,
+            details_open: false,
             smtp_host: String::new(),
             smtp_port: DEFAULT_SMTP_PORT.to_owned(),
             smtp_security: MailSecurity::Tls,
             password: Secret::new(String::new()),
             refresh_token: None,
+            signed_in_address: None,
             folders: None,
             since: MailSince::default(),
             skip_attachments: false,
@@ -215,6 +258,7 @@ impl AccountCard {
             announce: None,
             connected: false,
             connect_after_check: false,
+            signed_in_again: false,
             inline: false,
         }
     }
@@ -222,7 +266,11 @@ impl AccountCard {
     /// The dialog of an account that is saved already.
     pub fn editing(account: &MailAccount) -> Self {
         let own_server = account.kind == MailKind::Imap;
+        let provider = MailProvider::for_imap_host(&account.imap.host).filter(|_| own_server);
         Self {
+            provider,
+            provider_locked: true,
+            servers_open: own_server && provider.is_none(),
             editing: Some(account.clone()),
             name: account.name.clone(),
             address: account.address.clone(),
@@ -266,15 +314,54 @@ impl AccountCard {
         }
     }
 
-    /// With `same` the outgoing mail goes through the incoming server; without it the server field
-    /// starts with the incoming one.
-    pub fn set_outgoing_same(&mut self, same: bool) {
-        if same {
-            self.smtp_host.clear();
-            self.smtp_port = DEFAULT_SMTP_PORT.to_owned();
-        } else if self.smtp_host.trim().is_empty() {
-            self.smtp_host = self.host.clone();
+    /// Takes the servers of `provider`; without one the servers a provider filled in are emptied,
+    /// to be typed.
+    pub fn choose_provider(&mut self, provider: Option<MailProvider>) {
+        match provider {
+            Some(known) => {
+                let (imap, smtp) = known.servers();
+                self.smtp_host = if smtp.host == imap.host {
+                    String::new()
+                } else {
+                    smtp.host
+                };
+                self.smtp_port = smtp.port.to_string();
+                self.smtp_security = smtp.security;
+                self.host = imap.host;
+                self.port = imap.port.to_string();
+                self.security = imap.security;
+            }
+            None if self.provider.is_some() => {
+                self.host.clear();
+                self.port = DEFAULT_IMAP_PORT.to_owned();
+                self.security = MailSecurity::Tls;
+                self.smtp_host.clear();
+                self.smtp_port = DEFAULT_SMTP_PORT.to_owned();
+                self.smtp_security = MailSecurity::Tls;
+            }
+            None => {}
         }
+        self.provider = provider;
+    }
+
+    /// A new IMAP mailbox follows the address to its provider until the person chooses one or
+    /// types a server. A domain no provider has opens "Enter servers myself" by itself.
+    fn follow_address(&mut self) {
+        if self.kind != MailKind::Imap || self.editing.is_some() || self.provider_locked {
+            return;
+        }
+        let found = MailProvider::for_address(&self.address);
+        if found != self.provider {
+            self.choose_provider(found);
+        }
+        if !self.servers_toggled {
+            self.servers_open = found.is_none() && domain_of(&self.address).is_some();
+        }
+    }
+
+    /// The domain of the typed address, once it is complete.
+    pub fn address_domain(&self) -> Option<String> {
+        domain_of(&self.address)
     }
 
     pub fn is_busy(&self) -> bool {
@@ -416,9 +503,21 @@ impl AccountCard {
     }
 
     pub fn set_field(&mut self, field: AccountField, text: String) {
+        if matches!(
+            field,
+            AccountField::Host
+                | AccountField::Port
+                | AccountField::SmtpHost
+                | AccountField::SmtpPort
+        ) {
+            self.provider_locked = true;
+        }
         match field {
             AccountField::Name => self.name = text,
-            AccountField::Address => self.address = text,
+            AccountField::Address => {
+                self.address = text;
+                self.follow_address();
+            }
             AccountField::User => self.user = text,
             AccountField::Host => self.host = text,
             AccountField::Port => self.port = text,
@@ -463,10 +562,12 @@ fn non_empty(text: &str, fallback: &str) -> String {
 pub fn error_text(error: &MailError, host: &str, lang: Language) -> String {
     let with = |msg: Msg, key: &str, value: &str| fill_template(lang.text(msg), &[(key, value)]);
     match error {
-        MailError::PasswordRejected => {
+        MailError::PasswordRejected(_) => {
             with(Msg::SettingsAccountsErrorPasswordRejected, "{host}", host)
         }
-        MailError::Unreachable => with(Msg::SettingsAccountsErrorUnreachable, "{host}", host),
+        MailError::Unreachable(_) | MailError::HostNotFound(_) | MailError::Refused(_) => {
+            with(Msg::SettingsAccountsErrorUnreachable, "{host}", host)
+        }
         MailError::LoginCancelled => lang.text(Msg::SettingsAccountsErrorCancelled).to_owned(),
         MailError::AccessDenied => lang.text(Msg::SettingsAccountsErrorDenied).to_owned(),
         MailError::TimedOut => lang.text(Msg::SettingsAccountsErrorTimedOut).to_owned(),
@@ -475,6 +576,9 @@ pub fn error_text(error: &MailError, host: &str, lang: Language) -> String {
             .text(Msg::SettingsAccountsErrorNotConfigured)
             .to_owned(),
         MailError::Protocol(detail) => with(Msg::SettingsAccountsErrorProtocol, "{detail}", detail),
+        MailError::Keychain(detail) if detail.trim().is_empty() => lang
+            .text(Msg::SettingsAccountsErrorKeychainPlain)
+            .to_owned(),
         MailError::Keychain(detail) => with(Msg::SettingsAccountsErrorKeychain, "{detail}", detail),
         MailError::Index(_) => lang.text(Msg::SettingsAccountsErrorIndex).to_owned(),
     }

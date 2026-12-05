@@ -3,7 +3,7 @@
 //! renaming and deleting an own tag. No widgets and no tasks; the Hermes UI state owns it and
 //! changes it from `update`, the view is `ui::tags`.
 
-use ncrs_index::{tag_name, Kinds, RuleSpec};
+use ncrs_index::{tag_name, Kinds, RuleId, RuleSpec};
 
 use ncrs_config::file_list_tags::{FileListTags, TagGroup};
 use ncrs_filing::tags_work::{TagsFailure, TagsLoaded};
@@ -46,14 +46,39 @@ pub enum TagRow {
 /// The step that waits for the user.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TagStep {
-    Rename { tag: String, text: String },
+    Rename {
+        tag: String,
+        text: String,
+    },
     ConfirmDelete(String),
+    /// The question before the tag is taken out of the rules that ask for it
+    /// and removed.
+    ConfirmRelease(String),
+}
+
+/// What the menu of the row of an own tag offers, in the order it lists it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RowMenuEntry {
+    Rename,
+    Remove,
+}
+
+pub const ROW_MENU_ENTRIES: [RowMenuEntry; 2] = [RowMenuEntry::Rename, RowMenuEntry::Remove];
+
+/// The menu of the row of an own tag: the tag and the entry the cursor is on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowMenu {
+    pub tag: String,
+    pub cursor: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TagsProblem {
     /// Rules ask for this tag, so it stays.
-    InUse { tag: String, rules: Vec<RuleSpec> },
+    InUse {
+        tag: String,
+        rules: Vec<(RuleId, RuleSpec)>,
+    },
     /// The work on the index failed; the technical detail stays English.
     Failed(String),
 }
@@ -65,6 +90,7 @@ pub struct TagsPage {
     unfolded: Vec<TagGroup>,
     search: String,
     step: Option<TagStep>,
+    row_menu: Option<RowMenu>,
     /// The tag whose deletion is running.
     deleting: Option<String>,
     problem: Option<TagsProblem>,
@@ -81,6 +107,7 @@ impl TagsPage {
             unfolded: Vec::new(),
             search: String::new(),
             step: None,
+            row_menu: None,
             deleting: None,
             problem: None,
             busy: true,
@@ -148,6 +175,14 @@ impl TagsPage {
         }
     }
 
+    /// How many documents carry the tag; 0 for a tag the tally does not know.
+    pub fn documents_of(&self, group: TagGroup, tag: &str) -> u64 {
+        self.tags_of(group)
+            .iter()
+            .find(|(listed, _)| listed == tag)
+            .map_or(0, |(_, documents)| *documents)
+    }
+
     /// How many tags the group has.
     pub fn tag_count(&self, group: TagGroup) -> usize {
         self.tags_of(group).len()
@@ -192,7 +227,10 @@ impl TagsPage {
             if !searching && !self.is_open(group) {
                 continue;
             }
-            let all = searching || self.unfolded.contains(&group) || tags.len() <= SHORT_GROUP;
+            let all = searching
+                || group == TagGroup::Own
+                || self.unfolded.contains(&group)
+                || tags.len() <= SHORT_GROUP;
             let shown = if all { tags.len() } else { SHOWN_OF_LONG_GROUP };
             rows.extend(tags.iter().take(shown).map(|(tag, documents)| TagRow::Tag {
                 group,
@@ -359,6 +397,87 @@ impl TagsPage {
         self.busy = true;
         self.deleting = Some(name.clone());
         Some(name)
+    }
+
+    /// "Take out of the rules and remove …": the question opens; the box about
+    /// the rules stays under it.
+    pub fn ask_release(&mut self, tag: String) {
+        if self.busy {
+            return;
+        }
+        self.step = Some(TagStep::ConfirmRelease(tag));
+    }
+
+    pub fn begin_release(&mut self) -> Option<String> {
+        let Some(TagStep::ConfirmRelease(tag)) = &self.step else {
+            return None;
+        };
+        let name = tag.clone();
+        if self.busy {
+            return None;
+        }
+        self.busy = true;
+        self.deleting = Some(name.clone());
+        Some(name)
+    }
+
+    /// Closes the box about a tag that rules use; whether there was one.
+    pub fn dismiss_problem(&mut self) -> bool {
+        self.problem.take().is_some()
+    }
+
+    /// The box about a tag in use is up.
+    pub fn shows_in_use(&self) -> bool {
+        matches!(self.problem, Some(TagsProblem::InUse { .. }))
+    }
+
+    pub fn row_menu(&self) -> Option<&RowMenu> {
+        self.row_menu.as_ref()
+    }
+
+    /// Opens the menu of an own tag; nothing for another name, while a change
+    /// runs or while a question is up.
+    pub fn open_row_menu(&mut self, tag: &str) {
+        let is_own = self
+            .loaded
+            .as_ref()
+            .is_some_and(|loaded| loaded.tally.own.iter().any(|(name, _)| name == tag));
+        if is_own && !self.busy && self.step.is_none() {
+            self.row_menu = Some(RowMenu {
+                tag: tag.to_owned(),
+                cursor: 0,
+            });
+        }
+    }
+
+    /// The cursor steps through the entries and wraps around.
+    pub fn step_row_menu(&mut self, delta: isize) {
+        if let Some(menu) = &mut self.row_menu {
+            let count = ROW_MENU_ENTRIES.len() as isize;
+            menu.cursor = (menu.cursor as isize + delta).rem_euclid(count) as usize;
+        }
+    }
+
+    pub fn set_row_menu_cursor(&mut self, cursor: usize) {
+        if let Some(menu) = self
+            .row_menu
+            .as_mut()
+            .filter(|_| cursor < ROW_MENU_ENTRIES.len())
+        {
+            menu.cursor = cursor;
+        }
+    }
+
+    /// Closes the menu; whether there was one.
+    pub fn close_row_menu(&mut self) -> bool {
+        self.row_menu.take().is_some()
+    }
+
+    /// Closes the menu and returns what the cursor was on, with the tag.
+    pub fn take_row_menu_choice(&mut self) -> Option<(RowMenuEntry, String)> {
+        let menu = self.row_menu.take()?;
+        let entry = *ROW_MENU_ENTRIES.get(menu.cursor)?;
+        Some((entry, menu.tag))
     }
 
     /// The rename or the delete question is up.
@@ -533,5 +652,66 @@ mod tests {
             page.problem(),
             Some(&TagsProblem::Failed("disk".to_owned()))
         );
+    }
+
+    fn refused(page: &mut TagsPage) {
+        page.ask_delete("steuer".to_owned());
+        assert_eq!(page.begin_delete().as_deref(), Some("steuer"));
+        page.failed(TagsFailure::InUse(Vec::new()));
+    }
+
+    #[test]
+    fn the_release_question_opens_only_for_a_page_that_is_not_busy_and_runs_once() {
+        let mut page = loaded_page();
+        refused(&mut page);
+        assert!(page.shows_in_use());
+
+        page.ask_release("steuer".to_owned());
+        assert_eq!(
+            page.step(),
+            Some(&TagStep::ConfirmRelease("steuer".to_owned()))
+        );
+        assert_eq!(page.begin_release().as_deref(), Some("steuer"));
+        assert!(page.is_busy());
+        assert_eq!(page.begin_release(), None, "a second answer while it runs");
+
+        let mut running = loaded_page();
+        running.begin_change();
+        running.ask_release("steuer".to_owned());
+        assert_eq!(running.step(), None);
+    }
+
+    #[test]
+    fn dismissing_the_box_says_whether_there_was_one() {
+        let mut page = loaded_page();
+        assert!(!page.dismiss_problem());
+        refused(&mut page);
+        assert!(page.dismiss_problem());
+        assert!(!page.shows_in_use());
+    }
+
+    #[test]
+    fn the_menu_of_a_row_opens_for_an_own_tag_only_and_hands_out_the_entry_chosen() {
+        let mut page = loaded_page();
+        page.open_row_menu("telekom");
+        assert_eq!(page.row_menu(), None, "a tag Hermes names");
+
+        page.open_row_menu("steuer");
+        page.step_row_menu(1);
+        assert_eq!(
+            page.take_row_menu_choice(),
+            Some((RowMenuEntry::Remove, "steuer".to_owned()))
+        );
+        assert_eq!(page.row_menu(), None);
+
+        page.open_row_menu("steuer");
+        page.step_row_menu(-1);
+        assert_eq!(
+            page.row_menu().map(|menu| menu.cursor),
+            Some(ROW_MENU_ENTRIES.len() - 1),
+            "up from the first entry wraps"
+        );
+        assert!(page.close_row_menu());
+        assert!(!page.close_row_menu());
     }
 }

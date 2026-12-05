@@ -137,6 +137,11 @@ async fn option_f1_and_f2_open_the_drive_menu_of_their_side_over_mail() {
 async fn the_list_stands_on_its_side_and_the_preview_on_the_other() {
     let mut app = app_with_mail_tab();
     app.mail_side = PanelSide::Right;
+    assert!(
+        !app.mail_owns_side(PanelSide::Left),
+        "a file panel until a mail is opened in it"
+    );
+    app.mail.as_mut().unwrap().preview_open = true;
     assert!(app.mail_owns_side(PanelSide::Left));
     assert!(app.mail_owns_side(PanelSide::Right));
     assert!(!app.mail_page_shown());
@@ -164,7 +169,7 @@ async fn a_mail_that_is_read_has_its_own_page_and_the_list_returns_to_the_panels
         ncrs_mail_view::Mode::Reading,
     ));
     app.shown_tab = ShownTab::Panels;
-    app.sync_mail_panels(false);
+    app.sync_mail_panels();
     assert_eq!(app.shown_tab, ShownTab::Mail);
     assert!(app.mail_page_shown());
     assert!(!app.mail_sides());
@@ -172,7 +177,7 @@ async fn a_mail_that_is_read_has_its_own_page_and_the_list_returns_to_the_panels
         ncrs_mail_view::Scope::AllInboxes,
         ncrs_mail_view::Mode::List,
     ));
-    app.sync_mail_panels(false);
+    app.sync_mail_panels();
     assert_eq!(app.shown_tab, ShownTab::Panels);
     assert!(app.mail_sides());
 }
@@ -255,63 +260,6 @@ mod one_mail {
     }
 
     #[tokio::test]
-    async fn asking_hermes_from_the_mail_shows_the_pane_and_keeps_the_tab() {
-        let mut app = app_with_one_mail();
-        drop(app.update_mail(MailMessage::AskHermes));
-        assert!(app.hermes_chat.open);
-        assert!(app.hermes_pane_shown());
-        assert_eq!(app.shown_tab, ShownTab::Panels);
-        assert!(!app.mail_owns_side(PanelSide::Right));
-        assert!(app.mail_owns_side(PanelSide::Left));
-        assert!(app.hermes_pane_focused());
-        assert_eq!(app.panels.active, PanelSide::Right);
-        drop(app.hermes_pane_area());
-    }
-
-    #[tokio::test]
-    async fn tab_in_the_pane_gives_the_keys_back_to_the_list_and_keeps_the_pane() {
-        let mut app = app_with_one_mail();
-        drop(app.update_mail(MailMessage::AskHermes));
-        let pressed = route_key(
-            &app.prompt_key_state(),
-            Key::Named(Named::Tab),
-            Modifiers::empty(),
-        );
-        assert_eq!(pressed, Some(Message::Mail(MailMessage::SwitchPane)));
-        drop(app.update_mail(MailMessage::SwitchPane));
-        assert!(app.hermes_pane_shown());
-        assert!(!app.hermes_pane_focused());
-        assert_eq!(app.panels.active, PanelSide::Left);
-        assert_eq!(app.shown_tab, ShownTab::Panels);
-    }
-
-    #[tokio::test]
-    async fn escape_in_the_pane_closes_the_pane_and_leaves_no_tab() {
-        let mut app = app_with_one_mail();
-        drop(app.update_mail(MailMessage::AskHermes));
-        drop(app.update(Message::HermesChat(HermesChatMessage::Close)));
-        assert!(!app.hermes_pane_shown());
-        assert!(!app.hermes_chat.open);
-        assert_eq!(app.panels.active, PanelSide::Left);
-        assert!(app.mail_owns_side(PanelSide::Right));
-    }
-
-    #[tokio::test]
-    async fn asking_hermes_for_the_text_of_a_form_opens_the_pane_beside_the_form() {
-        let mut app = app_with_one_mail();
-        drop(app.send_files_by_mail(Vec::new()));
-        drop(app.update(Message::HermesChat(HermesChatMessage::Open)));
-        assert!(app.hermes_chat.open);
-        assert!(app.hermes_pane_shown());
-        assert!(app.hermes_pane_focused());
-        assert_eq!(app.shown_tab, ShownTab::Panels);
-        assert!(!app.mail_form_waits_for_files());
-        drop(app.update(Message::HermesChat(HermesChatMessage::Close)));
-        assert_eq!(app.panels.active, PanelSide::Left);
-        assert!(app.mail.as_ref().unwrap().compose().is_some());
-    }
-
-    #[tokio::test]
     async fn the_activity_link_of_the_read_page_opens_the_activity_page() {
         let mut app = app_with_one_mail();
         drop(app.update_mail(MailMessage::Enter));
@@ -364,6 +312,24 @@ mod one_mail {
         box_message(&mut app, ncrs_files::MailBoxMessage::Close);
         assert!(app.panels.mail_box().is_none());
         assert_eq!(app.prompt_key_state().top_modal(), None);
+    }
+
+    #[tokio::test]
+    async fn f1_reaches_the_command_list_past_the_box_of_a_file_without_mail() {
+        let mut app = App::with_fixed_panels();
+        app.panels.show_mail_box(ncrs_files::MailBox::NoMail {
+            name: "scan.pdf".to_owned(),
+        });
+        let prompt = app.prompt_key_state();
+        assert_eq!(prompt.top_modal(), Some(Modal::MailBox));
+        assert_eq!(
+            route_key(&prompt, Key::Named(Named::F1), Modifiers::empty()),
+            Some(Message::CommandPalette(CommandPaletteMessage::Toggle))
+        );
+        assert_eq!(
+            route_key(&prompt, Key::Character("x".into()), Modifiers::empty()),
+            None
+        );
     }
 
     #[tokio::test]
@@ -453,6 +419,17 @@ mod one_mail {
     }
 
     #[tokio::test]
+    async fn the_undo_of_a_plan_run_opens_the_activity_page_and_waits_for_its_runs() {
+        let mut app = app_with_one_mail();
+        let run = ncrs_index::BatchId::from_number(7);
+        app.hermes.activity = None;
+        drop(app.update(Message::from(ncrs_hermes_ui::Message::Activity(
+            ncrs_hermes_ui::ActivityMessage::AskUndo(run),
+        ))));
+        assert_eq!(app.hermes.undo_to_ask, Some(run));
+    }
+
+    #[tokio::test]
     async fn the_files_filed_by_hand_are_told_in_the_status_line_with_their_folder() {
         let mut app = app_with_one_mail();
         let placed = std::env::temp_dir().join("aw7-filed").join("invoice.pdf");
@@ -472,17 +449,6 @@ mod one_mail {
             result: Err(ncrs_mail_view::SourceError::Failed("no".to_owned())),
         })));
         assert!(app.mail.as_ref().unwrap().failure().is_some());
-    }
-
-    #[tokio::test]
-    async fn the_hermes_pane_draws_no_tab_of_its_own() {
-        let mut app = app_with_one_mail();
-        drop(app.update_mail(MailMessage::AskHermes));
-        assert!(app.hermes_pane_shown());
-        assert!(!app
-            .page_tabs()
-            .iter()
-            .any(|tab| matches!(tab.page, crate::ui::titlebar::PageTab::Hermes)));
     }
 
     fn matches_snapshot(app: &App, name: &str) {
@@ -513,4 +479,11 @@ mod one_mail {
         });
         matches_snapshot(&app, "mail_file_box_de");
     }
+}
+
+#[test]
+fn the_mail_sync_waits_while_the_index_is_encrypted_or_started_over() {
+    assert!(!App::with_fixed_filing(Phase::Ready).mail_sync_paused());
+    assert!(App::with_fixed_filing(Phase::Encrypting).mail_sync_paused());
+    assert!(App::with_fixed_filing(Phase::StartingOver).mail_sync_paused());
 }

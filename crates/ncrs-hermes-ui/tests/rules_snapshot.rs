@@ -189,6 +189,8 @@ mod ui_tests {
             rows,
             more: 0,
             no_text: 2,
+            placed: 3,
+            stays: 3,
         });
         let mut page = RulesPage::new();
         page.open_form(form);
@@ -221,6 +223,8 @@ mod ui_tests {
             jobs_busy: false,
             ai_download: None,
             home: Path::new(HOME),
+            ocr_models_present: false,
+            system_reads_scans: false,
         };
         let shown: Element<'_, Message> = match dialogs(hermes, &ctx).pop() {
             Some(dialog) => container(dialog).center(Length::Fill).into(),

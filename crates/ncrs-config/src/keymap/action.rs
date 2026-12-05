@@ -47,6 +47,8 @@ key_actions! {
     ClearTags => "clear_tags",
     AbortJob => "abort_job",
     ShowProgress => "show_progress",
+    TransferNextPolicy => "transfer_next_policy",
+    TransferToggleLists => "transfer_toggle_lists",
     CopyPath => "copy_path",
     CopyName => "copy_name",
     CopyFiles => "copy_files",
@@ -102,7 +104,6 @@ key_actions! {
     Search => "search",
     QuickOpen => "quick_open",
     CommandLine => "command_line",
-    HermesChat => "hermes_chat",
     CommandPalette => "command_palette",
     FilingStatus => "filing_status",
     Rules => "rules",
@@ -137,6 +138,7 @@ key_actions! {
     SearchCase => "search_case",
     SearchWholeWord => "search_whole_word",
     SearchRegex => "search_regex",
+    SearchMoreFilters => "search_more_filters",
     OpenHitsLeft => "open_hits_left",
     OpenHitsRight => "open_hits_right",
     FileListTagsToggle => "file_list_tags_toggle",
@@ -189,6 +191,7 @@ impl KeyAction {
             Self::SearchCase
             | Self::SearchWholeWord
             | Self::SearchRegex
+            | Self::SearchMoreFilters
             | Self::OpenHitsLeft
             | Self::OpenHitsRight => Reach::SearchOnly,
             Self::Quit
@@ -210,11 +213,12 @@ impl KeyAction {
             | Self::TagDown
             | Self::TagUp
             | Self::TagAll
-            | Self::ClearTags
-            | Self::HermesChat => Reach::Both,
+            | Self::ClearTags => Reach::Both,
             Self::GoUp
             | Self::Open
             | Self::ShowProgress
+            | Self::TransferNextPolicy
+            | Self::TransferToggleLists
             | Self::OpenTerminal
             | Self::CopyPath
             | Self::CopyName
@@ -316,7 +320,6 @@ impl KeyAction {
             self,
             Self::CommandLine
                 | Self::CommandPalette
-                | Self::HermesChat
                 | Self::NewFile
                 | Self::Rename
                 | Self::HistoryBack
@@ -398,6 +401,8 @@ impl KeyAction {
             | Self::ClearTags
             | Self::AbortJob
             | Self::ShowProgress
+            | Self::TransferNextPolicy
+            | Self::TransferToggleLists
             | Self::CopyPath
             | Self::CopyName
             | Self::CopyFiles
@@ -436,7 +441,6 @@ impl KeyAction {
             | Self::First
             | Self::Last
             | Self::CommandLine
-            | Self::HermesChat
             | Self::CommandPalette
             | Self::FilingStatus
             | Self::Rules
@@ -460,6 +464,7 @@ impl KeyAction {
             | Self::SearchCase
             | Self::SearchWholeWord
             | Self::SearchRegex
+            | Self::SearchMoreFilters
             | Self::OpenHitsLeft
             | Self::OpenHitsRight
             | Self::Delete
@@ -503,7 +508,6 @@ impl KeyAction {
         match self {
             Self::CommandLine => false,
             Self::Quit
-            | Self::HermesChat
             | Self::SystemMonitor
             | Self::GoUp
             | Self::Open
@@ -520,6 +524,8 @@ impl KeyAction {
             | Self::ClearTags
             | Self::AbortJob
             | Self::ShowProgress
+            | Self::TransferNextPolicy
+            | Self::TransferToggleLists
             | Self::CopyPath
             | Self::CopyName
             | Self::CopyFiles
@@ -579,6 +585,7 @@ impl KeyAction {
             | Self::SearchCase
             | Self::SearchWholeWord
             | Self::SearchRegex
+            | Self::SearchMoreFilters
             | Self::OpenHitsLeft
             | Self::OpenHitsRight
             | Self::Rename
@@ -628,7 +635,6 @@ impl KeyAction {
             Self::Move => Some(Msg::ShortcutMove),
             Self::Delete => Some(Msg::ShortcutDelete),
             Self::Mkdir => Some(Msg::ShortcutMkdir),
-            Self::HermesChat => Some(Msg::ShortcutHermesChat),
             _ => None,
         }
     }

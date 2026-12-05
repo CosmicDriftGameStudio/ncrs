@@ -111,6 +111,43 @@ pub fn cell<'a, M: Clone + 'a>(items: Vec<Element<'a, M>>) -> Element<'a, M> {
         .into()
 }
 
+/// A count in `count_color`, then ` · note` in the text colour and ` · tail` dimmed, as one
+/// line of running text.
+pub fn count_with_note<'a, M: 'a>(
+    count: String,
+    count_color: Color,
+    note: String,
+    tail: String,
+    palette: &Palette,
+) -> Element<'a, M> {
+    iced::widget::rich_text::<(), M, iced::Theme, iced::Renderer>([
+        iced::widget::span(count).color(count_color),
+        iced::widget::span(format!(" \u{b7} {note}")).color(palette.text),
+        iced::widget::span(format!(" \u{b7} {tail}")).color(palette.dim_text),
+    ])
+    .size(TEXT_BODY)
+    .line_height(LineHeight::Absolute(Pixels(BODY_LINE)))
+    .wrapping(Wrapping::Word)
+    .into()
+}
+
+/// [`hint`] around a key cap: `before`, the key as a cap, then `after` taking the rest of the
+/// width. `before` may be empty.
+pub fn hint_around_key<'a, M: Clone + 'a>(
+    before: &str,
+    key: &str,
+    after: String,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let mut line = Row::new().spacing(GAP_XS).align_y(alignment::Vertical::Top);
+    if !before.is_empty() {
+        line = line.push(hint(before.to_owned(), palette));
+    }
+    line.push(kit::key_cap(key, palette))
+        .push(container(hint(after, palette)).width(Length::Fill))
+        .into()
+}
+
 /// A note of 12 px, dimmed.
 pub fn hint<'a, M: 'a>(
     content: impl iced::widget::text::IntoFragment<'a>,
@@ -202,9 +239,8 @@ pub fn key_with_marked_block<'a, M: 'a>(
                             width: 1.0,
                             radius: theme::radius::CORNER.into(),
                         })
-                        .padding([0.0, theme::spacing::XS])
                 } else {
-                    piece.color(palette.dim_text)
+                    piece.color(palette.text)
                 }
             })
             .collect();

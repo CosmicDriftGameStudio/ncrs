@@ -19,6 +19,7 @@ impl App {
                 .iter()
                 .map(|account| (account.id.clone(), account.name.clone()))
                 .collect(),
+            explanation_hidden: self.filing_explanation_hidden,
         }
     }
 
@@ -28,6 +29,7 @@ impl App {
             palette: &self.palette,
             window: self.window_size,
             home: &self.home,
+            explanation_hidden: self.filing_explanation_hidden,
         };
         container(ncrs_filing_view::view(&self.filing_view, ctx).map(Message::FilingView))
             .width(Length::Fill)
@@ -44,6 +46,21 @@ impl App {
         self.follow_opened_pages(was_open);
         self.shown_tab = ShownTab::Filing;
         task
+    }
+
+    /// Opens the plan of `source` with the row of `file`, a full path below the source, selected.
+    pub fn open_filing_plan_at(
+        &mut self,
+        source: SortSource,
+        file: &std::path::Path,
+    ) -> Task<Message> {
+        let relative = file
+            .strip_prefix(&source.path)
+            .unwrap_or(file)
+            .to_path_buf();
+        let opened = self.open_filing_plan(source, false);
+        let selected = self.update_filing_tab(ncrs_filing_view::Message::Select(relative));
+        Task::batch([opened, selected])
     }
 
     /// Opens the tab on the plan for the attachments of the mails of a mail folder.
@@ -114,7 +131,34 @@ impl App {
                     ncrs_hermes_ui::open_suggest_rule(hermes, shown_source, path, ctx)
                 })
             }
+            Ask::AskUndoRun { run } => {
+                let shown = self.show_hermes_page(HermesPage::Activity);
+                let asked = self.run_hermes_flow(|hermes, ctx| {
+                    ncrs_hermes_ui::update_activity(
+                        hermes,
+                        ncrs_hermes_ui::ActivityMessage::AskUndo(run),
+                        ctx,
+                    )
+                });
+                Task::batch([shown, asked])
+            }
+            Ask::EditRule(rule) => self.run_hermes_flow(|hermes, ctx| {
+                ncrs_hermes_ui::update_activity(
+                    hermes,
+                    ncrs_hermes_ui::ActivityMessage::EditRule(rule),
+                    ctx,
+                )
+            }),
             Ask::ShowMail(mail) => self.show_mail(mail),
+            Ask::OpenAccounts => self.show_setting(crate::messages::SettingsFeature::Servers, None),
+            Ask::SetExplanationHidden(hidden) => {
+                if let Some(path) = self.config_path.as_deref() {
+                    let _written =
+                        ncrs_config::config::write_filing_explanation_hidden(path, hidden);
+                }
+                self.filing_explanation_hidden = hidden;
+                Task::none()
+            }
             // The tab asked and got a yes: the rule goes through the same answer as on the activity page.
             Ask::MakeAutomatic { rule, oks } => {
                 let asked = self.run_hermes_flow(|hermes, ctx| {

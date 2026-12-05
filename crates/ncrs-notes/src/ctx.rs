@@ -22,4 +22,6 @@ pub struct ViewCtx<'a> {
     pub palette: &'a Palette,
     pub home: &'a Path,
     pub date_format: ncrs_ui_kit::format::DateFormat,
+    /// The window, for the size of the questions over the tab.
+    pub window: iced::Size,
 }

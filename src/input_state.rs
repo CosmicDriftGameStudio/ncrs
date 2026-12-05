@@ -9,9 +9,8 @@ use iced::{event, mouse, window, Point};
 
 use crate::messages::PanelMessage;
 use crate::messages::{
-    CommandLineMessage, CommandPaletteMessage, HermesChatMessage, KeyBindingsMessage, Message,
-    PermissionsMessage, QuickOpenMessage, SearchMessage, SettingsMessage, ShownTab,
-    ThemeFetchMessage,
+    CommandLineMessage, CommandPaletteMessage, KeyBindingsMessage, Message, PermissionsMessage,
+    QuickOpenMessage, SearchMessage, SettingsMessage, ShownTab, ThemeFetchMessage,
 };
 use crate::transfer_dialog::TransferDialogMessage;
 use ncrs_settings::focus::FocusKey;
@@ -70,8 +69,6 @@ pub struct InputState {
     /// The search view is up and nothing is on top of it: Escape closes it,
     /// and an Option tap opens no menu on the panel it hides.
     pub search_open: bool,
-    /// The Hermes chat is up: its field captures Escape, which closes it.
-    pub hermes_chat: bool,
     /// A job is running, so Escape stops it before it closes the search.
     pub job_running: bool,
     /// Quick Open is up: Escape closes it, even with a job running, and an
@@ -105,6 +102,8 @@ pub struct InputState {
     /// The notes tab is up with nothing over it: Escape is its own, whatever
     /// field took it, and an Option tap opens no menu.
     pub notes: bool,
+    /// The notes tab is up with the tree under the keys: an Option tap opens the menu of the row.
+    pub notes_menu_key: bool,
     /// The filing tab is up and a name is typed in it: Escape leaves the field.
     pub filing_renaming: bool,
     /// A question is open in the filing tab: Escape leaves it alone.
@@ -125,6 +124,9 @@ pub struct InputState {
     /// The Platz tab is up and neither the filter, its menu nor its confirm has the keys: an
     /// Option tap opens the menu of the row.
     pub space_menu_key: bool,
+    /// The tags page of the settings is up with nothing over it: an Option tap opens the menu of
+    /// the tag the keyboard is on.
+    pub tags_menu_key: bool,
     /// The Mail tab is up and neither the delete question, the folder choice, the mailboxes nor
     /// its row menu has the keys: an Option tap opens the menu of the row.
     pub mail_menu_key: bool,
@@ -148,10 +150,6 @@ impl InputState {
             (
                 self.monitor_filter,
                 Message::Monitor(ncrs_monitor::MonitorMessage::Escape),
-            ),
-            (
-                self.hermes_chat,
-                Message::HermesChat(HermesChatMessage::Close),
             ),
             (
                 self.command_line,
@@ -263,7 +261,6 @@ impl InputState {
                     && !self.path_editing
                     && !self.command_line
                     && !self.search_open
-                    && !self.hermes_chat
                     && !self.quick_open
                     && !self.command_palette
                     && !self.key_bindings
@@ -272,6 +269,9 @@ impl InputState {
                     && !self.permissions_dialog
                     && !self.batch_rename_dialog
                     && !self.settings;
+                if self.settings {
+                    return (tapped && self.tags_menu_key).then_some(Message::OpenTagsRowMenu);
+                }
                 if self.repos {
                     return (nothing_else_up && self.repos_menu_key)
                         .then_some(Message::Repos(ncrs_repos::Message::OpenMenuKey));
@@ -288,7 +288,11 @@ impl InputState {
                     return (nothing_else_up && self.mail_menu_key)
                         .then_some(Message::Mail(ncrs_mail_view::Message::OpenMenuKey));
                 }
-                if self.viewer || self.notes || self.filing {
+                if self.notes {
+                    return (nothing_else_up && self.notes_menu_key)
+                        .then_some(Message::Notes(ncrs_notes::Message::OpenMenuKey));
+                }
+                if self.viewer || self.filing {
                     return None;
                 }
                 if self.monitor {
@@ -354,6 +358,28 @@ mod tests {
             ],
         );
         assert_eq!(messages, [Message::Files(MenuMessage::ContextMenuKey)]);
+    }
+
+    #[test]
+    fn tapping_option_on_the_tags_page_opens_the_menu_of_its_row_and_nothing_elsewhere_in_settings()
+    {
+        let tap = [
+            modifiers(Modifiers::ALT),
+            key_pressed(Key::Named(Named::Alt)),
+            modifiers(Modifiers::empty()),
+        ];
+        let mut tags = InputState {
+            settings: true,
+            tags_menu_key: true,
+            ..InputState::default()
+        };
+        assert_eq!(feed(&mut tags, &tap), [Message::OpenTagsRowMenu]);
+
+        let mut other = InputState {
+            settings: true,
+            ..InputState::default()
+        };
+        assert_eq!(feed(&mut other, &tap), []);
     }
 
     #[test]
@@ -567,12 +593,11 @@ mod tests {
     #[test]
     fn every_overlay_escape_closes_also_blocks_the_tap() {
         type OpenOverlay = fn(&mut InputState);
-        let overlays: [(&str, OpenOverlay); 17] = [
+        let overlays: [(&str, OpenOverlay); 16] = [
             ("monitor_filter", |input| {
                 input.monitor = true;
                 input.monitor_filter = true;
             }),
-            ("hermes_chat", |input| input.hermes_chat = true),
             ("command_line", |input| input.command_line = true),
             ("quick_open", |input| input.quick_open = true),
             ("command_palette", |input| input.command_palette = true),

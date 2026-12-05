@@ -366,6 +366,13 @@ impl Palette {
     /// Text on the cursor and tagged rows and the error color on the dialog are
     /// not judged: the built-in palette is already weak there.
     pub fn weakest_contrast(&self) -> Option<LowContrast> {
+        self.low_contrasts()
+            .into_iter()
+            .min_by(|a, b| a.ratio.total_cmp(&b.ratio))
+    }
+
+    /// Every pairing judged by [`Self::weakest_contrast`] that is below `READABLE_CONTRAST`.
+    pub fn low_contrasts(&self) -> Vec<LowContrast> {
         const PAIRS: [(ColorRole, ColorRole); 8] = [
             (ColorRole::Text, ColorRole::Panel),
             (ColorRole::Directory, ColorRole::Panel),
@@ -384,7 +391,7 @@ impl Palette {
                 ratio: contrast_ratio(self.color(foreground), self.color(background)),
             })
             .filter(|pair| pair.ratio < READABLE_CONTRAST)
-            .min_by(|a, b| a.ratio.total_cmp(&b.ratio))
+            .collect()
     }
 
     /// The presets with their own text colors on tagged rows and bars (Cosmic,

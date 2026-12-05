@@ -55,6 +55,8 @@ pub struct Clash {
     pub keys: Vec<Binding>,
     /// The keys among them that other actions hold, and who holds each.
     pub taken: Vec<(KeyAction, Binding)>,
+    /// The holders among them that keep no key at all afterwards.
+    pub left_without_key: Vec<KeyAction>,
 }
 
 /// What the dialog is doing besides listing.
@@ -554,10 +556,20 @@ impl KeyBindings {
         if taken.is_empty() {
             return self.changes(&[(action, keys)]);
         }
+        let mut left_without_key = Vec::new();
+        for (holder, _) in &taken {
+            let keeps_a_key = keymap
+                .bindings_of(*holder)
+                .any(|key| !taken.contains(&(*holder, key.clone())));
+            if !keeps_a_key && !left_without_key.contains(holder) {
+                left_without_key.push(*holder);
+            }
+        }
         self.mode = Mode::Clash(Clash {
             action,
             keys,
             taken,
+            left_without_key,
         });
         None
     }

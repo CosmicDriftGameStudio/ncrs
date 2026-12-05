@@ -4,11 +4,14 @@
 
 use std::sync::Arc;
 
+use iced::widget::operation;
 use iced::Task;
 use ncrs_ai::Secret;
-use ncrs_config::config::{derive_mail_account_id, MailAccount, MailKind};
-use ncrs_mail::{MailError, SecretKind};
+use ncrs_config::config::{derive_mail_account_id, MailAccount, MailKind, MailProvider};
+use ncrs_i18n::{fill_template, Msg};
+use ncrs_mail::{Detail, MailError, SecretKind};
 
+use crate::accounts::view::{PASSWORD_FIELD_ID, REPAIR_FIELD_ID};
 use crate::accounts::{
     saved_accounts, AccountCard, AccountField, AccountsMessage, CheckJob, Login, OutlookJob,
     OutlookTokens, Phase, GOOGLE_APP_PASSWORDS_URL,
@@ -36,6 +39,18 @@ pub fn update(
         AccountsMessage::ToggleAddMenu => {
             if let Some(state) = settings.page.as_mut() {
                 state.add_menu_open = !state.add_menu_open;
+            }
+            Task::none()
+        }
+        AccountsMessage::ToggleFolders => {
+            if let Some(state) = settings.page.as_mut() {
+                state.account_folders_open = !state.account_folders_open;
+            }
+            Task::none()
+        }
+        AccountsMessage::ToggleMore => {
+            if let Some(state) = settings.page.as_mut() {
+                state.account_more_open = !state.account_more_open;
             }
             Task::none()
         }
@@ -153,12 +168,29 @@ pub fn update(
             if let Some(state) = settings.page.as_mut() {
                 state.selected_account = Some(id);
             }
-            Task::none()
+            operation::focus(REPAIR_FIELD_ID)
         }
         AccountsMessage::TogglePause(id) => toggle_pause(settings, &id, ctx),
         AccountsMessage::OpenInPanel(id) => {
             actions.push(Action::OpenMailInPanel(id));
             Task::none()
+        }
+        AccountsMessage::AskFolders(id, folders) => ask_folders(settings, id, folders, ctx),
+        AccountsMessage::ConfirmLeaveFolders => {
+            let Some(leave) = settings
+                .page
+                .as_mut()
+                .and_then(|state| state.folders_to_leave.take())
+            else {
+                return Task::none();
+            };
+            actions.push(Action::RemoveFolderMails {
+                account: leave.account.clone(),
+                folders: leave.leaving,
+            });
+            change_account(settings, &leave.account, ctx, |account| {
+                account.folders = leave.keep;
+            })
         }
         AccountsMessage::SetFolders(id, folders) => {
             change_account(settings, &id, ctx, |account| account.folders = folders)
@@ -190,8 +222,62 @@ pub fn update(
             });
             Task::none()
         }
-        AccountsMessage::OutgoingSame(same) => {
-            with_card(settings, |card| card.set_outgoing_same(same));
+        AccountsMessage::Provider(provider) => {
+            with_card(settings, |card| {
+                card.provider_locked = true;
+                card.servers_toggled = false;
+                card.choose_provider(provider);
+                card.servers_open = provider.is_none();
+            });
+            Task::none()
+        }
+        AccountsMessage::ToggleServers => {
+            with_card(settings, |card| {
+                card.servers_open = !card.servers_open;
+                card.servers_toggled = true;
+            });
+            Task::none()
+        }
+        AccountsMessage::ToggleDetails => {
+            with_card(settings, |card| card.details_open = !card.details_open);
+            Task::none()
+        }
+        AccountsMessage::ReenterPassword => {
+            with_card(settings, |card| {
+                card.password = Secret::new(String::new());
+                card.error = None;
+                card.details_open = false;
+            });
+            operation::focus(PASSWORD_FIELD_ID)
+        }
+        AccountsMessage::CopyItQuestion => {
+            let typed_address = settings
+                .page
+                .as_ref()
+                .and_then(|state| state.account.as_ref())
+                .map(|card| card.address.trim().to_owned());
+            match typed_address {
+                Some(address) => iced::clipboard::write(fill_template(
+                    ctx.lang.text(Msg::SettingsAccountsItQuestion),
+                    &[("{address}", address.as_str())],
+                )),
+                None => Task::none(),
+            }
+        }
+        AccountsMessage::OpenProvider => {
+            let provider_site = settings
+                .page
+                .as_ref()
+                .and_then(|state| state.account.as_ref())
+                .and_then(|card| card.provider)
+                .map(MailProvider::site);
+            if let Some(site) = provider_site {
+                if let Err(reason) = (ctx.services.open_link)(site) {
+                    with_card(settings, |card| {
+                        card.error = Some(MailError::Protocol(reason))
+                    });
+                }
+            }
             Task::none()
         }
         AccountsMessage::SetLearn(id, learn) => {
@@ -230,6 +316,7 @@ fn start_check(card: &mut AccountCard, login: Login, ctx: &Ctx<'_>) -> Task<Mess
     };
     card.phase = Phase::Checking;
     card.error = None;
+    card.details_open = false;
     card.generation = card.generation.wrapping_add(1);
     let generation = card.generation;
     let job = CheckJob { account, login };
@@ -270,7 +357,7 @@ fn check(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
     match chosen {
         Some(password) => start_check(card, Login::AppPassword(password), ctx),
         None => {
-            card.error = Some(MailError::PasswordRejected);
+            card.error = Some(MailError::PasswordRejected(Detail::default()));
             Task::none()
         }
     }
@@ -332,7 +419,12 @@ fn signed_in(
     match result {
         Ok(tokens) => {
             card.refresh_token = Some(tokens.refresh);
+            card.signed_in_address = tokens.address;
             card.phase = Phase::Idle;
+            // A saved account has its folders chosen already: the sign-in is kept as soon as
+            // the check shows that it works, without a second Save.
+            card.signed_in_again = card.editing.is_some();
+            card.connect_after_check = card.signed_in_again;
             start_check(card, Login::AccessToken(tokens.access), ctx)
         }
         Err(error) => {
@@ -371,7 +463,7 @@ fn save(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
     }
     card.error = None;
     card.write_note = None;
-    card.announce = card.editing.is_none().then(|| id.clone());
+    card.announce = (card.editing.is_none() || card.signed_in_again).then(|| id.clone());
     match accounts.iter_mut().find(|known| known.id == id) {
         Some(known) => *known = account,
         None => accounts.push(account),
@@ -389,6 +481,53 @@ fn keep_secrets(card: &AccountCard, id: &str, ctx: &Ctx<'_>) -> Result<(), MailE
             .set(id, SecretKind::RefreshToken, refresh.expose())?;
     }
     Ok(())
+}
+
+/// Writes the folders `keep` the account reads; a folder that leaves with mails in the index asks
+/// first. `keep` empty reads every folder; leaving every folder is not a state.
+fn ask_folders(
+    settings: &mut Settings,
+    id: String,
+    keep: Vec<String>,
+    ctx: &Ctx<'_>,
+) -> Task<Message> {
+    let Some(page) = settings.page.as_ref() else {
+        return Task::none();
+    };
+    let Some(current) = saved_accounts(page)
+        .into_iter()
+        .find(|saved| saved.id == id)
+    else {
+        return Task::none();
+    };
+    let listed = page
+        .mail_facts
+        .as_ref()
+        .and_then(|facts| facts.iter().find(|known| known.id == id))
+        .map(|facts| facts.folders.clone())
+        .unwrap_or_default();
+    let reads = |name: &str, list: &[String]| list.is_empty() || list.iter().any(|f| f == name);
+    let going: Vec<&crate::facts::MailFolderFact> = listed
+        .iter()
+        .filter(|folder| reads(&folder.name, &current.folders) && !reads(&folder.name, &keep))
+        .collect();
+    if listed.is_empty() || (!keep.is_empty() && going.len() == listed.len()) {
+        return Task::none();
+    }
+    let mails: u64 = going.iter().map(|folder| folder.mails).sum();
+    if mails == 0 {
+        return change_account(settings, &id, ctx, |edited| edited.folders = keep);
+    }
+    let leaving: Vec<String> = going.iter().map(|folder| folder.name.clone()).collect();
+    if let Some(open) = settings.page.as_mut() {
+        open.folders_to_leave = Some(crate::settings::FolderLeave {
+            account: id,
+            keep,
+            leaving,
+            mails,
+        });
+    }
+    Task::none()
 }
 
 /// Takes the mailbox out of the config; its secrets go once the file is written.

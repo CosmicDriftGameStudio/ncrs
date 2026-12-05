@@ -208,6 +208,15 @@ impl Snapshot {
         })
     }
 
+    /// How often the file is in the error log: the tries that ended in a read error. The log
+    /// is bounded, so the oldest tries of a long-failing file may be missing.
+    pub fn attempts_of(&self, file: &std::path::Path) -> usize {
+        self.errors
+            .iter()
+            .filter(|entry| entry.file == file)
+            .count()
+    }
+
     /// Whether the file changed without failing after the error happened, so
     /// the error no longer describes it.
     pub fn is_superseded(&self, error: &ErrorEntry) -> bool {

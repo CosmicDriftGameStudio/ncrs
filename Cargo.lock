@@ -4677,7 +4677,6 @@ dependencies = [
  "ncrs-git",
  "ncrs-git-view",
  "ncrs-handoff",
- "ncrs-hermes-chat",
  "ncrs-hermes-ui",
  "ncrs-i18n",
  "ncrs-index",
@@ -4915,30 +4914,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "ncrs-hermes-chat"
-version = "0.0.0"
-dependencies = [
- "chrono",
- "iced",
- "iced_test",
- "jsonc-parser",
- "ncrs-ai",
- "ncrs-core",
- "ncrs-filing",
- "ncrs-fs",
- "ncrs-i18n",
- "ncrs-index",
- "ncrs-intake",
- "ncrs-os-probe",
- "ncrs-pipeline",
- "ncrs-space",
- "ncrs-ui-kit",
- "sha2 0.11.1",
- "tempfile",
- "tokio",
-]
-
-[[package]]
 name = "ncrs-hermes-ui"
 version = "0.0.0"
 dependencies = [
@@ -4987,6 +4962,7 @@ dependencies = [
 name = "ncrs-index-types"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "unicode-normalization",
 ]
 
@@ -5109,6 +5085,7 @@ dependencies = [
  "iced_test",
  "keyring",
  "ncrs-core",
+ "ncrs-fs",
  "ncrs-i18n",
  "ncrs-ui-kit",
  "ncrs-user-verify",
@@ -5257,6 +5234,7 @@ dependencies = [
 name = "ncrs-settings"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "iced",
  "iced_test",
  "jsonc-parser",

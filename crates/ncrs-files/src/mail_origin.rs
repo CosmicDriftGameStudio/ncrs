@@ -378,7 +378,7 @@ pub mod tests {
         assert_eq!(
             footer(&filed(Some("Stadtwerke Nord"), Some(true))),
             (
-                Some("Eingeordnet".to_owned()),
+                Some("Abgelegt".to_owned()),
                 "27.11. 14:02 · Regel Stadtwerke Nord, automatisch".to_owned()
             )
         );
@@ -422,7 +422,7 @@ pub mod tests {
         assert_eq!(
             footer(&origin),
             (
-                Some("Eingeordnet".to_owned()),
+                Some("Abgelegt".to_owned()),
                 "Kam per Mail von Sparkasse, 22.11. · Per Mail gesendet an Steuerbüro Lange · 27.11. 14:20 · Privat"
                     .to_owned()
             )

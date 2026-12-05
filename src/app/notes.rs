@@ -22,6 +22,7 @@ impl App {
             palette: &self.palette,
             home: &self.home,
             date_format: self.columns.date_format,
+            window: self.window_size,
         };
         container(ncrs_notes::view(&self.notes, ctx, &new_note_key).map(Message::Notes))
             .width(Length::Fill)
@@ -78,6 +79,7 @@ impl App {
         if matches!(message, ncrs_notes::Message::OpenMenu(_)) {
             self.notes.menu_pointer = self.input.lock().pointer;
         }
+        self.notes.trash = ncrs_notes::TrashSlot::new(Arc::clone(&self.trash));
         let ctx = self.notes_ctx();
         let (task, asked) = ncrs_notes::update(&mut self.notes, message, &ctx);
         let action_task = match asked {
@@ -127,7 +129,7 @@ impl App {
 
     fn run_notes_action(&mut self, action: Ask) -> Task<Message> {
         match action {
-            Ask::AskWhyDiskFull => self.update_hermes_chat(ncrs_hermes_chat::Message::SpaceAsked),
+            Ask::AskWhyDiskFull => self.open_space(),
             Ask::Close => Task::none(),
             Ask::OpenUrl(url) => {
                 self.open_link(&url);

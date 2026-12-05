@@ -20,8 +20,8 @@ use ncrs_mail_view::{
 };
 
 use common::{
-    all_inboxes, answer, ctx_of, go_to, id, index_of, read_current, send, tab_on, Call, Fake,
-    FIRMA, GMAIL, INBOX, PRIVAT,
+    all_inboxes, answer, ctx_of, go_to, id, index_of, send, tab_on, Call, Fake, FIRMA, GMAIL,
+    INBOX, PRIVAT,
 };
 
 fn privat_inbox() -> Scope {
@@ -59,16 +59,38 @@ fn cursor_moves_reads_the_mail_and_stops_at_the_ends() {
     assert_eq!(state.cursor(), 0);
 }
 
+/// F5 and its answer "Copy" in the question.
+fn save(state: &mut ncrs_mail_view::State, ctx: &ncrs_mail_view::Ctx) -> Vec<Action> {
+    send(state, Message::SaveAttachments, ctx);
+    send(state, Message::ConfirmAccept, ctx)
+}
+
 #[test]
-fn enter_and_double_click_read_the_mail_big_in_place() {
+fn enter_and_double_click_open_the_mail_in_the_other_panel_and_f3_reads_it_big() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    assert_eq!(
+        send(&mut state, Message::Enter, &ctx),
+        [Action::OpenedPreview]
+    );
+    assert!(state.preview_open());
+    assert!(!state.is_reading());
+    assert_eq!(
+        send(&mut state, Message::Escape, &ctx),
+        [Action::ClosedPreview]
+    );
+    assert!(
+        !state.preview_open(),
+        "Esc closes the preview and nothing else"
+    );
+    assert_eq!(
+        send(&mut state, Message::RowOpened(2), &ctx),
+        [Action::OpenedPreview]
+    );
+    assert_eq!(state.cursor(), 2);
+    state.set_focus(Pane::Preview);
     assert!(send(&mut state, Message::Enter, &ctx).is_empty());
     assert!(state.is_reading());
-    send(&mut state, Message::Escape, &ctx);
-    assert!(send(&mut state, Message::RowOpened(2), &ctx).is_empty());
-    assert!(state.is_reading());
-    assert_eq!(state.cursor(), 2);
 }
 
 #[test]
@@ -144,16 +166,18 @@ fn space_on_a_marked_mail_takes_the_mark_off() {
 }
 
 #[test]
-fn tab_moves_the_focus_to_the_preview_and_back() {
+fn tab_asks_the_app_to_switch_panels_and_the_preview_scrolls_with_the_focus() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     assert_eq!(state.focus(), Pane::List);
-    send(&mut state, Message::SwitchPane, &ctx);
-    assert_eq!(state.focus(), Pane::Preview);
+    assert_eq!(
+        send(&mut state, Message::SwitchPane, &ctx),
+        [Action::SwitchPanel]
+    );
+    state.set_focus(Pane::Preview);
     send(&mut state, Message::Down, &ctx);
     assert_eq!(state.cursor(), 0, "the arrows scroll the mail now");
-    send(&mut state, Message::SwitchPane, &ctx);
-    assert_eq!(state.focus(), Pane::List);
+    state.set_focus(Pane::List);
     send(&mut state, Message::Down, &ctx);
     assert_eq!(state.cursor(), 1);
 }
@@ -167,7 +191,7 @@ fn f5_asks_when_a_file_of_that_name_is_there_and_the_answer_decides() {
     let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
     ctx.save_folder = Some(folder.path().to_path_buf());
     go_to(&mut state, 12, &fake, &ctx);
-    assert!(send(&mut state, Message::SaveAttachments, &ctx).is_empty());
+    assert!(save(&mut state, &ctx).is_empty());
     let picker = state.move_picker().unwrap();
     assert!(matches!(picker.purpose, PickerPurpose::SaveConflict(_)));
     let keys: Vec<&str> = picker.folders.iter().map(|(key, _)| key.as_str()).collect();
@@ -196,7 +220,7 @@ fn f5_asks_when_a_file_of_that_name_is_there_and_the_answer_decides() {
         other => panic!("expected one save action, got {other:?}"),
     }
 
-    send(&mut state, Message::SaveAttachments, &ctx);
+    save(&mut state, &ctx);
     let kept = send(
         &mut state,
         Message::MenuPicked(CONFLICT_SKIP.to_owned()),
@@ -205,7 +229,7 @@ fn f5_asks_when_a_file_of_that_name_is_there_and_the_answer_decides() {
     assert!(kept.is_empty(), "keeping the old file saves nothing");
     assert!(state.move_picker().is_none());
 
-    send(&mut state, Message::SaveAttachments, &ctx);
+    save(&mut state, &ctx);
     let cancelled = send(
         &mut state,
         Message::MenuPicked(CONFLICT_CANCEL.to_owned()),
@@ -225,7 +249,7 @@ fn a_hostile_attachment_name_never_points_a_replace_path_outside_the_folder() {
         let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
         ctx.save_folder = Some(folder.path().to_path_buf());
         go_to(&mut state, 12, &fake, &ctx);
-        send(&mut state, Message::SaveAttachments, &ctx);
+        save(&mut state, &ctx);
         if state.move_picker().is_none() {
             continue;
         }
@@ -404,23 +428,13 @@ fn a_rejected_password_leads_to_the_accounts_page() {
 }
 
 #[test]
-fn hermes_names_the_mail_under_the_cursor() {
-    let fake = Arc::new(Fake::crowded());
-    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
-    read_current(&mut state, &fake, &ctx);
-    let mail = state.current().unwrap().reference();
-    assert_eq!(
-        send(&mut state, Message::AskHermes, &ctx),
-        vec![Action::AskHermes(Some(mail))]
-    );
-}
-
-#[test]
 fn save_attachments_hands_the_parts_to_the_app() {
     let fake = Arc::new(Fake::crowded());
-    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
+    let folder = tempfile::tempdir().unwrap();
+    ctx.save_folder = Some(folder.path().to_path_buf());
     go_to(&mut state, 8, &fake, &ctx);
-    let actions = send(&mut state, Message::SaveAttachments, &ctx);
+    let actions = save(&mut state, &ctx);
     match actions.as_slice() {
         [Action::SaveAttachments { parts, .. }] => assert_eq!(parts.len(), 2),
         other => panic!("expected one save action, got {other:?}"),
@@ -501,7 +515,7 @@ fn the_entries_of_the_row_menu_run_the_commands_of_the_tab() {
 }
 
 #[test]
-fn a_keychain_refusal_stops_the_account_with_a_box_and_try_again_starts_the_watch_over() {
+fn a_keychain_refusal_stops_the_account_with_a_box_and_try_again_starts_the_sync_over() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     send(
@@ -519,10 +533,76 @@ fn a_keychain_refusal_stops_the_account_with_a_box_and_try_again_starts_the_watc
         ncrs_mail_view::AccountState::KeychainRefused { .. }
     ));
     assert!(state.failure().is_none());
-    let before = state.watch_round;
-    send(&mut state, Message::Retry, &ctx);
-    assert_eq!(state.watch_round, before + 1);
+    let asked = send(&mut state, Message::Retry, &ctx);
+    assert!(asked.contains(&Action::RestartSync));
     assert!(state.trouble().is_none());
+}
+
+fn sign_in_expired() -> Message {
+    Message::Event(ncrs_mail_view::MailEvent::Failed {
+        account: PRIVAT.to_owned(),
+        error: SourceError::SignInExpired,
+    })
+}
+
+#[test]
+fn a_failure_of_the_sync_stays_at_the_account_when_the_mailboxes_are_read_after_it() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(&mut state, sign_in_expired(), &ctx);
+    answer(&mut state, Job::Boxes, &fake, &ctx);
+    let (account, stopped) = state.trouble().unwrap();
+    assert_eq!(account, PRIVAT);
+    assert!(matches!(
+        stopped,
+        ncrs_mail_view::AccountState::SignInExpired { .. }
+    ));
+}
+
+#[test]
+fn a_failure_that_has_no_word_of_its_own_lands_at_the_account_not_only_in_the_status_bar() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(
+        &mut state,
+        Message::Event(ncrs_mail_view::MailEvent::Failed {
+            account: PRIVAT.to_owned(),
+            error: SourceError::Failed("the token endpoint answered 500".to_owned()),
+        }),
+        &ctx,
+    );
+    answer(&mut state, Job::Boxes, &fake, &ctx);
+    let (account, stopped) = state.trouble().unwrap();
+    assert_eq!(account, PRIVAT);
+    assert!(matches!(
+        stopped,
+        ncrs_mail_view::AccountState::SyncFailing { .. }
+    ));
+}
+
+#[test]
+fn an_account_that_comes_online_is_clear_again() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(&mut state, sign_in_expired(), &ctx);
+    send(
+        &mut state,
+        Message::Event(ncrs_mail_view::MailEvent::Online {
+            account: PRIVAT.to_owned(),
+        }),
+        &ctx,
+    );
+    answer(&mut state, Job::Boxes, &fake, &ctx);
+    assert!(state.trouble().is_none());
+}
+
+#[test]
+fn a_failure_the_app_kept_while_no_tab_was_open_shows_at_the_account() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
+    ctx.sync_failures = vec![(PRIVAT.to_owned(), SourceError::SignInExpired)];
+    send(&mut state, Message::MeasureRow, &ctx);
+    assert!(state.trouble().is_some());
 }
 
 #[test]
@@ -560,7 +640,7 @@ fn two_clashing_files_are_asked_one_by_one_unless_for_all_is_on() {
     ctx.save_folder = Some(folder.path().to_path_buf());
     go_to(&mut state, 8, &fake, &ctx);
 
-    send(&mut state, Message::SaveAttachments, &ctx);
+    save(&mut state, &ctx);
     assert_eq!(state.move_picker().unwrap().folders.len(), 4);
     send(
         &mut state,
@@ -584,7 +664,7 @@ fn two_clashing_files_are_asked_one_by_one_unless_for_all_is_on() {
         other => panic!("expected one save action, got {other:?}"),
     }
 
-    send(&mut state, Message::SaveAttachments, &ctx);
+    save(&mut state, &ctx);
     send(
         &mut state,
         Message::MenuPicked(CONFLICT_ALL.to_owned()),
@@ -657,7 +737,7 @@ fn the_conflict_dialog_walks_its_buttons_with_the_side_keys_and_space_ticks_for_
     let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
     ctx.save_folder = Some(folder.path().to_path_buf());
     go_to(&mut state, 12, &fake, &ctx);
-    send(&mut state, Message::SaveAttachments, &ctx);
+    save(&mut state, &ctx);
 
     let keys = ncrs_mail_view::MailKeys::default();
     let mode = ncrs_mail_view::KeyMode {

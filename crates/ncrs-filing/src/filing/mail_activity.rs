@@ -1,7 +1,7 @@
 //! What the activity page asks of mail runs besides reading them: taking a
 //! run back.
 
-use ncrs_index::{BatchId, DocumentId, JournalState, RuleId, RuleStage};
+use ncrs_index::{BatchId, DocumentId, RuleId, RuleStage};
 
 use super::*;
 use crate::sorting::{undo_mail_item, undo_mail_run, MailServer, SortingAccess};
@@ -189,7 +189,7 @@ fn stayed_files(access: &SortingAccess, run: BatchId) -> Result<Vec<PathBuf>, St
                 .journal_items(batch)
                 .map_err(failed)?
                 .into_iter()
-                .filter(|item| item.state == JournalState::UndoSkipped)
+                .filter(crate::execute::is_undecided_stay)
                 .map(|item| item.to),
         );
     }
@@ -221,7 +221,8 @@ pub fn undo_activity_mail(
 mod tests {
     use chrono::{TimeZone as _, Utc};
     use ncrs_index::{
-        BatchKind, ContentHash, MailPlace, NewJournalItem, NewMail, NewMailMove, Transfer,
+        BatchKind, ContentHash, JournalState, MailPlace, NewJournalItem, NewMail, NewMailMove,
+        Transfer,
     };
     use tempfile::TempDir;
 

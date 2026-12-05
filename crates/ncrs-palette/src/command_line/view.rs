@@ -89,6 +89,14 @@ pub fn view<'a>(props: Props<'a>) -> Element<'a, CommandLineMessage> {
             line = line.push(kit::key_cap(&label, palette));
         }
         line = line.push(dim(lang.text(Msg::CommandLineHint).to_owned()));
+    } else if focused {
+        line = line.push(dim(lang
+            .text(if cfg!(windows) {
+                Msg::CommandLineFocusedHintWindows
+            } else {
+                Msg::CommandLineFocusedHint
+            })
+            .to_owned()));
     }
 
     let bar = column![

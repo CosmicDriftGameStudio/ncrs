@@ -123,15 +123,23 @@ impl HermesStatus {
     /// The line of the status bar: the state word and the parts that are not
     /// zero; one notice instead when the PDF library is missing.
     pub fn line(&self, lang: Language) -> String {
-        self.joined(lang, |word| {
+        self.joined(lang, true, |word| {
             format!("{} {word}", lang.text(Msg::HermesStatusPrefix))
         })
     }
 
-    /// The line of the activity page while mails are being read: the reading
-    /// leads and the state word follows without the name.
-    pub fn line_reading_mails(&self, lang: Language) -> String {
-        self.joined(lang, |word| {
+    /// The line of the activity page: what Hermes is doing, without the
+    /// waiting and failed counts, which stand there as buttons of their own.
+    pub fn activity_line(&self, lang: Language) -> String {
+        self.joined(lang, false, |word| {
+            format!("{} {word}", lang.text(Msg::HermesStatusPrefix))
+        })
+    }
+
+    /// The activity line while mails are being read: the reading leads and
+    /// the state word follows without the name.
+    pub fn activity_line_reading_mails(&self, lang: Language) -> String {
+        self.joined(lang, false, |word| {
             format!(
                 "{}{SEPARATOR}{word}",
                 lang.text(Msg::HermesStatusReadingMails)
@@ -139,9 +147,22 @@ impl HermesStatus {
         })
     }
 
-    fn joined(&self, lang: Language, lead: impl FnOnce(&str) -> String) -> String {
+    fn joined(
+        &self,
+        lang: Language,
+        with_attention: bool,
+        lead: impl FnOnce(&str) -> String,
+    ) -> String {
         if self.pdf_library_missing {
-            return lang.text(Msg::HermesStatusPdfMissing).to_owned();
+            return lang
+                .text(if cfg!(target_os = "macos") {
+                    Msg::HermesStatusPdfMissingMacos
+                } else if cfg!(target_os = "windows") {
+                    Msg::HermesStatusPdfMissingWindows
+                } else {
+                    Msg::HermesStatusPdfMissing
+                })
+                .to_owned();
         }
         let word = lang.text(match self.word {
             StateWord::Running => Msg::HermesStatusRunning,
@@ -154,8 +175,10 @@ impl HermesStatus {
             Some(lead(word)),
             part(self.working, Msg::HermesStatusWorking),
             part(self.open, Msg::HermesStatusOpen),
-            (self.waiting > 0).then(|| waiting_text(self.waiting, lang)),
-            part(self.failed, Msg::HermesStatusFailed),
+            (with_attention && self.waiting > 0).then(|| waiting_text(self.waiting, lang)),
+            with_attention
+                .then(|| part(self.failed, Msg::HermesStatusFailed))
+                .flatten(),
         ]
         .into_iter()
         .flatten()
@@ -212,11 +235,11 @@ mod tests {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 5, 0, 2), 3, false).unwrap();
         assert_eq!(
             line(status, Language::English),
-            "Hermes running \u{b7} 2 working \u{b7} 5 open \u{b7} 3 wait for you"
+            "Hermes running \u{b7} 2 being processed \u{b7} 5 waiting \u{b7} 3 files wait for your answer"
         );
         assert_eq!(
             line(status, Language::German),
-            "Hermes l\u{e4}uft \u{b7} 2 in Arbeit \u{b7} 5 offen \u{b7} 3 warten auf dich"
+            "Hermes l\u{e4}uft \u{b7} 2 werden verarbeitet \u{b7} 5 warten \u{b7} 3 Dateien warten auf deine Antwort"
         );
         assert_eq!(status.tone(), Tone::Fine);
     }
@@ -225,8 +248,8 @@ mod tests {
     fn nothing_waiting_and_no_worker_busy_is_idle() {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 0, 0, 0), 0, false).unwrap();
         assert_eq!(status.word, StateWord::Idle);
-        assert_eq!(line(status, Language::English), "Hermes idle");
-        assert_eq!(line(status, Language::German), "Hermes ruht");
+        assert_eq!(line(status, Language::English), "Hermes ready");
+        assert_eq!(line(status, Language::German), "Hermes bereit");
     }
 
     #[test]
@@ -234,7 +257,7 @@ mod tests {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 0, 4, 0), 0, false).unwrap();
         assert_eq!(
             line(status, Language::English),
-            "Hermes idle \u{b7} 4 failed"
+            "Hermes ready \u{b7} 4 failed to read"
         );
         assert_eq!(status.tone(), Tone::Failing);
     }
@@ -242,13 +265,29 @@ mod tests {
     #[test]
     fn a_missing_pdf_library_is_one_notice_and_red() {
         let status = HermesStatus::of(&snapshot(RunnerState::Running, 5, 0, 2), 3, true).unwrap();
+        let (english, german) = if cfg!(target_os = "macos") {
+            (
+                "Reinstall ncrs from the App Store or with Homebrew.",
+                "ncrs aus dem App Store oder per Homebrew neu installieren.",
+            )
+        } else if cfg!(target_os = "windows") {
+            (
+                "Reinstall ncrs with the installer.",
+                "ncrs mit dem Installer neu installieren.",
+            )
+        } else {
+            (
+                "Reinstall ncrs with your package manager.",
+                "ncrs über die Paketverwaltung neu installieren.",
+            )
+        };
         assert_eq!(
             line(status, Language::English),
-            "PDF library missing, PDFs are not read"
+            format!("The PDF reader is missing, so PDFs are not searched. {english}")
         );
         assert_eq!(
             line(status, Language::German),
-            "PDF-Bibliothek fehlt, PDFs werden nicht gelesen"
+            format!("Der PDF-Leser fehlt, PDFs werden nicht durchsucht. {german}")
         );
         assert_eq!(status.tone(), Tone::Failing);
     }
@@ -258,7 +297,7 @@ mod tests {
         let queued = HermesStatus::of(&snapshot(RunnerState::Paused, 3, 0, 0), 0, false).unwrap();
         assert_eq!(
             line(queued, Language::English),
-            "Hermes paused \u{b7} 3 open"
+            "Hermes paused \u{b7} 3 waiting"
         );
         assert_eq!(queued.tone(), Tone::Stuck);
         let empty = HermesStatus::of(&snapshot(RunnerState::Paused, 0, 0, 0), 0, false).unwrap();
@@ -275,8 +314,14 @@ mod tests {
 
     #[test]
     fn one_question_is_told_in_the_singular() {
-        assert_eq!(waiting_text(1, Language::German), "1 wartet auf dich");
-        assert_eq!(waiting_text(1, Language::English), "1 waits for you");
+        assert_eq!(
+            waiting_text(1, Language::German),
+            "1 Datei wartet auf deine Antwort"
+        );
+        assert_eq!(
+            waiting_text(1, Language::English),
+            "1 file waits for your answer"
+        );
     }
 
     #[test]
@@ -285,7 +330,7 @@ mod tests {
             HermesStatus::of(&snapshot(RunnerState::Running, 0, 0, 0), 2421, false).unwrap();
         assert_eq!(
             line(status, Language::German),
-            "Hermes ruht \u{b7} 2.421 warten auf dich"
+            "Hermes bereit \u{b7} 2.421 Dateien warten auf deine Antwort"
         );
     }
 }

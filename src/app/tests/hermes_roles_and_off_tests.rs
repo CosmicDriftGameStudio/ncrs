@@ -1,10 +1,9 @@
 use crate::app::*;
-use crate::context_menu::{HermesAction, SubEntry};
+use crate::context_menu::{HermesAction, SubEntry, SubmenuKind};
 use crate::messages::SettingsFeature;
 use iced_test::futures::futures::StreamExt as _;
 use iced_test::runtime::{task, Action};
 use ncrs_config::config::TargetSetting;
-use ncrs_hermes_ui::suggest::SuggestFor;
 use ncrs_index::TargetId;
 use ncrs_intake::SortTarget;
 
@@ -48,14 +47,16 @@ fn submenu_items(app: &mut App) -> Vec<(HermesAction, bool)> {
         index: DOCUMENTS,
     })));
     let menu = app.panels.context_menu.as_mut().unwrap();
-    menu.select_last();
-    assert!(menu.selected_is_hermes());
+    assert!(menu.select_submenu(SubmenuKind::Hermes));
+    assert_eq!(menu.selected_submenu(), Some(SubmenuKind::Hermes));
     menu.open_submenu();
     menu.sub_entries()
         .iter()
         .filter_map(|entry| match entry {
-            SubEntry::Item { action, enabled } => Some((*action, *enabled)),
-            SubEntry::Separator => None,
+            SubEntry::Item {
+                action, enabled, ..
+            } => Some((*action, *enabled)),
+            SubEntry::Separator | SubEntry::File { .. } => None,
         })
         .collect()
 }
@@ -116,7 +117,7 @@ fn a_hermes_command_while_hermes_restarts_says_so_and_opens_nothing() {
     drop(app.update(Message::HermesFile(HermesFileMessage::WatchSource)));
 
     assert!(app.settings_for_test().is_none());
-    assert_eq!(app.notice_for_test(), Some("Hermes restarting …"));
+    assert_eq!(app.notice_for_test(), Some("Hermes restarting…"));
 }
 
 #[tokio::test]
@@ -249,46 +250,4 @@ async fn drive(app: &mut App, first: Task<Message>) {
             }
         }
     }
-}
-
-fn suggested_in_the_chat(folder: &Path) -> ncrs_hermes_chat::Action {
-    ncrs_hermes_chat::Action::SuggestRules {
-        folder: folder.to_path_buf(),
-        pattern: Some("{year}/{kind}/".to_owned()),
-    }
-}
-
-#[tokio::test]
-async fn rules_for_a_folder_that_is_a_target_are_suggested_at_once() {
-    let config = tempfile::tempdir().unwrap();
-    let (mut app, _) = with_a_folder_to_file(&config);
-
-    drop(app.run_hermes_chat_action(suggested_in_the_chat(&config.path().join("Documents"))));
-
-    let suggest = app.hermes.suggest.as_ref().expect("the suggestions");
-    assert_eq!(suggest.subject, SuggestFor::Target(TargetId::main()));
-    assert_eq!(suggest.wish.as_deref(), Some("{year}/{kind}/"));
-    assert!(app.hermes.target_dialog.is_none());
-}
-
-#[tokio::test]
-async fn a_folder_that_is_no_target_becomes_one_before_rules_are_suggested() {
-    let config = tempfile::tempdir().unwrap();
-    let (mut app, source) = with_a_folder_to_file(&config);
-
-    drop(app.run_hermes_chat_action(suggested_in_the_chat(&source)));
-
-    assert!(app.hermes.suggest.is_none());
-    let dialog = app
-        .hermes
-        .target_dialog
-        .as_ref()
-        .expect("the target dialog");
-    assert_eq!(Path::new(&dialog.folder), source);
-    let after = dialog
-        .then_suggest
-        .as_ref()
-        .expect("the suggestions follow");
-    assert_eq!(after.wish.as_deref(), Some("{year}/{kind}/"));
-    assert_eq!(app.hermes.filing_config.targets.len(), 1);
 }

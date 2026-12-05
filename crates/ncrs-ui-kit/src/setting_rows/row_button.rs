@@ -29,6 +29,31 @@ pub enum RowKey<M> {
     /// A row with several buttons: Left and Right choose one, Enter and
     /// Space press it. Left on the first goes back to the list of pages.
     Buttons(Vec<M>),
+    /// A row of buttons whose Backspace presses `remove`: a list entry the user takes away.
+    Removable { buttons: Vec<M>, remove: M },
+    /// A row that folds: Enter and Space press it, Right opens what it holds
+    /// and Left closes it. Left on a closed row goes back to the list of pages.
+    Fold {
+        is_open: bool,
+        press: M,
+        open: M,
+        close: M,
+    },
+    /// A file in a list: Enter presses `press`, Space sends `mark`.
+    Marking { press: M, mark: M },
+    /// A grid of switches under a row that folds (the folders of an account): Left and Right
+    /// choose a cell, Space switches it, Enter folds the row. Left on the first cell folds it too.
+    Grid { cells: Vec<M>, fold: M },
+    /// A color row: Enter and Space press it, Backspace resets it where it can be reset.
+    Color { press: M, reset: Option<M> },
+    /// The tones of an open color picker, `columns` to a line: the arrows move over them and
+    /// choose the tone they land on, Enter takes the choice and Escape drops it.
+    Tones {
+        cells: Vec<M>,
+        columns: usize,
+        apply: M,
+        cancel: M,
+    },
 }
 
 impl<M> RowKey<M> {
@@ -42,6 +67,25 @@ impl<M> RowKey<M> {
             },
             Self::Text(id) => RowKey::Text(id),
             Self::Buttons(messages) => RowKey::Buttons(messages.into_iter().map(wrap).collect()),
+            Self::Removable { buttons, remove } => RowKey::Removable {
+                buttons: buttons.into_iter().map(&wrap).collect(),
+                remove: wrap(remove),
+            },
+            Self::Marking { press, mark } => RowKey::Marking {
+                press: wrap(press),
+                mark: wrap(mark),
+            },
+            Self::Fold {
+                is_open,
+                press,
+                open,
+                close,
+            } => RowKey::Fold {
+                is_open,
+                press: wrap(press),
+                open: wrap(open),
+                close: wrap(close),
+            },
             Self::Dropdown {
                 labels,
                 choices,
@@ -50,6 +94,25 @@ impl<M> RowKey<M> {
                 labels,
                 choices: choices.into_iter().map(wrap).collect(),
                 selected,
+            },
+            Self::Grid { cells, fold } => RowKey::Grid {
+                cells: cells.into_iter().map(&wrap).collect(),
+                fold: wrap(fold),
+            },
+            Self::Color { press, reset } => RowKey::Color {
+                press: wrap(press),
+                reset: reset.map(&wrap),
+            },
+            Self::Tones {
+                cells,
+                columns,
+                apply,
+                cancel,
+            } => RowKey::Tones {
+                cells: cells.into_iter().map(&wrap).collect(),
+                columns,
+                apply: wrap(apply),
+                cancel: wrap(cancel),
             },
         }
     }
@@ -75,6 +138,8 @@ pub struct RowButton<M> {
     pub check: Option<Check>,
     /// The key that presses the button, shown on a small cap after the label.
     pub key: Option<String>,
+    /// What a hover over the button says, for a button without a word of its own.
+    pub tip: Option<String>,
 }
 
 impl<M> RowButton<M> {
@@ -85,6 +150,14 @@ impl<M> RowButton<M> {
             tone,
             check: None,
             key: None,
+            tip: None,
+        }
+    }
+
+    pub fn with_tip(self, tip: impl Into<String>) -> Self {
+        Self {
+            tip: Some(tip.into()),
+            ..self
         }
     }
 
@@ -140,7 +213,7 @@ pub fn button_row<'a, M: Clone + 'a>(
             (Some(_), false, Tone::Primary) => Tone::Secondary,
             _ => button.tone,
         };
-        strip = strip.push(match button.check {
+        let drawn: Element<'a, M> = match button.check {
             Some(state) => {
                 let tick = kit::checkbox(state, button.message.clone(), palette);
                 if is_marked {
@@ -158,6 +231,15 @@ pub fn button_row<'a, M: Clone + 'a>(
                 }
                 None => kit::button(&button.label, button.message.clone(), tone, palette),
             },
+        };
+        strip = strip.push(match &button.tip {
+            Some(tip) => kit::tooltip(
+                drawn,
+                tip.clone(),
+                iced::widget::tooltip::Position::Bottom,
+                palette,
+            ),
+            None => drawn,
         });
     }
     strip.into()

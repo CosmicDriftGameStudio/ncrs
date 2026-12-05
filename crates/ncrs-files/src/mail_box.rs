@@ -8,10 +8,11 @@ use std::time::SystemTime;
 use iced::Element;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::file_mail_box::{
-    file_mail_box, mail_box_dim, mail_box_keys, mail_box_pick, mail_box_reason, mail_box_steps,
+    file_mail_box, mail_box_apart, mail_box_dim, mail_box_keys, mail_box_pick, mail_box_reason,
+    mail_box_steps,
 };
 use ncrs_ui_kit::format::clock_minutes;
-use ncrs_ui_kit::kit::Icon;
+use ncrs_ui_kit::kit::{Icon, Tone};
 use ncrs_ui_kit::palette::Palette;
 
 use crate::action::Action;
@@ -87,6 +88,15 @@ impl MailStep {
             MailStep::RemoveFromIndex => Msg::SearchMailRemoveFromIndex,
             MailStep::OpenAccounts => Msg::MailViewOpenAccounts,
         }
+    }
+}
+
+fn step_text(step: MailStep, block: &MailBlock, lang: Language) -> String {
+    match (step, block) {
+        (MailStep::ReadLabels, MailBlock::UnreadLabel { label }) => {
+            fill_template(lang.text(Msg::FileMailBoxReadLabel), &[("{label}", label)])
+        }
+        _ => lang.text(step.label()).to_owned(),
     }
 }
 
@@ -279,16 +289,25 @@ pub fn mail_box_view<'a>(
                     .steps()
                     .iter()
                     .map(|&step| {
+                        let tone = if step == MailStep::RemoveFromIndex {
+                            Tone::Danger
+                        } else {
+                            Tone::Secondary
+                        };
                         (
-                            lang.text(step.label()).to_owned(),
+                            step_text(step, block, lang),
                             MailBoxMessage::Step(step),
+                            tone,
                         )
                     })
                     .collect(),
                 palette,
             ));
             if let Some(other) = also {
-                lines.push(mail_box_dim(trace_line(other, true, today, lang), palette));
+                lines.push(mail_box_apart(mail_box_dim(
+                    trace_line(other, true, today, lang),
+                    palette,
+                )));
             }
             file_mail_box(name, true, lines, palette)
         }
@@ -310,7 +329,6 @@ pub fn mail_box_view<'a>(
                     Some(MailBoxMessage::SendByMail),
                     palette,
                 ),
-                mail_box_dim(lang.text(Msg::FileMailBoxNeither).to_owned(), palette),
             ],
             palette,
         ),
@@ -392,19 +410,22 @@ fn reason_line<'a>(
             palette,
         ),
         MailBlock::Unreachable { reason, .. } => {
-            let mut sentence = fill_template(
-                lang.text(Msg::FileMailBoxUnreachable),
-                &[("{account}", &trace.account)],
-            );
-            if let Some(detail) = reason {
-                sentence = format!("{sentence} · {detail}");
-            }
+            let sentence = match reason {
+                Some(detail) => fill_template(
+                    lang.text(Msg::FileMailBoxAccountReason),
+                    &[("{account}", &trace.account), ("{reason}", detail)],
+                ),
+                None => fill_template(
+                    lang.text(Msg::FileMailBoxUnreachable),
+                    &[("{account}", &trace.account)],
+                ),
+            };
             mail_box_reason(
                 Icon::TriangleAlert,
                 palette.error,
                 sentence,
                 palette.error,
-                None,
+                Some(lang.text(Msg::FileMailBoxUnreachableNote).to_owned()),
                 palette,
             )
         }

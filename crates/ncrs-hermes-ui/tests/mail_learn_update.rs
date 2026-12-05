@@ -60,6 +60,7 @@ fn with_ctx<R>(step: impl FnOnce(&Ctx<'_>) -> R) -> R {
         cursor_row: None,
         overlay_open: false,
         action_sources: Vec::new(),
+        mail_folders: Vec::new(),
     };
     step(&ctx)
 }

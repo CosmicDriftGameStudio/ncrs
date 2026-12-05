@@ -258,3 +258,29 @@ pub fn result_row<'a, M: Clone + 'a>(result: ResultRow<M>, palette: &Palette) ->
     .style(theme::menu_item(palette, result.chosen))
     .into()
 }
+
+/// The signs a file of a plan tree carries in its lead column or its trail.
+pub const SIGN_NEW: &str = "+";
+pub const SIGN_SAME_CONTENT: &str = "=";
+pub const SIGN_OLD_NAME: &str = "\u{2190}";
+pub const SIGN_WAITING: &str = "?";
+pub const SIGN_OF_THE_MAIL: &str = "\u{25c2}";
+pub const SIGN_DONE: &str = "\u{2713}";
+
+/// The line in the head of a plan tree that says what each sign means: a sign in the ink of the
+/// text, its words dim, wrapping with the pane.
+pub fn tree_legend<'a, M: 'a>(entries: &[(&str, &str)], palette: &Palette) -> Element<'a, M> {
+    let mut spans: Vec<iced::widget::text::Span<'a, (), iced::Font>> = Vec::new();
+    for (at, (sign, words)) in entries.iter().enumerate() {
+        if at > 0 {
+            spans.push(iced::widget::span("  \u{b7}  ".to_owned()).color(palette.dim_text));
+        }
+        spans.push(iced::widget::span((*sign).to_owned()).color(palette.text));
+        spans.push(iced::widget::span(format!(" {words}")).color(palette.dim_text));
+    }
+    iced::widget::rich_text(spans)
+        .size(font_size::SMALL)
+        .wrapping(Wrapping::WordOrGlyph)
+        .width(Length::Fill)
+        .into()
+}

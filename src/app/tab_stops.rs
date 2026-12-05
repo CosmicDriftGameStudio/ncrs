@@ -22,7 +22,6 @@ pub(in crate::app) struct OpenPages {
     pub mail: bool,
     /// The open Git tabs, in the order they were opened.
     pub git: Vec<GitTabId>,
-    pub hermes: bool,
 }
 
 impl OpenPages {
@@ -38,7 +37,6 @@ impl OpenPages {
             ShownTab::Space => self.space,
             ShownTab::Mail => self.mail,
             ShownTab::Git(id) => self.git.contains(&id),
-            ShownTab::Hermes => self.hermes,
         }
     }
 }
@@ -62,7 +60,6 @@ impl OpenPages {
         TABS_BEFORE_GIT
             .into_iter()
             .chain(self.git.iter().map(|id| ShownTab::Git(*id)))
-            .chain([ShownTab::Hermes])
             .filter(|tab| self.is_open(*tab))
             .collect()
     }
@@ -78,7 +75,7 @@ const SHOWN_BEFORE_GIT: [ShownTab; 6] = [
     ShownTab::Space,
     ShownTab::Mail,
 ];
-const SHOWN_AFTER_GIT: [ShownTab; 3] = [ShownTab::Hermes, ShownTab::Monitor, ShownTab::Settings];
+const SHOWN_AFTER_GIT: [ShownTab; 2] = [ShownTab::Monitor, ShownTab::Settings];
 
 /// The tab after `current` among the open ones; the panels are always open.
 pub(in crate::app) fn next_stop(
@@ -133,12 +130,26 @@ impl App {
         if self.hermes_dialog_keys() == HermesDialogKeys::Target {
             return next_target_field();
         }
+        let picker_open = self.shown_tab == ShownTab::Settings
+            && self
+                .settings
+                .page
+                .as_ref()
+                .is_some_and(|page| page.look.picker.is_some());
+        if picker_open {
+            return self.tab_in_color_picker(field_focused);
+        }
         if self.shown_tab != ShownTab::Settings || field_focused {
             return in_widgets();
         }
         let Some(page) = self.settings.page.as_ref() else {
             return Task::none();
         };
+        if page.focus.area == ncrs_settings::focus::Area::Rows
+            && page.feature == crate::messages::SettingsFeature::Activity
+        {
+            return self.switch_activity_view();
+        }
         let key = match page.focus.area {
             ncrs_settings::focus::Area::Pages => FocusKey::Right,
             ncrs_settings::focus::Area::Rows => FocusKey::Escape,
@@ -146,12 +157,27 @@ impl App {
         self.settings_focus_key(key)
     }
 
+    /// Tab in an open color picker walks between its tones and its hex field.
+    fn tab_in_color_picker(&mut self, field_focused: bool) -> Task<Message> {
+        let Some(focus) = self.settings.page.as_ref().map(|page| page.focus) else {
+            return Task::none();
+        };
+        let into_field = !field_focused;
+        let set = self.update_settings(SettingsMessage::SetFocus(ncrs_settings::focus::Focus {
+            field: into_field,
+            ..focus
+        }));
+        let field_task = if into_field {
+            operation::focus(ncrs_ui_kit::color_picker::COLOR_PICKER_HEX_FIELD_ID)
+        } else {
+            release_focus()
+        };
+        Task::batch([set, field_task])
+    }
+
     pub(in crate::app) fn switch_tab(&mut self, direction: TabDirection) -> Task<Message> {
         let target = next_stop(&self.open_pages(), self.shown_tab, direction);
         self.shown_tab = target;
-        if target == ShownTab::Hermes {
-            return ncrs_hermes_chat::focus_input();
-        }
         Task::none()
     }
 }
@@ -172,7 +198,7 @@ fn next_target_field() -> Task<Message> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ShownTab::{Hermes, Monitor, Notes, Panels, Settings, Viewer};
+    use ShownTab::{Monitor, Notes, Panels, Settings, Viewer};
     use TabDirection::{Backward, Forward};
 
     const ALL: OpenPages = OpenPages {
@@ -185,7 +211,6 @@ mod tests {
         space: false,
         mail: false,
         git: Vec::new(),
-        hermes: true,
     };
     const NONE: OpenPages = OpenPages {
         settings: false,
@@ -197,7 +222,6 @@ mod tests {
         space: false,
         mail: false,
         git: Vec::new(),
-        hermes: false,
     };
 
     #[test]
@@ -212,10 +236,8 @@ mod tests {
         assert_eq!(next_stop(&ALL, Settings, Forward), Monitor);
         assert_eq!(next_stop(&ALL, Monitor, Forward), Viewer);
         assert_eq!(next_stop(&ALL, Viewer, Forward), Notes);
-        assert_eq!(next_stop(&ALL, Notes, Forward), Hermes);
-        assert_eq!(next_stop(&ALL, Hermes, Forward), Panels);
-        assert_eq!(next_stop(&ALL, Panels, Backward), Hermes);
-        assert_eq!(next_stop(&ALL, Hermes, Backward), Notes);
+        assert_eq!(next_stop(&ALL, Notes, Forward), Panels);
+        assert_eq!(next_stop(&ALL, Panels, Backward), Notes);
         assert_eq!(next_stop(&ALL, Notes, Backward), Viewer);
         assert_eq!(next_stop(&ALL, Viewer, Backward), Monitor);
         assert_eq!(next_stop(&ALL, Monitor, Backward), Settings);
@@ -227,15 +249,13 @@ mod tests {
             monitor: true,
             ..NONE
         };
-        let chat_and_settings = OpenPages {
+        let settings_only = OpenPages {
             settings: true,
-            hermes: true,
             ..NONE
         };
         assert_eq!(next_stop(&monitor_only, Panels, Forward), Monitor);
-        assert_eq!(next_stop(&chat_and_settings, Settings, Forward), Hermes);
-        assert_eq!(next_stop(&chat_and_settings, Panels, Backward), Hermes);
-        assert_eq!(next_stop(&chat_and_settings, Hermes, Backward), Settings);
+        assert_eq!(next_stop(&settings_only, Settings, Forward), Panels);
+        assert_eq!(next_stop(&settings_only, Panels, Backward), Settings);
     }
 
     #[test]
@@ -244,14 +264,13 @@ mod tests {
         let second = ShownTab::Git(GitTabId(7));
         let pages = OpenPages {
             notes: true,
-            hermes: true,
             git: vec![GitTabId(4), GitTabId(7)],
             ..NONE
         };
         assert_eq!(next_stop(&pages, Notes, Forward), first);
         assert_eq!(next_stop(&pages, first, Forward), second);
-        assert_eq!(next_stop(&pages, second, Forward), Hermes);
-        assert_eq!(next_stop(&pages, Hermes, Backward), second);
+        assert_eq!(next_stop(&pages, second, Forward), Panels);
+        assert_eq!(next_stop(&pages, Panels, Backward), second);
         assert_eq!(next_stop(&pages, second, Backward), first);
         assert_eq!(next_stop(&pages, first, Backward), Notes);
     }

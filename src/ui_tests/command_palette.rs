@@ -55,7 +55,7 @@ fn a_rebound_key_is_shown_in_the_box() {
 fn typing_in_the_field_filters_the_list() {
     let mut app = App::with_fixed_panels().in_language(Language::EnglishFuturama);
     open(&mut app);
-    assert!(shows(&app, "Enter"));
+    assert!(shows(&app, "F5"));
     let mut sim = simulator(&app);
     sim.click(iced_selector::id("command-palette-query"))
         .expect("the query field");
@@ -69,7 +69,7 @@ fn typing_in_the_field_filters_the_list() {
     assert_eq!(palette.hits().count(), 1);
     let marked = &palette.hits().next().unwrap().theme_highlight;
     assert!(!marked.is_empty(), "nothing is highlighted");
-    assert!(!shows(&app, "Enter"), "the filter left Open in the list");
+    assert!(!shows(&app, "F5"), "the filter left Copy in the list");
 }
 
 #[test]

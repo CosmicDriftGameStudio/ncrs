@@ -3,7 +3,7 @@
 
 use iced::widget::text::Wrapping;
 use iced::widget::{container, row, text, Column, Row};
-use iced::{alignment, Border, Element, Length};
+use iced::{alignment, Border, Color, Element, Length};
 
 use crate::kit::{self, Check};
 use crate::palette::Palette;
@@ -17,6 +17,8 @@ pub struct FolderCell<M> {
     /// The word after the count of a folder that is not read.
     pub left_out: String,
     pub on_toggle: M,
+    /// The keyboard is on this cell: it gets a frame.
+    pub focused: bool,
 }
 
 fn cell<'a, M: Clone + 'a>(folder: FolderCell<M>, palette: &Palette) -> Element<'a, M> {
@@ -45,10 +47,26 @@ fn cell<'a, M: Clone + 'a>(folder: FolderCell<M>, palette: &Palette) -> Element<
             palette.dim_text,
         ));
     }
-    line.spacing(spacing::M)
-        .align_y(alignment::Vertical::Center)
-        .width(Length::FillPortion(1))
-        .into()
+    let frame = if folder.focused {
+        palette.text
+    } else {
+        Color::TRANSPARENT
+    };
+    container(
+        line.spacing(spacing::M)
+            .align_y(alignment::Vertical::Center),
+    )
+    .padding(spacing::XS)
+    .width(Length::FillPortion(1))
+    .style(move |_| container::Style {
+        border: Border {
+            color: frame,
+            width: 1.0,
+            radius: theme::radius::CORNER.into(),
+        },
+        ..container::Style::default()
+    })
+    .into()
 }
 
 pub fn folder_grid<'a, M: Clone + 'a>(

@@ -70,6 +70,9 @@ fn check_words(state: &State, line: &Line, ctx: ViewCtx<'_>) -> Option<String> {
         | CatalogId::CargoTargetHome
         | CatalogId::CargoRegistryCache
         | CatalogId::DerivedData => Some(ctx.lang.text(Msg::SpaceLogCheckNoBuild).to_owned()),
+        CatalogId::UnavailableSimulators => {
+            Some(ctx.lang.text(Msg::SpaceLogCheckNoSimulator).to_owned())
+        }
         _ => id.tools().first().map(|tool| {
             fill_template(ctx.lang.text(Msg::SpaceLogCheckNoTool), &[("{tool}", tool)])
         }),

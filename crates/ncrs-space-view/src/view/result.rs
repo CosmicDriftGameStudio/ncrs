@@ -3,19 +3,21 @@
 
 use iced::widget::{row, Space};
 use iced::{alignment, Element, Length};
-use ncrs_i18n::Msg;
+use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
 use ncrs_ui_kit::banded_head::banded_head;
+use ncrs_ui_kit::format::{ellipsize_middle, shown_path, size_compact_gb};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_text::{page_heading, page_line};
+use ncrs_ui_kit::summary_head::{summary_head, SummaryHead, SummaryProgress};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use crate::confirm::ConfirmKind;
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::shortcuts::Shortcut;
-use crate::state::{ResultState, State};
-use crate::texts::{fill_count, fill_size, took_text};
+use crate::state::{ResultState, Running, State};
+use crate::texts::{fill_count, fill_size, measure_step_text, time_left, took_text};
 
 fn title(done: &ResultState, ctx: ViewCtx<'_>) -> &'static str {
     ctx.lang.text(match done.kind {
@@ -25,6 +27,74 @@ fn title(done: &ResultState, ctx: ViewCtx<'_>) -> &'static str {
     })
 }
 
+/// The width of the folder that is measured now, in the line under the bar.
+const CURRENT_FOLDER_CHARS: usize = 60;
+
+/// What the list says before any delete: how much the ticked rows free, what is measured, and,
+/// while the measure runs, how far it is and on which folder. One button deletes what is ticked.
+pub fn summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let palette = ctx.palette;
+    let idle = state.running().is_none();
+    let measured: u64 = state
+        .rows()
+        .iter()
+        .fold(0, |sum: u64, row| sum.saturating_add(row.bytes));
+    let (status, progress) = match (state.failure(), state.measuring(), state.scan()) {
+        (Some(failure), _, _) => (failure.to_owned(), None),
+        (None, Some(measuring), _) => {
+            let counted = &measuring.progress;
+            let left = time_left(measuring.started, ctx.now, counted.done, counted.total);
+            let current = counted.current.as_ref().map(|current| {
+                ellipsize_middle(&shown_path(current, ctx.home), CURRENT_FOLDER_CHARS)
+            });
+            let detail = if counted.total == 0 {
+                String::new()
+            } else {
+                measure_step_text(
+                    counted.done,
+                    counted.total,
+                    left,
+                    current.as_deref(),
+                    ctx.lang,
+                )
+            };
+            (
+                fill_size(Msg::SpaceSummaryMeasuring, counted.bytes, ctx.lang),
+                Some(SummaryProgress {
+                    fraction: counted.done as f32 / counted.total.max(1) as f32,
+                    detail,
+                }),
+            )
+        }
+        (None, None, Some(scan)) => (
+            fill_template(
+                ctx.lang.text(Msg::SpaceSummaryMeasured),
+                &[
+                    ("{size}", &size_compact_gb(measured, ctx.lang)),
+                    ("{took}", &took_text(scan.took, ctx.lang)),
+                ],
+            ),
+            None,
+        ),
+        (None, None, None) => (String::new(), None),
+    };
+    summary_head(
+        SummaryHead {
+            figure: fill_size(Msg::SpaceSummaryFigure, state.chosen_bytes(), ctx.lang),
+            figure_ink: palette.success,
+            status,
+            progress,
+            action: kit::key_button(
+                ctx.lang.text(Msg::SpaceDeleteChosen),
+                &ctx.keys.label(Shortcut::DeleteSafe),
+                (idle && state.chosen_count() > 0).then_some(Message::DeleteSafe),
+                Tone::Primary,
+                palette,
+            ),
+        },
+        palette,
+    )
+}
 pub fn banner<'a>(
     state: &'a State,
     done: &'a ResultState,
@@ -66,13 +136,28 @@ pub fn banner<'a>(
     .spacing(spacing::XXL)
     .align_y(alignment::Vertical::Center);
     line = line.push(Space::new().width(Length::Fill));
-    let idle = !state.is_measuring() && state.running().is_none();
+    let idle = state.running().is_none();
     if skipped > 0 {
         line = line.push(kit::key_button(
             ctx.lang.text(Msg::SpaceRetrySkipped),
             &ctx.keys.label(Shortcut::Retry),
             idle.then_some(Message::Retry),
             Tone::Secondary,
+            palette,
+        ));
+    }
+    let others = state
+        .chosen_count()
+        .saturating_sub(state.open_ticked_count(Group::Worktrees));
+    if others > 0 {
+        let bytes = state
+            .chosen_bytes()
+            .saturating_sub(state.open_ticked_bytes(Group::Worktrees));
+        line = line.push(kit::key_button(
+            &fill_size(Msg::SpaceConfirmButton, bytes, ctx.lang),
+            &ctx.keys.label(Shortcut::DeleteSafe),
+            idle.then_some(Message::DeleteSafe),
+            Tone::Primary,
             palette,
         ));
     }
@@ -96,5 +181,40 @@ pub fn banner<'a>(
         Tone::Secondary,
         palette,
     ));
+    banded_head(line, palette)
+}
+
+/// The banner while the delete runs: what it has freed so far and how many folders are done.
+/// The list under it shows what became of each folder, live.
+pub fn running_banner<'a>(running: &'a Running, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let palette = ctx.palette;
+    let figure = |text: String, ink| page_line(text, font_size::BODY, ink);
+    let line = row![
+        page_heading(ctx.lang.text(Msg::SpaceRunTitle), palette),
+        figure(
+            fill_size(Msg::SpaceRunFreed, running.freed(), ctx.lang),
+            palette.success
+        ),
+        figure(
+            fill_template(
+                ctx.lang.text(Msg::SpaceRunCount),
+                &[
+                    ("{done}", &running.done.to_string()),
+                    ("{total}", &running.total.to_string()),
+                ],
+            ),
+            palette.text
+        ),
+        Space::new().width(Length::Fill),
+        kit::key_button(
+            ctx.lang.text(Msg::SpaceRunStop),
+            ctx.lang.text(Msg::SpaceKeyNameEscape),
+            Some(Message::Escape),
+            Tone::Secondary,
+            palette,
+        ),
+    ]
+    .spacing(spacing::XXL)
+    .align_y(alignment::Vertical::Center);
     banded_head(line, palette)
 }

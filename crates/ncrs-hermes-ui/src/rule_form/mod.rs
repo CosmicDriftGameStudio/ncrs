@@ -11,11 +11,14 @@ use ncrs_index::{
 };
 
 use crate::condition_editor::{ConditionEditor, ConditionProblem, NEW_CONDITION_KINDS};
+use crate::ctx::MailFolderChoice;
 use crate::message::RuleFormMessage;
 pub use ncrs_filing::rules_work::RuleSave;
 use ncrs_filing::rules_work::{RuleTry, SortTry};
 use ncrs_filing::sorting::MailTry;
 use ncrs_intake::unknown_placeholder;
+
+pub mod subfolder;
 
 /// A pattern block chip adds `{name}` to the end of the pattern.
 pub fn chip_text(name: &str) -> String {
@@ -78,6 +81,8 @@ pub struct RuleForm {
     pub tag_input_open: bool,
     /// The pattern as typed: folders and the file name, blocks in braces.
     pub pattern: String,
+    /// The folder below the target as typed; the filing pattern follows it.
+    pub subfolder: String,
     /// The target the rule belongs to.
     pub destination: TargetId,
     pub saving: bool,
@@ -104,6 +109,34 @@ pub struct RuleForm {
     pub mail_proposal: Option<MailProposal>,
     /// The dry run over the mails of `mail_proposal`; `None` while it is not answered.
     pub mail_try: Option<Result<MailTry, String>>,
+    /// The block whose chip the pointer is over, or that was added last.
+    pub focused_block: Option<&'static str>,
+    /// "Für Mails" is unfolded.
+    pub mail_open: bool,
+    /// The folders of the mail account of the rule; empty when none is known, then the folder is typed.
+    pub mail_folders: Vec<MailFolderChoice>,
+    /// The red place the last refused save pointed to.
+    pub last_red_spot: Option<RedSpot>,
+}
+
+/// The first place of the form that is marked red.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RedSpot {
+    /// The value field of the condition row.
+    Condition(usize),
+    Pattern,
+}
+
+/// Conditions that are about a mail and not about a document.
+fn asks_about_mail(kind: ConditionKind) -> bool {
+    matches!(
+        kind,
+        ConditionKind::MailFrom
+            | ConditionKind::Subject
+            | ConditionKind::AttachmentName
+            | ConditionKind::Account
+            | ConditionKind::MailFolder
+    )
 }
 
 /// The mail rule a form was opened for: who it is for and the rule as it was proposed, to count
@@ -229,15 +262,24 @@ impl RuleForm {
         pattern: &str,
         destination: TargetId,
     ) -> Self {
+        let mail_open = conditions
+            .list
+            .iter()
+            .any(|condition| asks_about_mail(condition.kind));
         Self {
             target,
             name: String::new(),
             conditions: ConditionEditor::new(conditions, &NEW_CONDITION_KINDS, true),
+            focused_block: None,
+            mail_folders: Vec::new(),
+            last_red_spot: None,
+            mail_open,
             kept_kind: None,
             tags: BTreeSet::new(),
             tag_input: String::new(),
             tag_input_open: false,
             pattern: pattern.to_owned(),
+            subfolder: String::new(),
             destination,
             saving: false,
             initial: None,
@@ -266,6 +308,9 @@ impl RuleForm {
             &spec.filing_pattern,
             rule.target.clone(),
         );
+        let (subfolder, pattern) = subfolder::split(&spec.filing_pattern);
+        form.subfolder = subfolder;
+        form.pattern = pattern;
         form.name = spec.name.clone().unwrap_or_default();
         form.kept_kind = spec.kind.clone();
         form.tags = spec.tags.clone();
@@ -276,6 +321,7 @@ impl RuleForm {
     pub fn with_mail(mut self, mail: &RuleMail) -> Self {
         self.mail_move_to = mail.move_to_folder.clone().unwrap_or_default();
         self.mail_move_on = !self.mail_move_to.is_empty();
+        self.mail_open |= self.mail_move_on;
         self.stage = mail.stage;
         self.unchanged_oks = mail.unchanged_oks;
         self.initial_mail = (self.mail_move_to.clone(), self.stage);
@@ -315,7 +361,26 @@ impl RuleForm {
             RuleFormMessage::Name(name) => self.name = name,
             RuleFormMessage::Condition(edit) => self.conditions.apply(edit),
             RuleFormMessage::Pattern(text) => self.pattern = text,
-            RuleFormMessage::PatternChip(name) => self.pattern.push_str(&chip_text(name)),
+            RuleFormMessage::Subfolder(text) => self.subfolder = text,
+            RuleFormMessage::PatternChip(name) => {
+                self.pattern.push_str(&chip_text(name));
+                self.focused_block = Some(name);
+            }
+            RuleFormMessage::FocusBlock(block) => {
+                self.focused_block = block;
+                return;
+            }
+            RuleFormMessage::ToggleMailSection => {
+                self.mail_open = !self.mail_open;
+                return;
+            }
+            RuleFormMessage::FixUnknownBlock(name) => {
+                if let Some(unknown) = unknown_placeholder(&self.pattern) {
+                    self.pattern = self
+                        .pattern
+                        .replacen(&chip_text(&unknown), &chip_text(name), 1);
+                }
+            }
             RuleFormMessage::Destination(target) => self.destination = target,
             RuleFormMessage::TagInput(typed) => self.tag_input = typed,
             RuleFormMessage::OpenTagInput => self.tag_input_open = true,
@@ -353,7 +418,11 @@ impl RuleForm {
             RuleFormMessage::RemoveTag(tag) => {
                 self.tags.remove(&tag);
             }
-            RuleFormMessage::Save | RuleFormMessage::Cancel | RuleFormMessage::Saved { .. } => {
+            RuleFormMessage::Save
+            | RuleFormMessage::Cancel
+            | RuleFormMessage::ChooseSubfolder
+            | RuleFormMessage::SubfolderPicked(_)
+            | RuleFormMessage::Saved { .. } => {
                 return;
             }
         }
@@ -436,10 +505,30 @@ impl RuleForm {
             extract_amount: kept.and_then(|spec| spec.extract_amount.clone()),
             kind: self.kept_kind.clone(),
             tags: self.tags.clone(),
-            filing_pattern: self.pattern.trim().to_owned(),
+            filing_pattern: self.full_pattern(),
             confirmed: kept.is_none_or(|spec| spec.confirmed),
             enabled: kept.is_none_or(|spec| spec.enabled),
         }
+    }
+
+    /// The pattern as stored: the subfolder, then the pattern.
+    pub fn full_pattern(&self) -> String {
+        subfolder::join(&self.subfolder, self.pattern.trim())
+    }
+
+    /// The subfolder as it is stored, without what a path cannot hold.
+    pub fn subfolder_cleaned(&self) -> String {
+        subfolder::clean(&self.subfolder)
+    }
+
+    /// Takes the folder the chooser gave; `false` when it lies outside the target.
+    pub fn subfolder_picked(&mut self, root: &std::path::Path, picked: &std::path::Path) -> bool {
+        let Some(relative) = subfolder::below(root, picked) else {
+            return false;
+        };
+        self.subfolder = relative;
+        self.failure = None;
+        true
     }
 
     fn save_was_tried(&self) -> bool {
@@ -453,6 +542,78 @@ impl RuleForm {
             no_target: self.save_was_tried() && self.pattern.trim().is_empty(),
             unknown_placeholder: unknown_placeholder(&self.pattern),
         }
+    }
+
+    /// How many places of the form are marked red at the moment.
+    pub fn error_count(&self) -> usize {
+        let problems = self.problems();
+        problems.conditions.iter().flatten().count()
+            + usize::from(problems.no_condition)
+            + usize::from(problems.no_target)
+            + usize::from(problems.unknown_placeholder.is_some())
+    }
+
+    /// Keeps the folders of the mail account this rule is about, if any.
+    pub fn offer_mail_folders(&mut self, all: &[MailFolderChoice]) {
+        let account = self
+            .mail_proposal
+            .as_ref()
+            .map(|proposal| proposal.account.as_str())
+            .or_else(|| {
+                self.conditions
+                    .rows
+                    .iter()
+                    .find(|condition| condition.kind == ConditionKind::Account)
+                    .map(|condition| condition.value.trim())
+            });
+        self.mail_folders = all
+            .iter()
+            .filter(|choice| Some(choice.account.as_str()) == account)
+            .cloned()
+            .collect();
+    }
+
+    /// Some condition asks about the mail and not about the document.
+    pub fn asks_about_mail(&self) -> bool {
+        self.conditions
+            .rows
+            .iter()
+            .any(|condition| asks_about_mail(condition.kind))
+    }
+
+    /// Every place of the form that is marked red, from the top.
+    pub fn red_spots(&self) -> Vec<RedSpot> {
+        let problems = self.problems();
+        let mut spots: Vec<RedSpot> = problems
+            .conditions
+            .iter()
+            .enumerate()
+            .filter(|(_, problem)| problem.is_some())
+            .map(|(row, _)| RedSpot::Condition(row))
+            .collect();
+        if problems.no_target || problems.unknown_placeholder.is_some() {
+            spots.push(RedSpot::Pattern);
+        }
+        spots
+    }
+
+    /// Where a refused save points to: the first red place.
+    pub fn first_red_spot(&self) -> Option<RedSpot> {
+        self.red_spots().first().copied()
+    }
+
+    /// The red place after the one the last refused save pointed to; the first after the last.
+    pub fn next_red_spot(&mut self) -> Option<RedSpot> {
+        let spots = self.red_spots();
+        let after = self
+            .last_red_spot
+            .and_then(|last| spots.iter().position(|spot| *spot == last));
+        let next = spots
+            .get(after.map_or(0, |at| at + 1))
+            .or_else(|| spots.first())
+            .copied();
+        self.last_red_spot = next;
+        next
     }
 
     /// Whether the form differs from the rule it shows. A form for a rule that

@@ -17,10 +17,12 @@ mod hermes_protocol;
 #[cfg(all(test, feature = "media-tools"))]
 mod repos_scene;
 #[cfg(all(test, feature = "media-tools"))]
+mod screenshot_mail;
+#[cfg(all(test, feature = "media-tools"))]
 mod screenshot_scenes;
 #[cfg(all(test, feature = "media-tools"))]
 mod screenshot_tests;
-#[cfg(test)]
+#[cfg(all(test, feature = "media-tools"))]
 mod shot_file;
 #[cfg(all(test, feature = "media-tools"))]
 mod trailer;

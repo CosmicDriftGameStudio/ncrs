@@ -3,6 +3,7 @@
 
 mod body;
 mod filing;
+mod filing_plan;
 mod filing_tree;
 mod list;
 mod notice;
@@ -17,7 +18,7 @@ use iced::widget::{column, container, row, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
-use ncrs_ui_kit::conflict_dialog::{conflict_dialog, ConflictDialog};
+use ncrs_ui_kit::conflict_dialog::{conflict_dialog, ConflictDialog, ConflictEntry};
 use ncrs_ui_kit::format::{ellipsize_end, estimated_text_width, grouped};
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::hermes_state::HermesFileState;
@@ -36,8 +37,8 @@ use crate::message::{Message, Scope};
 use crate::shortcuts::Shortcut;
 use crate::source::AccountState;
 use crate::state::{
-    DeleteAsk, MovePicker, Pane, PickerPurpose, RowMenu, SaveConflict, State, CONFLICT_ALL,
-    CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
+    ConfirmPurpose, DeleteAsk, MovePicker, Pane, PickerPurpose, RowMenu, SaveAsk, SaveConflict,
+    State, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 use crate::texts::{failure_text, fill};
 
@@ -61,7 +62,6 @@ pub fn tab_title(state: &State, ctx: ViewCtx<'_>) -> String {
 }
 
 const SCROLL_KEYS: &str = "\u{2191}\u{2193} Bild\u{2191}\u{2193}";
-const MENU_KEY: &str = "\u{2325}";
 
 fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     let own = |shortcut: Shortcut| (ctx.keys.label(shortcut), shortcut.label_message());
@@ -74,7 +74,6 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
     if state.compose().is_some() {
         return vec![
             (compose::send_key_label(), Msg::MailViewComposeSend),
-            ("F2".to_owned(), Msg::MailViewComposeHermesText),
             (ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose),
         ];
     }
@@ -96,8 +95,10 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
                 Msg::MailViewKeyCopy,
             ),
             own(Shortcut::Reply),
-            own(Shortcut::AskHermes),
-            (MENU_KEY.to_owned(), Msg::MailViewHintMenu),
+            (
+                ncrs_ui_kit::format::menu_key_label().to_owned(),
+                Msg::MailViewHintMenu,
+            ),
             ("Tab".to_owned(), Msg::MailViewKeySwitchView),
             (
                 ESCAPE_KEY.to_owned(),
@@ -181,14 +182,33 @@ pub fn side_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, String)> {
             ctx.lang.text(Msg::MailViewKeyUndo).to_owned(),
         )
     });
-    undo.into_iter()
+    let choosing = state
+        .filing
+        .as_ref()
+        .is_some_and(|ask| ask.mail_at_the_bar().is_some())
+        .then(|| {
+            [
+                (
+                    "1\u{2013}3".to_owned(),
+                    ctx.lang.text(Msg::MailViewPlanHintChoose).to_owned(),
+                ),
+                (
+                    "\u{2191}\u{2193}".to_owned(),
+                    ctx.lang.text(Msg::MailViewPlanHintNext).to_owned(),
+                ),
+            ]
+        })
+        .into_iter()
+        .flatten();
+    choosing
+        .chain(undo)
         .chain([
             (
                 ctx.keys.label(Shortcut::Reply),
                 ctx.lang.text(Msg::MailViewKeyReply).to_owned(),
             ),
             (
-                "\u{2325}".to_owned(),
+                ncrs_ui_kit::format::menu_key_label().to_owned(),
                 ctx.lang.text(Msg::MailViewHintMenu).to_owned(),
             ),
             (
@@ -308,7 +328,7 @@ pub fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message
             line,
             right: right.as_deref(),
         },
-        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskHermes)
+        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::OpenSpace)
             .map(|warning| warning.with_key(ctx.space_key)),
         ctx.palette,
     )
@@ -353,6 +373,9 @@ fn panels<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    if let ConfirmPurpose::SaveAttachments(save) = &ask.purpose {
+        return save_dialog(ask, save, ctx);
+    }
     confirm_dialog(
         Confirm {
             title: if ask.mails.len() > 1 {
@@ -362,7 +385,13 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
                     &[("{count}", &ask.mails.len().to_string())],
                 )
             } else {
-                ctx.lang.text(Msg::DeleteTitleTrash).to_owned()
+                ctx.lang
+                    .text(if cfg!(target_os = "windows") {
+                        Msg::DeleteTitleTrashWindows
+                    } else {
+                        Msg::DeleteTitleTrash
+                    })
+                    .to_owned()
             },
             body: if ask.mails.len() > 1 {
                 fill(
@@ -383,13 +412,18 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
                     ],
                 )
             },
+            note: None,
             list: None,
             cancel: ConfirmButton {
                 label: ctx.lang.text(Msg::DialogCancel),
                 key: Some(ESCAPE_KEY.to_owned()),
             },
             confirm: ConfirmButton {
-                label: ctx.lang.text(Msg::DeleteConfirmTrash),
+                label: ctx.lang.text(if cfg!(target_os = "windows") {
+                    Msg::DeleteConfirmTrashWindows
+                } else {
+                    Msg::DeleteConfirmTrash
+                }),
                 key: None,
             },
             tone: Tone::Danger,
@@ -520,7 +554,23 @@ fn save_conflict_dialog<'a>(
         .unwrap_or_default();
     conflict_dialog(
         ConflictDialog {
+            keep_both: None,
+            position: None,
+            left: None,
+            overlap_note: None,
+            which: None,
+            abort_key: None,
             name: &name,
+            existing: conflict
+                .existing
+                .first()
+                .and_then(|path| std::fs::symlink_metadata(path).ok())
+                .map(|meta| ConflictEntry {
+                    size: meta.is_file().then_some(meta.len()),
+                    modified: meta.modified().ok(),
+                    contents: None,
+                }),
+            incoming: None,
             all: conflict.for_all,
             folder: false,
             focus: picker.cursor,
@@ -597,7 +647,7 @@ pub fn side_list<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message>
 /// While a form is open the other side stays a file panel, so this is not asked then.
 pub fn side_other<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     match state.filing() {
-        Some(ask) => filing::plan_panel(ask, state, ctx),
+        Some(ask) => filing_plan::plan_panel(ask, state, ctx),
         None => preview_view(state, ctx),
     }
 }
@@ -638,4 +688,46 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
+}
+
+/// F5: the question before attachments are copied; it names the folder they go to.
+fn save_dialog<'a>(ask: &'a DeleteAsk, save: &SaveAsk, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let folder = save.folder.display().to_string();
+    confirm_dialog(
+        Confirm {
+            title: if save.files > 1 {
+                fill(
+                    ctx.lang,
+                    Msg::MailViewSaveTitleMany,
+                    &[("{count}", &save.files.to_string())],
+                )
+            } else {
+                ctx.lang.text(Msg::MailViewSaveTitleOne).to_owned()
+            },
+            body: fill(
+                ctx.lang,
+                Msg::MailViewSaveBody,
+                &[("{subject}", &ask.subject), ("{folder}", &folder)],
+            ),
+            note: None,
+            list: None,
+            cancel: ConfirmButton {
+                label: ctx.lang.text(Msg::DialogCancel),
+                key: Some(ESCAPE_KEY.to_owned()),
+            },
+            confirm: ConfirmButton {
+                label: ctx.lang.text(Msg::MailViewSaveConfirm),
+                key: None,
+            },
+            tone: Tone::Primary,
+            focus: ask.focus,
+            on_cancel: Message::ConfirmCancel,
+            on_confirm: Message::ConfirmAccept,
+            window: ctx.window,
+            lang: ctx.lang,
+            size: DialogSize::Large,
+            hint: Some(ctx.lang.text(Msg::MailViewConfirmHint).to_owned()),
+        },
+        ctx.palette,
+    )
 }

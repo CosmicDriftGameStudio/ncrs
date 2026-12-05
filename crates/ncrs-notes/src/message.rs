@@ -82,7 +82,25 @@ pub enum Message {
     Lock,
     /// A right press on a row of the tree.
     OpenMenu(RowKey),
+    /// The menu key or an Option tap: the menu of the row under the cursor.
+    OpenMenuKey,
     CloseMenu,
+    /// Shift+F6: ask for a new name for the row under the cursor.
+    Rename,
+    RenameInput(String),
+    RenameSubmit,
+    /// F6: ask for the folder the row under the cursor is moved to.
+    MoveTo,
+    /// A folder of the choice was pressed.
+    MoveChoose(usize),
+    /// F8: ask before the row under the cursor goes to the trash.
+    Delete,
+    /// The buttons of the delete question.
+    DeleteConfirm,
+    /// Tab: the other button of the question has the focus.
+    DialogToggleFocus,
+    /// Closes a dialog or the menu of a row without doing anything.
+    DialogCancel,
     /// Encrypt (`true`) or decrypt (`false`) a note, a folder or every note.
     Seal(Seal, bool),
     /// The settings ask for the recovery key.

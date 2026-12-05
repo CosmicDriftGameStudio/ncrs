@@ -769,6 +769,18 @@ fn a_config_of_before_the_settings_pages_still_loads() {
 }
 
 #[test]
+fn the_filing_explanation_is_shown_until_it_is_hidden_and_the_choice_is_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = write(&dir, b"# mine\n");
+    assert_eq!(load_text("").filing_explanation_hidden, None);
+    let hidden = write_filing_explanation_hidden(&path, true).unwrap();
+    assert_eq!(hidden.filing_explanation_hidden, Some(true));
+    assert_eq!(load(&path).unwrap().filing_explanation_hidden, Some(true));
+    let written = std::fs::read_to_string(&path).unwrap();
+    assert!(written.contains("# mine\n"), "{written}");
+}
+
+#[test]
 fn the_update_check_setting_is_off_on_or_left_to_the_channel() {
     let dir = tempfile::tempdir().unwrap();
     let path = write(&dir, b"# mine\n");

@@ -28,6 +28,7 @@ impl App {
                 .count(),
             updates_listed: ncrs_updates::CHECK_AVAILABLE,
             entitlement: self.store_entitlement(),
+            full_price: self.store.price(),
             protection: Some(self.protection_panel(&overview)),
             lang: self.lang,
             palette: &self.palette,
@@ -40,6 +41,7 @@ impl App {
         settings_ui::ProtectionPanel {
             state: text.state.unwrap_or_default().to_owned(),
             good: text.good,
+            locked: text.locked,
             sentence: text.sentence.to_owned(),
             failure: text.failure,
             buttons: hermes_overview_ui::protection_actions(facts)
@@ -167,6 +169,9 @@ impl App {
             }
             Ask::PickThemeFile => (self.pick_file)(FilePick::ThemeFile)
                 .map(|path| Message::Settings(SettingsMessage::ThemeFilePicked(path))),
+            Ask::OpenIndexSetup => self.open_index_setup(),
+            Ask::OpenConfigFile => self.update(Message::OpenConfigFile),
+            Ask::ReloadConfig => self.update(Message::ReloadConfig),
             Ask::OpenServerAdd => self.update(Message::Remote(RemoteMessage::OpenAdd)),
             Ask::OpenServer(url) => self.update(Message::Remote(RemoteMessage::OpenServer(url))),
             Ask::Protection(position) => {
@@ -196,7 +201,10 @@ impl App {
                 Task::none()
             }
             Ask::GrantFolder { kind, path } => self.grant_read_folder(kind, path),
-            Ask::HermesNotTurnedOn(reason) => self.hermes_not_turned_on(reason),
+            Ask::HermesNotTurnedOn(reason) => {
+                self.set_status_error(&reason);
+                Task::none()
+            }
             Ask::NotesRecovery => self.update_notes(ncrs_notes::Message::RecoveryRequested),
             Ask::ScanRepos => self.scan_repos(),
             Ask::NotesRestore(text) => self.update_notes(ncrs_notes::Message::Restore(text)),
@@ -205,17 +213,21 @@ impl App {
             Ask::TogglePause => {
                 self.update(Message::FilingStatus(FilingStatusMessage::TogglePause))
             }
-            Ask::AskWhyDiskFull => self.update_hermes_chat(ncrs_hermes_chat::Message::SpaceAsked),
+            Ask::AskWhyDiskFull => self.open_space(),
             Ask::ReadTextlessAgain => self.read_textless_again(),
             Ask::OpenMailInPanel(account) => self.open_inbox_of(&account),
+            Ask::RemoveFolderMails { account, folders } => {
+                self.remove_folder_mails(account, folders)
+            }
             Ask::ShowMailSuggestions(_) => self.run_hermes_flow(|hermes, hermes_ctx| {
                 ncrs_hermes_ui::open_suggest_mail(hermes, hermes_ctx)
             }),
+            Ask::ShowModelInPanel(file) => self.reveal_in_active_panel(&file),
             Ask::RefreshAiModel => {
                 if let Some(module) = self.hermes.filing.as_ref() {
                     module.refresh_ai_model();
                 }
-                self.update_hermes_chat(HermesChatMessage::ModelReady)
+                Task::none()
             }
         }
     }
@@ -248,7 +260,22 @@ impl App {
             }
             _ => None,
         };
-        let task = self.run_settings(ncrs_settings::Message::Settings(message));
+        let opens_picker = matches!(
+            &message,
+            SettingsMessage::Look(ncrs_settings::look::LookEdit::OpenPicker(_))
+        );
+        let searches = matches!(&message, SettingsMessage::SearchChanged(_));
+        let run_task = self.run_settings(ncrs_settings::Message::Settings(message));
+        let settings_task = if searches {
+            Task::batch([run_task, self.focus_first_hit()])
+        } else {
+            run_task
+        };
+        let task = if opens_picker {
+            Task::batch([settings_task, self.show_color_picker()])
+        } else {
+            settings_task
+        };
         match sorting_facts {
             Some(facts) => Task::batch([
                 task,
@@ -260,12 +287,70 @@ impl App {
         }
     }
 
-    /// An arrow, Enter, Space or Escape on the settings tab, as the pure
-    /// `focus::step` takes it from the rows the page draws.
-    pub(in crate::app) fn settings_focus_key(&mut self, key: FocusKey) -> Task<Message> {
+    /// After a search on the Appearance page the focus frame stands on the first hit.
+    fn focus_first_hit(&mut self) -> Task<Message> {
         let Some(state) = self.settings.page.as_ref() else {
             return Task::none();
         };
+        let view = self.settings_view(state);
+        let Some(row) = settings_ui::first_hit_row(&view) else {
+            return Task::none();
+        };
+        self.update_settings(SettingsMessage::SetFocus(
+            ncrs_settings::focus::Focus::in_rows(row),
+        ))
+    }
+
+    /// The keyboard goes to the picker that just opened and the page scrolls to it.
+    fn show_color_picker(&mut self) -> Task<Message> {
+        let Some(state) = self
+            .settings
+            .page
+            .as_ref()
+            .filter(|page| page.look.picker.is_some())
+        else {
+            return Task::none();
+        };
+        let view = self.settings_view(state);
+        let picker_row = settings_ui::focus_facts(&view).and_then(|(_, _, rows)| {
+            rows.iter()
+                .position(|row| matches!(row, ncrs_ui_kit::setting_rows::RowKey::Tones { .. }))
+        });
+        let Some(row) = picker_row else {
+            return Task::none();
+        };
+        let nearest = state.look.picker.as_ref().map_or(0, |open| {
+            ncrs_ui_kit::color_picker::nearest_tone(view.palette.color(open.role))
+        });
+        Task::batch([
+            self.update_settings(SettingsMessage::SetFocus(ncrs_settings::focus::Focus {
+                button: nearest,
+                ..ncrs_settings::focus::Focus::in_rows(row)
+            })),
+            settings_ui::scroll_to_row(),
+        ])
+    }
+
+    /// An arrow, Enter, Space or Escape on the settings tab, as the pure
+    /// `focus::step` takes it from the rows the page draws.
+    pub(in crate::app) fn settings_focus_key(&mut self, key: FocusKey) -> Task<Message> {
+        if let Some(task) = self.activity_detail_key(key) {
+            return task;
+        }
+        let Some(state) = self.settings.page.as_ref() else {
+            return Task::none();
+        };
+        // An open question takes Escape before the focus does, wherever the focus stands.
+        if key == FocusKey::Escape && state.dialog_is_open() {
+            return self.update(Message::Settings(SettingsMessage::Close));
+        }
+        // A broken config.toml puts the keyboard on "Open config.toml" until a row is entered.
+        if key == FocusKey::Press
+            && state.file.is_err()
+            && state.focus.area == ncrs_settings::focus::Area::Pages
+        {
+            return self.update(Message::Settings(SettingsMessage::OpenConfigFile));
+        }
         let view = self.settings_view(state);
         let facts = settings_ui::focus_facts(&view).map(|(listed, current, page_rows)| {
             let keyed_rows = match self.app_page_keys(current) {
@@ -304,6 +389,75 @@ impl App {
             tasks.push(settings_ui::scroll_to_row());
         }
         Task::batch(tasks)
+    }
+
+    /// Option tapped on the tags page: the menu of the own tag whose row the keyboard is on. A
+    /// row of another tag or of a group has none.
+    pub(in crate::app) fn open_tags_row_menu(&mut self) -> Task<Message> {
+        let Some(state) = self.settings.page.as_ref() else {
+            return Task::none();
+        };
+        let feature = crate::messages::SettingsFeature::Tags;
+        if state.feature != feature || state.focus.area != ncrs_settings::focus::Area::Rows {
+            return Task::none();
+        }
+        let tag = self
+            .app_page_keys(feature)
+            .and_then(|keys| keys.into_iter().nth(state.focus.row))
+            .and_then(|key| match key {
+                ncrs_ui_kit::setting_rows::RowKey::Buttons(messages) => {
+                    messages.into_iter().find_map(|message| match message {
+                        Message::Tags(crate::messages::TagsMessage::StartRename(tag)) => Some(tag),
+                        _ => None,
+                    })
+                }
+                _ => None,
+            });
+        match tag {
+            Some(named) => self.update(Message::Tags(crate::messages::TagsMessage::OpenRowMenu(
+                named,
+            ))),
+            None => Task::none(),
+        }
+    }
+
+    /// The box about a tag that rules use has just appeared: the keyboard goes to its default
+    /// button, "Open rules".
+    pub(in crate::app) fn focus_in_use_box(&mut self) -> Task<Message> {
+        let feature = crate::messages::SettingsFeature::Tags;
+        if self
+            .settings
+            .page
+            .as_ref()
+            .is_none_or(|state| state.feature != feature)
+        {
+            return Task::none();
+        }
+        let found = self.app_page_keys(feature).and_then(|keys| {
+            keys.into_iter()
+                .enumerate()
+                .find_map(|(row, key)| match key {
+                    ncrs_ui_kit::setting_rows::RowKey::Buttons(messages) => messages
+                        .iter()
+                        .position(|message| {
+                            matches!(
+                                message,
+                                Message::Tags(crate::messages::TagsMessage::OpenRules(_))
+                            )
+                        })
+                        .map(|button| (row, button)),
+                    _ => None,
+                })
+        });
+        match found {
+            Some((row, button)) => {
+                self.update_settings(SettingsMessage::SetFocus(ncrs_settings::focus::Focus {
+                    button,
+                    ..ncrs_settings::focus::Focus::in_rows(row)
+                }))
+            }
+            None => Task::none(),
+        }
     }
 
     /// The keyboard rows of a page the app fills, while one is shown.
@@ -397,6 +551,37 @@ impl App {
             .or(self.job_error.as_deref())
     }
 
+    /// What the index holds, mails included, as the Index page counts it.
+    fn index_documents_read(&self, state: &settings_ui::SettingsState) -> u64 {
+        let facts = self.settings_view(state).facts;
+        let mails: u64 = facts
+            .mail
+            .accounts
+            .iter()
+            .map(|account| account.mails)
+            .sum();
+        facts.documents + mails
+    }
+
+    /// The page or dialog of the Index and Reports tabs whose keys the status bar names.
+    fn settings_page_keys(
+        &self,
+        state: &settings_ui::SettingsState,
+    ) -> Option<settings_ui::PageKeys> {
+        if state.feature == ncrs_config::SettingsFeature::Reports
+            && self
+                .hermes
+                .saved_queries
+                .as_ref()
+                .is_some_and(ncrs_hermes_ui::saved_queries::SavedQueries::edit_is_open)
+        {
+            return Some(settings_ui::PageKeys::ReportDialog);
+        }
+        (state.feature == ncrs_config::SettingsFeature::Index
+            && settings_ui::has_no_index(&self.settings_view(state)))
+        .then_some(settings_ui::PageKeys::IndexSetup)
+    }
+
     pub(in crate::app) fn settings_area<'a>(
         &'a self,
         state: &'a settings_ui::SettingsState,
@@ -426,12 +611,31 @@ impl App {
             space_free,
             mail_sync: self.file_panels_mail_sync(),
             mail_trouble: self.mail_trouble_line(),
+            config_broken: state.file.is_err()
+                || matches!(self.config_problem, Some(ConfigProblem::Invalid(_))),
             feature: state.feature,
             disk_warning: self.disk_warning_percent(),
             space_key: self.monitor.space.key.as_str(),
             platz_keys: state.feature == ncrs_config::SettingsFeature::Space,
+            dialog_keys: state.account.as_ref().is_some_and(|card| !card.inline),
             accounts_count: (state.feature == ncrs_config::SettingsFeature::Servers)
                 .then_some((self.mail_accounts.len(), self.saved_servers.len())),
+            look_keys: settings_ui::look_keys(&self.settings_view(state)),
+            read_errors_documents: (state.feature == ncrs_config::SettingsFeature::ReadErrors)
+                .then(|| self.index_documents_read(state)),
+            page_keys: self.settings_page_keys(state),
+            tags_keys: (state.feature == ncrs_config::SettingsFeature::Tags).then(|| {
+                if self
+                    .hermes
+                    .tags
+                    .as_ref()
+                    .is_some_and(|tags| tags.shows_in_use())
+                {
+                    settings_ui::TagsKeys::InUse
+                } else {
+                    settings_ui::TagsKeys::Table
+                }
+            }),
             lang: self.lang,
             palette: &self.palette,
         })
@@ -446,7 +650,13 @@ impl App {
         match change {
             SettingChange::Preset(_)
             | SettingChange::VscodeTheme(_)
+            | SettingChange::ColorsCleared(_)
             | SettingChange::Color { .. } => {
+                if matches!(change, SettingChange::Color { color: None, .. }) {
+                    if let Some(page) = self.settings.page.as_mut() {
+                        page.look.picker = None;
+                    }
+                }
                 self.apply_look(config);
                 Task::none()
             }
@@ -510,13 +720,7 @@ impl App {
                 self.file_list_tags = config.file_list_tags;
                 Task::none()
             }
-            SettingChange::HermesChatKeepDays(days) => {
-                self.hermes_chat.set_chat_keep_days(days);
-                Task::none()
-            }
             SettingChange::HermesSwitch(_) | SettingChange::AiProvider(_) => {
-                self.turning_hermes_on = false;
-                let turned_on = matches!(change, SettingChange::HermesSwitch(true));
                 let (applies, task) = self.apply_ai_change(config.filing);
                 let outcome = if matches!(applies, SavedFilingApplies::Now) {
                     InstallOutcome::TurnedOn
@@ -528,19 +732,11 @@ impl App {
                         card.set_outcome(outcome);
                     }
                 }
-                let with_notice = if matches!(applies, SavedFilingApplies::AtNextStart) {
+                if matches!(applies, SavedFilingApplies::AtNextStart) {
                     let notice = self.lang.text(Msg::SettingsSavedNextStart).to_owned();
                     Task::batch([task, self.show_notice(notice)])
                 } else {
                     task
-                };
-                if turned_on {
-                    Task::batch([
-                        with_notice,
-                        self.update_hermes_chat(HermesChatMessage::AiTurnedOn),
-                    ])
-                } else {
-                    with_notice
                 }
             }
             SettingChange::OwnDetails { .. } => {
@@ -553,7 +749,6 @@ impl App {
                 }
             }
             SettingChange::Locations(_) => {
-                self.turning_hermes_on = false;
                 let (applies, task) = self.apply_saved_filing(config.filing);
                 if matches!(applies, SavedFilingApplies::AtNextStart) {
                     let notice = self.lang.text(Msg::SettingsSavedNextStart).to_owned();

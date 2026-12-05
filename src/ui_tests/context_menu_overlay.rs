@@ -106,7 +106,7 @@ fn a_greyed_out_entry_does_not_answer_a_click() {
                 }
                 top += MENU_ITEM_HEIGHT;
             }
-            MenuEntry::Hermes => top += MENU_ITEM_HEIGHT,
+            MenuEntry::Submenu(_) => top += MENU_ITEM_HEIGHT,
         }
     }
     let point = Point::new(

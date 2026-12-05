@@ -81,14 +81,14 @@ fn the_bar_shows_the_function_keys_and_nothing_else() {
         en,
         [
             Some("Commands"),
-            Some("Hermes"),
+            None,
             Some("View"),
             Some("Edit"),
             Some("Copy"),
             Some("Move"),
-            Some("Mkdir"),
+            Some("Folder"),
             Some("Delete"),
-            Some("Lang"),
+            Some("Language"),
             Some("Quit"),
         ]
     );
@@ -129,6 +129,7 @@ fn the_names_of_the_old_hermes_commands_still_load_and_bind_nothing() {
         "hermes_set_inbox",
         "hermes_set_filing_location",
         "hermes_set_archive",
+        "hermes_chat",
     ] {
         assert_eq!(KeyAction::from_name(name), None, "{name}");
         let keymap = rebound(&format!("[keys]\n{name} = \"ctrl+shift+f9\"\n"));
@@ -507,6 +508,12 @@ fn two_panel_actions_cannot_share_a_key() {
 fn an_action_that_works_in_both_areas_conflicts_with_a_search_toggle() {
     let (_, reason) = failure("[keys]\nview = \"alt+c\"\n");
     assert!(reason.contains("search_case"), "{reason}");
+}
+
+#[test]
+fn alt_f_folds_the_more_filters_of_the_search_and_conflicts_with_a_two_area_action() {
+    let (_, reason) = failure("[keys]\nview = \"alt+f\"\n");
+    assert!(reason.contains("search_more_filters"), "{reason}");
 }
 
 #[test]

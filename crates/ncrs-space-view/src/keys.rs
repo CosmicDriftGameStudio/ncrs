@@ -65,6 +65,7 @@ impl SpaceKeys {
                         .get(index)
                         .map_or("", |shortcut| shortcut.name())
                 },
+                retired: &["ask_hermes"],
             },
         )?;
         Ok(Self { table })

@@ -11,6 +11,7 @@ use ncrs_ui_kit::format::{
 };
 
 use crate::ctx::Ctx;
+use crate::message::Scope;
 use crate::source::{AccountState, Mailbox, SourceError};
 use crate::state::{Failure, State};
 
@@ -46,6 +47,8 @@ pub struct Shown {
     pub moved_line: String,
     /// "Erkannt: Rechnung · 64,00 EUR · 2026-11-27"; empty when the index has nothing.
     pub recognized_line: String,
+    /// "Regel: Absender der Mail: …", what the rule that filed the mail looks for.
+    pub rule_when: String,
     /// "Eingeordnet → /pfad" per attachment of the body; empty where Hermes has not filed it.
     pub attachment_targets: Vec<String>,
     /// "Anhang Eingeordnet → Rechnung.pdf": the footer of the list, when an attachment is filed.
@@ -74,7 +77,7 @@ fn state_line_of(filing: &crate::source::MailFiling, now: SystemTime, lang: Lang
     parts.join(" \u{b7} ")
 }
 
-fn recognized_line_of(filing: &crate::source::MailFiling, lang: Language) -> String {
+pub fn recognized_line_of(filing: &crate::source::MailFiling, lang: Language) -> String {
     let Some(found) = &filing.recognized else {
         return String::new();
     };
@@ -97,12 +100,7 @@ pub fn fill(lang: Language, msg: Msg, values: &[(&str, &str)]) -> String {
 /// A folder as the user reads it: the server's name decoded, and the names every server shares
 /// (INBOX, Drafts, Sent, Trash) in the words of `lang`.
 pub fn folder_name_shown(raw: &str, lang: Language) -> String {
-    let shared = ncrs_ui_kit::format::folder_name_shown(raw, lang);
-    if shared == raw {
-        ncrs_mail::decode_mailbox_name(raw)
-    } else {
-        shared
-    }
+    ncrs_ui_kit::format::folder_name_shown(raw, lang)
 }
 
 /// The label of a folder the list knows, else the shared name of the server's folder.
@@ -151,7 +149,8 @@ pub fn trouble_since(state: &AccountState) -> Option<SystemTime> {
         AccountState::PasswordRejected { since }
         | AccountState::SignInExpired { since }
         | AccountState::Unreachable { since, .. }
-        | AccountState::KeychainRefused { since } => Some(*since),
+        | AccountState::KeychainRefused { since }
+        | AccountState::SyncFailing { since, .. } => Some(*since),
     }
 }
 
@@ -180,7 +179,13 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
             } else {
                 item.detail.clone()
             },
-            stand: stand_text(&state.account_state(&item.account), lang),
+            // The list of one folder has the strip over it for that; only a list of several
+            // accounts needs the stamp per row to tell which rows are stale.
+            stand: if matches!(state.scope(), Scope::Folder { .. }) {
+                String::new()
+            } else {
+                stand_text(&state.account_state(&item.account), lang)
+            },
         })
         .collect();
     let mut shown = Shown {
@@ -234,6 +239,7 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
                 );
             }
             shown.recognized_line = recognized_line_of(filing, lang);
+            shown.rule_when.clone_from(&filing.rule_when);
         }
         shown.attachment_targets = body
             .attachments
@@ -312,6 +318,11 @@ pub fn trouble_title(state: &AccountState, lang: Language) -> String {
             Msg::MailViewTroubleKeychain,
             &[("{time}", &clock_minutes(Some(*since)))],
         ),
+        AccountState::SyncFailing { since, .. } => fill(
+            lang,
+            Msg::MailViewTroubleSyncFailing,
+            &[("{time}", &clock_minutes(Some(*since)))],
+        ),
     }
 }
 
@@ -323,6 +334,7 @@ pub fn state_word(state: &AccountState) -> Option<Msg> {
         AccountState::SignInExpired { .. } => Some(Msg::MailViewStateSignIn),
         AccountState::Unreachable { .. } => Some(Msg::MailViewStateUnreachable),
         AccountState::KeychainRefused { .. } => Some(Msg::MailViewStateKeychain),
+        AccountState::SyncFailing { .. } => Some(Msg::MailViewStateSyncFailing),
     }
 }
 

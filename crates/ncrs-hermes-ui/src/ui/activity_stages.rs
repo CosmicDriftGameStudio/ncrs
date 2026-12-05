@@ -4,10 +4,10 @@
 use ncrs_config::palette::Palette;
 use ncrs_filing::filing::ActivityRuleStage;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
+use ncrs_index::{RuleId, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_ui_kit::activity_rows::question_row;
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::setting_rows::SettingRow;
+use ncrs_ui_kit::setting_rows::{RowKey, SettingRow};
 use ncrs_ui_kit::stage_row::{stage_row, NoteInk, StageControl, StageCounter, StageRow};
 
 use crate::activity_page::ActivityPage;
@@ -25,20 +25,39 @@ fn send(message: ActivityMessage) -> Message {
 pub(in crate::ui) fn stage_rows<'a>(
     state: &ActivityPage,
     ask: Option<&AutomaticAsk>,
+    filter: &str,
     lang: Language,
     palette: &Palette,
-) -> Vec<SettingRow<'a, Message>> {
+) -> Vec<(SettingRow<'a, Message>, Option<RuleId>)> {
+    let needle = filter.to_lowercase();
     let mut rows = Vec::new();
-    for stage in state.stages() {
-        rows.push(stage_row_of(state, stage, lang, palette));
+    for stage in state.stages().iter().filter(|stage| {
+        needle.is_empty()
+            || stage.name.to_lowercase().contains(&needle)
+            || stage
+                .account
+                .as_deref()
+                .is_some_and(|account| state.account_name(account).to_lowercase().contains(&needle))
+    }) {
+        let plain_row = stage_row_of(state, stage, lang, palette);
+        // A locked rule has no switch to reach, but the cursor still stops there for its detail.
+        let row = if plain_row.key.is_none() {
+            plain_row.keyed(RowKey::Press(send(ActivityMessage::FocusDetail)))
+        } else {
+            plain_row
+        };
+        rows.push((row, Some(stage.rule)));
         if let Some(asked) = ask.filter(|asked| asked.rule == stage.rule) {
-            rows.push(question_row(automatic_ask_ui::inline(
-                asked,
-                &stage.name,
-                stage.filed_mails,
-                lang,
-                palette,
-            )));
+            rows.push((
+                question_row(automatic_ask_ui::inline(
+                    asked,
+                    &stage.name,
+                    stage.filed_mails,
+                    lang,
+                    palette,
+                )),
+                None,
+            ));
         }
     }
     rows
@@ -83,8 +102,8 @@ fn stage_row_of<'a>(
     });
     let trailing_note = if has_trouble {
         Some((
-            lang.text(Msg::ActivityPageStagePassword).to_owned(),
-            NoteInk::Error,
+            lang.text(Msg::ActivityPageStagePaused).to_owned(),
+            NoteInk::Dim,
         ))
     } else if stage.taken_back > 0 {
         Some((
@@ -105,22 +124,35 @@ fn stage_row_of<'a>(
                 .clone()
                 .map(|on_press| (lang.text(Msg::ActivityRuleBackToOk).to_owned(), on_press))
         })
-        .flatten();
+        .flatten()
+        .or_else(|| {
+            has_question.then(|| {
+                (
+                    lang.text(Msg::ActivityPageLinkAnswerInJournal).to_owned(),
+                    send(ActivityMessage::ShowQuestionInJournal),
+                )
+            })
+        });
     let trailing = trailing_note.filter(|_| !may_go_back);
-    let (explanation, explanation_ink) = if let Some(other) = clashing_rule {
-        (
-            fill_template(
-                lang.text(Msg::ActivityPageStageLockedConflict),
-                &[("{rule}", other)],
-            ),
-            NoteInk::Dim,
+    let waits_for_mailbox = has_trouble.then(|| {
+        fill_template(
+            lang.text(Msg::ActivityPageStageWaitsMailbox),
+            &[("{account}", account.as_deref().unwrap_or_default())],
         )
-    } else if is_locked {
+    });
+    let clash_note = clashing_rule.map(|other| {
+        fill_template(
+            lang.text(Msg::ActivityPageStageLockedConflict),
+            &[("{rule}", other)],
+        )
+    });
+    let (explanation, explanation_ink) = if is_locked {
         (
-            fill_template(
-                lang.text(Msg::ActivityPageStageLockedPassword),
-                &[("{account}", account.as_deref().unwrap_or_default())],
-            ),
+            [waits_for_mailbox, clash_note]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" \u{b7} "),
             NoteInk::Dim,
         )
     } else if has_question {
@@ -231,7 +263,10 @@ fn stage_explanation(unchanged_oks: u32, is_automatic: bool, lang: Language) -> 
         return lang.text(Msg::ActivityPageStageRunsAlone).to_owned();
     }
     let missing = UNCHANGED_OKS_FOR_AUTOMATIC.saturating_sub(unchanged_oks);
-    if missing <= 1 {
+    if missing == 0 {
+        return lang.text(Msg::ActivityPageStageAsking).to_owned();
+    }
+    if missing == 1 {
         return lang.text(Msg::ActivityPageStageNextOkAsks).to_owned();
     }
     fill_template(

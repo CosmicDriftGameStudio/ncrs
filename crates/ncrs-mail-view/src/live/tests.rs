@@ -174,40 +174,71 @@ fn changed_in(folder: &str) -> ncrs_mail::SyncEvent {
 }
 
 #[test]
-fn gmail_all_mail_progress_and_changes_count_for_the_watched_inbox() {
+fn gmail_all_mail_progress_and_changes_are_told_as_the_inbox() {
     let gmail = gmail_account();
     assert_eq!(
-        super::event_of(progress_in("[Gmail]/All Mail"), &gmail, "INBOX"),
-        Some(crate::source::MailEvent::Progress(
-            crate::source::SyncProgress {
-                account: "privat".to_owned(),
-                folder: "INBOX".to_owned(),
-                done: 3,
-                of: 9,
-            }
-        ))
-    );
-    assert_eq!(
-        super::event_of(changed_in("[Gmail]/All Mail"), &gmail, "INBOX"),
-        Some(crate::source::MailEvent::Changed {
+        super::event_of(progress_in("[Gmail]/All Mail"), &gmail),
+        crate::source::MailEvent::Progress(crate::source::SyncProgress {
             account: "privat".to_owned(),
             folder: "INBOX".to_owned(),
+            done: 3,
+            of: 9,
         })
+    );
+    assert_eq!(
+        super::event_of(changed_in("[Gmail]/All Mail"), &gmail),
+        crate::source::MailEvent::Changed {
+            account: "privat".to_owned(),
+            folder: "INBOX".to_owned(),
+        }
     );
 }
 
 #[test]
-fn an_imap_account_still_drops_the_events_of_other_folders() {
+fn an_imap_account_tells_the_folder_that_was_read() {
     let imap = account("privat");
     assert_eq!(
-        super::event_of(progress_in("Rechnungen"), &imap, "INBOX"),
-        None
+        super::event_of(changed_in("Rechnungen"), &imap),
+        crate::source::MailEvent::Changed {
+            account: "privat".to_owned(),
+            folder: "Rechnungen".to_owned(),
+        }
     );
     assert_eq!(
-        super::event_of(changed_in("Rechnungen"), &imap, "INBOX"),
-        None
+        super::event_of(ncrs_mail::SyncEvent::Online, &imap),
+        crate::source::MailEvent::Online {
+            account: "privat".to_owned()
+        }
     );
-    assert!(super::event_of(changed_in("INBOX"), &imap, "INBOX").is_some());
+}
+
+#[test]
+fn a_watch_without_a_saved_sign_in_fails_visibly_not_silently() {
+    use iced::futures::StreamExt as _;
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("index.db");
+    Index::create_plain(&path).unwrap();
+    let source = LiveSource::new(
+        vec![MailAccount {
+            kind: MailKind::Outlook,
+            ..account("privat")
+        }],
+        path,
+        Arc::new(InMemoryKeyStore::empty()),
+        Arc::new(InMemoryMailSecrets::new()),
+        Arc::new(TextChain::new()),
+    );
+    let first = tokio::runtime::Runtime::new()
+        .unwrap()
+        .block_on(async { source.watch("privat", "INBOX").next().await });
+    assert_eq!(
+        first,
+        Some(crate::source::MailEvent::Failed {
+            account: "privat".to_owned(),
+            error: SourceError::SignInExpired,
+        })
+    );
 }
 
 #[test]
@@ -281,7 +312,7 @@ fn a_mail_with_a_filed_attachment_says_where_the_file_lies() {
     assert_eq!(
         filed.detail,
         ncrs_ui_kit::snapshot_support::native_separators(
-            "Erkannt: Rechnung \u{b7} \u{2192} ~/Documents/Rechnungen/2026/2026-11-21 Rechnung.pdf"
+            "Erkannt: Rechnung \u{b7} \u{2192} ~/Documents/Rechnungen/2026/2026-11-21 R\u{2026}ung.pdf"
         )
     );
     let plain = items.iter().find(|item| item.id != mail).unwrap();

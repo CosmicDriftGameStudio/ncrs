@@ -58,6 +58,7 @@ impl App {
                         mailboxes: &menu.mailboxes,
                         servers: &menu.servers,
                         trash: menu.trash,
+                        home: &self.home,
                     },
                     menu.selected,
                     window,
@@ -126,8 +127,15 @@ impl App {
                     .file_name()
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default();
+                let folder = self
+                    .ops
+                    .open_file_dialog
+                    .as_deref()
+                    .and_then(|path| path.parent())
+                    .map(|dir| ncrs_ui_kit::format::home_relative(dir, &self.home))
+                    .unwrap_or_default();
                 scrim(
-                    ncrs_ops::open_file::view(&name, focus, window, lang, palette)
+                    ncrs_ops::open_file::view(&name, &folder, focus, window, lang, palette)
                         .map(Message::from),
                 )
             }
@@ -143,6 +151,7 @@ impl App {
             Modal::Permissions => scrim(
                 ncrs_ops::permissions::view::view(
                     self.ops.permissions_dialog.as_ref()?,
+                    focus,
                     window,
                     lang,
                     palette,
@@ -211,27 +220,35 @@ impl App {
                     .map(Message::from),
             ),
             Modal::Grant => scrim(grant_ui::view(focus, window, lang, palette)),
+            Modal::TrialEnded => scrim(self.trial_ended_dialog()?),
             Modal::Conflict => scrim(
                 conflict::view(
-                    &self.ops.conflict_name(),
+                    &self.ops,
                     lang,
                     palette,
-                    self.ops.conflict_all,
-                    self.ops.conflict_folder,
                     focus,
                     window,
+                    &self.transfer_keys(),
+                    &self.home,
                 )
                 .map(Message::from),
             ),
             Modal::TransferDialog => scrim(
-                transfer_ui::confirm(self.ops.transfer_dialog.as_ref()?, window, lang, palette)
-                    .map(Message::from),
+                transfer_ui::confirm(
+                    self.ops.transfer_dialog.as_ref()?,
+                    window,
+                    &self.transfer_keys(),
+                    lang,
+                    palette,
+                )
+                .map(Message::from),
             ),
             Modal::Progress => scrim(
                 transfer_ui::progress(
-                    &self.ops.progress_mask(self.job_progress)?,
+                    &self.ops.progress_mask()?,
                     focus,
                     window,
+                    &self.transfer_keys(),
                     lang,
                     palette,
                 )
@@ -255,19 +272,26 @@ impl App {
             ),
             // The prompt takes every keystroke; the scrim swallows clicks
             // meant for the panels underneath.
-            Modal::Prompt => scrim(dialog::view(
-                self.ops.prompt.as_ref()?,
-                window,
-                lang,
-                palette,
-                PromptMessages {
-                    on_input: Box::new(|text| Message::Ops(OpsMessage::PromptInput(text))),
-                    on_submit: Message::Ops(OpsMessage::PromptSubmit),
-                    on_cancel: Message::Ops(OpsMessage::PromptCancel),
-                    on_toggle_keep_folders: Message::Ops(OpsMessage::PromptToggleKeepFolders),
-                    on_format: Box::new(|format| Message::Ops(OpsMessage::PromptFormat(format))),
-                },
-            )?),
+            Modal::Prompt => {
+                let prompt = self.ops.prompt.as_ref()?;
+                let folder = ncrs_ui_kit::format::home_relative(prompt.parent(), &self.home);
+                scrim(dialog::view(
+                    prompt,
+                    window,
+                    lang,
+                    palette,
+                    &folder,
+                    PromptMessages {
+                        on_input: Box::new(|text| Message::Ops(OpsMessage::PromptInput(text))),
+                        on_submit: Message::Ops(OpsMessage::PromptSubmit),
+                        on_cancel: Message::Ops(OpsMessage::PromptCancel),
+                        on_toggle_keep_folders: Message::Ops(OpsMessage::PromptToggleKeepFolders),
+                        on_format: Box::new(|format| {
+                            Message::Ops(OpsMessage::PromptFormat(format))
+                        }),
+                    },
+                )?)
+            }
         };
         Some(layer)
     }
@@ -302,5 +326,23 @@ impl App {
         // The last one is on top: a rule over the proposals, a target over a source.
         let dialog = ncrs_hermes_ui::dialogs(&self.hermes, &self.hermes_view_ctx()).pop()?;
         Some(scrim(dialog.map(Message::from)))
+    }
+}
+
+impl App {
+    /// The keys of the copy, conflict and progress masks as they are bound.
+    fn transfer_keys(&self) -> ncrs_ops::keys::TransferKeys {
+        let keymap = Arc::clone(&self.keymap);
+        let label = |message| self.keymap.shortcut_label(&message);
+        ncrs_ops::keys::TransferKeys {
+            toggle_lists: label(Message::Ops(OpsMessage::ToggleLists)),
+            next_policy: label(Message::Ops(OpsMessage::TransferDialog(
+                TransferDialogMessage::NextPolicy,
+            ))),
+            abort: label(Message::Ops(OpsMessage::AbortJob)),
+            claim: Rc::new(move |key, physical_key, modifiers| {
+                transfer_key_for_press(&keymap, key, physical_key, modifiers)
+            }),
+        }
     }
 }

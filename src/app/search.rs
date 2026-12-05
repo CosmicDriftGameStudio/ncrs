@@ -7,7 +7,48 @@ impl App {
             case: label(SearchMessage::ToggleCase),
             whole_word: label(SearchMessage::ToggleWholeWord),
             regex: label(SearchMessage::ToggleRegex),
+            more_filters: label(SearchMessage::ToggleMore),
+            next_field: self
+                .keymap
+                .bindings_of(KeyAction::Search)
+                .filter_map(keymap::binding_label)
+                .last(),
         }
+    }
+
+    /// The mail accounts the search cannot read, for the list of what it left out.
+    pub(in crate::app) fn search_blocked_mailboxes(&self) -> Vec<ncrs_search::BlockedMailbox> {
+        let Some(mail) = self.mail.as_ref() else {
+            return Vec::new();
+        };
+        self.mail_accounts
+            .iter()
+            .filter_map(|account| {
+                let state = mail.account_state(&account.id);
+                ncrs_mail_view::state_word(&state)?;
+                Some(ncrs_search::BlockedMailbox {
+                    account: account.name.clone(),
+                    password_rejected: matches!(
+                        state,
+                        ncrs_mail_view::AccountState::PasswordRejected { .. }
+                    ),
+                })
+            })
+            .collect()
+    }
+
+    /// The first read of the mail account that is running, for the line of the origin.
+    pub(in crate::app) fn mail_reading(&self) -> Option<ncrs_search::MailReading> {
+        let sync = self.mail.as_ref()?.sync()?;
+        let account = self
+            .mail_accounts
+            .iter()
+            .find(|account| !account.paused && account.id == sync.account)?;
+        (sync.of > 0).then(|| ncrs_search::MailReading {
+            account: account.name.clone(),
+            done: sync.done,
+            of: sync.of,
+        })
     }
 
     /// The search view, while it is up.
@@ -275,6 +316,7 @@ impl App {
             ncrs_search::Action::OpenAccounts => {
                 self.show_setting(crate::messages::SettingsFeature::Servers, None)
             }
+            ncrs_search::Action::SetUpIndex => self.open_index_setup(),
             ncrs_search::Action::ShowMail(id) => Task::done(Message::ShowMail(id)),
             ncrs_search::Action::HandToReports { unsaved, report } => {
                 let draft = unsaved.map(|spec| Draft {

@@ -47,9 +47,19 @@ pub fn update(
             if ctx.start_over_dialog_open {
                 actions.push(Action::CloseStartOverDialog);
                 actions.push(Action::ChangeProtection(FilingModule::begin_starting_over));
+                // The old index is gone; the new one is made after the choice.
+                hermes
+                    .index_setup
+                    .get_or_insert_with(crate::index_setup::IndexSetup::new);
             }
         }
         HermesOverviewMessage::TryAgain => actions.push(Action::RestartHermesModule),
+        HermesOverviewMessage::OpenIndexSetup => {
+            return super::index_setup::open(hermes, ctx, actions);
+        }
+        HermesOverviewMessage::IndexSetup(inner) => {
+            return super::index_setup::update(hermes, inner, ctx, actions);
+        }
     }
     Task::none()
 }

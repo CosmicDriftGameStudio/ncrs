@@ -231,7 +231,32 @@ impl State {
 }
 
 impl State {
+    /// Applies the outcome of a step; a file that held no text is noted as a read error once
+    /// it leaves the pipeline, after the change it caused, so later steps do not hide the note.
     pub(super) fn apply(
+        &mut self,
+        item: Item,
+        step_index: usize,
+        name: &'static str,
+        outcome: Result<StepOutcome, String>,
+        at: SystemTime,
+        retry_due: Option<Instant>,
+    ) {
+        let without_text = item.no_text.then(|| item.path.clone());
+        let leaves = match &outcome {
+            Ok(StepOutcome::Finished | StepOutcome::Unchanged) => true,
+            Ok(StepOutcome::Continue) => {
+                step_index + 1 >= self.counts.len() || self.enriches(step_index + 1)
+            }
+            Ok(StepOutcome::NotReady) | Err(_) => false,
+        };
+        self.apply_outcome(item, step_index, name, outcome, at, retry_due);
+        if let Some(path) = without_text.filter(|_| leaves) {
+            self.push_error(path, Task::Step(name), NO_TEXT.to_owned(), at);
+        }
+    }
+
+    fn apply_outcome(
         &mut self,
         item: Item,
         step_index: usize,

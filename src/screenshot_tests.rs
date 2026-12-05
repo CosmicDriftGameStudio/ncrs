@@ -17,7 +17,10 @@ use crate::messages::{
     PanelMessage, PanelSide, SettingField, SettingsFeature, SettingsMessage,
 };
 use crate::repos_scene::repos_tab;
-use crate::screenshot_scenes::{dense_document_search, filing_tab, monitor, Scenes};
+use crate::screenshot_mail::{at as mail_at, DemoClock, DemoMail, ACCOUNTS as MAIL_ACCOUNTS};
+use crate::screenshot_scenes::{
+    dense_document_search, filing_tab, monitor, space_tab, store_space_tab, Scenes,
+};
 use crate::shot_file::write_screenshot_to;
 use crate::trailer_data::dense_showcase_app;
 use ncrs_config::keymap::KeyAction;
@@ -365,6 +368,48 @@ fn drives() -> Vec<Volume> {
     .collect()
 }
 
+/// The mail and Make space pictures are made at the size of a real window and scaled down to the
+/// store size, so a mail list keeps its subject column.
+const DENSE_STORE_SIZE: iced::Size = iced::Size::new(1740.0, 1088.0);
+const DENSE_STORE_SCENES: [&str; 2] = ["2-mail", "4-space"];
+
+fn dense_size(app: App, language: Language) -> App {
+    app.in_language(language)
+        .with_window_size_for_test(DENSE_STORE_SIZE)
+}
+
+/// macOS only, like the rest of the generators: `sips` is part of the system.
+fn scale_to_store_size(path: &str) {
+    let status = std::process::Command::new("sips")
+        .args(["-z", "1600", "2560", path])
+        .output();
+    assert!(
+        status.is_ok_and(|done| done.status.success()),
+        "sips failed on {path}"
+    );
+}
+
+fn demo_time(app: App) -> App {
+    app.at_demo_time_for_test(
+        std::sync::Arc::new(DemoClock),
+        PathBuf::from(crate::screenshot_mail::HOME),
+    )
+}
+
+/// The Mail tab on all inboxes, the filed invoice open in the preview.
+fn mail_page(app: App, language: Language) -> App {
+    demo_time(app).showing_mail_for_test(
+        DemoMail::new(language).shared(),
+        MAIL_ACCOUNTS,
+        5,
+        mail_at(0, 14, 19),
+    )
+}
+
+fn space_page(app: App, space: ncrs_space_view::State) -> App {
+    demo_time(app).showing_space_for_test(space)
+}
+
 fn write_screenshot(app: &App, file_name: &str) {
     write_screenshot_to(app, OUTPUT_DIRECTORY, WINDOW_SIZE, file_name);
 }
@@ -457,6 +502,23 @@ mod tests {
                 &in_language().showing_repos_for_test(repos_tab(language)),
                 &format!("repos{suffix}.png"),
             );
+            for (name, shown) in [
+                (
+                    "mail",
+                    mail_page(dense_size(showcase_app(), language), language),
+                ),
+                (
+                    "space",
+                    space_page(dense_size(showcase_app(), language), space_tab(language)),
+                ),
+            ] {
+                write_screenshot_to(
+                    &shown,
+                    OUTPUT_DIRECTORY,
+                    DENSE_STORE_SIZE,
+                    &format!("{name}{suffix}.png"),
+                );
+            }
         }
     }
 
@@ -475,17 +537,30 @@ mod tests {
             let scenes: [Scene<'_>; 10] = [
                 ("1-main", Box::new(&dense)),
                 (
-                    "2-filing",
+                    "2-mail",
+                    Box::new(|| mail_page(dense_size(showcase_app(), language), language)),
+                ),
+                (
+                    "3-filing",
                     Box::new(|| {
                         paged(showcase_app()).showing_filing_for_test(filing_tab(34, false))
                     }),
                 ),
                 (
-                    "3-git",
+                    "4-space",
+                    Box::new(|| {
+                        space_page(
+                            dense_size(showcase_app(), language),
+                            store_space_tab(language),
+                        )
+                    }),
+                ),
+                (
+                    "5-git",
                     Box::new(|| paged(showcase_app()).showing_git_for_test(pages.git_read_only())),
                 ),
                 (
-                    "4-repos",
+                    "6-repos",
                     Box::new(|| {
                         dense()
                             .showing_repos_for_test(repos_tab(language))
@@ -493,7 +568,7 @@ mod tests {
                     }),
                 ),
                 (
-                    "5-command-list",
+                    "7-command-list",
                     Box::new(|| {
                         let mut listed =
                             paged(dense_showcase_app()).with_recent_commands_for_test(&[
@@ -507,33 +582,26 @@ mod tests {
                     }),
                 ),
                 (
-                    "6-document-search",
+                    "8-document-search",
                     Box::new(|| dense_document_search(showcase_app()).in_language(language)),
                 ),
                 (
-                    "7-compare",
+                    "9-compare",
                     Box::new(|| compare_app().in_language(language)),
                 ),
                 (
-                    "8-batch-rename",
-                    Box::new(|| batch_rename_app().in_language(language)),
-                ),
-                (
-                    "9-notes",
+                    "10-notes",
                     Box::new(|| paged(showcase_app()).showing_notes_for_test(pages.notes())),
-                ),
-                (
-                    "10-viewer",
-                    Box::new(|| paged(showcase_app()).showing_viewer_for_test(pages.viewer())),
                 ),
             ];
             for (name, build) in scenes {
-                write_screenshot_to(
-                    &build(),
-                    STORE_DIRECTORY,
-                    STORE_WINDOW_SIZE,
-                    &format!("{file_prefix}-{name}.png"),
-                );
+                let file_name = format!("{file_prefix}-{name}.png");
+                if DENSE_STORE_SCENES.contains(&name) {
+                    write_screenshot_to(&build(), STORE_DIRECTORY, DENSE_STORE_SIZE, &file_name);
+                    scale_to_store_size(&format!("{STORE_DIRECTORY}/{file_name}"));
+                } else {
+                    write_screenshot_to(&build(), STORE_DIRECTORY, STORE_WINDOW_SIZE, &file_name);
+                }
             }
         }
     }

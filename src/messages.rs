@@ -13,7 +13,6 @@ pub use ncrs_core::PanelSide;
 pub use ncrs_files::hit_list::HitListMessage;
 pub use ncrs_files::message::PanelMessage;
 pub use ncrs_files::MenuMessage;
-pub use ncrs_hermes_chat::Message as HermesChatMessage;
 #[cfg(test)]
 pub use ncrs_hermes_ui::message::RuleFormMessage;
 pub use ncrs_hermes_ui::message::{
@@ -43,6 +42,14 @@ pub enum Message {
     // --- copy / move (F5, F6) ---
     /// Escape with the config error up: take it off the status line.
     DismissConfigError,
+    /// A click on the config error: opens the config file in the editor.
+    OpenConfigFile,
+    /// "Neu einlesen" or the watcher: read config.toml again after a repair.
+    ReloadConfig,
+    /// The clock that looks whether a broken config.toml was saved again.
+    ConfigWatchTick,
+    /// A click on the mail trouble note of the status bar: Settings, Accounts.
+    OpenAccounts,
     /// One tick of a running transfer, sent from the blocking thread.
     JobProgress(crate::fs::transfer::Tick),
     /// F5 or F6, decided by the action rather than a message each.
@@ -72,6 +79,8 @@ pub enum Message {
     /// A click on a row of a page the app fills, or on its control: the
     /// keyboard focus moves to the row and the control's message is handled.
     FocusPageThen(usize, Option<Box<Message>>),
+    /// Option tapped on the tags page: the menu of the tag the keyboard is on.
+    OpenTagsRowMenu,
     /// The answer: a field keeps Tab for moving between fields, else Tab moves
     /// between the stops of the page.
     TabInPageAnswered {
@@ -211,8 +220,6 @@ pub enum Message {
     SpaceHintDue,
     /// The drive of the home folder was measured for the hint of the status bar.
     SpaceHintMeasured(Option<ncrs_os_probe::VolumeSpace>),
-    /// The measure that the Hermes chat asked for.
-    SpaceHermesMeasured(Option<std::sync::Arc<ncrs_space::Scan>>),
     /// Putting the files of the Platz tab in the trash, or bringing them back, failed.
     SpaceTrashFailed(String),
     /// The undo of the last own-trash run came back: how many files returned and how many stayed.
@@ -247,13 +254,6 @@ pub enum Message {
     HitList(HitListMessage),
     // --- The trial and the purchase of the App Store build ---
     Store(StoreMessage),
-
-    // --- The Hermes chat (F2) ---
-    HermesChat(HermesChatMessage),
-    /// Shift+F2 in the chat: the chat closes and the command line takes the focus.
-    HermesChatToCommandLine,
-    /// A key of the card in the chat, or the key back to the input.
-    HermesChatKey(ncrs_hermes_chat::ChatKey),
 
     // --- Filing module: the index and its first-start questions ---
     Filing(FilingMessage),
@@ -348,6 +348,12 @@ pub enum StoreMessage {
     PurchaseDone(ncrs_store::PurchaseOutcome),
     /// "Restore purchase" has been answered.
     Restored(ncrs_store::Entitlement),
+    /// The App Store price of the full version, or none.
+    PriceFetched(Option<String>),
+    /// "Later" or Esc in the trial-over dialog.
+    LockedLater,
+    /// A button of the trial-over dialog.
+    Press(ncrs_settings::StoreButton),
 }
 
 /// Which of the open Git tabs a message or a tab stop belongs to; stays the
@@ -377,7 +383,6 @@ pub enum ShownTab {
     Space,
     Mail,
     Filing,
-    Hermes,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

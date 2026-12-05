@@ -11,12 +11,10 @@ use ncrs_ui_kit::page_text::bold_line;
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use crate::ctx::ViewCtx;
-use crate::message::Message;
+use crate::message::{Message, Scope};
 use crate::source::AccountState;
 use crate::state::State;
 use crate::texts::{fill, trouble_since, trouble_title};
-
-pub const ENTER_KEY: &str = "\u{23ce}";
 
 pub fn trouble<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
     strip(state, ctx, state.trouble()?)
@@ -32,12 +30,21 @@ fn strip<'a>(
     ctx: ViewCtx<'a>,
     (account, account_state): (String, AccountState),
 ) -> Option<Element<'a, Message>> {
-    let title = trouble_title(&account_state, ctx.lang);
     let label = state
         .mailboxes()
         .iter()
         .find(|mailbox| mailbox.account == account)
         .map_or(account.as_str(), |mailbox| mailbox.account_label.as_str());
+    let what = trouble_title(&account_state, ctx.lang);
+    let title = if matches!(state.scope(), Scope::AllInboxes) {
+        fill(
+            ctx.lang,
+            Msg::MailViewTroubleWithAccount,
+            &[("{account}", label), ("{title}", &what)],
+        )
+    } else {
+        what
+    };
     let time = clock_minutes(trouble_since(&account_state));
     let password = matches!(account_state, AccountState::PasswordRejected { .. });
     let note = fill(
@@ -49,12 +56,15 @@ fn strip<'a>(
         },
         &[("{time}", &time), ("{account}", label)],
     );
-    let reason = if password {
-        ctx.lang.text(Msg::MailViewTroubleReasonPassword)
-    } else {
-        ""
+    let reason = match &account_state {
+        AccountState::PasswordRejected { .. } => ctx.lang.text(Msg::MailViewTroubleReasonPassword),
+        AccountState::SyncFailing { reason, .. } => reason.as_str(),
+        _ => "",
     };
-    let link = if matches!(account_state, AccountState::Unreachable { .. }) {
+    let link = if matches!(
+        account_state,
+        AccountState::Unreachable { .. } | AccountState::SyncFailing { .. }
+    ) {
         (ctx.lang.text(Msg::MailViewRetry), Message::Retry)
     } else {
         (
@@ -66,7 +76,7 @@ fn strip<'a>(
         TroubleStrip {
             title: &title,
             reason,
-            link: Some((link.0, ENTER_KEY, link.1)),
+            link: Some((link.0, "", link.1)),
             note: &note,
         },
         ctx.palette,

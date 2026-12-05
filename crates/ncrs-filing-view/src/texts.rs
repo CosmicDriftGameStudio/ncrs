@@ -71,7 +71,7 @@ pub fn target_list<'a>(
     session: &Session,
     ids: impl Iterator<Item = &'a TargetId>,
 ) -> String {
-    let mut numbers: Vec<String> = ids.map(|id| session.target_number(id)).collect();
+    let mut numbers: Vec<String> = ids.map(|id| session.target_number(id, lang)).collect();
     match (numbers.pop(), numbers.is_empty()) {
         (None, _) => String::new(),
         (Some(only), true) => only,

@@ -469,6 +469,37 @@ mod decide_flow {
     }
 
     #[test]
+    fn a_folder_measured_before_is_not_offered_again_as_a_big_folder() {
+        let home = tempfile::tempdir().unwrap();
+        let big = 600 * 1024 * 1024;
+        let known = home.path().join("Projects/worktree");
+        sparse(&known.join("out.bin"), big);
+        sparse(&home.path().join("Projects/render/out.bin"), big);
+        let measured_before = HashMap::from([(
+            known.clone(),
+            ncrs_core::FolderSize {
+                bytes: big,
+                partial: false,
+            },
+        )]);
+
+        let entries = ncrs_space::decide::decide_entries_reporting(
+            home.path(),
+            &SpaceSettings::default(),
+            &measured_before,
+            &AtomicBool::new(false),
+            &mut |_progress| {},
+        );
+
+        let big_folders: Vec<&PathBuf> = entries
+            .iter()
+            .filter(|entry| entry.kind == EntryKind::Decide(DecideKind::BigFolder))
+            .map(|entry| &entry.path)
+            .collect();
+        assert_eq!(big_folders, [&home.path().join("Projects/render")]);
+    }
+
+    #[test]
     fn session_logs_offer_the_logs_of_a_project_but_never_its_memory() {
         let home = tempfile::tempdir().unwrap();
         let logs = home.path().join(".claude/projects");

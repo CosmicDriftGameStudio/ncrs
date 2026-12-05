@@ -449,3 +449,13 @@ fn the_history_of_a_file_is_listed_once_and_only_with_a_file() {
     open_palette(&mut in_the_blame);
     assert_eq!(times_listed(&in_the_blame), 1);
 }
+
+#[tokio::test]
+async fn running_make_space_from_the_command_list_opens_the_space_tab() {
+    let mut app = App::with_fixed_panels();
+    open_palette(&mut app);
+    type_into_palette(&mut app, "space");
+    drop(app.update(palette_message(CommandPaletteMessage::Run)));
+    assert_eq!(app.shown_tab, ShownTab::Space);
+    assert!(app.space.is_some());
+}

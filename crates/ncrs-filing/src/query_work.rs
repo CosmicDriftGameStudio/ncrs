@@ -74,6 +74,17 @@ impl QueryAccess {
         })
     }
 
+    /// Takes the documents of these files out of the index, with their text.
+    pub fn forget_files(&self, paths: &[PathBuf]) -> Result<usize, String> {
+        self.with_index(|index| {
+            let mut forgotten = 0;
+            for path in paths {
+                forgotten += index.forget_documents_at(path)?;
+            }
+            Ok(forgotten)
+        })
+    }
+
     pub fn delete(&self, id: SavedQueryId) -> Result<bool, String> {
         self.with_index(|index| index.delete_saved_query(id))
     }
@@ -204,6 +215,7 @@ fn hits_of(documents: Vec<ncrs_index::Document>) -> Vec<QueryHit> {
         .into_iter()
         .map(|document| QueryHit {
             missing: document.missing_since.is_some(),
+            missing_since: document.missing_since,
             stamp: document.stamp,
             from_mail: None,
             path: document.path,
@@ -442,6 +454,7 @@ mod tests {
             },
             missing: false,
             stamp: None,
+            missing_since: None,
             from_mail: None,
         }
     }

@@ -203,6 +203,7 @@ fn menu_place_of(action: KeyAction) -> MenuPlace {
         | KeyAction::OpenTrashInFinder => at(3),
         KeyAction::AbortJob => at(4),
         KeyAction::ShowProgress => at(4),
+        KeyAction::TransferNextPolicy | KeyAction::TransferToggleLists => at(4),
         KeyAction::GrantFolderAccess => at(4).dialog(),
         KeyAction::OpenPrivacySettings => at(4),
         KeyAction::Quit => at(5),
@@ -241,10 +242,7 @@ fn menu_place_of(action: KeyAction) -> MenuPlace {
         | KeyAction::PreviousTab
         | KeyAction::ActivateLeftPanel
         | KeyAction::ActivateRightPanel => at(1),
-        KeyAction::CommandLine
-        | KeyAction::HermesChat
-        | KeyAction::QuickOpen
-        | KeyAction::Notes => at(2),
+        KeyAction::CommandLine | KeyAction::QuickOpen | KeyAction::Notes => at(2),
         KeyAction::DriveMenuLeft | KeyAction::DriveMenuRight | KeyAction::DisconnectServer => {
             at(3).within(Places)
         }
@@ -261,9 +259,10 @@ fn menu_place_of(action: KeyAction) -> MenuPlace {
         | KeyAction::OpenFavourite8
         | KeyAction::OpenFavourite9 => at(3).within(Favourites),
         KeyAction::Search | KeyAction::SearchDocuments => at(0),
-        KeyAction::SearchCase | KeyAction::SearchWholeWord | KeyAction::SearchRegex => {
-            at(1).toggle()
-        }
+        KeyAction::SearchCase
+        | KeyAction::SearchWholeWord
+        | KeyAction::SearchRegex
+        | KeyAction::SearchMoreFilters => at(1).toggle(),
         KeyAction::OpenHitsLeft | KeyAction::OpenHitsRight => at(2),
         KeyAction::HermesFileOnce
         | KeyAction::WatchSource
@@ -315,6 +314,12 @@ fn command_without_place(action: KeyAction) -> Option<Command> {
         KeyAction::OpenTrashInFinder => Command::plain(action, File, Msg::ActionOpenTrashInFinder),
         KeyAction::AbortJob => Command::plain(action, File, Msg::ActionAbortJob),
         KeyAction::ShowProgress => Command::plain(action, File, Msg::ActionShowProgress),
+        KeyAction::TransferNextPolicy => {
+            Command::plain(action, File, Msg::ActionTransferNextPolicy)
+        }
+        KeyAction::TransferToggleLists => {
+            Command::plain(action, File, Msg::ActionTransferToggleLists)
+        }
         KeyAction::Quit => Command::plain(action, File, Msg::ActionQuit),
         KeyAction::ToggleTag => Command::themed(
             action,
@@ -406,7 +411,6 @@ fn command_without_place(action: KeyAction) -> Option<Command> {
         KeyAction::OpenFavourite9 => Command::plain(action, Go, Msg::ActionOpenFavourite9),
         KeyAction::GoToPath => Command::plain(action, Go, Msg::ActionGoToPath),
         KeyAction::CommandLine => Command::plain(action, Go, Msg::ActionCommandLine),
-        KeyAction::HermesChat => Command::plain(action, Go, Msg::ActionHermesChat),
         KeyAction::QuickOpen => Command::themed(
             action,
             Go,
@@ -422,6 +426,9 @@ fn command_without_place(action: KeyAction) -> Option<Command> {
         KeyAction::SearchCase => Command::plain(action, Search, Msg::ActionSearchCase),
         KeyAction::SearchWholeWord => Command::plain(action, Search, Msg::ActionSearchWholeWord),
         KeyAction::SearchRegex => Command::plain(action, Search, Msg::ActionSearchRegex),
+        KeyAction::SearchMoreFilters => {
+            Command::plain(action, Search, Msg::ActionSearchMoreFilters)
+        }
         KeyAction::OpenHitsLeft => Command::plain(action, Search, Msg::ActionOpenHitsLeft),
         KeyAction::OpenHitsRight => Command::plain(action, Search, Msg::ActionOpenHitsRight),
         KeyAction::FilingStatus => Command::themed(

@@ -68,7 +68,9 @@ mod ui_tests {
             space_key: "",
             home,
             plan_sources: &[],
+            targets: &[],
             panel_active: true,
+            explanation_hidden: false,
         };
         let _ = app;
         let mut simulator = Simulator::with_size(
@@ -117,7 +119,9 @@ mod ui_tests {
             space_key: "",
             home,
             plan_sources: &[],
+            targets: &[],
             panel_active: true,
+            explanation_hidden: false,
         };
         let _ = app;
         let mut simulator = Simulator::with_size(
@@ -150,7 +154,9 @@ mod ui_tests {
             space_key: "",
             home: std::path::Path::new("/Users/marc"),
             plan_sources: &[],
+            targets: &[],
             panel_active: true,
+            explanation_hidden: false,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {
@@ -453,7 +459,14 @@ mod ui_tests {
     #[test]
     fn mail_save_conflict_menu() {
         let folder = tempfile::tempdir().unwrap();
-        std::fs::write(folder.path().join("Abschlag_2026-12.pdf"), b"old").unwrap();
+        let existing = folder.path().join("Abschlag_2026-12.pdf");
+        std::fs::write(&existing, b"old").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&existing)
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_764_000_000))
+            .unwrap();
         let fake = Arc::new(Fake::crowded());
         let (mut state, mut app) = tab_on(
             Scope::Folder {
@@ -465,6 +478,7 @@ mod ui_tests {
         app.save_folder = Some(folder.path().to_path_buf());
         go_to(&mut state, 12, &fake, &app);
         send(&mut state, Message::SaveAttachments, &app);
+        send(&mut state, Message::ConfirmAccept, &app);
         assert!(matches_picture(
             &state,
             &app,

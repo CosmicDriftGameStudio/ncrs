@@ -76,21 +76,41 @@ impl Ops {
     /// What the progress mask shows: how far, counted in rows when there are
     /// several (the tick only knows the row it is in) and in the tick's items
     /// when a single entry, maybe a whole folder, is the transfer.
-    pub fn progress_mask(&self, latest: Option<ncrs_fs::transfer::Tick>) -> Option<Progress<'_>> {
-        let transfer = self
-            .transfer
-            .as_ref()
-            .filter(|_| self.transfer_mask_visible)?;
+    pub fn progress_mask(&self) -> Option<Progress<'_>> {
+        self.running_progress()
+            .filter(|_| self.transfer_mask_visible)
+    }
+
+    /// How far the running transfer is, with the mask up or not: the status
+    /// bar tells it when the mask is closed.
+    pub fn running_progress(&self) -> Option<Progress<'_>> {
+        let transfer = self.transfer.as_ref()?;
         let (done, total) = if transfer.sources.len() > 1 {
             (self.transfer_rows_done, transfer.sources.len())
         } else {
-            latest.map_or((0, 0), |tick| (tick.done, tick.total))
+            self.transfer_tick
+                .as_ref()
+                .map_or((0, 0), |tick| (tick.done, tick.total))
         };
         Some(Progress {
             kind: transfer.kind,
             target: &transfer.target,
             done,
             total,
+            bytes_done: self.transfer_bytes_done(),
+            bytes_total: self.transfer_bytes_total(),
+            bytes_per_second: self.transfer_pace.and_then(|pace| pace.bytes_per_second()),
+            seconds_left: self.transfer_bytes_total().and_then(|all_bytes| {
+                let pace = self.transfer_pace?;
+                pace.seconds_left(all_bytes.saturating_sub(self.transfer_bytes_done()))
+            }),
+            current: self
+                .transfer_tick
+                .as_ref()
+                .and_then(|tick| tick.current.as_ref())
+                .map(|(name, _)| name.as_str()),
+            left_out: self.transfer_tick.as_ref().map_or(0, |tick| tick.left_out),
+            decisions: &self.decisions,
         })
     }
 }

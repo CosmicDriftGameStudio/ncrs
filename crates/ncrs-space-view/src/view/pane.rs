@@ -20,23 +20,6 @@ use crate::texts::{percent_of, row_name, skip_text};
 /// How many of the folders left to decide the card lists.
 const LISTED_ROWS: usize = 3;
 
-fn measured_paragraph<'a>(state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let text = fill_template(
-        ctx.lang.text(Msg::SpacePaneMeasured),
-        &[
-            (
-                "{safe}",
-                &size_compact_gb(state.group_bytes(Group::Safe), ctx.lang),
-            ),
-            (
-                "{decide}",
-                &size_compact_gb(state.group_bytes(Group::Decide), ctx.lang),
-            ),
-        ],
-    );
-    space_pane_text(&text, ctx.palette)
-}
-
 fn result_paragraphs<'a>(
     state: &State,
     done: &ResultState,
@@ -144,34 +127,27 @@ fn hermes_label<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .into()
 }
 
+/// The pane after a run: what it freed, what it skipped and why, and what is left to decide.
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let time = state
         .scan()
         .map(|scan| clock_minutes(Some(scan.measured_at)))
         .unwrap_or_default();
-    let stamp_message = if state.result().is_some() {
-        Msg::SpacePaneStampResult
-    } else {
-        Msg::SpacePaneStamp
-    };
-    let stamp = fill_template(ctx.lang.text(stamp_message), &[("{time}", &time)]);
+    let stamp = fill_template(
+        ctx.lang.text(Msg::SpacePaneStampResult),
+        &[("{time}", &time)],
+    );
     let mut answer: Vec<Element<'a, Message>> = vec![hermes_label(ctx)];
-    match state.result() {
-        Some(done) => answer.extend(result_paragraphs(state, done, ctx)),
-        None => answer.push(measured_paragraph(state, ctx)),
-    }
-    if state.result().is_some() {
+    if let Some(done) = state.result() {
+        answer.extend(result_paragraphs(state, done, ctx));
         answer.extend(untouched(state, ctx));
     }
     space_hermes_pane(
         SpaceHermesPane {
             title: ctx.lang.text(Msg::SpacePaneTitle),
             task: ctx.lang.text(Msg::SpacePaneTask),
-            question: ctx.lang.text(Msg::SpacePaneQuestion),
             stamp,
             answer,
-            field_hint: ctx.lang.text(Msg::SpacePaneField),
-            on_field: Message::AskHermes,
         },
         ctx.palette,
     )

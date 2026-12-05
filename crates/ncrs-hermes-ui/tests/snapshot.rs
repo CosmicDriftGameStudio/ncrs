@@ -340,6 +340,8 @@ mod ui_tests {
             jobs_busy: false,
             ai_download: None,
             home: Path::new(HOME),
+            ocr_models_present: false,
+            system_reads_scans: false,
         };
         let shown: Element<'_, Message> = match dialogs(hermes, &ctx).pop() {
             Some(dialog) => container(dialog).center(Length::Fill).into(),
@@ -542,7 +544,7 @@ mod ui_tests {
         let page = filled_page();
         for cell in [
             "Telekom",
-            "Telefon/{sender}/{year}/{year}{month}_{number}.pdf",
+            "Telefon / Sender / Year · File name: YearMonth_Number.pdf",
         ] {
             assert!(shows(&page, cell), "{cell}");
         }

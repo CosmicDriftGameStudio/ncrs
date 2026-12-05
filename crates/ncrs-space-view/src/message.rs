@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ncrs_space::{Group, RunLog, Scan};
+use ncrs_space::{Entry, Group, LogRow, MeasureProgress, RunLog, Scan};
 
 use crate::decide::DecideMessage;
 
@@ -10,7 +10,6 @@ use crate::decide::DecideMessage;
 pub enum MenuEntry {
     ShowInPanel,
     DeleteOnlyThis,
-    AskHermes,
 }
 
 /// How a delete run ended, as the worker reports it.
@@ -58,7 +57,6 @@ pub enum Message {
     DeleteOnlyThis,
     Rescan,
     Retry,
-    AskHermes,
     GrantHome,
     ShowInPanelAtCursor,
     // Mouse.
@@ -69,6 +67,10 @@ pub enum Message {
     ExpandWorktrees,
     /// The folded line under the merged Rust-build row: lists the folders of it.
     ExpandBuilds,
+    /// The line of the small rows of a group: lists them or folds them again.
+    SmallToggled(Group),
+    /// The box of that line: ticks all small rows of the group, or unticks them.
+    SmallTicked(Group),
     /// The title line of the log panel: folds or opens it.
     LogToggled,
     /// The button of a decide row: the cursor goes there and the pane opens.
@@ -86,7 +88,12 @@ pub enum Message {
     // The measure.
     ScanProgress {
         run: u64,
-        bytes: u64,
+        progress: MeasureProgress,
+    },
+    /// One folder of the running measure, measured.
+    ScanFound {
+        run: u64,
+        entry: Box<Entry>,
     },
     Scanned {
         run: u64,
@@ -99,10 +106,17 @@ pub enum Message {
     ConfirmEnter,
     ConfirmSwitchFocus,
     ConfirmWithWorktreesToggled,
+    /// The box "delete anyway" of the question about the programs that hold what was ticked.
+    ConfirmInUseToggled,
     // The run and its result.
     RunProgress {
         run: u64,
         done: usize,
+    },
+    /// One folder of the running delete is done, deleted or skipped.
+    RunRow {
+        run: u64,
+        row: Box<LogRow>,
     },
     RunFinished(Finished),
     CloseResult,

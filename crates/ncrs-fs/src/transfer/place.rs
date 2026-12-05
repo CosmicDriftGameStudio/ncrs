@@ -20,26 +20,36 @@ pub(in crate::transfer) fn place<S: Source, P: Progress>(
 ) -> io::Result<usize> {
     // `symlink_metadata`, not `exists`: a dangling symlink in the way is still
     // something in the way, and `exists` follows it and says no.
-    if lstat(target)?.is_some() {
+    let mut landing = target.to_path_buf();
+    if let Some(existing) = lstat(target)? {
         match conflict {
             OnConflict::Fail => return Err(already_exists(target)),
             OnConflict::Skip => return Ok(0),
             OnConflict::Overwrite => {}
+            OnConflict::OverwriteIfNewer => {
+                let source_meta = std::fs::symlink_metadata(source)?;
+                if !source_meta.is_dir() && !existing.is_dir() && !is_newer(&source_meta, &existing)
+                {
+                    return Ok(0);
+                }
+            }
+            OnConflict::KeepBoth => landing = crate::flat_names::keep_both_path(target),
         }
     }
 
-    if let Some(parent) = target.parent().filter(|p| !p.as_os_str().is_empty()) {
+    if let Some(parent) = landing.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent)?;
     }
 
     let mut run = Run {
         effect,
         progress,
+        conflict,
         done: 0,
         total: 0,
-        links_left_behind: false,
+        left_behind: false,
     };
-    run.entry(source, target)?;
+    run.entry(source, &landing)?;
     // A renamed folder counts as one item inside a merge, so the bar is filled
     // here rather than left short.
     if run.done < run.total {
@@ -52,11 +62,22 @@ pub(in crate::transfer) fn place<S: Source, P: Progress>(
 struct Run<'a, S, P> {
     effect: &'a S,
     progress: &'a mut P,
+    conflict: OnConflict,
     done: usize,
     /// 0 while unknown: a plain rename never needs to count the tree.
     total: usize,
-    /// A link that could not be created stays in the source of a move.
-    links_left_behind: bool,
+    /// A link that could not be created, or a file that was not newer, stays
+    /// in the source of a move.
+    left_behind: bool,
+}
+
+/// Whether `source` was changed after `existing`. A date one of them does not
+/// have is no proof, so the file in the target stays.
+fn is_newer(source: &std::fs::Metadata, existing: &std::fs::Metadata) -> bool {
+    matches!(
+        (source.modified(), existing.modified()),
+        (Ok(new), Ok(old)) if new > old
+    )
 }
 
 impl<S: Source, P: Progress> Run<'_, S, P> {
@@ -82,9 +103,21 @@ impl<S: Source, P: Progress> Run<'_, S, P> {
                     format!("{} is in the way", target.display()),
                 ));
             }
+            Some(existing)
+                if self.conflict == OnConflict::OverwriteIfNewer
+                    && !is_newer(&source_meta, &existing) =>
+            {
+                // Counted as done, so the bar still reaches its end.
+                self.ensure_total(source)?;
+                self.done += 1;
+                self.left_behind = true;
+                return self.progress.advanced(self.done, self.total);
+            }
             Some(_) => true,
             None => false,
         };
+        self.progress
+            .current(&shown_name(source), source_meta.len());
 
         if self.effect.removes_source() {
             let moved = if replacing {
@@ -106,7 +139,7 @@ impl<S: Source, P: Progress> Run<'_, S, P> {
         let Some(staged) = self.claim_partial(source, &source_meta, target)? else {
             // A link that could not be created was reported as skipped and
             // stays where it is.
-            self.links_left_behind = true;
+            self.left_behind = true;
             return Ok(());
         };
         let mut verified = Vec::new();
@@ -131,7 +164,7 @@ impl<S: Source, P: Progress> Run<'_, S, P> {
             return Err(e);
         }
         if self.effect.removes_source() {
-            self.links_left_behind |= verified
+            self.left_behind |= verified
                 .iter()
                 .any(|item| matches!(item.kind, SeenKind::Dir { kept_links: true }));
             remove_verified(&verified)?;
@@ -153,8 +186,7 @@ impl<S: Source, P: Progress> Run<'_, S, P> {
             // Not `remove_dir_all`: the folder is empty because everything went
             // out of it, and one that is not must stay.
             match std::fs::remove_dir(source) {
-                Err(e)
-                    if e.kind() == io::ErrorKind::DirectoryNotEmpty && self.links_left_behind => {}
+                Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty && self.left_behind => {}
                 other => other?,
             }
         }
@@ -163,7 +195,9 @@ impl<S: Source, P: Progress> Run<'_, S, P> {
 
     fn ensure_total(&mut self, source: &Path) -> io::Result<()> {
         if self.total == 0 {
-            self.total = count_items(source, self.progress)?;
+            let (items, bytes) = count_items(source, self.progress)?;
+            self.total = items;
+            self.progress.bytes_known(bytes);
         }
         Ok(())
     }
@@ -203,6 +237,9 @@ impl<S: Source, P: Progress> Run<'_, S, P> {
         meta: &std::fs::Metadata,
     ) -> io::Result<()> {
         self.done += 1;
+        if !meta.is_dir() {
+            self.progress.current(&shown_name(source), meta.len());
+        }
         // A cancel arrives as an error here and stops the walk.
         self.progress.advanced(self.done, self.total)?;
 
@@ -556,25 +593,40 @@ fn remove_path(path: &Path) -> io::Result<()> {
 }
 
 /// How many items a directory holds, including the directories themselves.
-/// A file counts as one.
-fn count_items<P: Progress>(path: &Path, progress: &mut P) -> io::Result<usize> {
+/// A file counts as one. The bytes are those of regular files; a link has none.
+fn count_items<P: Progress>(path: &Path, progress: &mut P) -> io::Result<(usize, u64)> {
     progress.keep_going()?;
     let Ok(meta) = std::fs::symlink_metadata(path) else {
-        return Ok(0);
+        return Ok((0, 0));
     };
     if !meta.is_dir() {
-        return Ok(1);
+        return Ok((1, if meta.is_file() { meta.len() } else { 0 }));
     }
     // This directory counts too, the same way the walk counts it — otherwise
     // the total is short by one per level and the bar never fills.
     let Ok(entries) = std::fs::read_dir(path) else {
-        return Ok(1);
+        return Ok((1, 0));
     };
-    let mut total = 1;
+    let (mut total, mut bytes) = (1, 0);
     for entry in entries.filter_map(Result::ok) {
-        total += count_items(&entry.path(), progress)?;
+        let (items, size) = count_items(&entry.path(), progress)?;
+        total += items;
+        bytes += size;
     }
-    Ok(total)
+    Ok((total, bytes))
+}
+
+/// The last two parts of a path: the folder a file is in and its name.
+fn shown_name(path: &Path) -> String {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    match path
+        .parent()
+        .and_then(Path::file_name)
+        .map(|folder| folder.to_string_lossy())
+    {
+        Some(folder) => format!("{folder}/{name}"),
+        None => name.into_owned(),
+    }
 }
 
 /// Makes one new entry at `target`, failing if the name is already taken.
@@ -680,6 +732,7 @@ fn copy_in_chunks<P: Progress>(
             Err(e) => return Err(e),
         };
         to.write_all(buffer.get(..read).unwrap_or_default())?;
+        progress.wrote(read as u64)?;
     }
 }
 

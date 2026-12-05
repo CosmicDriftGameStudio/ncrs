@@ -5,13 +5,13 @@
 use std::ops::Range;
 
 use iced::widget::text::{Span, Wrapping};
-use iced::widget::{column, container, rich_text, span, text, Column};
-use iced::{Color, Element, Size};
+use iced::widget::{column, container, rich_text, row, span, text, Column, Space};
+use iced::{Color, Element, Length, Size};
 
-use ncrs_i18n::Language;
+use ncrs_i18n::{Language, Msg};
 
 use crate::format;
-use crate::frame::{self, DialogSize, Frame, KeyHints};
+use crate::frame::{self, DialogSize, Frame, PageHint};
 use crate::palette::Palette;
 use crate::theme::{font_size, spacing};
 
@@ -27,8 +27,15 @@ pub struct Content<'a, M> {
     pub field: Element<'a, M>,
     pub status: String,
     pub rows: Vec<Element<'a, M>>,
+    /// More rows lie below the ones shown: the status line says so.
+    pub more_below: bool,
     pub on_close: M,
 }
+
+const ENTER_HINT: [PageHint; 1] = [PageHint {
+    key: "Enter",
+    verb: Msg::PickerHintChoose,
+}];
 
 impl<M> std::fmt::Debug for Content<'_, M> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -46,15 +53,24 @@ pub fn frame<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let status_chars = frame::content_chars(SIZE, window, 0.0);
-    let status = (!content.status.is_empty()).then(|| {
-        text(format::ellipsize_end(&content.status, status_chars))
+    let more = |line: String| {
+        text(line)
             .size(font_size::BODY)
             .color(palette.dim_text)
             .wrapping(Wrapping::None)
+    };
+    let status = (!content.status.is_empty())
+        .then(|| more(format::ellipsize_end(&content.status, status_chars)));
+    let more_below = content.more_below.then(|| {
+        row![
+            Space::new().width(Length::Fill),
+            more(lang.text(Msg::PickerMoreBelow).to_owned()),
+        ]
     });
     let body = column![content.field]
         .extend(status.map(Element::from))
         .push(container(Column::with_children(content.rows)).clip(true))
+        .extend(more_below.map(Element::from))
         .spacing(spacing::LINE_GAP);
 
     let mut frame = Frame::new(content.title, body, SIZE, window, lang, palette);
@@ -65,13 +81,13 @@ pub fn frame<'a, M: Clone + 'a>(
     frame
         .on_close(content.on_close)
         // Enter runs the highlighted row, which the content defines.
-        .hints(KeyHints::default())
+        .page_hints(&ENTER_HINT)
         .into_element()
 }
 
 /// What the frame, the field and the status line take of the frame's height,
 /// measured; the rest is the list.
-const LIST_CHROME: f32 = 170.0;
+const LIST_CHROME: f32 = 190.0;
 
 /// The rows of the list that fit the frame in a window of `window`.
 pub fn visible_rows(window: Size) -> usize {

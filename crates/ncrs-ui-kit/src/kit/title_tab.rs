@@ -72,6 +72,7 @@ impl<'a, M: Clone + 'a> TitleTab<'a, M> {
     }
 
     pub fn view(self, palette: &Palette) -> Element<'a, M> {
+        let full_title = self.label.clone();
         let mut label = row![text(self.label)
             .size(font_size::FILE)
             .font(crate::APP_FONT)
@@ -98,9 +99,20 @@ impl<'a, M: Clone + 'a> TitleTab<'a, M> {
         } else {
             Space::new().width(0.0).into()
         };
+        // A tab narrower than its full width may have cut its title.
+        let shown: Element<'a, M> = if self.width < size::TAB_WIDTH {
+            crate::kit::tooltip(
+                content,
+                full_title,
+                iced::widget::tooltip::Position::Bottom,
+                palette,
+            )
+        } else {
+            content.into()
+        };
         container(row![
             left_edge,
-            column![theme::tab_top_line(palette, self.active), content],
+            column![theme::tab_top_line(palette, self.active), shown],
             theme::vertical_rule(palette.border_inactive),
         ])
         .id(self.id)

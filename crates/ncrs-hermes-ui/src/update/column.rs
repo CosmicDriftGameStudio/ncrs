@@ -181,6 +181,7 @@ fn paths_excluded(
     for path in paths {
         hermes.invalidate_hermes_path(path);
     }
+    hermes.filing_status.exclusions_added(paths);
     let text = fill_template(
         ctx.lang.text(Msg::StatusQuickFixExcluded),
         &[("{count}", &paths.len().to_string())],

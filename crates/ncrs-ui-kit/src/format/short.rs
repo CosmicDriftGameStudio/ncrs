@@ -74,6 +74,23 @@ pub fn stamp_short_of(time: Option<SystemTime>, now: SystemTime, lang: Language)
     stamp_short(at, current, lang)
 }
 
+/// `heute 14:02`, `gestern 09:12`, `25.11. 18:40`: [`stamp_short`] for the middle of a sentence or a
+/// narrow column; empty when unknown.
+pub fn stamp_inline_of(time: Option<SystemTime>, now: SystemTime, lang: Language) -> String {
+    let (Some(at), Some(current)) = (time.and_then(local_time), local_time(now)) else {
+        return String::new();
+    };
+    let clock = at.format("%H:%M").to_string();
+    let today = current.date_naive();
+    if at.date_naive() == today {
+        return fill_template(lang.text(Msg::FormatDateToday), &[("{time}", &clock)]);
+    }
+    if at.date_naive().succ_opt() == Some(today) {
+        return fill_template(lang.text(Msg::FormatDateYesterday), &[("{time}", &clock)]);
+    }
+    super::short_date(at, current, lang)
+}
+
 /// Day and clock time always (`27.11. 14:02`), also for today; empty when unknown.
 pub fn stamp_dated_of(time: Option<SystemTime>, now: SystemTime, lang: Language) -> String {
     let (Some(at), Some(current)) = (time.and_then(local_time), local_time(now)) else {

@@ -17,7 +17,9 @@ use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
 use crate::message::Message;
-use crate::sorting_page::{SortingMessage, SortingPage, SourceFacts, SourceState};
+use crate::sorting_page::{
+    source_folder_name, SortingMessage, SortingPage, SourceFacts, SourceState,
+};
 use crate::source_dialog::MailAccountChoice;
 use crate::target_dialog::target_name;
 
@@ -48,7 +50,8 @@ pub fn group<'a>(
             .enumerate()
             .map(|(index, setting)| mail_row(index, setting, page, filing, lang, palette)),
     );
-    if rows.is_empty() {
+    let no_source = rows.is_empty();
+    if no_source {
         rows.push(SettingRow::text(
             lang.text(Msg::SortingSourcesEmpty).to_owned(),
             None,
@@ -61,7 +64,11 @@ pub fn group<'a>(
         vec![RowButton::new(
             lang.text(Msg::SortingAddSource),
             Some(send(SortingMessage::AddSource)),
-            Tone::Secondary,
+            if no_source {
+                Tone::Primary
+            } else {
+                Tone::Secondary
+            },
         )],
         rows,
         palette,
@@ -78,12 +85,7 @@ fn source_row<'a>(
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
     let source = &setting.source;
-    let name = source
-        .path
-        .file_name()
-        .unwrap_or(source.path.as_os_str())
-        .to_string_lossy()
-        .into_owned();
+    let name = source_folder_name(&source.path);
     let status = state_text(state, source_summary(setting, lang), lang);
     let mut buttons = Vec::new();
     if let Some(SourceState::Ready {
@@ -110,13 +112,13 @@ fn source_row<'a>(
     ));
     buttons.push(RowButton::new(
         lang.text(Msg::SortingRemove),
-        Some(send(SortingMessage::RemoveSource(index))),
+        Some(send(SortingMessage::AskRemoveSource(index))),
         Tone::Secondary,
     ));
     SettingRow::listed_columns(
         name,
         Some(shown_path(&source.path, home)),
-        |colors| route(&source.include, &source.targets, filing, colors),
+        |colors| route(&source.include, &source.targets, filing, lang, colors),
         Some(status),
         buttons,
         palette,
@@ -182,8 +184,14 @@ fn mail_row<'a>(
             if let Some(shown) = &counts {
                 line = line.push(kit::dim(shown.clone(), colors));
             }
-            line.push(route(&source.include, &source.targets, filing, colors))
-                .into()
+            line.push(route(
+                &source.include,
+                &source.targets,
+                filing,
+                lang,
+                colors,
+            ))
+            .into()
         },
         Some(status),
         buttons,
@@ -215,6 +223,7 @@ fn route<'a>(
     include: &str,
     target_ids: &[TargetId],
     filing: &Filing,
+    lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
     let mut line = Row::new()
@@ -231,7 +240,7 @@ fn route<'a>(
                 .iter()
                 .position(|listed| listed.target.id == *id)?;
             let name = target_name(&filing.targets.get(at)?.target);
-            let label = format!("T{} {name}", at + 1);
+            let label = format!("{} {name}", format::target_number(at, lang));
             Some(page_kit::target_chip(at, &label, palette))
         })
         .collect();

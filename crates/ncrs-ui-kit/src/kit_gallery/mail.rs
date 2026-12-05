@@ -300,6 +300,7 @@ fn the_stages_the_evidence_and_the_sending_head_look_the_same() {
 
 #[test]
 fn the_confirm_dialog_of_a_mail_rule_looks_the_same() {
+    use crate::hermes_kit::ProbeRow;
     use crate::mail_confirm::{
         mail_confirm_dialog, MailConfirm, MailConfirmRow, MailProbe, MailProbeResult,
     };
@@ -310,6 +311,7 @@ fn the_confirm_dialog_of_a_mail_rule_looks_the_same() {
     let confirm = MailConfirm {
         title: "Vorgeschlagene Regel bestätigen".to_owned(),
         subtitle: "Praxis Dr. Albers · Konto Privat".to_owned(),
+        intro: None,
         rows: vec![
             MailConfirmRow {
                 label: "Name".to_owned(),
@@ -325,17 +327,25 @@ fn the_confirm_dialog_of_a_mail_rule_looks_the_same() {
             good: "5 von 5 Treffern liegen so".to_owned(),
             rest: "· vorher 5 von 8".to_owned(),
             explain: "Mails und Dateien, auf die diese Regel zutreffen würde.".to_owned(),
-            mails_head: "Mails · 5 Treffer".to_owned(),
-            mails: vec![
-                (
-                    "14.10.2026".to_owned(),
-                    "Terminbestätigung 22.10.".to_owned(),
-                ),
-                ("02.09.2026".to_owned(), "Ihr Termin am 09.09.".to_owned()),
+            heads: (
+                "Mails · 5 Treffer".to_owned(),
+                "Dateien · 2 Treffer".to_owned(),
+            ),
+            rows: vec![
+                ProbeRow {
+                    lead: Some("14.10.2026".to_owned()),
+                    left: "Terminbestätigung 22.10.".to_owned(),
+                    right: "Gesundheit/2026/Termin.pdf".to_owned(),
+                    tag: None,
+                },
+                ProbeRow {
+                    lead: Some("02.09.2026".to_owned()),
+                    left: "Ihr Termin am 09.09.".to_owned(),
+                    right: String::new(),
+                    tag: None,
+                },
             ],
-            mails_more: Some("+3 weitere".to_owned()),
-            files_head: "Dateien · 2 Treffer".to_owned(),
-            files: vec!["Gesundheit/2026/Termin.pdf".to_owned()],
+            more: Some("+3 weitere".to_owned()),
         }),
         buttons: vec![
             kit::button("Abbrechen", Some(()), Tone::Secondary, &p),

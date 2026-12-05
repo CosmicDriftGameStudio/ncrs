@@ -107,7 +107,7 @@ impl App {
 
     fn run_repos_action(&mut self, action: Ask) -> Task<Message> {
         match action {
-            Ask::AskWhyDiskFull => self.update_hermes_chat(ncrs_hermes_chat::Message::SpaceAsked),
+            Ask::AskWhyDiskFull => self.open_space(),
             Ask::OpenGitTab(root) => self.open_git_tab_at(root),
             Ask::OpenGitTabs(roots) => {
                 Task::batch(roots.into_iter().map(|root| self.open_git_tab_at(root)))

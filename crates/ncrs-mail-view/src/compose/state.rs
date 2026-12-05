@@ -44,6 +44,11 @@ impl SendFailureKind {
     pub fn needs_account(&self) -> bool {
         matches!(self, Self::PasswordRejected | Self::SignInExpired)
     }
+
+    /// Sending again changes nothing until the account or the mail is changed.
+    pub fn retry_cannot_help(&self) -> bool {
+        self.needs_account() || matches!(self, Self::TooLarge)
+    }
 }
 
 /// How a send ended.

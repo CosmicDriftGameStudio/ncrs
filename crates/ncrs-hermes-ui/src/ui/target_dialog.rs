@@ -13,8 +13,8 @@ use ncrs_ui_kit::kit::{self, Tone};
 
 use crate::message::Message;
 use crate::target_dialog::{
-    target_name, TargetConfirmation, TargetDialog, TargetProblem, TargetQuestion, TargetRemoval,
-    TargetsMessage,
+    target_name, SourceRemoval, TargetConfirmation, TargetDialog, TargetProblem, TargetQuestion,
+    TargetRemoval, TargetsMessage,
 };
 
 pub const NAME_FIELD_ID: &str = "target-dialog-name";
@@ -130,7 +130,53 @@ pub fn question<'a>(
         TargetQuestion::Confirm(confirmation) => {
             confirm_question(confirmation, window, lang, palette)
         }
+        TargetQuestion::RemoveSource(removal) => {
+            source_removal_question(removal, window, lang, palette)
+        }
     }
+}
+
+/// The question before a folder source is removed.
+fn source_removal_question<'a>(
+    asked: &SourceRemoval,
+    window: Size,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    Frame::new(
+        lang.text(Msg::SortingRemoveSource),
+        kit::paragraph(
+            fill_template(
+                lang.text(Msg::SortingRemoveSourceQuestion),
+                &[("{name}", &asked.name)],
+            ),
+            palette,
+        ),
+        DialogSize::Small,
+        window,
+        lang,
+        palette,
+    )
+    .buttons(vec![
+        kit::button(
+            lang.text(Msg::DialogCancel),
+            Some(send(TargetsMessage::CancelQuestion)),
+            Tone::Secondary,
+            palette,
+        ),
+        kit::enter_button(
+            lang.text(Msg::SortingRemoveSource),
+            Some(send(TargetsMessage::ConfirmRemove)),
+            Tone::Danger,
+            palette,
+        ),
+    ])
+    .on_close(send(TargetsMessage::CancelQuestion))
+    .hints(KeyHints {
+        enter: true,
+        tab: false,
+    })
+    .into_element()
 }
 
 /// The question before a target is confirmed whose known documents are all

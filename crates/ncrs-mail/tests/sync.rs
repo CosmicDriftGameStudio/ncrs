@@ -25,7 +25,8 @@ use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer, MailS
 use ncrs_index::{DocumentId, Index};
 use ncrs_intake::{Extracted, TextChain, TextError, TextSource};
 use ncrs_mail::{
-    open_session_plain, sync_folder_at, Credential, Progress, RunOptions, StopSignal, SyncReport,
+    open_session_plain, sync_folder_at, Credential, MailError, Progress, RunOptions, StopSignal,
+    SyncReport, SILENCE,
 };
 
 use common::{fake_mail, FakeFolder, FakeImap, FakeMail};
@@ -128,6 +129,7 @@ impl Fixture {
         .unwrap();
         let mut options = RunOptions {
             now: the_time(),
+            silence: SILENCE,
             on_progress: &mut |_progress: Progress| {},
         };
         sync_folder_at(
@@ -518,6 +520,7 @@ async fn an_interrupted_run_and_a_new_run_store_every_mail_exactly_once() {
     let stopper = &fixture.stop_sender;
     let mut options = RunOptions {
         now: the_time(),
+        silence: SILENCE,
         on_progress: &mut |_progress: Progress| {
             stopper.send(true).unwrap();
         },
@@ -554,4 +557,46 @@ async fn an_interrupted_run_and_a_new_run_store_every_mail_exactly_once() {
         .collect();
     uids.sort_unstable();
     assert_eq!(uids, (1..=30).collect::<Vec<u32>>());
+}
+
+#[tokio::test]
+async fn a_server_that_goes_silent_mid_fetch_ends_the_run_instead_of_hanging() {
+    let mut fixture = fixture().await;
+    fixture
+        .server
+        .set_folder("INBOX", folder(7, numbered_mails(5)));
+    let imap = account(MailKind::Imap, false);
+    fixture.server.go_silent_on_body_fetch(true);
+    let mut session = open_session_plain(
+        fixture.server.address(),
+        &imap,
+        &Credential::AppPassword("pw"),
+        WAIT,
+    )
+    .await
+    .unwrap();
+    let mut options = RunOptions {
+        now: the_time(),
+        silence: Duration::from_millis(200),
+        on_progress: &mut |_progress: Progress| {},
+    };
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(10),
+        sync_folder_at(
+            &mut session,
+            &imap,
+            "INBOX",
+            &mut fixture.index,
+            &fixture.chain,
+            &fixture.stop,
+            &mut options,
+        ),
+    )
+    .await
+    .expect("the run must end by itself");
+    assert!(matches!(outcome, Err(MailError::TimedOut)), "{outcome:?}");
+
+    fixture.server.go_silent_on_body_fetch(false);
+    fixture.sync(&imap, "INBOX").await;
+    assert_eq!(fixture.index.mails_in("anna", "INBOX").unwrap().len(), 5);
 }

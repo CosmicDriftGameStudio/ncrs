@@ -51,8 +51,8 @@ const LIST_PORTION: u16 = 5;
 const PANE_PORTION: u16 = 4;
 const LABEL_WIDTH: f32 = 44.0;
 const DATE_WIDTH: f32 = 84.0;
-/// Header, Wenn, Dann, Mail danach and Beleg: five lines and their gaps.
-const RULE_ROW_HEIGHT: f32 = 112.0;
+/// Header, Wenn (which may wrap to a second line), Dann, Mail danach and Beleg, and their gaps.
+const RULE_ROW_HEIGHT: f32 = 130.0;
 
 fn send(message: SuggestMessage) -> Message {
     Message::Suggest(message)
@@ -247,6 +247,10 @@ fn new_list<'a>(
     if found.fresh.is_empty() {
         return body.push(page_kit::hint(lang.text(Msg::MailSuggestNone), palette));
     }
+    body = body.push(page_kit::hint(
+        lang.text(Msg::MailSuggestEvidenceLegend),
+        palette,
+    ));
     let kinds = KindCatalog::default();
     let mut list = Column::new().spacing(GAP_XS);
     for (at, item) in found.fresh.iter().enumerate() {
@@ -264,7 +268,6 @@ fn new_list<'a>(
     if let Some(item) = found.fresh.get(state.cursor) {
         pane = pane.push(why(item, target_name, lang, palette));
     }
-    pane = pane.push(dismissed_pane(state, &found.dismissed, lang, palette));
     body = body.push(
         Row::new()
             .push(container(list).width(Length::FillPortion(LIST_PORTION)))
@@ -282,7 +285,7 @@ fn evidence_look(level: Evidence, palette: &Palette) -> (Msg, Color) {
         ),
         Evidence::Check => (
             Msg::MailSuggestEvidenceCheck,
-            hermes_state_color(palette, HermesFileState::Inquiry),
+            ncrs_ui_kit::theme::git::orange(),
         ),
         Evidence::TooUnsure => (
             Msg::MailSuggestEvidenceTooUnsure,
@@ -440,20 +443,28 @@ fn rule_row<'a>(
         .push(head)
         .push(labelled(
             lang.text(Msg::MailSuggestLabelIf),
-            cut_line(condition_words(item, lang, kinds), palette),
+            page_text::page_wrapped(
+                condition_words(item, lang, kinds),
+                font_size::BODY,
+                palette.text,
+            ),
             palette,
         ))
         .push(labelled(
             lang.text(Msg::MailSuggestLabelThen),
-            cut_line(
+            page_text::page_wrapped(
                 fill_template(
                     lang.text(Msg::MailSuggestThenAttach),
                     &[
                         ("{target}", &target_name(&item.target)),
-                        ("{pattern}", &item.spec.filing_pattern),
+                        (
+                            "{pattern}",
+                            &ncrs_intake::pattern_in_words(&item.spec.filing_pattern, lang),
+                        ),
                     ],
                 ),
-                palette,
+                font_size::BODY,
+                palette.text,
             ),
             palette,
         ))
@@ -577,13 +588,31 @@ fn why<'a>(
     column.into()
 }
 
-fn decided_line(decided: &MailDecided, state: &Suggest) -> String {
-    [
-        decided.name.clone(),
-        state.account_name(&decided.key.account).to_owned(),
-        day(decided.decided_at.date_naive()),
-    ]
-    .join(" · ")
+/// One taken rule: name, account chip and the day it was taken.
+fn taken_entry<'a>(
+    state: &Suggest,
+    decided: &MailDecided,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    Row::new()
+        .push(kit::one_line(decided.name.clone(), palette))
+        .push(color_chip(
+            state.account_name(&decided.key.account),
+            palette.dim_text,
+            None,
+        ))
+        .push(Space::new().width(Length::Fill))
+        .push(kit::dim_line(
+            fill_template(
+                lang.text(Msg::MailSuggestTakenOn),
+                &[("{date}", &short_day(decided.decided_at.date_naive()))],
+            ),
+            palette,
+        ))
+        .spacing(GAP_S)
+        .align_y(alignment::Vertical::Center)
+        .into()
 }
 
 fn taken_list<'a>(
@@ -600,7 +629,7 @@ fn taken_list<'a>(
         ));
     }
     for decided in taken {
-        body = body.push(kit::one_line(decided_line(decided, state), palette));
+        body = body.push(taken_entry(state, decided, lang, palette));
     }
     body
 }
@@ -648,26 +677,6 @@ fn dismissed_entry<'a>(
 }
 
 /// The turned down senders under the reasoning: they come back only when the user wants.
-fn dismissed_pane<'a>(
-    state: &Suggest,
-    dismissed: &[MailDecided],
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    let mut column = Column::new().spacing(GAP_XS).push(heading_with_note(
-        &fill_template(
-            lang.text(Msg::MailSuggestDismissedHead),
-            &[("{count}", &dismissed.len().to_string())],
-        ),
-        lang.text(Msg::MailSuggestDismissedNote).to_owned(),
-        palette,
-    ));
-    for (at, decided) in dismissed.iter().enumerate() {
-        column = column.push(dismissed_entry(state, at, decided, lang, palette));
-    }
-    column.into()
-}
-
 fn dismissed_list<'a>(
     mut body: Column<'a, Message>,
     state: &Suggest,
@@ -681,6 +690,24 @@ fn dismissed_list<'a>(
             palette,
         ));
     }
+    body = body.push(
+        container(
+            Column::new()
+                .spacing(GAP_XS)
+                .push(page_kit::hint(
+                    lang.text(Msg::MailSuggestAgainNote),
+                    palette,
+                ))
+                .push(page_kit::hint(
+                    lang.text(Msg::MailSuggestNeverNote),
+                    palette,
+                )),
+        )
+        .padding(iced::Padding {
+            bottom: GAP_XS,
+            ..iced::Padding::ZERO
+        }),
+    );
     for (at, decided) in dismissed.iter().enumerate() {
         body = body.push(kit::list_row_of_height(
             dismissed_entry(state, at, decided, lang, palette),

@@ -1,7 +1,7 @@
 //! The question before a model is removed. The app draws it over the page.
 
 use iced::{Element, Size};
-use ncrs_i18n::{Language, Msg};
+use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::palette::Palette;
@@ -17,17 +17,31 @@ const SIZE: DialogSize = DialogSize::Small;
 /// The question before the files of a model are deleted.
 pub fn remove_model_dialog<'a>(
     kind: ModelKind,
+    folder: Option<&std::path::Path>,
     window: Size,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
     let question = match kind {
-        ModelKind::Ocr => Msg::SettingsModelRemoveOcr,
-        ModelKind::Ai => Msg::SettingsModelRemoveAi,
+        ModelKind::Ocr => lang.text(Msg::SettingsModelRemoveOcr).to_owned(),
+        ModelKind::Ai => fill_template(
+            lang.text(Msg::SettingsModelRemoveAi),
+            &[
+                ("{file}", ncrs_ai::LOCAL_MODEL.name),
+                (
+                    "{size}",
+                    &ncrs_ui_kit::format::size_shown(ncrs_ai::LOCAL_MODEL.size, lang),
+                ),
+                (
+                    "{folder}",
+                    &folder.map_or_else(String::new, |dir| dir.to_string_lossy().into_owned()),
+                ),
+            ],
+        ),
     };
     Frame::new(
         lang.text(Msg::SettingsModelRemoveTitle),
-        kit::paragraph(lang.text(question), palette),
+        kit::paragraph(question, palette),
         SIZE,
         window,
         lang,
@@ -37,13 +51,13 @@ pub fn remove_model_dialog<'a>(
         kit::button(
             lang.text(Msg::DialogCancel),
             Some(SettingsMessage::CancelRemoveModel),
-            Tone::Secondary,
+            Tone::Primary,
             palette,
         ),
         kit::button(
             lang.text(Msg::SettingsRemove),
             Some(SettingsMessage::ConfirmRemoveModel),
-            Tone::Primary,
+            Tone::DangerOutline,
             palette,
         ),
     ])
@@ -82,7 +96,18 @@ pub fn open_dialog<'a>(view: &SettingsView<'a>, window: Size) -> Option<Element<
             palette,
         ));
     }
-    state
-        .model_to_remove
-        .map(|kind| remove_model_dialog(kind, window, lang, palette))
+    if let Some(leave) = &state.folders_to_leave {
+        return Some(crate::accounts::view::leave_folders_dialog(
+            leave, window, lang, palette,
+        ));
+    }
+    state.model_to_remove.map(|kind| {
+        remove_model_dialog(
+            kind,
+            state.model_to_remove_in.as_deref(),
+            window,
+            lang,
+            palette,
+        )
+    })
 }

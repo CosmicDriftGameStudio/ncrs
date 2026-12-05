@@ -4,7 +4,7 @@ use std::path::Path;
 
 use iced::widget::column;
 use iced::Element;
-use ncrs_i18n::Msg;
+use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::confirm::{confirm_dialog_banded, Confirm, ConfirmButton};
 use ncrs_ui_kit::confirm_list::{confirm_list, ConfirmLine, ConfirmSum, LINE_HEIGHT};
 use ncrs_ui_kit::format::{shown_path, size_compact_gb};
@@ -50,7 +50,7 @@ fn short_check(row: &DisplayRow, ctx: ViewCtx<'_>) -> Option<String> {
 /// merged worktrees: the folders inside a row are not listed one by one.
 fn lines(ask: &ConfirmState, state: &State, ctx: ViewCtx<'_>) -> Vec<ConfirmLine> {
     let mut grouped: Vec<(Option<&DisplayRow>, &Path, u64)> = Vec::new();
-    for entry in &ask.safe {
+    for entry in ask.safe.iter().chain(ask.in_use_taken()).chain(&ask.own) {
         let row = state
             .rows()
             .iter()
@@ -129,7 +129,12 @@ pub fn dialog<'a>(
     let listed_rows = shown_lines
         .len()
         .saturating_sub(usize::from(!ask.worktrees_taken().is_empty()));
-    let (title, body) = match ask.kind {
+    let (title, body, note) = match ask.kind {
+        _ if ask.own_only() => (
+            fill_size(Msg::SpaceConfirmTitleOwn, bytes, ctx.lang),
+            fill_count(Msg::SpaceConfirmBodyOwn, ask.own.len(), ctx.lang),
+            None,
+        ),
         ConfirmKind::Worktrees => (
             fill_plural(
                 Msg::SpaceConfirmWorktreesTitleOne,
@@ -139,20 +144,26 @@ pub fn dialog<'a>(
                 ctx.lang,
             ),
             fill_size(Msg::SpaceConfirmWorktreesBody, bytes, ctx.lang),
+            None,
         ),
         ConfirmKind::Safe | ConfirmKind::One => (
             fill_size(Msg::SpaceConfirmTitle, bytes, ctx.lang),
-            body_with_worktrees(
-                fill_plural(
-                    Msg::SpaceConfirmBodyOne,
-                    Msg::SpaceConfirmBody,
-                    listed_rows,
-                    0,
+            body_with_own(
+                body_with_worktrees(
+                    fill_plural(
+                        Msg::SpaceConfirmBodyOne,
+                        Msg::SpaceConfirmBody,
+                        listed_rows,
+                        0,
+                        ctx.lang,
+                    ),
+                    ask.worktrees_taken().len(),
                     ctx.lang,
                 ),
-                ask.worktrees_taken().len(),
+                ask.own.len(),
                 ctx.lang,
             ),
+            Some(ctx.lang.text(Msg::SpaceConfirmUndone).to_owned()),
         ),
     };
     let sum = ConfirmSum {
@@ -168,7 +179,9 @@ pub fn dialog<'a>(
         shown_lines.len().min(CONFIRM_ROWS_SHOWN) as f32 * LINE_HEIGHT + 2.0 * spacing::XS;
     let mut list =
         column![confirm_list(shown_lines, Some(sum), scroll_height, palette,)].spacing(spacing::M);
-    list = list.push(kit::dim(ctx.lang.text(Msg::SpaceConfirmRecheck), palette));
+    if !ask.own_only() {
+        list = list.push(kit::dim(ctx.lang.text(Msg::SpaceConfirmRecheck), palette));
+    }
     if ask.offers_worktrees(ctx.store_build) {
         let worktree_bytes = ask.worktrees.iter().fold(0, |so_far: u64, worktree| {
             so_far.saturating_add(worktree.size.bytes)
@@ -195,6 +208,47 @@ pub fn dialog<'a>(
             palette,
         ));
     }
+    if ask.asks_about_in_use() {
+        let held_count = ask.in_use.len() + ask.in_use_worktrees.len();
+        let held_bytes = ask
+            .in_use
+            .iter()
+            .map(|entry| entry.size.bytes)
+            .chain(
+                ask.in_use_worktrees
+                    .iter()
+                    .map(|worktree| worktree.size.bytes),
+            )
+            .fold(0, u64::saturating_add);
+        let question = if ask.holders.is_empty() {
+            ctx.lang.text(Msg::SpaceConfirmInUseUnknown).to_owned()
+        } else {
+            fill_template(
+                ctx.lang.text(Msg::SpaceConfirmInUse),
+                &[("{programs}", &ask.holders.join(", "))],
+            )
+        };
+        let label = format!(
+            "{question} {}",
+            fill_count_size(
+                Msg::SpaceConfirmInUseCount,
+                held_count,
+                held_bytes,
+                ctx.lang
+            )
+        );
+        let checked = if ask.with_in_use {
+            Check::On
+        } else {
+            Check::Off
+        };
+        list = list.push(kit::labelled_checkbox(
+            checked,
+            Some(Message::ConfirmInUseToggled),
+            Some(&label),
+            palette,
+        ));
+    }
     if ask.unknown_use {
         list = list.push(kit::warning_line(
             ctx.lang.text(Msg::SpaceConfirmUnknownUse),
@@ -209,6 +263,7 @@ pub fn dialog<'a>(
         Confirm {
             title,
             body,
+            note,
             list: Some(list.into()),
             cancel: ConfirmButton {
                 label: ctx.lang.text(Msg::DialogCancel),
@@ -231,6 +286,14 @@ pub fn dialog<'a>(
     )
 }
 
+/// Own files go to the trash, not away for good: they get a sentence of their own.
+fn body_with_own(body: String, own: usize, lang: Language) -> String {
+    if own == 0 {
+        return body;
+    }
+    format!("{body} {}", fill_count(Msg::SpaceConfirmBodyOwn, own, lang))
+}
+
 /// The worktrees are removed, not made again: they get a sentence of their own.
 fn body_with_worktrees(body: String, worktrees: usize, lang: Language) -> String {
     if worktrees == 0 {
@@ -251,6 +314,6 @@ mod tests {
         let plain = body_with_worktrees("Diese 6 Ordner.".to_owned(), 0, Language::German);
         assert_eq!(plain, "Diese 6 Ordner.");
         let with = body_with_worktrees("Diese 6 Ordner.".to_owned(), 35, Language::German);
-        assert!(with.starts_with("Diese 6 Ordner. 35 gemergte Worktrees werden gelöscht"));
+        assert!(with.starts_with("Diese 6 Ordner. 35 gemergte Worktrees (fertige Zweitordner von Git-Projekten) werden samt Branch gelöscht"));
     }
 }

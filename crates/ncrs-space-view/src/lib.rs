@@ -6,6 +6,7 @@ mod action;
 mod confirm;
 mod ctx;
 mod decide;
+mod delete_flow;
 mod keys;
 mod menu;
 mod message;
@@ -28,7 +29,7 @@ pub use keys::{space_key, AppKey, KeyMode, KeyOverride, SpaceKeys, SpaceKeysErro
 pub use message::{DecideTarget, Finished, MenuEntry, Message};
 pub use rows::{DisplayRow, Item, RowKind};
 pub use shortcuts::{commands, message_of_command, Shortcut};
-pub use state::{Measuring, ResultState, Running, State};
+pub use state::{Measuring, ResultState, RunStatus, Running, State};
 pub use tasks::scan_once;
 pub use update::{open, update, Outcome, FILTER_ID, LIST_ID};
 pub use view::{tab_title, view};

@@ -617,7 +617,10 @@ impl App {
     fn run_panel_action(&mut self, action: ncrs_files::Action) -> Task<Message> {
         use ncrs_files::Action;
         match action {
-            Action::Load { side, path, select } => self.load(side, path, select),
+            Action::Load { side, path, select } => {
+                self.end_mail_preview_on(side);
+                self.load(side, path, select)
+            }
             Action::MarkHistoryStep(side) => {
                 self.panel_mut(side).mark_history_step();
                 Task::none()
@@ -747,7 +750,10 @@ impl App {
                 self.set_status_error(&text);
                 Task::none()
             }
-            Action::OpenTrash(side) => self.open_trash_on(side),
+            Action::OpenTrash(side) => {
+                self.end_mail_preview_on(side);
+                self.open_trash_on(side)
+            }
             Action::Disconnect(server) => {
                 Task::done(Message::Remote(RemoteMessage::Disconnect(server)))
             }

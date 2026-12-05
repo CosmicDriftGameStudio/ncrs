@@ -51,7 +51,8 @@ pub enum IconKind {
 }
 
 const TEXT_EXTENSIONS: &[&str] = &[
-    "txt", "md", "markdown", "rtf", "doc", "docx", "odt", "pages", "log", "tex",
+    "txt", "md", "markdown", "rtf", "doc", "docx", "odt", "pages", "log", "tex", "ppt", "pptx",
+    "odp", "key",
 ];
 const PDF_EXTENSIONS: &[&str] = &["pdf"];
 const SHEET_EXTENSIONS: &[&str] = &["xls", "xlsx", "ods", "csv", "tsv", "numbers"];

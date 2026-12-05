@@ -167,6 +167,42 @@ pub async fn send_plain(
     .await
 }
 
+const LOGIN_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// Connects to the outgoing server and signs in, without sending: "can this account send".
+/// An account without an outgoing server passes, there is nothing to check.
+pub async fn test_send_login(
+    account: &MailAccount,
+    credential: &Credential<'_>,
+) -> Result<(), MailError> {
+    let Some(server) = &account.smtp else {
+        return Ok(());
+    };
+    let transport = smtp::connect_to(server, account, credential)
+        .map_err(|failure| MailError::Protocol(format!("{failure:?}")))?;
+    crate::connect::within(
+        LOGIN_CHECK_TIMEOUT,
+        smtp::check_login(&transport, &server.host, server.port, true),
+    )
+    .await
+}
+
+/// [`test_send_login`] against the tests' fake server.
+#[cfg(feature = "test-support")]
+pub async fn test_send_login_plain(
+    address: std::net::SocketAddr,
+    account: &MailAccount,
+    credential: &Credential<'_>,
+    timeout: std::time::Duration,
+) -> Result<(), MailError> {
+    let transport = smtp::connect_plain(address, account, credential);
+    crate::connect::within(
+        timeout,
+        smtp::check_login(&transport, &address.ip().to_string(), address.port(), false),
+    )
+    .await
+}
+
 /// The message is written where reading attachments from disk may block.
 async fn written(config: &MailAccount, outgoing: &Outgoing) -> Result<Vec<u8>, MailError> {
     let account = config.clone();

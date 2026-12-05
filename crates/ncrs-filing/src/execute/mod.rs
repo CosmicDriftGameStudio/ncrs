@@ -24,13 +24,18 @@ use ncrs_fs::transfer::{sweep_partials, transfer_to, Counting, Move, OnConflict,
 
 mod respell;
 mod run_steps;
+mod stayed;
 mod trash;
 pub use respell::is_respelling;
 use respell::{is_same_entry, respell, respell_back, restore_respelled};
 pub use run_steps::{open_run_batch, run_one};
+pub use stayed::{
+    free_name_beside, is_undecided_stay, keep_stayed, put_back_stayed, PutBack, StayReason,
+    KEPT_REASON,
+};
 pub use trash::{
-    restore_own_items, trash_can_restore, trash_own_items, trash_run, OwnTrashItem, OwnTrashRun,
-    TrashItem, TrashReport,
+    restore_own_items, trash_can_restore, trash_own_items, trash_replaced, trash_run, OwnTrashItem,
+    OwnTrashRun, ReplacedTrash, TrashItem, TrashReport,
 };
 
 /// One move. Paths are absolute.
@@ -533,7 +538,7 @@ pub fn undo_with_trash(
     for item in items
         .iter()
         .rev()
-        .filter(|item| matches!(item.state, JournalState::Moved | JournalState::UndoSkipped))
+        .filter(|item| item.state == JournalState::Moved || is_undecided_stay(item))
         .filter(|item| only.is_none_or(|accepts| accepts(item)))
     {
         let undone = match transfer {
@@ -570,7 +575,7 @@ pub fn undo_with_trash(
     let none_waits = index
         .journal_items(batch)?
         .iter()
-        .all(|item| !matches!(item.state, JournalState::Moved | JournalState::UndoSkipped));
+        .all(|item| item.state != JournalState::Moved && !is_undecided_stay(item));
     if none_waits {
         index.mark_batch_undone(batch)?;
     }

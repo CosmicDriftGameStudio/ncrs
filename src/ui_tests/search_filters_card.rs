@@ -87,15 +87,8 @@ fn the_filters_narrow_the_list_and_the_summary_counts_what_is_left() {
 
     let view = app.search_for_test().unwrap();
     assert_eq!(view.results.len(), 4);
-    assert!(shows(
-        &app,
-        "Found by name and content: 4 files · Sum 412.80 EUR"
-    ));
-    assert!(shows(&app, "Save as report"));
-    assert!(shows(
-        &app,
-        "Filters only apply to documents ncrs has read. Filters apply together (2026 and Invoice)."
-    ));
+    assert!(shows(&app, "4 hits · Total 412.80 EUR"));
+    assert!(shows(&app, "Save as report…"));
 }
 
 #[test]
@@ -104,7 +97,7 @@ fn a_search_without_an_index_has_no_filters() {
     drop(app.update(Message::OpenSearch));
 
     assert!(app.search_for_test().unwrap().filters.is_none());
-    assert!(!shows(&app, "Save as report"));
+    assert!(!shows(&app, "Save as report…"));
 }
 
 #[test]
@@ -214,7 +207,7 @@ fn a_search_opened_from_a_report_offers_to_update_it_and_returns_to_the_reports(
     })
     .with_ready_hermes_for_test();
     assert!(shows(&app, "Update report"));
-    assert!(!shows(&app, "Save as report"));
+    assert!(!shows(&app, "Save as report…"));
 
     drop(app.update(Message::Search(SearchMessage::ReportUpdated(Ok(())))));
 

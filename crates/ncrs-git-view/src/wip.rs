@@ -19,7 +19,7 @@ use crate::state::{Area, State};
 use crate::update::{ensure_detail, quiet, Outcome};
 use crate::view::{BODY_ID, HUNKS_ID, TITLE_ID};
 
-fn selected(local: &LocalChanges) -> Option<(ChangeSide, usize, &ChangedFile)> {
+pub fn selected(local: &LocalChanges) -> Option<(ChangeSide, usize, &ChangedFile)> {
     let (side, index) = local.selected?;
     let files = match side {
         ChangeSide::Unstaged => &local.unstaged,

@@ -192,7 +192,7 @@ fn a_wrong_passphrase_keeps_the_stage_and_says_so() {
     assert!(matches!(asked.stage(), Stage::Passphrase { .. }));
     assert_eq!(
         asked.error(),
-        Some("That passphrase did not unlock the key.")
+        Some("That passphrase does not unlock the key. Type it again; capitals count.")
     );
     assert!(asked.passphrase().is_empty());
 }

@@ -18,15 +18,17 @@ mod mail_ui_tests {
     use iced::Size;
     use iced_test::Simulator;
     use ncrs_filing::sorting::{
-        AttachmentRow, MailOutcome, MailPlanRow, MailRunReport, MailServerError, RowState, Taken,
+        AttachmentRow, MailOutcome, MailPlanRow, MailRunReport, MailServerError, NameAnswer,
+        RowState, Taken,
     };
     use ncrs_filing_view::{
         update, view, Action, Ctx, MailMessage, MailSession, Message, State, ViewCtx,
     };
     use ncrs_i18n::Language;
     use ncrs_index::{
-        Condition, ConditionKind, ContentHash, DocumentFields, DocumentId, Index, MailFacts,
-        MailPlace, RuleConditions, RuleId, RuleMail, RuleOrigin, RuleSpec, RuleStage, TargetId,
+        BatchId, Condition, ConditionKind, ContentHash, DocumentFields, DocumentId, Index,
+        MailFacts, MailPlace, RuleConditions, RuleId, RuleMail, RuleOrigin, RuleSpec, RuleStage,
+        TargetId,
     };
     use ncrs_intake::{MailSortSource, Place, SortTarget};
     use ncrs_ui_kit::palette::ThemePreset;
@@ -285,6 +287,7 @@ mod mail_ui_tests {
             access: None,
             mail_server: None,
             mail_accounts: Vec::new(),
+            explanation_hidden: false,
         }
     }
 
@@ -306,6 +309,7 @@ mod mail_ui_tests {
             palette: &palette,
             window: WINDOW,
             home: Path::new("/home/anna"),
+            explanation_hidden: true,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {
@@ -334,6 +338,7 @@ mod mail_ui_tests {
             palette: &palette,
             window: WINDOW,
             home: Path::new("/home/anna"),
+            explanation_hidden: true,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {
@@ -363,9 +368,9 @@ mod mail_ui_tests {
     }
 
     #[test]
-    fn the_footer_counts_the_marked_mails_and_the_targets_of_the_open_ones() {
+    fn the_footer_counts_the_mails_that_wait_and_the_marked_ones() {
         let mut state = state_of(session());
-        assert!(shows(&state, "2 in T1 und T3"));
+        assert!(shows(&state, "6 warten auf dich"));
         assert!(!shows(&state, "1 markiert"));
         send(
             &mut state,
@@ -431,7 +436,7 @@ mod mail_ui_tests {
                         placed: Vec::new(),
                     },
                 ),
-                (DocumentId::from_number(2), MailOutcome::ChangedSincePlan),
+                (DocumentId::from_number(2), MailOutcome::MovedAway),
                 (
                     DocumentId::from_number(3),
                     MailOutcome::ServerFailed(MailServerError::Gone),
@@ -614,6 +619,109 @@ mod mail_ui_tests {
         assert_eq!(
             send(&mut state, MailMessage::OpenActivity),
             Some(Action::OpenActivity)
+        );
+    }
+
+    #[test]
+    fn a_taken_name_is_filed_only_with_the_answer_and_replacing_needs_a_file_on_the_disk() {
+        let mut state = state_of(session());
+        let taken = DocumentId::from_number(7);
+        let answer_of = |shown: &State| {
+            mail_of(shown)
+                .entries()
+                .iter()
+                .find(|entry| entry.mail == taken)
+                .map(|entry| entry.attachments[0].on_taken)
+        };
+        assert_eq!(answer_of(&state), None);
+
+        send(
+            &mut state,
+            MailMessage::AnswerTaken(taken, NameAnswer::Suffix),
+        );
+        assert_eq!(answer_of(&state), Some(Some(NameAnswer::Suffix)));
+
+        send(
+            &mut state,
+            MailMessage::AnswerTaken(taken, NameAnswer::Replace),
+        );
+        assert_eq!(answer_of(&state), Some(Some(NameAnswer::Replace)));
+
+        let ready = DocumentId::from_number(1);
+        send(
+            &mut state,
+            MailMessage::AnswerTaken(ready, NameAnswer::Replace),
+        );
+        assert!(!mail_of(&state).changes.contains_key(&ready));
+    }
+
+    #[test]
+    fn each_cause_of_a_changed_mail_is_listed_as_not_filed() {
+        let mut state = state_of(session());
+        let report = MailRunReport {
+            run: None,
+            entries: vec![
+                (DocumentId::from_number(1), MailOutcome::MovedAway),
+                (DocumentId::from_number(2), MailOutcome::GoneOnServer),
+                (DocumentId::from_number(3), MailOutcome::AttachmentChanged),
+            ],
+            ask_automatic: Vec::new(),
+        };
+        let session_id = mail_of(&state).id;
+        send(
+            &mut state,
+            MailMessage::Ran(session_id, Ok(Box::new(report))),
+        );
+        let outcome = mail_of(&state).outcome.clone().unwrap();
+        assert_eq!(outcome.changed, 3);
+        let causes: Vec<_> = outcome.not_filed.iter().map(|held| held.cause).collect();
+        assert_eq!(
+            causes,
+            [
+                ncrs_filing_view::mail::NotFiledCause::MovedAway,
+                ncrs_filing_view::mail::NotFiledCause::GoneOnServer,
+                ncrs_filing_view::mail::NotFiledCause::AttachmentChanged
+            ]
+        );
+        assert!(shows(&state, "Nicht abgelegt (3)"));
+        assert!(shows(&state, "Diese Mail neu lesen"));
+        assert!(shows(&state, "Der Anhang ist ein anderer als im Plan"));
+    }
+
+    #[test]
+    fn a_run_taken_back_in_the_activity_page_leaves_nothing_to_undo() {
+        let mut state = state_of(session());
+        let run = BatchId::from_number(9);
+        state.mail.as_mut().unwrap().last_run = Some(run);
+        send(&mut state, MailMessage::RunUndone(BatchId::from_number(4)));
+        assert_eq!(mail_of(&state).last_run, Some(run));
+        send(&mut state, MailMessage::RunUndone(run));
+        assert_eq!(mail_of(&state).last_run, None);
+    }
+
+    #[test]
+    fn reading_a_mail_again_is_refused_without_a_server_and_its_end_plans_again() {
+        let mut state = state_of(session());
+        let mail = DocumentId::from_number(3);
+        send(&mut state, MailMessage::Reread(mail));
+        assert!(!mail_of(&state).rereading);
+        assert!(mail_of(&state).error.is_some());
+
+        state.mail.as_mut().unwrap().rereading = true;
+        let session_id = mail_of(&state).id;
+        send(&mut state, MailMessage::RereadDone(session_id, Ok(1)));
+        assert!(!mail_of(&state).rereading);
+    }
+
+    #[test]
+    fn the_undo_button_hands_the_last_run_to_the_activity_page() {
+        let mut state = state_of(session());
+        assert_eq!(send(&mut state, MailMessage::Undo), None);
+        let run = BatchId::from_number(9);
+        state.mail.as_mut().unwrap().last_run = Some(run);
+        assert_eq!(
+            send(&mut state, MailMessage::Undo),
+            Some(Action::AskUndoRun { run })
         );
     }
 

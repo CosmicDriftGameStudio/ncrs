@@ -10,7 +10,7 @@ use ncrs_config::config::Filing;
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets};
-use ncrs_ui_kit::format::shown_path;
+use ncrs_ui_kit::format::{self, shown_path};
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, TargetCheck, GAP_S, GAP_XS};
 use ncrs_ui_kit::key_intercept::key_intercept_pressed;
@@ -477,7 +477,7 @@ fn targets_list<'a>(
                 state,
                 on_toggle: Some(send(SortingMessage::ToggleTarget(target.id.clone()))),
                 index: at,
-                number: &format!("T{}", at + 1),
+                number: &format::target_number(at, lang),
                 name: &target_name(target),
                 path: &shown_path(&target.path, home),
                 marked: dialog.focus == SourceField::Target(at),

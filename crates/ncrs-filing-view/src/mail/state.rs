@@ -8,10 +8,14 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use ncrs_filing::sorting::{
-    AttachmentRow, MailPlanRow, MailRunAttachment, MailRunEntry, RowPlace, RowState, WaitReason,
+    AttachmentRow, MailPlanRow, MailRunAttachment, MailRunEntry, NameAnswer, RowPlace, RowState,
+    Taken, WaitReason,
 };
+use ncrs_i18n::Language;
 use ncrs_index::{BatchId, DocumentId, RuleId, RuleStage, TargetId};
 use ncrs_intake::{sanitise_value, MailSortSource, SortTarget};
+
+use ncrs_ui_kit::format::target_number;
 
 use crate::run::RunProgress;
 use crate::state::next_session_id;
@@ -26,6 +30,8 @@ pub enum Change {
         target: TargetId,
         folder: Option<PathBuf>,
     },
+    /// The name of the attachment is taken by another file: the mail is filed anyway.
+    OnTaken(NameAnswer),
 }
 
 /// What the plan makes of a mail, before the user changes anything.
@@ -50,6 +56,45 @@ pub enum Link {
     PickTarget,
     MakeRule,
     Leave,
+    /// A taken name: file the attachment as "Name (2).pdf".
+    Suffix,
+    /// A taken name: the old file goes to the trash.
+    Replace,
+}
+
+/// Why the run filed nothing of a mail.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotFiledCause {
+    MovedAway,
+    GoneOnServer,
+    AttachmentChanged,
+}
+
+/// Where the new reading of a mail that was not filed stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reread {
+    Idle,
+    Reading,
+    Done(Result<usize, String>),
+}
+
+/// A mail the run did not file because it is no longer as the plan found it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotFiled {
+    /// The row as the plan had it.
+    pub row: MailPlanRow,
+    pub cause: NotFiledCause,
+    pub reread: Reread,
+}
+
+/// A mail the run filed, as the plan had it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FiledMail {
+    pub row: MailPlanRow,
+    /// The name of the attachment that was taken: how the user answered.
+    pub answer: Option<NameAnswer>,
+    /// The name the file got with a suffix.
+    pub suffixed: Option<String>,
 }
 
 /// What a run left.
@@ -59,8 +104,10 @@ pub struct Outcome {
     pub changed: usize,
     pub server_failed: usize,
     pub move_failed: usize,
-    /// One line per mail that was not filed completely.
+    /// One line per mail that was not filed completely, for what has no row of its own.
     pub problems: Vec<String>,
+    pub done: Vec<FiledMail>,
+    pub not_filed: Vec<NotFiled>,
 }
 
 /// An account the server does not let in: its mails stay where they are until it is connected again.
@@ -77,8 +124,8 @@ pub struct AutomaticQuestion {
     pub rule: RuleId,
     pub oks: u32,
     pub name: String,
-    /// Where the rule sends its files and its mail, as it read when it was run.
-    pub detail: String,
+    /// One sentence showing where the next mail of the rule would go.
+    pub example: String,
 }
 
 #[derive(Debug)]
@@ -103,7 +150,8 @@ pub struct MailSession {
     /// The link of the selected row the keyboard is on.
     pub marked_link: Option<usize>,
     pub running: Option<Arc<RunProgress>>,
-    pub undoing: bool,
+    /// The attachments of a mail are being read again.
+    pub rereading: bool,
     pub outcome: Option<Outcome>,
     /// The last run of this tab, for the undo.
     pub last_run: Option<BatchId>,
@@ -127,6 +175,12 @@ pub struct MailSession {
     pub today: SystemTime,
     /// Mails whose answer did not go out and lies in the draft folder named here.
     pub unsent_drafts: HashMap<DocumentId, String>,
+    /// The group of the plan shows all its rows, not only the first few.
+    pub plan_unfolded: bool,
+    /// After a run: the group of the filed mails shows all its rows.
+    pub done_unfolded: bool,
+    /// After a run: the group of the mails that wait shows its rows, not only its head.
+    pub waits_unfolded: bool,
 }
 
 impl MailSession {
@@ -147,7 +201,7 @@ impl MailSession {
             selected: None,
             marked_link: None,
             running: None,
-            undoing: false,
+            rereading: false,
             outcome: None,
             last_run: None,
             error: None,
@@ -162,6 +216,9 @@ impl MailSession {
             tagged: HashSet::new(),
             today: SystemTime::now(),
             unsent_drafts: HashMap::new(),
+            plan_unfolded: false,
+            done_unfolded: false,
+            waits_unfolded: false,
         }
     }
 
@@ -194,7 +251,7 @@ impl MailSession {
     }
 
     pub fn is_busy(&self) -> bool {
-        self.running.is_some() || self.undoing
+        self.running.is_some() || self.rereading
     }
 
     pub fn source_targets(&self) -> impl Iterator<Item = (usize, &SortTarget)> {
@@ -204,12 +261,12 @@ impl MailSession {
             .filter(|(_, target)| self.source.targets.contains(&target.id))
     }
 
-    /// "T1".
-    pub fn target_number(&self, id: &TargetId) -> String {
+    /// "T1" in English, "Z1" in German.
+    pub fn target_number(&self, id: &TargetId, lang: Language) -> String {
         self.targets
             .iter()
             .position(|target| target.id == *id)
-            .map_or_else(|| id.to_string(), |index| format!("T{}", index + 1))
+            .map_or_else(|| id.to_string(), |index| target_number(index, lang))
     }
 
     pub fn rule_name(&self, id: RuleId) -> &str {
@@ -235,29 +292,71 @@ impl MailSession {
     pub fn listed(&self) -> (Vec<&MailPlanRow>, Vec<&MailPlanRow>) {
         let mut plan = Vec::new();
         let mut waits = Vec::new();
-        for row in self.rows.iter().filter(|row| !Self::is_hidden(row)) {
-            if self.blocked_since(row).is_some() {
+        for row in self
+            .rows
+            .iter()
+            .filter(|row| !Self::is_hidden(row) && !self.reported(row.mail))
+        {
+            if self.waits(row) {
                 waits.push(row);
-                continue;
-            }
-            match kind_of(row) {
-                Kind::Several | Kind::Open => waits.push(row),
-                Kind::Ready | Kind::Present | Kind::Taken => plan.push(row),
+            } else {
+                plan.push(row);
             }
         }
         (plan, waits)
     }
 
+    /// The mail waits for the user: no rule fits, several do, its account is locked out, or a name
+    /// is taken and nobody has answered.
+    pub fn waits(&self, row: &MailPlanRow) -> bool {
+        self.blocked_since(row).is_some() || self.asks(row)
+    }
+
+    /// The mail needs an answer of the user, whether or not its account is reachable.
+    pub fn asks(&self, row: &MailPlanRow) -> bool {
+        match kind_of(row) {
+            Kind::Several | Kind::Open => true,
+            Kind::Taken => !self.changes.contains_key(&row.mail),
+            Kind::Ready | Kind::Present => false,
+        }
+    }
+
     /// Every row the tab shows.
     pub fn listed_rows(&self) -> Vec<&MailPlanRow> {
         let (plan, waits) = self.listed();
-        plan.into_iter().chain(waits).collect()
+        waits.into_iter().chain(plan).collect()
+    }
+
+    /// The last run reports the mail in a group of its own: it is not in the plan any more.
+    fn reported(&self, mail: DocumentId) -> bool {
+        self.outcome.as_ref().is_some_and(|outcome| {
+            outcome.done.iter().any(|done| done.row.mail == mail)
+                || outcome.not_filed.iter().any(|held| held.row.mail == mail)
+        })
+    }
+
+    /// The mails the last run did not file, which stay on screen with their cause.
+    pub fn not_filed(&self) -> &[NotFiled] {
+        self.outcome
+            .as_ref()
+            .map_or(&[][..], |outcome| outcome.not_filed.as_slice())
+    }
+
+    /// The mails the last run filed.
+    pub fn filed_mails(&self) -> &[FiledMail] {
+        self.outcome
+            .as_ref()
+            .map_or(&[][..], |outcome| outcome.done.as_slice())
     }
 
     /// The order the keys move through.
     pub fn order(&self) -> Vec<DocumentId> {
         let (plan, waits) = self.listed();
-        plan.into_iter().chain(waits).map(|row| row.mail).collect()
+        self.not_filed()
+            .iter()
+            .map(|held| held.row.mail)
+            .chain(waits.into_iter().chain(plan).map(|row| row.mail))
+            .collect()
     }
 
     /// The rules that run by themselves for mails of this source, by name.
@@ -279,7 +378,7 @@ impl MailSession {
         }
         match self.changes.get(&row.mail) {
             Some(Change::Stay) => None,
-            Some(Change::Target { .. }) => Some(Kind::Ready),
+            Some(Change::Target { .. } | Change::OnTaken(_)) => Some(Kind::Ready),
             None => Some(kind_of(row)),
         }
     }
@@ -293,6 +392,7 @@ impl MailSession {
         match (change, &attachment.state) {
             (Some(Change::Stay), _) => Vec::new(),
             (_, RowState::Place(place)) => vec![place_of(place)],
+            (Some(Change::OnTaken(_)), RowState::NameTaken { place, .. }) => vec![place_of(place)],
             (Some(Change::Target { target, folder }), state) => match (state, folder) {
                 (RowState::Several(places), None) => places
                     .iter()
@@ -361,6 +461,10 @@ impl MailSession {
                             part: attachment.part.clone(),
                             hash: attachment.hash,
                             places,
+                            on_taken: match self.changes.get(&row.mail) {
+                                Some(Change::OnTaken(answer)) => Some(*answer),
+                                _ => None,
+                            },
                         })
                     })
                     .collect();
@@ -408,8 +512,66 @@ impl MailSession {
                     .collect()
             }
             Kind::Open => vec![Link::PickTarget, Link::MakeRule, Link::Leave],
-            Kind::Ready | Kind::Present | Kind::Taken => Vec::new(),
+            Kind::Taken => {
+                let replace = self.replaceable(row).then_some(Link::Replace);
+                [Link::Suffix]
+                    .into_iter()
+                    .chain(replace)
+                    .chain([Link::Leave])
+                    .collect()
+            }
+            Kind::Ready | Kind::Present => Vec::new(),
         }
+    }
+
+    /// The attachment whose name is taken, with the place it would get and what holds the name.
+    pub fn taken_attachment<'a>(
+        &self,
+        row: &'a MailPlanRow,
+    ) -> Option<(&'a AttachmentRow, &'a RowPlace, Taken)> {
+        row.attachments
+            .iter()
+            .find_map(|attachment| match &attachment.state {
+                RowState::NameTaken { place, by } => Some((attachment, place, *by)),
+                _ => None,
+            })
+    }
+
+    /// "Name (2).pdf": the first of "(2)", "(3)", … no file of the folder has yet.
+    pub fn free_name(&self, row: &MailPlanRow) -> Option<String> {
+        let (attachment, place, _) = self.taken_attachment(row)?;
+        let folder = place
+            .relative
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let none = Vec::new();
+        let names = self
+            .existing
+            .get(&(place.target.clone(), folder))
+            .unwrap_or(&none);
+        let path = Path::new(&attachment.file_name);
+        let stem = path.file_stem()?.to_string_lossy();
+        let extension = path
+            .extension()
+            .map(|extension| format!(".{}", extension.to_string_lossy()))
+            .unwrap_or_default();
+        (2..)
+            .map(|number| format!("{stem} ({number}){extension}"))
+            .find(|name| !names.contains(name))
+    }
+
+    /// Only a name that lies on the disk can be replaced; a name another mail of the plan takes
+    /// has no file to put in the trash yet.
+    pub fn replaceable(&self, row: &MailPlanRow) -> bool {
+        self.taken_attachment(row)
+            .is_some_and(|(_, _, by)| by == Taken::OnDisk)
+    }
+
+    /// The mail at the bar has a taken name nobody has answered yet.
+    pub fn selected_asks_taken(&self) -> bool {
+        self.selected_row()
+            .is_some_and(|row| kind_of(row) == Kind::Taken && !self.changes.contains_key(&row.mail))
     }
 
     /// Nothing may be filed while one of the targets is not ready.
@@ -465,8 +627,7 @@ pub fn kind_of(row: &MailPlanRow) -> Kind {
     }
     match (other, taken, several, placed, there) {
         (true, ..) => Kind::Open,
-        // The rule matched: the attachment whose name is taken stays out, the rest is filed.
-        (false, true, false, true, _) => Kind::Ready,
+        // One taken name holds the whole mail: nothing of it is filed before the user answers.
         (false, true, ..) => Kind::Taken,
         (false, false, true, ..) => Kind::Several,
         (false, false, false, true, _) => Kind::Ready,
@@ -538,13 +699,13 @@ mod kind_tests {
     }
 
     #[test]
-    fn one_taken_name_next_to_a_free_attachment_still_goes_by_rule() {
+    fn one_taken_name_next_to_a_free_attachment_holds_the_whole_mail() {
         let row = mail(vec![
             attachment(2, RowState::Place(place())),
             attachment(3, taken()),
         ]);
 
-        assert_eq!(kind_of(&row), Kind::Ready);
+        assert_eq!(kind_of(&row), Kind::Taken);
     }
 
     #[test]

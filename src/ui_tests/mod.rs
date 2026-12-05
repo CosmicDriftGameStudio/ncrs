@@ -134,6 +134,7 @@ mod context_menu_overlay;
 
 #[cfg(test)]
 mod status_notice;
+mod status_waiting;
 
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
@@ -233,3 +234,18 @@ mod settings_index_page;
 // lint is meant for the production paths.
 #[cfg(test)]
 mod rename_row;
+
+/// A checksum line of a medium dialog as it is drawn: the label stays whole, the hash is cut in the middle.
+fn checksum_as_drawn_in_medium_dialog(label: &str, checksum: &str) -> String {
+    use ncrs_ui_kit::frame::{content_chars, DialogSize};
+    let line_chars = content_chars(
+        DialogSize::Medium,
+        ncrs_ui_kit::layout::INITIAL_WINDOW_SIZE,
+        0.0,
+    );
+    let shown = ncrs_ui_kit::format::ellipsize_middle(
+        checksum,
+        line_chars.saturating_sub(label.chars().count()),
+    );
+    format!("{label}{shown}")
+}

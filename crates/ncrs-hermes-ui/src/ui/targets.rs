@@ -11,9 +11,9 @@ use ncrs_filing::rules_work::ListedRule;
 use ncrs_filing::sorting::{TargetState, WaitReason};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{RuleMail, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
-use ncrs_ui_kit::format::shown_path;
+use ncrs_ui_kit::format::{shown_path, target_number};
 use ncrs_ui_kit::hermes_kit as page_kit;
-use ncrs_ui_kit::kit::{Check, Tone};
+use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, RuleStageCell, SettingRow};
 
 use crate::message::{Message, RulesMessage, SuggestMessage};
@@ -87,9 +87,18 @@ fn target_rows<'a>(
     palette: &Palette,
 ) -> Vec<SettingRow<'a, Message>> {
     let target = &setting.target;
-    let own: Vec<(usize, &ListedRule)> = rules
+    let in_target: Vec<(usize, &ListedRule)> = rules
         .map(|page| page.rows_of(&target.id).collect())
         .unwrap_or_default();
+    let none_at_all = in_target.is_empty();
+    let filtered = rules.is_some_and(|page| page.tag_filter().is_some());
+    let own: Vec<(usize, &ListedRule)> = in_target
+        .into_iter()
+        .filter(|(_, row)| rules.is_none_or(|page| page.is_shown(row)))
+        .collect();
+    if filtered && own.is_empty() {
+        return Vec::new();
+    }
     let open = rules.is_some_and(|page| page.is_unfolded(&target.id));
     let loaded = rules.is_some_and(|page| !page.is_busy());
     let state = rules.and_then(|page| page.target_state(&target.id));
@@ -100,13 +109,13 @@ fn target_rows<'a>(
             Tone::Secondary,
         ),
         RowButton::new(
-            lang.text(if own.is_empty() {
+            lang.text(if none_at_all {
                 Msg::SortingSuggestScheme
             } else {
                 Msg::SortingSuggestRules
             }),
             Some(send(TargetsMessage::Suggest(target.id.clone()))),
-            if own.is_empty() {
+            if none_at_all {
                 Tone::Primary
             } else {
                 Tone::Secondary
@@ -140,7 +149,15 @@ fn target_rows<'a>(
     ));
     let mut head = SettingRow::folding_head(
         open,
-        page_kit::target_chip(index, &format!("T{}", index + 1), palette),
+        kit::tooltip(
+            page_kit::target_chip(index, &target_number(index, lang), palette),
+            fill_template(
+                lang.text(Msg::SortingTargetChipTip),
+                &[("{number}", &(index + 1).to_string())],
+            ),
+            iced::widget::tooltip::Position::Bottom,
+            palette,
+        ),
         target_name(target),
         Some(head_description(
             setting,
@@ -153,7 +170,7 @@ fn target_rows<'a>(
         buttons,
         palette,
     );
-    if loaded && own.is_empty() {
+    if loaded && none_at_all {
         head.warning = Some(lang.text(Msg::SortingNoScheme).to_owned());
     }
     let mut rows = vec![head];
@@ -165,15 +182,17 @@ fn target_rows<'a>(
         .mail_sources
         .iter()
         .any(|listed| listed.source.targets.contains(&target.id));
+    let portions = rule_portions(&own, rules, lang);
     for (place, (at, listed)) in own.into_iter().enumerate() {
         let mail = rules
             .map(|page| page.mail_of(listed.rule.id))
             .filter(|mail| fed_by_mail || mail.move_to_folder.is_some());
         rows.push(rule_row(
             at,
-            (place > 0, place < last),
+            (place > 0 && !filtered, place < last && !filtered),
             listed,
             (rules, mail.as_ref()),
+            portions,
             lang,
             palette,
         ));
@@ -262,7 +281,11 @@ fn head_description(
         )
         .collect();
     let line = if sources.is_empty() {
-        fill_template(lang.text(Msg::SortingTargetNoSource), &[("{path}", &path)])
+        if filing.sources.is_empty() && filing.mail_sources.is_empty() {
+            path.clone()
+        } else {
+            fill_template(lang.text(Msg::SortingTargetNoSource), &[("{path}", &path)])
+        }
     } else {
         fill_template(
             lang.text(Msg::SortingTargetFrom),
@@ -275,6 +298,33 @@ fn head_description(
     }
 }
 
+/// The shares of the condition and the pattern column for the rules of one target: by the longest
+/// text of each, so a short pattern leaves room to the condition.
+fn rule_portions(
+    own: &[(usize, &ListedRule)],
+    rules: Option<&RulesPage>,
+    lang: Language,
+) -> (u16, u16) {
+    let longest = |text: &dyn Fn(&ListedRule) -> String| {
+        own.iter()
+            .map(|(_, listed)| text(listed).chars().count())
+            .max()
+            .unwrap_or_default()
+            .clamp(MIN_PORTION, MAX_PORTION) as u16
+    };
+    let condition = longest(&|listed| {
+        rules.map_or_else(String::new, |page| {
+            conditions_short(&listed.rule.spec, lang, page.kinds())
+        })
+    });
+    let pattern =
+        longest(&|listed| ncrs_intake::pattern_in_words(&listed.rule.spec.filing_pattern, lang));
+    (condition, pattern)
+}
+
+const MIN_PORTION: usize = 10;
+const MAX_PORTION: usize = 40;
+
 /// `at` is the place of the rule in the whole list; `(can_up, can_down)` is
 /// whether it can move within its target.
 fn rule_row<'a>(
@@ -282,6 +332,7 @@ fn rule_row<'a>(
     (can_up, can_down): (bool, bool),
     listed: &ListedRule,
     (rules, mail): (Option<&RulesPage>, Option<&RuleMail>),
+    portions: (u16, u16),
     lang: Language,
     palette: &Palette,
 ) -> SettingRow<'a, Message> {
@@ -298,12 +349,13 @@ fn rule_row<'a>(
         condition: rules.map_or_else(String::new, |page| {
             conditions_short(spec, lang, page.kinds())
         }),
-        pattern: spec.filing_pattern.clone(),
+        pattern: ncrs_intake::pattern_in_words(&spec.filing_pattern, lang),
         hits: if spec.enabled {
             hits_text(listed.hits, lang)
         } else {
             lang.text(Msg::RulesOff).to_owned()
         },
+        portions,
     };
     SettingRow::listed_rule(
         RowButton::check(
@@ -321,7 +373,8 @@ fn rule_row<'a>(
                     })
                 }),
                 Tone::Secondary,
-            ),
+            )
+            .with_tip(lang.text(Msg::RulesMoveUp)),
             RowButton::new(
                 "↓",
                 (idle && can_down).then(|| {
@@ -331,7 +384,8 @@ fn rule_row<'a>(
                     })
                 }),
                 Tone::Secondary,
-            ),
+            )
+            .with_tip(lang.text(Msg::RulesMoveDown)),
             RowButton::new(
                 lang.text(Msg::SortingChange),
                 idle.then(|| send_rule(RulesMessage::Edit(at))),

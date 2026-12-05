@@ -76,6 +76,27 @@ pub fn write_favourites_bar(path: &Path, shown: bool) -> Result<Config, FilingWr
     )
 }
 
+pub fn filing_explanation_hidden_setting(hidden: bool) -> Setting {
+    Setting {
+        tables: &[],
+        key: "filing_explanation_hidden",
+        value: Some(hidden.into()),
+    }
+}
+
+/// Sets the top-level `filing_explanation_hidden`; same guarantees as
+/// [`write_theme_preset`].
+pub fn write_filing_explanation_hidden(
+    path: &Path,
+    hidden: bool,
+) -> Result<Config, FilingWriteError> {
+    write_setting(
+        path,
+        filing_explanation_hidden_setting(hidden),
+        home_from_env().as_deref(),
+    )
+}
+
 pub fn filing_load_setting(load: Load) -> Setting {
     let value = match load {
         Load::Gentle => "gentle".into(),
@@ -370,27 +391,6 @@ pub fn write_appearance(path: &Path, appearance: &Appearance) -> Result<Config, 
     )
 }
 
-pub fn hermes_chat_keep_days_setting(days: Option<u32>) -> Setting {
-    Setting {
-        tables: &[HERMES_TABLE],
-        key: "chat_keep_days",
-        value: days.map(|count| toml_edit::Value::from(i64::from(count))),
-    }
-}
-
-/// Sets `chat_keep_days` in `[hermes]`; `None` removes it. Same guarantees as
-/// [`write_theme_preset`].
-pub fn write_hermes_chat_keep_days(
-    path: &Path,
-    days: Option<u32>,
-) -> Result<Config, FilingWriteError> {
-    write_setting(
-        path,
-        hermes_chat_keep_days_setting(days),
-        home_from_env().as_deref(),
-    )
-}
-
 /// Sets `enabled` in `[hermes]`, the switch for every call to a model; same
 /// guarantees as [`write_theme_preset`].
 pub fn write_hermes_enabled(path: &Path, enabled: bool) -> Result<Config, FilingWriteError> {
@@ -552,6 +552,16 @@ pub fn write_color(
     color: Option<&str>,
 ) -> Result<Config, FilingWriteError> {
     write_setting(path, color_setting(role, color), home_from_env().as_deref())
+}
+
+/// Removes the own colors of `roles` from `[theme]` in one write, so the color
+/// scheme (and a VS Code theme) apply again.
+pub fn write_colors_cleared(path: &Path, roles: &[ColorRole]) -> Result<Config, FilingWriteError> {
+    let settings: Vec<Setting> = roles
+        .iter()
+        .map(|&role| color_setting(role, None))
+        .collect();
+    write_settings(path, &settings, home_from_env().as_deref())
 }
 
 /// Sets the provider in `[modules.filing.ai]` with its keys; same guarantees

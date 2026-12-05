@@ -45,6 +45,7 @@ pub fn view<'a, Message: Clone + 'a>(
     window: Size,
     lang: Language,
     palette: &Palette,
+    folder: &str,
     messages: PromptMessages<'a, Message>,
 ) -> Option<Element<'a, Message>> {
     let PromptMessages {
@@ -119,9 +120,25 @@ pub fn view<'a, Message: Clone + 'a>(
         palette,
     );
 
-    let mut body = column![field].spacing(spacing::LINE_GAP);
+    let mut body = column![].spacing(spacing::LINE_GAP);
+    if state.kind() == PromptKind::Pack {
+        body = body.push(kit::paragraph(
+            lang.text(Msg::DialogPackTarget).to_owned(),
+            palette,
+        ));
+    }
+    body = body.push(field);
+    if state.kind() == PromptKind::CreateDir {
+        body = body.push(kit::dim_line(
+            fill_template(lang.text(Msg::DialogMkdirWhere), &[("{folder}", folder)]),
+            palette,
+        ));
+    }
     if state.kind() == PromptKind::Pack {
         body = body.push(format_choice(state.archive_format(), &on_format, palette));
+        if let Some(format) = state.archive_format() {
+            body = body.push(kit::dim(lang.text(format_note(format)), palette));
+        }
     }
     let hits = state.hits().filter(|_| state.kind() == PromptKind::Pack);
     if let Some(pack) = hits {
@@ -150,10 +167,10 @@ pub fn view<'a, Message: Clone + 'a>(
         body = body.push(kit::error_line(message, palette));
     }
     // A path needs the room of a list dialog; the other prompts take a name or a pattern.
-    let size = if state.kind() == PromptKind::GoToPath {
-        DialogSize::Large
-    } else {
-        DialogSize::Small
+    let size = match state.kind() {
+        PromptKind::GoToPath => DialogSize::Large,
+        PromptKind::Pack => DialogSize::Medium,
+        _ => DialogSize::Small,
     };
     let mut framed = Frame::new(title, body, size, window, lang, palette)
         .buttons(vec![cancel_button, confirm_button])
@@ -163,6 +180,23 @@ pub fn view<'a, Message: Clone + 'a>(
         });
     if hits.is_some() {
         framed = framed.subtitle(subtitle_of_hits(state, lang));
+    } else if state.kind() == PromptKind::Pack {
+        let count = state.sources().len();
+        let one_name = state
+            .sources()
+            .first()
+            .and_then(|path| path.file_name())
+            .map(|name| ncrs_ui_kit::format::shown_name(&name.to_string_lossy()))
+            .filter(|_| count == 1);
+        framed = framed.subtitle(match one_name {
+            Some(name) => {
+                fill_template(lang.text(Msg::DialogPackSubtitleOne), &[("{name}", &name)])
+            }
+            None => fill_template(
+                lang.text(Msg::DialogPackSubtitle),
+                &[("{count}", &count.to_string())],
+            ),
+        });
     }
     if idle {
         framed = framed.on_close(on_cancel);
@@ -171,9 +205,14 @@ pub fn view<'a, Message: Clone + 'a>(
 }
 
 fn subtitle_of_hits(state: &Prompt, lang: Language) -> String {
+    let count = state.sources().len();
     fill_template(
-        lang.text(Msg::DialogPackSubtitleHits),
-        &[("{count}", &state.sources().len().to_string())],
+        lang.text(if count == 1 {
+            Msg::DialogPackSubtitleHitsOne
+        } else {
+            Msg::DialogPackSubtitleHits
+        }),
+        &[("{count}", &count.to_string())],
     )
 }
 
@@ -184,6 +223,16 @@ const PACK_FORMATS: [ArchiveFormat; 5] = [
     ArchiveFormat::TarGz,
     ArchiveFormat::TarZst,
 ];
+
+fn format_note(format: ArchiveFormat) -> Msg {
+    match format {
+        ArchiveFormat::Zip => Msg::DialogPackFormatZip,
+        ArchiveFormat::SevenZip => Msg::DialogPackFormatSevenZip,
+        ArchiveFormat::Tar => Msg::DialogPackFormatTar,
+        ArchiveFormat::TarGz => Msg::DialogPackFormatTarGz,
+        ArchiveFormat::TarZst => Msg::DialogPackFormatTarZst,
+    }
+}
 
 /// One segment per archive format; none is selected while the typed ending is
 /// none of them.

@@ -57,11 +57,11 @@ fn the_settings_hold_the_protection_and_the_question_before_starting_over() {
     let missing =
         App::with_index_settings(Some(Phase::Ready), configured()).with_missing_key_for_test();
     let mut sim = tall_simulator(&missing);
-    sim.click("Start over …").unwrap();
+    sim.click("Start over…").unwrap();
     assert_eq!(
         sim.into_messages().collect::<Vec<_>>(),
         [Message::Settings(SettingsMessage::FocusThen(
-            6,
+            7,
             Some(Box::new(SettingsMessage::Protection(2)))
         ))]
     );
@@ -72,7 +72,7 @@ fn the_settings_hold_the_protection_and_the_question_before_starting_over() {
         [overview_message(HermesOverviewMessage::CancelStartOver)]
     );
     assert_eq!(
-        clicks(&asking, "Set the index aside"),
+        clicks(&asking, "Yes, start over"),
         [overview_message(HermesOverviewMessage::ConfirmStartOver)]
     );
 }

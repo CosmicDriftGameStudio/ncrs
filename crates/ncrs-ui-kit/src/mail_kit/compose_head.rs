@@ -97,14 +97,25 @@ pub fn compose_head<'a, M: Clone + 'a>(
             .font(APP_FONT_BOLD)
             .wrapping(Wrapping::None),
     );
-    if !head.status.is_empty() {
+    let detail_inline = head.tone == HeadTone::Plain;
+    let status_wraps = !head.status.is_empty() && !(detail_inline && !head.detail.is_empty());
+    if status_wraps {
+        line = line.push(
+            text(head.status)
+                .size(font_size::BODY)
+                .color(ink)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        );
+    } else if !head.status.is_empty() {
         line = line.push(piece(head.status, ink));
     }
-    let detail_inline = head.tone == HeadTone::Plain;
     if detail_inline && !head.detail.is_empty() {
         line = line.push(piece(head.detail, palette.dim_text));
     }
-    line = line.push(Space::new().width(Length::Fill));
+    if !status_wraps {
+        line = line.push(Space::new().width(Length::Fill));
+    }
     for action in head.actions {
         line = line.push(action);
     }
@@ -154,7 +165,18 @@ fn banner_head<'a, M: Clone + 'a>(
     let mut state_row = Row::new()
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
-    if !head.status.is_empty() {
+    // With buttons behind it the status takes the room that is left and wraps, so they stay whole.
+    let status_wraps =
+        !head.status.is_empty() && (head.detail.is_empty() || !head.actions.is_empty());
+    if status_wraps {
+        state_row = state_row.push(
+            text(head.status)
+                .size(font_size::BODY)
+                .color(ink)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        );
+    } else if !head.status.is_empty() {
         state_row = state_row.push(piece(head.status, ink));
     }
     if !head.detail.is_empty() {
@@ -163,7 +185,9 @@ fn banner_head<'a, M: Clone + 'a>(
         }
         state_row = state_row.push(piece(head.detail, palette.dim_text));
     }
-    state_row = state_row.push(Space::new().width(Length::Fill));
+    if !status_wraps {
+        state_row = state_row.push(Space::new().width(Length::Fill));
+    }
     for action in head.actions {
         state_row = state_row.push(action);
     }

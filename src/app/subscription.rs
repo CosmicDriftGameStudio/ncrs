@@ -133,6 +133,7 @@ impl App {
                     }
                 }),
             self.store_subscription(),
+            self.config_watch_subscription(),
             Subscription::run(git_requests).map(Message::GitAsked),
             match self.git_settings.fetch.period() {
                 Some(every)
@@ -152,12 +153,7 @@ impl App {
             } else {
                 Subscription::none()
             },
-            match (&self.mail, self.mail_ctx()) {
-                (Some(state), Some(ctx)) => {
-                    ncrs_mail_view::subscription(state, &ctx).map(Message::Mail)
-                }
-                _ => Subscription::none(),
-            },
+            self.mail_sync_subscription(),
             if self.repos_shown() {
                 iced::time::every(ncrs_repos::REFRESH_EVERY)
                     .map(|_| Message::Repos(ncrs_repos::Message::Tick))
@@ -183,12 +179,6 @@ impl App {
             if ncrs_filing_view::is_running(&self.filing_view) {
                 iced::time::every(HERMES_CHAT_TICK_EVERY)
                     .map(|_| Message::FilingView(ncrs_filing_view::Message::Tick))
-            } else {
-                Subscription::none()
-            },
-            if self.hermes_chat_is_working() {
-                iced::time::every(HERMES_CHAT_TICK_EVERY)
-                    .map(|_| Message::HermesChat(HermesChatMessage::WorkTick))
             } else {
                 Subscription::none()
             },

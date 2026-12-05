@@ -119,7 +119,8 @@ pub enum Message {
     OutboxOpenDraft,
     /// Tab while the question about the draft is open.
     ComposeSwitchAsk,
-    AskHermes,
+    /// The pill of the disk warning: the Platz tab opens.
+    OpenSpace,
     /// "Aktivität" in the state band of the mail read big.
     ShowActivity,
     /// A row of "Frühere Mails von …" (the place in the list): the mail is read in this tab.
@@ -148,8 +149,16 @@ pub enum Message {
     /// Space in a menu with a box: ticks it.
     MenuSpace,
     MenuCursor(usize),
+    /// A mail of the plan was pressed: the bar goes to it, and its own choice opens when no rule fits it.
+    PlanMail(ncrs_index::DocumentId),
     /// A link of the plan: put the cursor on the row and take it.
     MenuRow(usize),
+    /// A digit in the plan: the 1st to 3rd choice under the mail at the bar.
+    MenuChoice(usize),
+    /// The explanation box of the plan: hide it, or bring it back.
+    ToggleExplanation,
+    /// The tree of targets under the plan: fold it, or open it.
+    ToggleTree,
     MenuPicked(String),
     /// The key for the menu of the row under the cursor (a tap of Option).
     OpenMenuKey,

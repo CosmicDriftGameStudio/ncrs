@@ -9,23 +9,18 @@ use ncrs_core::Selection;
 
 use super::mail_row::{compact_marks, MailMarks, COMPACT_MARKS_WIDTH};
 use crate::file_row::{state_glyph_inked, tag_star_of_width, RowClick};
-use crate::format::fit_end;
 use crate::hermes_kit::{chip, chip_on_row, target_chip, ChipKind};
 use crate::hermes_state::HermesFileState;
-use crate::kit::{self, Icon, Tone};
+use crate::kit::{self, Tone};
 use crate::layout::HERMES_CELL_GAP;
-use crate::page_text::{ellipsis_line, CutAt};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
 use crate::{APP_FONT, APP_FONT_BOLD};
 
-const NAME_COLUMN: f32 = 258.0;
 const DATE_COLUMN: f32 = 90.0;
 const OK_CHIP_GAP: f32 = 8.0;
 /// The room of the state glyph after the date: the glyph and its gap.
 const GLYPH_COLUMN: f32 = 32.0;
-/// What the `OK 2 von 3` chip takes with its gap.
-const OK_CHIP_WIDTH: f32 = 97.0;
 /// The star column and the marks behind it, as the board packs them.
 const PLAN_STAR_COLUMN: f32 = 12.0;
 const PLAN_MARKS_WIDTH: f32 = PLAN_STAR_COLUMN + COMPACT_MARKS_WIDTH;
@@ -42,7 +37,7 @@ pub enum PlanInk {
     Plain,
     /// A file that comes new into its target.
     New,
-    /// Waits for the user.
+    /// Waits for the user: in plain light text, the amber stays for the keyboard focus.
     Warn,
     /// Cannot be done.
     Error,
@@ -54,7 +49,7 @@ impl PlanInk {
         match self {
             Self::Plain => palette.text,
             Self::New => theme::hermes_state_color(palette, HermesFileState::Filed),
-            Self::Warn => theme::hermes_state_color(palette, HermesFileState::Inquiry),
+            Self::Warn => palette.text,
             Self::Error => palette.error,
             Self::Dim => palette.dim_text,
         }
@@ -91,6 +86,8 @@ pub struct PlanMailRow<M> {
     pub what_ink: PlanInk,
     /// `OK 2 von 3`; empty leaves the chip out.
     pub ok: String,
+    /// What a hover over the `OK` chip explains.
+    pub ok_tip: String,
     /// The date, or `Stand 13:58` for a mail of an account that cannot be reached.
     pub date: String,
     pub status: HermesFileState,
@@ -116,10 +113,6 @@ fn piece<'a, M: 'a>(content: &str, size: f32, color: Color, font: iced::Font) ->
         .into()
 }
 
-fn cell<'a, M: 'a>(content: Element<'a, M>, width: f32) -> Element<'a, M> {
-    container(content).width(width).clip(true).into()
-}
-
 fn stretch<'a, M: 'a>(content: Element<'a, M>) -> Element<'a, M> {
     container(content).width(Length::Fill).clip(true).into()
 }
@@ -134,19 +127,6 @@ fn tail_space<'a, M: 'a>() -> Element<'a, M> {
     Space::new().width(DATE_COLUMN + GLYPH_COLUMN).into()
 }
 
-/// How many characters `what` (line one, right of the name) has room for in a pane of
-/// `pane_width`; a longer text is to be cut in the middle by the caller.
-pub fn plan_what_chars(pane_width: f32, has_ok: bool) -> usize {
-    let taken = PLAN_MARKS_WIDTH
-        + 2.0 * spacing::CELL_PADDING_X
-        + NAME_COLUMN
-        + DATE_COLUMN
-        + GLYPH_COLUMN
-        + ROW_RESERVE
-        + if has_ok { OK_CHIP_WIDTH } else { 0.0 };
-    ((pane_width - taken) / WHAT_GLYPH_WIDTH).floor().max(1.0) as usize
-}
-
 /// How many characters the text and the note of a candidate line have beside its target chip in
 /// a pane of `pane_width`.
 pub fn plan_candidate_chars(pane_width: f32, chip: &str) -> usize {
@@ -159,12 +139,53 @@ pub fn plan_candidate_chars(pane_width: f32, chip: &str) -> usize {
     ((pane_width - taken) / WHAT_GLYPH_WIDTH).floor().max(1.0) as usize
 }
 
-/// `what` cut to `max_chars`: the rule and the target folder stay and the middle of the file
-/// name goes; a text without a path gives up the same share of its middle.
+/// What stays of the rule name when the path needs the room.
+const MIN_RULE_CHARS: usize = 12;
+/// The arrow between the rule and the path in the text of a candidate.
+const RULE_ARROW: &str = " \u{2192} ";
+
+/// The rule name is cut first, then the middle folders of the path; the last folder and the
+/// file name stay readable.
+fn rule_and_path_cut(rule: &str, path: &str, max_chars: usize) -> String {
+    let arrow = RULE_ARROW.chars().count();
+    let path_chars = path.chars().count();
+    let rule_room = max_chars.saturating_sub(arrow + path_chars);
+    if rule_room >= MIN_RULE_CHARS {
+        let shown_rule = crate::format::ellipsize_end(rule, rule_room);
+        return format!("{shown_rule}{RULE_ARROW}{path}");
+    }
+    let short_rule = crate::format::ellipsize_end(rule, MIN_RULE_CHARS);
+    let path_room = max_chars.saturating_sub(arrow + short_rule.chars().count());
+    let shown_path = match path.rsplit_once(['/', '\\']) {
+        Some((folders, name)) if name.chars().count() + MIN_FOLDER_CHARS < path_room => {
+            let sep = &path[folders.len()..folders.len() + 1];
+            let folders_room = path_room - name.chars().count() - 1;
+            format!(
+                "{}{sep}{name}",
+                crate::format::ellipsize_path_middle(folders, folders_room)
+            )
+        }
+        _ => crate::format::ellipsize_keeping_folder(path, path_room),
+    };
+    format!("{short_rule}{RULE_ARROW}{shown_path}")
+}
+
+/// The least room the folders of a path get before the file name is cut instead.
+const MIN_FOLDER_CHARS: usize = 6;
+
+/// `what` cut to `max_chars`: the rule name gives way first, then the middle folders of the
+/// target, and the last folder and the file name stay; a text without a path gives up the
+/// same share of its middle.
 pub fn plan_what_cut(what: &str, max_chars: usize) -> String {
     let count = what.chars().count();
     if count <= max_chars {
         return what.to_owned();
+    }
+    if let Some((rule, path)) = what
+        .split_once(RULE_ARROW)
+        .filter(|(_, path)| path.contains(['/', '\\']))
+    {
+        return rule_and_path_cut(rule, path, max_chars);
     }
     if what.contains(['/', '\\']) {
         return crate::format::ellipsize_keeping_folder(what, max_chars);
@@ -178,29 +199,6 @@ pub fn plan_what_cut(what: &str, max_chars: usize) -> String {
     cut
 }
 
-/// The titles over the rows, in their columns.
-pub fn plan_mail_header<'a, M: Clone + 'a>(
-    name: &str,
-    what: &str,
-    palette: &Palette,
-) -> Element<'a, M> {
-    container(
-        row![
-            lead_space(),
-            cell(
-                piece(name, font_size::SMALL, palette.dim_text, APP_FONT),
-                NAME_COLUMN
-            ),
-            piece(what, font_size::SMALL, palette.dim_text, APP_FONT),
-        ]
-        .align_y(alignment::Vertical::Center),
-    )
-    .height(size::COLUMN_HEADER)
-    .width(Length::Fill)
-    .align_y(alignment::Vertical::Center)
-    .into()
-}
-
 /// The heading over a group of rows: an icon in the colour of the state, the words and the count.
 pub fn plan_group_head<'a, M: Clone + 'a>(
     state: HermesFileState,
@@ -210,7 +208,7 @@ pub fn plan_group_head<'a, M: Clone + 'a>(
     let color = theme::hermes_state_color(palette, state);
     container(
         row![
-            kit::icon(Icon::CircleHelp, color),
+            kit::icon(crate::hit_card::state_icon(state), color),
             piece(label, font_size::SMALL, color, APP_FONT),
         ]
         .spacing(spacing::M)
@@ -258,29 +256,14 @@ pub fn plan_mail_row<'a, M: Clone + 'a>(
         });
     }
     name = name.push(piece(&mail.sender, font_size::FILE, ink, APP_FONT_BOLD));
-
-    let mut what = row![stretch(piece(
-        &mail.what,
+    name = name.push(stretch(piece(
+        &format!("\u{b7} {}", mail.subject),
         font_size::FILE,
-        if on_tint {
-            ink
-        } else {
-            mail.what_ink.color(palette)
-        },
-        APP_FONT
-    ))]
-    .spacing(OK_CHIP_GAP)
-    .align_y(alignment::Vertical::Center);
-    if !mail.ok.is_empty() {
-        what = what.push(if on_tint {
-            chip_on_row::<M>(&mail.ok, ink)
-        } else {
-            chip::<M>(&mail.ok, ChipKind::Automatic, None, palette)
-        });
-    }
+        ink,
+        APP_FONT,
+    )));
     let first_line = row![
-        cell(name.into(), NAME_COLUMN),
-        stretch(what.into()),
+        stretch(name.into()),
         container(piece(&mail.date, font_size::SMALL, quiet, APP_FONT))
             .width(DATE_COLUMN)
             .align_x(alignment::Horizontal::Right),
@@ -295,52 +278,62 @@ pub fn plan_mail_row<'a, M: Clone + 'a>(
         .clip(true),
     ]
     .align_y(alignment::Vertical::Center);
-    let second_line = row![
-        cell(
-            piece(
-                &fit_end(&mail.subject, NAME_COLUMN - spacing::M, font_size::FILE),
-                font_size::FILE,
-                ink,
-                APP_FONT
-            ),
-            NAME_COLUMN
-        ),
-        stretch(piece(&mail.recognised, font_size::SMALL, quiet, APP_FONT)),
+    // The target has a line of its own over the full width: the file name is shown whole.
+    let target_line = row![
+        stretch(piece(
+            &mail.what,
+            font_size::FILE,
+            if on_tint {
+                ink
+            } else {
+                mail.what_ink.color(palette)
+            },
+            APP_FONT
+        )),
         tail_space(),
     ]
     .align_y(alignment::Vertical::Center);
+    let mut third = row![stretch(piece(
+        &mail.recognised,
+        font_size::SMALL,
+        quiet,
+        APP_FONT
+    ))]
+    .spacing(OK_CHIP_GAP)
+    .align_y(alignment::Vertical::Center);
+    if !mail.ok.is_empty() {
+        let ok_chip = if on_tint {
+            chip_on_row::<M>(&mail.ok, ink)
+        } else {
+            chip::<M>(&mail.ok, ChipKind::Automatic, None, palette)
+        };
+        third = third.push(kit::tooltip(
+            ok_chip,
+            mail.ok_tip.clone(),
+            iced::widget::tooltip::Position::Bottom,
+            palette,
+        ));
+    }
+    let third_line = row![third, tail_space()].align_y(alignment::Vertical::Center);
 
-    let mut lines = column![first_line, second_line].spacing(LINE_GAP);
-    if !mail.name_extra.is_empty() || !mail.extra.is_empty() {
-        let words: Vec<Element<'a, M>> = mail
-            .extra
-            .iter()
-            .map(|(shown, wanted)| {
-                ellipsis_line(
-                    shown.clone(),
-                    font_size::SMALL,
-                    APP_FONT,
-                    if on_tint { ink } else { wanted.color(palette) },
-                    // A path in the line keeps the outcome at its end ("· bleibt liegen").
-                    if shown.contains(['/', '\\']) {
-                        CutAt::KeepingFolder
-                    } else {
-                        CutAt::End
-                    },
-                )
-            })
-            .collect();
-        lines = lines.push(
-            row![
-                cell(
-                    piece(&mail.name_extra, font_size::SMALL, quiet, APP_FONT),
-                    NAME_COLUMN
-                ),
-                stretch(column(words).into()),
-                tail_space(),
-            ]
-            .align_y(alignment::Vertical::Center),
-        );
+    let mut lines = column![first_line, target_line].spacing(LINE_GAP);
+    for (shown, wanted) in &mail.extra {
+        lines = lines.push(row![
+            stretch(piece(
+                shown,
+                font_size::SMALL,
+                if on_tint { ink } else { wanted.color(palette) },
+                APP_FONT
+            )),
+            tail_space(),
+        ]);
+    }
+    lines = lines.push(third_line);
+    if !mail.name_extra.is_empty() {
+        lines = lines.push(row![
+            stretch(piece(&mail.name_extra, font_size::SMALL, quiet, APP_FONT)),
+            tail_space(),
+        ]);
     }
     let marks = row![
         tag_star_of_width(

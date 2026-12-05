@@ -80,7 +80,6 @@ fn buttons<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Message>> 
         ),
         key_button(Shortcut::Reply),
         key_button(Shortcut::ReplyAll),
-        key_button(Shortcut::AskHermes),
     ]
 }
 
@@ -184,10 +183,15 @@ fn band<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> 
                 rest: ctx.lang.text(Msg::MailViewReadWaitingRest),
                 detail,
                 link: Some(activity_link(ctx)),
-                action: Some(kit::button(
-                    ctx.lang.text(Msg::MailViewReadSuggestRule),
-                    Some(Message::SuggestRule),
-                    Tone::Secondary,
+                action: Some(kit::tooltip(
+                    kit::button(
+                        ctx.lang.text(Msg::MailViewReadSuggestRule),
+                        Some(Message::SuggestRule),
+                        Tone::Secondary,
+                        ctx.palette,
+                    ),
+                    ctx.lang.text(Msg::MailViewSuggestRuleHint),
+                    iced::widget::tooltip::Position::Bottom,
                     ctx.palette,
                 )),
             },
@@ -211,6 +215,7 @@ fn band<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> 
 fn attachment<'a>(
     item: &'a AttachmentItem,
     under_cursor: bool,
+    mail_waits: bool,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
@@ -305,12 +310,10 @@ fn attachment<'a>(
         }
         (Some(state @ HermesFileState::Inquiry), _) => {
             after.push(state_glyph(state, palette, 0.0));
-            after.push(state_word(
-                state,
-                ctx.lang.text(Msg::MailViewReadWaitingRest),
-                ctx,
-                cursor_ink,
-            ));
+            // The head already says it for the mail; only an attachment that differs says more.
+            if !mail_waits {
+                after.push(body_text(state_label(state, ctx.lang).to_owned(), dim_ink));
+            }
         }
         _ => {}
     }
@@ -439,7 +442,8 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             palette,
         ));
         for (index, listed) in loaded.attachments.iter().enumerate() {
-            page = page.push(attachment(listed, index == 0, ctx));
+            let mail_waits = loaded.filing.as_ref().is_some_and(|filing| filing.waiting);
+            page = page.push(attachment(listed, index == 0, mail_waits, ctx));
         }
     }
     let text_hidden = item.gone_since.is_some() && !state.stored_shown;

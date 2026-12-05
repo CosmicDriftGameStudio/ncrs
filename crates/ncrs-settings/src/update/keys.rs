@@ -22,6 +22,10 @@ pub fn update(
     match message {
         Shortcuts::Open => return open(settings, ctx, actions),
         Shortcuts::Close => return close(settings),
+        Shortcuts::OpenConfigFile => {
+            actions.push(Action::OpenConfigFile);
+            return Task::none();
+        }
         Shortcuts::Written(result) => {
             written(settings, result, ctx, actions);
             return Task::none();
@@ -92,7 +96,9 @@ pub fn update(
             shortcuts.dismiss();
             None
         }
-        Shortcuts::Open | Shortcuts::Close | Shortcuts::Written(_) => None,
+        Shortcuts::Open | Shortcuts::Close | Shortcuts::OpenConfigFile | Shortcuts::Written(_) => {
+            None
+        }
     };
     edit.map_or_else(Task::none, |changes| write(settings, changes, ctx))
 }

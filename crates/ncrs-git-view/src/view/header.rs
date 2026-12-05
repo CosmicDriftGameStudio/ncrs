@@ -130,7 +130,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 
 fn current_branch_label(state: &State, ctx: ViewCtx<'_>) -> String {
     let Some(overview) = &state.overview else {
-        return String::new();
+        return "\u{2026}".to_owned();
     };
     match overview.local.iter().find(|branch| branch.is_current) {
         Some(branch) => branch.name.clone(),

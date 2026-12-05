@@ -7,7 +7,8 @@ use crate::messages::Message;
 
 #[tokio::test]
 async fn watch_the_plan_of_all_inboxes() {
-    let app = watch_app();
+    let mut app = watch_app();
+    app.filing_view.mail.as_mut().unwrap().selected = Some(super::support::acceptance_a::id(5));
     matches_board_snapshot(&app, "acceptance_watch_plan");
 }
 

@@ -8,6 +8,8 @@ use std::time::{Duration, SystemTime};
 use ncrs_index::HermesCounts;
 use ncrs_pipeline::{ErrorEntry, RunnerState, Snapshot, RATE_MINUTES};
 
+use crate::read_errors::ReadErrorsPage;
+
 pub const SNAPSHOT_EVERY: Duration = Duration::from_secs(1);
 /// While nothing runs and no page shows the numbers, the tick only has to
 /// notice new work; every tick rebuilds the whole view.
@@ -36,6 +38,9 @@ pub struct FilingStatus {
     ticks_since_counts: u32,
     /// The sender of the mail a file with a read error came with.
     mail_senders: std::collections::HashMap<PathBuf, String>,
+    /// Every path the index leaves out of Hermes, the last read that worked.
+    excluded: Vec<PathBuf>,
+    read_errors: ReadErrorsPage,
 }
 
 impl Default for FilingStatus {
@@ -49,12 +54,16 @@ impl Default for FilingStatus {
             counts_in_flight: false,
             ticks_since_counts: HERMES_COUNTS_EVERY_TICKS,
             mail_senders: std::collections::HashMap::new(),
+            excluded: Vec::new(),
+            read_errors: ReadErrorsPage::default(),
         }
     }
 }
 
 impl FilingStatus {
     pub fn set_snapshot(&mut self, snapshot: Snapshot, now: SystemTime) {
+        self.read_errors
+            .measure_new(snapshot.errors.iter().map(|error| error.file.as_path()));
         self.snapshot = snapshot;
         self.taken_at = now;
     }
@@ -114,6 +123,38 @@ impl FilingStatus {
 
     pub fn mail_sender_of(&self, file: &std::path::Path) -> Option<&str> {
         self.mail_senders.get(file).map(String::as_str)
+    }
+
+    pub fn excluded(&self) -> &[PathBuf] {
+        &self.excluded
+    }
+
+    pub fn excluded_arrived(&mut self, read: Result<Vec<PathBuf>, String>) {
+        if let Ok(paths) = read {
+            self.read_errors
+                .measure_new(paths.iter().map(PathBuf::as_path));
+            self.excluded = paths;
+        }
+    }
+
+    pub fn exclusions_added(&mut self, paths: &[PathBuf]) {
+        self.read_errors
+            .measure_new(paths.iter().map(PathBuf::as_path));
+        self.excluded.extend(paths.iter().cloned());
+        self.excluded.sort();
+        self.excluded.dedup();
+    }
+
+    pub fn exclusion_removed(&mut self, path: &std::path::Path) {
+        self.excluded.retain(|listed| listed != path);
+    }
+
+    pub fn read_errors(&self) -> &ReadErrorsPage {
+        &self.read_errors
+    }
+
+    pub fn read_errors_mut(&mut self) -> &mut ReadErrorsPage {
+        &mut self.read_errors
     }
 
     pub fn hermes_counts(&self) -> Option<&HermesCounts> {

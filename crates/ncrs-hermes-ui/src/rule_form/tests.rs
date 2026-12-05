@@ -555,3 +555,164 @@ fn switching_the_mail_move_off_leaves_the_mail_and_keeps_the_folder_text() {
     assert_eq!(form.mail_write(), MailWrite::default());
     assert_eq!(form.mail_move_to, "Filed");
 }
+
+#[test]
+fn the_button_of_an_unknown_block_puts_the_block_it_meant_in_its_place() {
+    let mut form = filled_new();
+    form.update(RuleFormMessage::Pattern("{year}/{absender}".to_owned()));
+    assert_eq!(form.error_count(), 1);
+
+    form.update(RuleFormMessage::FixUnknownBlock("sender"));
+
+    assert_eq!(form.pattern, "{year}/{sender}");
+    assert_eq!(form.error_count(), 0);
+}
+
+#[test]
+fn every_red_place_of_the_form_counts_once() {
+    let mut form = filled_new();
+    form.update(RuleFormMessage::Pattern("{nope}".to_owned()));
+    form.update(RuleFormMessage::Condition(ConditionEdit::Value(
+        0,
+        String::new(),
+    )));
+    assert!(form.save_request().is_none());
+
+    assert!(form.error_count() >= 2, "{}", form.error_count());
+}
+
+#[test]
+fn a_refused_save_points_to_the_first_red_place_and_enter_goes_on_to_the_next() {
+    let mut form = filled_new();
+    form.update(RuleFormMessage::Pattern("{nope}".to_owned()));
+    form.update(RuleFormMessage::Condition(ConditionEdit::Value(
+        0,
+        String::new(),
+    )));
+    assert_eq!(form.red_spots(), vec![RedSpot::Pattern]);
+    assert!(form.save_request().is_none());
+
+    assert_eq!(
+        form.red_spots(),
+        vec![RedSpot::Condition(0), RedSpot::Pattern]
+    );
+    assert_eq!(form.first_red_spot(), Some(RedSpot::Condition(0)));
+    assert_eq!(form.next_red_spot(), Some(RedSpot::Condition(0)));
+    assert_eq!(form.next_red_spot(), Some(RedSpot::Pattern));
+    assert_eq!(form.next_red_spot(), Some(RedSpot::Condition(0)));
+}
+
+#[test]
+fn a_form_without_a_red_place_points_nowhere() {
+    let mut form = filled_new();
+    assert!(form.save_request().is_some());
+
+    assert_eq!(form.first_red_spot(), None);
+    assert_eq!(form.next_red_spot(), None);
+}
+
+#[test]
+fn the_folders_offered_are_those_of_the_account_the_rule_is_about() {
+    let choice = |account: &str, folder: &str| MailFolderChoice {
+        account: account.to_owned(),
+        folder: folder.to_owned(),
+        label: folder.to_owned(),
+    };
+    let all = [choice("privat", "Arzt"), choice("firma", "Belege")];
+    let mut form = RuleForm::new();
+    form.offer_mail_folders(&all);
+    assert!(form.mail_folders.is_empty());
+
+    form.update(RuleFormMessage::Condition(ConditionEdit::Kind(
+        0,
+        ConditionKind::Account,
+    )));
+    form.update(RuleFormMessage::Condition(ConditionEdit::Value(
+        0,
+        "privat".to_owned(),
+    )));
+    form.offer_mail_folders(&all);
+
+    assert_eq!(form.mail_folders, vec![choice("privat", "Arzt")]);
+}
+
+#[test]
+fn a_subfolder_goes_in_front_of_the_pattern_of_the_saved_rule() {
+    let mut form = filled_new();
+    form.update(RuleFormMessage::Subfolder(
+        " Versicherung\\Kfz/ ".to_owned(),
+    ));
+
+    let save = form.save_request().unwrap();
+
+    let RuleSave::Create { spec, .. } = save else {
+        panic!("a new rule is created");
+    };
+    assert_eq!(spec.filing_pattern, "Versicherung/Kfz/{year}/{sender}/");
+}
+
+#[test]
+fn a_subfolder_without_a_pattern_does_not_make_a_rule() {
+    let mut form = RuleForm::new();
+    form.update(RuleFormMessage::Condition(ConditionEdit::Value(
+        0,
+        "Telekom".to_owned(),
+    )));
+    form.update(RuleFormMessage::Subfolder("Versicherung".to_owned()));
+
+    assert!(!form.is_valid());
+}
+
+#[test]
+fn the_trial_of_a_form_tries_the_subfolder_too() {
+    let mut form = filled_new();
+    form.update(RuleFormMessage::Subfolder("Versicherung/Kfz".to_owned()));
+    let generation = form.restart_try();
+
+    let request = form.try_request(generation).unwrap();
+
+    assert_eq!(
+        request.rule.spec.filing_pattern,
+        "Versicherung/Kfz/{year}/{sender}/"
+    );
+}
+
+#[test]
+fn a_stored_rule_opens_with_its_leading_folders_as_the_subfolder() {
+    let mut rule = stored_rule();
+    rule.spec.filing_pattern = "Versicherung/Kfz/{year}/{sender}".to_owned();
+
+    let form = RuleForm::edit(&rule);
+
+    assert_eq!(form.subfolder, "Versicherung/Kfz");
+    assert_eq!(form.pattern, "{year}/{sender}");
+    assert!(!form.is_changed());
+}
+
+#[test]
+fn a_folder_picked_in_the_target_becomes_the_relative_subfolder() {
+    let root = std::path::Path::new("/archive/Z1");
+    let mut form = filled_new();
+
+    assert!(form.subfolder_picked(root, &root.join("Versicherung").join("Kfz")));
+    assert_eq!(form.subfolder, "Versicherung/Kfz");
+
+    assert!(!form.subfolder_picked(root, std::path::Path::new("/elsewhere/Kfz")));
+    assert_eq!(form.subfolder, "Versicherung/Kfz");
+}
+
+#[test]
+fn leading_folders_are_only_split_off_while_a_file_name_part_is_left() {
+    assert_eq!(
+        subfolder::split("Steuer/"),
+        (String::new(), "Steuer/".to_owned())
+    );
+    assert_eq!(
+        subfolder::split("Rechnung"),
+        (String::new(), "Rechnung".to_owned())
+    );
+    assert_eq!(
+        subfolder::split("A/{year}/B/{sender}"),
+        ("A".to_owned(), "{year}/B/{sender}".to_owned())
+    );
+}

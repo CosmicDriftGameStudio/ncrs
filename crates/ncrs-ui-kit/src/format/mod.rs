@@ -13,10 +13,11 @@ pub use ncrs_index_types::{amount_digits, amount_text, MINOR_UNITS_PER_UNIT};
 
 mod short;
 pub use short::{
-    size_compact, size_compact_gb, stamp_as_of, stamp_dated_of, stamp_short, stamp_short_of,
+    size_compact, size_compact_gb, stamp_as_of, stamp_dated_of, stamp_inline_of, stamp_short,
+    stamp_short_of,
 };
 mod weekday;
-pub use weekday::{day_with_weekday, stamp_with_weekday};
+pub use weekday::{day_with_weekday, stamp_with_weekday, weekday_day_short_in};
 
 /// Appended to a computed folder size that missed unreadable parts. Untranslated
 /// like the markers.
@@ -223,7 +224,7 @@ pub fn size_shown(bytes: u64, lang: Language) -> String {
     with_decimal_mark(format!("{value:.1} {label}"), lang)
 }
 
-fn with_decimal_mark(text: String, lang: Language) -> String {
+pub fn with_decimal_mark(text: String, lang: Language) -> String {
     match lang {
         Language::German | Language::GermanFuturama => text.replacen('.', ",", 1),
         Language::English | Language::EnglishFuturama => text,
@@ -249,6 +250,14 @@ pub fn amount_shown(amount: &Amount, lang: Language) -> String {
         "{sign}{}{decimal_mark}{:02} {currency}",
         grouped(magnitude.div_euclid(unit), lang),
         magnitude.rem_euclid(unit)
+    )
+}
+
+/// The number of the target at `index` as the user reads it: "T1" in English, "Z1" in German.
+pub fn target_number(index: usize, lang: Language) -> String {
+    fill_template(
+        lang.text(Msg::FormatTargetNumber),
+        &[("{n}", &(index + 1).to_string())],
     )
 }
 
@@ -394,6 +403,18 @@ pub fn iso_day_in(day: &str, lang: Language) -> String {
         "{}",
         parsed.format(lang.text(Msg::FormatDateShortWithYear))
     ) {
+        Ok(()) => written,
+        Err(_) => day.to_owned(),
+    }
+}
+
+/// Like [`iso_day_in`], without the year: `18.11.` or `Nov 18`.
+pub fn iso_day_short_in(day: &str, lang: Language) -> String {
+    let Ok(parsed) = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") else {
+        return day.to_owned();
+    };
+    let mut written = String::new();
+    match write!(written, "{}", parsed.format(lang.text(Msg::FormatDateDay))) {
         Ok(()) => written,
         Err(_) => day.to_owned(),
     }
@@ -587,14 +608,14 @@ pub fn grouped(count: u64, lang: Language) -> String {
 }
 
 /// A mail folder as the user reads it: the names every server shares (INBOX, Drafts, Sent, Trash)
-/// in the words of `lang`; any other name as the server wrote it.
+/// in the words of `lang`; any other name decoded from the server's modified UTF-7.
 pub fn folder_name_shown(raw: &str, lang: Language) -> String {
     let msg = match raw.to_ascii_lowercase().as_str() {
         "inbox" => Msg::MailViewFolderInbox,
         "drafts" => Msg::MailViewComposeDraftsWord,
         "sent" | "sent items" => Msg::MailViewComposeSentWord,
         "trash" | "deleted items" => Msg::MailViewFolderTrash,
-        _ => return raw.to_owned(),
+        _ => return ncrs_index_types::decode_mailbox_name(raw),
     };
     lang.text(msg).to_owned()
 }
@@ -716,6 +737,33 @@ pub fn fit_keeping_folder(text: &str, width_px: f32, font_size: f32) -> String {
     format!("{folder}{}", fit_middle(name, name_room, font_size))
 }
 
+/// The key that copies in a list: `⌘C` on the Mac, `Ctrl+C` elsewhere.
+pub fn copy_key_label() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "\u{2318}C"
+    } else {
+        "Ctrl+C"
+    }
+}
+
+/// The key that opens a context menu when it is tapped alone: the Mac's `⌥`, `Alt` elsewhere.
+pub fn menu_key_label() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "\u{2325}"
+    } else {
+        "Alt"
+    }
+}
+
+/// The menu key with a direction arrow behind it, as the chord table spells it: `⌥←`, `Alt+←`.
+pub fn menu_key_arrow_label(arrow: char) -> String {
+    if cfg!(target_os = "macos") {
+        format!("{}{arrow}", menu_key_label())
+    } else {
+        format!("{}+{arrow}", menu_key_label())
+    }
+}
+
 /// [`fit_keeping_folder`] counted in characters.
 pub fn ellipsize_keeping_folder(text: &str, max_chars: usize) -> String {
     if text.chars().count() <= max_chars {
@@ -739,6 +787,42 @@ pub fn ellipsize_keeping_folder(text: &str, max_chars: usize) -> String {
     let count = name.chars().count();
     let end: String = name.chars().skip(count.saturating_sub(tail)).collect();
     format!("{folder}{head}{ELLIPSIS}{end}")
+}
+
+/// A path cut to `max_chars` in its middle folders, so the first folders and the last one stay whole:
+/// `~/Library/…/com~apple~CloudDocs`.
+pub fn ellipsize_path_middle(path: &str, max_chars: usize) -> String {
+    if path.chars().count() <= max_chars {
+        return path.to_owned();
+    }
+    let Some(separator) = path.find(['/', '\\']) else {
+        return ellipsize_middle(path, max_chars);
+    };
+    let sep = path[separator..].chars().next().unwrap_or('/');
+    let trimmed = path.trim_end_matches(sep);
+    let Some(last_at) = trimmed.rfind(sep) else {
+        return ellipsize_middle(path, max_chars);
+    };
+    let last = &trimmed[last_at + 1..];
+    let tail = format!("{sep}{ELLIPSIS}{sep}{last}");
+    let mut lead = String::new();
+    let mut kept = 0;
+    for (index, part) in trimmed[..last_at].split(sep).enumerate() {
+        let grown = if index == 0 {
+            part.to_owned()
+        } else {
+            format!("{lead}{sep}{part}")
+        };
+        if grown.chars().count() + tail.chars().count() > max_chars {
+            break;
+        }
+        lead = grown;
+        kept += 1;
+    }
+    if kept == 0 || lead.is_empty() {
+        return ellipsize_middle(path, max_chars);
+    }
+    format!("{lead}{tail}")
 }
 
 /// `~` for the home directory and what lies below it, so the card shows

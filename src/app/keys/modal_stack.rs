@@ -23,6 +23,7 @@ pub enum Modal {
     Compare,
     Connect,
     Grant,
+    TrialEnded,
     Conflict,
     TransferDialog,
     Progress,
@@ -53,6 +54,8 @@ pub enum HermesDialogKeys {
     Rule,
     /// A question of the activity page.
     Activity,
+    /// The dialog that sets up the index, which lies over every other.
+    IndexSetup,
 }
 
 impl PromptKeyState {
@@ -83,6 +86,7 @@ impl PromptKeyState {
             (self.compare_dialog, Modal::Compare),
             (self.connect_dialog, Modal::Connect),
             (self.grant_dialog, Modal::Grant),
+            (self.trial_dialog, Modal::TrialEnded),
             (self.conflict_open, Modal::Conflict),
             (self.transfer_dialog, Modal::TransferDialog),
             (self.transfer_progress, Modal::Progress),

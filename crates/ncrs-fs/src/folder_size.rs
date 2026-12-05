@@ -108,13 +108,80 @@ fn measure_folder_on(
     .map(|tree| tree.total)
 }
 
+/// What a walk leaves out or takes from what is already known.
+pub struct WalkRules<'a> {
+    /// Folders the walk does not go into: they count for nothing, neither in their parents nor
+    /// in `on_running`. Use it only when no size of a parent of a skipped folder is read afterwards.
+    pub skip: &'a dyn Fn(&Path) -> bool,
+    /// Folders whose size is already known: the walk does not read them, their size goes into
+    /// their parents (and is not in `on_running`). Hard links across them are not deduplicated.
+    pub known: &'a dyn Fn(&Path) -> Option<FolderSize>,
+}
+
+impl std::fmt::Debug for WalkRules<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WalkRules").finish_non_exhaustive()
+    }
+}
+
+impl WalkRules<'_> {
+    pub const NONE: WalkRules<'static> = WalkRules {
+        skip: &|_| false,
+        known: &|_| None,
+    };
+}
+
+/// [`measure_folder_depth`] that follows `rules`.
+pub fn measure_folder_depth_with(
+    root: &Path,
+    cancel: &AtomicBool,
+    max_depth: usize,
+    report_every: Duration,
+    rules: &WalkRules<'_>,
+    on_running: impl FnMut(u64),
+) -> Option<MeasuredTree> {
+    let keep = Keep {
+        max_folders: usize::MAX,
+        max_depth,
+    };
+    measure_tree_skipping(
+        root,
+        cancel,
+        device_of,
+        on_running,
+        report_every,
+        keep,
+        rules,
+    )
+}
+
 fn measure_tree_on(
+    root: &Path,
+    cancel: &AtomicBool,
+    device_of: impl Fn(&Path, &std::fs::Metadata) -> Option<u64>,
+    on_running: impl FnMut(u64),
+    report_every: Duration,
+    keep: Keep,
+) -> Option<MeasuredTree> {
+    measure_tree_skipping(
+        root,
+        cancel,
+        device_of,
+        on_running,
+        report_every,
+        keep,
+        &WalkRules::NONE,
+    )
+}
+
+fn measure_tree_skipping(
     root: &Path,
     cancel: &AtomicBool,
     device_of: impl Fn(&Path, &std::fs::Metadata) -> Option<u64>,
     mut on_running: impl FnMut(u64),
     report_every: Duration,
     keep: Keep,
+    rules: &WalkRules<'_>,
 ) -> Option<MeasuredTree> {
     let mut running: u64 = 0;
     let mut last_report = Instant::now();
@@ -147,14 +214,31 @@ fn measure_tree_on(
                 mark_partial(&mut counted, owner);
                 continue;
             };
-            let path = child.path();
-            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+            let Ok(metadata) = child.metadata() else {
                 mark_partial(&mut counted, owner);
                 continue;
             };
+            let path = child.path();
             if metadata.is_dir() {
+                if (rules.skip)(&path) {
+                    continue;
+                }
                 if root_device.is_some() && device_of(&path, &metadata) != root_device {
                     mark_partial(&mut counted, owner);
+                } else if let Some(size) = (rules.known)(&path) {
+                    if counted.len() <= keep.max_folders && depth < keep.max_depth {
+                        counted.push(Counted {
+                            path,
+                            parent: Some(owner),
+                            bytes: size.bytes,
+                            partial: size.partial,
+                        });
+                    } else {
+                        add_bytes(&mut counted, owner, size.bytes);
+                        if size.partial {
+                            mark_partial(&mut counted, owner);
+                        }
+                    }
                 } else if counted.len() <= keep.max_folders && depth < keep.max_depth {
                     counted.push(Counted {
                         path: path.clone(),
@@ -461,6 +545,88 @@ mod tests {
         assert!(reported.is_sorted());
         assert!(reported.iter().all(|bytes| *bytes <= tree.total.bytes));
         assert_eq!(reported.last().copied(), Some(tree.total.bytes));
+    }
+
+    #[test]
+    fn a_known_folder_is_not_entered_and_its_size_counts_in_its_parent() {
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("tree/a.txt"), 10);
+        write(&root.path().join("tree/one/known/inside.bin"), 1000);
+        write(&root.path().join("tree/one/b.txt"), 5);
+        let known_path = root.path().join("tree/one/known");
+        let known = |path: &Path| {
+            (path == known_path).then_some(FolderSize {
+                bytes: 7_000,
+                partial: false,
+            })
+        };
+        let rules = WalkRules {
+            skip: &|_| false,
+            known: &known,
+        };
+        let mut reported = Vec::new();
+
+        let tree = measure_folder_depth_with(
+            &root.path().join("tree"),
+            &running(),
+            usize::MAX,
+            Duration::ZERO,
+            &rules,
+            |bytes| reported.push(bytes),
+        )
+        .unwrap();
+
+        let size = |bytes| FolderSize {
+            bytes,
+            partial: false,
+        };
+        assert_eq!(tree.total, size(7_015));
+        assert!(tree
+            .below
+            .contains(&(root.path().join("tree/one"), size(7_005))));
+        assert!(tree.below.contains(&(known_path.clone(), size(7_000))));
+        assert_eq!(
+            reported.last().copied(),
+            Some(15),
+            "known bytes are not running bytes"
+        );
+    }
+
+    #[test]
+    fn a_known_folder_below_the_kept_depth_rolls_up_into_the_folder_at_that_depth() {
+        let root = tempfile::tempdir().unwrap();
+        write(&root.path().join("tree/one/two/c.bin"), 20);
+        let known = |path: &Path| {
+            path.ends_with("two").then_some(FolderSize {
+                bytes: 50,
+                partial: true,
+            })
+        };
+        let rules = WalkRules {
+            skip: &|_| false,
+            known: &known,
+        };
+
+        let tree = measure_folder_depth_with(
+            &root.path().join("tree"),
+            &running(),
+            1,
+            Duration::MAX,
+            &rules,
+            |_| {},
+        )
+        .unwrap();
+
+        assert_eq!(
+            tree.below,
+            vec![(
+                root.path().join("tree/one"),
+                FolderSize {
+                    bytes: 50,
+                    partial: true
+                }
+            )]
+        );
     }
 
     #[test]

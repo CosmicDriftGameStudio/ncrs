@@ -15,12 +15,12 @@ use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
 use crate::connect::{protocol_error, Credential};
-use crate::error::MailError;
+use crate::error::{Detail, MailError};
 use crate::folder_name::FolderName;
 use crate::oauth::OAuthClient;
 use crate::secrets::{MailSecrets, SecretKind};
 
-use super::folder::sync_folder_at;
+use super::folder::{sync_folder_at, SILENCE};
 use super::session::{open_session, ImapSession};
 use super::special::{list_selectable, SpecialFolder};
 use super::{index_error, is_stopped, Progress, RunOptions, StopSignal, SyncReport};
@@ -40,6 +40,8 @@ pub enum SyncEvent {
     },
     /// The folder got new, known or lost mails.
     Changed { folder: String },
+    /// The connection is made and every folder was read once; what failed before is over.
+    Online,
     /// A run failed. A sign-in that was refused ends the sync; anything else is tried again.
     Failed(MailError),
 }
@@ -104,7 +106,7 @@ async fn run<F>(
 fn ends_the_sync(error: &MailError) -> bool {
     matches!(
         error,
-        MailError::PasswordRejected
+        MailError::PasswordRejected(_)
             | MailError::LoginExpired
             | MailError::AccessDenied
             | MailError::NotConfigured
@@ -155,10 +157,10 @@ async fn resolve_secret(
         MailKind::Gmail | MailKind::Imap => shared_secrets
             .get(&id, SecretKind::AppPassword)?
             .map(Secret::Password)
-            .ok_or(MailError::PasswordRejected),
+            .ok_or_else(|| MailError::PasswordRejected(Detail::default())),
     })
     .await
-    .unwrap_or(Err(MailError::Unreachable))
+    .unwrap_or_else(|_| Err(MailError::Unreachable(Detail::default())))
 }
 
 /// One connection: every folder once, then waiting and reading again until the stop. `Ok` means
@@ -188,7 +190,10 @@ where
         events,
         stop,
     };
-    run.sync_all(&mut session, &mut index, &folders).await?;
+    let mut some_folder_failed = !run.sync_all(&mut session, &mut index, &folders).await?;
+    if !some_folder_failed {
+        run.send(SyncEvent::Online).await?;
+    }
     *pause = FIRST_RETRY;
 
     let can_idle = session
@@ -214,9 +219,15 @@ where
                     .filter(|folder| folder.as_str() == INBOX || account.kind == MailKind::Gmail)
                     .cloned()
                     .collect();
-                run.sync_all(&mut session, &mut index, &inbox).await?;
+                some_folder_failed |= !run.sync_all(&mut session, &mut index, &inbox).await?;
             }
-            Wake::Poll => run.sync_all(&mut session, &mut index, &folders).await?,
+            Wake::Poll => {
+                let all_read = run.sync_all(&mut session, &mut index, &folders).await?;
+                if all_read && some_folder_failed {
+                    run.send(SyncEvent::Online).await?;
+                }
+                some_folder_failed = !all_read;
+            }
         }
     }
     // The server may drop the line first; everything is in the index already.
@@ -241,20 +252,22 @@ struct Run<'a> {
 
 impl Run<'_> {
     /// A folder that fails for its own reason is reported and skipped; a lost connection ends the
-    /// run.
+    /// run. `false` means a folder failed: `Online` would then wipe the report.
     async fn sync_all(
         &mut self,
         session: &mut ImapSession,
         index: &mut Index,
         folders: &[String],
-    ) -> Result<(), MailError> {
+    ) -> Result<bool, MailError> {
+        let mut all_read = true;
         for folder in folders {
             if is_stopped(self.stop) {
-                return Ok(());
+                return Ok(all_read);
             }
             let events = self.events.clone();
             let mut options = RunOptions {
                 now: Utc::now(),
+                silence: SILENCE,
                 on_progress: &mut |progress: Progress| {
                     let _dropped_when_full = events.try_send(SyncEvent::Progress {
                         folder: progress.folder,
@@ -275,11 +288,19 @@ impl Run<'_> {
             .await;
             match reported {
                 Ok(report) => self.announce(folder, &report).await?,
-                Err(error @ (MailError::Unreachable | MailError::TimedOut)) => return Err(error),
-                Err(error) => self.send(SyncEvent::Failed(error)).await?,
+                Err(
+                    error @ (MailError::Unreachable(_)
+                    | MailError::HostNotFound(_)
+                    | MailError::Refused(_)
+                    | MailError::TimedOut),
+                ) => return Err(error),
+                Err(error) => {
+                    all_read = false;
+                    self.send(SyncEvent::Failed(error)).await?;
+                }
             }
         }
-        Ok(())
+        Ok(all_read)
     }
 
     async fn announce(&self, folder: &str, report: &SyncReport) -> Result<(), MailError> {
@@ -297,7 +318,7 @@ impl Run<'_> {
         self.events
             .send(event)
             .await
-            .map_err(|_closed| MailError::Unreachable)
+            .map_err(|_closed| MailError::Unreachable(Detail::default()))
     }
 }
 
@@ -334,7 +355,14 @@ async fn folders_to_sync(
         .filter(chosen)
         .map(|name| name.raw)
         .collect();
-    Ok((to_sync, shown))
+    Ok((inbox_first(to_sync), shown))
+}
+
+/// The inbox is read before the other folders: it is what the mail tab opens on, and the
+/// server lists the folders in its own order.
+fn inbox_first(mut folders: Vec<String>) -> Vec<String> {
+    folders.sort_by_key(|folder| !folder.eq_ignore_ascii_case(INBOX));
+    folders
 }
 
 /// Waits on the inbox until it says something, the wait times out, or the stop comes.
@@ -362,4 +390,18 @@ async fn idle_inbox(
         Some(Err(error)) => return Err(protocol_error(error)),
     };
     Ok((back, woke))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::inbox_first;
+
+    #[test]
+    fn the_inbox_is_read_first_and_the_rest_keeps_the_server_order() {
+        let listed = ["Archive", "Deleted Items", "Inbox", "Sent Items"].map(str::to_owned);
+        assert_eq!(
+            inbox_first(listed.to_vec()),
+            ["Inbox", "Archive", "Deleted Items", "Sent Items"]
+        );
+    }
 }

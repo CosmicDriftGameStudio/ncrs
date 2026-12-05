@@ -64,12 +64,22 @@ pub fn drafts_path(state: &State, form: &Compose, lang: Language) -> String {
     draft_place(state, form, form.draft_saved_in.as_deref(), lang)
 }
 
-pub(in crate::compose) fn failure_reason(failure: &SendFailureKind, lang: Language) -> String {
+pub(in crate::compose) fn failure_reason(
+    failure: &SendFailureKind,
+    attachments_size: u64,
+    lang: Language,
+) -> String {
     match failure {
-        SendFailureKind::PasswordRejected => lang.text(Msg::MailViewStatePassword).to_owned(),
+        SendFailureKind::PasswordRejected => {
+            lang.text(Msg::MailViewComposePasswordRejected).to_owned()
+        }
         SendFailureKind::SignInExpired => lang.text(Msg::MailViewStateSignIn).to_owned(),
         SendFailureKind::Unreachable(_) => lang.text(Msg::MailViewStateUnreachable).to_owned(),
-        SendFailureKind::TooLarge => lang.text(Msg::MailViewComposeTooLarge).to_owned(),
+        SendFailureKind::TooLarge => fill(
+            lang,
+            Msg::MailViewComposeTooLarge,
+            &[("{size}", &size_compact(attachments_size, lang))],
+        ),
         SendFailureKind::Rejected(reason) => {
             fill(lang, Msg::MailViewComposeRejected, &[("{reason}", reason)])
         }
@@ -209,7 +219,10 @@ fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String,
                 fill(
                     lang,
                     Msg::MailViewComposeNotSent,
-                    &[("{reason}", &failure_reason(failure, lang))],
+                    &[(
+                        "{reason}",
+                        &failure_reason(failure, form.attachments_size(), lang),
+                    )],
                 ),
                 detail,
                 match form.draft_at {

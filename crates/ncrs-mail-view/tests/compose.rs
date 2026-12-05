@@ -16,11 +16,10 @@ use std::sync::Arc;
 
 use ncrs_mail::SendFailure;
 use ncrs_mail_view::{
-    open_files, run_send, sending, start_files, Action, ComposeMessage, ComposePhase, Job, Message,
-    Mode, Scope,
+    run_send, sending, start_files, ComposeMessage, ComposePhase, Job, Message, Mode, Scope,
 };
 
-use common::{answer, ctx_of, read_current, send, tab_on, Fake, INBOX, PRIVAT};
+use common::{answer, read_current, send, tab_on, Fake, INBOX, PRIVAT};
 
 fn privat_inbox() -> Scope {
     Scope::Folder {
@@ -196,21 +195,6 @@ fn typing_an_address_asks_the_source_for_proposals() {
         .to
         .iter()
         .any(|recipient| recipient.address == "kanzlei@lange.example"));
-}
-
-#[test]
-fn hermes_text_asks_the_app_with_the_facts_of_the_form() {
-    let fake = Arc::new(Fake::crowded());
-    let ctx = ctx_of(&fake);
-    let (mut state, _) = open_files(vec![a_file()], &ctx);
-    let actions = send(
-        &mut state,
-        Message::Compose(ComposeMessage::HermesText),
-        &ctx,
-    );
-    assert!(
-        matches!(actions.as_slice(), [Action::AskHermesForText(facts)] if facts.attachment_names == ["ncrs-compose-test-bescheid.txt"])
-    );
 }
 
 #[test]

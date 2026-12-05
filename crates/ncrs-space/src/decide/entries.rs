@@ -1,11 +1,14 @@
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::time::{Duration, SystemTime};
+use std::time::{Instant, SystemTime};
 
 use ncrs_config::space::{Depth, SpaceSettings};
 use ncrs_core::FolderSize;
-use ncrs_fs::measure_folder_depth;
+use ncrs_fs::{MeasuredTree, WalkRules};
+
+use crate::limited::{measure_within, HOME_FOLDER_LIMIT, HOME_WALK_LIMIT};
 
 use super::named::named_entries;
 use super::{
@@ -24,13 +27,50 @@ const AUTO_DEPTH: usize = 3;
 /// (session logs, backups, models, simulators) and big folders below home. Facts only;
 /// nothing is judged beyond size, date and the group rules.
 pub fn decide_entries(home: &Path, settings: &SpaceSettings, stop: &AtomicBool) -> Vec<Entry> {
+    decide_entries_reporting(home, settings, &HashMap::new(), stop, &mut |_| {})
+}
+
+/// The steps [`decide_entries_reporting`] reports before the walk over home: the downloads and
+/// the known folders. The walk adds one step per folder of [`home_walk_folders`].
+pub const DECIDE_FIXED_STEPS: usize = 2;
+
+/// What [`decide_entries_reporting`] tells while it works.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecideProgress<'a> {
+    /// Step `index` begins (the walk over home has one step per folder, from
+    /// [`DECIDE_FIXED_STEPS`] on); `path` is the folder it measures, if one.
+    Step {
+        index: usize,
+        path: Option<&'a Path>,
+    },
+    /// Bytes counted so far in the walk over home.
+    Bytes(u64),
+}
+
+/// [`decide_entries`] that reports its steps and the progress of the walk over home. Folders in
+/// `measured_before` (measured before, with their size) are not read again by that walk.
+pub fn decide_entries_reporting(
+    home: &Path,
+    settings: &SpaceSettings,
+    measured_before: &HashMap<PathBuf, FolderSize>,
+    stop: &AtomicBool,
+    on_progress: &mut dyn FnMut(DecideProgress<'_>),
+) -> Vec<Entry> {
     let downloads = home.join("Downloads");
+    on_progress(DecideProgress::Step {
+        index: 0,
+        path: Some(&downloads),
+    });
     let mut entries = downloads_entries(
         &downloads,
         &SystemInstalledApps::new(home),
         &[home.join("Documents")],
         stop,
     );
+    on_progress(DecideProgress::Step {
+        index: 1,
+        path: None,
+    });
     let named = named_entries(home, settings, stop);
     let named_paths: Vec<PathBuf> = named.iter().map(|entry| entry.path.clone()).collect();
     entries.extend(named);
@@ -39,7 +79,9 @@ pub fn decide_entries(home: &Path, settings: &SpaceSettings, stop: &AtomicBool) 
         &downloads,
         &named_paths,
         settings,
+        measured_before,
         stop,
+        on_progress,
     ));
     entries.sort_by_key(|first| std::cmp::Reverse(first.size.bytes));
     entries
@@ -140,15 +182,76 @@ fn big_folder_entries(
     downloads: &Path,
     named: &[PathBuf],
     settings: &SpaceSettings,
+    measured_before: &HashMap<PathBuf, FolderSize>,
     stop: &AtomicBool,
+    on_progress: &mut dyn FnMut(DecideProgress<'_>),
 ) -> Vec<Entry> {
     let depth = match settings.depth {
         Depth::Auto => AUTO_DEPTH,
         Depth::Levels(levels) => usize::from(levels).max(1),
     };
-    let Some(tree) = measure_folder_depth(home, stop, depth, Duration::MAX, |_| {}) else {
-        return Vec::new();
+    // Only folders whose whole content `wanted` rejects, and whose parents are rejected too, are
+    // not entered: the parent of such a folder is home or a folder that holds a rejected one.
+    let never_entered = |path: &Path| {
+        let hidden_at_top = path.parent() == Some(home) && is_left_alone(home, path);
+        hidden_at_top
+            || path.starts_with(downloads)
+            || named.iter().any(|known| path.starts_with(known))
+            || settings
+                .never_touch
+                .iter()
+                .any(|protected| path.starts_with(protected))
     };
+    let known_size = |path: &Path| measured_before.get(path).copied();
+    let rules = WalkRules {
+        skip: &never_entered,
+        known: &known_size,
+    };
+    let home_device = device_of_path(home);
+    let mut below: Vec<(PathBuf, FolderSize)> = Vec::new();
+    let mut walked: u64 = 0;
+    let walk_started = Instant::now();
+    for (offset, folder) in home_walk_folders(home, settings).iter().enumerate() {
+        on_progress(DecideProgress::Step {
+            index: DECIDE_FIXED_STEPS + offset,
+            path: Some(folder),
+        });
+        if never_entered(folder) || device_of_path(folder) != home_device {
+            continue;
+        }
+        if let Some(size) = known_size(folder) {
+            below.push((folder.clone(), size));
+            continue;
+        }
+        let mut last_running: u64 = 0;
+        let limit = HOME_FOLDER_LIMIT.min(HOME_WALK_LIMIT.saturating_sub(walk_started.elapsed()));
+        let step_index = DECIDE_FIXED_STEPS + offset;
+        let Some(MeasuredTree {
+            total,
+            below: deeper,
+        }) = measure_within(
+            folder,
+            stop,
+            depth - 1,
+            limit,
+            ncrs_fs::RUNNING_REPORT_INTERVAL,
+            &rules,
+            |bytes, inside| {
+                last_running = bytes;
+                on_progress(DecideProgress::Step {
+                    index: step_index,
+                    path: Some(inside.unwrap_or(folder)),
+                });
+                on_progress(DecideProgress::Bytes(walked.saturating_add(bytes)));
+            },
+        )
+        else {
+            return Vec::new();
+        };
+        walked = walked.saturating_add(last_running);
+        below.push((folder.clone(), total));
+        below.extend(deeper);
+    }
     let wanted = |path: &Path, bytes: u64| {
         bytes >= BIG_FOLDER_BYTES
             && !path.starts_with(downloads)
@@ -159,8 +262,7 @@ fn big_folder_entries(
             && !is_left_alone(home, path)
             && !touches_protected(path, &settings.never_touch)
     };
-    let big: Vec<_> = tree
-        .below
+    let big: Vec<_> = below
         .iter()
         .filter(|(path, size)| wanted(path, size.bytes))
         .collect();
@@ -170,6 +272,7 @@ fn big_folder_entries(
             !big.iter()
                 .any(|(other, _)| other != path && other.starts_with(path))
         })
+        .filter(|(path, _)| !measured_before.contains_key(path))
         .map(|(path, size)| {
             let modified = fs::metadata(path).and_then(|meta| meta.modified()).ok();
             Entry {
@@ -187,6 +290,27 @@ fn big_folder_entries(
             }
         })
         .collect()
+}
+
+/// The folders of the first level below home the walk for big folders goes through, by name:
+/// not the ones left alone (hidden, library), the downloads and the protected ones.
+pub fn home_walk_folders(home: &Path, settings: &SpaceSettings) -> Vec<PathBuf> {
+    let downloads = home.join("Downloads");
+    let Ok(listed) = fs::read_dir(home) else {
+        return Vec::new();
+    };
+    let mut folders: Vec<PathBuf> = listed
+        .filter_map(Result::ok)
+        .filter(|child| child.file_type().is_ok_and(|kind| kind.is_dir()))
+        .map(|child| child.path())
+        .filter(|path| {
+            !is_left_alone(home, path)
+                && !path.starts_with(&downloads)
+                && !touches_protected(path, &settings.never_touch)
+        })
+        .collect();
+    folders.sort();
+    folders
 }
 
 /// Hidden folders, the macOS library and the Windows `AppData` hold app data, not files of

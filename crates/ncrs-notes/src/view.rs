@@ -22,9 +22,11 @@ use ncrs_user_verify::Check;
 
 use crate::crypt::is_encrypted_path;
 use crate::ctx::ViewCtx;
+use crate::manage::menu_entries;
+use crate::manage_view::question;
 use crate::message::{Message, Mode};
 use crate::secure::denied_text;
-use crate::state::{Seal, State};
+use crate::state::State;
 use crate::store::{Kind, Note};
 use crate::tree::RowKey;
 
@@ -36,6 +38,7 @@ pub const SIDEBAR_ROWS_TOP: f32 = 72.0;
 /// The ids of the fields, for the focus tasks.
 pub const SEARCH_ID: &str = "notes-search";
 pub const EDITOR_ID: &str = "notes-editor";
+pub const RENAME_ID: &str = "notes-rename";
 const TREE_ID: &str = "notes-tree";
 const NOTE_ID: &str = "notes-note";
 
@@ -80,14 +83,14 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>, new_note_key: &str) -> Eleme
     .width(Length::Fill)
     .height(Length::Fill)
     .into();
-    match context_menu(state, ctx) {
-        Some(menu) => stack![page, menu].into(),
+    match question(state, ctx).or_else(|| context_menu(state, ctx)) {
+        Some(layer) => stack![page, layer].into(),
         None => page,
     }
 }
 
-/// The menu of the row that was pressed with the right button: encrypt or
-/// decrypt it, and lock everything now.
+/// The menu of the row that was pressed with the right button or the menu
+/// key: rename, move, delete, encrypt or decrypt it, and lock everything now.
 fn context_menu<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
     let key = state.menu.clone()?;
     state
@@ -95,26 +98,17 @@ fn context_menu<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Me
         .iter()
         .any(|entry| entry.key == key)
         .then_some(())?;
-    let sealed = match &key {
-        RowKey::Folder(folder) => state.folder_is_sealed(folder),
-        RowKey::Note(path) => is_encrypted_path(path),
-        RowKey::Files => return None,
-    };
-    let entry = |label: Msg, on_press: Message| PopupEntry {
-        label: ctx.lang.text(label).to_owned(),
-        key: None,
-        is_selected: false,
-        on_press: Some(on_press),
-        on_hover: None,
-    };
-    let mut entries = vec![if sealed {
-        entry(Msg::NotesMenuDecrypt, Message::Seal(Seal::Row(key), false))
-    } else {
-        entry(Msg::NotesMenuEncrypt, Message::Seal(Seal::Row(key), true))
-    }];
-    if state.vault.is_unlocked() {
-        entries.push(entry(Msg::NotesMenuLockNow, Message::Lock));
-    }
+    let entries: Vec<PopupEntry<Message>> = menu_entries(state, &key)
+        .into_iter()
+        .enumerate()
+        .map(|(index, (label, on_press))| PopupEntry {
+            label: ctx.lang.text(label).to_owned(),
+            key: None,
+            is_selected: state.menu_cursor == Some(index),
+            on_press: Some(on_press),
+            on_hover: None,
+        })
+        .collect();
     // The pointer is a position in the window; the tab starts below the title bar.
     let origin = Point::new(state.menu_pointer.x, state.menu_pointer.y - size::TITLE_BAR);
     Some(popup_layer(

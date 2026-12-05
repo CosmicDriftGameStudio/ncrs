@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use crate::app::*;
 use crate::messages::StoreMessage;
+use ncrs_settings::trial_ended::{self, refused_sentence, Refused};
 use ncrs_settings::StoreButton;
 use ncrs_store::{Entitlement, PurchaseOutcome, Store, FULL_PRODUCT_ID, TRIAL_PRODUCT_ID};
 
@@ -21,6 +22,12 @@ pub(in crate::app) struct StoreState {
     entitlement: Entitlement,
     seen_changes: u64,
     fetched_at: Instant,
+    /// The App Store price of the full version, once it is known.
+    price: Option<String>,
+    /// The first sentence of the trial-over dialog while it is up.
+    locked_dialog: Option<String>,
+    /// The dialog came up once in this session; later refusals only use the status line.
+    locked_dialog_shown: bool,
 }
 
 impl StoreState {
@@ -31,7 +38,19 @@ impl StoreState {
             entitlement: Entitlement::Unrestricted,
             seen_changes: 0,
             fetched_at: Instant::now(),
+            price: None,
+            locked_dialog: None,
+            locked_dialog_shown: false,
         }
+    }
+    /// The App Store price of the full version, once it is known.
+    pub(in crate::app) fn price(&self) -> Option<&str> {
+        self.price.as_deref()
+    }
+
+    /// The first sentence of the trial-over dialog while it is up.
+    pub(in crate::app) fn locked_dialog(&self) -> Option<&str> {
+        self.locked_dialog.as_deref()
     }
 
     /// The store of this build, with its last answer kept in `folder`.
@@ -79,6 +98,9 @@ fn changes_files(message: &Message) -> bool {
         | Message::Notes(
             ncrs_notes::Message::NewNote
             | ncrs_notes::Message::NewFolder
+            | ncrs_notes::Message::Rename
+            | ncrs_notes::Message::MoveTo
+            | ncrs_notes::Message::Delete
             | ncrs_notes::Message::EditNoteOn(_)
             | ncrs_notes::Message::Seal(..),
         ) => true,
@@ -97,7 +119,15 @@ impl App {
     /// allow it.
     pub(in crate::app) fn refuse_if_locked(&mut self, message: &Message) -> Option<Task<Message>> {
         (!self.changes_allowed() && (changes_files(message) || self.answers_open_question(message)))
-            .then(|| self.refuse_locked_change())
+            .then(|| {
+                let refused = match message {
+                    Message::Transfer(TransferKind::Copy) => Refused::Copy,
+                    Message::Transfer(TransferKind::Move) => Refused::Move,
+                    Message::Delete { .. } => Refused::Delete,
+                    _ => Refused::Other,
+                };
+                self.refuse_locked_as(refused)
+            })
     }
 
     /// The answer to an open question of a watched source files at once; in a
@@ -119,14 +149,39 @@ impl App {
 
     /// The notice of an action that did not run, pressing it opens the page.
     pub(in crate::app) fn refuse_locked_change(&mut self) -> Task<Message> {
-        let reason = self.lang.text(match self.store.entitlement {
-            Entitlement::Expired => Msg::StoreStatusExpired,
-            _ => Msg::StoreLockedNotStarted,
-        });
+        self.refuse_locked_as(Refused::Other)
+    }
+
+    /// The first refusal of a session after the trial ended is a dialog that
+    /// says what did not happen; every later one is the status line.
+    fn refuse_locked_as(&mut self, refused: Refused) -> Task<Message> {
+        if self.store.entitlement == Entitlement::Expired && !self.store.locked_dialog_shown {
+            let sources = self.action_sources();
+            let first_name = sources
+                .first()
+                .and_then(|path| path.file_name())
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            self.store.locked_dialog = Some(refused_sentence(
+                refused,
+                sources.len(),
+                &first_name,
+                self.lang,
+            ));
+            self.store.locked_dialog_shown = true;
+            self.dialog_focus = trial_ended::LATER_FOCUS;
+            return Task::none();
+        }
+        let reason = match self.store.entitlement {
+            Entitlement::Expired => "",
+            _ => self.lang.text(Msg::StoreLockedNotStarted),
+        };
         let text = fill_template(
             self.lang.text(Msg::StoreLockedPress),
             &[("{reason}", reason)],
-        );
+        )
+        .trim_start()
+        .to_owned();
         self.set_status_error_with_press(&text, Message::Store(StoreMessage::OpenPage));
         Task::none()
     }
@@ -145,11 +200,49 @@ impl App {
         };
         self.store.fetched_at = Instant::now();
         self.store.seen_changes = store.changes();
-        Task::perform(
+        let priced = Arc::clone(&store);
+        let entitlement = Task::perform(
             async move { tokio::task::spawn_blocking(move || store.entitlement()).await },
             |joined| joined.ok(),
         )
-        .and_then(|entitlement| Task::done(Message::Store(StoreMessage::Fetched(entitlement))))
+        .and_then(|entitlement| Task::done(Message::Store(StoreMessage::Fetched(entitlement))));
+        if self.store.price.is_some() {
+            return entitlement;
+        }
+        let price = Task::perform(
+            async move { tokio::task::spawn_blocking(move || priced.full_price()).await },
+            |joined| joined.ok(),
+        )
+        .and_then(|price| Task::done(Message::Store(StoreMessage::PriceFetched(price))));
+        Task::batch([entitlement, price])
+    }
+
+    /// The trial-over dialog, while it is up.
+    pub(in crate::app) fn trial_ended_dialog(&self) -> Option<Element<'_, Message>> {
+        let sentence = self.store.locked_dialog.as_deref()?;
+        Some(trial_ended::trial_ended_dialog(
+            sentence,
+            self.store.price.as_deref(),
+            self.dialog_focus,
+            trial_ended::TrialEndedButtons {
+                later: Message::Store(StoreMessage::LockedLater),
+                buy: Message::Store(StoreMessage::Press(StoreButton::Buy)),
+                restore: Message::Store(StoreMessage::Press(StoreButton::Restore)),
+            },
+            self.window_size,
+            self.lang,
+            &self.palette,
+        ))
+    }
+
+    /// Enter in the trial-over dialog: whatever the focused button does.
+    pub(in crate::app) fn activate_trial_ended_button(&mut self) -> Task<Message> {
+        let message = match self.dialog_focus {
+            trial_ended::BUY_FOCUS => StoreMessage::Press(StoreButton::Buy),
+            trial_ended::RESTORE_FOCUS => StoreMessage::Press(StoreButton::Restore),
+            _ => StoreMessage::LockedLater,
+        };
+        self.update_store(message)
     }
 
     pub(in crate::app) fn update_store(&mut self, message: StoreMessage) -> Task<Message> {
@@ -170,6 +263,18 @@ impl App {
             StoreMessage::Fetched(entitlement) => {
                 self.store.entitlement = entitlement;
                 Task::none()
+            }
+            StoreMessage::PriceFetched(price) => {
+                self.store.price = price.or_else(|| self.store.price.take());
+                Task::none()
+            }
+            StoreMessage::LockedLater => {
+                self.store.locked_dialog = None;
+                Task::none()
+            }
+            StoreMessage::Press(button) => {
+                self.store.locked_dialog = None;
+                self.press_store_button(button)
             }
             StoreMessage::Restored(entitlement) => self.purchase_restored(entitlement),
             StoreMessage::OpenPage => {

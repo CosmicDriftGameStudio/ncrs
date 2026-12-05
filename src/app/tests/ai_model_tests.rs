@@ -199,3 +199,39 @@ fn turning_the_ai_on_without_a_config_file_closes_the_card_and_tells_why() {
     assert!(app.ai_model_for_test().is_none());
     assert!(app.settings.failure.is_some());
 }
+
+#[test]
+fn the_arrows_unfold_and_fold_the_details_of_the_installed_card() {
+    let mut app = app_with_data_folder();
+    app.settings.ai_model = Some(AiModelCard::installed(Some(PathBuf::from(
+        "/example/data/ai-models",
+    ))));
+    let route = |current: &App, key: Named| {
+        route_key(
+            &current.prompt_key_state(),
+            Key::Named(key),
+            Modifiers::default(),
+        )
+    };
+    let opened = route(&app, Named::ArrowRight).expect("right unfolds");
+    assert_eq!(opened, Message::AiModel(AiModelMessage::SetDetails(true)));
+    drop(app.update(opened));
+    assert!(app.ai_model_for_test().unwrap().details_are_open());
+    let closed = route(&app, Named::ArrowLeft).expect("left folds");
+    drop(app.update(closed));
+    assert!(!app.ai_model_for_test().unwrap().details_are_open());
+}
+
+#[test]
+fn the_arrows_still_move_the_buttons_of_the_download_card() {
+    let mut app = app_with_data_folder();
+    send(&mut app, AiModelMessage::Open);
+    assert_eq!(
+        route_key(
+            &app.prompt_key_state(),
+            Key::Named(Named::ArrowRight),
+            Modifiers::default(),
+        ),
+        Some(Message::DialogFocus(1))
+    );
+}

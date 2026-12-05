@@ -50,9 +50,28 @@ fn has_connected(card: &AccountCard) -> bool {
     card.connected && card.editing.is_none()
 }
 
-fn connected<'a>(card: &AccountCard, lang: Language, palette: &Palette) -> Element<'a, Message> {
+fn connected<'a>(
+    card: &AccountCard,
+    index_missing: bool,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    if index_missing {
+        return connected_row(
+            ConnectedRow {
+                text: lang.text(Msg::MailViewNoIndexTitle).to_owned(),
+                warning: true,
+                note: Some(lang.text(Msg::MailViewNoIndexBlocks).to_owned()),
+                open_label: lang.text(Msg::MailViewNoIndexStart).to_owned(),
+                on_open: Some(SettingsMessage::OpenIndexSetup),
+            },
+            palette,
+        );
+    }
     connected_row(
         ConnectedRow {
+            warning: false,
+            note: None,
             text: format!(
                 "\u{2713} {}",
                 fill_template(
@@ -73,11 +92,12 @@ fn connected<'a>(card: &AccountCard, lang: Language, palette: &Palette) -> Eleme
 /// The row under the tiles: the wait while the browser is open, the reason after a failure.
 pub fn sign_in_row<'a>(
     card: &AccountCard,
+    index_missing: bool,
     lang: Language,
     palette: &Palette,
 ) -> Option<Element<'a, Message>> {
     if has_connected(card) {
-        return Some(connected(card, lang, palette));
+        return Some(connected(card, index_missing, lang, palette));
     }
     if is_waiting_for_browser(card) {
         return Some(browser_wait(lang, palette));
@@ -105,26 +125,34 @@ pub fn browser_wait<'a>(lang: Language, palette: &Palette) -> Element<'a, Messag
 }
 
 fn failure_of(error: &MailError, lang: Language) -> Option<FailureRow<Message>> {
-    let (word, reason) = match error {
+    let (word, reasons) = match error {
         MailError::LoginCancelled => (
             Msg::SettingsAccountsFailCancelledWord,
-            Msg::SettingsAccountsFailCancelledReason,
+            vec![Msg::SettingsAccountsFailCancelledReason],
         ),
         MailError::AccessDenied => (
             Msg::SettingsAccountsFailDeniedWord,
-            Msg::SettingsAccountsFailDeniedReason,
+            vec![
+                Msg::SettingsAccountsFailDeniedReason,
+                Msg::SettingsAccountsFailDeniedAction,
+            ],
         ),
         MailError::TimedOut => (
             Msg::SettingsAccountsFailTimedOutWord,
-            Msg::SettingsAccountsFailTimedOutReason,
+            vec![Msg::SettingsAccountsFailTimedOutReason],
         ),
         _ => return None,
     };
     Some(FailureRow {
         word: lang.text(word).to_owned(),
-        reason: lang.text(reason).to_owned(),
-        retry_label: lang.text(Msg::SettingsAccountsRetry).to_owned(),
-        on_retry: send(AccountsMessage::SignIn),
+        reasons: reasons
+            .into_iter()
+            .map(|reason| lang.text(reason).to_owned())
+            .collect(),
+        retry: Some((
+            lang.text(Msg::SettingsAccountsRetry).to_owned(),
+            send(AccountsMessage::SignIn),
+        )),
     })
 }
 

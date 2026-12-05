@@ -17,14 +17,13 @@ use crate::query::{parameters, percent_encode};
 use crate::random::RandomSource;
 use crate::token::{post_token_form, TokenSet};
 
-/// The ID of the app registration at Microsoft. Empty until the app is
-/// registered; sign-in then ends in `NotConfigured`.
-pub const MICROSOFT_CLIENT_ID: &str = "";
+/// The ID of the app registration "ncrs" at Microsoft Entra (Cosmic Drift Game Studio).
+pub const MICROSOFT_CLIENT_ID: &str = "b7d648ac-d1f0-4d0c-be71-2b7015125d4d";
 
 const MICROSOFT_AUTHORIZE_URL: &str =
     "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
 const MICROSOFT_TOKEN_URL: &str = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
-pub const OUTLOOK_SCOPES: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access";
+pub const OUTLOOK_SCOPES: &str = "https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send offline_access openid email";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OAuthClient {
@@ -262,6 +261,8 @@ mod tests {
             "IMAP.AccessAsUser.All",
             "SMTP.Send",
             "offline_access",
+            "openid",
+            "email",
         ] {
             assert!(url.contains(part), "{part} in {url}");
         }

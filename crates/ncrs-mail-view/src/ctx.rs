@@ -9,7 +9,7 @@ use ncrs_intake::MailSortSource;
 use ncrs_ui_kit::palette::Palette;
 
 use crate::shortcuts::MailKeys;
-use crate::source::MailSource;
+use crate::source::{MailSource, SourceError};
 
 /// What `update` reads from the app.
 #[derive(Debug, Clone)]
@@ -34,6 +34,11 @@ pub struct Ctx {
     pub home: std::path::PathBuf,
     /// The targets of the filing, for "Ziel wählen…".
     pub filing_targets: Vec<FilingTarget>,
+    /// What the background sync said went wrong, as the app keeps it while no tab is open: the
+    /// tab shows these at the account.
+    pub sync_failures: Vec<(String, SourceError)>,
+    /// The user hid the explanation box of the filing plan.
+    pub explanation_hidden: bool,
 }
 
 /// A place the filing puts files into, as the question "Ziel wählen…" lists it.
@@ -60,6 +65,8 @@ impl Ctx {
             images_always: Vec::new(),
             home: ncrs_fs::home_dir(),
             filing_targets: Vec::new(),
+            sync_failures: Vec::new(),
+            explanation_hidden: false,
         }
     }
 }
@@ -83,6 +90,10 @@ pub struct ViewCtx<'a> {
     pub home: &'a std::path::Path,
     /// As `Ctx::plan_sources`.
     pub plan_sources: &'a [ncrs_config::config::MailSourceSetting],
+    /// The targets of the filing in the order of their numbers (Z1, Z2, …), paused ones included.
+    pub targets: &'a [ncrs_config::config::TargetSetting],
     /// The panel with the list is the active one; the cursor of the other is only outlined.
     pub panel_active: bool,
+    /// The explanation box of the filing plan is hidden; its link in the head brings it back.
+    pub explanation_hidden: bool,
 }

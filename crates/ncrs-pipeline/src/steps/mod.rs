@@ -20,6 +20,11 @@ use crate::ai_step::{clear_field, AiStep, AI_READ_VERSION};
 use crate::step::{with_index_value, IndexAccess, Item, Step, StepOutcome};
 
 pub const NO_INDEX: &str = "index not open";
+pub const NO_DOCUMENT: &str = "the file has no document";
+/// The note of a file that was read but held no text.
+pub const NO_TEXT: &str = "no text could be read";
+/// What `TextError::Quarantined` says after the path.
+pub const CRASHED_READING: &str = "the app crashed while reading this file";
 
 /// What belongs to the user and never to a sender.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -246,9 +251,7 @@ impl Step for TextStep {
     }
 
     fn run(&self, item: &mut Item, _now: SystemTime) -> Result<StepOutcome, String> {
-        let id = item
-            .document
-            .ok_or_else(|| "the file has no document".to_owned())?;
+        let id = item.document.ok_or_else(|| NO_DOCUMENT.to_owned())?;
         if item.force {
             self.chain.forget_crash(&item.path);
         }
@@ -267,7 +270,10 @@ impl Step for TextStep {
             .and_then(|file| self.chain.read_open(&item.path, &file));
         item.text = match reading {
             Ok(ChainReading::Text(text)) => Some(text),
-            Ok(ChainReading::NoText { .. }) => None,
+            Ok(ChainReading::NoText { .. }) => {
+                item.no_text = true;
+                None
+            }
             Err(TextError::LibraryMissing { .. }) => return Ok(StepOutcome::Unchanged),
             Err(err) => {
                 // Without a stored text the document would be read (and fail)
@@ -370,9 +376,7 @@ impl Step for FieldsStep {
     }
 
     fn run(&self, item: &mut Item, _now: SystemTime) -> Result<StepOutcome, String> {
-        let id = item
-            .document
-            .ok_or_else(|| "the file has no document".to_owned())?;
+        let id = item.document.ok_or_else(|| NO_DOCUMENT.to_owned())?;
         let text = item.text.as_deref().unwrap_or_default();
         match item.location.mode {
             LocationMode::Archive => self.read_fields(id, text, false),

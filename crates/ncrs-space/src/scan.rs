@@ -1,20 +1,25 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
 use ncrs_config::space::SpaceSettings;
 use ncrs_core::FolderSize;
-use ncrs_fs::{measure_folder_depth, RUNNING_REPORT_INTERVAL};
+use ncrs_fs::{WalkRules, RUNNING_REPORT_INTERVAL};
 use ncrs_os_probe::{FolderUse, Holder, VolumeSpace};
 
 use crate::catalog::{catalog_for, touches_protected, CatalogId, Os};
 use crate::checks::{device_of, runs_tool, ProcessSource, FOLDER_USE_LIMIT};
-use crate::decide::DecideKind;
+use crate::decide::{home_walk_folders, DecideKind, DecideProgress, DECIDE_FIXED_STEPS};
 use crate::drives::drive_name_of;
 use crate::facts::{EntryFacts, UseCheck};
+use crate::limited::{measure_within, PLACE_LIMIT};
+use crate::parallel::run_parallel;
 use crate::simulators::{device_bytes, Availability};
-use crate::worktrees::{scan_worktrees, worktree_roots, WorktreeRoot, WorktreeSpace};
+use crate::worktrees::{
+    judge_worktrees, worktree_roots, KeptWorktree, MeasuredWorktree, WorktreeRoot, WorktreeSpace,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Group {
@@ -68,6 +73,20 @@ pub struct ScanRequest {
     pub settings: SpaceSettings,
 }
 
+/// How far a measure has come: the bytes counted so far (they only grow), the steps finished of
+/// the `total` that is known before the first folder is measured, and the folder most recently
+/// started that is still being measured.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MeasureProgress {
+    pub bytes: u64,
+    pub done: usize,
+    pub total: usize,
+    pub current: Option<PathBuf>,
+    /// The drive as the disk reported it when this measure began; the figure of the head reads it
+    /// instead of the one of an earlier measure.
+    pub volume: Option<VolumeSpace>,
+}
+
 /// Blocking; run on a worker thread. `None` when `stop` was set.
 ///
 /// An entry whose use cannot be known (a folder that could not be checked) is listed as
@@ -76,8 +95,32 @@ pub struct ScanRequest {
 pub fn scan(
     request: &ScanRequest,
     probes: &dyn ProcessSource,
-    stop: &AtomicBool,
-    mut on_running: impl FnMut(u64),
+    stop: &Arc<AtomicBool>,
+    on_running: impl FnMut(MeasureProgress),
+) -> Option<Scan> {
+    scan_reporting(request, probes, stop, on_running, |_| {})
+}
+
+/// One worktree of the scan, judged by git and measured: the entry for the result, or the
+/// worktree that stays.
+enum WorktreeOutcome {
+    Merged(Box<(WorktreeSpace, Option<Entry>)>),
+    Kept(KeptWorktree),
+}
+
+/// [`scan`] that also hands each entry over as soon as its folder is measured: the catalog places
+/// first, then the worktrees, then what the user decides on. The entries are those of the result,
+/// without the ones the result leaves out.
+///
+/// The places and the worktrees are measured at once on several threads; `on_running` and
+/// `on_found` are called on the calling thread only. The result does not depend on the order
+/// the folders finish in.
+pub fn scan_reporting(
+    request: &ScanRequest,
+    probes: &dyn ProcessSource,
+    stop: &Arc<AtomicBool>,
+    mut on_running: impl FnMut(MeasureProgress),
+    mut on_found: impl FnMut(&Entry),
 ) -> Option<Scan> {
     let started = Instant::now();
     let settings = &request.settings;
@@ -89,17 +132,18 @@ pub fn scan(
     let processes = probes.processes();
     let processes_known = processes.is_some();
     let env = |name: &str| std::env::var_os(name);
-    let worktrees = if settings.show_worktrees {
-        scan_worktrees(&request.repos, stop)
+    // The App Store build may not let git write, so removing a worktree would always fail: offer none.
+    let judged = if settings.show_worktrees && !cfg!(feature = "sandbox") {
+        judge_worktrees(&request.repos, stop)
     } else {
-        crate::worktrees::WorktreeScan::default()
+        Vec::new()
     };
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-    let merged_paths: Vec<PathBuf> = worktrees
-        .merged
+    let merged_paths: Vec<PathBuf> = judged
         .iter()
+        .filter(|worktree| worktree.can_go())
         .map(|worktree| worktree.path.clone())
         .collect();
     let places = catalog_for(
@@ -110,90 +154,199 @@ pub fn scan(
         settings,
         &merged_paths,
     );
+    let admitted = |entry: &Entry| {
+        !touches_protected(&entry.path, &settings.never_touch)
+            && (settings.other_drives
+                || home_device.is_none()
+                || entry.device.is_none()
+                || entry.device == home_device)
+    };
+
+    let walk_steps = home_walk_folders(&request.home, settings).len();
+    let total = places.len() + judged.len() + DECIDE_FIXED_STEPS + walk_steps;
+    let mut last_bytes: u64 = 0;
+    let mut report = |bytes: u64, done: usize, current: Option<&Path>| {
+        last_bytes = last_bytes.max(bytes);
+        on_running(MeasureProgress {
+            bytes: last_bytes,
+            done,
+            total,
+            current: current.map(Path::to_path_buf),
+            volume,
+        });
+    };
+
+    report(0, 0, None);
 
     let mut entries: Vec<Entry> = Vec::new();
-    let mut counted: u64 = 0;
-    for place in places {
-        if stop.load(Ordering::Relaxed) {
-            return None;
-        }
-        let Some(measured) = measure(&place.path, place.id, stop, counted, &mut on_running)? else {
-            continue;
-        };
-        counted = counted.saturating_add(measured.size.bytes);
-        if measured.size.bytes == 0 {
-            continue;
-        }
-        let (group, held_by, use_check) = if processes.is_some() {
-            use_of(
-                &place.path,
-                place.tools,
-                processes.as_deref(),
-                probes,
-                Group::Safe,
-            )
-        } else {
-            (Group::Safe, Vec::new(), UseCheck::NotChecked)
-        };
-        entries.push(Entry {
-            path: place.path,
-            group,
-            kind: EntryKind::Catalog(place.id),
-            size: measured.size,
-            modified: measured.modified,
-            device: measured.device,
-            held_by,
-            facts: EntryFacts {
-                use_check,
-                last_used: measured.modified,
-                ..EntryFacts::default()
-            },
-        });
-    }
+    let mut found_places: Vec<Option<Entry>> = places.iter().map(|_| None).collect();
+    let mut known: HashMap<PathBuf, FolderSize> = HashMap::new();
+    let mut counted = run_parallel(
+        &places,
+        stop,
+        |place| place.path.as_path(),
+        |place, publish| measure(&place.path, place.id, stop, publish),
+        |measured| measured.as_ref().map_or(0, |found| found.size.bytes),
+        &mut |bytes, done, current| report(bytes, done, current),
+        |index, measured| {
+            let (Some(found), Some(place)) = (measured, places.get(index)) else {
+                return;
+            };
+            known.insert(place.path.clone(), found.size);
+            if found.size.bytes == 0 {
+                return;
+            }
+            let (group, held_by, use_check) = if processes.is_some() {
+                use_of(
+                    &place.path,
+                    place.tools,
+                    processes.as_deref(),
+                    probes,
+                    Group::Safe,
+                )
+            } else {
+                (Group::Safe, Vec::new(), UseCheck::NotChecked)
+            };
+            let entry = Entry {
+                path: place.path.clone(),
+                group,
+                kind: EntryKind::Catalog(place.id),
+                size: found.size,
+                modified: found.modified,
+                device: found.device,
+                held_by,
+                facts: EntryFacts {
+                    use_check,
+                    last_used: found.modified,
+                    ..EntryFacts::default()
+                },
+            };
+            if admitted(&entry) {
+                on_found(&entry);
+                if let Some(slot) = found_places.get_mut(index) {
+                    *slot = Some(entry);
+                }
+            }
+        },
+    )?;
+    entries.extend(found_places.into_iter().flatten());
 
     let mut worktrees_in_use: HashSet<PathBuf> = HashSet::new();
-    for worktree in &worktrees.merged {
-        if stop.load(Ordering::Relaxed) {
-            return None;
+    let mut outcomes: Vec<Option<WorktreeOutcome>> = judged.iter().map(|_| None).collect();
+    let places_done = places.len();
+    let mut worktree_sizes: HashMap<PathBuf, FolderSize> = HashMap::new();
+    let measured_places = |path: &Path| known.get(path).copied();
+    let worktrees_counted = run_parallel(
+        &judged,
+        stop,
+        |worktree| worktree.path.as_path(),
+        |worktree, publish| {
+            worktree.clone().measure(
+                stop,
+                RUNNING_REPORT_INTERVAL,
+                0,
+                &measured_places,
+                &mut |bytes| {
+                    publish(bytes);
+                },
+            )
+        },
+        MeasuredWorktree::bytes,
+        &mut |bytes, done, current| {
+            report(counted.saturating_add(bytes), places_done + done, current);
+        },
+        |index, measured| {
+            match &measured {
+                MeasuredWorktree::Merged(worktree) => {
+                    worktree_sizes.insert(worktree.path.clone(), worktree.size);
+                }
+                MeasuredWorktree::Kept(stays) => {
+                    worktree_sizes.insert(stays.path.clone(), stays.size);
+                }
+            }
+            let outcome = match measured {
+                MeasuredWorktree::Merged(worktree) => {
+                    let device = std::fs::symlink_metadata(&worktree.path)
+                        .ok()
+                        .and_then(|metadata| device_of(&worktree.path, &metadata));
+                    let (group, held_by, use_check) = use_of(
+                        &worktree.path,
+                        &[],
+                        processes.as_deref(),
+                        probes,
+                        Group::Worktrees,
+                    );
+                    if group == Group::InUse {
+                        worktrees_in_use.insert(worktree.path.clone());
+                    }
+                    let entry = Entry {
+                        path: worktree.path.clone(),
+                        group,
+                        size: worktree.size,
+                        modified: worktree.modified,
+                        device,
+                        held_by,
+                        facts: EntryFacts {
+                            use_check,
+                            last_used: worktree.modified,
+                            ..EntryFacts::default()
+                        },
+                        kind: EntryKind::Worktree(worktree.clone()),
+                    };
+                    let shown = admitted(&entry).then(|| {
+                        on_found(&entry);
+                        entry
+                    });
+                    WorktreeOutcome::Merged(Box::new((worktree, shown)))
+                }
+                MeasuredWorktree::Kept(stays) => WorktreeOutcome::Kept(stays),
+            };
+            if let Some(slot) = outcomes.get_mut(index) {
+                *slot = Some(outcome);
+            }
+        },
+    )?;
+    counted = counted.saturating_add(worktrees_counted);
+    let mut merged: Vec<WorktreeSpace> = Vec::new();
+    let mut kept: Vec<KeptWorktree> = Vec::new();
+    for outcome in outcomes.into_iter().flatten() {
+        match outcome {
+            WorktreeOutcome::Merged(merged_one) => {
+                let (worktree, shown) = *merged_one;
+                merged.push(worktree);
+                entries.extend(shown);
+            }
+            WorktreeOutcome::Kept(stays) => kept.push(stays),
         }
-        let device = std::fs::symlink_metadata(&worktree.path)
-            .ok()
-            .and_then(|metadata| device_of(&worktree.path, &metadata));
-        let (group, held_by, use_check) = use_of(
-            &worktree.path,
-            &[],
-            processes.as_deref(),
-            probes,
-            Group::Worktrees,
-        );
-        if group == Group::InUse {
-            worktrees_in_use.insert(worktree.path.clone());
-        }
-        entries.push(Entry {
-            path: worktree.path.clone(),
-            group,
-            size: worktree.size,
-            modified: worktree.modified,
-            device,
-            held_by,
-            facts: EntryFacts {
-                use_check,
-                last_used: worktree.modified,
-                ..EntryFacts::default()
-            },
-            kind: EntryKind::Worktree(worktree.clone()),
-        });
     }
-    let worktree_roots = worktree_roots(&worktrees.merged, &worktrees_in_use, &worktrees.kept);
+    let worktree_roots = worktree_roots(&merged, &worktrees_in_use, &kept);
 
-    entries.extend(crate::decide::decide_entries(&request.home, settings, stop));
+    known.extend(worktree_sizes);
+    let steps_before = places.len() + judged.len();
+    let mut step: (usize, Option<PathBuf>) = (steps_before, None);
+    let decide = crate::decide::decide_entries_reporting(
+        &request.home,
+        settings,
+        &known,
+        stop,
+        &mut |progress| {
+            let bytes = match progress {
+                DecideProgress::Step { index, path } => {
+                    step = (steps_before + index, path.map(Path::to_path_buf));
+                    counted
+                }
+                DecideProgress::Bytes(bytes) => counted.saturating_add(bytes),
+            };
+            report(bytes, step.0, step.1.as_deref());
+        },
+    );
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-
-    entries.retain(|entry| !touches_protected(&entry.path, &settings.never_touch));
-    if !settings.other_drives && home_device.is_some() {
-        entries.retain(|entry| entry.device.is_none() || entry.device == home_device);
+    report(counted, total, None);
+    for entry in decide.into_iter().filter(|entry| admitted(entry)) {
+        on_found(&entry);
+        entries.push(entry);
     }
     partial |= entries.iter().any(|entry| entry.size.partial);
     entries.sort_by_key(|left| std::cmp::Reverse(left.size.bytes));
@@ -219,13 +372,13 @@ struct Measured {
     device: Option<u64>,
 }
 
-/// `None` when stopped; `Some(None)` when the path is gone or is a symlink.
+/// `None` when stopped; `Some(None)` when the path is gone or is a symlink. `publish` takes the
+/// bytes counted so far.
 fn measure(
     path: &Path,
     id: CatalogId,
     stop: &AtomicBool,
-    counted: u64,
-    on_running: &mut impl FnMut(u64),
+    publish: &dyn Fn(u64),
 ) -> Option<Option<Measured>> {
     let Ok(metadata) = std::fs::symlink_metadata(path) else {
         return Some(None);
@@ -239,9 +392,15 @@ fn measure(
             partial: false,
         }
     } else if metadata.is_dir() {
-        let tree = measure_folder_depth(path, stop, 0, RUNNING_REPORT_INTERVAL, |bytes| {
-            on_running(counted.saturating_add(bytes));
-        })?;
+        let tree = measure_within(
+            path,
+            stop,
+            0,
+            PLACE_LIMIT,
+            RUNNING_REPORT_INTERVAL,
+            &WalkRules::NONE,
+            |bytes, _| publish(bytes),
+        )?;
         tree.total
     } else {
         FolderSize {

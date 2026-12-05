@@ -5,6 +5,8 @@ use iced::widget::text::Wrapping;
 use iced::widget::{column, container, row, scrollable, text};
 use iced::{alignment, Color, Element, Length, Padding};
 
+use crate::format::ellipsize_path_middle;
+use crate::kit;
 use crate::layout::SIZE_COLUMN_WIDTH;
 use crate::page_text::{ellipsis_line, CutAt};
 use crate::palette::Palette;
@@ -17,6 +19,8 @@ const CHECK_CELL: f32 = 180.0;
 /// One line per thing: the name, then the dim folder.
 pub const LINE_HEIGHT: f32 = 28.0;
 const BAR_CELL: f32 = 96.0;
+/// The path keeps its first and its last folder whole within this many characters.
+const PATH_CHARS: usize = 30;
 
 #[derive(Debug, Clone)]
 pub struct ConfirmLine {
@@ -47,12 +51,17 @@ fn line_view<'a, M: 'a>(line: ConfirmLine, palette: &Palette) -> Element<'a, M> 
     container(
         row![
             words(line.name, font_size::BODY, palette.text),
-            container(ellipsis_line(
-                line.path,
-                font_size::SMALL,
-                crate::APP_FONT,
-                palette.dim_text,
-                CutAt::Middle,
+            container(kit::tooltip(
+                ellipsis_line(
+                    ellipsize_path_middle(&line.path, PATH_CHARS),
+                    font_size::SMALL,
+                    crate::APP_FONT,
+                    palette.dim_text,
+                    CutAt::Middle,
+                ),
+                line.path.clone(),
+                iced::widget::tooltip::Position::Top,
+                palette,
             ))
             .width(Length::Fill)
             .clip(true),

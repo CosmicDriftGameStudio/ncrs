@@ -30,14 +30,18 @@ const BUNDLED_BOLD: &[u8] = include_bytes!("../../../assets/fonts/DejaVuSansMono
 
 pub mod account_table;
 pub mod action_rows;
+pub mod activity_board;
 pub mod activity_rows;
+pub mod alert_bar;
 pub mod badge_dot;
 pub mod banded_head;
 pub mod blame_rows;
 pub mod check_rows;
+pub mod choice_block;
 pub mod choice_rows;
 pub mod choice_tiles;
 pub mod color_chip;
+pub mod color_picker;
 pub mod column_header;
 pub mod commit_graph;
 pub mod compare_bar;
@@ -101,6 +105,7 @@ pub mod panel_footer_mail;
 pub mod place_row_alert;
 pub mod stage_row;
 pub mod success_line;
+pub mod summary_head;
 pub use ncrs_core::palette;
 pub mod panel_footer;
 pub mod permission_grid;

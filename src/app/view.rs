@@ -53,9 +53,6 @@ impl App {
         };
 
         let side_view_plain = |side: PanelSide| match self.search.view.as_ref() {
-            _ if self.hermes_pane_shown() && side == self.mail_side.other() => {
-                self.hermes_pane_area().into()
-            }
             _ if self.mail_owns_side(side) => self.mail_side_view(side),
             _ if self.ops.trash_view.is_some() && side == self.ops.trash_side => {
                 self.trash_panel(side)
@@ -71,7 +68,10 @@ impl App {
                         home: &self.home,
                         is_active: self.panels.active == side,
                         side_is_remote: self.panel(side).remote().is_some(),
+                        date_format: self.columns.date_format,
                         shortcuts: self.toggle_shortcuts(),
+                        mail_reading: self.mail_reading(),
+                        mail_blocked: self.search_blocked_mailboxes(),
                         toggle_for_press: Rc::new(move |key, physical_key, modifiers| {
                             search_toggle_for_press(keymap, key, physical_key, modifiers)
                         }),
@@ -132,8 +132,6 @@ impl App {
             self.viewer_area()
         } else if self.monitor_shown() {
             self.monitor_area()
-        } else if self.hermes_tab_shown() {
-            self.hermes_chat_area()
         } else if let Some(state) = self
             .settings
             .page
@@ -198,11 +196,13 @@ impl App {
                                 self.sandbox.active,
                                 &self.active_panel().path,
                             ),
-                            on_failure_press: self
-                                .job_error
-                                .is_some()
-                                .then(|| self.job_error_press.clone())
-                                .flatten(),
+                            on_failure_press: if self.job_error.is_some() {
+                                self.job_error_press.clone()
+                            } else {
+                                self.config_error
+                                    .is_some()
+                                    .then_some(Message::OpenConfigFile)
+                            },
                             blocked_by_sandbox: cfg!(target_os = "macos") && self.sandbox.active,
                             notice: self.notice.as_deref(),
                             hermes_line: self.hermes_line(),
@@ -224,7 +224,9 @@ impl App {
                                 )
                             }),
                             date_format: self.columns.date_format,
-                            mail_trouble: self.mail_trouble_line(),
+                            mail_trouble: self
+                                .mail_trouble_line()
+                                .map(|line| (line, Message::OpenAccounts)),
                             mail: self.mail_status(),
                             mail_sync: self.file_panels_mail_sync(),
                         },
@@ -299,6 +301,12 @@ impl App {
                 .filter(|card| card.is_downloading())
                 .and_then(AiModelCard::progress),
             home: &self.home,
+            ocr_models_present: self
+                .settings
+                .page
+                .as_ref()
+                .is_some_and(|page| page.ocr_models_present),
+            system_reads_scans: self.system_reads_scans,
         }
     }
 }

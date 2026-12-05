@@ -63,8 +63,14 @@ fn modal_key(
         ),
         Modal::BatchRename => ncrs_ops::keys::batch_rename_key(&key)
             .map(|inner| Message::from(ncrs_ops::OpsMessage::BatchRename(inner))),
-        Modal::Permissions => ncrs_ops::keys::permissions_key(&key)
-            .map(|inner| Message::from(ncrs_ops::OpsMessage::Permissions(inner))),
+        Modal::Permissions => {
+            ncrs_ops::keys::permissions_key(&key, key_modifiers).map(|pressed| match pressed {
+                ncrs_ops::keys::PermissionsKey::Message(inner) => {
+                    Message::from(ncrs_ops::OpsMessage::Permissions(inner))
+                }
+                ncrs_ops::keys::PermissionsKey::Dialog(dialog_key) => dialog_message(dialog_key),
+            })
+        }
         Modal::KeyBindings => key_bindings_key(prompt, &key, key_modifiers),
         // The fields take the typing and Enter; Tab goes from one to the
         // next. Of the bindings only quitting reaches past the dialog.
@@ -72,9 +78,15 @@ fn modal_key(
         Modal::Connect => connect_dialog_key(prompt, &key, key_modifiers, scope),
         // Cancel has the focus when a download card opens, so Enter alone
         // never downloads.
-        Modal::About | Modal::OcrModels | Modal::AiModel | Modal::Grant | Modal::StartOver => {
+        Modal::About
+        | Modal::OcrModels
+        | Modal::AiModel
+        | Modal::Grant
+        | Modal::TrialEnded
+        | Modal::StartOver => {
             let close = card_close_message(prompt)?;
-            card_dialog_key(close, key, key_modifiers)
+            model_details_key(prompt, &key, key_modifiers)
+                .or_else(|| card_dialog_key(close, key, key_modifiers))
         }
         Modal::Conflict => conflict_key(prompt, key, key_modifiers, scope),
         // The target field takes the typing and Enter on its own; Escape is
@@ -136,7 +148,8 @@ fn modal_key(
             Key::Named(Named::ArrowDown) if key_modifiers.is_empty() => {
                 Some(Message::MailBox(MailBoxMessage::Move(1)))
             }
-            _ => None,
+            // The list of commands and the other pages' keys reach past the box.
+            _ => bound_message(&prompt.keymap, &key, key_modifiers, scope).filter(is_page_spanning),
         },
         Modal::Prompt => prompt_key(prompt, &key),
     }
@@ -150,14 +163,6 @@ fn keys_without_modal(
     key_modifiers: Modifiers,
 ) -> Option<Message> {
     let scope = key_scope(prompt);
-    // The chat's field takes the typing and Enter; Escape is `InputState`'s
-    // there and here. Of the bindings only quitting and the keys of the other
-    // pages reach past the chat; no other function key reaches the panels
-    // behind it.
-    if prompt.hermes_chat {
-        return hermes_chat_key(prompt, &key, key_modifiers, scope);
-    }
-
     // Tab moves inside the shown page, never to another tab (Ctrl+Tab does
     // that): the widgets are asked whether a text field has the keyboard
     // (`TabInPage`). The System page's own filter, a dialog or a menu keep the key.
@@ -210,61 +215,6 @@ fn keys_without_modal(
     }
     bound_message(&prompt.keymap, &key, key_modifiers, scope)
         .or_else(|| type_ahead_message(&key, key_modifiers))
-}
-
-fn hermes_chat_key(
-    prompt: &PromptKeyState,
-    key: &Key,
-    key_modifiers: Modifiers,
-    scope: KeyScope,
-) -> Option<Message> {
-    let quit = || {
-        bound_message(&prompt.keymap, key, key_modifiers, scope)
-            .filter(|message| *message == Message::Quit)
-            .filter(|_| is_not_typed_by_text_field(key, key_modifiers))
-    };
-    if matches!(key.as_ref(), Key::Named(Named::Tab)) {
-        if prompt.hermes_pane && (key_modifiers.is_empty() || key_modifiers == Modifiers::SHIFT) {
-            return Some(Message::Mail(ncrs_mail_view::Message::SwitchPane));
-        }
-        if let Some(message) = page_tab_message(key_modifiers) {
-            return Some(message);
-        }
-    }
-    let other_page = || {
-        bound_message(&prompt.keymap, key, key_modifiers, scope)
-            // The chat's own key closes it; `chat_key` answers that below.
-            .filter(|message| {
-                is_page_spanning(message) && *message != KeyAction::HermesChat.message()
-            })
-            .filter(|_| is_not_typed_by_text_field(key, key_modifiers))
-    };
-    if let Some(page) = other_page() {
-        return Some(page);
-    }
-    match ncrs_hermes_chat::chat_key(key, key_modifiers) {
-        ncrs_hermes_chat::ChatKey::Close => Some(Message::HermesChat(HermesChatMessage::Close)),
-        ncrs_hermes_chat::ChatKey::CloseToCommandLine => Some(Message::HermesChatToCommandLine),
-        ncrs_hermes_chat::ChatKey::NewChat => Some(Message::HermesChat(HermesChatMessage::NewChat)),
-        ncrs_hermes_chat::ChatKey::PreviousChat => Some(Message::HermesChat(
-            HermesChatMessage::List(ncrs_hermes_chat::ListMessage::Previous),
-        )),
-        ncrs_hermes_chat::ChatKey::NextChat => Some(Message::HermesChat(HermesChatMessage::List(
-            ncrs_hermes_chat::ListMessage::Next,
-        ))),
-        ncrs_hermes_chat::ChatKey::MarkChat => Some(Message::HermesChat(HermesChatMessage::List(
-            ncrs_hermes_chat::ListMessage::KeyMark,
-        ))),
-        ncrs_hermes_chat::ChatKey::DeleteChat => Some(Message::HermesChat(
-            HermesChatMessage::List(ncrs_hermes_chat::ListMessage::KeyDelete),
-        )),
-        chat_key @ (ncrs_hermes_chat::ChatKey::SpaceDeleteSafe
-        | ncrs_hermes_chat::ChatKey::SpaceRemoveWorktrees
-        | ncrs_hermes_chat::ChatKey::SpaceOverview
-        | ncrs_hermes_chat::ChatKey::FocusInput) => Some(Message::HermesChatKey(chat_key)),
-        ncrs_hermes_chat::ChatKey::Pass | ncrs_hermes_chat::ChatKey::Type => quit(),
-        ncrs_hermes_chat::ChatKey::Swallow => None,
-    }
 }
 
 /// The binding a press hits, with the Shift rules of the panels: see the

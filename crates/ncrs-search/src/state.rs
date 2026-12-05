@@ -73,11 +73,16 @@ impl Search {
             .view
             .as_ref()
             .map_or(HIT_LIST_ROW_HEIGHT, SearchView::row_height);
-        layout::search_visible_rows(
+        let more = self
+            .view
+            .as_ref()
+            .map_or(layout::SearchMore::Folded, SearchView::search_more);
+        layout::search_visible_rows_with(
             window,
             bar_height,
             self.filtered(),
             self.in_files(),
+            more,
             row_height,
         )
     }
@@ -358,6 +363,13 @@ impl Search {
 
     /// A value was chosen or cleared: the walk takes over or the index
     /// answer is narrowed anew.
+    pub fn clear_filters(&mut self, ctx: &Ctx) -> Task<SearchMessage> {
+        if let Some(filters) = self.view.as_mut().and_then(|view| view.filters.as_mut()) {
+            filters.clear_all();
+        }
+        self.filters_changed(ctx)
+    }
+
     pub fn filters_changed(&mut self, ctx: &Ctx) -> Task<SearchMessage> {
         self.refresh_rows(ctx);
         if !self.view.as_ref().is_some_and(SearchView::is_filtered) {

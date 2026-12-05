@@ -3,7 +3,7 @@
 
 use std::path::PathBuf;
 
-use super::hermes_chat_ui_tests::matches_snapshot;
+use crate::app::tests::support::shots::matches_snapshot;
 use crate::app::*;
 use crate::i18n::Language;
 use crate::messages::ConnectField;

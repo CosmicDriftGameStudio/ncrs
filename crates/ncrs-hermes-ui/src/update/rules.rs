@@ -10,6 +10,7 @@ use ncrs_filing::rules_work::{
     try_in_target, DocumentForRule, RuleChange, RuleTry, RulesAccess, SortTry,
 };
 use ncrs_filing::sorting::{try_mail_rule, MailCandidate};
+use ncrs_i18n::Msg;
 use ncrs_index::{DocumentId, RuleId, RuleStage, TargetId};
 use ncrs_intake::{MailSortSource, SortSource};
 use ncrs_ui_kit::focus::release_focus;
@@ -19,13 +20,27 @@ use crate::automatic_ask::AutomaticAsk;
 use crate::ctx::Ctx;
 use crate::message::{Message, RuleFormMessage, RulesMessage};
 use crate::rule_form::{
-    FormTry, MailProposal, MailWrite, RuleForm, RulePrefill, RuleSave, TRY_DEBOUNCE,
+    FormTry, MailProposal, MailWrite, RedSpot, RuleForm, RulePrefill, RuleSave, TRY_DEBOUNCE,
 };
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
+use crate::ui::condition_editor::CONDITION_VALUE_FIELD_IDS;
 
 /// The analysis starts with the view; the list appears when it is done.
 pub fn update(
+    hermes: &mut Hermes,
+    message: RulesMessage,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
+    let task = update_page(hermes, message, ctx, actions);
+    if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
+        form.offer_mail_folders(&ctx.mail_folders);
+    }
+    task
+}
+
+fn update_page(
     hermes: &mut Hermes,
     message: RulesMessage,
     ctx: &Ctx<'_>,
@@ -157,13 +172,19 @@ pub fn update(
             }
             Task::batch([focus_rule_form(hermes), schedule_rule_try(hermes)])
         }
+        RulesMessage::ClearTagFilter => {
+            if let Some(view) = hermes.rules.as_mut() {
+                view.clear_tag_filter();
+            }
+            Task::none()
+        }
         RulesMessage::Edit(index) => {
             if let Some(view) = hermes.rules.as_mut() {
                 view.begin_edit(index);
             }
             Task::batch([focus_rule_form(hermes), schedule_rule_try(hermes)])
         }
-        RulesMessage::Form(form_message) => update_rule_form(hermes, form_message, actions),
+        RulesMessage::Form(form_message) => update_rule_form(hermes, form_message, ctx, actions),
         RulesMessage::TryElapsed(generation) => run_rule_try(hermes, generation, ctx),
         RulesMessage::Tried { generation, result } => {
             if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
@@ -422,15 +443,72 @@ fn run_mail_try(
 fn update_rule_form(
     hermes: &mut Hermes,
     message: RuleFormMessage,
+    ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
+    let target_roots: Vec<(TargetId, std::path::PathBuf)> = hermes
+        .filing_config
+        .targets
+        .iter()
+        .map(|setting| (setting.target.id.clone(), setting.target.path.clone()))
+        .collect();
     let Some(view) = hermes.rules.as_mut() else {
         return Task::none();
     };
+    let root_of = |form: &RuleForm| {
+        target_roots
+            .iter()
+            .find(|(id, _)| *id == form.destination)
+            .map(|(_, path)| path.clone())
+    };
     match message {
+        RuleFormMessage::ChooseSubfolder => {
+            if let Some(form) = view.form() {
+                if let Some(root) = root_of(form) {
+                    let typed = root.join(form.subfolder_cleaned());
+                    actions.push(Action::PickRuleSubfolder(if typed.is_dir() {
+                        typed
+                    } else {
+                        root
+                    }));
+                }
+            }
+            Task::none()
+        }
+        RuleFormMessage::SubfolderPicked(picked) => {
+            let Some(form) = view.form_mut() else {
+                return Task::none();
+            };
+            let (Some(folder), Some(root)) = (picked, root_of(form)) else {
+                return Task::none();
+            };
+            if !form.subfolder_picked(&root, &folder) {
+                actions.push(Action::ShowNotice(
+                    ctx.lang.text(Msg::RulesFormSubfolderOutside).to_owned(),
+                ));
+                return Task::none();
+            }
+            schedule_rule_try(hermes)
+        }
         RuleFormMessage::Save => {
             let save = view.begin_save();
             let mail = view.form().map(RuleForm::mail_write).unwrap_or_default();
+            let refused = save.is_none() && view.form().is_some_and(|form| !form.saving);
+            let red_spot = view
+                .form_mut()
+                .filter(|_| refused)
+                .and_then(RuleForm::next_red_spot);
+            match red_spot {
+                Some(RedSpot::Condition(row)) => {
+                    if let Some(id) = CONDITION_VALUE_FIELD_IDS.get(row) {
+                        return operation::focus(*id);
+                    }
+                }
+                Some(RedSpot::Pattern) => {
+                    return operation::focus(crate::ui::rules::PATTERN_FIELD_ID);
+                }
+                None => {}
+            }
             run_rule_save(hermes, save, mail)
         }
         RuleFormMessage::Cancel => {
@@ -464,6 +542,12 @@ fn update_rule_form(
             }
             operation::focus(crate::ui::rules::TAG_FIELD_ID)
         }
+        looked_at @ (RuleFormMessage::FocusBlock(_) | RuleFormMessage::ToggleMailSection) => {
+            if let Some(form) = view.form_mut() {
+                form.update(looked_at);
+            }
+            Task::none()
+        }
         field_change => {
             if let Some(form) = view.form_mut() {
                 form.update(field_change);
@@ -483,7 +567,11 @@ pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Ta
     }
     actions.push(Action::CloseContextMenu);
     hermes.rules_generation = hermes.rules_generation.wrapping_add(1);
-    hermes.rules = Some(RulesPage::new().with_kinds(Arc::clone(&ctx.kinds.catalog)));
+    hermes.rules = Some(
+        RulesPage::new()
+            .with_kinds(Arc::clone(&ctx.kinds.catalog))
+            .with_tag_filter(hermes.rules_tag_filter.take()),
+    );
     Task::batch([
         run_rules_load(hermes),
         super::targets::load_states(hermes, ctx),

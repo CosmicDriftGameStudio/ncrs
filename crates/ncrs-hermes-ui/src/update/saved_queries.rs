@@ -7,7 +7,7 @@ use ncrs_filing::query_work::{self, QueryAccess};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{Message, SavedQueriesMessage};
-use crate::saved_queries::SavedQueries;
+use crate::saved_queries::{EditFocus, SavedQueries};
 use crate::state::Hermes;
 use crate::ui::saved_queries as saved_queries_ui;
 
@@ -113,7 +113,12 @@ pub fn update(
             };
             Task::perform(
                 tokio::task::spawn_blocking(move || {
-                    access.save(request.id, &request.name, &request.spec)
+                    let saved = match request.id {
+                        Some(id) if !request.rename => Ok(id),
+                        _ => access.save(request.id, &request.name, &request.spec),
+                    }?;
+                    access.forget_files(&request.forget)?;
+                    Ok(saved)
                 }),
                 move |joined| {
                     let result = joined.unwrap_or_else(|join| Err(join.to_string()));
@@ -196,10 +201,58 @@ pub fn update(
             }
             Task::none()
         }
-        SavedQueriesMessage::ToggleMissing => {
+        SavedQueriesMessage::ToggleRemoveMissing => {
             if let Some(view) = hermes.saved_queries.as_mut() {
-                view.toggle_missing();
+                view.toggle_remove_missing();
             }
+            Task::none()
+        }
+        SavedQueriesMessage::StepHit(delta) => {
+            if let Some(view) = hermes.saved_queries.as_mut() {
+                if view.edit_focus() == EditFocus::Hits {
+                    view.step_hit_cursor(delta);
+                }
+            }
+            Task::none()
+        }
+        SavedQueriesMessage::StepFocus { back } => {
+            let Some(view) = hermes.saved_queries.as_mut() else {
+                return Task::none();
+            };
+            view.step_edit_focus(back);
+            if view.edit_focus() == EditFocus::Name {
+                operation::focus(saved_queries_ui::NAME_ID)
+            } else {
+                ncrs_ui_kit::focus::release_focus()
+            }
+        }
+        SavedQueriesMessage::EnterKey => {
+            let Some(view) = hermes.saved_queries.as_mut() else {
+                return Task::none();
+            };
+            match view.edit_focus() {
+                EditFocus::Hits => {
+                    if let Some(file) = view.folder_to_show() {
+                        actions.push(Action::RevealFile(file));
+                    }
+                }
+                EditFocus::Check => view.toggle_remove_missing(),
+                EditFocus::Name => {}
+            }
+            Task::none()
+        }
+        SavedQueriesMessage::SpaceKey => {
+            if let Some(view) = hermes.saved_queries.as_mut() {
+                match view.edit_focus() {
+                    EditFocus::Hits => view.toggle_mark(),
+                    EditFocus::Check => view.toggle_remove_missing(),
+                    EditFocus::Name => {}
+                }
+            }
+            Task::none()
+        }
+        SavedQueriesMessage::ShowFolderOf(file) => {
+            actions.push(Action::RevealFile(file));
             Task::none()
         }
         SavedQueriesMessage::StartExport(index) => {

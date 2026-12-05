@@ -44,9 +44,7 @@ fn acceptance_v170() {
     // meets an indexed archive. Then the pipeline reads the inbox and the
     // watched source takes what lies there as its backlog: nothing is moved.
     let mut archive_session = world.boot(WINDOW);
-    archive_session
-        .app
-        .set_chat_model_for_test(scripted_model());
+    archive_session.app.set_ai_model_for_test(scripted_model());
     let archive_read = wait_quiet_and(&mut archive_session, limit, |_| {
         probe::archive_indexed(&world)
     });
@@ -54,7 +52,7 @@ fn acceptance_v170() {
     drop(archive_session);
     world.add_source_to_config();
     let mut session = world.boot(WINDOW);
-    session.app.set_chat_model_for_test(scripted_model());
+    session.app.set_ai_model_for_test(scripted_model());
     let settled = wait_quiet_and(&mut session, limit, |_| {
         probe::inbox_read(&world) && probe::backlog_recorded(&world)
     });

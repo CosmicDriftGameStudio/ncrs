@@ -331,6 +331,7 @@ pub(in crate::app) fn file_mail_app() -> App {
     app.panels.left.selected = 1;
     app.panels.right.selected = 1;
     app.panels.active = PanelSide::Left;
+    app.apply_window_size(BOARD_WINDOW);
     app.visible_rows = 44;
     for (directory, entries) in [
         (LEFT_FOLDER, &app.panels.left.entries),

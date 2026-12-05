@@ -3,7 +3,9 @@
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::time::Instant;
 
 use iced::Task;
 use ncrs_core::TransferKind;
@@ -17,12 +19,15 @@ use crate::action::{Action, StartProgressJob};
 use crate::archive_flow::begin_copy_into_archive;
 use crate::conflict::KEEP_FOCUS;
 use crate::ctx::FlowCtx;
+use crate::decisions::{ConflictContext, Decisions};
 use crate::delete_flow::{actions, busy_notice, idle, with_front, Outcome};
 use crate::message::{ConflictChoice, OpsMessage};
 use crate::restore_flow::resume_restore;
 use crate::row_failure::RowFailure;
 use crate::skipped_report::skipped_text;
 use crate::state::{Ops, PendingConflict, Transfer};
+use crate::transfer::pace::Pace;
+use crate::transfer::same_names::{overlap, Overlap, OVERLAP_BUDGET};
 use crate::transfer::view::BACKGROUND_FOCUS;
 use crate::transfer::Policy;
 
@@ -57,7 +62,7 @@ pub fn start_validated_transfer(
     kind: TransferKind,
     sources: Vec<PathBuf>,
     target: PathBuf,
-    policy: Policy,
+    mut policy: Policy,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
     ops.transfer_completed = false;
@@ -70,6 +75,12 @@ pub fn start_validated_transfer(
         return busy_notice(ctx);
     }
     let into_archive = fs::archive::locate_in_archive(&target);
+    // A server and an archive know only asking, overwriting and skipping.
+    if !policy.works_everywhere()
+        && (into_archive.is_some() || RemotePath::parse(&target).is_some())
+    {
+        policy = Policy::Ask;
+    }
     if needs_numbering && (into_archive.is_some() || RemotePath::parse(&target).is_some()) {
         let text = ctx.lang.text(Msg::StatusNumberingNeedsFolder).to_owned();
         return actions(vec![Action::ShowError(text)]);
@@ -152,6 +163,12 @@ fn launch(ops: &mut Ops, transfer: Transfer, policy: Policy, ctx: &FlowCtx<'_>) 
     ops.bump_generation();
     ops.transfer_mask_visible = true;
     ops.transfer_rows_done = 0;
+    ops.decisions = Decisions::default();
+    ops.conflict_context = ConflictContext::default();
+    ops.transfer_bytes_before = 0;
+    ops.transfer_row_bytes = 0;
+    ops.transfer_tick = None;
+    ops.transfer_pace = Some(Pace::start(Instant::now()));
     with_front(
         Action::FocusDialogButton(BACKGROUND_FOCUS),
         run_from(ops, transfer, 0, policy.on_conflict(), ctx),
@@ -286,6 +303,7 @@ pub fn transfer_row_done(
         // without asking again.
         Ok(done) => {
             ops.transfer_rows_done = index + 1;
+            ops.transfer_bytes_before += std::mem::take(&mut ops.transfer_row_bytes);
             let rule = ops.conflict_rule.unwrap_or(OnConflict::Fail);
             run_from(ops, done, index + 1, rule, ctx)
         }
@@ -296,12 +314,23 @@ pub fn transfer_row_done(
         // travels no further; it stays in the payload for the status line.
         Err(RowFailure::Conflict(_reason)) => {
             ops.conflict_folder = folder_onto_folder(&transfer, index);
+            ops.conflict_context = ConflictContext {
+                total: ops.same_names_total,
+                overlap: None,
+                overlap_missing: ops.conflict_folder,
+                list_open: false,
+                keep_both_name: keep_both_name(&transfer, index),
+            };
+            let walk = ops
+                .conflict_folder
+                .then(|| overlap_task(&transfer, index, ops.generation));
             ops.pending_conflict = Some(PendingConflict { transfer, index });
-            actions(vec![
+            let (_none, asked) = actions(vec![
                 Action::FocusDialogButton(KEEP_FOCUS),
                 // Else the dialog would be asked behind the box.
                 Action::CloseQuickOpenAndPalette,
-            ])
+            ]);
+            (walk.unwrap_or_else(Task::none), asked)
         }
         // Rows before this one are already done, so the panels are reloaded
         // to show them.
@@ -346,6 +375,62 @@ fn folder_onto_folder(transfer: &Transfer, index: usize) -> bool {
     is_folder(source) && is_folder(&transfer.target_of(index).join(name))
 }
 
+/// The numbered name the entry at `index` would get beside the one that is
+/// in its way, when the target is a plain local folder.
+fn keep_both_name(transfer: &Transfer, index: usize) -> Option<String> {
+    let target = transfer.target_of(index);
+    if RemotePath::parse(target).is_some() || fs::archive::locate_in_archive(target).is_some() {
+        return None;
+    }
+    let name = transfer.name_in_target(index).or_else(|| {
+        transfer
+            .sources
+            .get(index)?
+            .file_name()
+            .map(OsStr::to_os_string)
+    })?;
+    let numbered = ncrs_fs::flat_names::keep_both_path(&target.join(name));
+    Some(numbered.file_name()?.to_string_lossy().into_owned())
+}
+
+/// Walks the two folders of the conflict at `index` on the blocking pool.
+fn overlap_task(transfer: &Transfer, index: usize, generation: u64) -> Task<OpsMessage> {
+    let source = transfer.sources.get(index).cloned().unwrap_or_default();
+    let name = transfer
+        .name_in_target(index)
+        .or_else(|| source.file_name().map(OsStr::to_os_string))
+        .unwrap_or_default();
+    let landing = transfer.target_of(index).join(name);
+    Task::perform(
+        tokio::task::spawn_blocking(move || {
+            overlap(&source, &landing, OVERLAP_BUDGET, &AtomicBool::new(false))
+        }),
+        move |walked| OpsMessage::ConflictOverlap {
+            generation,
+            index,
+            overlap: walked.ok().flatten(),
+        },
+    )
+}
+
+/// The walk through the two folders of the open conflict is back.
+pub fn conflict_overlap(
+    ops: &mut Ops,
+    generation: u64,
+    index: usize,
+    found: Option<Overlap>,
+) -> Outcome {
+    let asked_about_it = ops
+        .pending_conflict
+        .as_ref()
+        .is_some_and(|pending| pending.index == index);
+    if generation == ops.generation && asked_about_it {
+        ops.conflict_context.overlap_missing = found.is_none();
+        ops.conflict_context.overlap = found;
+    }
+    idle()
+}
+
 /// Answers a conflict and remembers an "all" answer, so the next conflict
 /// does not ask again.
 pub fn answer_conflict(ops: &mut Ops, clicked: ConflictChoice, ctx: &FlowCtx<'_>) -> Outcome {
@@ -356,11 +441,21 @@ pub fn answer_conflict(ops: &mut Ops, clicked: ConflictChoice, ctx: &FlowCtx<'_>
     let Some(pending) = ops.pending_conflict.take() else {
         return idle();
     };
+    let name = pending
+        .transfer
+        .sources
+        .get(pending.index)
+        .and_then(|source| source.file_name())
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let folder = ops.conflict_folder;
     let choice = ops.conflict_answer(clicked);
     // Cancel ends the transfer; the rows already done stay done.
     if choice == ConflictChoice::Cancel {
         return end_transfer(ops, ctx.lang);
     }
+    ops.decisions.record(name, folder, choice.conflict());
+    ops.conflict_context = ConflictContext::default();
     if choice.applies_to_all() {
         ops.conflict_rule = Some(choice.conflict());
     }
@@ -385,6 +480,12 @@ pub fn end_transfer(ops: &mut Ops, lang: Language) -> Outcome {
     ops.transfer_mask_visible = false;
     ops.transfer_rows_done = 0;
     ops.conflict_rule = None;
+    ops.decisions = Decisions::default();
+    ops.conflict_context = ConflictContext::default();
+    ops.same_names_total = 0;
+    ops.transfer_scan_bytes = None;
+    ops.transfer_tick = None;
+    ops.transfer_pace = None;
     ops.bump_generation();
     let skipped = std::mem::take(&mut ops.transfer_skipped);
     let mut asked = vec![Action::ReloadSourceThenTarget, Action::RestartSearch];
@@ -437,8 +538,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_taken_folder_asks_with_keep_in_focus_and_offers_to_merge() {
+    #[tokio::test]
+    async fn a_taken_folder_asks_with_keep_in_focus_and_offers_to_merge() {
         let from = tempfile::tempdir().unwrap();
         let to = tempfile::tempdir().unwrap();
         std::fs::create_dir(from.path().join("photos")).unwrap();

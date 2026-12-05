@@ -10,7 +10,7 @@ use iced::mouse::ScrollDelta;
 
 use ncrs_core::FileEntry;
 use ncrs_index::{DocumentId, FileProvenance, Origin};
-use ncrs_ui_kit::layout::{HIT_LIST_ROW_HEIGHT, SEARCH_CONTENT_ROW_HEIGHT};
+use ncrs_ui_kit::layout::{SearchMore, HIT_LIST_ROW_HEIGHT, SEARCH_CONTENT_ROW_HEIGHT};
 
 use crate::engine::{
     stays_on_file_system, LineMatch, PathFilter, SearchError, SearchEvent, SearchQuery,
@@ -18,7 +18,9 @@ use crate::engine::{
 };
 use crate::filters::{MailFilters, SearchFilters};
 
+mod empty;
 mod rows;
+pub use empty::{EmptyFix, RegexProblem};
 pub use rows::RowRef;
 
 /// The line number of a snippet from the index, which does not know lines;
@@ -44,17 +46,31 @@ pub enum SearchField {
     Exclude,
     /// The choice between files, mails and both; it takes the arrow keys.
     Origin,
+    /// The buttons of the box of an empty result; Enter presses the green one.
+    Actions,
 }
 
 impl SearchField {
     /// The field Alt+F7 moves to when the search is already up. The text field
     /// is skipped while it is not shown.
     pub fn next(self, in_files: bool) -> Self {
+        self.next_among(in_files, true, false)
+    }
+
+    /// [`Self::next`] for a form that may have the exclude field folded away and
+    /// the buttons of an empty result after the fields.
+    pub fn next_among(self, in_files: bool, exclude_shown: bool, actions_shown: bool) -> Self {
+        let after_fields = if actions_shown {
+            Self::Actions
+        } else {
+            Self::Names
+        };
         match self {
             Self::Names => Self::Folder,
             Self::Folder if in_files => Self::Query,
-            Self::Folder | Self::Query => Self::Exclude,
-            Self::Exclude | Self::Origin => Self::Names,
+            Self::Folder | Self::Query if exclude_shown => Self::Exclude,
+            Self::Folder | Self::Query | Self::Exclude => after_fields,
+            Self::Actions | Self::Origin => Self::Names,
         }
     }
 }
@@ -137,6 +153,9 @@ pub struct SearchView {
     /// The text to find in the files; only used while `in_files` is on.
     pub query: String,
     pub exclude: String,
+    /// The filters used rarely (recipient, account, mailbox, exclude) are
+    /// folded out. Read through `more_is_open`: a value in exclude opens them.
+    pub more_requested: bool,
     pub case_sensitive: bool,
     pub whole_word: bool,
     pub regex: bool,
@@ -180,6 +199,8 @@ pub struct SearchView {
     pub not_shown: usize,
     /// Which documents the search shows. Mails come from the index only.
     pub origin: Origin,
+    /// The origin was picked by hand: only one left untouched widens to all when just mails match.
+    pub origin_chosen: bool,
     /// The mails of the words; listed after the files while the origin has
     /// mails.
     pub mail: MailFilters,
@@ -205,6 +226,7 @@ impl SearchView {
             in_files: false,
             query: String::new(),
             exclude: String::new(),
+            more_requested: false,
             case_sensitive: false,
             whole_word: false,
             regex: false,
@@ -228,6 +250,7 @@ impl SearchView {
             filters: None,
             not_shown: 0,
             origin: Origin::default(),
+            origin_chosen: false,
             mail: MailFilters::default(),
             files_found: None,
             mail_unfinished: Vec::new(),
@@ -406,7 +429,61 @@ impl SearchView {
 
     /// The field Alt+F7 moves on to.
     pub fn next_field(&mut self) {
-        self.focused = self.focused.next(self.in_files);
+        let exclude_shown = self.filters.is_none() || self.more_is_open();
+        let actions_shown = self.empty_fix().is_some();
+        self.focused = self
+            .focused
+            .next_among(self.in_files, exclude_shown, actions_shown);
+    }
+
+    /// The text field the content is typed into: the content field while it is asked, else
+    /// the names.
+    pub fn content_field(&self) -> SearchField {
+        if self.in_files {
+            SearchField::Query
+        } else {
+            SearchField::Names
+        }
+    }
+
+    /// The folded-out filters are on show: asked for, or exclude has a value.
+    /// Only a form with filters has them folded at all.
+    pub fn more_is_open(&self) -> bool {
+        self.filters.is_some() && (self.more_requested || !self.exclude.trim().is_empty())
+    }
+
+    /// How many of the folded-out filters hold a value: recipient, account, mailbox, exclude.
+    pub fn more_set_count(&self) -> usize {
+        let facets = self.filters.as_ref().map_or(0, |filters| {
+            usize::from(filters.selection().recipient.is_some())
+        });
+        let mails = if self.origin.includes_mails() {
+            let chosen = self.mail.selection();
+            usize::from(chosen.account.is_some()) + usize::from(chosen.mailbox.is_some())
+        } else {
+            0
+        };
+        facets + mails + usize::from(!self.exclude.trim().is_empty())
+    }
+
+    /// Esc folds the part that was opened as long as the focus is in it; a value in exclude keeps
+    /// it open, and then Esc leaves the search as everywhere.
+    pub fn escape_folds_more(&self) -> bool {
+        self.focused == SearchField::Exclude
+            && self.more_requested
+            && self.exclude.trim().is_empty()
+            && self.filters.is_some()
+    }
+
+    /// How much of the rarely used filters the form shows, for its height.
+    pub fn search_more(&self) -> SearchMore {
+        if self.more_is_open() {
+            SearchMore::Open {
+                mails: self.origin.includes_mails(),
+            }
+        } else {
+            SearchMore::Folded
+        }
     }
 
     /// What the hits are called as a list: the text found, else the names.
@@ -640,6 +717,14 @@ impl SearchView {
         self.cursor_target()
             .map(|(path, _)| vec![path])
             .unwrap_or_default()
+    }
+
+    /// How many of the files found carry the mark.
+    pub fn tagged_count(&self) -> usize {
+        self.results
+            .iter()
+            .filter(|result| self.tagged.contains(&result.path))
+            .count()
     }
 
     pub fn is_tagged(&self, file: usize) -> bool {

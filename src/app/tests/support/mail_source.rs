@@ -15,11 +15,24 @@ pub(in crate::app) const ACCOUNT: &str = "privat";
 pub(in crate::app) const INBOX: &str = "INBOX";
 
 #[derive(Debug)]
-pub(in crate::app) struct OneMailSource;
+pub(in crate::app) struct OneMailSource {
+    /// The mail carries two attachments, and fetching one writes a file into the folder.
+    with_attachments: bool,
+}
 
 pub(in crate::app) fn one_mail_source() -> Arc<dyn MailSource> {
-    Arc::new(OneMailSource)
+    Arc::new(OneMailSource {
+        with_attachments: false,
+    })
 }
+
+pub(in crate::app) fn mail_source_with_two_attachments() -> Arc<dyn MailSource> {
+    Arc::new(OneMailSource {
+        with_attachments: true,
+    })
+}
+
+pub(in crate::app) const ATTACHMENT_NAMES: [&str; 2] = ["Rechnung.pdf", "Anlage.txt"];
 
 pub(in crate::app) fn the_mail() -> MailItem {
     MailItem {
@@ -57,7 +70,11 @@ impl MailSource for OneMailSource {
     }
 
     fn list(&self, _account: &str, _folder: &str) -> Result<Vec<MailItem>, SourceError> {
-        Ok(vec![the_mail()])
+        let mut mail = the_mail();
+        if self.with_attachments {
+            mail.attachments = 2;
+        }
+        Ok(vec![mail])
     }
 
     fn read(&self, mail: DocumentId) -> Result<MailBody, SourceError> {
@@ -66,7 +83,22 @@ impl MailSource for OneMailSource {
             from: "Stadtwerke Nord <rechnung@example.test>".to_owned(),
             to: "privat@example.test".to_owned(),
             text: "Anbei der Abschlag.".to_owned(),
-            attachments: Vec::new(),
+            attachments: if self.with_attachments {
+                ATTACHMENT_NAMES
+                    .iter()
+                    .enumerate()
+                    .map(|(place, name)| ncrs_mail_view::AttachmentItem {
+                        part: format!("{}", place + 1),
+                        file_name: (*name).to_owned(),
+                        size: 10,
+                        problem: None,
+                        filed_as: None,
+                        filed_state: None,
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            },
             message_id: None,
             references: Vec::new(),
             sent_at: None,
@@ -80,10 +112,19 @@ impl MailSource for OneMailSource {
     fn fetch_attachment(
         &self,
         _mail: &MailRef,
-        _part: &str,
-        _folder: &Path,
+        part: &str,
+        folder: &Path,
     ) -> Result<PathBuf, SourceError> {
-        Err(SourceError::NotFound)
+        let name = part
+            .parse::<usize>()
+            .ok()
+            .and_then(|number| number.checked_sub(1))
+            .and_then(|place| ATTACHMENT_NAMES.get(place))
+            .filter(|_| self.with_attachments)
+            .ok_or(SourceError::NotFound)?;
+        let path = folder.join(name);
+        std::fs::write(&path, b"data").map_err(|error| SourceError::Failed(error.to_string()))?;
+        Ok(path)
     }
 
     fn delete(&self, _mail: &MailRef) -> Result<(), SourceError> {

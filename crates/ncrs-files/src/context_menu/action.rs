@@ -154,6 +154,40 @@ impl ContextAction {
         }
     }
 
+    /// The grey line beside the entry inside a submenu that says what it is for.
+    pub fn note(self) -> Option<Msg> {
+        match self {
+            ContextAction::GitHistory => Some(Msg::ContextMenuNoteGitHistory),
+            ContextAction::GitBlame => Some(Msg::ContextMenuNoteGitBlame),
+            ContextAction::Permissions => Some(Msg::ContextMenuNotePermissions),
+            ContextAction::ComputeFolderSizes => Some(Msg::ContextMenuNoteFolderSizes),
+            ContextAction::Open
+            | ContextAction::ShowPackageContents
+            | ContextAction::View
+            | ContextAction::Edit
+            | ContextAction::OpenTerminal
+            | ContextAction::Copy
+            | ContextAction::Move
+            | ContextAction::Rename
+            | ContextAction::NewFolder
+            | ContextAction::CopyPath
+            | ContextAction::CopyName
+            | ContextAction::CompareFolders
+            | ContextAction::GitView
+            | ContextAction::AddFavourite
+            | ContextAction::RemoveFavourite
+            | ContextAction::Trash
+            | ContextAction::DeletePermanently
+            | ContextAction::ShowOnOtherSide
+            | ContextAction::RemoveFromList
+            | ContextAction::NoteOnFile
+            | ContextAction::ExtractHere
+            | ContextAction::Pack
+            | ContextAction::MailForFile
+            | ContextAction::SendByMail => None,
+        }
+    }
+
     pub fn label(self) -> Msg {
         match self {
             ContextAction::Open => Msg::ContextMenuOpen,
@@ -175,6 +209,7 @@ impl ContextAction {
             ContextAction::GitBlame => Msg::ContextMenuGitBlame,
             ContextAction::AddFavourite => Msg::ContextMenuAddFavourite,
             ContextAction::RemoveFavourite => Msg::ContextMenuRemoveFavourite,
+            ContextAction::Trash if cfg!(target_os = "windows") => Msg::ContextMenuTrashWindows,
             ContextAction::Trash => Msg::ContextMenuTrash,
             ContextAction::DeletePermanently => Msg::ContextMenuDeletePermanently,
             ContextAction::ShowOnOtherSide => Msg::ContextMenuShowOnOtherSide,
@@ -188,7 +223,9 @@ impl ContextAction {
     }
 }
 
-pub const GROUPS: [&[ContextAction]; 7] = [
+/// The groups of the menu itself. The submenus (Git, Hermes, More) sit between
+/// the last-but-one group and the group of the trash.
+pub const GROUPS: [&[ContextAction]; 6] = [
     &[
         ContextAction::Open,
         ContextAction::ShowPackageContents,
@@ -196,35 +233,46 @@ pub const GROUPS: [&[ContextAction]; 7] = [
         ContextAction::Edit,
         ContextAction::OpenTerminal,
     ],
-    &[ContextAction::MailForFile, ContextAction::SendByMail],
     &[
         ContextAction::Copy,
         ContextAction::Move,
         ContextAction::Rename,
-        ContextAction::Permissions,
         ContextAction::NewFolder,
     ],
-    &[ContextAction::ExtractHere, ContextAction::Pack],
     &[
+        ContextAction::MailForFile,
+        ContextAction::SendByMail,
+        ContextAction::ExtractHere,
+        ContextAction::Pack,
         ContextAction::CopyPath,
         ContextAction::CopyName,
-        ContextAction::NoteOnFile,
     ],
     &[
-        ContextAction::ComputeFolderSizes,
         ContextAction::CompareFolders,
-        ContextAction::GitView,
-        ContextAction::GitHistory,
-        ContextAction::GitBlame,
         ContextAction::AddFavourite,
         ContextAction::RemoveFavourite,
     ],
-    &[ContextAction::Trash, ContextAction::DeletePermanently],
+    &[ContextAction::Trash],
+    &[ContextAction::DeletePermanently],
+];
+
+/// The entries of the submenu "Git": only inside a Git repository.
+pub const GIT_ENTRIES: &[ContextAction] = &[
+    ContextAction::GitView,
+    ContextAction::GitHistory,
+    ContextAction::GitBlame,
+];
+
+/// The entries of the submenu "More": the rarely used ones.
+pub const MORE_ENTRIES: &[ContextAction] = &[
+    ContextAction::Permissions,
+    ContextAction::NoteOnFile,
+    ContextAction::ComputeFolderSizes,
 ];
 
 /// The entries of the menu of a search-hit list: no new folder and no folder
 /// sizes, but showing the file in its folder and taking it off the list.
-pub const HIT_LIST_GROUPS: [&[ContextAction]; 5] = [
+pub const HIT_LIST_GROUPS: [&[ContextAction]; 6] = [
     &[
         ContextAction::Open,
         ContextAction::View,
@@ -240,7 +288,8 @@ pub const HIT_LIST_GROUPS: [&[ContextAction]; 5] = [
         ContextAction::RemoveFromList,
     ],
     &[ContextAction::CopyPath, ContextAction::CopyName],
-    &[ContextAction::Trash, ContextAction::DeletePermanently],
+    &[ContextAction::Trash],
+    &[ContextAction::DeletePermanently],
 ];
 
 pub fn is_left_out_unless_enabled(action: ContextAction) -> bool {
@@ -248,6 +297,9 @@ pub fn is_left_out_unless_enabled(action: ContextAction) -> bool {
         action,
         ContextAction::ShowPackageContents
             | ContextAction::ExtractHere
+            | ContextAction::MailForFile
+            | ContextAction::ComputeFolderSizes
+            | ContextAction::GitView
             | ContextAction::GitHistory
             | ContextAction::GitBlame
     )

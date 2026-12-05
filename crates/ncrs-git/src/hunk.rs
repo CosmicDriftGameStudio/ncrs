@@ -31,8 +31,13 @@ impl Git {
         side: HunkSide,
         ignore_whitespace: bool,
     ) -> Result<FileDiff, ActionError> {
-        let (old, new) = self.sides(path, side)?;
-        Ok(diff_bytes(path, &old, &new, ignore_whitespace))
+        let (old, new) = self.versions(path, side);
+        Ok(diff_bytes(
+            path,
+            &old.unwrap_or_default(),
+            &new.unwrap_or_default(),
+            ignore_whitespace,
+        ))
     }
 
     pub fn stage_hunk(
@@ -96,13 +101,17 @@ impl Git {
         Ok((old, new))
     }
 
-    fn sides(&self, path: &str, side: HunkSide) -> Result<(Vec<u8>, Vec<u8>), ActionError> {
+    /// The two versions; `None` where the file is new or deleted on that side.
+    fn versions(&self, path: &str, side: HunkSide) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
         let in_index = self.blob(&format!(":{path}"));
-        let (old, new) = match side {
+        match side {
             HunkSide::Unstaged => (in_index, read_working_file(self.root(), path)),
             HunkSide::Staged => (self.blob(&format!("HEAD:{path}")), in_index),
-        };
-        match (old, new) {
+        }
+    }
+
+    fn sides(&self, path: &str, side: HunkSide) -> Result<(Vec<u8>, Vec<u8>), ActionError> {
+        match self.versions(path, side) {
             (Some(before), Some(after)) => {
                 if before.contains(&0) || after.contains(&0) {
                     return Err(ActionError::Other {

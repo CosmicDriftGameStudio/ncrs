@@ -31,10 +31,7 @@ async fn the_bar_shows_the_tick_not_the_row_count() {
     assert!(app.jobs.is_busy(), "nothing to show progress for");
 
     // What the blocking thread would have sent: 1 of 1 for a single file.
-    let _task = app.update(Message::JobProgress(fs::transfer::Tick {
-        done: 1,
-        total: 1,
-    }));
+    let _task = app.update(Message::JobProgress(fs::transfer::Tick::items(1, 1)));
 
     let status = app.job_status().expect("a running job should show");
     assert_eq!((status.done, status.total), (1, 1));
@@ -57,10 +54,7 @@ async fn the_bar_does_not_claim_progress_before_the_first_tick() {
 async fn stopping_clears_the_progress() {
     let mut app = app_with_one_file();
     let _started = app.start_transfer(TransferKind::Copy);
-    let _ticked = app.update(Message::JobProgress(fs::transfer::Tick {
-        done: 5,
-        total: 10,
-    }));
+    let _ticked = app.update(Message::JobProgress(fs::transfer::Tick::items(5, 10)));
 
     let _stopped = app.update(Message::Ops(OpsMessage::AbortJob));
     assert!(

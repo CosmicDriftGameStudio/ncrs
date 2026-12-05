@@ -112,8 +112,8 @@ fn shows(app: &App, label: &str) -> bool {
     simulator(app).find(label).is_ok()
 }
 
-const MISSING_EXPLANATION: &str = "The key for the index is not in the system keystore. Enter the recovery key to open the index.";
-const MISMATCH_EXPLANATION: &str = "A key is stored, but it does not open this index. The stored key is replaced only if the recovery key you enter opens the index.";
+const MISSING_EXPLANATION: &str = "The key for the index is not in the system credential store. Enter the master key to open the index.";
+const MISMATCH_EXPLANATION: &str = "A key is stored, but it does not open this index. The stored key is replaced only if the master key you enter opens the index.";
 const REPLACE_CHECKBOX: &str = "Replace the stored key";
 
 #[test]
@@ -126,7 +126,7 @@ fn each_key_card_shows_its_own_prompt() {
     });
     assert!(shows(
         &confirmation,
-        "Type block 4 (the highlighted four characters) to show that you saved the key."
+        "Type block 4 (the highlighted four characters) to show that you saved the key. Then Continue turns on."
     ));
     assert!(shows(&confirmation, "Copy"));
 

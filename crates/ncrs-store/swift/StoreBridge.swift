@@ -193,6 +193,17 @@ public func ncrs_store_restore() -> UnsafeMutablePointer<CChar>? {
     return statusJson()
 }
 
+@_cdecl("ncrs_store_price")
+public func ncrs_store_price(_ productId: UnsafePointer<CChar>?) -> UnsafeMutablePointer<CChar>? {
+    guard let productId else { return nil }
+    let id = String(cString: productId)
+    let price: String? = runBlocking({
+        let product = try? await Product.products(for: [id]).first
+        return product?.displayPrice
+    }) ?? nil
+    return price.flatMap { strdup($0) }
+}
+
 @_cdecl("ncrs_store_free")
 public func ncrs_store_free(_ pointer: UnsafeMutablePointer<CChar>?) {
     free(pointer)

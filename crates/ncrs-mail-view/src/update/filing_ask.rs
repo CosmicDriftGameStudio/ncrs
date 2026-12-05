@@ -40,6 +40,8 @@ pub enum FilingRow {
     Choose,
     /// "Regel daraus…": the rule form for a rule made from the mail.
     RuleFromMail,
+    /// "liegen lassen": the mail stays where it is, the default of a mail no rule fits.
+    Leave,
 }
 
 /// The question over the list: where do the marked mails go.
@@ -53,6 +55,10 @@ pub struct FilingAsk {
     pub loading: bool,
     pub options: Vec<FilingOption>,
     pub cursor: usize,
+    /// The tree of targets under the mails is open.
+    pub tree_open: bool,
+    /// The mail no rule fits that the choice stands under; 1 to 3 answer for this mail only.
+    pub bar: Option<DocumentId>,
 }
 
 impl FilingAsk {
@@ -60,8 +66,60 @@ impl FilingAsk {
     pub fn rows(&self) -> Vec<FilingRow> {
         (0..self.options.len())
             .map(FilingRow::Suggestion)
-            .chain([FilingRow::Choose, FilingRow::RuleFromMail])
+            .chain([FilingRow::Choose, FilingRow::RuleFromMail, FilingRow::Leave])
             .collect()
+    }
+
+    /// The line that stands for this mail: its rule, or "liegen lassen" when none fits.
+    pub fn row_of_mail(&self, mail: ncrs_index::DocumentId) -> usize {
+        self.options
+            .iter()
+            .position(|option| option.mails.iter().any(|fitted| fitted.id == mail))
+            .unwrap_or(self.options.len() + 2)
+    }
+
+    pub fn has_rule(&self, mail: DocumentId) -> bool {
+        self.options
+            .iter()
+            .any(|option| option.mails.iter().any(|fitted| fitted.id == mail))
+    }
+
+    fn is_choice_row(&self) -> bool {
+        matches!(
+            self.current_row(),
+            FilingRow::Choose | FilingRow::RuleFromMail | FilingRow::Leave
+        )
+    }
+
+    /// The mail the choice stands under: the one at the bar when no rule fits it.
+    pub fn mail_at_the_bar(&self) -> Option<DocumentId> {
+        self.bar.filter(|_| self.is_choice_row()).filter(|mail| {
+            self.mails.iter().any(|listed| listed.id == *mail) && !self.has_rule(*mail)
+        })
+    }
+
+    /// The bar goes to the mail; a mail no rule fits gets its own choice.
+    pub fn focus(&mut self, mail: DocumentId) {
+        self.cursor = self.row_of_mail(mail);
+        if !self.has_rule(mail) {
+            self.bar = Some(mail);
+        }
+    }
+
+    /// What the arrows stop at: once for each rule and once for each mail no rule fits, with the
+    /// line of the cursor.
+    fn stops(&self) -> Vec<(usize, Option<DocumentId>)> {
+        let mut stops: Vec<(usize, Option<DocumentId>)> = Vec::new();
+        for mail in &self.mails {
+            let stop = (
+                self.row_of_mail(mail.id),
+                (!self.has_rule(mail.id)).then_some(mail.id),
+            );
+            if !stops.contains(&stop) {
+                stops.push(stop);
+            }
+        }
+        stops
     }
 
     pub fn current_row(&self) -> FilingRow {
@@ -135,6 +193,8 @@ pub fn open(state: &mut State, ctx: &Ctx) -> Outcome {
         loading: true,
         options: Vec::new(),
         cursor: 0,
+        tree_open: true,
+        bar: Some(first.id),
     });
     let job = Job::Filing {
         round: state.filing_round,
@@ -151,6 +211,7 @@ pub fn suggested(
     result: Result<Vec<FilingSuggestion>, SourceError>,
     ctx: &Ctx,
 ) -> Outcome {
+    let under_cursor = state.current().map(|item| item.id);
     let account = state
         .filing
         .as_ref()
@@ -163,7 +224,16 @@ pub fn suggested(
     match result {
         Ok(suggestions) => {
             open_ask.options = options_of(suggestions, &open_ask.mails);
-            open_ask.cursor = 0;
+            open_ask.bar = open_ask
+                .mails
+                .iter()
+                .map(|mail| mail.id)
+                .find(|mail| !open_ask.has_rule(*mail));
+            match under_cursor.filter(|mail| open_ask.mails.iter().any(|listed| listed.id == *mail))
+            {
+                Some(mail) => open_ask.focus(mail),
+                None => open_ask.cursor = 0,
+            }
         }
         Err(error) => note_error(state, account.as_deref(), error, ctx),
     }
@@ -177,15 +247,40 @@ pub fn menu_key(state: &mut State, message: &Message, ctx: &Ctx) -> Outcome {
         Message::MenuDown => step(state, 1),
         Message::MenuCursor(index) => hover(state, *index),
         Message::MenuEnter => return enter(state, ctx),
+        Message::MenuRow(index) => {
+            hover(state, *index);
+            return enter(state, ctx);
+        }
+        Message::PlanMail(mail) => focus(state, *mail),
+        Message::MenuChoice(digit) => return choose(state, *digit, ctx),
+        Message::ToggleTree => toggle_tree(state),
         _ => {}
     }
     nothing()
 }
 
 fn step(state: &mut State, delta: isize) {
+    let Some(ask) = state.filing.as_mut() else {
+        return;
+    };
+    let stops = ask.stops();
+    let here = stops
+        .iter()
+        .position(|(row, bare)| *row == ask.cursor && (bare.is_none() || *bare == ask.bar))
+        .unwrap_or(0);
+    let next = here
+        .saturating_add_signed(delta)
+        .min(stops.len().saturating_sub(1));
+    if let Some((row, bare)) = stops.get(next) {
+        ask.cursor = *row;
+        ask.bar = bare.or(ask.bar);
+    }
+}
+
+/// The pointer on a mail of the plan: the bar goes there.
+pub fn focus(state: &mut State, mail: DocumentId) {
     if let Some(ask) = state.filing.as_mut() {
-        let last = ask.rows().len().saturating_sub(1);
-        ask.cursor = ask.cursor.saturating_add_signed(delta).min(last);
+        ask.focus(mail);
     }
 }
 
@@ -206,11 +301,57 @@ pub fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
             Some(option) => move_mails(state, option.mails.clone(), option.folder.clone(), ctx),
             None => nothing(),
         },
-        FilingRow::Choose => super::target_pick::open(state, ask, ctx),
-        FilingRow::RuleFromMail => match ask.mails.first() {
+        FilingRow::Choose => {
+            let alone = alone_at_the_bar(state, ask);
+            super::target_pick::open(state, alone, ctx)
+        }
+        FilingRow::RuleFromMail => match ask
+            .bar
+            .and_then(|bar| ask.mails.iter().find(|mail| mail.id == bar))
+            .or(ask.mails.first())
+        {
             Some(mail) => ask_action(Action::RuleFromMail(mail.clone())),
             None => nothing(),
         },
+        FilingRow::Leave => {
+            // Other mails of the plan still wait for their answer; the one left alone
+            // only closes the plan when nothing else is in it.
+            if !ask.options.is_empty() {
+                state.filing = Some(ask);
+            }
+            nothing()
+        }
+    }
+}
+
+/// The plan with only the mail at the bar: the folder that is picked is for this mail alone.
+fn alone_at_the_bar(state: &State, mut ask: FilingAsk) -> FilingAsk {
+    let Some(bar) = ask.bar else {
+        return ask;
+    };
+    ask.mails.retain(|mail| mail.id == bar);
+    if let Some(item) = state.items().iter().find(|item| item.id == bar) {
+        ask.subject.clone_from(&item.subject);
+    }
+    ask
+}
+
+/// A digit key of the choice under the mail at the bar: 1 the folder, 2 the rule, 3 leave.
+pub fn choose(state: &mut State, digit: usize, ctx: &Ctx) -> Outcome {
+    let Some(ask) = state.filing.as_ref() else {
+        return nothing();
+    };
+    if ask.mail_at_the_bar().is_none() || !(1..=3).contains(&digit) {
+        return nothing();
+    }
+    let row = ask.options.len() + digit - 1;
+    hover(state, row);
+    enter(state, ctx)
+}
+
+pub fn toggle_tree(state: &mut State) {
+    if let Some(ask) = state.filing.as_mut() {
+        ask.tree_open = !ask.tree_open;
     }
 }
 

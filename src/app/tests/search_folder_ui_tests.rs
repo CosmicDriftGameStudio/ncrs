@@ -63,7 +63,7 @@ async fn the_choose_button_leads_to_the_picked_folder_and_the_title_follows() {
     assert_eq!(view.root, std::env::temp_dir());
     let title = ncrs_search::title(view, Language::English);
     assert!(
-        title.contains(&std::env::temp_dir().display().to_string()),
+        title.contains(&*std::env::temp_dir().file_name().unwrap().to_string_lossy()),
         "{title}"
     );
 }

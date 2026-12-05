@@ -18,6 +18,7 @@ mod ocr;
 mod office;
 mod page_budget;
 mod page_trim;
+mod pattern_sentence;
 mod pattern_words;
 mod pdf_text;
 mod plain_words;
@@ -25,6 +26,7 @@ mod reading_marker;
 mod recipient_detection;
 #[cfg(any(test, feature = "test-support"))]
 pub mod recognition;
+mod regex_fault;
 mod rule_check;
 mod sanitise;
 mod scan;
@@ -63,10 +65,12 @@ pub use ocr::{
     OCR_MODELS_FOLDER, OCR_MODELS_HOST, OCR_MODELS_PROJECT, OCR_MODEL_FILES,
 };
 pub use office::{extract_text_from_bytes, OfficeText, PlainText};
-pub use pattern_words::pattern_in_words;
+pub use pattern_sentence::{closest_block, pattern_sentence};
+pub use pattern_words::{block_label, pattern_in_words};
 pub use pdf_text::{pdfium_library_candidates, pdfium_library_dir, PdfText, PdfUnavailable};
 pub use plain_words::{branch_plain, label_text, levels_plain};
 pub use recipient_detection::{detect_recipient, kind_from_heading};
+pub use regex_fault::{regex_fault, RegexCause, RegexFault};
 pub use rule_check::{
     condition_problem, pattern_problem, rule_problem, ConditionProblem, PatternProblem, RuleProblem,
 };
@@ -92,6 +96,6 @@ pub use take_in::{
 };
 pub use text::{
     ChainReading, Extracted, ImageTextSource, ImageTextWithFallback, PageImage, TextChain,
-    TextError, TextSource, MAX_TEXT_BYTES,
+    TextError, TextSource, MAX_TEXT_BYTES, PASSWORD_PROTECTED,
 };
 pub use watcher::{LocationWatcher, WatchEvent};

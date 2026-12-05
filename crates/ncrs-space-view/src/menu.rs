@@ -22,7 +22,7 @@ pub fn menu_items(state: &State) -> Vec<MenuItem> {
     let deletable = state
         .menu_path()
         .and_then(|path| state.row_by_path(path))
-        .is_some_and(|row| row.is_deletable());
+        .is_some_and(|row| state.can_tick(row));
     vec![
         MenuItem {
             label: Msg::SpaceShowInPanel,
@@ -30,14 +30,6 @@ pub fn menu_items(state: &State) -> Vec<MenuItem> {
             entry: MenuEntry::ShowInPanel,
             enabled: true,
             starts_group: false,
-            is_danger: false,
-        },
-        MenuItem {
-            label: Msg::SpaceAsk,
-            key: Shortcut::AskHermes,
-            entry: MenuEntry::AskHermes,
-            enabled: true,
-            starts_group: true,
             is_danger: false,
         },
         MenuItem {

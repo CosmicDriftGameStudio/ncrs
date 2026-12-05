@@ -9,6 +9,10 @@ use tokio::sync::mpsc;
 
 use crate::transfer::Tick;
 
+mod count;
+
+pub use count::{count_work, count_work_reporting, is_owned_by_me, WorkCount};
+
 /// What to change on one entry. Bits that are in neither `set` nor `clear`
 /// stay as they are on each file, so a mixed selection keeps what the user did
 /// not touch.
@@ -98,8 +102,8 @@ pub fn change_permissions(
     plan: &PermissionPlan,
     sender: &mpsc::UnboundedSender<Tick>,
 ) -> Outcome {
-    match count_work(chosen, plan, sender) {
-        Some(total) => apply_counted(chosen, plan, total, sender),
+    match count_work(chosen, plan, &|| sender.is_closed()) {
+        Some(count) => apply_counted(chosen, plan, count.ticks, sender),
         None => Outcome {
             cancelled: true,
             ..Outcome::default()
@@ -128,52 +132,6 @@ fn edits_below(plan: &PermissionPlan) -> Option<Edits> {
     })
 }
 
-/// How many entries [`apply_counted`] will touch, for the progress total. Only
-/// counts; nothing is remembered, so what is applied is decided while walking.
-/// `None` once the receiver is gone, so a cancel does not wait for the walk.
-fn count_work(
-    chosen: &[PathBuf],
-    plan: &PermissionPlan,
-    sender: &mpsc::UnboundedSender<Tick>,
-) -> Option<usize> {
-    let below = edits_below(plan);
-    let mut total = 0;
-    for path in chosen {
-        let is_real_folder = fs::symlink_metadata(path).is_ok_and(|m| m.is_dir());
-        total += 1;
-        if let Some(edits) = below.filter(|_| is_real_folder) {
-            total += count_below(path, &edits, sender)?;
-        }
-    }
-    Some(total)
-}
-
-fn count_below(
-    folder: &Path,
-    edits: &Edits,
-    sender: &mpsc::UnboundedSender<Tick>,
-) -> Option<usize> {
-    if sender.is_closed() {
-        return None;
-    }
-    let Ok(children) = fs::read_dir(folder) else {
-        return Some(0);
-    };
-    let mut count = 0;
-    for child in children.filter_map(Result::ok) {
-        let Ok(kind) = child.file_type() else {
-            continue;
-        };
-        if kind.is_dir() {
-            count +=
-                usize::from(edits.folders.is_some()) + count_below(&child.path(), edits, sender)?;
-        } else if !kind.is_symlink() {
-            count += usize::from(edits.files.is_some());
-        }
-    }
-    Some(count)
-}
-
 struct Run<'a> {
     sender: &'a mpsc::UnboundedSender<Tick>,
     total: usize,
@@ -184,10 +142,7 @@ struct Run<'a> {
 impl Run<'_> {
     /// Reports the entry about to be changed; `false` once the receiver is gone.
     fn tick(&mut self) -> bool {
-        let tick = Tick {
-            done: self.done.min(self.total),
-            total: self.total,
-        };
+        let tick = Tick::items(self.done.min(self.total), self.total);
         self.done += 1;
         if self.sender.send(tick).is_err() {
             self.outcome.cancelled = true;
@@ -249,7 +204,7 @@ fn apply_counted(
         }
     }
     // Ignored on purpose: the work is done whether or not anyone still listens.
-    let _ = sender.send(Tick { done: total, total });
+    let _ = sender.send(Tick::items(total, total));
     run.outcome
 }
 
@@ -332,7 +287,8 @@ fn walk_folder(
             edits.folders
         } else {
             edits.files
-        };
+        }
+        .filter(|_| !count::is_foreign_uid(stat.st_uid));
         if edit.is_none() && !is_folder {
             continue;
         }
@@ -593,7 +549,7 @@ fn apply(path: &Path, edit: &PermissionEdit) -> io::Result<bool> {
         Err(err) => return Err(err),
     };
     let metadata = handle.metadata()?;
-    if !metadata.is_file() && !metadata.is_dir() {
+    if !metadata.is_file() && !metadata.is_dir() || count::is_foreign(&metadata) {
         return Ok(false);
     }
     let mut permissions = metadata.permissions();
@@ -620,7 +576,7 @@ fn apply_without_opening(
     use nix::sys::stat::{fchmodat, FchmodatFlags};
 
     let metadata = fs::symlink_metadata(path)?;
-    if !metadata.is_file() && !metadata.is_dir() {
+    if !metadata.is_file() && !metadata.is_dir() || count::is_foreign(&metadata) {
         return Ok(false);
     }
     let Some(after) = mode_after(metadata.permissions().mode(), edit) else {
@@ -690,3 +646,9 @@ mod unreadable_tests;
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
 mod unreadable_folder_tests;
+
+#[cfg(test)]
+#[cfg(unix)]
+// A failing assertion in a test is the signal, so `unwrap` belongs here; the
+// lint is meant for the production paths.
+mod count_tests;

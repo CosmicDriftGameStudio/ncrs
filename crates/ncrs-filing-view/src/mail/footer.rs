@@ -6,6 +6,7 @@ use iced::{Color, Element};
 use ncrs_filing::sorting::RowState;
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::compare_bar::{mode_tally_bar, Tally};
+use ncrs_ui_kit::format::target_number;
 use ncrs_ui_kit::kit::{button, key_button, Tone, ENTER_KEY};
 use ncrs_ui_kit::palette::Palette;
 
@@ -28,7 +29,7 @@ pub(in crate::mail) fn targets_and(lang: Language, names: &[String]) -> String {
 }
 
 /// The targets the mails that fit several have in common, in the order of the targets.
-fn several_targets(session: &MailSession) -> Vec<String> {
+pub(in crate::mail) fn several_targets(session: &MailSession, lang: Language) -> Vec<String> {
     let mut found: BTreeSet<usize> = BTreeSet::new();
     for row in session.listed_rows() {
         if super::state::kind_of(row) != Kind::Several {
@@ -46,7 +47,7 @@ fn several_targets(session: &MailSession) -> Vec<String> {
     }
     found
         .into_iter()
-        .map(|index| format!("T{}", index + 1))
+        .map(|index| target_number(index, lang))
         .collect()
 }
 
@@ -79,32 +80,25 @@ pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<
                 shown.push((count(lang, msg, number), palette.error));
             }
         }
+        let waiting = session.listed().1.len();
+        if waiting > 0 {
+            shown.push((
+                count(lang, Msg::FilingViewMailFigureWaiting, waiting),
+                open_color(palette),
+            ));
+        }
         return shown;
     }
     let mut by_rule = 0;
     let mut present = 0;
-    let mut open = 0;
-    let mut several = 0;
-    let mut taken = 0;
+    let mut waiting = 0;
     for row in session.listed_rows() {
         match (session.effective(row), super::state::kind_of(row)) {
-            (None, Kind::Several) if session.blocked_since(row).is_some() => several += 1,
-            (None, Kind::Open) if session.blocked_since(row).is_some() => open += 1,
+            (None, _) if session.asks(row) && session.blocked_since(row).is_some() => waiting += 1,
             (None, _) => {}
-            (Some(Kind::Ready), _) => {
-                by_rule += 1;
-                let leaves_a_name_taken = row
-                    .attachments
-                    .iter()
-                    .any(|attachment| matches!(attachment.state, RowState::NameTaken { .. }));
-                if leaves_a_name_taken {
-                    taken += 1;
-                }
-            }
+            (Some(Kind::Ready), _) => by_rule += 1,
             (Some(_), Kind::Present) => present += 1,
-            (Some(_), Kind::Several) => several += 1,
-            (Some(_), Kind::Open) => open += 1,
-            (Some(_), Kind::Taken) => taken += 1,
+            (Some(_), Kind::Several | Kind::Open | Kind::Taken) => waiting += 1,
             (Some(_), Kind::Ready) => {}
         }
     }
@@ -115,30 +109,15 @@ pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<
     for (number, msg, color) in [
         (by_rule, Msg::SortingFigureByRule, palette.success),
         (present, Msg::SortingFigurePresent, palette.dim_text),
-        (open, Msg::SortingFigureNoRule, open_color(palette)),
+        (
+            waiting,
+            Msg::FilingViewMailFigureWaiting,
+            open_color(palette),
+        ),
     ] {
         if number > 0 {
             shown.push((count(lang, msg, number), color));
         }
-    }
-    if several > 0 {
-        shown.push((
-            say(
-                lang,
-                Msg::FilingViewMailFigureIn,
-                &[
-                    ("count", &several.to_string()),
-                    ("targets", &targets_and(lang, &several_targets(session))),
-                ],
-            ),
-            open_color(palette),
-        ));
-    }
-    if taken > 0 {
-        shown.push((
-            count(lang, Msg::FilingViewMailFigureCheck, taken),
-            palette.error,
-        ));
     }
     if !session.tagged.is_empty() {
         shown.push((
@@ -146,7 +125,7 @@ pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<
             palette.dim_text,
         ));
     }
-    if open + several > 0 {
+    if waiting > 0 {
         shown.push((
             lang.text(Msg::FilingViewMailLeftComeBack).to_owned(),
             palette.dim_text,

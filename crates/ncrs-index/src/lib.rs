@@ -80,6 +80,7 @@ pub use model::{
     RuleOrigin, RuleSpec, RuleSuggestion, SavedQuery, SavedQueryId, SenderAlias, SenderAliasKind,
     SenderAliasState, SenderAliases, StatusCounts, SubtreePattern, TargetId,
 };
+pub use ncrs_index_types::decode_mailbox_name;
 pub use query_hit::{MailOrigin, QueryHit};
 pub use regex_limits::compile_bounded_regex;
 pub use rule_mail::{RuleMail, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};

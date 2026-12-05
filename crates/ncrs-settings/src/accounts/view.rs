@@ -29,14 +29,17 @@ type Message = SettingsMessage;
 /// The height of the list of folders; a mailbox can have dozens.
 const FOLDER_LIST_HEIGHT: f32 = 150.0;
 
-/// The width of the port field next to the server.
-const PORT_WIDTH: f32 = 100.0;
+/// The id of the password field, which "Enter password again" puts the cursor into.
+pub const PASSWORD_FIELD_ID: &str = "mail-account-password";
 
-fn send(message: AccountsMessage) -> Message {
+/// The id of the password field in the details of a mailbox whose sign-in was refused.
+pub const REPAIR_FIELD_ID: &str = "mail-account-repair";
+
+pub(in crate::accounts) fn send(message: AccountsMessage) -> Message {
     SettingsMessage::Accounts(message)
 }
 
-fn field_id(field: AccountField) -> &'static str {
+pub(in crate::accounts) fn field_id(field: AccountField) -> &'static str {
     match field {
         AccountField::Name => "mail-account-name",
         AccountField::Address => "mail-account-address",
@@ -45,7 +48,7 @@ fn field_id(field: AccountField) -> &'static str {
         AccountField::Port => "mail-account-port",
         AccountField::SmtpHost => "mail-account-smtp-host",
         AccountField::SmtpPort => "mail-account-smtp-port",
-        AccountField::Password => "mail-account-password",
+        AccountField::Password => PASSWORD_FIELD_ID,
     }
 }
 
@@ -65,7 +68,7 @@ fn title_of(card: &AccountCard, lang: Language) -> String {
 }
 
 /// What Enter in a field does: save when that is possible, else the next step.
-fn enter_message(card: &AccountCard) -> Message {
+pub(in crate::accounts) fn enter_message(card: &AccountCard) -> Message {
     send(if card.can_save() {
         AccountsMessage::Save
     } else if card.kind == MailKind::Outlook {
@@ -127,20 +130,6 @@ pub fn card_dialog<'a>(
                 .spacing(spacing::XL)
                 .into(),
             );
-            if new_gmail && card.folders.is_none() {
-                if let Some((imap, smtp)) = card.kind.preset() {
-                    lines.push(dim(
-                        fill_template(
-                            lang.text(Msg::SettingsAccountsGmailServers),
-                            &[
-                                ("{imap}", &format!("{}:{}", imap.host, imap.port)),
-                                ("{smtp}", &format!("{}:{}", smtp.host, smtp.port)),
-                            ],
-                        ),
-                        palette,
-                    ));
-                }
-            }
             if new_gmail {
                 lines.push(paragraph(
                     lang.text(Msg::SettingsAccountsGmailStepOne),
@@ -150,32 +139,28 @@ pub fn card_dialog<'a>(
                     lang.text(Msg::SettingsAccountsGmailStepTwo),
                     palette,
                 ));
+                lines.push(
+                    row![kit::button(
+                        lang.text(Msg::SettingsAccountsOpenGoogle),
+                        Some(send(AccountsMessage::OpenGoogle)),
+                        Tone::Secondary,
+                        palette,
+                    )]
+                    .into(),
+                );
             }
         }
         MailKind::Outlook => lines.push(above(
             Msg::SettingsAccountsFieldAddress,
             text_input(AccountField::Address, ""),
         )),
-        MailKind::Imap => lines.extend(imap_fields(card, lang, palette, &above, &text_input)),
-    }
-    if card.kind == MailKind::Imap {
-        let check_row = row![kit::button(
-            lang.text(if card.phase == Phase::Checking {
-                Msg::SettingsAccountsChecking
-            } else {
-                Msg::SettingsAccountsCheck
-            }),
-            card.can_check().then(|| send(AccountsMessage::Check)),
-            Tone::Secondary,
+        MailKind::Imap => lines.extend(super::imap_view::lines(
+            card,
+            lang,
             palette,
-        )]
-        .spacing(spacing::L)
-        .align_y(iced::alignment::Vertical::Center);
-        let check_line = match error_words(card, lang) {
-            Some((reason, _)) => check_row.push(error_line(format!("\u{26a0} {reason}"), palette)),
-            None => check_row,
-        };
-        lines.push(check_line.into());
+            &above,
+            &text_input,
+        )),
     }
     lines.extend(status_lines(card, lang, palette));
     if card.editing.is_some() {
@@ -223,7 +208,7 @@ pub fn card_dialog<'a>(
         } else {
             spacing::L
         }),
-        if card.kind == MailKind::Gmail {
+        if matches!(card.kind, MailKind::Gmail | MailKind::Imap) {
             DialogSize::Wide
         } else {
             DialogSize::Medium
@@ -238,9 +223,9 @@ pub fn card_dialog<'a>(
         tab: card.kind == MailKind::Imap,
     });
     let mut footer_buttons = buttons(card, lang, palette);
-    // The Gmail board puts the steps' buttons at the left and Connect alone at the right; Esc still
-    // closes.
-    if new_gmail {
+    // The Gmail and the IMAP board put the steps' buttons at the left and Connect alone at the
+    // right; Esc still closes.
+    if new_gmail || new_imap {
         let connect: Vec<_> = footer_buttons.pop().into_iter().collect();
         frame
             .start_buttons(footer_buttons)
@@ -255,100 +240,11 @@ fn hint_of(kind: MailKind) -> Msg {
     match kind {
         MailKind::Outlook => Msg::SettingsAccountsHintOutlook,
         MailKind::Gmail => Msg::SettingsAccountsHintGmail,
-        MailKind::Imap => Msg::SettingsAccountsHintImap,
+        MailKind::Imap => Msg::SettingsAccountsKeychainNote,
     }
 }
 
-/// The incoming and the outgoing server of an IMAP mailbox, each in a part of its own.
-fn imap_fields<'a>(
-    card: &'a AccountCard,
-    lang: Language,
-    palette: &Palette,
-    above: &impl Fn(Msg, Element<'a, Message>) -> Element<'a, Message>,
-    text_input: &impl Fn(AccountField, &str) -> Element<'a, Message>,
-) -> Vec<Element<'a, Message>> {
-    let heading = |msg: Msg| -> Element<'a, Message> {
-        iced::widget::text(lang.text(msg).to_owned())
-            .size(ncrs_ui_kit::theme::font_size::BODY)
-            .font(ncrs_ui_kit::APP_FONT_BOLD)
-            .color(palette.text)
-            .into()
-    };
-    let server_and_port = |host: Element<'a, Message>, port: Element<'a, Message>| {
-        row![
-            container(above(Msg::SettingsAccountsFieldHost, host)).width(iced::Length::Fill),
-            container(above(Msg::SettingsAccountsFieldPort, port)).width(PORT_WIDTH),
-        ]
-        .spacing(spacing::XL)
-        .into()
-    };
-    let same = card.smtp_host.trim().is_empty();
-    let outgoing_host: Element<'a, Message> = if same {
-        text_field(
-            "",
-            card.host.as_str(),
-            field_id(AccountField::SmtpHost),
-            None::<fn(String) -> Message>,
-            send(AccountsMessage::Check),
-            palette,
-        )
-    } else {
-        text_input(AccountField::SmtpHost, "")
-    };
-    let outgoing_port: Element<'a, Message> = if same {
-        text_field(
-            "",
-            card.smtp_port.as_str(),
-            field_id(AccountField::SmtpPort),
-            None::<fn(String) -> Message>,
-            send(AccountsMessage::Check),
-            palette,
-        )
-    } else {
-        text_input(AccountField::SmtpPort, "")
-    };
-    let mut lines = vec![
-        heading(Msg::SettingsAccountsIncomingTitle),
-        server_and_port(
-            text_input(AccountField::Host, ""),
-            text_input(AccountField::Port, ""),
-        ),
-        security_choice(card.security, AccountsMessage::Security, lang, palette),
-        above(
-            Msg::SettingsAccountsFieldUser,
-            text_input(AccountField::User, ""),
-        ),
-        above(
-            Msg::SettingsAccountsFieldPassword,
-            password_field_of(card, lang, palette),
-        ),
-        dim(lang.text(Msg::SettingsAccountsHintImap), palette),
-        kit::divider(palette),
-        heading(Msg::SettingsAccountsOutgoingTitle),
-        labelled_checkbox(
-            if same { Check::On } else { Check::Off },
-            Some(send(AccountsMessage::OutgoingSame(!same))),
-            Some(lang.text(Msg::SettingsAccountsSameAsIncoming)),
-            palette,
-        ),
-        server_and_port(outgoing_host, outgoing_port),
-    ];
-    if !same {
-        lines.push(security_choice(
-            card.smtp_security,
-            AccountsMessage::SmtpSecurity,
-            lang,
-            palette,
-        ));
-    }
-    lines.push(dim(
-        lang.text(Msg::SettingsAccountsOutgoingSameNote),
-        palette,
-    ));
-    lines
-}
-
-fn password_field_of<'a>(
+pub(in crate::accounts) fn password_field_of<'a>(
     card: &'a AccountCard,
     lang: Language,
     palette: &Palette,
@@ -366,14 +262,14 @@ fn password_field_of<'a>(
         enter_message(card),
         palette,
     );
-    if card.error == Some(MailError::PasswordRejected) {
+    if matches!(card.error, Some(MailError::PasswordRejected(_))) {
         error_outlined(field, palette)
     } else {
         field
     }
 }
 
-fn security_choice<'a>(
+pub(in crate::accounts) fn security_choice<'a>(
     selected: MailSecurity,
     choose: fn(MailSecurity) -> AccountsMessage,
     lang: Language,
@@ -414,7 +310,10 @@ pub fn since_label(since: MailSince) -> Msg {
 
 /// The wait, the failure, and the folders the server listed.
 /// The failure of the card as the reason and, when the words have one, the explanation.
-fn error_words(card: &AccountCard, lang: Language) -> Option<(String, Option<String>)> {
+pub(in crate::accounts) fn error_words(
+    card: &AccountCard,
+    lang: Language,
+) -> Option<(String, Option<String>)> {
     let error = card.error.as_ref()?;
     let host = card
         .account("shown")
@@ -425,6 +324,31 @@ fn error_words(card: &AccountCard, lang: Language) -> Option<(String, Option<Str
         Some((first, rest)) => (first.to_owned(), Some(rest.to_owned())),
         None => (words, None),
     })
+}
+
+/// Who the browser sign-in was for: what Microsoft named, else what was typed. Only once the
+/// sign-in is done.
+fn signed_in_address(card: &AccountCard) -> Option<&str> {
+    if card.kind != MailKind::Outlook || card.refresh_token.is_none() {
+        return None;
+    }
+    Some(
+        card.signed_in_address
+            .as_deref()
+            .unwrap_or(card.address.trim()),
+    )
+}
+
+fn signed_in_text(address: &str, folders: usize, lang: Language) -> String {
+    fill_template(
+        lang.text(Msg::SettingsAccountsSignedIn),
+        &[("{address}", address), ("{count}", &folders.to_string())],
+    )
+}
+
+/// "Signed in as …" once the browser sign-in is done.
+pub fn signed_in_line(card: &AccountCard, folders: usize, lang: Language) -> Option<String> {
+    signed_in_address(card).map(|address| signed_in_text(address, folders, lang))
 }
 
 fn status_lines<'a>(
@@ -452,11 +376,9 @@ fn status_lines<'a>(
     {
         match super::connect_view::sign_in_failure(error, lang, palette) {
             Some(failure) if card.kind == MailKind::Outlook => lines.push(failure),
+            _ if card.kind == MailKind::Imap => {}
             _ => {
-                // The IMAP dialog puts the reason beside its test button.
-                if card.kind != MailKind::Imap {
-                    lines.push(error_line(format!("\u{26a0} {reason}"), palette));
-                }
+                lines.push(error_line(format!("\u{26a0} {reason}"), palette));
                 if let Some(rest) = explanation {
                     lines.push(dim(rest, palette));
                 }
@@ -466,16 +388,33 @@ fn status_lines<'a>(
     if let Some(note) = &card.write_note {
         lines.push(error_line(note.clone(), palette));
     }
+    if card.connected && card.signed_in_again {
+        if let Some(address) = signed_in_address(card) {
+            lines.push(paragraph(
+                format!(
+                    "\u{2713} {}",
+                    fill_template(
+                        lang.text(Msg::SettingsAccountsSignedInAgainSaved),
+                        &[("{address}", address)],
+                    )
+                ),
+                palette,
+            ));
+        }
+    }
     match card.folders.as_ref().filter(|_| card.editing.is_some()) {
         Some(listed) => {
             lines.push(dim(
-                fill_template(
-                    lang.text(Msg::SettingsAccountsConnected),
-                    &[
-                        ("{address}", card.address.trim()),
-                        ("{count}", &listed.len().to_string()),
-                    ],
-                ),
+                match signed_in_address(card) {
+                    Some(address) => signed_in_text(address, listed.len(), lang),
+                    None => fill_template(
+                        lang.text(Msg::SettingsAccountsConnected),
+                        &[
+                            ("{address}", card.address.trim()),
+                            ("{count}", &listed.len().to_string()),
+                        ],
+                    ),
+                },
                 palette,
             ));
             let rows = listed.iter().enumerate().map(|(index, folder)| {
@@ -547,15 +486,30 @@ fn buttons<'a>(card: &AccountCard, lang: Language, palette: &Palette) -> Vec<Ele
     }
     if card.kind == MailKind::Gmail && card.editing.is_none() {
         buttons.remove(0);
-        buttons.insert(
-            0,
-            kit::button(
-                lang.text(Msg::SettingsAccountsOpenGoogle),
-                Some(send(AccountsMessage::OpenGoogle)),
+    }
+    if card.kind == MailKind::Imap && card.editing.is_none() {
+        buttons.remove(0);
+        if let Some(provider) = card.provider {
+            buttons.push(kit::button(
+                &fill_template(
+                    lang.text(Msg::SettingsAccountsOpenProvider),
+                    &[("{provider}", provider.name())],
+                ),
+                Some(send(AccountsMessage::OpenProvider)),
                 Tone::Secondary,
                 palette,
-            ),
-        );
+            ));
+        }
+        buttons.push(kit::button(
+            lang.text(if card.phase == Phase::Checking {
+                Msg::SettingsAccountsChecking
+            } else {
+                Msg::SettingsAccountsCheck
+            }),
+            card.can_check().then(|| send(AccountsMessage::Check)),
+            Tone::Secondary,
+            palette,
+        ));
     }
     let new_with_password = card.editing.is_none() && card.kind != MailKind::Outlook;
     let (save, label) = if new_with_password {
@@ -617,6 +571,48 @@ pub fn remove_note_text(
 }
 
 /// The question before a mailbox goes: its password or sign-in leaves the keychain.
+pub fn leave_folders_dialog<'a>(
+    leave: &crate::settings::FolderLeave,
+    window: Size,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    Frame::new(
+        lang.text(Msg::SettingsAccountsLeaveFoldersTitle).to_owned(),
+        paragraph(
+            fill_template(
+                lang.text(Msg::SettingsAccountsLeaveFoldersQuestion),
+                &[("{mails}", &leave.mails.to_string())],
+            ),
+            palette,
+        ),
+        DialogSize::Small,
+        window,
+        lang,
+        palette,
+    )
+    .buttons(vec![
+        kit::button(
+            lang.text(Msg::DialogCancel),
+            Some(send(AccountsMessage::CancelRemove)),
+            Tone::Secondary,
+            palette,
+        ),
+        kit::button(
+            lang.text(Msg::SettingsAccountsLeaveFoldersConfirm),
+            Some(send(AccountsMessage::ConfirmLeaveFolders)),
+            Tone::Danger,
+            palette,
+        ),
+    ])
+    .on_close(send(AccountsMessage::CancelRemove))
+    .hints(KeyHints {
+        enter: false,
+        tab: false,
+    })
+    .into_element()
+}
+
 pub fn remove_dialog<'a>(
     name: &str,
     kind: MailKind,

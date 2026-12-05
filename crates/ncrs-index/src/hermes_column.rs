@@ -211,6 +211,18 @@ impl Index {
         Ok(found)
     }
 
+    /// Every excluded path, whatever way it was excluded (file menu, read errors page or
+    /// automatic), sorted.
+    pub fn all_excluded_paths(&self) -> Result<Vec<PathBuf>, IndexError> {
+        let mut statement = self
+            .connection()
+            .prepare("SELECT path FROM excluded_path ORDER BY path")?;
+        let found = statement
+            .query_map([], |row| row.get::<_, String>(0).map(PathBuf::from))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(found)
+    }
+
     /// The documents, not missing, that lie directly in `directory`, with the
     /// reason of their open review and their tags. Sorted by path.
     pub fn document_states_in(&self, directory: &Path) -> Result<Vec<PathState>, IndexError> {
@@ -602,5 +614,19 @@ mod tests {
         let below = index.excluded_paths_under(&p("/d/Scan")).unwrap();
 
         assert_eq!(below, vec![p("/d/Scan/a"), p("/d/Scan/b/c")]);
+    }
+
+    #[test]
+    fn all_excluded_paths_lists_every_exclusion_sorted() {
+        let (_dir, index) = plain_index();
+        assert!(index.all_excluded_paths().unwrap().is_empty());
+        for path in ["/d/b.pdf", "/a/Scan", "/d/a.pdf"] {
+            index.exclude_path(Path::new(path)).unwrap();
+        }
+
+        assert_eq!(
+            index.all_excluded_paths().unwrap(),
+            vec![p("/a/Scan"), p("/d/a.pdf"), p("/d/b.pdf")]
+        );
     }
 }

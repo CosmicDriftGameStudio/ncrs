@@ -343,62 +343,6 @@ async fn reply_not_sent_with_the_password_rejected() {
     matches_snapshot(&app, "acceptance_b_reply_not_sent_de");
 }
 
-/// Delivers what the tasks of `first` report, and what those start.
-async fn settle_task(app: &mut App, first: Task<Message>) {
-    use iced_test::futures::futures::StreamExt as _;
-    use iced_test::runtime::{task, Action};
-    let mut queue = vec![first];
-    while let Some(next) = queue.pop() {
-        let Some(mut stream) = task::into_stream(next) else {
-            continue;
-        };
-        while let Some(action) = stream.next().await {
-            if let Action::Output(reported) = action {
-                if !matches!(reported, Message::NoticeExpired(_)) {
-                    queue.push(app.update(reported));
-                }
-            }
-        }
-    }
-}
-
-/// A model that writes the text of the Reply board when Hermes is asked.
-fn hermes_writes(app: &mut App) {
-    let model = Arc::new(ncrs_ai::ScriptedChatModel::new(
-        ncrs_ai::LocalModelStatus::NotLoadedYet,
-        [],
-    ));
-    model.push_draft(Ok("Guten Tag Herr Petersen,\nvielen Dank für das unterschriebene Angebot. Den Start der Wartung bestätige ich Ihnen gern für Montag, 04.01.2027 …"));
-    let setting = crate::config::AiSetting::Local { threads: None };
-    app.hermes.filing_config.enabled = true;
-    app.hermes.filing_config.ai = setting.clone();
-    app.chat_model = Some(model);
-    app.chat_model_setting = Some(setting);
-}
-
-#[tokio::test]
-async fn reply_with_hermes_beside_the_form() {
-    let folder = tempfile::tempdir().unwrap();
-    let mut app = reply_app(folder.path());
-    hermes_writes(&mut app);
-    failed(&mut app);
-    let opened = app.update_mail(MailMessage::Compose(ComposeMessage::HermesText));
-    settle_task(&mut app, opened).await;
-    for message in [
-        HermesChatMessage::InputChanged(
-            "Bestätig Petersen den Start am 04.01., die Auftragsbestätigung hängt schon dran."
-                .to_owned(),
-        ),
-        HermesChatMessage::Submit,
-    ] {
-        let next = app.update(Message::HermesChat(message));
-        settle_task(&mut app, next).await;
-    }
-    drop(app.leave_hermes_pane());
-    seed_older_chats(&mut app);
-    matches_snapshot(&app, "acceptance_b_reply_hermes_de");
-}
-
 #[tokio::test]
 async fn compose_the_head_while_sending() {
     let folder = tempfile::tempdir().unwrap();
@@ -445,47 +389,4 @@ async fn compose_the_head_when_not_sent() {
         }),
     );
     matches_snapshot(&app, "acceptance_b_compose_not_sent_de");
-}
-
-/// The chats of the Reply board under Heute, Gestern and Früher.
-fn seed_older_chats(app: &mut App) {
-    use ncrs_hermes_chat::ChatStatus::{Done, PlanOpen, Question};
-    let now = app.hermes_chat.chats.shown_created().unwrap_or_default();
-    let (minute, day) = (60, 86_400);
-    let older = [
-        (
-            "mahnung-meyer",
-            "Mahnung Meyer: zwei Ziele",
-            now - 4 * minute,
-            Question,
-        ),
-        (
-            "downloads",
-            "Downloads aufräumen",
-            now - 11 * minute,
-            PlanOpen,
-        ),
-        ("brother", "Scans vom Brother einsortieren", now - day, Done),
-        (
-            "newsletter",
-            "Newsletter in Gmail",
-            now - day - minute,
-            Done,
-        ),
-        (
-            "postfach",
-            "Postfach Privat lernen",
-            now - 25 * day,
-            Question,
-        ),
-        (
-            "rechnungen",
-            "Rechnungen laufend einsortieren",
-            now - 75 * day,
-            Question,
-        ),
-    ];
-    for (id, title, updated, status) in older {
-        app.hermes_chat.chats.seed_saved(id, title, updated, status);
-    }
 }

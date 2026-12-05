@@ -7,6 +7,12 @@ use std::time::SystemTime;
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{CatalogId, Entry, EntryKind, Group, Holder, Scan};
 
+/// A row under this many bytes is one of the small ones a group folds into a single line.
+pub const SMALL_ROW_BYTES: u64 = 100_000_000;
+
+/// A group folds its small rows only when there are at least this many.
+pub const MIN_SMALL_ROWS: usize = 3;
+
 /// The groups in the order the overview shows them.
 pub const GROUP_ORDER: [Group; 4] = [Group::Safe, Group::Worktrees, Group::Decide, Group::InUse];
 
@@ -38,9 +44,15 @@ pub struct DisplayRow {
 }
 
 impl DisplayRow {
-    /// What a delete of the tab may remove: safe folders and merged worktrees.
+    /// What a delete of the tab may remove: safe folders and merged worktrees, and what a
+    /// running program holds, once the user answered the question about it.
     pub const fn is_deletable(&self) -> bool {
-        matches!(self.group, Group::Safe | Group::Worktrees)
+        matches!(self.group, Group::Safe | Group::Worktrees | Group::InUse)
+    }
+
+    /// Own files and folders: they go to the trash, after a result, with a question first.
+    pub fn is_trashable(&self) -> bool {
+        self.group == Group::Decide && self.can_trash()
     }
 
     /// Whether the folder may be opened to choose what goes to the trash.
@@ -65,6 +77,8 @@ impl DisplayRow {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Item {
     Head(Group),
+    /// The line that stands for the small rows of the group.
+    Small(Group),
     /// The place in `State::rows`.
     Row(usize),
 }

@@ -8,9 +8,9 @@ use ncrs_ui_kit::focus::release_focus;
 
 use crate::action::Action;
 use crate::ctx::Ctx;
-use crate::message::{Message, TagsMessage};
+use crate::message::{HermesPage, Message, TagsMessage};
 use crate::state::Hermes;
-use crate::tags_page::TagsPage;
+use crate::tags_page::{RowMenuEntry, TagsPage};
 use crate::ui::tags as tags_ui;
 
 pub fn update(
@@ -21,6 +21,76 @@ pub fn update(
 ) -> Task<Message> {
     match message {
         TagsMessage::CancelStep => close_dialog(hermes),
+        TagsMessage::OpenRowMenu(tag) => {
+            if let Some(page) = hermes.tags.as_mut() {
+                page.open_row_menu(&tag);
+            }
+            Task::none()
+        }
+        TagsMessage::RowMenuStep(delta) => {
+            if let Some(page) = hermes.tags.as_mut() {
+                page.step_row_menu(delta);
+            }
+            Task::none()
+        }
+        TagsMessage::RowMenuHover(cursor) => {
+            if let Some(page) = hermes.tags.as_mut() {
+                page.set_row_menu_cursor(cursor);
+            }
+            Task::none()
+        }
+        TagsMessage::CloseRowMenu => {
+            if let Some(page) = hermes.tags.as_mut() {
+                page.close_row_menu();
+            }
+            Task::none()
+        }
+        TagsMessage::RowMenuPick(clicked) => {
+            let Some(page) = hermes.tags.as_mut() else {
+                return Task::none();
+            };
+            if let Some(cursor) = clicked {
+                page.set_row_menu_cursor(cursor);
+            }
+            let Some((entry, tag)) = page.take_row_menu_choice() else {
+                return Task::none();
+            };
+            let next = match entry {
+                RowMenuEntry::Rename => TagsMessage::StartRename(tag),
+                RowMenuEntry::Remove => TagsMessage::AskDelete(tag),
+            };
+            update(hermes, next, ctx, actions)
+        }
+        TagsMessage::OpenRules(tag) => {
+            hermes.rules_tag_filter = Some(tag);
+            actions.push(Action::ShowPage(HermesPage::Sorting));
+            Task::none()
+        }
+        TagsMessage::OpenRule(rule) => {
+            hermes.rule_to_edit = Some(rule);
+            actions.push(Action::ShowPage(HermesPage::Sorting));
+            Task::none()
+        }
+        TagsMessage::DismissProblem => {
+            if let Some(page) = hermes.tags.as_mut() {
+                page.dismiss_problem();
+            }
+            Task::none()
+        }
+        TagsMessage::AskRelease(tag) => {
+            if let Some(page) = hermes.tags.as_mut() {
+                page.ask_release(tag);
+            }
+            Task::none()
+        }
+        TagsMessage::ConfirmRelease => {
+            let Some(name) = hermes.tags.as_mut().and_then(TagsPage::begin_release) else {
+                return Task::none();
+            };
+            run_tags_work(hermes, move |access| {
+                access.release_from_rules_and_delete(&name)
+            })
+        }
         TagsMessage::Done { generation, result } => {
             if generation != hermes.tags_generation {
                 return Task::none();

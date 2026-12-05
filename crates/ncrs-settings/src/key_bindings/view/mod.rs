@@ -22,9 +22,9 @@ use ncrs_ui_kit::palette::Palette;
 pub const SEARCH_FIELD_ID: &str = "key-bindings-query";
 
 /// The shares of a row: the action, its group, its keys.
-const ACTION_PORTION: u16 = 6;
+const ACTION_PORTION: u16 = 7;
 const GROUP_PORTION: u16 = 2;
-const KEYS_PORTION: u16 = 4;
+const KEYS_PORTION: u16 = 3;
 
 /// A theme name cut shorter than this many characters says nothing, so it is
 /// left out instead.
@@ -78,7 +78,9 @@ pub fn view<'a>(
         .enumerate()
         .map(|(place, shortcut)| (first_git + place, *shortcut))
         .skip_while(|(index, _)| *index < offset)
-        .map(|(index, shortcut)| git_row(dialog, index, shortcut, lang, palette));
+        .map(|(index, shortcut)| {
+            git_row(dialog, index, shortcut, action_width(window), lang, palette)
+        });
     let rows: Vec<Element<'a, Message>> = actions.chain(git).take(VISIBLE_ROWS).collect();
     let list = kit::scroll_list(
         header(lang, palette),
@@ -91,9 +93,26 @@ pub fn view<'a>(
         KeyBindingsMessage::Scrolled,
         palette,
     );
+    let on_editable_row =
+        matches!(dialog.mode(), Mode::Browsing) && dialog.cursor() < dialog.rows().len();
     let mut content = column![field, list].spacing(spacing::M);
-    if !git_shown.is_empty() {
-        content = content.push(kit::dim(lang.text(Msg::KeyBindingsGitNote), palette));
+    if on_editable_row {
+        content = content.push(kit::dim(lang.text(Msg::KeyBindingsHowTo), palette));
+    }
+    let git_in_view = dialog.cursor() >= first_git || offset + VISIBLE_ROWS > first_git;
+    if !git_shown.is_empty() && git_in_view {
+        content = content.push(
+            column![
+                kit::dim(lang.text(Msg::KeyBindingsGitNote), palette),
+                kit::button(
+                    lang.text(Msg::SettingsConfigOpen),
+                    Some(KeyBindingsMessage::OpenConfigFile),
+                    Tone::Secondary,
+                    palette,
+                ),
+            ]
+            .spacing(spacing::XS),
+        );
     }
     if let Some(line) = status(dialog, lang, palette) {
         content = content.push(line);
@@ -112,7 +131,8 @@ pub fn view<'a>(
     .buttons(buttons(dialog, lang, palette));
     match dialog.mode() {
         Mode::Recording { .. } => frame.footer_note(lang.text(Msg::KeyBindingsRecordingNote)),
-        Mode::Browsing => frame.page_hints(HINTS),
+        Mode::Browsing if on_editable_row => frame.page_hints(HINTS),
+        Mode::Browsing => frame,
         Mode::Clash(_) | Mode::ResetAllQuestion => frame,
     }
     .into_element()
@@ -123,6 +143,7 @@ fn git_row<'a>(
     dialog: &KeyBindings,
     index: usize,
     shortcut: &GitShortcut,
+    width: f32,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
@@ -143,7 +164,11 @@ fn git_row<'a>(
         .clip(true)
     };
     let content = row![
-        cell(shortcut.label.clone(), color, ACTION_PORTION),
+        cell(
+            format::fit_end(&shortcut.label, width, font_size::ROW),
+            color,
+            ACTION_PORTION
+        ),
         cell(
             lang.text(Msg::KeyBindingsGitHeading).to_owned(),
             dim_color,
@@ -238,10 +263,15 @@ fn action_row<'a>(
             .wrapping(Wrapping::None)
     };
     let changed_mark = (!entry.is_built_in).then(|| lang.text(Msg::KeyBindingsChanged));
-    let mut name = row![one_line(entry.label.to_owned(), color)].spacing(spacing::M);
+    let label_room = width
+        - changed_mark.map_or(0.0, |mark| {
+            format::estimated_width(mark, font_size::ROW) + spacing::M
+        });
+    let label = format::fit_end(entry.label, label_room, font_size::ROW);
+    let mut name = row![one_line(label.clone(), color)].spacing(spacing::M);
     if let Some(theme_name) = entry
         .theme_name
-        .and_then(|theme_name| fitted_theme_name(entry.label, theme_name, changed_mark, width))
+        .and_then(|theme_name| fitted_theme_name(&label, theme_name, changed_mark, width))
     {
         name = name.push(one_line(theme_name, dim_color));
     }
@@ -317,20 +347,24 @@ fn key_caps<'a>(
             .into()
     };
     let mut caps: Vec<Element<'a, Message>> = Vec::new();
-    for (slot, binding) in entry.keys.iter().enumerate() {
+    let keys = match dialog.mode() {
+        Mode::Clash(clash) if clash.action == entry.action => &clash.keys,
+        _ => &entry.keys,
+    };
+    for (slot, binding) in keys.iter().enumerate() {
         if recording && focused == Some(slot) {
             caps.push(prompt());
         } else {
             caps.push(cap(&label_of(binding), slot));
         }
     }
-    let add_slot = entry.keys.len();
+    let add_slot = keys.len();
     if recording && focused.is_some_and(|slot| slot >= add_slot) {
         caps.push(prompt());
     } else if selected && add_slot < MAX_KEYS_PER_ACTION {
         caps.push(cap(ADD_CAP, add_slot));
     }
-    if entry.keys.is_empty() && !recording {
+    if keys.is_empty() && !recording {
         let color = if selected {
             palette.cursor_text
         } else {
@@ -362,9 +396,18 @@ fn status<'a>(
         Mode::Clash(clash) => {
             let lines = clash.taken.iter().map(|(holder, binding)| {
                 let holder_label = dialog.action_name(*holder);
+                let clash_text = if clash.left_without_key.contains(holder) {
+                    Msg::KeyBindingsClashLastKey
+                } else {
+                    Msg::KeyBindingsClash
+                };
                 fill_template(
-                    lang.text(Msg::KeyBindingsClash),
-                    &[("{key}", &label_of(binding)), ("{action}", holder_label)],
+                    lang.text(clash_text),
+                    &[
+                        ("{key}", &label_of(binding)),
+                        ("{action}", holder_label),
+                        ("{target}", dialog.action_name(clash.action)),
+                    ],
                 )
             });
             return Some(kit::warning_box(
@@ -423,19 +466,23 @@ fn buttons<'a>(
             let selected = dialog.selected();
             let can_reset = selected.is_some_and(|entry| !entry.is_built_in);
             let has_selection = selected.is_some();
+            let reset_all = button(Msg::KeyBindingsResetAll, Some(KeyBindingsMessage::ResetAll));
+            if !has_selection {
+                return vec![reset_all];
+            }
             vec![
-                button(Msg::KeyBindingsResetAll, Some(KeyBindingsMessage::ResetAll)),
+                reset_all,
                 button(
                     Msg::KeyBindingsReset,
                     can_reset.then_some(KeyBindingsMessage::Reset),
                 ),
                 button(
                     Msg::KeyBindingsAddKey,
-                    has_selection.then_some(KeyBindingsMessage::RecordAdditional),
+                    Some(KeyBindingsMessage::RecordAdditional),
                 ),
                 kit::enter_button(
                     lang.text(Msg::KeyBindingsChangeKey),
-                    has_selection.then_some(KeyBindingsMessage::Record),
+                    Some(KeyBindingsMessage::Record),
                     Tone::Primary,
                     palette,
                 ),

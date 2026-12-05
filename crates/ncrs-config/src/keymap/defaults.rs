@@ -255,10 +255,6 @@ pub fn default_bindings_for(mac: bool) -> Vec<(KeyAction, Binding)> {
             A::QuickOpen,
             Binding::with_modifiers(Character("p".into()), command),
         ),
-        // F2 was the classic user menu, the key that ran user commands;
-        // here it asks Hermes for help. Alt+F2 stays the right drive menu, the
-        // command line is on Shift+F2.
-        (A::HermesChat, Binding::key(KeyNamed(F2))),
         (
             A::CommandLine,
             Binding::with_modifiers(KeyNamed(F2), Modifiers::SHIFT),
@@ -358,6 +354,19 @@ pub fn default_bindings_for(mac: bool) -> Vec<(KeyAction, Binding)> {
         (
             A::SearchRegex,
             Binding::with_modifiers(Character("r".into()), Modifiers::ALT),
+        ),
+        (
+            A::SearchMoreFilters,
+            Binding::with_modifiers(Character("f".into()), Modifiers::ALT),
+        ),
+        // In the copy dialog, the conflict question and the progress mask.
+        (
+            A::TransferNextPolicy,
+            Binding::with_modifiers(Character("p".into()), Modifiers::ALT),
+        ),
+        (
+            A::TransferToggleLists,
+            Binding::with_modifiers(Character("l".into()), Modifiers::ALT),
         ),
     ];
     // Ctrl is not Cmd on a Mac, so Ctrl+C can keep stopping a job there;

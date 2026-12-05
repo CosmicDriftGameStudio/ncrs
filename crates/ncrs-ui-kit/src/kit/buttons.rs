@@ -29,6 +29,8 @@ pub enum Tone {
     OnAccent,
     /// An action that answers a warning: outlined in the warning orange.
     Warning,
+    /// The button Enter presses while another one is the filled action: outlined in the focus look.
+    Focused,
 }
 
 impl Tone {
@@ -70,8 +72,31 @@ pub fn removable_chip<'a, M: Clone + 'a>(
         .align_y(alignment::Vertical::Center),
     )
     .padding([1.0, spacing::XS])
-    .style(theme::own_chip(palette))
+    .style(theme::own_chip(palette, false))
     .into()
+}
+
+/// Key caps, each with a dim word for what the key does, on one line.
+pub fn key_hint_line<'a, M: Clone + 'a>(
+    hints: &[(&str, &str)],
+    palette: &Palette,
+) -> Element<'a, M> {
+    let groups = hints.iter().map(|(key, verb)| {
+        row![
+            key_cap(key, palette),
+            text((*verb).to_owned())
+                .size(font_size::BODY)
+                .color(palette.dim_text)
+                .wrapping(Wrapping::None),
+        ]
+        .spacing(spacing::XS)
+        .align_y(alignment::Vertical::Center)
+        .into()
+    });
+    Row::with_children(groups)
+        .spacing(spacing::L)
+        .align_y(alignment::Vertical::Center)
+        .into()
 }
 
 /// A key as a small outlined cap.
@@ -144,8 +169,8 @@ fn tone_cap<'a, M: Clone + 'a>(
     } else {
         match tone {
             Tone::Primary => palette.primary_button().1,
-            Tone::Danger => palette.cursor_text,
-            Tone::Secondary | Tone::DangerOutline | Tone::OnAccent | Tone::Warning => {
+            Tone::Danger | Tone::OnAccent => palette.cursor_text,
+            Tone::Secondary | Tone::Focused | Tone::DangerOutline | Tone::Warning => {
                 return cap(label, false, palette);
             }
         }
@@ -176,6 +201,7 @@ fn tone_style(
     let danger_outline = theme::danger_outline_button(palette);
     let on_accent = theme::on_accent_button(palette);
     let warning = theme::space::warning_outline_button(palette);
+    let focused = theme::focused_dialog_button(palette);
     let ink = theme::disabled_ink(palette, palette.panel);
     let border = palette.border_inactive;
     move |theme, status| {
@@ -194,6 +220,7 @@ fn tone_style(
             Tone::DangerOutline => danger_outline(theme, shown),
             Tone::OnAccent => on_accent(theme, shown),
             Tone::Warning => warning(theme, shown),
+            Tone::Focused => focused(theme, shown),
         };
         if disabled {
             style.background = None;
@@ -371,7 +398,7 @@ pub fn icon_button<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let tone_ink = match tone {
         Tone::Primary => palette.primary_button().1,
-        Tone::Secondary => palette.text,
+        Tone::Secondary | Tone::Focused => palette.text,
         Tone::DangerOutline => palette.error,
         Tone::Warning => theme::git::orange(),
         Tone::Danger | Tone::OnAccent => palette.cursor_text,
@@ -413,7 +440,7 @@ pub fn toolbar_button<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let tone_ink = match tone {
-        Tone::Secondary | Tone::DangerOutline | Tone::Warning => palette.dim_text,
+        Tone::Secondary | Tone::Focused | Tone::DangerOutline | Tone::Warning => palette.dim_text,
         Tone::OnAccent => palette.cursor_text,
         Tone::Primary => palette.primary_button().1.scale_alpha(KEY_ON_FILL_ALPHA),
         Tone::Danger => palette.cursor_text.scale_alpha(KEY_ON_FILL_ALPHA),

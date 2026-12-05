@@ -19,23 +19,23 @@ mod transport;
 #[cfg(feature = "test-support")]
 pub use connect::test_connection_plain;
 pub use connect::{test_connection, ConnectionInfo, Credential};
-pub use error::MailError;
-pub use folder_name::{decode_mailbox_name, FolderName};
+pub use error::{Detail, MailError};
+pub use folder_name::FolderName;
 pub use loopback::LoopbackListener;
 pub use oauth::{OAuthClient, Redirect, SignIn, MICROSOFT_CLIENT_ID, OUTLOOK_SCOPES};
 pub use pkce::{challenge_for, random_state, Pkce};
 pub use random::{RandomSource, SystemRandom};
 pub use secrets::{InMemoryMailSecrets, KeyringMailSecrets, MailSecrets, SecretKind};
+pub use send::{save_draft, send, test_send_login, Address, NotSent, Outgoing, SendFailure, Sent};
 #[cfg(feature = "test-support")]
-pub use send::send_plain;
-pub use send::{save_draft, send, Address, NotSent, Outgoing, SendFailure, Sent};
+pub use send::{send_plain, test_send_login_plain};
 #[cfg(feature = "test-support")]
 pub use sync::open_session_plain;
 pub use sync::{
     append_draft, append_sent, fetch_attachment, find_special_folder, find_uid_by_message_id,
     list_selectable, mark_seen, move_to, open_session, restore, sync_folder, sync_folder_at,
     to_trash, trash_folder, watch, AttachmentFailure, ImapSession, Progress, RunOptions,
-    SpecialFolder, StopSignal, SyncEvent, SyncReport,
+    SpecialFolder, StopSignal, SyncEvent, SyncReport, SILENCE,
 };
 pub use token::{parse_token_response, TokenSet};
 pub use transport::Transport;

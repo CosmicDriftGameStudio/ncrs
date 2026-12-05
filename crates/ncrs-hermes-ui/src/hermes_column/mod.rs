@@ -15,7 +15,7 @@ use ncrs_pipeline::{Snapshot, Task};
 use crate::ui::review_reason;
 use ncrs_config::config::{same_folder, Filing};
 use ncrs_config::file_list_tags::{shown_tags, FileListTags, ShownTags, TagExceptions};
-use ncrs_i18n::Language;
+use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::format;
 
 const MAX_REMEMBERED_INVALIDATIONS: usize = 256;
@@ -236,6 +236,11 @@ impl HermesColumn {
         self.epoch
     }
 
+    /// The file has an open question of Hermes.
+    pub fn is_question(&self, path: &Path) -> bool {
+        self.state_of(path) == Some(HermesFileState::Inquiry)
+    }
+
     /// `None` for a file without a state, and for a folder: the column shows
     /// those through [`Self::summary_of`].
     pub fn state_of(&self, path: &Path) -> Option<HermesFileState> {
@@ -283,6 +288,17 @@ impl HermesColumn {
             line.push_str(&reason);
         }
         Some(line)
+    }
+
+    /// The sentence after the reason of an open question, where the reason alone is not
+    /// plain: what Hermes does not know.
+    pub fn inquiry_explanation(&self, path: &Path, lang: Language) -> Option<String> {
+        match self.stored_state(path)?.review? {
+            ncrs_index::ReviewReason::NoMatchingRule => {
+                Some(lang.text(Msg::HermesColumnInquiryNoRule).to_owned())
+            }
+            _ => None,
+        }
     }
 
     fn reason_of(&self, path: &Path, state: HermesFileState, lang: Language) -> Option<String> {

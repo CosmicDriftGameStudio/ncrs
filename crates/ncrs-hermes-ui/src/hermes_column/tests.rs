@@ -159,7 +159,7 @@ fn a_filed_file_is_called_sorted_in() {
         column
             .status_line(&p("/d/a.pdf"), Language::German)
             .as_deref(),
-        Some("Eingeordnet")
+        Some("Abgelegt")
     );
 }
 

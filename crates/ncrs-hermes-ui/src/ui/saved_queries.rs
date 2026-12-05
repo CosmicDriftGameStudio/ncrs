@@ -10,20 +10,26 @@ use iced::widget::{Column, Row};
 use iced::{alignment, Element, Size};
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::amount_text;
 use ncrs_index::{KindCatalog, QuerySpec};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
-use ncrs_ui_kit::hermes_kit::{self as page_kit, MenuItem, RowTwo, GAP_S, TEXT_BODY};
-use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::hermes_kit::{self as page_kit, MenuItem, RowAction, RowTwo, GAP_S, TEXT_BODY};
+use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
 use crate::message::{Message, SavedQueriesMessage};
-use crate::rules_page::hits_text;
-use crate::saved_queries::{ExportStep, Problem, Results, SavedQueries};
+use crate::saved_queries::{EditFocus, ExportStep, Problem, Results, SavedQueries, VISIBLE_HITS};
 
-/// Hits listed in the dialog; the rest is counted.
-pub const VISIBLE_HITS: usize = 5;
+fn query_hits_text(hits: u64, lang: Language) -> String {
+    if hits == 1 {
+        lang.text(Msg::SavedQueriesHitsOne).to_owned()
+    } else {
+        fill_template(
+            lang.text(Msg::SavedQueriesHitsOther),
+            &[("{count}", &format::grouped(hits, lang))],
+        )
+    }
+}
 
 pub const NAME_ID: &str = "saved-query-name";
 
@@ -57,7 +63,7 @@ pub fn groups<'a>(
                 Some(criteria_text(&query.spec, lang, kinds)),
                 state
                     .hit_count(query.id)
-                    .map(|count| hits_text(u64::try_from(count).unwrap_or(u64::MAX), lang)),
+                    .map(|count| query_hits_text(u64::try_from(count).unwrap_or(u64::MAX), lang)),
                 vec![
                     RowButton::new(
                         lang.text(Msg::HermesPagesChange),
@@ -201,6 +207,7 @@ pub fn criteria_text(spec: &QuerySpec, lang: Language, kinds: &KindCatalog) -> S
 /// export, or the name and criteria of a report.
 pub fn dialog<'a>(
     state: &'a SavedQueries,
+    home: &std::path::Path,
     window: Size,
     lang: Language,
     palette: &Palette,
@@ -213,7 +220,7 @@ pub fn dialog<'a>(
     }
     state
         .edit_is_open()
-        .then(|| edit_dialog(state, window, lang, palette))
+        .then(|| edit_dialog(state, home, window, lang, palette))
 }
 
 fn cancel_button<'a>(lang: Language, palette: &Palette) -> Element<'a, Message> {
@@ -261,6 +268,29 @@ fn delete_dialog<'a>(
     .into_element()
 }
 
+/// How many files the export copies; when some hits are gone, it says so.
+fn copies_text(state: &SavedQueries, lang: Language) -> String {
+    let copies = state.copies();
+    let missing = state.results().map_or(0, Results::missing);
+    if missing == 0 {
+        return copies.to_string();
+    }
+    fill_template(
+        lang.text(Msg::SavedQueriesExportCountOf),
+        &[
+            ("{copies}", &copies.to_string()),
+            (
+                "{hits}",
+                &state
+                    .results()
+                    .map_or(0, |results| results.hits.len())
+                    .to_string(),
+            ),
+            ("{missing}", &missing.to_string()),
+        ],
+    )
+}
+
 fn export_dialog<'a>(
     state: &SavedQueries,
     step: &ExportStep,
@@ -297,7 +327,7 @@ fn export_dialog<'a>(
         ))
         .push(page_kit::form_row(
             lang.text(Msg::SavedQueriesExportCount),
-            page_kit::value(state.copies().to_string(), palette),
+            page_kit::sentence(copies_text(state, lang), palette),
             None,
             palette,
         ))
@@ -345,6 +375,7 @@ fn export_dialog<'a>(
 
 fn edit_dialog<'a>(
     state: &SavedQueries,
+    home: &std::path::Path,
     window: Size,
     lang: Language,
     palette: &Palette,
@@ -360,14 +391,18 @@ fn edit_dialog<'a>(
     body = body.push(page_kit::form_row(
         lang.text(Msg::ColumnName),
         page_kit::text_field(
-            "",
+            lang.text(Msg::SavedQueriesNamePlaceholder),
             state.name(),
             NAME_ID,
             Some(|typed| send(SavedQueriesMessage::NameChanged(typed))),
             send(SavedQueriesMessage::Save),
             palette,
         ),
-        None,
+        state
+            .name()
+            .trim()
+            .is_empty()
+            .then(|| page_kit::hint(lang.text(Msg::SavedQueriesNameHint), palette)),
         palette,
     ));
     if let Some(spec) = state.selected_spec() {
@@ -387,8 +422,16 @@ fn edit_dialog<'a>(
             for element in result_rows(results, lang, palette) {
                 body = body.push(element);
             }
-            for element in hit_rows(results, lang, palette) {
+            for element in hit_rows(state, results, home, lang, palette) {
                 body = body.push(element);
+            }
+            if results.gone() > 0 {
+                if let Some(row) = absent_drive_row(results, lang, palette) {
+                    body = body.push(row);
+                }
+                for element in remove_missing_rows(state, results, lang, palette) {
+                    body = body.push(element);
+                }
             }
         }
         None if state.problem().is_none() => {
@@ -396,7 +439,7 @@ fn edit_dialog<'a>(
         }
         None => {}
     }
-    let can_save = !state.is_busy() && (state.unsaved().is_some() || state.name_is_changed());
+    let can_save = !state.is_busy() && !state.name().trim().is_empty() && state.has_change();
     Frame::new(
         lang.text(if creating {
             Msg::SavedQueriesDialogNew
@@ -404,17 +447,22 @@ fn edit_dialog<'a>(
             Msg::SavedQueriesDialogEdit
         }),
         body,
-        DialogSize::Medium,
+        DialogSize::Board,
         window,
         lang,
         palette,
     )
     .buttons(vec![
         cancel_button(lang, palette),
-        kit::button(
+        kit::key_button(
             lang.text(Msg::SavedQueriesSave),
+            "\u{2318}\u{23ce}",
             can_save.then(|| send(SavedQueriesMessage::Save)),
-            Tone::Primary,
+            if can_save {
+                Tone::Primary
+            } else {
+                Tone::Secondary
+            },
             palette,
         ),
     ])
@@ -474,7 +522,7 @@ fn result_rows<'a>(
             page_kit::value(
                 totals
                     .iter()
-                    .map(amount_text)
+                    .map(|amount| format::amount_shown(amount, lang))
                     .collect::<Vec<_>>()
                     .join(" · "),
                 palette,
@@ -491,19 +539,13 @@ fn result_rows<'a>(
             } else {
                 Msg::SavedQueriesSummaryMissingOther
             }),
-            page_kit::cell(vec![
-                page_kit::value_in(missing.to_string(), palette.error),
-                kit::button(
-                    lang.text(if results.missing_shown {
-                        Msg::SavedQueriesHideList
-                    } else {
-                        Msg::SavedQueriesShowList
-                    }),
-                    Some(send(SavedQueriesMessage::ToggleMissing)),
-                    Tone::Secondary,
-                    palette,
-                ),
-            ]),
+            page_kit::count_with_note(
+                missing.to_string(),
+                palette.error,
+                missing_why(results, missing, lang),
+                lang.text(Msg::SavedQueriesStillCounted).to_owned(),
+                palette,
+            ),
             None,
             palette,
         ));
@@ -511,46 +553,86 @@ fn result_rows<'a>(
     rows
 }
 
-/// The first hits, or the missing ones while those are asked for.
-fn hit_rows<'a>(results: &Results, lang: Language, palette: &Palette) -> Vec<Element<'a, Message>> {
-    let shown: Vec<_> = results
-        .hits
-        .iter()
-        .filter(|hit| hit.missing || !results.missing_shown)
-        .collect();
-    if shown.is_empty() {
+/// The first hits, or the missing ones while those are asked for. The cursor row is filled, a
+/// marked one carries a tick before its name.
+fn hit_rows<'a>(
+    state: &SavedQueries,
+    results: &Results,
+    home: &std::path::Path,
+    lang: Language,
+    palette: &Palette,
+) -> Vec<Element<'a, Message>> {
+    let listed = state.listed_hits();
+    if listed.is_empty() {
         return Vec::new();
     }
+    let cursor = state
+        .hit_cursor()
+        .filter(|_| state.edit_focus() == EditFocus::Hits);
     let mut rows = Vec::new();
-    for hit in shown.iter().take(VISIBLE_HITS) {
+    for (at, hit) in listed.iter().enumerate() {
         let file_name = hit
             .path
             .file_name()
             .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let name = format::ellipsize_middle(&file_name, HIT_NAME_CHARS);
         let date_and_sender = [
             hit.fields
                 .date
-                .map(|date| date.format("%Y-%m-%d").to_string()),
+                .map(|date| format::iso_day_in(&date.format("%Y-%m-%d").to_string(), lang)),
             hit.fields.sender.clone(),
         ]
         .into_iter()
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-        rows.push(page_kit::list_row_two(
+        let (right, right_second) = match hit.fields.amount.as_ref() {
+            Some(amount) => (
+                Some(format::amount_shown(amount, lang)),
+                (amount.minor_units < 0).then(|| lang.text(Msg::SavedQueriesHitCredit).to_owned()),
+            ),
+            None => (None, None),
+        };
+        let selected = cursor == Some(at);
+        let line = page_kit::list_row_two(
             RowTwo {
-                primary: format::ellipsize_middle(&file_name, HIT_NAME_CHARS),
-                secondary: date_and_sender,
-                right: hit.fields.amount.as_ref().map(amount_text),
+                primary: if state.is_marked(&hit.path) {
+                    format!("\u{2713} {name}")
+                } else {
+                    name
+                },
+                secondary: if hit.is_on_absent_drive() {
+                    lang.text(Msg::SavedQueriesHitDriveAway).to_owned()
+                } else if hit.missing {
+                    lang.text(Msg::SavedQueriesHitGoneReason).to_owned()
+                } else if date_and_sender.is_empty() {
+                    lang.text(Msg::SavedQueriesHitNoFields).to_owned()
+                } else {
+                    date_and_sender
+                },
+                right,
+                right_second,
+                middle: hit.missing.then(|| missing_place(hit, home, lang)),
                 lead: None,
                 muted: false,
+                action: hit.is_gone().then(|| RowAction {
+                    label: lang.text(Msg::SavedQueriesHitShowFolder).to_owned(),
+                    on_press: send(SavedQueriesMessage::ShowFolderOf(hit.path.clone())),
+                }),
+                action_room: listed.iter().any(|other| other.is_gone()),
             },
-            false,
+            selected,
             None,
             palette,
-        ));
+        );
+        rows.push(line);
     }
-    let left_out = shown.len().saturating_sub(VISIBLE_HITS);
+    let left_out = results
+        .hits
+        .iter()
+        .filter(|hit| hit.missing || results.missing() == 0)
+        .count()
+        .saturating_sub(VISIBLE_HITS);
     if left_out > 0 {
         rows.push(page_kit::hint(
             fill_template(
@@ -571,4 +653,166 @@ fn problem_text(problem: &Problem, lang: Language) -> String {
             &[("{detail}", detail)],
         ),
     }
+}
+
+/// What the missing hits say about themselves, once, behind the figure.
+fn missing_why(results: &Results, missing: usize, lang: Language) -> String {
+    let away = results
+        .hits
+        .iter()
+        .filter(|hit| hit.is_on_absent_drive())
+        .count();
+    let gone = missing - away;
+    if away == 0 {
+        return if gone == 1 {
+            lang.text(Msg::SavedQueriesMissingWhyGoneOne).to_owned()
+        } else {
+            fill_template(
+                lang.text(Msg::SavedQueriesMissingWhyGone),
+                &[("{gone}", &gone.to_string())],
+            )
+        };
+    }
+    fill_template(
+        lang.text(Msg::SavedQueriesMissingWhy),
+        &[("{gone}", &gone.to_string()), ("{away}", &away.to_string())],
+    )
+}
+
+/// The place of a missing hit as a column of two lines: where it was last (with `~` for the home
+/// folder) and when it was last seen.
+fn missing_place(
+    hit: &ncrs_index::QueryHit,
+    home: &std::path::Path,
+    lang: Language,
+) -> (String, String) {
+    let place = hit.path.parent().map_or_else(String::new, |parent| {
+        let folder = format::shown_path(parent, home);
+        if hit.is_on_absent_drive() {
+            return folder;
+        }
+        fill_template(
+            lang.text(Msg::SavedQueriesHitLastPlace),
+            &[("{folder}", &folder)],
+        )
+    });
+    let seen = hit.missing_since.map_or_else(String::new, |since| {
+        fill_template(
+            lang.text(Msg::SavedQueriesHitLastSeen),
+            &[(
+                "{date}",
+                &format::iso_day_in(&since.format("%Y-%m-%d").to_string(), lang),
+            )],
+        )
+    });
+    (place, seen)
+}
+
+/// The name of the drive a path on a drive that is not connected lies on.
+fn drive_name(path: &std::path::Path) -> String {
+    path.components()
+        .filter_map(|part| match part {
+            std::path::Component::Normal(name) => Some(name.to_string_lossy().into_owned()),
+            _ => None,
+        })
+        .nth(1)
+        .unwrap_or_default()
+}
+
+/// The sentence about a drive that is not connected. It sits under the list of hits, above the
+/// box, because the box lies at the end of a long page and its last line is often out of view.
+fn absent_drive_row<'a>(
+    results: &Results,
+    lang: Language,
+    palette: &Palette,
+) -> Option<Element<'a, Message>> {
+    let away = results.hits.iter().find(|hit| hit.is_on_absent_drive())?;
+    Some(page_kit::hint(
+        fill_template(
+            lang.text(Msg::SavedQueriesDriveStillCounts),
+            &[("{drive}", &drive_name(&away.path))],
+        ),
+        palette,
+    ))
+}
+
+/// What may happen to the files that are gone: look where they were, or take them out with the save.
+fn remove_missing_rows<'a>(
+    state: &SavedQueries,
+    results: &Results,
+    lang: Language,
+    palette: &Palette,
+) -> Vec<Element<'a, Message>> {
+    let gone = results.gone();
+    let rows = vec![
+        page_kit::sentence(
+            if gone == 1 {
+                lang.text(Msg::SavedQueriesGoneBoxTitleOne).to_owned()
+            } else {
+                fill_template(
+                    lang.text(Msg::SavedQueriesGoneBoxTitle),
+                    &[("{count}", &gone.to_string())],
+                )
+            },
+            palette,
+        ),
+        page_kit::form_row(
+            lang.text(Msg::SavedQueriesLookLabel),
+            page_kit::hint_around_key(
+                "",
+                "\u{23ce}",
+                lang.text(Msg::SavedQueriesLookFirst).to_owned(),
+                palette,
+            ),
+            None,
+            palette,
+        ),
+        page_kit::form_row(
+            lang.text(Msg::SavedQueriesCleanLabel),
+            kit::labelled_checkbox(
+                if state.remove_missing() {
+                    Check::On
+                } else {
+                    Check::Off
+                },
+                Some(send(SavedQueriesMessage::ToggleRemoveMissing)),
+                Some(&format!(
+                    "{}{}",
+                    if state.edit_focus() == EditFocus::Check {
+                        "\u{25b8} "
+                    } else {
+                        ""
+                    },
+                    fill_template(
+                        lang.text(Msg::SavedQueriesRemoveMissing),
+                        &[("{count}", &state.counted_gone_len().to_string())],
+                    )
+                )),
+                palette,
+            ),
+            Some(
+                Column::new()
+                    .push(page_kit::hint(
+                        lang.text(Msg::SavedQueriesRemoveMissingNote),
+                        palette,
+                    ))
+                    .push(page_kit::hint_around_key(
+                        lang.text(Msg::SavedQueriesMarkHintLead),
+                        "\u{2423}",
+                        lang.text(Msg::SavedQueriesMarkHint).to_owned(),
+                        palette,
+                    ))
+                    .spacing(GAP_S)
+                    .into(),
+            ),
+            palette,
+        ),
+    ];
+    vec![
+        iced::widget::container(Column::with_children(rows).spacing(GAP_S))
+            .padding(GAP_S)
+            .width(iced::Length::Fill)
+            .style(ncrs_ui_kit::theme::outlined(palette))
+            .into(),
+    ]
 }

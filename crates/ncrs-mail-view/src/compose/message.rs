@@ -59,7 +59,6 @@ pub enum Message {
     Keep,
     Discard,
     AskCancel,
-    HermesText,
     OpenSent,
     OpenAccounts,
 }

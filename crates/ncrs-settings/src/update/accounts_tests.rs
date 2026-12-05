@@ -6,11 +6,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use ncrs_ai::Secret;
-use ncrs_config::config::{self, MailKind, MailSecurity};
+use ncrs_config::config::{self, MailKind, MailProvider, MailSecurity};
 use ncrs_config::file_list_tags::FileListTags;
 use ncrs_config::keymap::Keymap;
 use ncrs_i18n::Language;
-use ncrs_mail::{FolderName, InMemoryMailSecrets, MailError, MailSecrets, SecretKind};
+use ncrs_mail::{Detail, FolderName, InMemoryMailSecrets, MailError, MailSecrets, SecretKind};
 
 use super::accounts::{with_account_changed, with_pause_toggled};
 use super::update;
@@ -176,7 +176,7 @@ async fn a_rejected_password_is_worded_with_the_server() {
     let generation = world.card().generation;
     world.send(AccountsMessage::Checked {
         generation,
-        result: Err(MailError::PasswordRejected),
+        result: Err(MailError::PasswordRejected(Detail::default())),
     });
     let error = world.card().error.clone().expect("the failure is shown");
     let words = error_text(&error, "imap.gmail.com", Language::English);
@@ -215,6 +215,7 @@ async fn cancelling_the_wait_ends_it_and_drops_a_late_answer() {
         result: Ok(OutlookTokens {
             access: Secret::new("access".to_owned()),
             refresh: Secret::new("refresh".to_owned()),
+            address: None,
         }),
     });
     assert!(world.card().refresh_token.is_none());
@@ -353,18 +354,6 @@ async fn typing_into_the_repair_row_keeps_the_account_in_its_details() {
 }
 
 #[tokio::test]
-async fn outgoing_mail_follows_the_incoming_server_until_it_is_told_otherwise() {
-    let mut world = World::saved("");
-    world.send(AccountsMessage::Add(MailKind::Imap));
-    world.type_into(AccountField::Host, "mail.firma.example");
-    assert!(world.card().smtp_host.is_empty());
-    world.send(AccountsMessage::OutgoingSame(false));
-    assert_eq!(world.card().smtp_host, "mail.firma.example");
-    world.send(AccountsMessage::OutgoingSame(true));
-    assert!(world.card().smtp_host.is_empty());
-}
-
-#[tokio::test]
 async fn the_remove_question_carries_the_counts() {
     let mut world = World::saved(GMAIL_ACCOUNT);
     world.send(AccountsMessage::AskRemove(ADDRESS.to_owned()));
@@ -432,4 +421,123 @@ async fn the_add_button_opens_its_menu_and_choosing_a_kind_closes_it() {
     let page = world.settings.page.as_ref().unwrap();
     assert!(!page.add_menu_open);
     assert!(page.account.is_some());
+}
+
+#[tokio::test]
+async fn the_address_microsoft_named_is_kept_for_the_dialog() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::Add(MailKind::Outlook));
+    world.type_into(AccountField::Address, ADDRESS);
+    world.send(AccountsMessage::SignIn);
+    let generation = world.card().generation;
+    world.send(AccountsMessage::SignedIn {
+        generation,
+        result: Ok(OutlookTokens {
+            access: Secret::new("access".to_owned()),
+            refresh: Secret::new("refresh".to_owned()),
+            address: Some("real@outlook.test".to_owned()),
+        }),
+    });
+    assert_eq!(
+        world.card().signed_in_address.as_deref(),
+        Some("real@outlook.test")
+    );
+    assert_eq!(
+        crate::accounts::view::signed_in_line(world.card(), 12, Language::English),
+        Some("Signed in as real@outlook.test \u{b7} 12 folders".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn without_a_claim_the_dialog_shows_the_typed_address() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::Add(MailKind::Outlook));
+    world.type_into(AccountField::Address, ADDRESS);
+    world.send(AccountsMessage::SignIn);
+    let generation = world.card().generation;
+    world.send(AccountsMessage::SignedIn {
+        generation,
+        result: Ok(OutlookTokens {
+            access: Secret::new("access".to_owned()),
+            refresh: Secret::new("refresh".to_owned()),
+            address: None,
+        }),
+    });
+    let line = crate::accounts::view::signed_in_line(world.card(), 3, Language::English).unwrap();
+    assert!(line.contains(ADDRESS), "{line}");
+}
+
+#[tokio::test]
+async fn signing_in_again_to_a_saved_account_keeps_the_sign_in_without_save() {
+    let mut world = World::saved(&format!(
+        "[[mail.account]]\nid = \"{ADDRESS}\"\naddress = \"{ADDRESS}\"\nkind = \"outlook\"\n"
+    ));
+    world.send(AccountsMessage::Edit(ADDRESS.to_owned()));
+    world.send(AccountsMessage::SignIn);
+    let generation = world.card().generation;
+    world.send(AccountsMessage::SignedIn {
+        generation,
+        result: Ok(OutlookTokens {
+            access: Secret::new("access".to_owned()),
+            refresh: Secret::new("refresh".to_owned()),
+            address: None,
+        }),
+    });
+    assert_eq!(world.card().phase, Phase::Checking);
+    let check_generation = world.card().generation;
+    world.send(AccountsMessage::Checked {
+        generation: check_generation,
+        result: Ok(World::folders()),
+    });
+    let kept = world
+        .secrets
+        .get(ADDRESS, SecretKind::RefreshToken)
+        .unwrap();
+    assert_eq!(kept.as_deref().map(String::as_str), Some("refresh"));
+    assert_eq!(world.card().announce.as_deref(), Some(ADDRESS));
+}
+
+#[tokio::test]
+async fn a_known_address_fills_in_the_provider_and_an_unknown_one_opens_the_servers() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::Add(MailKind::Imap));
+    world.type_into(AccountField::Address, "anna@gmx.de");
+    assert_eq!(world.card().provider, Some(MailProvider::Gmx));
+    assert_eq!(world.card().host, "imap.gmx.net");
+    assert_eq!(world.card().smtp_host, "mail.gmx.net");
+    assert!(!world.card().servers_open);
+    world.type_into(AccountField::Address, "anna@firma.example");
+    assert_eq!(world.card().provider, None);
+    assert!(world.card().host.is_empty());
+    assert!(world.card().servers_open);
+}
+
+#[tokio::test]
+async fn a_typed_server_stops_the_address_from_choosing_the_provider() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::Add(MailKind::Imap));
+    world.type_into(AccountField::Address, "anna@firma.example");
+    world.type_into(AccountField::Host, "mail.firma.example");
+    world.type_into(AccountField::Address, "anna@gmx.de");
+    assert_eq!(world.card().provider, None);
+    assert_eq!(world.card().host, "mail.firma.example");
+}
+
+#[tokio::test]
+async fn enter_password_again_empties_the_field_and_the_failure() {
+    let mut world = World::saved("");
+    world.send(AccountsMessage::Add(MailKind::Imap));
+    world.type_into(AccountField::Password, "wrong");
+    world
+        .settings
+        .page
+        .as_mut()
+        .unwrap()
+        .account
+        .as_mut()
+        .unwrap()
+        .error = Some(MailError::PasswordRejected(Detail::default()));
+    world.send(AccountsMessage::ReenterPassword);
+    assert!(world.card().error.is_none());
+    assert!(world.card().field(AccountField::Password).is_empty());
 }

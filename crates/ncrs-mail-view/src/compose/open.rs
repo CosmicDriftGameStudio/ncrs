@@ -2,14 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
-use iced::widget::text_editor;
 use iced::Task;
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::format::{clock_minutes, day_with_weekday};
 
 use super::addresses::{bare_address, parse_lenient, shown_recipient, Recipient};
 use super::message::Message as ComposeMessage;
-use super::state::{Attachment, Compose, Editor, Phase, Quote};
+use super::state::{Attachment, Compose, Phase, Quote};
 use crate::ctx::Ctx;
 use crate::message::{Message, Scope};
 use crate::source::Mailbox;
@@ -224,59 +223,4 @@ pub fn open_files(files: Vec<PathBuf>, ctx: &Ctx) -> (State, Task<Message>) {
     let focus = start_files(&mut state, files, ctx);
     let boxes = job_task(ctx, Job::Boxes);
     (state, Task::batch([boxes, focus]))
-}
-
-/// What Hermes needs to write the text of the form.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ComposeFacts {
-    pub account: String,
-    /// The account as the user knows it: name and address.
-    pub from: String,
-    pub to: String,
-    pub subject: String,
-    pub replied_text: Option<String>,
-    pub attachment_names: Vec<String>,
-    /// The text field already holds something the user wrote.
-    pub has_text: bool,
-}
-
-pub fn compose_facts(state: &State) -> Option<ComposeFacts> {
-    let form = state.compose.as_ref()?;
-    let from = state
-        .mailboxes
-        .iter()
-        .find(|mailbox| mailbox.account == form.account)
-        .map_or_else(
-            || form.account.clone(),
-            |mailbox| format!("{} {}", mailbox.account_label, mailbox.address),
-        );
-    Some(ComposeFacts {
-        account: form.account.clone(),
-        from,
-        to: [recipients_text(&form.to), form.to_input.trim().to_owned()]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(", "),
-        subject: form.subject.trim().to_owned(),
-        replied_text: form.replied_text.clone(),
-        attachment_names: form
-            .attachments
-            .iter()
-            .map(|file| file.name.clone())
-            .collect(),
-        has_text: form.has_text(),
-    })
-}
-
-/// Hermes' text goes into the text field.
-pub fn set_compose_text(state: &mut State, text: String) {
-    let Some(form) = state.compose.as_mut() else {
-        return;
-    };
-    form.editor = Editor(text_editor::Content::with_text(&text));
-    form.dirty = true;
-    if matches!(form.phase, Phase::NotSent { .. }) {
-        form.phase = Phase::Editing;
-    }
 }

@@ -185,7 +185,9 @@ pub fn load_states(hermes: &Hermes, ctx: &Ctx<'_>) -> Task<Message> {
 /// What Enter presses in the question that is up.
 fn answer_of(question: Option<&TargetQuestion>) -> Option<TargetsMessage> {
     Some(match question? {
-        TargetQuestion::Remove(_) => TargetsMessage::ConfirmRemove,
+        TargetQuestion::Remove(_) | TargetQuestion::RemoveSource(_) => {
+            TargetsMessage::ConfirmRemove
+        }
         TargetQuestion::Confirm(asked) if asked.confirm_focused => TargetsMessage::ConfirmAnyway,
         TargetQuestion::Confirm(_) => TargetsMessage::CancelQuestion,
     })
@@ -469,6 +471,11 @@ fn sources_without(hermes: &Hermes, id: &ncrs_index::TargetId) -> Vec<SortSource
 }
 
 fn confirm_remove(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
+    if let Some(TargetQuestion::RemoveSource(asked)) = &hermes.target_removal {
+        let index = asked.index;
+        hermes.target_removal = None;
+        return super::sorting::remove(hermes, index, ctx, actions);
+    }
     let Some(TargetQuestion::Remove(removal)) = hermes.target_removal.as_mut() else {
         return Task::none();
     };

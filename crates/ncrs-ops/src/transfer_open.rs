@@ -41,6 +41,18 @@ pub fn conflicts_task(dialog: &TransferDialog) -> Task<TransferDialogMessage> {
     }
     let (id, edit, stop) = (dialog.id(), dialog.edit(), dialog.conflicts_stop_flag());
     let (sources, target) = (dialog.sources().to_vec(), dialog.target_path());
+    if ncrs_fs::archive::locate_in_archive(&target).is_none() {
+        return Task::perform(
+            tokio::task::spawn_blocking(move || {
+                transfer::same_names::find_same_names(&sources, &target, &stop)
+            }),
+            move |found| TransferDialogMessage::SameNamesFound {
+                dialog: id,
+                edit,
+                names: found.unwrap_or_default(),
+            },
+        );
+    }
     Task::perform(
         tokio::task::spawn_blocking(move || transfer::count_conflicts(&sources, &target, &stop)),
         move |counted| TransferDialogMessage::ConflictsCounted {

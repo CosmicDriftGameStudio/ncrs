@@ -108,36 +108,41 @@ impl Drop for StopOnDrop {
     }
 }
 
-/// Gmail syncs `All Mail` only and the inbox is a label of it, so what the sync reads there
-/// counts for every folder the tab watches.
-fn is_watched(account: &MailAccount, read: &str, watched: &str) -> bool {
-    account.kind == MailKind::Gmail || read == watched
+/// Gmail syncs `All Mail` only and the inbox is a label of it, so what the sync reads there is
+/// told as the inbox, the folder the filing and the tab look at.
+const GMAIL_INBOX: &str = "INBOX";
+
+fn folder_told(account: &MailAccount, read: String) -> String {
+    if account.kind == MailKind::Gmail {
+        GMAIL_INBOX.to_owned()
+    } else {
+        read
+    }
 }
 
-fn event_of(event: SyncEvent, account: &MailAccount, folder: &str) -> Option<MailEvent> {
+fn event_of(event: SyncEvent, account: &MailAccount) -> MailEvent {
     match event {
         SyncEvent::Progress {
-            folder: read,
+            folder,
             done,
             total,
-        } => is_watched(account, &read, folder).then(|| {
-            MailEvent::Progress(SyncProgress {
-                account: account.id.clone(),
-                folder: folder.to_owned(),
-                done,
-                of: total,
-            })
+        } => MailEvent::Progress(SyncProgress {
+            account: account.id.clone(),
+            folder: folder_told(account, folder),
+            done,
+            of: total,
         }),
-        SyncEvent::Changed { folder: changed } => {
-            is_watched(account, &changed, folder).then(|| MailEvent::Changed {
-                account: account.id.clone(),
-                folder: folder.to_owned(),
-            })
-        }
-        SyncEvent::Failed(error) => Some(MailEvent::Failed {
+        SyncEvent::Changed { folder } => MailEvent::Changed {
+            account: account.id.clone(),
+            folder: folder_told(account, folder),
+        },
+        SyncEvent::Online => MailEvent::Online {
+            account: account.id.clone(),
+        },
+        SyncEvent::Failed(error) => MailEvent::Failed {
             account: account.id.clone(),
             error: source_error(&error, account),
-        }),
+        },
     }
 }
 
@@ -227,7 +232,7 @@ impl MailSource for LiveSource {
         sending::address_suggestions(self, prefix)
     }
 
-    fn watch(&self, account: &str, folder: &str) -> BoxStream<'static, MailEvent> {
+    fn watch(&self, account: &str, _folder: &str) -> BoxStream<'static, MailEvent> {
         let Ok(found) = self.account(account) else {
             return iced::futures::stream::empty().boxed();
         };
@@ -235,7 +240,6 @@ impl MailSource for LiveSource {
             return iced::futures::stream::empty().boxed();
         }
         let watched = found.clone();
-        let watched_folder = folder.to_owned();
         let (stop, signal): (_, StopSignal) = tokio::sync::watch::channel(false);
         let guard = StopOnDrop(stop);
         let path = self.index_path.clone();
@@ -248,9 +252,9 @@ impl MailSource for LiveSource {
             signal,
         );
         events
-            .filter_map(move |event| {
+            .map(move |event| {
                 let _alive = &guard;
-                std::future::ready(event_of(event, &watched, &watched_folder))
+                event_of(event, &watched)
             })
             .boxed()
     }

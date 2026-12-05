@@ -14,12 +14,15 @@ use ncrs_priority::{set_current_thread_priority, ThreadPriority};
 use crate::clock::Clock;
 use crate::load::Load;
 use crate::step::{Item, Step, StepOutcome};
+use crate::steps::NO_TEXT;
 
+mod failure;
 mod gone;
 mod handle;
 mod snapshot;
 mod state;
 mod worker;
+pub use failure::FailureKind;
 use gone::GoneQueue;
 use handle::forward_watch_events;
 use snapshot::ChangeLog;
@@ -30,6 +33,7 @@ pub use snapshot::{
 use worker::worker_main;
 
 const PANIC_MESSAGE: &str = "the step stopped unexpectedly";
+const CANNOT_BE_CHECKED: &str = "cannot be checked";
 /// Never shown in practice: items only ever name a registered step.
 const UNKNOWN_STEP: &str = "unknown";
 

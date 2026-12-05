@@ -3,10 +3,10 @@
 //! reason, the step that helps.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, row, text, Column, Space};
+use iced::widget::{column, container, row, text, Column, Row, Space};
 use iced::{alignment, Color, Element, Length, Padding};
 
-use crate::kit::{self, text_link, Icon};
+use crate::kit::{self, Icon, Tone};
 use crate::palette::Palette;
 use crate::popup_menu::{menu_entry_colors, menu_item};
 use crate::theme::{self, font_size, spacing};
@@ -15,7 +15,7 @@ use crate::theme::{self, font_size, spacing};
 const STEP_INDENT: f32 = 21.0;
 const PICK_HEIGHT_PAD: f32 = 2.0;
 
-/// The frame: `name` in bold on the left, the filed tick and, for a file with a mail, the
+/// The frame: `name` in bold on the left and, for a file with a mail, the filed tick and the
 /// envelope on the right; `lines` below.
 pub fn file_mail_box<'a, M: Clone + 'a>(
     name: &str,
@@ -23,11 +23,13 @@ pub fn file_mail_box<'a, M: Clone + 'a>(
     lines: Vec<Element<'a, M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut marks = row![kit::icon(Icon::CircleCheck, palette.success)]
+    let mut marks = row![]
         .spacing(spacing::XS)
         .align_y(alignment::Vertical::Center);
     if has_mail_mark {
-        marks = marks.push(kit::icon(Icon::Mail, palette.dim_text));
+        marks = marks
+            .push(kit::icon(Icon::CircleCheck, palette.success))
+            .push(kit::icon(Icon::Mail, palette.dim_text));
     }
     let head = row![
         text(name.to_owned())
@@ -59,7 +61,8 @@ pub fn mail_box_dim<'a, M: 'a>(content: String, palette: &Palette) -> Element<'a
         .into()
 }
 
-/// The reason: an icon, the sentence in `ink` and a dim tail.
+/// The reason: an icon, the sentence in `ink` and, below it under the sentence, a dim tail
+/// that wraps inside the box.
 pub fn mail_box_reason<'a, M: 'a>(
     icon: Icon,
     icon_ink: Color,
@@ -68,7 +71,7 @@ pub fn mail_box_reason<'a, M: 'a>(
     dim_tail: Option<String>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut line = row![
+    let line = row![
         kit::icon(icon, icon_ink),
         text(content)
             .size(font_size::BODY)
@@ -77,33 +80,45 @@ pub fn mail_box_reason<'a, M: 'a>(
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
-    if let Some(tail) = dim_tail {
-        line = line.push(
-            text(format!("· {tail}"))
+    let Some(tail) = dim_tail else {
+        return line.into();
+    };
+    column![
+        line,
+        container(
+            text(tail)
                 .size(font_size::BODY)
                 .color(palette.dim_text)
-                .wrapping(Wrapping::None),
-        );
-    }
-    line.into()
+                .wrapping(Wrapping::Word),
+        )
+        .padding(Padding::ZERO.left(STEP_INDENT)),
+    ]
+    .into()
 }
 
-/// The steps that help, as links separated by a dim dot.
+/// The steps that help, as buttons that wrap to a second line when the box is narrow. A step
+/// that cannot be taken back is drawn in the danger tone.
 pub fn mail_box_steps<'a, M: Clone + 'a>(
-    steps: Vec<(String, M)>,
+    steps: Vec<(String, M, Tone)>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut line = row![]
+    let line =
+        Row::with_children(steps.into_iter().map(|(label, on_press, tone)| {
+            kit::small_button(&label, Some(on_press), tone, palette)
+        }))
         .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center);
-    for (index, (label, on_press)) in steps.into_iter().enumerate() {
-        if index > 0 {
-            line = line.push(text("·").size(font_size::BODY).color(palette.dim_text));
-        }
-        line = line.push(text_link(label, on_press, palette));
-    }
+        .align_y(alignment::Vertical::Center)
+        .wrap()
+        .vertical_spacing(spacing::XS);
     container(line)
         .padding(Padding::ZERO.left(STEP_INDENT))
+        .into()
+}
+
+/// `line` set apart from the lines above it, for a second subject in the box.
+pub fn mail_box_apart<'a, M: 'a>(line: Element<'a, M>) -> Element<'a, M> {
+    container(line)
+        .padding(Padding::ZERO.top(spacing::M))
         .into()
 }
 
@@ -178,7 +193,10 @@ mod tests {
                 &palette,
             ),
             mail_box_steps(
-                vec![("Read".to_owned(), 1), ("Remove".to_owned(), 2)],
+                vec![
+                    ("Read".to_owned(), 1, Tone::Secondary),
+                    ("Remove".to_owned(), 2, Tone::Danger),
+                ],
                 &palette,
             ),
             mail_box_pick(

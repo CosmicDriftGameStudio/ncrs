@@ -50,10 +50,17 @@ pub fn view<'a>(
             lang.text(Msg::DeleteConfirmPermanent),
         )
     } else {
-        (
-            lang.text(Msg::DeleteTitleTrash),
-            lang.text(Msg::DeleteConfirmTrash),
-        )
+        if cfg!(target_os = "windows") {
+            (
+                lang.text(Msg::DeleteTitleTrashWindows),
+                lang.text(Msg::DeleteConfirmTrashWindows),
+            )
+        } else {
+            (
+                lang.text(Msg::DeleteTitleTrash),
+                lang.text(Msg::DeleteConfirmTrash),
+            )
+        }
     };
 
     let line_chars = frame::content_chars(SIZE, window, 0.0);
@@ -69,11 +76,32 @@ pub fn view<'a>(
     let mut content = column![names].spacing(spacing::LINE_GAP);
     if permanent {
         content = content.push(kit::error_line(
-            lang.text(Msg::DeleteWarningPermanent),
+            lang.text(if cfg!(target_os = "windows") {
+                Msg::DeleteWarningPermanentWindows
+            } else {
+                Msg::DeleteWarningPermanent
+            }),
             palette,
         ));
     }
 
+    if !permanent {
+        content = content.push(kit::dim(
+            lang.text(if cfg!(target_os = "windows") {
+                Msg::DeleteNoteTrashWindows
+            } else {
+                Msg::DeleteNoteTrash
+            })
+            .to_owned(),
+            palette,
+        ));
+    }
+
+    let confirm_tone = if permanent {
+        Tone::Danger
+    } else {
+        Tone::Primary
+    };
     let mut frame = Frame::new(title, content, SIZE, window, lang, palette);
     if !permanent {
         frame = frame.title_theme(lang.futurama_name(FuturamaName::ActionDelete));
@@ -99,14 +127,14 @@ pub fn view<'a>(
                 kit::enter_button(
                     confirm_label,
                     Some(OpsMessage::DeleteConfirm),
-                    Tone::Danger,
+                    confirm_tone,
                     palette,
                 )
             } else {
                 kit::button(
                     confirm_label,
                     Some(OpsMessage::DeleteConfirm),
-                    Tone::Danger,
+                    confirm_tone,
                     palette,
                 )
             },
@@ -117,5 +145,6 @@ pub fn view<'a>(
             enter: !permanent,
             tab: true,
         })
+        .tab_between_buttons()
         .into_element()
 }

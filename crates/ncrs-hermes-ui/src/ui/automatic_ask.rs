@@ -115,7 +115,7 @@ pub fn inline<'a>(
             ),
             Msg::ActivityAskNoteEarly,
             Msg::RulesAutomaticConfirmAnyway,
-            Msg::DialogCancel,
+            Msg::ActivityAskKeepWithOk,
         )
     };
     inline_question(
@@ -127,7 +127,7 @@ pub fn inline<'a>(
             },
             title,
             detail: None,
-            lines: Vec::new(),
+            lines: vec![lang.text(Msg::ActivityAskNoteEarly).to_owned()],
             fine_print: {
                 let mut lines = Vec::new();
                 if enough && earlier_mails > 0 {
@@ -136,19 +136,21 @@ pub fn inline<'a>(
                         &[("{count}", &earlier_mails.to_string())],
                     ));
                 }
-                lines.push(lang.text(note).to_owned());
+                if enough {
+                    lines.push(lang.text(note).to_owned());
+                }
                 lines
             },
+            head_link: None,
             note: None,
             buttons: vec![
-                kit::key_button(
+                kit::button(lang.text(yes), Some(answer(true)), Tone::Secondary, palette),
+                kit::enter_button(
                     lang.text(later),
-                    "Esc",
                     Some(answer(false)),
-                    Tone::Secondary,
+                    Tone::Primary,
                     palette,
                 ),
-                kit::enter_button(lang.text(yes), Some(answer(true)), Tone::Primary, palette),
             ],
         },
         palette,

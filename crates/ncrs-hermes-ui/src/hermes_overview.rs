@@ -33,8 +33,10 @@ pub enum ModuleState {
     /// Rebuilt after a setting changed, or still opening the index.
     Starting,
     Ready,
-    /// One of its own cards waits for an answer: encryption, the recovery key
-    /// shown, the unencrypted file.
+    /// There is no index yet; it is made when the user has set it up.
+    NoIndex,
+    /// One of its own cards waits for an answer: the recovery key shown, the
+    /// unencrypted file.
     WaitsForYou,
     KeyMissing,
     Failed,
@@ -50,9 +52,8 @@ impl ModuleState {
         match phase {
             Phase::Starting => Self::Starting,
             Phase::Ready => Self::Ready,
-            Phase::AskEncryption { .. }
-            | Phase::ShowRecoveryKey { .. }
-            | Phase::PlainFileWarning => Self::WaitsForYou,
+            Phase::AskEncryption { .. } => Self::NoIndex,
+            Phase::ShowRecoveryKey { .. } | Phase::PlainFileWarning => Self::WaitsForYou,
             Phase::AskRecoveryKey { .. } => Self::KeyMissing,
             Phase::FromNewerVersion | Phase::Failed(_) => Self::Failed,
             Phase::Dismissed => Self::Dismissed,

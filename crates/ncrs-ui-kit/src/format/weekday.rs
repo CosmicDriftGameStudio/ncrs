@@ -35,3 +35,16 @@ pub fn stamp_with_weekday(time: Option<SystemTime>, lang: Language) -> String {
 pub fn day_with_weekday(time: Option<SystemTime>, lang: Language) -> String {
     with_weekday(time, lang.text(Msg::FormatDayWithWeekday), lang)
 }
+
+/// `Do 3.12.`: the short weekday and the day without the year, for an ISO day.
+pub fn weekday_day_short_in(day: &str, lang: Language) -> String {
+    let Ok(parsed) = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d") else {
+        return day.to_owned();
+    };
+    let weekday = lang
+        .text(Msg::FormatWeekdaysShort)
+        .split(',')
+        .nth(parsed.weekday().num_days_from_monday() as usize)
+        .unwrap_or_default();
+    format!("{weekday} {}", super::iso_day_short_in(day, lang))
+}

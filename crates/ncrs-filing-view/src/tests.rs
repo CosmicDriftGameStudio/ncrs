@@ -148,6 +148,7 @@ impl Setup {
             access: Some(self.access.clone()),
             mail_server: None,
             mail_accounts: Vec::new(),
+            explanation_hidden: false,
         }
     }
 
@@ -315,6 +316,7 @@ fn without_the_index_the_tab_says_so() {
         access: None,
         mail_server: None,
         mail_accounts: Vec::new(),
+        explanation_hidden: false,
     };
     let _none = open(&mut state, setup.source(), true, &ctx);
     assert_eq!(
@@ -371,8 +373,8 @@ fn every_row_says_what_happens_and_what_can_be_done() {
     setup.plan_again(&mut state);
     state.session.as_mut().unwrap().outcome = None;
     let place = Path::new("Invoices").join("A1.txt").display().to_string();
-    assert_eq!(what(&state, "a.txt"), format!("Invoices → T1 {place}"));
-    assert_eq!(what(&state, "both.txt"), "passt in T1 und T2");
+    assert_eq!(what(&state, "a.txt"), format!("Invoices → Z1 {place}"));
+    assert_eq!(what(&state, "both.txt"), "passt in Z1 und Z2");
     assert_eq!(what(&state, "none.txt"), LANG.text(Msg::SortingStateNoRule));
     assert_eq!(
         what(&state, "blank.txt"),
@@ -381,7 +383,7 @@ fn every_row_says_what_happens_and_what_can_be_done() {
     let there = Path::new("Invoices").join("OLD.txt").display().to_string();
     assert_eq!(
         what(&state, "copied.txt"),
-        format!("= schon da: T1 {there}")
+        format!("= schon da: Z1 {there}")
     );
 
     assert!(links(&state, "a.txt").is_empty());
@@ -399,7 +401,7 @@ fn every_row_says_what_happens_and_what_can_be_done() {
             "1 schon da",
             "1 ohne passende Regel",
             "1 ohne Text",
-            "1 in T1 und T2"
+            "1 in Z1 und Z2"
         ]
     );
 }
@@ -443,7 +445,7 @@ fn the_button_hands_the_run_over_and_no_second_one_starts() {
     assert!(matches!(message, Message::File(LocationTransfer::Move)));
     let (_dropped_run, action) = update(&mut state, message, &setup.ctx());
     assert_eq!(action, None);
-    assert_eq!(texts(&state), ["0 von 1 werden einsortiert …"]);
+    assert_eq!(texts(&state), ["0 von 1 werden einsortiert…"]);
     assert!(!session(&state).can_file());
 
     select(&mut state, "a.txt", &setup.ctx());

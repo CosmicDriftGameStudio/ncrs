@@ -130,22 +130,89 @@ pub fn warning_line<'a, M: Clone + 'a>(
         .into()
 }
 
-/// A notice that is neither an error nor plain text: an outlined box with its
-/// line in the text color, like the warning that a name is taken.
+/// A notice that is neither an error nor plain text: a warning sign and its
+/// line in the text color, in a box outlined in the error color so that it does
+/// not look like an input field.
 pub fn warning_box<'a, M: Clone + 'a>(
     content: impl IntoFragment<'a>,
     palette: &Palette,
 ) -> Element<'a, M> {
     container(
-        text(content)
-            .size(font_size::BODY)
-            .color(palette.text)
-            .wrapping(Wrapping::Word),
+        row![
+            super::icon(super::Icon::TriangleAlert, palette.error),
+            text(content)
+                .size(font_size::BODY)
+                .color(palette.text)
+                .width(Length::Fill)
+                .wrapping(Wrapping::Word),
+        ]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center),
     )
     .padding([spacing::XS, spacing::M])
     .width(Length::Fill)
-    .style(theme::outlined_in(palette.dim_text))
+    .style(theme::outlined_in(palette.error))
     .into()
+}
+
+/// [`warning_box`] with the first sentence bold and what to do next on its own dim line.
+pub fn warning_box_with_next<'a, M: Clone + 'a>(
+    sentence: String,
+    next: String,
+    palette: &Palette,
+) -> Element<'a, M> {
+    container(
+        row![
+            super::icon(super::Icon::TriangleAlert, palette.error),
+            column![
+                text(sentence)
+                    .size(font_size::BODY)
+                    .font(crate::APP_FONT_BOLD)
+                    .color(palette.text)
+                    .width(Length::Fill)
+                    .wrapping(Wrapping::Word),
+                text(next)
+                    .size(font_size::BODY)
+                    .color(palette.dim_text)
+                    .width(Length::Fill)
+                    .wrapping(Wrapping::Word),
+            ]
+            .spacing(spacing::XS),
+        ]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center),
+    )
+    .padding([spacing::XS, spacing::M])
+    .width(Length::Fill)
+    .style(theme::outlined_in(palette.error))
+    .into()
+}
+
+/// A framed note that is no error: the text on the plain ground in a quiet frame.
+pub fn note_box<'a, M: Clone + 'a>(
+    content: impl IntoFragment<'a>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    note_box_of(
+        text(content)
+            .size(font_size::BODY)
+            .color(palette.text)
+            .width(Length::Fill)
+            .wrapping(Wrapping::Word),
+        palette,
+    )
+}
+
+/// [`note_box`] around any content: a table, a list.
+pub fn note_box_of<'a, M: Clone + 'a>(
+    content: impl Into<Element<'a, M>>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    container(content)
+        .padding([spacing::XS, spacing::M])
+        .width(Length::Fill)
+        .style(theme::note_surface(palette))
+        .into()
 }
 
 /// How far a job is, `0.0` to `1.0`, as a thin bar.
@@ -284,8 +351,8 @@ pub fn panel_frame<'a, M: 'a>(
         .into()
 }
 
-/// A paragraph that can be pressed, in the accent: the name of a row that
-/// opens what it names.
+/// A paragraph that can be pressed, in the link color (the lilac, never the
+/// yellow of the focus): the name of a row that opens what it names.
 pub fn text_link<'a, M: Clone + 'a>(
     content: impl IntoFragment<'a>,
     on_press: M,
@@ -293,13 +360,78 @@ pub fn text_link<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let name = text(content)
         .size(font_size::BODY)
-        .color(palette.accent)
+        .color(palette.border)
         .wrapping(Wrapping::Word);
     button(name)
         .padding(0)
         .on_press(on_press)
         .style(theme::named_link_button(palette))
         .into()
+}
+
+/// A name in the text color with an underline that opens something when pressed; for a name
+/// that stands in a sentence, where the link color would hardly be told from the words.
+pub fn underlined_link<'a, M: Clone + 'a>(
+    content: String,
+    on_press: M,
+    palette: &Palette,
+) -> Element<'a, M> {
+    use iced::widget::{rich_text, span};
+    let name = rich_text::<(), M, iced::Theme, iced::Renderer>([span(content)
+        .color(palette.text)
+        .underline(true)])
+    .size(font_size::BODY);
+    button(name)
+        .padding(0)
+        .on_press(on_press)
+        .style(theme::named_link_button(palette))
+        .into()
+}
+
+/// A paragraph with one part of it in bold, for a number the sentence is about.
+pub fn paragraph_with_bold<'a, M: Clone + 'a>(
+    before: String,
+    bold: String,
+    after: String,
+    palette: &Palette,
+) -> Element<'a, M> {
+    use iced::widget::{rich_text, span};
+    let ink = palette.text;
+    rich_text::<(), M, iced::Theme, iced::Renderer>([
+        span(before).color(ink),
+        span(bold).color(ink).font(crate::APP_FONT_BOLD),
+        span(after).color(ink),
+    ])
+    .size(font_size::BODY)
+    .wrapping(Wrapping::Word)
+    .into()
+}
+
+/// The head of a part that folds: an arrow that points down while it is open, right while it is
+/// closed, then the label, dim; pressing it sends `on_press`.
+pub fn fold_head<'a, M: Clone + 'a>(
+    label: String,
+    open: bool,
+    on_press: M,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let arrow = if open { "\u{25be}" } else { "\u{25b8}" };
+    let shown = |content: String| -> Element<'a, M> {
+        text(content)
+            .size(font_size::BODY)
+            .color(palette.dim_text)
+            .wrapping(Wrapping::None)
+            .into()
+    };
+    button(
+        row![shown(arrow.to_owned()), shown(label)]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center),
+    )
+    .padding(0)
+    .on_press(on_press)
+    .style(theme::named_link_button(palette))
+    .into()
 }
 
 /// One setting: its title, the name of the theme it belongs to and a

@@ -16,10 +16,12 @@ use std::time::Duration;
 
 use iced::Size;
 use ncrs_i18n::Language;
-use ncrs_mail_view::{sync_head_text, MailEvent, MailKeys, Message, Scope, SyncProgress, ViewCtx};
+use ncrs_mail_view::{
+    list_job, sync_head_text, MailEvent, MailKeys, Message, Scope, SyncProgress, ViewCtx,
+};
 use ncrs_ui_kit::palette::ThemePreset;
 
-use common::{ctx_of, now, send, since, tab_on, Fake, INBOX, PRIVAT};
+use common::{answer, ctx_of, now, send, since, tab_on, Fake, INBOX, INVOICES, PRIVAT};
 
 fn progress(done: usize) -> Message {
     Message::Event(MailEvent::Progress(SyncProgress {
@@ -84,22 +86,51 @@ fn the_head_line_counts_the_folder_the_account_and_the_new_mails() {
         space_key: "",
         home: std::path::Path::new("/Users/marc"),
         plan_sources: &[],
+        targets: &[],
         panel_active: true,
+        explanation_hidden: false,
     };
     assert_eq!(sync_head_text(&state, view_ctx), None);
 
     send(&mut state, progress(412), &ctx);
-    let inbox = state.mailbox_of(PRIVAT, INBOX).unwrap();
-    let folders = state
-        .mailboxes()
-        .iter()
-        .filter(|mailbox| mailbox.account == PRIVAT)
-        .count();
-    let expected = format!(
-        "bisher {} im {} \u{b7} 412 in {folders} Ordnern \u{b7} {} neu",
-        ncrs_ui_kit::format::grouped(inbox.total as u64, Language::German),
-        inbox.folder_label,
-        inbox.unread
-    );
+    let unread = state.mailbox_of(PRIVAT, INBOX).unwrap().unread;
+    let expected = format!("412 Mails geladen \u{b7} {unread} neu");
     assert_eq!(sync_head_text(&state, view_ctx), Some(expected));
+}
+
+#[test]
+fn the_list_shows_the_mails_of_a_first_read_as_they_arrive() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let before = state.generation;
+
+    send(&mut state, progress(25), &ctx);
+    assert!(
+        state.is_loading(),
+        "the stored mails are read into the list"
+    );
+    assert_eq!(state.generation, before + 1);
+
+    send(&mut state, progress(50), &ctx);
+    assert_eq!(
+        state.generation,
+        before + 1,
+        "a reload still running is not replaced"
+    );
+
+    let job = list_job(&state);
+    answer(&mut state, job, &fake, &ctx);
+    assert!(!state.is_loading());
+
+    let other_folder = Message::Event(MailEvent::Progress(SyncProgress {
+        account: PRIVAT.to_owned(),
+        folder: INVOICES.to_owned(),
+        done: 25,
+        of: 300,
+    }));
+    send(&mut state, other_folder, &ctx);
+    assert!(
+        !state.is_loading(),
+        "a folder the tab does not show leaves the list alone"
+    );
 }

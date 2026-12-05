@@ -19,6 +19,7 @@ mod conflicts;
 mod once;
 mod plan;
 mod planned_file;
+mod reread;
 mod run;
 mod try_rule;
 
@@ -26,6 +27,7 @@ pub use conflicts::{attachments_per_rule, rules_on_the_same_mail};
 pub use once::{file_mail_once, FileOnceError};
 pub use plan::{automatic_entries, plan_mail, plan_mail_with, MailCandidate};
 pub use planned_file::{planned_files, PlannedFile};
+pub use reread::reread_mail;
 pub use run::{run_mail, undo_mail_item, undo_mail_run};
 pub use try_rule::{try_mail_rule, MailTry, TriedMail};
 
@@ -132,6 +134,18 @@ pub struct MailRunAttachment {
     pub hash: ContentHash,
     /// Below the folder of each target, with the file name.
     pub places: Vec<(TargetId, PathBuf)>,
+    /// What to do when another file with other content lies at a place; `None` leaves the
+    /// mail alone then.
+    pub on_taken: Option<NameAnswer>,
+}
+
+/// The user's answer to a name that another file has taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameAnswer {
+    /// The attachment is filed beside it as "Name (2).pdf".
+    Suffix,
+    /// The file that lies there goes to the trash first; the undo of the run puts it back.
+    Replace,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -143,8 +157,12 @@ pub enum MailOutcome {
         moved: bool,
         placed: Vec<PathBuf>,
     },
-    /// The mail or an attachment is not what the plan saw. Nothing was written.
-    ChangedSincePlan,
+    /// The mail is no longer in the folder the plan found it in. Nothing was written.
+    MovedAway,
+    /// The server no longer has the mail or the attachment. Nothing was written.
+    GoneOnServer,
+    /// An attachment differs from the one the plan saw. Nothing was written.
+    AttachmentChanged,
     /// The first place that was not filed; places before it may be. The mail
     /// stays where it is.
     Incomplete(PlaceOutcome),

@@ -14,6 +14,7 @@ use ncrs_fs::transfer::{Counting, Progress};
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::DocumentId;
 use ncrs_intake::{canonical_path, LocationTransfer, SortSource};
+use ncrs_ui_kit::format::target_number;
 
 use crate::state::Change;
 use crate::texts::{say, wait_reason};
@@ -143,7 +144,7 @@ pub fn run_error_text(lang: Language, access: &SortingAccess, err: &RunError) ->
                     let number = targets
                         .iter()
                         .position(|target| target.id == *id)
-                        .map_or_else(|| id.to_string(), |index| format!("T{}", index + 1));
+                        .map_or_else(|| id.to_string(), |index| target_number(index, lang));
                     waiting_line(lang, &number, *reason)
                 })
                 .collect();

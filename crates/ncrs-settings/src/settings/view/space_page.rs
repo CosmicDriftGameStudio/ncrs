@@ -65,11 +65,6 @@ impl Item {
         }
     }
 
-    /// The entry stands on the line of the one before it.
-    fn joined(self) -> bool {
-        matches!(self, Self::Sccache | Self::Simulators)
-    }
-
     fn texts(self) -> (Msg, Msg) {
         match self {
             Self::RustBuild => (
@@ -81,7 +76,11 @@ impl Item {
                 Msg::SettingsSpaceHintNextBuild,
             ),
             Self::PackageCaches => (
-                Msg::SettingsSpaceItemPackages,
+                if cfg!(target_os = "macos") {
+                    Msg::SettingsSpaceItemPackagesBrew
+                } else {
+                    Msg::SettingsSpaceItemPackages
+                },
                 Msg::SettingsSpaceHintNextInstall,
             ),
             Self::DerivedData => (
@@ -256,9 +255,10 @@ pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                     ..SettingRow::text(
                         String::new(),
                         None,
-                        status_text(
-                            lang.text(Msg::SettingsSpaceWorktreesNote).to_owned(),
-                            view.palette.dim_text,
+                        kit::text_link(
+                            lang.text(Msg::SettingsSpaceWorktreesNote),
+                            SettingsMessage::Select(SettingsFeature::Git),
+                            view.palette,
                         ),
                     )
                 },
@@ -276,7 +276,7 @@ pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                     lang.text(Msg::SettingsSpaceDrives).to_owned(),
                     None,
                     ticked(
-                        skips_other_drives(&current),
+                        current.other_drives,
                         other_drives.clone(),
                         lang.text(Msg::SettingsSpaceOtherDrives).to_owned(),
                         view,
@@ -317,11 +317,6 @@ fn store_note_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     }
 }
 
-/// The tick box says "do not measure other drives", the stored setting says the opposite.
-fn skips_other_drives(current: &SpaceSettings) -> bool {
-    !current.other_drives
-}
-
 /// A tick box that switches `setting`, with its label after it.
 fn ticked<'a>(
     on: bool,
@@ -356,11 +351,7 @@ fn item_row<'a>(
     let on = item_is_on(item, catalog, current);
     let setting = SettingChange::Space(with_item_toggled(current, item, catalog));
     SettingRow {
-        layout: if item.joined() {
-            RowLayout::CardItemJoined
-        } else {
-            RowLayout::CardItem
-        },
+        layout: RowLayout::CardItem,
         ..SettingRow::text(
             view.lang.text(name).to_owned(),
             Some(view.lang.text(hint).to_owned()),
@@ -909,17 +900,6 @@ mod tests {
         assert_eq!(target(start + 1 + 2), never(Some(2)));
         assert_eq!(target(start + 1 + 3), never(None));
         assert_eq!(target(start + 1 + 4), None);
-    }
-
-    #[test]
-    fn the_skip_box_is_ticked_while_other_drives_are_not_measured() {
-        let mut current = SpaceSettings {
-            other_drives: false,
-            ..SpaceSettings::default()
-        };
-        assert!(skips_other_drives(&current));
-        current.other_drives = true;
-        assert!(!skips_other_drives(&current));
     }
 
     #[test]

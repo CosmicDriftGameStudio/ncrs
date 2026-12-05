@@ -22,6 +22,9 @@ pub struct Item {
     /// Set by the intake step when the stored text of an unchanged document
     /// can be used as it is.
     pub stored_text_is_current: bool,
+    /// Set by the text step when reading found no text; the runner notes it as a read error
+    /// where the file leaves the pipeline, without failing the file.
+    pub no_text: bool,
 }
 
 impl Item {
@@ -33,6 +36,7 @@ impl Item {
             text: None,
             force,
             stored_text_is_current: false,
+            no_text: false,
         }
     }
 }

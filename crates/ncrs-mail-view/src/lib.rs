@@ -3,6 +3,7 @@
 //! crate only knows the [`MailSource`] port the app plugs it into.
 
 mod action;
+mod background;
 mod compose;
 mod ctx;
 mod live;
@@ -16,11 +17,11 @@ mod update;
 mod view;
 
 pub use action::Action;
+pub use background::{failure_word, keep_failures, sync, sync_keys, SyncKey};
 pub use compose::{
-    compose_facts, open_files, outbox_words, run_send, sending, set_compose_text, start_files,
-    status_words as compose_status_words, unsent_drafts, Compose, ComposeFacts,
-    Field as ComposeField, Message as ComposeMessage, Outbox, OutboxWords, Phase as ComposePhase,
-    SendFailureKind, SendResult,
+    open_files, outbox_words, run_send, sending, start_files, status_words as compose_status_words,
+    unsent_drafts, Compose, Field as ComposeField, Message as ComposeMessage, Outbox, OutboxWords,
+    Phase as ComposePhase, SendFailureKind, SendResult,
 };
 pub use ctx::{Ctx, FilingTarget, ViewCtx};
 pub use live::LiveSource;
@@ -35,13 +36,14 @@ pub use source::{
     Recognized, SourceError, SyncProgress,
 };
 pub use state::{
-    DeleteAsk, Failure, Mode, MovePicker, Pane, PickerPurpose, RowMenu, SaveConflict, State, Undo,
-    CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_CHOICES, CONFLICT_REPLACE, CONFLICT_SKIP,
+    minutes_left, ConfirmPurpose, DeleteAsk, Failure, Mode, MovePicker, Pane, PickerPurpose,
+    RowMenu, SaveAsk, SaveConflict, State, Undo, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_CHOICES,
+    CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 pub use texts::{source_error_text, state_word};
 pub use update::{
-    list_job, open, open_reading, run_job, sender_address, subscription, update, FilingAsk,
-    FilingOption, FilingRow, Job, Outcome, TargetPick, LIST_ID, PREVIEW_ID, READ_ID,
+    list_job, open, open_reading, run_job, sender_address, update, FilingAsk, FilingOption,
+    FilingRow, Job, Outcome, TargetPick, LIST_ID, PREVIEW_ID, READ_ID,
 };
 pub use view::{
     body, filed_today_text, list_view, overlay, place_text, preview_view, read_view, side_hints,

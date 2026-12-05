@@ -23,10 +23,19 @@ fn the_notice_is_drawn_in_the_status_bar() {
 const NOTICE_TEXT: &str = "\u{2713} Path copied";
 
 fn status_bar<'a>(app: &'a App, failure: Option<&'a str>) -> iced::Element<'a, Message> {
+    status_bar_with(app, failure, None, &crate::palette::Palette::default())
+}
+
+pub(in crate::ui_tests) fn status_bar_with<'a>(
+    app: &'a App,
+    failure: Option<&'a str>,
+    hermes_line: Option<crate::ui::statusbar::HermesStatusLine<Message>>,
+    palette: &crate::palette::Palette,
+) -> iced::Element<'a, Message> {
     crate::ui::statusbar::view(
         app.active_panel(),
         crate::i18n::Language::English,
-        &crate::palette::Palette::default(),
+        palette,
         crate::ui::statusbar::Activity {
             side: crate::messages::PanelSide::Left,
             theme_name: None,
@@ -37,7 +46,7 @@ fn status_bar<'a>(app: &'a App, failure: Option<&'a str>) -> iced::Element<'a, M
             on_failure_press: None,
             blocked_by_sandbox: false,
             notice: app.notice_for_test(),
-            hermes_line: None,
+            hermes_line,
             git: None,
             note_line: None,
             version: None,

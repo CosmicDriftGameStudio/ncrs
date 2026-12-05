@@ -11,6 +11,7 @@ pub mod clipboard_paste;
 pub mod clipboard_text;
 pub mod conflict;
 pub mod ctx;
+pub mod decisions;
 pub mod delete;
 pub mod delete_flow;
 #[cfg(any(target_os = "macos", target_os = "windows"))]

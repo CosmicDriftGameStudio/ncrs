@@ -60,6 +60,7 @@ type IndexSlot = Arc<Mutex<Option<Index>>>;
 /// Why settling the interrupted runs of the last opened index failed, if it did.
 type SettleNote = Arc<Mutex<Option<String>>>;
 
+pub use crate::execute::{free_name_beside, PutBack, StayReason};
 use crate::index_slot::try_lock;
 use activity::{grouped_by_run, mail_rule_stages};
 pub use activity::{ActivityBatch, ActivityMail, ActivityMailMove, ActivityRuleStage, MailRun};
@@ -86,6 +87,7 @@ use recovery_marker::{clear_unconfirmed, is_unconfirmed, mark_unconfirmed};
 pub use secrets::{SecretText, ShownRecoveryKey};
 use state::{next_generation, own_details};
 pub use state::{HeldReason, KeyError, KeyProblem, Phase, ProtectionNote};
+pub use stayed_files::{decide_stayed, keep_all_stayed, StayDecision};
 use text_chain::shipped_text_chain;
 pub use text_chain::{ai_models_dir, ocr_models_dir, shipped_chain_beside};
 use update::random_group;
@@ -108,6 +110,7 @@ mod recovery_marker;
 mod secrets;
 mod start;
 mod state;
+mod stayed_files;
 #[cfg(test)]
 mod tests;
 mod text_chain;

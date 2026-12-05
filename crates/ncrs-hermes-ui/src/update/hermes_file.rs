@@ -251,6 +251,7 @@ pub fn hermes_included(
         ),
         Ok(IncludeOutcome::Included | IncludeOutcome::NotExcluded) => {
             hermes.invalidate_hermes_path(path);
+            hermes.filing_status.exclusion_removed(path);
             if let Some(runner) = hermes.live_pipeline() {
                 runner.rescan_around(path);
             }
@@ -369,6 +370,7 @@ pub fn update(
             toggle_hermes_exclusion(hermes, path.to_path_buf(), excluded, actions)
         }
         HermesFileMessage::ShowInInspection => {
+            hermes.filing_status.reveal_read_error(path);
             show_in_inspection(actions);
             Task::none()
         }

@@ -252,6 +252,49 @@ impl Index {
         Ok(())
     }
 
+    /// Takes the mails of a folder out of the index, as the user left the folder out of what the
+    /// account reads. A mail that lies in another folder as well stays, with its other places; the
+    /// attachments stay, their files are the user's. Returns how many mails were removed.
+    pub fn remove_folder_mails(&self, account: &str, folder: &str) -> Result<usize, IndexError> {
+        let connection = self.connection();
+        connection.execute_batch("SAVEPOINT remove_folder_mails")?;
+        let removed = (|| {
+            connection.execute(
+                "CREATE TEMP TABLE IF NOT EXISTS left_out (document_id INTEGER PRIMARY KEY)",
+                [],
+            )?;
+            connection.execute("DELETE FROM left_out", [])?;
+            connection.execute(
+                "INSERT OR IGNORE INTO left_out
+                 SELECT document_id FROM mail_location WHERE account = ?1 AND folder = ?2",
+                params![account, folder],
+            )?;
+            connection.execute(
+                "DELETE FROM mail_location WHERE account = ?1 AND folder = ?2",
+                params![account, folder],
+            )?;
+            connection.execute(
+                "DELETE FROM document
+                 WHERE origin_kind = 'mail'
+                   AND id IN (SELECT document_id FROM left_out)
+                   AND NOT EXISTS (SELECT 1 FROM mail_location l WHERE l.document_id = document.id)",
+                [],
+            )
+        })();
+        match removed {
+            Ok(count) => {
+                connection.execute_batch("RELEASE remove_folder_mails")?;
+                Ok(count)
+            }
+            Err(error) => {
+                connection.execute_batch(
+                    "ROLLBACK TO remove_folder_mails; RELEASE remove_folder_mails",
+                )?;
+                Err(error.into())
+            }
+        }
+    }
+
     /// Removes a mail the server lost, with its header, text and places. A
     /// mail the server still has stays; returns whether one was removed. The
     /// attachments stay: their files are the user's.

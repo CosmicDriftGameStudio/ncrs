@@ -1,27 +1,33 @@
 //! The questions the activity page asks before an undo or about a rule.
 
+use super::buttons::DetailButtons;
 use super::*;
 
-fn undo_buttons<'a>(lang: Language, palette: &Palette) -> Vec<Element<'a, Message>> {
-    vec![
-        kit::key_button(
-            lang.text(Msg::DialogCancel),
-            "Esc",
-            Some(send(ActivityMessage::CancelUndo)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
-            lang.text(Msg::ActivityPageUndo),
-            Some(send(ActivityMessage::ConfirmUndo)),
-            Tone::Primary,
-            palette,
-        ),
-    ]
+/// Cancel is what Enter does: an undo is only made by pressing its own button. The keyboard
+/// reaches Cancel first, though it stands right of the other.
+fn undo_buttons<'a>(
+    keys: &DetailButtons,
+    lang: Language,
+    palette: &Palette,
+) -> Vec<Element<'a, Message>> {
+    let cancel = keys.enter_button(
+        lang.text(Msg::DialogCancel),
+        Some(send(ActivityMessage::CancelUndo)),
+        Tone::Primary,
+        palette,
+    );
+    let undo = keys.button(
+        lang.text(Msg::ActivityPageUndo),
+        Some(send(ActivityMessage::ConfirmUndo)),
+        Tone::Secondary,
+        palette,
+    );
+    vec![undo, cancel]
 }
 
 /// The question before a run is taken back, under the run, with what the undo will do.
 pub(in crate::ui::activity) fn undo_question<'a>(
+    keys: &DetailButtons,
     state: &ActivityPage,
     batch: &ActivityBatch,
     lang: Language,
@@ -49,15 +55,16 @@ pub(in crate::ui::activity) fn undo_question<'a>(
     } else {
         detail.push(state.short_time(batch.at, lang));
     }
-    inline_question(
+    stacked_question(
         InlineQuestion {
             tone: QuestionTone::Accent,
             title: lang.text(Msg::ActivityUndoTitle).to_owned(),
             detail: Some(detail.join(SEGMENT_SEPARATOR)),
             lines: vec![undo_preview(state, batch, lang)],
             fine_print: undo_senders(state, batch, lang).into_iter().collect(),
+            head_link: None,
             note: None,
-            buttons: undo_buttons(lang, palette),
+            buttons: undo_buttons(keys, lang, palette),
         },
         palette,
     )
@@ -65,13 +72,14 @@ pub(in crate::ui::activity) fn undo_question<'a>(
 
 /// The question before one mail of a run is taken back, under the mail.
 pub(in crate::ui::activity) fn undo_mail_question<'a>(
+    keys: &DetailButtons,
     state: &ActivityPage,
     mail: &ActivityMail,
     home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    inline_question(
+    stacked_question(
         InlineQuestion {
             tone: QuestionTone::Accent,
             title: lang.text(Msg::ActivityUndoMailTitle).to_owned(),
@@ -91,8 +99,9 @@ pub(in crate::ui::activity) fn undo_mail_question<'a>(
                 })
                 .into_iter()
                 .collect(),
+            head_link: None,
             note: None,
-            buttons: undo_buttons(lang, palette),
+            buttons: undo_buttons(keys, lang, palette),
         },
         palette,
     )
@@ -100,12 +109,13 @@ pub(in crate::ui::activity) fn undo_mail_question<'a>(
 
 /// "Regel <name>: zurück auf „mit OK“?" under the run that was taken back.
 pub(in crate::ui::activity) fn rule_question<'a>(
+    keys: &DetailButtons,
     state: &ActivityPage,
     question: &RuleQuestion,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    inline_question(
+    stacked_question(
         InlineQuestion {
             tone: QuestionTone::Warning,
             title: fill_template(
@@ -115,21 +125,22 @@ pub(in crate::ui::activity) fn rule_question<'a>(
             detail: Some(rule_question_reason(state, question, lang)),
             lines: Vec::new(),
             fine_print: Vec::new(),
-            note: Some(lang.text(Msg::ActivityRuleQuestionWait).to_owned()),
+            head_link: None,
+            note: None,
             buttons: vec![
-                kit::enter_button(
+                keys.enter_button(
                     lang.text(Msg::ActivityRuleBackToOk),
                     Some(send(ActivityMessage::ReturnRuleToOk)),
                     Tone::Primary,
                     palette,
                 ),
-                kit::button(
+                keys.button(
                     lang.text(Msg::ActivityRuleChange),
                     Some(send(ActivityMessage::ChangeRule)),
                     Tone::Secondary,
                     palette,
                 ),
-                kit::button(
+                keys.button(
                     lang.text(Msg::ActivityRuleLeave),
                     Some(send(ActivityMessage::LeaveRule)),
                     Tone::Secondary,

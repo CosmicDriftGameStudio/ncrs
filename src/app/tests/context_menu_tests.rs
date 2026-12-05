@@ -1,5 +1,5 @@
 use crate::app::*;
-use crate::context_menu::MenuEntry;
+use crate::context_menu::{MenuEntry, SubEntry, SubmenuKind};
 use crate::messages::GitFileView;
 
 const LEFT: PanelSide = PanelSide::Left;
@@ -87,6 +87,24 @@ fn enabled_actions(app: &App) -> Vec<ContextAction> {
         .collect()
 }
 
+/// The enabled commands of the file menu that sit in the submenu `kind`.
+fn submenu_actions(app: &App, kind: SubmenuKind) -> Vec<ContextAction> {
+    let mut menu = app.context_menu_for_test().unwrap().clone();
+    if !menu.select_submenu(kind) || !menu.open_submenu() {
+        return Vec::new();
+    }
+    menu.sub_entries()
+        .iter()
+        .filter_map(|entry| match entry {
+            SubEntry::File {
+                action,
+                enabled: true,
+            } => Some(*action),
+            _ => None,
+        })
+        .collect()
+}
+
 fn index_of(app: &App, wanted: ContextAction) -> usize {
     app.context_menu_for_test()
         .unwrap()
@@ -148,11 +166,11 @@ fn the_parent_row_offers_only_what_makes_sense() {
             ContextAction::NewFolder,
             ContextAction::CopyPath,
             ContextAction::CopyName,
-            ContextAction::ComputeFolderSizes,
             ContextAction::CompareFolders,
             ContextAction::AddFavourite
         ]
     );
+    assert!(submenu_actions(&app, SubmenuKind::More).contains(&ContextAction::ComputeFolderSizes));
 }
 
 #[test]
@@ -264,8 +282,9 @@ fn arrows_skip_what_cannot_be_chosen() {
     );
     drop(app.update(Message::Files(MenuMessage::ContextMenuLast)));
     assert_eq!(
-        app.context_menu_selected_action(),
-        Some(ContextAction::AddFavourite)
+        app.context_menu_for_test().unwrap().selected_submenu(),
+        Some(SubmenuKind::More),
+        "the last entry is the submenu More, after the favourites"
     );
     drop(app.update(Message::Files(MenuMessage::ContextMenuFirst)));
     assert_eq!(
@@ -553,14 +572,8 @@ fn extract_here_is_in_the_menu_of_an_archive_file_only_and_packing_is_not_for_ar
 #[test]
 fn history_and_blame_are_in_the_menu_of_a_file_in_a_repository_only() {
     let git_entries = |app: &App| -> Vec<ContextAction> {
-        app.context_menu_for_test()
-            .unwrap()
-            .entries()
-            .iter()
-            .filter_map(|entry| match entry {
-                MenuEntry::Item { action, .. } => Some(*action),
-                _ => None,
-            })
+        submenu_actions(app, SubmenuKind::Git)
+            .into_iter()
             .filter(|action| matches!(action, ContextAction::GitHistory | ContextAction::GitBlame))
             .collect()
     };

@@ -29,6 +29,8 @@ pub struct OutboxWords {
     pub reply_line: String,
     /// The account has to be opened in the settings to send again.
     pub needs_account: bool,
+    /// The account answers; when it does not, the strip over the mail list already offers Accounts.
+    pub account_ready: bool,
 }
 
 /// Puts a failed answer in the outbox; an older one for the same mail is replaced.
@@ -74,7 +76,10 @@ pub fn outbox_words(state: &State, lang: Language) -> Option<OutboxWords> {
             lang,
             Msg::MailViewOutboxKept,
             &[
-                ("{reason}", &failure_reason(failure, lang)),
+                (
+                    "{reason}",
+                    &failure_reason(failure, entry.form.attachments_size(), lang),
+                ),
                 ("{path}", &path),
             ],
         ),
@@ -87,6 +92,7 @@ pub fn outbox_words(state: &State, lang: Language) -> Option<OutboxWords> {
             ],
         ),
         needs_account: SendFailureKind::needs_account(failure),
+        account_ready: state.account_state(&entry.form.account).is_ready(),
     })
 }
 

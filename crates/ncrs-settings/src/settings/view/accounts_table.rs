@@ -13,16 +13,17 @@ use ncrs_ui_kit::account_table::{account_table, AccountColumn, AccountRow, Run, 
 use ncrs_ui_kit::format::{grouped, size_compact};
 use ncrs_ui_kit::setting_rows::RowLayout;
 
-/// How wide the seven columns are: the state takes what is left, the
-/// other cells have a fixed width.
-const COLUMN_WIDTHS: [Length; 7] = [
-    Length::FillPortion(30),
-    Length::FillPortion(18),
-    Length::FillPortion(14),
-    Length::FillPortion(21),
-    Length::FillPortion(22),
-    Length::FillPortion(19),
-    Length::FillPortion(42),
+/// How wide the five columns are: account, sync, folders and period are as wide as their longest
+/// words need (an address, the state and the time of the last sync, “12 months · from
+/// 2024-03-12”); sync comes second so a narrow window still shows it. The index takes what is
+/// left: its figures and the button “Sign in again” stand side by side. How a mailbox signs in
+/// is in the head of its details card, not a column.
+const COLUMN_WIDTHS: [Length; 5] = [
+    Length::Fixed(355.0),
+    Length::Fixed(385.0),
+    Length::Fixed(170.0),
+    Length::Fixed(185.0),
+    Length::Fill,
 ];
 
 fn send(message: AccountsMessage) -> Message {
@@ -85,14 +86,6 @@ pub fn since_text(since: MailSince, lang: Language) -> String {
     }
 }
 
-pub(in crate::settings::view) fn login_text(kind: MailKind, lang: Language) -> &'static str {
-    lang.text(match kind {
-        MailKind::Outlook => Msg::SettingsAccountsAuthOutlook,
-        MailKind::Gmail => Msg::SettingsAccountsAuthGmail,
-        MailKind::Imap => Msg::SettingsAccountsAuthImap,
-    })
-}
-
 pub(in crate::settings::view) fn range_text(
     account: &MailAccount,
     facts: Option<&MailAccountFacts>,
@@ -133,6 +126,7 @@ pub(in crate::settings::view) fn never_synced(facts: &MailAccountFacts) -> bool 
 fn state_text(
     account: &MailAccount,
     facts: Option<&MailAccountFacts>,
+    index_missing: bool,
     lang: Language,
 ) -> (String, bool) {
     if account.paused {
@@ -146,7 +140,12 @@ fn state_text(
     };
     match &known.sync {
         MailSyncState::Current if never_synced(known) => (
-            lang.text(Msg::SettingsAccountsStateNotSynced).to_owned(),
+            lang.text(if index_missing {
+                Msg::SettingsAccountsStateWaitsForIndex
+            } else {
+                Msg::SettingsAccountsStateNotSynced
+            })
+            .to_owned(),
             false,
         ),
         MailSyncState::Current if known.new_mails > 0 => (
@@ -211,7 +210,11 @@ fn is_reading(account: &MailAccount, facts: Option<&MailAccountFacts>) -> bool {
 }
 
 /// "sofort · 14:19" for the mailboxes that announce new mail, "alle 5 min · Stand 13:58" for the others.
-fn sync_text(account: &MailAccount, facts: Option<&MailAccountFacts>, lang: Language) -> String {
+pub(in crate::settings::view) fn sync_text(
+    account: &MailAccount,
+    facts: Option<&MailAccountFacts>,
+    lang: Language,
+) -> String {
     let Some(time) = facts.and_then(|known| known.last_sync.as_deref()) else {
         return "\u{2013}".to_owned();
     };
@@ -229,6 +232,20 @@ pub fn chosen<'a>(accounts: &'a [MailAccount], selected: Option<&str>) -> Option
         .or_else(|| accounts.first())
 }
 
+/// The Sync cell: the state, and under it when the last sync was, unless nothing is known of it.
+fn sync_runs(state: String, failed: bool, sync: String) -> Vec<Run> {
+    let tone = if failed {
+        RunTone::Error
+    } else {
+        RunTone::Normal
+    };
+    let mut runs = vec![Run::new(state, tone)];
+    if sync != "\u{2013}" {
+        runs.push(Run::new(sync, RunTone::Dim));
+    }
+    runs
+}
+
 /// The table, one row for each mailbox.
 pub fn table_row<'a>(
     view: &SettingsView<'a>,
@@ -236,20 +253,25 @@ pub fn table_row<'a>(
     chosen_id: &str,
 ) -> SettingRow<'a> {
     let (lang, palette) = (view.lang, view.palette);
-    let titles = [
-        Msg::SettingsAccountsColAccount,
-        Msg::SettingsAccountsColLogin,
-        Msg::SettingsAccountsColFolders,
-        Msg::SettingsAccountsColRange,
-        Msg::SettingsAccountsColSync,
-        Msg::SettingsAccountsColIndex,
-        Msg::SettingsAccountsColState,
+    let heads = [
+        (Msg::SettingsAccountsColAccount, None),
+        (
+            Msg::SettingsAccountsColSync,
+            Some(Msg::SettingsAccountsColSyncHint),
+        ),
+        (Msg::SettingsAccountsColFolders, None),
+        (Msg::SettingsAccountsColRange, None),
+        (
+            Msg::SettingsAccountsColIndex,
+            Some(Msg::SettingsAccountsColIndexHint),
+        ),
     ];
-    let columns: Vec<AccountColumn> = titles
+    let columns: Vec<AccountColumn> = heads
         .into_iter()
         .zip(COLUMN_WIDTHS)
-        .map(|(title, width)| AccountColumn {
+        .map(|((title, hint), width)| AccountColumn {
             title: lang.text(title).to_owned(),
+            hint: hint.map(|key| lang.text(key).to_owned()),
             width,
         })
         .collect();
@@ -257,7 +279,7 @@ pub fn table_row<'a>(
         .iter()
         .map(|account| {
             let facts = view.facts.mail.of(&account.id);
-            let (state, failed) = state_text(account, facts, lang);
+            let (state, failed) = state_text(account, facts, view.facts.index_missing, lang);
             let plain = |content: String| vec![Run::new(content, RunTone::Normal)];
             AccountRow {
                 cells: vec![
@@ -265,19 +287,10 @@ pub fn table_row<'a>(
                         Run::new(account.name.clone(), RunTone::Bold),
                         Run::new(account.address.clone(), RunTone::Dim),
                     ],
-                    plain(login_text(account.kind, lang).to_owned()),
+                    sync_runs(state, failed, sync_text(account, facts, lang)),
                     plain(folders_text(account, facts, lang)),
                     plain(range_text(account, facts, lang)),
-                    plain(sync_text(account, facts, lang)),
                     plain(index_text(facts, lang)),
-                    vec![Run::new(
-                        state,
-                        if failed {
-                            RunTone::Error
-                        } else {
-                            RunTone::Normal
-                        },
-                    )],
                 ],
                 button: if failed {
                     Some((
@@ -355,9 +368,17 @@ mod tests {
     fn a_mailbox_without_a_sync_or_mails_is_not_synced_yet_not_current() {
         let account = posteo();
         let facts = MailAccountFacts::default();
-        let (state, failed) = state_text(&account, Some(&facts), Language::German);
-        assert_eq!(state, "noch nicht abgeglichen");
+        let (state, failed) = state_text(&account, Some(&facts), false, Language::German);
+        assert_eq!(state, "erster Abgleich startet gleich");
         assert!(!failed);
+    }
+
+    #[test]
+    fn a_mailbox_never_read_waits_for_the_index_while_there_is_none() {
+        let account = posteo();
+        let facts = MailAccountFacts::default();
+        let (state, _) = state_text(&account, Some(&facts), true, Language::German);
+        assert_eq!(state, "wartet auf den Index");
     }
 
     #[test]
@@ -374,7 +395,7 @@ mod tests {
             last_sync: Some("14:19".to_owned()),
             ..MailAccountFacts::default()
         };
-        let (state, _) = state_text(&account, Some(&facts), Language::German);
+        let (state, _) = state_text(&account, Some(&facts), false, Language::German);
         assert_eq!(state, "aktuell");
     }
 }

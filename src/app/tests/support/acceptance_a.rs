@@ -235,6 +235,8 @@ pub(in crate::app) fn stadtwerke_filing() -> MailFiling {
         automatic: Some(true),
         rule: Some(ncrs_index::RuleId::unused_in(&[])),
         rule_name: Some("Stadtwerke Nord".to_owned()),
+        rule_when: "Absender der Mail: rechnung@stadtwerke-nord.example · Betreff: Abschlag"
+            .to_owned(),
         recognized: Some(Recognized {
             kind: Some("Rechnung".to_owned()),
             amount: Some("122,00 €".to_owned()),
@@ -362,7 +364,7 @@ pub(in crate::app) fn all_inboxes_board() -> BoardSource {
             .says(
                 Filed,
                 " 14:02 automatisch",
-                "Regel Stadtwerke Nord → ~/Documents/Rechnungen/2026 · Mail nach Privat › Rechnungen",
+                "Mail nach Privat › Rechnungen · → ~/Documents/Rechnungen/2026 · Regel Stadtwerke Nord",
             ),
         row(6, GMAIL, "Deutsche Bahn", "Ihre Fahrkarte Hamburg – Berlin", at(0, 13, 40))
             .new_mail()
@@ -370,7 +372,7 @@ pub(in crate::app) fn all_inboxes_board() -> BoardSource {
             .says(
                 Planned,
                 "",
-                "Regel Deutsche Bahn (mit OK, OK 1 von 3) → ~/Documents/Reisen/2026 · im Plan",
+                "→ ~/Documents/Reisen/2026 · Regel Deutsche Bahn (mit OK, OK 1 von 3) · im Plan",
             ),
         row(7, PRIVAT, "Dr. Albers Praxis", "Befund vom 20.11.", at(0, 12, 30))
             .new_mail()
@@ -384,7 +386,7 @@ pub(in crate::app) fn all_inboxes_board() -> BoardSource {
             .says(
                 Planned,
                 "",
-                "Regel GitHub (mit OK, OK 2 von 3) → ~/Documents/Rechnungen/2026 · im Plan",
+                "→ ~/Documents/Rechnungen/2026 · Regel GitHub (mit OK, OK 2 von 3) · im Plan",
             ),
         row(9, PRIVAT, "Allianz", "Ihre Beitragsrechnung", at(0, 11, 20))
             .answered()
@@ -392,28 +394,28 @@ pub(in crate::app) fn all_inboxes_board() -> BoardSource {
             .says(
                 Planned,
                 "",
-                "Regel Allianz (mit OK, OK 2 von 3) → ~/Documents/Versicherung · im Plan",
+                "→ ~/Documents/Versicherung · Regel Allianz (mit OK, OK 2 von 3) · im Plan",
             ),
         row(10, PRIVAT, "Finanzamt Hamburg", "Bescheid über Einkommensteuer 2025", at(0, 8, 15))
             .new_mail()
             .says(
                 Planned,
                 "",
-                "Regel Finanzamt Hamburg (mit OK, OK 0 von 3) → ~/Documents/Steuer/2025 · im Plan",
+                "→ ~/Documents/Steuer/2025 · Regel Finanzamt Hamburg (mit OK, OK 0 von 3) · im Plan",
             ),
         row(11, PRIVAT, "Telekom", "Ihre Rechnung für November", at(1, 10, 5))
             .new_mail()
             .says(
                 Filed,
                 " automatisch",
-                "Erkannt: Rechnung · 64,00 € · Regel Telekom → ~/Documents/Rechnungen/2026 · Mail bleibt im Posteingang",
+                "Erkannt: Rechnung · 64,00 € · → ~/Documents/Rechnungen/2026 · Regel Telekom · Mail bleibt im Posteingang",
             ),
         row(12, PRIVAT, "Vodafone", "Mobilfunkrechnung 11/2026", at(2, 11, 0))
             .new_mail()
             .says(
                 Planned,
                 "",
-                "Regel Vodafone (mit OK, OK 2 von 3) → ~/Documents/Rechnungen/2026 · im Plan",
+                "→ ~/Documents/Rechnungen/2026 · Regel Vodafone (mit OK, OK 2 von 3) · im Plan",
             ),
         row(13, FIRMA, "Lieferant Meyer GmbH", "Mahnung RE-2026-1102", at(2, 9, 30))
             .says(
@@ -426,7 +428,7 @@ pub(in crate::app) fn all_inboxes_board() -> BoardSource {
             .says(
                 Planned,
                 "",
-                "Regel HUK-Coburg (mit OK, OK 1 von 3) → ~/Documents/Versicherung · im Plan",
+                "→ ~/Documents/Versicherung · Regel HUK-Coburg (mit OK, OK 1 von 3) · im Plan",
             ),
         row(15, FIRMA, "Kunde Petersen", "Re: Angebot Wartungsvertrag", at(5, 18, 5))
             .new_mail()
@@ -441,7 +443,7 @@ pub(in crate::app) fn all_inboxes_board() -> BoardSource {
             .says(
                 Filed,
                 " automatisch",
-                "Regel Sparkasse → ~/Documents/Kontoauszüge/2026 · Mail bleibt im Posteingang",
+                "→ ~/Documents/Kontoauszüge/2026 · Regel Sparkasse · Mail bleibt im Posteingang",
             ),
         row(17, GMAIL, "IKEA", "Deine Rechnung", at(6, 9, 0)).says(
             Filed,

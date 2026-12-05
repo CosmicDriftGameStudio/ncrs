@@ -76,6 +76,7 @@ mod ui_tests {
             palette: &palette,
             home,
             date_format: ncrs_ui_kit::format::DateFormat::Iso,
+            window: size,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {

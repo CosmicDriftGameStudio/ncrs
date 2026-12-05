@@ -45,6 +45,12 @@ pub enum AccountState {
     KeychainRefused {
         since: SystemTime,
     },
+    /// The background sync of the account stops with a reason that is none of the above (the
+    /// index does not open, the token endpoint answers oddly).
+    SyncFailing {
+        reason: String,
+        since: SystemTime,
+    },
 }
 
 impl AccountState {
@@ -172,6 +178,8 @@ pub struct MailFiling {
     pub automatic: Option<bool>,
     pub rule: Option<ncrs_index::RuleId>,
     pub rule_name: Option<String>,
+    /// What the rule looks for, worded: "Absender: rechnung@… · Betreff: Abschlag"; empty when unknown.
+    pub rule_when: String,
     pub recognized: Option<Recognized>,
     /// A question about one of its files waits for the user.
     pub waiting: bool,
@@ -245,6 +253,10 @@ pub enum MailEvent {
         account: String,
         error: SourceError,
     },
+    /// The sync of the account is connected and read every folder once: an earlier failure is over.
+    Online {
+        account: String,
+    },
 }
 
 /// What the tab needs from the mail backend. Every call may block; the tab runs them off the
@@ -291,7 +303,9 @@ pub trait MailSource: Send + Sync + fmt::Debug {
     fn save_draft(&self, outgoing: &ncrs_mail::Outgoing) -> Result<String, SourceError>;
     /// Addresses of earlier mails that start with or contain `prefix`, the most mails first.
     fn address_suggestions(&self, prefix: &str) -> Result<Vec<AddressHint>, SourceError>;
-    /// Events of the sync of one folder, for as long as the stream is polled.
+    /// Events of the sync of the whole account, for as long as the stream is polled: one
+    /// connection reads every folder. `folder` is the folder the caller has in mind and does not
+    /// narrow the stream.
     fn watch(&self, account: &str, folder: &str) -> BoxStream<'static, MailEvent>;
 }
 

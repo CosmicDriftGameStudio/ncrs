@@ -224,17 +224,10 @@ pub fn mail_row_fitted<'a, 'text, M: Clone + 'a>(
     ]
     .spacing(size::COLUMN_GAP);
     if !mail.account.is_empty() {
-        let chip = if on_tint {
-            crate::hermes_kit::chip_on_row(mail.account, ink)
-        } else {
-            crate::hermes_kit::chip(
-                mail.account,
-                crate::hermes_kit::ChipKind::Automatic,
-                None::<M>,
-                palette,
-            )
-        };
-        first_line = first_line.push(fixed(chip, size::MAIL_ACCOUNT_COLUMN));
+        first_line = first_line.push(fixed(
+            line(mail.account, APP_FONT, quiet),
+            size::MAIL_ACCOUNT_COLUMN,
+        ));
     }
     first_line = first_line.push(
         fixed(line(mail.date, APP_FONT, quiet), size::MAIL_DATE_COLUMN)

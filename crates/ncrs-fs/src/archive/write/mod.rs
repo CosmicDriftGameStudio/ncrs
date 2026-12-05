@@ -162,7 +162,7 @@ pub fn add<P: Progress>(
                 }
             }
         }
-        OnConflict::Fail => {
+        OnConflict::Fail | OnConflict::OverwriteIfNewer | OnConflict::KeepBoth => {
             if let Some(item) = planned.iter().find(|item| exists_already(item)) {
                 return Err(already_there(top_name(item)));
             }

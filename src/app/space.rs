@@ -1,8 +1,5 @@
 use crate::app::*;
-use ncrs_space_view::{Action as Ask, ConfirmKind};
-
-/// A measure the Hermes chat asked for is answered from the last one up to this old.
-const FRESH_SCAN: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+use ncrs_space_view::Action as Ask;
 
 impl App {
     fn space_log_dir(&self) -> Option<PathBuf> {
@@ -44,6 +41,7 @@ impl App {
             can_undo_trash: self.can_undo_trash(),
             window: self.window_size,
             now: self.wall_clock.now(),
+            last_scan: self.space_last_scan.clone(),
         }
     }
 
@@ -51,8 +49,6 @@ impl App {
         let content = match &self.space {
             Some(state) => {
                 let ctx = ncrs_space_view::ViewCtx {
-                    disk_warning: self.disk_warning_percent(),
-                    space_key: self.monitor.space.key.as_str(),
                     lang: self.lang,
                     palette: &self.palette,
                     window: self.window_size,
@@ -94,8 +90,6 @@ impl App {
             state.stop_all();
         }
         self.space = None;
-        self.space_run_ask = None;
-        self.space_chat_confirm = false;
         self.space_progress = None;
         self.follow_opened_pages(was_open);
     }
@@ -104,12 +98,6 @@ impl App {
         &mut self,
         message: ncrs_space_view::Message,
     ) -> Task<Message> {
-        if matches!(
-            message,
-            ncrs_space_view::Message::ConfirmCancel | ncrs_space_view::Message::Escape
-        ) {
-            self.space_chat_confirm = false;
-        }
         let ctx = self.space_ctx();
         let Some(state) = self.space.as_mut() else {
             return Task::none();
@@ -121,51 +109,23 @@ impl App {
         Task::batch(std::iter::once(task.map(Message::Space)).chain(asked))
     }
 
-    /// Opens the confirm of a run the chat asked for; with nothing to delete no confirm
-    /// opens and the run is not the chat's to answer.
-    fn confirm_run_for_chat(&mut self, kind: ConfirmKind) -> Task<Message> {
-        self.space_chat_confirm = true;
-        let task = self.update_space(message_of_run(kind));
-        self.space_chat_confirm = self
-            .space
-            .as_ref()
-            .is_some_and(|state| state.confirm().is_some());
-        task
-    }
-
     pub(in crate::app) fn run_space_action(&mut self, action: Ask) -> Task<Message> {
         match action {
             Ask::ShowInPanel(folder) => {
                 self.shown_tab = ShownTab::Panels;
                 self.show_folder_in_active_panel(folder, None)
             }
-            Ask::AskHermes => self.ask_hermes_about_space(),
             Ask::GrantHome => self.update_grant(GrantMessage::Open),
             Ask::Measured(scan) => {
                 self.space_last_scan = Some(scan);
-                match self.space_run_ask.take() {
-                    Some(kind) => self.confirm_run_for_chat(kind),
-                    None => Task::none(),
-                }
-            }
-            Ask::RunDone(log) => {
-                self.space_progress = None;
-                self.space_chat_confirm = false;
-                if std::mem::take(&mut self.space_chat_run) {
-                    return self.update_hermes_chat(HermesChatMessage::SpaceRunDone(log));
-                }
-                // A run started in the tab: the pane of the tab sums it up, no chat tab opens.
-                self.update_hermes_chat(HermesChatMessage::SpaceRunDone(log))
-            }
-            Ask::SetJobProgress(tick) => {
-                if std::mem::take(&mut self.space_chat_confirm) {
-                    self.space_chat_run = true;
-                }
-                self.space_progress = Some(tick);
                 Task::none()
             }
-            Ask::ClearJobProgress => {
+            Ask::RunDone(_) | Ask::ClearJobProgress => {
                 self.space_progress = None;
+                Task::none()
+            }
+            Ask::SetJobProgress(tick) => {
+                self.space_progress = Some(tick);
                 Task::none()
             }
             Ask::TrashOwn {
@@ -179,13 +139,6 @@ impl App {
                 Task::none()
             }
         }
-    }
-
-    /// "Why is my drive so full?" from the tab: the chat opens and answers it.
-    fn ask_hermes_about_space(&mut self) -> Task<Message> {
-        let opened = self.update_hermes_chat(HermesChatMessage::Open);
-        let asked = self.update_hermes_chat(HermesChatMessage::SpaceAsked);
-        Task::batch([opened, asked])
     }
 
     fn trash_own_files(
@@ -352,7 +305,7 @@ impl App {
         ))
     }
 
-    /// The name of the drive the home folder lies on, for the chat's card.
+    /// The name of the drive the home folder lies on.
     pub(in crate::app) fn space_drive_name(&self) -> String {
         self.monitor
             .drive_rows
@@ -361,97 +314,6 @@ impl App {
             .filter(|drive| self.home.starts_with(&drive.mount))
             .max_by_key(|drive| drive.mount.components().count())
             .map_or_else(|| "/".to_owned(), |drive| drive.name.clone())
-    }
-
-    /// The chat asks for the numbers: the last measure answers when it is fresh.
-    pub(in crate::app) fn measure_space_for_chat(&mut self) -> Task<Message> {
-        let fresh = self.space_last_scan.clone().filter(|scan| {
-            std::time::SystemTime::now()
-                .duration_since(scan.measured_at)
-                .is_ok_and(|age| age < FRESH_SCAN)
-        });
-        match fresh {
-            Some(scan) => self.update_hermes_chat(HermesChatMessage::SpaceMeasured(scan)),
-            None => ncrs_space_view::scan_once(&self.space_ctx()).map(Message::SpaceHermesMeasured),
-        }
-    }
-
-    pub(in crate::app) fn space_measured_for_chat(
-        &mut self,
-        scan: Option<Arc<ncrs_space::Scan>>,
-    ) -> Task<Message> {
-        match scan {
-            Some(measured) => {
-                self.space_last_scan = Some(Arc::clone(&measured));
-                self.update_hermes_chat(HermesChatMessage::SpaceMeasured(measured))
-            }
-            None => {
-                let reason = ncrs_os_probe::volume_space(&self.home)
-                    .err()
-                    .map(|err| err.to_string())
-                    .unwrap_or_default();
-                self.update_hermes_chat(HermesChatMessage::SpaceMeasureFailed(reason))
-            }
-        }
-    }
-
-    /// A button of the chat's card: the tab opens on the confirm of this run.
-    pub(in crate::app) fn run_space_for_chat(
-        &mut self,
-        kind: ncrs_hermes_chat::SpaceRunKind,
-    ) -> Task<Message> {
-        let asked = match kind {
-            ncrs_hermes_chat::SpaceRunKind::DeleteSafe => ConfirmKind::Safe,
-            ncrs_hermes_chat::SpaceRunKind::RemoveWorktrees => ConfirmKind::Worktrees,
-        };
-        self.space_run_ask = Some(asked);
-        let was_open = self.space.is_some();
-        let opened = self.open_space();
-        let ready = self
-            .space
-            .as_ref()
-            .is_some_and(|state| state.scan().is_some() && !state.is_measuring());
-        let confirm = if was_open && ready {
-            self.space_run_ask = None;
-            self.confirm_run_for_chat(asked)
-        } else {
-            Task::none()
-        };
-        Task::batch([opened, confirm])
-    }
-
-    /// The Platz tab with the decide pane of this folder open, once the tab has its scan.
-    pub(in crate::app) fn show_space_decide(
-        &mut self,
-        target: ncrs_hermes_chat::SpaceDecideTarget,
-    ) -> Task<Message> {
-        let opened = self.open_space();
-        let folder = match target {
-            ncrs_hermes_chat::SpaceDecideTarget::Downloads => {
-                ncrs_space_view::DecideTarget::Downloads
-            }
-            ncrs_hermes_chat::SpaceDecideTarget::SessionLogs => {
-                ncrs_space_view::DecideTarget::SessionLogs
-            }
-        };
-        Task::batch([
-            opened,
-            self.update_space(ncrs_space_view::Message::OpenDecide(folder)),
-        ])
-    }
-
-    /// The key of a card button of the chat, or the key back to the input.
-    pub(in crate::app) fn hermes_chat_key(
-        &mut self,
-        key: ncrs_hermes_chat::ChatKey,
-    ) -> Task<Message> {
-        if key == ncrs_hermes_chat::ChatKey::FocusInput {
-            return ncrs_hermes_chat::focus_input();
-        }
-        match ncrs_hermes_chat::card_key_message(&self.hermes_chat, key) {
-            Some(message) => self.update_hermes_chat(message),
-            None => Task::none(),
-        }
     }
 
     pub(in crate::app) fn apply_space_keys(&mut self, overrides: &ncrs_config::keymap::TabKeys) {
@@ -569,15 +431,8 @@ impl App {
         Some(statusbar::SpaceHintBadge {
             text,
             tooltip: self.lang.text(Msg::StatusDiskHintTooltip).to_owned(),
-            on_press: Message::HermesChat(HermesChatMessage::SpaceAsked),
+            on_press: Message::OpenSpace,
         })
-    }
-}
-
-fn message_of_run(kind: ConfirmKind) -> ncrs_space_view::Message {
-    match kind {
-        ConfirmKind::Worktrees => ncrs_space_view::Message::RemoveWorktrees,
-        ConfirmKind::Safe | ConfirmKind::One => ncrs_space_view::Message::DeleteSafe,
     }
 }
 
