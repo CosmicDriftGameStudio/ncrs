@@ -630,7 +630,9 @@ mod tests {
 
     #[test]
     fn two_runs_started_at_once_never_share_a_staging_folder() {
-        let stagings: Vec<Staging> = (0..64).map(|_| Staging::new().unwrap()).collect();
+        let stagings: Vec<Staging> = std::iter::repeat_with(|| Staging::new().unwrap())
+            .take(64)
+            .collect();
         let mut folders: Vec<_> = stagings.iter().map(|staging| staging.dir.clone()).collect();
         folders.sort();
         folders.dedup();
