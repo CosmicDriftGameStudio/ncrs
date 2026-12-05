@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use ncrs_fs::transfer::Progress;
@@ -309,18 +310,28 @@ pub(in crate::sorting::mail_sorting) struct Staging {
 
 impl Staging {
     pub(in crate::sorting::mail_sorting) fn new() -> Result<Self, String> {
+        // The clock ticks in microseconds on macOS, so two runs started at once had the same
+        // folder, wrote over each other's files and took the folder from under each other.
+        static STARTED: AtomicU64 = AtomicU64::new(0);
         let stamp = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_nanos());
-        let wanted = std::env::temp_dir().join(format!("ncrs-mail-{}-{stamp}", std::process::id()));
         let mut builder = fs::DirBuilder::new();
-        builder.recursive(true);
         #[cfg(unix)]
         {
             use std::os::unix::fs::DirBuilderExt as _;
             builder.mode(0o700)
         };
-        builder.create(&wanted).map_err(text)?;
+        let wanted = loop {
+            let run = STARTED.fetch_add(1, Ordering::Relaxed);
+            let wanted = std::env::temp_dir()
+                .join(format!("ncrs-mail-{}-{stamp}-{run}", std::process::id()));
+            match builder.create(&wanted) {
+                Ok(()) => break wanted,
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(err) => return Err(text(err)),
+            }
+        };
         let dir = canonical_path(&wanted).map_err(text)?;
         Ok(Self { dir, staged: 0 })
     }
@@ -610,5 +621,19 @@ impl Job<'_> {
                 .with_index(|index| index.finish_batch(batch.id).map_err(text))?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Staging;
+
+    #[test]
+    fn two_runs_started_at_once_never_share_a_staging_folder() {
+        let stagings: Vec<Staging> = (0..64).map(|_| Staging::new().unwrap()).collect();
+        let mut folders: Vec<_> = stagings.iter().map(|staging| staging.dir.clone()).collect();
+        folders.sort();
+        folders.dedup();
+        assert_eq!(folders.len(), stagings.len());
     }
 }
