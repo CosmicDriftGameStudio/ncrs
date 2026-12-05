@@ -4962,7 +4962,7 @@ dependencies = [
 name = "ncrs-index-types"
 version = "0.0.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "unicode-normalization",
 ]
 
@@ -5006,7 +5006,7 @@ name = "ncrs-mail"
 version = "0.0.0"
 dependencies = [
  "async-imap",
- "base64 0.22.1",
+ "base64 0.23.1",
  "chrono",
  "futures-util",
  "getrandom 0.4.3",
