@@ -18,6 +18,7 @@ use iced_test::Simulator;
 use ncrs_i18n::Language;
 use ncrs_space_view::{open, view, Message, SpaceKeys, ViewCtx};
 use ncrs_ui_kit::palette::ThemePreset;
+use ncrs_ui_kit::snapshot_support::native_separators;
 
 use common::{ctx, now, send, HOME};
 
@@ -30,7 +31,7 @@ fn the_head_names_the_minutes_left_before_the_folder_it_is_on() {
         bytes: 3 * common::GB,
         done: 23,
         total: 112,
-        current: Some(Path::new("/Users/marc/code/foo/target").to_path_buf()),
+        current: Some(Path::new(&native_separators("/Users/marc/code/foo/target")).to_path_buf()),
         ..ncrs_space::MeasureProgress::default()
     };
     send(&mut state, Message::ScanProgress { run, progress }, &app);
@@ -55,8 +56,9 @@ fn the_head_names_the_minutes_left_before_the_folder_it_is_on() {
         Size::new(1740.0, 1130.0),
         view(&state, view_ctx).map(|message: Message| message),
     );
-    let with_minutes = "Ordner 23 von 112 · noch etwa 4 Min. · gerade ~/code/foo/target";
+    let with_minutes =
+        native_separators("Ordner 23 von 112 · noch etwa 4 Min. · gerade ~/code/foo/target");
     simulator
-        .find(with_minutes)
+        .find(with_minutes.as_str())
         .expect("the step text with the minutes left");
 }

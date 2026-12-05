@@ -411,7 +411,7 @@ mod tests {
     #[test]
     fn a_filed_attachment_is_named_filed_in_green_with_its_place() {
         let spans = mail_facts(
-            &found(Some("/docs/bill.pdf")),
+            &found(Some(&native_separators("/docs/bill.pdf"))),
             Language::English,
             Path::new("/home/ada"),
         );

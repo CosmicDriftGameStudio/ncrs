@@ -542,6 +542,7 @@ mod measuring_summary {
     use ncrs_space_view::{open, view, Message, SpaceKeys, ViewCtx};
     use ncrs_ui_kit::format::size_compact_gb;
     use ncrs_ui_kit::palette::ThemePreset;
+    use ncrs_ui_kit::snapshot_support::native_separators;
 
     use crate::common::{ctx, HOME};
 
@@ -555,7 +556,9 @@ mod measuring_summary {
             bytes,
             done: 23,
             total: 112,
-            current: Some(Path::new("/Users/marc/code/foo/target").to_path_buf()),
+            current: Some(
+                Path::new(&native_separators("/Users/marc/code/foo/target")).to_path_buf(),
+            ),
             ..ncrs_space::MeasureProgress::default()
         };
         crate::common::send(&mut state, Message::ScanProgress { run, progress }, &app);
@@ -591,7 +594,7 @@ mod measuring_summary {
             &[
                 ("{done}", "23"),
                 ("{total}", "112"),
-                ("{path}", "~/code/foo/target"),
+                ("{path}", &native_separators("~/code/foo/target")),
             ],
         );
         let has_step = simulator.find(step.as_str()).is_ok();
