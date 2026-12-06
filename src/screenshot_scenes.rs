@@ -32,21 +32,28 @@ use ncrs_monitor::{
 use ncrs_notes::store::scan;
 use ncrs_notes::tree::RowKey;
 
+use crate::screenshot_words::{
+    filing_existing_name, filing_folders, filing_source_name, filing_target_file,
+    filing_target_name, german_document, notes_text,
+};
+
 /// The repository and the notes folder the pages read from, kept alive while
 /// the pictures are made.
 pub struct Scenes {
     _folder: tempfile::TempDir,
     repository: PathBuf,
     notes: PathBuf,
+    language: Language,
 }
 
 impl Scenes {
-    pub fn new() -> Self {
+    pub fn new(language: Language) -> Self {
         let folder = tempfile::tempdir().expect("scratch folder");
-        let parent = crate::e2e_tests::acceptance_v160_git::build_development_folder(folder.path());
+        let parent = crate::e2e_tests::acceptance_v160_git::build_store_folder(folder.path());
         let notes = folder.path().join("Notes");
-        write_notes(&notes);
+        write_notes(&notes, language);
         Self {
+            language,
             repository: parent.join("ncrs-demo"),
             _folder: folder,
             notes,
@@ -55,6 +62,17 @@ impl Scenes {
 
     /// The history graph with the details of a commit.
     pub fn git(&self) -> GitState {
+        self.history(false)
+    }
+
+    /// The Mac App Store tab with the first file of the commit open as a diff.
+    pub fn git_read_only_with_diff(&self) -> GitState {
+        let mut state = self.history(true);
+        state.actions.unavailable = Some(ncrs_git_view::actions::Unavailable::Sandbox);
+        state
+    }
+
+    fn history(&self, open_diff: bool) -> GitState {
         let root = &self.repository;
         let lang = Language::English;
         let mut state = GitState::default();
@@ -85,7 +103,9 @@ impl Scenes {
         let position = log
             .commits
             .iter()
-            .position(|commit| commit.summary == "Add the command palette")
+            .position(|commit| {
+                commit.summary == crate::e2e_tests::acceptance_v160_git::STORE_COMMIT
+            })
             .expect("the commit with two hunks");
         let row = usize::from(state.has_working_row()) + position;
         let sha = log.commits[position].id.clone();
@@ -96,11 +116,26 @@ impl Scenes {
 
         feed(&mut state, GitMessage::CommitPressed(row));
         let detail = ncrs_git::commit_detail(root, &sha, &stop).expect("the commit");
+        let first_file = detail.files.first().cloned();
         let generation = generation_of(|at| state.loads.detail.is_current(at));
         feed(
             &mut state,
             GitMessage::DetailLoaded(generation, Box::new(Ok(detail))),
         );
+        if let (true, Some(file)) = (open_diff, first_file) {
+            feed(&mut state, GitMessage::FilePressed(0));
+            let target = ncrs_git::DiffTarget {
+                commit: Some(sha),
+                path: file.path,
+                old_path: file.old_path,
+            };
+            let diff = ncrs_git::file_diff(root, &target, false, &stop).expect("the diff");
+            let generation = generation_of(|at| state.loads.diff.is_current(at));
+            feed(
+                &mut state,
+                GitMessage::DiffLoaded(generation, Box::new(Ok(ncrs_git_view::with_preview(diff)))),
+            );
+        }
 
         state
     }
@@ -115,8 +150,9 @@ impl Scenes {
     /// A note rendered next to the tree of the notes folder.
     pub fn notes(&self) -> ncrs_notes::State {
         let ctx = ncrs_notes::Ctx {
-            lang: Language::English,
+            lang: self.language,
         };
+        let words = notes_text(self.language);
         let mut state = ncrs_notes::State::new(self.notes.clone());
         let mut found = scan(&self.notes).expect("the notes");
         // The file time of a fresh temp file would change the picture.
@@ -129,10 +165,10 @@ impl Scenes {
             ncrs_notes::Message::Loaded(Box::new(Ok(found))),
             &ctx,
         ));
-        for folder in ["House", "Work", "Travel"] {
+        for folder in words.folders {
             state.expanded.insert(folder.into());
         }
-        let note = self.notes.join("House/Heating service.md");
+        let note = self.notes.join(format!("{}.md", words.opened));
         drop(ncrs_notes::update(
             &mut state,
             ncrs_notes::Message::Pressed(RowKey::Note(note)),
@@ -155,70 +191,14 @@ fn write(root: &Path, relative: &str, text: &str) {
     fs::write(path, text).expect("note");
 }
 
-const HEATING: &str = "# Heating service\n\nService every October, Krause Haustechnik, phone 089 1234567.\n\n## Open\n\n- Book the 2026 appointment\n- Invoice 2025 filed, see [invoice-2025-10.pdf](file:///Users/alex/Documents/invoice-2025-10.pdf)\n- Ask about the offer for a new boiler\n\n## Values\n\n- Pressure should be 1.5 bar, measured 1.3 bar\n- Filter last changed 10/2025\n- Next check: **October 2026**\n";
-
-fn write_notes(root: &Path) {
-    write(root, "House/Heating service.md", HEATING);
-    for (name, text) in [
-        ("Groceries", "Bread\nMilk\nCoffee\n"),
-        ("Insurance", "Policy number in the safe.\n"),
-        (
-            "Garden",
-            "- Prune the roses in March\n- New fence in spring\n",
-        ),
-        (
-            "Internet contract",
-            "Runs until 2027-02, notice 3 months.\n",
-        ),
-        ("Wifi", "Network ncrs-home, password on the router.\n"),
-    ] {
-        write(root, &format!("House/{name}.md"), text);
-    }
-    for (name, text) in [
-        ("Roadmap", "# Roadmap\n\n- Notes tab\n- Git view\n"),
-        ("Meeting 2026-10-12", "Agenda: release, store pictures.\n"),
-        ("Ideas", "- something small\n"),
-        (
-            "Interview questions",
-            "1. Why this team?\n2. What did you build?\n",
-        ),
-        ("Expenses", "Train 48 EUR, hotel 210 EUR.\n"),
-    ] {
-        write(root, &format!("Work/{name}.md"), text);
-    }
-    for (name, text) in [
-        ("Italy in May", "Check the heating of the hotel.\n"),
-        ("Packing list", "- passport\n- charger\n- umbrella\n"),
-        ("Train tickets", "Booked, see the PDF in Downloads.\n"),
-        ("Lisbon", "Tram 28, pastel de nata, the viewpoints.\n"),
-    ] {
-        write(root, &format!("Travel/{name}.md"), text);
-    }
-    for (name, text) in [
-        ("Books", "- The Dispossessed\n- Piranesi\n"),
-        ("Gift ideas", "Ceramic cup for Anna.\n"),
-        ("Recipes", "Pasta e ceci: chickpeas, rosemary, tomato.\n"),
-    ] {
+fn write_notes(root: &Path, language: Language) {
+    let words = notes_text(language);
+    for (name, text) in words.notes {
         write(root, &format!("{name}.md"), text);
     }
-    write(
-        root,
-        ".files/Offer-1a2b3c4d.md",
-        "---\nfile: /Users/alex/Documents/House/Offer-Vaillant.pdf\n---\nOffer valid until 31 December, heating with installation 14,800 EUR.\n",
-    );
+    write(root, ".files/Offer-1a2b3c4d.md", words.offer);
 }
 
-const FILING_FOLDERS: [&str; 8] = [
-    "Invoices/Acme Ltd",
-    "Invoices/Globex",
-    "Contracts",
-    "Insurance",
-    "Tax/2025",
-    "Tax/2026",
-    "Salary",
-    "Warranty",
-];
-const FILING_COMPANIES: [&str; 5] = ["Acme Ltd", "Globex", "Initech", "Umbrella", "Hooli"];
 const FILING_FILES: usize = 60;
 
 fn filing_target() -> TargetId {
@@ -323,61 +303,65 @@ pub fn filing_is_reading(session: &mut Session, known: usize) {
     }
 }
 
-fn filing_state(index: usize, rules: &[RuleId]) -> RowState {
-    let at = index % FILING_FOLDERS.len();
-    let folder = PathBuf::from(FILING_FOLDERS[at]);
+fn filing_state(index: usize, rules: &[RuleId], language: Language) -> RowState {
+    let folders = filing_folders(language);
+    let at = index % folders.len();
+    let folder = PathBuf::from(folders[at].0);
     match index % 10 {
         3 => filing_already_there(
             Path::new("/Users/alex/Documents")
-                .join(folder)
-                .join(format!("old-{index:03}.pdf")),
+                .join(&folder)
+                .join(filing_existing_name(language, at, 0)),
         ),
         6 => RowState::NoRule,
         9 => RowState::NoText,
         _ => filing_place(
             rules[at],
-            folder.join(format!(
-                "{} {} 2026-{:02} {index:03}.pdf",
-                ["Invoice", "Contract", "Policy", "Notice"][index % 4],
-                FILING_COMPANIES[index % FILING_COMPANIES.len()],
-                index % 12 + 1
-            )),
+            folder.join(filing_target_file(language, index, at)),
         ),
     }
 }
 
 /// The Filing tab with a source, a target and 60 scans. The first `read` ones
 /// are known, the others are being read; all of them are decided when `done`.
-pub fn filing_tab(read: usize, done: bool) -> FilingState {
-    let (mut session, rules) =
-        filing_session("/Users/alex/Scans", "/Users/alex/Documents", FILING_FOLDERS);
+pub fn filing_tab(read: usize, done: bool, language: Language) -> FilingState {
+    let folders = filing_folders(language);
+    let (mut session, rules) = filing_session(
+        "/Users/alex/Scans",
+        "/Users/alex/Documents",
+        folders.iter().map(|folder| folder.0),
+    );
+    if let Some(target) = session.targets.first_mut() {
+        target.name = filing_target_name(language).to_owned();
+    }
     let source = session.source.path.clone();
     session.rows = (0..FILING_FILES)
         .map(|index| {
             filing_row(
                 &source,
                 index,
-                PathBuf::from(format!("scan-{index:03}.pdf")),
-                filing_state(index, &rules),
+                PathBuf::from(filing_source_name(language, index)),
+                filing_state(index, &rules, language),
             )
         })
         .collect();
     session.planned = true;
-    for (at, folder) in FILING_FOLDERS.iter().enumerate() {
+    for (at, (folder, ..)) in folders.iter().enumerate() {
         let there = (0..at % 6 + 1)
-            .map(|number| format!("old-{number:03}.pdf"))
+            .map(|number| filing_existing_name(language, at, number))
             .collect();
         session
             .existing
             .insert((filing_target(), PathBuf::from(folder)), there);
     }
-    session.selected = Some(PathBuf::from("scan-004.pdf"));
+    let selected = PathBuf::from(filing_source_name(language, 4));
+    session.selected = Some(selected.clone());
     if done {
         session.changes.insert(
-            PathBuf::from("scan-004.pdf"),
+            selected,
             Change::Places(vec![(
                 filing_target(),
-                PathBuf::from(FILING_FOLDERS[4]).join("Invoice Acme Ltd 2026-05 Heating.pdf"),
+                PathBuf::from(folders[4].0).join(filing_target_file(language, 4, 4)),
             )]),
         );
     } else {
@@ -654,15 +638,36 @@ const DOCUMENTS: [Document; 14] = [
 ];
 
 /// The document search with the year filter on and 14 hits of several senders and kinds.
-pub fn dense_document_search(base: crate::app::App) -> crate::app::App {
+pub fn dense_document_search(base: crate::app::App, language: Language) -> crate::app::App {
     use ncrs_index::{Amount, Currency, FileStamp};
     use ncrs_search::filters::{FacetValue, SearchFilters};
     use ncrs_search::test_support::found_hit;
 
+    let documents: Vec<_> = DOCUMENTS
+        .iter()
+        .map(|&(name, month, sender, kind, tags, cents)| {
+            let (name, sender, kind, tags) = if language == Language::German {
+                german_document(name, sender, kind, tags)
+            } else {
+                (name.to_owned(), sender, kind, tags.to_vec())
+            };
+            (name, month, sender, kind, tags, cents)
+        })
+        .collect();
+    let billing = if language == Language::German {
+        "Abrechnungszeitraum"
+    } else {
+        "Billing period"
+    };
+    let due = if language == Language::German {
+        "fällig am 5."
+    } else {
+        "amount due on the 5th"
+    };
     let mut app = base.searching_filters_for_test("2026", |root| {
         let mut filters = SearchFilters::new(Default::default());
         filters.ask("2026");
-        let hits: Vec<_> = DOCUMENTS
+        let hits: Vec<_> = documents
             .iter()
             .enumerate()
             .map(|(index, (name, month, sender, kind, tags, cents))| {
@@ -693,12 +698,12 @@ pub fn dense_document_search(base: crate::app::App) -> crate::app::App {
         filters.ran(hits);
         filters.toggle(FacetValue::Year(2026));
         filters.add_snippets(
-            DOCUMENTS
+            documents
                 .iter()
                 .map(|(name, month, ..)| {
                     (
                         root.join(name),
-                        format!("Billing period {month}/\u{2}2026\u{3}, amount due on the 5th"),
+                        format!("{billing} {month}/\u{2}2026\u{3}, {due}"),
                     )
                 })
                 .collect(),

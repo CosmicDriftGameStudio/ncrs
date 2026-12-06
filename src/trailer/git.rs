@@ -18,7 +18,7 @@ pub(in crate::trailer) fn git(recorder: &mut Recorder) {
         "Git, built in",
         "History, branches and changes · every repository",
     );
-    let scenes = Scenes::new();
+    let scenes = Scenes::new(ncrs_i18n::Language::English);
     recorder.show_app(
         dense_showcase_app()
             .showing_repos_for_test(repos_tab(Language::English))

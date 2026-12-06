@@ -1,0 +1,9 @@
+{
+  "name": "ncrs-store-media",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@types/bun": "latest",
+    "playwright": "1.62.1"
+  }
+}

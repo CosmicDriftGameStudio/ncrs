@@ -22,6 +22,7 @@ mod screenshot_mail;
 mod screenshot_scenes;
 #[cfg(all(test, feature = "media-tools"))]
 mod screenshot_tests;
+mod screenshot_words;
 #[cfg(all(test, feature = "media-tools"))]
 mod shot_file;
 #[cfg(all(test, feature = "media-tools"))]
