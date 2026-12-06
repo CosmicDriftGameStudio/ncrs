@@ -105,6 +105,13 @@ pub fn figures(session: &Session, lang: Language, palette: &Palette) -> Vec<(Str
             session.progress.done(),
             session.progress.total(),
         )
+    } else if session.planning && session.progress.total() > 0 {
+        progress(
+            lang,
+            Msg::FilingViewFigureChecking,
+            session.progress.done(),
+            session.progress.total(),
+        )
     } else {
         count(lang, Msg::SortingFigureRead, counts.read)
     };

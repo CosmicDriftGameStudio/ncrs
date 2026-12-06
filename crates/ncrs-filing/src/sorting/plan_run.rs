@@ -237,6 +237,9 @@ fn plan_over(
             return Err(PlanError::Stopped);
         }
         let row = decider.row(file).map_err(PlanError::Index);
+        if let Ok(Some(draft)) = &row {
+            progress.stream_row(&draft.row);
+        }
         progress.done.fetch_add(1, Ordering::Relaxed);
         row
     });

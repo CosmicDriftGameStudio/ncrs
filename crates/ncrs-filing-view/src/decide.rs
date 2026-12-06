@@ -39,7 +39,7 @@ pub fn decide(
     session.planning = true;
     session.reading = read && session.once;
     session.stale = false;
-    session.progress = Arc::default();
+    session.progress = Arc::new(ReadProgress::with_streamed_rows());
     let id = session.id;
     let once = session.once;
     let source = session.source.clone();
