@@ -1,5 +1,6 @@
 //! What a message does to the filing tab.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -21,7 +22,7 @@ use crate::message::Message;
 use crate::question::Question;
 use crate::run::{carry_answer, carry_out, file_name, problems, Carried, Duplicates, RunProgress};
 use crate::scroll::{LEFT_ROW_ID, LEFT_SCROLL_ID, RIGHT_ROW_ID, RIGHT_SCROLL_ID};
-use crate::state::{Change, Outcome, Session, State};
+use crate::state::{Change, Outcome, Row, Session, State};
 use crate::texts::say;
 
 /// The id of the field the new name is typed in.
@@ -114,6 +115,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
                 return only(planned(session, read, result, ctx));
             }
         }
+        Message::Tick => show_streamed_rows(session),
         Message::RulesChanged => return only(decide_when_idle(session, ctx)),
         Message::Recheck => {
             if !session.planning && !session.is_filing() {
@@ -240,6 +242,38 @@ fn move_in_question(question: &mut Question, message: &Message) {
     }
 }
 
+/// The files decided so far, shown before the plan is done; the finished plan
+/// replaces them. A row of an earlier plan is replaced by its newer one.
+fn show_streamed_rows(session: &mut Session) {
+    if !session.planning {
+        return;
+    }
+    let streamed = session.progress.take_streamed_rows();
+    if streamed.is_empty() {
+        return;
+    }
+    let mut at: HashMap<PathBuf, usize> = session
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| (row.relative.clone(), index))
+        .collect();
+    for row in streamed.into_iter().map(Row::from) {
+        let known = at
+            .get(&row.relative)
+            .and_then(|&index| session.rows.get_mut(index));
+        if let Some(slot) = known {
+            *slot = row;
+        } else {
+            at.insert(row.relative.clone(), session.rows.len());
+            session.rows.push(row);
+        }
+    }
+    session
+        .rows
+        .sort_by(|first, second| first.relative.cmp(&second.relative));
+}
+
 fn planned(
     session: &mut Session,
     read: bool,
@@ -253,6 +287,12 @@ fn planned(
         Err(reason) => {
             // A stopped plan has no reason.
             session.error = Some(reason).filter(|problem| !problem.is_empty());
+            // After a failed plan the rows shown may be half of it mixed into
+            // the last one: nothing may be filed from them. A stopped plan is
+            // followed by the plan that stopped it.
+            if session.error.is_some() {
+                session.planned = false;
+            }
             return Task::none();
         }
     };

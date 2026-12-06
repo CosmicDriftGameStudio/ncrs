@@ -852,3 +852,42 @@ fn closing_stops_the_planning() {
     assert!(state.session.is_none());
     assert!(stop.load(std::sync::atomic::Ordering::Relaxed));
 }
+
+#[test]
+fn rows_decided_so_far_show_before_the_plan_is_done() {
+    let setup = setup();
+    one_of_each(&setup);
+    let mut state = State::default();
+    let _plan = open(&mut state, setup.source(), true, &setup.ctx());
+    let progress = Arc::clone(&session(&state).progress);
+    let decided = decide_once(
+        &setup.access,
+        &setup.source(),
+        false,
+        &progress,
+        &AtomicBool::new(false),
+    )
+    .unwrap();
+    assert!(session(&state).rows.is_empty());
+
+    send(&mut state, Message::Tick, &setup.ctx());
+    assert_eq!(session(&state).rows.len(), decided.rows.len());
+    assert!(session(&state).planning && !session(&state).planned);
+
+    let message = Message::Planned {
+        session: session(&state).id,
+        read: false,
+        result: Ok(Box::new(decided.clone())),
+    };
+    send(&mut state, message, &setup.ctx());
+    assert_eq!(session(&state).rows, decided.rows);
+    assert!(session(&state).planned);
+
+    let failed = Message::Planned {
+        session: session(&state).id,
+        read: false,
+        result: Err("the index is gone".to_owned()),
+    };
+    send(&mut state, failed, &setup.ctx());
+    assert!(!session(&state).planned);
+}

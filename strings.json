@@ -16009,6 +16009,12 @@
       "de": "{done} von {total} gelesen"
     },
     {
+      "key": "filing_view.figure_checking",
+      "context": "Filing tab, status bar: how many files of the source were looked at while the plan is made, before any file is read. {done} is the number checked so far, {total} all files.",
+      "en": "{done} of {total} checked",
+      "de": "{done} von {total} geprüft"
+    },
+    {
       "key": "filing_view.run_filing",
       "context": "Filing tab, status bar: figure while the files are being carried out. {done} is the number finished so far, {total} all files.",
       "en": "Filing {done} of {total}…",

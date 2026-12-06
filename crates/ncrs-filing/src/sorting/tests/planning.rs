@@ -354,3 +354,26 @@ fn a_stopped_plan_says_so() {
     );
     assert_eq!(stopped, Err(PlanError::Stopped));
 }
+
+#[test]
+fn a_plan_hands_out_its_rows_as_it_decides() {
+    let setup = Setup::new();
+    setup.rule("t1", "acme", "Acme/{number}");
+    setup.write("Q1/a.txt", "acme Ref A1");
+    setup.write("Q1/b.txt", "acme Ref A2");
+    setup.write("Q1/c.txt", "nobody");
+    let request = PlanRequest {
+        source: setup.source("Q1", &["t1"]),
+        files: PlanFiles::All,
+        read: ReadUnknown::Yes,
+    };
+    let progress = ReadProgress::with_streamed_rows();
+    assert!(progress.take_streamed_rows().is_empty());
+
+    let plan = plan(&setup.access, &request, &progress, None).unwrap();
+
+    let mut streamed = progress.take_streamed_rows();
+    streamed.sort_by(|first, second| first.relative.cmp(&second.relative));
+    assert_eq!(streamed.len(), plan.rows.len());
+    assert!(progress.take_streamed_rows().is_empty());
+}

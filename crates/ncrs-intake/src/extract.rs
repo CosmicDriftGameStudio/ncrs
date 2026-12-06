@@ -1,16 +1,33 @@
 //! Reads a number, a date and an amount out of document text with the regex
 //! a rule carries. The text is only ever searched, never acted on.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use chrono::NaiveDate;
 use ncrs_index::{compile_bounded_regex, Amount, Currency};
 use regex::{Captures, Regex};
 
 use crate::sanitise::sanitise_value;
 
+// Patterns compiled on this thread. A plan runs every rule against every
+// document, and compiling a large pattern each time took minutes.
+// ponytail: unbounded per thread, fine for the few hundred patterns a user's
+// rules hold; clear it when it passes a size if rules ever come in thousands.
+thread_local! {
+    static COMPILED: RefCell<HashMap<String, Option<Regex>>> = RefCell::new(HashMap::new());
+}
+
 /// A pattern that is invalid or over the size limit is `None`: a rule that
 /// cannot be compiled simply does not match.
 pub fn compile(source: &str) -> Option<Regex> {
-    compile_bounded_regex(source).ok()
+    COMPILED.with(|compiled| {
+        compiled
+            .borrow_mut()
+            .entry(source.to_owned())
+            .or_insert_with(|| compile_bounded_regex(source).ok())
+            .clone()
+    })
 }
 
 /// Capture group 1 if the pattern has one that took part, else the whole match.
@@ -273,6 +290,16 @@ mod tests {
     fn amount(value: &str, fallback: Option<&str>) -> Option<(i64, String)> {
         parse_amount(value, fallback.and_then(parse_currency))
             .map(|found| (found.minor_units, found.currency.as_str().to_owned()))
+    }
+
+    #[test]
+    fn a_cached_pattern_keeps_its_answer() {
+        let pattern = "(?is)\\A.{0,300}(kontoauszug|depotauszug)";
+        let first = compile(pattern).map(|regex| regex.as_str().to_owned());
+        assert_eq!(first.as_deref(), Some(pattern));
+        assert!(compile(pattern).is_some_and(|regex| regex.is_match("Kontoauszug Nr. 1")));
+        assert!(compile("(unclosed").is_none());
+        assert!(compile("(unclosed").is_none());
     }
 
     #[test]

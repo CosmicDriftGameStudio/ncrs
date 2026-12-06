@@ -6,11 +6,14 @@ use std::io;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
 use ncrs_index::FileStamp;
 use ncrs_intake::{is_eml_file, is_mail_body};
 use ncrs_pipeline::Load;
 use ncrs_priority::{set_current_thread_priority, ThreadPriority};
+
+use crate::sorting::PlanRow;
 
 /// Most files read in one folder.
 pub const FILE_LIMIT: usize = 20_000;
@@ -22,9 +25,35 @@ pub struct ReadProgress {
     pub found: AtomicUsize,
     pub total: AtomicUsize,
     pub done: AtomicUsize,
+    /// The rows of a plan as they are decided; `None` unless asked for.
+    pub streamed: Option<Mutex<Vec<PlanRow>>>,
 }
 
 impl ReadProgress {
+    /// Progress that also hands out the rows of a plan before it is done.
+    pub fn with_streamed_rows() -> Self {
+        Self {
+            streamed: Some(Mutex::default()),
+            ..Self::default()
+        }
+    }
+
+    pub fn stream_row(&self, row: &PlanRow) {
+        if let Some(streamed) = &self.streamed {
+            streamed
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(row.clone());
+        }
+    }
+
+    /// The rows decided since the last call.
+    pub fn take_streamed_rows(&self) -> Vec<PlanRow> {
+        self.streamed.as_ref().map_or_else(Vec::new, |streamed| {
+            std::mem::take(&mut *streamed.lock().unwrap_or_else(PoisonError::into_inner))
+        })
+    }
+
     pub fn found(&self) -> usize {
         self.found.load(Ordering::Relaxed)
     }
