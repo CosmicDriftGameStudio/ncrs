@@ -6,21 +6,21 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 
-const W = 2880;
-const H = 1800;
-const SRC_W = 2560;
-const SRC_H = 1600;
-const outRoot = process.argv[2] ?? resolve(import.meta.dir, "../../target/store-media");
-const shotsDir = process.argv[3] ?? resolve(import.meta.dir, "../../docs/store-screenshots");
+export const W = 2880;
+export const H = 1800;
+export const SRC_W = 2560;
+export const SRC_H = 1600;
+const outRoot = (import.meta.main ? process.argv[2] : undefined) ?? resolve(import.meta.dir, "../../target/store-media");
+export const shotsDir = (import.meta.main ? process.argv[3] : undefined) ?? resolve(import.meta.dir, "../../docs/store-screenshots");
 
-type Locale = "de" | "en";
+export type Locale = "de" | "en";
 type Text = { title: string; headline: string; sub: string };
 type Cutout = [x: number, y: number, w: number, h: number];
 // The window shows a crop of the screenshot with the screenshot's own aspect, so only x, y and width are given.
 type Crop = [x: number, y: number, w: number];
-type Slide = { shot: string; crop: Crop; cutout: Cutout; cutPos?: [left: number, top: number]; cutW?: number; text: Record<Locale, Text> };
+export type Slide = { shot: string; crop: Crop; cutout: Cutout; cutPos?: [left: number, top: number]; cutW?: number; text: Record<Locale, Text> };
 
-const slides: Slide[] = [
+export const slides: Slide[] = [
   {
     shot: "01-filing",
     crop: [0, 0, 0.58],
@@ -181,9 +181,9 @@ const slides: Slide[] = [
   },
 ];
 
-const FONT = "'SF Pro Display',-apple-system,Inter,system-ui,sans-serif";
-const FOCUS_YELLOW = "#e8c547";
-const WINDOW_TOP = H * 0.33;
+export const FONT = "'SF Pro Display',-apple-system,Inter,system-ui,sans-serif";
+export const FOCUS_YELLOW = "#e8c547";
+export const WINDOW_TOP = H * 0.33;
 const WINDOW_WIDTH = 2000;
 const url = (locale: Locale, shot: string) =>
   pathToFileURL(join(shotsDir, `${locale}-${shot}.png`)).href;
@@ -211,7 +211,7 @@ function cutoutBox(src: string, [x, y, cw, ch]: Cutout, width: number, style: st
     <img src="${src}" style="position:absolute;width:${shotW}px;left:${-x * shotW}px;top:${-y * shotH}px"></div>`;
 }
 
-function strip(locale: Locale) {
+export function strip(locale: Locale) {
   const total = W * slides.length;
   const glow = H * 1.5;
   const glows = slides
@@ -239,7 +239,7 @@ function strip(locale: Locale) {
       const cut = even
         ? cutoutBox(src, s.cutout, s.cutW ?? 1350, `left:${left + W * (s.cutPos?.[0] ?? 0.05)}px;top:${H * (s.cutPos?.[1] ?? 0.42)}px;transform:rotate(-2deg)`)
         : cutoutBox(src, s.cutout, s.cutW ?? 1350, `left:${left + W * (s.cutPos?.[0] ?? 0.535)}px;top:${H * (s.cutPos?.[1] ?? 0.08)}px;transform:rotate(2deg)`);
-      return `${win}${cut}
+      return `${win.replace("data-window", `data-window data-i="${i}"`)}${cut.replace("data-cutout", `data-cutout data-i="${i}"`)}
       <div data-slot="${i}" style="position:absolute;left:${left + W * 0.05}px;top:${H * 0.045}px;width:${W * 0.5}px">
         <div style="font-size:92px;line-height:1.08;font-weight:750;letter-spacing:-.02em;color:#f4f1fb">${t.headline}</div>
         <div style="width:120px;height:4px;background:${FOCUS_YELLOW};margin:30px 0 24px;border-radius:2px"></div>
@@ -250,6 +250,7 @@ function strip(locale: Locale) {
   return `<body style="margin:0"><div style="position:relative;width:${total}px;height:${H}px;overflow:hidden;font-family:${FONT};background:linear-gradient(135deg,#0c0a13,#171127 50%,#0c0a13)">${glows}${body}</div></body>`;
 }
 
+if (import.meta.main) {
 // Playwright 1.62.1 may ask for a headless-shell revision that is not installed; CHROMIUM_PATH points at any installed one.
 const chromiumPath = process.env["CHROMIUM_PATH"];
 const browser = await chromium.launch(chromiumPath ? { executablePath: chromiumPath } : {});
@@ -297,3 +298,4 @@ for (const locale of ["de", "en"] as const) {
 }
 await browser.close();
 console.log(`store stills: ${outRoot}`);
+}
