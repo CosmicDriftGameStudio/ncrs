@@ -214,11 +214,11 @@ fn build_main_repository(parent: &Path, store: bool) -> PathBuf {
         "README.md",
         "tests/smoke.rs",
     ];
-    for (index, summary) in SUMMARIES.iter().enumerate() {
+    for (index, usual_summary) in SUMMARIES.iter().enumerate() {
         let summary = if store && index == 13 {
             STORE_COMMIT
         } else {
-            summary
+            usual_summary
         };
         let tick = 2 + index as u64;
         let author = index % AUTHORS.len();
@@ -382,6 +382,7 @@ pub fn build_development_folder(root: &Path) -> PathBuf {
 }
 
 /// The same folder with a believable change in the commit the store pictures show.
+#[cfg(feature = "media-tools")]
 pub fn build_store_folder(root: &Path) -> PathBuf {
     development_folder(root, true)
 }

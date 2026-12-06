@@ -140,13 +140,6 @@ impl Scenes {
         state
     }
 
-    /// The same tab as the Mac App Store build shows it: no write action.
-    pub fn git_read_only(&self) -> GitState {
-        let mut state = self.git();
-        state.actions.unavailable = Some(ncrs_git_view::actions::Unavailable::Sandbox);
-        state
-    }
-
     /// A note rendered next to the tree of the notes folder.
     pub fn notes(&self) -> ncrs_notes::State {
         let ctx = ncrs_notes::Ctx {
