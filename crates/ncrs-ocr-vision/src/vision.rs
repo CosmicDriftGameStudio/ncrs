@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 use ncrs_intake::{ImageTextSource, PageImage, TextError};
 use objc2::rc::{autoreleasepool, Retained};
@@ -11,6 +12,12 @@ use objc2_vision::{
 };
 
 const PREFERRED_LANGUAGES: [&str; 2] = ["de-DE", "en-US"];
+
+/// Concurrent `VNRecognizeTextRequest` calls deadlock inside TextRecognition
+/// (observed with the plan threads and the Hermes pipeline reading at once).
+// ponytail: OCR throughput is one page at a time process-wide; add a
+// per-request timeout if that becomes too slow.
+static RECOGNITION_LOCK: Mutex<()> = Mutex::new(());
 
 /// Reads page images with the text recognition that ships with macOS. It runs
 /// on the calling thread and needs no models.
@@ -36,6 +43,9 @@ impl ImageTextSource for VisionText {
 }
 
 fn read_page(page: &PageImage) -> Result<String, String> {
+    let _one_at_a_time = RECOGNITION_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let png = encode_png(page)?;
     let data = NSData::with_bytes(&png);
     let handler = VNImageRequestHandler::initWithData_options(
