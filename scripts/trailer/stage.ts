@@ -33,11 +33,15 @@ const END_MIN_SECONDS = 4;
 const CREDITS_SECONDS = 10;
 const WALL_MIN_SECONDS = 4;
 const WALL_DRIFT_PER_SECOND = 190;
-const SOCIAL_SCENES = ["f1", "filing", "git"];
+/** The strongest features first; the keyboard and file-manager scenes stay out of the opening. */
+const HERO_SCENES = ["filing", "find", "mail", "space", "git", "repos", "files"];
+const SOCIAL_SCENES = ["filing", "find", "mail", "space"];
+/** A social scene is sped up to this length where its steps add up to more (the voice line still sets the floor). */
+const SOCIAL_SCENE_SECONDS = 4.5;
 /** Seconds of crossfade where a looped track meets its second copy. */
 const MUSIC_LOOP_FADE = 3;
 const SOCIAL_STEP_LIMIT = 0.8;
-const POSTER_SCENE = "panels";
+const POSTER_SCENE = "filing";
 const VOICE_DELAY = 0.15;
 const VOICE_TAIL = 0.35;
 const DUCKED_MUSIC = 0.35;
@@ -120,8 +124,11 @@ const sceneById = (id: string): Scene => {
   if (!scene) throw new Error(`unknown scene "${id}" (known: ${scenes.map((s) => s.id).join(", ")})`);
   return scene;
 };
-const sceneItem = (scene: Scene, stepLimit = Infinity): Item => {
-  const steps = scene.steps.map((step) => ({ ...step, seconds: Math.min(step.seconds, stepLimit) }));
+const sceneItem = (scene: Scene, stepLimit = Infinity, maxSeconds = Infinity): Item => {
+  const capped = scene.steps.map((step) => ({ ...step, seconds: Math.min(step.seconds, stepLimit) }));
+  const cappedTotal = capped.reduce((sum, step) => sum + step.seconds, 0);
+  const squeeze = cappedTotal > maxSeconds ? maxSeconds / cappedTotal : 1;
+  const steps = capped.map((step) => ({ ...step, seconds: step.seconds * squeeze }));
   for (const st of story[scene.id]?.stamps ?? []) {
     if (st.step >= steps.length || st.step < -steps.length) throw new Error(`story ${scene.id}: stamp step ${st.step} out of range`);
   }
@@ -293,15 +300,13 @@ if (only) {
 // no title card in the hero cut: the ident leads straight into the first scene and the end card names the app
 const hero: Item[] = [
   { type: "ident", dur: IDENT_SECONDS },
-  ...scenes.map((scene) => sceneItem(scene)),
-  wallItem(),
+  ...HERO_SCENES.map((id) => sceneItem(sceneById(id))),
   endItem(false),
   creditsItem(),
 ];
 const social: Item[] = [
   { type: "title", dur: 1.4 },
-  ...SOCIAL_SCENES.map((id) => sceneItem(sceneById(id), SOCIAL_STEP_LIMIT)),
-  wallItem(),
+  ...SOCIAL_SCENES.map((id) => sceneItem(sceneById(id), SOCIAL_STEP_LIMIT, SOCIAL_SCENE_SECONDS)),
   endItem(true),
 ];
 const heroLength = await capture(hero, join(work, "hero.silent.mp4"));

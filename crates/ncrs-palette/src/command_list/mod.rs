@@ -73,13 +73,6 @@ impl PaletteGroup {
             Self::Git | Self::Settings => None,
         }
     }
-
-    fn beta_mark(self) -> Option<Msg> {
-        match self {
-            Self::Command(CommandGroup::Hermes) => Some(Msg::HermesBeta),
-            Self::Command(_) | Self::Git | Self::Settings => None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,7 +98,6 @@ impl Entry {
 pub struct Header {
     pub label: &'static str,
     pub theme_name: Option<&'static str>,
-    pub beta_mark: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -367,7 +359,6 @@ impl CommandPalette {
             rows.push(Row::Header(Header {
                 label: self.lang.text(Msg::CommandPaletteRecent),
                 theme_name: None,
-                beta_mark: None,
             }));
             rows.extend(recent);
         }
@@ -461,7 +452,6 @@ impl CommandPalette {
                         .group
                         .theme_name()
                         .and_then(|name| self.lang.futurama_name(name)),
-                    beta_mark: candidate.group.beta_mark().map(|name| self.lang.text(name)),
                 }));
             }
             rows.push(Row::Hit(hit));

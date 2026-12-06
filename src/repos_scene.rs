@@ -89,5 +89,24 @@ pub fn repos_tab(lang: Language) -> State {
             &ctx,
         ));
     }
+    for (name, branches) in CLEANABLE {
+        drop(ncrs_repos::update(
+            &mut state,
+            Message::CleanableRead(repo(name), Some(branches)),
+            &ctx,
+        ));
+    }
     state
 }
+
+/// Branches and worktrees already in the default branch, as the clean-up counts them.
+const CLEANABLE: [(&str, usize); 8] = [
+    ("ncrs", 4),
+    ("ncrs-site", 2),
+    ("weather-api", 3),
+    ("blog", 5),
+    ("photo-sorter", 2),
+    ("studio-site", 1),
+    ("design-tokens", 3),
+    ("recipes", 2),
+];

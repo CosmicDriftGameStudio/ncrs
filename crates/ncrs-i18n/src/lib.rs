@@ -550,8 +550,6 @@ mod tests {
                 | Msg::DeleteOne
                 // Only placeholders, a comma and a dot between them.
                 | Msg::PanelFooterTotals
-                // The loanword, the same in both languages.
-                | Msg::HermesBeta
                 // The name of the feature, the same in both languages.
                 | Msg::ColumnHermes
                 | Msg::GroupHermes

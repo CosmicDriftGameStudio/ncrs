@@ -162,15 +162,6 @@ fn the_tags_row_of_the_appearance_page_matches_its_snapshots() {
 }
 
 #[test]
-fn the_filing_page_is_marked_beta_in_both_languages() {
-    for language in [Language::English, Language::German] {
-        let app =
-            App::with_settings_open(SettingsFeature::Hermes, hermes_config()).in_language(language);
-        assert!(simulator(&app).find("Beta").is_ok(), "{language:?}");
-    }
-}
-
-#[test]
 fn the_filing_page_matches_its_snapshots() {
     both_languages(filing_page_app, "settings_hermes");
 }
@@ -278,7 +269,7 @@ fn the_search_filters_the_rows_by_label() {
     let switch_hidden = simulator(&app).find("On").is_err();
     assert!(switch_hidden);
     simulator(&app)
-        .find("Sorting")
+        .find("Filing")
         .expect("the page with the rules");
 }
 
@@ -286,7 +277,7 @@ fn the_search_filters_the_rows_by_label() {
 fn the_pages_of_hermes_are_always_in_the_list() {
     let app = App::with_settings_open(SettingsFeature::Hermes, hermes_config());
     let shows = |label: &str| simulator(&app).find(label).is_ok();
-    for label in ["Index", "Sorting", "Tags", "Reports", "Read errors"] {
+    for label in ["Index", "Filing", "Tags", "Reports", "Read errors"] {
         assert!(shows(label), "{label}");
     }
     for label in ["Rules", "Advanced"] {

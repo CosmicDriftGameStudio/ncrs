@@ -52,7 +52,7 @@ pub enum Failure {
 pub struct SpaceFacts {
     /// A drive is drawn as full from this used share on.
     pub warn_from_percent: u8,
-    /// The drive that holds it offers "Make space…".
+    /// The drive that holds it offers "Free up space…".
     pub home: Option<PathBuf>,
     /// The chord that opens the Platz tab, as shown on the button; empty when unbound.
     pub key: String,

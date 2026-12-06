@@ -13,17 +13,17 @@ use ncrs_i18n::Language;
 use crate::app::{fixed_result_entry, App};
 use crate::fs::{FileEntry, Volume};
 use crate::messages::{
-    BatchRenameMessage, CommandPaletteMessage, FavouritesBarMessage, MenuMessage, Message,
-    PanelMessage, PanelSide, SettingField, SettingsFeature, SettingsMessage,
+    BatchRenameMessage, FavouritesBarMessage, MenuMessage, Message, PanelMessage, PanelSide,
+    SettingField, SettingsFeature, SettingsMessage,
 };
 use crate::repos_scene::repos_tab;
 use crate::screenshot_mail::{at as mail_at, DemoClock, DemoMail, ACCOUNTS as MAIL_ACCOUNTS};
 use crate::screenshot_scenes::{
     dense_document_search, filing_tab, monitor, space_tab, store_space_tab, Scenes,
 };
+use crate::screenshot_words::german_name;
 use crate::shot_file::write_screenshot_to;
 use crate::trailer_data::dense_showcase_app;
-use ncrs_config::keymap::KeyAction;
 use ncrs_core::CompareMark;
 use ncrs_search::engine::LineMatch;
 use ncrs_settings::AiCheckResult;
@@ -368,10 +368,10 @@ fn drives() -> Vec<Volume> {
     .collect()
 }
 
-/// The mail and Make space pictures are made at the size of a real window and scaled down to the
+/// The mail and Free up space pictures are made at the size of a real window and scaled down to the
 /// store size, so a mail list keeps its subject column.
 const DENSE_STORE_SIZE: iced::Size = iced::Size::new(1740.0, 1088.0);
-const DENSE_STORE_SCENES: [&str; 2] = ["2-mail", "4-space"];
+const DENSE_STORE_SCENES: [&str; 2] = ["03-mail", "04-space"];
 
 fn dense_size(app: App, language: Language) -> App {
     app.in_language(language)
@@ -397,7 +397,7 @@ fn demo_time(app: App) -> App {
 }
 
 /// The Mail tab on all inboxes, the filed invoice open in the preview.
-fn mail_page(app: App, language: Language) -> App {
+pub fn mail_page(app: App, language: Language) -> App {
     demo_time(app).showing_mail_for_test(
         DemoMail::new(language).shared(),
         MAIL_ACCOUNTS,
@@ -406,12 +406,111 @@ fn mail_page(app: App, language: Language) -> App {
     )
 }
 
-fn space_page(app: App, space: ncrs_space_view::State) -> App {
+pub fn space_page(app: App, space: ncrs_space_view::State) -> App {
     demo_time(app).showing_space_for_test(space)
 }
 
 fn write_screenshot(app: &App, file_name: &str) {
     write_screenshot_to(app, OUTPUT_DIRECTORY, WINDOW_SIZE, file_name);
+}
+
+/// The sample files of the panels and the favourites in German; English stays as built.
+fn localized(mut app: App, language: Language) -> App {
+    if language != Language::German {
+        return app;
+    }
+    for side in [PanelSide::Left, PanelSide::Right] {
+        for entry in &mut app.panel_mut_for_test(side).entries {
+            if entry.is_parent {
+                continue;
+            }
+            let name = german_name(&entry.name.to_string_lossy());
+            entry.path = entry.path.with_file_name(&name);
+            entry.name = OsString::from(name);
+        }
+    }
+    let favourites: Vec<String> = FAVOURITES.iter().map(|path| german_name(path)).collect();
+    let favourites: Vec<&str> = favourites.iter().map(String::as_str).collect();
+    app.with_favourites_for_test(&favourites)
+}
+
+/// What the paperwork pictures show in the bar of favourites: no developer folders.
+const PAPER_FAVOURITES: &[&str] = &[
+    "/Users/alex/Documents",
+    "/Users/alex/Downloads",
+    "/Users/alex/Scans",
+    "/Users/alex/Downloads/Invoices",
+    "/Users/alex/Pictures",
+];
+
+fn with_favourites_in(app: App, language: Language, list: &[&str]) -> App {
+    let named: Vec<String> = list
+        .iter()
+        .map(|path| match language {
+            Language::German => german_name(path),
+            _ => (*path).to_owned(),
+        })
+        .collect();
+    let named: Vec<&str> = named.iter().map(String::as_str).collect();
+    app.with_favourites_for_test(&named)
+}
+
+/// The left tab on Documents and the favourites of a person with paperwork.
+pub fn paperwork(mut app: App, language: Language) -> App {
+    app.panel_mut_for_test(PanelSide::Left).path = PathBuf::from("/Users/alex/Documents");
+    with_favourites_in(app, language, PAPER_FAVOURITES)
+}
+
+const ARCHIVE_PATH: &str = "/Users/alex/Documents/receipts-2026.zip";
+const SERVER_PATH: &str = "sftp://alex@nas.local/home/alex/Documents";
+
+const ARCHIVE_ROWS: &[Row] = &[
+    dir("Invoices", (2026, 3, 2, 9, 12)),
+    dir("Taxes 2025", (2026, 3, 2, 9, 12)),
+    file("bank-statement-2026-01.pdf", 212_992, (2026, 2, 1, 8, 0)),
+    file("bank-statement-2026-02.pdf", 208_896, (2026, 3, 1, 8, 0)),
+    file("bank-statement-2026-03.pdf", 215_040, (2026, 4, 1, 8, 0)),
+    file("contract-signed.pdf", 1_048_576, (2026, 1, 14, 16, 40)),
+    file("invoice-2026-01.pdf", 98_304, (2026, 1, 9, 10, 5)),
+    file("invoice-2026-02.pdf", 101_376, (2026, 2, 9, 10, 5)),
+    file("invoice-2026-03.pdf", 96_256, (2026, 3, 9, 10, 5)),
+    file("lease-agreement.pdf", 1_572_864, (2025, 11, 3, 14, 22)),
+    file("receipt-apple.pdf", 73_728, (2026, 2, 21, 19, 48)),
+    file("tax-return-2025.pdf", 1_468_006, (2026, 3, 30, 18, 44)),
+];
+
+const SERVER_ROWS: &[Row] = &[
+    dir("Invoices", (2026, 3, 9, 10, 5)),
+    dir("Scans", (2026, 4, 2, 17, 30)),
+    dir("Taxes 2025", (2026, 3, 30, 18, 44)),
+    dir("Trips", (2026, 2, 12, 8, 15)),
+    file("bank-statement-2026-03.pdf", 215_040, (2026, 4, 1, 8, 0)),
+    file("boarding-pass.pdf", 184_320, (2026, 3, 29, 7, 55)),
+    file("budget-2026.xlsx", 653_312, (2026, 3, 10, 16, 56)),
+    file("manual.pdf", 4_194_304, (2025, 12, 5, 11, 2)),
+    file("meeting-notes.docx", 48_128, (2026, 3, 18, 15, 10)),
+    file("resume-alex.pdf", 131_072, (2026, 1, 20, 9, 30)),
+];
+
+/// The left panel inside a zip of receipts, the right one on a server: both open like folders.
+pub fn archive_and_server(language: Language) -> App {
+    let mut app = dense_showcase_app();
+    let archive = match language {
+        Language::German => german_name(ARCHIVE_PATH),
+        _ => ARCHIVE_PATH.to_owned(),
+    };
+    let left = app.panel_mut_for_test(PanelSide::Left);
+    left.path = PathBuf::from(&archive);
+    left.archive = Some(PathBuf::from(&archive));
+    left.entries = entries_of(&archive, ARCHIVE_ROWS);
+    left.selection = Default::default();
+    left.selected = 8;
+    let right = app.panel_mut_for_test(PanelSide::Right);
+    right.path = PathBuf::from(SERVER_PATH);
+    right.entries = entries_of(SERVER_PATH, SERVER_ROWS);
+    right.selection = Default::default();
+    right.selected = 1;
+    app
 }
 
 #[cfg(test)]
@@ -475,7 +574,7 @@ mod tests {
             "own-server.png",
         );
 
-        let pages = Scenes::new();
+        let pages = Scenes::new(Language::English);
         let page_app = || showcase_app().with_window_size_for_test(FILING_WINDOW_SIZE);
         let page = |shown: &App, file_name: &str| {
             write_screenshot_to(shown, OUTPUT_DIRECTORY, FILING_WINDOW_SIZE, file_name);
@@ -495,7 +594,7 @@ mod tests {
                 &format!("git{suffix}.png"),
             );
             page(
-                &in_language().showing_filing_for_test(filing_tab(34, false)),
+                &in_language().showing_filing_for_test(filing_tab(34, false, language)),
                 &format!("filing-tab{suffix}.png"),
             );
             page(
@@ -505,7 +604,10 @@ mod tests {
             for (name, shown) in [
                 (
                     "mail",
-                    mail_page(dense_size(showcase_app(), language), language),
+                    mail_page(
+                        dense_size(localized(showcase_app(), language), language),
+                        language,
+                    ),
                 ),
                 (
                     "space",
@@ -525,42 +627,55 @@ mod tests {
     #[test]
     #[ignore = "writes docs/store-screenshots; run with `cargo test -p ncrs --features media-tools store_screenshots -- --ignored`"]
     fn store_screenshots() {
-        let pages = Scenes::new();
         for (file_prefix, language) in [("en", Language::English), ("de", Language::German)] {
+            let pages = Scenes::new(language);
             let paged = |app: App| {
-                app.in_language(language)
+                localized(app, language)
+                    .in_language(language)
                     .with_window_size_for_test(STORE_WINDOW_SIZE)
             };
 
             type Scene<'a> = (&'static str, Box<dyn Fn() -> App + 'a>);
             let dense = || paged(dense_showcase_app());
-            let scenes: [Scene<'_>; 10] = [
-                ("1-main", Box::new(&dense)),
+            let scenes: [Scene<'_>; 9] = [
                 (
-                    "2-mail",
-                    Box::new(|| mail_page(dense_size(showcase_app(), language), language)),
-                ),
-                (
-                    "3-filing",
+                    "01-filing",
                     Box::new(|| {
-                        paged(showcase_app()).showing_filing_for_test(filing_tab(34, false))
+                        paperwork(paged(showcase_app()), language)
+                            .showing_filing_for_test(filing_tab(34, false, language))
                     }),
                 ),
                 (
-                    "4-space",
+                    "02-search",
+                    Box::new(|| {
+                        let base = paperwork(localized(showcase_app(), language), language);
+                        dense_document_search(base, language).in_language(language)
+                    }),
+                ),
+                (
+                    "03-mail",
+                    Box::new(|| {
+                        let base = paperwork(localized(showcase_app(), language), language);
+                        mail_page(dense_size(base, language), language)
+                    }),
+                ),
+                (
+                    "04-space",
                     Box::new(|| {
                         space_page(
-                            dense_size(showcase_app(), language),
+                            dense_size(localized(showcase_app(), language), language),
                             store_space_tab(language),
                         )
                     }),
                 ),
                 (
-                    "5-git",
-                    Box::new(|| paged(showcase_app()).showing_git_for_test(pages.git_read_only())),
+                    "08-git",
+                    Box::new(|| {
+                        paged(showcase_app()).showing_git_for_test(pages.git_read_only_with_diff())
+                    }),
                 ),
                 (
-                    "6-repos",
+                    "09-repos",
                     Box::new(|| {
                         dense()
                             .showing_repos_for_test(repos_tab(language))
@@ -568,30 +683,19 @@ mod tests {
                     }),
                 ),
                 (
-                    "7-command-list",
-                    Box::new(|| {
-                        let mut listed =
-                            paged(dense_showcase_app()).with_recent_commands_for_test(&[
-                                KeyAction::GitView,
-                                KeyAction::Repos,
-                                KeyAction::Search,
-                                KeyAction::Pack,
-                            ]);
-                        drop(listed.update(Message::CommandPalette(CommandPaletteMessage::Toggle)));
-                        listed
-                    }),
+                    "07-compare",
+                    Box::new(|| localized(compare_app(), language).in_language(language)),
                 ),
                 (
-                    "8-document-search",
-                    Box::new(|| dense_document_search(showcase_app()).in_language(language)),
-                ),
-                (
-                    "9-compare",
-                    Box::new(|| compare_app().in_language(language)),
-                ),
-                (
-                    "10-notes",
+                    "05-notes",
                     Box::new(|| paged(showcase_app()).showing_notes_for_test(pages.notes())),
+                ),
+                (
+                    "06-main",
+                    Box::new(|| {
+                        let shown = paged(archive_and_server(language));
+                        with_favourites_in(shown, language, PAPER_FAVOURITES)
+                    }),
                 ),
             ];
             for (name, build) in scenes {

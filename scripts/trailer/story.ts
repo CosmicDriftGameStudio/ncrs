@@ -80,24 +80,63 @@ export const story: Record<string, SceneStory> = {
   },
   filing: {
     camera: { cx: 960, cy: 540, zoom: 1 },
-    say: "Hermes tidies up. Scans in, folders out.",
+    say: "Scans in, folders out. Check the plan. One OK.",
     stamps: [
-      { text: "A MESS?", step: 1, left: 90, top: 700, size: 150 },
-      { text: "HERMES FILES IT.", step: 20, left: 90, top: 860, size: 120, color: AMBER },
-      { text: "READY.", step: -1, left: 1250, top: 760, size: 170, color: AMBER },
+      { text: "FILING.", step: 1, left: 90, top: 700, size: 150 },
+      { text: "ONE OK.", step: -1, left: 1250, top: 760, size: 170, color: AMBER },
+    ],
+  },
+  find: {
+    camera: { cx: 960, cy: 540, zoom: 1 },
+    say: "Find any invoice. Filters, a sum, scans included.",
+    stamps: [
+      { text: "FIND IT.", step: 0, at: 0.2, left: 90, top: 760, size: 150 },
+      { text: "SCANS TOO.", step: 0, at: 1.6, left: 1150, top: 760, size: 130, color: AMBER },
+    ],
+  },
+  mail: {
+    camera: { cx: 960, cy: 540, zoom: 1 },
+    say: "Mail attachments land in the right folder.",
+    stamps: [
+      { text: "MAIL.", step: 0, at: 0.2, left: 90, top: 760, size: 150 },
+      { text: "FILED.", step: 0, at: 1.6, left: 1250, top: 760, size: 150, color: AMBER },
+    ],
+  },
+  space: {
+    camera: { cx: 960, cy: 540, zoom: 1 },
+    say: "Free up space. 133 gigabytes, safe to delete.",
+    stamps: [
+      { text: "133 GB.", step: 0, at: 0.2, left: 90, top: 760, size: 170 },
+      { text: "SAFE TO DELETE.", step: 0, at: 1.8, left: 900, top: 800, size: 120, color: AMBER },
     ],
   },
   git: {
-    camera: { cx: 800, cy: 540, zoom: 1.2 },
-    say: "Your repos. History, branches, changes, at a glance.",
+    camera: { cx: 960, cy: 540, zoom: 1 },
+    say: "Git is built in. History and diff.",
     stamps: [
-      { text: "GIT.", step: 0, left: 90, top: 700, size: 150 },
-      { text: "ALL REPOS.", step: 1, left: 90, top: 860, size: 120, color: AMBER },
+      { text: "GIT.", step: 0, at: 0.2, left: 90, top: 760, size: 150 },
+      { text: "HISTORY + DIFF.", step: 0, at: 1.5, left: 900, top: 800, size: 120, color: AMBER },
+    ],
+  },
+  repos: {
+    camera: { cx: 960, cy: 540, zoom: 1 },
+    say: "Clean up every repository at once.",
+    stamps: [
+      { text: "ALL REPOS.", step: 0, at: 0.2, left: 90, top: 760, size: 150 },
+      { text: "ONE RUN.", step: -1, left: 1250, top: 780, size: 150, color: AMBER },
+    ],
+  },
+  files: {
+    camera: { cx: 960, cy: 540, zoom: 1.05 },
+    say: "And a file manager. Archives and servers are folders.",
+    stamps: [
+      { text: "TWO PANELS.", step: 0, at: 0.3, left: 90, top: 760, size: 140 },
+      { text: "JUST FOLDERS.", step: -1, left: 1150, top: 800, size: 120, color: AMBER },
     ],
   },
 };
 
-export const END_SAY = "ncrs. Two panels. Every key.";
+export const END_SAY = "ncrs. Free and open source.";
 export const AI_NOTICE = "Voice and music AI-generated";
 /** Role, name, optional note. */
 export const CREDITS: string[][] = [

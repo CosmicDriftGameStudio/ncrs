@@ -296,7 +296,7 @@ pub fn drive_level(used_percent: f32, warn_from_percent: u8) -> MeterLevel {
     meter_level_from(used_percent, f32::from(warn_from_percent))
 }
 
-/// The line under one drive: its bar and figures; the home drive also offers "Make space…".
+/// The line under one drive: its bar and figures; the home drive also offers "Free up space…".
 fn drive_line<'a>(
     drive: &DriveRow,
     (is_home, on_cursor, narrow): (bool, bool, bool),

@@ -247,32 +247,6 @@ fn group_label(group: SettingsGroup) -> Msg {
     }
 }
 
-fn feature_beta_mark(feature: SettingsFeature) -> Option<Msg> {
-    match feature {
-        SettingsFeature::Hermes => Some(Msg::HermesBeta),
-        SettingsFeature::Ai
-        | SettingsFeature::Look
-        | SettingsFeature::Language
-        | SettingsFeature::Programs
-        | SettingsFeature::Keys
-        | SettingsFeature::Servers
-        | SettingsFeature::Columns
-        | SettingsFeature::Favourites
-        | SettingsFeature::Notes
-        | SettingsFeature::Git
-        | SettingsFeature::Space
-        | SettingsFeature::System
-        | SettingsFeature::Updates
-        | SettingsFeature::FullVersion
-        | SettingsFeature::Index
-        | SettingsFeature::Tags
-        | SettingsFeature::Reports
-        | SettingsFeature::ReadErrors
-        | SettingsFeature::Activity
-        | SettingsFeature::Usage => None,
-    }
-}
-
 fn feature_intro(feature: SettingsFeature) -> Option<Msg> {
     match feature {
         SettingsFeature::Look => Some(Msg::SettingsFeatureLookIntro),

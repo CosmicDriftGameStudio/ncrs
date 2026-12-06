@@ -23,6 +23,8 @@ mod screenshot_scenes;
 #[cfg(all(test, feature = "media-tools"))]
 mod screenshot_tests;
 #[cfg(all(test, feature = "media-tools"))]
+mod screenshot_words;
+#[cfg(all(test, feature = "media-tools"))]
 mod shot_file;
 #[cfg(all(test, feature = "media-tools"))]
 mod trailer;
@@ -193,7 +195,7 @@ KEYS (the defaults; [keys] in the config file changes them):
     PgUp/PgDn  page                Backspace go up
     Home/End   first/last          Enter    open
     Ins/Space  tag a row           *        tag all
-    F1         command list        F2       Hermes chat (Beta)
+    F1         command list
     Shift+F2   command line        F12      Monitor
     F3 / F4    view / edit         F5 / F6  copy / move
     F7         create directory    Shift+F4 new file (opens in the editor)

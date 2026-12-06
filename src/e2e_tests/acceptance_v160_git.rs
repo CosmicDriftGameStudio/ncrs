@@ -105,6 +105,51 @@ const SUMMARIES: [&str; 21] = [
     "Warn before deleting for good",
 ];
 
+/// The commit the store pictures show: a bug fixed in a small file, with its test.
+pub const STORE_COMMIT: &str = "Round the invoice discount to the cent";
+
+const BILLING_BEFORE: &str = "pub struct Line {
+    pub price_cents: i64,
+    pub quantity: u32,
+}
+
+/// The total of an invoice in cents, the discount in percent.
+pub fn total(lines: &[Line], discount: u32) -> i64 {
+    let mut sum = 0;
+    for l in lines {
+        sum += l.price_cents * l.quantity as i64;
+    }
+    sum - sum * discount as i64 / 100
+}
+";
+
+const BILLING_AFTER: &str = "pub struct Line {
+    pub price_cents: i64,
+    pub quantity: u32,
+}
+
+/// The total of an invoice in cents, the discount in percent.
+pub fn total(lines: &[Line], discount_percent: u32) -> i64 {
+    let subtotal: i64 = lines
+        .iter()
+        .map(|line| line.price_cents * i64::from(line.quantity))
+        .sum();
+    let discount = (subtotal * i64::from(discount_percent) + 50) / 100;
+    subtotal - discount
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_discount_is_rounded_to_the_cent() {
+        let lines = [Line { price_cents: 999, quantity: 3 }];
+        assert_eq!(total(&lines, 10), 2_697);
+    }
+}
+";
+
 fn engine_source() -> String {
     (1..=80)
         .map(|line| format!("pub fn step_{line:02}() -> u32 {{ {line} }}\n"))
@@ -133,7 +178,7 @@ pub(in crate::e2e_tests) fn commit_all(root: &Path, tick: u64, author: usize, su
 /// with two changes, two tags, and in the main checkout one modified, one
 /// added, one untracked and one ignored file and an ignored `target` folder.
 /// Returns the main checkout.
-fn build_main_repository(parent: &Path) -> PathBuf {
+fn build_main_repository(parent: &Path, store: bool) -> PathBuf {
     let root = parent.join("ncrs-demo");
     std::fs::create_dir_all(&root).unwrap();
     run_git(&root, 0, 0, &["init", "-q"]);
@@ -149,6 +194,9 @@ fn build_main_repository(parent: &Path) -> PathBuf {
         );
     }
     write(&root, "src/engine.rs", &engine_source());
+    if store {
+        write(&root, "src/billing.rs", BILLING_BEFORE);
+    }
     write(&root, "src/main.rs", "fn main() {}\n");
     write(&root, "src/theme.rs", "pub const DARK: bool = false;\n");
     write(&root, "docs/guide.md", "# Guide\n");
@@ -166,10 +214,17 @@ fn build_main_repository(parent: &Path) -> PathBuf {
         "README.md",
         "tests/smoke.rs",
     ];
-    for (index, summary) in SUMMARIES.iter().enumerate() {
+    for (index, usual_summary) in SUMMARIES.iter().enumerate() {
+        let summary = if store && index == 13 {
+            STORE_COMMIT
+        } else {
+            usual_summary
+        };
         let tick = 2 + index as u64;
         let author = index % AUTHORS.len();
-        if index == 13 {
+        if store && index == 13 {
+            write(&root, "src/billing.rs", BILLING_AFTER);
+        } else if index == 13 {
             // Two changes far apart: two hunks in one diff.
             let source = engine_source()
                 .replace("step_03() -> u32 { 3 }", "step_03() -> u32 { 33 }")
@@ -323,9 +378,19 @@ fn plain_repository(path: &Path, commits: u64) {
 /// `Entwicklung` with the main repository, its linked worktree, three more
 /// repositories, plain folders and loose files: 56 rows.
 pub fn build_development_folder(root: &Path) -> PathBuf {
+    development_folder(root, false)
+}
+
+/// The same folder with a believable change in the commit the store pictures show.
+#[cfg(feature = "media-tools")]
+pub fn build_store_folder(root: &Path) -> PathBuf {
+    development_folder(root, true)
+}
+
+fn development_folder(root: &Path, store: bool) -> PathBuf {
     let parent = root.join("Entwicklung");
     std::fs::create_dir_all(&parent).unwrap();
-    build_main_repository(&parent);
+    build_main_repository(&parent, store);
     for (name, commits) in [("kleine-tools", 3), ("skripte", 2), ("webseite", 5)] {
         plain_repository(&parent.join(name), commits);
     }

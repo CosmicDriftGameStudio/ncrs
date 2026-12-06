@@ -13,6 +13,7 @@ pub mod file_views;
 pub mod git_keys;
 mod handlers;
 mod image_preview;
+pub use image_preview::{with_preview, LoadedDiff};
 pub mod job;
 pub mod keys;
 mod load;

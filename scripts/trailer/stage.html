@@ -68,7 +68,7 @@
     const card = document.createElement("div");
     card.className = "card";
     const rows = [`<img src="__ROOT__/assets/icon.svg" />`, `<div class="name">ncrs</div>`];
-    rows.push(`<div class="line dim">The dual-pane file manager</div>`);
+    rows.push(`<div class="line dim">Your paperwork, in order</div>`);
     card.innerHTML = rows.join("");
     return card;
   }
@@ -174,7 +174,7 @@
     const uid = "g" + gradientCount++;
     const el = node("div", "display:none", "");
     el.className = "screen end";
-    el.innerHTML = `<div class="big">ncrs</div><div class="tag">Two panels. Every key.</div><div class="url">ncrs.cosmicdriftgamestudio.com</div><div class="row">App Store · Homebrew · Linux · Windows</div>
+    el.innerHTML = `<div class="big">ncrs</div><div class="tag">Your paperwork, in order.</div><div class="url">ncrs.cosmicdriftgamestudio.com</div><div class="row">App Store · Homebrew · Linux · Windows</div>
       <svg class="logo" viewBox="-60 -32 120 64"><defs><linearGradient id="${uid}l" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${CYAN}"/><stop offset="1" stop-color="${PURPLE}"/></linearGradient></defs><ellipse rx="52" ry="22" transform="rotate(-15)" fill="none" stroke="url(#${uid}l)" stroke-width="5" stroke-linecap="round"/><ellipse rx="34" ry="14" transform="rotate(-15)" fill="none" stroke="url(#${uid}l)" stroke-width="4" stroke-linecap="round"/><circle r="5" fill="#fff"/></svg><div class="notice"></div>`;
     return { el, big: el.querySelector(".big"), rest: ["tag", "url", "row", "logo", "notice"].map((c) => el.querySelector("." + c)), logo: el.querySelector(".logo"), notice: el.querySelector(".notice") };
   }
