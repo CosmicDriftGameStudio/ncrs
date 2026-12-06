@@ -1,7 +1,7 @@
 //! The lines under the pattern field that tell what its building blocks are.
 
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_intake::{block_label, FILING_PLACEHOLDERS};
+use ncrs_intake::{block_label, FILE_NAME_PLACEHOLDERS, FILING_PLACEHOLDERS};
 
 use crate::rule_form::chip_text;
 
@@ -15,6 +15,7 @@ fn what_it_is(name: &str) -> Option<Msg> {
         "recipient" => Msg::RulesBlockHintRecipient,
         "number" => Msg::RulesBlockHintNumber,
         "kind" => Msg::RulesBlockHintKind,
+        "original" => Msg::RulesBlockHintOriginal,
         _ => return None,
     })
 }
@@ -36,6 +37,7 @@ pub(in crate::ui) fn block_hint(name: &str, lang: Language) -> Option<String> {
 pub(in crate::ui) fn blocks_legend(pattern: &str, lang: Language) -> Option<String> {
     let used: Vec<String> = FILING_PLACEHOLDERS
         .iter()
+        .chain(&FILE_NAME_PLACEHOLDERS)
         .filter(|&&name| pattern.contains(&chip_text(name)))
         .map(|&name| {
             format!(

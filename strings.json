@@ -10477,6 +10477,12 @@
       "de": "Nummer"
     },
     {
+      "key": "filing_pieces.field_original",
+      "context": "Name of the building block that stands for the original file name (without its ending) in the file name of a filing pattern.",
+      "en": "Original name",
+      "de": "Originalname"
+    },
+    {
       "key": "filing_pieces.field_kind",
       "context": "Name of the document kind in the filing target.",
       "en": "Kind",
@@ -14999,6 +15005,12 @@
       "context": "What the building block kind of a filing pattern stands for, after its name, with an example.",
       "en": "kind of document, e.g. Invoice",
       "de": "Art des Dokuments, z. B. Rechnung"
+    },
+    {
+      "key": "rules.block_hint_original",
+      "context": "What the building block original name of a filing pattern stands for, after its name, with an example. It only works in the file name, never in a folder.",
+      "en": "the file's own name without its ending, e.g. Scan_0042 (file name only)",
+      "de": "der eigene Dateiname ohne Endung, z. B. Scan_0042 (nur im Dateinamen)"
     },
     {
       "key": "rules.block_legend",

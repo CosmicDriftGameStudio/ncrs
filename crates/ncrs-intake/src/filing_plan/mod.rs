@@ -93,6 +93,10 @@ pub fn pattern_is_valid(source: &str) -> bool {
     Pattern::parse(source).is_some()
 }
 
+/// Blocks only a file name takes. They are not in `FILING_PLACEHOLDERS`: the
+/// model does not know them and writes no pattern with one.
+pub const FILE_NAME_PLACEHOLDERS: [&str; 1] = ["original"];
+
 /// The blocks a pattern editor offers; `folder` and `name` stay valid but are
 /// not offered.
 pub const FILING_PLACEHOLDERS: [&str; 8] = [
@@ -435,6 +439,7 @@ enum Placeholder {
     Kind,
     Folder,
     Name,
+    Original,
 }
 
 impl Placeholder {
@@ -450,18 +455,21 @@ impl Placeholder {
             "kind" => Self::Kind,
             "folder" => Self::Folder,
             "name" => Self::Name,
+            "original" => Self::Original,
             _ => return None,
         })
     }
 
-    fn field(self) -> Field {
-        match self {
+    /// `None` for the original name, which no field holds.
+    fn field(self) -> Option<Field> {
+        Some(match self {
             Self::Year | Self::Month | Self::Day | Self::Date => Field::Date,
             Self::Sender | Self::Folder => Field::Sender,
             Self::Recipient => Field::Recipient,
             Self::Number => Field::Number,
             Self::Kind | Self::Name => Field::Kind,
-        }
+            Self::Original => return None,
+        })
     }
 
     /// Text values pass through `sanitise_value` here, whatever their origin.
@@ -474,6 +482,7 @@ impl Placeholder {
             Self::Sender | Self::Folder => fields.sender.as_deref().and_then(sanitise_value),
             Self::Recipient => fields.recipient.as_deref().and_then(sanitise_value),
             Self::Number => fields.number.as_deref().and_then(sanitise_value),
+            Self::Original => None,
             Self::Kind | Self::Name => {
                 let kind = fields.kind.as_deref()?;
                 match kinds {
@@ -526,10 +535,16 @@ impl Pattern {
             .split('/')
             .map(Self::parse_component)
             .collect::<Option<Vec<_>>>()?;
-        Some(Self {
+        let pattern = Self {
             components,
             automatic_file_name,
-        })
+        };
+        let original_in_folder = pattern
+            .folders()
+            .iter()
+            .flatten()
+            .any(|token| matches!(token, Token::Placeholder(Placeholder::Original)));
+        (!original_in_folder).then_some(pattern)
     }
 
     fn parse_component(text: &str) -> Option<Vec<Token>> {
@@ -589,7 +604,7 @@ impl Pattern {
     fn uses_in_folders(&self, field: Field) -> bool {
         (self.automatic_file_name && field == Field::Date)
             || self.folders().iter().flatten().any(|token| match token {
-                Token::Placeholder(placeholder) => placeholder.field() == field,
+                Token::Placeholder(placeholder) => placeholder.field() == Some(field),
                 Token::Literal(_) => false,
             })
     }
@@ -608,10 +623,8 @@ impl Pattern {
         let none_known = placeholders
             .iter()
             .all(|placeholder| placeholder.value(fields, None).is_none());
-        placeholders
-            .first()
-            .filter(|_| none_known)
-            .map(|placeholder| placeholder.field())
+        let placeholder = placeholders.first().filter(|_| none_known)?;
+        placeholder.field()
     }
 
     /// `None` when a value is missing.

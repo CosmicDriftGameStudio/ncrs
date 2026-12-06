@@ -68,6 +68,31 @@ pub fn sanitise_value(value: &str) -> Option<String> {
     Some(trimmed.to_owned())
 }
 
+/// A file's own name kept as it is: only what no name may hold is dropped.
+/// No length cap, unlike `sanitise_value`: a name too long for the file system
+/// is refused where the whole path is checked, never cut. The name may come
+/// from a mail's sender: dots and spaces at the ends (hidden on Unix, dropped
+/// by Windows) go, and a device name gets an underscore, as in a value.
+pub fn sanitise_file_stem(stem: &str) -> Option<String> {
+    let kept: String = stem
+        .chars()
+        .filter(|&character| {
+            !(is_separator(character)
+                || character.is_control()
+                || is_invisible_format(character)
+                || WINDOWS_RESERVED.contains(&character))
+        })
+        .collect();
+    let trimmed = kept.trim_matches([' ', '.']);
+    if trimmed.is_empty() {
+        return None;
+    }
+    if ncrs_fs::archive::is_device_name(trimmed) {
+        return Some(format!("{trimmed}_"));
+    }
+    Some(trimmed.to_owned())
+}
+
 /// The name before its first dot, and the rest from that dot on.
 fn split_stem(name: &str) -> (&str, &str) {
     name.split_at(name.find('.').unwrap_or(name.len()))
@@ -127,6 +152,27 @@ mod tests {
             ("a.CON", "a.CON"),
         ] {
             assert_eq!(sanitise_value(value).as_deref(), Some(expected), "{value}");
+        }
+    }
+
+    #[test]
+    fn a_strange_file_name_cannot_leave_its_folder_or_hide() {
+        for (stem, expected) in [
+            ("../../etc/passwd", Some("etcpasswd")),
+            ("..\\..\\boot", Some("boot")),
+            ("..", None),
+            ("...", None),
+            (" . ", None),
+            ("\u{0}\u{7}", None),
+            (".hidden", Some("hidden")),
+            ("trailing. ", Some("trailing")),
+            ("CON", Some("CON_")),
+            ("nul", Some("nul_")),
+            ("Rechnung 05.04.2025", Some("Rechnung 05.04.2025")),
+            ("a<b>:c", Some("abc")),
+            ("x\u{202E}gpj", Some("xgpj")),
+        ] {
+            assert_eq!(sanitise_file_stem(stem).as_deref(), expected, "{stem:?}");
         }
     }
 

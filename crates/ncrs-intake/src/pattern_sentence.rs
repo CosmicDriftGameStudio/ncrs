@@ -206,3 +206,17 @@ mod tests {
         assert_eq!(closest_block(""), None);
     }
 }
+
+#[cfg(test)]
+mod original_name_tests {
+    use super::*;
+
+    #[test]
+    fn the_sentence_names_the_original_name_without_braces() {
+        for lang in [Language::English, Language::German] {
+            let sentence = pattern_sentence("{year}/{date}_{original}", lang);
+            assert!(!sentence.contains(['{', '}']), "{sentence}");
+        }
+        assert!(pattern_sentence("{year}/{original}", Language::German).contains("Originalname"));
+    }
+}

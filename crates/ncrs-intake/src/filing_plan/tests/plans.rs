@@ -291,3 +291,14 @@ fn stays_below_checks_components() {
     assert!(!stays_below(Path::new("/a")));
     assert!(!stays_below(Path::new("./a")));
 }
+
+#[test]
+fn the_original_name_has_no_value_in_a_plan_without_a_file() {
+    let fields = known(Some("Telekom"), Some("42"), true);
+    assert_eq!(planned_path("{year}/{original}", &fields), None);
+    assert_eq!(planned_path("{original}", &fields), None);
+    assert_eq!(planned_path("{original}/{sender}", &fields), None);
+    assert!(Pattern::parse("{year}/{original}").is_some());
+    assert!(Pattern::parse("{original}/{year}").is_none());
+    assert!(Pattern::parse("{original}/").is_none());
+}

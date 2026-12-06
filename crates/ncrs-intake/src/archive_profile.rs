@@ -310,6 +310,13 @@ fn date_regex() -> Option<&'static Regex> {
 
 /// `2024-03-01`, `01.03.2024` or `20240301` as a date, with its position.
 fn date_in(stem: &str) -> Option<(usize, usize, DateFormat)> {
+    date_in_format(stem, |_| true)
+}
+
+fn date_in_format(
+    stem: &str,
+    accepted: impl Fn(DateFormat) -> bool,
+) -> Option<(usize, usize, DateFormat)> {
     let bytes = stem.as_bytes();
     date_regex()?.find_iter(stem).find_map(|found| {
         let digit_before = found
@@ -319,8 +326,9 @@ fn date_in(stem: &str) -> Option<(usize, usize, DateFormat)> {
             .is_some_and(u8::is_ascii_digit);
         let digit_after = bytes.get(found.end()).is_some_and(u8::is_ascii_digit);
         let text = found.as_str();
-        (!digit_before && !digit_after && parse_date(&iso_form(text)).is_some())
-            .then(|| (found.start(), found.end(), date_format_of(text)))
+        let format = date_format_of(text);
+        (!digit_before && !digit_after && accepted(format) && parse_date(&iso_form(text)).is_some())
+            .then(|| (found.start(), found.end(), format))
     })
 }
 
@@ -337,6 +345,14 @@ pub fn date_in_file_stem(stem: &str) -> Option<NaiveDate> {
     let (start, end, _) = date_in(stem)?;
     let date = parse_date(&iso_form(stem.get(start..end)?))?;
     (PLAUSIBLE_YEARS.contains(&date.year())).then_some(date)
+}
+
+/// The first `YYYY-MM-DD` day a file name (without extension) states, anywhere
+/// in it; compact, dotted and account-number forms are no date here.
+pub fn iso_date_in_file_stem(stem: &str) -> Option<NaiveDate> {
+    let (start, end, _) = date_in_format(stem, |format| format == DateFormat::Iso)?;
+    let date = parse_date(stem.get(start..end)?)?;
+    PLAUSIBLE_YEARS.contains(&date.year()).then_some(date)
 }
 
 const PLAUSIBLE_YEARS: std::ops::RangeInclusive<i32> = 1970..=2100;
@@ -532,6 +548,30 @@ mod tests {
             "Beleg",
         ] {
             assert_eq!(date_in_file_stem(stem), None, "{stem}");
+        }
+    }
+
+    #[test]
+    fn only_an_iso_day_in_a_file_stem_is_taken_as_the_date() {
+        let day = NaiveDate::from_ymd_opt(2024, 1, 31);
+        assert_eq!(
+            iso_date_in_file_stem("Abrechnung_706014687830EUR_2024-01-31_KK_x"),
+            day
+        );
+        assert_eq!(iso_date_in_file_stem("2024-01-31_Beleg"), day);
+        assert_eq!(
+            iso_date_in_file_stem("Beleg 31.12.2023 und 2024-01-31"),
+            day
+        );
+        for stem in [
+            "Scan_20241228",
+            "Rechnung 31.05.2021",
+            "Kontoauszug_706014687832EUR_05010101215505397",
+            "Beleg_2024-13-45",
+            "Beleg_1960-01-01",
+            "Beleg",
+        ] {
+            assert_eq!(iso_date_in_file_stem(stem), None, "{stem}");
         }
     }
 

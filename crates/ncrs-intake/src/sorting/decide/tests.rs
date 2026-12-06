@@ -98,6 +98,7 @@ struct Case {
     origins: FieldOrigins,
     known_at: Vec<PathBuf>,
     extension: &'static str,
+    relative: &'static str,
 }
 
 fn case() -> Case {
@@ -107,6 +108,7 @@ fn case() -> Case {
         origins: FieldOrigins::default(),
         known_at: Vec::new(),
         extension: "pdf",
+        relative: "scan.pdf",
     }
 }
 
@@ -131,7 +133,7 @@ fn decide_case(case: &Case, source: &SortSource, per_target: &[(&str, Vec<RuleSp
         sender_aliases: &SenderAliases::default(),
     };
     let subject = Subject {
-        relative: Path::new("scan.pdf"),
+        relative: Path::new(case.relative),
         extension: Some(case.extension),
         text: case.text,
         fields: &case.fields,
@@ -463,4 +465,94 @@ fn a_pattern_is_filled_as_typed_and_never_leaves_a_piece_out() {
             ..
         }
     ));
+}
+
+#[test]
+fn the_original_name_stays_in_the_file_name_and_never_in_a_folder() {
+    let one = source(&["t1"]);
+    let scan = Case {
+        relative: "inbox/Scan 0042.pdf",
+        ..case()
+    };
+    assert_eq!(
+        placed(decide_case(&scan, &one, &fits("Bank/dkb/{original}"))).relative,
+        Path::new("Bank/dkb/Scan 0042.pdf")
+    );
+    assert_eq!(
+        placed(decide_case(&scan, &one, &fits("Bank/{date}_{original}"))).relative,
+        Path::new("Bank/2026-03-01_Scan 0042.pdf")
+    );
+    assert!(matches!(
+        decide_case(&scan, &one, &fits("{original}/{date}")),
+        Decision::BadName { .. }
+    ));
+}
+
+#[test]
+fn a_day_in_iso_form_in_the_file_name_is_the_date_even_in_a_folder() {
+    let one = source(&["t1"]);
+    let name = "2024-04-06_Kontoauszug_9_2024_vom_05.04.2024.pdf";
+    let model_date = Case {
+        relative: name,
+        fields: DocumentFields {
+            date: NaiveDate::from_ymd_opt(2024, 9, 30),
+            ..letter()
+        },
+        origins: FieldOrigins::default().with(
+            Field::Date,
+            FieldOrigin::Ai {
+                confidence_percent: 90,
+            },
+        ),
+        ..case()
+    };
+    assert_eq!(
+        placed(decide_case(
+            &model_date,
+            &one,
+            &fits("Bank/dkb/{year}/{original}")
+        ))
+        .relative,
+        Path::new("Bank/dkb/2024/2024-04-06_Kontoauszug_9_2024_vom_05.04.2024.pdf")
+    );
+
+    let without_iso = Case {
+        relative: "Kontoauszug_vom_05.04.2024.pdf",
+        ..model_date
+    };
+    assert!(matches!(
+        decide_case(&without_iso, &one, &fits("Bank/dkb/{year}/{original}")),
+        Decision::MissingValue {
+            field: Field::Date,
+            ..
+        }
+    ));
+
+    let dated_in_text = Case {
+        text: TextState::Text("Acme Ltd\nRechnungsdatum: 05.04.2025\n"),
+        ..without_iso
+    };
+    assert_eq!(
+        placed(decide_case(
+            &dated_in_text,
+            &one,
+            &fits("Bank/dkb/{year}/{original}")
+        ))
+        .relative,
+        Path::new("Bank/dkb/2025/Kontoauszug_vom_05.04.2024.pdf")
+    );
+}
+
+#[test]
+fn a_long_original_name_is_kept_whole() {
+    let one = source(&["t1"]);
+    let name = "Kosteninformation zu Wertpapier MAINFIRST - GERMANY FUND INHABER-ANTEILE A O.N.  vom 09.12.2019, 19_30 zu Depot 500853973";
+    let long = Case {
+        relative: "Kosteninformation zu Wertpapier MAINFIRST - GERMANY FUND INHABER-ANTEILE A O.N.  vom 09.12.2019, 19_30 zu Depot 500853973.pdf",
+        ..case()
+    };
+    assert_eq!(
+        placed(decide_case(&long, &one, &fits("Bank/dkb/{original}"))).relative,
+        Path::new("Bank/dkb").join(format!("{name}.pdf"))
+    );
 }
