@@ -14,13 +14,6 @@ use ncrs_ui_kit::layout::SETTINGS_NAV_WIDTH;
 use ncrs_ui_kit::nav_list::{nav_list, NavGroup, NavItem};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
-fn group_mark(group: SettingsGroup) -> Option<Msg> {
-    match group {
-        SettingsGroup::Hermes => Some(Msg::HermesBeta),
-        SettingsGroup::General | SettingsGroup::Files | SettingsGroup::Documents => None,
-    }
-}
-
 /// The rows of `feature` the search found, shown after its name; none when the name itself matches.
 fn hit_count(feature: SettingsFeature, view: &SettingsView<'_>) -> Option<String> {
     let query = view.state.query.trim().to_lowercase();
@@ -71,7 +64,7 @@ pub fn nav<'a>(
             _ => {
                 groups.push(NavGroup {
                     head: lang.text(group_label(group)).to_owned(),
-                    mark: group_mark(group).map(|mark| lang.text(mark).to_owned()),
+                    mark: None,
                     mark_alarm: false,
                     items: vec![item],
                 });
@@ -116,13 +109,6 @@ pub fn heading<'a>(feature: SettingsFeature, view: &SettingsView<'a>) -> Element
         .font(ncrs_ui_kit::APP_FONT_BOLD)]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
-    if let Some(beta_mark) = feature_beta_mark(feature) {
-        title = title.push(
-            text(lang.text(beta_mark).to_owned())
-                .size(font_size::TITLE)
-                .color(palette.dim_text),
-        );
-    }
     title = title.push(container("").width(Length::Fill));
     let heading: Element<'a, Message> = match feature_config_place(feature) {
         Some(place) => kit::tooltip(

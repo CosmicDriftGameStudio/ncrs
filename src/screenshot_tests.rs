@@ -368,7 +368,7 @@ fn drives() -> Vec<Volume> {
     .collect()
 }
 
-/// The mail and Make space pictures are made at the size of a real window and scaled down to the
+/// The mail and Free up space pictures are made at the size of a real window and scaled down to the
 /// store size, so a mail list keeps its subject column.
 const DENSE_STORE_SIZE: iced::Size = iced::Size::new(1740.0, 1088.0);
 const DENSE_STORE_SCENES: [&str; 2] = ["2-mail", "4-space"];

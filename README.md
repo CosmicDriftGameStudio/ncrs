@@ -24,7 +24,7 @@ application state.
 The dual-panel navigator, the file operations, archives, SFTP servers, color
 themes and localization with per-string translator context work, and there is a
 [config file](#configuration) with programs and keys. [Hermes](#filing), which
-reads PDFs and scans and files them by your rules, is a beta. Old planning
+reads PDFs and scans and files them by your rules, is part of ncrs. Old planning
 notes are kept in [docs/history/](docs/history/), not maintained; what ncrs sends over the
 network and what it stores is in [PRIVACY.md](PRIVACY.md).
 
@@ -124,9 +124,9 @@ binary, so ncrs reads PDFs without anything else installed. `install.sh` and
 
 The Mail tab: all inboxes in the left panel, the open mail and what Hermes did
 with it in the right one. Sign-in, accounts and the rules for mail are in
-Settings › Accounts and Settings › Sorting.
+Settings › Accounts and Settings › Filing.
 
-![Make space](docs/screenshots/space.png)
+![Free up space](docs/screenshots/space.png)
 
 The Space tab measures the drive, lists what is safe to delete, which merged
 worktrees can go (not in the App Store build), and what you decide yourself. Nothing is deleted before you
@@ -218,7 +218,7 @@ The same window in German, switched with F9.
   drive letters, the same places as in the Finder sidebar; see [Drives on macOS](#drives-on-macos)
 - Search in file names and contents below a directory, in the panel, the way
   VS Code does it, with filters for the documents ncrs has read: see [Search](#search)
-- Hermes (beta): ncrs reads PDFs, scans and photos, recognises sender, date and
+- Hermes: ncrs reads PDFs, scans and photos, recognises sender, date and
   number and files them from your sources into your targets by your rules. With
   the built-in model everything stays on this computer. See [Filing](#filing)
 - Mail: the Mail tab (`Cmd`+`Alt`+`M`, `Ctrl`+`Alt`+`M` on Linux and Windows) reads
@@ -229,7 +229,7 @@ The same window in German, switched with F9.
   by mail and Hermes beside it. A mailbox can be a filing source, and a rule can
   move the mail afterwards; every run can be put back on the activity page. ncrs
   never deletes a mail by itself: `F8` and a confirmation do
-- Make space: the Space tab shows why the disk is full and clears the part that
+- Free up space: the Space tab shows why the disk is full and clears the part that
   is safe (build and cache folders that are made again, merged Git worktrees, except in the App Store build).
   What only you can judge, such as backups and downloads, stays yours to decide
 - File lists show the tags of a document ncrs has read after its name (at most 3
@@ -351,7 +351,7 @@ The defaults. Most of them can be changed in the keyboard shortcuts dialog (`Cmd
 | `F1` / `Cmd`+`Shift`+`P` / `Ctrl`+`Shift`+`P` | Lab (command palette): lists the actions that work where you are, with their keys; type to filter, `↑`/`↓` move, `Enter` runs, `Esc` closes |
 | `Cmd`+`P` / `Ctrl`+`P` | Quick Open: jump to a file by a few letters of its path. See [Quick Open](#quick-open) |
 | `Cmd`+`Shift`+`D` / `Ctrl`+`Shift`+`D` | Opens Settings on the Read errors page (Hermes on): the files that could not be read, each with Show file and Process again. `Esc` closes the settings. See [Filing](#filing) |
-| `Cmd`+`Shift`+`B` / `A` (`Ctrl`+`Shift` on Linux and Windows) | Opens Settings on the Sorting and the Reports page. See [Filing](#filing) |
+| `Cmd`+`Shift`+`B` / `A` (`Ctrl`+`Shift` on Linux and Windows) | Opens Settings on the Filing and the Reports page. See [Filing](#filing) |
 | `Cmd`+`Shift`+`H` / `Ctrl`+`Shift`+`H` | Process again: runs the file under the cursor through the filing steps again |
 | `Backspace`        | Go to parent directory                   |
 | `Tab`              | Switch active panel                      |
@@ -844,13 +844,8 @@ the new form and keeps the old file as `config.toml.before-1.8.0`. ncrs 1.7
 and older cannot read the new keys. `default_pattern` is still accepted. A target taken
 over this way waits until ncrs knows a document in it or you press "Confirm".
 
-Filing is a beta. Every new version migrates the index and keeps its documents
-(the index has a schema version and the migrations are tested), but the
-behaviour, rules and screens of filing may still change before it leaves beta.
-1.0 does not wait for it.
-
 In the app the module is called Hermes (the config section is still `[modules.filing]`).
-Sources, targets and rules are set up in Settings › Sorting.
+Sources, targets and rules are set up in Settings › Filing.
 
 The Futurama variants (`lang = "en-futurama"` and `"de-futurama"`) show the
 names from the show beside the plain ones:
@@ -866,7 +861,7 @@ names from the show beside the plain ones:
 
 **Where things are.** Settings › Index holds what ncrs reads, text recognition,
 your own names, the protection of the index and its state. Settings › AI holds
-the Hermes switch and the one AI model. Settings › Sorting
+the Hermes switch and the one AI model. Settings › Filing
 (`rules`, `Cmd`+`Shift`+`B`) holds the sources, the targets with their rules and
 the history. Settings › Activity shows what Hermes does now and the last runs.
 Three more pages are in the same list: Tags (`file_list_tags_choose`), Reports
@@ -875,7 +870,7 @@ Three more pages are in the same list: Tags (`file_list_tags_choose`), Reports
 open dialog first and the settings after that. Single values are saved at once,
 several fields sit in a small dialog with Save and Cancel.
 
-![Settings › Sorting](docs/screenshots/filing.png)
+![Settings › Filing](docs/screenshots/filing.png)
 
 In the context menu of a folder, "File…" (`hermes_file_once`) files it once,
 "Watch as source…" (`watch_source`) makes it a source and "Set up as target…"
@@ -891,7 +886,7 @@ matches. They are used only in the file name, never in a folder, and only when t
 model is sure. Removing a target deletes its rules; the files stay.
 
 **Filing a folder once.** "File…" asks for the targets and what to leave out;
-"Show plan" opens the tab "Sorting · *folder*" with the source on the
+"Show plan" opens the tab "Filing · *folder*" with the source on the
 left and the targets as a tree on the right. Nothing is moved or copied
 before you press "Copy N" or "Move N". What is known
 already is shown at once, the rest after it has been read. Each file shows the
@@ -915,7 +910,7 @@ button at the source. An answer files the file right away or leaves it where it 
 picks its folder by hand. In a plan, a file that matches several targets is asked about
 the same way.
 
-**Undo.** The history in Settings › Sorting lists the runs, each with its undo. A
+**Undo.** The history in Settings › Filing lists the runs, each with its undo. A
 file that changed since or whose old place is taken is left where it is, and
 ncrs says how many. Files of a run that was undone are not filed again on their own.
 
@@ -1141,7 +1136,7 @@ At the first start the dialog "Set up ncrs" asks whether to create the index
 encrypted, unencrypted or not at all, and lists what works without it. "Set up
 index" in the Mail tab, the search and Settings › Index opens the same dialog
 later. Without an index (`[hermes] enabled = false`) ncrs creates none; mail,
-sorting with Hermes and the search in documents, mails and scans need it.
+filing with Hermes and the search in documents, mails and scans need it.
 
 ncrs is a file manager with a convenience index for your documents. It is not a
 high-security application, and it does not try to be one.

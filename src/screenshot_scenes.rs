@@ -712,7 +712,7 @@ pub fn dense_document_search(base: crate::app::App) -> crate::app::App {
     app
 }
 
-/// The Make space tab on the drive of the design boards, measured two minutes before the clock
+/// The Free up space tab on the drive of the design boards, measured two minutes before the clock
 /// of the pictures.
 pub fn space_tab(language: Language) -> ncrs_space_view::State {
     let mut ctx = ncrs_space_view::Ctx::new(language, PathBuf::from(crate::screenshot_mail::HOME));
@@ -761,7 +761,7 @@ fn invented_names(measured: Arc<ncrs_space::Scan>) -> ncrs_space::Scan {
     scan
 }
 
-/// The Make space tab as the App Store build shows it: no simulators and no worktrees (git may
+/// The Free up space tab as the App Store build shows it: no simulators and no worktrees (git may
 /// not write there, so merged-worktree build folders are not told apart), and no session logs or model caches in view.
 pub fn store_space_tab(language: Language) -> ncrs_space_view::State {
     let mut ctx = ncrs_space_view::Ctx::new(language, PathBuf::from(crate::screenshot_mail::HOME));

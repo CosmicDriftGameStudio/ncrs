@@ -329,13 +329,6 @@ fn an_empty_query_lists_every_command_by_group_in_a_fixed_order() {
         panic!("the Hermes group");
     };
     assert_eq!(hermes.theme_name, Some("Hermes"));
-    assert_eq!(hermes.beta_mark, Some("Beta"));
-    let marked = palette
-        .rows()
-        .iter()
-        .filter(|row| matches!(row, Row::Header(header) if header.beta_mark.is_some()))
-        .count();
-    assert_eq!(marked, 1, "only the Hermes group carries the mark");
     let mut again = super::tests::palette(KeyScope::Panel, Language::EnglishFuturama);
     again.set_query(String::new());
     assert_eq!(palette.rows(), again.rows());

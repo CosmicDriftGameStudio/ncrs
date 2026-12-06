@@ -519,7 +519,7 @@
     {
       "key": "job.file",
       "context": "Status bar while documents from the sources are being sorted into the target folder by the rules. Same shape as job.copy.",
-      "en": "Sorting…",
+      "en": "Filing…",
       "de": "Ordne ein…"
     },
     {
@@ -1823,12 +1823,6 @@
       "context": "Theme name of the command group group.hermes, shown dimmed after its plain name in the command palette. A playful name; the plain name beside it says what the group holds.",
       "en": "Hermes",
       "de": "Hermes"
-    },
-    {
-      "key": "hermes.beta",
-      "context": "Small mark after the name Hermes (sidebar of the filing pages, settings, command list): the module is a beta, its behaviour, rules and screens may still change; the index carries over between versions.",
-      "en": "Beta",
-      "de": "Beta"
     },
     {
       "key": "group.window",
@@ -6513,7 +6507,7 @@
     {
       "key": "action.hermes_file_once",
       "context": "Entry of the command list and the menu that runs the key action hermes_file_once: opens the plan that files the files of the folder under the cursor into the targets, for one time.",
-      "en": "File folder…",
+      "en": "File…",
       "de": "Einsortieren…"
     },
     {
@@ -9752,7 +9746,7 @@
     },
     {
       "key": "action.rules",
-      "context": "Entry of the command list and the menu that runs the key action rules, which opens the settings on the page of the sorting: targets, rules and sources. The plain name of what the action does, as short as a menu entry; the key bound to it is shown beside it.",
+      "context": "Entry of the command list and the menu that runs the key action rules, which opens the settings on the page of Filing: targets, rules and sources. The plain name of what the action does, as short as a menu entry; the key bound to it is shown beside it.",
       "en": "Rules",
       "de": "Regeln"
     },
@@ -10082,7 +10076,7 @@
     },
     {
       "key": "tags.open_rules",
-      "context": "Default button in the box of the tags page about a tag that rules use: opens the list of those rules under Sorting.",
+      "context": "Default button in the box of the tags page about a tag that rules use: opens the list of those rules under Filing.",
       "en": "Open rules",
       "de": "Regeln öffnen"
     },
@@ -10172,7 +10166,7 @@
     },
     {
       "key": "rules.tag_filter_note",
-      "context": "Note at the top of the rules under Sorting when they were opened from the tags page: only the rules that use the tag are shown. {tag} is the tag.",
+      "context": "Note at the top of the rules under Filing when they were opened from the tags page: only the rules that use the tag are shown. {tag} is the tag.",
       "en": "Only the rules that use the tag ‘{tag}’.",
       "de": "Nur die Regeln, die das Schlagwort ‚{tag}‘ nutzen."
     },
@@ -10976,7 +10970,7 @@
     },
     {
       "key": "settings.group_hermes",
-      "context": "Heading over the last run of pages in the feature list of the settings tab: the Hermes sorting, its rules and tags. Hermes is the name of the AI sorting module, a Beta mark follows it. Keep the name.",
+      "context": "Heading over the last run of pages in the feature list of the settings tab: the Hermes sorting, its rules and tags. Hermes is the name of the AI sorting module. Keep the name.",
       "en": "Hermes",
       "de": "Hermes"
     },
@@ -10995,7 +10989,7 @@
     {
       "key": "settings.feature_hermes_sorting",
       "context": "Entry of the feature list on the settings tab and title of its page: the page where Hermes files documents from sources into targets by rules. Verb as noun, one word.",
-      "en": "Sorting",
+      "en": "Filing",
       "de": "Einsortieren"
     },
     {
@@ -11115,7 +11109,7 @@
     {
       "key": "settings.index_setup_intro_rest",
       "context": "Index page of the settings while no index exists: second part of the sentence under the title, shown dimmed after the first part. Says what works without an index.",
-      "en": "Search by name and content of files, Git and Make space work without it.",
+      "en": "Search by name and content of files, Git and Free up space work without it.",
       "de": "Suche nach Name und Inhalt der Dateien, Git und Platz schaffen gehen auch ohne."
     },
     {
@@ -11247,13 +11241,13 @@
     {
       "key": "settings.index_sorting_note",
       "context": "Index page of the settings: line under the folders that are sources or targets of filing. They are listed there only to be seen and are changed on the Filing page, see the button beside it.",
-      "en": "Sources and targets are read too. They are changed on the Sorting page.",
+      "en": "Sources and targets are read too. They are changed on the Filing page.",
       "de": "Quellen und Ziele werden mitgelesen. Geändert werden sie unter Einsortieren."
     },
     {
       "key": "settings.index_sorting_open",
       "context": "Index page of the settings: button beside the line about sources and targets; it shows the Filing page of the settings.",
-      "en": "Open Sorting",
+      "en": "Open Filing",
       "de": "Einsortieren öffnen"
     },
     {
@@ -11618,7 +11612,7 @@
     },
     {
       "key": "settings.hermes_history_to",
-      "context": "Run line of the history on the sorting page when the folder the files went to is known. {line} is the line up to the source folder, for example: Today 14:02 · 12 files from Downloads. {to} is the target folder.",
+      "context": "Run line of the history on the Filing page when the folder the files went to is known. {line} is the line up to the source folder, for example: Today 14:02 · 12 files from Downloads. {to} is the target folder.",
       "en": "{line} → {to}",
       "de": "{line} → {to}"
     },
@@ -12105,7 +12099,7 @@
     {
       "key": "monitor.hint_key_space",
       "context": "After the key of the Platz tab in the status bar of the System page.",
-      "en": "make space",
+      "en": "free up space",
       "de": "Platz schaffen"
     },
     {
@@ -15236,7 +15230,7 @@
     },
     {
       "key": "sorting.repick_folder",
-      "context": "Button on a source of the sorting page whose folder cannot be read (moved, drive missing, no permission): the user chooses the folder again, everything else of the source stays.",
+      "context": "Button on a source of the Filing page whose folder cannot be read (moved, drive missing, no permission): the user chooses the folder again, everything else of the source stays.",
       "en": "Choose folder again…",
       "de": "Ordner neu wählen…"
     },
@@ -15267,7 +15261,7 @@
     {
       "key": "sorting.once_title",
       "context": "Title of the dialog that files the files of one folder once, opened from the context menu of a folder. The same dialog as for a source, without watching.",
-      "en": "Sorting",
+      "en": "Filing",
       "de": "Einsortieren"
     },
     {
@@ -15861,7 +15855,7 @@
     {
       "key": "filing_view.tab_title",
       "context": "Filing tab: title of the tab. {folder} is the name of the source folder.",
-      "en": "Sorting · {folder}",
+      "en": "Filing · {folder}",
       "de": "Einsortieren · {folder}"
     },
     {
@@ -15921,7 +15915,7 @@
     {
       "key": "filing_view.mode",
       "context": "Colored field at the left end of the bar of the filing tab. Upper case, a single short word.",
-      "en": "SORTING",
+      "en": "FILING",
       "de": "EINSORTIEREN"
     },
     {
@@ -19671,7 +19665,7 @@
     {
       "key": "context_menu.note_hermes",
       "context": "Grey note beside the Hermes entry of the context menu; says what the submenu is for. Hermes is the app's AI helper that files documents.",
-      "en": "AI helper: file away",
+      "en": "AI helper: file…",
       "de": "KI-Helfer: einsortieren"
     },
     {
@@ -20228,7 +20222,7 @@
     },
     {
       "key": "space.short_check_tool_running",
-      "context": "Check column of a folder in the Make space list when the folder is in use. {tool} is the running program, e.g. Chrome. Short: the column is narrow.",
+      "context": "Check column of a folder in the Free up space list when the folder is in use. {tool} is the running program, e.g. Chrome. Short: the column is narrow.",
       "en": "{tool} running – quit first",
       "de": "{tool} läuft – erst beenden"
     },
@@ -22641,7 +22635,7 @@
     {
       "key": "index_setup.feature_space",
       "context": "Dialog that sets up the document index: one line of the lists of what works with and without the index. The Space tab that finds what takes up disk space and helps to free it (in German 'Platz schaffen').",
-      "en": "Make space",
+      "en": "Free up space",
       "de": "Platz schaffen"
     },
     {
@@ -22653,7 +22647,7 @@
     {
       "key": "index_setup.feature_sorting",
       "context": "Dialog that sets up the document index: one line of the list of what needs the index. Hermes is the ncrs assistant that files documents into target folders by rules; this is the filing tab and the automatic filing.",
-      "en": "Filing with Hermes",
+      "en": "Filing",
       "de": "Einsortieren mit Hermes"
     },
     {
@@ -23301,13 +23295,13 @@
     {
       "key": "mail.view.filing_plan_one",
       "context": "Heading of the plan that shows where one mail would be filed, in the panel beside the mail list. {subject} is the subject of the mail.",
-      "en": "Sort into place · {subject}",
+      "en": "Filing · {subject}",
       "de": "Einsortieren · {subject}"
     },
     {
       "key": "mail.view.filing_plan_many",
       "context": "Heading of the plan that shows where several marked mails would be filed, in the panel beside the mail list. {count} is how many mails.",
-      "en": "Sort into place · {count} mails",
+      "en": "Filing · {count} mails",
       "de": "Einsortieren · {count} Mails"
     },
     {
@@ -23499,7 +23493,7 @@
     {
       "key": "mail.view.plan_footer_title",
       "context": "Word at the left of the bottom bar of the plan beside the mail list, in capitals.",
-      "en": "SORT INTO PLACE",
+      "en": "FILING",
       "de": "EINSORTIEREN"
     },
     {
@@ -24261,13 +24255,13 @@
     {
       "key": "filing_view.mail_tab_title",
       "context": "Filing tab for a mailbox: title of the tab. {account} is the name of the mail account, {folder} the mail folder.",
-      "en": "Tidy up · {account} › {folder}",
+      "en": "Filing · {account} › {folder}",
       "de": "Einsortieren · {account} › {folder}"
     },
     {
       "key": "filing_view.mail_tab_title_all",
       "context": "Filing tab for the mails of several mail accounts: title of the tab.",
-      "en": "Tidy up · All inboxes",
+      "en": "Filing · All inboxes",
       "de": "Einsortieren · Alle Posteingänge"
     },
     {

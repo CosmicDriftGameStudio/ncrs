@@ -137,10 +137,6 @@ fn command_row<'a>(
 
 /// A group heading, which is not a place for the cursor.
 fn header_row<'a>(header: &Header, palette: &Palette) -> Element<'a, CommandPaletteMessage> {
-    let marks: Vec<&str> = header
-        .theme_name
-        .into_iter()
-        .chain(header.beta_mark)
-        .collect();
+    let marks: Vec<&str> = header.theme_name.into_iter().collect();
     picker::group_header(header.label, &marks, palette)
 }
