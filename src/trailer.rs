@@ -28,6 +28,7 @@ use crate::trailer_data::{
 };
 use ncrs_config::keymap::KeyAction;
 
+mod features;
 mod filing;
 mod git;
 
@@ -183,7 +184,7 @@ impl Recorder {
         self.frame(seconds);
     }
 
-    fn plain(&mut self, named: Named, seconds: f32) {
+    pub(in crate::trailer) fn plain(&mut self, named: Named, seconds: f32) {
         self.press(Key::Named(named), Modifiers::default(), seconds);
     }
 
@@ -574,6 +575,11 @@ fn trailer_frames() {
     sftp(&mut recorder);
     themes(&mut recorder);
     filing::filing(&mut recorder);
+    features::documents_search(&mut recorder);
+    features::mail(&mut recorder);
+    features::space(&mut recorder);
     git::git(&mut recorder);
+    git::repos(&mut recorder);
+    features::files(&mut recorder);
     recorder.finish();
 }

@@ -1,5 +1,6 @@
-//! The "git" scene of the trailer: the history of a made-up repository, then the
-//! list of every repository, as the Mac App Store build shows them: read only.
+//! The "git" and "repos" scenes of the trailer: the history and a diff of a made-up
+//! repository, then the clean-up over every repository, as the Mac App Store build shows
+//! them: read only.
 
 use iced::keyboard::{key::Named, Key, Modifiers};
 use ncrs_i18n::Language;
@@ -16,17 +17,31 @@ pub(in crate::trailer) fn git(recorder: &mut Recorder) {
     recorder.begin_scene(
         "git",
         "Git, built in",
-        "History, branches and changes · every repository",
+        "History and diffs in the same window",
     );
-    let scenes = Scenes::new(ncrs_i18n::Language::English);
+    let scenes = Scenes::new(Language::English);
+    recorder.show_app(
+        dense_showcase_app()
+            .in_sandbox_build_for_test()
+            .showing_git_for_test(scenes.git_read_only_with_diff()),
+    );
+    recorder.aim(WHOLE_TAB);
+    recorder.frame(3.2);
+}
+
+pub(in crate::trailer) fn repos(recorder: &mut Recorder) {
+    recorder.begin_scene(
+        "repos",
+        "Repositories clean-up",
+        "Merged branches and worktrees, every repository",
+    );
     recorder.show_app(
         dense_showcase_app()
             .showing_repos_for_test(repos_tab(Language::English))
-            .in_sandbox_build_for_test()
-            .showing_git_for_test(scenes.git_read_only()),
+            .in_sandbox_build_for_test(),
     );
     recorder.aim(WHOLE_TAB);
-    recorder.frame(2.8);
+    recorder.frame(1.4);
 
     recorder.press(
         Key::Character("k".into()),

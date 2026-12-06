@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] — Unreleased
+## [2.0.0] — 2026-12-06
 
 ### Added
 
@@ -16,16 +16,24 @@ All notable changes to this project are documented here. The format follows
   read big, reply, files sent by mail, and a menu on each row. Deleting a mail
   takes `F8` and a confirmation, and ncrs never deletes
   one by itself.
-- Sorting works on mail: a mailbox as a source, conditions on subject, sender,
+- Filing works on mail: a mailbox as a source, conditions on subject, sender,
   attachment name, account and folder, and a mail part in a rule (move the mail
   afterwards). A plan runs on OK or, once you allow it, by itself; every run
   shows on the activity page and can be put back there.
 - Hermes suggests rules from the mail you filed before.
-- Make space (the Space tab): shows why the disk is full and
+- Free up space (the Space tab): shows why the disk is full and
   clears the part that is safe. The confirmation lists merged worktrees apart
   from the folders that are made again (merged worktrees are not offered in the
   App Store build, where git may not write).
-- Git tab: a stash shows its files and its diff.
+- Git tab: a stash shows its files and its diff, you can select a range of
+  commits and look at them together, branches can be marked and deleted several
+  at once, and images show before and after.
+- Filing can keep the original file name ("Original name"), and the date is read
+  from the text of the document, so files that stayed behind for want of a date
+  are filed.
+- The Filing plan shows its rows and the progress while it is still reading.
+- PRIVACY.md describes the mail accounts: what is stored, what is fetched and
+  where mail text lives.
 - A first-start dialog "Set up ncrs": the index encrypted, unencrypted or not at
   all, with a list of what works without it. "Set up index" in the Mail tab, the
   search and the settings opens the same dialog.
@@ -34,9 +42,10 @@ All notable changes to this project are documented here. The format follows
 
 - Settings › Servers is now Settings › Accounts and holds the mail accounts as
   well as the SFTP servers.
-- The Hermes chat is gone, and `F2` is free again. Sorting is set up and run on
+- The Hermes chat is gone, and `F2` is free again. Filing is set up and run on
   the Hermes pages of the settings tab; saved chats are deleted at the start, and
   the setting "Delete chats after" with them.
+- Hermes is no longer marked as a beta.
 - ncrs no longer creates an encrypted index on its own at the first start; it
   asks first.
 - Mail syncs in the background as soon as an account is saved, one connection
@@ -45,6 +54,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Filing on the Mac: Vision reads one page at a time, so a large folder no
+  longer freezes while the scans are read.
 - Git: push and hooks find `yarn` and `node` also when ncrs was started from
   the Finder, because git now gets the PATH of your login shell.
 - Git: "Discard all" takes back a stash that was applied, whole.

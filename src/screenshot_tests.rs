@@ -397,7 +397,7 @@ fn demo_time(app: App) -> App {
 }
 
 /// The Mail tab on all inboxes, the filed invoice open in the preview.
-fn mail_page(app: App, language: Language) -> App {
+pub fn mail_page(app: App, language: Language) -> App {
     demo_time(app).showing_mail_for_test(
         DemoMail::new(language).shared(),
         MAIL_ACCOUNTS,
@@ -406,7 +406,7 @@ fn mail_page(app: App, language: Language) -> App {
     )
 }
 
-fn space_page(app: App, space: ncrs_space_view::State) -> App {
+pub fn space_page(app: App, space: ncrs_space_view::State) -> App {
     demo_time(app).showing_space_for_test(space)
 }
 
@@ -456,7 +456,7 @@ fn with_favourites_in(app: App, language: Language, list: &[&str]) -> App {
 }
 
 /// The left tab on Documents and the favourites of a person with paperwork.
-fn paperwork(mut app: App, language: Language) -> App {
+pub fn paperwork(mut app: App, language: Language) -> App {
     app.panel_mut_for_test(PanelSide::Left).path = PathBuf::from("/Users/alex/Documents");
     with_favourites_in(app, language, PAPER_FAVOURITES)
 }
@@ -493,7 +493,7 @@ const SERVER_ROWS: &[Row] = &[
 ];
 
 /// The left panel inside a zip of receipts, the right one on a server: both open like folders.
-fn archive_and_server(language: Language) -> App {
+pub fn archive_and_server(language: Language) -> App {
     let mut app = dense_showcase_app();
     let archive = match language {
         Language::German => german_name(ARCHIVE_PATH),
