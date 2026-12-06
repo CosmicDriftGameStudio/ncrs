@@ -10,7 +10,9 @@ use ncrs_index::{
 };
 
 use super::model::{SortSource, SortTarget};
+use crate::archive_profile::iso_date_in_file_stem;
 use crate::conditions::SearchText;
+use crate::date_detection::detect_letter_date;
 use crate::filing_plan::{conditions_hold, filled_fields, render_strict, PlanInput, Unrenderable};
 
 /// What is known about the text of a file.
@@ -195,8 +197,22 @@ fn decide_target(
         return PerTarget::There(target.clone(), path.clone());
     }
     let fields = filled_fields(&rule.spec, fill_input);
-    let model_fields = model_fields(subject, &fields);
+    let stem = subject.relative.file_stem().and_then(|stem| stem.to_str());
+    let mut model_fields = model_fields(subject, &fields);
+    // The date in the name, else the one the detector finds in the text: both
+    // are read by rule like a text condition, so they may name a folder where
+    // the model's date may not.
+    let own_date = stem.and_then(iso_date_in_file_stem).or_else(|| {
+        model_fields
+            .contains(&Field::Date)
+            .then(|| detect_letter_date(condition_input.text))
+            .flatten()
+    });
     let mut usable = fields.clone();
+    if let Some(date) = own_date {
+        usable.date = Some(date);
+        model_fields.retain(|&field| field != Field::Date);
+    }
     clear_fields(&mut usable, |field| {
         model_fields.contains(&field) && is_unsure(subject.origins, field)
     });
@@ -206,6 +222,7 @@ fn decide_target(
         &model_fields,
         fill_input.kinds,
         subject.extension,
+        stem,
     ) {
         Ok(relative) => PerTarget::Place(Place {
             target: target.clone(),

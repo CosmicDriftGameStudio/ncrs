@@ -42,7 +42,9 @@ pub mod test_support;
 mod text;
 mod watcher;
 
-pub use archive_profile::{date_in_file_stem, learn_archive, ArchiveDocument};
+pub use archive_profile::{
+    date_in_file_stem, iso_date_in_file_stem, learn_archive, ArchiveDocument,
+};
 pub use classify::{classify, is_eml_file, is_image_file, is_mail_body, text_is_readable, Skip};
 pub use conditions::word_condition_holds;
 pub use date_detection::detect_letter_date;
@@ -55,7 +57,7 @@ pub use field_detection::{detect_fields, DetectedFields, OwnNames, FIELDS_READ_V
 pub use filing_plan::{
     contains_condition_holds, has_lost_ending, pattern_is_valid, plan, render_pattern_in,
     unknown_placeholder, FilingPlan, PlanInput, Planning, AI_FIELD_ORDER, FIELD_ORDER,
-    FILING_PLACEHOLDERS,
+    FILE_NAME_PLACEHOLDERS, FILING_PLACEHOLDERS,
 };
 pub use image_text::ImageFileText;
 pub use location::{canonical_path, location_of, without_verbatim_prefix, Location, LocationMode};
@@ -74,7 +76,7 @@ pub use regex_fault::{regex_fault, RegexCause, RegexFault};
 pub use rule_check::{
     condition_problem, pattern_problem, rule_problem, ConditionProblem, PatternProblem, RuleProblem,
 };
-pub use sanitise::{is_plain_literal, sanitise_value, stays_below};
+pub use sanitise::{is_plain_literal, sanitise_file_stem, sanitise_value, stays_below};
 pub use scan::{
     scan_location, settle_gone_path, settle_location, walk_location, Found, ScanReport,
     MAX_REPORTED_ERRORS,

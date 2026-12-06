@@ -15,22 +15,24 @@ pub enum Unrenderable {
 }
 
 /// The relative path `source` gives, ending in the extension of the file.
-/// No folder takes a value of `refused_in_folders`.
+/// No folder takes a value of `refused_in_folders`. `original_stem` is the
+/// name of the file without its ending, for `{original}`.
 pub fn render_strict(
     source: &str,
     fields: &DocumentFields,
     refused_in_folders: &[Field],
     kinds: &Kinds,
     extension: Option<&str>,
+    original_stem: Option<&str>,
 ) -> Result<PathBuf, Unrenderable> {
     let pattern = Pattern::parse(source).ok_or(Unrenderable::BadName)?;
     let mut segments = pattern
         .folders()
         .iter()
-        .map(|tokens| fill(tokens, fields, refused_in_folders, kinds))
+        .map(|tokens| fill(tokens, fields, refused_in_folders, kinds, original_stem))
         .collect::<Result<Vec<_>, _>>()?;
     let file_name = match pattern.explicit_file_name() {
-        Some(tokens) => fill(tokens, fields, &[], kinds)?,
+        Some(tokens) => fill(tokens, fields, &[], kinds, original_stem)?,
         None => automatic_file_name(fields).ok_or(Unrenderable::MissingValue(Field::Date))?,
     };
     segments.push(file_name_with_extension(&file_name, extension));
@@ -48,17 +50,26 @@ fn fill(
     fields: &DocumentFields,
     refused: &[Field],
     kinds: &Kinds,
+    original_stem: Option<&str>,
 ) -> Result<String, Unrenderable> {
     let mut segment = String::new();
     for token in tokens {
         match token {
             Token::Literal(literal) => segment.push_str(literal),
+            Token::Placeholder(Placeholder::Original) => {
+                let stem = original_stem
+                    .and_then(crate::sanitise_file_stem)
+                    .ok_or(Unrenderable::BadName)?;
+                segment.push_str(&stem);
+            }
             Token::Placeholder(placeholder) => {
                 let field = placeholder.field();
                 let value = placeholder
                     .value(fields, Some(kinds))
-                    .filter(|_| !refused.contains(&field))
-                    .ok_or(Unrenderable::MissingValue(field))?;
+                    .filter(|_| field.is_none_or(|own| !refused.contains(&own)))
+                    .ok_or_else(|| {
+                        field.map_or(Unrenderable::BadName, Unrenderable::MissingValue)
+                    })?;
                 segment.push_str(&value);
             }
         }

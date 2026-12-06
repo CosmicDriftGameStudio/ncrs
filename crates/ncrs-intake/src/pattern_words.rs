@@ -12,6 +12,7 @@ pub fn block_name(name: &str, lang: Language) -> Option<&'static str> {
         "recipient" => Msg::FilingPiecesFieldRecipient,
         "kind" | "name" => Msg::FilingPiecesFieldKind,
         "number" => Msg::FilingPiecesFieldNumber,
+        "original" => Msg::FilingPiecesFieldOriginal,
         _ => return None,
     };
     Some(lang.text(key))
@@ -114,6 +115,30 @@ mod tests {
                 }
             }
             assert!(!pattern_in_words("{nope}/{year", lang).contains(['{', '}']));
+        }
+    }
+}
+
+#[cfg(test)]
+mod original_name_tests {
+    use super::*;
+
+    #[test]
+    fn the_original_name_has_its_word_and_leaves_no_brace() {
+        assert_eq!(
+            pattern_in_words("Bank/{date}_{original}", Language::German),
+            "Bank · Dateiname: Datum_Originalname"
+        );
+        assert_eq!(
+            pattern_in_words("{original}", Language::English),
+            "Original name"
+        );
+        for lang in [Language::English, Language::German] {
+            for name in crate::FILE_NAME_PLACEHOLDERS {
+                assert!(block_name(name, lang).is_some(), "{name}");
+                let words = pattern_in_words(&format!("x{{{name}}}y"), lang);
+                assert!(!words.contains(['{', '}']), "{words}");
+            }
         }
     }
 }

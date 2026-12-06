@@ -11,7 +11,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{ConditionKind, DocumentFields, Kinds, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_intake::{
     block_label, closest_block, pattern_sentence, render_pattern_in, unknown_placeholder,
-    FILING_PLACEHOLDERS,
+    FILE_NAME_PLACEHOLDERS, FILING_PLACEHOLDERS,
 };
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints, PageHint};
@@ -28,6 +28,9 @@ use crate::rule_form::{chip_text, RuleForm, RuleFormTarget, TryStatus};
 use crate::rules_page::{conditions_text, rule_title, RulesPage};
 
 const TARGET_DROPDOWN_WIDTH: f32 = 320.0;
+
+/// Must match the example in the `{original}` hint of strings.json.
+const EXAMPLE_ORIGINAL_NAME: &str = "Scan_0042";
 
 /// While a red place is left, Enter in a field goes to the next one.
 const NEXT_RED_HINT: &[PageHint] = &[PageHint {
@@ -651,7 +654,14 @@ fn example_path(form: &RuleForm, lang: Language) -> Option<String> {
         number: Some("RE-42".to_owned()),
         ..DocumentFields::default()
     };
-    let path = render_pattern_in(pattern, &fields, &Kinds::built_in(lang.kind_language()))?;
+    // The made-up document has no file of its own: its name is the one the hint under the
+    // pattern buttons names.
+    let with_example_name = pattern.replace("{original}", EXAMPLE_ORIGINAL_NAME);
+    let path = render_pattern_in(
+        &with_example_name,
+        &fields,
+        &Kinds::built_in(lang.kind_language()),
+    )?;
     let parts: Vec<_> = path
         .components()
         .map(|part| part.as_os_str().to_string_lossy())
@@ -798,6 +808,7 @@ pub(in crate::ui) fn pattern_control<'a>(
 ) -> Element<'a, Message> {
     let tokens: Vec<(String, Message)> = FILING_PLACEHOLDERS
         .iter()
+        .chain(&FILE_NAME_PLACEHOLDERS)
         .map(|&name| {
             (
                 format!("+{}", block_label(name, lang).unwrap_or(name)),
@@ -831,9 +842,13 @@ pub(in crate::ui) fn pattern_control<'a>(
             in_words: in_words(form, lang),
             focused_hint: focused_hint(form, lang),
             on_token_focus: Some(Box::new(|position| {
-                send_form(RuleFormMessage::FocusBlock(
-                    position.and_then(|at| FILING_PLACEHOLDERS.get(at).copied()),
-                ))
+                send_form(RuleFormMessage::FocusBlock(position.and_then(|at| {
+                    FILING_PLACEHOLDERS
+                        .iter()
+                        .chain(&FILE_NAME_PLACEHOLDERS)
+                        .nth(at)
+                        .copied()
+                })))
             })),
         },
         palette,
@@ -958,31 +973,4 @@ mod tests {
 }
 
 #[cfg(test)]
-mod pattern_problem_tests {
-    use super::*;
-
-    #[test]
-    fn a_mistyped_block_offers_the_real_one_and_says_what_it_would_make() {
-        let mut form = RuleForm::new();
-        form.pattern = "{year}/{absender}".to_owned();
-
-        let block = unknown_block_problem(&form, "absender", Language::German);
-
-        assert_eq!(block.text, "{absender} gibt es nicht. Meinst du Absender?");
-        assert_eq!(block.fixes.len(), 1);
-        assert_eq!(block.fixes[0].0, "Absender einsetzen");
-        assert_eq!(
-            block.preview.as_deref(),
-            Some("wird zu „{year}/{sender}“. Ein Ordner je Jahr; der Dateiname aus Absender.")
-        );
-    }
-
-    #[test]
-    fn a_block_without_a_near_one_offers_nothing() {
-        let form = RuleForm::new();
-
-        let block = unknown_block_problem(&form, "zzzzzz", Language::German);
-
-        assert!(block.fixes.is_empty());
-    }
-}
+mod pattern_tests;
