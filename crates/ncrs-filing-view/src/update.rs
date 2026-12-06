@@ -287,6 +287,12 @@ fn planned(
         Err(reason) => {
             // A stopped plan has no reason.
             session.error = Some(reason).filter(|problem| !problem.is_empty());
+            // After a failed plan the rows shown may be half of it mixed into
+            // the last one: nothing may be filed from them. A stopped plan is
+            // followed by the plan that stopped it.
+            if session.error.is_some() {
+                session.planned = false;
+            }
             return Task::none();
         }
     };

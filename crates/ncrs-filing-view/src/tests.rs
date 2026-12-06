@@ -881,4 +881,13 @@ fn rows_decided_so_far_show_before_the_plan_is_done() {
     };
     send(&mut state, message, &setup.ctx());
     assert_eq!(session(&state).rows, decided.rows);
+    assert!(session(&state).planned);
+
+    let failed = Message::Planned {
+        session: session(&state).id,
+        read: false,
+        result: Err("the index is gone".to_owned()),
+    };
+    send(&mut state, failed, &setup.ctx());
+    assert!(!session(&state).planned);
 }

@@ -293,7 +293,7 @@ mod tests {
     }
 
     #[test]
-    fn a_pattern_compiles_once_and_keeps_its_answer() {
+    fn a_cached_pattern_keeps_its_answer() {
         let pattern = "(?is)\\A.{0,300}(kontoauszug|depotauszug)";
         let first = compile(pattern).map(|regex| regex.as_str().to_owned());
         assert_eq!(first.as_deref(), Some(pattern));
