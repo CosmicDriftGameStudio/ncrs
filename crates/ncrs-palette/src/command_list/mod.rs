@@ -73,7 +73,6 @@ impl PaletteGroup {
             Self::Git | Self::Settings => None,
         }
     }
-
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
