@@ -88,6 +88,7 @@ pub fn update(
                     .filter(|old| Some(old) != archive.as_ref());
                 panel.archive = archive;
                 let previous = panel.path.clone();
+                let cursor_before = panel.selected_entry().map(|entry| entry.name.clone());
                 panel.apply_sorted_listing(
                     path,
                     entries,
@@ -96,11 +97,18 @@ pub fn update(
                     rows,
                     sorted_by_claim,
                 );
+                let same_folder = panel.path == previous;
                 panel.record_arrival(previous, request_id);
                 left_server = before.filter(|server| panel.remote().as_ref() != Some(server));
                 changed_meanwhile = std::mem::take(&mut panel.changed_while_loading);
                 arrived = true;
-                actions.push(Action::CloseMenuOfReloaded(side));
+                // A change on disk reloads the folder every few seconds; the
+                // menu stays as long as it still acts on the same file.
+                let cursor_moved = !same_folder
+                    || panel.selected_entry().map(|entry| &entry.name) != cursor_before.as_ref();
+                if cursor_moved {
+                    actions.push(Action::CloseMenuOfReloaded(side));
+                }
             }
             actions.extend(
                 left_archive

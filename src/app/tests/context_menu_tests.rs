@@ -43,6 +43,57 @@ fn a_reload_of_the_active_panel_closes_the_menu_and_the_other_ones_does_not() {
     assert!(app.context_menu_for_test().is_none(), "its rows are gone");
 }
 
+#[test]
+fn right_and_enter_open_the_submenu_more_from_the_keyboard() {
+    for key in [Named::ArrowRight, Named::Enter] {
+        let mut app = App::with_fixed_panels();
+        open_at(&mut app, LEFT, DIRECTORY);
+        // The real key path, as a press in the window takes it.
+        let keys = |state: &App, named| {
+            route_key(
+                &state.prompt_key_state(),
+                Key::Named(named),
+                Modifiers::default(),
+            )
+        };
+        // Permanent delete is last, then the trash, then More.
+        for walk in [Named::End, Named::ArrowUp, Named::ArrowUp, key] {
+            let pressed = keys(&app, walk).expect("the key reaches the menu");
+            drop(app.update(pressed));
+        }
+        // The pointer rests on the first row; the submenu appearing under it
+        // makes that row report a hover.
+        drop(app.update(Message::Files(MenuMessage::ContextMenuHover(0))));
+        assert_eq!(
+            app.context_menu_for_test()
+                .and_then(|menu| menu.open_submenu_kind()),
+            Some(SubmenuKind::More),
+            "{key:?}"
+        );
+
+        app.input.lock().pointer = Point::new(5.0, 5.0);
+        drop(app.update(Message::Files(MenuMessage::ContextMenuHover(0))));
+        assert_eq!(
+            app.context_menu_for_test()
+                .and_then(|menu| menu.open_submenu_kind()),
+            None,
+            "a moved pointer still picks its row"
+        );
+    }
+}
+
+#[test]
+fn a_change_on_disk_that_keeps_the_file_leaves_the_menu_open() {
+    let mut app = App::with_fixed_panels();
+    open_at(&mut app, LEFT, FILE);
+    let mut same_rows = loaded(&app, LEFT);
+    if let Message::Panel(PanelMessage::DirectoryLoaded { entries, .. }) = &mut same_rows {
+        entries.clone_from(&app.panel(LEFT).entries);
+    }
+    drop(app.update(same_rows));
+    assert!(app.context_menu_for_test().is_some());
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn a_control_click_on_another_row_replaces_the_menu() {
