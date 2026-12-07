@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.1] — 2026-12-07
+
+### Fixed
+
+- The context menu of the file panels closed by itself after a few seconds
+  while something changed in the folder shown. It now stays open as long as the
+  file under the cursor is still there.
+- `Enter` and `→` on "More" or "Hermes" in the context menu opened the submenu
+  and closed it again at once when the mouse pointer rested over the menu.
+
 ## [2.0.0] — 2026-12-06
 
 ### Added
