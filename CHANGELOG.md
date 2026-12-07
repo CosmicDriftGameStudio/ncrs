@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.2] — 2026-12-07
+
+### Changed
+
+- No changes to the app. This release brings the fixes of 2.0.1 to the Mac App
+  Store, where 2.0.1 was not uploaded.
+
 ## [2.0.1] — 2026-12-07
 
 ### Fixed
