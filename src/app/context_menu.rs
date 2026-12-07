@@ -37,9 +37,15 @@ impl App {
     }
 
     fn update_context_menu(&mut self, message: MenuMessage) -> Task<Message> {
+        let pointer = self.input.lock().pointer;
+        if matches!(
+            message,
+            MenuMessage::ContextMenuKey | MenuMessage::ContextMenuActivate
+        ) {
+            self.panels.menu_key_pointer = Some(pointer);
+        }
         let nav = match message {
             MenuMessage::ContextMenuAt { side, index } => {
-                let pointer = self.input.lock().pointer;
                 self.open_context_menu(side, index, Some(pointer));
                 return Task::none();
             }
@@ -62,7 +68,7 @@ impl App {
             MenuMessage::ContextMenuClose => MenuNav::Close,
             _ => return Task::none(),
         };
-        self.panels.navigate_context_menu(nav);
+        self.panels.navigate_context_menu(nav, pointer);
         Task::none()
     }
 

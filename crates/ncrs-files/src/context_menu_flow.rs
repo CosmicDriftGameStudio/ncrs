@@ -289,10 +289,18 @@ impl Panels {
         self.context_menu = Some(ContextMenu::for_search_results(pointer, window, is_enabled));
     }
 
-    pub fn navigate_context_menu(&mut self, nav: MenuNav) {
+    pub fn navigate_context_menu(&mut self, nav: MenuNav, pointer: Point) {
         if nav == MenuNav::Close {
             self.context_menu = None;
             return;
+        }
+        match nav {
+            MenuNav::Hover(_) | MenuNav::SubHover(_) => {
+                if self.menu_key_pointer == Some(pointer) {
+                    return;
+                }
+            }
+            _ => self.menu_key_pointer = Some(pointer),
         }
         let Some(menu) = self.context_menu.as_mut() else {
             return;

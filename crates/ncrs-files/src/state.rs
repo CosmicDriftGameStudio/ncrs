@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use iced::keyboard::Modifiers;
-use iced::mouse;
+use iced::{mouse, Point};
 use ncrs_core::PanelSide;
 
 use crate::context_menu::ContextMenu;
@@ -85,6 +85,10 @@ pub struct Panels {
     pub mail_origins: MailOrigins,
     /// The box that answers "Show the mail" when the mail cannot just be opened.
     pub mail_box: Option<MailBox>,
+    /// Where the pointer stood at the last key in the context menu. A hover
+    /// from that same spot comes from the menu changing under a still
+    /// pointer, not from the user, and must not move the highlight.
+    pub menu_key_pointer: Option<Point>,
 }
 
 impl Panels {
@@ -109,6 +113,7 @@ impl Panels {
             favourites: Vec::new(),
             mail_origins: MailOrigins::default(),
             mail_box: None,
+            menu_key_pointer: None,
         }
     }
 

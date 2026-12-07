@@ -33,7 +33,7 @@ impl Panels {
             .collect()
     }
 
-    /// The rows the menu was opened on are gone. It acts on the active panel,
+    /// The file the menu was opened on is gone. It acts on the active panel,
     /// so only that panel's reload closes it.
     pub fn close_menu_of_reloaded(&mut self, side: PanelSide) {
         if side == self.active {
