@@ -149,6 +149,25 @@ fn an_own_regenerable_folder_is_added_unless_it_is_never_touched() {
     assert!(catalog(Os::Linux, home.path(), &no_env, &[], &settings).is_empty());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_folder_reached_through_a_symlink_into_a_protected_folder_is_never_touched() {
+    let home = TempDir::new().unwrap();
+    let protected = home.path().join("Documents");
+    write(&protected.join("builds/foo/a"), 5);
+    std::os::unix::fs::symlink(protected.join("builds"), home.path().join("link")).unwrap();
+    let settings = SpaceSettings {
+        own_regenerable: vec![home.path().join("link/foo")],
+        never_touch: vec![protected.clone()],
+        ..SpaceSettings::default()
+    };
+    assert!(catalog(Os::Linux, home.path(), &no_env, &[], &settings).is_empty());
+    assert!(ncrs_space::touches_protected(
+        &home.path().join("link/foo"),
+        &[protected],
+    ));
+}
+
 #[test]
 fn known_app_caches_come_from_the_system_cache_folder_by_name() {
     let home = TempDir::new().unwrap();

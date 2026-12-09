@@ -397,10 +397,21 @@ fn app_caches(roots: &CacheRoots<'_>) -> Vec<(CatalogId, PathBuf)> {
 
 /// Whether `path` is a protected folder, lies below one, or holds one: deleting it would
 /// take the protected folder with it. Compared by path components.
+///
+/// A symlink above `path` or above a protected folder would hide the overlap from a comparison of
+/// the written paths, so the resolved paths are compared as well.
 pub fn touches_protected(path: &Path, protected: &[PathBuf]) -> bool {
-    protected
-        .iter()
-        .any(|root| path.starts_with(root) || root.starts_with(path))
+    let overlaps = |path: &Path, root: &Path| path.starts_with(root) || root.starts_with(path);
+    let real_path = dunce::canonicalize(path).ok();
+    protected.iter().any(|root| {
+        overlaps(path, root)
+            || dunce::canonicalize(root).is_ok_and(|real_root| {
+                overlaps(path, &real_root)
+                    || real_path
+                        .as_deref()
+                        .is_some_and(|real| overlaps(real, root) || overlaps(real, &real_root))
+            })
+    })
 }
 
 /// A real folder (a symlink does not count), or with `files_too` a real file.
