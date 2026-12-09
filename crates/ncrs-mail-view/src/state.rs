@@ -247,6 +247,20 @@ impl State {
         &self.scope
     }
 
+    /// A tab that starts over keeps what the user cannot get back: the open form (with a send
+    /// that is still running, whose result lands in it), the outbox and the undo.
+    pub fn take_over_unsent(&mut self, previous: State) {
+        self.outbox.extend(previous.outbox);
+        self.undo = previous.undo;
+        if self.compose.is_none() {
+            if let Some(mut form) = previous.compose {
+                form.back = self.mode;
+                self.compose = Some(form);
+                self.mode = Mode::Compose;
+            }
+        }
+    }
+
     pub fn items(&self) -> &[MailItem] {
         &self.items
     }

@@ -516,3 +516,34 @@ fn saving_an_account_on_the_settings_page_keeps_the_page_and_the_mail_panel() {
     assert_eq!(app.panels.active, PanelSide::Left);
     assert!(app.mail.is_some(), "the mail did not start again");
 }
+
+#[test]
+fn starting_the_mail_again_keeps_the_open_form_and_the_undo() {
+    for restart in [false, true] {
+        let mut app = app_with_mail_on(PanelSide::Right, false);
+        let state = app.mail.as_mut().unwrap();
+        let mut form = ncrs_mail_view::Compose::new(ncrs_mail_view::Mode::List);
+        form.subject = "unsent subject".to_owned();
+        form.dirty = true;
+        state.compose = Some(form);
+        state.mode = ncrs_mail_view::Mode::Compose;
+        state.undo = Some(ncrs_mail_view::Undo {
+            what: ncrs_mail_view::Done::Deleted,
+            mails: Vec::new(),
+            now_in: None,
+        });
+
+        drop(if restart {
+            app.restart_mail()
+        } else {
+            app.open_all_inboxes()
+        });
+
+        let state = app.mail.as_ref().expect("the mail tab is open");
+        let form = state.compose.as_ref().expect("the unsent form was lost");
+        assert_eq!(form.subject, "unsent subject");
+        assert!(form.dirty);
+        assert_eq!(state.mode, ncrs_mail_view::Mode::Compose);
+        assert!(state.undo.is_some(), "the undo was lost");
+    }
+}
