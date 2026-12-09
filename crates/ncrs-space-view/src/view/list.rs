@@ -169,8 +169,10 @@ fn one_row<'a>(
     };
     let (name, path, chip) = match &row.kind {
         RowKind::Worktree(branch) => (
-            shown_path(&row.path, ctx.home),
-            String::new(),
+            crate::rows::folder_name(&row.path),
+            row.path
+                .parent()
+                .map_or_else(String::new, |parent| shown_path(parent, ctx.home)),
             Some(branch.clone()),
         ),
         RowKind::Catalog(CatalogId::CargoTargetHome) => {

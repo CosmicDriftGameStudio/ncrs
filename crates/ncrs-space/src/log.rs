@@ -15,6 +15,8 @@ pub struct LogRow {
     pub last_used: Option<SystemTime>,
     /// The in-use check got a real answer: no tool of the folder ran and nothing had it open.
     pub use_checked: bool,
+    /// When this row was finished.
+    pub at: SystemTime,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,9 +69,13 @@ pub fn append_log(dir: &Path, log: &RunLog) -> io::Result<()> {
             Ok(freed) => format!("freed\t{freed}"),
             Err(skip) => format!("skipped\t{}", describe(skip)),
         };
+        let row_seconds = row
+            .at
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
         writeln!(
             out,
-            "{seconds}\t{}\t{}\t{outcome}",
+            "{row_seconds}\t{}\t{}\t{outcome}",
             row.path.display(),
             row.size
         )?;

@@ -12,6 +12,7 @@ mod menu;
 mod message;
 mod rows;
 mod shortcuts;
+mod skipped;
 mod state;
 mod tasks;
 mod texts;
@@ -29,6 +30,7 @@ pub use keys::{space_key, AppKey, KeyMode, KeyOverride, SpaceKeys, SpaceKeysErro
 pub use message::{DecideTarget, Finished, MenuEntry, Message};
 pub use rows::{DisplayRow, Item, RowKind};
 pub use shortcuts::{commands, message_of_command, Shortcut};
+pub use skipped::skipped_lines;
 pub use state::{Measuring, ResultState, RunStatus, Running, State};
 pub use tasks::scan_once;
 pub use update::{open, update, Outcome, FILTER_ID, LIST_ID};

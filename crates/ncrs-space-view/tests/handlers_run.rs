@@ -14,7 +14,7 @@ mod common;
 
 use std::sync::atomic::Ordering;
 
-use common::{ctx, entry, log_of, path, send, small_scan, tab, GB};
+use common::{ctx, entry, log_of, now, path, send, small_scan, tab, GB};
 use ncrs_space::{CatalogId, EntryKind, Group, InUsePolicy, LogRow, Skip, VolumeSpace};
 use ncrs_space_view::{Action, ConfirmKind, Finished, Message, RunStatus, State};
 
@@ -39,6 +39,7 @@ fn done(location: &str, bytes: u64) -> LogRow {
         outcome: Ok(bytes),
         last_used: None,
         use_checked: false,
+        at: now(),
     }
 }
 

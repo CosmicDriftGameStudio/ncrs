@@ -48,7 +48,7 @@ fn lines_of(done: &ResultState) -> Vec<Line> {
             .rows
             .iter()
             .map(|logged| Line {
-                when: None,
+                when: Some(logged.at),
                 path: logged.path.clone(),
                 size: logged.size,
                 outcome: logged.outcome.clone(),

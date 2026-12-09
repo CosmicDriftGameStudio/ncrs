@@ -4,7 +4,7 @@
 use iced::widget::{column, row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_space::{Group, Skip};
+use ncrs_space::Group;
 use ncrs_ui_kit::format::{clock_minutes, size_compact_gb};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_text::page_line;
@@ -14,8 +14,9 @@ use ncrs_ui_kit::theme::{self, font_size, spacing};
 use crate::ctx::ViewCtx;
 use crate::message::{DecideTarget, Message};
 use crate::shortcuts::Shortcut;
+use crate::skipped::skipped_lines;
 use crate::state::{ResultState, State};
-use crate::texts::{percent_of, row_name, skip_text};
+use crate::texts::{percent_of, row_name};
 
 /// How many of the folders left to decide the card lists.
 const LISTED_ROWS: usize = 3;
@@ -46,29 +47,8 @@ fn result_paragraphs<'a>(
         ),
         palette,
     )];
-    for logged in done
-        .log
-        .rows
-        .iter()
-        .filter(|logged| logged.outcome.is_err())
-    {
-        if let Err(skip) = &logged.outcome {
-            let name = logged.path.file_name().map_or_else(
-                || logged.path.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
-            );
-            let words = match skip {
-                Skip::ToolRunning(holder) => fill_template(
-                    ctx.lang.text(Msg::SpacePaneSkippedTool),
-                    &[("{name}", &name), ("{tool}", &holder.name)],
-                ),
-                _ => fill_template(
-                    ctx.lang.text(Msg::SpacePaneSkipped),
-                    &[("{name}", &name), ("{why}", &skip_text(skip, ctx.lang))],
-                ),
-            };
-            paragraphs.push(space_pane_text(&words, palette));
-        }
+    for words in skipped_lines(state.rows(), &done.log, ctx.lang) {
+        paragraphs.push(space_pane_text(&words, palette));
     }
     paragraphs
 }

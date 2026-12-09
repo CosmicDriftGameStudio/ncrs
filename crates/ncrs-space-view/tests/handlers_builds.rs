@@ -13,7 +13,7 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{catalog as catalog_entry, ctx, log_of, path, scan_of, send, tab, GB};
+use common::{catalog as catalog_entry, ctx, log_of, now, path, scan_of, send, tab, GB};
 use ncrs_space::{CatalogId, LogRow};
 use ncrs_space_view::{Finished, Message, RowKind};
 
@@ -90,6 +90,7 @@ fn a_run_that_deleted_every_folder_of_the_merged_row_marks_it_deleted() {
             outcome: Ok(GB),
             last_used: None,
             use_checked: false,
+            at: now(),
         })
         .collect();
     send(

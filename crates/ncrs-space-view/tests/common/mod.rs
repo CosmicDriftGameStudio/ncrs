@@ -239,6 +239,7 @@ pub fn board_run_rows() -> Vec<LogRow> {
         outcome: Ok(bytes),
         last_used: Some(now() - Duration::from_secs(8 * 86_400)),
         use_checked: true,
+        at: now(),
     };
     vec![
         done("/Users/marc/.cargo-target/ncrs", tenths(1010)),
@@ -256,6 +257,7 @@ pub fn board_run_rows() -> Vec<LogRow> {
             })),
             last_used: None,
             use_checked: false,
+            at: now(),
         },
         done("/Users/marc/Library/Developer/CoreSimulator", tenths(57)),
     ]

@@ -272,9 +272,33 @@ fn log_rows(dir: &Path) -> Vec<String> {
         .filter_map(|file| std::fs::read_to_string(file).ok())
         .flat_map(|text| {
             text.lines()
-                .filter(|line| !line.starts_with('#') && !line.is_empty())
+                .filter(|line| !line.is_empty())
                 .map(str::to_owned)
                 .collect::<Vec<_>>()
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "test code")]
+    use super::*;
+
+    #[test]
+    fn the_log_read_keeps_the_run_header_so_the_span_has_its_own_start_and_end() {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::write(
+            dir.path().join("space-2026-12-04.log"),
+            "# run\tstarted=100\tfinished=145\tfreed=5\n110\t/a\t5\tfreed\t5\n# detail\t/a\tuse-checked\t-\n",
+        )
+        .unwrap();
+        let run = ncrs_space::parse_log(&log_rows(dir.path()).join("\n"))
+            .pop()
+            .unwrap();
+        assert_eq!(
+            run.finished.duration_since(run.started).unwrap().as_secs(),
+            45
+        );
+        assert_eq!(run.rows.len(), 1);
+    }
 }

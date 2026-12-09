@@ -5,7 +5,9 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use ncrs_space::decide::DecideKind;
-use ncrs_space::{Entry, Group, LogRow, LoggedRun, MeasureProgress, RunLog, Scan, UnknownUse};
+use ncrs_space::{
+    Entry, EntryKind, Group, LogRow, LoggedRun, MeasureProgress, RunLog, Scan, UnknownUse,
+};
 
 use crate::confirm::{ConfirmKind, ConfirmState, RunPlan};
 use crate::decide::DecideState;
@@ -774,12 +776,28 @@ impl State {
 /// `scan` without the folders `result` deleted, its free space set to what the disk had after.
 pub fn scan_without_deleted(scan: &Scan, result: &ResultState) -> Scan {
     let mut next = scan.clone();
-    next.entries.retain(|entry| {
-        !matches!(
+    let removed = |entry: &Entry| {
+        matches!(
             result.logged(&entry.path),
             Some(LogRow { outcome: Ok(_), .. })
         )
-    });
+    };
+    for entry in scan.entries.iter().filter(|entry| removed(entry)) {
+        if !matches!(entry.kind, EntryKind::Worktree(_)) {
+            continue;
+        }
+        if let Some(root) = next
+            .worktree_roots
+            .iter_mut()
+            .find(|root| entry.path.parent() == Some(root.folder.as_path()))
+        {
+            for count in [&mut root.total, &mut root.merged] {
+                count.count = count.count.saturating_sub(1);
+                count.bytes = count.bytes.saturating_sub(entry.size.bytes);
+            }
+        }
+    }
+    next.entries.retain(|entry| !removed(entry));
     if let Some(free) = result.free_after {
         next.volume.available = free;
     }
