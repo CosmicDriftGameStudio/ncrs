@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.4] — 2026-12-09
+
+### Fixed
+
+- A long line in a diff in the Git tab ended in `…` and could not be scrolled,
+  so a change at its end was not visible. Diff lines now wrap; side by side,
+  both halves of a row grow to the same height. Jumping to the next or previous
+  change lands on it also when lines above it wrap.
+- Free up space: every log row keeps its own time, skipped folders of one kind
+  and reason share one counted row, worktrees show their folder name with the
+  branch, and a group no longer counts worktrees that were removed.
+
 ## [2.0.3] — 2026-12-09
 
 ### Fixed
