@@ -143,3 +143,26 @@ fn reading_the_changes_runs_neither_hooks_nor_filters_of_the_repository() {
     assert!(!process_marker.exists());
     assert!(!hook_marker.exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn a_git_that_quits_before_reading_a_large_message_reports_its_own_failure() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let repo = repo();
+    write(repo.path(), "a.txt", "a\n");
+    repo.sh(&["add", "a.txt"]);
+    let hook = repo.path().join(".git/hooks/pre-commit");
+    std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
+    std::fs::write(&hook, "#!/bin/sh\necho hook says no >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let message = ncrs_git::CommitMessage {
+        title: "title".to_owned(),
+        body: "x".repeat(8 * 1024 * 1024),
+    };
+    let Err(ActionError::Other { git_output }) = repo.git.commit(&message) else {
+        panic!("expected the hook's refusal");
+    };
+    assert!(git_output.contains("hook says no"), "{git_output}");
+}

@@ -537,11 +537,27 @@ impl Git {
         let mut child = command
             .spawn()
             .map_err(|cause| ActionError::Io(cause.to_string()))?;
-        if let (Some(bytes), Some(mut pipe)) = (stdin, child.stdin.take()) {
-            pipe.write_all(bytes)
-                .map_err(|cause| ActionError::Io(cause.to_string()))?;
-        }
-        finish(child, self.timeout)
+        let Some((bytes, mut pipe)) = stdin.zip(child.stdin.take()) else {
+            return finish(child, self.timeout);
+        };
+        // Written beside the reading: a git that fills its output pipe before it
+        // has read all input would otherwise block both sides.
+        std::thread::scope(|scope| {
+            let writer = scope.spawn(move || pipe.write_all(bytes));
+            let finished = finish(child, self.timeout);
+            let written = writer
+                .join()
+                .unwrap_or_else(|_| Err(std::io::Error::other("stdin writer panicked")));
+            match (finished, written) {
+                // git quit before reading everything: its own message says why.
+                (Ok(done), Err(cause))
+                    if done.success && cause.kind() != std::io::ErrorKind::BrokenPipe =>
+                {
+                    Err(ActionError::Io(cause.to_string()))
+                }
+                (finished_either_way, _) => finished_either_way,
+            }
+        })
     }
 
     /// Runs and turns a failure into `ActionError::Other`.

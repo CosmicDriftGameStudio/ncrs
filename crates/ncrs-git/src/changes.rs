@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs;
 
 use crate::cli::Git;
@@ -85,7 +86,11 @@ fn kind_of_letter(letter: char) -> ChangeKind {
 }
 
 fn changed(path: &str, kind: ChangeKind, old: &[u8], new: &[u8]) -> ChangedFile {
-    let counts = line_counts(old, new);
+    counted(path, kind, line_counts(old, new))
+}
+
+/// `None` counts stand for a binary file.
+fn counted(path: &str, kind: ChangeKind, counts: Option<(u32, u32)>) -> ChangedFile {
     ChangedFile {
         path: path.to_string(),
         old_path: None,
@@ -104,7 +109,26 @@ impl Git {
     pub fn changes(&self) -> Result<ChangeLists, ActionError> {
         let mut lists = ChangeLists::default();
         let loose_conflicts = self.integration_in_progress().is_none();
-        for entry in self.porcelain()? {
+        let entries = self.porcelain()?;
+        // One git call each for all tracked files, not one per file.
+        let staged_counts = if entries
+            .iter()
+            .any(|entry| !entry.is_unmerged() && entry.index != ' ' && !entry.is_untracked())
+        {
+            self.numstat(true)?
+        } else {
+            HashMap::new()
+        };
+        let unstaged_counts = if entries.iter().any(PorcelainEntry::has_unstaged_change) {
+            self.numstat(false)?
+        } else {
+            HashMap::new()
+        };
+        // A file git lists without counts (a mode change) has none to show.
+        let counts_of = |counts: &HashMap<String, Option<(u32, u32)>>, path: &str| {
+            counts.get(path).copied().unwrap_or(Some((0, 0)))
+        };
+        for entry in entries {
             if entry.is_unmerged() && !loose_conflicts {
                 continue;
             }
@@ -118,23 +142,54 @@ impl Git {
                 continue;
             }
             if entry.index != ' ' && !entry.is_untracked() {
-                let old = self.blob(&format!("HEAD:{path}")).unwrap_or_default();
-                let new = self.blob(&format!(":{path}")).unwrap_or_default();
-                lists
-                    .staged
-                    .push(changed(path, kind_of_letter(entry.index), &old, &new));
+                lists.staged.push(counted(
+                    path,
+                    kind_of_letter(entry.index),
+                    counts_of(&staged_counts, path),
+                ));
             }
-            if entry.is_untracked() || entry.has_unstaged_change() {
-                let old = self.blob(&format!(":{path}")).unwrap_or_default();
+            if entry.is_untracked() {
+                // Not in the index: everything in it is new.
                 let new = read_working_file(self.root(), path).unwrap_or_default();
-                let mut file = changed(path, kind_of_letter(entry.worktree), &old, &new);
-                file.untracked = entry.is_untracked();
+                let mut file = changed(path, kind_of_letter(entry.worktree), &[], &new);
+                file.untracked = true;
                 lists.unstaged.push(file);
+            } else if entry.has_unstaged_change() {
+                lists.unstaged.push(counted(
+                    path,
+                    kind_of_letter(entry.worktree),
+                    counts_of(&unstaged_counts, path),
+                ));
             }
         }
         lists.staged.sort_by(|a, b| a.path.cmp(&b.path));
         lists.unstaged.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(lists)
+    }
+
+    /// Line counts per path of the tracked changes, index against HEAD or working
+    /// copy against index; `None` for a binary file.
+    fn numstat(&self, staged: bool) -> Result<HashMap<String, Option<(u32, u32)>>, ActionError> {
+        let mut args = vec!["diff", "--numstat", "-z", "--no-renames"];
+        if staged {
+            args.push("--cached");
+        }
+        if self.is_guarded() {
+            args.push("--ignore-submodules=dirty");
+        }
+        let output = self.ok(&args)?;
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut counts = HashMap::new();
+        for record in text.split('\0') {
+            let mut fields = record.splitn(3, '\t');
+            if let (Some(added), Some(removed), Some(path)) =
+                (fields.next(), fields.next(), fields.next())
+            {
+                let parsed = added.parse().ok().zip(removed.parse().ok());
+                counts.insert(path.to_string(), parsed);
+            }
+        }
+        Ok(counts)
     }
 
     pub(crate) fn porcelain(&self) -> Result<Vec<PorcelainEntry>, ActionError> {
@@ -259,7 +314,8 @@ impl Git {
                     self.ok(&["reset", "-q", "--", path])?;
                     if self.blob(&format!("HEAD:{path}")).is_some() {
                         self.ok(&["checkout", "--", path])?;
-                    } else {
+                    } else if fs::symlink_metadata(self.root().join(path)).is_ok() {
+                        // Already gone: the earlier discards must still be recorded.
                         self.remove_untracked(path)?;
                     }
                 }

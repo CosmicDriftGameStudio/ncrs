@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -30,6 +30,12 @@ const ANSWER_LIMIT: Duration = Duration::from_secs(600);
 const REPLY_LIMIT: Duration = Duration::from_secs(660);
 /// The longest line a helper may send.
 const LINE_LIMIT: u64 = 8 * 1024;
+/// Connections that have not yet shown a valid token. Any local process can
+/// connect, so these must not pile up; a waiting question is not counted.
+const UNVERIFIED_LIMIT: usize = 8;
+/// A real helper sends protocol and token at once.
+const TOKEN_LIMIT: Duration = Duration::from_secs(1);
+const QUESTION_LIMIT: Duration = Duration::from_secs(10);
 
 static NEXT_JOB: AtomicU64 = AtomicU64::new(1);
 
@@ -137,11 +143,17 @@ impl Broker {
             listening,
             next_id: Arc::new(AtomicU64::new(1)),
         };
+        let unverified = Arc::new(AtomicUsize::new(0));
         std::thread::spawn(move || {
             for connection in listener.incoming().flatten() {
+                if unverified.fetch_add(1, Ordering::AcqRel) >= UNVERIFIED_LIMIT {
+                    unverified.fetch_sub(1, Ordering::AcqRel);
+                    continue;
+                }
+                let slot = UnverifiedSlot(Arc::clone(&unverified));
                 let for_connection = shared.clone();
                 std::thread::spawn(move || {
-                    let _ = serve(connection, &for_connection);
+                    let _ = serve(connection, &for_connection, slot);
                 });
             }
         });
@@ -247,8 +259,21 @@ fn job_of_token(token: &str, secrets: &Secrets) -> Option<u64> {
         .then_some(job)
 }
 
-fn serve(mut connection: TcpStream, shared: &Shared) -> std::io::Result<()> {
-    connection.set_read_timeout(Some(Duration::from_secs(10)))?;
+/// Frees its place among the unverified connections when dropped.
+struct UnverifiedSlot(Arc<AtomicUsize>);
+
+impl Drop for UnverifiedSlot {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+fn serve(
+    mut connection: TcpStream,
+    shared: &Shared,
+    unverified: UnverifiedSlot,
+) -> std::io::Result<()> {
+    connection.set_read_timeout(Some(TOKEN_LIMIT))?;
     let mut reader = BufReader::new(connection.try_clone()?);
     let protocol = read_field(&mut reader)?;
     let token = read_field(&mut reader)?;
@@ -256,6 +281,8 @@ fn serve(mut connection: TcpStream, shared: &Shared) -> std::io::Result<()> {
     let Some(job) = allowed else {
         return connection.write_all(b"no\n");
     };
+    drop(unverified);
+    connection.set_read_timeout(Some(QUESTION_LIMIT))?;
     let hint = read_field(&mut reader)?;
     let prompt = read_field(&mut reader)?;
     if !shared.listening.load(Ordering::Relaxed) {
@@ -591,6 +618,35 @@ mod tests {
         requests.recv_timeout(Duration::from_secs(5)).unwrap();
         broker.cancel_job(2);
         assert_eq!(second.join().unwrap(), None);
+    }
+
+    #[test]
+    fn silent_connections_cannot_take_every_place_a_real_helper_needs() {
+        let (broker, requests) = Broker::start().unwrap();
+        let silent: Vec<TcpStream> =
+            std::iter::repeat_with(|| TcpStream::connect(broker.endpoint()).unwrap())
+                .take(UNVERIFIED_LIMIT)
+                .collect();
+        // Let the broker take them up before the next one comes.
+        std::thread::sleep(Duration::from_millis(200));
+        let mut surplus = TcpStream::connect(broker.endpoint()).unwrap();
+        surplus
+            .set_read_timeout(Some(Duration::from_millis(500)))
+            .unwrap();
+        let mut byte: [u8; 1] = [0; 1];
+        assert_eq!(
+            surplus.read(&mut byte).unwrap(),
+            0,
+            "the surplus connection is closed at once"
+        );
+
+        // The silent ones give up after the token limit; a real helper then gets through.
+        std::thread::sleep(TOKEN_LIMIT + Duration::from_millis(500));
+        let asking = ask_in_thread(&broker, 3, "Username: ");
+        let request = requests.recv_timeout(Duration::from_secs(5)).unwrap();
+        broker.answer(request.id, Some(Secret::new("marc")));
+        assert!(asking.join().unwrap().is_some());
+        drop(silent);
     }
 
     #[test]
