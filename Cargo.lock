@@ -4885,6 +4885,7 @@ dependencies = [
  "getrandom 0.4.3",
  "gix",
  "tempfile",
+ "zeroize",
 ]
 
 [[package]]

@@ -20,6 +20,8 @@ getrandom = "0.4"
 # Resolves a folder without the verbatim `\\?\` prefix on Windows, which git and
 # the screen do not take.
 dunce = "1"
+# Wipes the answer to a login question in memory when it is dropped.
+zeroize.workspace = true
 
 [dev-dependencies]
 tempfile = "3.27"
