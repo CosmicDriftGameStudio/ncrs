@@ -147,6 +147,9 @@ impl App {
         items: Vec<ncrs_filing::execute::OwnTrashItem>,
         empty_after: bool,
     ) -> Task<Message> {
+        if !self.changes_allowed() {
+            return self.refuse_locked_change();
+        }
         let trash = Arc::clone(&self.trash);
         let access = self
             .hermes
@@ -252,6 +255,9 @@ impl App {
     }
 
     pub(in crate::app) fn undo_own_trash(&mut self) -> Task<Message> {
+        if !self.changes_allowed() {
+            return self.refuse_locked_change();
+        }
         let trash = Arc::clone(&self.trash);
         let wanted = std::mem::take(&mut self.last_own_trash);
         let expected = wanted.len();

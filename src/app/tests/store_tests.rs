@@ -251,3 +251,39 @@ async fn a_trial_that_was_not_started_gets_no_dialog() {
     drop(app.update(Message::Transfer(TransferKind::Copy)));
     assert!(app.store.locked_dialog().is_none());
 }
+
+#[tokio::test]
+async fn an_expired_trial_holds_back_the_trash_restore_and_the_space_pane_trash() {
+    let mut restoring = app_with_a_file(Entitlement::Expired);
+    drop(restoring.update(Message::Ops(OpsMessage::Trash(TrashMessage::RestoreLast))));
+    assert!(restoring.store.locked_dialog().is_some(), "RestoreLast");
+
+    let mut restoring_rows = app_with_a_file(Entitlement::Expired);
+    drop(restoring_rows.update(Message::Ops(OpsMessage::Trash(TrashMessage::Restore))));
+    assert!(restoring_rows.store.locked_dialog().is_some(), "Restore");
+
+    let work = tempfile::tempdir().unwrap();
+    let file = work.path().join("a.txt");
+    std::fs::write(&file, "x").unwrap();
+    let mut trashing = app_with_a_file(Entitlement::Expired);
+    drop(
+        trashing.run_space_action(ncrs_space_view::Action::TrashOwn {
+            root: work.path().to_path_buf(),
+            items: vec![ncrs_filing::execute::OwnTrashItem {
+                path: file,
+                size: 1,
+                modified: None,
+            }],
+            empty_after: false,
+        }),
+    );
+    assert!(trashing.store.locked_dialog().is_some(), "TrashOwn");
+
+    let mut undoing = app_with_a_file(Entitlement::Expired);
+    drop(undoing.undo_own_trash());
+    assert!(undoing.store.locked_dialog().is_some(), "UndoTrash");
+
+    let mut trial = app_with_a_file(Entitlement::Trial { days_left: 9 });
+    drop(trial.update(Message::Ops(OpsMessage::Trash(TrashMessage::RestoreLast))));
+    assert!(trial.store.locked_dialog().is_none());
+}
