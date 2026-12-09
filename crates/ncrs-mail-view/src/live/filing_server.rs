@@ -126,7 +126,7 @@ impl MailServer for LiveSource {
         to_folder: &str,
     ) -> Result<Option<MailPlace>, MailServerError> {
         self.on_place(place, async |session, chosen| {
-            ncrs_mail::move_to(session, &chosen.folder, chosen.uid, to_folder)
+            ncrs_mail::move_to(session, chosen, to_folder)
                 .await
                 .map_err(|error| server_error(&error))
         })?;

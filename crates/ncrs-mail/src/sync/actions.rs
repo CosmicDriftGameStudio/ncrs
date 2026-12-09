@@ -12,19 +12,42 @@ use super::read_mail::part_bytes;
 use super::session::ImapSession;
 use super::special::{find_special_folder, SpecialFolder};
 
-pub async fn mark_seen(session: &mut ImapSession, folder: &str, uid: u32) -> Result<(), MailError> {
-    session.select(folder).await.map_err(protocol_error)?;
-    store_flags(session, uid, "+FLAGS (\\Seen)").await
+/// Selects the folder of `place` and refuses when the server renumbered it since the place was
+/// read: the uid then names another mail.
+async fn select_current(session: &mut ImapSession, place: &MailPlace) -> Result<(), MailError> {
+    let mailbox = session
+        .select(&place.folder)
+        .await
+        .map_err(protocol_error)?;
+    if mailbox.uid_validity != Some(place.uidvalidity) {
+        return Err(MailError::Protocol(
+            "the folder was renumbered since the mail was read".to_owned(),
+        ));
+    }
+    Ok(())
+}
+
+pub async fn mark_seen(session: &mut ImapSession, place: &MailPlace) -> Result<(), MailError> {
+    select_current(session, place).await?;
+    store_flags(session, place.uid, "+FLAGS (\\Seen)").await
 }
 
 /// `MOVE` where the server has it, else a copy, a `\Deleted` mark and an expunge.
 pub async fn move_to(
     session: &mut ImapSession,
-    from_folder: &str,
+    place: &MailPlace,
+    to_folder: &str,
+) -> Result<(), MailError> {
+    select_current(session, place).await?;
+    move_selected(session, place.uid, to_folder).await
+}
+
+/// Moves `uid` out of the folder that is selected.
+async fn move_selected(
+    session: &mut ImapSession,
     uid: u32,
     to_folder: &str,
 ) -> Result<(), MailError> {
-    session.select(from_folder).await.map_err(protocol_error)?;
     let capabilities = session.capabilities().await.map_err(protocol_error)?;
     let has_move = capabilities.has_str("MOVE");
     let has_uid_expunge = capabilities.has_str("UIDPLUS");
@@ -55,15 +78,11 @@ pub async fn move_to(
 }
 
 /// Moves the mail to the folder the server marks as trash.
-pub async fn to_trash(
-    session: &mut ImapSession,
-    from_folder: &str,
-    uid: u32,
-) -> Result<(), MailError> {
+pub async fn to_trash(session: &mut ImapSession, place: &MailPlace) -> Result<(), MailError> {
     let trash = find_special_folder(session, SpecialFolder::Trash)
         .await?
         .ok_or_else(|| MailError::Protocol("the server has no trash folder".to_owned()))?;
-    move_to(session, from_folder, uid, &trash).await
+    move_to(session, place, &trash).await
 }
 
 /// Saves `raw` (an RFC 822 message) as a draft in the folder the server marks for drafts; returns
@@ -164,7 +183,9 @@ pub async fn restore(
     let uid = find_uid_by_message_id(session, from_folder, message_id)
         .await?
         .ok_or_else(|| MailError::Protocol("the mail is not in that folder any more".to_owned()))?;
-    move_to(session, from_folder, uid, to_folder).await
+    // The uid was just found in the folder that is selected now, so there is no older
+    // uidvalidity to compare with.
+    move_selected(session, uid, to_folder).await
 }
 
 /// The folder the server marks as trash.

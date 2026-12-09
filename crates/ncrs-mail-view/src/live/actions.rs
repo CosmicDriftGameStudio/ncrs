@@ -83,11 +83,28 @@ fn place_of(
     let places = index
         .mail_places(mail.id)
         .map_err(|error| SourceError::Failed(error.to_string()))?;
+    own_places(
+        places,
+        &account.id,
+        account.kind == MailKind::Gmail,
+        &mail.folder,
+    )
+}
+
+/// The places of the account the action may use. Outside Gmail the action is done in the
+/// folder the user acted in; a mail that is not there any more must not be acted on in another
+/// folder. A Gmail label place shares its uid with `All Mail`, where `connect` acts.
+fn own_places(
+    places: Vec<MailPlace>,
+    account_id: &str,
+    is_gmail: bool,
+    folder: &str,
+) -> Result<Vec<MailPlace>, SourceError> {
     let own: Vec<MailPlace> = places
         .into_iter()
-        .filter(|place| place.account == account.id)
+        .filter(|place| place.account == account_id)
         .collect();
-    if own.is_empty() {
+    if own.is_empty() || (!is_gmail && !own.iter().any(|place| place.folder == folder)) {
         return Err(SourceError::NotFound);
     }
     Ok(own)
@@ -146,20 +163,14 @@ fn on_server<T>(
 
 pub fn delete(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> {
     on_server(source, mail, async |target| {
-        ncrs_mail::to_trash(&mut target.session, &target.place.folder, target.place.uid).await
+        ncrs_mail::to_trash(&mut target.session, &target.place).await
     })?;
     forget_place(source, mail)
 }
 
 pub fn move_to(source: &LiveSource, mail: &MailRef, folder: &str) -> Result<(), SourceError> {
     on_server(source, mail, async |target| {
-        ncrs_mail::move_to(
-            &mut target.session,
-            &target.place.folder,
-            target.place.uid,
-            folder,
-        )
-        .await
+        ncrs_mail::move_to(&mut target.session, &target.place, folder).await
     })?;
     forget_place(source, mail)
 }
@@ -192,7 +203,7 @@ pub fn restore(
 
 pub fn mark_seen(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> {
     on_server(source, mail, async |target| {
-        ncrs_mail::mark_seen(&mut target.session, &target.place.folder, target.place.uid).await
+        ncrs_mail::mark_seen(&mut target.session, &target.place).await
     })?;
     let index = source.index()?;
     let flags = seen_flags(&index, mail)?;
@@ -300,7 +311,36 @@ pub fn fetch_attachment(
 
 #[cfg(test)]
 mod tests {
-    use super::write_free;
+    use ncrs_index::MailPlace;
+
+    use super::{own_places, write_free};
+    use crate::source::SourceError;
+
+    fn place(account: &str, folder: &str) -> MailPlace {
+        MailPlace {
+            account: account.to_owned(),
+            folder: folder.to_owned(),
+            uidvalidity: 1,
+            uid: 4,
+        }
+    }
+
+    #[test]
+    fn outside_gmail_an_action_never_falls_back_to_another_folder() {
+        let places = vec![place("work", "Archive")];
+        assert_eq!(
+            own_places(places.clone(), "work", false, "INBOX"),
+            Err(SourceError::NotFound)
+        );
+        assert_eq!(
+            own_places(places.clone(), "work", false, "Archive"),
+            Ok(places.clone())
+        );
+        assert_eq!(
+            own_places(places.clone(), "work", true, "Label"),
+            Ok(places)
+        );
+    }
 
     #[test]
     fn a_hostile_attachment_name_stays_one_plain_file_in_the_folder() {
