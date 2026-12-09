@@ -5,8 +5,6 @@
 import Foundation
 import StoreKit
 
-private let trialProductId = "dev.cosmicdrift.ncrs.trial14"
-
 private final class ChangeCounter: @unchecked Sendable {
     private let lock = NSLock()
     private var value: UInt64 = 0
@@ -62,13 +60,12 @@ private func failure(_ key: String, _ message: String) -> UnsafeMutablePointer<C
     cString([key: message])
 }
 
-private func readStatus() async -> [String: Any] {
+private func readStatus(trialProductId: String, fullProductId: String) async -> [String: Any] {
     var status: [String: Any] = [
         "environment": NSNull(),
         "original_app_version": NSNull(),
         "trial_started_at": NSNull(),
         "full_purchased": false,
-        "unsupported": false,
         "error": NSNull(),
     ]
     do {
@@ -99,7 +96,7 @@ private func readStatus() async -> [String: Any] {
             if trialStart.map({ transaction.originalPurchaseDate < $0 }) ?? true {
                 trialStart = transaction.originalPurchaseDate
             }
-        } else if transaction.productID == "dev.cosmicdrift.ncrs.fullversion" {
+        } else if transaction.productID == fullProductId {
             full = true
         }
     }
@@ -108,8 +105,16 @@ private func readStatus() async -> [String: Any] {
     return status
 }
 
-private func statusJson() -> UnsafeMutablePointer<CChar>? {
-    guard let status = runBlocking({ await readStatus() }) else {
+private func statusJson(
+    _ trialProductId: UnsafePointer<CChar>?,
+    _ fullProductId: UnsafePointer<CChar>?
+) -> UnsafeMutablePointer<CChar>? {
+    guard let trialProductId, let fullProductId else {
+        return failure("error", "no product ids")
+    }
+    let trialId = String(cString: trialProductId)
+    let fullId = String(cString: fullProductId)
+    guard let status = runBlocking({ await readStatus(trialProductId: trialId, fullProductId: fullId) }) else {
         return failure("error", "no answer from StoreKit")
     }
     return cString(status)
@@ -134,8 +139,11 @@ public func ncrs_store_changes() -> UInt64 {
 }
 
 @_cdecl("ncrs_store_status")
-public func ncrs_store_status() -> UnsafeMutablePointer<CChar>? {
-    statusJson()
+public func ncrs_store_status(
+    _ trialProductId: UnsafePointer<CChar>?,
+    _ fullProductId: UnsafePointer<CChar>?
+) -> UnsafeMutablePointer<CChar>? {
+    statusJson(trialProductId, fullProductId)
 }
 
 private func buy(_ productId: String) async -> [String: Any] {
@@ -185,12 +193,15 @@ private func sync() async -> String? {
 }
 
 @_cdecl("ncrs_store_restore")
-public func ncrs_store_restore() -> UnsafeMutablePointer<CChar>? {
+public func ncrs_store_restore(
+    _ trialProductId: UnsafePointer<CChar>?,
+    _ fullProductId: UnsafePointer<CChar>?
+) -> UnsafeMutablePointer<CChar>? {
     if let message = runBlocking({ await sync() }) ?? nil {
         return failure("error", "restore: \(message)")
     }
     counter.increment()
-    return statusJson()
+    return statusJson(trialProductId, fullProductId)
 }
 
 @_cdecl("ncrs_store_price")

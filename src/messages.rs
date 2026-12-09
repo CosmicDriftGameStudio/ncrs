@@ -340,14 +340,15 @@ pub enum StoreMessage {
     /// The minute clock: asks again when the store reported a change or an
     /// hour has passed.
     Tick,
-    /// What the store allows now.
-    Fetched(ncrs_store::Entitlement),
+    /// What the store allows now, from the fetch with this number; an answer
+    /// of an older fetch is dropped.
+    Fetched(u64, ncrs_store::Entitlement),
     /// The hint of a refused action or of the status bar: opens the page.
     OpenPage,
     /// The trial or the purchase has been answered by the store.
     PurchaseDone(ncrs_store::PurchaseOutcome),
-    /// "Restore purchase" has been answered.
-    Restored(ncrs_store::Entitlement),
+    /// "Restore purchase" has been answered, or the sync with the store failed.
+    Restored(Result<ncrs_store::Entitlement, String>),
     /// The App Store price of the full version, or none.
     PriceFetched(Option<String>),
     /// "Later" or Esc in the trial-over dialog.

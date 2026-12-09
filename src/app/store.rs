@@ -22,6 +22,9 @@ pub(in crate::app) struct StoreState {
     entitlement: Entitlement,
     seen_changes: u64,
     fetched_at: Instant,
+    /// Number of the last fetch started: fetches overlap (hourly, change
+    /// counter, purchase), and only the newest may set the entitlement.
+    fetch_generation: u64,
     /// The App Store price of the full version, once it is known.
     price: Option<String>,
     /// The first sentence of the trial-over dialog while it is up.
@@ -38,6 +41,7 @@ impl StoreState {
             entitlement: Entitlement::Unrestricted,
             seen_changes: 0,
             fetched_at: Instant::now(),
+            fetch_generation: 0,
             price: None,
             locked_dialog: None,
             locked_dialog_shown: false,
@@ -201,12 +205,19 @@ impl App {
         };
         self.store.fetched_at = Instant::now();
         self.store.seen_changes = store.changes();
+        self.store.fetch_generation = self.store.fetch_generation.wrapping_add(1);
+        let generation = self.store.fetch_generation;
         let priced = Arc::clone(&store);
         let entitlement = Task::perform(
             async move { tokio::task::spawn_blocking(move || store.entitlement()).await },
             |joined| joined.ok(),
         )
-        .and_then(|entitlement| Task::done(Message::Store(StoreMessage::Fetched(entitlement))));
+        .and_then(move |entitlement| {
+            Task::done(Message::Store(StoreMessage::Fetched(
+                generation,
+                entitlement,
+            )))
+        });
         if self.store.price.is_some() {
             return entitlement;
         }
@@ -261,8 +272,10 @@ impl App {
                     Task::none()
                 }
             }
-            StoreMessage::Fetched(entitlement) => {
-                self.store.entitlement = entitlement;
+            StoreMessage::Fetched(generation, entitlement) => {
+                if generation == self.store.fetch_generation {
+                    self.store.entitlement = entitlement;
+                }
                 Task::none()
             }
             StoreMessage::PriceFetched(price) => {
@@ -277,7 +290,7 @@ impl App {
                 self.store.locked_dialog = None;
                 self.press_store_button(button)
             }
-            StoreMessage::Restored(entitlement) => self.purchase_restored(entitlement),
+            StoreMessage::Restored(answer) => self.purchase_restored(answer),
             StoreMessage::OpenPage => {
                 self.show_setting(crate::messages::SettingsFeature::FullVersion, None)
             }
@@ -307,11 +320,13 @@ impl App {
             }
             StoreButton::Restore => Task::perform(
                 async move { tokio::task::spawn_blocking(move || store.restore()).await },
-                |joined| joined.ok(),
+                |joined| {
+                    joined
+                        .ok()
+                        .map(|answer| answer.map_err(|error| error.to_string()))
+                },
             )
-            .and_then(|entitlement| {
-                Task::done(Message::Store(StoreMessage::Restored(entitlement)))
-            }),
+            .and_then(|answer| Task::done(Message::Store(StoreMessage::Restored(answer)))),
         }
     }
 
@@ -333,7 +348,19 @@ impl App {
     }
 
     /// The answer of "Restore purchase": says so when there was nothing.
-    fn purchase_restored(&mut self, entitlement: Entitlement) -> Task<Message> {
+    fn purchase_restored(&mut self, answer: Result<Entitlement, String>) -> Task<Message> {
+        // An older fetch still under way must not overwrite this answer.
+        self.store.fetch_generation = self.store.fetch_generation.wrapping_add(1);
+        let entitlement = match answer {
+            Ok(entitlement) => entitlement,
+            Err(error) => {
+                let text = fill_template(
+                    self.lang.text(Msg::StorePurchaseFailed),
+                    &[("{error}", &error)],
+                );
+                return self.show_notice(text);
+            }
+        };
         self.store.entitlement = entitlement;
         if matches!(entitlement, Entitlement::Full(_)) {
             return Task::none();
