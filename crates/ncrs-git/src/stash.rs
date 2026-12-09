@@ -50,6 +50,19 @@ impl Git {
     /// Applies the stash and keeps it. Conflicts come back as an outcome and the stash stays.
     pub fn stash_apply(&self, sha: &str) -> Result<IntegrateOutcome, ActionError> {
         self.stash_position(sha)?;
+        // The reset below would wipe the conflict stages or the staged resolution of a
+        // merge, rebase or cherry-pick that is still open; git itself refuses such an apply.
+        let open_conflicts = self.conflicts()?.len();
+        if open_conflicts > 0 {
+            return Err(ActionError::UnresolvedConflicts {
+                count: open_conflicts,
+            });
+        }
+        if let Some(integration) = self.integration_in_progress() {
+            return Err(ActionError::Other {
+                git_output: format!("finish the {integration:?} before applying a stash"),
+            });
+        }
         let parent = format!("{sha}^1");
         let tracked_paths =
             self.text(&["diff", "--no-renames", "--name-only", "-z", &parent, sha])?;
