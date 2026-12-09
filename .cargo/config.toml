@@ -8,3 +8,8 @@ ICED_TEST_BACKEND = "tiny-skia"
 # The dates in the references are local time as in Berlin. `force` stays off so
 # a TZ set by CI or by hand still wins.
 TZ = { value = "Europe/Berlin", force = false }
+# llama.cpp looks for OpenSSL only for its HTTP client, which ncrs does not use
+# (ncrs fetches the models itself). On the macos-26 runner image of 2026-12-07
+# it found an OpenSSL whose headers the compiler then missed, and a local
+# Homebrew OpenSSL could get linked. llama-cpp-sys-2 hands CMAKE_* to CMake.
+CMAKE_DISABLE_FIND_PACKAGE_OpenSSL = "ON"
