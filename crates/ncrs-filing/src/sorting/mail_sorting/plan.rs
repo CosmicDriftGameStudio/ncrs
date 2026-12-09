@@ -106,6 +106,8 @@ pub fn automatic_entries(plan: &MailPlan) -> Vec<MailRunEntry> {
             let mut attachments = Vec::new();
             for attachment in &row.attachments {
                 match &attachment.state {
+                    // The stage checked above is the stage of this rule only.
+                    RowState::Place(place) if place.rule != rule => return None,
                     RowState::Place(place) => attachments.push(MailRunAttachment {
                         document: attachment.document,
                         part: attachment.part.clone(),

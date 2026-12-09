@@ -11,6 +11,7 @@ use crate::sorting::mail_sorting::{
     MailOutcome, MailPlan, MailPlanRow, MailRunAttachment, MailRunEntry, MailRunRequest,
     MailServer, MailServerError, NameAnswer,
 };
+mod automatic;
 mod conflict;
 
 const ACCOUNT: &str = "work";
