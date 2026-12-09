@@ -94,6 +94,50 @@ fn a_change_on_disk_that_keeps_the_file_leaves_the_menu_open() {
     assert!(app.context_menu_for_test().is_some());
 }
 
+fn loaded_without(app: &App, gone: usize) -> Message {
+    let mut rows = loaded(app, LEFT);
+    if let Message::Panel(PanelMessage::DirectoryLoaded { entries, .. }) = &mut rows {
+        entries.clone_from(&app.panel(LEFT).entries);
+        entries.remove(gone);
+    }
+    rows
+}
+
+#[test]
+fn a_reload_of_the_same_folder_without_the_cursor_file_closes_the_menu() {
+    let mut app = App::with_fixed_panels();
+    open_at(&mut app, LEFT, FILE);
+    let reload = loaded_without(&app, FILE);
+    drop(app.update(reload));
+    assert!(app.context_menu_for_test().is_none());
+}
+
+#[test]
+fn a_reload_that_drops_a_marked_file_closes_the_menu() {
+    let mut app = App::with_fixed_panels();
+    app.toggle_tag_for_test(DIRECTORY);
+    app.toggle_tag_for_test(FILE);
+    open_at(&mut app, LEFT, DIRECTORY);
+    // The cursor row stays where it is; a marked file below it is gone.
+    let reload = loaded_without(&app, FILE);
+    drop(app.update(reload));
+    assert!(app.context_menu_for_test().is_none());
+}
+
+#[test]
+fn a_reload_that_pushes_the_cursor_file_to_another_row_closes_the_menu() {
+    let mut app = App::with_fixed_panels();
+    open_at(&mut app, LEFT, FILE);
+    let mut shifted = loaded(&app, LEFT);
+    if let Message::Panel(PanelMessage::DirectoryLoaded { entries, .. }) = &mut shifted {
+        entries.clone_from(&app.panel(LEFT).entries);
+        let extra = entries[DIRECTORY].clone();
+        entries.insert(DIRECTORY, extra);
+    }
+    drop(app.update(shifted));
+    assert!(app.context_menu_for_test().is_none());
+}
+
 #[cfg(target_os = "macos")]
 #[test]
 fn a_control_click_on_another_row_replaces_the_menu() {

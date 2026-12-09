@@ -6,6 +6,21 @@ use iced::widget::column;
 pub(in crate::app) const DOWNLOAD_BAR_EVERY: std::time::Duration =
     std::time::Duration::from_millis(250);
 
+/// A document without text only gains from the new OCR models when it is a scan: a picture or
+/// a PDF. Everything else has no text by nature, and queueing it again would run the whole
+/// pipeline over it for nothing.
+pub(in crate::app) fn only_what_ocr_reads(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    paths
+        .into_iter()
+        .filter(|path| {
+            ncrs_intake::is_image_file(path)
+                || path
+                    .extension()
+                    .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
+        })
+        .collect()
+}
+
 impl App {
     pub(in crate::app) fn settings_view<'a>(
         &'a self,
@@ -244,7 +259,7 @@ impl App {
             return Task::none();
         };
         Task::perform(
-            tokio::task::spawn_blocking(move || finder.without_text()),
+            tokio::task::spawn_blocking(move || finder.without_text().map(only_what_ocr_reads)),
             |joined| {
                 Message::HermesFile(crate::messages::HermesFileMessage::TextlessFound(
                     joined.unwrap_or_else(|err| Err(err.to_string())),
