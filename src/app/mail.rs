@@ -416,6 +416,18 @@ impl App {
             &ncrs_mail_view::Ctx,
         ) -> (ncrs_mail_view::State, Task<ncrs_mail_view::Message>),
     ) -> Task<Message> {
+        self.start_mail_after(None, start)
+    }
+
+    /// Starts the tab anew; what the old tab holds that cannot be had again moves into the new
+    /// one. `previous` is the old tab when the caller already took it out of `self.mail`.
+    pub(in crate::app) fn start_mail_after(
+        &mut self,
+        previous: Option<ncrs_mail_view::State>,
+        start: impl FnOnce(
+            &ncrs_mail_view::Ctx,
+        ) -> (ncrs_mail_view::State, Task<ncrs_mail_view::Message>),
+    ) -> Task<Message> {
         if self.mail_source_ready().is_none() {
             let reason = self.lang.text(Msg::MailAppNoIndex).to_owned();
             self.set_status_error(&reason);
@@ -425,7 +437,10 @@ impl App {
             return Task::none();
         };
         let was_open = self.open_pages();
-        let (state, task) = start(&ctx);
+        let (mut state, task) = start(&ctx);
+        if let Some(old) = previous.or_else(|| self.mail.take()) {
+            state.take_over_unsent(old);
+        }
         self.mail_side = self.panels.active;
         self.mail = Some(state);
         self.follow_opened_pages(was_open);

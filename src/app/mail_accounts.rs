@@ -36,7 +36,7 @@ impl App {
         };
         let (shown_tab, mail_side, active) = (self.shown_tab, self.mail_side, self.panels.active);
         self.panels.active = mail_side;
-        let task = self.start_mail(|ctx| ncrs_mail_view::open(scope, ctx));
+        let task = self.start_mail_after(Some(open), |ctx| ncrs_mail_view::open(scope, ctx));
         self.panels.active = active;
         self.shown_tab = shown_tab;
         task
