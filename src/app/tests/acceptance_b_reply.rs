@@ -107,11 +107,13 @@ fn reply_app(folder: &std::path::Path) -> App {
 fn save_draft_at_board_time(app: &mut App) {
     let window_clock = std::sync::Arc::clone(&app.wall_clock);
     app.wall_clock = Arc::new(FixedClock(local_time(11, 27, 14, 16)));
+    let revision = app.mail.as_ref().unwrap().compose().unwrap().revision;
     compose(
         app,
         ComposeMessage::DraftSaved {
             result: Ok("Drafts".to_owned()),
             then_close: false,
+            revision,
         },
     );
     app.wall_clock = window_clock;
