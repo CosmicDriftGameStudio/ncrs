@@ -93,13 +93,13 @@ impl Scenes {
             let folder = worktree.path.file_name().expect("a worktree folder");
             worktree.path = Path::new("/Users/alex/Projects").join(folder);
         }
-        let generation = generation_of(|at| state.loads.refs.is_current(at));
+        let generation = state.loads.refs.begin().0;
         feed(
             &mut state,
             GitMessage::RefsLoaded(generation, Box::new(Ok(overview))),
         );
         let log = ncrs_git::log(root, state.limit, "", &stop).expect("the log");
-        let generation = generation_of(|at| state.loads.log.is_current(at));
+        let generation = state.loads.log.begin().0;
         let position = log
             .commits
             .iter()
@@ -117,7 +117,7 @@ impl Scenes {
         feed(&mut state, GitMessage::CommitPressed(row));
         let detail = ncrs_git::commit_detail(root, &sha, &stop).expect("the commit");
         let first_file = detail.files.first().cloned();
-        let generation = generation_of(|at| state.loads.detail.is_current(at));
+        let generation = state.loads.detail.begin().0;
         feed(
             &mut state,
             GitMessage::DetailLoaded(generation, Box::new(Ok(detail))),
@@ -130,7 +130,7 @@ impl Scenes {
                 old_path: file.old_path,
             };
             let diff = ncrs_git::file_diff(root, &target, false, &stop).expect("the diff");
-            let generation = generation_of(|at| state.loads.diff.is_current(at));
+            let generation = state.loads.diff.begin().0;
             feed(
                 &mut state,
                 GitMessage::DiffLoaded(generation, Box::new(Ok(ncrs_git_view::with_preview(diff)))),
@@ -169,13 +169,6 @@ impl Scenes {
         ));
         state
     }
-}
-
-/// The number of the read that `is_current` accepts; the slot keeps the count to itself.
-fn generation_of(is_current: impl Fn(u64) -> bool) -> u64 {
-    (0..256)
-        .find(|at| is_current(*at))
-        .expect("a read is in flight")
 }
 
 fn write(root: &Path, relative: &str, text: &str) {

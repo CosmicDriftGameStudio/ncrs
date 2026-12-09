@@ -294,13 +294,10 @@ impl Panels {
             self.context_menu = None;
             return;
         }
-        match nav {
-            MenuNav::Hover(_) | MenuNav::SubHover(_) => {
-                if self.menu_key_pointer == Some(pointer) {
-                    return;
-                }
-            }
-            _ => self.menu_key_pointer = Some(pointer),
+        if matches!(nav, MenuNav::Hover(_) | MenuNav::SubHover(_))
+            && self.menu_key_pointer == Some(pointer)
+        {
+            return;
         }
         let Some(menu) = self.context_menu.as_mut() else {
             return;

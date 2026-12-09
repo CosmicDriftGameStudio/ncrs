@@ -271,9 +271,11 @@ fn batch_rename_app() -> App {
         .collect();
     let downloads = app.panel_mut_for_test(PanelSide::Right);
     let last = position_of(&downloads.entries, "holiday-003.jpg");
-    let Some(template) = downloads.entries.get(last).cloned() else {
-        return app;
-    };
+    let template = downloads
+        .entries
+        .get(last)
+        .cloned()
+        .expect("holiday-003.jpg in the downloads panel");
     for (offset, name) in photos.iter().skip(3).enumerate() {
         let mut photo = template.clone();
         photo.name = OsString::from(name);

@@ -265,3 +265,29 @@ async fn the_documents_found_without_text_are_queued_without_a_question() {
     );
     assert!(app.confirm_again_for_test().is_none());
 }
+
+#[test]
+fn only_scans_are_read_again_after_the_models_arrive() {
+    let found: Vec<PathBuf> = [
+        "/Scans/a.pdf",
+        "/Scans/B.PDF",
+        "/Scans/c.jpg",
+        "/Scans/d.PNG",
+        "/Scans/e.zip",
+        "/Scans/f.mp4",
+        "/Scans/g.txt",
+    ]
+    .map(PathBuf::from)
+    .to_vec();
+    let kept = crate::app::settings::only_what_ocr_reads(found);
+    assert_eq!(
+        kept,
+        [
+            "/Scans/a.pdf",
+            "/Scans/B.PDF",
+            "/Scans/c.jpg",
+            "/Scans/d.PNG"
+        ]
+        .map(PathBuf::from)
+    );
+}

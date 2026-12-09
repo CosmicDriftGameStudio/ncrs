@@ -38,9 +38,17 @@ impl App {
 
     fn update_context_menu(&mut self, message: MenuMessage) -> Task<Message> {
         let pointer = self.input.lock().pointer;
+        // The pointer where a key was pressed: a hover reported at that very spot
+        // is the menu appearing under a resting pointer, not the user moving it.
         if matches!(
             message,
-            MenuMessage::ContextMenuKey | MenuMessage::ContextMenuActivate
+            MenuMessage::ContextMenuKey
+                | MenuMessage::ContextMenuActivate
+                | MenuMessage::ContextMenuMove(_)
+                | MenuMessage::ContextMenuFirst
+                | MenuMessage::ContextMenuLast
+                | MenuMessage::ContextMenuOpenSub
+                | MenuMessage::ContextMenuCloseSub
         ) {
             self.panels.menu_key_pointer = Some(pointer);
         }
