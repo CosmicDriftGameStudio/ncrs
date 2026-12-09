@@ -544,6 +544,94 @@ fn a_day_in_iso_form_in_the_file_name_is_the_date_even_in_a_folder() {
 }
 
 #[test]
+fn a_date_the_user_set_is_not_replaced_by_the_day_in_the_file_name() {
+    let one = source(&["t1"]);
+    let set_by_user = Case {
+        relative: "2024-04-06_Kontoauszug.pdf",
+        fields: DocumentFields {
+            date: NaiveDate::from_ymd_opt(2024, 9, 30),
+            ..letter()
+        },
+        ..case()
+    };
+    let filed = placed(decide_case(
+        &set_by_user,
+        &one,
+        &fits("Bank/{year}/{original}"),
+    ));
+    assert_eq!(
+        filed.relative,
+        Path::new("Bank/2024/2024-04-06_Kontoauszug.pdf")
+    );
+    assert_eq!(filed.fields.date, NaiveDate::from_ymd_opt(2024, 9, 30));
+
+    let set_to_another_year = Case {
+        fields: DocumentFields {
+            date: NaiveDate::from_ymd_opt(2025, 1, 2),
+            ..letter()
+        },
+        ..set_by_user
+    };
+    assert_eq!(
+        placed(decide_case(
+            &set_to_another_year,
+            &one,
+            &fits("Bank/{year}/{original}")
+        ))
+        .relative,
+        Path::new("Bank/2025/2024-04-06_Kontoauszug.pdf")
+    );
+}
+
+#[test]
+fn the_day_in_the_file_name_is_stored_as_the_date_and_beats_the_text() {
+    let one = source(&["t1"]);
+    let model_date = Case {
+        relative: "2024-04-06_Kontoauszug.pdf",
+        text: TextState::Text("Acme Ltd\nRechnungsdatum: 05.04.2025\n"),
+        fields: DocumentFields {
+            date: NaiveDate::from_ymd_opt(2024, 9, 30),
+            ..letter()
+        },
+        origins: FieldOrigins::default().with(
+            Field::Date,
+            FieldOrigin::Ai {
+                confidence_percent: 90,
+            },
+        ),
+        ..case()
+    };
+    let filed = placed(decide_case(
+        &model_date,
+        &one,
+        &fits("Bank/{year}/{original}"),
+    ));
+    assert_eq!(
+        filed.relative,
+        Path::new("Bank/2024/2024-04-06_Kontoauszug.pdf")
+    );
+    assert_eq!(filed.fields.date, NaiveDate::from_ymd_opt(2024, 4, 6));
+
+    let from_text = Case {
+        relative: "Kontoauszug.pdf",
+        ..model_date
+    };
+    let from_text_filed = placed(decide_case(
+        &from_text,
+        &one,
+        &fits("Bank/{year}/{original}"),
+    ));
+    assert_eq!(
+        from_text_filed.relative,
+        Path::new("Bank/2025/Kontoauszug.pdf")
+    );
+    assert_eq!(
+        from_text_filed.fields.date,
+        NaiveDate::from_ymd_opt(2025, 4, 5)
+    );
+}
+
+#[test]
 fn a_long_original_name_is_kept_whole() {
     let one = source(&["t1"]);
     let name = "Kosteninformation zu Wertpapier MAINFIRST - GERMANY FUND INHABER-ANTEILE A O.N.  vom 09.12.2019, 19_30 zu Depot 500853973";

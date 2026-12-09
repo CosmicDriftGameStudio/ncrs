@@ -88,7 +88,8 @@ pub fn sanitise_file_stem(stem: &str) -> Option<String> {
         return None;
     }
     if ncrs_fs::archive::is_device_name(trimmed) {
-        return Some(format!("{trimmed}_"));
+        let (name, rest) = split_stem(trimmed);
+        return Some(format!("{name}_{rest}"));
     }
     Some(trimmed.to_owned())
 }
@@ -168,6 +169,8 @@ mod tests {
             ("trailing. ", Some("trailing")),
             ("CON", Some("CON_")),
             ("nul", Some("nul_")),
+            ("CON.2024", Some("CON_.2024")),
+            ("lpt1.x", Some("lpt1_.x")),
             ("Rechnung 05.04.2025", Some("Rechnung 05.04.2025")),
             ("a<b>:c", Some("abc")),
             ("x\u{202E}gpj", Some("xgpj")),

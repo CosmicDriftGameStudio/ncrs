@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use chrono::NaiveDate;
 use ncrs_index::{compile_bounded_regex, Amount, Currency};
@@ -11,21 +12,28 @@ use regex::{Captures, Regex};
 use crate::sanitise::sanitise_value;
 
 // Patterns compiled on this thread. A plan runs every rule against every
-// document, and compiling a large pattern each time took minutes.
-// ponytail: unbounded per thread, fine for the few hundred patterns a user's
-// rules hold; clear it when it passes a size if rules ever come in thousands.
+// document, and compiling a large pattern each time took minutes. The regex is
+// shared, not cloned: a clone starts with an empty search cache, which would
+// be rebuilt for every document.
 thread_local! {
-    static COMPILED: RefCell<HashMap<String, Option<Regex>>> = RefCell::new(HashMap::new());
+    static COMPILED: RefCell<HashMap<String, Option<Rc<Regex>>>> = RefCell::new(HashMap::new());
 }
+
+/// Most patterns kept per thread. Past it the cache starts again, so patterns
+/// of rules that were changed or deleted do not pile up over a long session.
+const COMPILED_LIMIT: usize = 512;
 
 /// A pattern that is invalid or over the size limit is `None`: a rule that
 /// cannot be compiled simply does not match.
-pub fn compile(source: &str) -> Option<Regex> {
-    COMPILED.with(|compiled| {
+pub fn compile(source: &str) -> Option<Rc<Regex>> {
+    COMPILED.with(|cache| {
+        let mut compiled = cache.borrow_mut();
+        if !compiled.contains_key(source) && compiled.len() >= COMPILED_LIMIT {
+            compiled.clear();
+        }
         compiled
-            .borrow_mut()
             .entry(source.to_owned())
-            .or_insert_with(|| compile_bounded_regex(source).ok())
+            .or_insert_with(|| compile_bounded_regex(source).ok().map(Rc::new))
             .clone()
     })
 }
@@ -300,6 +308,21 @@ mod tests {
         assert!(compile(pattern).is_some_and(|regex| regex.is_match("Kontoauszug Nr. 1")));
         assert!(compile("(unclosed").is_none());
         assert!(compile("(unclosed").is_none());
+    }
+
+    #[test]
+    fn a_cached_pattern_is_one_shared_regex() {
+        let first = compile("shared-pattern-(\\d+)").unwrap();
+        let second = compile("shared-pattern-(\\d+)").unwrap();
+        assert!(Rc::ptr_eq(&first, &second));
+    }
+
+    #[test]
+    fn the_cache_stays_below_its_limit() {
+        for number in 0..COMPILED_LIMIT * 2 {
+            assert!(compile(&format!("pattern-{number}")).is_some());
+        }
+        assert!(COMPILED.with(|compiled| compiled.borrow().len()) <= COMPILED_LIMIT);
     }
 
     #[test]
