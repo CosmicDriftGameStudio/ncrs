@@ -1,14 +1,14 @@
 //! The diff of one file, side by side or unified, with its toolbar, and the
 //! list of the files it can show.
 
-use iced::widget::{column, container, responsive, row, Column, Row, Space};
+use iced::widget::{column, container, responsive, Column, Row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_git::{ChangeKind, FileDiff, RowKind};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::format::{ellipsize_end, fit_middle};
 use ncrs_ui_kit::git_rows::{
-    change_row, diff_cell, diff_hunk_header, diff_unified_line, ChangeRow, DiffTone, COUNT_WIDTH,
+    change_row, diff_hunk_header, diff_pair, diff_unified_line, ChangeRow, COUNT_WIDTH,
 };
 use ncrs_ui_kit::image_compare::{image_compare, ImageSide};
 use ncrs_ui_kit::page_scroll::page_scroll;
@@ -19,11 +19,11 @@ use super::diff_toolbar::{
     bar, change_stepper, file_row, kind_letter, layout_choice, whitespace_choice, FileButtons,
     TOOLBAR_NARROW,
 };
-use super::{notice, DIFF_ID};
+use super::{notice, side_of, tone_of, DIFF_ID};
 use crate::actions::MenuTarget;
 use crate::commit_menu::compare_ends;
 use crate::ctx::ViewCtx;
-use crate::diff_layout::{hunk_title, pairs};
+use crate::diff_layout::{hunk_id, hunk_title, pairs};
 use crate::file_views::commit_of;
 use crate::image_preview::ImagePreview;
 use crate::message::Message;
@@ -250,14 +250,6 @@ pub fn file_list<'a>(shown: &'a DiffState, width: f32, ctx: ViewCtx<'a>) -> Elem
     page_scroll("git-diff-files", files.into())
 }
 
-fn tone_of(kind: RowKind) -> DiffTone {
-    match kind {
-        RowKind::Context => DiffTone::Context,
-        RowKind::Added => DiffTone::Added,
-        RowKind::Removed => DiffTone::Removed,
-    }
-}
-
 /// The lines of the diff in a scroll area of their own.
 pub fn lines<'a>(
     id: &'static str,
@@ -276,8 +268,9 @@ pub fn lines<'a>(
     }
     let palette = ctx.palette;
     let mut rows = Column::new().width(Length::Fill);
-    for hunk in &diff.hunks {
-        rows = rows.push(diff_hunk_header(hunk_title(hunk), palette));
+    for (index, hunk) in diff.hunks.iter().enumerate() {
+        rows = rows
+            .push(container(diff_hunk_header(hunk_title(hunk), palette)).id(hunk_id(id, index)));
         if unified {
             for line in &hunk.rows {
                 rows = rows.push(diff_unified_line(
@@ -290,16 +283,11 @@ pub fn lines<'a>(
             }
         } else {
             for pair in pairs(hunk) {
-                let side = |cell: Option<&ncrs_git::DiffRow>, old: bool| match cell {
-                    Some(line) => diff_cell(
-                        if old { line.old_line } else { line.new_line },
-                        line.text.clone(),
-                        tone_of(line.kind),
-                        palette,
-                    ),
-                    None => diff_cell(None, String::new(), DiffTone::Empty, palette),
-                };
-                rows = rows.push(row![side(pair.left, true), side(pair.right, false)]);
+                rows = rows.push(diff_pair(
+                    side_of(pair.left, true),
+                    side_of(pair.right, false),
+                    palette,
+                ));
             }
         }
     }

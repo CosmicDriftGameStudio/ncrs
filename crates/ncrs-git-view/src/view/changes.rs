@@ -3,11 +3,11 @@
 
 use iced::widget::{column, container, responsive, row, Column, Row, Space};
 use iced::{alignment, Element, Length};
-use ncrs_git::{ChangeKind, DiffHunk, DiffRow, RowKind};
+use ncrs_git::{ChangeKind, DiffHunk};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::hunk_bar;
 use ncrs_ui_kit::format::fit_middle;
-use ncrs_ui_kit::git_rows::{diff_cell, diff_note, diff_unified_line, DiffTone};
+use ncrs_ui_kit::git_rows::{diff_note, diff_pair, diff_unified_line};
 use ncrs_ui_kit::kit::{compact_button, focused_frame, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll;
 use ncrs_ui_kit::page_text::{page_heading, page_line};
@@ -17,23 +17,16 @@ use super::diff_toolbar::{
     bar, change_stepper, file_row, kind_letter, layout_choice, whitespace_choice, FileButtons,
     TOOLBAR_NARROW,
 };
+use super::{side_of, tone_of};
 use crate::actions::{ChangeSide, LocalChanges};
 use crate::ctx::ViewCtx;
-use crate::diff_layout::{hunk_title, pairs};
+use crate::diff_layout::{hunk_id, hunk_title, pairs};
 use crate::message::Message;
 
 pub const HUNKS_ID: &str = "git-local-diff";
 
 /// How much of the path the first row of the toolbar shows before the middle of it is cut out.
 const PATH_ROOM: f32 = 240.0;
-
-fn tone_of(kind: RowKind) -> DiffTone {
-    match kind {
-        RowKind::Context => DiffTone::Context,
-        RowKind::Added => DiffTone::Added,
-        RowKind::Removed => DiffTone::Removed,
-    }
-}
 
 /// The file with what can be done to it and how it is shown, then where it
 /// comes from and the way to the editor: two rows of one line each.
@@ -135,18 +128,6 @@ fn toolbar_rows<'a>(
     column![bar(first.into()), file_row(buttons, sides, ctx)].into()
 }
 
-fn side_cell<'a>(line: Option<&DiffRow>, old: bool, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    match line {
-        Some(shown) => diff_cell(
-            if old { shown.old_line } else { shown.new_line },
-            shown.text.clone(),
-            tone_of(shown.kind),
-            ctx.palette,
-        ),
-        None => diff_cell(None, String::new(), DiffTone::Empty, ctx.palette),
-    }
-}
-
 /// The lines of one hunk, in one column or old and new next to each other.
 fn hunk_lines<'a>(
     hunk: &'a DiffHunk,
@@ -170,11 +151,11 @@ fn hunk_lines<'a>(
         pairs(hunk)
             .into_iter()
             .map(|pair| {
-                row![
-                    side_cell(pair.left, true, ctx),
-                    side_cell(pair.right, false, ctx)
-                ]
-                .into()
+                diff_pair(
+                    side_of(pair.left, true),
+                    side_of(pair.right, false),
+                    ctx.palette,
+                )
             })
             .collect()
     }
@@ -285,7 +266,8 @@ fn hunks<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> Eleme
             block = block.push(line);
         }
         let ring = index == current && local.diff_open && has_keys;
-        rows = rows.push(focused_frame(block, ring, palette));
+        rows =
+            rows.push(container(focused_frame(block, ring, palette)).id(hunk_id(HUNKS_ID, index)));
     }
     if let Some(footer) = end_of_file(diff, local.unified, ctx) {
         rows = rows.push(footer);

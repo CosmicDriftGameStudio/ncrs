@@ -1,11 +1,11 @@
 //! A full-window page that scrolls vertically (the file viewer, the notes), and
 //! the scroll steps its keys take.
 
-use iced::advanced::widget::operation::scrollable;
-use iced::advanced::widget::Id;
+use iced::advanced::widget::operation::{scrollable, Outcome};
+use iced::advanced::widget::{Id, Operation};
 use iced::widget::scrollable::{AbsoluteOffset, Direction, RelativeOffset, Scrollbar};
 use iced::widget::{container, scrollable as scrollable_widget, Column, Scrollable, Space};
-use iced::{Element, Length, Padding, Task};
+use iced::{Element, Length, Padding, Rectangle, Task, Vector};
 
 use crate::frame::{SCROLLBAR_MARGIN, SCROLLBAR_WIDTH};
 use crate::theme::spacing;
@@ -153,6 +153,68 @@ pub fn scroll_page_to_edge<T: Send + 'static>(id: &'static str, end: bool) -> Ta
     ))
 }
 
+/// Finds where the container `child` starts inside the content of the scrollable `scroll`.
+/// Layout bounds are in content coordinates, so the scroll offset does not enter.
+struct TopOfChild {
+    scroll: Id,
+    child: Id,
+    content_top: Option<f32>,
+    child_top: Option<f32>,
+}
+
+impl Operation<f32> for TopOfChild {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<f32>)) {
+        operate(self);
+    }
+
+    fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
+        if id == Some(&self.child) {
+            self.child_top = Some(bounds.y);
+        }
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        _bounds: Rectangle,
+        content_bounds: Rectangle,
+        _translation: Vector,
+        _state: &mut dyn scrollable::Scrollable,
+    ) {
+        if id == Some(&self.scroll) {
+            self.content_top = Some(content_bounds.y);
+        }
+    }
+
+    fn finish(&self) -> Outcome<f32> {
+        match (self.content_top, self.child_top) {
+            (Some(content), Some(child)) => Outcome::Some(child - content),
+            _ => Outcome::None,
+        }
+    }
+}
+
+/// Scrolls the page `scroll` so that the container `child` is at its top. The place is
+/// measured from the laid-out page, so rows of any height above it count. Nowhere if
+/// `child` is not in the page.
+pub fn scroll_to_child<M: Send + 'static>(scroll: &'static str, child: Id) -> Task<M> {
+    iced::advanced::widget::operate(TopOfChild {
+        scroll: Id::new(scroll),
+        child,
+        content_top: None,
+        child_top: None,
+    })
+    .then(move |top| {
+        iced::widget::operation::scroll_to(
+            scroll,
+            AbsoluteOffset {
+                x: None,
+                y: Some(top),
+            },
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -180,5 +242,55 @@ mod tests {
         assert_eq!(built(0, 400.0), 0..0);
         assert_eq!(built(100, 1_000_000.0).end, 100);
         assert_eq!(built(100, -50.0).start, 0);
+    }
+
+    struct NoScroll;
+
+    impl scrollable::Scrollable for NoScroll {
+        fn snap_to(&mut self, _offset: scrollable::RelativeOffset<Option<f32>>) {}
+        fn scroll_to(&mut self, _offset: scrollable::AbsoluteOffset<Option<f32>>) {}
+        fn scroll_by(
+            &mut self,
+            _offset: scrollable::AbsoluteOffset,
+            _bounds: Rectangle,
+            _content_bounds: Rectangle,
+        ) {
+        }
+    }
+
+    fn top_of(child_top: f32) -> Option<f32> {
+        let mut operation = TopOfChild {
+            scroll: Id::new("page"),
+            child: Id::new("hunk"),
+            content_top: None,
+            child_top: None,
+        };
+        operation.scrollable(
+            Some(&Id::new("page")),
+            Rectangle::new(iced::Point::new(0.0, 40.0), iced::Size::new(300.0, 200.0)),
+            Rectangle::new(iced::Point::new(0.0, 40.0), iced::Size::new(300.0, 900.0)),
+            Vector::new(0.0, 500.0),
+            &mut NoScroll,
+        );
+        operation.container(
+            Some(&Id::new("other")),
+            Rectangle::new(iced::Point::new(0.0, 1.0), iced::Size::new(1.0, 1.0)),
+        );
+        operation.container(
+            Some(&Id::new("hunk")),
+            Rectangle::new(
+                iced::Point::new(0.0, child_top),
+                iced::Size::new(300.0, 20.0),
+            ),
+        );
+        match operation.finish() {
+            Outcome::Some(top) => Some(top),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn the_top_of_a_child_is_measured_from_the_top_of_the_content_whatever_the_scroll() {
+        assert_eq!(top_of(340.0), Some(300.0));
     }
 }

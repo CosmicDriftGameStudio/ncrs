@@ -8,7 +8,7 @@ use iced::Task;
 use ncrs_git::{ChangedFile, CommitDetail, DiffTarget, Log, RefsOverview};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
-use ncrs_ui_kit::page_scroll::scroll_page_by;
+use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_to_child};
 use ncrs_ui_kit::theme::size;
 
 use crate::action::Action;
@@ -16,7 +16,7 @@ use crate::actions::{Dialog, MenuTarget, OpenMenu};
 use crate::branch_marks;
 use crate::commit_menu;
 use crate::ctx::Ctx;
-use crate::diff_layout::rows_before;
+use crate::diff_layout::hunk_id;
 use crate::file_views;
 use crate::handlers;
 use crate::image_preview::LoadedDiff;
@@ -911,17 +911,7 @@ pub fn scroll_to_hunk(state: &State) -> Task<Message> {
     let Some(shown) = &state.diff else {
         return Task::none();
     };
-    let Some(diff) = &shown.diff else {
-        return Task::none();
-    };
-    let rows = rows_before(diff, shown.unified, shown.hunk);
-    operation::scroll_to(
-        DIFF_ID,
-        AbsoluteOffset {
-            x: None,
-            y: Some(rows as f32 * size::ROW),
-        },
-    )
+    scroll_to_child(DIFF_ID, hunk_id(DIFF_ID, shown.hunk))
 }
 
 fn escape(state: &mut State, ctx: &Ctx) -> Outcome {

@@ -2,14 +2,13 @@
 //! commit and push, and the ignore question.
 
 use iced::widget::operation;
-use iced::widget::scrollable::AbsoluteOffset;
 use iced::Task;
 use ncrs_git::ChangedFile;
 use ncrs_ui_kit::focus::release_focus;
-use ncrs_ui_kit::theme::size;
+use ncrs_ui_kit::page_scroll::scroll_to_child;
 
 use crate::actions::{ChangeSide, Dialog, IgnoreChoice, LocalChanges, Question, WipFocus};
-use crate::diff_layout::rows_before;
+use crate::diff_layout::hunk_id;
 use crate::file_views;
 use crate::handlers::{ask, commit, start};
 use crate::job::Job;
@@ -105,15 +104,7 @@ pub fn step_hunk(state: &mut State, forward: bool) -> Task<Message> {
     } else {
         local.hunk.saturating_sub(1)
     };
-    let top = rows_before(diff, local.unified, local.hunk) as f32 * size::ROW
-        + local.hunk as f32 * (size::ROW_TALL - size::ROW);
-    operation::scroll_to(
-        HUNKS_ID,
-        AbsoluteOffset {
-            x: None,
-            y: Some(top),
-        },
-    )
+    scroll_to_child(HUNKS_ID, hunk_id(HUNKS_ID, local.hunk))
 }
 
 /// ↑ and ↓ through the unstaged files, then the staged ones.
