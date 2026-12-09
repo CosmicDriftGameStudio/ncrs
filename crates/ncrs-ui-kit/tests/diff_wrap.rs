@@ -9,7 +9,7 @@
 use iced::widget::Column;
 use iced::{Element, Settings, Size};
 use iced_test::Simulator;
-use ncrs_ui_kit::git_rows::{diff_pair, diff_unified_line, DiffSide, DiffTone};
+use ncrs_ui_kit::git_rows::{diff_pair, diff_unified_line, DiffSide, DiffTone, MAX_WRAPPED_CHARS};
 use ncrs_ui_kit::palette::ThemePreset;
 use ncrs_ui_kit::theme::size;
 
@@ -28,16 +28,16 @@ fn text_height_of(view: Element<'_, ()>, content: &str) -> Option<f32> {
 fn a_long_line_in_a_side_by_side_row_is_shown_whole_and_wraps() {
     let palette = ThemePreset::Cosmic.palette();
     let content = long_line();
-    let old = DiffSide {
+    let old = Some(DiffSide {
         number: Some(1),
         content: "short".to_owned(),
         tone: DiffTone::Removed,
-    };
-    let new = DiffSide {
+    });
+    let new = Some(DiffSide {
         number: Some(1),
         content: content.clone(),
         tone: DiffTone::Added,
-    };
+    });
     let view: Element<'_, ()> = Column::new().push(diff_pair(old, new, &palette)).into();
     assert!(text_height_of(view, &content).is_some_and(|height| height > size::ROW));
 }
@@ -59,10 +59,10 @@ fn a_long_line_in_a_unified_diff_is_shown_whole_and_wraps() {
 }
 
 #[test]
-fn a_huge_line_is_cut_to_a_few_thousand_characters() {
+fn a_huge_line_is_cut_to_a_few_hundred_characters() {
     let palette = ThemePreset::Cosmic.palette();
     let huge = "x".repeat(1_000_000);
-    let cut = format!("{}…", "x".repeat(4_000));
+    let cut = format!("{}…", "x".repeat(MAX_WRAPPED_CHARS));
     let view: Element<'_, ()> = Column::new()
         .push(diff_unified_line(
             None,

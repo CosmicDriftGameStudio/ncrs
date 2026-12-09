@@ -199,6 +199,7 @@ fn only_a_file_git_does_not_know_can_be_ignored() {
 
 fn finished_commit_and_push(error: ncrs_git::ActionError) -> Message {
     Message::JobDone(Box::new(crate::job::Finished {
+        root: PathBuf::from("/repo"),
         job: crate::job::Job::CommitAndPush {
             message: ncrs_git::CommitMessage {
                 title: "mine".to_owned(),

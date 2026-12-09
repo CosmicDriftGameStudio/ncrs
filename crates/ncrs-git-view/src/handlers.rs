@@ -841,12 +841,15 @@ fn undo_text(lang: Language, summary: &UndoSummary) -> String {
 }
 
 fn finished_job(state: &mut State, ctx: &Ctx, finished: Finished) -> Outcome {
+    if state.root.as_ref() != Some(&finished.root) {
+        return (Task::none(), None);
+    }
     if finished.job == Job::BackgroundFetch {
         return sync_handlers::background_done(state, finished.result.is_ok());
     }
     state.actions.busy = None;
     sync_handlers::end_of_job(state);
-    let Finished { job, result } = finished;
+    let Finished { job, result, .. } = finished;
     let mut removed_folders: Vec<PathBuf> = Vec::new();
     let outcome = match result {
         Ok(Done::ForcePlan(plan)) => return sync_handlers::ask_force_push(state, plan),

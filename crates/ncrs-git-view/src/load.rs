@@ -124,10 +124,12 @@ pub fn actions(state: &mut State) -> Task<Message> {
 /// Runs one call to git on the blocking pool.
 pub fn job(root: PathBuf, token: JobToken, job: Job) -> Task<Message> {
     let kept = job.clone();
+    let kept_root = root.clone();
     Task::perform(
         async move { tokio::task::spawn_blocking(move || job.run_in(&root, token)).await },
         move |joined| {
             Message::JobDone(Box::new(joined.unwrap_or_else(|error| Finished {
+                root: kept_root,
                 job: kept,
                 result: Err(ActionError::Io(error.to_string())),
             })))

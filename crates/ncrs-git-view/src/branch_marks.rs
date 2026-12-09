@@ -98,7 +98,8 @@ pub fn ask_delete(state: &mut State) -> Option<Outcome> {
 }
 
 /// What came of the delete: keeps the way back and turns the unmerged ones into
-/// the one notice. A failure that is not "unmerged" is handed on.
+/// the one notice. A failure that is not "unmerged" is handed on, or shown in
+/// that notice when there is one: the offer to delete the rest must not vanish.
 pub fn deleted(state: &mut State, result: DeletedBranches) -> Option<ActionError> {
     let DeletedBranches {
         undo,
@@ -109,18 +110,23 @@ pub fn deleted(state: &mut State, result: DeletedBranches) -> Option<ActionError
     if undo.is_some() {
         state.actions.undo = undo.clone();
     }
-    if !unmerged.is_empty() {
-        state.actions.notice = Some(Notice::BranchesNotMerged {
-            branches: unmerged,
-            earlier: undo,
-        });
+    if unmerged.is_empty() {
+        return failure;
     }
-    failure
+    state.actions.notice = Some(Notice::BranchesNotMerged {
+        branches: unmerged,
+        earlier: undo,
+        failure: failure.map(|error| error.to_string()),
+    });
+    None
 }
 
 /// "Delete anyway" on the notice: force-deletes exactly the unmerged branches.
 pub fn delete_anyway(state: &mut State) -> Outcome {
-    let Some(Notice::BranchesNotMerged { branches, earlier }) = state.actions.notice.clone() else {
+    let Some(Notice::BranchesNotMerged {
+        branches, earlier, ..
+    }) = state.actions.notice.clone()
+    else {
         return quiet(Task::none());
     };
     // The way back of the first go only counts while it is still the one on offer.

@@ -429,6 +429,8 @@ pub enum Notice {
         branches: Vec<String>,
         /// The undo of the branches that went in the first go.
         earlier: Option<UndoRecord>,
+        /// What stopped another branch for a different reason, shown beside the offer.
+        failure: Option<String>,
     },
     /// Every marked branch is checked out, here or in a worktree: none can be deleted.
     BranchesCheckedOut {

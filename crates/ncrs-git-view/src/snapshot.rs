@@ -261,6 +261,10 @@ impl LocalChanges {
             self.diff_open = false;
         }
         self.diff.clone_from(&snapshot.diff);
-        self.preview.clone_from(&snapshot.preview);
+        let same_pictures = self.preview.as_ref().map(|shown| shown.source)
+            == snapshot.preview.as_ref().map(|read| read.source);
+        if !(same_pictures && self.preview.is_some()) {
+            self.preview.clone_from(&snapshot.preview);
+        }
     }
 }

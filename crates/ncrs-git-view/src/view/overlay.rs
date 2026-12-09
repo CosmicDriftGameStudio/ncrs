@@ -662,7 +662,9 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
                 palette,
             )],
         ),
-        Notice::BranchesNotMerged { branches, .. } => (
+        Notice::BranchesNotMerged {
+            branches, failure, ..
+        } => (
             lang.text(Msg::GitViewBranchesNotMerged).to_owned(),
             fill_template(
                 lang.text(Msg::GitViewBranchesNotMergedText),
@@ -671,7 +673,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
                     ("{branches}", &branches.join(", ")),
                 ],
             ),
-            None,
+            failure.clone(),
             vec![button(
                 lang.text(Msg::GitViewBranchNotMergedAction),
                 Some(Message::DeleteBranchAnyway),
