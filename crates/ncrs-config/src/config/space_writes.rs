@@ -63,7 +63,7 @@ mod tests {
             warn_from_percent: 80,
             warn_drives: Some(vec!["Archiv".to_owned()]),
             known_drives: vec!["Archiv".to_owned(), "Macintosh HD".to_owned()],
-            catalog_off: vec!["Yarn".to_owned()],
+            catalog_off: vec!["yarn".to_owned()],
             own_regenerable: vec![PathBuf::from("/work/build-cache")],
             never_touch: vec![PathBuf::from("/work/keep")],
             show_worktrees: false,

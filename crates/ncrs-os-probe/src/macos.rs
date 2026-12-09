@@ -7,7 +7,7 @@ use std::fs;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::{FolderUse, Holder};
+use crate::{FolderUse, Holder, UnknownWhy};
 
 /// `PROC_PIDFDVNODEPATHINFO`, which `libc` does not define.
 const PROC_PIDFDVNODEPATHINFO: c_int = 2;
@@ -24,9 +24,18 @@ const CWD_PATH_OFFSET: usize = size_of::<libc::vnode_info>();
 const PATH_BYTES: usize = 1024;
 
 pub fn folder_use(folder: &Path) -> FolderUse {
+    folder_use_among(folder, &all_pids())
+}
+
+/// An empty process list means the listing failed (this process is always in it), so the
+/// folder is not reported free.
+fn folder_use_among(folder: &Path, pids: &[c_int]) -> FolderUse {
+    if pids.is_empty() {
+        return FolderUse::Unknown(UnknownWhy::Failed("no process list".to_owned()));
+    }
     let canonical = fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
     let mut held = Vec::new();
-    for pid in all_pids() {
+    for &pid in pids {
         if process_holds(pid, &canonical) {
             held.push(Holder {
                 pid: u32::try_from(pid).unwrap_or(0),
@@ -194,4 +203,17 @@ fn process_name(pid: c_int) -> String {
     let length = usize::try_from(got).unwrap_or(0).min(buffer.len());
     buffer.truncate(length);
     String::from_utf8_lossy(&buffer).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_process_list_is_not_a_free_folder() {
+        assert_eq!(
+            folder_use_among(Path::new("/tmp"), &[]),
+            FolderUse::Unknown(UnknownWhy::Failed("no process list".to_owned()))
+        );
+    }
 }

@@ -7,6 +7,8 @@
 use std::io;
 use std::path::Path;
 
+use crate::transfer::{Progress, SkipKind, Skipped};
+
 #[cfg(any(windows, test))]
 const ZONE_STREAM: &str = "Zone.Identifier";
 
@@ -174,9 +176,47 @@ pub fn origin_mark(origin: &Path, copy: &Path) -> io::Result<MarkOutcome> {
     }
 }
 
+/// Tells the run that `path` is left without its origin mark: a drive that refuses attributes
+/// (a locked vault, a FUSE volume) takes the file but not the mark, and the user decides what
+/// to do with an unmarked download.
+pub fn report_refused_mark<P: Progress>(progress: &mut P, path: &Path, outcome: MarkOutcome) {
+    if outcome == MarkOutcome::Refused {
+        progress.skipped(Skipped {
+            path: path.to_path_buf(),
+            kind: SkipKind::Attributes,
+            detail: "com.apple.quarantine".to_owned(),
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[derive(Default)]
+    struct Collecting(Vec<Skipped>);
+
+    impl Progress for Collecting {
+        fn advanced(&mut self, _done: usize, _total: usize) -> io::Result<()> {
+            Ok(())
+        }
+
+        fn skipped(&mut self, skipped: Skipped) {
+            self.0.push(skipped);
+        }
+    }
+
+    #[test]
+    fn only_a_refused_mark_is_reported() {
+        let mut progress = Collecting::default();
+        report_refused_mark(&mut progress, Path::new("/a"), MarkOutcome::Placed);
+        assert!(progress.0.is_empty());
+        report_refused_mark(&mut progress, Path::new("/b"), MarkOutcome::Refused);
+        assert_eq!(progress.0.len(), 1);
+        assert_eq!(progress.0[0].path, Path::new("/b"));
+        assert_eq!(progress.0[0].kind, SkipKind::Attributes);
+        assert_eq!(progress.0[0].detail, "com.apple.quarantine");
+    }
 
     // Outside Windows the stream is a file with a colon in its name, which is
     // enough to see what is read from where and written to where.

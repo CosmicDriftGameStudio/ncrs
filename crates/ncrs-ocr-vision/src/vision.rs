@@ -43,11 +43,23 @@ impl ImageTextSource for VisionText {
 }
 
 fn read_page(page: &PageImage) -> Result<String, String> {
+    let png = encode_png(page)?;
+    let mut lines = recognise_lines(&png)?;
+    // Vision's origin is the lower left corner: the highest top edge is first.
+    lines.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));
+    Ok(lines
+        .into_iter()
+        .map(|(_top, _left, line)| line)
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
+/// Only the Vision calls hold the lock; encoding and sorting run beside other pages.
+fn recognise_lines(png: &[u8]) -> Result<Vec<(f64, f64, String)>, String> {
     let _one_at_a_time = RECOGNITION_LOCK
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let png = encode_png(page)?;
-    let data = NSData::with_bytes(&png);
+    let data = NSData::with_bytes(png);
     let handler = VNImageRequestHandler::initWithData_options(
         VNImageRequestHandler::alloc(),
         &data,
@@ -63,7 +75,7 @@ fn read_page(page: &PageImage) -> Result<String, String> {
     handler
         .performRequests_error(&NSArray::from_slice(&[as_request]))
         .map_err(|err| err.localizedDescription().to_string())?;
-    let mut lines: Vec<(f64, f64, String)> = results(as_request)
+    Ok(results(as_request)
         .iter()
         .filter_map(|observation| observation.downcast::<VNRecognizedTextObservation>().ok())
         .filter_map(|observation| {
@@ -75,14 +87,7 @@ fn read_page(page: &PageImage) -> Result<String, String> {
                 best.string().to_string(),
             ))
         })
-        .collect();
-    // Vision's origin is the lower left corner: the highest top edge is first.
-    lines.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.total_cmp(&b.1)));
-    Ok(lines
-        .into_iter()
-        .map(|(_top, _left, line)| line)
-        .collect::<Vec<_>>()
-        .join("\n"))
+        .collect())
 }
 
 fn encode_png(page: &PageImage) -> Result<Vec<u8>, String> {
