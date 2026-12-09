@@ -521,13 +521,13 @@ fn saving_an_account_on_the_settings_page_keeps_the_page_and_the_mail_panel() {
 fn starting_the_mail_again_keeps_the_open_form_and_the_undo() {
     for restart in [false, true] {
         let mut app = app_with_mail_on(PanelSide::Right, false);
-        let state = app.mail.as_mut().unwrap();
-        let mut form = ncrs_mail_view::Compose::new(ncrs_mail_view::Mode::List);
-        form.subject = "unsent subject".to_owned();
-        form.dirty = true;
-        state.compose = Some(form);
-        state.mode = ncrs_mail_view::Mode::Compose;
-        state.undo = Some(ncrs_mail_view::Undo {
+        let app_mail = app.mail.as_mut().unwrap();
+        let mut unsent_form = ncrs_mail_view::Compose::new(ncrs_mail_view::Mode::List);
+        unsent_form.subject = "unsent subject".to_owned();
+        unsent_form.dirty = true;
+        app_mail.compose = Some(unsent_form);
+        app_mail.mode = ncrs_mail_view::Mode::Compose;
+        app_mail.undo = Some(ncrs_mail_view::Undo {
             what: ncrs_mail_view::Done::Deleted,
             mails: Vec::new(),
             now_in: None,
