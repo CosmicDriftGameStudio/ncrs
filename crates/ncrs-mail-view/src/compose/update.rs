@@ -92,8 +92,14 @@ pub fn escape(state: &mut State) -> Outcome {
     if form.ask.take().is_some() || form.is_sending() {
         return nothing();
     }
+    // A failed answer lives on in the outbox and a failed send may have left a draft on the
+    // server; a new mail without either would be gone with this Esc.
+    let kept_elsewhere = match &form.phase {
+        Phase::NotSent { draft_folder, .. } => form.reply_to.is_some() || draft_folder.is_some(),
+        _ => false,
+    };
     let failed = matches!(form.phase, Phase::NotSent { .. });
-    if form.dirty && !form.is_sent() && !failed {
+    if (form.dirty || failed) && !form.is_sent() && !kept_elsewhere {
         form.ask = Some(Ask {
             can_keep: true,
             focus: DraftFocus::Keep,
