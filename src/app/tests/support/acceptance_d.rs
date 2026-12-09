@@ -109,6 +109,7 @@ fn log_rows() -> Vec<LogRow> {
         outcome: Ok(bytes),
         last_used: used,
         use_checked: true,
+        at: board_now(),
     };
     vec![
         done("/Users/marc/.cargo-target/ncrs", tenths(1013)),
@@ -126,6 +127,7 @@ fn log_rows() -> Vec<LogRow> {
             })),
             last_used: None,
             use_checked: false,
+            at: board_now(),
         },
         done("/Users/marc/Library/Developer/CoreSimulator", tenths(57)),
     ]
