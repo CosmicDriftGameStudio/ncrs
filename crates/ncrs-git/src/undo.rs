@@ -95,15 +95,34 @@ pub struct SavedFile {
     pub path: String,
     /// The copy of the content; `None` when the file did not exist (a deleted file).
     pub backup: Option<PathBuf>,
+    /// Where the file pointed when it was a symlink: the link is kept as a link, never as a copy
+    /// of what it points at.
+    pub link: Option<PathBuf>,
     /// Hash of the working copy right after the discard, `None` when it is gone.
     pub after_hash: Option<u64>,
 }
 
 fn hash_of_file(path: &Path) -> Option<u64> {
-    let bytes = fs::read(path).ok()?;
+    let found = fs::symlink_metadata(path).ok()?;
     let mut hasher = DefaultHasher::new();
-    bytes.hash(&mut hasher);
+    if found.is_symlink() {
+        fs::read_link(path).ok()?.hash(&mut hasher);
+    } else if found.is_file() {
+        fs::read(path).ok()?.hash(&mut hasher);
+    } else {
+        return None;
+    }
     Some(hasher.finish())
+}
+
+#[cfg(unix)]
+fn make_symlink(target: &Path, at: &Path) -> std::io::Result<()> {
+    std::os::unix::fs::symlink(target, at)
+}
+
+#[cfg(windows)]
+fn make_symlink(target: &Path, at: &Path) -> std::io::Result<()> {
+    std::os::windows::fs::symlink_file(target, at)
 }
 
 fn io_error(cause: std::io::Error) -> ActionError {
@@ -146,7 +165,14 @@ impl Git {
         let mut saved = Vec::new();
         for (number, path) in paths.iter().enumerate() {
             let source = self.root().join(path);
-            let backup = if source.is_file() {
+            let found = fs::symlink_metadata(&source).ok();
+            let link = match &found {
+                Some(entry) if entry.is_symlink() => {
+                    Some(fs::read_link(&source).map_err(io_error)?)
+                }
+                _ => None,
+            };
+            let backup = if found.is_some_and(|entry| entry.is_file()) {
                 let target = folder.join(number.to_string());
                 fs::copy(&source, &target).map_err(io_error)?;
                 Some(target)
@@ -156,6 +182,7 @@ impl Git {
             saved.push(SavedFile {
                 path: path.clone(),
                 backup,
+                link,
                 after_hash: None,
             });
         }
@@ -437,6 +464,13 @@ impl Git {
     fn apply_saved(&self, saved: &[SavedFile]) -> Result<(), ActionError> {
         for file in saved {
             let target = self.root().join(&file.path);
+            if let Some(link) = &file.link {
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent).map_err(io_error)?;
+                }
+                make_symlink(link, &target).map_err(io_error)?;
+                continue;
+            }
             match &file.backup {
                 Some(backup) => {
                     if let Some(parent) = target.parent() {
