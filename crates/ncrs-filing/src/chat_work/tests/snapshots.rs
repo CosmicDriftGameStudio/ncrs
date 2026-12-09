@@ -43,3 +43,16 @@ fn kinds_from_before_a_write_are_not_shown_while_the_index_is_busy() {
 
     while_a_run_holds_the_index(&setup, ChatAccess::try_kinds).unwrap_err();
 }
+
+#[test]
+fn kinds_read_before_a_write_are_not_remembered_after_it() {
+    let setup = Setup::new();
+    let kinds = setup.access.try_kinds().unwrap();
+    let read_in = setup.access.snapshots.generation();
+
+    // A reader that began before the write comes back with what it read.
+    setup.access.snapshots.forget();
+    setup.access.snapshots.remember_kinds(read_in, &kinds);
+
+    assert_eq!(setup.access.snapshots.kinds(), None);
+}

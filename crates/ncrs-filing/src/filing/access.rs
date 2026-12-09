@@ -69,8 +69,10 @@ impl FilingModule {
     /// them from now on, a pipeline already running keeps the ones it started with.
     pub fn set_kinds(&mut self, kinds: Arc<KindCatalog>) {
         self.kinds = kinds;
-        self.snapshots.forget();
         self.give_kinds_to_index();
+        // After the index has them: a read that began before still shows the old kinds, and a
+        // read that begins later gets the new ones.
+        self.snapshots.forget();
     }
 
     /// Skipped while a pipeline or a run holds the index; the next call

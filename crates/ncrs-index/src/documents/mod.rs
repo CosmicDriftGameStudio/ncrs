@@ -287,11 +287,16 @@ impl Index {
         Ok(FieldOrigins::new(stored))
     }
 
+    /// `Filed` also resolves the open review of the document (`mark_document_filed`), so no
+    /// caller that files a document can leave a review behind.
     pub fn set_document_status(
         &self,
         id: DocumentId,
         status: DocumentStatus,
     ) -> Result<(), IndexError> {
+        if status == DocumentStatus::Filed {
+            return self.mark_document_filed(id);
+        }
         let changed = self.connection().execute(
             "UPDATE document SET status = ?2 WHERE id = ?1",
             params![id.get(), status.as_str()],

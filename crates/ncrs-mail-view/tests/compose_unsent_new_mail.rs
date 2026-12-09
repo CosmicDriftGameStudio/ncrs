@@ -49,10 +49,10 @@ fn failed_new_mail(draft_folder: Option<&str>) -> ncrs_mail_view::State {
         })),
         &ctx,
     );
-    assert!(matches!(
-        state.compose().unwrap().phase,
-        ComposePhase::NotSent { .. }
-    ));
+    assert!(
+        matches!(state.compose().unwrap().phase, ComposePhase::NotSent { .. }),
+        "the mail that failed to send stays open"
+    );
     send(&mut state, Message::Escape, &ctx);
     state
 }

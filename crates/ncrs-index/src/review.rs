@@ -174,6 +174,25 @@ mod tests {
     }
 
     #[test]
+    fn setting_the_status_filed_resolves_the_open_review_but_other_statuses_keep_it() {
+        let (_dir, mut index) = encrypted_index();
+        let document = index.insert_document(&new_document(1)).unwrap();
+        index
+            .add_review(document, ReviewReason::NoMatchingRule)
+            .unwrap();
+
+        index
+            .set_document_status(document, DocumentStatus::New)
+            .unwrap();
+        assert!(index.open_review_of(document).unwrap().is_some());
+
+        index
+            .set_document_status(document, DocumentStatus::Filed)
+            .unwrap();
+        assert_eq!(index.open_review_of(document).unwrap(), None);
+    }
+
+    #[test]
     fn the_open_review_of_one_document_is_found_without_the_others() {
         let (_dir, mut index) = encrypted_index();
         let first = index.insert_document(&new_document(1)).unwrap();

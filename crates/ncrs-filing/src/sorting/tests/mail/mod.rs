@@ -13,6 +13,7 @@ use crate::sorting::mail_sorting::{
 };
 mod automatic;
 mod conflict;
+mod filed_by_hand;
 
 const ACCOUNT: &str = "work";
 

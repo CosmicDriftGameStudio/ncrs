@@ -374,6 +374,9 @@ fn a_plan_hands_out_its_rows_as_it_decides() {
 
     let mut streamed = progress.take_streamed_rows();
     streamed.sort_by(|first, second| first.relative.cmp(&second.relative));
-    assert_eq!(streamed.len(), plan.rows.len());
+    let streamed_paths: Vec<_> = streamed.iter().map(|row| &row.relative).collect();
+    let mut planned_paths: Vec<_> = plan.rows.iter().map(|row| &row.relative).collect();
+    planned_paths.sort();
+    assert_eq!(streamed_paths, planned_paths);
     assert!(progress.take_streamed_rows().is_empty());
 }

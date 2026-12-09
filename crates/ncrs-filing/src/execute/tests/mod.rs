@@ -553,6 +553,35 @@ fn a_move_run_of_the_chat_files_the_document() {
 }
 
 #[test]
+fn a_move_run_resolves_the_open_review_of_the_document_it_files() {
+    let setup = Setup::new();
+    let item = setup.document("a.pdf", "alpha");
+    let id = item.document_id.unwrap();
+    setup
+        .index
+        .add_review_shared(id, ncrs_index::ReviewReason::NoMatchingRule)
+        .unwrap();
+    assert_eq!(setup.index.hermes_counts().unwrap().open_reviews, 1);
+
+    execute_run(
+        &setup.index,
+        BatchKind::Hermes,
+        "Tidy up",
+        Transfer::Move,
+        RunPlaces {
+            source: &setup.root,
+            target: &setup.root,
+            inside_target: false,
+        },
+        std::slice::from_ref(&item),
+    )
+    .unwrap();
+
+    assert_eq!(setup.index.open_review_of(id).unwrap(), None);
+    assert_eq!(setup.index.hermes_counts().unwrap().open_reviews, 0);
+}
+
+#[test]
 fn reconcile_never_removes_the_source_of_an_interrupted_copy() {
     let setup = Setup::new();
     let item = setup.document("a.pdf", "alpha");

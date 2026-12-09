@@ -155,6 +155,35 @@ pub async fn find_uid_by_message_id(
     message_id: &str,
 ) -> Result<Option<u32>, MailError> {
     command(SILENCE, session.select(folder)).await?;
+    search_selected(session, message_id).await
+}
+
+/// The place the mail with this Message-ID has in `folder` of `account`, with the validity the
+/// server has for the folder now; `None` when it is not there. This is how the place after a
+/// move is found when the move does not report the new uid.
+pub async fn find_place_by_message_id(
+    session: &mut ImapSession,
+    account: &str,
+    folder: &str,
+    message_id: &str,
+) -> Result<Option<MailPlace>, MailError> {
+    let mailbox = command(SILENCE, session.select(folder)).await?;
+    let Some(uidvalidity) = mailbox.uid_validity else {
+        return Ok(None);
+    };
+    let found = search_selected(session, message_id).await?;
+    Ok(found.map(|uid| MailPlace {
+        account: account.to_owned(),
+        folder: folder.to_owned(),
+        uidvalidity,
+        uid,
+    }))
+}
+
+async fn search_selected(
+    session: &mut ImapSession,
+    message_id: &str,
+) -> Result<Option<u32>, MailError> {
     let clean: String = message_id
         .chars()
         .filter(|character| !character.is_control())

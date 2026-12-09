@@ -468,6 +468,56 @@ fn empty_after_deletes_only_the_entry_this_run_made() {
 }
 
 #[test]
+fn empty_after_reports_whether_the_entries_are_really_gone() {
+    struct RefusesToPurge<'a>(&'a JournaledTrash<FolderBackend>);
+    impl ncrs_fs::Trash for RefusesToPurge<'_> {
+        fn trash(&self, path: &Path) -> Result<(), String> {
+            self.0.trash(path)
+        }
+        fn reach(&self) -> ncrs_fs::TrashReach {
+            self.0.reach()
+        }
+        fn list(&self) -> Result<Vec<ncrs_fs::TrashedItem>, String> {
+            self.0.list()
+        }
+        fn restore(&self, item: &ncrs_fs::TrashedItem) -> Result<(), ncrs_fs::RestoreError> {
+            self.0.restore(item)
+        }
+        fn can_purge(&self) -> bool {
+            true
+        }
+    }
+
+    let setup = Setup::new();
+    let bin = bin(&setup);
+    let kept = setup.write("downloads/kept.txt", "k");
+    let purged = setup.write("downloads/purged.txt", "p");
+    let refusing = RefusesToPurge(&bin.trash);
+
+    let failed = crate::execute::trash_own_items(
+        None,
+        "Cleared",
+        &setup.root,
+        &[own_item(&kept)],
+        &refusing,
+        true,
+    );
+    let worked = crate::execute::trash_own_items(
+        None,
+        "Cleared",
+        &setup.root,
+        &[own_item(&purged)],
+        &bin.trash,
+        true,
+    );
+
+    assert_eq!(failed.gone, vec![kept.clone()]);
+    assert!(!failed.purged);
+    assert_eq!(bin.trash.list().unwrap().len(), 1);
+    assert!(worked.purged);
+}
+
+#[test]
 fn a_folder_with_a_changed_file_inside_stays_with_and_without_the_journal() {
     let setup = Setup::new();
     let bin = bin(&setup);

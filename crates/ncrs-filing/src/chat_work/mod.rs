@@ -166,9 +166,10 @@ impl ChatAccess {
     /// For the UI thread: while a run holds the index the kinds last read
     /// are returned; `Err` at once only when there are none yet.
     pub fn try_kinds(&self) -> Result<Kinds, String> {
+        let read_in = self.snapshots.generation();
         match self.try_with_index(|index| Ok(self.kinds_of(index))) {
             Ok(kinds) => {
-                self.snapshots.remember_kinds(&kinds);
+                self.snapshots.remember_kinds(read_in, &kinds);
                 Ok(kinds)
             }
             Err(err) if err == INDEX_BUSY => self.snapshots.kinds().ok_or(err),

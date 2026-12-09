@@ -348,6 +348,8 @@ pub struct OwnTrashRun {
     pub batch: Option<BatchId>,
     /// The journal failed after the items were handled; no item is counted for it.
     pub batch_error: Option<String>,
+    /// `empty_after` was asked and the entries of this run are gone from the trash for good.
+    pub purged: bool,
 }
 
 /// Puts your own files and folders in the trash, each only while it is still
@@ -372,12 +374,12 @@ pub fn trash_own_items(
                 .map(|entry| entry.key)
                 .collect::<HashSet<_>>()
         });
-    let run = match index {
+    let mut run = match index {
         Some(journal) => journaled_own_run(journal, name, root, items, trash),
         None => unjournaled_own_run(root, items, trash),
     };
     if let Some(before) = keys_before {
-        purge_new_entries(trash, &before, &run.gone);
+        run.purged = purge_new_entries(trash, &before, &run.gone);
     }
     run
 }
@@ -405,6 +407,7 @@ fn journaled_own_run(
                 refused,
                 batch: Some(run.batch),
                 batch_error,
+                purged: false,
             }
         }
         Err(err) => OwnTrashRun {
@@ -412,6 +415,7 @@ fn journaled_own_run(
             refused: vec![SkipReason::Failed(err.to_string()); items.len()],
             batch: None,
             batch_error: None,
+            purged: false,
         },
     }
 }
@@ -440,18 +444,17 @@ pub fn restore_own_items(trash: &dyn Trash, wanted: &[PathBuf]) -> Result<usize,
         .count())
 }
 
-fn purge_new_entries(trash: &dyn Trash, before: &HashSet<OsString>, gone: &[PathBuf]) {
+/// Whether the entries this run made are out of the trash; a failure leaves them there, so the
+/// caller keeps the undo.
+fn purge_new_entries(trash: &dyn Trash, before: &HashSet<OsString>, gone: &[PathBuf]) -> bool {
     let Ok(listed) = trash.list() else {
-        return;
+        return false;
     };
     let created: Vec<TrashedItem> = listed
         .into_iter()
         .filter(|entry| !before.contains(&entry.key) && gone.contains(&entry.original))
         .collect();
-    if !created.is_empty() {
-        // Best effort: what stays in the trash can still be put back.
-        let _kept = trash.purge(&created);
-    }
+    created.is_empty() || trash.purge(&created).is_ok()
 }
 
 fn newest_listed(
