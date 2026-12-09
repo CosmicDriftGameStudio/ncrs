@@ -217,13 +217,15 @@ pub struct Executed {
     pub after: Option<Reading>,
 }
 
-/// The last line of git's output, trimmed; what the log shows.
+/// What the log shows of git's output, trimmed: its first `error:` or `fatal:`
+/// line, else its last line. After an error git adds hints and "Aborting".
 pub fn last_line(output: &str) -> String {
-    output
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
+    let mut lines = output.lines().map(str::trim);
+    let said = |line: &&str| line.starts_with("error:") || line.starts_with("fatal:");
+    lines
+        .clone()
+        .find(said)
+        .or_else(|| lines.rfind(|line| !line.is_empty()))
         .unwrap_or_default()
         .to_owned()
 }
@@ -589,6 +591,35 @@ mod tests {
     }
 
     #[test]
+    fn an_untracked_file_in_the_way_stops_the_switch_and_stays_as_it_was() {
+        let (directory, _) = repo_on_feature();
+        let root = directory.path();
+        git(root, &["checkout", "-q", "main"]);
+        std::fs::write(root.join("notes.txt"), "on main").unwrap();
+        git(root, &["add", "notes.txt"]);
+        git(root, &["commit", "-q", "-m", "notes"]);
+        git(root, &["checkout", "-q", "feature"]);
+        std::fs::write(root.join("notes.txt"), "mine, untracked").unwrap();
+        let before = summary::read(root, &Arc::default())
+            .summary()
+            .unwrap()
+            .clone();
+        assert_eq!((before.changed, before.untracked), (1, 1));
+
+        let outcome = switch(root, &before);
+
+        assert!(
+            matches!(&outcome, Outcome::Failed { last_line } if last_line.contains("untracked")),
+            "{outcome:?}"
+        );
+        assert_eq!(git(root, &["symbolic-ref", "--short", "HEAD"]), "feature");
+        assert_eq!(
+            std::fs::read_to_string(root.join("notes.txt")).unwrap(),
+            "mine, untracked"
+        );
+    }
+
+    #[test]
     fn a_head_detached_after_the_last_read_stays_where_it_is() {
         let (directory, before) = repo_on_feature();
         let root = directory.path();
@@ -719,7 +750,7 @@ mod tests {
                 git_output: "fatal: bad\n\nhint: look\n".to_owned()
             }),
             Outcome::Failed {
-                last_line: "hint: look".to_owned()
+                last_line: "fatal: bad".to_owned()
             }
         );
         assert!(matches!(
