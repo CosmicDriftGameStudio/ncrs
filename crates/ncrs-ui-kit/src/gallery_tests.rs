@@ -161,8 +161,6 @@ fn sidebar_item<'a>(chosen: bool, dimmed: bool, palette: &Palette) -> Cell<'a> {
     let list = nav_list::nav_list(
         vec![NavGroup {
             head: "Pages".to_owned(),
-            mark: None,
-            mark_alarm: false,
             items: vec![NavItem {
                 label: "General".to_owned(),
                 suffix: None,

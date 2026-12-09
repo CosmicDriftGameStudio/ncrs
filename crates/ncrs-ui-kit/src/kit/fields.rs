@@ -328,11 +328,13 @@ pub fn counted_text_field<'a, M: Clone + 'a>(
 }
 
 /// iced types the letter of a ⌘ shortcut it does not know (⌘Z writes "z" on
-/// macOS). Ctrl+Alt stays: on Windows that is AltGr, which types `@`, `€`, ….
+/// macOS). Off macOS, Ctrl+Alt stays: on Windows that is AltGr, which types
+/// `@`, `€`, …; on macOS Alt is Option, and ⌘⌥ is a shortcut like any other.
 fn binding_without_shortcut_letters<M>(
     press: text_editor::KeyPress,
 ) -> Option<text_editor::Binding<M>> {
-    let is_shortcut = press.modifiers.command() && !press.modifiers.alt();
+    let is_shortcut =
+        press.modifiers.command() && (cfg!(target_os = "macos") || !press.modifiers.alt());
     match text_editor::Binding::from_key_press(press) {
         Some(text_editor::Binding::Insert(_)) if is_shortcut => None,
         binding => binding,
@@ -527,5 +529,11 @@ mod tests {
             press("v", Modifiers::COMMAND),
             Some(Binding::Paste)
         ));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_command_option_shortcut_types_no_letter_on_macos() {
+        assert!(press("i", Modifiers::COMMAND | Modifiers::ALT).is_none());
     }
 }

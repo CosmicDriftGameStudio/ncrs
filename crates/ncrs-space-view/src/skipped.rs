@@ -7,7 +7,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_space::{CatalogId, RunLog, Skip};
 
 use crate::rows::{folder_name, DisplayRow, RowKind};
-use crate::texts::skip_text;
+use crate::texts::skip_reason_text;
 
 /// The kind of folder, as the plural noun of the sentence.
 fn kind_msg(rows: &[DisplayRow], path: &Path) -> Msg {
@@ -35,7 +35,7 @@ pub fn skipped_lines(rows: &[DisplayRow], log: &RunLog, lang: Language) -> Vec<S
         let kind = kind_msg(rows, &logged.path);
         let (tool, why) = match skip {
             Skip::ToolRunning(holder) => (Some(holder.name.clone()), String::new()),
-            _ => (None, skip_text(skip, lang)),
+            _ => (None, skip_reason_text(skip, lang)),
         };
         match groups
             .iter_mut()

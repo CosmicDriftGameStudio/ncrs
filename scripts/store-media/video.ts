@@ -42,7 +42,11 @@ const music = join(trailerDir, "music.mp3");
 const work = join(root, "target/store-media/video");
 mkdirSync(voiceCache, { recursive: true });
 
-const langs = (process.env["VIDEO_LANGS"] ?? "de,en").split(",") as Locale[];
+const isLocale = (value: string): value is Locale => value === "de" || value === "en";
+const langs = (process.env["VIDEO_LANGS"] ?? "de,en").split(",").map((lang) => lang.trim());
+const unknownLangs = langs.filter((lang) => !isLocale(lang));
+if (unknownLangs.length > 0) throw new Error(`VIDEO_LANGS: unknown ${unknownLangs.join(",")}, expected de and/or en`);
+const locales = langs.filter(isLocale);
 
 const endTexts: Record<Locale, { tagline: string; channels: string; ai: string }> = {
   en: {
@@ -269,7 +273,15 @@ const frameAt = process.env["VIDEO_FRAME_AT"];
 const range = process.env["VIDEO_RANGE"];
 const mainSeconds = slides.length * SLIDE_SECONDS;
 
-for (const locale of langs) {
+if (frameAt && !Number.isFinite(Number(frameAt.split(":")[0]))) {
+  throw new Error(`VIDEO_FRAME_AT=${frameAt}: expected <ms>[:end|:appstore]`);
+}
+const rangeSeconds = range?.split(":").map(Number);
+if (rangeSeconds && !(rangeSeconds.length === 2 && rangeSeconds.every(Number.isFinite) && 0 <= rangeSeconds[0] && rangeSeconds[0] < rangeSeconds[1])) {
+  throw new Error(`VIDEO_RANGE=${range}: expected <from s>:<to s> with 0 <= from < to`);
+}
+
+for (const locale of locales) {
   const dir = join(work, locale);
   mkdirSync(join(dir, "web"), { recursive: true });
 
@@ -284,8 +296,8 @@ for (const locale of langs) {
     await page.close();
     continue;
   }
-  if (range) {
-    const [from, to] = range.split(":").map(Number);
+  if (rangeSeconds) {
+    const [from, to] = rangeSeconds;
     const page = await openStrip(locale);
     await encodeFrames(page, from, to, join(dir, "clip.mp4"));
     await page.close();

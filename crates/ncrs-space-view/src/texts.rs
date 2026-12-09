@@ -267,6 +267,24 @@ pub fn skip_text(skip: &Skip, lang: Language) -> String {
     }
 }
 
+/// [`skip_text`] for a sentence that already leads in with the folder being left alone: the
+/// reason alone, without the "skipped:" prefix.
+pub fn skip_reason_text(skip: &Skip, lang: Language) -> String {
+    match skip {
+        Skip::FolderOpen(holder) => fill_template(
+            lang.text(Msg::SpaceSkipReasonFolderOpen),
+            &[("{holder}", &holder.name)],
+        ),
+        Skip::UseUnknown => lang.text(Msg::SpaceSkipReasonUseUnknown).to_owned(),
+        Skip::Symlink => lang.text(Msg::SpaceSkipReasonSymlink).to_owned(),
+        Skip::OtherDrive => lang.text(Msg::SpaceSkipReasonOtherDrive).to_owned(),
+        Skip::Changed => lang.text(Msg::SpaceSkipReasonChanged).to_owned(),
+        Skip::NotGranted => lang.text(Msg::SpaceSkipReasonNotGranted).to_owned(),
+        Skip::Failed(reason) => reason.clone(),
+        Skip::ToolRunning(_) | Skip::Gone => skip_text(skip, lang),
+    }
+}
+
 /// How long ago, in the short units every language shares: `12 s`, `5 min`, `3 h`, `2 d`.
 pub fn ago_text(now: SystemTime, then: SystemTime) -> String {
     let seconds = now.duration_since(then).map_or(0, |ago| ago.as_secs());

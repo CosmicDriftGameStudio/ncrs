@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+use std::time::Duration;
+
 use iced::Task;
 use ncrs_git::{
     cleanup_list, refs, remote_state, remote_tips, CleanupPlan, CleanupReport, CleanupRow,
@@ -14,6 +16,10 @@ use ncrs_git::{
 use crate::bulk::error_line;
 use crate::cleanup::{CleanupMessage, Scan};
 use crate::message::Message;
+
+/// The fetch of one repository in a clean-up scan must not hold the whole scan
+/// longer than this.
+const CLEANUP_FETCH_TIMEOUT: Duration = Duration::from_secs(180);
 
 /// What a listed repository has that can be cleaned up, from the refs as they
 /// are (no fetch). Remote branches that were pruned count only once the pane
@@ -41,7 +47,7 @@ pub fn cleanable(path: PathBuf, stop: Arc<AtomicBool>) -> Task<Message> {
 fn scan_blocking(path: &Path, stop: &Arc<AtomicBool>) -> Result<Scan, String> {
     let git = Git::open_unattended(path)
         .map_err(|error| error_line(&error))?
-        .with_timeout(std::time::Duration::from_secs(180));
+        .with_timeout(CLEANUP_FETCH_TIMEOUT);
     let tips_before = remote_tips(path, stop).unwrap_or_default();
     let fetch_error = git.fetch(None).err().map(|error| error_line(&error));
     let overview = refs(path, stop).map_err(|error| error.to_string())?;
