@@ -13,6 +13,8 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use zeroize::Zeroizing;
+
 /// Set for the helper: `deny`, or the `host:port` of the broker.
 pub const ENDPOINT_VARIABLE: &str = "NCRS_ASKPASS";
 /// `<secret>:<job>`; the secret keeps other local processes off the socket. Every
@@ -49,13 +51,14 @@ pub enum PromptKind {
 }
 
 /// An answer that never prints: `Debug` shows `***`, there is no `Display`,
-/// and the text is overwritten when the value is dropped.
+/// and the text is overwritten when the value (or a clone of it) is dropped.
+/// The `String` the caller built it from is the caller's to wipe.
 #[derive(Clone, PartialEq, Eq)]
-pub struct Secret(String);
+pub struct Secret(Zeroizing<String>);
 
 impl Secret {
     pub fn new(text: impl Into<String>) -> Self {
-        Self(text.into())
+        Self(Zeroizing::new(text.into()))
     }
 
     pub fn expose(&self) -> &str {
@@ -69,12 +72,7 @@ impl std::fmt::Debug for Secret {
     }
 }
 
-impl Drop for Secret {
-    fn drop(&mut self) {
-        let mut bytes = std::mem::take(&mut self.0).into_bytes();
-        bytes.fill(0);
-    }
-}
+impl zeroize::ZeroizeOnDrop for Secret {}
 
 /// One question from a running job.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -395,7 +393,7 @@ pub fn run_if_asked(args: &[String]) -> Option<i32> {
         Ok(Some(answer)) => {
             let reply =
                 if mode == HINT_CONFIRM || kind_of_prompt(prompt, false) == PromptKind::Confirm {
-                    "yes".to_string()
+                    Zeroizing::new("yes".to_string())
                 } else {
                     answer
                 };
@@ -416,7 +414,7 @@ pub fn exchange(
     token: &str,
     prompt: &str,
     hint: &str,
-) -> std::io::Result<Option<String>> {
+) -> std::io::Result<Option<Zeroizing<String>>> {
     let mut connection = TcpStream::connect(endpoint)?;
     connection.set_read_timeout(Some(REPLY_LIMIT))?;
     let one_line = prompt.replace(['\r', '\n'], " ");
@@ -429,9 +427,11 @@ pub fn exchange(
     if status.trim_end() != "ok" {
         return Ok(None);
     }
-    let mut answer = String::new();
+    let mut answer = Zeroizing::new(String::new());
     reader.read_line(&mut answer)?;
-    Ok(Some(answer.trim_end_matches(['\r', '\n']).to_string()))
+    Ok(Some(Zeroizing::new(
+        answer.trim_end_matches(['\r', '\n']).to_string(),
+    )))
 }
 
 impl std::fmt::Debug for Setup {
@@ -465,6 +465,12 @@ mod tests {
         let secret = Secret::new("hunter2");
         assert_eq!(format!("{secret:?}"), "***");
         assert_eq!(secret.expose(), "hunter2");
+    }
+
+    #[test]
+    fn a_secret_wipes_itself_when_dropped() {
+        fn wipes_on_drop<T: zeroize::ZeroizeOnDrop>() {}
+        wipes_on_drop::<Secret>();
     }
 
     #[test]
@@ -553,7 +559,7 @@ mod tests {
         broker: &Broker,
         job: u64,
         prompt: &'static str,
-    ) -> std::thread::JoinHandle<Option<String>> {
+    ) -> std::thread::JoinHandle<Option<Zeroizing<String>>> {
         let endpoint = broker.endpoint();
         let token = broker.token(job);
         std::thread::spawn(move || exchange(&endpoint, &token, prompt, HINT_TEXT).unwrap())
@@ -567,7 +573,10 @@ mod tests {
         assert_eq!((request.job, request.kind), (7, PromptKind::Text));
         assert_eq!(request.prompt, "Username for 'https://host': ");
         broker.answer(request.id, Some(Secret::new("marc")));
-        assert_eq!(asking.join().unwrap().as_deref(), Some("marc"));
+        assert_eq!(
+            asking.join().unwrap().as_deref().map(String::as_str),
+            Some("marc")
+        );
     }
 
     #[test]
