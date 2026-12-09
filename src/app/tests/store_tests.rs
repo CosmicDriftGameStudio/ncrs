@@ -287,3 +287,37 @@ async fn an_expired_trial_holds_back_the_trash_restore_and_the_space_pane_trash(
     drop(trial.update(Message::Ops(OpsMessage::Trash(TrashMessage::RestoreLast))));
     assert!(trial.store.locked_dialog().is_none());
 }
+
+fn app_with_a_store_that_is_asked() -> (App, tempfile::TempDir) {
+    let folder = tempfile::tempdir().unwrap();
+    let mut app = App::with_environment(Environment::isolated()).0;
+    app.store = crate::app::store::StoreState::in_folder(Some(folder.path()));
+    app.store.set_entitlement(Entitlement::Expired);
+    (app, folder)
+}
+
+#[tokio::test]
+async fn an_answer_of_an_older_fetch_does_not_overwrite_the_newer_one() {
+    let (mut app, _folder) = app_with_a_store_that_is_asked();
+    drop(app.start_store());
+    drop(app.start_store());
+    drop(app.update_store(StoreMessage::Fetched(
+        2,
+        Entitlement::Full(FullKind::Purchased),
+    )));
+    drop(app.update_store(StoreMessage::Fetched(1, Entitlement::Expired)));
+    assert_eq!(
+        app.store_entitlement(),
+        Entitlement::Full(FullKind::Purchased)
+    );
+}
+
+#[tokio::test]
+async fn a_restore_that_could_not_ask_the_store_says_so_and_keeps_the_state() {
+    let (mut app, _folder) = app_with_a_store_that_is_asked();
+    drop(app.update_store(StoreMessage::Restored(Err("store: no network".to_owned()))));
+    assert_eq!(app.store_entitlement(), Entitlement::Expired);
+    let notice = app.notice.clone().unwrap_or_default();
+    assert!(notice.contains("no network"), "{notice}");
+    assert_ne!(notice, app.lang.text(Msg::StoreRestoreNothing));
+}

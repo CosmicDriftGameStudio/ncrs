@@ -1,6 +1,8 @@
 //! The handle the app holds. Calls block: run them on the blocking pool.
 
 use std::env;
+#[cfg(test)]
+use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -67,10 +69,7 @@ impl Store {
 
     pub fn status(&self) -> Result<StoreStatus, StoreError> {
         match self.backend {
-            Backend::Off => Ok(StoreStatus {
-                unsupported: true,
-                ..StoreStatus::default()
-            }),
+            Backend::Off => Ok(StoreStatus::default()),
             Backend::Simulated(simulation) => Ok(simulation.status(now_unix())),
             #[cfg(all(feature = "storekit", target_os = "macos"))]
             Backend::StoreKit => StoreStatus::from_json(&crate::bridge::status()?),
@@ -96,7 +95,13 @@ impl Store {
 
     /// Asks the store, remembers a good answer and decides.
     pub fn entitlement(&self) -> Entitlement {
-        self.decide(self.status())
+        match self.backend {
+            // Nothing to remember: an unlocked build leaves no cache behind.
+            Backend::Off => Entitlement::Unrestricted,
+            Backend::Simulated(_) => self.decide(self.status()),
+            #[cfg(all(feature = "storekit", target_os = "macos"))]
+            Backend::StoreKit => self.decide(self.status()),
+        }
     }
 
     #[cfg_attr(
@@ -130,16 +135,17 @@ impl Store {
         }
     }
 
-    /// Syncs with the App Store, then reads the status again.
-    pub fn restore(&self) -> Entitlement {
+    /// Syncs with the App Store, then reads the status again. A sync that
+    /// failed is an error, not "nothing to restore": the answer of the store
+    /// is the only thing that may lift a lock here.
+    pub fn restore(&self) -> Result<Entitlement, StoreError> {
         match self.backend {
             #[cfg(all(feature = "storekit", target_os = "macos"))]
             Backend::StoreKit => {
-                let fetched =
-                    crate::bridge::restore().and_then(|text| StoreStatus::from_json(&text));
-                self.decide(fetched)
+                let status = StoreStatus::from_json(&crate::bridge::restore()?)?;
+                Ok(self.decide(Ok(status)))
             }
-            Backend::Off | Backend::Simulated(_) => self.entitlement(),
+            Backend::Off | Backend::Simulated(_) => Ok(self.entitlement()),
         }
     }
 
@@ -256,5 +262,12 @@ mod tests {
         };
         assert_eq!(store.entitlement(), Entitlement::Unrestricted);
         assert_eq!(store.changes(), 0);
+        assert_eq!(
+            fs::read_dir(folder.path())
+                .map(|entries| entries.count())
+                .ok(),
+            Some(0),
+            "an unlocked build writes no cache"
+        );
     }
 }

@@ -8,9 +8,15 @@ use crate::status::StoreError;
 extern "C" {
     fn ncrs_store_start_listener();
     fn ncrs_store_changes() -> u64;
-    fn ncrs_store_status() -> *mut c_char;
+    fn ncrs_store_status(
+        trial_product_id: *const c_char,
+        full_product_id: *const c_char,
+    ) -> *mut c_char;
     fn ncrs_store_purchase(product_id: *const c_char) -> *mut c_char;
-    fn ncrs_store_restore() -> *mut c_char;
+    fn ncrs_store_restore(
+        trial_product_id: *const c_char,
+        full_product_id: *const c_char,
+    ) -> *mut c_char;
     fn ncrs_store_price(product_id: *const c_char) -> *mut c_char;
     fn ncrs_store_free(pointer: *mut c_char);
 }
@@ -28,16 +34,30 @@ pub fn changes() -> u64 {
     unsafe { ncrs_store_changes() }
 }
 
+/// The two product ids the bridge tells apart in the entitlements, so the
+/// Swift side holds no copy of them.
+fn product_ids() -> Result<(CString, CString), StoreError> {
+    let as_c_string =
+        |id: &str| CString::new(id).map_err(|error| StoreError::Malformed(error.to_string()));
+    Ok((
+        as_c_string(crate::TRIAL_PRODUCT_ID)?,
+        as_c_string(crate::FULL_PRODUCT_ID)?,
+    ))
+}
+
 pub fn status() -> Result<String, StoreError> {
-    // SAFETY: takes no input; the pointer goes straight to `take`.
+    let (trial, full) = product_ids()?;
+    // SAFETY: both ids are NUL-terminated strings that outlive the call;
+    // Swift copies them before returning. The pointer goes straight to `take`.
     #[allow(unsafe_code)]
-    take(unsafe { ncrs_store_status() })
+    take(unsafe { ncrs_store_status(trial.as_ptr(), full.as_ptr()) })
 }
 
 pub fn restore() -> Result<String, StoreError> {
-    // SAFETY: takes no input; the pointer goes straight to `take`.
+    let (trial, full) = product_ids()?;
+    // SAFETY: as for `status`.
     #[allow(unsafe_code)]
-    take(unsafe { ncrs_store_restore() })
+    take(unsafe { ncrs_store_restore(trial.as_ptr(), full.as_ptr()) })
 }
 
 pub fn purchase(product_id: &str) -> Result<String, StoreError> {

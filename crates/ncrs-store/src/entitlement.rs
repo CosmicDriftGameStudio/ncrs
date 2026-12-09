@@ -60,9 +60,6 @@ pub fn entitlement(
             None => return Entitlement::Unrestricted,
         },
     };
-    if status.unsupported {
-        return Entitlement::Unrestricted;
-    }
     if status.full_purchased {
         return Entitlement::Full(FullKind::Purchased);
     }
@@ -299,16 +296,6 @@ mod tests {
             entitlement(Ok(sandbox), None, START, Some("beta")),
             Entitlement::TrialNotStarted
         );
-    }
-
-    #[test]
-    fn unsupported_system_is_unrestricted() {
-        let unsupported = StoreStatus {
-            unsupported: true,
-            ..StoreStatus::default()
-        };
-        assert_eq!(decide(unsupported, START), Entitlement::Unrestricted);
-        assert!(Entitlement::Unrestricted.allows_changes());
     }
 
     #[test]

@@ -35,8 +35,6 @@ pub struct StoreStatus {
     /// Unix seconds of the purchase of the trial product.
     pub trial_started_at: Option<i64>,
     pub full_purchased: bool,
-    /// The system has no StoreKit 2 app receipt (macOS before 13).
-    pub unsupported: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,7 +78,6 @@ impl StoreStatus {
                 .get_number("trial_started_at")
                 .and_then(|number| number.parse().ok()),
             full_purchased: object.get_boolean("full_purchased").unwrap_or(false),
-            unsupported: object.get_boolean("unsupported").unwrap_or(false),
         })
     }
 
@@ -97,8 +94,8 @@ impl StoreStatus {
             .trial_started_at
             .map_or_else(|| "null".to_owned(), |value| value.to_string());
         format!(
-            "{{\"environment\":{environment},\"original_app_version\":{version},\"trial_started_at\":{started},\"full_purchased\":{},\"unsupported\":{}}}",
-            self.full_purchased, self.unsupported
+            "{{\"environment\":{environment},\"original_app_version\":{version},\"trial_started_at\":{started},\"full_purchased\":{}}}",
+            self.full_purchased
         )
     }
 }
@@ -123,11 +120,12 @@ fn json_string(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::entitlement::{entitlement, Entitlement};
 
     #[test]
     fn reads_the_bridge_answer() {
         let status = StoreStatus::from_json(
-            r#"{"environment":"production","original_app_version":"1.6.0","trial_started_at":1700000000,"full_purchased":false,"unsupported":false,"error":null}"#,
+            r#"{"environment":"production","original_app_version":"1.6.0","trial_started_at":1700000000,"full_purchased":false,"error":null}"#,
         )
         .unwrap_or_default();
         assert_eq!(status.environment, Some(Environment::Production));
@@ -153,9 +151,15 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_answer_has_no_other_fields() {
-        let status = StoreStatus::from_json(r#"{"unsupported":true}"#).unwrap_or_default();
-        assert!(status.unsupported);
+    fn a_cache_that_claims_the_system_is_unsupported_locks_nothing_open() {
+        let status = StoreStatus::from_json(
+            r#"{"environment":"production","original_app_version":"1.7.0","trial_started_at":null,"full_purchased":false,"unsupported":true}"#,
+        )
+        .unwrap_or_default();
+        assert_eq!(
+            entitlement(Ok(status), None, 0, None),
+            Entitlement::TrialNotStarted
+        );
     }
 
     #[test]
@@ -165,7 +169,6 @@ mod tests {
             original_app_version: Some("1.\"0".to_owned()),
             trial_started_at: Some(-5),
             full_purchased: true,
-            unsupported: false,
         };
         assert_eq!(StoreStatus::from_json(&status.to_json()), Ok(status));
     }
