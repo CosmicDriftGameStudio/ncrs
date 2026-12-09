@@ -1,0 +1,117 @@
+//! What Hermes says about folders a run left alone, and what the list keeps of a run's
+//! deletions: the worktree counts of the group head shrink with the deleted worktrees.
+
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::tests_outside_test_module,
+    reason = "test code: a failing assertion is the signal; an integration test file: the tests are the file"
+)]
+
+mod common;
+
+use std::sync::Arc;
+
+use common::{catalog, ctx, log_of, path, scan_of, send, small_scan, tab, GB};
+use ncrs_i18n::Language;
+use ncrs_space::{CatalogId, Holder, LogRow, Skip, WorktreeCount, WorktreeRoot};
+use ncrs_space_view::{skipped_lines, Finished, Message};
+
+fn skipped_row(folder: &str, bytes: u64, skip: Skip) -> LogRow {
+    LogRow {
+        path: path(folder),
+        size: bytes,
+        outcome: Err(skip),
+        last_used: None,
+        use_checked: false,
+    }
+}
+
+fn deleted_row(folder: &str, bytes: u64) -> LogRow {
+    LogRow {
+        path: path(folder),
+        size: bytes,
+        outcome: Ok(bytes),
+        last_used: None,
+        use_checked: true,
+    }
+}
+
+#[test]
+fn skipped_folders_of_one_kind_and_reason_are_one_line_with_a_count() {
+    let ctx = ctx();
+    let scan = scan_of(
+        vec![
+            catalog("/Users/marc/code/a/target", CatalogId::CargoTarget, GB),
+            catalog("/Users/marc/code/b/target", CatalogId::CargoTarget, GB),
+            catalog("/Users/marc/code/c/target", CatalogId::CargoTarget, GB),
+            catalog("/Users/marc/.yarn/cache", CatalogId::Yarn, GB),
+        ],
+        true,
+    );
+    let (state, _) = tab(scan, &ctx);
+    let cargo = || {
+        Skip::ToolRunning(Holder {
+            pid: 1,
+            name: "cargo".to_owned(),
+        })
+    };
+    let log = log_of(vec![
+        skipped_row("/Users/marc/code/a/target", GB, cargo()),
+        skipped_row("/Users/marc/code/b/target", GB, cargo()),
+        skipped_row("/Users/marc/code/c/target", GB, cargo()),
+        skipped_row("/Users/marc/.yarn/cache", GB, cargo()),
+    ]);
+
+    let lines = skipped_lines(state.rows(), &log, Language::German);
+
+    assert_eq!(
+        lines,
+        vec![
+            "3 Rust-Builds habe ich stehen lassen, weil cargo gerade läuft.".to_owned(),
+            "cache habe ich stehen lassen, weil cargo gerade läuft.".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn closing_the_result_takes_the_removed_worktrees_out_of_the_group_head_too() {
+    let ctx = ctx();
+    let mut scan = (*small_scan()).clone();
+    let count = WorktreeCount {
+        count: 3,
+        bytes: 15 * GB,
+    };
+    scan.worktree_roots.push(WorktreeRoot {
+        folder: path("/Users/marc/code/ncrs/.wt"),
+        total: count,
+        merged: count,
+        kept: WorktreeCount::default(),
+        kept_list: Vec::new(),
+    });
+    let (mut state, _) = tab(Arc::new(scan), &ctx);
+    send(&mut state, Message::DeleteSafe, &ctx);
+    send(&mut state, Message::ConfirmAccept, &ctx);
+    let run = state.running().unwrap().run;
+    let log = log_of(vec![
+        deleted_row("/Users/marc/.cargo-target", 40 * GB),
+        deleted_row("/Users/marc/code/ncrs/.wt/old-a", 11 * GB),
+    ]);
+    send(
+        &mut state,
+        Message::RunFinished(Finished {
+            run,
+            log,
+            free_after: Some(129 * GB),
+            log_error: None,
+        }),
+        &ctx,
+    );
+
+    send(&mut state, Message::CloseResult, &ctx);
+
+    let root = &state.scan().unwrap().worktree_roots[0];
+    assert_eq!((root.total.count, root.total.bytes), (2, 4 * GB));
+    assert_eq!(root.merged.count, 2);
+}

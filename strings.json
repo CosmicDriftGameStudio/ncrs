@@ -20467,6 +20467,36 @@
       "de": "{name} habe ich stehen lassen, weil {tool} gerade läuft."
     },
     {
+      "key": "space.pane_skipped_many",
+      "context": "Hermes' answer in the pane after a run, for several folders of one kind it left alone for the same reason. {count} is how many (at least 2), {kind} their kind in the plural (see the pane_kind_* strings), {why} the reason.",
+      "en": "I left {count} {kind} alone: {why}.",
+      "de": "{count} {kind} habe ich stehen lassen: {why}."
+    },
+    {
+      "key": "space.pane_skipped_tool_many",
+      "context": "Hermes' answer in the pane after a run, for several folders of one kind it left alone because the same program was running. {count} is how many (at least 2), {kind} their kind in the plural (see the pane_kind_* strings), {tool} the program, e.g. cargo.",
+      "en": "I left {count} {kind} alone because {tool} is running right now.",
+      "de": "{count} {kind} habe ich stehen lassen, weil {tool} gerade läuft."
+    },
+    {
+      "key": "space.pane_kind_rust_builds",
+      "context": "Plural noun inside a sentence of the Hermes pane: the build folders of Rust projects (cargo target folders).",
+      "en": "Rust builds",
+      "de": "Rust-Builds"
+    },
+    {
+      "key": "space.pane_kind_worktrees",
+      "context": "Plural noun inside a sentence of the Hermes pane: merged git worktrees.",
+      "en": "worktrees",
+      "de": "Worktrees"
+    },
+    {
+      "key": "space.pane_kind_folders",
+      "context": "Plural noun inside a sentence of the Hermes pane: folders of no more specific kind.",
+      "en": "folders",
+      "de": "Ordner"
+    },
+    {
       "key": "space.pane_untouched",
       "context": "Hermes' answer in the pane after a run, before the list of the folders it did not touch because the user decides.",
       "en": "Not touched, that is up to you:",
