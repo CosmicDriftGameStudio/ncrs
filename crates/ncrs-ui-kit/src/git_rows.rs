@@ -494,6 +494,14 @@ fn wash(tone: DiffTone, palette: &Palette) -> Option<Color> {
     })
 }
 
+fn wash_style(tone: DiffTone, palette: &Palette) -> impl Fn(&Theme) -> container::Style {
+    let fill = wash(tone, palette);
+    move |_theme| container::Style {
+        background: fill.map(Into::into),
+        ..container::Style::default()
+    }
+}
+
 pub fn number_text<'a, M: 'a>(number: Option<u32>, ink: Color) -> Element<'a, M> {
     number_cell(number, ink, LineHeight::default())
 }
@@ -678,14 +686,10 @@ fn side_backdrop<'a, M: 'a>(tone: DiffTone, palette: &Palette) -> Element<'a, M>
     if tone == DiffTone::Empty {
         return hatched(palette);
     }
-    let fill = wash(tone, palette);
     container(Space::new())
         .width(Length::FillPortion(1))
         .height(Length::Fill)
-        .style(move |_theme| container::Style {
-            background: fill.map(Into::into),
-            ..container::Style::default()
-        })
+        .style(wash_style(tone, palette))
         .into()
 }
 
@@ -715,7 +719,6 @@ pub fn diff_unified_line<'a, M: 'a>(
     tone: DiffTone,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let fill = wash(tone, palette);
     container(code_line(
         vec![
             number_cell(old, palette.dim_text, code_line_height()),
@@ -726,10 +729,7 @@ pub fn diff_unified_line<'a, M: 'a>(
         palette,
     ))
     .width(Length::Fill)
-    .style(move |_theme| container::Style {
-        background: fill.map(Into::into),
-        ..container::Style::default()
-    })
+    .style(wash_style(tone, palette))
     .into()
 }
 

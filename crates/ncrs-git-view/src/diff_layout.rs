@@ -1,6 +1,6 @@
 //! How the lines of a diff are laid out in rows, for the two ways to show it.
 
-use ncrs_git::{DiffHunk, DiffRow, FileDiff, RowKind};
+use ncrs_git::{DiffHunk, DiffRow, RowKind};
 
 /// One row of the side by side view; an empty side has no line there.
 #[derive(Debug, Clone, Copy)]
@@ -46,23 +46,9 @@ pub fn pairs(hunk: &DiffHunk) -> Vec<Pair<'_>> {
     out
 }
 
-/// How many rows each hunk takes, its header line included.
-pub fn hunk_rows(diff: &FileDiff, unified: bool) -> Vec<usize> {
-    diff.hunks
-        .iter()
-        .map(|hunk| {
-            1 + if unified {
-                hunk.rows.len()
-            } else {
-                pairs(hunk).len()
-            }
-        })
-        .collect()
-}
-
-/// The rows above the start of hunk `index`.
-pub fn rows_before(diff: &FileDiff, unified: bool, index: usize) -> usize {
-    hunk_rows(diff, unified).iter().take(index).sum()
+/// The id of the container around hunk `index`, to scroll to it.
+pub fn hunk_id(index: usize) -> iced::advanced::widget::Id {
+    iced::advanced::widget::Id::from(format!("git-hunk-{index}"))
 }
 
 /// "@@ -1,3 +1,4 @@" with the lengths, and the section the hunk is in after it.

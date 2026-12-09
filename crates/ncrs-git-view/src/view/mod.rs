@@ -25,9 +25,10 @@ mod wip_pane;
 use iced::widget::{column, container, row, stack};
 use iced::{Element, Length, Padding};
 use ncrs_config::keymap::KeyAction;
+use ncrs_git::{DiffRow, RowKind};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::action_rows::BANNER_HEIGHT;
-use ncrs_ui_kit::git_rows::drag_capture;
+use ncrs_ui_kit::git_rows::{drag_capture, DiffSide, DiffTone};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::splitter::{splitter, width_label, SplitterMessages};
@@ -41,6 +42,30 @@ use crate::message::Message;
 use crate::panes::{PaneWidths, Split};
 use crate::shortcuts::Shortcut;
 use crate::state::{Area, State};
+
+pub(in crate::view) fn tone_of(kind: RowKind) -> DiffTone {
+    match kind {
+        RowKind::Context => DiffTone::Context,
+        RowKind::Added => DiffTone::Added,
+        RowKind::Removed => DiffTone::Removed,
+    }
+}
+
+/// One half of a side by side row: the old or the new side of `line`, nothing for no line.
+pub(in crate::view) fn side_of(line: Option<&DiffRow>, old: bool) -> DiffSide {
+    match line {
+        Some(shown) => DiffSide {
+            number: if old { shown.old_line } else { shown.new_line },
+            content: shown.text.clone(),
+            tone: tone_of(shown.kind),
+        },
+        None => DiffSide {
+            number: None,
+            content: String::new(),
+            tone: DiffTone::Empty,
+        },
+    }
+}
 pub use changes::HUNKS_ID;
 pub use commit_box::{BODY_ID, TITLE_ID};
 pub use commit_menu::TAG_ID;
