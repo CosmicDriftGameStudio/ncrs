@@ -52,19 +52,12 @@ pub(in crate::view) fn tone_of(kind: RowKind) -> DiffTone {
 }
 
 /// One half of a side by side row: the old or the new side of `line`, nothing for no line.
-pub(in crate::view) fn side_of(line: Option<&DiffRow>, old: bool) -> DiffSide {
-    match line {
-        Some(shown) => DiffSide {
-            number: if old { shown.old_line } else { shown.new_line },
-            content: shown.text.clone(),
-            tone: tone_of(shown.kind),
-        },
-        None => DiffSide {
-            number: None,
-            content: String::new(),
-            tone: DiffTone::Empty,
-        },
-    }
+pub(in crate::view) fn side_of(line: Option<&DiffRow>, old: bool) -> Option<DiffSide> {
+    line.map(|shown| DiffSide {
+        number: if old { shown.old_line } else { shown.new_line },
+        content: shown.text.clone(),
+        tone: tone_of(shown.kind),
+    })
 }
 pub use changes::HUNKS_ID;
 pub use commit_box::{BODY_ID, TITLE_ID};

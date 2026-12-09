@@ -3,7 +3,7 @@
 
 use iced::widget::{column, container, responsive, Column, Row, Space};
 use iced::{alignment, Element, Length};
-use ncrs_git::{ChangeKind, FileDiff, RowKind};
+use ncrs_git::{ChangeKind, FileDiff, RowKind, EMPTY_TREE};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::format::{ellipsize_end, fit_middle};
@@ -54,6 +54,15 @@ pub fn short(sha: &str) -> String {
     sha.chars().take(SHORT).collect()
 }
 
+/// The start of a comparison: a range down to the root commit has no commit there.
+fn compare_start(from: &str) -> String {
+    if from == EMPTY_TREE {
+        NO_SIDE.to_owned()
+    } else {
+        short(from)
+    }
+}
+
 fn commit_of_diff(state: &State, shown: &DiffState) -> Option<CommitLine> {
     let Subject::Commit(sha) = &shown.subject else {
         return None;
@@ -95,7 +104,10 @@ fn sides(state: &State, shown: &DiffState, ctx: ViewCtx<'_>) -> String {
             let parent = commit.and_then(|line| line.parent);
             (parent.unwrap_or_else(|| NO_SIDE.to_owned()), short(sha))
         }
-        Subject::Compare { from, to } => (short(from), to.as_deref().map_or_else(working, short)),
+        Subject::Compare { from, to } => (
+            compare_start(from),
+            to.as_deref().map_or_else(working, short),
+        ),
         Subject::Stash(sha) => (format!("{}^", short(sha)), short(sha)),
     };
     fill_template(
@@ -309,4 +321,15 @@ pub fn summary(path: &str, diff: Option<&FileDiff>, ctx: ViewCtx<'_>) -> Option<
             ("{file}", path.rsplit('/').next().unwrap_or(path)),
         ],
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_comparison_from_the_empty_tree_has_no_start_commit() {
+        assert_eq!(compare_start(EMPTY_TREE), NO_SIDE);
+        assert_eq!(compare_start("0123456789abcdef"), "0123456");
+    }
 }

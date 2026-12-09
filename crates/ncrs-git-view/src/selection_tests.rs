@@ -281,6 +281,7 @@ fn unmerged_branches_come_back_as_one_notice_and_the_undo_keeps_every_tip() {
     send(
         &mut state,
         Message::JobDone(Box::new(Finished {
+            root: std::path::PathBuf::from("/repo"),
             job: Job::DeleteBranches {
                 names: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
                 force: false,
@@ -300,11 +301,51 @@ fn unmerged_branches_come_back_as_one_notice_and_the_undo_keeps_every_tip() {
         Some(Notice::BranchesNotMerged {
             branches: vec!["c".to_owned()],
             earlier: Some(record),
+            failure: None,
         })
     );
 
     send(&mut state, Message::DeleteBranchAnyway);
     assert_eq!(state.actions.busy, Some(Operation::Branch));
+}
+
+#[test]
+fn a_failure_beside_unmerged_branches_keeps_the_offer_to_delete_them_anyway() {
+    let mut state = with_branches(&["main", "a", "b", "c"]);
+    for index in 1..4 {
+        mark(&mut state, index);
+    }
+    send(&mut state, Message::MenuPressed(MenuAction::Delete));
+    send(&mut state, Message::ConfirmDialog);
+
+    let broken = ncrs_git::ActionError::Other {
+        git_output: "cannot lock ref".to_owned(),
+    };
+    let failure_text = broken.to_string();
+    send(
+        &mut state,
+        Message::JobDone(Box::new(Finished {
+            root: std::path::PathBuf::from("/repo"),
+            job: Job::DeleteBranches {
+                names: vec!["a".to_owned(), "b".to_owned(), "c".to_owned()],
+                force: false,
+                earlier: None,
+            },
+            result: Ok(Done::BranchesDeleted(DeletedBranches {
+                undo: None,
+                unmerged: vec!["c".to_owned()],
+                failure: Some(broken),
+            })),
+        })),
+    );
+    assert_eq!(
+        state.actions.notice,
+        Some(Notice::BranchesNotMerged {
+            branches: vec!["c".to_owned()],
+            earlier: None,
+            failure: Some(failure_text),
+        })
+    );
 }
 
 #[test]
@@ -372,6 +413,7 @@ fn the_pictures_of_a_binary_change_reach_the_local_changes() {
     use crate::snapshot::Snapshot;
 
     let preview = ImagePreview {
+        source: 1,
         before: None,
         after: Some(iced::widget::image::Handle::from_rgba(
             1,
@@ -389,5 +431,34 @@ fn the_pictures_of_a_binary_change_reach_the_local_changes() {
     };
     let mut local = LocalChanges::default();
     local.take(&snapshot);
-    assert_eq!(local.preview, Some(preview));
+    assert_eq!(local.preview, Some(preview.clone()));
+
+    let decoded_again = ImagePreview {
+        after: Some(iced::widget::image::Handle::from_rgba(
+            1,
+            1,
+            vec![0, 0, 0, 255],
+        )),
+        ..preview.clone()
+    };
+    let reread = Snapshot {
+        preview: Some(decoded_again.clone()),
+        ..snapshot.clone()
+    };
+    local.take(&reread);
+    assert_eq!(
+        local.preview,
+        Some(preview),
+        "the same picture keeps its handle through a refresh"
+    );
+
+    let changed_file = Snapshot {
+        preview: Some(ImagePreview {
+            source: 2,
+            ..decoded_again.clone()
+        }),
+        ..snapshot
+    };
+    local.take(&changed_file);
+    assert_eq!(local.preview.map(|shown| shown.source), Some(2));
 }

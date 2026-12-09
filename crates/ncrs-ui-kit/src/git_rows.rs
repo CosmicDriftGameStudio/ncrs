@@ -476,8 +476,6 @@ pub enum DiffTone {
     Mine,
     /// A line of the merged side of a conflict: the accent of the tags, not the red of a deletion.
     Theirs,
-    /// The other side has no line here.
-    Empty,
 }
 
 fn wash(tone: DiffTone, palette: &Palette) -> Option<Color> {
@@ -486,7 +484,7 @@ fn wash(tone: DiffTone, palette: &Palette) -> Option<Color> {
         DiffTone::Removed => palette.error,
         DiffTone::Mine => palette.success,
         DiffTone::Theirs => palette.tagged,
-        DiffTone::Context | DiffTone::Empty => return None,
+        DiffTone::Context => return None,
     };
     Some(Color {
         a: WASH_ALPHA,
@@ -622,9 +620,10 @@ fn code_line_height() -> LineHeight {
     LineHeight::Absolute(CODE_LINE_PX.into())
 }
 
-/// A line is shaped whole on every layout, so a minified file of megabytes in one line
-/// would freeze the view: past this many characters it is cut with `…`.
-const MAX_WRAPPED_CHARS: usize = 4_000;
+/// A line is shaped whole on every layout and the diff is not virtualised, so a bundle
+/// of thousands of long lines would freeze the view: past this many characters a
+/// line is cut with `…`, which keeps the whole diff within a few hundred thousand.
+pub const MAX_WRAPPED_CHARS: usize = 500;
 
 fn cut_for_wrapping(content: String) -> String {
     match content.char_indices().nth(MAX_WRAPPED_CHARS) {
@@ -668,17 +667,16 @@ fn code_line<'a, M: 'a>(
 pub struct DiffSide {
     pub number: Option<u32>,
     pub content: String,
-    /// `DiffTone::Empty` is a side without a line.
     pub tone: DiffTone,
 }
 
-fn side_content<'a, M: 'a>(side: DiffSide, palette: &Palette) -> Element<'a, M> {
-    if side.tone == DiffTone::Empty {
+fn side_content<'a, M: 'a>(line: Option<DiffSide>, palette: &Palette) -> Element<'a, M> {
+    let Some(side) = line else {
         return Space::new()
             .width(Length::FillPortion(1))
             .height(size::ROW)
             .into();
-    }
+    };
     container(code_line(
         vec![number_cell(
             side.number,
@@ -693,10 +691,11 @@ fn side_content<'a, M: 'a>(side: DiffSide, palette: &Palette) -> Element<'a, M> 
     .into()
 }
 
-fn side_backdrop<'a, M: 'a>(tone: DiffTone, palette: &Palette) -> Element<'a, M> {
-    if tone == DiffTone::Empty {
+fn side_backdrop<'a, M: 'a>(side: Option<&DiffSide>, palette: &Palette) -> Element<'a, M> {
+    let Some(line) = side else {
         return hatched(palette);
-    }
+    };
+    let tone = line.tone;
     container(Space::new())
         .width(Length::FillPortion(1))
         .height(Length::Fill)
@@ -706,10 +705,14 @@ fn side_backdrop<'a, M: 'a>(tone: DiffTone, palette: &Palette) -> Element<'a, M>
 
 /// A row of a side by side diff: both halves are as tall as the taller one and
 /// their wash or hatching fills that height.
-pub fn diff_pair<'a, M: 'a>(old: DiffSide, new: DiffSide, palette: &Palette) -> Element<'a, M> {
+pub fn diff_pair<'a, M: 'a>(
+    old: Option<DiffSide>,
+    new: Option<DiffSide>,
+    palette: &Palette,
+) -> Element<'a, M> {
     let backdrop = row![
-        side_backdrop(old.tone, palette),
-        side_backdrop(new.tone, palette)
+        side_backdrop(old.as_ref(), palette),
+        side_backdrop(new.as_ref(), palette)
     ]
     .width(Length::Fill)
     .height(Length::Fill);

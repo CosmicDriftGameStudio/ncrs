@@ -156,6 +156,8 @@ pub enum Done {
 /// A job and what came of it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Finished {
+    /// The repository the job ran in: a tab that has moved on must not take the answer.
+    pub root: PathBuf,
     pub job: Job,
     pub result: Result<Done, ActionError>,
 }
@@ -396,6 +398,10 @@ impl Job {
             _ => Git::open(root),
         };
         let result = opened.and_then(|git| self.run(&git));
-        Finished { job: self, result }
+        Finished {
+            root: root.to_path_buf(),
+            job: self,
+            result,
+        }
     }
 }

@@ -58,7 +58,11 @@ fn tab() -> State {
 fn finish(state: &mut State, job: Job, result: Result<Done, ActionError>) -> Option<Action> {
     update(
         state,
-        Message::JobDone(Box::new(Finished { job, result })),
+        Message::JobDone(Box::new(Finished {
+            root: PathBuf::from("/repo"),
+            job,
+            result,
+        })),
         &ctx(),
     )
     .1

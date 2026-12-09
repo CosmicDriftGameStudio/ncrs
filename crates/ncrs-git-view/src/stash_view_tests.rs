@@ -130,6 +130,7 @@ fn a_stash_applied_with_conflicts_shows_a_notice() {
     send(
         &mut state,
         Message::JobDone(Box::new(Finished {
+            root: std::path::PathBuf::from("/repo"),
             job: Job::StashApply("abc".into()),
             result: Ok(Done::StashConflicts(2)),
         })),
@@ -139,4 +140,37 @@ fn a_stash_applied_with_conflicts_shows_a_notice() {
         Some(Notice::StashConflicts { count: 2 })
     );
     assert!(state.actions.busy.is_none());
+}
+
+#[test]
+fn the_answer_of_a_job_from_another_repository_is_thrown_away() {
+    let mut state = with_stash();
+    state.close();
+    state.root = Some(std::path::PathBuf::from("/other"));
+    state.actions.busy = Some(Operation::Stash);
+    send(
+        &mut state,
+        Message::JobDone(Box::new(Finished {
+            root: std::path::PathBuf::from("/repo"),
+            job: Job::StashApply("abc".into()),
+            result: Ok(Done::StashConflicts(2)),
+        })),
+    );
+    assert_eq!(state.actions.notice, None);
+    assert_eq!(
+        state.actions.busy,
+        Some(Operation::Stash),
+        "the job running in this tab is still busy"
+    );
+}
+
+#[test]
+fn a_file_of_a_stash_is_taken_from_the_stash_commit() {
+    let mut state = with_stash();
+    let (before, _) = state.loads.diff.begin();
+    let row = stash_row(&state);
+    send(&mut state, Message::SidebarPressed(row));
+    open_stash(&mut state, before);
+    let (_, at) = crate::file_views::current_file(&state).expect("a file is selected");
+    assert_eq!(at.as_deref(), Some(STASH));
 }
