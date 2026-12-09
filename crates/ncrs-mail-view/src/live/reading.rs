@@ -28,12 +28,24 @@ pub fn is_inbox(folder: &str) -> bool {
     folder.eq_ignore_ascii_case(INBOX)
 }
 
-pub fn folders_of(account: &MailAccount) -> Vec<String> {
+/// The folders of the account by the server's name, which is what the index keeps mail under.
+/// The config may name a folder by its shown name; the saved folder list says which it is.
+pub fn folders_of(account: &MailAccount, index: &Index) -> Result<Vec<String>, SourceError> {
     if account.folders.is_empty() {
-        vec![INBOX.to_owned()]
-    } else {
-        account.folders.clone()
+        return Ok(vec![INBOX.to_owned()]);
     }
+    let saved = index.mail_server_folders(&account.id).map_err(failed)?;
+    let mut folders: Vec<String> = Vec::new();
+    for wanted in &account.folders {
+        let raw = saved
+            .iter()
+            .find(|(raw, shown)| raw == wanted || shown == wanted)
+            .map_or_else(|| wanted.clone(), |(raw, _shown)| raw.clone());
+        if !folders.contains(&raw) {
+            folders.push(raw);
+        }
+    }
+    Ok(folders)
 }
 
 fn provider_name(kind: MailKind) -> &'static str {
@@ -51,15 +63,8 @@ pub fn mailboxes(
 ) -> Result<Vec<Mailbox>, SourceError> {
     let mut boxes = Vec::new();
     for account in accounts {
-        for folder in folders_of(account) {
-            let mails = index.mails_in(&account.id, &folder).map_err(failed)?;
-            let alive = mails.iter().filter(|mail| mail.header.gone_since.is_none());
-            let (total, unread) = alive.fold((0, 0), |(total, unread), mail| {
-                (
-                    total + 1,
-                    unread + usize::from(!has_flag(&mail.header.flags, "\\Seen")),
-                )
-            });
+        for folder in folders_of(account, index)? {
+            let (total, unread) = index.mail_counts(&account.id, &folder).map_err(failed)?;
             boxes.push(Mailbox {
                 account: account.id.clone(),
                 account_label: account.name.clone(),
@@ -123,17 +128,10 @@ fn body_text(stored: &str) -> String {
 }
 
 fn header_of(index: &Index, mail: DocumentId) -> Result<MailHeader, SourceError> {
-    for place in index.mail_places(mail).map_err(failed)? {
-        let listed = index
-            .mails_in(&place.account, &place.folder)
-            .map_err(failed)?
-            .into_iter()
-            .find(|candidate| candidate.header.id == mail);
-        if let Some(entry) = listed {
-            return Ok(entry.header);
-        }
-    }
-    Err(SourceError::NotFound)
+    index
+        .mail_header(mail)
+        .map_err(failed)?
+        .ok_or(SourceError::NotFound)
 }
 
 /// Headers and text as the index keeps them: no raw message is stored, so this is what can be

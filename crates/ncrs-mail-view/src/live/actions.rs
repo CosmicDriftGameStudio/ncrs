@@ -213,13 +213,11 @@ pub fn mark_seen(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError>
 }
 
 fn seen_flags(index: &Index, mail: &MailRef) -> Result<String, SourceError> {
-    let found = index
-        .mails_in(&mail.account, &mail.folder)
+    let flags = index
+        .mail_header(mail.id)
         .map_err(|error| SourceError::Failed(error.to_string()))?
-        .into_iter()
-        .find(|candidate| candidate.header.id == mail.id)
-        .ok_or(SourceError::NotFound)?;
-    let flags = found.header.flags;
+        .ok_or(SourceError::NotFound)?
+        .flags;
     if flags.split_whitespace().any(|flag| flag == "\\Seen") {
         return Ok(flags);
     }
@@ -258,6 +256,19 @@ pub fn clean_attachment_name(name: &str) -> String {
 /// Writes `bytes` under a cleaned `name` in `folder`: `name`, then `name (2).ext`, `name (3).ext`.
 /// The name comes from the sender; `create_new` never follows or replaces what is already there.
 fn write_free(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBuf> {
+    write_free_marked(folder, name, bytes, |path| {
+        ncrs_fs::mark_downloaded(path, MAIL_ORIGIN).map(|_outcome| ())
+    })
+}
+
+/// A file that could not be written or marked is removed again: a half file under the final
+/// name would look like the attachment.
+fn write_free_marked(
+    folder: &Path,
+    name: &str,
+    bytes: &[u8],
+    mark: impl Fn(&Path) -> std::io::Result<()>,
+) -> std::io::Result<PathBuf> {
     let clean = clean_attachment_name(name);
     let stem = Path::new(&clean)
         .file_stem()
@@ -277,9 +288,13 @@ fn write_free(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<PathBu
             .open(&path)
         {
             Ok(mut file) => {
-                std::io::Write::write_all(&mut file, bytes)?;
+                let written = std::io::Write::write_all(&mut file, bytes);
                 drop(file);
-                ncrs_fs::mark_downloaded(&path, MAIL_ORIGIN)?;
+                let marked = written.and_then(|()| mark(&path));
+                if let Err(error) = marked {
+                    let _gone = fs::remove_file(&path);
+                    return Err(error);
+                }
                 return Ok(path);
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -313,7 +328,7 @@ pub fn fetch_attachment(
 mod tests {
     use ncrs_index::MailPlace;
 
-    use super::{own_places, write_free};
+    use super::{own_places, write_free, write_free_marked};
     use crate::source::SourceError;
 
     fn place(account: &str, folder: &str) -> MailPlace {
@@ -361,6 +376,19 @@ mod tests {
         assert_ne!(first, second);
         assert_eq!(std::fs::read(&first).expect("read"), b"one");
         assert_eq!(std::fs::read(&second).expect("read"), b"two");
+    }
+
+    #[test]
+    fn an_attachment_that_cannot_be_marked_leaves_no_file_behind() {
+        let folder = tempfile::tempdir().expect("temp dir");
+        let failed = write_free_marked(folder.path(), "bill.pdf", b"data", |_| {
+            Err(std::io::Error::other("no mark"))
+        });
+        assert_eq!(
+            failed.map(|_path| ()).map_err(|error| error.to_string()),
+            Err("no mark".to_owned())
+        );
+        assert!(!folder.path().join("bill.pdf").exists());
     }
 
     #[cfg(target_os = "macos")]

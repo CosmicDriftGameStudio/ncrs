@@ -174,6 +174,8 @@ pub struct Compose {
     pub suggestion_chosen: usize,
     /// Anything was typed, added or removed since the form opened or was saved.
     pub dirty: bool,
+    /// Counts every edit, so a saved draft can tell whether the form changed while it was on its way.
+    pub revision: u64,
     pub phase: Phase,
     pub ask: Option<Ask>,
     /// The folder the draft was put in by "Als Entwurf".
@@ -207,6 +209,7 @@ impl Compose {
             suggestions: Vec::new(),
             suggestion_chosen: 0,
             dirty: false,
+            revision: 0,
             phase: Phase::Editing,
             ask: None,
             draft_saved_in: None,

@@ -42,6 +42,7 @@ fn wrap(message: ComposeMessage) -> Message {
 /// An edit of the user: the form is not clean any more, and a failure shown is stale.
 fn touch(form: &mut Compose) {
     form.dirty = true;
+    form.revision = form.revision.wrapping_add(1);
     if matches!(form.phase, Phase::NotSent { .. }) {
         form.phase = Phase::Editing;
     }
@@ -325,6 +326,7 @@ fn draft(state: &mut State, ctx: &Ctx, then_close: bool) -> Outcome {
             Job::Draft {
                 outgoing,
                 then_close,
+                revision: form.revision,
             },
         )),
         Err(_) => nothing(),
@@ -335,17 +337,26 @@ fn draft_saved(
     state: &mut State,
     result: Result<String, SourceError>,
     then_close: bool,
+    revision: u64,
     ctx: &Ctx,
 ) -> Outcome {
     let account = state.compose.as_ref().map(|form| form.account.clone());
     match result {
         Ok(folder) => {
-            if let Some(form) = state.compose.as_mut() {
-                form.draft_saved_in = Some(folder);
-                form.draft_at = Some(ctx.now);
-                form.dirty = false;
-            }
-            if then_close {
+            let unchanged = state
+                .compose
+                .as_mut()
+                .map(|form| {
+                    form.draft_saved_in = Some(folder);
+                    form.draft_at = Some(ctx.now);
+                    let unchanged = form.revision == revision;
+                    if unchanged {
+                        form.dirty = false;
+                    }
+                    unchanged
+                })
+                .unwrap_or(false);
+            if then_close && unchanged {
                 return close(state);
             }
         }
@@ -401,7 +412,11 @@ fn attach_files(state: &mut State, paths: &[std::path::PathBuf]) -> Outcome {
 }
 
 fn edited(state: &mut State, action: iced::widget::text_editor::Action) -> Outcome {
-    if let Some(form) = state.compose.as_mut().filter(|form| !form.is_sent()) {
+    if let Some(form) = state
+        .compose
+        .as_mut()
+        .filter(|form| form.is_open_for_edits())
+    {
         let edits = action.is_edit();
         form.suggestions.clear();
         form.editor.0.perform(action);
@@ -498,7 +513,7 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
         }
         ComposeMessage::FromChosen(account) => choose_account(state, account),
         ComposeMessage::Input(field, value) => match state.compose.as_mut() {
-            Some(form) if !form.is_sent() => typed(form, field, value, ctx),
+            Some(form) if form.is_open_for_edits() => typed(form, field, value, ctx),
             _ => nothing(),
         },
         ComposeMessage::Edited(action) => edited(state, action),
@@ -578,9 +593,11 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
         }
         ComposeMessage::SendFinished(result) => finished(state, result, ctx),
         ComposeMessage::SaveDraft => draft(state, ctx, false),
-        ComposeMessage::DraftSaved { result, then_close } => {
-            draft_saved(state, result, then_close, ctx)
-        }
+        ComposeMessage::DraftSaved {
+            result,
+            then_close,
+            revision,
+        } => draft_saved(state, result, then_close, revision, ctx),
         ComposeMessage::AskDiscard => {
             if let Some(form) = state.compose.as_mut() {
                 if !form.is_sending() {
