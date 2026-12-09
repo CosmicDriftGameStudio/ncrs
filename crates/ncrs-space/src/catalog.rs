@@ -401,7 +401,7 @@ fn app_caches(roots: &CacheRoots<'_>) -> Vec<(CatalogId, PathBuf)> {
 /// A symlink above `path` or above a protected folder would hide the overlap from a comparison of
 /// the written paths, so the resolved paths are compared as well.
 pub fn touches_protected(path: &Path, protected: &[PathBuf]) -> bool {
-    let overlaps = |path: &Path, root: &Path| path.starts_with(root) || root.starts_with(path);
+    let overlaps = |left: &Path, right: &Path| left.starts_with(right) || right.starts_with(left);
     let real_path = dunce::canonicalize(path).ok();
     protected.iter().any(|root| {
         overlaps(path, root)
