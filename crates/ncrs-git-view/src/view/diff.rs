@@ -1,14 +1,15 @@
 //! The diff of one file, side by side or unified, with its toolbar, and the
 //! list of the files it can show.
 
-use iced::widget::{column, container, responsive, row, Column, Row, Space};
+use iced::widget::{column, container, responsive, Column, Row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_git::{ChangeKind, FileDiff, RowKind};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::format::{ellipsize_end, fit_middle};
 use ncrs_ui_kit::git_rows::{
-    change_row, diff_cell, diff_hunk_header, diff_unified_line, ChangeRow, DiffTone, COUNT_WIDTH,
+    change_row, diff_hunk_header, diff_pair, diff_unified_line, ChangeRow, DiffSide, DiffTone,
+    COUNT_WIDTH,
 };
 use ncrs_ui_kit::image_compare::{image_compare, ImageSide};
 use ncrs_ui_kit::page_scroll::page_scroll;
@@ -291,15 +292,22 @@ pub fn lines<'a>(
         } else {
             for pair in pairs(hunk) {
                 let side = |cell: Option<&ncrs_git::DiffRow>, old: bool| match cell {
-                    Some(line) => diff_cell(
-                        if old { line.old_line } else { line.new_line },
-                        line.text.clone(),
-                        tone_of(line.kind),
-                        palette,
-                    ),
-                    None => diff_cell(None, String::new(), DiffTone::Empty, palette),
+                    Some(line) => DiffSide {
+                        number: if old { line.old_line } else { line.new_line },
+                        content: line.text.clone(),
+                        tone: tone_of(line.kind),
+                    },
+                    None => DiffSide {
+                        number: None,
+                        content: String::new(),
+                        tone: DiffTone::Empty,
+                    },
                 };
-                rows = rows.push(row![side(pair.left, true), side(pair.right, false)]);
+                rows = rows.push(diff_pair(
+                    side(pair.left, true),
+                    side(pair.right, false),
+                    palette,
+                ));
             }
         }
     }

@@ -1,0 +1,59 @@
+//! A long line of a diff wraps instead of being cut with `…`, so the end of the
+//! line, where the change often is, stays visible.
+
+#![allow(
+    clippy::tests_outside_test_module,
+    reason = "an integration test file: the tests are the file"
+)]
+
+use iced::widget::Column;
+use iced::{Element, Settings, Size};
+use iced_test::Simulator;
+use ncrs_ui_kit::git_rows::{diff_pair, diff_unified_line, DiffSide, DiffTone};
+use ncrs_ui_kit::palette::ThemePreset;
+use ncrs_ui_kit::theme::size;
+
+fn long_line() -> String {
+    (0..30).map(|part| format!("segment{part:02}; ")).collect()
+}
+
+/// The height of the text with exactly `content`; `None` where the line is cut.
+fn text_height_of(view: Element<'_, ()>, content: &str) -> Option<f32> {
+    let mut simulator = Simulator::with_size(Settings::default(), Size::new(600.0, 800.0), view);
+    let found = simulator.find(content.to_owned()).ok()?;
+    found.visible_bounds().map(|bounds| bounds.height)
+}
+
+#[test]
+fn a_long_line_in_a_side_by_side_row_is_shown_whole_and_wraps() {
+    let palette = ThemePreset::Cosmic.palette();
+    let content = long_line();
+    let old = DiffSide {
+        number: Some(1),
+        content: "short".to_owned(),
+        tone: DiffTone::Removed,
+    };
+    let new = DiffSide {
+        number: Some(1),
+        content: content.clone(),
+        tone: DiffTone::Added,
+    };
+    let view: Element<'_, ()> = Column::new().push(diff_pair(old, new, &palette)).into();
+    assert!(text_height_of(view, &content).is_some_and(|height| height > size::ROW));
+}
+
+#[test]
+fn a_long_line_in_a_unified_diff_is_shown_whole_and_wraps() {
+    let palette = ThemePreset::Cosmic.palette();
+    let content = long_line();
+    let view: Element<'_, ()> = Column::new()
+        .push(diff_unified_line(
+            None,
+            Some(1),
+            content.clone(),
+            DiffTone::Added,
+            &palette,
+        ))
+        .into();
+    assert!(text_height_of(view, &content).is_some_and(|height| height > size::ROW));
+}

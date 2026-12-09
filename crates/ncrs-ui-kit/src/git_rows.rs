@@ -3,8 +3,8 @@
 
 use iced::mouse::Interaction;
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke};
-use iced::widget::text::Wrapping;
-use iced::widget::{button, container, mouse_area, responsive, row, text, Row, Space};
+use iced::widget::text::{LineHeight, Wrapping};
+use iced::widget::{button, container, mouse_area, responsive, row, stack, text, Row, Space};
 use iced::{alignment, mouse, Color, Element, Length, Padding, Point, Rectangle, Renderer, Theme};
 
 use crate::format::{estimated_text_width, estimated_width, fit_end};
@@ -15,6 +15,8 @@ use crate::tree_list::TREE_INDENT;
 const NUMBER_WIDTH: f32 = 44.0;
 pub const COUNT_WIDTH: f32 = 90.0;
 const SIGN_WIDTH: f32 = 16.0;
+/// Height of one line of code, in px (iced's default relative line height).
+const CODE_LINE_PX: f32 = font_size::FILE * 1.3;
 const WASH_ALPHA: f32 = 0.18;
 /// The hatching of the side that has no line: thin diagonals, one every 6 px.
 const HATCH_ALPHA: f32 = 0.22;
@@ -493,34 +495,24 @@ fn wash(tone: DiffTone, palette: &Palette) -> Option<Color> {
 }
 
 pub fn number_text<'a, M: 'a>(number: Option<u32>, ink: Color) -> Element<'a, M> {
+    number_cell(number, ink, LineHeight::default())
+}
+
+fn number_cell<'a, M: 'a>(
+    number: Option<u32>,
+    ink: Color,
+    line_height: LineHeight,
+) -> Element<'a, M> {
     container(
         text(number.map(|count| count.to_string()).unwrap_or_default())
             .size(font_size::SMALL)
+            .line_height(line_height)
             .color(ink),
     )
     .width(NUMBER_WIDTH)
     .padding([0.0, spacing::XS])
     .align_x(alignment::Horizontal::Right)
     .into()
-}
-
-fn washed<'a, M: 'a>(
-    content: Element<'a, M>,
-    tone: DiffTone,
-    width: Length,
-    palette: &Palette,
-) -> Element<'a, M> {
-    let fill = wash(tone, palette);
-    container(content)
-        .width(width)
-        .height(size::ROW)
-        .center_y(size::ROW)
-        .clip(true)
-        .style(move |_theme| container::Style {
-            background: fill.map(Into::into),
-            ..container::Style::default()
-        })
-        .into()
 }
 
 /// `content` cut at the end with `…` to fit `width_px` of the monospace font.
@@ -565,6 +557,7 @@ fn sign_text<'a, M: 'a>(tone: DiffTone, palette: &Palette) -> Element<'a, M> {
         text(sign)
             .font(crate::APP_FONT_BOLD)
             .size(font_size::FILE)
+            .line_height(code_line_height())
             .color(ink),
     )
     .width(SIGN_WIDTH)
@@ -613,33 +606,105 @@ fn hatched<'a, M: 'a>(palette: &Palette) -> Element<'a, M> {
         },
     })
     .width(Length::FillPortion(1))
-    .height(size::ROW)
+    .height(Length::Fill)
     .into()
 }
 
-/// One side of a side by side diff: a line number and the line.
-pub fn diff_cell<'a, M: 'a>(
-    number: Option<u32>,
-    content: String,
+fn code_line_height() -> LineHeight {
+    LineHeight::Absolute(CODE_LINE_PX.into())
+}
+
+/// The line of a diff wraps where it is too long, so its end stays visible.
+fn wrapped_code<'a, M: 'a>(content: String, ink: Color) -> Element<'a, M> {
+    text(content)
+        .font(crate::APP_FONT)
+        .size(font_size::FILE)
+        .line_height(code_line_height())
+        .color(ink)
+        .wrapping(Wrapping::WordOrGlyph)
+        .width(Length::Fill)
+        .height(Length::Shrink)
+        .into()
+}
+
+/// Number, sign and code: one line is `size::ROW` tall, a wrapped one grows, and
+/// the number and sign stay at the first line.
+fn code_line<'a, M: 'a>(
+    numbers: Vec<Element<'a, M>>,
     tone: DiffTone,
+    content: String,
     palette: &Palette,
 ) -> Element<'a, M> {
+    Row::with_children(numbers)
+        .push(sign_text(tone, palette))
+        .push(wrapped_code(content, palette.text))
+        .spacing(spacing::XS)
+        .align_y(alignment::Vertical::Top)
+        .padding([(size::ROW - CODE_LINE_PX) / 2.0, 0.0])
+        .into()
+}
+
+/// One side of a side by side diff.
+#[derive(Debug, Clone)]
+pub struct DiffSide {
+    pub number: Option<u32>,
+    pub content: String,
+    /// `DiffTone::Empty` is a side without a line.
+    pub tone: DiffTone,
+}
+
+fn side_content<'a, M: 'a>(side: DiffSide, palette: &Palette) -> Element<'a, M> {
+    if side.tone == DiffTone::Empty {
+        return Space::new()
+            .width(Length::FillPortion(1))
+            .height(size::ROW)
+            .into();
+    }
+    container(code_line(
+        vec![number_cell(
+            side.number,
+            palette.dim_text,
+            code_line_height(),
+        )],
+        side.tone,
+        side.content,
+        palette,
+    ))
+    .width(Length::FillPortion(1))
+    .into()
+}
+
+fn side_backdrop<'a, M: 'a>(tone: DiffTone, palette: &Palette) -> Element<'a, M> {
     if tone == DiffTone::Empty {
         return hatched(palette);
     }
-    washed(
-        row![
-            number_text(number, palette.dim_text),
-            sign_text(tone, palette),
-            code_text(content, palette.text)
-        ]
-        .spacing(spacing::XS)
-        .align_y(alignment::Vertical::Center)
-        .into(),
-        tone,
-        Length::FillPortion(1),
-        palette,
-    )
+    let fill = wash(tone, palette);
+    container(Space::new())
+        .width(Length::FillPortion(1))
+        .height(Length::Fill)
+        .style(move |_theme| container::Style {
+            background: fill.map(Into::into),
+            ..container::Style::default()
+        })
+        .into()
+}
+
+/// A row of a side by side diff: both halves are as tall as the taller one and
+/// their wash or hatching fills that height.
+pub fn diff_pair<'a, M: 'a>(old: DiffSide, new: DiffSide, palette: &Palette) -> Element<'a, M> {
+    let backdrop = row![
+        side_backdrop(old.tone, palette),
+        side_backdrop(new.tone, palette)
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill);
+    let content = row![side_content(old, palette), side_content(new, palette)].width(Length::Fill);
+    // The content sets the size of the stack; a layer pushed under it is laid
+    // out with that size, so the backdrop is exactly as tall as the content.
+    stack![content]
+        .push_under(backdrop)
+        .width(Length::Fill)
+        .into()
 }
 
 /// A line of a unified diff: both line numbers and the line.
@@ -650,20 +715,22 @@ pub fn diff_unified_line<'a, M: 'a>(
     tone: DiffTone,
     palette: &Palette,
 ) -> Element<'a, M> {
-    washed(
-        row![
-            number_text(old, palette.dim_text),
-            number_text(new, palette.dim_text),
-            sign_text(tone, palette),
-            code_text(content, palette.text)
-        ]
-        .spacing(spacing::XS)
-        .align_y(alignment::Vertical::Center)
-        .into(),
+    let fill = wash(tone, palette);
+    container(code_line(
+        vec![
+            number_cell(old, palette.dim_text, code_line_height()),
+            number_cell(new, palette.dim_text, code_line_height()),
+        ],
         tone,
-        Length::Fill,
+        content,
         palette,
-    )
+    ))
+    .width(Length::Fill)
+    .style(move |_theme| container::Style {
+        background: fill.map(Into::into),
+        ..container::Style::default()
+    })
+    .into()
 }
 
 /// The line that opens a hunk: where it starts in both files.

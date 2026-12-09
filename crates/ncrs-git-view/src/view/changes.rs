@@ -7,7 +7,7 @@ use ncrs_git::{ChangeKind, DiffHunk, DiffRow, RowKind};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::hunk_bar;
 use ncrs_ui_kit::format::fit_middle;
-use ncrs_ui_kit::git_rows::{diff_cell, diff_note, diff_unified_line, DiffTone};
+use ncrs_ui_kit::git_rows::{diff_note, diff_pair, diff_unified_line, DiffSide, DiffTone};
 use ncrs_ui_kit::kit::{compact_button, focused_frame, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll;
 use ncrs_ui_kit::page_text::{page_heading, page_line};
@@ -135,15 +135,18 @@ fn toolbar_rows<'a>(
     column![bar(first.into()), file_row(buttons, sides, ctx)].into()
 }
 
-fn side_cell<'a>(line: Option<&DiffRow>, old: bool, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+fn side_of(line: Option<&DiffRow>, old: bool) -> DiffSide {
     match line {
-        Some(shown) => diff_cell(
-            if old { shown.old_line } else { shown.new_line },
-            shown.text.clone(),
-            tone_of(shown.kind),
-            ctx.palette,
-        ),
-        None => diff_cell(None, String::new(), DiffTone::Empty, ctx.palette),
+        Some(shown) => DiffSide {
+            number: if old { shown.old_line } else { shown.new_line },
+            content: shown.text.clone(),
+            tone: tone_of(shown.kind),
+        },
+        None => DiffSide {
+            number: None,
+            content: String::new(),
+            tone: DiffTone::Empty,
+        },
     }
 }
 
@@ -170,11 +173,11 @@ fn hunk_lines<'a>(
         pairs(hunk)
             .into_iter()
             .map(|pair| {
-                row![
-                    side_cell(pair.left, true, ctx),
-                    side_cell(pair.right, false, ctx)
-                ]
-                .into()
+                diff_pair(
+                    side_of(pair.left, true),
+                    side_of(pair.right, false),
+                    ctx.palette,
+                )
             })
             .collect()
     }
