@@ -3,7 +3,7 @@
 //! pause. Runs on its own task, not on the job queue; the events come as a stream.
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use async_imap::extensions::idle::IdleResponse;
 use chrono::Utc;
@@ -14,16 +14,16 @@ use ncrs_intake::TextChain;
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
-use crate::connect::{protocol_error, Credential};
+use crate::connect::Credential;
 use crate::error::{Detail, MailError};
 use crate::folder_name::FolderName;
 use crate::oauth::OAuthClient;
 use crate::secrets::{MailSecrets, SecretKind};
 
 use super::folder::{sync_folder_at, SILENCE};
-use super::session::{open_session, ImapSession};
+use super::session::{open_session, sign_out, ImapSession};
 use super::special::{list_selectable, SpecialFolder};
-use super::{index_error, is_stopped, Progress, RunOptions, StopSignal, SyncReport};
+use super::{command, index_error, is_stopped, Progress, RunOptions, StopSignal, SyncReport};
 
 const POLL_EVERY: Duration = Duration::from_secs(5 * 60);
 const FIRST_RETRY: Duration = Duration::from_secs(5);
@@ -189,21 +189,21 @@ where
         text_chain,
         events,
         stop,
+        inbox_uid_next: None,
     };
     let mut some_folder_failed = !run.sync_all(&mut session, &mut index, &folders).await?;
+    let mut last_full_run = Instant::now();
     if !some_folder_failed {
         run.send(SyncEvent::Online).await?;
     }
     *pause = FIRST_RETRY;
 
-    let can_idle = session
-        .capabilities()
-        .await
-        .map_err(protocol_error)?
+    let can_idle = command(SILENCE, session.capabilities())
+        .await?
         .has_str("IDLE");
     while !is_stopped(run.stop) {
         let woke = if can_idle {
-            let (back, woke) = idle_inbox(session, run.stop).await?;
+            let (back, woke) = idle_inbox(session, run.stop, run.inbox_uid_next).await?;
             session = back;
             woke
         } else if sleep_or_stop(POLL_EVERY, run.stop).await {
@@ -213,7 +213,7 @@ where
         };
         match woke {
             Wake::Stopped => break,
-            Wake::NewData => {
+            Wake::NewData if !full_run_due(last_full_run.elapsed()) => {
                 let inbox: Vec<String> = folders
                     .iter()
                     .filter(|folder| folder.as_str() == INBOX || account.kind == MailKind::Gmail)
@@ -221,8 +221,10 @@ where
                     .collect();
                 some_folder_failed |= !run.sync_all(&mut session, &mut index, &inbox).await?;
             }
-            Wake::Poll => {
+            // A busy inbox wakes the loop again and again, so the poll never comes by itself.
+            Wake::NewData | Wake::Poll => {
                 let all_read = run.sync_all(&mut session, &mut index, &folders).await?;
+                last_full_run = Instant::now();
                 if all_read && some_folder_failed {
                     run.send(SyncEvent::Online).await?;
                 }
@@ -230,9 +232,19 @@ where
             }
         }
     }
-    // The server may drop the line first; everything is in the index already.
-    let _signed_out = session.logout().await;
+    sign_out(session).await;
     Ok(())
+}
+
+/// Whether every folder is owed a run: the last one is as old as the poll time.
+fn full_run_due(since_last: Duration) -> bool {
+    since_last >= POLL_EVERY
+}
+
+/// Whether the folder got mails after the run that is in the index: the run looked at it when
+/// `UIDNEXT` was `synced`, and it says `now`.
+fn arrived_since(synced: Option<u32>, now: Option<u32>) -> bool {
+    matches!((synced, now), (Some(then), Some(later)) if later > then)
 }
 
 enum Wake {
@@ -248,6 +260,8 @@ struct Run<'a> {
     text_chain: &'a Arc<TextChain>,
     events: &'a mpsc::Sender<SyncEvent>,
     stop: &'a mut StopSignal,
+    /// `UIDNEXT` of the inbox as the last run over it saw it.
+    inbox_uid_next: Option<u32>,
 }
 
 impl Run<'_> {
@@ -287,7 +301,12 @@ impl Run<'_> {
             )
             .await;
             match reported {
-                Ok(report) => self.announce(folder, &report).await?,
+                Ok(report) => {
+                    if folder.eq_ignore_ascii_case(INBOX) {
+                        self.inbox_uid_next = report.uid_next;
+                    }
+                    self.announce(folder, &report).await?;
+                }
                 Err(
                     error @ (MailError::Unreachable(_)
                     | MailError::HostNotFound(_)
@@ -369,10 +388,15 @@ fn inbox_first(mut folders: Vec<String>) -> Vec<String> {
 async fn idle_inbox(
     mut session: ImapSession,
     stop: &mut StopSignal,
+    synced_uid_next: Option<u32>,
 ) -> Result<(ImapSession, Wake), MailError> {
-    session.examine(INBOX).await.map_err(protocol_error)?;
+    let inbox = command(SILENCE, session.examine(INBOX)).await?;
+    // What came between the last run and this EXAMINE is not announced by IDLE any more.
+    if arrived_since(synced_uid_next, inbox.uid_next) {
+        return Ok((session, Wake::NewData));
+    }
     let mut handle = session.idle();
-    handle.init().await.map_err(protocol_error)?;
+    command(SILENCE, handle.init()).await?;
     let answer = {
         let (waiting, interrupt) = handle.wait();
         let answer = tokio::select! {
@@ -382,19 +406,35 @@ async fn idle_inbox(
         drop(interrupt);
         answer
     };
-    let back = handle.done().await.map_err(protocol_error)?;
+    let back = command(SILENCE, handle.done()).await?;
     let woke = match answer {
         None => Wake::Stopped,
         Some(Ok(IdleResponse::NewData(_))) => Wake::NewData,
         Some(Ok(IdleResponse::Timeout | IdleResponse::ManualInterrupt)) => Wake::Poll,
-        Some(Err(error)) => return Err(protocol_error(error)),
+        Some(Err(error)) => return Err(crate::connect::protocol_error(error)),
     };
     Ok((back, woke))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::inbox_first;
+    use std::time::Duration;
+
+    use super::{arrived_since, full_run_due, inbox_first, POLL_EVERY};
+
+    #[test]
+    fn a_busy_inbox_does_not_keep_the_other_folders_from_their_run() {
+        assert!(!full_run_due(Duration::from_secs(10)));
+        assert!(full_run_due(POLL_EVERY));
+    }
+
+    #[test]
+    fn mails_that_came_before_the_idle_began_are_noticed() {
+        assert!(arrived_since(Some(5), Some(6)));
+        assert!(!arrived_since(Some(5), Some(5)));
+        assert!(!arrived_since(None, Some(6)));
+        assert!(!arrived_since(Some(5), None));
+    }
 
     #[test]
     fn the_inbox_is_read_first_and_the_rest_keeps_the_server_order() {

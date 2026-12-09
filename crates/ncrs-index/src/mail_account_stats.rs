@@ -82,6 +82,17 @@ impl Index {
         Ok(())
     }
 
+    /// The folders last saved for `account`, each as the server's name and the name to show.
+    pub fn mail_server_folders(&self, account: &str) -> Result<Vec<(String, String)>, IndexError> {
+        let mut statement = self.connection().prepare(
+            "SELECT name, label FROM mail_server_folder WHERE account = ?1 ORDER BY name",
+        )?;
+        let folders = statement
+            .query_map([account], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(folders)
+    }
+
     fn mail_folder_stats(&self, account: &str) -> Result<Vec<MailFolderStat>, IndexError> {
         let mut statement = self.connection().prepare(
             "SELECT f.name, f.label, (
@@ -228,6 +239,7 @@ mod tests {
                 uidvalidity: 1,
                 last_uid: 2,
                 modseq: None,
+                since_months: None,
             })
             .unwrap();
 

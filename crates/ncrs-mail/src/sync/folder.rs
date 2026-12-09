@@ -20,11 +20,15 @@ use crate::connect::protocol_error;
 use crate::error::MailError;
 
 use super::session::ImapSession;
+use super::special::{list_selectable, SpecialFolder};
 use super::store::{store_mail, Body, Listed, StoreContext};
-use super::{index_error, is_stopped, Progress, RunOptions, StopSignal, SyncReport};
+use super::{command, index_error, is_stopped, Progress, RunOptions, StopSignal, SyncReport};
 
 /// Mails fetched with one command: the bodies of a batch are in memory at once.
 const BATCH: usize = 25;
+
+/// What the mails of one batch may take together; a mail bigger than that is fetched alone.
+const BATCH_BYTES: u64 = 32 * 1024 * 1024;
 
 /// How long a server may stay silent in the middle of a fetch before the run gives up. Without it
 /// a server that stops answering holds the sync forever and the reconnect never starts. It counts
@@ -67,7 +71,7 @@ pub async fn sync_folder_at(
     options: &mut RunOptions<'_>,
 ) -> Result<SyncReport, MailError> {
     let now = options.now;
-    let mailbox = session.examine(folder).await.map_err(protocol_error)?;
+    let mailbox = command(options.silence, session.examine(folder)).await?;
     let validity = mailbox
         .uid_validity
         .ok_or_else(|| MailError::Protocol("the folder has no UIDVALIDITY".to_owned()))?;
@@ -78,20 +82,43 @@ pub async fn sync_folder_at(
         .as_ref()
         .is_some_and(|saved| saved.uidvalidity != validity);
     let first_run = state.is_none() || renumbered;
-    let resumed_from = state
+    let since_months = match account.since {
+        MailSince::Months(months) => Some(months),
+        MailSince::All => None,
+    };
+    let widened = state
         .as_ref()
         .filter(|saved| saved.uidvalidity == validity)
+        .is_some_and(|saved| reaches_further(since_months, saved.since_months));
+    let resumed_from = state
+        .as_ref()
+        .filter(|saved| saved.uidvalidity == validity && !widened)
         .map_or(0, |saved| saved.last_uid);
     let gmail = account.kind == MailKind::Gmail;
 
-    let listing = list_server(session, gmail, mailbox.exists, options.silence).await?;
+    let system_labels = if gmail {
+        system_label_folders(session).await?
+    } else {
+        Vec::new()
+    };
+    let listing = list_server(
+        session,
+        gmail,
+        mailbox.exists,
+        options.silence,
+        &system_labels,
+    )
+    .await?;
     let server_uids: HashSet<u32> = listing.iter().map(|entry| entry.uid).collect();
-    let since_uids = match account.since {
-        MailSince::Months(months) if first_run => Some(search_since(session, now, months).await?),
-        MailSince::Months(_) | MailSince::All => None,
+    let since_uids = match since_months {
+        Some(months) if first_run || widened => {
+            Some(search_since(session, now, months, options.silence).await?)
+        }
+        Some(_) | None => None,
     };
     let mut report = SyncReport {
         uidvalidity_changed: renumbered,
+        uid_next: mailbox.uid_next,
         ..SyncReport::default()
     };
 
@@ -141,7 +168,7 @@ pub async fn sync_folder_at(
     };
     let total = pending.len();
     let mut done = 0;
-    for batch in pending.chunks(BATCH) {
+    for batch in batches(&pending) {
         if is_stopped(stop) {
             report.interrupted = true;
             break;
@@ -151,7 +178,8 @@ pub async fn sync_folder_at(
             .map(|entry| entry.uid.to_string())
             .collect::<Vec<_>>()
             .join(",");
-        for body in fetch_bodies(session, &uids, options.silence).await? {
+        let fetches = fetch_bodies(session, &uids, options.silence).await?;
+        for body in fetches.iter().filter_map(body_of) {
             if let Some(entry) = batch.iter().find(|entry| entry.uid == body.uid) {
                 store_mail(index, &context, entry, &body, &mut report).await?;
             }
@@ -168,7 +196,7 @@ pub async fn sync_folder_at(
     }
 
     let newest = listing.last().map_or(0, |entry| entry.uid);
-    save_state(index, account, folder, validity, newest)?;
+    save_state(index, account, folder, validity, newest, since_months)?;
     settle_places(index, &context, &server_uids, &mut report)?;
     Ok(report)
 }
@@ -179,6 +207,7 @@ fn save_state(
     folder: &str,
     validity: u32,
     last_uid: u32,
+    since_months: Option<u32>,
 ) -> Result<(), MailError> {
     index
         .save_mail_sync_state(&MailSyncState {
@@ -187,6 +216,7 @@ fn save_state(
             uidvalidity: validity,
             last_uid,
             modseq: None,
+            since_months,
         })
         .map_err(index_error)
 }
@@ -215,7 +245,7 @@ fn settle_places(
         .filter(|entry| alive_here(&entry.place))
         .map(|entry| entry.header.id)
         .collect();
-    let mut checked = HashSet::new();
+    let mut verdicts: HashMap<DocumentId, bool> = HashMap::new();
     for entry in &entries {
         let id = entry.header.id;
         if alive.contains(&id) {
@@ -226,16 +256,27 @@ fn settle_places(
             }
             continue;
         }
-        if !checked.insert(id) || entry.header.gone_since.is_some() {
-            continue;
-        }
-        let places = index.mail_places(id).map_err(index_error)?;
-        let lost = places
-            .iter()
-            .all(|place| (gmail || place.folder == folder) && !alive_here(place));
-        if lost {
-            index.mark_gone(id, now).map_err(index_error)?;
-            report.gone += 1;
+        let lost = match verdicts.get(&id) {
+            Some(&lost) => lost,
+            None => {
+                let places = index.mail_places(id).map_err(index_error)?;
+                let lost = places
+                    .iter()
+                    .all(|place| (gmail || place.folder == folder) && !alive_here(place));
+                verdicts.insert(id, lost);
+                if lost && entry.header.gone_since.is_none() {
+                    index.mark_gone(id, now).map_err(index_error)?;
+                    report.gone += 1;
+                }
+                lost
+            }
+        };
+        // Another client moved the mail: it lives in another folder now, so the dead place here
+        // would only send actions to a UID that no longer exists.
+        if !lost && !alive_here(&entry.place) {
+            index
+                .remove_location(id, &entry.place)
+                .map_err(index_error)?;
         }
     }
     Ok(())
@@ -274,19 +315,58 @@ fn refresh_labels(
     Ok(())
 }
 
+/// Whether `wanted` reaches back further than `applied` did (`None`: everything).
+fn reaches_further(wanted: Option<u32>, applied: Option<u32>) -> bool {
+    match (wanted, applied) {
+        (None, Some(_)) => true,
+        (Some(wanted_months), Some(applied_months)) => wanted_months > applied_months,
+        (Some(_) | None, None) => false,
+    }
+}
+
+/// The unread mails in groups that stay within `BATCH` mails and `BATCH_BYTES`, so a few big mails
+/// are not all in memory at once.
+fn batches<'a, 'b>(pending: &'b [&'a Listed]) -> Vec<&'b [&'a Listed]> {
+    let mut groups = Vec::new();
+    let mut rest = pending;
+    while !rest.is_empty() {
+        let mut bytes: u64 = 0;
+        let take = rest
+            .iter()
+            .take(BATCH)
+            .take_while(|entry| {
+                let next = bytes.saturating_add(entry.size);
+                let fits = bytes == 0 || next <= BATCH_BYTES;
+                if fits {
+                    bytes = next;
+                }
+                fits
+            })
+            .count()
+            .max(1);
+        let Some((group, tail)) = rest.split_at_checked(take) else {
+            break;
+        };
+        groups.push(group);
+        rest = tail;
+    }
+    groups
+}
+
 async fn list_server(
     session: &mut ImapSession,
     gmail: bool,
     exists: u32,
     silence: Duration,
+    system_labels: &[(SpecialFolder, String)],
 ) -> Result<Vec<Listed>, MailError> {
     if exists == 0 {
         return Ok(Vec::new());
     }
     let query = if gmail {
-        "(UID FLAGS X-GM-LABELS)"
+        "(UID FLAGS RFC822.SIZE X-GM-LABELS)"
     } else {
-        "(UID FLAGS)"
+        "(UID FLAGS RFC822.SIZE)"
     };
     let fetches = fetch_within(session, "1:*", query, silence).await?;
     let mut listing: Vec<Listed> = fetches
@@ -295,9 +375,15 @@ async fn list_server(
             Some(Listed {
                 uid: fetch.uid?,
                 flags: flag_text(fetch.flags()),
+                size: u64::from(fetch.size.unwrap_or(0)),
                 labels: fetch
                     .gmail_labels()
-                    .map(|labels| labels.iter().map(|label| label_folder(label)).collect())
+                    .map(|labels| {
+                        labels
+                            .iter()
+                            .map(|label| label_folder(label, system_labels))
+                            .collect()
+                    })
                     .unwrap_or_default(),
             })
         })
@@ -332,30 +418,44 @@ async fn fetch_bodies(
     session: &mut ImapSession,
     uids: &str,
     silence: Duration,
-) -> Result<Vec<Body>, MailError> {
-    let fetches = fetch_within(session, uids, "(UID INTERNALDATE BODY.PEEK[])", silence).await?;
-    Ok(fetches
-        .iter()
-        .filter_map(|fetch| {
-            Some(Body {
-                uid: fetch.uid?,
-                received: fetch.internal_date().map(|date| date.with_timezone(&Utc)),
-                raw: fetch.body()?.to_vec(),
-            })
-        })
-        .collect())
+) -> Result<Vec<Fetch>, MailError> {
+    fetch_within(session, uids, "(UID INTERNALDATE BODY.PEEK[])", silence).await
+}
+
+fn body_of(fetch: &Fetch) -> Option<Body<'_>> {
+    Some(Body {
+        uid: fetch.uid?,
+        received: fetch.internal_date().map(|date| date.with_timezone(&Utc)),
+        raw: fetch.body()?,
+    })
 }
 
 async fn search_since(
     session: &mut ImapSession,
     now: DateTime<Utc>,
     months: u32,
+    silence: Duration,
 ) -> Result<HashSet<u32>, MailError> {
     let cut = now.checked_sub_months(Months::new(months)).unwrap_or(now);
-    session
-        .uid_search(format!("SINCE {}", cut.format("%d-%b-%Y")))
-        .await
-        .map_err(protocol_error)
+    command(
+        silence,
+        session.uid_search(format!("SINCE {}", cut.format("%d-%b-%Y"))),
+    )
+    .await
+}
+
+/// The folders the server marks for the Gmail system labels. They carry the user's language
+/// (`[Gmail]/Gesendet`, `[Google Mail]/...`), so the names come from the listing.
+async fn system_label_folders(
+    session: &mut ImapSession,
+) -> Result<Vec<(SpecialFolder, String)>, MailError> {
+    let mut named = Vec::new();
+    for (name, purposes) in list_selectable(session).await? {
+        for purpose in purposes {
+            named.push((purpose, name.raw.clone()));
+        }
+    }
+    Ok(named)
 }
 
 fn flag_text<'a>(flags: impl Iterator<Item = Flag<'a>>) -> String {
@@ -387,28 +487,99 @@ fn unescaped(label: &str) -> String {
     text
 }
 
-/// The folder a Gmail label stands for: the system labels carry a backslash.
-fn label_folder(raw: &str) -> String {
+/// The folder a Gmail label stands for: the system labels carry a backslash. `system_labels` is
+/// what the server marked; the English names are only the fallback when it marked nothing.
+fn label_folder(raw: &str, system_labels: &[(SpecialFolder, String)]) -> String {
     let label = unescaped(raw);
+    let marked = |purpose: SpecialFolder, fallback: &str| {
+        system_labels
+            .iter()
+            .find(|(candidate, _name)| *candidate == purpose)
+            .map_or_else(|| fallback.to_owned(), |(_purpose, name)| name.clone())
+    };
     match label.as_str() {
         "\\Inbox" => "INBOX".to_owned(),
-        "\\Sent" => "[Gmail]/Sent Mail".to_owned(),
-        "\\Draft" => "[Gmail]/Drafts".to_owned(),
-        "\\Important" => "[Gmail]/Important".to_owned(),
-        "\\Starred" => "[Gmail]/Starred".to_owned(),
+        "\\Sent" => marked(SpecialFolder::Sent, "[Gmail]/Sent Mail"),
+        "\\Draft" => marked(SpecialFolder::Drafts, "[Gmail]/Drafts"),
+        "\\Important" => marked(SpecialFolder::Important, "[Gmail]/Important"),
+        "\\Starred" => marked(SpecialFolder::Starred, "[Gmail]/Starred"),
         _ => label,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::label_folder;
+    use super::{
+        batches, label_folder, reaches_further, Listed, SpecialFolder, BATCH, BATCH_BYTES,
+    };
 
     #[test]
     fn labels_come_out_as_the_folder_they_stand_for() {
-        assert_eq!(label_folder(r"\\Inbox"), "INBOX");
-        assert_eq!(label_folder(r"\Inbox"), "INBOX");
-        assert_eq!(label_folder(r"\\Sent"), "[Gmail]/Sent Mail");
-        assert_eq!(label_folder(r#"Muy \"Importante\""#), r#"Muy "Importante""#);
+        assert_eq!(label_folder(r"\\Inbox", &[]), "INBOX");
+        assert_eq!(label_folder(r"\Inbox", &[]), "INBOX");
+        assert_eq!(label_folder(r"\\Sent", &[]), "[Gmail]/Sent Mail");
+        assert_eq!(
+            label_folder(r#"Muy \"Importante\""#, &[]),
+            r#"Muy "Importante""#
+        );
+    }
+
+    #[test]
+    fn system_labels_follow_the_names_the_server_marked() {
+        let german = [
+            (SpecialFolder::Sent, "[Google Mail]/Gesendet".to_owned()),
+            (
+                SpecialFolder::Drafts,
+                "[Google Mail]/Entw\u{fc}rfe".to_owned(),
+            ),
+        ];
+        assert_eq!(label_folder(r"\\Sent", &german), "[Google Mail]/Gesendet");
+        assert_eq!(
+            label_folder(r"\\Draft", &german),
+            "[Google Mail]/Entw\u{fc}rfe"
+        );
+        assert_eq!(label_folder(r"\\Starred", &german), "[Gmail]/Starred");
+    }
+
+    #[test]
+    fn a_wider_since_reads_back_and_a_narrower_one_does_not() {
+        assert!(reaches_further(None, Some(3)));
+        assert!(reaches_further(Some(6), Some(3)));
+        assert!(!reaches_further(Some(3), Some(6)));
+        assert!(!reaches_further(Some(3), Some(3)));
+        assert!(!reaches_further(Some(3), None));
+        assert!(!reaches_further(None, None));
+    }
+
+    fn listed(uid: u32, size: u64) -> Listed {
+        Listed {
+            uid,
+            flags: String::new(),
+            size,
+            labels: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn batches_are_cut_by_count_and_by_bytes_and_a_huge_mail_is_alone() {
+        let small: Vec<Listed> = (1..=u32::try_from(BATCH).unwrap() + 1)
+            .map(|uid| listed(uid, 1))
+            .collect();
+        let pending: Vec<&Listed> = small.iter().collect();
+        let sizes: Vec<usize> = batches(&pending).iter().map(|group| group.len()).collect();
+        assert_eq!(sizes, [BATCH, 1]);
+
+        let mails = [
+            listed(1, BATCH_BYTES.saturating_div(2)),
+            listed(2, BATCH_BYTES.saturating_div(2) + 1),
+            listed(3, BATCH_BYTES * 3),
+            listed(4, 10),
+        ];
+        let big: Vec<&Listed> = mails.iter().collect();
+        let uids: Vec<Vec<u32>> = batches(&big)
+            .iter()
+            .map(|group| group.iter().map(|entry| entry.uid).collect())
+            .collect();
+        assert_eq!(uids, [vec![1], vec![2], vec![3], vec![4]]);
     }
 }

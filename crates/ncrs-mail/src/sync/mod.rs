@@ -3,11 +3,13 @@
 //! attachment bytes do not, the file is fetched when it is needed.
 
 use std::fmt;
+use std::future::Future;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use ncrs_index::{DocumentId, IndexError};
 
+use crate::connect::protocol_error;
 use crate::error::MailError;
 
 mod actions;
@@ -25,7 +27,7 @@ pub use actions::{
 pub use folder::{sync_folder, sync_folder_at, SILENCE};
 #[cfg(feature = "test-support")]
 pub use session::open_session_plain;
-pub use session::{open_session, ImapSession};
+pub use session::{open_session, sign_out, ImapSession};
 pub use special::{find_special_folder, list_selectable, SpecialFolder};
 pub use watch::{watch, SyncEvent};
 
@@ -34,6 +36,18 @@ pub type StopSignal = tokio::sync::watch::Receiver<bool>;
 
 pub fn is_stopped(stop: &StopSignal) -> bool {
     *stop.borrow()
+}
+
+/// One IMAP command (with its whole answer) that has to finish within `silence`: a half-open
+/// connection never answers and would hold the caller forever.
+pub(in crate::sync) async fn command<T>(
+    silence: Duration,
+    work: impl Future<Output = Result<T, async_imap::error::Error>>,
+) -> Result<T, MailError> {
+    tokio::time::timeout(silence, work)
+        .await
+        .map_err(|_elapsed| MailError::TimedOut)?
+        .map_err(protocol_error)
 }
 
 pub fn index_error(error: IndexError) -> MailError {
@@ -92,6 +106,9 @@ pub struct SyncReport {
     pub attachment_failures: Vec<AttachmentFailure>,
     /// The stop signal came before the run was done; the next run goes on from there.
     pub interrupted: bool,
+    /// The `UIDNEXT` the folder had when the run looked at it: what arrived later is not in this
+    /// run.
+    pub uid_next: Option<u32>,
 }
 
 impl SyncReport {
