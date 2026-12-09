@@ -94,6 +94,7 @@ fn changes_files(message: &Message) -> bool {
         | Message::SendByMail
         | Message::Panel(PanelMessage::RenameStart)
         | Message::Ops(OpsMessage::FileDropped(_))
+        | Message::Ops(OpsMessage::Trash(TrashMessage::Restore | TrashMessage::RestoreLast))
         | Message::FilingView(ncrs_filing_view::Message::File(_))
         | Message::Notes(
             ncrs_notes::Message::NewNote
