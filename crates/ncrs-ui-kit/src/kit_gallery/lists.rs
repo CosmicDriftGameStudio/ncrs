@@ -273,6 +273,7 @@ fn the_worktree_lines_look_the_same() {
                 changes,
                 chosen,
                 on_press: (),
+                on_double_press: (),
             },
             LANGUAGE,
             &p,

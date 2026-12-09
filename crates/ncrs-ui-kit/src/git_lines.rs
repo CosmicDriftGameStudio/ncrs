@@ -3,7 +3,7 @@
 //! a commit are called when a local branch and its remote are the same place.
 
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, LineDash, Path, Stroke};
-use iced::widget::{button, container, row, text, Space};
+use iced::widget::{button, container, mouse_area, row, text, Space};
 use iced::{alignment, mouse, Color, Element, Length, Point, Rectangle, Renderer, Theme};
 use ncrs_i18n::{fill_template, Language, Msg};
 
@@ -193,6 +193,8 @@ pub struct WorktreeLine<M> {
     pub changes: u32,
     pub chosen: bool,
     pub on_press: M,
+    /// Opens the worktree.
+    pub on_double_press: M,
 }
 
 /// The name after the branch symbol.
@@ -278,7 +280,16 @@ pub fn worktree_line<'a, M: Clone + 'a>(
     .extend(merged.then(|| small(lang.text(Msg::GitViewWorktreeMerged).to_owned(), dim).into()))
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
-    button(container(content).clip(true).center_y(Length::Fill))
+    // A button captures the press, so the double click is read inside it.
+    let clicks = mouse_area(
+        container(content)
+            .clip(true)
+            .width(Length::Fill)
+            .center_y(Length::Fill),
+    )
+    .on_press(line.on_press.clone())
+    .on_double_click(line.on_double_press);
+    button(clicks)
         .on_press(line.on_press)
         .width(Length::Fill)
         .height(size::ROW_TALL)
@@ -487,10 +498,37 @@ mod tests {
             changes: 0,
             chosen: false,
             on_press: (),
+            on_double_press: (),
         };
         assert_eq!(
             worktree_title(&line, Language::English),
             "detached at 9aeef74"
         );
+    }
+
+    #[test]
+    fn a_click_on_a_worktree_line_presses_and_a_second_one_opens() {
+        let line = WorktreeLine {
+            state: WorktreeState::Other,
+            branch: "fix/space".to_owned(),
+            folder: "space-run".to_owned(),
+            ahead: 0,
+            behind: 0,
+            changes: 0,
+            chosen: false,
+            on_press: "press",
+            on_double_press: "open",
+        };
+        let palette = crate::palette::ThemePreset::Cosmic.palette();
+        let mut simulator = iced_test::Simulator::with_size(
+            iced::Settings::default(),
+            iced::Size::new(400.0, 40.0),
+            worktree_line(line, Language::English, &palette),
+        );
+        simulator.point_at(Point::new(200.0, 20.0));
+        let _ = simulator.simulate(iced_test::simulator::click());
+        let _ = simulator.simulate(iced_test::simulator::click());
+        let messages: Vec<&str> = simulator.into_messages().collect();
+        assert_eq!(messages, ["press", "press", "open"]);
     }
 }

@@ -171,6 +171,8 @@ winit = { version = "0.30", default-features = false }
 # winit 0.30 references the private CGS API (see vendor/winit/NCRS-PATCH.md).
 [patch.crates-io]
 winit = { path = "vendor/winit" }
+# A text field misses a modifier held when it appears (vendor/iced_widget/NCRS-PATCH.md).
+iced_widget = { path = "vendor/iced_widget" }
 
 # Line tables are enough for backtraces; full debug info makes every link slower.
 # Dependencies are optimised because the snapshot tests render with tiny-skia,

@@ -302,6 +302,7 @@ fn worktree_row_of<'a>(
             changes: u32::try_from(worktree.wip).unwrap_or(u32::MAX),
             chosen,
             on_press: Message::SidebarPressed(index),
+            on_double_press: Message::SidebarDoublePressed(index),
         },
         ctx.lang,
         ctx.palette,

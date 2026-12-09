@@ -49,7 +49,8 @@ impl BulkAction {
 pub struct Facts {
     /// A linked worktree of another repository in the list: never touched.
     pub is_worktree: bool,
-    pub changed: usize,
+    /// Changed tracked files; untracked ones do not stop a pull, git refuses by itself when one is in the way.
+    pub tracked_changes: usize,
     /// `None` when HEAD is detached.
     pub branch: Option<String>,
     pub default_branch: Option<String>,
@@ -62,7 +63,7 @@ impl Facts {
     pub fn of(summary: &RepoSummary, is_worktree: bool) -> Self {
         Self {
             is_worktree,
-            changed: summary.changed,
+            tracked_changes: summary.changed.saturating_sub(summary.untracked),
             branch: summary.branch.clone(),
             default_branch: summary.default_branch.clone(),
             ahead: summary.ahead,
@@ -112,8 +113,8 @@ pub fn plan_for(action: BulkAction, facts: &Facts) -> Plan {
     if facts.is_worktree {
         return Plan::Skip(SkipReason::Worktree);
     }
-    if action != BulkAction::Fetch && facts.changed > 0 {
-        return Plan::Skip(SkipReason::LocalChanges(facts.changed));
+    if action != BulkAction::Fetch && facts.tracked_changes > 0 {
+        return Plan::Skip(SkipReason::LocalChanges(facts.tracked_changes));
     }
     if action != BulkAction::Fetch && facts.branch.is_none() {
         return Plan::Skip(SkipReason::DetachedHead);
@@ -424,13 +425,27 @@ mod tests {
     fn facts() -> Facts {
         Facts {
             is_worktree: false,
-            changed: 0,
+            tracked_changes: 0,
             branch: Some("main".to_owned()),
             default_branch: Some("main".to_owned()),
             ahead: 0,
             behind: 0,
             has_upstream: true,
         }
+    }
+
+    #[test]
+    fn untracked_files_alone_do_not_stop_a_pull() {
+        let summary = RepoSummary {
+            branch: Some("main".to_owned()),
+            default_branch: Some("main".to_owned()),
+            has_upstream: true,
+            changed: 2,
+            untracked: 2,
+            ..RepoSummary::default()
+        };
+        let facts = Facts::of(&summary, false);
+        assert_eq!(plan_for(BulkAction::PullFastForward, &facts), Plan::Run);
     }
 
     #[test]
@@ -453,7 +468,7 @@ mod tests {
     #[test]
     fn local_changes_stop_everything_but_a_fetch() {
         let dirty = Facts {
-            changed: 3,
+            tracked_changes: 3,
             ..facts()
         };
         assert_eq!(plan_for(BulkAction::Fetch, &dirty), Plan::Run);
@@ -609,7 +624,7 @@ mod tests {
     fn a_push_ignores_worktrees_and_local_changes() {
         let worktree = Facts {
             is_worktree: true,
-            changed: 5,
+            tracked_changes: 5,
             ahead: 1,
             ..facts()
         };
