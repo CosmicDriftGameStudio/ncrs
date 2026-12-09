@@ -169,10 +169,7 @@ fn one_row<'a>(
     };
     let (name, path, chip) = match &row.kind {
         RowKind::Worktree(branch) => (
-            row.path.file_name().map_or_else(
-                || row.path.display().to_string(),
-                |name| name.to_string_lossy().into_owned(),
-            ),
+            crate::rows::folder_name(&row.path),
             row.path
                 .parent()
                 .map_or_else(String::new, |parent| shown_path(parent, ctx.home)),

@@ -6,7 +6,7 @@ use std::path::Path;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_space::{CatalogId, RunLog, Skip};
 
-use crate::rows::{DisplayRow, RowKind};
+use crate::rows::{folder_name, DisplayRow, RowKind};
 use crate::texts::skip_text;
 
 /// The kind of folder, as the plural noun of the sentence.
@@ -21,13 +21,6 @@ fn kind_msg(rows: &[DisplayRow], path: &Path) -> Msg {
         Some(RowKind::Worktree(_)) => Msg::SpacePaneKindWorktrees,
         _ => Msg::SpacePaneKindFolders,
     }
-}
-
-fn folder_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
 }
 
 /// The sentences about the skipped folders, in the order the run met them. Folders of one kind

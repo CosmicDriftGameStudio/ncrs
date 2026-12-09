@@ -64,13 +64,18 @@ impl DisplayRow {
         match &self.kind {
             RowKind::Worktree(branch) => branch.clone(),
             RowKind::Catalog(_) | RowKind::Downloads | RowKind::BigFolder | RowKind::Place(_) => {
-                self.path.file_name().map_or_else(
-                    || self.path.display().to_string(),
-                    |name| name.to_string_lossy().into_owned(),
-                )
+                folder_name(&self.path)
             }
         }
     }
+}
+
+/// The last part of the path, or the whole path when it has none.
+pub fn folder_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 /// One stop of the keyboard in the list.

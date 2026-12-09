@@ -789,7 +789,7 @@ pub fn scan_without_deleted(scan: &Scan, result: &ResultState) -> Scan {
         if let Some(root) = next
             .worktree_roots
             .iter_mut()
-            .find(|root| entry.path.starts_with(&root.folder))
+            .find(|root| entry.path.parent() == Some(root.folder.as_path()))
         {
             for count in [&mut root.total, &mut root.merged] {
                 count.count = count.count.saturating_sub(1);
