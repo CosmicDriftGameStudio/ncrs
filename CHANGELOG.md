@@ -4,6 +4,22 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.3] — 2026-12-09
+
+### Fixed
+
+- A click on a worktree in the Git tab opened it in a tab of its own at once.
+  A click now selects the row, a double click or `Enter` opens it, and
+  `Cmd+Backspace` (`Ctrl+Backspace` on Linux and Windows) asks to remove the
+  worktree you clicked.
+- Pulling or switching many repositories in the Repos tab skipped every
+  repository with an untracked file, such as a `.DS_Store`. Only changed tracked
+  files stop it now; when an untracked file is in the way, git stops by itself
+  and the row shows why.
+- A text field opened with a shortcut, such as Go to folder with `Cmd+G`, typed
+  the letter when you pressed `Cmd+V`, `Cmd+C` or `Cmd+A` without releasing
+  `Cmd` first. Same with `Ctrl` on Linux and Windows.
+
 ## [2.0.2] — 2026-12-07
 
 ### Changed
