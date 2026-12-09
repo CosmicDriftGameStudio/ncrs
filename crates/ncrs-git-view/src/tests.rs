@@ -12,6 +12,7 @@ use ncrs_ui_kit::git_rows::{CommitColumn, CommitColumns, COMMIT_COLUMN_MAX};
 
 use ncrs_ui_kit::splitter::{Direction, Step};
 
+use crate::actions::{Dialog, Question};
 use crate::keys::KeyContext;
 use crate::panes::Split;
 use crate::state::{remote_groups, Area, Fold, Section, SidebarItem, Subject};
@@ -494,15 +495,32 @@ fn a_focused_splitter_moves_by_16_and_with_shift_by_64() {
 }
 
 #[test]
-fn a_click_on_a_worktree_asks_for_the_same_tab_as_enter() {
+fn a_click_on_a_worktree_only_selects_it_and_a_double_click_opens_it() {
     let mut state = opened(&["aaaaaaa"], 0);
     let position = state
         .sidebar_items()
         .iter()
         .position(|item| *item == SidebarItem::Worktree(1))
         .expect("second worktree listed");
+    assert_eq!(send(&mut state, Message::SidebarPressed(position)), None);
+    assert_eq!(state.sidebar_cursor, position);
+    let delete = pressed(
+        Key::Named(Named::Backspace),
+        Modifiers::COMMAND,
+        KeyContext {
+            area: Area::Sidebar,
+            ..KeyContext::default()
+        },
+    )
+    .expect("the delete key is bound");
+    send(&mut state, delete);
+    assert!(matches!(
+        &state.actions.dialog,
+        Some(Dialog::Ask(Question::RemoveWorktree { path, .. }))
+            if path == Path::new("/repo-feature")
+    ));
     assert_eq!(
-        send(&mut state, Message::SidebarPressed(position)),
+        send(&mut state, Message::SidebarDoublePressed(position)),
         Some(Action::OpenWorktreeTab(PathBuf::from("/repo-feature")))
     );
 }

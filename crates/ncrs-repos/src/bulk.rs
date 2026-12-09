@@ -49,7 +49,8 @@ impl BulkAction {
 pub struct Facts {
     /// A linked worktree of another repository in the list: never touched.
     pub is_worktree: bool,
-    pub changed: usize,
+    /// Changed tracked files; untracked ones do not stop a pull, git refuses by itself when one is in the way.
+    pub tracked_changes: usize,
     /// `None` when HEAD is detached.
     pub branch: Option<String>,
     pub default_branch: Option<String>,
@@ -62,7 +63,7 @@ impl Facts {
     pub fn of(summary: &RepoSummary, is_worktree: bool) -> Self {
         Self {
             is_worktree,
-            changed: summary.changed,
+            tracked_changes: summary.changed.saturating_sub(summary.untracked),
             branch: summary.branch.clone(),
             default_branch: summary.default_branch.clone(),
             ahead: summary.ahead,
@@ -112,8 +113,8 @@ pub fn plan_for(action: BulkAction, facts: &Facts) -> Plan {
     if facts.is_worktree {
         return Plan::Skip(SkipReason::Worktree);
     }
-    if action != BulkAction::Fetch && facts.changed > 0 {
-        return Plan::Skip(SkipReason::LocalChanges(facts.changed));
+    if action != BulkAction::Fetch && facts.tracked_changes > 0 {
+        return Plan::Skip(SkipReason::LocalChanges(facts.tracked_changes));
     }
     if action != BulkAction::Fetch && facts.branch.is_none() {
         return Plan::Skip(SkipReason::DetachedHead);
@@ -216,13 +217,15 @@ pub struct Executed {
     pub after: Option<Reading>,
 }
 
-/// The last line of git's output, trimmed; what the log shows.
+/// What the log shows of git's output, trimmed: its first `error:` or `fatal:`
+/// line, else its last line. After an error git adds hints and "Aborting".
 pub fn last_line(output: &str) -> String {
-    output
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
+    let mut lines = output.lines().map(str::trim);
+    let said = |line: &&str| line.starts_with("error:") || line.starts_with("fatal:");
+    lines
+        .clone()
+        .find(said)
+        .or_else(|| lines.rfind(|line| !line.is_empty()))
         .unwrap_or_default()
         .to_owned()
 }
@@ -424,13 +427,27 @@ mod tests {
     fn facts() -> Facts {
         Facts {
             is_worktree: false,
-            changed: 0,
+            tracked_changes: 0,
             branch: Some("main".to_owned()),
             default_branch: Some("main".to_owned()),
             ahead: 0,
             behind: 0,
             has_upstream: true,
         }
+    }
+
+    #[test]
+    fn untracked_files_alone_do_not_stop_a_pull() {
+        let summary = RepoSummary {
+            branch: Some("main".to_owned()),
+            default_branch: Some("main".to_owned()),
+            has_upstream: true,
+            changed: 2,
+            untracked: 2,
+            ..RepoSummary::default()
+        };
+        let facts = Facts::of(&summary, false);
+        assert_eq!(plan_for(BulkAction::PullFastForward, &facts), Plan::Run);
     }
 
     #[test]
@@ -453,7 +470,7 @@ mod tests {
     #[test]
     fn local_changes_stop_everything_but_a_fetch() {
         let dirty = Facts {
-            changed: 3,
+            tracked_changes: 3,
             ..facts()
         };
         assert_eq!(plan_for(BulkAction::Fetch, &dirty), Plan::Run);
@@ -574,6 +591,76 @@ mod tests {
     }
 
     #[test]
+    fn an_untracked_file_in_the_way_stops_the_switch_and_stays_as_it_was() {
+        let (directory, _) = repo_on_feature();
+        let root = directory.path();
+        git(root, &["checkout", "-q", "main"]);
+        std::fs::write(root.join("notes.txt"), "on main").unwrap();
+        git(root, &["add", "notes.txt"]);
+        git(root, &["commit", "-q", "-m", "notes"]);
+        git(root, &["checkout", "-q", "feature"]);
+        std::fs::write(root.join("notes.txt"), "mine, untracked").unwrap();
+        let before = summary::read(root, &Arc::default())
+            .summary()
+            .unwrap()
+            .clone();
+        assert_eq!((before.changed, before.untracked), (1, 1));
+
+        let outcome = switch(root, &before);
+
+        assert!(
+            matches!(&outcome, Outcome::Failed { last_line } if last_line.contains("untracked")),
+            "{outcome:?}"
+        );
+        assert_eq!(git(root, &["symbolic-ref", "--short", "HEAD"]), "feature");
+        assert_eq!(
+            std::fs::read_to_string(root.join("notes.txt")).unwrap(),
+            "mine, untracked"
+        );
+    }
+
+    #[test]
+    fn an_untracked_file_in_the_way_stops_the_pull_and_stays_as_it_was() {
+        let (origin, _) = repo_on_feature();
+        git(origin.path(), &["checkout", "-q", "main"]);
+        let clone = tempfile::tempdir().unwrap();
+        let root = clone.path();
+        git(
+            root,
+            &["clone", "-q", &origin.path().to_string_lossy(), "."],
+        );
+        std::fs::write(origin.path().join("notes.txt"), "on main").unwrap();
+        git(origin.path(), &["add", "notes.txt"]);
+        git(origin.path(), &["commit", "-q", "-m", "notes"]);
+        std::fs::write(root.join("notes.txt"), "mine, untracked").unwrap();
+        let head = git(root, &["rev-parse", "HEAD"]);
+        let before = summary::read(root, &Arc::default())
+            .summary()
+            .unwrap()
+            .clone();
+
+        let outcome = execute(
+            BulkAction::PullFastForward,
+            root,
+            &before,
+            false,
+            0,
+            &Arc::default(),
+        )
+        .outcome;
+
+        assert!(
+            matches!(&outcome, Outcome::Failed { last_line } if last_line.contains("untracked")),
+            "{outcome:?}"
+        );
+        assert_eq!(git(root, &["rev-parse", "HEAD"]), head);
+        assert_eq!(
+            std::fs::read_to_string(root.join("notes.txt")).unwrap(),
+            "mine, untracked"
+        );
+    }
+
+    #[test]
     fn a_head_detached_after_the_last_read_stays_where_it_is() {
         let (directory, before) = repo_on_feature();
         let root = directory.path();
@@ -609,7 +696,7 @@ mod tests {
     fn a_push_ignores_worktrees_and_local_changes() {
         let worktree = Facts {
             is_worktree: true,
-            changed: 5,
+            tracked_changes: 5,
             ahead: 1,
             ..facts()
         };
@@ -704,7 +791,7 @@ mod tests {
                 git_output: "fatal: bad\n\nhint: look\n".to_owned()
             }),
             Outcome::Failed {
-                last_line: "hint: look".to_owned()
+                last_line: "fatal: bad".to_owned()
             }
         );
         assert!(matches!(

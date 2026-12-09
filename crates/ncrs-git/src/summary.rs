@@ -25,6 +25,8 @@ pub struct RepoSummary {
     pub has_upstream: bool,
     /// Changed and untracked paths, ignored ones left out.
     pub changed: usize,
+    /// Of `changed`, the untracked paths.
+    pub untracked: usize,
     /// The last fetch, from the time of `FETCH_HEAD`.
     pub fetched_at: Option<SystemTime>,
     /// The linked worktrees; the main one is the repository itself.
@@ -75,10 +77,16 @@ pub fn repo_summary(
             .and_then(Result::ok)
             .is_some_and(|tracking| repository.find_reference(&tracking).is_ok())
     });
-    let changed = crate::status(root, stop)?
-        .entries
-        .values()
-        .filter(|state| **state != crate::FileState::Ignored)
+    let status = crate::status(root, stop)?;
+    let counted = || {
+        status
+            .entries
+            .values()
+            .filter(|state| **state != crate::FileState::Ignored)
+    };
+    let changed = counted().count();
+    let untracked = counted()
+        .filter(|state| **state == crate::FileState::Untracked)
         .count();
     let mut worktrees = Vec::new();
     for proxy in repository.worktrees().map_err(GitError::read)? {
@@ -113,6 +121,7 @@ pub fn repo_summary(
         behind,
         has_upstream,
         changed,
+        untracked,
         fetched_at: last_fetch(root),
         worktrees,
         main_worktree,

@@ -43,6 +43,8 @@ pub enum Message {
     /// Enter in the filter field: back to the list.
     FilterSubmit,
     SidebarPressed(usize),
+    /// A double click on a sidebar row: a worktree row opens its tab.
+    SidebarDoublePressed(usize),
     CommitPressed(usize),
     FilePressed(usize),
     /// A folder row of the file tree: the pane gets the focus.

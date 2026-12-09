@@ -106,6 +106,17 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::SidebarPressed(index) => {
             state.area = Area::Sidebar;
             state.sidebar_cursor = index;
+            if matches!(
+                state.sidebar_items().get(index),
+                Some(SidebarItem::Worktree(_))
+            ) {
+                return quiet(Task::none());
+            }
+            activate_sidebar(state, index)
+        }
+        Message::SidebarDoublePressed(index) => {
+            state.area = Area::Sidebar;
+            state.sidebar_cursor = index;
             activate_sidebar(state, index)
         }
         Message::CommitPressed(row) => {
