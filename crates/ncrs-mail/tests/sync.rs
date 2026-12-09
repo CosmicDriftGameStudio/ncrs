@@ -713,3 +713,119 @@ async fn a_server_that_never_answers_examine_ends_the_run_with_a_timeout() {
 
     assert!(matches!(outcome, Err(MailError::TimedOut)), "{outcome:?}");
 }
+
+mod actions_validity {
+    use ncrs_index::MailPlace;
+    use ncrs_mail::{
+        find_place_by_message_id, mark_seen, move_to, open_session_plain, Credential, ImapSession,
+    };
+
+    use super::{account, fake_mail, FakeFolder, FakeImap, MailKind, WAIT};
+
+    /// A server whose INBOX has the validity 7, and a session on it.
+    async fn server_and_session() -> (FakeImap, ImapSession) {
+        let server = FakeImap::start().await;
+        server.set_folder(
+            "INBOX",
+            FakeFolder {
+                validity: 7,
+                mails: vec![fake_mail(3, b"Subject: x\r\n\r\nbody\r\n")],
+            },
+        );
+        let session = open_session_plain(
+            server.address(),
+            &account(MailKind::Imap, false),
+            &Credential::AppPassword("pw"),
+            WAIT,
+        )
+        .await
+        .unwrap();
+        (server, session)
+    }
+
+    fn place(validity: u32) -> MailPlace {
+        MailPlace {
+            account: "anna".to_owned(),
+            folder: "INBOX".to_owned(),
+            uidvalidity: validity,
+            uid: 3,
+        }
+    }
+
+    fn changes_a_mail(command: &str) -> bool {
+        ["UID STORE", "UID COPY", "UID MOVE"]
+            .iter()
+            .any(|prefix| command.starts_with(prefix))
+    }
+
+    #[tokio::test]
+    async fn marking_seen_in_a_renumbered_folder_touches_no_mail() {
+        let (server, mut session) = server_and_session().await;
+
+        let result = mark_seen(&mut session, &place(6)).await;
+
+        assert!(result.is_err());
+        assert!(!server.take_log().iter().any(|line| changes_a_mail(line)));
+    }
+
+    #[tokio::test]
+    async fn moving_from_a_renumbered_folder_touches_no_mail() {
+        let (server, mut session) = server_and_session().await;
+
+        let result = move_to(&mut session, &place(6), "Archive").await;
+
+        assert!(result.is_err());
+        assert!(!server.take_log().iter().any(|line| changes_a_mail(line)));
+    }
+
+    #[tokio::test]
+    async fn an_action_in_an_unchanged_folder_reaches_the_mail() {
+        let (server, mut session) = server_and_session().await;
+
+        let _answer = mark_seen(&mut session, &place(7)).await;
+
+        assert!(server.take_log().iter().any(|line| changes_a_mail(line)));
+    }
+
+    #[tokio::test]
+    async fn the_place_after_a_move_carries_the_validity_and_uid_of_the_new_folder() {
+        let (server, mut session) = server_and_session().await;
+        server.set_folder(
+            "Archive",
+            FakeFolder {
+                validity: 9,
+                mails: vec![fake_mail(12, b"Subject: x\r\n\r\nbody\r\n")],
+            },
+        );
+
+        let found =
+            find_place_by_message_id(&mut session, "anna", "Archive", "<1@example.org>").await;
+
+        assert_eq!(
+            found.unwrap(),
+            Some(MailPlace {
+                account: "anna".to_owned(),
+                folder: "Archive".to_owned(),
+                uidvalidity: 9,
+                uid: 12,
+            })
+        );
+    }
+
+    #[tokio::test]
+    async fn a_mail_the_folder_does_not_hold_has_no_place() {
+        let (server, mut session) = server_and_session().await;
+        server.set_folder(
+            "Archive",
+            FakeFolder {
+                validity: 9,
+                mails: Vec::new(),
+            },
+        );
+
+        let found =
+            find_place_by_message_id(&mut session, "anna", "Archive", "<1@example.org>").await;
+
+        assert_eq!(found.unwrap(), None);
+    }
+}

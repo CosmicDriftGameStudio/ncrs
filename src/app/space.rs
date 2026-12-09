@@ -183,17 +183,25 @@ impl App {
                         };
                         (run.refused.len(), reason)
                     });
-                    (run.gone, failed, run.batch, run.batch_error)
+                    (run.gone, failed, run.batch, run.batch_error, run.purged)
                 })
                 .await
-                .unwrap_or_else(|failure| (Vec::new(), Some((1, failure.to_string())), None, None))
+                .unwrap_or_else(|failure| {
+                    (
+                        Vec::new(),
+                        Some((1, failure.to_string())),
+                        None,
+                        None,
+                        false,
+                    )
+                })
             },
-            move |(paths, failed, batch, batch_error)| Message::SpaceTrashed {
+            move |(paths, failed, batch, batch_error, purged)| Message::SpaceTrashed {
                 paths,
                 failed,
                 batch,
                 batch_error,
-                emptied: empty_after,
+                emptied: purged,
             },
         )
     }

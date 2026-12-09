@@ -196,8 +196,9 @@ impl SortingAccess {
     }
 
     pub(super) fn kinds(&self, index: &Index) -> Kinds {
+        let read_in = self.snapshots.generation();
         let kinds = Kinds::new(Arc::clone(index.kinds()), self.own.kind_language);
-        self.snapshots.remember_kinds(&kinds);
+        self.snapshots.remember_kinds(read_in, &kinds);
         kinds
     }
 

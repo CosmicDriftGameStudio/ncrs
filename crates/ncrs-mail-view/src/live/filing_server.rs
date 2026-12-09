@@ -125,28 +125,46 @@ impl MailServer for LiveSource {
         place: &MailPlace,
         to_folder: &str,
     ) -> Result<Option<MailPlace>, MailServerError> {
-        self.on_place(place, async |session, chosen| {
+        let index = self.index().map_err(|error| source_failed(&error))?;
+        let document = document_at(&index, place)?;
+        let message_id = match document {
+            Some(found) => index
+                .mail_header(found)
+                .map_err(|error| index_failed(&error))?
+                .and_then(|header| header.message_id),
+            None => None,
+        };
+        let moved_to = self.on_place(place, async |session, chosen| {
             ncrs_mail::move_to(session, chosen, to_folder)
                 .await
-                .map_err(|error| server_error(&error))
+                .map_err(|error| server_error(&error))?;
+            // The mail is moved by now: a failing look-up must not turn that into a failure; the
+            // undo then finds the place through the index after the next sync.
+            let Some(wanted_id) = message_id.as_deref() else {
+                return Ok(None);
+            };
+            Ok(
+                ncrs_mail::find_place_by_message_id(session, &chosen.account, to_folder, wanted_id)
+                    .await
+                    .ok()
+                    .flatten(),
+            )
         })?;
         // As `move_to` of the tab does: the mail left the folder, so the next sync must not see
         // it there as gone and somewhere else as new.
-        let index = self.index().map_err(|error| source_failed(&error))?;
-        if let Some(mail) = document_at(&index, place)? {
+        if let Some(found) = document {
             let places = index
-                .mail_places(mail)
+                .mail_places(found)
                 .map_err(|error| index_failed(&error))?;
-            for left in places
-                .iter()
-                .filter(|found| found.account == place.account && found.folder == place.folder)
-            {
+            for left in places.iter().filter(|candidate| {
+                candidate.account == place.account && candidate.folder == place.folder
+            }) {
                 index
-                    .remove_location(mail, left)
+                    .remove_location(found, left)
                     .map_err(|error| index_failed(&error))?;
             }
         }
-        Ok(None)
+        Ok(moved_to)
     }
 }
 

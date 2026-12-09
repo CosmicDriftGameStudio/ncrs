@@ -344,9 +344,7 @@ fn settle_moved(
             .is_none_or(|root| {
                 item.to.starts_with(&root.given) || item.to.starts_with(&root.resolved)
             });
-        if lands_in_target && run_steps::is_sorting(info.as_ref()) {
-            index.mark_document_filed(id)?;
-        } else if lands_in_target {
+        if lands_in_target {
             index.set_document_status(id, DocumentStatus::Filed)?;
         }
     }
@@ -572,13 +570,7 @@ pub fn undo_with_trash(
         // Fails when the folder is not empty, which is what keeps it.
         let _best_effort = fs::remove_dir(&folder);
     }
-    let none_waits = index
-        .journal_items(batch)?
-        .iter()
-        .all(|item| item.state != JournalState::Moved && !is_undecided_stay(item));
-    if none_waits {
-        index.mark_batch_undone(batch)?;
-    }
+    stayed::mark_undone_when_none_waits(index, batch)?;
     Ok(report)
 }
 

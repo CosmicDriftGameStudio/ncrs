@@ -358,13 +358,15 @@ fn end_archive_write(
 }
 
 /// Unpacks each archive next to itself. One that fails does not stop the
-/// others; the failure is the result only when none could be unpacked.
+/// others, but a stop from `progress` ends the run; the failure is the
+/// result only when none could be unpacked.
 fn extract_all_here(
     archives: &[PathBuf],
     progress: &mut impl fs::transfer::Progress,
 ) -> std::io::Result<fs::archive::WriteReport> {
     let mut report = fs::archive::WriteReport::default();
     for archive in archives {
+        progress.keep_going()?;
         match fs::archive::extract_here(archive, progress) {
             Ok(done) => {
                 report.entries += done.written;
@@ -406,6 +408,41 @@ mod tests {
         assert!(report.placed.is_some());
         assert_eq!(report.placed, Some(root.path().join("b.txt")));
         assert!(root.path().join("b.txt").is_file());
+    }
+
+    struct StopsAfterFirstAdvance {
+        stopped: bool,
+    }
+
+    impl fs::transfer::Progress for StopsAfterFirstAdvance {
+        fn advanced(&mut self, _done: usize, _total: usize) -> std::io::Result<()> {
+            self.stopped = true;
+            Ok(())
+        }
+
+        fn keep_going(&mut self) -> std::io::Result<()> {
+            if self.stopped {
+                return Err(std::io::Error::other("stopped"));
+            }
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_stop_from_the_progress_ends_the_run_before_the_next_archive() {
+        let root = tempfile::tempdir().unwrap();
+        let first = root.path().join("a.zip");
+        write_archive(&first, &[Item::File("a.txt", b"1")]);
+        let second = root.path().join("b.zip");
+        write_archive(&second, &[Item::File("b.txt", b"2")]);
+
+        let outcome = extract_all_here(
+            &[first, second],
+            &mut StopsAfterFirstAdvance { stopped: false },
+        );
+
+        outcome.unwrap_err();
+        assert!(!root.path().join("b.txt").exists());
     }
 
     #[test]

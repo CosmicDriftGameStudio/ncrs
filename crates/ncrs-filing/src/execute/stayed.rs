@@ -40,6 +40,25 @@ pub fn is_undecided_stay(item: &JournalItem) -> bool {
     item.state == JournalState::UndoSkipped && item.reason.as_deref() != Some(KEPT_REASON)
 }
 
+/// Whether a file of the batch still waits: to go back, or for the user's decision.
+fn none_waits(index: &Index, batch: BatchId) -> Result<bool, ExecuteError> {
+    Ok(index
+        .journal_items(batch)?
+        .iter()
+        .all(|item| item.state != JournalState::Moved && !is_undecided_stay(item)))
+}
+
+/// The batch counts as undone once no file of it is left to go back or to decide about.
+pub(in crate::execute) fn mark_undone_when_none_waits(
+    index: &Index,
+    batch: BatchId,
+) -> Result<(), ExecuteError> {
+    if none_waits(index, batch)? {
+        index.mark_batch_undone(batch)?;
+    }
+    Ok(())
+}
+
 /// "Name (2).pdf" beside `path`, the first of "(2)", "(3)", … that is free.
 pub fn free_name_beside(path: &Path) -> PathBuf {
     let stem = path
@@ -72,7 +91,7 @@ pub fn keep_stayed(index: &Index, batch: BatchId, item: &JournalItem) -> Result<
 }
 
 /// Puts a file that stayed back at its old place although it changed or the place is taken.
-/// Returns why it could not, as text, when it could not; nothing is replaced then.
+/// Returns why it could not, as text, when it could not; a file that was replaced is back then.
 pub fn put_back_stayed(
     index: &Index,
     batch: BatchId,
@@ -96,35 +115,51 @@ pub fn put_back_stayed(
     if fs::symlink_metadata(&item.to).is_err() {
         return Ok(Some(SkipReason::SourceMissing.text()));
     }
+    let mut replaced = None;
     let place = match how {
         PutBack::NextTo => free_name_beside(&item.from),
         PutBack::ReplaceExisting => {
             if fs::symlink_metadata(&item.from).is_ok() {
-                if let Err(detail) = trash.trash(&item.from) {
-                    return Ok(Some(detail));
+                let Some(root) = roots.iter().find(|root| item.from.starts_with(root)) else {
+                    return Ok(Some(SkipReason::OutsideLocation.text()));
+                };
+                let name = index
+                    .batch_info(batch)?
+                    .and_then(|found| found.name)
+                    .unwrap_or_default();
+                let trashed = trash_replaced(index, &name, root, &item.from, trash)?;
+                if let Some(reason) = trashed.refused {
+                    return Ok(Some(reason.text()));
                 }
+                replaced = Some(trashed.batch);
             }
             item.from.clone()
         }
     };
-    if let Some(parent) = place.parent() {
-        if let Err(err) = fs::create_dir_all(parent) {
-            return Ok(Some(err.to_string()));
+    let moved = match place.parent().map(fs::create_dir_all) {
+        Some(Err(err)) => Err(err.to_string()),
+        _ => transfer_to(&item.to, &place, &Move, &mut Counting, OnConflict::Fail)
+            .map_err(|err| err.to_string()),
+    };
+    if let Err(detail) = moved {
+        // The file that was replaced goes back, so a failed put-back loses nothing.
+        if let Some(trashed) = replaced {
+            undo_with_trash(index, trashed, &roots, Some(trash), None)?;
         }
+        return Ok(Some(detail));
     }
-    if let Err(err) = transfer_to(&item.to, &place, &Move, &mut Counting, OnConflict::Fail) {
-        return Ok(Some(err.to_string()));
+    if let Some(trashed) = replaced {
+        // The undo of the run then takes the replaced file back out of the trash.
+        let run = index
+            .batch_info(batch)?
+            .and_then(|found| found.run)
+            .unwrap_or(batch);
+        index.join_run(trashed, run)?;
     }
     repoint(index, item.document_id, item.duplicate, &item.to, &place)?;
     ask_again_about_filed_document(index, item)?;
     index.set_journal_state(batch, item.seq, JournalState::Undone, None)?;
-    let none_waits = index
-        .journal_items(batch)?
-        .iter()
-        .all(|listed| !matches!(listed.state, JournalState::Moved) && !is_undecided_stay(listed));
-    if none_waits {
-        index.mark_batch_undone(batch)?;
-    }
+    mark_undone_when_none_waits(index, batch)?;
     Ok(None)
 }
 

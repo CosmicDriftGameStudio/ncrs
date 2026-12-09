@@ -1,14 +1,16 @@
 //! Files the attachments of one mail into a target the user picked, without a rule.
 
+use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 use ncrs_fs::transfer::Counting;
 use ncrs_index::{DocumentId, TargetId};
-use ncrs_intake::MailSortSource;
+use ncrs_intake::{sanitise_value, MailSortSource};
 
 use super::planned_file::written_place;
 use super::{
     plan_mail, run_mail, MailOutcome, MailRunAttachment, MailRunEntry, MailRunRequest, MailServer,
+    NameAnswer,
 };
 use crate::sorting::access::SortingAccess;
 use crate::sorting::plan_run::RowState;
@@ -51,25 +53,27 @@ pub fn file_mail_once(
         .iter()
         .find(|row| row.mail == mail)
         .ok_or(FileOnceError::NotFound)?;
-    let attachments = row
+    let mut taken_names: HashSet<String> = HashSet::new();
+    let mut attachments = Vec::new();
+    for attachment in row
         .attachments
         .iter()
         .filter(|attachment| !matches!(attachment.state, RowState::AlreadyThere { .. }))
-        .map(|attachment| {
-            let relative = written_place(attachment).map_or_else(
-                || PathBuf::from(last_name_part(&attachment.file_name)),
-                |(_, relative)| relative.to_path_buf(),
-            );
-            let placed = subfolder.join(relative);
-            MailRunAttachment {
-                document: attachment.document,
-                part: attachment.part.clone(),
-                hash: attachment.hash,
-                places: vec![(target.clone(), placed)],
-                on_taken: None,
-            }
-        })
-        .collect();
+    {
+        let relative = written_place(attachment).map_or_else(
+            || PathBuf::from(attachment_file_name(&attachment.file_name)),
+            |(_, relative)| relative.to_path_buf(),
+        );
+        let placed = distinct_path(&mut taken_names, subfolder.join(relative));
+        attachments.push(MailRunAttachment {
+            document: attachment.document,
+            part: attachment.part.clone(),
+            hash: attachment.hash,
+            places: vec![(target.clone(), placed)],
+            // A file of the target that holds the name already stays; the attachment lies beside it.
+            on_taken: Some(NameAnswer::Suffix),
+        });
+    }
     let request = MailRunRequest {
         name: run_name,
         source,
@@ -117,6 +121,31 @@ fn last_name_part(name: &str) -> &str {
     name.rsplit(['/', '\\']).next().unwrap_or(name)
 }
 
+/// The name of the file an attachment is filed under: the last part of the sender's name, without
+/// control or direction characters.
+fn attachment_file_name(name: &str) -> String {
+    sanitise_value(last_name_part(name)).unwrap_or_else(|| "attachment".to_owned())
+}
+
+/// `wanted`, or `name (2).ext`, `name (3).ext` beside it when an attachment of the same mail
+/// took the name already. Names compare without case, as the volumes of the targets may.
+fn distinct_path(taken: &mut HashSet<String>, wanted: PathBuf) -> PathBuf {
+    let stem = wanted
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let extension = wanted
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default();
+    let numbered =
+        (2..).map(|number: u32| wanted.with_file_name(format!("{stem} ({number}){extension}")));
+    std::iter::once(wanted.clone())
+        .chain(numbered)
+        .find(|candidate| taken.insert(candidate.to_string_lossy().to_lowercase()))
+        .unwrap_or(wanted)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,5 +166,29 @@ mod tests {
         assert_eq!(last_name_part("Steuern/2025/x.pdf"), "x.pdf");
         assert_eq!(last_name_part("a\\b.pdf"), "b.pdf");
         assert_eq!(last_name_part("../../x.pdf"), "x.pdf");
+    }
+
+    #[test]
+    fn a_name_the_mail_took_already_gets_a_number() {
+        let mut taken = HashSet::new();
+        let names: Vec<PathBuf> = ["a/image.png", "a/IMAGE.png", "a/image.png", "a/other"]
+            .into_iter()
+            .map(|wanted| distinct_path(&mut taken, PathBuf::from(wanted)))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                PathBuf::from("a/image.png"),
+                PathBuf::from("a/IMAGE (2).png"),
+                PathBuf::from("a/image (3).png"),
+                PathBuf::from("a/other"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_sender_name_loses_direction_characters() {
+        assert_eq!(attachment_file_name("x/\u{202E}fdp.exe"), "fdp.exe");
+        assert_eq!(attachment_file_name("..."), "attachment");
     }
 }

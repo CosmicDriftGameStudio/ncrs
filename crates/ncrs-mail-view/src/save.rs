@@ -50,7 +50,7 @@ fn save_then_replace(
             continue;
         }
         done.push(old);
-        let Some(position) = saved.iter().position(|fresh| is_copy_name_of(fresh, old)) else {
+        let Some(slot) = saved.iter_mut().find(|fresh| is_copy_name_of(fresh, old)) else {
             continue;
         };
         trash.trash(old).map_err(SourceError::Failed)?;
@@ -60,9 +60,8 @@ fn save_then_replace(
                 old.display()
             )));
         }
-        std::fs::rename(&saved[position], old)
-            .map_err(|error| SourceError::Failed(error.to_string()))?;
-        saved[position] = old.clone();
+        std::fs::rename(&*slot, old).map_err(|error| SourceError::Failed(error.to_string()))?;
+        *slot = old.clone();
     }
     Ok(saved)
 }
@@ -77,10 +76,10 @@ fn is_plain_child(path: &Path, folder: &Path) -> bool {
 /// Whether `fresh` is what the save wrote because `old` was in the way: the same name, or
 /// `name (2).ext`, `name (3).ext`.
 fn is_copy_name_of(fresh: &Path, old: &Path) -> bool {
-    let (Some(fresh_name), Some(old_name)) = (fresh.file_name(), old.file_name()) else {
+    let (Some(fresh_os_name), Some(old_name)) = (fresh.file_name(), old.file_name()) else {
         return false;
     };
-    let fresh_name = fresh_name.to_string_lossy();
+    let fresh_name = fresh_os_name.to_string_lossy();
     let clean = clean_attachment_name(&old_name.to_string_lossy());
     if fresh_name == clean {
         return true;
@@ -96,7 +95,7 @@ fn is_copy_name_of(fresh: &Path, old: &Path) -> bool {
     fresh_name
         .strip_prefix(&format!("{stem} ("))
         .and_then(|rest| rest.strip_suffix(&format!("){extension}")))
-        .is_some_and(|number| number.parse::<u32>().is_ok_and(|number| number >= 2))
+        .is_some_and(|number| number.parse::<u32>().is_ok_and(|copy| copy >= 2))
 }
 
 #[cfg(test)]
@@ -115,8 +114,11 @@ mod tests {
 
     impl Trash for BinTrash {
         fn trash(&self, path: &Path) -> Result<(), String> {
-            self.calls.lock().expect("calls").push(path.to_owned());
-            let name = format!("{}", self.calls.lock().expect("calls").len());
+            let name = {
+                let mut calls = self.calls.lock().map_err(|error| error.to_string())?;
+                calls.push(path.to_owned());
+                calls.len().to_string()
+            };
             std::fs::rename(path, self.bin.join(name)).map_err(|error| error.to_string())
         }
 
@@ -181,7 +183,7 @@ mod tests {
             &scene.bin,
             |_| Err(SourceError::Failed("offline".to_owned())),
         );
-        assert!(result.is_err());
+        result.unwrap_err();
         assert_eq!(std::fs::read(&old).expect("kept"), b"mine");
         assert!(scene.bin.calls.lock().expect("calls").is_empty());
     }

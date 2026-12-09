@@ -94,6 +94,15 @@ mod tests {
         let batch = index
             .begin_named_batch(BatchKind::Hermes, "test", Transfer::Move)
             .unwrap();
+        index
+            .set_batch_source_root(
+                batch,
+                &ncrs_index::SourceRoot {
+                    given: dir.path().to_path_buf(),
+                    resolved: ncrs_intake::canonical_path(dir.path()).unwrap(),
+                },
+            )
+            .unwrap();
         let seq = index
             .add_journal_item(
                 batch,
@@ -151,6 +160,59 @@ mod tests {
         assert_eq!(
             std::fs::read_dir(dir.path().join("bin")).unwrap().count(),
             1
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_put_back_that_fails_after_the_replacement_brings_the_replaced_file_back() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = TempDir::new().unwrap();
+        let (index, batch, from, to) = index_with_stayed_file(&dir);
+        std::fs::write(&from, b"newer").unwrap();
+        let trash = bin(&dir);
+        let (_, item) = undecided_items(&index, batch).unwrap().remove(0);
+        let documents = to.parent().unwrap();
+        std::fs::set_permissions(documents, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+        let outcome =
+            put_back_stayed(&index, batch, &item, PutBack::ReplaceExisting, &trash).unwrap();
+
+        std::fs::set_permissions(documents, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(
+            outcome.is_some(),
+            "the move out of a read-only folder fails"
+        );
+        assert_eq!(std::fs::read(&from).unwrap(), b"newer");
+        assert_eq!(std::fs::read(&to).unwrap(), b"filed");
+        assert_eq!(
+            std::fs::read_dir(dir.path().join("bin")).unwrap().count(),
+            0
+        );
+    }
+
+    #[test]
+    fn the_file_a_put_back_replaces_is_journaled_in_the_run() {
+        let dir = TempDir::new().unwrap();
+        let (index, batch, from, _to) = index_with_stayed_file(&dir);
+        std::fs::write(&from, b"newer").unwrap();
+        let trash = bin(&dir);
+        let (_, item) = undecided_items(&index, batch).unwrap().remove(0);
+
+        put_back_stayed(&index, batch, &item, PutBack::ReplaceExisting, &trash).unwrap();
+
+        let trashed: Vec<_> = index
+            .batches_of_run(batch)
+            .unwrap()
+            .into_iter()
+            .filter(|part| index.batch_transfer(*part).unwrap() == Some(Transfer::Trash))
+            .collect();
+        assert_eq!(trashed.len(), 1);
+        let items = index.journal_items(trashed[0]).unwrap();
+        assert_eq!(
+            items.iter().map(|moved| &moved.from).collect::<Vec<_>>(),
+            [&from]
         );
     }
 
