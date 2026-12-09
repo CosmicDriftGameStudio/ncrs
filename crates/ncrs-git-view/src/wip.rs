@@ -104,7 +104,7 @@ pub fn step_hunk(state: &mut State, forward: bool) -> Task<Message> {
     } else {
         local.hunk.saturating_sub(1)
     };
-    scroll_to_child(HUNKS_ID, hunk_id(local.hunk))
+    scroll_to_child(HUNKS_ID, hunk_id(HUNKS_ID, local.hunk))
 }
 
 /// ↑ and ↓ through the unstaged files, then the staged ones.

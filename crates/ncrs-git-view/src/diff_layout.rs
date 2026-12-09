@@ -46,9 +46,9 @@ pub fn pairs(hunk: &DiffHunk) -> Vec<Pair<'_>> {
     out
 }
 
-/// The id of the container around hunk `index`, to scroll to it.
-pub fn hunk_id(index: usize) -> iced::advanced::widget::Id {
-    iced::advanced::widget::Id::from(format!("git-hunk-{index}"))
+/// The id of the container around hunk `index` in the scrollable `scroll`, to scroll to it.
+pub fn hunk_id(scroll: &str, index: usize) -> iced::advanced::widget::Id {
+    iced::advanced::widget::Id::from(format!("{scroll}-hunk-{index}"))
 }
 
 /// "@@ -1,3 +1,4 @@" with the lengths, and the section the hunk is in after it.

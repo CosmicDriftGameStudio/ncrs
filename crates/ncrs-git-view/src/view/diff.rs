@@ -269,7 +269,8 @@ pub fn lines<'a>(
     let palette = ctx.palette;
     let mut rows = Column::new().width(Length::Fill);
     for (index, hunk) in diff.hunks.iter().enumerate() {
-        rows = rows.push(container(diff_hunk_header(hunk_title(hunk), palette)).id(hunk_id(index)));
+        rows = rows
+            .push(container(diff_hunk_header(hunk_title(hunk), palette)).id(hunk_id(id, index)));
         if unified {
             for line in &hunk.rows {
                 rows = rows.push(diff_unified_line(

@@ -911,7 +911,7 @@ pub fn scroll_to_hunk(state: &State) -> Task<Message> {
     let Some(shown) = &state.diff else {
         return Task::none();
     };
-    scroll_to_child(DIFF_ID, hunk_id(shown.hunk))
+    scroll_to_child(DIFF_ID, hunk_id(DIFF_ID, shown.hunk))
 }
 
 fn escape(state: &mut State, ctx: &Ctx) -> Outcome {

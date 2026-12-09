@@ -622,9 +622,20 @@ fn code_line_height() -> LineHeight {
     LineHeight::Absolute(CODE_LINE_PX.into())
 }
 
+/// A line is shaped whole on every layout, so a minified file of megabytes in one line
+/// would freeze the view: past this many characters it is cut with `…`.
+const MAX_WRAPPED_CHARS: usize = 4_000;
+
+fn cut_for_wrapping(content: String) -> String {
+    match content.char_indices().nth(MAX_WRAPPED_CHARS) {
+        Some((end, _)) => format!("{}…", &content[..end]),
+        None => content,
+    }
+}
+
 /// The line of a diff wraps where it is too long, so its end stays visible.
 fn wrapped_code<'a, M: 'a>(content: String, ink: Color) -> Element<'a, M> {
-    text(content)
+    text(cut_for_wrapping(content))
         .font(crate::APP_FONT)
         .size(font_size::FILE)
         .line_height(code_line_height())

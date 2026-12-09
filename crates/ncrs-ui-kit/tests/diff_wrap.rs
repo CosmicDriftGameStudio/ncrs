@@ -57,3 +57,20 @@ fn a_long_line_in_a_unified_diff_is_shown_whole_and_wraps() {
         .into();
     assert!(text_height_of(view, &content).is_some_and(|height| height > size::ROW));
 }
+
+#[test]
+fn a_huge_line_is_cut_to_a_few_thousand_characters() {
+    let palette = ThemePreset::Cosmic.palette();
+    let huge = "x".repeat(1_000_000);
+    let cut = format!("{}…", "x".repeat(4_000));
+    let view: Element<'_, ()> = Column::new()
+        .push(diff_unified_line(
+            None,
+            Some(1),
+            huge,
+            DiffTone::Added,
+            &palette,
+        ))
+        .into();
+    assert!(text_height_of(view, &cut).is_some());
+}

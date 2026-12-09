@@ -266,8 +266,8 @@ fn hunks<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> Eleme
             block = block.push(line);
         }
         let ring = index == current && local.diff_open && has_keys;
-        let anchored = container(block).id(hunk_id(index));
-        rows = rows.push(focused_frame(anchored, ring, palette));
+        rows =
+            rows.push(container(focused_frame(block, ring, palette)).id(hunk_id(HUNKS_ID, index)));
     }
     if let Some(footer) = end_of_file(diff, local.unified, ctx) {
         rows = rows.push(footer);
