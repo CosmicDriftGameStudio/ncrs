@@ -194,8 +194,8 @@ pub fn catalog_for(
 ) -> Vec<Place> {
     let env_path = |name: &str| {
         env(name)
-            .filter(|value| !value.is_empty())
             .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
     };
     let mut places: Vec<Place> = Vec::new();
     let mut add = |id: CatalogId, path: PathBuf, files_too: bool| {
@@ -281,7 +281,7 @@ pub fn catalog_for(
     if !settings
         .catalog_off
         .iter()
-        .any(|off| off == NODE_MODULES_STALE)
+        .any(|off| off.eq_ignore_ascii_case(NODE_MODULES_STALE))
     {
         for project in project_folders(repos) {
             if is_stale_node_modules(&project) {
@@ -310,7 +310,7 @@ pub fn catalog_for(
         !settings
             .catalog_off
             .iter()
-            .any(|off| off == place.id.name())
+            .any(|off| off.eq_ignore_ascii_case(place.id.name()))
     });
     places.retain(|place| !touches_protected(&place.path, &settings.never_touch));
     places

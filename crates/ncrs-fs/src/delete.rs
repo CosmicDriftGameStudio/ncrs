@@ -171,16 +171,29 @@ impl Trash for OsTrash {
     }
 
     fn purge(&self, items: &[TrashedItem]) -> Result<(), String> {
-        let entries = items.iter().filter_map(|item| {
-            Some(trash::TrashItem {
+        trash::os_limited::purge_all(trash_entries(items)?).map_err(|err| err.to_string())
+    }
+}
+
+/// Nothing is purged when one entry cannot be named for the trash: a silent skip would report
+/// success for an entry that is still there.
+#[cfg(not(target_os = "macos"))]
+fn trash_entries(items: &[TrashedItem]) -> Result<Vec<trash::TrashItem>, String> {
+    items
+        .iter()
+        .map(|item| {
+            let (Some(name), Some(parent)) = (item.original.file_name(), item.original.parent())
+            else {
+                return Err(format!("{} has no file name", item.original.display()));
+            };
+            Ok(trash::TrashItem {
                 id: item.key.clone(),
-                name: item.original.file_name()?.to_owned(),
-                original_parent: item.original.parent()?.to_path_buf(),
+                name: name.to_owned(),
+                original_parent: parent.to_path_buf(),
                 time_deleted: item.deleted_at,
             })
-        });
-        trash::os_limited::purge_all(entries).map_err(|err| err.to_string())
-    }
+        })
+        .collect()
 }
 
 /// The Windows listing takes the name from the shell's relative display name,
@@ -363,6 +376,19 @@ pub fn remove_permanently(path: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn an_entry_without_a_file_name_stops_the_purge() {
+        let item = |original: &str| TrashedItem {
+            original: PathBuf::from(original),
+            deleted_at: 1,
+            key: OsString::from("key"),
+        };
+        assert_eq!(trash_entries(&[item("/a/b.txt")]).unwrap().len(), 1);
+        let refused = trash_entries(&[item("/a/b.txt"), item("/")]).unwrap_err();
+        assert!(refused.contains("no file name"), "{refused}");
+    }
 
     #[test]
     fn a_file_and_a_tree_are_removed() {

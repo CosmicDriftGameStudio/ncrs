@@ -13,7 +13,7 @@ use super::index::{open_tar, open_zip, tar_time, zip_error, zip_time, EntryKind}
 use super::names::{is_apple_double, safe_components};
 use super::sevenz;
 use super::{index_of, locate_in_archive, ArchiveFormat, ArchiveLocation};
-use crate::origin_mark::origin_mark;
+use crate::origin_mark::{origin_mark, report_refused_mark};
 use crate::transfer::{
     resolve_conflict, sweep_partials, transfer, Counting, Move, OnConflict, Progress, SkipKind,
     Skipped,
@@ -88,7 +88,8 @@ fn unpack_into_staging<P: Progress>(
 ) -> io::Result<usize> {
     if plan.wants_folder {
         std::fs::create_dir(&plan.root_out)?;
-        origin_mark(plan.origin, &plan.root_out)?;
+        let outcome = origin_mark(plan.origin, &plan.root_out)?;
+        report_refused_mark(progress, &plan.root_out, outcome);
     }
     let written = unpack(location, plan, progress)?;
     if std::fs::symlink_metadata(&plan.root_out).is_err() {
@@ -300,7 +301,7 @@ impl<P: Progress> Writer<'_, P> {
 
     /// Creates `dir` and every missing folder above it, each with the origin
     /// mark of the archive: a bundle folder is checked as a whole.
-    fn make_dirs(&self, dir: &Path) -> io::Result<()> {
+    fn make_dirs(&mut self, dir: &Path) -> io::Result<()> {
         let mut missing: Vec<&Path> = dir
             .ancestors()
             .take_while(|folder| std::fs::symlink_metadata(folder).is_err())
@@ -309,7 +310,8 @@ impl<P: Progress> Writer<'_, P> {
         for folder in missing {
             match std::fs::create_dir(folder) {
                 Ok(()) => {
-                    origin_mark(self.plan.origin, folder)?;
+                    let outcome = origin_mark(self.plan.origin, folder)?;
+                    report_refused_mark(self.progress, folder, outcome);
                 }
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error),
@@ -350,7 +352,8 @@ impl<P: Progress> Writer<'_, P> {
             }
         }
         apply_mode(&file, mode)?;
-        origin_mark(self.plan.origin, dest)?;
+        let outcome = origin_mark(self.plan.origin, dest)?;
+        report_refused_mark(self.progress, dest, outcome);
         // A time that cannot be set is a nicety lost, not a failed copy.
         let _best_effort = modified.map(|time| file.set_modified(time));
         self.step()

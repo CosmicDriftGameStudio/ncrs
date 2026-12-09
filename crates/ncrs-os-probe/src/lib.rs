@@ -5,7 +5,9 @@
 #[cfg(any(target_os = "linux", windows))]
 use std::io;
 use std::path::Path;
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
@@ -66,23 +68,66 @@ pub struct VolumeSpace {
     pub available: u64,
 }
 
-/// Blocking; gives up after `limit`. The check then runs on in the background
-/// until it ends by itself.
+/// Probes that ran into their limit and still walk the processes. Past `MAX_ABANDONED_PROBES`
+/// no new one starts: a delete over many folders would otherwise pile up one full process scan
+/// per folder, while a few stay allowed so one slow scan does not blind every other check.
+static ABANDONED_PROBES: AtomicUsize = AtomicUsize::new(0);
+
+const MAX_ABANDONED_PROBES: usize = 4;
+
+const PROBE_RUNNING: u8 = 0;
+const PROBE_ABANDONED: u8 = 1;
+const PROBE_DONE: u8 = 2;
+
+/// Blocking; gives up after `limit`. The check then runs on in the background until it ends
+/// by itself; while too many do, further checks answer `TimedOut` without starting another one.
 pub fn folder_in_use(folder: &Path, limit: Duration) -> FolderUse {
+    folder_in_use_with(folder, limit, &ABANDONED_PROBES, platform::folder_use)
+}
+
+fn folder_in_use_with(
+    folder: &Path,
+    limit: Duration,
+    abandoned_probes: &'static AtomicUsize,
+    probe: fn(&Path) -> FolderUse,
+) -> FolderUse {
+    if abandoned_probes.load(Ordering::Acquire) >= MAX_ABANDONED_PROBES {
+        return FolderUse::Unknown(UnknownWhy::TimedOut);
+    }
     let owned_folder = folder.to_path_buf();
+    let state = Arc::new(AtomicU8::new(PROBE_RUNNING));
+    let thread_state = Arc::clone(&state);
     let (sender, receiver) = mpsc::channel();
     let spawned = std::thread::Builder::new()
         .name("folder-in-use".to_owned())
         .spawn(move || {
             // The receiver is gone after a timeout; nobody waits for the answer then.
-            drop(sender.send(platform::folder_use(&owned_folder)));
+            drop(sender.send(probe(&owned_folder)));
+            if thread_state.swap(PROBE_DONE, Ordering::AcqRel) == PROBE_ABANDONED {
+                abandoned_probes.fetch_sub(1, Ordering::AcqRel);
+            }
         });
     if let Err(err) = spawned {
         return FolderUse::Unknown(UnknownWhy::Failed(err.to_string()));
     }
     match receiver.recv_timeout(limit) {
         Ok(answer) => answer,
-        Err(RecvTimeoutError::Timeout) => FolderUse::Unknown(UnknownWhy::TimedOut),
+        Err(RecvTimeoutError::Timeout) => {
+            // Counted before the hand-over, so the thread's decrement never runs first.
+            abandoned_probes.fetch_add(1, Ordering::AcqRel);
+            if state
+                .compare_exchange(
+                    PROBE_RUNNING,
+                    PROBE_ABANDONED,
+                    Ordering::AcqRel,
+                    Ordering::Acquire,
+                )
+                .is_err()
+            {
+                abandoned_probes.fetch_sub(1, Ordering::AcqRel);
+            }
+            FolderUse::Unknown(UnknownWhy::TimedOut)
+        }
         Err(RecvTimeoutError::Disconnected) => FolderUse::Unknown(UnknownWhy::Failed(
             "the check stopped without an answer".to_owned(),
         )),
@@ -92,4 +137,54 @@ pub fn folder_in_use(folder: &Path, limit: Duration) -> FolderUse {
 #[cfg(any(target_os = "linux", windows))]
 fn failed(err: &io::Error) -> FolderUse {
     FolderUse::Unknown(UnknownWhy::Failed(err.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicBool;
+    use std::time::Instant;
+
+    use super::*;
+
+    static SLOW_PROBE_RELEASED: AtomicBool = AtomicBool::new(false);
+    static SLOW_PROBE_RUNS: AtomicUsize = AtomicUsize::new(0);
+    static ABANDONED_IN_TEST: AtomicUsize = AtomicUsize::new(0);
+
+    fn slow_probe(_: &Path) -> FolderUse {
+        SLOW_PROBE_RUNS.fetch_add(1, Ordering::SeqCst);
+        while !SLOW_PROBE_RELEASED.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        FolderUse::Free
+    }
+
+    #[test]
+    fn timed_out_probes_do_not_pile_up() {
+        let folder = Path::new("/folder");
+        let limit = Duration::from_millis(20);
+        for _ in 0..MAX_ABANDONED_PROBES {
+            let answer = folder_in_use_with(folder, limit, &ABANDONED_IN_TEST, slow_probe);
+            assert_eq!(answer, FolderUse::Unknown(UnknownWhy::TimedOut));
+        }
+        let refused = folder_in_use_with(folder, limit, &ABANDONED_IN_TEST, slow_probe);
+        assert_eq!(refused, FolderUse::Unknown(UnknownWhy::TimedOut));
+        assert_eq!(SLOW_PROBE_RUNS.load(Ordering::SeqCst), MAX_ABANDONED_PROBES);
+
+        SLOW_PROBE_RELEASED.store(true, Ordering::SeqCst);
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while ABANDONED_IN_TEST.load(Ordering::SeqCst) > 0 {
+            assert!(
+                Instant::now() < deadline,
+                "the abandoned probes never ended"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let after = folder_in_use_with(
+            folder,
+            Duration::from_secs(30),
+            &ABANDONED_IN_TEST,
+            slow_probe,
+        );
+        assert_eq!(after, FolderUse::Free);
+    }
 }

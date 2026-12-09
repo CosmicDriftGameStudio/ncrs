@@ -117,6 +117,36 @@ fn a_worktree_of_a_listed_repo_gets_its_target_too() {
 }
 
 #[test]
+fn a_catalog_off_name_is_matched_ignoring_case() {
+    let home = TempDir::new().unwrap();
+    write(&home.path().join(".npm/_cacache/a"), 5);
+    let settings = SpaceSettings {
+        catalog_off: vec!["Npm".to_owned()],
+        ..SpaceSettings::default()
+    };
+
+    assert!(catalog(Os::Linux, home.path(), &no_env, &[], &settings).is_empty());
+}
+
+#[test]
+fn a_relative_environment_path_is_ignored() {
+    let home = TempDir::new().unwrap();
+    write(&home.path().join(".cargo/registry/cache/a"), 5);
+    let relative_env = |name: &str| (name == "CARGO_HOME").then(|| OsString::from("elsewhere"));
+
+    let places = catalog(
+        Os::Linux,
+        home.path(),
+        &relative_env,
+        &[],
+        &SpaceSettings::default(),
+    );
+
+    assert_eq!(ids(&places), [CatalogId::CargoRegistryCache]);
+    assert_eq!(places[0].path, home.path().join(".cargo/registry/cache"));
+}
+
+#[test]
 fn catalog_off_and_never_touch_remove_entries() {
     let home = TempDir::new().unwrap();
     let rust = project(home.path(), "rust-app", true);

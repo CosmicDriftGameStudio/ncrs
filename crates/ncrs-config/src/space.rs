@@ -164,7 +164,20 @@ pub fn warns_for_drive(settings: &SpaceSettings, name: &str, is_home_drive: bool
     }
 }
 
-/// Checks `section`: a value out of range is the default, empty list entries are dropped.
+/// `~/…` resolved against `home`; `None` for anything that is not absolute then. A relative
+/// folder would be resolved against the working directory of the process, so a "safe" entry
+/// could delete the wrong folder and a protected one would protect nothing.
+fn absolute_folder(folder: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    let resolved = match folder.strip_prefix("~") {
+        Ok(rest) if !rest.as_os_str().is_empty() => home?.join(rest),
+        Ok(_) => return None,
+        Err(_) => folder.to_path_buf(),
+    };
+    resolved.is_absolute().then_some(resolved)
+}
+
+/// Checks `section`: a value out of range is the default, empty list entries and folders that
+/// are not absolute (after resolving `~/`) are dropped.
 /// A `never_touch` that is not written is [`default_never_touch`] of `home`.
 pub fn resolve_space_at(section: &SpaceSection, home: Option<&Path>) -> SpaceSettings {
     let defaults = SpaceSettings {
@@ -187,8 +200,7 @@ pub fn resolve_space_at(section: &SpaceSection, home: Option<&Path>) -> SpaceSet
         listed.as_ref().map(|folders| {
             folders
                 .iter()
-                .filter(|folder| !folder.as_os_str().is_empty())
-                .cloned()
+                .filter_map(|folder| absolute_folder(folder, home))
                 .collect()
         })
     };
@@ -394,5 +406,33 @@ mod tests {
         let settings = resolve_space_at(&section, None);
         assert_eq!(settings.catalog_off, vec!["Yarn".to_owned()]);
         assert_eq!(settings.never_touch, vec![PathBuf::from("/keep")]);
+    }
+
+    #[test]
+    fn only_absolute_folders_are_kept_and_the_tilde_is_resolved() {
+        let home = Path::new("/home/a");
+        let written = || {
+            Some(vec![
+                PathBuf::from("build-cache"),
+                PathBuf::from("./build-cache"),
+                PathBuf::from("~"),
+                PathBuf::from("~/work/cache"),
+                PathBuf::from("/abs/cache"),
+            ])
+        };
+        let section = SpaceSection {
+            own_regenerable: written(),
+            never_touch: written(),
+            ..SpaceSection::default()
+        };
+        let expected = vec![home.join("work/cache"), PathBuf::from("/abs/cache")];
+        let settings = resolve_space_at(&section, Some(home));
+        assert_eq!(settings.own_regenerable, expected);
+        assert_eq!(settings.never_touch, expected);
+        let without_home = resolve_space_at(&section, None);
+        assert_eq!(
+            without_home.own_regenerable,
+            vec![PathBuf::from("/abs/cache")]
+        );
     }
 }
