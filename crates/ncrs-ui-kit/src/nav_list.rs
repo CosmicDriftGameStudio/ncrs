@@ -35,10 +35,6 @@ pub struct NavItem<M> {
 #[derive(Debug)]
 pub struct NavGroup<M> {
     pub head: String,
-    /// A dim word after the head, in the case it is given in.
-    pub mark: Option<String>,
-    /// The mark names a fault, so it is drawn in the error color, not dim.
-    pub mark_alarm: bool,
     pub items: Vec<NavItem<M>>,
 }
 
@@ -78,26 +74,10 @@ pub fn nav_list<'a, M: Clone + 'a>(groups: Vec<NavGroup<M>>, palette: &Palette) 
 }
 
 fn head<'a, M: 'a>(group: &NavGroup<M>, palette: &Palette) -> Element<'a, M> {
-    let dim = |content: String| {
-        text(content)
-            .size(font_size::SMALL)
-            .color(palette.dim_text)
-            .wrapping(Wrapping::None)
-    };
-    let mut line = row![dim(group.head.to_uppercase())].spacing(spacing::M);
-    if let Some(mark) = &group.mark {
-        let color = if group.mark_alarm {
-            palette.error
-        } else {
-            palette.dim_text
-        };
-        line = line.push(
-            text(format!("\u{b7} {mark}"))
-                .size(font_size::SMALL)
-                .color(color)
-                .wrapping(Wrapping::None),
-        );
-    }
+    let line = text(group.head.to_uppercase())
+        .size(font_size::SMALL)
+        .color(palette.dim_text)
+        .wrapping(Wrapping::None);
     container(line)
         .padding(Padding {
             left: spacing::CELL_PADDING_X,

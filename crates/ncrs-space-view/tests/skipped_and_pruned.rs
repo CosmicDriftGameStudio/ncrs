@@ -14,8 +14,11 @@ mod common;
 use std::sync::Arc;
 
 use common::{catalog, ctx, log_of, now, path, scan_of, send, small_scan, tab, worktree, GB};
+use ncrs_core::FolderSize;
 use ncrs_i18n::Language;
-use ncrs_space::{CatalogId, Holder, LogRow, Skip, WorktreeCount, WorktreeRoot};
+use ncrs_space::{
+    CatalogId, Holder, KeptWhy, KeptWorktree, LogRow, Skip, WorktreeCount, WorktreeRoot,
+};
 use ncrs_space_view::{skipped_lines, Finished, Message};
 
 fn skipped_row(folder: &str, bytes: u64, skip: Skip) -> LogRow {
@@ -77,7 +80,7 @@ fn skipped_folders_of_one_kind_and_reason_are_one_line_with_a_count() {
         vec![
             "3 Rust-Builds habe ich stehen lassen, weil cargo gerade läuft.".to_owned(),
             "cache habe ich stehen lassen, weil cargo gerade läuft.".to_owned(),
-            "2 Worktrees habe ich stehen lassen: übersprungen: Benutzung nicht prüfbar.".to_owned(),
+            "2 Worktrees habe ich stehen lassen: Benutzung nicht prüfbar.".to_owned(),
         ]
     );
 }
@@ -121,6 +124,63 @@ fn closing_the_result_takes_the_removed_worktrees_out_of_the_group_head_too() {
     let root = &state.scan().unwrap().worktree_roots[0];
     assert_eq!((root.total.count, root.total.bytes), (2, 4 * GB));
     assert_eq!(root.merged.count, 2);
+}
+
+#[test]
+fn a_removed_worktree_that_was_in_use_counts_off_the_kept_side_of_its_group_head() {
+    let ctx = ctx();
+    let mut scan = (*small_scan()).clone();
+    scan.worktree_roots.push(WorktreeRoot {
+        folder: path("/Users/marc/code/ncrs/.wt"),
+        total: WorktreeCount {
+            count: 3,
+            bytes: 15 * GB,
+        },
+        merged: WorktreeCount {
+            count: 2,
+            bytes: 4 * GB,
+        },
+        kept: WorktreeCount {
+            count: 1,
+            bytes: 11 * GB,
+        },
+        kept_list: vec![KeptWorktree {
+            repo: path("/Users/marc/code/ncrs"),
+            path: path("/Users/marc/code/ncrs/.wt/old-a"),
+            branch: Some("feat/old-a".to_owned()),
+            size: FolderSize {
+                bytes: 11 * GB,
+                partial: false,
+            },
+            modified: None,
+            why: KeptWhy::InUse,
+        }],
+    });
+    let (mut state, _) = tab(Arc::new(scan), &ctx);
+    send(&mut state, Message::DeleteSafe, &ctx);
+    send(&mut state, Message::ConfirmAccept, &ctx);
+    let run = state.running().unwrap().run;
+    send(
+        &mut state,
+        Message::RunFinished(Finished {
+            run,
+            log: log_of(vec![deleted_row(
+                "/Users/marc/code/ncrs/.wt/old-a",
+                11 * GB,
+            )]),
+            free_after: None,
+            log_error: None,
+        }),
+        &ctx,
+    );
+
+    send(&mut state, Message::CloseResult, &ctx);
+
+    let root = &state.scan().unwrap().worktree_roots[0];
+    assert_eq!((root.total.count, root.total.bytes), (2, 4 * GB));
+    assert_eq!((root.merged.count, root.merged.bytes), (2, 4 * GB));
+    assert_eq!((root.kept.count, root.kept.bytes), (0, 0));
+    assert!(root.kept_list.is_empty());
 }
 
 #[test]

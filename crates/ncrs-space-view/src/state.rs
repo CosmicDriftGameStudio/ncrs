@@ -791,7 +791,20 @@ pub fn scan_without_deleted(scan: &Scan, result: &ResultState) -> Scan {
             .iter_mut()
             .find(|root| entry.path.parent() == Some(root.folder.as_path()))
         {
-            for count in [&mut root.total, &mut root.merged] {
+            // A worktree held by a process was counted as kept, not merged.
+            let was_kept = root
+                .kept_list
+                .iter()
+                .position(|kept| kept.path == entry.path);
+            if let Some(index) = was_kept {
+                root.kept_list.remove(index);
+            }
+            let held_back = if was_kept.is_some() {
+                &mut root.kept
+            } else {
+                &mut root.merged
+            };
+            for count in [&mut root.total, held_back] {
                 count.count = count.count.saturating_sub(1);
                 count.bytes = count.bytes.saturating_sub(entry.size.bytes);
             }

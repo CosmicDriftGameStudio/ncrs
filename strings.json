@@ -20659,6 +20659,42 @@
       "de": "fehlgeschlagen: {reason}"
     },
     {
+      "key": "space.skip_reason.use_unknown",
+      "context": "Reason in a sentence of the Hermes pane after a run, which says why a folder was left alone and already has its own lead-in (\"I left … alone: …\"), so it carries no \"skipped:\" prefix.",
+      "en": "cannot check whether it is in use",
+      "de": "Benutzung nicht prüfbar"
+    },
+    {
+      "key": "space.skip_reason.folder_open",
+      "context": "Reason in a sentence of the Hermes pane after a run, which says why a folder was left alone and already has its own lead-in (\"I left … alone: …\"), so it carries no \"skipped:\" prefix. {holder} is the program that has the folder open.",
+      "en": "the folder is open in {holder}",
+      "de": "der Ordner ist in {holder} geöffnet"
+    },
+    {
+      "key": "space.skip_reason.symlink",
+      "context": "Reason in a sentence of the Hermes pane after a run, which says why a folder was left alone and already has its own lead-in (\"I left … alone: …\"), so it carries no \"skipped:\" prefix.",
+      "en": "it is a link, not a folder",
+      "de": "ist eine Verknüpfung, kein Ordner"
+    },
+    {
+      "key": "space.skip_reason.other_drive",
+      "context": "Reason in a sentence of the Hermes pane after a run, which says why a folder was left alone and already has its own lead-in (\"I left … alone: …\"), so it carries no \"skipped:\" prefix.",
+      "en": "it is on another drive",
+      "de": "liegt auf einem anderen Laufwerk"
+    },
+    {
+      "key": "space.skip_reason.changed",
+      "context": "Reason in a sentence of the Hermes pane after a run, which says why a folder was left alone and already has its own lead-in (\"I left … alone: …\"), so it carries no \"skipped:\" prefix.",
+      "en": "it changed since it was measured",
+      "de": "seit dem Messen geändert"
+    },
+    {
+      "key": "space.skip_reason.not_granted",
+      "context": "Reason in a sentence of the Hermes pane after a run, which says why a folder was left alone and already has its own lead-in (\"I left … alone: …\"), so it carries no \"skipped:\" prefix.",
+      "en": "no access granted for this folder",
+      "de": "für diesen Ordner ist kein Zugriff freigegeben"
+    },
+    {
       "key": "space.confirm_title",
       "context": "Title of the question before the safe folders are deleted. {size} is the total size such as 134 GB.",
       "en": "Delete {size} for good?",
