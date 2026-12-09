@@ -600,3 +600,116 @@ async fn a_server_that_goes_silent_mid_fetch_ends_the_run_instead_of_hanging() {
     fixture.sync(&imap, "INBOX").await;
     assert_eq!(fixture.index.mails_in("anna", "INBOX").unwrap().len(), 5);
 }
+
+#[tokio::test]
+async fn a_mail_another_client_moved_to_another_folder_leaves_no_dead_place_behind() {
+    let mut fixture = fixture().await;
+    let raw = plain_mail("m1@example.org", "Rent", "Please pay the rent");
+    fixture
+        .server
+        .set_folder("INBOX", folder(7, vec![fake_mail(1, &raw)]));
+    fixture.server.set_folder("Archiv", folder(9, Vec::new()));
+    let imap = account(MailKind::Imap, false);
+    fixture.sync(&imap, "INBOX").await;
+    let id = fixture.only_mail("INBOX");
+
+    fixture.server.set_folder("INBOX", folder(7, Vec::new()));
+    fixture
+        .server
+        .set_folder("Archiv", folder(9, vec![fake_mail(4, &raw)]));
+    fixture.sync(&imap, "Archiv").await;
+    let report = fixture.sync(&imap, "INBOX").await;
+
+    assert_eq!(report.gone, 0);
+    assert!(fixture.index.mails_in("anna", "INBOX").unwrap().is_empty());
+    assert_eq!(fixture.only_mail("Archiv"), id);
+    let places = fixture.index.mail_places(id).unwrap();
+    assert_eq!(places.len(), 1);
+    assert_eq!(places[0].folder, "Archiv");
+    let header = &fixture.index.mails_in("anna", "Archiv").unwrap()[0].header;
+    assert!(header.gone_since.is_none());
+}
+
+#[tokio::test]
+async fn a_wider_since_reads_the_older_mails_that_the_first_run_left_out() {
+    let mut fixture = fixture().await;
+    fixture
+        .server
+        .set_folder("INBOX", folder(7, numbered_mails(2)));
+    fixture.server.answer_search_with(vec![2]);
+    let mut months = account(MailKind::Imap, false);
+    months.since = MailSince::Months(1);
+
+    let first = fixture.sync(&months, "INBOX").await;
+
+    assert_eq!(first.added, 1);
+    assert_eq!(fixture.index.mails_in("anna", "INBOX").unwrap().len(), 1);
+
+    let everything = account(MailKind::Imap, false);
+    let widened = fixture.sync(&everything, "INBOX").await;
+
+    assert_eq!(widened.added, 1);
+    assert_eq!(fixture.index.mails_in("anna", "INBOX").unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn gmail_system_labels_become_the_folders_the_server_marked_for_them() {
+    let mut fixture = fixture().await;
+    let all_mail = "[Google Mail]/Alle Nachrichten";
+    let sent = "[Google Mail]/Gesendet";
+    fixture
+        .server
+        .set_listed(&[("\\All", all_mail), ("\\Sent", sent), ("", "INBOX")]);
+    let mut labelled = fake_mail(5, &plain_mail("g1@example.org", "Reply", "Thanks"));
+    labelled.labels = vec!["\\Sent".to_owned()];
+    fixture
+        .server
+        .set_folder(all_mail, folder(3, vec![labelled]));
+
+    fixture
+        .sync(&account(MailKind::Gmail, false), all_mail)
+        .await;
+
+    let id = fixture.only_mail(all_mail);
+    assert_eq!(fixture.only_mail(sent), id);
+}
+
+#[tokio::test]
+async fn a_server_that_never_answers_examine_ends_the_run_with_a_timeout() {
+    let mut fixture = fixture().await;
+    fixture
+        .server
+        .set_folder("INBOX", folder(7, numbered_mails(1)));
+    let imap = account(MailKind::Imap, false);
+    let mut session = open_session_plain(
+        fixture.server.address(),
+        &imap,
+        &Credential::AppPassword("pw"),
+        WAIT,
+    )
+    .await
+    .unwrap();
+    fixture.server.go_silent_on_examine(true);
+    let mut options = RunOptions {
+        now: the_time(),
+        silence: Duration::from_millis(200),
+        on_progress: &mut |_progress: Progress| {},
+    };
+
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(10),
+        sync_folder_at(
+            &mut session,
+            &imap,
+            "INBOX",
+            &mut fixture.index,
+            &fixture.chain,
+            &fixture.stop,
+            &mut options,
+        ),
+    )
+    .await
+    .expect("the run must end by itself");
+
+    assert!(matches!(outcome, Err(MailError::TimedOut)), "{outcome:?}");
+}

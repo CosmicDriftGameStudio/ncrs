@@ -107,8 +107,9 @@ fn require_mail(conn: &Connection, id: DocumentId) -> Result<(), IndexError> {
     found.ok_or(IndexError::DocumentNotFound(id))
 }
 
+/// A place the mail was just given means a server has it there, so it is no longer lost.
 fn insert_location(conn: &Connection, id: DocumentId, place: &MailPlace) -> Result<(), IndexError> {
-    conn.execute(
+    let inserted = conn.execute(
         "INSERT OR IGNORE INTO mail_location (document_id, account, folder, uidvalidity, uid)
          VALUES (?1, ?2, ?3, ?4, ?5)",
         params![
@@ -118,6 +119,17 @@ fn insert_location(conn: &Connection, id: DocumentId, place: &MailPlace) -> Resu
             place.uidvalidity,
             place.uid
         ],
+    )?;
+    if inserted > 0 {
+        clear_gone_mark(conn, id)?;
+    }
+    Ok(())
+}
+
+fn clear_gone_mark(conn: &Connection, id: DocumentId) -> Result<(), IndexError> {
+    conn.execute(
+        "UPDATE mail_header SET gone_since = NULL WHERE document_id = ?1",
+        [id.get()],
     )?;
     Ok(())
 }
@@ -137,6 +149,7 @@ impl Index {
         if let Some(raw) = existing {
             let id = DocumentId::new(raw);
             insert_location(&tx, id, &mail.place)?;
+            clear_gone_mark(&tx, id)?;
             tx.commit()?;
             return Ok(InsertedMail { id, is_new: false });
         }
@@ -364,6 +377,21 @@ impl Index {
             .collect()
     }
 
+    /// `(total, unread)` of the mails the server still has in the folder, counted by the database.
+    pub fn mail_counts(&self, account: &str, folder: &str) -> Result<(usize, usize), IndexError> {
+        let (total, unread): (i64, i64) = self.connection().query_row(
+            "SELECT COUNT(*), COALESCE(SUM(instr(' ' || h.flags || ' ', ' \\Seen ') = 0), 0)
+             FROM mail_header h JOIN mail_location l ON l.document_id = h.document_id
+             WHERE l.account = ?1 AND l.folder = ?2 AND h.gone_since IS NULL",
+            [account, folder],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        Ok((
+            usize::try_from(total).unwrap_or_default(),
+            usize::try_from(unread).unwrap_or_default(),
+        ))
+    }
+
     /// A mail gone from the server is found as well.
     pub fn mail_by_message_id(
         &self,
@@ -531,7 +559,7 @@ impl Index {
         let found = self
             .connection()
             .query_row(
-                "SELECT uidvalidity, last_uid, modseq FROM mail_sync_state
+                "SELECT uidvalidity, last_uid, modseq, since_months FROM mail_sync_state
                  WHERE account = ?1 AND folder = ?2",
                 [account, folder],
                 |row| {
@@ -539,12 +567,13 @@ impl Index {
                         row.get::<_, u32>(0)?,
                         row.get::<_, u32>(1)?,
                         row.get::<_, Option<i64>>(2)?,
+                        row.get::<_, Option<u32>>(3)?,
                     ))
                 },
             )
             .optional()?;
         found
-            .map(|(uidvalidity, last_uid, stored_modseq)| {
+            .map(|(uidvalidity, last_uid, stored_modseq, since_months)| {
                 let modseq = stored_modseq
                     .map(|raw| {
                         u64::try_from(raw).map_err(|_negative| {
@@ -558,6 +587,7 @@ impl Index {
                     uidvalidity,
                     last_uid,
                     modseq,
+                    since_months,
                 })
             })
             .transpose()
@@ -572,18 +602,20 @@ impl Index {
             })
             .transpose()?;
         self.connection().execute(
-            "INSERT INTO mail_sync_state (account, folder, uidvalidity, last_uid, modseq, synced_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+            "INSERT INTO mail_sync_state (account, folder, uidvalidity, last_uid, modseq, synced_at, since_months)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
              ON CONFLICT (account, folder) DO UPDATE SET
                  uidvalidity = excluded.uidvalidity, last_uid = excluded.last_uid,
-                 modseq = excluded.modseq, synced_at = excluded.synced_at",
+                 modseq = excluded.modseq, synced_at = excluded.synced_at,
+                 since_months = excluded.since_months",
             params![
                 state.account,
                 state.folder,
                 state.uidvalidity,
                 state.last_uid,
                 modseq,
-                chrono::Utc::now().timestamp()
+                chrono::Utc::now().timestamp(),
+                state.since_months
             ],
         )?;
         Ok(())

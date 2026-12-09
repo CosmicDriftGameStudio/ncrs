@@ -2,23 +2,28 @@
 //! account that is the place in `All Mail`, because the uid of a label place is the one of
 //! `All Mail`.
 
+use std::time::Duration;
+
 use futures_util::TryStreamExt as _;
 use ncrs_index::MailPlace;
 
-use crate::connect::protocol_error;
 use crate::error::MailError;
 
+use super::command;
+use super::folder::SILENCE;
 use super::read_mail::part_bytes;
 use super::session::ImapSession;
 use super::special::{find_special_folder, SpecialFolder};
 
+/// A whole mail comes down in one answer, so this is not the silence of a single message.
+const FETCH_ATTACHMENT_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// An upload of a big message takes longer than a command that only talks.
+const APPEND_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+
 /// Selects the folder of `place` and refuses when the server renumbered it since the place was
 /// read: the uid then names another mail.
 async fn select_current(session: &mut ImapSession, place: &MailPlace) -> Result<(), MailError> {
-    let mailbox = session
-        .select(&place.folder)
-        .await
-        .map_err(protocol_error)?;
+    let mailbox = command(SILENCE, session.select(&place.folder)).await?;
     if mailbox.uid_validity != Some(place.uidvalidity) {
         return Err(MailError::Protocol(
             "the folder was renumbered since the mail was read".to_owned(),
@@ -48,31 +53,22 @@ async fn move_selected(
     uid: u32,
     to_folder: &str,
 ) -> Result<(), MailError> {
-    let capabilities = session.capabilities().await.map_err(protocol_error)?;
+    let capabilities = command(SILENCE, session.capabilities()).await?;
     let has_move = capabilities.has_str("MOVE");
     let has_uid_expunge = capabilities.has_str("UIDPLUS");
     let uid_text = uid.to_string();
     if has_move {
-        return session
-            .uid_mv(&uid_text, to_folder)
-            .await
-            .map_err(protocol_error);
+        return command(SILENCE, session.uid_mv(&uid_text, to_folder)).await;
     }
-    session
-        .uid_copy(&uid_text, to_folder)
-        .await
-        .map_err(protocol_error)?;
+    command(SILENCE, session.uid_copy(&uid_text, to_folder)).await?;
     store_flags(session, uid, "+FLAGS (\\Deleted)").await?;
     // A plain EXPUNGE would also remove every mail another client flagged as deleted in this
     // folder; without UIDPLUS the original stays flagged until the user's mail program expunges.
     if has_uid_expunge {
-        let _gone: Vec<_> = session
-            .uid_expunge(&uid_text)
-            .await
-            .map_err(protocol_error)?
-            .try_collect()
-            .await
-            .map_err(protocol_error)?;
+        let _gone: Vec<_> = command(SILENCE, async {
+            session.uid_expunge(&uid_text).await?.try_collect().await
+        })
+        .await?;
     }
     Ok(())
 }
@@ -91,10 +87,11 @@ pub async fn append_draft(session: &mut ImapSession, raw: &[u8]) -> Result<Strin
     let drafts = find_special_folder(session, SpecialFolder::Drafts)
         .await?
         .ok_or_else(|| MailError::Protocol("the server has no drafts folder".to_owned()))?;
-    session
-        .append(&drafts, Some("(\\Draft \\Seen)"), None, raw)
-        .await
-        .map_err(protocol_error)?;
+    command(
+        APPEND_TIMEOUT,
+        session.append(&drafts, Some("(\\Draft \\Seen)"), None, raw),
+    )
+    .await?;
     Ok(drafts)
 }
 
@@ -103,10 +100,11 @@ pub async fn append_sent(session: &mut ImapSession, raw: &[u8]) -> Result<String
     let sent = find_special_folder(session, SpecialFolder::Sent)
         .await?
         .ok_or_else(|| MailError::Protocol("the server has no sent folder".to_owned()))?;
-    session
-        .append(&sent, Some("(\\Seen)"), None, raw)
-        .await
-        .map_err(protocol_error)?;
+    command(
+        APPEND_TIMEOUT,
+        session.append(&sent, Some("(\\Seen)"), None, raw),
+    )
+    .await?;
     Ok(sent)
 }
 
@@ -117,22 +115,20 @@ pub async fn fetch_attachment(
     place: &MailPlace,
     part: &str,
 ) -> Result<Vec<u8>, MailError> {
-    let mailbox = session
-        .examine(&place.folder)
-        .await
-        .map_err(protocol_error)?;
+    let mailbox = command(SILENCE, session.examine(&place.folder)).await?;
     if mailbox.uid_validity != Some(place.uidvalidity) {
         return Err(MailError::Protocol(
             "the folder was renumbered since the mail was read".to_owned(),
         ));
     }
-    let fetches: Vec<_> = session
-        .uid_fetch(place.uid.to_string(), "(UID BODY.PEEK[])")
-        .await
-        .map_err(protocol_error)?
-        .try_collect()
-        .await
-        .map_err(protocol_error)?;
+    let fetches: Vec<_> = command(FETCH_ATTACHMENT_TIMEOUT, async {
+        session
+            .uid_fetch(place.uid.to_string(), "(UID BODY.PEEK[])")
+            .await?
+            .try_collect()
+            .await
+    })
+    .await?;
     fetches
         .iter()
         .find_map(|fetch| fetch.body())
@@ -141,13 +137,14 @@ pub async fn fetch_attachment(
 }
 
 async fn store_flags(session: &mut ImapSession, uid: u32, change: &str) -> Result<(), MailError> {
-    let _changed: Vec<_> = session
-        .uid_store(uid.to_string(), change)
-        .await
-        .map_err(protocol_error)?
-        .try_collect()
-        .await
-        .map_err(protocol_error)?;
+    let _changed: Vec<_> = command(SILENCE, async {
+        session
+            .uid_store(uid.to_string(), change)
+            .await?
+            .try_collect()
+            .await
+    })
+    .await?;
     Ok(())
 }
 
@@ -157,17 +154,18 @@ pub async fn find_uid_by_message_id(
     folder: &str,
     message_id: &str,
 ) -> Result<Option<u32>, MailError> {
-    session.select(folder).await.map_err(protocol_error)?;
+    command(SILENCE, session.select(folder)).await?;
     let clean: String = message_id
         .chars()
         .filter(|character| !character.is_control())
         .collect::<String>()
         .replace('\\', "\\\\")
         .replace('"', "\\\"");
-    let found = session
-        .uid_search(format!("HEADER Message-ID \"{clean}\""))
-        .await
-        .map_err(protocol_error)?;
+    let found = command(
+        SILENCE,
+        session.uid_search(format!("HEADER Message-ID \"{clean}\"")),
+    )
+    .await?;
     Ok(found.into_iter().max())
 }
 

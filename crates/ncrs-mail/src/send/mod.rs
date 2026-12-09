@@ -8,7 +8,7 @@ use ncrs_config::config::{MailAccount, MailKind};
 
 use crate::connect::Credential;
 use crate::error::MailError;
-use crate::sync::{append_draft, append_sent, ImapSession};
+use crate::sync::{append_draft, append_sent, sign_out, ImapSession};
 
 mod mime;
 mod smtp;
@@ -143,7 +143,7 @@ pub async fn save_draft(
     let raw = written(config, outgoing).await?;
     let mut session = Servers::Live.imap(config, credential).await?;
     let filed = append_draft(&mut session, &raw).await;
-    let _signed_out = session.logout().await;
+    sign_out(session).await;
     filed
 }
 
@@ -265,7 +265,7 @@ async fn file_as_sent(
     }
     let mut session = servers.imap(config, credential).await.ok()?;
     let filed = append_sent(&mut session, raw).await.ok();
-    let _signed_out = session.logout().await;
+    sign_out(session).await;
     filed
 }
 
@@ -277,6 +277,6 @@ async fn keep_as_draft(
 ) -> Option<String> {
     let mut session = servers.imap(config, credential).await.ok()?;
     let filed = append_draft(&mut session, raw).await.ok();
-    let _signed_out = session.logout().await;
+    sign_out(session).await;
     filed
 }

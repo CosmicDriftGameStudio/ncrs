@@ -8,6 +8,8 @@ use crate::connect::{start_session, within, Credential};
 use crate::error::MailError;
 use crate::transport::{self, Transport};
 
+use super::folder::SILENCE;
+
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(20);
 
 pub type ImapSession = async_imap::Session<Transport>;
@@ -36,4 +38,9 @@ pub async fn open_session_plain(
         start_session(opened, account, credential).await
     })
     .await
+}
+
+/// Signs out; a server that does not answer is left behind, everything is in the index already.
+pub async fn sign_out(mut session: ImapSession) {
+    let _left = tokio::time::timeout(SILENCE, session.logout()).await;
 }

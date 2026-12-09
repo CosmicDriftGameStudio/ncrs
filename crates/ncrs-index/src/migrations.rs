@@ -53,6 +53,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("migrations/045_mail_server_folder.sql"),
     include_str!("migrations/046_sent_by_mail_account.sql"),
     include_str!("migrations/047_mail_learning.sql"),
+    include_str!("migrations/048_mail_sync_since.sql"),
 ];
 
 /// All pending steps run in one transaction together with the bump of

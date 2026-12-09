@@ -36,6 +36,11 @@ struct State {
     folders: BTreeMap<String, FakeFolder>,
     log: Vec<String>,
     silent_on_body_fetch: bool,
+    silent_on_examine: bool,
+    /// What `UID SEARCH` answers instead of every uid of the folder.
+    search_result: Option<Vec<u32>>,
+    /// What `LIST` shows: the attributes and the name of every folder.
+    listed: Vec<(String, String)>,
 }
 
 pub struct FakeImap {
@@ -77,6 +82,24 @@ impl FakeImap {
         self.state.lock().unwrap().silent_on_body_fetch = silent;
     }
 
+    /// While on, `EXAMINE` and `SELECT` are read and never answered.
+    pub fn go_silent_on_examine(&self, silent: bool) {
+        self.state.lock().unwrap().silent_on_examine = silent;
+    }
+
+    /// `UID SEARCH` answers these uids whatever its criteria say.
+    pub fn answer_search_with(&self, uids: Vec<u32>) {
+        self.state.lock().unwrap().search_result = Some(uids);
+    }
+
+    /// `LIST` shows these folders; `attributes` is the text inside the parentheses.
+    pub fn set_listed(&self, folders: &[(&str, &str)]) {
+        self.state.lock().unwrap().listed = folders
+            .iter()
+            .map(|(attributes, name)| ((*attributes).to_owned(), (*name).to_owned()))
+            .collect();
+    }
+
     /// The commands the server got since the last call.
     pub fn take_log(&self) -> Vec<String> {
         std::mem::take(&mut self.state.lock().unwrap().log)
@@ -116,7 +139,12 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>) {
             {
                 continue;
             }
-            answer_to(&guard.folders, &mut selected, tag, command)
+            if guard.silent_on_examine
+                && (command.starts_with("EXAMINE ") || command.starts_with("SELECT "))
+            {
+                continue;
+            }
+            answer_to(&guard, &mut selected, tag, command)
         };
         if write.write_all(&answer).await.is_err() || command.starts_with("LOGOUT") {
             return;
@@ -124,12 +152,8 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>) {
     }
 }
 
-fn answer_to(
-    folders: &BTreeMap<String, FakeFolder>,
-    selected: &mut String,
-    tag: &str,
-    command: &str,
-) -> Vec<u8> {
+fn answer_to(state: &State, selected: &mut String, tag: &str, command: &str) -> Vec<u8> {
+    let folders = &state.folders;
     if command.starts_with("LOGIN") {
         return format!("{tag} OK LOGIN completed\r\n").into_bytes();
     }
@@ -138,6 +162,14 @@ fn answer_to(
     }
     if command.starts_with("LOGOUT") {
         return format!("* BYE bye\r\n{tag} OK LOGOUT completed\r\n").into_bytes();
+    }
+    if command.starts_with("LIST ") {
+        let mut answer = String::new();
+        for (attributes, name) in &state.listed {
+            answer.push_str(&format!("* LIST ({attributes}) \"/\" \"{name}\"\r\n"));
+        }
+        answer.push_str(&format!("{tag} OK LIST completed\r\n"));
+        return answer.into_bytes();
     }
     if let Some(name) = command
         .strip_prefix("EXAMINE ")
@@ -161,7 +193,10 @@ fn answer_to(
         return format!("{tag} BAD nothing selected\r\n").into_bytes();
     };
     if command.starts_with("UID SEARCH") {
-        let uids: Vec<String> = folder.mails.iter().map(|m| m.uid.to_string()).collect();
+        let uids: Vec<String> = state.search_result.as_ref().map_or_else(
+            || folder.mails.iter().map(|m| m.uid.to_string()).collect(),
+            |fixed| fixed.iter().map(u32::to_string).collect(),
+        );
         return format!("* SEARCH {}\r\n{tag} OK done\r\n", uids.join(" ")).into_bytes();
     }
     if let Some(rest) = command.strip_prefix("UID FETCH ") {
@@ -213,8 +248,10 @@ fn fetch_answer(folder: &FakeFolder, tag: &str, rest: &str) -> Vec<u8> {
             };
             answer.extend_from_slice(
                 format!(
-                    "* {seq} FETCH (UID {} FLAGS ({}){labels})\r\n",
-                    mail.uid, mail.flags
+                    "* {seq} FETCH (UID {} FLAGS ({}) RFC822.SIZE {}{labels})\r\n",
+                    mail.uid,
+                    mail.flags,
+                    mail.raw.len()
                 )
                 .as_bytes(),
             );

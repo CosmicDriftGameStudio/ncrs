@@ -3,10 +3,11 @@
 use async_imap::types::NameAttribute;
 use futures_util::TryStreamExt as _;
 
-use crate::connect::protocol_error;
 use crate::error::MailError;
 use crate::folder_name::FolderName;
 
+use super::command;
+use super::folder::SILENCE;
 use super::session::ImapSession;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,6 +17,9 @@ pub enum SpecialFolder {
     Sent,
     /// Gmail's `All Mail`, where every mail is once.
     AllMail,
+    Important,
+    /// Gmail's `Starred`, which the server marks `\Flagged`.
+    Starred,
 }
 
 impl SpecialFolder {
@@ -26,6 +30,10 @@ impl SpecialFolder {
                 | (Self::Drafts, NameAttribute::Drafts)
                 | (Self::Sent, NameAttribute::Sent)
                 | (Self::AllMail, NameAttribute::All)
+                | (Self::Starred, NameAttribute::Flagged)
+        ) || matches!(
+            (self, attribute),
+            (Self::Important, NameAttribute::Extension(name)) if name.eq_ignore_ascii_case("\\Important")
         )
     }
 }
@@ -34,13 +42,10 @@ impl SpecialFolder {
 pub async fn list_selectable(
     session: &mut ImapSession,
 ) -> Result<Vec<(FolderName, Vec<SpecialFolder>)>, MailError> {
-    let listed: Vec<_> = session
-        .list(Some(""), Some("*"))
-        .await
-        .map_err(protocol_error)?
-        .try_collect()
-        .await
-        .map_err(protocol_error)?;
+    let listed: Vec<_> = command(SILENCE, async {
+        session.list(Some(""), Some("*")).await?.try_collect().await
+    })
+    .await?;
     Ok(listed
         .iter()
         .filter(|name| !name.attributes().contains(&NameAttribute::NoSelect))
@@ -50,6 +55,8 @@ pub async fn list_selectable(
                 SpecialFolder::Drafts,
                 SpecialFolder::Sent,
                 SpecialFolder::AllMail,
+                SpecialFolder::Important,
+                SpecialFolder::Starred,
             ]
             .into_iter()
             .filter(|purpose| name.attributes().iter().any(|mark| purpose.marks(mark)))

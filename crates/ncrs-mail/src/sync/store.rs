@@ -17,14 +17,16 @@ pub struct Listed {
     pub uid: u32,
     /// The flags that are kept: `\Seen \Answered \Flagged \Draft`, separated by spaces.
     pub flags: String,
+    /// `RFC822.SIZE`: what the whole mail takes when it is fetched.
+    pub size: u64,
     /// Gmail only: the folders the labels stand for.
     pub labels: Vec<String>,
 }
 
-pub struct Body {
+pub struct Body<'a> {
     pub uid: u32,
     pub received: Option<DateTime<Utc>>,
-    pub raw: Vec<u8>,
+    pub raw: &'a [u8],
 }
 
 pub struct StoreContext<'a> {
@@ -51,14 +53,14 @@ pub async fn store_mail(
     index: &mut Index,
     context: &StoreContext<'_>,
     entry: &Listed,
-    body: &Body,
+    body: &Body<'_>,
     report: &mut SyncReport,
 ) -> Result<(), MailError> {
-    let Some(parsed) = parse_mail(&body.raw) else {
+    let Some(parsed) = parse_mail(body.raw) else {
         report.unreadable += 1;
         return Ok(());
     };
-    let hash = hash_of(&body.raw);
+    let hash = hash_of(body.raw);
     let received_at = body.received.or(parsed.sent_at).unwrap_or(context.now);
     let inserted = index
         .insert_mail(&NewMail {
@@ -89,7 +91,7 @@ pub async fn store_mail(
     if context.account.skip_attachments {
         return Ok(());
     }
-    for attachment in attachments_of(&body.raw) {
+    for attachment in attachments_of(body.raw) {
         let attachment_hash = hash_of(&attachment.bytes);
         let attachment_len = attachment.bytes.len() as u64;
         let (text, failure) = read_attachment(

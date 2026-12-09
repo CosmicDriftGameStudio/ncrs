@@ -15,6 +15,9 @@ pub struct MailSyncState {
     pub uidvalidity: u32,
     pub last_uid: u32,
     pub modseq: Option<u64>,
+    /// How far back the run read: the months of `since`, `None` for everything. A folder saved
+    /// before this was kept counts as everything, so it is never read back again.
+    pub since_months: Option<u32>,
 }
 
 /// What the mail conditions of a rule look at. `attachment_name` is `None` when the

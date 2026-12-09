@@ -394,6 +394,7 @@ fn the_sync_state_of_a_folder_is_stored_and_replaced() {
         uidvalidity: 7,
         last_uid: 40,
         modseq: Some(1_000),
+        since_months: Some(3),
     };
 
     index.save_mail_sync_state(&state).unwrap();
@@ -592,4 +593,23 @@ fn leaving_a_folder_out_removes_its_mails_and_keeps_the_ones_that_lie_elsewhere_
     assert_eq!(index.mail_places(inbox).unwrap().len(), 1);
     assert!(index.mails_in("work", "Archiv").unwrap().is_empty());
     assert_eq!(index.remove_folder_mails("work", "Archiv").unwrap(), 0);
+}
+
+#[test]
+fn a_mail_found_in_another_folder_is_no_longer_marked_gone() {
+    let (_dir, mut index) = plain_index();
+    let at = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+    let moved = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    let undone = index.insert_mail(&mail(2, "INBOX", 2)).unwrap().id;
+    index.mark_gone(moved, at).unwrap();
+    index.mark_gone(undone, at).unwrap();
+
+    index.insert_mail(&mail(1, "Archiv", 5)).unwrap();
+    index.add_location(undone, &place("Archiv", 6)).unwrap();
+
+    for id in [moved, undone] {
+        let header = index.mails_in("work", "Archiv").unwrap();
+        let found = header.iter().find(|entry| entry.header.id == id).unwrap();
+        assert!(found.header.gone_since.is_none());
+    }
 }
