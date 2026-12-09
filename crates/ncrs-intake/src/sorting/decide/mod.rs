@@ -196,23 +196,24 @@ fn decide_target(
     {
         return PerTarget::There(target.clone(), path.clone());
     }
-    let fields = filled_fields(&rule.spec, fill_input);
+    let mut fields = filled_fields(&rule.spec, fill_input);
     let stem = subject.relative.file_stem().and_then(|stem| stem.to_str());
     let mut model_fields = model_fields(subject, &fields);
     // The date in the name, else the one the detector finds in the text: both
     // are read by rule like a text condition, so they may name a folder where
-    // the model's date may not.
-    let own_date = stem.and_then(iso_date_in_file_stem).or_else(|| {
-        model_fields
-            .contains(&Field::Date)
-            .then(|| detect_letter_date(condition_input.text))
-            .flatten()
-    });
-    let mut usable = fields.clone();
+    // the model's date may not. Only a date the model read gives way, or a
+    // missing one: a date the user set or a rule filled stays.
+    let own_date = (model_fields.contains(&Field::Date) || fields.date.is_none())
+        .then(|| {
+            stem.and_then(iso_date_in_file_stem)
+                .or_else(|| detect_letter_date(condition_input.text))
+        })
+        .flatten();
     if let Some(date) = own_date {
-        usable.date = Some(date);
+        fields.date = Some(date);
         model_fields.retain(|&field| field != Field::Date);
     }
+    let mut usable = fields.clone();
     clear_fields(&mut usable, |field| {
         model_fields.contains(&field) && is_unsure(subject.origins, field)
     });
