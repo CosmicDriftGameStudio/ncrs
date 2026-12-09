@@ -895,7 +895,7 @@ fn a_target_that_is_the_source_by_another_route_is_refused() {
 #[cfg(target_os = "macos")]
 mod refused_quarantine {
     use super::*;
-    use crate::origin_mark::{origin_mark, MarkOutcome};
+    use crate::origin_mark::origin_mark;
 
     struct Immutable<'a>(&'a Path);
 
@@ -949,26 +949,27 @@ mod refused_quarantine {
     }
 
     #[test]
-    fn a_volume_that_refuses_the_quarantine_leaves_the_copy_unmarked() {
+    fn a_denied_quarantine_on_an_ordinary_volume_is_an_error() {
         let dir = scratch("quarantine-refused");
         let (source, target) = quarantined_source_and_refusing_target(dir.path());
         let _immutable = Immutable::set(&target);
 
-        assert_eq!(origin_mark(&source, &target).unwrap(), MarkOutcome::Refused);
+        let error = origin_mark(&source, &target).unwrap_err();
+
+        assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        assert_ne!(error.raw_os_error(), None);
     }
 
     #[test]
-    fn a_refused_quarantine_is_reported_once_and_does_not_fail_the_copy() {
+    fn a_denied_quarantine_on_an_ordinary_volume_fails_the_copy() {
         let dir = scratch("quarantine-reported");
         let (source, target) = quarantined_source_and_refusing_target(dir.path());
         let _immutable = Immutable::set(&target);
         let mut progress = Skips::default();
 
-        place::copy_attributes_and_mark(&mut progress, &source, &target).unwrap();
+        let result = place::copy_attributes_and_mark(&mut progress, &source, &target);
 
-        assert_eq!(progress.0.len(), 1);
-        assert_eq!(progress.0[0].kind, SkipKind::Attributes);
-        assert!(progress.0[0].detail.contains("com.apple.quarantine"));
+        assert!(result.is_err());
     }
 
     /// Against a real drive that refuses the quarantine (a Cryptomator vault
