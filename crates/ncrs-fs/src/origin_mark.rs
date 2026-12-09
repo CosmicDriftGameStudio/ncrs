@@ -52,10 +52,35 @@ pub enum MarkOutcome {
     Refused,
 }
 
+/// `NOTSUP` says the volume has no attributes at all. `PERM` and `ACCESS` count as a refusal only
+/// on a FUSE or FSKit volume (Cryptomator and the like): on any other volume they are an ACL, a
+/// sandbox or a permission problem, and a download must not land without its quarantine then.
 #[cfg(target_os = "macos")]
-fn refuses_attributes(error: rustix::io::Errno) -> bool {
+fn refuses_attributes(error: rustix::io::Errno, volume_type: &str) -> bool {
     use rustix::io::Errno;
-    matches!(error, Errno::NOTSUP | Errno::PERM | Errno::ACCESS)
+    match error {
+        Errno::NOTSUP => true,
+        Errno::PERM | Errno::ACCESS => {
+            let lowered = volume_type.to_ascii_lowercase();
+            lowered.contains("fuse") || lowered.contains("fskit")
+        }
+        _ => false,
+    }
+}
+
+/// The file system type the volume of `file` reports (`apfs`, `macfuse`, ...); empty when unknown.
+#[cfg(target_os = "macos")]
+fn volume_type_of(file: &Path) -> String {
+    rustix::fs::statfs(file)
+        .map(|found| {
+            found
+                .f_fstypename
+                .iter()
+                .take_while(|byte| **byte != 0)
+                .map(|byte| char::from(byte.cast_unsigned()))
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(target_os = "macos")]
@@ -77,7 +102,7 @@ fn carry_quarantine(origin: &Path, copy: &Path) -> io::Result<MarkOutcome> {
         XattrFlags::empty(),
     ) {
         Ok(()) => Ok(MarkOutcome::Placed),
-        Err(error) if refuses_attributes(error) => Ok(MarkOutcome::Refused),
+        Err(error) if refuses_attributes(error, &volume_type_of(copy)) => Ok(MarkOutcome::Refused),
         Err(other) => Err(other.into()),
     }
 }
@@ -104,7 +129,7 @@ fn put_quarantine(file: &Path) -> io::Result<MarkOutcome> {
         XattrFlags::empty(),
     ) {
         Ok(()) => Ok(MarkOutcome::Placed),
-        Err(error) if refuses_attributes(error) => Ok(MarkOutcome::Refused),
+        Err(error) if refuses_attributes(error, &volume_type_of(file)) => Ok(MarkOutcome::Refused),
         Err(other) => Err(other.into()),
     }
 }
@@ -199,6 +224,33 @@ mod tests {
             zone_text_for("sftp://host/a"),
             "[ZoneTransfer]\r\nZoneId=3\r\nHostUrl=sftp://host/a\r\n"
         );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_denied_quarantine_is_only_a_refusal_on_a_fuse_or_fskit_volume() {
+        use rustix::io::Errno;
+        for denied in [Errno::PERM, Errno::ACCESS] {
+            assert!(!refuses_attributes(denied, "apfs"), "{denied:?} on apfs");
+            assert!(!refuses_attributes(denied, ""), "{denied:?} on unknown");
+            assert!(
+                refuses_attributes(denied, "macfuse"),
+                "{denied:?} on macfuse"
+            );
+            assert!(refuses_attributes(denied, "FSKit"), "{denied:?} on fskit");
+        }
+        assert!(refuses_attributes(Errno::NOTSUP, "apfs"));
+        assert!(!refuses_attributes(Errno::IO, "macfuse"));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_volume_type_of_a_temp_file_is_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a");
+        std::fs::write(&file, "x").unwrap();
+        let name = volume_type_of(&file);
+        assert!(!name.is_empty() && !name.contains("fuse"), "{name}");
     }
 
     #[cfg(target_os = "macos")]
