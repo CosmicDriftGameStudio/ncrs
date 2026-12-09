@@ -620,6 +620,47 @@ mod tests {
     }
 
     #[test]
+    fn an_untracked_file_in_the_way_stops_the_pull_and_stays_as_it_was() {
+        let (origin, _) = repo_on_feature();
+        git(origin.path(), &["checkout", "-q", "main"]);
+        let clone = tempfile::tempdir().unwrap();
+        let root = clone.path();
+        git(
+            root,
+            &["clone", "-q", &origin.path().to_string_lossy(), "."],
+        );
+        std::fs::write(origin.path().join("notes.txt"), "on main").unwrap();
+        git(origin.path(), &["add", "notes.txt"]);
+        git(origin.path(), &["commit", "-q", "-m", "notes"]);
+        std::fs::write(root.join("notes.txt"), "mine, untracked").unwrap();
+        let head = git(root, &["rev-parse", "HEAD"]);
+        let before = summary::read(root, &Arc::default())
+            .summary()
+            .unwrap()
+            .clone();
+
+        let outcome = execute(
+            BulkAction::PullFastForward,
+            root,
+            &before,
+            false,
+            0,
+            &Arc::default(),
+        )
+        .outcome;
+
+        assert!(
+            matches!(&outcome, Outcome::Failed { last_line } if last_line.contains("untracked")),
+            "{outcome:?}"
+        );
+        assert_eq!(git(root, &["rev-parse", "HEAD"]), head);
+        assert_eq!(
+            std::fs::read_to_string(root.join("notes.txt")).unwrap(),
+            "mine, untracked"
+        );
+    }
+
+    #[test]
     fn a_head_detached_after_the_last_read_stays_where_it_is() {
         let (directory, before) = repo_on_feature();
         let root = directory.path();
