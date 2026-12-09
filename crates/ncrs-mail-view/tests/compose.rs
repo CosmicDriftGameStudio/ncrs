@@ -162,11 +162,13 @@ fn keeping_the_draft_saves_it_and_closes_the_form() {
         in_reply_to: None,
         references: Vec::new(),
     };
+    let revision = state.compose().unwrap().revision;
     let actions = answer(
         &mut state,
         Job::Draft {
             outgoing,
             then_close: true,
+            revision,
         },
         &fake,
         &ctx,

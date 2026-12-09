@@ -62,6 +62,7 @@ fn new_mail(seed: u8, folder: &str, uid: u32, flags: &str) -> NewMail {
 
 struct Fixture {
     _dir: tempfile::TempDir,
+    path: std::path::PathBuf,
     source: LiveSource,
     first: ncrs_index::DocumentId,
 }
@@ -82,13 +83,14 @@ fn fixture() -> Fixture {
     drop(index);
     let source = LiveSource::new(
         vec![account("privat")],
-        path,
+        path.clone(),
         Arc::new(InMemoryKeyStore::empty()),
         Arc::new(InMemoryMailSecrets::new()),
         Arc::new(TextChain::new()),
     );
     Fixture {
         _dir: dir,
+        path,
         source,
         first,
     }
@@ -127,6 +129,19 @@ fn reading_gives_the_text_without_the_search_lines() {
     assert_eq!(body.text, "Abbuchung am 05.12.");
     assert_eq!(body.from, "Stadtwerke <kontakt@example.test>");
     assert_eq!(body.to, "privat@example.test");
+}
+
+#[test]
+fn a_mail_without_a_place_can_still_be_read() {
+    let fixture = fixture();
+    let index = Index::open(&fixture.path, &InMemoryKeyStore::empty()).unwrap();
+    let place = index.mail_places(fixture.first).unwrap().remove(0);
+    index.remove_location(fixture.first, &place).unwrap();
+    drop(index);
+    assert_eq!(
+        fixture.source.read(fixture.first).unwrap().text,
+        "Abbuchung am 05.12."
+    );
 }
 
 #[test]
@@ -338,4 +353,25 @@ fn the_shared_folder_names_are_shown_in_the_words_of_the_language() {
         folder_name_shown("Rechnungen", ncrs_i18n::Language::German),
         "Rechnungen"
     );
+}
+
+#[test]
+fn a_folder_named_in_the_config_by_its_shown_name_is_read_by_the_server_name() {
+    let mut fixture = fixture();
+    let index = Index::open(&fixture.path, &InMemoryKeyStore::empty()).unwrap();
+    index
+        .save_mail_server_folders(
+            "privat",
+            &[("INBOX.Drafts".to_owned(), "Entwürfe".to_owned())],
+        )
+        .unwrap();
+    drop(index);
+    let mut named = account("privat");
+    named.folders = vec!["Entwürfe".to_owned()];
+    fixture.source.accounts = vec![named];
+
+    let boxes = fixture.source.mailboxes().unwrap();
+
+    assert_eq!(boxes.len(), 1);
+    assert_eq!(boxes[0].folder, "INBOX.Drafts");
 }

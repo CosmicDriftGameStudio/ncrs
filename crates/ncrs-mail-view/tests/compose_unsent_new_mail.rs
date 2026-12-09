@@ -71,3 +71,93 @@ fn escape_on_a_new_mail_whose_draft_is_on_the_server_closes_it() {
 
     assert!(state.compose().is_none());
 }
+
+fn typed_form() -> (ncrs_mail_view::State, ncrs_mail_view::Ctx, Arc<Fake>) {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(
+        Scope::Folder {
+            account: PRIVAT.to_owned(),
+            folder: INBOX.to_owned(),
+        },
+        &fake,
+    );
+    let path = std::env::temp_dir().join("ncrs-compose-draft-race.txt");
+    std::fs::write(&path, "Bescheid").unwrap();
+    let _focus = start_files(&mut state, vec![path], &ctx);
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::Input(
+            ComposeField::To,
+            "a@b.example".to_owned(),
+        )),
+        &ctx,
+    );
+    (state, ctx, fake)
+}
+
+#[test]
+fn a_draft_saved_for_older_text_neither_cleans_nor_closes_the_form() {
+    let (mut state, ctx, _fake) = typed_form();
+    let saved_revision = state.compose().unwrap().revision;
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::Input(
+            ComposeField::Subject,
+            "typed while the draft was on its way".to_owned(),
+        )),
+        &ctx,
+    );
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::DraftSaved {
+            result: Ok("Drafts".to_owned()),
+            then_close: true,
+            revision: saved_revision,
+        }),
+        &ctx,
+    );
+
+    let form = state.compose().unwrap();
+    assert!(form.dirty);
+    assert_eq!(form.subject, "typed while the draft was on its way");
+}
+
+#[test]
+fn a_draft_saved_for_the_current_text_closes_the_form() {
+    let (mut state, ctx, _fake) = typed_form();
+    let revision = state.compose().unwrap().revision;
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::DraftSaved {
+            result: Ok("Drafts".to_owned()),
+            then_close: true,
+            revision,
+        }),
+        &ctx,
+    );
+
+    assert!(state.compose().is_none());
+}
+
+#[test]
+fn nothing_typed_while_the_mail_is_going_out_changes_the_form() {
+    let (mut state, ctx, _fake) = typed_form();
+    send(&mut state, Message::Compose(ComposeMessage::Send), &ctx);
+    assert!(matches!(
+        state.compose().unwrap().phase,
+        ComposePhase::Sending { .. }
+    ));
+    let before = state.compose().unwrap().revision;
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::Input(
+            ComposeField::Subject,
+            "too late".to_owned(),
+        )),
+        &ctx,
+    );
+
+    let form = state.compose().unwrap();
+    assert_eq!(form.revision, before);
+    assert_eq!(form.subject, "");
+}

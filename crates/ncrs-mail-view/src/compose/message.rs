@@ -53,6 +53,8 @@ pub enum Message {
     DraftSaved {
         result: Result<String, SourceError>,
         then_close: bool,
+        /// The revision of the form the draft was made from.
+        revision: u64,
     },
     /// "Verwerfen…": asks, without the offer to keep the draft.
     AskDiscard,
