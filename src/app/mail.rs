@@ -916,33 +916,18 @@ impl App {
             return Task::none();
         };
         let source = Arc::clone(&ctx.source);
+        let trash = Arc::clone(&self.trash);
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || {
-                    for path in replace.iter().filter(|path| {
-                        path.parent() == Some(folder.as_path())
-                            && path.file_name().is_some_and(|name| {
-                                std::path::Path::new(name).components().count() == 1
-                            })
-                    }) {
-                        std::fs::remove_file(path).map_err(|error| {
-                            ncrs_mail_view::SourceError::Failed(error.to_string())
-                        })?;
-                    }
-                    let wanted = if parts.is_empty() {
-                        source
-                            .read(mail.id)?
-                            .attachments
-                            .into_iter()
-                            .map(|attachment| attachment.part)
-                            .collect()
-                    } else {
-                        parts
-                    };
-                    wanted
-                        .iter()
-                        .map(|part| source.fetch_attachment(&mail, part, &folder))
-                        .collect::<Result<Vec<_>, _>>()
+                    ncrs_mail_view::save_attachments(
+                        source.as_ref(),
+                        &mail,
+                        parts,
+                        &folder,
+                        &replace,
+                        trash.as_ref(),
+                    )
                 })
                 .await
                 .unwrap_or_else(|err| Err(ncrs_mail_view::SourceError::Failed(err.to_string())))

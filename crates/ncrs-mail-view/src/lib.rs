@@ -9,6 +9,7 @@ mod ctx;
 mod live;
 mod menu;
 mod message;
+mod save;
 mod shortcuts;
 mod source;
 mod state;
@@ -27,6 +28,7 @@ pub use ctx::{Ctx, FilingTarget, ViewCtx};
 pub use live::LiveSource;
 pub use menu::{menu_items, MenuItem};
 pub use message::{Done, Message, RowEntry, Scope, TargetPickMessage};
+pub use save::save_attachments;
 pub use shortcuts::{
     commands, mail_key, message_of_command, KeyMode, MailKeys, MailKeysError, Shortcut,
 };
