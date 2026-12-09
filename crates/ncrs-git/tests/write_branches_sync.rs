@@ -272,3 +272,84 @@ fn deleting_several_branches_leaves_the_unmerged_and_one_undo_brings_all_back() 
         assert_eq!(&repo.sh(&["rev-parse", name]), tip);
     }
 }
+
+#[test]
+fn a_first_pass_that_deleted_one_branch_is_a_single_branch_undo_that_the_second_pass_extends() {
+    use ncrs_git::{RecreatedBranch, UndoAction, UndoSummary};
+
+    let repo = repo();
+    repo.git.create_branch("done", "main", false).unwrap();
+    repo.git.create_branch("topic", "main", true).unwrap();
+    repo.commit_file("t.txt", "t\n", "topic work");
+    repo.git.checkout("main").unwrap();
+    let tips: Vec<String> = ["done", "topic"]
+        .iter()
+        .map(|name| repo.sh(&["rev-parse", name]))
+        .collect();
+
+    let names = ["done".to_owned(), "topic".to_owned()];
+    let first = repo.git.delete_branches(&names, false, None);
+    assert_eq!(first.unmerged, ["topic"]);
+    let first_undo = first.undo.unwrap();
+    assert_eq!(
+        first_undo.summary,
+        UndoSummary::DeleteBranch {
+            name: "done".to_owned()
+        }
+    );
+    assert_eq!(
+        first_undo.action,
+        UndoAction::RecreateBranches(vec![RecreatedBranch {
+            name: "done".to_owned(),
+            sha: tips[0].clone(),
+            upstream: None,
+        }])
+    );
+
+    let second = repo
+        .git
+        .delete_branches(&["topic".to_owned()], true, Some(&first_undo));
+    let undo = second.undo.unwrap();
+    assert_eq!(undo.summary, UndoSummary::DeleteBranches { count: 2 });
+    repo.git.undo(&undo).unwrap();
+    for (name, tip) in ["done", "topic"].iter().zip(&tips) {
+        assert_eq!(&repo.sh(&["rev-parse", name]), tip);
+    }
+}
+
+#[test]
+fn a_second_pass_also_keeps_the_undo_of_a_single_branch_delete() {
+    use ncrs_git::UndoSummary;
+
+    let repo = repo();
+    repo.git.create_branch("done", "main", false).unwrap();
+    repo.git.create_branch("other", "main", false).unwrap();
+    let tips: Vec<String> = ["done", "other"]
+        .iter()
+        .map(|name| repo.sh(&["rev-parse", name]))
+        .collect();
+
+    let single = repo.git.delete_branch("done", false).unwrap();
+    let second = repo
+        .git
+        .delete_branches(&["other".to_owned()], false, Some(&single));
+    let undo = second.undo.unwrap();
+    assert_eq!(undo.summary, UndoSummary::DeleteBranches { count: 2 });
+    repo.git.undo(&undo).unwrap();
+    for (name, tip) in ["done", "other"].iter().zip(&tips) {
+        assert_eq!(&repo.sh(&["rev-parse", name]), tip);
+    }
+}
+
+#[test]
+fn a_failing_name_is_reported_and_the_other_branches_still_go() {
+    let repo = repo();
+    repo.git.create_branch("done", "main", false).unwrap();
+
+    let names = ["missing".to_owned(), "done".to_owned()];
+    let result = repo.git.delete_branches(&names, false, None);
+    assert!(result.failure.is_some());
+    assert!(result.unmerged.is_empty());
+    assert!(result.undo.is_some());
+    assert_eq!(repo.sh(&["branch", "--format=%(refname:short)"]), "main");
+}

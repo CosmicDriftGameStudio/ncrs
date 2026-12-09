@@ -35,7 +35,7 @@ fn discarding_an_untracked_symlink_neither_copies_its_target_nor_turns_it_into_a
     std::os::unix::fs::symlink(&secret, repo.path().join("link")).unwrap();
 
     let record = repo.git.discard_all().unwrap();
-    assert!(std::fs::symlink_metadata(repo.path().join("link")).is_err());
+    std::fs::symlink_metadata(repo.path().join("link")).unwrap_err();
     for backup in files_under(&repo.path().join(".git/ncrs-undo")) {
         assert_ne!(
             std::fs::read_to_string(&backup).unwrap(),

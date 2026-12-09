@@ -402,6 +402,64 @@ fn discard_all_after_a_stash_apply_where_head_deleted_the_file() {
 }
 
 #[test]
+fn discard_all_after_a_stash_apply_where_the_file_is_already_gone_still_returns_the_undo() {
+    let repo = repo();
+    repo.commit_file("p.txt", "one\n", "add p");
+    repo.commit_file("q.txt", "q\n", "add q");
+    write(repo.path(), "p.txt", "two\n");
+    let stash = repo.git.stash_push("work", true).unwrap().expect("stashed");
+    repo.sh(&["rm", "-q", "p.txt"]);
+    repo.sh(&["commit", "-q", "-m", "delete p"]);
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo.path())
+        .args(["stash", "apply", &stash.sha])
+        .output()
+        .unwrap();
+    write(repo.path(), "q.txt", "changed\n");
+    std::fs::remove_file(repo.path().join("p.txt")).unwrap();
+
+    let record = repo.git.discard_all().unwrap();
+    assert_eq!(read(repo.path(), "q.txt"), "q\n");
+    assert!(repo.git.conflicts().unwrap().is_empty());
+    assert!(repo.sh(&["status", "--porcelain"]).trim().is_empty());
+    repo.git.undo(&record).unwrap();
+    assert_eq!(read(repo.path(), "q.txt"), "changed\n");
+}
+
+#[test]
+fn a_stash_apply_keeps_what_was_staged_before() {
+    let repo = repo();
+    let base: String = (1..=20).map(|n| format!("line {n}\n")).collect();
+    repo.commit_file("a.txt", &base, "base");
+    write(
+        repo.path(),
+        "a.txt",
+        &base.replace("line 18\n", "stashed 18\n"),
+    );
+    write(repo.path(), "new.txt", "new\n");
+    let stash = repo.git.stash_push("work", true).unwrap().expect("stashed");
+    write(
+        repo.path(),
+        "a.txt",
+        &base.replace("line 2\n", "staged 2\n"),
+    );
+    repo.sh(&["add", "a.txt"]);
+
+    assert_eq!(
+        repo.git.stash_apply(&stash.sha).unwrap(),
+        IntegrateOutcome::Completed
+    );
+    let lists = repo.git.changes().unwrap();
+    let staged: Vec<&str> = lists.staged.iter().map(|file| file.path.as_str()).collect();
+    assert_eq!(staged, ["a.txt"]);
+    assert!(read(repo.path(), "a.txt").contains("staged 2"));
+    assert!(read(repo.path(), "a.txt").contains("stashed 18"));
+    assert!(lists.unstaged.iter().any(|file| file.path == "new.txt"));
+    assert!(!lists.staged.iter().any(|file| file.path == "new.txt"));
+}
+
+#[test]
 fn discard_all_leaves_merge_conflicts_to_the_merge_view() {
     let repo = diverged();
     repo.git.merge("feature").unwrap();

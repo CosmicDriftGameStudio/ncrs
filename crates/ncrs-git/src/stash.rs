@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use crate::cli::Git;
 use crate::integrate::IntegrateOutcome;
 use crate::ActionError;
@@ -66,18 +68,33 @@ impl Git {
         let parent = format!("{sha}^1");
         let tracked_paths =
             self.text(&["diff", "--no-renames", "--name-only", "-z", &parent, sha])?;
+        // What the person staged before stays staged: the reset below is for what the stash adds.
+        let staged_before: HashSet<String> = self
+            .porcelain()?
+            .into_iter()
+            .filter(|entry| entry.index != ' ' && !entry.is_untracked())
+            .map(|entry| entry.path)
+            .collect();
         let output = self.run(&["stash", "apply", sha], None)?;
         let outcome = self.finished_integration(&output)?;
         // git stages what the stash adds and its conflict-free parts. ncrs puts a stash
         // into the working copy only, so "Discard all" takes it back completely.
         let paths: Vec<&str> = tracked_paths
             .split('\0')
-            .filter(|path| !path.is_empty())
+            .filter(|path| !path.is_empty() && !staged_before.contains(*path))
             .collect();
         if !paths.is_empty() {
-            let mut args = vec!["reset", "-q", "--"];
-            args.extend(paths);
-            self.ok(&args)?;
+            // Over stdin: a large stash would exceed the argument limit of the command line.
+            let list = paths.join("\0");
+            self.ok_with_input(
+                &[
+                    "reset",
+                    "-q",
+                    "--pathspec-from-file=-",
+                    "--pathspec-file-nul",
+                ],
+                Some(list.as_bytes()),
+            )?;
         }
         Ok(outcome)
     }
