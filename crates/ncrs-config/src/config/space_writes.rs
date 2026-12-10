@@ -59,13 +59,14 @@ mod tests {
     fn the_section_is_written_and_read_back() {
         let directory = tempfile::tempdir().unwrap();
         let path = directory.path().join("config.toml");
+        let work = directory.path().join("work");
         let settings = SpaceSettings {
             warn_from_percent: 80,
             warn_drives: Some(vec!["Archiv".to_owned()]),
             known_drives: vec!["Archiv".to_owned(), "Macintosh HD".to_owned()],
             catalog_off: vec!["yarn".to_owned()],
-            own_regenerable: vec![PathBuf::from("/work/build-cache")],
-            never_touch: vec![PathBuf::from("/work/keep")],
+            own_regenerable: vec![work.join("build-cache")],
+            never_touch: vec![work.join("keep")],
             show_worktrees: false,
             depth: Depth::Levels(3),
             other_drives: true,
