@@ -32,6 +32,11 @@ fn services() -> Services {
     }
 }
 
+// Folders that are not absolute are dropped when the file is read, and `/home` is not absolute
+// on Windows.
+#[cfg(windows)]
+const HOME: &str = r"C:\home";
+#[cfg(not(windows))]
 const HOME: &str = "/home";
 
 fn settings_on_platz() -> (tempfile::TempDir, std::path::PathBuf, Settings) {
@@ -39,7 +44,9 @@ fn settings_on_platz() -> (tempfile::TempDir, std::path::PathBuf, Settings) {
     let path = folder.path().join("config.toml");
     std::fs::write(
         &path,
-        "[space]\nnever_touch = ['/home/Backups', '/home/Dropbox']\nown_regenerable = ['/data/cache']\n",
+        format!(
+            "[space]\nnever_touch = ['{HOME}/Backups', '{HOME}/Dropbox']\nown_regenerable = ['{HOME}/data/cache']\n"
+        ),
     )
     .unwrap();
     let file = config::load(&path).unwrap();

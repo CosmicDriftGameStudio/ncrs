@@ -260,6 +260,21 @@ jobs:
             }
           }
 
+      # A cached llama.cpp CMake build configured before .cargo/config.toml
+      # turned OpenSSL lookup off is not configured again ("already
+      # configured"), and httplib.h then fails to find openssl/err.h.
+      - name: Drop a llama.cpp CMake build configured with OpenSSL lookup on (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          for cache in target/*/build/llama-cpp-sys-2-*/out/build/CMakeCache.txt target/*/*/build/llama-cpp-sys-2-*/out/build/CMakeCache.txt; do
+            [ -f "$cache" ] || continue
+            if ! grep -q '^CMAKE_DISABLE_FIND_PACKAGE_OpenSSL:[A-Z]*=ON$' "$cache"; then
+              echo "removing $(dirname "$cache"): OpenSSL lookup was not off"
+              rm -rf "$(dirname "$cache")"
+            fi
+          done
+
       # llama-cpp-sys-2 hard-links its `lib*.so` symlinks into target/debug and
       # deps, where they dangle. A later build of it in the same target folder
       # sees them as missing and fails on hard_link with AlreadyExists. They
@@ -596,6 +611,21 @@ jobs:
               }
             }
           }
+
+      # A cached llama.cpp CMake build configured before .cargo/config.toml
+      # turned OpenSSL lookup off is not configured again ("already
+      # configured"), and httplib.h then fails to find openssl/err.h.
+      - name: Drop a llama.cpp CMake build configured with OpenSSL lookup on (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          for cache in target/*/build/llama-cpp-sys-2-*/out/build/CMakeCache.txt target/*/*/build/llama-cpp-sys-2-*/out/build/CMakeCache.txt; do
+            [ -f "$cache" ] || continue
+            if ! grep -q '^CMAKE_DISABLE_FIND_PACKAGE_OpenSSL:[A-Z]*=ON$' "$cache"; then
+              echo "removing $(dirname "$cache"): OpenSSL lookup was not off"
+              rm -rf "$(dirname "$cache")"
+            fi
+          done
 
       # The dangling llama.cpp links of the tests job, here from the cache.
       - name: Remove dangling llama.cpp links from the cache (x86_64 Linux)

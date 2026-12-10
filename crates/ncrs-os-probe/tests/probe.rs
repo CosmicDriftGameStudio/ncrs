@@ -2,7 +2,9 @@
 mod probe {
     use std::time::Duration;
 
-    use ncrs_os_probe::{folder_in_use, running_processes, volume_space, FolderUse, UnknownWhy};
+    #[cfg(any(not(feature = "sandbox"), target_os = "macos"))]
+    use ncrs_os_probe::running_processes;
+    use ncrs_os_probe::{folder_in_use, volume_space, FolderUse, UnknownWhy};
 
     const GENEROUS: Duration = Duration::from_secs(60);
 
