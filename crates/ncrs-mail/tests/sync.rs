@@ -21,12 +21,13 @@ use chrono::{DateTime, TimeZone as _, Utc};
 use tempfile::TempDir;
 use tokio::sync::watch;
 
+use futures_util::StreamExt as _;
 use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer, MailSince};
 use ncrs_index::{DocumentId, Index};
 use ncrs_intake::{Extracted, TextChain, TextError, TextSource};
 use ncrs_mail::{
-    open_session_plain, sync_folder_at, Credential, MailError, Progress, RunOptions, StopSignal,
-    SyncReport, SILENCE,
+    open_session_plain, sync_folder_at, watch_plain, Credential, InMemoryMailSecrets, MailError,
+    MailSecrets as _, Progress, RunOptions, SecretKind, StopSignal, SyncEvent, SyncReport, SILENCE,
 };
 
 use common::{fake_mail, FakeFolder, FakeImap, FakeMail};
@@ -130,6 +131,7 @@ impl Fixture {
         let mut options = RunOptions {
             now: the_time(),
             silence: SILENCE,
+            system_labels: None,
             on_progress: &mut |_progress: Progress| {},
         };
         sync_folder_at(
@@ -521,6 +523,7 @@ async fn an_interrupted_run_and_a_new_run_store_every_mail_exactly_once() {
     let mut options = RunOptions {
         now: the_time(),
         silence: SILENCE,
+        system_labels: None,
         on_progress: &mut |_progress: Progress| {
             stopper.send(true).unwrap();
         },
@@ -578,6 +581,7 @@ async fn a_server_that_goes_silent_mid_fetch_ends_the_run_instead_of_hanging() {
     let mut options = RunOptions {
         now: the_time(),
         silence: Duration::from_millis(200),
+        system_labels: None,
         on_progress: &mut |_progress: Progress| {},
     };
     let outcome = tokio::time::timeout(
@@ -693,6 +697,7 @@ async fn a_server_that_never_answers_examine_ends_the_run_with_a_timeout() {
     let mut options = RunOptions {
         now: the_time(),
         silence: Duration::from_millis(200),
+        system_labels: None,
         on_progress: &mut |_progress: Progress| {},
     };
 
@@ -828,4 +833,73 @@ mod actions_validity {
 
         assert_eq!(found.unwrap(), None);
     }
+}
+
+/// The next event that says how the sync stands; the progress of a run is not one.
+async fn next_verdict<S>(events: &mut std::pin::Pin<&mut S>, wait: Duration) -> Option<SyncEvent>
+where
+    S: futures_util::Stream<Item = SyncEvent>,
+{
+    tokio::time::timeout(wait, async {
+        loop {
+            match events.next().await? {
+                SyncEvent::Progress { .. } | SyncEvent::Changed { .. } => {}
+                other => return Some(other),
+            }
+        }
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+#[tokio::test]
+async fn an_inbox_run_that_keeps_failing_is_not_started_again_at_once() {
+    let imap = FakeImap::start().await;
+    imap.set_listed(&[("\\HasNoChildren", "INBOX")]);
+    imap.set_folder(
+        "INBOX",
+        FakeFolder {
+            validity: 1,
+            mails: vec![fake_mail(1, &plain_mail("one@example.org", "One", "first"))],
+        },
+    );
+    imap.deliver_on_next_idle(fake_mail(
+        2,
+        &plain_mail("two@example.org", "Two", "second"),
+    ));
+    imap.omit_validity_after_delivery();
+    let secrets = Arc::new(InMemoryMailSecrets::new());
+    secrets
+        .set("anna", SecretKind::AppPassword, "app password")
+        .unwrap();
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("index.db");
+    let (stop, signal) = watch::channel(false);
+    let events = watch_plain(
+        imap.address(),
+        account(MailKind::Imap, false),
+        secrets,
+        Arc::new(TextChain::new()),
+        move || Index::create_plain(&path),
+        signal,
+    );
+    futures_util::pin_mut!(events);
+
+    assert_eq!(
+        next_verdict(&mut events, WAIT).await,
+        Some(SyncEvent::Online)
+    );
+    let failed = next_verdict(&mut events, WAIT).await;
+    assert!(matches!(failed, Some(SyncEvent::Failed(_))), "{failed:?}");
+    let again = next_verdict(&mut events, Duration::from_millis(500)).await;
+    assert_eq!(again, None, "the failing run was started again at once");
+
+    stop.send(true).unwrap();
+    let examines = imap
+        .take_log()
+        .iter()
+        .filter(|command| command.starts_with("EXAMINE"))
+        .count();
+    assert!(examines <= 5, "{examines} EXAMINE commands");
 }

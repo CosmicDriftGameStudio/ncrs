@@ -518,6 +518,44 @@ fn empty_after_reports_whether_the_entries_are_really_gone() {
 }
 
 #[test]
+fn empty_after_does_not_claim_entries_the_listing_does_not_show() {
+    struct ListsNothing<'a>(&'a JournaledTrash<FolderBackend>);
+    impl ncrs_fs::Trash for ListsNothing<'_> {
+        fn trash(&self, path: &Path) -> Result<(), String> {
+            self.0.trash(path)
+        }
+        fn reach(&self) -> ncrs_fs::TrashReach {
+            self.0.reach()
+        }
+        fn list(&self) -> Result<Vec<ncrs_fs::TrashedItem>, String> {
+            Ok(Vec::new())
+        }
+        fn restore(&self, item: &ncrs_fs::TrashedItem) -> Result<(), ncrs_fs::RestoreError> {
+            self.0.restore(item)
+        }
+        fn can_purge(&self) -> bool {
+            true
+        }
+    }
+
+    let setup = Setup::new();
+    let bin = bin(&setup);
+    let file = setup.write("downloads/unlisted.txt", "u");
+
+    let run = crate::execute::trash_own_items(
+        None,
+        "Cleared",
+        &setup.root,
+        &[own_item(&file)],
+        &ListsNothing(&bin.trash),
+        true,
+    );
+
+    assert_eq!(run.gone, vec![file]);
+    assert!(!run.purged, "the file is still in the trash");
+}
+
+#[test]
 fn a_folder_with_a_changed_file_inside_stays_with_and_without_the_journal() {
     let setup = Setup::new();
     let bin = bin(&setup);

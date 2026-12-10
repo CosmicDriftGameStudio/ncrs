@@ -454,7 +454,11 @@ fn purge_new_entries(trash: &dyn Trash, before: &HashSet<OsString>, gone: &[Path
         .into_iter()
         .filter(|entry| !before.contains(&entry.key) && gone.contains(&entry.original))
         .collect();
-    created.is_empty() || trash.purge(&created).is_ok()
+    if created.is_empty() {
+        // Trashed but not listed (another volume's trash): nothing was purged.
+        return gone.is_empty();
+    }
+    trash.purge(&created).is_ok()
 }
 
 fn newest_listed(

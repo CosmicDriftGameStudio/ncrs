@@ -33,6 +33,7 @@ fn a_held_entry_is_skipped_when_the_user_did_not_say_delete_anyway() {
         &Fake::running("bun"),
         UnknownUse::Skip,
         InUsePolicy::Respect,
+        &[],
         &AtomicBool::new(false),
         |_| {},
     );
@@ -55,6 +56,7 @@ fn a_held_entry_goes_when_the_user_said_delete_anyway() {
         &Fake::running("bun"),
         UnknownUse::Skip,
         InUsePolicy::Override,
+        &[],
         &AtomicBool::new(false),
         |_| reported += 1,
     );

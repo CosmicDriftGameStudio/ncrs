@@ -20,7 +20,9 @@ use crate::folder_name::FolderName;
 use crate::oauth::OAuthClient;
 use crate::secrets::{MailSecrets, SecretKind};
 
-use super::folder::{sync_folder_at, SILENCE};
+use super::folder::{sync_folder_at, system_labels_of, SILENCE};
+#[cfg(feature = "test-support")]
+use super::session::open_session_plain;
 use super::session::{open_session, sign_out, ImapSession};
 use super::special::{list_selectable, SpecialFolder};
 use super::{command, index_error, is_stopped, Progress, RunOptions, StopSignal, SyncReport};
@@ -30,6 +32,8 @@ const FIRST_RETRY: Duration = Duration::from_secs(5);
 const LONGEST_RETRY: Duration = Duration::from_secs(5 * 60);
 const EVENT_BACKLOG: usize = 64;
 const INBOX: &str = "INBOX";
+#[cfg(feature = "test-support")]
+const CONNECT_TIMEOUT_PLAIN: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SyncEvent {
@@ -46,6 +50,30 @@ pub enum SyncEvent {
     Failed(MailError),
 }
 
+/// Where a connection goes: the account's server, or (tests) a plain fake server.
+#[derive(Clone, Copy)]
+enum Endpoint {
+    Account,
+    #[cfg(feature = "test-support")]
+    Plain(std::net::SocketAddr),
+}
+
+impl Endpoint {
+    async fn open(
+        self,
+        account: &MailAccount,
+        credential: &Credential<'_>,
+    ) -> Result<ImapSession, MailError> {
+        match self {
+            Self::Account => open_session(account, credential).await,
+            #[cfg(feature = "test-support")]
+            Self::Plain(address) => {
+                open_session_plain(address, account, credential, CONNECT_TIMEOUT_PLAIN).await
+            }
+        }
+    }
+}
+
 /// Starts the sync of `account` on a task of the running tokio runtime and returns its events. It
 /// ends when `stop` turns `true`, when the stream is dropped, or when the sign-in is refused.
 /// `open_index` is called once for every connection.
@@ -59,14 +87,61 @@ pub fn watch<F>(
 where
     F: Fn() -> Result<Index, IndexError> + Send + Sync + 'static,
 {
+    watch_at(
+        Endpoint::Account,
+        account,
+        secrets,
+        text_chain,
+        open_index,
+        stop,
+    )
+}
+
+/// [`watch`] over a plain connection to `address`, for the tests' fake server.
+#[cfg(feature = "test-support")]
+pub fn watch_plain<F>(
+    address: std::net::SocketAddr,
+    account: MailAccount,
+    secrets: Arc<dyn MailSecrets>,
+    text_chain: Arc<TextChain>,
+    open_index: F,
+    stop: StopSignal,
+) -> impl Stream<Item = SyncEvent> + Send + 'static
+where
+    F: Fn() -> Result<Index, IndexError> + Send + Sync + 'static,
+{
+    watch_at(
+        Endpoint::Plain(address),
+        account,
+        secrets,
+        text_chain,
+        open_index,
+        stop,
+    )
+}
+
+fn watch_at<F>(
+    endpoint: Endpoint,
+    account: MailAccount,
+    secrets: Arc<dyn MailSecrets>,
+    text_chain: Arc<TextChain>,
+    open_index: F,
+    stop: StopSignal,
+) -> impl Stream<Item = SyncEvent> + Send + 'static
+where
+    F: Fn() -> Result<Index, IndexError> + Send + Sync + 'static,
+{
     let (events, event_stream) = mpsc::channel(EVENT_BACKLOG);
-    tokio::spawn(run(account, secrets, text_chain, open_index, stop, events));
+    tokio::spawn(run(
+        endpoint, account, secrets, text_chain, open_index, stop, events,
+    ));
     futures_util::stream::unfold(event_stream, |mut pending| async move {
         pending.recv().await.map(|event| (event, pending))
     })
 }
 
 async fn run<F>(
+    endpoint: Endpoint,
     account: MailAccount,
     secrets: Arc<dyn MailSecrets>,
     text_chain: Arc<TextChain>,
@@ -79,7 +154,7 @@ async fn run<F>(
     let mut pause = FIRST_RETRY;
     while !is_stopped(&stop) {
         let outcome = connected_run(
-            &account,
+            (endpoint, &account),
             &secrets,
             &text_chain,
             &open_index,
@@ -166,7 +241,7 @@ async fn resolve_secret(
 /// One connection: every folder once, then waiting and reading again until the stop. `Ok` means
 /// stopped; an error means the connection is to be made again.
 async fn connected_run<F>(
-    account: &MailAccount,
+    (endpoint, account): (Endpoint, &MailAccount),
     secrets: &Arc<dyn MailSecrets>,
     text_chain: &Arc<TextChain>,
     open_index: &F,
@@ -179,8 +254,8 @@ where
 {
     let mut index = open_index().map_err(index_error)?;
     let secret = resolve_secret(account, secrets).await?;
-    let mut session = open_session(account, &secret.credential()).await?;
-    let (folders, listed) = folders_to_sync(&mut session, account).await?;
+    let mut session = endpoint.open(account, &secret.credential()).await?;
+    let (folders, listed, system_labels) = folders_to_sync(&mut session, account).await?;
     index
         .save_mail_server_folders(&account.id, &listed)
         .map_err(index_error)?;
@@ -189,6 +264,7 @@ where
         text_chain,
         events,
         stop,
+        system_labels,
         inbox_uid_next: None,
     };
     let mut some_folder_failed = !run.sync_all(&mut session, &mut index, &folders).await?;
@@ -260,6 +336,8 @@ struct Run<'a> {
     text_chain: &'a Arc<TextChain>,
     events: &'a mpsc::Sender<SyncEvent>,
     stop: &'a mut StopSignal,
+    /// The special folders of the session; they do not change while it lasts.
+    system_labels: Vec<(SpecialFolder, String)>,
     /// `UIDNEXT` of the inbox as the last run over it saw it.
     inbox_uid_next: Option<u32>,
 }
@@ -282,6 +360,7 @@ impl Run<'_> {
             let mut options = RunOptions {
                 now: Utc::now(),
                 silence: SILENCE,
+                system_labels: Some(&self.system_labels),
                 on_progress: &mut |progress: Progress| {
                     let _dropped_when_full = events.try_send(SyncEvent::Progress {
                         folder: progress.folder,
@@ -315,6 +394,11 @@ impl Run<'_> {
                 ) => return Err(error),
                 Err(error) => {
                     all_read = false;
+                    if folder.eq_ignore_ascii_case(INBOX) {
+                        // The old value would make the next EXAMINE look like news again and
+                        // the loop retry at once; the next IDLE or poll tries again.
+                        self.inbox_uid_next = None;
+                    }
                     self.send(SyncEvent::Failed(error)).await?;
                 }
             }
@@ -341,14 +425,22 @@ impl Run<'_> {
     }
 }
 
+/// The folders to read, every folder the server lists, and its special folders.
+type FoldersToSync = (
+    Vec<String>,
+    Vec<(String, String)>,
+    Vec<(SpecialFolder, String)>,
+);
+
 /// The folders to read: those the account names (by the server's name or the shown one), else
 /// every folder; for Gmail only `All Mail`, where every mail is once. The second part is every
 /// folder the server lists, as the server's name and the shown one.
 async fn folders_to_sync(
     session: &mut ImapSession,
     account: &MailAccount,
-) -> Result<(Vec<String>, Vec<(String, String)>), MailError> {
+) -> Result<FoldersToSync, MailError> {
     let listed = list_selectable(session).await?;
+    let system_labels = system_labels_of(&listed);
     let shown: Vec<(String, String)> = listed
         .iter()
         .map(|(name, _purposes)| (name.raw.clone(), name.display.clone()))
@@ -359,7 +451,7 @@ async fn folders_to_sync(
             .find(|(_name, purposes)| purposes.contains(&SpecialFolder::AllMail))
             .map(|(name, _purposes)| vec![name.raw])
             .ok_or_else(|| MailError::Protocol("the server has no All Mail folder".to_owned()))?;
-        return Ok((all_mail, shown));
+        return Ok((all_mail, shown, system_labels));
     }
     let chosen = |name: &FolderName| {
         account.folders.is_empty()
@@ -374,7 +466,7 @@ async fn folders_to_sync(
         .filter(chosen)
         .map(|name| name.raw)
         .collect();
-    Ok((inbox_first(to_sync), shown))
+    Ok((inbox_first(to_sync), shown, system_labels))
 }
 
 /// The inbox is read before the other folders: it is what the mail tab opens on, and the

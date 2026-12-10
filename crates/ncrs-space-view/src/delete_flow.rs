@@ -241,6 +241,7 @@ pub fn accept(state: &mut State, ctx: &Ctx) -> Outcome {
         state.run_id,
         plan,
         ctx.home.clone(),
+        ctx.settings.never_touch.clone(),
         ctx.log_dir.clone(),
         stop,
     );

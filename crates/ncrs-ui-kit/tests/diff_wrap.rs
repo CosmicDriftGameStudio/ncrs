@@ -59,7 +59,7 @@ fn a_long_line_in_a_unified_diff_is_shown_whole_and_wraps() {
 }
 
 #[test]
-fn a_huge_line_is_cut_to_a_few_hundred_characters() {
+fn a_huge_line_is_cut_at_the_wrap_limit() {
     let palette = ThemePreset::Cosmic.palette();
     let huge = "x".repeat(1_000_000);
     let cut = format!("{}…", "x".repeat(MAX_WRAPPED_CHARS));

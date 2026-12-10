@@ -10,7 +10,7 @@
 
 mod git_cli;
 
-use git_cli::{repo, write};
+use git_cli::{read, repo, write};
 
 fn files_under(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
     let mut found = Vec::new();
@@ -51,5 +51,46 @@ fn discarding_an_untracked_symlink_neither_copies_its_target_nor_turns_it_into_a
     assert_eq!(
         std::fs::read_link(repo.path().join("link")).unwrap(),
         secret
+    );
+}
+
+#[test]
+fn undoing_the_discard_of_a_tracked_file_replaced_by_a_link_puts_the_link_back() {
+    let repo = repo();
+    repo.commit_file("tracked.txt", "content\n", "add");
+    std::fs::remove_file(repo.path().join("tracked.txt")).unwrap();
+    std::os::unix::fs::symlink("elsewhere", repo.path().join("tracked.txt")).unwrap();
+
+    let record = repo.git.discard_all().unwrap();
+    assert_eq!(read(repo.path(), "tracked.txt"), "content\n");
+
+    repo.git.undo(&record).unwrap();
+    let restored = std::fs::symlink_metadata(repo.path().join("tracked.txt")).unwrap();
+    assert!(restored.file_type().is_symlink());
+    assert_eq!(
+        std::fs::read_link(repo.path().join("tracked.txt")).unwrap(),
+        std::path::Path::new("elsewhere")
+    );
+}
+
+#[test]
+fn undoing_the_discard_of_a_retargeted_tracked_link_restores_the_new_target() {
+    let repo = repo();
+    std::os::unix::fs::symlink("first", repo.path().join("link")).unwrap();
+    repo.sh(&["add", "link"]);
+    repo.sh(&["commit", "-m", "link"]);
+    std::fs::remove_file(repo.path().join("link")).unwrap();
+    std::os::unix::fs::symlink("second", repo.path().join("link")).unwrap();
+
+    let record = repo.git.discard_all().unwrap();
+    assert_eq!(
+        std::fs::read_link(repo.path().join("link")).unwrap(),
+        std::path::Path::new("first")
+    );
+
+    repo.git.undo(&record).unwrap();
+    assert_eq!(
+        std::fs::read_link(repo.path().join("link")).unwrap(),
+        std::path::Path::new("second")
     );
 }

@@ -41,6 +41,12 @@ struct State {
     search_result: Option<Vec<u32>>,
     /// What `LIST` shows: the attributes and the name of every folder.
     listed: Vec<(String, String)>,
+    /// Once the mail of `deliver_on_next_idle` has come, `EXAMINE` leaves out `UIDVALIDITY`.
+    omit_validity_after_delivery: bool,
+    /// Whether that mail has come.
+    delivered: bool,
+    /// Put into `INBOX` when an `IDLE` begins, announced as the new mail.
+    arrives_on_idle: Option<FakeMail>,
 }
 
 pub struct FakeImap {
@@ -100,6 +106,17 @@ impl FakeImap {
             .collect();
     }
 
+    /// After the delivery of `deliver_on_next_idle`, `EXAMINE` says no `UIDVALIDITY`: it still
+    /// shows the new `UIDNEXT`, but a run over the folder fails.
+    pub fn omit_validity_after_delivery(&self) {
+        self.state.lock().unwrap().omit_validity_after_delivery = true;
+    }
+
+    /// The next `IDLE` finds this mail new in `INBOX` and announces it.
+    pub fn deliver_on_next_idle(&self, mail: FakeMail) {
+        self.state.lock().unwrap().arrives_on_idle = Some(mail);
+    }
+
     /// The commands the server got since the last call.
     pub fn take_log(&self) -> Vec<String> {
         std::mem::take(&mut self.state.lock().unwrap().log)
@@ -130,6 +147,22 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>) {
         }
         let line = raw_line.trim_end_matches(['\r', '\n']).to_owned();
         let (tag, command) = line.split_once(' ').unwrap();
+        if command == "IDLE" {
+            let announced = start_idle(&mut state.lock().unwrap());
+            if write
+                .write_all(format!("+ idling\r\n{announced}").as_bytes())
+                .await
+                .is_err()
+                || !wait_for_done(&mut lines).await
+                || write
+                    .write_all(format!("{tag} OK IDLE terminated\r\n").as_bytes())
+                    .await
+                    .is_err()
+            {
+                return;
+            }
+            continue;
+        }
         let answer = {
             let mut guard = state.lock().unwrap();
             guard.log.push(command.to_owned());
@@ -152,13 +185,37 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>) {
     }
 }
 
+/// Delivers the mail waiting for an `IDLE`; what is announced is the line to send after `+`.
+fn start_idle(state: &mut State) -> String {
+    state.log.push("IDLE".to_owned());
+    let Some(mail) = state.arrives_on_idle.take() else {
+        return String::new();
+    };
+    state.delivered = true;
+    let inbox = state.folders.get_mut("INBOX").unwrap();
+    inbox.mails.push(mail);
+    format!("* {} EXISTS\r\n", inbox.mails.len())
+}
+
+/// Reads until the client ends the `IDLE`; `false` when the connection is gone.
+async fn wait_for_done(lines: &mut BufReader<tokio::net::tcp::OwnedReadHalf>) -> bool {
+    loop {
+        let mut line = String::new();
+        match lines.read_line(&mut line).await {
+            Ok(0) | Err(_) => return false,
+            Ok(_) if line.trim().eq_ignore_ascii_case("DONE") => return true,
+            Ok(_) => {}
+        }
+    }
+}
+
 fn answer_to(state: &State, selected: &mut String, tag: &str, command: &str) -> Vec<u8> {
     let folders = &state.folders;
     if command.starts_with("LOGIN") {
         return format!("{tag} OK LOGIN completed\r\n").into_bytes();
     }
     if command.starts_with("CAPABILITY") {
-        return format!("* CAPABILITY IMAP4rev1 UIDPLUS\r\n{tag} OK done\r\n").into_bytes();
+        return format!("* CAPABILITY IMAP4rev1 UIDPLUS IDLE\r\n{tag} OK done\r\n").into_bytes();
     }
     if command.starts_with("LOGOUT") {
         return format!("* BYE bye\r\n{tag} OK LOGOUT completed\r\n").into_bytes();
@@ -179,12 +236,16 @@ fn answer_to(state: &State, selected: &mut String, tag: &str, command: &str) -> 
         let Some(folder) = folders.get(selected.as_str()) else {
             return format!("{tag} NO no such folder\r\n").into_bytes();
         };
+        let validity = if state.omit_validity_after_delivery && state.delivered {
+            String::new()
+        } else {
+            format!("* OK [UIDVALIDITY {}] valid\r\n", folder.validity)
+        };
         return format!(
             "* {} EXISTS\r\n* 0 RECENT\r\n* FLAGS (\\Seen \\Answered \\Flagged \\Draft)\r\n\
-             * OK [UIDVALIDITY {}] valid\r\n* OK [UIDNEXT {}] next\r\n\
+             {validity}* OK [UIDNEXT {}] next\r\n\
              {tag} OK [READ-ONLY] done\r\n",
             folder.mails.len(),
-            folder.validity,
             folder.mails.iter().map(|mail| mail.uid).max().unwrap_or(0) + 1,
         )
         .into_bytes();

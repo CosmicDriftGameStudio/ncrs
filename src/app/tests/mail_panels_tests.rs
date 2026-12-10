@@ -547,3 +547,20 @@ fn starting_the_mail_again_keeps_the_open_form_and_the_undo() {
         assert!(state.undo.is_some(), "the undo was lost");
     }
 }
+
+#[test]
+fn starting_the_mail_again_without_an_index_keeps_the_open_form() {
+    let mut app = app_with_mail_on(PanelSide::Right, false);
+    let mut unsent_form = ncrs_mail_view::Compose::new(ncrs_mail_view::Mode::List);
+    unsent_form.subject = "unsent subject".to_owned();
+    unsent_form.dirty = true;
+    app.mail.as_mut().unwrap().compose = Some(unsent_form);
+    app.mail_source = None;
+    app.hermes.index_path = None;
+
+    drop(app.restart_mail());
+
+    let state = app.mail.as_ref().expect("the mail tab was dropped");
+    let form = state.compose.as_ref().expect("the unsent form was lost");
+    assert_eq!(form.subject, "unsent subject");
+}
