@@ -27,9 +27,14 @@ fn a_safe_folder_is_deleted_for_good_and_its_bytes_are_logged() {
     let entry = entry_for(&folder, CatalogId::Bun);
     let mut seen = 0;
 
-    let log = delete_safe(&[entry], &Fake::quiet(), UnknownUse::Skip, &stop(), |_| {
-        seen += 1
-    });
+    let log = delete_safe(
+        &[entry],
+        &Fake::quiet(),
+        UnknownUse::Skip,
+        &[],
+        &stop(),
+        |_| seen += 1,
+    );
 
     assert!(!folder.exists());
     assert_eq!(seen, 1);
@@ -58,7 +63,14 @@ fn a_folder_that_changed_since_the_scan_stays() {
     let entry = entry_for(&folder, CatalogId::Bun);
     write(&folder.join("a"), 500);
 
-    let log = delete_safe(&[entry], &Fake::quiet(), UnknownUse::Skip, &stop(), |_| {});
+    let log = delete_safe(
+        &[entry],
+        &Fake::quiet(),
+        UnknownUse::Skip,
+        &[],
+        &stop(),
+        |_| {},
+    );
 
     assert!(folder.join("a").exists());
     assert_eq!(log.rows[0].outcome, Err(Skip::Changed));
@@ -76,7 +88,14 @@ fn a_symlink_entry_is_never_followed() {
     let mut entry = entry_for(outside.path(), CatalogId::Bun);
     entry.path = link.clone();
 
-    let log = delete_safe(&[entry], &Fake::quiet(), UnknownUse::Skip, &stop(), |_| {});
+    let log = delete_safe(
+        &[entry],
+        &Fake::quiet(),
+        UnknownUse::Skip,
+        &[],
+        &stop(),
+        |_| {},
+    );
 
     assert_eq!(log.rows[0].outcome, Err(Skip::Symlink));
     assert!(outside.path().join("precious").exists());
@@ -94,6 +113,7 @@ fn a_running_tool_keeps_its_folder() {
         &[entry],
         &Fake::running("rustc"),
         UnknownUse::Skip,
+        &[],
         &stop(),
         |_| {},
     );
@@ -110,7 +130,14 @@ fn only_entries_of_the_safe_group_are_touched() {
     let mut entry = entry_for(&folder, CatalogId::OwnRegenerable);
     entry.group = Group::Decide;
 
-    let log = delete_safe(&[entry], &Fake::quiet(), UnknownUse::Skip, &stop(), |_| {});
+    let log = delete_safe(
+        &[entry],
+        &Fake::quiet(),
+        UnknownUse::Skip,
+        &[],
+        &stop(),
+        |_| {},
+    );
 
     assert!(matches!(log.rows[0].outcome, Err(Skip::Failed(_))));
     assert!(folder.exists());
@@ -127,6 +154,7 @@ fn a_raised_stop_flag_ends_the_run_between_entries() {
         &[entry],
         &Fake::quiet(),
         UnknownUse::Skip,
+        &[],
         &AtomicBool::new(true),
         |_| {},
     );
@@ -144,7 +172,14 @@ fn a_freed_row_records_the_last_use_and_that_the_check_answered() {
     let used = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
     entry.facts.last_used = Some(used);
 
-    let log = delete_safe(&[entry], &Fake::quiet(), UnknownUse::Skip, &stop(), |_| {});
+    let log = delete_safe(
+        &[entry],
+        &Fake::quiet(),
+        UnknownUse::Skip,
+        &[],
+        &stop(),
+        |_| {},
+    );
 
     assert_eq!(log.rows[0].last_used, Some(used));
     assert!(log.rows[0].use_checked);
@@ -165,6 +200,7 @@ fn a_row_let_through_after_the_confirm_says_the_check_did_not_answer() {
         &[entry],
         &blind,
         UnknownUse::AllowAfterConfirm,
+        &[],
         &stop(),
         |_| {},
     );
@@ -189,6 +225,7 @@ fn a_written_log_is_read_back_with_its_runs_rows_and_reasons() {
         &[freed, kept],
         &ChromeThenFree(std::sync::atomic::AtomicBool::new(false)),
         UnknownUse::Skip,
+        &[],
         &stop(),
         |_| {},
     );
@@ -320,4 +357,28 @@ fn each_row_is_written_and_read_back_with_its_own_time() {
     assert_eq!(runs[0].rows[0].when, log.rows[0].at);
     assert_eq!(runs[0].rows[1].when, log.rows[1].at);
     assert_ne!(runs[0].rows[0].when, runs[0].rows[1].when);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_parent_swapped_for_a_link_into_a_protected_folder_since_the_scan_keeps_the_files() {
+    let home = TempDir::new().unwrap();
+    let folder = home.path().join("mid/cache");
+    write(&folder.join("a"), 100);
+    let entry = entry_for(&folder, CatalogId::Bun);
+    let protected = home.path().join("keep");
+    std::fs::rename(home.path().join("mid"), &protected).unwrap();
+    std::os::unix::fs::symlink(&protected, home.path().join("mid")).unwrap();
+
+    let log = delete_safe(
+        &[entry],
+        &Fake::quiet(),
+        UnknownUse::Skip,
+        std::slice::from_ref(&protected),
+        &stop(),
+        |_| {},
+    );
+
+    assert!(matches!(log.rows[0].outcome, Err(Skip::Failed(_))));
+    assert!(protected.join("cache/a").exists());
 }

@@ -620,10 +620,9 @@ fn code_line_height() -> LineHeight {
     LineHeight::Absolute(CODE_LINE_PX.into())
 }
 
-/// A line is shaped whole on every layout and the diff is not virtualised, so a bundle
-/// of thousands of long lines would freeze the view: past this many characters a
-/// line is cut with `…`, which keeps the whole diff within a few hundred thousand.
-pub const MAX_WRAPPED_CHARS: usize = 500;
+/// A line is shaped whole on every layout, so a minified file of megabytes in one line
+/// would freeze the view: past this many characters it is cut with `…`.
+pub const MAX_WRAPPED_CHARS: usize = 4_000;
 
 fn cut_for_wrapping(content: String) -> String {
     match content.char_indices().nth(MAX_WRAPPED_CHARS) {

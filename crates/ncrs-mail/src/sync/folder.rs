@@ -18,6 +18,7 @@ use ncrs_intake::TextChain;
 
 use crate::connect::protocol_error;
 use crate::error::MailError;
+use crate::folder_name::FolderName;
 
 use super::session::ImapSession;
 use super::special::{list_selectable, SpecialFolder};
@@ -47,6 +48,7 @@ pub async fn sync_folder(
         now: Utc::now(),
         silence: SILENCE,
         on_progress: &mut |_progress: Progress| {},
+        system_labels: None,
     };
     sync_folder_at(
         session,
@@ -96,17 +98,21 @@ pub async fn sync_folder_at(
         .map_or(0, |saved| saved.last_uid);
     let gmail = account.kind == MailKind::Gmail;
 
-    let system_labels = if gmail {
-        system_label_folders(session).await?
-    } else {
-        Vec::new()
+    let read_labels;
+    let system_labels: &[(SpecialFolder, String)] = match options.system_labels {
+        Some(known) => known,
+        None if gmail => {
+            read_labels = system_label_folders(session).await?;
+            &read_labels
+        }
+        None => &[],
     };
     let listing = list_server(
         session,
         gmail,
         mailbox.exists,
         options.silence,
-        &system_labels,
+        system_labels,
     )
     .await?;
     let server_uids: HashSet<u32> = listing.iter().map(|entry| entry.uid).collect();
@@ -449,13 +455,20 @@ async fn search_since(
 async fn system_label_folders(
     session: &mut ImapSession,
 ) -> Result<Vec<(SpecialFolder, String)>, MailError> {
+    Ok(system_labels_of(&list_selectable(session).await?))
+}
+
+/// The special-purpose folders of a listing, as the server names them.
+pub(in crate::sync) fn system_labels_of(
+    listed: &[(FolderName, Vec<SpecialFolder>)],
+) -> Vec<(SpecialFolder, String)> {
     let mut named = Vec::new();
-    for (name, purposes) in list_selectable(session).await? {
+    for (name, purposes) in listed {
         for purpose in purposes {
-            named.push((purpose, name.raw.clone()));
+            named.push((*purpose, name.raw.clone()));
         }
     }
-    Ok(named)
+    named
 }
 
 fn flag_text<'a>(flags: impl Iterator<Item = Flag<'a>>) -> String {

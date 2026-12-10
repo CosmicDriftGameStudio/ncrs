@@ -166,10 +166,17 @@ pub fn warns_for_drive(settings: &SpaceSettings, name: &str, is_home_drive: bool
 
 /// `~/…` resolved against `home`; `None` for anything that is not absolute then. A relative
 /// folder would be resolved against the working directory of the process, so a "safe" entry
-/// could delete the wrong folder and a protected one would protect nothing.
-fn absolute_folder(folder: &Path, home: Option<&Path>) -> Option<PathBuf> {
+/// could delete the wrong folder and a protected one would protect nothing. A bare `~` is the
+/// whole home folder: protecting it is meant, but offering it as safe to delete never is, so it
+/// only counts where `bare_tilde_is_home` says so.
+fn absolute_folder(
+    folder: &Path,
+    home: Option<&Path>,
+    bare_tilde_is_home: bool,
+) -> Option<PathBuf> {
     let resolved = match folder.strip_prefix("~") {
         Ok(rest) if !rest.as_os_str().is_empty() => home?.join(rest),
+        Ok(_) if bare_tilde_is_home => home?.to_path_buf(),
         Ok(_) => return None,
         Err(_) => folder.to_path_buf(),
     };
@@ -196,11 +203,11 @@ pub fn resolve_space_at(section: &SpaceSection, home: Option<&Path>) -> SpaceSet
             .map_or(Depth::Auto, Depth::Levels),
         Some(DepthValue::Word(_)) | None => Depth::Auto,
     };
-    let folders = |listed: &Option<Vec<PathBuf>>| {
+    let folders = |listed: &Option<Vec<PathBuf>>, bare_tilde_is_home: bool| {
         listed.as_ref().map(|folders| {
             folders
                 .iter()
-                .filter_map(|folder| absolute_folder(folder, home))
+                .filter_map(|folder| absolute_folder(folder, home, bare_tilde_is_home))
                 .collect()
         })
     };
@@ -238,8 +245,9 @@ pub fn resolve_space_at(section: &SpaceSection, home: Option<&Path>) -> SpaceSet
                     .filter(|name| !name.is_empty())
                     .collect()
             }),
-        own_regenerable: folders(&section.own_regenerable).unwrap_or(defaults.own_regenerable),
-        never_touch: folders(&section.never_touch).unwrap_or(defaults.never_touch),
+        own_regenerable: folders(&section.own_regenerable, false)
+            .unwrap_or(defaults.own_regenerable),
+        never_touch: folders(&section.never_touch, true).unwrap_or(defaults.never_touch),
         show_worktrees: section.show_worktrees.unwrap_or(defaults.show_worktrees),
         depth,
         other_drives: section.other_drives.unwrap_or(defaults.other_drives),
@@ -428,11 +436,20 @@ mod tests {
         let expected = vec![home.join("work/cache"), PathBuf::from("/abs/cache")];
         let settings = resolve_space_at(&section, Some(home));
         assert_eq!(settings.own_regenerable, expected);
-        assert_eq!(settings.never_touch, expected);
+        assert_eq!(
+            settings.never_touch,
+            vec![
+                home.to_path_buf(),
+                home.join("work/cache"),
+                PathBuf::from("/abs/cache")
+            ],
+            "a bare ~ protects the whole home folder"
+        );
         let without_home = resolve_space_at(&section, None);
         assert_eq!(
             without_home.own_regenerable,
             vec![PathBuf::from("/abs/cache")]
         );
+        assert_eq!(without_home.never_touch, vec![PathBuf::from("/abs/cache")]);
     }
 }

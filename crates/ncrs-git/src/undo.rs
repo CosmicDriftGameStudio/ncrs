@@ -450,7 +450,9 @@ impl Git {
 
     fn check_saved(&self, saved: &[SavedFile]) -> Result<(), ActionError> {
         for file in saved {
-            refuse_symlinks(self.root(), &file.path)?;
+            if let Some(parent) = Path::new(&file.path).parent().and_then(Path::to_str) {
+                refuse_symlinks(self.root(), parent)?;
+            }
             if hash_of_file(&self.root().join(&file.path)) != file.after_hash {
                 return Err(ActionError::UndoNotSafe(format!(
                     "{} changed since the discard",
@@ -468,6 +470,7 @@ impl Git {
                 if let Some(parent) = target.parent() {
                     fs::create_dir_all(parent).map_err(io_error)?;
                 }
+                clear_for_restore(&target, true)?;
                 make_symlink(link, &target).map_err(io_error)?;
                 continue;
             }
@@ -476,6 +479,7 @@ impl Git {
                     if let Some(parent) = target.parent() {
                         fs::create_dir_all(parent).map_err(io_error)?;
                     }
+                    clear_for_restore(&target, false)?;
                     fs::copy(backup, &target).map_err(io_error)?;
                 }
                 None => {
@@ -487,6 +491,24 @@ impl Git {
         }
         Ok(())
     }
+}
+
+/// Makes room for the saved content: a copy must not write through a link that took the place,
+/// and a link cannot be created over a file. A folder in the way is never removed.
+fn clear_for_restore(target: &Path, replace_files: bool) -> Result<(), ActionError> {
+    let Ok(found) = fs::symlink_metadata(target) else {
+        return Ok(());
+    };
+    if found.is_dir() {
+        return Err(ActionError::UndoNotSafe(format!(
+            "{} is a folder now",
+            target.display()
+        )));
+    }
+    if found.is_symlink() || replace_files {
+        fs::remove_file(target).map_err(io_error)?;
+    }
+    Ok(())
 }
 
 /// The paths of a `-z` listing as git wrote them.

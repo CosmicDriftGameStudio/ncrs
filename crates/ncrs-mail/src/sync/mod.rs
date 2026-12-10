@@ -29,6 +29,9 @@ pub use folder::{sync_folder, sync_folder_at, SILENCE};
 pub use session::open_session_plain;
 pub use session::{open_session, sign_out, ImapSession};
 pub use special::{find_special_folder, list_selectable, SpecialFolder};
+
+#[cfg(feature = "test-support")]
+pub use watch::watch_plain;
 pub use watch::{watch, SyncEvent};
 
 /// `true` stops the sync: the work in hand is finished or dropped and the connection closes.
@@ -69,6 +72,9 @@ pub struct RunOptions<'a> {
     /// How long the server may stay silent in a fetch before the run ends with `TimedOut`.
     pub silence: Duration,
     pub on_progress: &'a mut (dyn FnMut(Progress) + Send),
+    /// The Gmail system labels when the caller read them already (they do not change within a
+    /// session); `None` reads them for the run.
+    pub system_labels: Option<&'a [(SpecialFolder, String)]>,
 }
 
 impl fmt::Debug for RunOptions<'_> {

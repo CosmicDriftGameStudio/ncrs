@@ -29,13 +29,13 @@ pub use secrets::{InMemoryMailSecrets, KeyringMailSecrets, MailSecrets, SecretKi
 pub use send::{save_draft, send, test_send_login, Address, NotSent, Outgoing, SendFailure, Sent};
 #[cfg(feature = "test-support")]
 pub use send::{send_plain, test_send_login_plain};
-#[cfg(feature = "test-support")]
-pub use sync::open_session_plain;
 pub use sync::{
     append_draft, append_sent, fetch_attachment, find_place_by_message_id, find_special_folder,
     find_uid_by_message_id, list_selectable, mark_seen, move_to, open_session, restore,
     sync_folder, sync_folder_at, to_trash, trash_folder, watch, AttachmentFailure, ImapSession,
     Progress, RunOptions, SpecialFolder, StopSignal, SyncEvent, SyncReport, SILENCE,
 };
+#[cfg(feature = "test-support")]
+pub use sync::{open_session_plain, watch_plain};
 pub use token::{parse_token_response, TokenSet};
 pub use transport::Transport;

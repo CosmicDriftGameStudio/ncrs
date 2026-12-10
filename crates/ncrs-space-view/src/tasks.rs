@@ -89,6 +89,7 @@ pub fn delete(
     run: u64,
     plan: RunPlan,
     home: PathBuf,
+    never_touch: Vec<PathBuf>,
     log_dir: Option<PathBuf>,
     stop: Arc<AtomicBool>,
 ) -> Task<Message> {
@@ -109,6 +110,7 @@ pub fn delete(
                     &SystemProbes,
                     plan.unknown,
                     plan.in_use,
+                    &never_touch,
                     &stop,
                     &mut report,
                 );

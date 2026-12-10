@@ -50,7 +50,11 @@ fn save_then_replace(
             continue;
         }
         done.push(old);
-        let Some(slot) = saved.iter_mut().find(|fresh| is_copy_name_of(fresh, old)) else {
+        // A fresh file under `old` itself means `old` was gone and the fetch took its name.
+        let Some(slot) = saved
+            .iter_mut()
+            .find(|fresh| fresh.as_path() != old.as_path() && is_copy_name_of(fresh, old))
+        else {
             continue;
         };
         trash.trash(old).map_err(SourceError::Failed)?;
@@ -208,6 +212,23 @@ mod tests {
             b"mine"
         );
         assert_eq!(std::fs::read_dir(&scene.folder).expect("dir").count(), 1);
+    }
+
+    #[test]
+    fn a_file_to_replace_that_vanished_does_not_send_the_fresh_one_to_the_trash() {
+        let scene = scene();
+        let old = scene.folder.join("bill.pdf");
+        let saved = save_then_replace(
+            &["1".to_owned()],
+            &scene.folder,
+            std::slice::from_ref(&old),
+            &scene.bin,
+            |_| Ok(fetch_into(&scene.folder, "bill.pdf")),
+        )
+        .expect("saved");
+        assert_eq!(saved, vec![old.clone()]);
+        assert_eq!(std::fs::read(&old).expect("fresh"), b"fresh");
+        assert!(scene.bin.calls.lock().expect("calls").is_empty());
     }
 
     #[test]

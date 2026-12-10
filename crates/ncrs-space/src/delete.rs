@@ -1,21 +1,32 @@
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::SystemTime;
 
-use crate::catalog::CatalogId;
+use crate::catalog::{touches_protected, CatalogId};
 use crate::checks::{check_entry, InUsePolicy, ProcessSource, Skip, UnknownUse};
 use crate::log::{LogRow, RunLog};
 use crate::scan::{Entry, EntryKind, Group};
 
 /// Blocking. Checks each entry again right before it goes, then deletes it for good.
-/// Only entries of the safe group are touched; `stop` is read between entries.
+/// Only entries of the safe group are touched; `stop` is read between entries. An entry that
+/// touches a `never_touch` folder now is skipped, whatever it did when it was scanned.
 pub fn delete_safe(
     entries: &[Entry],
     probes: &dyn ProcessSource,
     unknown: UnknownUse,
+    never_touch: &[PathBuf],
     stop: &AtomicBool,
     on_row: impl FnMut(&LogRow),
 ) -> RunLog {
-    delete_chosen(entries, probes, unknown, InUsePolicy::Respect, stop, on_row)
+    delete_chosen(
+        entries,
+        probes,
+        unknown,
+        InUsePolicy::Respect,
+        never_touch,
+        stop,
+        on_row,
+    )
 }
 
 /// [`delete_safe`] that also takes the entries of the in-use group, which the user chose to
@@ -25,6 +36,7 @@ pub fn delete_chosen(
     probes: &dyn ProcessSource,
     unknown: UnknownUse,
     in_use: InUsePolicy,
+    never_touch: &[PathBuf],
     stop: &AtomicBool,
     mut on_row: impl FnMut(&LogRow),
 ) -> RunLog {
@@ -33,7 +45,7 @@ pub fn delete_chosen(
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        let (outcome, use_checked) = delete_one(entry, probes, unknown, in_use);
+        let (outcome, use_checked) = delete_one(entry, probes, unknown, in_use, never_touch);
         let row = LogRow {
             path: entry.path.clone(),
             size: entry.size.bytes,
@@ -55,9 +67,18 @@ fn delete_one(
     probes: &dyn ProcessSource,
     unknown: UnknownUse,
     in_use: InUsePolicy,
+    never_touch: &[PathBuf],
 ) -> (Result<u64, Skip>, bool) {
     if !matches!(entry.group, Group::Safe | Group::InUse) {
         return (Err(Skip::Failed("not a safe entry".to_owned())), false);
+    }
+    // The scan checked this too, but a link swapped in since then would lead the delete into a
+    // protected folder.
+    if touches_protected(&entry.path, never_touch) {
+        return (
+            Err(Skip::Failed("a protected folder is in the way".to_owned())),
+            false,
+        );
     }
     match check_entry(entry, probes, unknown, in_use) {
         Ok(answered) => (remove(entry), answered),

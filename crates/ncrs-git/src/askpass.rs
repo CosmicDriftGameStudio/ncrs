@@ -5,13 +5,13 @@
 //! is never put in an environment variable, a log or a debug print.
 
 use std::collections::HashMap;
-use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use zeroize::Zeroizing;
 
@@ -240,14 +240,35 @@ fn same_secret(given: &str, expected: &str) -> bool {
             == 0
 }
 
-/// A whole line; one that is cut off or longer than the limit is an error.
-fn read_field(reader: &mut BufReader<TcpStream>) -> std::io::Result<String> {
-    let mut line = String::new();
-    reader.by_ref().take(LINE_LIMIT).read_line(&mut line)?;
-    match line.strip_suffix('\n') {
-        Some(field) => Ok(field.trim_end_matches('\r').to_string()),
-        None => Err(std::io::ErrorKind::InvalidData.into()),
+/// A whole line that is complete before `deadline`; one that is cut off, longer than the limit
+/// or too slow is an error. The socket timeout alone is per read, so a peer that sends a byte
+/// now and then would keep the connection open for as long as it likes.
+fn read_field(reader: &mut BufReader<TcpStream>, deadline: Instant) -> std::io::Result<String> {
+    let mut line: Vec<u8> = Vec::new();
+    loop {
+        let left = deadline
+            .checked_duration_since(Instant::now())
+            .filter(|left| !left.is_zero())
+            .ok_or(std::io::ErrorKind::TimedOut)?;
+        reader.get_ref().set_read_timeout(Some(left))?;
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        let newline = available.iter().position(|byte| *byte == b'\n');
+        let taken = newline.map_or(available.len(), |end| end + 1);
+        line.extend(available.iter().take(taken));
+        reader.consume(taken);
+        if line.len() as u64 > LINE_LIMIT {
+            return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        if newline.is_some() {
+            break;
+        }
     }
+    let text = String::from_utf8(line).map_err(|_not_utf8| std::io::ErrorKind::InvalidData)?;
+    let field = text.strip_suffix('\n').unwrap_or(&text);
+    Ok(field.trim_end_matches('\r').to_string())
 }
 
 fn job_of_token(token: &str, secrets: &Secrets) -> Option<u64> {
@@ -273,18 +294,18 @@ fn serve(
     shared: &Shared,
     unverified: UnverifiedSlot,
 ) -> std::io::Result<()> {
-    connection.set_read_timeout(Some(TOKEN_LIMIT))?;
     let mut reader = BufReader::new(connection.try_clone()?);
-    let protocol = read_field(&mut reader)?;
-    let token = read_field(&mut reader)?;
+    let token_deadline = Instant::now() + TOKEN_LIMIT;
+    let protocol = read_field(&mut reader, token_deadline)?;
+    let token = read_field(&mut reader, token_deadline)?;
     let allowed = job_of_token(&token, &shared.secrets).filter(|_| protocol == PROTOCOL);
     let Some(job) = allowed else {
         return connection.write_all(b"no\n");
     };
     drop(unverified);
-    connection.set_read_timeout(Some(QUESTION_LIMIT))?;
-    let hint = read_field(&mut reader)?;
-    let prompt = read_field(&mut reader)?;
+    let question_deadline = Instant::now() + QUESTION_LIMIT;
+    let hint = read_field(&mut reader, question_deadline)?;
+    let prompt = read_field(&mut reader, question_deadline)?;
     if !shared.listening.load(Ordering::Relaxed) {
         return connection.write_all(b"no\n");
     }
@@ -472,6 +493,8 @@ impl std::fmt::Debug for Setup {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Read as _;
+
     use super::*;
 
     #[test]
@@ -647,6 +670,34 @@ mod tests {
         broker.answer(request.id, Some(Secret::new("marc")));
         assert!(asking.join().unwrap().is_some());
         drop(silent);
+    }
+
+    #[test]
+    fn a_connection_that_trickles_bytes_is_closed_at_the_token_limit() {
+        let (broker, _requests) = Broker::start().unwrap();
+        let mut trickle = TcpStream::connect(broker.endpoint()).unwrap();
+        trickle
+            .set_read_timeout(Some(Duration::from_millis(100)))
+            .unwrap();
+        let started = Instant::now();
+        let mut closed = None;
+        while started.elapsed() < TOKEN_LIMIT * 4 {
+            if trickle.write_all(b"x").is_err() {
+                closed = Some(started.elapsed());
+                break;
+            }
+            let mut byte: [u8; 1] = [0; 1];
+            if matches!(trickle.read(&mut byte), Ok(0)) {
+                closed = Some(started.elapsed());
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        let closed_after = closed.expect("the connection stayed open");
+        assert!(
+            closed_after < TOKEN_LIMIT * 2,
+            "closed only after {closed_after:?}"
+        );
     }
 
     #[test]

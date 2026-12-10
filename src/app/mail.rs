@@ -431,9 +431,11 @@ impl App {
         if self.mail_source_ready().is_none() {
             let reason = self.lang.text(Msg::MailAppNoIndex).to_owned();
             self.set_status_error(&reason);
+            self.mail = self.mail.take().or(previous);
             return Task::none();
         }
         let Some(ctx) = self.mail_ctx() else {
+            self.mail = self.mail.take().or(previous);
             return Task::none();
         };
         let was_open = self.open_pages();
