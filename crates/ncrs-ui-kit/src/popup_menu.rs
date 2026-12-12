@@ -97,7 +97,15 @@ fn menu_item_toned<'a, M: Clone + 'a>(
         item.style(theme::menu_item(palette, is_selected))
     };
     match (enabled, on_hover) {
-        (true, Some(hover)) => Element::from(mouse_area(styled_item).on_enter(hover)),
+        // `on_move` as well as `on_enter`: the app drops a hover while the pointer has not
+        // moved since a key press, and that check can run before the pointer is updated.
+        // The next real movement then selects the row; without it the row would have to
+        // be left and entered again.
+        (true, Some(hover)) => Element::from(
+            mouse_area(styled_item)
+                .on_enter(hover.clone())
+                .on_move(move |_| hover.clone()),
+        ),
         _ => styled_item.into(),
     }
 }

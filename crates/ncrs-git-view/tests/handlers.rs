@@ -863,6 +863,23 @@ async fn the_keys_walk_the_menu_and_its_submenu() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn hovering_the_reset_row_again_keeps_the_mode_picked_by_key() {
+    let dir = menu_repo();
+    let mut state = opened(dir.path()).await;
+    state.area = Area::Commits;
+    state.commit_cursor = row_of(&state, "second");
+    send(&mut state, Message::OpenMenuKey).await;
+    send(&mut state, Message::MenuCursor(6)).await;
+    assert_eq!(state.actions.menu.clone().unwrap().submenu, Some(0));
+    send(&mut state, Message::Down).await;
+    assert_eq!(state.actions.menu.clone().unwrap().submenu, Some(1));
+    send(&mut state, Message::MenuCursor(6)).await;
+    assert_eq!(state.actions.menu.clone().unwrap().submenu, Some(1));
+    send(&mut state, Message::MenuCursor(0)).await;
+    assert_eq!(state.actions.menu.clone().unwrap().submenu, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn space_marks_a_commit_and_the_comparison_runs() {
     let dir = menu_repo();
     let mut state = opened(dir.path()).await;

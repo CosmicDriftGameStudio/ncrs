@@ -445,6 +445,20 @@ fn the_submenu_skips_separators_and_greyed_entries() {
 }
 
 #[test]
+fn hovering_the_entry_of_the_open_submenu_again_keeps_its_choice() {
+    let mut menu = ContextMenu::with_hermes(Point::new(10.0, 10.0), WINDOW, |_| true, None);
+    assert!(menu.select_submenu(SubmenuKind::More));
+    let more = menu.selected();
+    assert!(menu.open_submenu());
+    menu.move_by(1);
+    let chosen = menu.selected_sub_choice();
+    assert_ne!(chosen, Some(SubChoice::File(ContextAction::Permissions)));
+    menu.hover(more);
+    assert_eq!(menu.open_submenu_kind(), Some(SubmenuKind::More));
+    assert_eq!(menu.selected_sub_choice(), chosen);
+}
+
+#[test]
 fn hovering_another_entry_closes_the_submenu() {
     let mut menu = hermes_menu(&[]);
     menu.select_submenu(SubmenuKind::Hermes);

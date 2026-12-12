@@ -124,8 +124,17 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::CommitAction(action) => act(state, action),
         Message::MenuCursor(entry) => {
             if let Some(open) = state.actions.menu.as_mut() {
+                // The pointer sends this on every movement over the row, so a repeat must
+                // keep a mode picked by key.
+                let already_on_reset = open.cursor == RESET_ENTRY;
                 open.cursor = entry;
-                open.submenu = (entry == RESET_ENTRY).then_some(0);
+                open.submenu = if entry != RESET_ENTRY {
+                    None
+                } else if already_on_reset {
+                    open.submenu.or(Some(0))
+                } else {
+                    Some(0)
+                };
             }
             quiet(Task::none())
         }
