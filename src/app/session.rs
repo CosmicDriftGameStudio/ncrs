@@ -45,6 +45,7 @@ impl App {
         if let Some(size) = saved.window_size() {
             self.apply_window_size(size);
         }
+        self.hermes.textless_postponed = saved.textless_postponed;
         // Starting is not a change: nothing is written until something differs.
         self.session_scheduled = self.session_state();
     }
@@ -97,6 +98,7 @@ impl App {
             active: Some(self.panels.active),
             favourites: session_state::record_paths(&self.panels.favourites),
             window,
+            textless_postponed: self.hermes.textless_postponed,
             left: record(&self.panels.left),
             right: record(&self.panels.right),
         }

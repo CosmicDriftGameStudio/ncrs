@@ -25,13 +25,13 @@ fn file_name_or_path(path: &Path) -> String {
 }
 
 /// Hermes reads these files again; the ones the pipeline takes are watched
-/// until their reading ends.
+/// until their reading ends. Returns how many the pipeline took.
 pub fn read_paths_again(
     hermes: &mut Hermes,
     paths: Vec<PathBuf>,
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
-) {
+) -> usize {
     let since = hermes
         .live_pipeline()
         .map_or(0, |runner| runner.snapshot().changed_sequence);
@@ -44,7 +44,7 @@ pub fn read_paths_again(
         })
         .collect();
     if queued.is_empty() {
-        return;
+        return 0;
     }
     for path in &queued {
         hermes.invalidate_hermes_path(path);
@@ -59,6 +59,7 @@ pub fn read_paths_again(
         )
     };
     actions.push(Action::ShowNotice(text));
+    queued.len()
 }
 
 /// Resolves the folders among `paths` to their documents on a blocking
@@ -98,21 +99,78 @@ const FILES_WITHOUT_QUESTION: usize = 1;
 /// decides when.
 pub const TEXTLESS_WITHOUT_QUESTION: usize = 200;
 
-/// The documents found without text: few are read at once, many are asked about.
+/// The documents found without text: few are read at once, many are asked about. Returns
+/// whether anything was queued for reading.
 pub fn process_textless_found(
     hermes: &mut Hermes,
     found: Vec<PathBuf>,
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
-) {
+) -> bool {
     if found.len() > TEXTLESS_WITHOUT_QUESTION {
-        hermes.confirm_again.push_back(ConfirmAgain {
+        ask_to_read_textless(hermes, found);
+        return false;
+    }
+    read_textless(hermes, found, ctx, actions)
+}
+
+/// Puts the question about many documents without text; one that already waits gets the newer
+/// list instead of a second question.
+fn ask_to_read_textless(hermes: &mut Hermes, found: Vec<PathBuf>) {
+    hermes.textless_postponed = true;
+    match hermes
+        .confirm_again
+        .iter_mut()
+        .find(|waiting| waiting.kind == ConfirmAgainKind::ReadTextless)
+    {
+        Some(waiting) => waiting.paths = found,
+        None => hermes.confirm_again.push_back(ConfirmAgain {
             paths: found,
             kind: ConfirmAgainKind::ReadTextless,
-        });
+        }),
+    }
+}
+
+/// Reads the documents without text. The reminder is cleared only when none is left, or once
+/// the queued reading has finished (see `settle_reading_again`); nothing queued leaves it.
+fn read_textless(
+    hermes: &mut Hermes,
+    found: Vec<PathBuf>,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> bool {
+    if found.is_empty() {
+        hermes.textless_postponed = false;
+        return false;
+    }
+    let queued = read_paths_again(hermes, found, ctx, actions) > 0;
+    if queued {
+        hermes.textless_postponed = true;
+        hermes.textless_reading = true;
+    }
+    queued
+}
+
+/// The answer to the finder behind the button: unlike the automatic searches it says when there
+/// is nothing to do.
+fn process_textless_found_on_request(
+    hermes: &mut Hermes,
+    found: Vec<PathBuf>,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) {
+    if found.is_empty() {
+        actions.push(Action::ShowNotice(
+            ctx.lang.text(Msg::StatusHermesNoTextlessFound).to_owned(),
+        ));
         return;
     }
-    read_paths_again(hermes, found, ctx, actions);
+    let asks = found.len() > TEXTLESS_WITHOUT_QUESTION;
+    if !process_textless_found(hermes, found, ctx, actions) && !asks {
+        actions.push(Action::ShowNotice(
+            ctx.lang.text(Msg::StatusHermesNotProcessable).to_owned(),
+        ));
+    }
 }
 
 fn lies_in_a_watched_source(filing: &Filing, path: &Path) -> bool {
@@ -159,7 +217,9 @@ pub fn confirm_process_again(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut V
     };
     match kind {
         ConfirmAgainKind::ProcessAgain => queue_again(hermes, paths, ctx, actions),
-        ConfirmAgainKind::ReadTextless => read_paths_again(hermes, paths, ctx, actions),
+        ConfirmAgainKind::ReadTextless => {
+            read_textless(hermes, paths, ctx, actions);
+        }
     }
 }
 
@@ -343,7 +403,19 @@ pub fn update(
         }
         HermesFileMessage::TextlessFound(result) => {
             match result {
-                Ok(found) => process_textless_found(hermes, found, ctx, actions),
+                Ok(found) => {
+                    process_textless_found(hermes, found, ctx, actions);
+                }
+                Err(reason) => actions.push(Action::ShowError(fill_template(
+                    ctx.lang.text(Msg::StatusHermesColumnReadFailed),
+                    &[("{reason}", &reason)],
+                ))),
+            }
+            return Task::none();
+        }
+        HermesFileMessage::TextlessFoundOnRequest(result) => {
+            match result {
+                Ok(found) => process_textless_found_on_request(hermes, found, ctx, actions),
                 Err(reason) => actions.push(Action::ShowError(fill_template(
                     ctx.lang.text(Msg::StatusHermesColumnReadFailed),
                     &[("{reason}", &reason)],
@@ -409,6 +481,7 @@ pub fn update(
         | HermesFileMessage::AddTarget
         | HermesFileMessage::ProcessAgainFound(_)
         | HermesFileMessage::TextlessFound(_)
+        | HermesFileMessage::TextlessFoundOnRequest(_)
         | HermesFileMessage::ConfirmProcessAgain
         | HermesFileMessage::CancelProcessAgain
         | HermesFileMessage::Included { .. } => Task::none(),

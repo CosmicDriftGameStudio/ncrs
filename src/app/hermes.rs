@@ -264,6 +264,9 @@ impl App {
             Ask::RequestHermesCounts => self
                 .with_hermes(ncrs_hermes_ui::request_hermes_counts)
                 .map(Message::from),
+            Ask::ReadTextlessAgain => {
+                self.read_textless_again(super::textless::TextlessSearch::Quiet)
+            }
             Ask::ReadPathsAgain(paths) => self.run_hermes_flow(|hermes, ctx| {
                 ncrs_hermes_ui::read_paths_again(hermes, paths, ctx)
             }),

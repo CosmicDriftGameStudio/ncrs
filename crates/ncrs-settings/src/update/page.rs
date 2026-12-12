@@ -208,6 +208,10 @@ pub fn update(
         SettingsMessage::OpenOcrModels => {
             models::update_ocr(settings, OcrModelsMessage::Open, ctx, actions)
         }
+        SettingsMessage::ReadTextless => {
+            actions.push(Action::ReadTextlessOnRequest);
+            Task::none()
+        }
         SettingsMessage::AskWhyDiskFull => {
             actions.push(Action::AskWhyDiskFull);
             Task::none()

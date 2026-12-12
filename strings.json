@@ -11305,6 +11305,24 @@
       "de": "Liest Scans und Fotos. 2 Dateien, 40 MB."
     },
     {
+      "key": "settings.index_row_ocr_textless",
+      "context": "Label of the row of the Index page, shown only once the text recognition models are installed. The row holds a button that reads the scans taken in without text. Noun phrase.",
+      "en": "Documents without text",
+      "de": "Dokumente ohne Text"
+    },
+    {
+      "key": "settings.index_row_ocr_textless_note",
+      "context": "Description under the row about documents without text on the Index page. The number is a fixed limit: above it, a question appears before the reading starts.",
+      "en": "Reads scans that were taken in without text. Above 200 documents you are asked first.",
+      "de": "Liest Scans, die ohne Text aufgenommen wurden. Bei mehr als 200 Dokumenten wird vorher gefragt."
+    },
+    {
+      "key": "settings.index_read_textless",
+      "context": "Button in the row about documents without text on the Index page. Pressing it looks for scans without text and reads them with the installed text recognition; with many documents a question comes first. Imperative, short.",
+      "en": "Read documents without text",
+      "de": "Dokumente ohne Text lesen"
+    },
+    {
       "key": "filing_status.ai_loaded",
       "context": "Second line under the AI model row of the Index page of the settings tab when the model is in memory. Takes the memory it uses with its unit (for example 2,7 GB) and what it computes on: the name of the graphics device, or the word for the processor.",
       "en": "{memory} of memory · runs on {compute}",
@@ -14792,7 +14810,7 @@
     },
     {
       "key": "status.hermes_confirm_textless_title",
-      "context": "Title of the question after the text recognition models were downloaded, when many documents without text were found. {count} is the number of documents, already grouped for the language (like 1,840), and always above 200. Keep the placeholder verbatim.",
+      "context": "Title of the question that comes when many documents without text were found: after the text recognition models were downloaded, at the next app start after \"Later\" was chosen, and when the button in the Index settings is pressed. {count} is the number of documents, already grouped for the language (like 1,840), and always above 200. Keep the placeholder verbatim.",
       "en": "{count} documents without text found. Read them with text recognition now?",
       "de": "{count} Dokumente ohne Text gefunden. Jetzt mit Texterkennung lesen?"
     },
@@ -14813,6 +14831,12 @@
       "context": "Button that postpones reading the documents without text. Adverb, short, not a verb.",
       "en": "Later",
       "de": "Später"
+    },
+    {
+      "key": "status.hermes_no_textless_found",
+      "context": "Notice after the button \"Read documents without text\" in the Index settings was pressed and no document without text was found. Short sentence.",
+      "en": "No documents without text found.",
+      "de": "Keine Dokumente ohne Text gefunden."
     },
     {
       "key": "filing_view.state_looking",

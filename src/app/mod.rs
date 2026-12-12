@@ -190,6 +190,7 @@ mod startup;
 mod store;
 mod subscription;
 mod tab_stops;
+mod textless;
 mod update;
 mod updates;
 mod view;

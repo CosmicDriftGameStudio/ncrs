@@ -233,6 +233,14 @@ impl App {
         self
     }
 
+    /// The open settings page shows the OCR models as installed or not.
+    pub fn with_ocr_models_present_for_test(mut self, present: bool) -> Self {
+        if let Some(page) = self.settings.page.as_mut() {
+            page.ocr_models_present = present;
+        }
+        self
+    }
+
     /// The left panel with the name input open on "Projects", the name refused
     /// because it holds a slash.
     pub fn with_fixed_rename_refused() -> Self {

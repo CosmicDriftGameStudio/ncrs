@@ -79,6 +79,9 @@ pub enum Action {
     /// The OCR models were just installed: the documents the index holds no
     /// text for are read again.
     ReadTextlessAgain,
+    /// The button "Read documents without text": the same search, but it says when nothing
+    /// came of it.
+    ReadTextlessOnRequest,
     /// Switching Hermes on was not saved: the reason. Wherever the user asked
     /// from, the app tells them there.
     HermesNotTurnedOn(String),

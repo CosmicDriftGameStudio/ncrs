@@ -321,6 +321,9 @@ pub enum HermesFileMessage {
     /// The documents without stored text, found after the OCR models arrived;
     /// they are read again without a question.
     TextlessFound(Result<Vec<PathBuf>, String>),
+    /// The same search after the button in the settings: it also says when it found nothing, or
+    /// could not queue anything.
+    TextlessFoundOnRequest(Result<Vec<PathBuf>, String>),
     /// The question about many files of the watched sources: yes.
     ConfirmProcessAgain,
     /// The question about many files of the watched sources: no, or Escape.

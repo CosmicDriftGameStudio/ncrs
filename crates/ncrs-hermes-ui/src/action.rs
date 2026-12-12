@@ -62,6 +62,9 @@ pub enum Action {
     EnsureAiModel,
     /// Hermes reads these files again.
     ReadPathsAgain(Vec<PathBuf>),
+    /// Looks for the documents without text that text recognition can read; the answer is
+    /// `HermesFileMessage::TextlessFound`.
+    ReadTextlessAgain,
     /// Stops the pipeline and runs the job that encrypts or removes the index.
     ChangeProtection(ProtectionStep),
     /// Opens the question whether to begin again, with this button focused.

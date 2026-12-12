@@ -57,7 +57,7 @@ fn replace_module(hermes: &mut Hermes, filing: &Filing, ctx: &Ctx<'_>) -> Task<M
         *pending = filing.clone();
         return Task::none();
     }
-    drop(hermes.reading_again.give_up());
+    hermes.give_up_reading_again();
     if hermes.pipeline.is_none() && hermes.filing.is_none() {
         let task = start_filing_module(hermes, filing, ctx);
         hermes.refresh_filing_snapshot(ctx.now);
@@ -258,7 +258,7 @@ pub fn apply_ai_change(
         hermes.refresh_filing_snapshot(ctx.now);
         return (SavedFilingApplies::AtNextStart, Task::none());
     }
-    drop(hermes.reading_again.give_up());
+    hermes.give_up_reading_again();
     (
         SavedFilingApplies::Now,
         restart_in_background(hermes, filing, ctx),
@@ -313,7 +313,7 @@ pub fn change_protection(
     let Some(work) = hermes.filing.as_mut().and_then(begin) else {
         return Task::none();
     };
-    drop(hermes.reading_again.give_up());
+    hermes.give_up_reading_again();
     hermes.watching.reset();
     let pipeline = hermes.pipeline.take();
     hermes.refresh_filing_snapshot(ctx.now);
@@ -423,6 +423,9 @@ pub fn update_filing(
         // The index is open and `reconcile` has settled what a crash left:
         // look at the watched sources in full.
         hermes.watching.mark_all();
+        if hermes.textless_question_due() {
+            actions.push(Action::ReadTextlessAgain);
+        }
     }
     if skipped > 0 {
         let text = fill_template(
