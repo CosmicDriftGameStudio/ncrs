@@ -8,6 +8,7 @@
 )]
 
 mod common;
+mod sync_fixture;
 
 use std::fs::File;
 use std::io::Read as _;
@@ -17,22 +18,21 @@ use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
-use chrono::{DateTime, TimeZone as _, Utc};
 use tempfile::TempDir;
 use tokio::sync::watch;
 
 use futures_util::StreamExt as _;
-use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer, MailSince};
+use ncrs_config::config::{MailKind, MailSince};
 use ncrs_index::{DocumentId, Index};
 use ncrs_intake::{Extracted, TextChain, TextError, TextSource};
 use ncrs_mail::{
     open_session_plain, sync_folder_at, watch_plain, Credential, InMemoryMailSecrets, MailError,
-    MailSecrets as _, Progress, RunOptions, SecretKind, StopSignal, SyncEvent, SyncReport, SILENCE,
+    MailSecrets as _, Progress, RunOptions, SecretKind, SyncEvent, SILENCE,
 };
 
 use common::{fake_mail, FakeFolder, FakeImap, FakeMail};
+use sync_fixture::{account, fixture, folder, the_time, WAIT};
 
-const WAIT: Duration = Duration::from_secs(30);
 const ALL_MAIL: &str = "[Gmail]/All Mail";
 
 /// Reads the `.pdf` attachments of the tests: the bytes are the text, unless they say the file is
@@ -70,83 +70,7 @@ impl TextSource for StubPdfReader {
     }
 }
 
-fn the_time() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 8, 1, 12, 0, 0).unwrap()
-}
-
-fn account(kind: MailKind, skip_attachments: bool) -> MailAccount {
-    MailAccount {
-        id: "anna".to_owned(),
-        name: "Anna".to_owned(),
-        address: "anna@example.org".to_owned(),
-        user: "anna.login".to_owned(),
-        kind,
-        imap: MailServer {
-            host: "127.0.0.1".to_owned(),
-            port: 143,
-            security: MailSecurity::Tls,
-        },
-        smtp: None,
-        folders: Vec::new(),
-        since: MailSince::All,
-        skip_attachments,
-        learn: true,
-        paused: false,
-    }
-}
-
-struct Fixture {
-    _dir: TempDir,
-    index: Index,
-    server: FakeImap,
-    chain: Arc<TextChain>,
-    stop_sender: watch::Sender<bool>,
-    stop: StopSignal,
-}
-
-async fn fixture() -> Fixture {
-    let dir = TempDir::new().unwrap();
-    let index = Index::create_plain(&dir.path().join("index.db")).unwrap();
-    let (stop_sender, stop) = watch::channel(false);
-    Fixture {
-        _dir: dir,
-        index,
-        server: FakeImap::start().await,
-        chain: Arc::new(TextChain::new().with_source(StubPdfReader)),
-        stop_sender,
-        stop,
-    }
-}
-
-impl Fixture {
-    async fn sync(&mut self, account: &MailAccount, folder: &str) -> SyncReport {
-        let mut session = open_session_plain(
-            self.server.address(),
-            account,
-            &Credential::AppPassword("pw"),
-            WAIT,
-        )
-        .await
-        .unwrap();
-        let mut options = RunOptions {
-            now: the_time(),
-            silence: SILENCE,
-            system_labels: None,
-            on_progress: &mut |_progress: Progress| {},
-        };
-        sync_folder_at(
-            &mut session,
-            account,
-            folder,
-            &mut self.index,
-            &self.chain,
-            &self.stop,
-            &mut options,
-        )
-        .await
-        .unwrap()
-    }
-
+impl sync_fixture::Fixture {
     fn only_mail(&self, folder: &str) -> DocumentId {
         let found = self.index.mails_in("anna", folder).unwrap();
         assert_eq!(found.len(), 1, "one mail expected in {folder}");
@@ -177,13 +101,9 @@ fn mail_with_attachment(message_id: &str, file_name: &str, content: &[u8]) -> Ve
     .into_bytes()
 }
 
-fn folder(validity: u32, mails: Vec<FakeMail>) -> FakeFolder {
-    FakeFolder { validity, mails }
-}
-
 #[tokio::test]
 async fn a_new_mail_comes_in_and_is_never_marked_as_read() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     fixture.server.set_folder(
         "INBOX",
         folder(
@@ -216,7 +136,7 @@ async fn a_new_mail_comes_in_and_is_never_marked_as_read() {
 
 #[tokio::test]
 async fn a_second_run_fetches_nothing_twice_and_a_later_mail_only_once() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     let first = fake_mail(1, &plain_mail("m1@example.org", "One", "first"));
     fixture
         .server
@@ -250,7 +170,7 @@ async fn a_second_run_fetches_nothing_twice_and_a_later_mail_only_once() {
 
 #[tokio::test]
 async fn a_renumbered_folder_is_matched_again_without_a_second_document() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     let raw = plain_mail("m1@example.org", "Rent", "Please pay the rent");
     fixture
         .server
@@ -282,7 +202,7 @@ async fn a_renumbered_folder_is_matched_again_without_a_second_document() {
 
 #[tokio::test]
 async fn a_gmail_mail_with_two_labels_is_one_document_with_a_place_per_label() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     let mut labelled = fake_mail(5, &plain_mail("g1@example.org", "Invoice", "Invoice 4711"));
     labelled.labels = vec!["\\Inbox".to_owned(), "Rechnungen".to_owned()];
     fixture
@@ -322,7 +242,7 @@ async fn a_gmail_mail_with_two_labels_is_one_document_with_a_place_per_label() {
 
 #[tokio::test]
 async fn a_mail_that_vanishes_is_marked_gone_and_its_text_stays() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     fixture.server.set_folder(
         "INBOX",
         folder(
@@ -370,7 +290,7 @@ async fn a_mail_that_vanishes_is_marked_gone_and_its_text_stays() {
 
 #[tokio::test]
 async fn a_pdf_attachment_gives_its_text_and_the_same_one_in_another_mail_is_one_document() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     let pdf = b"%PDF-stub the rent is due";
     fixture.server.set_folder(
         "INBOX",
@@ -412,7 +332,7 @@ async fn a_pdf_attachment_gives_its_text_and_the_same_one_in_another_mail_is_one
 
 #[tokio::test]
 async fn an_attachment_that_cannot_be_read_is_reported_and_the_mail_is_in_anyway() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     fixture.server.set_folder(
         "INBOX",
         folder(
@@ -444,7 +364,7 @@ async fn an_attachment_that_cannot_be_read_is_reported_and_the_mail_is_in_anyway
 
 #[tokio::test]
 async fn an_account_that_skips_attachments_keeps_the_mail_and_no_attachment() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     fixture.server.set_folder(
         "INBOX",
         folder(
@@ -480,7 +400,7 @@ fn numbered_mails(count: u32) -> Vec<FakeMail> {
 
 #[tokio::test]
 async fn the_newest_mails_are_fetched_first() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     fixture
         .server
         .set_folder("INBOX", folder(7, numbered_mails(30)));
@@ -506,7 +426,7 @@ async fn the_newest_mails_are_fetched_first() {
 
 #[tokio::test]
 async fn an_interrupted_run_and_a_new_run_store_every_mail_exactly_once() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     fixture
         .server
         .set_folder("INBOX", folder(7, numbered_mails(30)));
@@ -519,7 +439,7 @@ async fn an_interrupted_run_and_a_new_run_store_every_mail_exactly_once() {
     )
     .await
     .unwrap();
-    let stopper = &fixture.stop_sender;
+    let stopper = &fixture._stop_sender;
     let mut options = RunOptions {
         now: the_time(),
         silence: SILENCE,
@@ -546,7 +466,7 @@ async fn an_interrupted_run_and_a_new_run_store_every_mail_exactly_once() {
         .mail_sync_state("anna", "INBOX")
         .unwrap()
         .is_none());
-    fixture.stop_sender.send(false).unwrap();
+    fixture._stop_sender.send(false).unwrap();
 
     let resumed = fixture.sync(&imap, "INBOX").await;
 
@@ -564,7 +484,7 @@ async fn an_interrupted_run_and_a_new_run_store_every_mail_exactly_once() {
 
 #[tokio::test]
 async fn a_server_that_goes_silent_mid_fetch_ends_the_run_instead_of_hanging() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     fixture
         .server
         .set_folder("INBOX", folder(7, numbered_mails(5)));
@@ -607,7 +527,7 @@ async fn a_server_that_goes_silent_mid_fetch_ends_the_run_instead_of_hanging() {
 
 #[tokio::test]
 async fn a_mail_another_client_moved_to_another_folder_leaves_no_dead_place_behind() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     let raw = plain_mail("m1@example.org", "Rent", "Please pay the rent");
     fixture
         .server
@@ -636,7 +556,7 @@ async fn a_mail_another_client_moved_to_another_folder_leaves_no_dead_place_behi
 
 #[tokio::test]
 async fn a_wider_since_reads_the_older_mails_that_the_first_run_left_out() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     fixture
         .server
         .set_folder("INBOX", folder(7, numbered_mails(2)));
@@ -658,7 +578,7 @@ async fn a_wider_since_reads_the_older_mails_that_the_first_run_left_out() {
 
 #[tokio::test]
 async fn gmail_system_labels_become_the_folders_the_server_marked_for_them() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     let all_mail = "[Google Mail]/Alle Nachrichten";
     let sent = "[Google Mail]/Gesendet";
     fixture
@@ -680,7 +600,7 @@ async fn gmail_system_labels_become_the_folders_the_server_marked_for_them() {
 
 #[tokio::test]
 async fn a_server_that_never_answers_examine_ends_the_run_with_a_timeout() {
-    let mut fixture = fixture().await;
+    let mut fixture = fixture(TextChain::new().with_source(StubPdfReader)).await;
     fixture
         .server
         .set_folder("INBOX", folder(7, numbered_mails(1)));
