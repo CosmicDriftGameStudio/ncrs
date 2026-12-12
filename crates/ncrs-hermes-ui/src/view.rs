@@ -480,9 +480,10 @@ pub fn confirm_again_dialog<'a>(
     hermes: &Hermes,
     ctx: &ViewCtx<'a>,
 ) -> Option<Element<'a, Message>> {
-    let paths = hermes.confirm_again.as_ref()?;
+    let pending = hermes.confirm_again.front()?;
     Some(confirm_again_ui::dialog(
-        paths.len(),
+        pending.paths.len(),
+        pending.kind,
         ctx.window_size,
         ctx.lang,
         ctx.palette,

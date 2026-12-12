@@ -527,6 +527,52 @@ async fn confirming_the_question_queues_the_files() {
 }
 
 #[tokio::test]
+async fn a_question_that_arrives_while_one_is_open_waits_behind_it() {
+    let mut app = app_with_a_watched_source();
+    let again = found_in("/home/test/Scans", 3);
+    let textless = found_in("/home/test/Scans", 201);
+    settle(
+        &mut app,
+        Message::HermesFile(HermesFileMessage::ProcessAgainFound(Ok(again.clone()))),
+    )
+    .await;
+
+    settle(
+        &mut app,
+        Message::HermesFile(HermesFileMessage::TextlessFound(Ok(textless.clone()))),
+    )
+    .await;
+
+    assert_eq!(app.confirm_again_for_test(), Some(&again));
+    assert_eq!(
+        app.confirm_again_kind_for_test(),
+        Some(ncrs_hermes_ui::ConfirmAgainKind::ProcessAgain)
+    );
+
+    settle(
+        &mut app,
+        Message::HermesFile(HermesFileMessage::ConfirmProcessAgain),
+    )
+    .await;
+
+    // No pipeline runs: only the "process again" path tells so, the reading path stays silent.
+    assert!(app.notice_for_test().is_some());
+    assert_eq!(app.confirm_again_for_test(), Some(&textless));
+    assert_eq!(
+        app.confirm_again_kind_for_test(),
+        Some(ncrs_hermes_ui::ConfirmAgainKind::ReadTextless)
+    );
+
+    settle(
+        &mut app,
+        Message::HermesFile(HermesFileMessage::CancelProcessAgain),
+    )
+    .await;
+
+    assert!(app.confirm_again_for_test().is_none());
+}
+
+#[tokio::test]
 async fn one_file_or_files_outside_watched_sources_are_processed_without_a_question() {
     let mut app = app_with_a_watched_source();
     for found in [

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -23,14 +23,32 @@ use crate::tags_page::TagsPage;
 use crate::target_dialog::{TargetDialog, TargetQuestion};
 use crate::watching::Watching;
 
+/// Why the question about many files was asked, which decides what a yes does
+/// and which text the dialog shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmAgainKind {
+    /// "Process again" found files in the watched sources, which Hermes may move.
+    ProcessAgain,
+    /// The documents without text, found after the OCR models arrived.
+    ReadTextless,
+}
+
+/// The files a pending question is about, with the kind of the question.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfirmAgain {
+    pub paths: Vec<PathBuf>,
+    pub kind: ConfirmAgainKind,
+}
+
 /// What only the Hermes pages use: the pages that are up. Each page has a
 /// generation, so the answer of work that was started for a page that was
 /// closed and opened again is not taken for the answer of the new one.
 #[derive(Debug, Default)]
 pub struct Hermes {
-    /// The files "process again" found, held while the question about many
-    /// files of the Lesen folders is up.
-    pub confirm_again: Option<Vec<PathBuf>>,
+    /// The files found, held while the question about many files is up. The dialog shows the
+    /// front; a question that arrives while one is open waits behind it, so an answer meant for
+    /// the open one never lands on another.
+    pub confirm_again: VecDeque<ConfirmAgain>,
     pub sorting: Option<SortingPage>,
     pub source_dialog: Option<SourceDialog>,
     /// The questions whether a rule of mail may run by itself.

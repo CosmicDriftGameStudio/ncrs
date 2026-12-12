@@ -44,7 +44,7 @@ pub use message::{
     SavedQueriesMessage, SortingMessage, SuggestMessage, TagsMessage, TargetsMessage,
 };
 pub use source_dialog::SourceDialogKind;
-pub use state::{Hermes, KeyStoreHandle};
+pub use state::{ConfirmAgain, ConfirmAgainKind, Hermes, KeyStoreHandle};
 pub use update::{
     apply_ai_change, apply_saved_filing, change_protection, close_dialog, closing,
     continuous_filed, dialog_is_open, enter_has_work, exclude_from_hermes, filing_restarted,

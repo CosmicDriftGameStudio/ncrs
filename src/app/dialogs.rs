@@ -366,7 +366,7 @@ impl App {
     /// Every dialog and card that covers the panels and the pages.
     pub(in crate::app) fn dialog_is_open(&self) -> bool {
         self.dialog_apart_from_hermes_is_open()
-            || self.hermes.confirm_again.is_some()
+            || !self.hermes.confirm_again.is_empty()
             || self.hermes_dialog_keys() != HermesDialogKeys::Closed
     }
 

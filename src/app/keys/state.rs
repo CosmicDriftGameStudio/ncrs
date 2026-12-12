@@ -96,7 +96,7 @@ impl App {
             .context_menu
             .as_ref()
             .is_some_and(ContextMenu::submenu_is_open);
-        let confirm_again = self.hermes.confirm_again.is_some();
+        let confirm_again = !self.hermes.confirm_again.is_empty();
         let hermes_dialog = self.hermes_dialog_keys();
         let activity_open = self.settings_shown()
             && self.hermes.open_page() == Some(HermesPage::Activity)

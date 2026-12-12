@@ -678,7 +678,17 @@ impl App {
     }
 
     pub fn confirm_again_for_test(&self) -> Option<&Vec<PathBuf>> {
-        self.hermes.confirm_again.as_ref()
+        self.hermes
+            .confirm_again
+            .front()
+            .map(|pending| &pending.paths)
+    }
+
+    pub fn confirm_again_kind_for_test(&self) -> Option<ncrs_hermes_ui::ConfirmAgainKind> {
+        self.hermes
+            .confirm_again
+            .front()
+            .map(|pending| pending.kind)
     }
 
     pub fn monitor_for_test(&self) -> &ncrs_monitor::State {

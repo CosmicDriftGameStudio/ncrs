@@ -14791,6 +14791,30 @@
       "de": "Abbrechen"
     },
     {
+      "key": "status.hermes_confirm_textless_title",
+      "context": "Title of the question after the text recognition models were downloaded, when many documents without text were found. {count} is the number of documents, already grouped for the language (like 1,840), and always above 200. Keep the placeholder verbatim.",
+      "en": "{count} documents without text found. Read them with text recognition now?",
+      "de": "{count} Dokumente ohne Text gefunden. Jetzt mit Texterkennung lesen?"
+    },
+    {
+      "key": "status.hermes_confirm_textless_note",
+      "context": "Line under the question about reading many documents without text: it tells that the reading takes a while and can also be done later.",
+      "en": "Reading many documents takes a while and keeps the computer busy.",
+      "de": "Das Lesen vieler Dokumente dauert eine Weile und belastet den Rechner."
+    },
+    {
+      "key": "status.hermes_confirm_textless_yes",
+      "context": "Button that starts reading the documents without text now. Adverb, short, not a verb.",
+      "en": "Now",
+      "de": "Jetzt"
+    },
+    {
+      "key": "status.hermes_confirm_textless_no",
+      "context": "Button that postpones reading the documents without text. Adverb, short, not a verb.",
+      "en": "Later",
+      "de": "Später"
+    },
+    {
       "key": "filing_view.state_looking",
       "context": "Filing tab: a file Hermes is looking at right now. Starts with a half circle as the mark of the state.",
       "en": "◐ reading…",
