@@ -7,7 +7,7 @@ use ncrs_git::{ChangeKind, DiffHunk};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::hunk_bar;
 use ncrs_ui_kit::format::fit_middle;
-use ncrs_ui_kit::git_rows::{diff_note, diff_pair, diff_unified_line};
+use ncrs_ui_kit::git_rows::{diff_note, diff_pair, diff_unified_line, long_lines_for, LongLines};
 use ncrs_ui_kit::kit::{compact_button, focused_frame, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll;
 use ncrs_ui_kit::page_text::{page_heading, page_line};
@@ -17,7 +17,7 @@ use super::diff_toolbar::{
     bar, change_stepper, file_row, kind_letter, layout_choice, whitespace_choice, FileButtons,
     TOOLBAR_NARROW,
 };
-use super::{side_of, tone_of};
+use super::{diff_texts, side_of, tone_of};
 use crate::actions::{ChangeSide, LocalChanges};
 use crate::ctx::ViewCtx;
 use crate::diff_layout::{hunk_id, hunk_title, pairs};
@@ -132,6 +132,7 @@ fn toolbar_rows<'a>(
 fn hunk_lines<'a>(
     hunk: &'a DiffHunk,
     unified: bool,
+    long_lines: LongLines,
     ctx: ViewCtx<'a>,
 ) -> Vec<Element<'a, Message>> {
     if unified {
@@ -143,6 +144,7 @@ fn hunk_lines<'a>(
                     line.new_line,
                     line.text.clone(),
                     tone_of(line.kind),
+                    long_lines,
                     ctx.palette,
                 )
             })
@@ -154,6 +156,7 @@ fn hunk_lines<'a>(
                 diff_pair(
                     side_of(pair.left, true),
                     side_of(pair.right, false),
+                    long_lines,
                     ctx.palette,
                 )
             })
@@ -251,6 +254,7 @@ fn hunks<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> Eleme
     let staged = matches!(local.selected, Some((ChangeSide::Staged, _)));
     let takes = takes_hunks(local);
     let current = local.hunk.min(diff.hunks.len().saturating_sub(1));
+    let long_lines = long_lines_for(diff_texts(diff));
     let mut rows = Column::new().width(Length::Fill);
     for (index, hunk) in diff.hunks.iter().enumerate() {
         let actions = if takes {
@@ -262,7 +266,7 @@ fn hunks<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> Eleme
             Column::new()
                 .width(Length::Fill)
                 .push(hunk_bar(hunk_title(hunk), actions, palette));
-        for line in hunk_lines(hunk, local.unified, ctx) {
+        for line in hunk_lines(hunk, local.unified, long_lines, ctx) {
             block = block.push(line);
         }
         let ring = index == current && local.diff_open && has_keys;

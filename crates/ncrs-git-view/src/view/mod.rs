@@ -25,7 +25,7 @@ mod wip_pane;
 use iced::widget::{column, container, row, stack};
 use iced::{Element, Length, Padding};
 use ncrs_config::keymap::KeyAction;
-use ncrs_git::{DiffRow, RowKind};
+use ncrs_git::{DiffRow, FileDiff, RowKind};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::action_rows::BANNER_HEIGHT;
 use ncrs_ui_kit::git_rows::{drag_capture, DiffSide, DiffTone};
@@ -49,6 +49,13 @@ pub(in crate::view) fn tone_of(kind: RowKind) -> DiffTone {
         RowKind::Added => DiffTone::Added,
         RowKind::Removed => DiffTone::Removed,
     }
+}
+
+/// The text of every line of the diff, for deciding once whether long lines may wrap.
+pub(in crate::view) fn diff_texts(diff: &FileDiff) -> impl Iterator<Item = &str> {
+    diff.hunks
+        .iter()
+        .flat_map(|hunk| hunk.rows.iter().map(|row| row.text.as_str()))
 }
 
 /// One half of a side by side row: the old or the new side of `line`, nothing for no line.
