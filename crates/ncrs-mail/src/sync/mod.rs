@@ -15,6 +15,7 @@ use crate::error::MailError;
 mod actions;
 mod folder;
 mod read_mail;
+mod references;
 mod session;
 mod special;
 mod store;
@@ -115,6 +116,9 @@ pub struct SyncReport {
     /// The `UIDNEXT` the folder had when the run looked at it: what arrived later is not in this
     /// run.
     pub uid_next: Option<u32>,
+    /// Reading the References headers of older mails failed, or the server left some unanswered. The run itself is done and its mails
+    /// are in; those mails keep no chain and are asked again with the next run.
+    pub references_failed: bool,
 }
 
 impl SyncReport {

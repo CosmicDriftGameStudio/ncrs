@@ -156,6 +156,7 @@ mod tests {
                 uid: u32::from(seed),
             },
             message_id: None,
+            references: Vec::new(),
             sender: sender.to_owned(),
             recipients: "me@example.org".to_owned(),
             subject: "Hello".to_owned(),

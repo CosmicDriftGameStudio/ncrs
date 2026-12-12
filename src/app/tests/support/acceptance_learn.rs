@@ -336,6 +336,7 @@ impl Fill<'_> {
                             uid: number,
                         },
                         message_id: Some(format!("<{number}@example.org>")),
+                        references: Vec::new(),
                         sender: format!("{} <{}>", sender.name, sender.address),
                         recipients: "me@example.org".to_owned(),
                         subject: subject.to_owned(),

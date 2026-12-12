@@ -12,6 +12,9 @@ use mail_parser::{AddressList, Mailbox, MessageParser};
 
 pub struct ParsedMail {
     pub message_id: Option<String>,
+    /// The ids of the References header, oldest first. Without that header, the In-Reply-To id
+    /// when it names exactly one mail (RFC 5322 3.6.4); empty otherwise.
+    pub references: Vec<String>,
     pub sender: String,
     pub recipients: String,
     pub subject: String,
@@ -46,6 +49,7 @@ pub fn parse_mail(raw: &[u8]) -> Option<ParsedMail> {
         .unwrap_or_default();
     Some(ParsedMail {
         message_id: message.message_id().map(str::to_owned),
+        references: references_of(&message),
         sender: format_addresses(message.from()),
         recipients,
         subject: message.subject().unwrap_or_default().to_owned(),
@@ -54,6 +58,33 @@ pub fn parse_mail(raw: &[u8]) -> Option<ParsedMail> {
             .and_then(|date| DateTime::from_timestamp(date.to_timestamp(), 0)),
         text,
     })
+}
+
+fn references_of(message: &mail_parser::Message<'_>) -> Vec<String> {
+    let references: Vec<String> = message
+        .references()
+        .map(|ids| ids.iter().map(str::to_owned).collect())
+        .unwrap_or_default();
+    if !references.is_empty() {
+        return references;
+    }
+    let parents: Vec<&str> = message
+        .in_reply_to()
+        .map(|ids| ids.iter().collect())
+        .unwrap_or_default();
+    match parents.as_slice() {
+        [only] => vec![(*only).to_owned()],
+        _ => Vec::new(),
+    }
+}
+
+/// The References chain out of the header lines a `HEADER.FIELDS (REFERENCES IN-REPLY-TO)` fetch
+/// returns.
+pub fn references_in_header(header: &[u8]) -> Vec<String> {
+    MessageParser::new()
+        .parse_headers(header)
+        .map(|message| references_of(&message))
+        .unwrap_or_default()
 }
 
 pub fn attachments_of(raw: &[u8]) -> Vec<ParsedAttachment> {

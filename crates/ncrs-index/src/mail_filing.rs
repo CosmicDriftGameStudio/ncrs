@@ -237,6 +237,7 @@ mod tests {
             hash: ContentHash([5; 32]),
             place: place("INBOX", 1),
             message_id: None,
+            references: Vec::new(),
             sender: "ada@example.org".to_owned(),
             recipients: "me@example.org".to_owned(),
             subject: "Invoice".to_owned(),

@@ -23,6 +23,7 @@ fn mail(seed: u8, folder: &str, uid: u32) -> NewMail {
         hash: ContentHash([seed; 32]),
         place: place(folder, uid),
         message_id: Some(format!("<{seed}@example.org>")),
+        references: Vec::new(),
         sender: "Ada <ada@example.org>".to_owned(),
         recipients: "me@example.org".to_owned(),
         subject: format!("Invoice {seed}"),
@@ -612,4 +613,61 @@ fn a_mail_found_in_another_folder_is_no_longer_marked_gone() {
         let found = header.iter().find(|entry| entry.header.id == id).unwrap();
         assert!(found.header.gone_since.is_none());
     }
+}
+
+fn header_of(index: &Index, id: DocumentId) -> MailHeader {
+    index.mail_header(id).unwrap().unwrap()
+}
+
+#[test]
+fn the_references_chain_of_a_new_mail_is_stored_and_read_back_in_order() {
+    let (_dir, mut index) = plain_index();
+    let mut with_chain = mail(1, "INBOX", 1);
+    with_chain.references = vec!["a@x".to_owned(), "b@x".to_owned()];
+    let without_chain = mail(2, "INBOX", 2);
+
+    let first = index.insert_mail(&with_chain).unwrap().id;
+    let second = index.insert_mail(&without_chain).unwrap().id;
+
+    assert_eq!(
+        header_of(&index, first).references,
+        Some(vec!["a@x".to_owned(), "b@x".to_owned()])
+    );
+    assert_eq!(header_of(&index, second).references, Some(Vec::new()));
+}
+
+#[test]
+fn a_second_insert_of_the_same_hash_fills_only_a_chain_that_was_never_read() {
+    let (_dir, mut index) = plain_index();
+    let first = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    index.forget_mail_references().unwrap();
+    assert_eq!(header_of(&index, first).references, None);
+
+    let mut again = mail(1, "Archiv", 5);
+    again.references = vec!["a@x".to_owned()];
+    index.insert_mail(&again).unwrap();
+    assert_eq!(
+        header_of(&index, first).references,
+        Some(vec!["a@x".to_owned()])
+    );
+
+    again.references = vec!["other@x".to_owned()];
+    index.insert_mail(&again).unwrap();
+    assert_eq!(
+        header_of(&index, first).references,
+        Some(vec!["a@x".to_owned()])
+    );
+}
+
+#[test]
+fn set_mail_references_writes_only_where_the_chain_is_null() {
+    let (_dir, mut index) = plain_index();
+    let id = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    index.forget_mail_references().unwrap();
+
+    index.set_mail_references(id, &[]).unwrap();
+    assert_eq!(header_of(&index, id).references, Some(Vec::new()));
+
+    index.set_mail_references(id, &["a@x".to_owned()]).unwrap();
+    assert_eq!(header_of(&index, id).references, Some(Vec::new()));
 }

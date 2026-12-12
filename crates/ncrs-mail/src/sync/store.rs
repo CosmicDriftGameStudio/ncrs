@@ -67,6 +67,7 @@ pub async fn store_mail(
             hash,
             place: context.place(context.folder, entry.uid),
             message_id: parsed.message_id,
+            references: parsed.references,
             sender: parsed.sender,
             recipients: parsed.recipients,
             subject: parsed.subject,
