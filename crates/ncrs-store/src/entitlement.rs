@@ -67,7 +67,9 @@ pub fn entitlement(
         return Entitlement::Full(FullKind::EarlierPurchase);
     }
     match status.trial_started_at {
-        Some(started) => trial(started, now_unix),
+        // Apple's signed date is a floor for the clock: setting the system
+        // clock back must not stretch the trial. Without one, the clock rules.
+        Some(started) => trial(started, now_unix.max(status.signed_at.unwrap_or(now_unix))),
         None => Entitlement::TrialNotStarted,
     }
 }
@@ -140,6 +142,49 @@ mod tests {
 
     fn decide(status: StoreStatus, now: i64) -> Entitlement {
         entitlement(Ok(status), None, now, None)
+    }
+
+    #[test]
+    fn a_clock_set_back_cannot_stretch_the_trial() {
+        let mut signed = started(status(Environment::Production, "1.7.0"));
+        signed.signed_at = Some(START + 15 * DAY);
+        assert_eq!(decide(signed, START + DAY), Entitlement::Expired);
+    }
+
+    #[test]
+    fn without_a_signed_date_the_clock_rules() {
+        assert_eq!(
+            decide(
+                started(status(Environment::Production, "1.7.0")),
+                START + DAY
+            ),
+            Entitlement::Trial { days_left: 13 }
+        );
+    }
+
+    #[test]
+    fn a_signed_date_older_than_the_clock_changes_nothing() {
+        let mut signed = started(status(Environment::Production, "1.7.0"));
+        signed.signed_at = Some(START + DAY);
+        assert_eq!(
+            decide(signed, START + 5 * DAY),
+            Entitlement::Trial { days_left: 9 }
+        );
+    }
+
+    #[test]
+    fn the_cached_signed_date_applies_on_a_failed_fetch() {
+        let mut cached = started(status(Environment::Production, "1.7.0"));
+        cached.signed_at = Some(START + 15 * DAY);
+        assert_eq!(
+            entitlement(
+                Err(StoreError::Store("offline".to_owned())),
+                Some(cached),
+                START + DAY,
+                None
+            ),
+            Entitlement::Expired
+        );
     }
 
     #[test]

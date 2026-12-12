@@ -150,7 +150,18 @@ impl Store {
     }
 
     fn decide(&self, fetched: Result<StoreStatus, StoreError>) -> Entitlement {
-        if let Ok(status) = &fetched {
+        self.decide_at(fetched, now_unix())
+    }
+
+    fn decide_at(&self, fetched: Result<StoreStatus, StoreError>, now: i64) -> Entitlement {
+        let cached = load_cached(&self.cache_folder);
+        let fetched_with_floor = fetched.map(|mut status| {
+            // The newest signed date seen survives an answer without one.
+            let remembered = cached.as_ref().and_then(|cache| cache.signed_at);
+            status.signed_at = status.signed_at.max(remembered);
+            status
+        });
+        if let Ok(status) = &fetched_with_floor {
             // A failed write only loses the offline fallback.
             let _ignored = save_cached(&self.cache_folder, status);
         }
@@ -160,12 +171,7 @@ impl Store {
         } else {
             None
         };
-        entitlement(
-            fetched,
-            load_cached(&self.cache_folder),
-            now_unix(),
-            override_version.as_deref(),
-        )
+        entitlement(fetched_with_floor, cached, now, override_version.as_deref())
     }
 }
 
@@ -249,6 +255,53 @@ mod tests {
             backend_for(Some("nonsense"), true),
             Backend::Simulated(_)
         ));
+    }
+
+    const DAY: i64 = 86_400;
+    const START: i64 = 1_700_000_000;
+
+    fn bridge_answer(signed_at: &str) -> Result<StoreStatus, StoreError> {
+        StoreStatus::from_json(&format!(
+            r#"{{"environment":"production","original_app_version":"1.7.0","trial_started_at":{START},"full_purchased":false,"signed_at":{signed_at},"error":null}}"#
+        ))
+    }
+
+    fn store_in(folder: &tempfile::TempDir) -> Store {
+        Store {
+            backend: Backend::Off,
+            cache_folder: folder.path().to_path_buf(),
+        }
+    }
+
+    #[test]
+    fn a_clock_set_back_is_caught_by_the_signed_date_and_remembered() {
+        let Ok(folder) = tempfile::tempdir() else {
+            return;
+        };
+        let store = store_in(&folder);
+        let set_back = START + DAY;
+        let signed = (START + 15 * DAY).to_string();
+        assert_eq!(
+            store.decide_at(bridge_answer(&signed), set_back),
+            Entitlement::Expired
+        );
+        assert_eq!(
+            store.decide_at(bridge_answer("null"), set_back),
+            Entitlement::Expired,
+            "the cache keeps the signed date"
+        );
+    }
+
+    #[test]
+    fn without_any_signed_date_the_clock_rules() {
+        let Ok(folder) = tempfile::tempdir() else {
+            return;
+        };
+        let store = store_in(&folder);
+        assert_eq!(
+            store.decide_at(bridge_answer("null"), START + DAY),
+            Entitlement::Trial { days_left: 13 }
+        );
     }
 
     #[test]

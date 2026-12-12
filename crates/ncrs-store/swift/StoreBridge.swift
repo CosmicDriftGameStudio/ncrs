@@ -66,8 +66,14 @@ private func readStatus(trialProductId: String, fullProductId: String) async -> 
         "original_app_version": NSNull(),
         "trial_started_at": NSNull(),
         "full_purchased": false,
+        "signed_at": NSNull(),
         "error": NSNull(),
     ]
+    // Only dates of verified answers count: an unverified one could be forged.
+    var signedAt: Date?
+    func noteSigned(_ date: Date) {
+        if signedAt.map({ date > $0 }) ?? true { signedAt = date }
+    }
     do {
         switch try await AppTransaction.shared {
         case .verified(let app):
@@ -78,6 +84,7 @@ private func readStatus(trialProductId: String, fullProductId: String) async -> 
             default: status["environment"] = NSNull()
             }
             status["original_app_version"] = app.originalAppVersion
+            noteSigned(app.signedDate)
         case .unverified(_, let reason):
             status["error"] = "app transaction not verified: \(reason)"
             return status
@@ -92,6 +99,7 @@ private func readStatus(trialProductId: String, fullProductId: String) async -> 
         guard case .verified(let transaction) = entitlement, transaction.revocationDate == nil else {
             continue
         }
+        noteSigned(transaction.signedDate)
         if transaction.productID == trialProductId {
             if trialStart.map({ transaction.originalPurchaseDate < $0 }) ?? true {
                 trialStart = transaction.originalPurchaseDate
@@ -102,6 +110,7 @@ private func readStatus(trialProductId: String, fullProductId: String) async -> 
     }
     status["trial_started_at"] = trialStart.map { Int($0.timeIntervalSince1970) } ?? NSNull()
     status["full_purchased"] = full
+    status["signed_at"] = signedAt.map { Int($0.timeIntervalSince1970) } ?? NSNull()
     return status
 }
 
