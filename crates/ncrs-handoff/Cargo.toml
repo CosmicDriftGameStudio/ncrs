@@ -13,7 +13,7 @@ publish = false
 # IDEs). Default features: the async-io executor and the blocking API are what
 # the Secret Service store of the keyring already builds into the tree, and the
 # service runs on a thread of its own, so it needs nothing of tokio.
-zbus = "5"
+zbus = "6"
 
 [target.'cfg(windows)'.dependencies]
 # The Explorer menu entries live under HKCU. Safe wrapper; already in the lock
