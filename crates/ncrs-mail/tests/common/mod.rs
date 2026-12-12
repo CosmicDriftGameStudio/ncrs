@@ -3,7 +3,8 @@
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
-    reason = "test code: a failing assertion is the signal"
+    dead_code,
+    reason = "test code: a failing assertion is the signal; each test binary uses only part of the fake server"
 )]
 
 //! A fake IMAP server that keeps folders and answers what the sync asks. It accepts any number of
