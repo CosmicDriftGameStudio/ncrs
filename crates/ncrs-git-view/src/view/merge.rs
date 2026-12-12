@@ -7,7 +7,7 @@ use iced::{Element, Length};
 use ncrs_git::Integration;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::{action_row, banner, context_area, hunk_bar, ActionRow, BannerTone};
-use ncrs_ui_kit::git_rows::{diff_unified_line, DiffTone};
+use ncrs_ui_kit::git_rows::{diff_unified_line, long_lines_for, DiffTone};
 use ncrs_ui_kit::kit::{button, icon_button, Icon, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll;
 
@@ -190,6 +190,11 @@ pub fn diff_view<'a>(merge: &'a MergeInProgress, ctx: ViewCtx<'a>) -> Element<'a
     let palette = ctx.palette;
     let lang = ctx.lang;
     let mut rows = Column::new().width(Length::Fill);
+    let long_lines = long_lines_for(merge.preview.iter().map(|line| match line {
+        ConflictLine::Shared(_, text) | ConflictLine::Mine(text) | ConflictLine::Theirs(text) => {
+            text.as_str()
+        }
+    }));
     let mut previous: Option<&ConflictLine> = None;
     let mut block = 0;
     let open = merge
@@ -239,14 +244,25 @@ pub fn diff_view<'a>(merge: &'a MergeInProgress, ctx: ViewCtx<'a>) -> Element<'a
                 Some(*number),
                 text.clone(),
                 DiffTone::Context,
+                long_lines,
                 palette,
             ),
-            ConflictLine::Mine(text) => {
-                diff_unified_line(None, None, text.clone(), DiffTone::Mine, palette)
-            }
-            ConflictLine::Theirs(text) => {
-                diff_unified_line(None, None, text.clone(), DiffTone::Theirs, palette)
-            }
+            ConflictLine::Mine(text) => diff_unified_line(
+                None,
+                None,
+                text.clone(),
+                DiffTone::Mine,
+                long_lines,
+                palette,
+            ),
+            ConflictLine::Theirs(text) => diff_unified_line(
+                None,
+                None,
+                text.clone(),
+                DiffTone::Theirs,
+                long_lines,
+                palette,
+            ),
         });
         previous = Some(line);
     }

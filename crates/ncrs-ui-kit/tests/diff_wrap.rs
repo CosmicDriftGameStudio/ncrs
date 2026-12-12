@@ -9,7 +9,9 @@
 use iced::widget::Column;
 use iced::{Element, Settings, Size};
 use iced_test::Simulator;
-use ncrs_ui_kit::git_rows::{diff_pair, diff_unified_line, DiffSide, DiffTone, MAX_WRAPPED_CHARS};
+use ncrs_ui_kit::git_rows::{
+    diff_pair, diff_unified_line, DiffSide, DiffTone, LongLines, MAX_WRAPPED_CHARS,
+};
 use ncrs_ui_kit::palette::ThemePreset;
 use ncrs_ui_kit::theme::size;
 
@@ -38,7 +40,9 @@ fn a_long_line_in_a_side_by_side_row_is_shown_whole_and_wraps() {
         content: content.clone(),
         tone: DiffTone::Added,
     });
-    let view: Element<'_, ()> = Column::new().push(diff_pair(old, new, &palette)).into();
+    let view: Element<'_, ()> = Column::new()
+        .push(diff_pair(old, new, LongLines::Wrap, &palette))
+        .into();
     assert!(text_height_of(view, &content).is_some_and(|height| height > size::ROW));
 }
 
@@ -52,6 +56,7 @@ fn a_long_line_in_a_unified_diff_is_shown_whole_and_wraps() {
             Some(1),
             content.clone(),
             DiffTone::Added,
+            LongLines::Wrap,
             &palette,
         ))
         .into();
@@ -69,8 +74,29 @@ fn a_huge_line_is_cut_at_the_wrap_limit() {
             Some(1),
             huge,
             DiffTone::Added,
+            LongLines::Wrap,
             &palette,
         ))
         .into();
     assert!(text_height_of(view, &cut).is_some());
+}
+
+#[test]
+fn a_long_line_in_a_cut_diff_stays_on_one_row() {
+    let palette = ThemePreset::Cosmic.palette();
+    let content = long_line();
+    let view: Element<'_, ()> = Column::new()
+        .push(diff_unified_line(
+            None,
+            Some(1),
+            content.clone(),
+            DiffTone::Added,
+            LongLines::Cut,
+            &palette,
+        ))
+        .into();
+    let mut simulator = Simulator::with_size(Settings::default(), Size::new(300.0, 800.0), view);
+    simulator
+        .find(content)
+        .expect_err("a cut line is not found whole");
 }

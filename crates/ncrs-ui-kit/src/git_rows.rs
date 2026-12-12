@@ -631,6 +631,56 @@ fn cut_for_wrapping(content: String) -> String {
     }
 }
 
+/// A line up to this long costs the same wrapped or cut: it fits one row anyway, so it
+/// does not count against the wrapping budget.
+const SHORT_LINE_CHARS: usize = 200;
+
+/// Characters one diff may lay out wrapped, summed over what its lines have beyond
+/// `SHORT_LINE_CHARS` (each line counted up to `MAX_WRAPPED_CHARS`). A wrapped line is
+/// shaped whole on every layout and the diff column is not virtualised, so past this
+/// budget the lines are cut to one row each.
+pub const MAX_WRAPPED_DIFF_CHARS: usize = 200_000;
+
+/// Whether the long lines of a diff wrap or are cut to the visible width.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LongLines {
+    Wrap,
+    Cut,
+}
+
+/// Decides once per diff, from all its lines, whether they may wrap.
+pub fn long_lines_for<'a>(lines: impl IntoIterator<Item = &'a str>) -> LongLines {
+    let mut shaped: usize = 0;
+    for line in lines {
+        let counted = line.chars().take(MAX_WRAPPED_CHARS + 1).count();
+        shaped = shaped.saturating_add(
+            counted
+                .min(MAX_WRAPPED_CHARS)
+                .saturating_sub(SHORT_LINE_CHARS),
+        );
+        if shaped > MAX_WRAPPED_DIFF_CHARS {
+            return LongLines::Cut;
+        }
+    }
+    LongLines::Wrap
+}
+
+/// The line of a diff cut to the visible width on one row, like `code_text`.
+fn cut_code<'a, M: 'a>(content: String, ink: Color) -> Element<'a, M> {
+    responsive(move |bounds| {
+        text(fit_code(&content, bounds.width))
+            .font(crate::APP_FONT)
+            .size(font_size::FILE)
+            .line_height(code_line_height())
+            .color(ink)
+            .wrapping(Wrapping::None)
+            .into()
+    })
+    .width(Length::Fill)
+    .height(CODE_LINE_PX)
+    .into()
+}
+
 /// The line of a diff wraps where it is too long, so its end stays visible.
 fn wrapped_code<'a, M: 'a>(content: String, ink: Color) -> Element<'a, M> {
     text(cut_for_wrapping(content))
@@ -650,11 +700,16 @@ fn code_line<'a, M: 'a>(
     numbers: Vec<Element<'a, M>>,
     tone: DiffTone,
     content: String,
+    long_lines: LongLines,
     palette: &Palette,
 ) -> Element<'a, M> {
+    let code = match long_lines {
+        LongLines::Wrap => wrapped_code(content, palette.text),
+        LongLines::Cut => cut_code(content, palette.text),
+    };
     Row::with_children(numbers)
         .push(sign_text(tone, palette))
-        .push(wrapped_code(content, palette.text))
+        .push(code)
         .spacing(spacing::XS)
         .align_y(alignment::Vertical::Top)
         .padding([(size::ROW - CODE_LINE_PX) / 2.0, 0.0])
@@ -669,7 +724,11 @@ pub struct DiffSide {
     pub tone: DiffTone,
 }
 
-fn side_content<'a, M: 'a>(line: Option<DiffSide>, palette: &Palette) -> Element<'a, M> {
+fn side_content<'a, M: 'a>(
+    line: Option<DiffSide>,
+    long_lines: LongLines,
+    palette: &Palette,
+) -> Element<'a, M> {
     let Some(side) = line else {
         return Space::new()
             .width(Length::FillPortion(1))
@@ -684,6 +743,7 @@ fn side_content<'a, M: 'a>(line: Option<DiffSide>, palette: &Palette) -> Element
         )],
         side.tone,
         side.content,
+        long_lines,
         palette,
     ))
     .width(Length::FillPortion(1))
@@ -707,6 +767,7 @@ fn side_backdrop<'a, M: 'a>(side: Option<&DiffSide>, palette: &Palette) -> Eleme
 pub fn diff_pair<'a, M: 'a>(
     old: Option<DiffSide>,
     new: Option<DiffSide>,
+    long_lines: LongLines,
     palette: &Palette,
 ) -> Element<'a, M> {
     let backdrop = row![
@@ -715,7 +776,11 @@ pub fn diff_pair<'a, M: 'a>(
     ]
     .width(Length::Fill)
     .height(Length::Fill);
-    let content = row![side_content(old, palette), side_content(new, palette)].width(Length::Fill);
+    let content = row![
+        side_content(old, long_lines, palette),
+        side_content(new, long_lines, palette)
+    ]
+    .width(Length::Fill);
     // The content sets the size of the stack; a layer pushed under it is laid
     // out with that size, so the backdrop is exactly as tall as the content.
     stack![content]
@@ -730,6 +795,7 @@ pub fn diff_unified_line<'a, M: 'a>(
     new: Option<u32>,
     content: String,
     tone: DiffTone,
+    long_lines: LongLines,
     palette: &Palette,
 ) -> Element<'a, M> {
     container(code_line(
@@ -739,6 +805,7 @@ pub fn diff_unified_line<'a, M: 'a>(
         ],
         tone,
         content,
+        long_lines,
         palette,
     ))
     .width(Length::Fill)
@@ -778,4 +845,49 @@ pub fn diff_note<'a, M: 'a>(content: String, palette: &Palette) -> Element<'a, M
     .center_y(size::ROW)
     .width(Length::FillPortion(1))
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_normal_diff_wraps() {
+        let lines = vec!["let answer = 42;"; 2_000];
+        assert_eq!(long_lines_for(lines), LongLines::Wrap);
+    }
+
+    #[test]
+    fn many_long_lines_are_cut() {
+        let minified = "x".repeat(MAX_WRAPPED_CHARS);
+        let lines = vec![minified.as_str(); 2_000];
+        assert_eq!(long_lines_for(lines), LongLines::Cut);
+    }
+
+    #[test]
+    fn the_budget_itself_still_wraps_and_one_more_char_cuts() {
+        let line = "y".repeat(SHORT_LINE_CHARS + 800);
+        let lines_in_budget = 250;
+        assert_eq!(lines_in_budget * 800, MAX_WRAPPED_DIFF_CHARS);
+        let mut lines = vec![line.as_str(); lines_in_budget];
+        assert_eq!(long_lines_for(lines.iter().copied()), LongLines::Wrap);
+        let one_char_over = "z".repeat(SHORT_LINE_CHARS + 1);
+        lines.push(one_char_over.as_str());
+        assert_eq!(long_lines_for(lines), LongLines::Cut);
+    }
+
+    #[test]
+    fn many_short_lines_never_use_up_the_budget() {
+        let short = "x".repeat(45);
+        let long = "y".repeat(1_000);
+        let mut lines = vec![short.as_str(); 5_000];
+        lines.push(long.as_str());
+        assert_eq!(long_lines_for(lines), LongLines::Wrap);
+    }
+
+    #[test]
+    fn one_huge_line_counts_only_up_to_its_own_cut() {
+        let huge = "x".repeat(1_000_000);
+        assert_eq!(long_lines_for([huge.as_str()]), LongLines::Wrap);
+    }
 }

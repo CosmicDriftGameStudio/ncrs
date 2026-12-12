@@ -8,7 +8,8 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::format::{ellipsize_end, fit_middle};
 use ncrs_ui_kit::git_rows::{
-    change_row, diff_hunk_header, diff_pair, diff_unified_line, ChangeRow, COUNT_WIDTH,
+    change_row, diff_hunk_header, diff_pair, diff_unified_line, long_lines_for, ChangeRow,
+    COUNT_WIDTH,
 };
 use ncrs_ui_kit::image_compare::{image_compare, ImageSide};
 use ncrs_ui_kit::page_scroll::page_scroll;
@@ -19,7 +20,7 @@ use super::diff_toolbar::{
     bar, change_stepper, file_row, kind_letter, layout_choice, whitespace_choice, FileButtons,
     TOOLBAR_NARROW,
 };
-use super::{notice, side_of, tone_of, DIFF_ID};
+use super::{diff_texts, notice, side_of, tone_of, DIFF_ID};
 use crate::actions::MenuTarget;
 use crate::commit_menu::compare_ends;
 use crate::ctx::ViewCtx;
@@ -279,6 +280,7 @@ pub fn lines<'a>(
         return notice(ctx, Msg::GitViewDiffNoChanges);
     }
     let palette = ctx.palette;
+    let long_lines = long_lines_for(diff_texts(diff));
     let mut rows = Column::new().width(Length::Fill);
     for (index, hunk) in diff.hunks.iter().enumerate() {
         rows = rows
@@ -290,6 +292,7 @@ pub fn lines<'a>(
                     line.new_line,
                     line.text.clone(),
                     tone_of(line.kind),
+                    long_lines,
                     palette,
                 ));
             }
@@ -298,6 +301,7 @@ pub fn lines<'a>(
                 rows = rows.push(diff_pair(
                     side_of(pair.left, true),
                     side_of(pair.right, false),
+                    long_lines,
                     palette,
                 ));
             }
