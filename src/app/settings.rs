@@ -6,21 +6,6 @@ use iced::widget::column;
 pub(in crate::app) const DOWNLOAD_BAR_EVERY: std::time::Duration =
     std::time::Duration::from_millis(250);
 
-/// A document without text only gains from the new OCR models when it is a scan: a picture or
-/// a PDF. Everything else has no text by nature, and queueing it again would run the whole
-/// pipeline over it for nothing.
-pub(in crate::app) fn only_what_ocr_reads(paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    paths
-        .into_iter()
-        .filter(|path| {
-            ncrs_intake::is_image_file(path)
-                || path
-                    .extension()
-                    .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"))
-        })
-        .collect()
-}
-
 impl App {
     pub(in crate::app) fn settings_view<'a>(
         &'a self,
@@ -229,7 +214,12 @@ impl App {
                 self.update(Message::FilingStatus(FilingStatusMessage::TogglePause))
             }
             Ask::AskWhyDiskFull => self.open_space(),
-            Ask::ReadTextlessAgain => self.read_textless_again(),
+            Ask::ReadTextlessAgain => {
+                self.read_textless_again(super::textless::TextlessSearch::Quiet)
+            }
+            Ask::ReadTextlessOnRequest => {
+                self.read_textless_again(super::textless::TextlessSearch::OnRequest)
+            }
             Ask::OpenMailInPanel(account) => self.open_inbox_of(&account),
             Ask::RemoveFolderMails { account, folders } => {
                 self.remove_folder_mails(account, folders)
@@ -245,27 +235,6 @@ impl App {
                 Task::none()
             }
         }
-    }
-
-    /// Scans taken in before the OCR models were there hold no text; the
-    /// finder runs on a blocking thread, the pipeline queues what it finds.
-    fn read_textless_again(&self) -> Task<Message> {
-        let Some(finder) = self
-            .hermes
-            .filing
-            .as_ref()
-            .and_then(ncrs_filing::filing::FilingModule::process_again_finder)
-        else {
-            return Task::none();
-        };
-        Task::perform(
-            tokio::task::spawn_blocking(move || finder.without_text().map(only_what_ocr_reads)),
-            |joined| {
-                Message::HermesFile(crate::messages::HermesFileMessage::TextlessFound(
-                    joined.unwrap_or_else(|err| Err(err.to_string())),
-                ))
-            },
-        )
     }
 
     pub(in crate::app) fn update_settings(&mut self, message: SettingsMessage) -> Task<Message> {

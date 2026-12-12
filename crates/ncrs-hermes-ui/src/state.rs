@@ -49,6 +49,15 @@ pub struct Hermes {
     /// front; a question that arrives while one is open waits behind it, so an answer meant for
     /// the open one never lands on another.
     pub confirm_again: VecDeque<ConfirmAgain>,
+    /// The documents without text are not all read yet: the question about them was put off,
+    /// or their reading was queued and has not finished. The next start asks again. Kept in the
+    /// session state.
+    pub textless_postponed: bool,
+    /// Documents without text were queued in this run; once `reading_again` is empty again,
+    /// `textless_postponed` is cleared. Not kept: after a restart nothing is queued any more.
+    pub textless_reading: bool,
+    /// The start check has run in this run, so a restarted pipeline never asks a second time.
+    pub textless_checked_this_start: bool,
     pub sorting: Option<SortingPage>,
     pub source_dialog: Option<SourceDialog>,
     /// The questions whether a rule of mail may run by itself.
@@ -131,6 +140,21 @@ impl std::fmt::Debug for KeyStoreHandle {
 }
 
 impl Hermes {
+    /// Whether the postponed question is to be asked now: once per run, however often the
+    /// pipeline starts.
+    pub fn textless_question_due(&mut self) -> bool {
+        let due = self.textless_postponed && !self.textless_checked_this_start;
+        self.textless_checked_this_start = true;
+        due
+    }
+
+    /// The pipeline was replaced: the files being read again are lost, and so is the queue of
+    /// documents without text. The reminder stays, so the next start asks again.
+    pub fn give_up_reading_again(&mut self) {
+        drop(self.reading_again.give_up());
+        self.textless_reading = false;
+    }
+
     pub fn is_ready(&self) -> bool {
         self.filing
             .as_ref()

@@ -198,9 +198,11 @@ pub fn settle_reading_again(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     if hermes.reading_again.is_empty() {
+        finish_textless_reading(hermes);
         return Task::none();
     }
     let ended = hermes.reading_again.settle(hermes.filing_status.snapshot());
+    finish_textless_reading(hermes);
     let tasks: Vec<Task<Message>> = ended
         .into_iter()
         .map(|(path, ending)| {
@@ -236,6 +238,14 @@ pub fn settle_reading_again(
     Task::batch(tasks)
 }
 
+/// The queued documents without text are all read: nothing is left to remind of.
+fn finish_textless_reading(hermes: &mut Hermes) {
+    if hermes.textless_reading && hermes.reading_again.is_empty() {
+        hermes.textless_reading = false;
+        hermes.textless_postponed = false;
+    }
+}
+
 /// Blocking: whether the index has an open question about the file.
 fn waits_for_the_user(reader: ColumnReader, path: &Path) -> Result<bool, String> {
     let Some(directory) = path.parent() else {
@@ -253,4 +263,50 @@ fn waits_for_the_user(reader: ColumnReader, path: &Path) -> Result<bool, String>
         .as_ref()
         .and_then(|states| states.files.get(path))
         .is_some_and(|stored| stored.status == DocumentStatus::InReview))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn reading_textless() -> Hermes {
+        let mut hermes = Hermes {
+            textless_postponed: true,
+            textless_reading: true,
+            ..Hermes::default()
+        };
+        hermes.reading_again.ask(PathBuf::from("/Scans/a.pdf"), 0);
+        hermes
+    }
+
+    #[test]
+    fn the_reminder_ends_when_the_queued_reading_has_finished() {
+        let mut hermes = reading_textless();
+        finish_textless_reading(&mut hermes);
+        assert!(hermes.textless_postponed, "a file is still being read");
+
+        drop(hermes.reading_again.give_up());
+        finish_textless_reading(&mut hermes);
+        assert!(!hermes.textless_postponed);
+        assert!(!hermes.textless_reading);
+    }
+
+    #[test]
+    fn a_replaced_pipeline_keeps_the_reminder_for_the_next_start() {
+        let mut hermes = reading_textless();
+        hermes.give_up_reading_again();
+        finish_textless_reading(&mut hermes);
+        assert!(hermes.textless_postponed);
+        assert!(!hermes.textless_reading);
+    }
+
+    #[test]
+    fn a_reading_that_was_not_of_documents_without_text_leaves_the_reminder() {
+        let mut hermes = Hermes {
+            textless_postponed: true,
+            ..Hermes::default()
+        };
+        finish_textless_reading(&mut hermes);
+        assert!(hermes.textless_postponed);
+    }
 }

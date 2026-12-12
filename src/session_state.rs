@@ -1,5 +1,6 @@
 //! What ncrs remembers between runs: the folders and sort of both panels, the
-//! active panel and the window size.
+//! active panel, the window size and whether the documents without text are not all read yet
+//! (the question about them is asked again at the next start).
 //!
 //! Kept apart from the config on purpose. The config belongs to the user and
 //! changes only when a setting is changed; this file is written by ncrs on every
@@ -69,8 +70,17 @@ pub struct SessionState {
     pub favourites: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowSize>,
+    /// The documents without text are not all read yet: the question about them was put off
+    /// with "Later", or their reading was queued and ncrs ended before it finished. The same
+    /// search runs again at the next start.
+    #[serde(skip_serializing_if = "is_false")]
+    pub textless_postponed: bool,
     pub left: PanelRecord,
     pub right: PanelRecord,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -337,6 +347,7 @@ mod tests {
                 cursor: Some("notes.txt".to_string()),
             },
             favourites: vec!["/fav/one".to_string(), "/fav/two".to_string()],
+            textless_postponed: false,
             right: PanelRecord::default(),
         }
     }
@@ -350,6 +361,28 @@ mod tests {
         save(&file, &state).unwrap();
 
         assert_eq!(load(&file), state);
+    }
+
+    #[test]
+    fn the_postponed_question_survives_a_save_and_is_absent_from_the_file_when_not_set() {
+        let scratch = tempfile::tempdir().unwrap();
+        let file = scratch.path().join("state.toml");
+        let postponed = SessionState {
+            textless_postponed: true,
+            ..sample(scratch.path())
+        };
+
+        save(&file, &postponed).unwrap();
+        assert!(std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("textless_postponed = true"));
+        assert!(load(&file).textless_postponed);
+
+        save(&file, &sample(scratch.path())).unwrap();
+        assert!(!std::fs::read_to_string(&file)
+            .unwrap()
+            .contains("textless_postponed"));
+        assert!(!load(&file).textless_postponed);
     }
 
     #[test]

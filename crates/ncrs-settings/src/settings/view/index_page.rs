@@ -287,6 +287,15 @@ pub fn load_button<'a>(on_press: Message, view: &SettingsView<'a>) -> Element<'a
     )
 }
 
+fn read_textless_button<'a>(view: &SettingsView<'a>) -> Element<'a, Message> {
+    kit::button(
+        view.lang.text(Msg::SettingsIndexReadTextless),
+        Some(SettingsMessage::ReadTextless),
+        Tone::Secondary,
+        view.palette,
+    )
+}
+
 pub fn remove_model_button<'a>(kind: ModelKind, view: &SettingsView<'a>) -> Element<'a, Message> {
     kit::button(
         view.lang.text(Msg::SettingsRemove),
@@ -350,6 +359,17 @@ pub(in crate::settings::view) fn ocr_section_rows<'a>(
             SettingsMessage::OpenOcrModels
         })),
     );
+    if view.state.ocr_models_present {
+        rows.push(
+            simple_row(
+                Msg::SettingsIndexRowOcrTextless,
+                Some(Msg::SettingsIndexRowOcrTextlessNote),
+                read_textless_button(view),
+                lang,
+            )
+            .keyed(RowKey::Press(SettingsMessage::ReadTextless)),
+        );
+    }
     rows
 }
 

@@ -222,6 +222,8 @@ pub enum SettingsMessage {
     OpenThemeFetch,
     OpenKeyBindings,
     OpenOcrModels,
+    /// "Read documents without text" on the Index page: the same reading as after the download.
+    ReadTextless,
     /// "Index einrichten" where a feature finds no index: the setup dialog, not the page.
     OpenIndexSetup,
     OpenConfigFile,

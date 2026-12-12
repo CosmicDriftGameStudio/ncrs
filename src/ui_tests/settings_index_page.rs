@@ -77,6 +77,24 @@ fn the_settings_hold_the_protection_and_the_question_before_starting_over() {
     );
 }
 
+#[test]
+fn the_button_for_documents_without_text_shows_only_with_the_models_and_sends_its_message() {
+    let label = "Read documents without text";
+    let without_models = settings_over_index(false).with_ocr_models_present_for_test(false);
+    tall_simulator(&without_models).find(label).unwrap_err();
+
+    let app = settings_over_index(false).with_ocr_models_present_for_test(true);
+    let mut sim = tall_simulator(&app);
+    sim.click(label).unwrap();
+    assert_eq!(
+        sim.into_messages().collect::<Vec<_>>(),
+        [Message::Settings(SettingsMessage::FocusThen(
+            3,
+            Some(Box::new(SettingsMessage::ReadTextless))
+        ))]
+    );
+}
+
 fn settings_over_index(encrypted: bool) -> App {
     App::with_index_settings(Some(Phase::Ready), configured()).with_index_for_test(encrypted)
 }
