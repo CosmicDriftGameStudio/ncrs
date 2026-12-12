@@ -14,7 +14,7 @@ use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{HermesColumnMessage, HermesFileMessage, HermesPage, Message, TargetsMessage};
 use crate::source_dialog::SourceDialogKind;
-use crate::state::Hermes;
+use crate::state::{ConfirmAgain, ConfirmAgainKind, Hermes};
 use crate::ui::filing_setup as filing_setup_ui;
 
 fn file_name_or_path(path: &Path) -> String {
@@ -93,6 +93,28 @@ pub fn process_again(
 /// may move them out.
 const FILES_WITHOUT_QUESTION: usize = 1;
 
+/// Up to this many documents without text are read silently once the OCR
+/// models arrive; more can keep the machine busy for a long time, so the user
+/// decides when.
+pub const TEXTLESS_WITHOUT_QUESTION: usize = 200;
+
+/// The documents found without text: few are read at once, many are asked about.
+pub fn process_textless_found(
+    hermes: &mut Hermes,
+    found: Vec<PathBuf>,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) {
+    if found.len() > TEXTLESS_WITHOUT_QUESTION {
+        hermes.confirm_again.push_back(ConfirmAgain {
+            paths: found,
+            kind: ConfirmAgainKind::ReadTextless,
+        });
+        return;
+    }
+    read_paths_again(hermes, found, ctx, actions);
+}
+
 fn lies_in_a_watched_source(filing: &Filing, path: &Path) -> bool {
     filing
         .sources
@@ -121,7 +143,10 @@ pub fn process_found_again(
         .filter(|path| lies_in_a_watched_source(&hermes.filing_config, path))
         .count();
     if in_watched_sources > FILES_WITHOUT_QUESTION {
-        hermes.confirm_again = Some(found);
+        hermes.confirm_again.push_back(ConfirmAgain {
+            paths: found,
+            kind: ConfirmAgainKind::ProcessAgain,
+        });
         return;
     }
     queue_again(hermes, found, ctx, actions);
@@ -129,8 +154,12 @@ pub fn process_found_again(
 
 /// The answer yes to the question about many files.
 pub fn confirm_process_again(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) {
-    if let Some(found) = hermes.confirm_again.take() {
-        queue_again(hermes, found, ctx, actions);
+    let Some(ConfirmAgain { paths, kind }) = hermes.confirm_again.pop_front() else {
+        return;
+    };
+    match kind {
+        ConfirmAgainKind::ProcessAgain => queue_again(hermes, paths, ctx, actions),
+        ConfirmAgainKind::ReadTextless => read_paths_again(hermes, paths, ctx, actions),
     }
 }
 
@@ -314,7 +343,7 @@ pub fn update(
         }
         HermesFileMessage::TextlessFound(result) => {
             match result {
-                Ok(found) => read_paths_again(hermes, found, ctx, actions),
+                Ok(found) => process_textless_found(hermes, found, ctx, actions),
                 Err(reason) => actions.push(Action::ShowError(fill_template(
                     ctx.lang.text(Msg::StatusHermesColumnReadFailed),
                     &[("{reason}", &reason)],
@@ -327,7 +356,7 @@ pub fn update(
             return Task::none();
         }
         HermesFileMessage::CancelProcessAgain => {
-            hermes.confirm_again = None;
+            hermes.confirm_again.pop_front();
             return Task::none();
         }
         HermesFileMessage::Included { path, result } => {

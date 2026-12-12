@@ -266,6 +266,48 @@ async fn the_documents_found_without_text_are_queued_without_a_question() {
     assert!(app.confirm_again_for_test().is_none());
 }
 
+fn textless_found(count: usize) -> Vec<PathBuf> {
+    (0..count)
+        .map(|n| PathBuf::from(format!("/home/test/Scans/scan{n}.pdf")))
+        .collect()
+}
+
+#[tokio::test]
+async fn many_documents_found_without_text_ask_before_they_are_read() {
+    let mut app = app_with_data_folder();
+    let found = textless_found(201);
+    drop(
+        app.update(Message::HermesFile(HermesFileMessage::TextlessFound(Ok(
+            found.clone(),
+        )))),
+    );
+    assert_eq!(app.confirm_again_for_test(), Some(&found));
+    assert_eq!(
+        app.confirm_again_kind_for_test(),
+        Some(ncrs_hermes_ui::ConfirmAgainKind::ReadTextless)
+    );
+    assert!(app.notice_for_test().is_none(), "nothing is queued yet");
+
+    drop(app.update(Message::HermesFile(HermesFileMessage::ConfirmProcessAgain)));
+    assert!(app.confirm_again_for_test().is_none());
+    // No pipeline runs in this app. Reading the documents again stays silent when none is queued;
+    // the "process again" path would have said "not processable", so this was the reading path.
+    assert!(app.notice_for_test().is_none());
+}
+
+#[tokio::test]
+async fn exactly_the_limit_of_documents_without_text_is_read_without_a_question() {
+    let mut app = app_with_data_folder();
+    drop(
+        app.update(Message::HermesFile(HermesFileMessage::TextlessFound(Ok(
+            textless_found(200),
+        )))),
+    );
+    assert!(app.confirm_again_for_test().is_none());
+    // The reading path ran (silent without a pipeline); no "process again" notice.
+    assert!(app.notice_for_test().is_none());
+}
+
 #[test]
 fn only_scans_are_read_again_after_the_models_arrive() {
     let found: Vec<PathBuf> = [
