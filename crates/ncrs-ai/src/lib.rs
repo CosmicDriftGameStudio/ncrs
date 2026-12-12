@@ -20,6 +20,8 @@ mod rules;
 mod status;
 #[cfg(any(test, feature = "testing"))]
 mod testing;
+#[cfg(any(test, feature = "llama"))]
+mod token_choice;
 mod usage_log;
 mod user_input;
 
