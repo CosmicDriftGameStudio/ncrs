@@ -79,6 +79,7 @@ fn add_mail(setup: &Setup, uid: u32, sender: &str, folder: &str, attachment: Opt
                     uid,
                 },
                 message_id: Some(format!("<{uid}@example.org>")),
+                references: Vec::new(),
                 sender: sender.to_owned(),
                 recipients: "me@example.org".to_owned(),
                 subject: format!("Mail {uid}"),

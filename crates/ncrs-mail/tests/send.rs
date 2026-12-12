@@ -310,7 +310,7 @@ async fn a_sent_mail_reaches_the_server_complete_and_is_filed_in_sent() {
         "From: \"Anna Beispiel\" <anna@example.org>",
         "Subject: Re: Rechnung",
         "In-Reply-To: <orig@example.org>",
-        "<first@example.org>",
+        "References: <first@example.org> <orig@example.org>",
         "application/pdf",
         "Rechnung.pdf",
         "Message-ID: <",

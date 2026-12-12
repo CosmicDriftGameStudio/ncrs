@@ -30,7 +30,7 @@ mod tests;
 const LOOKUP_CHUNK: usize = 500;
 
 const HEADER_COLUMNS: &str = "h.document_id, h.account, h.message_id, h.sender, h.recipients,
-    h.subject, h.sent_at, h.flags, h.gone_since";
+    h.subject, h.sent_at, h.flags, h.gone_since, h.thread_references";
 
 struct HeaderRow {
     id: i64,
@@ -42,6 +42,16 @@ struct HeaderRow {
     sent_at: Option<i64>,
     flags: String,
     gone_since: Option<i64>,
+    thread_references: Option<String>,
+}
+
+/// `None` stays NULL (not read yet); an empty chain is '' so it is not read again.
+fn encode_references(references: &[String]) -> String {
+    references.join(" ")
+}
+
+fn decode_references(column: Option<String>) -> Option<Vec<String>> {
+    column.map(|ids| ids.split_whitespace().map(str::to_owned).collect())
 }
 
 impl HeaderRow {
@@ -56,6 +66,7 @@ impl HeaderRow {
             sent_at: row.get(6)?,
             flags: row.get(7)?,
             gone_since: row.get(8)?,
+            thread_references: row.get(9)?,
         })
     }
 
@@ -64,6 +75,7 @@ impl HeaderRow {
             id: DocumentId::new(self.id),
             account: self.account,
             message_id: self.message_id,
+            references: decode_references(self.thread_references),
             sender: self.sender,
             recipients: self.recipients,
             subject: self.subject,
@@ -134,6 +146,20 @@ fn clear_gone_mark(conn: &Connection, id: DocumentId) -> Result<(), IndexError> 
     Ok(())
 }
 
+/// Only a chain that was never read is set: what is there stays.
+fn fill_references(
+    conn: &Connection,
+    id: DocumentId,
+    references: &[String],
+) -> Result<(), IndexError> {
+    conn.execute(
+        "UPDATE mail_header SET thread_references = ?2
+         WHERE document_id = ?1 AND thread_references IS NULL",
+        params![id.get(), encode_references(references)],
+    )?;
+    Ok(())
+}
+
 impl Index {
     /// A hash that is already indexed gets only the new place, so a mail under
     /// two labels stays one document.
@@ -150,6 +176,7 @@ impl Index {
             let id = DocumentId::new(raw);
             insert_location(&tx, id, &mail.place)?;
             clear_gone_mark(&tx, id)?;
+            fill_references(&tx, id, &mail.references)?;
             tx.commit()?;
             return Ok(InsertedMail { id, is_new: false });
         }
@@ -161,8 +188,9 @@ impl Index {
         let id = DocumentId::new(tx.last_insert_rowid());
         tx.execute(
             "INSERT INTO mail_header
-                 (document_id, account, message_id, sender, recipients, subject, sent_at, flags)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (document_id, account, message_id, sender, recipients, subject, sent_at, flags,
+                  thread_references)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 id.get(),
                 mail.place.account,
@@ -172,12 +200,32 @@ impl Index {
                 mail.subject,
                 mail.sent_at.map(|sent| sent.timestamp()),
                 mail.flags,
+                encode_references(&mail.references),
             ],
         )?;
         insert_location(&tx, id, &mail.place)?;
         write_document_text(&tx, id, &searchable_text(mail))?;
         tx.commit()?;
         Ok(InsertedMail { id, is_new: true })
+    }
+
+    /// Stores the References chain of a mail indexed before the chain was kept. A chain that is
+    /// already stored stays; an empty one is stored as "none", so the mail is not read again.
+    pub fn set_mail_references(
+        &self,
+        mail: DocumentId,
+        references: &[String],
+    ) -> Result<(), IndexError> {
+        fill_references(self.connection(), mail, references)
+    }
+
+    /// Puts every mail back to "chain not read yet", as an index from before the chain was kept
+    /// has it. For tests of the backfill; nothing in the app calls it.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn forget_mail_references(&self) -> Result<(), IndexError> {
+        self.connection()
+            .execute("UPDATE mail_header SET thread_references = NULL", [])?;
+        Ok(())
     }
 
     pub fn add_location(&self, mail: DocumentId, place: &MailPlace) -> Result<(), IndexError> {
@@ -357,8 +405,8 @@ impl Index {
             .query_map([account, folder], |row| {
                 Ok((
                     HeaderRow::read(row)?,
-                    row.get::<_, u32>(9)?,
                     row.get::<_, u32>(10)?,
+                    row.get::<_, u32>(11)?,
                 ))
             })?
             .collect::<Result<Vec<_>, _>>()?;

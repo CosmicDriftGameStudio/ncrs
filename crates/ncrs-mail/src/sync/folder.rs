@@ -20,6 +20,7 @@ use crate::connect::protocol_error;
 use crate::error::MailError;
 use crate::folder_name::FolderName;
 
+use super::references::backfill_references;
 use super::session::ImapSession;
 use super::special::{list_selectable, SpecialFolder};
 use super::store::{store_mail, Body, Listed, StoreContext};
@@ -204,6 +205,24 @@ pub async fn sync_folder_at(
     let newest = listing.last().map_or(0, |entry| entry.uid);
     save_state(index, account, folder, validity, newest, since_months)?;
     settle_places(index, &context, &server_uids, &mut report)?;
+    // After the state is saved: a failing header fetch must not cost this run its state. The chain
+    // stays NULL until read, so an interrupted or failed backfill resumes with the next sync. The
+    // error is not returned: a server that rejects the header fetch for good would otherwise fail
+    // every sync of the folder although the mails are in. A broken session fails the next command.
+    if backfill_references(
+        session,
+        index,
+        &listing,
+        &known_by_uid,
+        stop,
+        options.silence,
+        &mut report,
+    )
+    .await
+    .is_err()
+    {
+        report.references_failed = true;
+    }
     Ok(report)
 }
 
@@ -399,7 +418,7 @@ async fn list_server(
 }
 
 /// `UID FETCH` where the command and every answered message must come within `silence`.
-async fn fetch_within(
+pub(in crate::sync) async fn fetch_within(
     session: &mut ImapSession,
     uids: &str,
     query: &str,

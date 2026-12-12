@@ -54,6 +54,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("migrations/046_sent_by_mail_account.sql"),
     include_str!("migrations/047_mail_learning.sql"),
     include_str!("migrations/048_mail_sync_since.sql"),
+    include_str!("migrations/049_mail_thread_references.sql"),
 ];
 
 /// All pending steps run in one transaction together with the bump of
@@ -267,5 +268,30 @@ mod tests {
 
         assert!(table_exists(&conn, "sent_by_mail"));
         assert_eq!(version(&conn) as usize, MIGRATIONS.len());
+    }
+
+    #[test]
+    fn a_mail_indexed_before_the_references_step_reads_null() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let (before, _) = MIGRATIONS.split_at(48);
+        run_migrations(&mut conn, before).unwrap();
+        conn.execute_batch(
+            "INSERT INTO document (id, hash, path, source, received_at, status, origin_kind)
+             VALUES (1, zeroblob(32), NULL, 'mail', 0, 'new', 'mail');
+             INSERT INTO mail_header (document_id, account, sender, recipients, subject, flags)
+             VALUES (1, 'a', 's', 'r', 'subject', '');",
+        )
+        .unwrap();
+
+        run_migrations(&mut conn, MIGRATIONS).unwrap();
+
+        let chain: Option<String> = conn
+            .query_row(
+                "SELECT thread_references FROM mail_header WHERE document_id = 1",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(chain, None);
     }
 }

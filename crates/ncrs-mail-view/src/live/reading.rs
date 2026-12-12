@@ -182,11 +182,13 @@ pub fn read(index: &Index, mail: DocumentId, lang: Language) -> Result<MailBody,
         text,
         attachments,
         message_id: header.message_id,
-        references: Vec::new(),
+        references: header.references.clone().unwrap_or_default(),
         sent_at: header.sent_at.map(SystemTime::from),
         filing,
         earlier,
         source_text,
+        // The live source reads plain text only; remote images need an HTML view, which does not
+        // exist yet, so the allow-images flow has nothing to report here.
         remote_images: 0,
     })
 }

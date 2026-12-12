@@ -12,6 +12,8 @@ pub struct NewMail {
     pub hash: ContentHash,
     pub place: MailPlace,
     pub message_id: Option<String>,
+    /// The References chain, oldest first, bare ids like `message_id`; empty when there is none.
+    pub references: Vec<String>,
     pub sender: String,
     pub recipients: String,
     pub subject: String,
@@ -35,6 +37,8 @@ pub struct MailHeader {
     pub id: DocumentId,
     pub account: String,
     pub message_id: Option<String>,
+    /// The References chain, oldest first; `None` while the sync has not read it for this mail.
+    pub references: Option<Vec<String>>,
     pub sender: String,
     pub recipients: String,
     pub subject: String,

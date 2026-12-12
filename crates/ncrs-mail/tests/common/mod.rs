@@ -37,6 +37,8 @@ struct State {
     log: Vec<String>,
     silent_on_body_fetch: bool,
     silent_on_examine: bool,
+    /// A `UID FETCH` for header fields is refused with `BAD`; every other fetch is answered.
+    bad_on_header_fetch: bool,
     /// What `UID SEARCH` answers instead of every uid of the folder.
     search_result: Option<Vec<u32>>,
     /// What `LIST` shows: the attributes and the name of every folder.
@@ -91,6 +93,11 @@ impl FakeImap {
     /// While on, `EXAMINE` and `SELECT` are read and never answered.
     pub fn go_silent_on_examine(&self, silent: bool) {
         self.state.lock().unwrap().silent_on_examine = silent;
+    }
+
+    /// While on, a `UID FETCH` of `HEADER.FIELDS` is answered with `BAD`.
+    pub fn refuse_header_fetch(&self, refuse: bool) {
+        self.state.lock().unwrap().bad_on_header_fetch = refuse;
     }
 
     /// `UID SEARCH` answers these uids whatever its criteria say.
@@ -177,7 +184,14 @@ async fn serve(stream: TcpStream, state: Arc<Mutex<State>>) {
             {
                 continue;
             }
-            answer_to(&guard, &mut selected, tag, command)
+            if guard.bad_on_header_fetch
+                && command.starts_with("UID FETCH ")
+                && command.contains("HEADER.FIELDS")
+            {
+                format!("{tag} BAD cannot fetch header fields\r\n").into_bytes()
+            } else {
+                answer_to(&guard, &mut selected, tag, command)
+            }
         };
         if write.write_all(&answer).await.is_err() || command.starts_with("LOGOUT") {
             return;
@@ -266,6 +280,32 @@ fn answer_to(state: &State, selected: &mut String, tag: &str, command: &str) -> 
     format!("{tag} BAD unknown command\r\n").into_bytes()
 }
 
+/// What a server answers to `HEADER.FIELDS (REFERENCES IN-REPLY-TO)`: the lines of those headers, folded lines
+/// included, and the empty line that ends the header block.
+fn references_header(raw: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(raw);
+    let mut answer = String::new();
+    let mut inside = false;
+    for line in text.split("\r\n") {
+        if line.is_empty() {
+            break;
+        }
+        let continues = line.starts_with(' ') || line.starts_with('\t');
+        if !continues {
+            inside = ["references:", "in-reply-to:"].iter().any(|wanted| {
+                line.get(..wanted.len())
+                    .is_some_and(|name| name.eq_ignore_ascii_case(wanted))
+            });
+        }
+        if inside {
+            answer.push_str(line);
+            answer.push_str("\r\n");
+        }
+    }
+    answer.push_str("\r\n");
+    answer.into_bytes()
+}
+
 fn fetch_answer(folder: &FakeFolder, tag: &str, rest: &str) -> Vec<u8> {
     let (set, query) = rest.split_once(' ').unwrap();
     let wanted: Vec<u32> = if set == "1:*" {
@@ -279,7 +319,19 @@ fn fetch_answer(folder: &FakeFolder, tag: &str, rest: &str) -> Vec<u8> {
             continue;
         }
         let seq = position + 1;
-        if query.contains("BODY.PEEK[]") {
+        if query.contains("BODY.PEEK[HEADER.FIELDS (REFERENCES IN-REPLY-TO)]") {
+            let header = references_header(&mail.raw);
+            answer.extend_from_slice(
+                format!(
+                    "* {seq} FETCH (UID {} BODY[HEADER.FIELDS (REFERENCES IN-REPLY-TO)] {{{}}}\r\n",
+                    mail.uid,
+                    header.len()
+                )
+                .as_bytes(),
+            );
+            answer.extend_from_slice(&header);
+            answer.extend_from_slice(b")\r\n");
+        } else if query.contains("BODY.PEEK[]") {
             answer.extend_from_slice(
                 format!(
                     "* {seq} FETCH (UID {} INTERNALDATE \"17-Jul-2026 02:44:25 +0000\" BODY[] {{{}}}\r\n",

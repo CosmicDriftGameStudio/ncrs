@@ -11,6 +11,10 @@ publish = false
 [lints]
 workspace = true
 
+[features]
+# Test hooks for other crates' tests; never enabled by the app.
+test-support = []
+
 [dependencies]
 ncrs-index-types = { path = "../ncrs-index-types", version = "0.0.0" }
 # bundled-sqlcipher-vendored-openssl builds SQLCipher and its OpenSSL from

@@ -88,6 +88,7 @@ fn add_mail(
                 hash: ContentHash([u8::try_from(uid).unwrap(); 32]),
                 place: mail_place("INBOX", uid),
                 message_id: Some(format!("<{uid}@example.org>")),
+                references: Vec::new(),
                 sender: "Ada <ada@example.org>".to_owned(),
                 recipients: "me@example.org".to_owned(),
                 subject: subject.to_owned(),

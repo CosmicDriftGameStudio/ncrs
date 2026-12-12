@@ -47,6 +47,7 @@ fn new_mail(seed: u8, folder: &str, uid: u32, flags: &str) -> NewMail {
             uid,
         },
         message_id: Some(format!("<{seed}@example.test>")),
+        references: Vec::new(),
         sender: "Stadtwerke <kontakt@example.test>".to_owned(),
         recipients: "privat@example.test".to_owned(),
         subject: format!("Rechnung {seed}"),

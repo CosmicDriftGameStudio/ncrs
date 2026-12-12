@@ -456,6 +456,7 @@ mod tests {
                 hash: ContentHash([4; 32]),
                 place,
                 message_id: None,
+                references: Vec::new(),
                 sender: "a@example.org".to_owned(),
                 recipients: "me@example.org".to_owned(),
                 subject: "Abschlag".to_owned(),
