@@ -11,6 +11,8 @@ use llama_cpp_2::token::data::LlamaTokenData;
 use llama_cpp_2::token::data_array::LlamaTokenDataArray;
 use llama_cpp_2::token::LlamaToken;
 
+use crate::token_choice::{choose_token, TokenChoice};
+
 pub struct ReplySampler {
     grammar: LlamaSampler,
 }
@@ -23,31 +25,57 @@ impl ReplySampler {
     /// The token for the logits at `index` of the last decode; the grammar has
     /// taken it in when this returns.
     pub(super) fn next(&mut self, context: &LlamaContext<'_>, index: i32) -> LlamaToken {
-        let likeliest = context.candidates_ith(index).reduce(|best, candidate| {
-            if candidate.logit() > best.logit() {
-                candidate
-            } else {
-                best
-            }
-        });
-        let token = match likeliest {
-            Some(candidate) if self.allows(candidate) => candidate.id(),
-            _ => {
-                let mut all = context.token_data_array_ith(index);
-                self.grammar.apply(&mut all);
-                all.sample_token_greedy()
-            }
-        };
-        self.grammar.accept(token);
-        token
+        choose_token(&mut LlamaStep {
+            grammar: &mut self.grammar,
+            context,
+            index,
+        })
+    }
+}
+
+/// One step of `ReplySampler::next` on the llama types.
+struct LlamaStep<'a, 'ctx> {
+    grammar: &'a mut LlamaSampler,
+    context: &'a LlamaContext<'ctx>,
+    index: i32,
+}
+
+impl TokenChoice for LlamaStep<'_, '_> {
+    type Candidate = LlamaTokenData;
+    type Token = LlamaToken;
+
+    fn likeliest(&self) -> Option<LlamaTokenData> {
+        self.context
+            .candidates_ith(self.index)
+            .reduce(|best, candidate| {
+                if candidate.logit() > best.logit() {
+                    candidate
+                } else {
+                    best
+                }
+            })
+    }
+
+    fn token_of(&self, candidate: LlamaTokenData) -> LlamaToken {
+        candidate.id()
     }
 
     /// The grammar masks a token it does not allow with minus infinity.
-    fn allows(&mut self, candidate: LlamaTokenData) -> bool {
+    fn grammar_allows(&mut self, candidate: LlamaTokenData) -> bool {
         let mut one = LlamaTokenDataArray::new(vec![candidate], false);
         self.grammar.apply(&mut one);
         one.data
             .first()
             .is_some_and(|checked| checked.logit() > f32::NEG_INFINITY)
+    }
+
+    fn greedy_through_grammar(&mut self) -> LlamaToken {
+        let mut all = self.context.token_data_array_ith(self.index);
+        self.grammar.apply(&mut all);
+        all.sample_token_greedy()
+    }
+
+    fn accept(&mut self, token: LlamaToken) {
+        self.grammar.accept(token);
     }
 }
