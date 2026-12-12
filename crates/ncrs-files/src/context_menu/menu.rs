@@ -314,12 +314,13 @@ impl ContextMenu {
     }
 
     /// The pointer is over the entry at `index`: an entry with a submenu
-    /// opens it (and closes the one that was open), any other closes it.
+    /// opens it (replacing another that was open), any other closes it. The
+    /// pointer repeats this on every movement, so hovering the entry whose
+    /// submenu is already open keeps that submenu's choice.
     pub fn hover(&mut self, index: usize) {
         self.select(index);
         if self.selected == index {
             if self.selected_submenu().is_some() {
-                self.close_submenu();
                 self.open_submenu();
             } else {
                 self.close_submenu();
