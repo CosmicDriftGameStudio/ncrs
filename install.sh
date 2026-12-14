@@ -2,6 +2,7 @@
 # NC-rs installer.
 #
 #   curl -fsSL https://raw.githubusercontent.com/<owner>/ncrs/main/install.sh | sh
+#   wget -qO- https://raw.githubusercontent.com/<owner>/ncrs/main/install.sh | sh
 #
 # Writes only inside $HOME and never needs sudo. Re-running replaces the files
 # of the previous install. --uninstall removes the program files again and
@@ -101,7 +102,7 @@ target="$cpu-$platform"
 
 # --- tools ------------------------------------------------------------------
 
-need_curl() {
+need_downloader() {
     command -v curl >/dev/null 2>&1 || command -v wget >/dev/null 2>&1 \
         || fail "neither curl nor wget found"
 }
@@ -115,7 +116,7 @@ fetch() {
     fi
 }
 
-need_curl
+need_downloader
 
 # The tag the latest release has right now. The checksum list and the archive
 # are both fetched from that tag, so a release published in between cannot
@@ -248,6 +249,16 @@ fi
 } > "$BIN_DIR/$MANIFEST_NAME"
 
 info "installed $installed_what"
+
+# --- second copy ------------------------------------------------------------
+
+packaged="/usr/bin/$BIN_NAME"
+if [ "$BIN_DIR" != /usr/bin ] && [ -e "$packaged" ]; then
+    info ""
+    info "note: $packaged from a package is installed as well. With $BIN_DIR"
+    info "first in your PATH, package upgrades do not reach the copy that starts."
+    info "To keep only the package, run this script with --uninstall."
+fi
 
 # --- PATH hint --------------------------------------------------------------
 

@@ -50,7 +50,7 @@ brew install --cask cosmicdriftgamestudio/ncrs/ncrs
 On Debian and Ubuntu, add the key and the repository once:
 
 ```bash
-sudo curl -fsSLo /etc/apt/keyrings/ncrs.asc https://packages.cosmicdriftgamestudio.com/ncrs.asc
+sudo wget -qO /etc/apt/keyrings/ncrs.asc https://packages.cosmicdriftgamestudio.com/ncrs.asc
 echo "deb [signed-by=/etc/apt/keyrings/ncrs.asc] https://packages.cosmicdriftgamestudio.com/deb stable main" \
   | sudo tee /etc/apt/sources.list.d/ncrs.list
 sudo apt update && sudo apt install ncrs
@@ -82,6 +82,12 @@ script:
 curl -fsSL https://raw.githubusercontent.com/CosmicDriftGameStudio/ncrs/main/install.sh | sh
 ```
 
+Without `curl` (a fresh Ubuntu desktop has only `wget`):
+
+```bash
+wget -qO- https://raw.githubusercontent.com/CosmicDriftGameStudio/ncrs/main/install.sh | sh
+```
+
 On Windows (PowerShell):
 
 ```powershell
@@ -111,6 +117,11 @@ needs no `sudo`, and is safe to re-run. Remove it again with:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/CosmicDriftGameStudio/ncrs/main/install.sh | sh -s -- --uninstall
 ```
+
+(or `wget -qO-` in place of `curl -fsSL`). Use either the script or a package,
+not both: `~/.local/bin` comes before `/usr/bin` on Ubuntu, so a copy from the
+script keeps starting in the terminal after `apt upgrade` has brought a newer
+one.
 
 Set `NCRS_BIN_DIR` to install elsewhere, or `NCRS_REPO` if you fork it.
 
