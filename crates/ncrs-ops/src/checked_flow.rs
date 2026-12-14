@@ -282,6 +282,7 @@ pub fn paste_staged(ops: &mut Ops, request_id: u64, result: Result<PathBuf, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::message::TransferDialogMessage;
     use crate::test_support::with_ctx;
 
     #[tokio::test]
@@ -309,5 +310,38 @@ mod tests {
         assert!(!asked
             .iter()
             .any(|action| matches!(action, Action::ShowError(_))));
+    }
+
+    #[tokio::test]
+    async fn a_paste_without_room_is_asked_again_as_a_move_and_removed_on_cancel() {
+        let staging = tempfile::tempdir().unwrap();
+        let folder = staging.path().to_owned();
+        let pasted = folder.join("pasted.txt");
+        std::fs::write(&pasted, "text").unwrap();
+        let to = tempfile::tempdir().unwrap();
+        let mut ops = Ops {
+            staged_paste: Some(staging),
+            ..Ops::default()
+        };
+        let refusal = Refusal::NoSpace { needed: 9, free: 1 };
+        drop(with_ctx(false, |ctx| {
+            external_checked(
+                &mut ops,
+                (vec![pasted], to.path().to_owned()),
+                Err(refusal),
+                ctx,
+            )
+        }));
+        let mut send = |message| {
+            drop(with_ctx(false, |ctx| {
+                crate::open_flow::update_transfer_dialog_flow(&mut ops, message, ctx)
+            }));
+            ops.transfer_dialog.as_ref().map(|dialog| dialog.refusal())
+        };
+
+        assert_eq!(send(TransferDialogMessage::ToggleKind), Some(None));
+        assert!(folder.exists());
+        assert_eq!(send(TransferDialogMessage::Cancel), None);
+        assert!(!folder.exists());
     }
 }

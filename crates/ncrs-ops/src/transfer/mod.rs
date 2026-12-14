@@ -467,6 +467,7 @@ impl TransferDialog {
 
     pub fn set_kind(&mut self, kind: TransferKind) {
         self.kind = kind;
+        self.forget_no_space();
     }
 
     pub fn sources(&self) -> &[PathBuf] {
@@ -505,8 +506,8 @@ impl TransferDialog {
         self.forget_no_space();
     }
 
-    /// The overwrite credit depends on the policy, so a "not enough space"
-    /// found under another one is asked again.
+    /// The overwrite credit depends on the policy, and a move on one drive needs
+    /// no space at all, so a "not enough space" found before is asked again.
     fn forget_no_space(&mut self) {
         if matches!(self.refusal, Some(Refusal::NoSpace { .. })) {
             self.refusal = None;

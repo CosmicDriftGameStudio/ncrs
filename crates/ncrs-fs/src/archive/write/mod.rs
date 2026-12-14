@@ -117,6 +117,8 @@ fn pack_planned<P: Progress>(
     temp.persist_noclobber(archive)
         .map_err(|failed| failed.error)?;
     forget(archive);
+    // The name it just got has to be on the drive too, not only the data.
+    crate::flush::finish_drive(parent)?;
     Ok(report)
 }
 
@@ -373,6 +375,7 @@ fn rewrite<P: Progress>(
     temp.persist(&real).map_err(|failed| failed.error)?;
     forget(archive);
     forget(&real);
+    crate::flush::finish_drive(parent)?;
     Ok(entries)
 }
 

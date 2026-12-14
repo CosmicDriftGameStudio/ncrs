@@ -644,37 +644,8 @@ pub fn end_transfer(ops: &mut Ops, lang: Language) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::with_ctx;
     use ncrs_core::PanelSide;
-    use ncrs_fs::remote::session::Pool;
-    use ncrs_fs::remote::KnownHostsFiles;
-
-    fn with_ctx<R>(jobs_busy: bool, step: impl FnOnce(&FlowCtx<'_>) -> R) -> R {
-        let trash = fs::system_trash(None);
-        let sandbox = fs::SandboxAccess::inactive();
-        let remote = Arc::new(Pool::over_tcp(KnownHostsFiles::default()));
-        step(&FlowCtx {
-            lang: Language::default(),
-            trash: &trash,
-            trash_rows: 10,
-            jobs_busy,
-            start_blocked: false,
-            transfer_dialog_open: false,
-            has_job_error: false,
-            sandbox: &sandbox,
-            source_side: PanelSide::Left,
-            left_archive: None,
-            right_archive: None,
-            left_server: None,
-            right_server: None,
-            left_folder: PathBuf::new(),
-            right_folder: PathBuf::new(),
-            remote: &remote,
-            permanent_delete_key: None,
-            restore_last_key: None,
-            index: None,
-            model: None,
-        })
-    }
 
     fn transfer_of(source: PathBuf, target: PathBuf) -> Transfer {
         Transfer {

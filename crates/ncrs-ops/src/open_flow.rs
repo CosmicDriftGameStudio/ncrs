@@ -120,6 +120,11 @@ pub fn update_transfer_dialog_flow(
     message: TransferDialogMessage,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
+    let cancelled = ops
+        .transfer_dialog
+        .as_ref()
+        .filter(|_| matches!(message, TransferDialogMessage::Cancel))
+        .map(|dialog| dialog.sources().to_vec());
     let Some(action) = crate::update::update_transfer_dialog(&mut ops.transfer_dialog, message)
     else {
         return idle();
@@ -134,7 +139,11 @@ pub fn update_transfer_dialog_flow(
                 });
             (counting, Vec::new())
         }
-        TransferAction::Closed => (release_focus(), Vec::new()),
+        TransferAction::Closed => {
+            // What was pasted may be private and nothing will read it any more.
+            drop(ops.take_staging_of(&cancelled.unwrap_or_default()));
+            (release_focus(), Vec::new())
+        }
         TransferAction::Confirm => confirm_transfer(ops, ctx),
         TransferAction::HideProgress => {
             ops.transfer_mask_visible = false;
