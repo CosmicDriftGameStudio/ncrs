@@ -67,10 +67,9 @@ mod drive {
         #[test]
         fn many_small_writes_come_due_together_and_then_count_anew() {
             let waiting = AtomicU64::new(0);
-            let half = WAITING_LIMIT / 2;
-            assert!(!is_due(&waiting, half));
-            assert!(is_due(&waiting, half));
-            assert!(!is_due(&waiting, half));
+            assert!(!is_due(&waiting, WAITING_LIMIT - 1));
+            assert!(is_due(&waiting, 1));
+            assert!(!is_due(&waiting, WAITING_LIMIT - 1));
         }
     }
 }
