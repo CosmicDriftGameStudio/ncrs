@@ -15,17 +15,20 @@ use crate::action::Action;
 use crate::archive_flow::start_pack;
 use crate::clipboard_paste::PastedContent;
 use crate::ctx::FlowCtx;
-use crate::delete_flow::{actions, busy_notice, idle, with_front, Outcome};
+use crate::delete_flow::{actions, idle, with_front, Outcome};
 use crate::message::OpsMessage;
 use crate::prompt::{PromptKind, PromptProblem};
 use crate::state::Ops;
-use crate::transfer::view::refusal_text;
-use crate::transfer::{self, Policy, Refusal};
-use crate::transfer_flow::start_validated_transfer;
+use crate::transfer::space::validate_with_space;
+use crate::transfer::view::refusal_message;
+use crate::transfer::{Policy, Refusal};
+use crate::transfer_flow::{
+    start_validated_transfer, start_validated_transfer_with, TransferFacts,
+};
 use crate::transfer_open::unreachable_server_text;
 
 /// Runs `work` on the blocking pool; a panic in it reads as `on_panic`.
-fn off_the_ui_thread<T: Send + 'static>(
+pub fn off_the_ui_thread<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
     on_panic: T,
     deliver: impl Fn(T) -> OpsMessage + Send + 'static,
@@ -43,8 +46,11 @@ pub fn check_transfer_dialog(ops: &Ops) -> Outcome {
     };
     let (id, edit, kind) = (dialog.id(), dialog.edit(), dialog.kind());
     let (sources, requested) = (dialog.sources().to_vec(), dialog.target_path());
+    let (policy, scan_bytes) = (dialog.policy(), dialog.scan().map(|scan| scan.bytes));
+    // Enter on a shown "not enough space" starts anyway.
+    let skip_space = matches!(dialog.refusal(), Some(Refusal::NoSpace { .. }));
     let check = off_the_ui_thread(
-        move || transfer::validate(kind, &sources, &requested),
+        move || validate_with_space(kind, &sources, &requested, policy, scan_bytes, skip_space),
         Err(Refusal::Unreadable),
         move |result| OpsMessage::TransferChecked {
             dialog: id,
@@ -84,13 +90,13 @@ pub fn transfer_checked(
     if let Some(refusal) = unreachable_server_text(ctx.remote, &target, ctx.lang) {
         return actions(vec![Action::ShowError(refusal)]);
     }
-    if ctx.jobs_busy {
-        return busy_notice(ctx);
-    }
     ops.transfer_dialog = None;
-    ops.same_names_total = same_names;
-    ops.transfer_scan_bytes = scan_bytes;
-    let (started, asked) = start_validated_transfer(ops, kind, sources, target, policy, ctx);
+    let facts = TransferFacts {
+        same_names_total: same_names,
+        scan_bytes,
+    };
+    let (started, asked) =
+        start_validated_transfer_with(ops, kind, (sources, target), policy, facts, ctx);
     (Task::batch([release_focus(), started]), asked)
 }
 
@@ -98,7 +104,16 @@ pub fn transfer_checked(
 pub fn check_external_copy(paths: Vec<PathBuf>, target: PathBuf) -> Task<OpsMessage> {
     let checked = paths.clone();
     off_the_ui_thread(
-        move || transfer::validate(TransferKind::Copy, &checked, &target),
+        move || {
+            validate_with_space(
+                TransferKind::Copy,
+                &checked,
+                &target,
+                Policy::Ask,
+                None,
+                false,
+            )
+        },
         Err(Refusal::Unreadable),
         move |result| OpsMessage::ExternalChecked {
             paths: paths.clone(),
@@ -115,20 +130,20 @@ pub fn external_checked(
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
     if ops.transfer_into_panel_is_blocked(ops.transfer_dialog.is_some()) {
-        ops.paste_staging = None;
+        ops.staged_paste = None;
         let text = ctx.lang.text(Msg::StatusDropBusy).to_owned();
         return actions(vec![Action::ShowNotice(text)]);
     }
     let resolved = match result {
         Ok(resolved) => resolved,
         Err(refusal) => {
-            ops.paste_staging = None;
-            let text = refusal_text(refusal, ctx.lang).to_owned();
+            ops.staged_paste = None;
+            let text = refusal_message(refusal, ctx.lang);
             return actions(vec![Action::ShowError(text)]);
         }
     };
     if let Some(unreachable) = unreachable_server_text(ctx.remote, &resolved, ctx.lang) {
-        ops.paste_staging = None;
+        ops.staged_paste = None;
         return actions(vec![Action::ShowError(unreachable)]);
     }
     with_front(
@@ -139,10 +154,7 @@ pub fn external_checked(
 
 /// Enter in the pack prompt, once its name passed the checks that need no
 /// disk: asks the disk about the archive to write.
-pub fn check_pack_target(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
-    if ctx.jobs_busy {
-        return busy_notice(ctx);
-    }
+pub fn check_pack_target(ops: &mut Ops) -> Outcome {
     let Some(prompt) = ops.prompt.as_ref().filter(|prompt| !prompt.busy()) else {
         return idle();
     };
@@ -179,9 +191,6 @@ pub fn pack_checked(
         }
         return idle();
     }
-    if ctx.jobs_busy {
-        return busy_notice(ctx);
-    }
     let Some(request) = ops.take_pack_request() else {
         return idle();
     };
@@ -210,7 +219,7 @@ pub fn stage_paste(ops: &mut Ops) -> Outcome {
         }
     };
     let file = folder.path().join(name);
-    ops.paste_staging = Some(folder);
+    ops.staged_paste = Some(folder);
     ops.set_prompt_busy(true);
     let request_id = ops.prompt_request_id.wrapping_add(1);
     ops.prompt_request_id = request_id;
@@ -238,7 +247,7 @@ pub fn paste_staged(ops: &mut Ops, request_id: u64, result: Result<PathBuf, Stri
         .map(|prompt| prompt.parent().to_path_buf())
     else {
         // The prompt was dismissed while the file was written.
-        ops.paste_staging = None;
+        ops.staged_paste = None;
         return idle();
     };
     match result {
@@ -248,7 +257,7 @@ pub fn paste_staged(ops: &mut Ops, request_id: u64, result: Result<PathBuf, Stri
             (check_external_copy(vec![file], parent), Vec::new())
         }
         Err(reason) => {
-            ops.paste_staging = None;
+            ops.staged_paste = None;
             ops.set_prompt_busy(false);
             ops.set_prompt_error_text(&reason);
             idle()

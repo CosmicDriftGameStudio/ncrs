@@ -231,6 +231,9 @@ fn recently_used(key: &IndexKey) -> Option<Arc<ArchiveIndex>> {
 pub mod fixtures;
 
 #[cfg(test)]
+mod bytes_tests;
+
+#[cfg(test)]
 mod tests {
     use super::fixtures::{
         scratch, write_archive, Item, ALL_FORMATS, BSDTAR_ARCHIVES, BSDTAR_UMLAUT_NAME,

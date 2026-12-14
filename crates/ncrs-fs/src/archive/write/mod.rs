@@ -87,6 +87,8 @@ fn pack_planned<P: Progress>(
     }
     let parent = parent_of(archive)?;
     let planned = plan_named(items, &mut report, progress)?;
+    progress.bytes_known(planned.iter().map(|item| item.size).sum());
+    progress.advanced(0, planned.len())?;
     let mut job = Job::new(progress, planned.len());
 
     let temp = new_temp(parent)?;
@@ -175,12 +177,16 @@ pub fn add<P: Progress>(
     }
 
     let mut selector = Selector::new(inner_dir, &planned, conflict);
-    let total = index.totals(&[]).map_or(0, |totals| totals.entries()) + planned.len();
+    let old = index.totals(&[]).unwrap_or_default();
+    let total = old.entries() + planned.len();
+    let bytes = old
+        .bytes
+        .saturating_add(planned.iter().map(|item| item.size).sum());
     rewrite(
         archive,
         format,
         progress,
-        total,
+        (total, bytes),
         &mut selector,
         |sink, job, seen| {
             if conflict != OnConflict::Overwrite {
@@ -226,7 +232,8 @@ pub fn delete<P: Progress>(
             return Err(not_found("the entry is not in the archive"));
         }
     }
-    let total = index.totals(&[]).map_or(0, |totals| totals.entries());
+    let old = index.totals(&[]).unwrap_or_default();
+    let total = (old.entries(), old.bytes);
     let mut selector = Selector {
         inner: &[],
         dropped: entries.to_vec(),
@@ -341,7 +348,7 @@ fn rewrite<P: Progress>(
     archive: &Path,
     format: ArchiveFormat,
     progress: &mut P,
-    total: usize,
+    (total, bytes): (usize, u64),
     selector: &mut Selector,
     extend: impl FnOnce(&mut Sink, &mut Job, &Selector) -> io::Result<()>,
 ) -> io::Result<usize> {
@@ -352,6 +359,8 @@ fn rewrite<P: Progress>(
     let original = std::fs::metadata(&real)?;
     let temp = new_temp(parent)?;
     let mut sink = Sink::create(format, temp.as_file().try_clone()?)?;
+    progress.bytes_known(bytes);
+    progress.advanced(0, total)?;
     let mut job = Job::new(progress, total);
     copy_original(&real, format, &mut sink, &mut job, selector)?;
     extend(&mut sink, &mut job, selector)?;
@@ -470,8 +479,10 @@ impl<'a> Job<'a> {
             sink.dir(&name, item.modified, item.mode)?;
         } else {
             let file = open_regular(item)?;
+            self.progress.current(&name, item.size);
             let mut watched = Watched::new(file.take(item.size), &mut *self.progress);
             sink.file(&name, item.size, &mut watched, item.modified, item.mode)?;
+            watched.report_rest()?;
             if watched.count != item.size {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -495,11 +506,13 @@ fn checked_name(parts: &[String]) -> io::Result<String> {
     }
 }
 
-/// Asks for a cancel every [`CHUNK`] bytes that pass through.
+/// Reports the bytes that pass through and asks for a cancel every [`CHUNK`]
+/// of them.
 struct Watched<'a, R> {
     inner: R,
     progress: &'a mut dyn Progress,
     unchecked: u64,
+    unreported: u64,
     count: u64,
 }
 
@@ -509,19 +522,37 @@ impl<'a, R> Watched<'a, R> {
             inner,
             progress,
             unchecked: CHUNK,
+            unreported: 0,
             count: 0,
         }
+    }
+
+    /// Reports what was read since the last report; the cancel check rides on it.
+    fn checkpoint(&mut self) -> io::Result<()> {
+        self.unchecked = 0;
+        match std::mem::take(&mut self.unreported) {
+            0 => self.progress.keep_going(),
+            bytes => self.progress.wrote(bytes),
+        }
+    }
+
+    /// Reports the tail of the stream that did not fill a whole block.
+    fn report_rest(&mut self) -> io::Result<()> {
+        if self.unreported > 0 {
+            self.checkpoint()?;
+        }
+        Ok(())
     }
 }
 
 impl<R: Read> Read for Watched<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.unchecked >= CHUNK {
-            self.progress.keep_going()?;
-            self.unchecked = 0;
+            self.checkpoint()?;
         }
         let read = self.inner.read(buf)?;
         self.unchecked += read as u64;
+        self.unreported += read as u64;
         self.count += read as u64;
         Ok(read)
     }
@@ -883,6 +914,8 @@ fn describe_sevenz(
     }
 }
 
+#[cfg(test)]
+mod bytes_tests;
 #[cfg(test)]
 mod pack_named_tests;
 #[cfg(test)]

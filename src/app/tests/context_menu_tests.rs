@@ -125,7 +125,7 @@ fn a_reload_that_drops_a_marked_file_closes_the_menu() {
 }
 
 #[test]
-fn a_reload_that_pushes_the_cursor_file_to_another_row_closes_the_menu() {
+fn a_new_file_above_the_cursor_file_leaves_the_menu_open() {
     let mut app = App::with_fixed_panels();
     open_at(&mut app, LEFT, FILE);
     let mut shifted = loaded(&app, LEFT);
@@ -134,8 +134,10 @@ fn a_reload_that_pushes_the_cursor_file_to_another_row_closes_the_menu() {
         let extra = entries[DIRECTORY].clone();
         entries.insert(DIRECTORY, extra);
     }
+    let name_before = app.panel(LEFT).selected_entry().unwrap().name.clone();
     drop(app.update(shifted));
-    assert!(app.context_menu_for_test().is_none());
+    assert_eq!(app.panel(LEFT).selected_entry().unwrap().name, name_before);
+    assert!(app.context_menu_for_test().is_some());
 }
 
 #[cfg(target_os = "macos")]

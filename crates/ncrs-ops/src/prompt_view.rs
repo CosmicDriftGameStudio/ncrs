@@ -55,7 +55,7 @@ pub fn view<'a, Message: Clone + 'a>(
         on_toggle_keep_folders,
         on_format,
     } = messages;
-    let (title, label, confirm) = match state.kind() {
+    let (title, label, confirm_label) = match state.kind() {
         PromptKind::CreateDir => (
             lang.text(Msg::DialogMkdirTitle),
             lang.text(Msg::DialogMkdirLabel),
@@ -111,6 +111,14 @@ pub fn view<'a, Message: Clone + 'a>(
     // the layout reports for them. That is why the layout test and the click
     // test have to agree about where the buttons are.
     let idle = !state.busy();
+    let confirm = if matches!(
+        state.error(),
+        Some(PromptError::Problem(PromptProblem::NoSpace { .. }))
+    ) {
+        lang.text(Msg::TransferStartAnyway)
+    } else {
+        confirm_label
+    };
     let confirm_button =
         kit::enter_button(confirm, idle.then_some(on_submit), Tone::Primary, palette);
     let cancel_button = kit::button(
@@ -160,9 +168,12 @@ pub fn view<'a, Message: Clone + 'a>(
     }
 
     if let Some(error) = state.error() {
-        let message: &str = match error {
-            PromptError::Problem(problem) => lang.text(problem_message(*problem)),
-            PromptError::Failed(text) => text,
+        let message: String = match error {
+            PromptError::Problem(PromptProblem::NoSpace { needed, free }) => {
+                no_space_text(*needed, *free, lang)
+            }
+            PromptError::Problem(problem) => lang.text(problem_message(*problem)).to_owned(),
+            PromptError::Failed(text) => text.clone(),
         };
         body = body.push(kit::error_line(message, palette));
     }
@@ -271,6 +282,16 @@ fn keep_folders_row<'a, Message: Clone + 'a>(
     .into()
 }
 
+fn no_space_text(needed: u64, free: u64, lang: Language) -> String {
+    fill_template(
+        lang.text(Msg::TransferErrorNoSpace),
+        &[
+            ("{needed}", &ncrs_ui_kit::format::size_shown(needed, lang)),
+            ("{free}", &ncrs_ui_kit::format::size_shown(free, lang)),
+        ],
+    )
+}
+
 fn problem_message(problem: PromptProblem) -> Msg {
     match problem {
         PromptProblem::EmptyName => Msg::ErrorEmptyName,
@@ -285,5 +306,6 @@ fn problem_message(problem: PromptProblem) -> Msg {
         PromptProblem::ArchiveExists => Msg::ErrorPackExists,
         PromptProblem::ArchiveFolderMissing => Msg::ErrorPackFolderMissing,
         PromptProblem::ArchiveInsideSource => Msg::ErrorPackInsideSource,
+        PromptProblem::NoSpace { .. } => Msg::TransferErrorNoSpace,
     }
 }

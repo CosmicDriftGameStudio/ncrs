@@ -237,6 +237,8 @@ pub struct Ops {
     pub transfer: Option<Transfer>,
     /// A transfer paused on a name that is already taken.
     pub pending_conflict: Option<PendingConflict>,
+    /// The same, not yet asked because another dialog is up.
+    pub held_conflict: Option<PendingConflict>,
     /// Whether "for all files" is ticked in the conflict dialog. Lives here so
     /// the tick survives the dialog being rebuilt every frame.
     pub conflict_all: bool,
@@ -306,6 +308,14 @@ pub struct Ops {
     /// Counts the listings of the trash, so a late one is dropped.
     pub trash_generation: u64,
     pub generation: u64,
+    /// Confirmed jobs that wait for the running one, in the order of asking.
+    pub waiting: std::collections::VecDeque<crate::waiting::Waiting>,
+    /// The job taken from `waiting` whose target and space are being checked
+    /// before it starts.
+    pub starting: Option<crate::waiting::Waiting>,
+    /// The folder a pasted file was just written to, until the copy that
+    /// reads it has started or been queued.
+    pub staged_paste: Option<tempfile::TempDir>,
 }
 
 impl Ops {
@@ -331,10 +341,11 @@ impl Ops {
     /// How many bytes the running transfer writes in all, when that is known:
     /// from the scan of the dialog, or from the one row it has.
     pub fn transfer_bytes_total(&self) -> Option<u64> {
-        let single_row = self
-            .transfer
-            .as_ref()
-            .is_some_and(|transfer| transfer.sources.len() == 1);
+        let single_row = self.archive_write.is_some()
+            || self
+                .transfer
+                .as_ref()
+                .is_some_and(|transfer| transfer.sources.len() == 1);
         let own = single_row
             .then(|| self.transfer_tick.as_ref().map(|tick| tick.bytes_total))
             .flatten();
@@ -348,6 +359,23 @@ impl Ops {
     /// a restore from the trash.
     pub fn conflict_is_open(&self) -> bool {
         self.pending_conflict.is_some() || self.restore_conflict.is_some()
+    }
+
+    /// Whether a dialog of the file operations other than a conflict is up.
+    pub fn dialog_is_open(&self) -> bool {
+        self.prompt.is_some()
+            || self.transfer_dialog.is_some()
+            || self.delete_dialog.is_some()
+            || self.open_file_dialog.is_some()
+            || self.permissions_dialog.is_some()
+            || self.batch_rename.is_some()
+            || self.quit_dialog
+    }
+
+    /// Whether quitting now would drop work nothing runs for at the moment:
+    /// jobs that wait, or a transfer whose question is still to be asked.
+    pub fn has_work_left(&self) -> bool {
+        !self.waiting.is_empty() || self.starting.is_some() || self.held_conflict.is_some()
     }
 
     /// Whether a flow is up or running that a new operation must not start over.
@@ -444,7 +472,7 @@ impl Ops {
 
     /// Whether the progress mask is up over a running transfer.
     pub fn progress_mask_is_open(&self) -> bool {
-        self.transfer_mask_visible && self.transfer.is_some()
+        self.transfer_mask_visible && (self.transfer.is_some() || self.archive_write.is_some())
     }
 }
 

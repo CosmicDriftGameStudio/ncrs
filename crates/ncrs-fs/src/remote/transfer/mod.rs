@@ -32,8 +32,8 @@ use super::{is_deceptive, RemotePath, ServerId, Timeouts, CHUNK};
 use crate::archive::{restrict_to_owner, safe_components};
 use crate::origin_mark::{mark_downloaded, report_refused_mark};
 use crate::transfer::{
-    resolve_conflict, sweep_partials, transfer, Counting, Move, OnConflict, Progress, Reporting,
-    SkipKind, Skipped, Tick,
+    count_items, resolve_conflict, sweep_partials, transfer, Counting, Move, OnConflict, Progress,
+    Reporting, SkipKind, Skipped, Tick,
 };
 use ncrs_core::TransferKind;
 
@@ -218,6 +218,11 @@ pub fn download<P: Progress>(
         .tempdir_in(target_dir)?;
     let staged = staging.path().join(name);
     let mut done = 0;
+    // A folder is not counted first: that would be a walk over the whole tree
+    // on the server, so its size stays unknown.
+    if let Some(size) = meta.size.filter(|_| kind.is_file()) {
+        progress.bytes_known(size);
+    }
     if kind.is_dir() {
         fetch_folder(&link, source, &staged, &meta, progress, &mut done)?;
     } else {
@@ -304,6 +309,10 @@ fn fetch_file<P: Progress>(
         .write(true)
         .create_new(true)
         .open(local)?;
+    progress.current(
+        remote.file_name().unwrap_or_default(),
+        meta.size.unwrap_or(0),
+    );
     let mut block: Vec<u8> = vec![0; CHUNK];
     loop {
         progress.keep_going()?;
@@ -312,6 +321,7 @@ fn fetch_file<P: Progress>(
             break;
         };
         output.write_all(data)?;
+        progress.wrote(read as u64)?;
     }
     // A close that fails changes nothing: every block is here.
     let _closed = link.call_io(link.timeouts.request, input.close());
@@ -491,6 +501,8 @@ pub fn upload<P: Progress>(
             OnConflict::Overwrite => {}
         }
     }
+    let (_items, bytes) = count_items(source, progress)?;
+    progress.bytes_known(bytes);
     let mut upload = Upload {
         link: &link,
         progress,
@@ -631,6 +643,9 @@ impl<P: Progress> Upload<'_, '_, P> {
             ),
         )?;
         self.partials.push(hidden.clone());
+        let size = input.metadata().map_or(0, |meta| meta.len());
+        self.progress
+            .current(remote.file_name().unwrap_or_default(), size);
         let mut block: Vec<u8> = vec![0; CHUNK];
         loop {
             self.progress.keep_going()?;
@@ -639,6 +654,7 @@ impl<P: Progress> Upload<'_, '_, P> {
                 break;
             };
             link.call_io(link.timeouts.block, output.write_all(data))?;
+            self.progress.wrote(read as u64)?;
         }
         // Date and permissions of the original, so a folder comparison after
         // the upload finds the copy equal. A server that refuses them still

@@ -33,6 +33,8 @@ pub mod restore_flow;
 pub mod row_failure;
 pub mod skipped_report;
 pub mod state;
+#[cfg(test)]
+mod test_support;
 pub mod transfer;
 pub mod transfer_flow;
 pub mod transfer_open;
@@ -40,6 +42,7 @@ pub mod trash;
 pub mod trash_flow;
 pub mod update;
 pub mod view_copy_flow;
+pub mod waiting;
 
 pub use abort::abort_running;
 pub use action::{
@@ -91,10 +94,11 @@ pub use state::{
 pub use transfer::{Policy, Refusal, Scan, TransferDialog};
 pub use transfer_flow::{
     answer_conflict, begin_transfer, child_path, end_transfer, refusal_text, start_rows_transfer,
-    start_validated_transfer, transfer_row_done,
+    start_validated_transfer, start_validated_transfer_with, transfer_row_done, TransferFacts,
 };
 pub use transfer_open::{conflicts_task, scan_task, unreachable_server_text, ValidTransfer};
 pub use trash::TrashView;
 pub use trash_flow::{menu_row as trash_menu_row, update_trash_flow};
 pub use update::{update_transfer_dialog, update_trash};
 pub use view_copy_flow::{end_extraction, start_view_copy, view_extracted};
+pub use waiting::{enqueue, start_next_waiting, Waiting};

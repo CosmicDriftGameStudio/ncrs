@@ -272,6 +272,11 @@ pub enum OpsMessage {
         request_id: u64,
         result: Result<(), crate::prompt::PromptProblem>,
     },
+    /// The target and the space of the job at the front of the queue were
+    /// checked once more before it starts.
+    QueuedChecked {
+        result: Result<std::path::PathBuf, crate::transfer::Refusal>,
+    },
     /// The pasted picture or text was written to its staging folder.
     PasteStaged {
         request_id: u64,

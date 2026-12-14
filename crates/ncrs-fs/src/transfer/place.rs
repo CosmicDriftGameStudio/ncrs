@@ -594,7 +594,7 @@ fn remove_path(path: &Path) -> io::Result<()> {
 
 /// How many items a directory holds, including the directories themselves.
 /// A file counts as one. The bytes are those of regular files; a link has none.
-fn count_items<P: Progress>(path: &Path, progress: &mut P) -> io::Result<(usize, u64)> {
+pub fn count_items<P: Progress>(path: &Path, progress: &mut P) -> io::Result<(usize, u64)> {
     progress.keep_going()?;
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return Ok((0, 0));

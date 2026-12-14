@@ -3,6 +3,7 @@
 //! the writer drop its temporary file and leave the archive as it was.
 
 use std::path::PathBuf;
+use std::time::Instant;
 
 use iced::Task;
 use ncrs_core::PanelSide;
@@ -12,12 +13,15 @@ use ncrs_jobs::{Job, JobKind};
 
 use crate::action::{Action, StartProgressJob};
 use crate::ctx::FlowCtx;
-use crate::delete_flow::{actions, busy_notice, idle, Outcome};
+use crate::delete_flow::{actions, busy_notice, idle, with_front, Outcome};
 use crate::message::OpsMessage;
 use crate::row_failure::RowFailure;
 use crate::state::{ArchiveWrite, ArchiveWriteKind, Deletion, Ops};
+use crate::transfer::pace::Pace;
+use crate::transfer::view::BACKGROUND_FOCUS;
 use crate::transfer::Policy;
 use crate::transfer_flow::refusal_text;
+use crate::waiting::{enqueue, Waiting};
 
 /// What the pack prompt holds once its name passed validation, read by the app
 /// from the prompt it closes.
@@ -35,6 +39,26 @@ pub struct PackRequest {
 
 /// The job behind Alt+F5: one job writes the archive.
 pub fn start_pack(ops: &mut Ops, request: PackRequest, ctx: &FlowCtx<'_>) -> Outcome {
+    if ops.must_queue(ctx) {
+        return enqueue(ops, Waiting::Pack(request), ctx);
+    }
+    let started = run_pack(ops, request, ctx);
+    with_archive_mask(ops, started)
+}
+
+/// Opens the progress mask over the archive write just started, as a copy
+/// does. A job the queue starts stays in the status bar: it must not cover
+/// whatever the user is doing.
+pub fn with_archive_mask(ops: &mut Ops, started: Outcome) -> Outcome {
+    if ops.archive_write.is_none() {
+        return started;
+    }
+    ops.transfer_mask_visible = true;
+    with_front(Action::FocusDialogButton(BACKGROUND_FOCUS), started)
+}
+
+/// Starts the pack now; the queue calls this when it is the pack's turn.
+pub fn run_pack(ops: &mut Ops, request: PackRequest, ctx: &FlowCtx<'_>) -> Outcome {
     let PackRequest {
         archive,
         sources,
@@ -79,6 +103,23 @@ pub fn start_extract_here(
     side: PanelSide,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
+    if archives.is_empty() {
+        return idle();
+    }
+    if ops.must_queue(ctx) {
+        return enqueue(ops, Waiting::Extract { archives, side }, ctx);
+    }
+    let started = run_extract_here(ops, archives, side, ctx);
+    with_archive_mask(ops, started)
+}
+
+/// Starts the unpack now; the queue calls this when it is its turn.
+pub fn run_extract_here(
+    ops: &mut Ops,
+    archives: Vec<PathBuf>,
+    side: PanelSide,
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
     let Some(first) = archives.first().cloned() else {
         return idle();
     };
@@ -107,12 +148,13 @@ pub fn begin_copy_into_archive(
     location: fs::archive::ArchiveLocation,
     sources: Vec<PathBuf>,
     policy: Policy,
+    source_side: PanelSide,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
     let conflict = policy.on_conflict();
     let fs::archive::ArchiveLocation { archive, inner, .. } = location;
     let write = ArchiveWrite {
-        side: ctx.source_side,
+        side: source_side,
         archive: archive.clone(),
         what: ArchiveWriteKind::CopyIn,
     };
@@ -190,6 +232,11 @@ fn start_archive_write(
     ops.bump_generation();
     let generation = ops.generation;
     ops.archive_write = Some(write);
+    ops.transfer_mask_visible = false;
+    ops.transfer_bytes_before = 0;
+    ops.transfer_row_bytes = 0;
+    ops.transfer_tick = None;
+    ops.transfer_pace = Some(Pace::start(Instant::now()));
     let job = Job {
         kind,
         path: shown,
@@ -336,6 +383,10 @@ fn end_archive_write(
     if let Some(copies) = ops.view_copies.as_mut() {
         copies.forget_ready_under(&write.archive);
     }
+    ops.transfer_mask_visible = false;
+    ops.transfer_tick = None;
+    ops.transfer_pace = None;
+    ops.transfer_row_bytes = 0;
     let mut asked = Vec::new();
     if write.what == ArchiveWriteKind::Delete {
         asked.push(Action::ClearSelection(write.side));

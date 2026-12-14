@@ -275,6 +275,7 @@ impl App {
                     done: tick.done,
                     total: tick.total,
                     waiting: 0,
+                    fraction: None,
                     abortable: false,
                     detail: None,
                 });
@@ -290,6 +291,7 @@ impl App {
                     done: sync.done,
                     total: sync.of,
                     waiting: 0,
+                    fraction: None,
                     abortable: false,
                     detail: Some(self.mail_sync_detail(name)),
                 });
@@ -301,6 +303,7 @@ impl App {
                 done: progress.done,
                 total: progress.total,
                 waiting: 0,
+                fraction: None,
                 abortable: true,
                 detail: Some(progress.name),
             });
@@ -312,17 +315,19 @@ impl App {
             Some(tick) => (tick.done, tick.total),
             None => (0, running.total.unwrap_or(0)),
         };
+        let file_progress = self.ops.running_progress();
         Some(statusbar::JobStatus {
             label: self.lang.text(running.kind.label()),
             done,
             total,
-            waiting: self.jobs.waiting(),
+            fraction: file_progress
+                .as_ref()
+                .map(ncrs_ops::transfer::view::fraction_done),
+            waiting: self.jobs.waiting() + self.ops.waiting.len(),
             // Escape belongs to the prompt while one is open, so the hint is
             // only true when nothing else is claiming the key.
             abortable: self.ops.prompt.is_none() && !self.ops.conflict_is_open(),
-            detail: self
-                .ops
-                .running_progress()
+            detail: file_progress
                 .and_then(|shown| ncrs_ops::transfer::view::status_detail(&shown, self.lang)),
         })
     }

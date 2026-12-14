@@ -6241,6 +6241,12 @@
       "de": "Esc bricht ab, Fertiges bleibt."
     },
     {
+      "key": "transfer.progress_hint_archive",
+      "context": "Hint in the footer of the progress dialog while one archive is written: the Escape key stops the job, and the half-written archive is thrown away. Starts with the key name, keep it.",
+      "en": "Esc cancels; no half-finished archive stays.",
+      "de": "Esc bricht ab, es bleibt kein halbes Archiv zurück."
+    },
+    {
       "key": "status.quick_fix_excluded",
       "context": "Status bar message after files were excluded from Hermes by the quick-fix menu. {count} is their number.",
       "en": "Excluded from Hermes: {count}",
@@ -27095,6 +27101,36 @@
       "context": "Status bar at the right while the read errors page is open. {documents} is how many documents the index holds.",
       "en": "Index: {documents} documents read",
       "de": "Index: {documents} Dokumente gelesen"
+    },
+    {
+      "key": "status.job_queued",
+      "context": "Status bar notice after a copy, move, pack, unpack or delete was asked for while another job still runs: it waits in line and starts by itself.",
+      "en": "Queued; starts when the running job is done",
+      "de": "Eingereiht; startet, wenn der laufende Auftrag fertig ist"
+    },
+    {
+      "key": "transfer.error_no_space",
+      "context": "Reason shown in the copy and move dialog, the pack prompt or the status bar before anything is copied. {needed} and {free} are sizes such as 6.4 GB.",
+      "en": "Not enough space on the target: {needed} needed, {free} free",
+      "de": "Zu wenig Platz am Ziel: {needed} nötig, {free} frei"
+    },
+    {
+      "key": "transfer.start_anyway",
+      "context": "Button of the copy and move dialog that replaces the start button after the dialog said the target has too little space. Starts all the same.",
+      "en": "Start anyway",
+      "de": "Trotzdem starten"
+    },
+    {
+      "key": "volumes.not_mounted",
+      "context": "Drive menu, second column: the drive is plugged in but not mounted yet; Enter mounts and opens it. Linux only.",
+      "en": "not mounted",
+      "de": "nicht eingehängt"
+    },
+    {
+      "key": "volumes.error_mount",
+      "context": "Status bar error after Enter on a drive that is not mounted. {name} is the drive, {reason} the text of the system.",
+      "en": "{name} could not be mounted: {reason}",
+      "de": "{name} ließ sich nicht einhängen: {reason}"
     }
   ]
 }

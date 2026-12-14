@@ -89,7 +89,6 @@ pub fn update(
                 panel.archive = archive;
                 let previous = panel.path.clone();
                 let cursor_before = panel.selected_entry().map(|entry| entry.name.clone());
-                let row_before = panel.selected;
                 let tags_before = panel.selection.clone();
                 panel.apply_sorted_listing(
                     path,
@@ -105,12 +104,10 @@ pub fn update(
                 changed_meanwhile = std::mem::take(&mut panel.changed_while_loading);
                 arrived = true;
                 // A change on disk reloads the folder every few seconds; the
-                // menu stays as long as it still acts on the same files and
-                // still sits under the same row. Its enabled entries were
-                // computed from the tags and the row when it opened.
+                // menu stays as long as it still acts on the same files. A new
+                // file above only moves the row, and the menu acts on the file.
                 let menu_target_moved = !same_folder
                     || panel.selected_entry().map(|entry| &entry.name) != cursor_before.as_ref()
-                    || panel.selected != row_before
                     || panel.selection != tags_before;
                 if menu_target_moved {
                     actions.push(Action::CloseMenuOfReloaded(side));

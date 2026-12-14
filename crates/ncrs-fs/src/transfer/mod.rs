@@ -26,6 +26,7 @@ use super::archive;
 mod place;
 mod skipped;
 mod sweep;
+pub use place::count_items;
 #[cfg(all(test, unix))]
 use place::create_entry;
 use place::place;
@@ -118,7 +119,8 @@ impl Source for Move {
 
 /// Reported as the walk proceeds, so the caller can show progress and abort.
 pub trait Progress {
-    /// One more item done. Returning `Err` stops the whole operation with that
+    /// One more item done; a run may start with `done` 0 to say how many there
+    /// are before the first one ends. Returning `Err` stops the whole operation with that
     /// error, which is how a cancel arrives.
     fn advanced(&mut self, done: usize, total: usize) -> io::Result<()>;
 
@@ -129,6 +131,7 @@ pub trait Progress {
     }
 
     /// How many bytes the files of this run hold, once the run has counted them.
+    /// Called at most once per run, before its first `advanced`.
     fn bytes_known(&mut self, _total: u64) {}
 
     /// More bytes of a file reached the target. Like `keep_going`, `Err` stops the run.
@@ -202,8 +205,14 @@ pub struct Reporting<'a> {
     skipped: Vec<Skipped>,
     done: usize,
     total: usize,
+    /// The items of the runs before this one: each archive of a batch counts
+    /// from 0 again.
+    done_before: usize,
     bytes_done: u64,
     bytes_total: u64,
+    /// Bytes at the last tick, so a finished run is not swallowed because only
+    /// its byte count changed.
+    last_sent_bytes: u64,
     current: Option<(String, u64)>,
 }
 
@@ -220,8 +229,10 @@ impl<'a> Reporting<'a> {
             skipped: Vec::new(),
             done: 0,
             total: 0,
+            done_before: 0,
             bytes_done: 0,
             bytes_total: 0,
+            last_sent_bytes: 0,
             current: None,
         }
     }
@@ -244,6 +255,7 @@ impl<'a> Reporting<'a> {
 
     fn send(&mut self) -> io::Result<()> {
         self.last_sent = self.done;
+        self.last_sent_bytes = self.bytes_done;
         self.last_sent_at = Some(Instant::now());
         // A closed channel means the app is gone, and that is the one case that
         // should stop a copy — it is also how a stopped app reaches the blocking
@@ -261,9 +273,9 @@ impl<'a> Reporting<'a> {
 
 impl Progress for Reporting<'_> {
     fn advanced(&mut self, done: usize, total: usize) -> io::Result<()> {
-        self.done = done;
-        self.total = total;
-        if done == self.last_sent {
+        self.done = self.done_before + done;
+        self.total = self.done_before + total;
+        if self.done == self.last_sent && self.bytes_done == self.last_sent_bytes {
             return Ok(());
         }
         let finishing = total > 0 && done >= total;
@@ -273,13 +285,22 @@ impl Progress for Reporting<'_> {
         self.send()
     }
 
+    /// A run starts with this, before its first item. Its bytes and items are
+    /// added to what the runs before it did, so the bar of a batch never moves back.
     fn bytes_known(&mut self, total: u64) {
-        self.bytes_total = total;
+        self.done_before = self.done;
+        self.bytes_total = self.bytes_done.saturating_add(total);
     }
 
     fn wrote(&mut self, bytes: u64) -> io::Result<()> {
         self.bytes_done += bytes;
-        if self.due() {
+        // A size from a listing can be wrong; the bar must not pass 100 %.
+        if self.bytes_total > 0 {
+            self.bytes_total = self.bytes_total.max(self.bytes_done);
+        }
+        // The last block goes out at once, so the bar ends on the full count.
+        let complete = self.bytes_total > 0 && self.bytes_done >= self.bytes_total;
+        if complete || self.due() {
             return self.send();
         }
         self.keep_going()
@@ -610,3 +631,6 @@ mod reporting_tests;
 
 #[cfg(test)]
 mod conflict_tests;
+
+#[cfg(test)]
+mod bytes_tests;

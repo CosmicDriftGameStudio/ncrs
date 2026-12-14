@@ -366,6 +366,7 @@ fn drives() -> Vec<Volume> {
     .map(|(name, path)| Volume {
         name: name.to_string(),
         path: PathBuf::from(path),
+        unmounted: None,
     })
     .collect()
 }

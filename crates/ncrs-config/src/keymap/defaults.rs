@@ -7,13 +7,101 @@ use super::*;
 /// Built at runtime rather than as a `static` because `Key::Character` needs a
 /// `SmolStr`, which is not a const constructor.
 pub fn default_bindings() -> Vec<(KeyAction, Binding)> {
-    default_bindings_for(cfg!(target_os = "macos"))
+    default_bindings_for(KeyPlatform::current())
 }
 
-/// The keys of one platform: `mac` picks the Mac's keys and takes Cmd where
-/// the others take Ctrl, whatever this binary runs on. A test can check
-/// both sets without a second build.
-pub fn default_bindings_for(mac: bool) -> Vec<(KeyAction, Binding)> {
+/// The platforms whose default keys differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyPlatform {
+    Mac,
+    Linux,
+    Other,
+}
+
+impl KeyPlatform {
+    pub const ALL: [KeyPlatform; 3] = [KeyPlatform::Mac, KeyPlatform::Linux, KeyPlatform::Other];
+
+    pub fn current() -> Self {
+        if cfg!(target_os = "macos") {
+            Self::Mac
+        } else if cfg!(target_os = "linux") {
+            Self::Linux
+        } else {
+            Self::Other
+        }
+    }
+
+    /// A Mac takes Cmd where the others take Ctrl.
+    pub fn is_mac(self) -> bool {
+        self == Self::Mac
+    }
+}
+
+/// Whether GNOME's default shortcuts take the key before any window sees it:
+/// Alt+F1, F2, F4, F5, F6 (also with Shift), F7, F8 and F10, and Ctrl+Alt+F1
+/// to F12 (the virtual consoles).
+#[cfg(test)]
+pub(in crate::keymap) fn grabbed_by_gnome(binding: &Binding) -> bool {
+    use key::Named::*;
+    let Key::Named(named) = &binding.key else {
+        return false;
+    };
+    let alt_only = binding.modifiers == Modifiers::ALT;
+    let alt_shift = binding.modifiers == Modifiers::ALT | Modifiers::SHIFT;
+    if binding.modifiers == Modifiers::CTRL | Modifiers::ALT {
+        return matches!(
+            named,
+            F1 | F2 | F3 | F4 | F5 | F6 | F7 | F8 | F9 | F10 | F11 | F12
+        );
+    }
+    (alt_only && matches!(named, F1 | F2 | F4 | F5 | F6 | F7 | F8 | F10))
+        || (alt_shift && matches!(named, F6))
+}
+
+/// On Linux, a key GNOME takes gets a free one in front of it, because the
+/// first key of an action is the one shown. The old key stays for other
+/// desktops.
+fn put_free_keys_before_grabbed_ones(bindings: &mut Vec<(KeyAction, Binding)>) {
+    use key::Named::{F1, F2, F5, F7};
+    let ctrl_function = |named| Binding::with_modifiers(Key::Named(named), Modifiers::CTRL);
+    let replacements = [
+        (KeyAction::DriveMenuLeft, F1, ctrl_function(F1)),
+        (KeyAction::DriveMenuRight, F2, ctrl_function(F2)),
+        (
+            KeyAction::Pack,
+            F5,
+            Binding::with_modifiers(Key::Named(F5), Modifiers::CTRL | Modifiers::SHIFT),
+        ),
+    ];
+    for (action, grabbed_key, free) in replacements {
+        let grabbed = Binding::with_modifiers(Key::Named(grabbed_key), Modifiers::ALT);
+        if let Some(index) = bindings
+            .iter()
+            .position(|(known, binding)| *known == action && *binding == grabbed)
+        {
+            bindings.insert(index, (action, free));
+        }
+    }
+    // The search has a free key already; only the order is wrong.
+    let grabbed_search = (
+        KeyAction::Search,
+        Binding::with_modifiers(Key::Named(F7), Modifiers::ALT),
+    );
+    if let Some(index) = bindings.iter().position(|known| *known == grabbed_search) {
+        bindings.remove(index);
+        let after_search = bindings
+            .iter()
+            .rposition(|(known, _)| *known == KeyAction::Search)
+            .map_or(index, |last| last + 1);
+        bindings.insert(after_search, grabbed_search);
+    }
+}
+
+/// The keys of one platform: the Mac takes Cmd where the others take Ctrl,
+/// whatever this binary runs on. A test can check all sets without a second
+/// build.
+pub fn default_bindings_for(platform: KeyPlatform) -> Vec<(KeyAction, Binding)> {
+    let mac = platform.is_mac();
     // What `Modifiers::COMMAND` is on that platform.
     let command = if mac {
         Modifiers::LOGO
@@ -404,6 +492,9 @@ pub fn default_bindings_for(mac: bool) -> Vec<(KeyAction, Binding)> {
             A::HistoryForward,
             Binding::with_modifiers(Character("]".into()), command),
         ));
+    }
+    if platform == KeyPlatform::Linux {
+        put_free_keys_before_grabbed_ones(&mut bindings);
     }
     bindings
 }

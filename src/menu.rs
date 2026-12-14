@@ -436,14 +436,17 @@ mod tests {
             item(&model, KeyAction::Copy).accelerator,
             Some(Binding::key(Key::Named(key::Named::F5)))
         );
-        // Alt+F7 comes before Cmd+Shift+F in the keymap.
-        assert_eq!(
-            item(&model, KeyAction::Search).accelerator,
-            Some(Binding::with_modifiers(
-                Key::Named(key::Named::F7),
-                Modifiers::ALT
-            ))
-        );
+        // Alt+F7 comes before Cmd+Shift+F in the keymap, except on Linux,
+        // where GNOME keeps it.
+        let search = if cfg!(target_os = "linux") {
+            Binding::with_modifiers(
+                Key::Character("f".into()),
+                Modifiers::COMMAND | Modifiers::SHIFT,
+            )
+        } else {
+            Binding::with_modifiers(Key::Named(key::Named::F7), Modifiers::ALT)
+        };
+        assert_eq!(item(&model, KeyAction::Search).accelerator, Some(search));
     }
 
     #[test]

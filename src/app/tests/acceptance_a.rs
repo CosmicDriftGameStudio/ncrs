@@ -121,6 +121,7 @@ async fn mailboxes_the_drive_menu_lists_the_mailboxes_as_a_group() {
     let volume = |name: &str, path: &str| ncrs_fs::Volume {
         name: name.into(),
         path: std::path::PathBuf::from(path),
+        unmounted: None,
     };
     let facts = ncrs_files::VolumeFacts {
         volumes: vec![

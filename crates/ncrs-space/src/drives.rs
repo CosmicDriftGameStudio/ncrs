@@ -66,6 +66,7 @@ mod tests {
         Volume {
             name: name.to_owned(),
             path: PathBuf::from(path),
+            unmounted: None,
         }
     }
 

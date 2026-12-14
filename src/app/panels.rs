@@ -750,6 +750,24 @@ impl App {
                 self.set_status_error(&text);
                 Task::none()
             }
+            Action::MountDevice {
+                side,
+                from,
+                name,
+                device,
+            } => Task::perform(
+                tokio::task::spawn_blocking(move || fs::mount_block_device(&device)),
+                move |joined| {
+                    Message::Files(MenuMessage::DeviceMounted {
+                        side,
+                        from,
+                        name,
+                        result: joined
+                            .map_err(|error| error.to_string())
+                            .and_then(std::convert::identity),
+                    })
+                },
+            ),
             Action::OpenTrash(side) => {
                 self.end_mail_preview_on(side);
                 self.open_trash_on(side)

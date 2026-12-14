@@ -172,8 +172,15 @@ async fn a_source_inside_an_archive_is_copied_out_with_progress() {
 
     assert_eq!(done, 1);
     assert_eq!(fs::read(dst.join("doc.txt")).unwrap(), b"content");
-    let only = rx.try_recv().ok().map(|tick| (tick.done, tick.total));
-    assert_eq!(only, Some((1, 1)));
+    let ticks: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok())
+        .map(|tick| (tick.done, tick.total, tick.bytes_done, tick.bytes_total))
+        .collect();
+    assert_eq!(
+        ticks.first(),
+        Some(&(0, 1, 7, 7)),
+        "bytes before the file is done"
+    );
+    assert_eq!(ticks.last(), Some(&(1, 1, 7, 7)));
     assert!(archive.is_file(), "the archive stays");
 }
 

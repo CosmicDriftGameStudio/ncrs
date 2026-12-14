@@ -74,4 +74,4 @@ pub use terminal::{
 pub use trash_journal::{FolderBackend, JournaledTrash};
 pub use typed_path::{locate, resolve as resolve_typed_path, Destination, PathProblem};
 pub use user_machine::{forbid_user_machine_in_tests, user_machine_is_off_limits};
-pub use volumes::{list_volumes, Volume};
+pub use volumes::{list_volumes, mount_block_device, BlockDevice, Volume};

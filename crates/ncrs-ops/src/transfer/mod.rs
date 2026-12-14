@@ -15,6 +15,7 @@ use std::sync::Arc;
 pub mod pace;
 pub mod same_names;
 pub mod same_view;
+pub mod space;
 pub mod view;
 
 pub use crate::message::TransferDialogMessage;
@@ -219,6 +220,11 @@ pub enum Refusal {
     /// The target starts like an address (`sftp://`) but is none: it is not a
     /// path of this computer either, so the disk is never asked about it.
     BadAddress,
+    /// The target's disk has less room than the copy needs.
+    NoSpace {
+        needed: u64,
+        free: u64,
+    },
 }
 
 fn refusal_of(error: &io::Error) -> Refusal {
@@ -488,6 +494,15 @@ impl TransferDialog {
 
     pub fn set_policy(&mut self, policy: Policy) {
         self.policy = policy;
+        self.forget_no_space();
+    }
+
+    /// The overwrite credit depends on the policy, so a "not enough space"
+    /// found under another one is asked again.
+    fn forget_no_space(&mut self) {
+        if matches!(self.refusal, Some(Refusal::NoSpace { .. })) {
+            self.refusal = None;
+        }
     }
 
     pub const fn scan(&self) -> Option<Scan> {
@@ -548,6 +563,7 @@ impl TransferDialog {
     /// The next policy, for the key that turns through them.
     pub fn next_policy(&mut self) {
         self.policy = self.policy.next();
+        self.forget_no_space();
     }
 
     pub const fn refusal(&self) -> Option<Refusal> {

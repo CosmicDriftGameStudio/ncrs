@@ -680,6 +680,7 @@ fn session_with_drives(
                     .map(|name| crate::fs::Volume {
                         name: if name.is_empty() { "Scratch" } else { name }.to_string(),
                         path: root.join(name),
+                        unmounted: None,
                     })
                     .collect()
             });

@@ -25,6 +25,7 @@ fn the_drive_menu_lists_the_mailboxes() {
     let volumes = [Volume {
         name: "Macintosh HD".into(),
         path: PathBuf::from("/"),
+        unmounted: None,
     }];
     let mailboxes = [
         MailboxRow {

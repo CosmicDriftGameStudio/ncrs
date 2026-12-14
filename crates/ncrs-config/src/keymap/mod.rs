@@ -56,7 +56,7 @@ pub use self::chords::{
     MAX_KEYS_PER_ACTION,
 };
 use self::defaults::*;
-pub use self::defaults::{default_bindings_for, sort_binding};
+pub use self::defaults::{default_bindings_for, sort_binding, KeyPlatform};
 pub use self::tab_keys::{TabKeyEntry, TabKeys, TabKeysError, TAB_KEY_TABLES};
 
 #[cfg(test)]

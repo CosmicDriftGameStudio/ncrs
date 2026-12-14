@@ -8,6 +8,17 @@ impl App {
     pub(in crate::app) fn update_files_menu(&mut self, message: MenuMessage) -> Task<Message> {
         match message {
             MenuMessage::VolumeMenu(side) => self.request_volume_menu(side, false),
+            MenuMessage::DeviceMounted {
+                side,
+                from,
+                name,
+                result,
+            } => {
+                let actions = self
+                    .panels
+                    .device_mounted(side, &from, &name, result, self.lang);
+                self.run_panel_actions(actions)
+            }
             MenuMessage::VolumeMenuFacts {
                 request,
                 side,

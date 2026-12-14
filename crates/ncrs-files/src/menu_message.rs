@@ -18,6 +18,14 @@ pub enum MenuMessage {
         on_favourites: bool,
         facts: VolumeFacts,
     },
+    /// The mount of a plugged-in drive ended: the mount point, or the text of
+    /// the system. `from` is the folder `side` showed when the mount started.
+    DeviceMounted {
+        side: PanelSide,
+        from: PathBuf,
+        name: String,
+        result: Result<PathBuf, String>,
+    },
     /// The index answered which mail `path` came from; `None` when none.
     MailOriginFound {
         path: PathBuf,

@@ -4,6 +4,7 @@ fn volume(name: &str, path: &str) -> fs::Volume {
     fs::Volume {
         name: name.to_string(),
         path: PathBuf::from(path),
+        unmounted: None,
     }
 }
 

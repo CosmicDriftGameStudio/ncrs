@@ -205,6 +205,7 @@ fn two_drives() -> Vec<fs::Volume> {
         .map(|name| fs::Volume {
             name: (*name).to_string(),
             path: PathBuf::from("/").join(name),
+            unmounted: None,
         })
         .collect()
 }

@@ -73,8 +73,8 @@ pub struct ValidTransfer {
 }
 
 impl Ops {
-    /// A job runs or a dialog is open, so the copy and move dialog may not
-    /// open.
+    /// A dialog is open, so the copy and move dialog may not open. A running
+    /// job is no reason: what is confirmed waits behind it.
     pub fn transfer_dialog_is_blocked(&self) -> bool {
         self.prompt.is_some()
             || self.conflict_is_open()
@@ -82,7 +82,6 @@ impl Ops {
             || self.open_file_dialog.is_some()
             || self.quit_dialog
             || self.transfer_dialog.is_some()
-            || self.archive_write.is_some()
     }
 
     /// Shows the dialog for `sources` with the target field on `base`, and

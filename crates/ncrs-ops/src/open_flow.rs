@@ -15,7 +15,7 @@ use crate::checked_flow::{
 };
 use crate::clipboard_paste::PastedContent;
 use crate::ctx::FlowCtx;
-use crate::delete_flow::{actions, busy_notice, idle, Outcome};
+use crate::delete_flow::{actions, idle, Outcome};
 use crate::message::{OpsMessage, TransferDialogMessage};
 use crate::prompt::{Prompt, PromptKind};
 use crate::state::Ops;
@@ -80,8 +80,7 @@ pub fn open_transfer_dialog(
     facts: SelectionFacts<'_>,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
-    if ops.transfer.is_some() {
-        ops.transfer_mask_visible = true;
+    if ops.progress_mask_is_open() {
         return actions(vec![Action::FocusDialogButton(BACKGROUND_FOCUS)]);
     }
     if ops.extracting.is_some() {
@@ -90,9 +89,6 @@ pub fn open_transfer_dialog(
     }
     if ops.transfer_dialog_is_blocked() {
         return idle();
-    }
-    if ctx.jobs_busy {
-        return busy_notice(ctx);
     }
     if facts.sources.is_empty() {
         return idle();
@@ -145,7 +141,7 @@ pub fn update_transfer_dialog_flow(
             idle()
         }
         TransferAction::ShowProgress => {
-            ops.transfer_mask_visible = ops.transfer.is_some();
+            ops.transfer_mask_visible = ops.transfer.is_some() || ops.archive_write.is_some();
             actions(vec![Action::FocusDialogButton(BACKGROUND_FOCUS)])
         }
     }
@@ -229,9 +225,9 @@ fn ask_for_pasted_file_name(
 
 /// Enter in a prompt that starts a job: the pack prompt writes the archive,
 /// the paste prompt copies the staged file.
-pub fn start_prompt_job(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
+pub fn start_prompt_job(ops: &mut Ops) -> Outcome {
     match ops.prompt.as_ref().map(Prompt::kind) {
-        Some(PromptKind::Pack) => check_pack_target(ops, ctx),
+        Some(PromptKind::Pack) => check_pack_target(ops),
         Some(PromptKind::Paste) => stage_paste(ops),
         Some(PromptKind::TagByPattern) => submit_pattern(ops, false),
         Some(PromptKind::UntagByPattern) => submit_pattern(ops, true),
@@ -274,12 +270,10 @@ fn submit_go_to_path(ops: &mut Ops) -> Outcome {
 /// with the name of the single entry, or of the folder they are in, as a
 /// start.
 pub fn open_pack_prompt(ops: &mut Ops, facts: SelectionFacts<'_>, ctx: &FlowCtx<'_>) -> Outcome {
-    if ctx.jobs_busy
-        || ops.prompt.is_some()
+    if ops.prompt.is_some()
         || ops.conflict_is_open()
         || ops.delete_dialog.is_some()
         || ops.transfer_dialog.is_some()
-        || ops.transfer.is_some()
     {
         return idle();
     }
