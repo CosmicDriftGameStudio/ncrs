@@ -203,6 +203,7 @@ fn menu_place_of(action: KeyAction) -> MenuPlace {
         | KeyAction::OpenTrashInFinder => at(3),
         KeyAction::AbortJob => at(4),
         KeyAction::ShowProgress => at(4),
+        KeyAction::ShowQueue => at(4).dialog(),
         KeyAction::TransferNextPolicy | KeyAction::TransferToggleLists => at(4),
         KeyAction::GrantFolderAccess => at(4).dialog(),
         KeyAction::OpenPrivacySettings => at(4),
@@ -314,6 +315,7 @@ fn command_without_place(action: KeyAction) -> Option<Command> {
         KeyAction::OpenTrashInFinder => Command::plain(action, File, Msg::ActionOpenTrashInFinder),
         KeyAction::AbortJob => Command::plain(action, File, Msg::ActionAbortJob),
         KeyAction::ShowProgress => Command::plain(action, File, Msg::ActionShowProgress),
+        KeyAction::ShowQueue => Command::plain(action, File, Msg::ActionShowQueue),
         KeyAction::TransferNextPolicy => {
             Command::plain(action, File, Msg::ActionTransferNextPolicy)
         }

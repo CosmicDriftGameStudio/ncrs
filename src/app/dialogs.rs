@@ -411,6 +411,7 @@ impl App {
             || self.ops.delete_dialog.is_some()
             || self.ops.open_file_dialog.is_some()
             || self.ops.progress_mask_is_open()
+            || self.ops.queue_mask.is_some()
             || self.ops.quit_dialog
             || self.ops.permissions_dialog.is_some()
             || self.ops.batch_rename.is_some()

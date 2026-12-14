@@ -27,6 +27,7 @@ pub mod permissions_flow;
 pub mod prompt;
 pub mod prompt_flow;
 pub mod prompt_view;
+pub mod queue;
 pub mod quit_dialog;
 pub mod rename_flow;
 pub mod restore_flow;
@@ -81,6 +82,7 @@ pub use permissions::{targets_of, PermissionTarget, PermissionsDialog};
 pub use permissions_flow::{
     abort_permissions, open_permissions, permissions_done, update_permissions,
 };
+pub use queue::QueueMessage;
 pub use rename_flow::{rename_done, start_rename, validate_name, NameProblem};
 pub use restore_flow::{
     end_restore, newest_entries_from, restore_last_deletion, restore_listed_deletion, restore_one,

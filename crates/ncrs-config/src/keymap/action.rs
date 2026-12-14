@@ -47,6 +47,7 @@ key_actions! {
     ClearTags => "clear_tags",
     AbortJob => "abort_job",
     ShowProgress => "show_progress",
+    ShowQueue => "show_queue",
     TransferNextPolicy => "transfer_next_policy",
     TransferToggleLists => "transfer_toggle_lists",
     CopyPath => "copy_path",
@@ -217,6 +218,7 @@ impl KeyAction {
             Self::GoUp
             | Self::Open
             | Self::ShowProgress
+            | Self::ShowQueue
             | Self::TransferNextPolicy
             | Self::TransferToggleLists
             | Self::OpenTerminal
@@ -401,6 +403,7 @@ impl KeyAction {
             | Self::ClearTags
             | Self::AbortJob
             | Self::ShowProgress
+            | Self::ShowQueue
             | Self::TransferNextPolicy
             | Self::TransferToggleLists
             | Self::CopyPath
@@ -524,6 +527,7 @@ impl KeyAction {
             | Self::ClearTags
             | Self::AbortJob
             | Self::ShowProgress
+            | Self::ShowQueue
             | Self::TransferNextPolicy
             | Self::TransferToggleLists
             | Self::CopyPath

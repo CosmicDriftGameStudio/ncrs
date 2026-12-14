@@ -103,6 +103,7 @@ pub fn start_next_waiting(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
     let Some(next) = ops.waiting.pop_front() else {
         return idle();
     };
+    ops.queue_moved_on();
     match next {
         Waiting::Transfer(item) => check_before_start(ops, item),
         Waiting::Pack(request) => without_clear_status(run_pack(ops, request, ctx)),

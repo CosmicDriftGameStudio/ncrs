@@ -332,6 +332,22 @@ impl App {
         })
     }
 
+    /// What a click on the job line opens: the queue when jobs wait, else the
+    /// progress of the running one.
+    pub(in crate::app) fn job_press(&self) -> Option<Message> {
+        if !self.ops.waiting.is_empty() {
+            return Some(Message::Ops(OpsMessage::Queue(
+                ncrs_ops::QueueMessage::Open,
+            )));
+        }
+        self.ops
+            .running_progress()
+            .is_some()
+            .then_some(Message::Ops(OpsMessage::TransferDialog(
+                TransferDialogMessage::ShowProgress,
+            )))
+    }
+
     /// "Firma: Passwort abgelehnt": the first mail account that is out of
     /// reach, for the right end of the status bar, in red.
     pub(in crate::app) fn mail_trouble_line(&self) -> Option<String> {

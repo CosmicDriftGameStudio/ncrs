@@ -284,6 +284,8 @@ pub enum OpsMessage {
         request_id: u64,
         result: Result<std::path::PathBuf, String>,
     },
+    /// The mask with the running and the waiting jobs.
+    Queue(crate::queue::QueueMessage),
     /// The progress mask's abort button.
     AbortJob,
     /// Files from another app are held over the window.

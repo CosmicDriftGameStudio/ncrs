@@ -52,6 +52,7 @@ impl KeyActionMessage for KeyAction {
             Self::ShowProgress => Message::Ops(OpsMessage::TransferDialog(
                 TransferDialogMessage::ShowProgress,
             )),
+            Self::ShowQueue => Message::Ops(OpsMessage::Queue(ncrs_ops::QueueMessage::Open)),
             Self::TransferNextPolicy => Message::Ops(OpsMessage::TransferDialog(
                 TransferDialogMessage::NextPolicy,
             )),

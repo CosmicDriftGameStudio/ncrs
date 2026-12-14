@@ -13,6 +13,7 @@ use crate::open_file::confirm_open_file;
 use crate::open_flow::{start_prompt_job, update_transfer_dialog_flow};
 use crate::permissions_flow::{permissions_done, update_permissions};
 use crate::prompt_flow::{prompt_finished, submit_create_prompt};
+use crate::queue::update_queue;
 use crate::rename_flow::rename_done;
 use crate::state::Ops;
 use crate::transfer_flow::{answer_conflict, conflict_overlap, transfer_row_done};
@@ -148,6 +149,7 @@ pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome 
             Some(paths) => actions(vec![Action::DropFiles(paths)]),
             None => idle(),
         },
+        OpsMessage::Queue(queue_message) => update_queue(ops, queue_message, ctx),
         OpsMessage::QuitConfirm => actions(vec![Action::ConfirmQuit]),
         OpsMessage::AbortJob => actions(vec![Action::AbortJob]),
         OpsMessage::Trash(trash_message) => update_trash_flow(ops, trash_message, ctx),

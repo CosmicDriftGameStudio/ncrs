@@ -27143,6 +27143,132 @@
       "context": "Status bar error after Enter on a drive that is not mounted. {name} is the drive, {reason} the text of the system.",
       "en": "{name} could not be mounted: {reason}",
       "de": "{name} ließ sich nicht einhängen: {reason}"
+    },
+    {
+      "key": "queue.title",
+      "context": "Title of the dialog that lists the running file job and the jobs that wait behind it. Opened from the status bar or the command list.",
+      "en": "Queue",
+      "de": "Warteschlange"
+    },
+    {
+      "key": "queue.running",
+      "context": "Heading in the queue dialog above the job that runs.",
+      "en": "Running",
+      "de": "Läuft gerade"
+    },
+    {
+      "key": "queue.waiting",
+      "context": "Heading in the queue dialog above the list of jobs that wait.",
+      "en": "Waiting",
+      "de": "Wartet"
+    },
+    {
+      "key": "queue.nothing_runs",
+      "context": "Queue dialog, in place of the running job when there is none.",
+      "en": "Nothing is running.",
+      "de": "Gerade läuft nichts."
+    },
+    {
+      "key": "queue.nothing_waits",
+      "context": "Queue dialog, in place of the list when no job waits.",
+      "en": "Nothing is waiting.",
+      "de": "Es wartet nichts."
+    },
+    {
+      "key": "queue.column_name",
+      "context": "Queue dialog, column title: the files a job works on.",
+      "en": "Files",
+      "de": "Dateien"
+    },
+    {
+      "key": "queue.column_action",
+      "context": "Queue dialog, column title: what the job does (copy, move, pack, unpack, delete).",
+      "en": "Job",
+      "de": "Auftrag"
+    },
+    {
+      "key": "queue.column_target",
+      "context": "Queue dialog, column title: the folder or archive the job writes to.",
+      "en": "Target",
+      "de": "Ziel"
+    },
+    {
+      "key": "queue.names_more",
+      "context": "Queue dialog, the files of a job with several: {name} is the first one, {count} how many follow (one or more).",
+      "en": "{name} + {count} more",
+      "de": "{name} + {count} weitere"
+    },
+    {
+      "key": "queue.pack",
+      "context": "Queue dialog, column of what a job does: pack files into an archive.",
+      "en": "Pack",
+      "de": "Packen"
+    },
+    {
+      "key": "queue.extract",
+      "context": "Queue dialog, column of what a job does: unpack archives.",
+      "en": "Extract",
+      "de": "Entpacken"
+    },
+    {
+      "key": "queue.delete",
+      "context": "Queue dialog, column of what a job does: move files to the trash.",
+      "en": "Delete",
+      "de": "Löschen"
+    },
+    {
+      "key": "queue.delete_for_good",
+      "context": "Queue dialog, column of what a job does: delete without the trash.",
+      "en": "Delete for good",
+      "de": "Endgültig löschen"
+    },
+    {
+      "key": "queue.earlier",
+      "context": "Button of the queue dialog: the selected waiting job runs one place earlier.",
+      "en": "Run earlier",
+      "de": "Früher"
+    },
+    {
+      "key": "queue.later",
+      "context": "Button of the queue dialog: the selected waiting job runs one place later.",
+      "en": "Run later",
+      "de": "Später"
+    },
+    {
+      "key": "queue.remove",
+      "context": "Button of the queue dialog: takes the selected waiting job out of the queue; it has not started, so nothing was changed.",
+      "en": "Remove from queue",
+      "de": "Herausnehmen"
+    },
+    {
+      "key": "queue.stop",
+      "context": "Button of the queue dialog while the running job is selected: stops it.",
+      "en": "Stop",
+      "de": "Anhalten"
+    },
+    {
+      "key": "queue.hint_select",
+      "context": "Footer of the queue dialog, after the arrow keys: moves through the jobs.",
+      "en": "select",
+      "de": "auswählen"
+    },
+    {
+      "key": "queue.hint_shift",
+      "context": "Footer of the queue dialog, after Shift and the arrow keys: changes the order of the waiting jobs.",
+      "en": "change order",
+      "de": "umsortieren"
+    },
+    {
+      "key": "queue.hint_remove",
+      "context": "Footer of the queue dialog, after the Backspace key: takes a waiting job out, stops the running one.",
+      "en": "remove or stop",
+      "de": "herausnehmen oder anhalten"
+    },
+    {
+      "key": "action.show_queue",
+      "context": "Command that opens the dialog with the running file job and the jobs that wait behind it.",
+      "en": "Show queue",
+      "de": "Warteschlange zeigen"
     }
   ]
 }

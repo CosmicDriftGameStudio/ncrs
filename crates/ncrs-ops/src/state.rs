@@ -310,6 +310,8 @@ pub struct Ops {
     pub generation: u64,
     /// Confirmed jobs that wait for the running one, in the order of asking.
     pub waiting: std::collections::VecDeque<crate::waiting::Waiting>,
+    /// The mask that lists them, while it is up.
+    pub queue_mask: Option<crate::queue::QueueMask>,
     /// The job taken from `waiting` whose target and space are being checked
     /// before it starts.
     pub starting: Option<crate::waiting::Waiting>,

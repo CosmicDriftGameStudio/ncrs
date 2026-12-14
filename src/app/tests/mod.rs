@@ -194,6 +194,7 @@ mod one_concept_ui_tests;
 mod open_file_ui_tests;
 #[cfg(test)]
 mod panel_columns_ui_tests;
+mod queue_mask_tests;
 #[cfg(test)]
 mod remote_stages_ui_tests;
 #[cfg(test)]

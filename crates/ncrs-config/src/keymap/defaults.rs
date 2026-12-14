@@ -447,6 +447,12 @@ pub fn default_bindings_for(platform: KeyPlatform) -> Vec<(KeyAction, Binding)> 
             A::SearchMoreFilters,
             Binding::with_modifiers(Character("f".into()), Modifiers::ALT),
         ),
+        // The queue, J for jobs; Cmd+Alt+J, Ctrl+Alt+J elsewhere. Cmd+Shift+J
+        // belongs to the Git and Repos tabs.
+        (
+            A::ShowQueue,
+            Binding::with_modifiers(Character("j".into()), Modifiers::ALT | command),
+        ),
         // In the copy dialog, the conflict question and the progress mask.
         (
             A::TransferNextPolicy,
