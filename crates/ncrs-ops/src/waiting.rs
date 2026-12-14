@@ -12,6 +12,7 @@ use crate::checked_flow::off_the_ui_thread;
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, idle, start_delete, Outcome};
 use crate::message::OpsMessage;
+use crate::queue::view::names;
 use crate::state::{Deletion, Ops};
 use crate::transfer::space::validate_with_space;
 use crate::transfer::view::refusal_message;
@@ -168,12 +169,10 @@ pub fn queued_checked(
     };
     let target = match result {
         Ok(target) => target,
-        Err(refusal) => {
-            return actions(vec![Action::ShowError(refusal_message(refusal, ctx.lang))]);
-        }
+        Err(refusal) => return refuse_queued(ops, item, refusal, ctx),
     };
     if let Some(unreachable) = unreachable_server_text(ctx.remote, &target, ctx.lang) {
-        return actions(vec![Action::ShowError(unreachable)]);
+        return refused_by_name(&item, &unreachable, ctx);
     }
     without_clear_status(start_checked(
         ops,
@@ -181,6 +180,45 @@ pub fn queued_checked(
         false,
         ctx,
     ))
+}
+
+/// The need is an estimate, so a job without room goes back to the copy dialog,
+/// which shows the numbers and offers to start anyway. With another dialog up,
+/// or for any other reason, the job is dropped and named.
+fn refuse_queued(
+    ops: &mut Ops,
+    item: QueuedTransfer,
+    refusal: Refusal,
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
+    let another_paste_waits = item.staging.is_some() && ops.staged_paste.is_some();
+    let can_ask = matches!(refusal, Refusal::NoSpace { .. })
+        && !ops.dialog_is_open()
+        && !ops.conflict_is_open()
+        && !another_paste_waits;
+    if !can_ask {
+        return refused_by_name(&item, &refusal_message(refusal, ctx.lang), ctx);
+    }
+    if item.staging.is_some() {
+        ops.staged_paste = item.staging;
+    }
+    ops.queue_mask = None;
+    let opened = ops
+        .show_transfer_dialog(item.kind, item.sources, item.target, (None, None))
+        .map(OpsMessage::TransferDialog);
+    if let Some(dialog) = ops.transfer_dialog.as_mut() {
+        dialog.refuse(refusal);
+    }
+    (opened, Vec::new())
+}
+
+/// Several jobs may have waited, so the error says which one did not start.
+fn refused_by_name(item: &QueuedTransfer, reason: &str, ctx: &FlowCtx<'_>) -> Outcome {
+    actions(vec![Action::ShowError(format!(
+        "{} \u{2192} {}: {reason}",
+        names(&item.sources, ctx.lang),
+        item.target.display()
+    ))])
 }
 
 #[cfg(test)]
@@ -294,7 +332,9 @@ mod tests {
             queued_checked(&mut ops, Err(Refusal::Missing), ctx)
         });
 
-        assert!(matches!(asked.as_slice(), [Action::ShowError(_)]));
+        assert!(
+            matches!(asked.as_slice(), [Action::ShowError(text)] if text.starts_with("a \u{2192} /b: "))
+        );
         assert!(ops.starting.is_none());
         // The next one may start now; the error is not cleared by it.
         let (_check, next) = with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx));
@@ -302,6 +342,46 @@ mod tests {
             .iter()
             .any(|action| matches!(action, Action::ClearStatus)));
         assert!(ops.waiting.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_queued_paste_without_room_comes_back_as_the_copy_dialog() {
+        let staging = tempfile::tempdir().unwrap();
+        let to = tempfile::tempdir().unwrap();
+        let pasted = staging.path().join("pasted.txt");
+        std::fs::write(&pasted, "text").unwrap();
+        let refusal = Refusal::NoSpace { needed: 9, free: 1 };
+        let Waiting::Transfer(copy) = queued_copy(&pasted, to.path()) else {
+            panic!("a copy");
+        };
+        let mut ops = Ops {
+            starting: Some(Waiting::Transfer(QueuedTransfer {
+                staging: Some(staging),
+                ..copy
+            })),
+            ..Ops::default()
+        };
+
+        let (_task, asked) = with_ctx(false, |ctx| queued_checked(&mut ops, Err(refusal), ctx));
+
+        assert!(asked.is_empty());
+        let dialog = ops.transfer_dialog.as_ref().unwrap();
+        assert_eq!(dialog.refusal(), Some(refusal));
+        assert_eq!(dialog.target_path(), to.path());
+        assert!(pasted.exists(), "the only copy of the paste is kept");
+    }
+
+    #[test]
+    fn a_job_without_room_is_named_while_another_dialog_is_up() {
+        let mut ops = Ops {
+            starting: Some(queued_copy("/a".as_ref(), "/b".as_ref())),
+            quit_dialog: true,
+            ..Ops::default()
+        };
+        let refusal = Refusal::NoSpace { needed: 9, free: 1 };
+        let (_task, asked) = with_ctx(false, |ctx| queued_checked(&mut ops, Err(refusal), ctx));
+        assert!(matches!(asked.as_slice(), [Action::ShowError(_)]));
+        assert!(ops.transfer_dialog.is_none());
     }
 
     #[tokio::test]

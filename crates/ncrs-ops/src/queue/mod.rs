@@ -16,7 +16,8 @@ pub const VISIBLE_ROWS: usize = 10;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct QueueMask {
-    /// 0 is the running job, 1 the one that waits first.
+    /// 0 is the running job, 1 the one that waits first. Also 1 once the last
+    /// waiting one was taken out: then nothing is selected.
     pub cursor: usize,
     pub window: ListWindow,
 }
@@ -86,6 +87,11 @@ pub fn update_queue(ops: &mut Ops, message: QueueMessage, ctx: &FlowCtx<'_>) -> 
             Some(place) => {
                 ops.waiting.remove(place);
                 ops.select_job(cursor);
+                // Emptying the queue must not end on the running job, where the
+                // next press of the same key would stop it.
+                if let Some(mask) = ops.queue_mask.as_mut() {
+                    mask.cursor = mask.cursor.max(1);
+                }
             }
             None if ops.is_running(ctx) => return actions(vec![Action::AbortJob]),
             None => {}

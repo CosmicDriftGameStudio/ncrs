@@ -92,6 +92,21 @@ fn removing_on_the_running_job_stops_it_and_keeps_the_waiting_ones() {
 }
 
 #[test]
+fn emptying_the_queue_never_stops_the_running_job() {
+    let mut ops = queue_of(&["a", "b"]);
+    for _press in 0..4 {
+        assert!(send(&mut ops, QueueMessage::Remove).is_empty());
+    }
+    assert!(ops.waiting.is_empty());
+    send(&mut ops, QueueMessage::Move(-1));
+    let asked = send(&mut ops, QueueMessage::Remove);
+    assert!(
+        matches!(asked.as_slice(), [Action::AbortJob]),
+        "only once the running job is selected"
+    );
+}
+
+#[test]
 fn the_cursor_stays_on_its_job_when_the_queue_moves_on() {
     let mut ops = queue_of(&["a", "b", "c"]);
     send(&mut ops, QueueMessage::Select(2));

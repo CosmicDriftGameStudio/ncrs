@@ -59,7 +59,7 @@ fn send(message: QueueMessage) -> OpsMessage {
 }
 
 /// "film.mkv", or "film.mkv and 2 more".
-fn names(paths: &[PathBuf], lang: Language) -> String {
+pub fn names(paths: &[PathBuf], lang: Language) -> String {
     let first = paths
         .first()
         .and_then(|path| path.file_name())
@@ -257,8 +257,8 @@ pub fn view<'a>(
             palette,
         )
     };
-    let (remove, can_remove) = if on_waiting {
-        (Msg::QueueRemove, true)
+    let (remove, can_remove) = if mask.cursor > 0 {
+        (Msg::QueueRemove, on_waiting)
     } else {
         (Msg::QueueStop, runs && ops.starting.is_none())
     };
