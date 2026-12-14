@@ -112,13 +112,13 @@ fn is_fat(path: &Path) -> bool {
 
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     // As long as the path itself, or the three letters of a drive root.
-    let mut root = vec![0_u16; wide.len().max(4) + 1];
+    let mut root: Vec<u16> = vec![0; wide.len().max(4) + 1];
     // SAFETY: `wide` is NUL-terminated; `root` is writable for the length given.
     let found = unsafe { GetVolumePathNameW(wide.as_ptr(), root.as_mut_ptr(), root.len() as u32) };
     if found == 0 {
         return false;
     }
-    let mut name = [0_u16; 32];
+    let mut name: [u16; 32] = [0; 32];
     // SAFETY: `root` was filled with a NUL-terminated path; every out pointer
     // that is not wanted may be null, `name` is writable for the length given.
     let asked = unsafe {
