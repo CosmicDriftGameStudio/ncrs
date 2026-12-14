@@ -64,6 +64,8 @@ pub struct TransferFacts {
     pub same_names_total: usize,
     /// The bytes the dialog counted for the whole selection, if it did.
     pub scan_bytes: Option<u64>,
+    /// "Start anyway" was chosen after "not enough space".
+    pub skip_space: bool,
 }
 
 /// Starts a transfer whose target passed `transfer_dialog::validate`.
@@ -112,10 +114,11 @@ pub fn start_validated_transfer_with(
         policy = Policy::Ask;
     }
     if needs_numbering && (into_archive.is_some() || RemotePath::parse(&target).is_some()) {
-        ops.staged_paste = None;
+        drop(ops.take_staging_of(&sources));
         let text = ctx.lang.text(Msg::StatusNumberingNeedsFolder).to_owned();
         return actions(vec![Action::ShowError(text)]);
     }
+    let staging = ops.take_staging_of(&sources);
     let job = QueuedTransfer {
         kind,
         sources,
@@ -124,7 +127,7 @@ pub fn start_validated_transfer_with(
         targets: Vec::new(),
         facts,
         source_side: ctx.source_side,
-        staging: ops.staged_paste.take(),
+        staging,
     };
     if queued {
         return enqueue(ops, Waiting::Transfer(job), ctx);
@@ -312,6 +315,7 @@ fn run_from(
         return end_transfer(ops, ctx.lang);
     };
 
+    let is_last_row = index + 1 == transfer.sources.len();
     let generation = ops.generation;
     let target = transfer.target_of(index).to_path_buf();
     let name_in_target = transfer.name_in_target(index);
@@ -340,7 +344,7 @@ fn run_from(
                     // Reports as it goes, so the bar moves during a long
                     // copy rather than jumping at the end.
                     let mut report = fs::transfer::Reporting::new(&progress_tx);
-                    let result = match renamed {
+                    let copied = match renamed {
                         Some(name) => fs::transfer::run_as_with(
                             &from,
                             &to.join(name),
@@ -361,6 +365,14 @@ fn run_from(
                             fs::transfer::run_with(&from, &to, kind, conflict, &mut report)
                         }),
                     };
+                    // "Done" must mean done: what is left in memory goes to the
+                    // drive before the last row is reported.
+                    let on_drive = if is_last_row {
+                        fs::flush::finish_drive(&to)
+                    } else {
+                        Ok(())
+                    };
+                    let result = copied.and_then(|items| on_drive.map(|()| items));
                     (result, report.take_skipped())
                 }
             }),

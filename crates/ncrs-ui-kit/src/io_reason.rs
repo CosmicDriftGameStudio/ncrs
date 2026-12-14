@@ -12,6 +12,7 @@ pub fn io_reason_text(kind: ErrorKind, system_text: &str, lang: Language) -> Str
         ErrorKind::PermissionDenied => Msg::IoReasonPermissionDenied,
         ErrorKind::AlreadyExists => Msg::IoReasonAlreadyExists,
         ErrorKind::StorageFull => Msg::IoReasonStorageFull,
+        ErrorKind::FileTooLarge => Msg::IoReasonFileTooLarge,
         ErrorKind::ReadOnlyFilesystem => Msg::IoReasonReadOnly,
         ErrorKind::TimedOut => Msg::IoReasonTimedOut,
         ErrorKind::DirectoryNotEmpty => Msg::IoReasonDirectoryNotEmpty,

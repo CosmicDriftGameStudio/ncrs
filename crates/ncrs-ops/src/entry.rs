@@ -118,7 +118,11 @@ pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome 
             kind,
             result,
         } => transfer_checked(ops, (dialog, edit, kind), result, ctx),
-        OpsMessage::ExternalChecked { paths, result } => external_checked(ops, paths, result, ctx),
+        OpsMessage::ExternalChecked {
+            paths,
+            target,
+            result,
+        } => external_checked(ops, (paths, target), result, ctx),
         OpsMessage::PackChecked { request_id, result } => {
             pack_checked(ops, request_id, result, ctx)
         }

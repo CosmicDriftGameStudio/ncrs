@@ -233,6 +233,9 @@ fn start_archive_write(
     let generation = ops.generation;
     ops.archive_write = Some(write);
     ops.transfer_mask_visible = false;
+    // The bytes the dialog counted are the selection only; a write into an
+    // archive also copies what is in it already.
+    ops.transfer_scan_bytes = None;
     ops.transfer_bytes_before = 0;
     ops.transfer_row_bytes = 0;
     ops.transfer_tick = None;
@@ -416,6 +419,9 @@ fn extract_all_here(
     progress: &mut impl fs::transfer::Progress,
 ) -> std::io::Result<fs::archive::WriteReport> {
     let mut report = fs::archive::WriteReport::default();
+    if let Some(bytes) = fs::archive::unpacked_bytes(archives) {
+        progress.batch_known(bytes);
+    }
     for archive in archives {
         progress.keep_going()?;
         match fs::archive::extract_here(archive, progress) {
@@ -433,6 +439,9 @@ fn extract_all_here(
                 }
             }
         }
+    }
+    for folder in archives.iter().filter_map(|archive| archive.parent()) {
+        fs::flush::finish_drive(folder)?;
     }
     Ok(report)
 }
@@ -459,6 +468,59 @@ mod tests {
         assert!(report.placed.is_some());
         assert_eq!(report.placed, Some(root.path().join("b.txt")));
         assert!(root.path().join("b.txt").is_file());
+    }
+
+    #[tokio::test]
+    async fn an_archive_write_shows_its_own_size_not_the_one_of_the_selection() {
+        let mut ops = crate::state::Ops {
+            transfer_scan_bytes: Some(10),
+            ..crate::state::Ops::default()
+        };
+        let location = fs::archive::ArchiveLocation {
+            archive: PathBuf::from("/x/a.zip"),
+            inner: Vec::new(),
+            format: fs::archive::ArchiveFormat::Zip,
+        };
+        drop(crate::test_support::with_ctx(false, |ctx| {
+            begin_copy_into_archive(
+                &mut ops,
+                location,
+                vec![PathBuf::from("/a")],
+                Policy::Ask,
+                PanelSide::Left,
+                ctx,
+            )
+        }));
+        let tick = fs::transfer::Tick {
+            bytes_done: 20,
+            bytes_total: 5000,
+            ..fs::transfer::Tick::items(0, 1)
+        };
+        ops.note_tick(&tick, Instant::now());
+
+        assert_eq!(ops.transfer_bytes_total(), Some(5000));
+    }
+
+    #[test]
+    fn the_bar_of_several_archives_never_moves_back() {
+        let root = tempfile::tempdir().unwrap();
+        let noise = fs::archive::fixtures::noise(2 * 1024 * 1024);
+        let archives = ["a.zip", "b.tar.gz"].map(|name| {
+            let path = root.path().join(name);
+            write_archive(&path, &[Item::File(&format!("{name}.bin"), &noise)]);
+            path
+        });
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+
+        extract_all_here(&archives, &mut fs::transfer::Reporting::new(&sender)).unwrap();
+
+        let shares: Vec<f64> = std::iter::from_fn(|| receiver.try_recv().ok())
+            .filter(|tick| tick.bytes_total > 0)
+            .map(|tick| tick.bytes_done as f64 / tick.bytes_total as f64)
+            .collect();
+        assert!(shares.len() >= 2);
+        assert!(shares.is_sorted(), "{shares:?}");
+        assert_eq!(shares.last(), Some(&1.0));
     }
 
     struct StopsAfterFirstAdvance {

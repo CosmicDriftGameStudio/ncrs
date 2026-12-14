@@ -224,3 +224,18 @@ async fn a_closed_channel_stops_a_copy_out_of_an_archive() {
     assert!(err.to_string().contains("app is gone"), "got {err}");
     assert_eq!(fs::read_dir(&dst).unwrap().count(), 0);
 }
+
+/// A file that grew while it was copied passes the total; every write after
+/// that would otherwise count as the last one and send a message.
+#[test]
+fn writes_past_the_total_are_still_held_back() {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let mut report = Reporting::new(&tx);
+    report.bytes_known(10);
+    for _ in 0..1000 {
+        report.wrote(10).unwrap();
+    }
+    report.wrote(u64::MAX).unwrap();
+    let ticks = std::iter::from_fn(|| rx.try_recv().ok()).count();
+    assert!(ticks < 100, "{ticks} messages for 1000 writes");
+}

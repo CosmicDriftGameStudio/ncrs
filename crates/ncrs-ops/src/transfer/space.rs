@@ -82,6 +82,26 @@ fn bytes_needed(
     total.saturating_sub(replaced)
 }
 
+/// Refuses a file larger than the file system of `target` takes, `limit`. The
+/// copy would only fail at that point, after minutes on a slow stick.
+fn check_largest_file(
+    sources: &[PathBuf],
+    target: &Path,
+    limit: &dyn Fn(&Path) -> Option<u64>,
+) -> Result<(), Refusal> {
+    if !is_plain_disk_path(target) || !sources.iter().all(|source| is_plain_disk_path(source)) {
+        return Ok(());
+    }
+    let Some(largest_allowed) = limit(target) else {
+        return Ok(());
+    };
+    let largest = scan(sources, &AtomicBool::new(false)).largest;
+    if largest > largest_allowed {
+        return Err(Refusal::FileTooLarge { largest });
+    }
+    Ok(())
+}
+
 /// Refuses with the numbers when `free` says the disk of `target` is too
 /// small. A disk that cannot be read is not a reason to refuse.
 pub fn check_space(
@@ -108,7 +128,8 @@ pub fn check_space(
     }
 }
 
-/// [`super::validate`] followed by the space check, unless `skip_space`.
+/// [`super::validate`], then what the target's file system and, unless
+/// `skip_space`, its free space allow.
 pub fn validate_with_space(
     kind: TransferKind,
     sources: &[PathBuf],
@@ -138,6 +159,7 @@ pub fn validate_with(
     free: &dyn Fn(&Path) -> io::Result<u64>,
 ) -> Result<PathBuf, Refusal> {
     let resolved = super::validate(kind, sources, requested)?;
+    check_largest_file(sources, &resolved, &ncrs_os_probe::largest_file)?;
     if !skip_space {
         check_space(kind, sources, &resolved, policy, scan_bytes, free)?;
     }
@@ -193,6 +215,19 @@ mod tests {
         };
         run(&|_| Ok(5000)).unwrap();
         run(&|_| Err(io::Error::other("no answer"))).unwrap();
+    }
+
+    #[test]
+    fn a_file_the_target_cannot_hold_is_refused_before_the_copy() {
+        let (_from, to, file) = folders_with_file(1000);
+        let check = |limit| check_largest_file(std::slice::from_ref(&file), to.path(), &|_| limit);
+
+        assert_eq!(
+            check(Some(999)),
+            Err(Refusal::FileTooLarge { largest: 1000 })
+        );
+        check(Some(1000)).unwrap();
+        check(None).unwrap();
     }
 
     #[test]

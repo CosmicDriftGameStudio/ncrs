@@ -16177,6 +16177,12 @@
       "de": "der Datenträger ist voll"
     },
     {
+      "key": "io_reason.file_too_large",
+      "context": "Reason in an error line: the file system of the target takes no file this large (FAT32 on USB sticks ends at 4 GB). Short, no full stop.",
+      "en": "the file is too large for the target's file system (FAT32 ends at 4 GB)",
+      "de": "die Datei ist zu groß für das Dateisystem des Ziels (bei FAT32 ist bei 4 GB Schluss)"
+    },
+    {
       "key": "io_reason.read_only",
       "context": "Reason in an error line: the disk or folder cannot be written to, it is read-only. Short, no full stop.",
       "en": "the disk is read-only",
@@ -27113,6 +27119,12 @@
       "context": "Reason shown in the copy and move dialog, the pack prompt or the status bar before anything is copied. {needed} and {free} are sizes such as 6.4 GB.",
       "en": "Not enough space on the target: {needed} needed, {free} free",
       "de": "Zu wenig Platz am Ziel: {needed} nötig, {free} frei"
+    },
+    {
+      "key": "transfer.error_file_too_large",
+      "context": "Reason shown in the copy and move dialog or the status bar before anything is copied. The target, usually a USB stick, is formatted with FAT32. {size} is the size of the largest selected file, such as 6.4 GB.",
+      "en": "The target is formatted with FAT32 and takes no file of 4 GB or more; the largest one here has {size}",
+      "de": "Das Ziel ist mit FAT32 formatiert und nimmt keine Datei ab 4 GB an; die größte hier hat {size}"
     },
     {
       "key": "transfer.start_anyway",

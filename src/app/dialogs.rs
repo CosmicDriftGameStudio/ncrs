@@ -439,6 +439,7 @@ impl App {
             return Task::none();
         }
         self.ops.quit_confirmed = true;
+        self.ops.drop_waiting();
         let stopped = self.abort_job();
         Task::batch([stopped, self.quit_after_settings_page()])
     }

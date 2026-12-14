@@ -732,6 +732,7 @@ fn copy_in_chunks<P: Progress>(
             Err(e) => return Err(e),
         };
         to.write_all(buffer.get(..read).unwrap_or_default())?;
+        crate::flush::keep_pace(to, read as u64)?;
         progress.wrote(read as u64)?;
     }
 }

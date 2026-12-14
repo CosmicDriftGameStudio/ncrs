@@ -4,6 +4,7 @@ pub mod archive;
 mod delete;
 mod entry_read;
 pub mod flat_names;
+pub mod flush;
 mod folder_size;
 pub mod folder_watch;
 #[cfg(any(all(feature = "sandbox", target_os = "macos"), test))]

@@ -264,6 +264,8 @@ pub enum OpsMessage {
     /// Files from outside the panels were checked as a copy source.
     ExternalChecked {
         paths: Vec<std::path::PathBuf>,
+        /// The folder they go to, as asked.
+        target: std::path::PathBuf,
         result: Result<std::path::PathBuf, crate::transfer::Refusal>,
     },
     /// The archive a pack prompt would write was checked. Dropped when

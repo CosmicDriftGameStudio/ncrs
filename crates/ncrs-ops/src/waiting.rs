@@ -13,7 +13,7 @@ use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, idle, start_delete, Outcome};
 use crate::message::OpsMessage;
 use crate::state::{Deletion, Ops};
-use crate::transfer::space::{check_space, free_on_disk, validate_with_space};
+use crate::transfer::space::validate_with_space;
 use crate::transfer::view::refusal_message;
 use crate::transfer::{Policy, Refusal};
 use crate::transfer_flow::{ask_held_conflict, start_checked, TransferFacts};
@@ -62,6 +62,12 @@ impl Ops {
             || self.extracting.is_some()
             || self.batch_running.is_some()
             || self.permissions_running
+    }
+
+    /// Forgets what waits: the user quits and stops everything.
+    pub fn drop_waiting(&mut self) {
+        self.waiting.clear();
+        self.starting = None;
     }
 
     /// Whether a job confirmed now goes behind others: something runs, waits
@@ -118,23 +124,36 @@ fn without_clear_status((task, mut asked): Outcome) -> Outcome {
 /// Checks target and space again, off the UI thread: the disk may have changed
 /// while the job waited. [`queued_checked`] starts it.
 fn check_before_start(ops: &mut Ops, item: QueuedTransfer) -> Outcome {
-    let (kind, sources, target) = (item.kind, item.sources.clone(), item.target.clone());
-    let (policy, scan_bytes) = (item.policy, item.facts.scan_bytes);
-    let own_rows = !item.targets.is_empty();
+    let again = QueuedTransfer {
+        sources: item.sources.clone(),
+        target: item.target.clone(),
+        targets: item.targets.clone(),
+        staging: None,
+        ..item
+    };
     ops.starting = Some(Waiting::Transfer(item));
     let check = off_the_ui_thread(
-        move || {
-            if own_rows {
-                check_space(kind, &sources, &target, policy, scan_bytes, &free_on_disk)
-                    .map(|()| target)
-            } else {
-                validate_with_space(kind, &sources, &target, policy, scan_bytes, false)
-            }
-        },
+        move || check_queued(&again),
         Err(Refusal::Unreadable),
         |result| OpsMessage::QueuedChecked { result },
     );
     (check, Vec::new())
+}
+
+fn check_queued(item: &QueuedTransfer) -> Result<PathBuf, Refusal> {
+    // The rows of a sync go to many folders; like a sync that starts at once
+    // they are not counted against one of them.
+    if !item.targets.is_empty() {
+        return Ok(item.target.clone());
+    }
+    validate_with_space(
+        item.kind,
+        &item.sources,
+        &item.target,
+        item.policy,
+        item.facts.scan_bytes,
+        item.facts.skip_space,
+    )
 }
 
 /// The recheck of the job at the front is back: start it, or say why not.
@@ -155,7 +174,12 @@ pub fn queued_checked(
     if let Some(unreachable) = unreachable_server_text(ctx.remote, &target, ctx.lang) {
         return actions(vec![Action::ShowError(unreachable)]);
     }
-    start_checked(ops, QueuedTransfer { target, ..item }, false, ctx)
+    without_clear_status(start_checked(
+        ops,
+        QueuedTransfer { target, ..item },
+        false,
+        ctx,
+    ))
 }
 
 #[cfg(test)]
@@ -277,6 +301,103 @@ mod tests {
             .iter()
             .any(|action| matches!(action, Action::ClearStatus)));
         assert!(ops.waiting.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_queued_transfer_starts_without_clearing_the_error_before_it() {
+        let to = tempfile::tempdir().unwrap();
+        let archive = to.path().join("a.zip");
+        ncrs_fs::archive::fixtures::write_archive(
+            &archive,
+            &[ncrs_fs::archive::fixtures::Item::File("a.txt", b"a")],
+        );
+        let mut ops = Ops {
+            starting: Some(queued_copy("/a".as_ref(), &archive)),
+            ..Ops::default()
+        };
+
+        let (_task, asked) = with_ctx(false, |ctx| queued_checked(&mut ops, Ok(archive), ctx));
+
+        assert!(ops.archive_write.is_some(), "the job started");
+        assert!(!asked
+            .iter()
+            .any(|action| matches!(action, Action::ClearStatus)));
+    }
+
+    #[test]
+    fn a_job_being_checked_does_not_start_once_the_queue_was_dropped() {
+        let mut ops = Ops {
+            starting: Some(queued_copy("/a".as_ref(), "/b".as_ref())),
+            ..Ops::default()
+        };
+        ops.waiting
+            .push_back(queued_copy("/c".as_ref(), "/d".as_ref()));
+
+        ops.drop_waiting();
+        let (_task, asked) = with_ctx(false, |ctx| {
+            queued_checked(&mut ops, Ok(PathBuf::from("/b")), ctx)
+        });
+
+        assert!(asked.is_empty());
+        assert!(!ops.has_work_left());
+        assert!(ops.transfer.is_none());
+    }
+
+    #[tokio::test]
+    async fn start_anyway_still_holds_after_waiting() {
+        let mut ops = Ops {
+            archive_write: running_archive_write(),
+            ..Ops::default()
+        };
+        let facts = TransferFacts {
+            skip_space: true,
+            // More than any disk has, so the check would refuse.
+            scan_bytes: Some(u64::MAX),
+            ..TransferFacts::default()
+        };
+        let from = tempfile::tempdir().unwrap();
+        let to = tempfile::tempdir().unwrap();
+        let file = from.path().join("a.txt");
+        std::fs::write(&file, "a").unwrap();
+        drop(with_ctx(false, |ctx| {
+            crate::transfer_flow::start_validated_transfer_with(
+                &mut ops,
+                TransferKind::Copy,
+                (vec![file], to.path().to_owned()),
+                Policy::Ask,
+                facts,
+                ctx,
+            )
+        }));
+        let Some(Waiting::Transfer(waiting)) = ops.waiting.pop_front() else {
+            panic!("the copy waits");
+        };
+
+        check_queued(&waiting).unwrap();
+        let unconfirmed = QueuedTransfer {
+            facts: TransferFacts {
+                skip_space: false,
+                ..facts
+            },
+            ..waiting
+        };
+        assert!(matches!(
+            check_queued(&unconfirmed),
+            Err(Refusal::NoSpace { .. })
+        ));
+    }
+
+    #[test]
+    fn a_drop_does_not_take_the_folder_of_a_paste() {
+        let staging = tempfile::tempdir().unwrap();
+        let pasted = staging.path().join("pasted.txt");
+        let mut ops = Ops {
+            staged_paste: Some(staging),
+            ..Ops::default()
+        };
+        assert!(ops.take_staging_of(&[PathBuf::from("/a/x")]).is_none());
+        assert!(ops.take_staging_of(&[pasted]).is_some());
+        assert!(ops.staged_paste.is_none());
     }
 
     #[test]

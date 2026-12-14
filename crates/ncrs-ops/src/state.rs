@@ -355,6 +355,16 @@ impl Ops {
             .map(|total| total.max(self.transfer_bytes_done()))
     }
 
+    /// The folder a pasted file was written to, when `paths` come from it. A
+    /// drop whose check comes back first must not take the folder of a paste.
+    pub fn take_staging_of(&mut self, paths: &[std::path::PathBuf]) -> Option<tempfile::TempDir> {
+        let is_theirs = self
+            .staged_paste
+            .as_ref()
+            .is_some_and(|folder| paths.iter().any(|path| path.starts_with(folder.path())));
+        is_theirs.then(|| self.staged_paste.take()).flatten()
+    }
+
     /// Whether a name that is taken waits for an answer, in a transfer or in
     /// a restore from the trash.
     pub fn conflict_is_open(&self) -> bool {

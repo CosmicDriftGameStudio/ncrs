@@ -15,6 +15,8 @@ use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::spacing;
 
 use crate::prompt::{Prompt, PromptError, PromptKind, PromptProblem};
+use crate::transfer::view::refusal_message;
+use crate::transfer::Refusal;
 
 /// The text field carries an id, because `TextInput::id` exists and
 /// `iced_selector` can find it. The buttons do not — see the note where they
@@ -170,7 +172,11 @@ pub fn view<'a, Message: Clone + 'a>(
     if let Some(error) = state.error() {
         let message: String = match error {
             PromptError::Problem(PromptProblem::NoSpace { needed, free }) => {
-                no_space_text(*needed, *free, lang)
+                let refusal = Refusal::NoSpace {
+                    needed: *needed,
+                    free: *free,
+                };
+                refusal_message(refusal, lang)
             }
             PromptError::Problem(problem) => lang.text(problem_message(*problem)).to_owned(),
             PromptError::Failed(text) => text.clone(),
@@ -280,16 +286,6 @@ fn keep_folders_row<'a, Message: Clone + 'a>(
     .spacing(spacing::LINE_GAP)
     .align_y(alignment::Vertical::Center)
     .into()
-}
-
-fn no_space_text(needed: u64, free: u64, lang: Language) -> String {
-    fill_template(
-        lang.text(Msg::TransferErrorNoSpace),
-        &[
-            ("{needed}", &ncrs_ui_kit::format::size_shown(needed, lang)),
-            ("{free}", &ncrs_ui_kit::format::size_shown(free, lang)),
-        ],
-    )
 }
 
 fn problem_message(problem: PromptProblem) -> Msg {

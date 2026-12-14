@@ -1,6 +1,5 @@
 //! Carrying the entries of the old archive over into the new one.
 
-use std::fs::File;
 use std::io::{self, BufWriter, Read};
 use std::path::Path;
 
@@ -9,6 +8,7 @@ use super::super::names::safe_components;
 use super::super::sevenz;
 use super::super::ArchiveFormat;
 use super::{Job, Selector, Sink, TarOut, Watched};
+use crate::flush::PacedFile;
 
 pub(in crate::archive::write) fn copy_original(
     archive: &Path,
@@ -28,7 +28,7 @@ pub(in crate::archive::write) fn copy_original(
 /// interrupted by a cancel until it is through.
 fn copy_zip(
     archive: &Path,
-    writer: &mut zip::ZipWriter<BufWriter<File>>,
+    writer: &mut zip::ZipWriter<BufWriter<PacedFile>>,
     job: &mut Job,
     selector: &mut Selector,
 ) -> io::Result<()> {
@@ -171,7 +171,7 @@ fn copy_tar(
 
 fn copy_sevenz(
     archive: &Path,
-    writer: &mut sevenz_rust2::ArchiveWriter<BufWriter<File>>,
+    writer: &mut sevenz_rust2::ArchiveWriter<BufWriter<PacedFile>>,
     job: &mut Job,
     selector: &mut Selector,
 ) -> io::Result<()> {
@@ -188,7 +188,7 @@ fn copy_sevenz(
 fn copy_sevenz_entry(
     entry: &sevenz_rust2::ArchiveEntry,
     content: &mut dyn Read,
-    writer: &mut sevenz_rust2::ArchiveWriter<BufWriter<File>>,
+    writer: &mut sevenz_rust2::ArchiveWriter<BufWriter<PacedFile>>,
     job: &mut Job,
     selector: &mut Selector,
 ) -> io::Result<()> {

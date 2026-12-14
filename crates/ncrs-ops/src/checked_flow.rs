@@ -86,6 +86,7 @@ pub fn transfer_checked(
     };
     let sources = open.sources().to_vec();
     let policy = open.policy();
+    let skip_space = matches!(open.refusal(), Some(Refusal::NoSpace { .. }));
     let (same_names, scan_bytes) = (open.same_names().len(), open.scan().map(|scan| scan.bytes));
     if let Some(refusal) = unreachable_server_text(ctx.remote, &target, ctx.lang) {
         return actions(vec![Action::ShowError(refusal)]);
@@ -94,6 +95,7 @@ pub fn transfer_checked(
     let facts = TransferFacts {
         same_names_total: same_names,
         scan_bytes,
+        skip_space,
     };
     let (started, asked) =
         start_validated_transfer_with(ops, kind, (sources, target), policy, facts, ctx);
@@ -102,13 +104,13 @@ pub fn transfer_checked(
 
 /// Checks `paths` for a copy into `target`; [`external_checked`] starts it.
 pub fn check_external_copy(paths: Vec<PathBuf>, target: PathBuf) -> Task<OpsMessage> {
-    let checked = paths.clone();
+    let (checked, requested) = (paths.clone(), target.clone());
     off_the_ui_thread(
         move || {
             validate_with_space(
                 TransferKind::Copy,
                 &checked,
-                &target,
+                &requested,
                 Policy::Ask,
                 None,
                 false,
@@ -117,6 +119,7 @@ pub fn check_external_copy(paths: Vec<PathBuf>, target: PathBuf) -> Task<OpsMess
         Err(Refusal::Unreadable),
         move |result| OpsMessage::ExternalChecked {
             paths: paths.clone(),
+            target: target.clone(),
             result,
         },
     )
@@ -125,25 +128,36 @@ pub fn check_external_copy(paths: Vec<PathBuf>, target: PathBuf) -> Task<OpsMess
 /// The check of files that came from outside the panels is back.
 pub fn external_checked(
     ops: &mut Ops,
-    paths: Vec<PathBuf>,
+    (paths, target): (Vec<PathBuf>, PathBuf),
     result: Result<PathBuf, Refusal>,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
     if ops.transfer_into_panel_is_blocked(ops.transfer_dialog.is_some()) {
-        ops.staged_paste = None;
+        drop(ops.take_staging_of(&paths));
         let text = ctx.lang.text(Msg::StatusDropBusy).to_owned();
         return actions(vec![Action::ShowNotice(text)]);
     }
     let resolved = match result {
         Ok(resolved) => resolved,
+        // The need is an estimate: names the target already has count in full.
+        // So the copy dialog shows the numbers and offers to start anyway.
+        Err(refusal @ Refusal::NoSpace { .. }) => {
+            let opened = ops
+                .show_transfer_dialog(TransferKind::Copy, paths, target, (None, None))
+                .map(OpsMessage::TransferDialog);
+            if let Some(dialog) = ops.transfer_dialog.as_mut() {
+                dialog.refuse(refusal);
+            }
+            return (opened, vec![Action::ClearStatus]);
+        }
         Err(refusal) => {
-            ops.staged_paste = None;
+            drop(ops.take_staging_of(&paths));
             let text = refusal_message(refusal, ctx.lang);
             return actions(vec![Action::ShowError(text)]);
         }
     };
     if let Some(unreachable) = unreachable_server_text(ctx.remote, &resolved, ctx.lang) {
-        ops.staged_paste = None;
+        drop(ops.take_staging_of(&paths));
         return actions(vec![Action::ShowError(unreachable)]);
     }
     with_front(
@@ -262,5 +276,38 @@ pub fn paste_staged(ops: &mut Ops, request_id: u64, result: Result<PathBuf, Stri
             ops.set_prompt_error_text(&reason);
             idle()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_support::with_ctx;
+
+    #[tokio::test]
+    async fn a_drop_without_room_opens_the_copy_dialog_which_can_start_anyway() {
+        let from = tempfile::tempdir().unwrap();
+        let to = tempfile::tempdir().unwrap();
+        let file = from.path().join("big.bin");
+        std::fs::write(&file, "big").unwrap();
+        let mut ops = Ops::default();
+        let refusal = Refusal::NoSpace { needed: 9, free: 1 };
+
+        let (_task, asked) = with_ctx(false, |ctx| {
+            external_checked(
+                &mut ops,
+                (vec![file.clone()], to.path().to_owned()),
+                Err(refusal),
+                ctx,
+            )
+        });
+
+        let dialog = ops.transfer_dialog.as_ref().unwrap();
+        assert_eq!(dialog.sources(), [file]);
+        assert_eq!(dialog.target_path(), to.path());
+        assert_eq!(dialog.refusal(), Some(refusal));
+        assert!(!asked
+            .iter()
+            .any(|action| matches!(action, Action::ShowError(_))));
     }
 }

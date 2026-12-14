@@ -134,6 +134,10 @@ pub trait Progress {
     /// Called at most once per run, before its first `advanced`.
     fn bytes_known(&mut self, _total: u64) {}
 
+    /// How many bytes several runs that follow each other hold together. Called
+    /// before the first of them, so the bar does not start over with each.
+    fn batch_known(&mut self, _total: u64) {}
+
     /// More bytes of a file reached the target. Like `keep_going`, `Err` stops the run.
     fn wrote(&mut self, _bytes: u64) -> io::Result<()> {
         self.keep_going()
@@ -210,6 +214,8 @@ pub struct Reporting<'a> {
     done_before: usize,
     bytes_done: u64,
     bytes_total: u64,
+    /// The bytes of the whole batch, when they were counted ahead; 0 otherwise.
+    bytes_announced: u64,
     /// Bytes at the last tick, so a finished run is not swallowed because only
     /// its byte count changed.
     last_sent_bytes: u64,
@@ -232,6 +238,7 @@ impl<'a> Reporting<'a> {
             done_before: 0,
             bytes_done: 0,
             bytes_total: 0,
+            bytes_announced: 0,
             last_sent_bytes: 0,
             current: None,
         }
@@ -289,17 +296,25 @@ impl Progress for Reporting<'_> {
     /// added to what the runs before it did, so the bar of a batch never moves back.
     fn bytes_known(&mut self, total: u64) {
         self.done_before = self.done;
-        self.bytes_total = self.bytes_done.saturating_add(total);
+        self.bytes_total = self
+            .bytes_done
+            .saturating_add(total)
+            .max(self.bytes_announced);
+    }
+
+    fn batch_known(&mut self, total: u64) {
+        self.bytes_announced = total;
     }
 
     fn wrote(&mut self, bytes: u64) -> io::Result<()> {
-        self.bytes_done += bytes;
+        // An archive says its sizes itself, and a made-up one says anything.
+        self.bytes_done = self.bytes_done.saturating_add(bytes);
+        // The last block goes out at once, so the bar ends on the full count.
+        let complete = bytes > 0 && self.bytes_done == self.bytes_total;
         // A size from a listing can be wrong; the bar must not pass 100 %.
         if self.bytes_total > 0 {
             self.bytes_total = self.bytes_total.max(self.bytes_done);
         }
-        // The last block goes out at once, so the bar ends on the full count.
-        let complete = self.bytes_total > 0 && self.bytes_done >= self.bytes_total;
         if complete || self.due() {
             return self.send();
         }

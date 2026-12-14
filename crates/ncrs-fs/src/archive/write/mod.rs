@@ -26,6 +26,7 @@ use super::index::{open_tar, open_zip};
 use super::names::safe_components;
 use super::sevenz;
 use super::{forget, index_of, locate_in_archive, ArchiveFormat, ArchiveIndex};
+use crate::flush::PacedFile;
 use crate::remote::RemotePath;
 use crate::transfer::{OnConflict, Progress};
 
@@ -693,9 +694,9 @@ fn same_file(_before: &Metadata, _now: &Metadata) -> bool {
 
 /// The file behind a tar stream; finishing flushes compressors to the end.
 enum TarOut {
-    Plain(BufWriter<File>),
-    Gzip(flate2::write::GzEncoder<BufWriter<File>>),
-    Zstd(zstd::Encoder<'static, BufWriter<File>>),
+    Plain(BufWriter<PacedFile>),
+    Gzip(flate2::write::GzEncoder<BufWriter<PacedFile>>),
+    Zstd(zstd::Encoder<'static, BufWriter<PacedFile>>),
 }
 
 impl Write for TarOut {
@@ -725,14 +726,15 @@ impl TarOut {
         };
         buffered
             .into_inner()
+            .map(|paced| paced.0)
             .map_err(io::IntoInnerError::into_error)
     }
 }
 
 enum Sink {
-    Zip(Box<zip::ZipWriter<BufWriter<File>>>),
+    Zip(Box<zip::ZipWriter<BufWriter<PacedFile>>>),
     Tar(Box<tar::Builder<TarOut>>),
-    SevenZip(Box<sevenz_rust2::ArchiveWriter<BufWriter<File>>>),
+    SevenZip(Box<sevenz_rust2::ArchiveWriter<BufWriter<PacedFile>>>),
 }
 
 const ZSTD_LEVEL: i32 = 3;
@@ -744,7 +746,7 @@ const FILE_ATTRIBUTE_UNIX_EXTENSION: u32 = 0x8000;
 
 impl Sink {
     fn create(format: ArchiveFormat, file: File) -> io::Result<Self> {
-        let out = BufWriter::new(file);
+        let out = BufWriter::new(PacedFile(file));
         Ok(match format {
             ArchiveFormat::Zip => Self::Zip(Box::new(zip::ZipWriter::new(out))),
             ArchiveFormat::Tar => Self::Tar(Box::new(tar::Builder::new(TarOut::Plain(out)))),
@@ -822,11 +824,13 @@ impl Sink {
                 .finish()
                 .map_err(zip_error)?
                 .into_inner()
+                .map(|paced| paced.0)
                 .map_err(io::IntoInnerError::into_error),
             Self::Tar(builder) => (*builder).into_inner()?.finish(),
             Self::SevenZip(writer) => (*writer)
                 .finish()?
                 .into_inner()
+                .map(|paced| paced.0)
                 .map_err(io::IntoInnerError::into_error),
         }
     }

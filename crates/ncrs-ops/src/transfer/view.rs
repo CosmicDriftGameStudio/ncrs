@@ -71,10 +71,11 @@ pub fn refusal_text(refusal: Refusal, lang: Language) -> &'static str {
         Refusal::ServerToServer => Msg::TransferErrorServerToServer,
         Refusal::BadAddress => Msg::ErrorRemoteUrlInvalid,
         Refusal::NoSpace { .. } => Msg::TransferErrorNoSpace,
+        Refusal::FileTooLarge { .. } => Msg::TransferErrorFileTooLarge,
     })
 }
 
-/// The refusal as shown: the template of a full disk gets its numbers.
+/// The refusal as shown: a template gets its numbers.
 pub fn refusal_message(refusal: Refusal, lang: Language) -> String {
     match refusal {
         Refusal::NoSpace { needed, free } => fill_template(
@@ -83,6 +84,10 @@ pub fn refusal_message(refusal: Refusal, lang: Language) -> String {
                 ("{needed}", &format::size_shown(needed, lang)),
                 ("{free}", &format::size_shown(free, lang)),
             ],
+        ),
+        Refusal::FileTooLarge { largest } => fill_template(
+            refusal_text(refusal, lang),
+            &[("{size}", &format::size_shown(largest, lang))],
         ),
         other => refusal_text(other, lang).to_owned(),
     }

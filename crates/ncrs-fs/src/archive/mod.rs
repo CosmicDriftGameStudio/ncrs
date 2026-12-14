@@ -178,6 +178,22 @@ pub fn measure(path: &Path) -> Option<Totals> {
     index_of(&location).ok()?.totals(&location.inner)
 }
 
+/// What unpacking all of `archives` will write, counted ahead. `None` for more
+/// archives than their indexes are kept for: a `tar.gz` would be decompressed
+/// twice only for the bar, which then counts from archive to archive.
+pub fn unpacked_bytes(archives: &[PathBuf]) -> Option<u64> {
+    if archives.len() > RECENT_LIMIT {
+        return None;
+    }
+    Some(
+        archives
+            .iter()
+            .filter_map(|archive| locate_in_archive(archive))
+            .filter_map(|location| index_of(&location).ok()?.totals(&[]))
+            .fold(0, |sum: u64, totals| sum.saturating_add(totals.bytes)),
+    )
+}
+
 fn not_in_archive() -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, "not in the archive")
 }

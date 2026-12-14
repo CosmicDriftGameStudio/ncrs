@@ -36,7 +36,7 @@ pub fn drive_name_of(path: &Path, home: &Path) -> Option<String> {
 pub fn drives_of(volumes: Vec<Volume>, home: &Path) -> Vec<Drive> {
     let mut found: Vec<Drive> = volumes
         .into_iter()
-        .filter(|volume| !volume.path.starts_with(home))
+        .filter(|volume| volume.unmounted.is_none() && !volume.path.starts_with(home))
         .map(|volume| Drive {
             name: volume.name,
             path: volume.path,
@@ -77,6 +77,10 @@ mod tests {
             volume("marc", "/Users/marc"),
             volume("iCloud Drive", "/Users/marc/Library/Mobile Documents/x"),
             volume("Archiv", "/Volumes/Archiv"),
+            Volume {
+                unmounted: Some(ncrs_fs::BlockDevice::new("/dev/sdb1")),
+                ..volume("STICK", "/dev/sdb1")
+            },
         ];
 
         let found = drives_of(volumes, Path::new("/Users/marc"));

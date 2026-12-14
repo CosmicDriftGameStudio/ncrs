@@ -360,7 +360,10 @@ impl<P: Progress> Writer<'_, P> {
             self.progress.keep_going()?;
             match io::copy(&mut content.by_ref().take(CHUNK), &mut file)? {
                 0 => break,
-                written => self.progress.wrote(written)?,
+                written => {
+                    crate::flush::keep_pace(&file, written)?;
+                    self.progress.wrote(written)?;
+                }
             }
         }
         apply_mode(&file, mode)?;
