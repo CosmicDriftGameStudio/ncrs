@@ -114,12 +114,47 @@ fn pack_planned<P: Progress>(
     report.entries = job.done;
     sink.finish()?.sync_all()?;
     job.progress.keep_going()?;
-    temp.persist_noclobber(archive)
-        .map_err(|failed| failed.error)?;
+    persist_new(temp, archive)?;
     forget(archive);
     // The name it just got has to be on the drive too, not only the data.
     crate::flush::finish_drive(parent)?;
     Ok(report)
+}
+
+/// Gives `temp` the name `archive`, which must not exist. FAT and exFAT
+/// drives on macOS take neither the exclusive rename nor a link; there the
+/// name is checked and then taken.
+// ponytail: check-then-rename leaves a short race on those drives only; a
+// second job packing to the same name in that moment would be overwritten.
+fn persist_new(temp: NamedTempFile, archive: &Path) -> io::Result<()> {
+    match temp.persist_noclobber(archive) {
+        Ok(_) => Ok(()),
+        Err(failed) if is_unsupported(&failed.error) => {
+            if std::fs::symlink_metadata(archive).is_ok() {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!("{} already exists", archive.display()),
+                ));
+            }
+            failed
+                .file
+                .persist(archive)
+                .map(drop)
+                .map_err(|again| again.error)
+        }
+        Err(failed) => Err(failed.error),
+    }
+}
+
+fn is_unsupported(error: &io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        let code = error.raw_os_error();
+        if code == Some(libc::ENOTSUP) || code == Some(libc::EOPNOTSUPP) {
+            return true;
+        }
+    }
+    error.kind() == io::ErrorKind::Unsupported
 }
 
 /// Adds `sources` to `archive` below the folder `inner_dir` (empty: its root).
