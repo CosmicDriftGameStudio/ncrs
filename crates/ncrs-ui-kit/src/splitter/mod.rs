@@ -95,8 +95,8 @@ pub fn handle<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
         // The line with the dots on it: a bar that can be dragged looks
         // different from a line that is only drawn.
         let rule: Element<'a, M> = match axis {
-            Axis::Columns => vertical_rule(palette.border_inactive),
-            Axis::Rows => horizontal_rule(palette.border_inactive),
+            Axis::Columns => vertical_rule(git::drag_line_at_rest(palette)),
+            Axis::Rows => horizontal_rule(git::drag_line_at_rest(palette)),
         };
         let centred = |inner: Element<'a, M>| {
             container(inner)

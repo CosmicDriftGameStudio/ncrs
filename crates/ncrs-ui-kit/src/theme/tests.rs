@@ -177,11 +177,12 @@ fn disabled_ink_is_readable_on_the_panel_in_every_preset() {
 }
 
 #[test]
-fn the_line_at_a_column_edge_shows_on_the_list_ground_but_stays_quieter_than_the_titles() {
+fn a_draggable_line_shows_on_the_ground_and_on_a_panel_but_stays_quieter_than_the_titles() {
     for preset in ThemePreset::ALL {
         let p = preset.palette();
-        let line = git::column_line_at_rest(&p);
+        let line = git::drag_line_at_rest(&p);
         assert!(contrast_ratio(line, p.background) >= 1.5, "{preset:?}");
+        assert!(contrast_ratio(line, p.panel) >= 1.5, "{preset:?}");
         assert!(
             contrast_ratio(line, p.background) < contrast_ratio(p.dim_text, p.background),
             "{preset:?}"

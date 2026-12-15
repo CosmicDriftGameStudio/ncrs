@@ -9,8 +9,22 @@ const SCROLL_BAR_ROOM: f32 = 12.0;
 /// The message gets at least this much before a column is dropped for it.
 pub const COMMIT_MESSAGE_MIN: f32 = 200.0;
 
+/// The narrowest list that still shows the date next to the message: the
+/// graph, [`COMMIT_MESSAGE_MIN`] for the message and the date at its standard
+/// width, with the padding, the gaps and the room of the scroll bar.
+pub const fn commit_list_min(graph_width: f32) -> f32 {
+    COMMIT_MESSAGE_MIN
+        + 2.0 * (spacing::XXL + spacing::CELL_PADDING_X)
+        + graph_width
+        + size::COLUMN_GAP
+        + CommitColumns::STANDARD.date as f32
+        + size::COLUMN_GAP
+        + SCROLL_BAR_ROOM
+}
+
 /// The columns after the message that fit. The message is what identifies a
-/// commit, so SHA, then date, then author give way to it, in that order.
+/// commit, so SHA, then author, then date give way to it, in that order; the
+/// date stays longest because it tells commits of one message apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShownColumns {
     pub author: bool,
@@ -45,8 +59,8 @@ impl ShownColumns {
                 ..Self::ALL
             },
             Self {
-                author: true,
-                date: false,
+                author: false,
+                date: true,
                 sha: false,
             },
             Self {
@@ -161,7 +175,7 @@ mod tests {
     }
 
     #[test]
-    fn sha_goes_first_then_date_then_author() {
+    fn sha_goes_first_then_author_then_date() {
         let mut previous = ShownColumns::ALL;
         let mut seen = Vec::new();
         for width in (300..1200).rev() {
@@ -173,7 +187,7 @@ mod tests {
         }
         let expected = [
             (true, true, false),
-            (true, false, false),
+            (false, true, false),
             (false, false, false),
         ];
         let got: Vec<_> = seen.iter().map(|s| (s.author, s.date, s.sha)).collect();
@@ -196,5 +210,14 @@ mod tests {
             let any = shown.author || shown.date || shown.sha;
             assert!(!any || message >= COMMIT_MESSAGE_MIN, "{pane}: {message}");
         }
+    }
+
+    #[test]
+    fn the_narrowest_list_still_shows_the_date() {
+        let min = commit_list_min(GRAPH);
+        let shown = ShownColumns::fitting(min, GRAPH, STANDARD, true);
+        assert!(shown.date && !shown.author && !shown.sha, "{min}");
+        let message = commit_message_width(min, GRAPH, STANDARD, shown);
+        assert!((message - COMMIT_MESSAGE_MIN).abs() < 1.0, "{message}");
     }
 }

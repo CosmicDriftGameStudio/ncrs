@@ -23,13 +23,12 @@ pub fn purple(palette: &Palette) -> Color {
     palette.primary_button().0
 }
 
-/// How much of the dim text the line at the edge of a column keeps; the rest is
-/// the ground.
-const COLUMN_LINE_SHARE: f32 = 0.45;
+/// How much of the dim text a draggable line keeps; the rest is the ground.
+const COLUMN_LINE_SHARE: f32 = 0.6;
 
-/// The line at the edge of a column of a list head at rest: far quieter than
-/// the titles, yet seen on the ground of the list in every theme.
-pub fn column_line_at_rest(palette: &Palette) -> Color {
+/// A draggable line at rest (a column edge or a pane splitter): far quieter than
+/// the titles, yet seen on the window ground and on a panel in every theme.
+pub fn drag_line_at_rest(palette: &Palette) -> Color {
     super::mix(palette.dim_text, palette.background, COLUMN_LINE_SHARE)
 }
 

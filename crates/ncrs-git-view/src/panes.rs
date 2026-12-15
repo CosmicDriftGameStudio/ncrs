@@ -1,6 +1,7 @@
 //! The two bars of the tab, left and right of the commit list, and what the
 //! panes at their sides may be.
 
+use ncrs_ui_kit::git_columns::commit_list_min;
 use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide};
 use ncrs_ui_kit::theme::size;
 
@@ -43,8 +44,8 @@ pub const WIP_PANE: f32 = 520.0;
 pub const NARROW_WIDTH: f32 = 1400.0;
 
 /// The commit list keeps this much while a side pane is dragged wider: enough to
-/// tell commits apart by their message.
-pub const COMMIT_LIST_MIN: f32 = 420.0;
+/// tell commits apart by their message and their date, with a graph of three lanes.
+pub const COMMIT_LIST_MIN: f32 = commit_list_min(ncrs_ui_kit::commit_graph::LANE_WIDTH * 3.0);
 const SIDEBAR_MIN: f32 = 200.0;
 const DETAIL_MIN: f32 = 280.0;
 

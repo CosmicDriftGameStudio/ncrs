@@ -41,7 +41,7 @@ pub fn column_grip<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let ink = match look {
-        SplitterLook::Idle => git::column_line_at_rest(palette),
+        SplitterLook::Idle => git::drag_line_at_rest(palette),
         SplitterLook::Hovered | SplitterLook::Dragged => git::purple(palette),
     };
     let rule = container(Space::new())
