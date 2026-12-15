@@ -31,9 +31,8 @@ pub fn extract_here<P: Progress>(archive: &Path, progress: &mut P) -> io::Result
         .parent()
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "the archive has no folder"))?;
     let index = index_of(&location)?;
-    let total = index
-        .totals(&[])
-        .map_or(0, |totals| totals.entries().saturating_sub(1));
+    let totals = index.totals(&[]).unwrap_or_default();
+    let total = totals.entries().saturating_sub(1);
     let single_top_entry = index
         .children_of(&[])
         .filter(|top| top.len() == 1)
@@ -47,6 +46,8 @@ pub fn extract_here<P: Progress>(archive: &Path, progress: &mut P) -> io::Result
         .tempdir_in(parent)?;
     let content = staging.path().join("content");
     std::fs::create_dir(&content)?;
+    progress.bytes_known(totals.bytes);
+    progress.advanced(0, total)?;
     let plan = Plan::new(&[], true, content.clone(), total, &location.archive);
     let written = unpack(&location, &plan, progress)?;
 

@@ -48,9 +48,8 @@ pub fn copy_out<P: Progress>(
     let node = index
         .node(&location.inner)
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "not in the archive"))?;
-    let total = index
-        .totals(&location.inner)
-        .map_or(0, |totals| totals.entries());
+    let totals = index.totals(&location.inner).unwrap_or_default();
+    let total = totals.entries();
 
     if !resolve_conflict(&target_dir.join(name), conflict)? {
         return Ok(0);
@@ -60,6 +59,8 @@ pub fn copy_out<P: Progress>(
     let staging = tempfile::Builder::new()
         .prefix(".ncrs-partial-")
         .tempdir_in(target_dir)?;
+    progress.bytes_known(totals.bytes);
+    progress.advanced(0, total)?;
     let plan = Plan {
         inner: &location.inner,
         wants_folder: node.is_dir,
@@ -219,7 +220,8 @@ fn unpack_zip<P: Progress>(archive: &Path, writer: &mut Writer<P>) -> io::Result
         } else {
             let mut entry = zip.by_index(position).map_err(zip_error)?;
             let (mode, modified) = (entry.unix_mode(), zip_time(entry.last_modified()));
-            writer.file(&dest, &mut entry, mode, modified)?;
+            let size = entry.size();
+            writer.file(&dest, &mut entry, size, mode, modified)?;
         }
     }
     Ok(())
@@ -253,10 +255,11 @@ fn visit_sevenz_entry<P: Progress>(
         Some(dest) => writer.file(
             &dest,
             content,
+            entry.size(),
             sevenz::unix_mode(entry),
             sevenz::modified(entry),
         ),
-        None => writer.skip(content),
+        None => writer.skip(content, false),
     }
 }
 
@@ -281,7 +284,8 @@ fn unpack_tar<P: Progress>(
         } else {
             let mode = entry.header().mode().ok();
             let modified = tar_time(entry.header().mtime());
-            writer.file(&dest, &mut entry, mode, modified)?;
+            let size = entry.size();
+            writer.file(&dest, &mut entry, size, mode, modified)?;
         }
     }
     Ok(())
@@ -324,9 +328,16 @@ impl<P: Progress> Writer<'_, P> {
         &mut self,
         dest: &Path,
         content: &mut R,
+        size: u64,
         mode: Option<u32>,
         modified: Option<SystemTime>,
     ) -> io::Result<()> {
+        self.progress.current(
+            &dest
+                .file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
+            size,
+        );
         if let Some(parent) = dest.parent() {
             self.make_dirs(parent)?;
         }
@@ -335,7 +346,7 @@ impl<P: Progress> Writer<'_, P> {
         let mut file = match OpenOptions::new().write(true).create_new(true).open(dest) {
             Ok(file) => file,
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
-                self.skip(content)?;
+                self.skip(content, true)?;
                 self.progress.skipped(Skipped {
                     path: dest.to_owned(),
                     kind: SkipKind::NameTaken,
@@ -347,8 +358,12 @@ impl<P: Progress> Writer<'_, P> {
         };
         loop {
             self.progress.keep_going()?;
-            if io::copy(&mut content.by_ref().take(CHUNK), &mut file)? == 0 {
-                break;
+            match io::copy(&mut content.by_ref().take(CHUNK), &mut file)? {
+                0 => break,
+                written => {
+                    crate::flush::keep_pace(&file, written)?;
+                    self.progress.wrote(written)?;
+                }
             }
         }
         apply_mode(&file, mode)?;
@@ -359,12 +374,15 @@ impl<P: Progress> Writer<'_, P> {
         self.step()
     }
 
-    /// Reads `content` to its end without keeping it.
-    fn skip<R: Read>(&mut self, content: &mut R) -> io::Result<()> {
+    /// Reads `content` to its end without keeping it. `counted` entries are
+    /// part of the byte total, so their bytes move the bar although nothing is written.
+    fn skip<R: Read>(&mut self, content: &mut R, counted: bool) -> io::Result<()> {
         loop {
             self.progress.keep_going()?;
-            if io::copy(&mut content.by_ref().take(CHUNK), &mut io::sink())? == 0 {
-                return Ok(());
+            match io::copy(&mut content.by_ref().take(CHUNK), &mut io::sink())? {
+                0 => return Ok(()),
+                read if counted => self.progress.wrote(read)?,
+                _ => {}
             }
         }
     }

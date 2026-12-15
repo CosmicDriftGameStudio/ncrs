@@ -542,14 +542,15 @@ fn the_git_view_is_on_primary_shift_g() {
 
 #[test]
 fn the_history_and_the_blame_of_a_file_have_keys_and_can_be_rebound() {
-    let keys_of = |wanted: KeyAction, mac: bool| -> Vec<Binding> {
-        default_bindings_for(mac)
+    let keys_of = |wanted: KeyAction, platform: KeyPlatform| -> Vec<Binding> {
+        default_bindings_for(platform)
             .into_iter()
             .filter(|(action, _)| *action == wanted)
             .map(|(_, binding)| binding)
             .collect()
     };
-    for mac in [true, false] {
+    for platform in KeyPlatform::ALL {
+        let mac = platform.is_mac();
         for (action, letter) in [
             (KeyAction::GitFileHistory, "y"),
             (KeyAction::GitFileBlame, "i"),
@@ -561,9 +562,80 @@ fn the_history_and_the_blame_of_a_file_have_keys_and_can_be_rebound() {
                 Modifiers::CTRL
             };
             let expected = Binding::with_modifiers(key, command);
-            assert_eq!(keys_of(action, mac), [expected]);
+            assert_eq!(keys_of(action, platform), [expected]);
         }
     }
     let (_, reason) = failure("[keys]\ngit_file_history = \"alt+x\"\ngit_file_blame = \"alt+x\"\n");
     assert!(reason.contains("already bound"), "{reason}");
+}
+
+fn bindings_of(platform: KeyPlatform, wanted: KeyAction) -> Vec<Binding> {
+    default_bindings_for(platform)
+        .into_iter()
+        .filter(|(action, _)| *action == wanted)
+        .map(|(_, binding)| binding)
+        .collect()
+}
+
+#[test]
+fn no_key_is_bound_to_two_actions_on_any_platform() {
+    for platform in KeyPlatform::ALL {
+        let bindings = default_bindings_for(platform);
+        for (index, (action, binding)) in bindings.iter().enumerate() {
+            let clash = bindings[..index].iter().find(|(earlier, other)| {
+                other == binding && earlier != action && shares_a_scope(*earlier, *action)
+            });
+            assert!(
+                clash.is_none(),
+                "{platform:?}: {binding:?} is on {action:?} and {clash:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn on_linux_the_key_shown_for_an_action_is_never_one_gnome_takes() {
+    let bindings = default_bindings_for(KeyPlatform::Linux);
+    let actions: std::collections::BTreeSet<_> =
+        bindings.iter().map(|(action, _)| action.name()).collect();
+    for name in actions {
+        let keys: Vec<_> = bindings
+            .iter()
+            .filter(|(action, _)| action.name() == name)
+            .map(|(_, binding)| binding)
+            .collect();
+        assert!(
+            keys.first()
+                .is_some_and(|binding| !grabbed_by_gnome(binding)),
+            "{name} shows a key GNOME takes: {keys:?}"
+        );
+    }
+}
+
+#[test]
+fn on_linux_the_drive_menu_and_pack_show_a_free_key_before_the_alt_key() {
+    let ctrl = |named| Binding::with_modifiers(Key::Named(named), Modifiers::CTRL);
+    let alt = |named| Binding::with_modifiers(Key::Named(named), Modifiers::ALT);
+    assert_eq!(
+        bindings_of(KeyPlatform::Linux, KeyAction::DriveMenuLeft),
+        [ctrl(Named::F1), alt(Named::F1)]
+    );
+    assert_eq!(
+        bindings_of(KeyPlatform::Linux, KeyAction::DriveMenuRight),
+        [ctrl(Named::F2), alt(Named::F2)]
+    );
+    assert_eq!(
+        bindings_of(KeyPlatform::Linux, KeyAction::Pack),
+        [
+            Binding::with_modifiers(Key::Named(Named::F5), Modifiers::CTRL | Modifiers::SHIFT),
+            alt(Named::F5)
+        ]
+    );
+    for platform in [KeyPlatform::Mac, KeyPlatform::Other] {
+        assert_eq!(
+            bindings_of(platform, KeyAction::DriveMenuLeft),
+            [alt(Named::F1)]
+        );
+        assert_eq!(bindings_of(platform, KeyAction::Pack), [alt(Named::F5)]);
+    }
 }

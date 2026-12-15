@@ -26,6 +26,7 @@ use super::index::{open_tar, open_zip};
 use super::names::safe_components;
 use super::sevenz;
 use super::{forget, index_of, locate_in_archive, ArchiveFormat, ArchiveIndex};
+use crate::flush::PacedFile;
 use crate::remote::RemotePath;
 use crate::transfer::{OnConflict, Progress};
 
@@ -87,6 +88,8 @@ fn pack_planned<P: Progress>(
     }
     let parent = parent_of(archive)?;
     let planned = plan_named(items, &mut report, progress)?;
+    progress.bytes_known(planned.iter().map(|item| item.size).sum());
+    progress.advanced(0, planned.len())?;
     let mut job = Job::new(progress, planned.len());
 
     let temp = new_temp(parent)?;
@@ -111,10 +114,47 @@ fn pack_planned<P: Progress>(
     report.entries = job.done;
     sink.finish()?.sync_all()?;
     job.progress.keep_going()?;
-    temp.persist_noclobber(archive)
-        .map_err(|failed| failed.error)?;
+    persist_new(temp, archive)?;
     forget(archive);
+    // The name it just got has to be on the drive too, not only the data.
+    crate::flush::finish_drive(parent)?;
     Ok(report)
+}
+
+/// Gives `temp` the name `archive`, which must not exist. FAT and exFAT
+/// drives on macOS take neither the exclusive rename nor a link; there the
+/// name is checked and then taken.
+// ponytail: check-then-rename leaves a short race on those drives only; a
+// second job packing to the same name in that moment would be overwritten.
+fn persist_new(temp: NamedTempFile, archive: &Path) -> io::Result<()> {
+    match temp.persist_noclobber(archive) {
+        Ok(_) => Ok(()),
+        Err(failed) if is_unsupported(&failed.error) => {
+            if std::fs::symlink_metadata(archive).is_ok() {
+                return Err(io::Error::new(
+                    io::ErrorKind::AlreadyExists,
+                    format!("{} already exists", archive.display()),
+                ));
+            }
+            failed
+                .file
+                .persist(archive)
+                .map(drop)
+                .map_err(|again| again.error)
+        }
+        Err(failed) => Err(failed.error),
+    }
+}
+
+fn is_unsupported(error: &io::Error) -> bool {
+    #[cfg(unix)]
+    {
+        let code = error.raw_os_error();
+        if code == Some(libc::ENOTSUP) || code == Some(libc::EOPNOTSUPP) {
+            return true;
+        }
+    }
+    error.kind() == io::ErrorKind::Unsupported
 }
 
 /// Adds `sources` to `archive` below the folder `inner_dir` (empty: its root).
@@ -175,12 +215,16 @@ pub fn add<P: Progress>(
     }
 
     let mut selector = Selector::new(inner_dir, &planned, conflict);
-    let total = index.totals(&[]).map_or(0, |totals| totals.entries()) + planned.len();
+    let old = index.totals(&[]).unwrap_or_default();
+    let total = old.entries() + planned.len();
+    let bytes = old
+        .bytes
+        .saturating_add(planned.iter().map(|item| item.size).sum());
     rewrite(
         archive,
         format,
         progress,
-        total,
+        (total, bytes),
         &mut selector,
         |sink, job, seen| {
             if conflict != OnConflict::Overwrite {
@@ -226,7 +270,8 @@ pub fn delete<P: Progress>(
             return Err(not_found("the entry is not in the archive"));
         }
     }
-    let total = index.totals(&[]).map_or(0, |totals| totals.entries());
+    let old = index.totals(&[]).unwrap_or_default();
+    let total = (old.entries(), old.bytes);
     let mut selector = Selector {
         inner: &[],
         dropped: entries.to_vec(),
@@ -341,7 +386,7 @@ fn rewrite<P: Progress>(
     archive: &Path,
     format: ArchiveFormat,
     progress: &mut P,
-    total: usize,
+    (total, bytes): (usize, u64),
     selector: &mut Selector,
     extend: impl FnOnce(&mut Sink, &mut Job, &Selector) -> io::Result<()>,
 ) -> io::Result<usize> {
@@ -352,6 +397,8 @@ fn rewrite<P: Progress>(
     let original = std::fs::metadata(&real)?;
     let temp = new_temp(parent)?;
     let mut sink = Sink::create(format, temp.as_file().try_clone()?)?;
+    progress.bytes_known(bytes);
+    progress.advanced(0, total)?;
     let mut job = Job::new(progress, total);
     copy_original(&real, format, &mut sink, &mut job, selector)?;
     extend(&mut sink, &mut job, selector)?;
@@ -363,6 +410,7 @@ fn rewrite<P: Progress>(
     temp.persist(&real).map_err(|failed| failed.error)?;
     forget(archive);
     forget(&real);
+    crate::flush::finish_drive(parent)?;
     Ok(entries)
 }
 
@@ -470,8 +518,10 @@ impl<'a> Job<'a> {
             sink.dir(&name, item.modified, item.mode)?;
         } else {
             let file = open_regular(item)?;
+            self.progress.current(&name, item.size);
             let mut watched = Watched::new(file.take(item.size), &mut *self.progress);
             sink.file(&name, item.size, &mut watched, item.modified, item.mode)?;
+            watched.report_rest()?;
             if watched.count != item.size {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
@@ -495,11 +545,13 @@ fn checked_name(parts: &[String]) -> io::Result<String> {
     }
 }
 
-/// Asks for a cancel every [`CHUNK`] bytes that pass through.
+/// Reports the bytes that pass through and asks for a cancel every [`CHUNK`]
+/// of them.
 struct Watched<'a, R> {
     inner: R,
     progress: &'a mut dyn Progress,
     unchecked: u64,
+    unreported: u64,
     count: u64,
 }
 
@@ -509,19 +561,37 @@ impl<'a, R> Watched<'a, R> {
             inner,
             progress,
             unchecked: CHUNK,
+            unreported: 0,
             count: 0,
         }
+    }
+
+    /// Reports what was read since the last report; the cancel check rides on it.
+    fn checkpoint(&mut self) -> io::Result<()> {
+        self.unchecked = 0;
+        match std::mem::take(&mut self.unreported) {
+            0 => self.progress.keep_going(),
+            bytes => self.progress.wrote(bytes),
+        }
+    }
+
+    /// Reports the tail of the stream that did not fill a whole block.
+    fn report_rest(&mut self) -> io::Result<()> {
+        if self.unreported > 0 {
+            self.checkpoint()?;
+        }
+        Ok(())
     }
 }
 
 impl<R: Read> Read for Watched<'_, R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if self.unchecked >= CHUNK {
-            self.progress.keep_going()?;
-            self.unchecked = 0;
+            self.checkpoint()?;
         }
         let read = self.inner.read(buf)?;
         self.unchecked += read as u64;
+        self.unreported += read as u64;
         self.count += read as u64;
         Ok(read)
     }
@@ -662,9 +732,9 @@ fn same_file(_before: &Metadata, _now: &Metadata) -> bool {
 
 /// The file behind a tar stream; finishing flushes compressors to the end.
 enum TarOut {
-    Plain(BufWriter<File>),
-    Gzip(flate2::write::GzEncoder<BufWriter<File>>),
-    Zstd(zstd::Encoder<'static, BufWriter<File>>),
+    Plain(BufWriter<PacedFile>),
+    Gzip(flate2::write::GzEncoder<BufWriter<PacedFile>>),
+    Zstd(zstd::Encoder<'static, BufWriter<PacedFile>>),
 }
 
 impl Write for TarOut {
@@ -694,14 +764,15 @@ impl TarOut {
         };
         buffered
             .into_inner()
+            .map(|paced| paced.0)
             .map_err(io::IntoInnerError::into_error)
     }
 }
 
 enum Sink {
-    Zip(Box<zip::ZipWriter<BufWriter<File>>>),
+    Zip(Box<zip::ZipWriter<BufWriter<PacedFile>>>),
     Tar(Box<tar::Builder<TarOut>>),
-    SevenZip(Box<sevenz_rust2::ArchiveWriter<BufWriter<File>>>),
+    SevenZip(Box<sevenz_rust2::ArchiveWriter<BufWriter<PacedFile>>>),
 }
 
 const ZSTD_LEVEL: i32 = 3;
@@ -713,7 +784,7 @@ const FILE_ATTRIBUTE_UNIX_EXTENSION: u32 = 0x8000;
 
 impl Sink {
     fn create(format: ArchiveFormat, file: File) -> io::Result<Self> {
-        let out = BufWriter::new(file);
+        let out = BufWriter::new(PacedFile(file));
         Ok(match format {
             ArchiveFormat::Zip => Self::Zip(Box::new(zip::ZipWriter::new(out))),
             ArchiveFormat::Tar => Self::Tar(Box::new(tar::Builder::new(TarOut::Plain(out)))),
@@ -791,11 +862,13 @@ impl Sink {
                 .finish()
                 .map_err(zip_error)?
                 .into_inner()
+                .map(|paced| paced.0)
                 .map_err(io::IntoInnerError::into_error),
             Self::Tar(builder) => (*builder).into_inner()?.finish(),
             Self::SevenZip(writer) => (*writer)
                 .finish()?
                 .into_inner()
+                .map(|paced| paced.0)
                 .map_err(io::IntoInnerError::into_error),
         }
     }
@@ -883,6 +956,8 @@ fn describe_sevenz(
     }
 }
 
+#[cfg(test)]
+mod bytes_tests;
 #[cfg(test)]
 mod pack_named_tests;
 #[cfg(test)]

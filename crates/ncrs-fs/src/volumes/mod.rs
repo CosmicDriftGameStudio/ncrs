@@ -8,15 +8,38 @@
 //! `~/Library/CloudStorage`, `/proc/mounts`, `read_link`) and checks nothing
 //! about what it finds. Whether a volume can be entered is found out by the
 //! directory read the choice starts, which reports an error like any other.
+//! The one exception is GNOME's `$XDG_RUNTIME_DIR/gvfs` on Linux: a FUSE
+//! directory whose `read_dir` can hang like a `stat`, so it is read on its own
+//! thread with a time limit and left out when the limit is missed.
 
 use std::path::{Path, PathBuf};
 
 use super::home_dir;
 
+#[cfg(any(target_os = "linux", test))]
+mod linux;
+
+/// A drive that is plugged in but not mounted, like `/dev/sdb1`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockDevice(PathBuf);
+
+impl BlockDevice {
+    pub fn new(path: impl Into<PathBuf>) -> Self {
+        Self(path.into())
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Volume {
     pub name: String,
+    /// Where the volume is mounted; the device itself while `unmounted` is set.
     pub path: PathBuf,
+    /// The device to mount before the volume can be opened.
+    pub unmounted: Option<BlockDevice>,
 }
 
 impl Volume {
@@ -24,6 +47,17 @@ impl Volume {
         Self {
             name: name.into(),
             path: path.into(),
+            unmounted: None,
+        }
+    }
+
+    /// A drive that is plugged in and has to be mounted first.
+    #[cfg(any(target_os = "linux", test))]
+    fn unmounted_device(name: impl Into<String>, device: BlockDevice) -> Self {
+        Self {
+            name: name.into(),
+            path: device.path().to_path_buf(),
+            unmounted: Some(device),
         }
     }
 
@@ -31,7 +65,7 @@ impl Volume {
     #[cfg(any(target_os = "linux", test))]
     fn named_by_path(path: PathBuf) -> Self {
         let name = last_component(&path).unwrap_or_else(|| path.to_string_lossy().into_owned());
-        Self { name, path }
+        Self::new(name, path)
     }
 }
 
@@ -78,12 +112,24 @@ fn platform_volumes() -> Vec<Volume> {
 
 #[cfg(target_os = "linux")]
 fn platform_volumes() -> Vec<Volume> {
-    let mounts = std::fs::read(MOUNTS_FILE)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .unwrap_or_default();
     let mut volumes = vec![Volume::new("/", "/"), home_volume()];
-    volumes.extend(mounted_volumes(&mounts));
+    volumes.extend(linux::platform_volumes());
     volumes
+}
+
+/// Mounts a plugged-in drive and returns where it is mounted. Blocks while
+/// the system asks for a password: call it off the UI thread. The error is
+/// the system's own text.
+#[cfg(target_os = "linux")]
+pub fn mount_block_device(device: &BlockDevice) -> Result<PathBuf, String> {
+    linux::mount_block_device(device)
+}
+
+/// Only Linux offers drives that are not mounted, so this is never asked
+/// anywhere else.
+#[cfg(not(target_os = "linux"))]
+pub fn mount_block_device(device: &BlockDevice) -> Result<PathBuf, String> {
+    Err(device.path().display().to_string())
 }
 
 #[cfg(windows)]
@@ -270,57 +316,6 @@ fn mount_output() -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-#[cfg(target_os = "linux")]
-const MOUNTS_FILE: &str = "/proc/mounts";
-
-/// Mount points of removable media and manual mounts.
-#[cfg(any(target_os = "linux", test))]
-const MOUNT_PARENTS: [&str; 3] = ["/media", "/run/media", "/mnt"];
-
-/// The volumes among the lines of `/proc/mounts`: mount points under
-/// [`MOUNT_PARENTS`], sorted by name. Other mounts (`/proc`, `/sys`, bind
-/// mounts of system paths) are not places a user goes to.
-#[cfg(any(target_os = "linux", test))]
-fn mounted_volumes(mounts: &str) -> Vec<Volume> {
-    let mut volumes: Vec<Volume> = mounts
-        .lines()
-        .filter_map(|line| line.split_whitespace().nth(1))
-        .map(|field| PathBuf::from(unescape_mount_field(field)))
-        .filter(|path| MOUNT_PARENTS.iter().any(|parent| path.starts_with(parent)))
-        .map(Volume::named_by_path)
-        .collect();
-    volumes.sort_by_cached_key(|volume| volume.name.to_lowercase());
-    volumes
-}
-
-/// `/proc/mounts` writes a space, tab, newline or backslash in a path as a
-/// backslash and three octal digits (`\040`).
-#[cfg(any(target_os = "linux", test))]
-fn unescape_mount_field(field: &str) -> String {
-    let bytes = field.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while let Some(&byte) = bytes.get(index) {
-        let octal = bytes
-            .get(index + 1..index + 4)
-            .filter(|_| byte == b'\\')
-            .filter(|digits| digits.iter().all(|d| (b'0'..=b'7').contains(d)))
-            .and_then(|digits| std::str::from_utf8(digits).ok())
-            .and_then(|digits| u8::from_str_radix(digits, 8).ok());
-        match octal {
-            Some(value) => {
-                out.push(value);
-                index += 4;
-            }
-            None => {
-                out.push(byte);
-                index += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 // A failing assertion in a test is the signal, so `unwrap` belongs here; the
 // lint is meant for the production paths.
 #[cfg(test)]
@@ -332,27 +327,6 @@ mod tests {
             .iter()
             .map(|v| (v.name.as_str(), v.path.to_str().unwrap()))
             .collect()
-    }
-
-    #[test]
-    fn only_removable_and_manual_mounts_are_volumes() {
-        let mounts = "\
-sysfs /sys sysfs rw,nosuid 0 0
-/dev/nvme0n1p2 / ext4 rw 0 0
-/dev/sda1 /run/media/user/STICK vfat rw 0 0
-server:/share /mnt/nas nfs rw 0 0
-/dev/sdb1 /media/disk\\040two ext4 rw 0 0
-tmpfs /run/user/1000 tmpfs rw 0 0
-/dev/sdc1 /mnt2 ext4 rw 0 0
-";
-        assert_eq!(
-            pairs(&mounted_volumes(mounts)),
-            [
-                ("disk two", "/media/disk two"),
-                ("nas", "/mnt/nas"),
-                ("STICK", "/run/media/user/STICK"),
-            ]
-        );
     }
 
     #[test]
@@ -401,27 +375,6 @@ tmpfs /run/user/1000 tmpfs rw 0 0
     #[test]
     fn a_missing_cloud_storage_directory_lists_nothing() {
         assert!(cloud_storage_volumes(Path::new("/definitely/not/here")).is_empty());
-    }
-
-    #[test]
-    fn octal_escapes_are_decoded() {
-        assert_eq!(unescape_mount_field("/mnt/a\\040b"), "/mnt/a b");
-        assert_eq!(unescape_mount_field("/mnt/t\\011ab\\012"), "/mnt/t\tab\n");
-        assert_eq!(
-            unescape_mount_field("/mnt/back\\134slash"),
-            "/mnt/back\\slash"
-        );
-        // Not an escape: too short, or not octal.
-        assert_eq!(unescape_mount_field("/mnt/a\\04"), "/mnt/a\\04");
-        assert_eq!(unescape_mount_field("/mnt/a\\089"), "/mnt/a\\089");
-        // Multi-byte UTF-8 is written as plain bytes, escapes are decoded as bytes.
-        assert_eq!(unescape_mount_field("/mnt/Gr\u{fc}n"), "/mnt/Gr\u{fc}n");
-        assert_eq!(unescape_mount_field("/mnt/Gr\\303\\274n"), "/mnt/Gr\u{fc}n");
-    }
-
-    #[test]
-    fn mounts_without_a_second_field_are_skipped() {
-        assert!(mounted_volumes("garbage\n\n").is_empty());
     }
 
     #[cfg(unix)]

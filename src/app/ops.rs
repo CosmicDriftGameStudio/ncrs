@@ -10,7 +10,7 @@ impl App {
             side,
             in_archive: self.panel(side).archive.is_some(),
         };
-        self.with_ops(|ops, ctx| ncrs_ops::open_delete(ops, request, ctx))
+        self.with_ops(|ops, _| ncrs_ops::open_delete(ops, request))
     }
 
     pub(in crate::app) fn confirm_delete(&mut self) -> Task<Message> {
@@ -40,7 +40,7 @@ impl App {
         &mut self,
         step: impl FnOnce(&mut ncrs_ops::Ops, &ncrs_ops::FlowCtx<'_>, &Panels) -> R,
     ) -> R {
-        let start_blocked = self.jobs.is_busy() || self.ops.is_busy();
+        let start_blocked = self.jobs.is_busy() || self.ops.is_busy() || self.ops.has_work_left();
         let transfer_dialog_open = self.ops.transfer_dialog.is_some();
         let permanent_delete_key = self
             .keymap
@@ -560,6 +560,15 @@ impl App {
     /// the cursor's.
     pub(in crate::app) fn trash_has_keys(&self) -> bool {
         self.ops.trash_view.is_some() && self.panels.active == self.ops.trash_side
+    }
+
+    /// Starts the next confirmed job once nothing runs. Called after every
+    /// message: the end of any job, whichever feature ran it, frees the queue.
+    pub(in crate::app) fn start_next_waiting_job(&mut self) -> Task<Message> {
+        if !self.ops.has_work_left() {
+            return Task::none();
+        }
+        self.with_ops(ncrs_ops::start_next_waiting)
     }
 
     fn show_busy_notice(&mut self) -> Task<Message> {

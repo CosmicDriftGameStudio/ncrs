@@ -6241,6 +6241,12 @@
       "de": "Esc bricht ab, Fertiges bleibt."
     },
     {
+      "key": "transfer.progress_hint_archive",
+      "context": "Hint in the footer of the progress dialog while one archive is written: the Escape key stops the job, and the half-written archive is thrown away. Starts with the key name, keep it.",
+      "en": "Esc cancels; no half-finished archive stays.",
+      "de": "Esc bricht ab, es bleibt kein halbes Archiv zurück."
+    },
+    {
       "key": "status.quick_fix_excluded",
       "context": "Status bar message after files were excluded from Hermes by the quick-fix menu. {count} is their number.",
       "en": "Excluded from Hermes: {count}",
@@ -16169,6 +16175,12 @@
       "context": "Reason in an error line: the disk has no space left. Short, no full stop.",
       "en": "the disk is full",
       "de": "der Datenträger ist voll"
+    },
+    {
+      "key": "io_reason.file_too_large",
+      "context": "Reason in an error line: the file system of the target takes no file this large (FAT32 on USB sticks ends at 4 GB). Short, no full stop.",
+      "en": "the file is too large for the target's file system (FAT32 ends at 4 GB)",
+      "de": "die Datei ist zu groß für das Dateisystem des Ziels (bei FAT32 ist bei 4 GB Schluss)"
     },
     {
       "key": "io_reason.read_only",
@@ -27095,6 +27107,168 @@
       "context": "Status bar at the right while the read errors page is open. {documents} is how many documents the index holds.",
       "en": "Index: {documents} documents read",
       "de": "Index: {documents} Dokumente gelesen"
+    },
+    {
+      "key": "status.job_queued",
+      "context": "Status bar notice after a copy, move, pack, unpack or delete was asked for while another job still runs: it waits in line and starts by itself.",
+      "en": "Queued; starts when the running job is done",
+      "de": "Eingereiht; startet, wenn der laufende Auftrag fertig ist"
+    },
+    {
+      "key": "transfer.error_no_space",
+      "context": "Reason shown in the copy and move dialog, the pack prompt or the status bar before anything is copied. {needed} and {free} are sizes such as 6.4 GB.",
+      "en": "Not enough space on the target: {needed} needed, {free} free",
+      "de": "Zu wenig Platz am Ziel: {needed} nötig, {free} frei"
+    },
+    {
+      "key": "transfer.error_file_too_large",
+      "context": "Reason shown in the copy and move dialog or the status bar before anything is copied. The target, usually a USB stick, is formatted with FAT32. {size} is the size of the largest selected file, such as 6.4 GB.",
+      "en": "The target is formatted with FAT32 and takes no file of 4 GB or more; the largest one here has {size}",
+      "de": "Das Ziel ist mit FAT32 formatiert und nimmt keine Datei ab 4 GB an; die größte hier hat {size}"
+    },
+    {
+      "key": "transfer.start_anyway",
+      "context": "Button of the copy and move dialog that replaces the start button after the dialog said the target has too little space. Starts all the same.",
+      "en": "Start anyway",
+      "de": "Trotzdem starten"
+    },
+    {
+      "key": "volumes.not_mounted",
+      "context": "Drive menu, second column: the drive is plugged in but not mounted yet; Enter mounts and opens it. Linux only.",
+      "en": "not mounted",
+      "de": "nicht eingehängt"
+    },
+    {
+      "key": "volumes.error_mount",
+      "context": "Status bar error after Enter on a drive that is not mounted. {name} is the drive, {reason} the text of the system.",
+      "en": "{name} could not be mounted: {reason}",
+      "de": "{name} ließ sich nicht einhängen: {reason}"
+    },
+    {
+      "key": "queue.title",
+      "context": "Title of the dialog that lists the running file job and the jobs that wait behind it. Opened from the status bar or the command list.",
+      "en": "Queue",
+      "de": "Warteschlange"
+    },
+    {
+      "key": "queue.running",
+      "context": "Heading in the queue dialog above the job that runs.",
+      "en": "Running",
+      "de": "Läuft gerade"
+    },
+    {
+      "key": "queue.waiting",
+      "context": "Heading in the queue dialog above the list of jobs that wait.",
+      "en": "Waiting",
+      "de": "Wartet"
+    },
+    {
+      "key": "queue.nothing_runs",
+      "context": "Queue dialog, in place of the running job when there is none.",
+      "en": "Nothing is running.",
+      "de": "Gerade läuft nichts."
+    },
+    {
+      "key": "queue.nothing_waits",
+      "context": "Queue dialog, in place of the list when no job waits.",
+      "en": "Nothing is waiting.",
+      "de": "Es wartet nichts."
+    },
+    {
+      "key": "queue.column_name",
+      "context": "Queue dialog, column title: the files a job works on.",
+      "en": "Files",
+      "de": "Dateien"
+    },
+    {
+      "key": "queue.column_action",
+      "context": "Queue dialog, column title: what the job does (copy, move, pack, unpack, delete).",
+      "en": "Job",
+      "de": "Auftrag"
+    },
+    {
+      "key": "queue.column_target",
+      "context": "Queue dialog, column title: the folder or archive the job writes to.",
+      "en": "Target",
+      "de": "Ziel"
+    },
+    {
+      "key": "queue.names_more",
+      "context": "Queue dialog, the files of a job with several: {name} is the first one, {count} how many follow (one or more).",
+      "en": "{name} + {count} more",
+      "de": "{name} + {count} weitere"
+    },
+    {
+      "key": "queue.pack",
+      "context": "Queue dialog, column of what a job does: pack files into an archive.",
+      "en": "Pack",
+      "de": "Packen"
+    },
+    {
+      "key": "queue.extract",
+      "context": "Queue dialog, column of what a job does: unpack archives.",
+      "en": "Extract",
+      "de": "Entpacken"
+    },
+    {
+      "key": "queue.delete",
+      "context": "Queue dialog, column of what a job does: move files to the trash.",
+      "en": "Delete",
+      "de": "Löschen"
+    },
+    {
+      "key": "queue.delete_for_good",
+      "context": "Queue dialog, column of what a job does: delete without the trash.",
+      "en": "Delete for good",
+      "de": "Endgültig löschen"
+    },
+    {
+      "key": "queue.earlier",
+      "context": "Button of the queue dialog: the selected waiting job runs one place earlier.",
+      "en": "Run earlier",
+      "de": "Früher"
+    },
+    {
+      "key": "queue.later",
+      "context": "Button of the queue dialog: the selected waiting job runs one place later.",
+      "en": "Run later",
+      "de": "Später"
+    },
+    {
+      "key": "queue.remove",
+      "context": "Button of the queue dialog: takes the selected waiting job out of the queue; it has not started, so nothing was changed.",
+      "en": "Remove from queue",
+      "de": "Herausnehmen"
+    },
+    {
+      "key": "queue.stop",
+      "context": "Button of the queue dialog while the running job is selected: stops it.",
+      "en": "Stop",
+      "de": "Anhalten"
+    },
+    {
+      "key": "queue.hint_select",
+      "context": "Footer of the queue dialog, after the arrow keys: moves through the jobs.",
+      "en": "select",
+      "de": "auswählen"
+    },
+    {
+      "key": "queue.hint_shift",
+      "context": "Footer of the queue dialog, after Shift and the arrow keys: changes the order of the waiting jobs.",
+      "en": "change order",
+      "de": "umsortieren"
+    },
+    {
+      "key": "queue.hint_remove",
+      "context": "Footer of the queue dialog, after the Backspace key: takes a waiting job out, stops the running one.",
+      "en": "remove or stop",
+      "de": "herausnehmen oder anhalten"
+    },
+    {
+      "key": "action.show_queue",
+      "context": "Command that opens the dialog with the running file job and the jobs that wait behind it.",
+      "en": "Show queue",
+      "de": "Warteschlange zeigen"
     }
   ]
 }

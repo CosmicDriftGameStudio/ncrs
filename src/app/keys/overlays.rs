@@ -1,5 +1,6 @@
 use crate::app::*;
 use crate::messages::{MenuMessage, StoreMessage};
+use ncrs_ops::QueueMessage;
 
 /// Which keys the open delete dialog answers to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -155,6 +156,28 @@ pub(in crate::app) fn transfer_overlay_key(
         TransferOverlayKey::AbortJob => Message::Ops(OpsMessage::AbortJob),
         TransferOverlayKey::Quit => Message::Quit,
     })
+}
+
+/// The keys of the list of waiting jobs. Of the bindings only quitting and the
+/// key that opened it, which closes it again, reach past it.
+pub(in crate::app) fn queue_mask_key(
+    prompt: &PromptKeyState,
+    key: &Key,
+    key_modifiers: Modifiers,
+    scope: KeyScope,
+) -> Option<Message> {
+    let queue = |message| Message::Ops(OpsMessage::Queue(message));
+    ncrs_ops::keys::queue_key(key, key_modifiers)
+        .map(queue)
+        .or_else(
+            || match bound_message(&prompt.keymap, key, key_modifiers, scope)? {
+                Message::Quit => Some(Message::Quit),
+                Message::Ops(OpsMessage::Queue(QueueMessage::Open)) => {
+                    Some(queue(QueueMessage::Close))
+                }
+                _ => None,
+            },
+        )
 }
 
 pub(in crate::app) fn context_menu_key(prompt: &PromptKeyState, key: &Key) -> Option<Message> {

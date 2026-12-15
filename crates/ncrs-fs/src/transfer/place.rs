@@ -198,6 +198,7 @@ impl<S: Source, P: Progress> Run<'_, S, P> {
             let (items, bytes) = count_items(source, self.progress)?;
             self.total = items;
             self.progress.bytes_known(bytes);
+            self.progress.items_known(items);
         }
         Ok(())
     }
@@ -594,7 +595,7 @@ fn remove_path(path: &Path) -> io::Result<()> {
 
 /// How many items a directory holds, including the directories themselves.
 /// A file counts as one. The bytes are those of regular files; a link has none.
-fn count_items<P: Progress>(path: &Path, progress: &mut P) -> io::Result<(usize, u64)> {
+pub fn count_items<P: Progress>(path: &Path, progress: &mut P) -> io::Result<(usize, u64)> {
     progress.keep_going()?;
     let Ok(meta) = std::fs::symlink_metadata(path) else {
         return Ok((0, 0));
@@ -732,6 +733,7 @@ fn copy_in_chunks<P: Progress>(
             Err(e) => return Err(e),
         };
         to.write_all(buffer.get(..read).unwrap_or_default())?;
+        crate::flush::keep_pace(to, read as u64)?;
         progress.wrote(read as u64)?;
     }
 }

@@ -51,7 +51,7 @@ impl App {
                     side,
                     in_archive: false,
                 };
-                self.with_ops(|ops, ctx| ncrs_ops::open_delete(ops, request, ctx))
+                self.with_ops(|ops, _| ncrs_ops::open_delete(ops, request))
             }
         }
     }

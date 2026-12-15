@@ -4,6 +4,7 @@ pub mod archive;
 mod delete;
 mod entry_read;
 pub mod flat_names;
+pub mod flush;
 mod folder_size;
 pub mod folder_watch;
 #[cfg(any(all(feature = "sandbox", target_os = "macos"), test))]
@@ -74,4 +75,4 @@ pub use terminal::{
 pub use trash_journal::{FolderBackend, JournaledTrash};
 pub use typed_path::{locate, resolve as resolve_typed_path, Destination, PathProblem};
 pub use user_machine::{forbid_user_machine_in_tests, user_machine_is_off_limits};
-pub use volumes::{list_volumes, Volume};
+pub use volumes::{list_volumes, mount_block_device, BlockDevice, Volume};

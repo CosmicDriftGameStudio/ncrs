@@ -77,6 +77,38 @@ async fn the_last_tick_is_the_finished_one() {
     );
 }
 
+/// A single large file sends byte ticks before it is done; each of them
+/// already knows there is one file, or the mask reads "Counting files".
+#[tokio::test]
+async fn the_byte_ticks_of_one_file_know_its_count() {
+    let dir = scratch("one-file");
+    let src = dir.path().join("big.bin");
+    let dst = dir.path().join("dst");
+    fs::write(&src, vec![7; 4 * 1024 * 1024]).unwrap();
+    fs::create_dir_all(&dst).unwrap();
+
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    run_reporting(
+        &src,
+        &dst,
+        ncrs_core::TransferKind::Copy,
+        OnConflict::Fail,
+        &tx,
+    )
+    .unwrap();
+
+    let ticks: Vec<Tick> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+    assert!(ticks.iter().any(|tick| tick.bytes_done > 0), "no byte tick");
+    assert!(
+        ticks.iter().all(|tick| tick.total == 1),
+        "{:?}",
+        ticks
+            .iter()
+            .map(|tick| (tick.done, tick.total, tick.bytes_done))
+            .collect::<Vec<_>>()
+    );
+}
+
 #[test]
 fn a_flood_of_small_steps_sends_few_ticks_and_the_finished_one() {
     let (tx, mut rx) = mpsc::unbounded_channel();
@@ -172,8 +204,15 @@ async fn a_source_inside_an_archive_is_copied_out_with_progress() {
 
     assert_eq!(done, 1);
     assert_eq!(fs::read(dst.join("doc.txt")).unwrap(), b"content");
-    let only = rx.try_recv().ok().map(|tick| (tick.done, tick.total));
-    assert_eq!(only, Some((1, 1)));
+    let ticks: Vec<_> = std::iter::from_fn(|| rx.try_recv().ok())
+        .map(|tick| (tick.done, tick.total, tick.bytes_done, tick.bytes_total))
+        .collect();
+    assert_eq!(
+        ticks.first(),
+        Some(&(0, 1, 7, 7)),
+        "bytes before the file is done"
+    );
+    assert_eq!(ticks.last(), Some(&(1, 1, 7, 7)));
     assert!(archive.is_file(), "the archive stays");
 }
 
@@ -216,4 +255,19 @@ async fn a_closed_channel_stops_a_copy_out_of_an_archive() {
 
     assert!(err.to_string().contains("app is gone"), "got {err}");
     assert_eq!(fs::read_dir(&dst).unwrap().count(), 0);
+}
+
+/// A file that grew while it was copied passes the total; every write after
+/// that would otherwise count as the last one and send a message.
+#[test]
+fn writes_past_the_total_are_still_held_back() {
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    let mut report = Reporting::new(&tx);
+    report.bytes_known(10);
+    for _ in 0..1000 {
+        report.wrote(10).unwrap();
+    }
+    report.wrote(u64::MAX).unwrap();
+    let ticks = std::iter::from_fn(|| rx.try_recv().ok()).count();
+    assert!(ticks < 100, "{ticks} messages for 1000 writes");
 }

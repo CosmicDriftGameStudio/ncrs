@@ -16,11 +16,11 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_jobs::{Job, JobKind};
 
 use crate::action::{Action, StartProgressJob};
-use crate::archive_flow::begin_copy_into_archive;
+use crate::archive_flow::{begin_copy_into_archive, with_archive_mask};
 use crate::conflict::KEEP_FOCUS;
 use crate::ctx::FlowCtx;
 use crate::decisions::{ConflictContext, Decisions};
-use crate::delete_flow::{actions, busy_notice, idle, with_front, Outcome};
+use crate::delete_flow::{actions, idle, with_front, Outcome};
 use crate::message::{ConflictChoice, OpsMessage};
 use crate::restore_flow::resume_restore;
 use crate::row_failure::RowFailure;
@@ -29,7 +29,8 @@ use crate::state::{Ops, PendingConflict, Transfer};
 use crate::transfer::pace::Pace;
 use crate::transfer::same_names::{overlap, Overlap, OVERLAP_BUDGET};
 use crate::transfer::view::BACKGROUND_FOCUS;
-use crate::transfer::Policy;
+use crate::transfer::{Policy, Scan};
+use crate::waiting::{enqueue, QueuedTransfer, Waiting};
 
 /// `name` in `folder`. A folder on a server is joined as text, because
 /// `Path::join` would put a backslash in on Windows.
@@ -56,24 +57,55 @@ pub fn refusal_text(lang: Language, refusal: fs::archive::SevenZipRefusal) -> St
     .to_owned()
 }
 
+/// What the dialog learned about the selection, kept for the job it starts.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct TransferFacts {
+    /// How many names the target had of the selection when it was confirmed.
+    pub same_names_total: usize,
+    /// What the dialog counted for the whole selection, if it did.
+    pub scan: Option<Scan>,
+    /// "Start anyway" was chosen after "not enough space".
+    pub skip_space: bool,
+}
+
 /// Starts a transfer whose target passed `transfer_dialog::validate`.
 pub fn start_validated_transfer(
     ops: &mut Ops,
     kind: TransferKind,
     sources: Vec<PathBuf>,
     target: PathBuf,
-    mut policy: Policy,
+    policy: Policy,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
-    ops.transfer_completed = false;
+    start_validated_transfer_with(
+        ops,
+        kind,
+        (sources, target),
+        policy,
+        TransferFacts::default(),
+        ctx,
+    )
+}
+
+/// [`start_validated_transfer`] with what the dialog counted. A transfer
+/// confirmed while a job runs or waits goes to the back of the queue.
+pub fn start_validated_transfer_with(
+    ops: &mut Ops,
+    kind: TransferKind,
+    (sources, target): (Vec<PathBuf>, PathBuf),
+    mut policy: Policy,
+    facts: TransferFacts,
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
+    let queued = ops.must_queue(ctx);
+    if !queued {
+        ops.transfer_completed = false;
+    }
     let needs_numbering = fs::flat_names::from_several_folders(&sources)
         && fs::flat_names::flat_names(&sources)
             .iter()
             .zip(&sources)
             .any(|(name, source)| name.as_deref() != source.file_name());
-    if ctx.jobs_busy {
-        return busy_notice(ctx);
-    }
     let into_archive = fs::archive::locate_in_archive(&target);
     // A server and an archive know only asking, overwriting and skipping.
     if !policy.works_everywhere()
@@ -82,13 +114,63 @@ pub fn start_validated_transfer(
         policy = Policy::Ask;
     }
     if needs_numbering && (into_archive.is_some() || RemotePath::parse(&target).is_some()) {
+        drop(ops.take_staging_of(&sources));
         let text = ctx.lang.text(Msg::StatusNumberingNeedsFolder).to_owned();
         return actions(vec![Action::ShowError(text)]);
     }
-    if let Some(location) = into_archive {
-        return begin_copy_into_archive(ops, location, sources, policy, ctx);
+    let staging = ops.take_staging_of(&sources);
+    let job = QueuedTransfer {
+        kind,
+        sources,
+        target,
+        policy,
+        targets: Vec::new(),
+        facts,
+        source_side: ctx.source_side,
+        staging,
+    };
+    if queued {
+        return enqueue(ops, Waiting::Transfer(job), ctx);
     }
-    begin_transfer(ops, kind, sources, target, policy, ctx)
+    start_checked(ops, job, true, ctx)
+}
+
+/// Starts a transfer that is cleared to run now: into an archive, one write,
+/// otherwise the rows. `show_mask` is off for a job the queue starts.
+pub fn start_checked(
+    ops: &mut Ops,
+    job: QueuedTransfer,
+    show_mask: bool,
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
+    let QueuedTransfer {
+        kind,
+        sources,
+        target,
+        policy,
+        targets,
+        facts,
+        source_side,
+        staging,
+    } = job;
+    if staging.is_some() {
+        ops.paste_staging = staging;
+    }
+    if !targets.is_empty() {
+        return launch_rows(ops, (sources, targets), target, policy, show_mask, ctx);
+    }
+    ops.transfer_completed = false;
+    ops.same_names_total = facts.same_names_total;
+    ops.transfer_scan_bytes = facts.scan.map(|scan| scan.bytes);
+    if let Some(location) = fs::archive::locate_in_archive(&target) {
+        let started = begin_copy_into_archive(ops, location, sources, policy, source_side, ctx);
+        return if show_mask {
+            with_archive_mask(ops, started)
+        } else {
+            started
+        };
+    }
+    begin_transfer_with(ops, kind, sources, target, policy, show_mask, ctx)
 }
 
 /// Starts the first row of a confirmed transfer and shows its progress.
@@ -98,6 +180,18 @@ pub fn begin_transfer(
     sources: Vec<PathBuf>,
     target: PathBuf,
     policy: Policy,
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
+    begin_transfer_with(ops, kind, sources, target, policy, true, ctx)
+}
+
+fn begin_transfer_with(
+    ops: &mut Ops,
+    kind: TransferKind,
+    sources: Vec<PathBuf>,
+    target: PathBuf,
+    policy: Policy,
+    show_mask: bool,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
     let names = if fs::flat_names::from_several_folders(&sources) {
@@ -115,7 +209,7 @@ pub fn begin_transfer(
         names,
         targets: Vec::new(),
     };
-    launch(ops, transfer, policy, ctx)
+    launch(ops, transfer, policy, show_mask, ctx)
 }
 
 /// Copies each source into its own folder, as a sync wants. Files that come
@@ -126,8 +220,8 @@ pub fn start_rows_transfer(
     policy: Policy,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
-    ops.transfer_completed = false;
     let Some(first_target) = rows.first().map(|(_, target)| target.clone()) else {
+        ops.transfer_completed = false;
         return idle();
     };
     let (sources, targets): (Vec<_>, Vec<_>) = rows.into_iter().unzip();
@@ -142,26 +236,54 @@ pub fn start_rows_transfer(
             ctx,
         );
     }
-    if ctx.jobs_busy {
-        return busy_notice(ctx);
+    if ops.must_queue(ctx) {
+        let job = QueuedTransfer {
+            kind: TransferKind::Copy,
+            sources,
+            target: first_target,
+            policy,
+            targets,
+            facts: TransferFacts::default(),
+            source_side: ctx.source_side,
+            staging: None,
+        };
+        return enqueue(ops, Waiting::Transfer(job), ctx);
     }
+    launch_rows(ops, (sources, targets), first_target, policy, true, ctx)
+}
+
+/// Starts a sync's rows, each into its own folder.
+fn launch_rows(
+    ops: &mut Ops,
+    (sources, targets): (Vec<PathBuf>, Vec<PathBuf>),
+    target: PathBuf,
+    policy: Policy,
+    show_mask: bool,
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
     let transfer = Transfer {
         kind: TransferKind::Copy,
         sources,
-        target: first_target,
+        target,
         names: Vec::new(),
         targets,
     };
-    launch(ops, transfer, policy, ctx)
+    launch(ops, transfer, policy, show_mask, ctx)
 }
 
-fn launch(ops: &mut Ops, transfer: Transfer, policy: Policy, ctx: &FlowCtx<'_>) -> Outcome {
+fn launch(
+    ops: &mut Ops,
+    transfer: Transfer,
+    policy: Policy,
+    show_mask: bool,
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
     ops.transfer_completed = false;
     ops.transfer_skipped.clear();
     ops.transfer = Some(transfer.clone());
     ops.conflict_rule = policy.standing_rule();
     ops.bump_generation();
-    ops.transfer_mask_visible = true;
+    ops.transfer_mask_visible = show_mask;
     ops.transfer_rows_done = 0;
     ops.decisions = Decisions::default();
     ops.conflict_context = ConflictContext::default();
@@ -169,10 +291,12 @@ fn launch(ops: &mut Ops, transfer: Transfer, policy: Policy, ctx: &FlowCtx<'_>) 
     ops.transfer_row_bytes = 0;
     ops.transfer_tick = None;
     ops.transfer_pace = Some(Pace::start(Instant::now()));
-    with_front(
-        Action::FocusDialogButton(BACKGROUND_FOCUS),
-        run_from(ops, transfer, 0, policy.on_conflict(), ctx),
-    )
+    let started = run_from(ops, transfer, 0, policy.on_conflict(), ctx);
+    if show_mask {
+        with_front(Action::FocusDialogButton(BACKGROUND_FOCUS), started)
+    } else {
+        started
+    }
 }
 
 /// Runs the rows from `index`, on the blocking pool, reporting progress.
@@ -191,6 +315,7 @@ fn run_from(
         return end_transfer(ops, ctx.lang);
     };
 
+    let is_last_row = index + 1 == transfer.sources.len();
     let generation = ops.generation;
     let target = transfer.target_of(index).to_path_buf();
     let name_in_target = transfer.name_in_target(index);
@@ -219,7 +344,7 @@ fn run_from(
                     // Reports as it goes, so the bar moves during a long
                     // copy rather than jumping at the end.
                     let mut report = fs::transfer::Reporting::new(&progress_tx);
-                    let result = match renamed {
+                    let copied = match renamed {
                         Some(name) => fs::transfer::run_as_with(
                             &from,
                             &to.join(name),
@@ -240,6 +365,14 @@ fn run_from(
                             fs::transfer::run_with(&from, &to, kind, conflict, &mut report)
                         }),
                     };
+                    // "Done" must mean done: what is left in memory goes to the
+                    // drive before the last row is reported.
+                    let on_drive = if is_last_row {
+                        fs::flush::finish_drive(&to)
+                    } else {
+                        Ok(())
+                    };
+                    let result = copied.and_then(|items| on_drive.map(|()| items));
                     (result, report.take_skipped())
                 }
             }),
@@ -313,24 +446,8 @@ pub fn transfer_row_done(
         // a hard failure. The dialog names the file itself, so the reason
         // travels no further; it stays in the payload for the status line.
         Err(RowFailure::Conflict(_reason)) => {
-            ops.conflict_folder = folder_onto_folder(&transfer, index);
-            ops.conflict_context = ConflictContext {
-                total: ops.same_names_total,
-                overlap: None,
-                overlap_missing: ops.conflict_folder,
-                list_open: false,
-                keep_both_name: keep_both_name(&transfer, index),
-            };
-            let walk = ops
-                .conflict_folder
-                .then(|| overlap_task(&transfer, index, ops.generation));
-            ops.pending_conflict = Some(PendingConflict { transfer, index });
-            let (_none, asked) = actions(vec![
-                Action::FocusDialogButton(KEEP_FOCUS),
-                // Else the dialog would be asked behind the box.
-                Action::CloseQuickOpenAndPalette,
-            ]);
-            (walk.unwrap_or_else(Task::none), asked)
+            ops.held_conflict = Some(PendingConflict { transfer, index });
+            ask_held_conflict(ops)
         }
         // Rows before this one are already done, so the panels are reloaded
         // to show them.
@@ -353,6 +470,36 @@ pub fn transfer_row_done(
     let mut asked = finished;
     asked.extend(rest);
     (task, asked)
+}
+
+/// Asks about the name a transfer stopped at. While another dialog of the file
+/// operations is up the question waits: it would cover that dialog and take
+/// the Enter meant for it.
+pub fn ask_held_conflict(ops: &mut Ops) -> Outcome {
+    if ops.dialog_is_open() {
+        return idle();
+    }
+    let Some(PendingConflict { transfer, index }) = ops.held_conflict.take() else {
+        return idle();
+    };
+    ops.conflict_folder = folder_onto_folder(&transfer, index);
+    ops.conflict_context = ConflictContext {
+        total: ops.same_names_total,
+        overlap: None,
+        overlap_missing: ops.conflict_folder,
+        list_open: false,
+        keep_both_name: keep_both_name(&transfer, index),
+    };
+    let walk = ops
+        .conflict_folder
+        .then(|| overlap_task(&transfer, index, ops.generation));
+    ops.pending_conflict = Some(PendingConflict { transfer, index });
+    let asked = vec![
+        Action::FocusDialogButton(KEEP_FOCUS),
+        // Else the dialog would be asked behind the box.
+        Action::CloseQuickOpenAndPalette,
+    ];
+    (walk.unwrap_or_else(Task::none), asked)
 }
 
 /// Whether the row at `index` is a folder going onto a folder, which an
@@ -475,6 +622,7 @@ pub fn answer_conflict(ops: &mut Ops, clicked: ConflictChoice, ctx: &FlowCtx<'_>
 /// the target and rows before a failure or a cancel are already done.
 pub fn end_transfer(ops: &mut Ops, lang: Language) -> Outcome {
     ops.transfer = None;
+    ops.held_conflict = None;
     // A pasted clipboard file was staged only to be copied; it must not outlive the copy.
     ops.paste_staging = None;
     ops.transfer_mask_visible = false;
@@ -496,37 +644,8 @@ pub fn end_transfer(ops: &mut Ops, lang: Language) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::with_ctx;
     use ncrs_core::PanelSide;
-    use ncrs_fs::remote::session::Pool;
-    use ncrs_fs::remote::KnownHostsFiles;
-
-    fn with_ctx<R>(jobs_busy: bool, step: impl FnOnce(&FlowCtx<'_>) -> R) -> R {
-        let trash = fs::system_trash(None);
-        let sandbox = fs::SandboxAccess::inactive();
-        let remote = Arc::new(Pool::over_tcp(KnownHostsFiles::default()));
-        step(&FlowCtx {
-            lang: Language::default(),
-            trash: &trash,
-            trash_rows: 10,
-            jobs_busy,
-            start_blocked: false,
-            transfer_dialog_open: false,
-            has_job_error: false,
-            sandbox: &sandbox,
-            source_side: PanelSide::Left,
-            left_archive: None,
-            right_archive: None,
-            left_server: None,
-            right_server: None,
-            left_folder: PathBuf::new(),
-            right_folder: PathBuf::new(),
-            remote: &remote,
-            permanent_delete_key: None,
-            restore_last_key: None,
-            index: None,
-            model: None,
-        })
-    }
 
     fn transfer_of(source: PathBuf, target: PathBuf) -> Transfer {
         Transfer {
@@ -591,7 +710,7 @@ mod tests {
     }
 
     #[test]
-    fn a_transfer_asked_for_while_a_job_runs_is_refused_and_not_queued() {
+    fn a_transfer_asked_for_while_a_job_runs_is_queued_and_announced() {
         let from = tempfile::tempdir().unwrap();
         let to = tempfile::tempdir().unwrap();
         let mut ops = Ops::default();
@@ -608,11 +727,12 @@ mod tests {
         });
 
         assert!(ops.transfer.is_none());
+        assert_eq!(ops.waiting.len(), 1);
         assert!(matches!(asked.as_slice(), [Action::ShowNotice(_)]));
     }
 
     #[test]
-    fn a_refused_transfer_does_not_leave_the_last_completion_standing() {
+    fn a_queued_transfer_leaves_the_completion_of_the_running_one_alone() {
         let from = tempfile::tempdir().unwrap();
         let to = tempfile::tempdir().unwrap();
         let mut ops = Ops {
@@ -620,19 +740,6 @@ mod tests {
             ..Ops::default()
         };
 
-        drop(with_ctx(true, |ctx| {
-            start_validated_transfer(
-                &mut ops,
-                TransferKind::Copy,
-                vec![from.path().join("a.txt")],
-                to.path().to_owned(),
-                Policy::Ask,
-                ctx,
-            )
-        }));
-        assert!(!ops.transfer_completed);
-
-        ops.transfer_completed = true;
         drop(with_ctx(true, |ctx| {
             start_rows_transfer(
                 &mut ops,
@@ -644,7 +751,9 @@ mod tests {
                 ctx,
             )
         }));
-        assert!(!ops.transfer_completed);
+
+        assert!(ops.transfer_completed);
+        assert_eq!(ops.waiting.len(), 1);
     }
 
     #[test]

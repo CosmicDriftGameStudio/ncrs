@@ -35,7 +35,7 @@ mod volume;
 pub use platform::volume_serial_of;
 pub use processes::running_processes;
 pub use usage::{file_usage, FileUsage};
-pub use volume::volume_space;
+pub use volume::{largest_file, volume_space};
 
 /// A process, by id and executable name.
 #[derive(Debug, Clone, PartialEq, Eq)]

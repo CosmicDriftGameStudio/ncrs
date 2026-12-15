@@ -247,7 +247,10 @@ impl App {
                     );
                     impl std::hash::Hash for ProgressStream {
                         fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
-                            "ncrs-progress".hash(state);
+                            // A new channel must replace the old stream, else
+                            // the ticks of a job started right after an abort
+                            // are never read.
+                            Arc::as_ptr(&self.0).hash(state);
                         }
                     }
                     // The stream yields ticks; the app speaks messages, so

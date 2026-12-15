@@ -254,6 +254,7 @@ impl App {
                 )
                 .map(Message::from),
             ),
+            Modal::Queue => scrim(self.queue_mask_view()?),
             Modal::QuickOpen => scrim(
                 quick_open_ui::view(self.quick_open.as_ref()?, window, lang, palette)
                     .map(Message::QuickOpen),
@@ -330,6 +331,43 @@ impl App {
 }
 
 impl App {
+    /// The list of the running and the waiting jobs.
+    fn queue_mask_view(&self) -> Option<Element<'_, Message>> {
+        let job = self.jobs.running().and_then(|_| self.job_status());
+        let counted = job.as_ref().map(|shown| {
+            fill_template(
+                self.lang.text(Msg::JobProgress),
+                &[
+                    ("{done}", &shown.done.to_string()),
+                    ("{total}", &shown.total.to_string()),
+                ],
+            )
+        });
+        let running = job.as_ref().map(|shown| ncrs_ops::queue::view::Running {
+            // The label of a permissions change carries its counter.
+            label: shown.label.split('{').next().unwrap_or_default().trim(),
+            fraction: shown.fraction.unwrap_or(if shown.total == 0 {
+                0.0
+            } else {
+                shown.done as f32 / shown.total as f32
+            }),
+            detail: shown
+                .detail
+                .as_deref()
+                .or(counted.as_deref())
+                .unwrap_or_default(),
+        });
+        ncrs_ops::queue::view::view(
+            &self.ops,
+            running,
+            self.window_size,
+            &self.home,
+            self.lang,
+            &self.palette,
+        )
+        .map(|mask| mask.map(Message::from))
+    }
+
     /// The keys of the copy, conflict and progress masks as they are bound.
     fn transfer_keys(&self) -> ncrs_ops::keys::TransferKeys {
         let keymap = Arc::clone(&self.keymap);

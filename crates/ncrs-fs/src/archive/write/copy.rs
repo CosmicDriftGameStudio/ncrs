@@ -1,6 +1,5 @@
 //! Carrying the entries of the old archive over into the new one.
 
-use std::fs::File;
 use std::io::{self, BufWriter, Read};
 use std::path::Path;
 
@@ -9,6 +8,7 @@ use super::super::names::safe_components;
 use super::super::sevenz;
 use super::super::ArchiveFormat;
 use super::{Job, Selector, Sink, TarOut, Watched};
+use crate::flush::PacedFile;
 
 pub(in crate::archive::write) fn copy_original(
     archive: &Path,
@@ -28,7 +28,7 @@ pub(in crate::archive::write) fn copy_original(
 /// interrupted by a cancel until it is through.
 fn copy_zip(
     archive: &Path,
-    writer: &mut zip::ZipWriter<BufWriter<File>>,
+    writer: &mut zip::ZipWriter<BufWriter<PacedFile>>,
     job: &mut Job,
     selector: &mut Selector,
 ) -> io::Result<()> {
@@ -39,11 +39,17 @@ fn copy_zip(
     for position in 0..zip.len() {
         job.progress.keep_going()?;
         let entry = zip.by_index_raw(position).map_err(zip_error)?;
-        let components = entry.name().ok().and_then(|name| safe_components(&name));
+        let name = entry.name().ok().map(|name| String::from(&*name));
+        let components = name.as_deref().and_then(safe_components);
+        let size = if entry.is_dir() { 0 } else { entry.size() };
         if selector.keeps(components.as_deref()) {
+            job.progress
+                .current(name.as_deref().unwrap_or_default(), size);
             writer.raw_copy_file(entry).map_err(zip_error)?;
             job.step()?;
         }
+        // Dropped entries count too: the total is that of the whole old archive.
+        job.progress.wrote(size)?;
     }
     Ok(())
 }
@@ -105,6 +111,7 @@ fn copy_tar(
             ));
         }
         if !selector.keeps(components.as_deref()) {
+            job.progress.wrote(entry.size())?;
             continue;
         }
         if kind == tar::EntryType::GNUSparse {
@@ -151,8 +158,10 @@ fn copy_tar(
             _ => {
                 let size = entry.size();
                 header.set_size(size);
+                job.progress.current(&path.to_string_lossy(), size);
                 let mut watched = Watched::new((&mut entry).take(size), &mut *job.progress);
                 builder.append_data(&mut header, &path, &mut watched)?;
+                watched.report_rest()?;
             }
         }
         job.step()?;
@@ -162,7 +171,7 @@ fn copy_tar(
 
 fn copy_sevenz(
     archive: &Path,
-    writer: &mut sevenz_rust2::ArchiveWriter<BufWriter<File>>,
+    writer: &mut sevenz_rust2::ArchiveWriter<BufWriter<PacedFile>>,
     job: &mut Job,
     selector: &mut Selector,
 ) -> io::Result<()> {
@@ -179,21 +188,27 @@ fn copy_sevenz(
 fn copy_sevenz_entry(
     entry: &sevenz_rust2::ArchiveEntry,
     content: &mut dyn Read,
-    writer: &mut sevenz_rust2::ArchiveWriter<BufWriter<File>>,
+    writer: &mut sevenz_rust2::ArchiveWriter<BufWriter<PacedFile>>,
     job: &mut Job,
     selector: &mut Selector,
 ) -> io::Result<()> {
     job.progress.keep_going()?;
     let components = safe_components(entry.name());
-    let mut watched = Watched::new(content, &mut *job.progress);
-    if !selector.keeps(components.as_deref()) {
-        io::copy(&mut watched, &mut io::sink())?;
-        return Ok(());
+    let kept = selector.keeps(components.as_deref());
+    let has_data = entry.has_stream && !entry.is_directory;
+    if kept && has_data {
+        job.progress.current(entry.name(), entry.size());
     }
-    let data = (entry.has_stream && !entry.is_directory).then_some(&mut watched);
+    let mut watched = Watched::new(content, &mut *job.progress);
+    if !kept {
+        io::copy(&mut watched, &mut io::sink())?;
+        return watched.report_rest();
+    }
+    let data = has_data.then_some(&mut watched);
     writer
         .push_archive_entry(entry.clone(), data)
         .map_err(sevenz::io_error)?;
+    watched.report_rest()?;
     job.step()
 }
 

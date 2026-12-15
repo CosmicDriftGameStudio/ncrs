@@ -188,9 +188,7 @@ impl App {
                             side: self.panels.active,
                             theme_name: self.theme_name(),
                             job: self.job_status(),
-                            job_press: self.ops.transfer.is_some().then_some(Message::Ops(
-                                OpsMessage::TransferDialog(TransferDialogMessage::ShowProgress),
-                            )),
+                            job_press: self.job_press(),
                             filing: self.filing_badge(),
                             on_blocked_press: blocked_access_press(
                                 self.sandbox.active,

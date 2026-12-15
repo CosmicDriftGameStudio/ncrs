@@ -186,6 +186,8 @@ impl App {
         let was_open = self.open_pages();
         let repos_were_shown = self.repos_shown();
         let task = self.update_message(message);
+        // Whatever ended a job, this one included, lets the next waiting job go.
+        let queued = self.start_next_waiting_job();
         let compare = self.follow_compare();
         self.follow_opened_pages(was_open);
         let repos = if repos_were_shown {
@@ -204,7 +206,7 @@ impl App {
         self.publish_key_state();
         #[cfg(target_os = "macos")]
         native_menu::sync(self.lang, &self.keymap, self.menu_state());
-        Task::batch([task, compare, repos])
+        Task::batch([task, queued, compare, repos])
     }
 
     fn update_message(&mut self, message: Message) -> Task<Message> {
@@ -610,7 +612,10 @@ impl App {
                 native_menu::install(self.lang, &self.keymap, self.menu_state());
                 Task::none()
             }
-            Message::Quit if self.jobs.is_busy() && !self.ops.quit_confirmed => {
+            Message::Quit
+                if (self.jobs.is_busy() || self.ops.has_work_left())
+                    && !self.ops.quit_confirmed =>
+            {
                 self.ops.quit_dialog = true;
                 self.dialog_focus = ncrs_ops::quit_dialog::CANCEL_FOCUS;
                 Task::none()

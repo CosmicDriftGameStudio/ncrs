@@ -17,6 +17,7 @@ ncrs-fs = { path = "../ncrs-fs", version = "0.0.0" }
 ncrs-i18n = { path = "../ncrs-i18n", version = "0.0.0" }
 ncrs-index = { path = "../ncrs-index", version = "0.0.0" }
 ncrs-jobs = { path = "../ncrs-jobs", version = "0.0.0" }
+ncrs-os-probe = { path = "../ncrs-os-probe", version = "0.0.0" }
 ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0" }
 
 # The work of a flow runs on the blocking pool, as in the app.

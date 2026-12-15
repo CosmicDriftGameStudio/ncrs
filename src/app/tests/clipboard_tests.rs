@@ -224,7 +224,7 @@ async fn an_empty_clipboard_says_so() {
 }
 
 #[tokio::test]
-async fn a_paste_during_a_running_transfer_changes_nothing() {
+async fn a_paste_during_a_running_transfer_asks_for_its_name_and_leaves_the_transfer() {
     let mut case = pasting();
     case.app.read_clipboard = || Task::done(pasted_text());
     let running = Transfer {
@@ -236,11 +236,10 @@ async fn a_paste_during_a_running_transfer_changes_nothing() {
     };
     case.app.ops.transfer = Some(running.clone());
 
-    drop(case.app.update(Message::Paste));
+    deliver(&mut case.app, Message::Paste).await;
 
     assert_eq!(case.app.ops.transfer.as_ref(), Some(&running));
-    assert!(case.app.ops.prompt.is_none());
-    assert!(case.app.notice.is_some());
+    assert!(case.app.ops.prompt.is_some());
 }
 
 fn entry_at(path: PathBuf) -> FileEntry {

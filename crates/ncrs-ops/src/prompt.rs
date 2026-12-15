@@ -30,6 +30,11 @@ pub enum PromptProblem {
     ArchiveExists,
     ArchiveFolderMissing,
     ArchiveInsideSource,
+    /// The disk of the archive has less room than the files need.
+    NoSpace {
+        needed: u64,
+        free: u64,
+    },
 }
 
 /// What the prompt shows under the field.
@@ -321,6 +326,11 @@ impl Prompt {
         PackTargetCheck {
             target: self.archive_path(),
             sources: self.sources.clone(),
+            // Enter on a shown "not enough space" packs anyway.
+            skip_space: matches!(
+                self.error,
+                Some(PromptError::Problem(PromptProblem::NoSpace { .. }))
+            ),
         }
     }
 
@@ -336,10 +346,19 @@ impl Prompt {
 pub struct PackTargetCheck {
     target: PathBuf,
     sources: Vec<PathBuf>,
+    skip_space: bool,
 }
 
 impl PackTargetCheck {
     pub fn run(&self) -> Result<(), PromptProblem> {
+        self.run_with(&crate::transfer::space::free_on_disk)
+    }
+
+    /// [`Self::run`] with the free space of a disk given by `free`.
+    pub fn run_with(
+        &self,
+        free: &dyn Fn(&std::path::Path) -> std::io::Result<u64>,
+    ) -> Result<(), PromptProblem> {
         let Some(parent_folder) = self.target.parent().filter(|folder| folder.is_dir()) else {
             return Err(PromptProblem::ArchiveFolderMissing);
         };
@@ -356,7 +375,27 @@ impl PackTargetCheck {
         if std::fs::symlink_metadata(&self.target).is_ok() {
             return Err(PromptProblem::ArchiveExists);
         }
-        Ok(())
+        if self.skip_space {
+            return Ok(());
+        }
+        crate::transfer::space::check_space(
+            ncrs_core::TransferKind::Copy,
+            &self.sources,
+            &target_folder,
+            crate::transfer::Policy::Ask,
+            None,
+            free,
+        )
+        .map_err(|refusal| match refusal {
+            crate::transfer::Refusal::NoSpace {
+                needed,
+                free: available,
+            } => PromptProblem::NoSpace {
+                needed,
+                free: available,
+            },
+            _ => PromptProblem::ArchiveFolderMissing,
+        })
     }
 }
 

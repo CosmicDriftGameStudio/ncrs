@@ -548,6 +548,8 @@ pub struct PromptKeyState {
     pub transfer_dialog: bool,
     /// The progress mask of a transfer is up: Escape stops the job.
     pub transfer_progress: bool,
+    /// The list of the waiting jobs is up: the arrows move in it, Escape closes it.
+    pub queue_mask: bool,
     /// The permissions dialog is up: Escape closes it, Enter applies.
     pub permissions_dialog: bool,
     /// The batch rename dialog is up: Escape closes it, Enter renames.
@@ -728,6 +730,7 @@ impl Default for PromptKeyState {
             conflict_open: false,
             transfer_dialog: false,
             transfer_progress: false,
+            queue_mask: false,
             permissions_dialog: false,
             batch_rename_dialog: false,
             path_editing: false,

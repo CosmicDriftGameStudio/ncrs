@@ -96,6 +96,7 @@ fn modal_key(
         Modal::TransferDialog | Modal::Progress => {
             transfer_overlay_key(prompt, &key, key_modifiers, scope)
         }
+        Modal::Queue => queue_mask_key(prompt, &key, key_modifiers, scope),
         // The field takes the typing and Enter; Escape is `InputState`'s there
         // and here, so it closes the palette with a job running too. The
         // arrows are the entries'. Of the bindings only quitting and the

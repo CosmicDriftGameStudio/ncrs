@@ -12,6 +12,7 @@ use crate::batch_rename::state::BatchRenameMessage;
 use crate::message::{
     ConflictChoice, OpsMessage, PermissionsMessage, TransferDialogMessage, TrashMessage,
 };
+use crate::queue::QueueMessage;
 
 /// What the copy, conflict and progress views show of the keys, as they are
 /// bound, and how the target field hands them to the app before it types them.
@@ -160,6 +161,26 @@ pub fn transfer_overlay_key(
             Bound::ToggleLists => Some(TransferOverlayKey::ToggleLists),
             Bound::NextPolicy | Bound::Other => None,
         },
+    }
+}
+
+/// Keys while the queue is up: the arrows select, with Shift they change the
+/// order. Escape only closes it, the running job goes on.
+pub fn queue_key(key: &Key, modifiers: Modifiers) -> Option<QueueMessage> {
+    let shifts = modifiers == Modifiers::SHIFT;
+    if !shifts && !modifiers.is_empty() {
+        return None;
+    }
+    match key.as_ref() {
+        Key::Named(Named::ArrowUp) if shifts => Some(QueueMessage::Shift(-1)),
+        Key::Named(Named::ArrowDown) if shifts => Some(QueueMessage::Shift(1)),
+        Key::Named(Named::ArrowUp) => Some(QueueMessage::Move(-1)),
+        Key::Named(Named::ArrowDown) => Some(QueueMessage::Move(1)),
+        Key::Named(Named::Home) => Some(QueueMessage::First),
+        Key::Named(Named::End) => Some(QueueMessage::Last),
+        Key::Named(Named::Backspace | Named::Delete) => Some(QueueMessage::Remove),
+        Key::Named(Named::Escape | Named::Enter) => Some(QueueMessage::Close),
+        _ => None,
     }
 }
 

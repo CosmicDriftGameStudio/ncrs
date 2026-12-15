@@ -15,6 +15,7 @@ use crate::ctx::FlowCtx;
 use crate::delete::default_focus;
 use crate::message::OpsMessage;
 use crate::state::{Deletion, Ops};
+use crate::waiting::{enqueue, Waiting};
 
 /// What a flow gives back: the work to run and what it asks of the app.
 pub type Outcome = (Task<OpsMessage>, Vec<Action>);
@@ -54,8 +55,8 @@ pub struct DeleteRequest {
 
 /// F8 / Shift+F8: ask before deleting. Nothing to act on, or something else
 /// already holding the keyboard or the queue, means nothing happens.
-pub fn open_delete(ops: &mut Ops, request: DeleteRequest, ctx: &FlowCtx<'_>) -> Outcome {
-    if ctx.start_blocked || ops.delete_dialog.is_some() || request.sources.is_empty() {
+pub fn open_delete(ops: &mut Ops, request: DeleteRequest) -> Outcome {
+    if ops.is_busy() || ops.delete_dialog.is_some() || request.sources.is_empty() {
         return idle();
     }
     let permanent = request.permanent || request.in_archive;
@@ -108,6 +109,23 @@ pub fn confirm_delete(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
         return idle();
     };
     let in_archive = ctx.archive_of(deletion.side).map(Path::to_path_buf);
+    if ops.must_queue(ctx) {
+        let job = Waiting::Delete {
+            deletion,
+            archive: in_archive,
+        };
+        return enqueue(ops, job, ctx);
+    }
+    start_delete(ops, deletion, in_archive, ctx)
+}
+
+/// Starts a confirmed delete now, in `in_archive` when the entries are in one.
+pub fn start_delete(
+    ops: &mut Ops,
+    deletion: Deletion,
+    in_archive: Option<PathBuf>,
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
     if in_archive.is_some() || !deletion.permanent {
         ops.last_deletion.clear();
     }

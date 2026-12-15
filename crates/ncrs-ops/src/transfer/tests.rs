@@ -25,6 +25,7 @@ fn the_scan_counts_files_folders_and_bytes() {
             files: 3,
             folders: 2,
             bytes: 16,
+            largest: 10,
             unreadable: 0
         }
     );
@@ -428,6 +429,7 @@ fn the_scan_counts_what_is_inside_an_archive_source() {
             files: 2,
             folders: 1,
             bytes: 5,
+            largest: 0,
             unreadable: 0
         }
     );

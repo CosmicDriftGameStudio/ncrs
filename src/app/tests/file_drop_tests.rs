@@ -127,7 +127,7 @@ async fn a_taken_name_in_the_target_asks_what_to_do() {
 }
 
 #[tokio::test]
-async fn a_drop_during_a_running_transfer_says_so_and_changes_nothing() {
+async fn a_drop_during_a_running_transfer_waits_behind_it() {
     let mut case = dropping();
     let running = Transfer {
         kind: TransferKind::Move,
@@ -139,13 +139,25 @@ async fn a_drop_during_a_running_transfer_says_so_and_changes_nothing() {
     case.app.ops.transfer = Some(running.clone());
     let generation = drop_both(&mut case);
 
-    drop(
-        case.app
-            .update(Message::Ops(ncrs_ops::OpsMessage::DropSettled(generation))),
-    );
+    deliver(
+        &mut case.app,
+        Message::Ops(ncrs_ops::OpsMessage::DropSettled(generation)),
+    )
+    .await;
 
     assert_eq!(case.app.ops.transfer.as_ref(), Some(&running));
-    assert!(case.app.notice.is_some());
+    assert_eq!(case.app.ops.waiting.len(), 1);
+    assert!(!case.target.join("note.txt").exists());
+
+    // The running one is over: the drop goes ahead by itself.
+    case.app.ops.transfer = None;
+    deliver(
+        &mut case.app,
+        Message::ModifiersChanged(Modifiers::default()),
+    )
+    .await;
+    assert!(case.app.ops.waiting.is_empty());
+    assert!(case.target.join("note.txt").exists());
 }
 
 #[tokio::test]

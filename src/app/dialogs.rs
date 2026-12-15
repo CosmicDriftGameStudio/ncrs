@@ -411,6 +411,7 @@ impl App {
             || self.ops.delete_dialog.is_some()
             || self.ops.open_file_dialog.is_some()
             || self.ops.progress_mask_is_open()
+            || self.ops.queue_mask.is_some()
             || self.ops.quit_dialog
             || self.ops.permissions_dialog.is_some()
             || self.ops.batch_rename.is_some()
@@ -439,6 +440,7 @@ impl App {
             return Task::none();
         }
         self.ops.quit_confirmed = true;
+        self.ops.drop_waiting();
         let stopped = self.abort_job();
         Task::batch([stopped, self.quit_after_settings_page()])
     }

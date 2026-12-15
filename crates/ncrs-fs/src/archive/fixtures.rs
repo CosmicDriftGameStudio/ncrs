@@ -212,3 +212,49 @@ fn append<W: std::io::Write>(
     header.set_cksum();
     builder.append(&header, data).unwrap();
 }
+
+/// A `Progress` that records the byte calls, and can cancel once enough bytes
+/// were written.
+#[derive(Debug, Default)]
+pub struct Recorder {
+    pub known: Vec<u64>,
+    pub wrote: u64,
+    pub writes: usize,
+    pub current: Vec<(String, u64)>,
+    pub cancel_after: Option<u64>,
+}
+
+impl crate::transfer::Progress for Recorder {
+    fn advanced(&mut self, _done: usize, _total: usize) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn bytes_known(&mut self, total: u64) {
+        self.known.push(total);
+    }
+
+    fn wrote(&mut self, bytes: u64) -> std::io::Result<()> {
+        self.wrote += bytes;
+        self.writes += 1;
+        match self.cancel_after {
+            // Not `Interrupted`: `io::copy` tries again after that one.
+            Some(limit) if self.wrote >= limit => Err(std::io::Error::other("cancelled")),
+            _ => Ok(()),
+        }
+    }
+
+    fn current(&mut self, name: &str, size: u64) {
+        self.current.push((name.to_owned(), size));
+    }
+}
+
+/// Bytes that do not shrink to nothing when compressed, `len` of them.
+pub fn noise(len: usize) -> Vec<u8> {
+    let mut state: u32 = 0x9E37_79B9;
+    std::iter::repeat_with(|| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (state >> 16) as u8
+    })
+    .take(len)
+    .collect()
+}

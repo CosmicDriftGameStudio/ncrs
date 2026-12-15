@@ -70,7 +70,27 @@ pub fn refusal_text(refusal: Refusal, lang: Language) -> &'static str {
         Refusal::MoveToServer | Refusal::MoveFromServer => Msg::TransferErrorMoveRemote,
         Refusal::ServerToServer => Msg::TransferErrorServerToServer,
         Refusal::BadAddress => Msg::ErrorRemoteUrlInvalid,
+        Refusal::NoSpace { .. } => Msg::TransferErrorNoSpace,
+        Refusal::FileTooLarge { .. } => Msg::TransferErrorFileTooLarge,
     })
+}
+
+/// The refusal as shown: a template gets its numbers.
+pub fn refusal_message(refusal: Refusal, lang: Language) -> String {
+    match refusal {
+        Refusal::NoSpace { needed, free } => fill_template(
+            refusal_text(refusal, lang),
+            &[
+                ("{needed}", &format::size_shown(needed, lang)),
+                ("{free}", &format::size_shown(free, lang)),
+            ],
+        ),
+        Refusal::FileTooLarge { largest } => fill_template(
+            refusal_text(refusal, lang),
+            &[("{size}", &format::size_shown(largest, lang))],
+        ),
+        other => refusal_text(other, lang).to_owned(),
+    }
 }
 
 fn policy_text(policy: Policy, lang: Language) -> &'static str {
@@ -346,7 +366,7 @@ pub fn confirm<'a>(
     ]
     .spacing(spacing::XS);
     if let Some(refusal) = dialog.refusal() {
-        target = target.push(kit::error_line(refusal_text(refusal, lang), palette));
+        target = target.push(kit::error_line(refusal_message(refusal, lang), palette));
     }
     content = content.push(target);
 
@@ -401,7 +421,11 @@ pub fn confirm<'a>(
             palette,
         ),
         kit::enter_button(
-            title(kind, lang),
+            if matches!(dialog.refusal(), Some(Refusal::NoSpace { .. })) {
+                lang.text(Msg::TransferStartAnyway)
+            } else {
+                title(kind, lang)
+            },
             Some(send(TransferDialogMessage::Confirm)),
             Tone::Primary,
             palette,
@@ -414,7 +438,10 @@ pub fn confirm<'a>(
 /// What the progress mask shows of the running transfer.
 #[derive(Debug)]
 pub struct Progress<'a> {
-    pub kind: TransferKind,
+    /// What the mask is called: the job it shows.
+    pub title: Msg,
+    /// What Escape leaves behind.
+    pub abort_hint: Msg,
     pub target: &'a Path,
     pub done: usize,
     pub total: usize,
@@ -462,7 +489,7 @@ fn percent_text(shown: &Progress<'_>, fraction: f32, lang: Language) -> String {
     fill_template(lang.text(message), &pairs)
 }
 
-fn fraction_done(shown: &Progress<'_>) -> f32 {
+pub fn fraction_done(shown: &Progress<'_>) -> f32 {
     match shown.bytes_total {
         Some(total) => (shown.bytes_done as f64 / total as f64) as f32,
         None if shown.total == 0 => 0.0,
@@ -639,34 +666,24 @@ pub fn progress<'a>(
             kit::button(label, Some(message), tone, palette)
         }
     };
-    Frame::new(
-        lang.text(match shown.kind {
-            TransferKind::Copy => Msg::JobCopy,
-            TransferKind::Move => Msg::JobMove,
-        }),
-        content,
-        SIZE,
-        window,
-        lang,
-        palette,
-    )
-    .subtitle(fill_template(
-        lang.text(Msg::TransferProgressTo),
-        &[("{target}", &target)],
-    ))
-    .under_line(lang.text(Msg::TransferProgressHint))
-    .buttons(vec![
-        choice(
-            lang.text(Msg::TransferBackground),
-            send(TransferDialogMessage::Background),
-            BACKGROUND_FOCUS,
-        ),
-        choice(
-            lang.text(Msg::TransferAbort),
-            OpsMessage::AbortJob,
-            ABORT_FOCUS,
-        ),
-    ])
-    .on_close(send(TransferDialogMessage::Background))
-    .into_element()
+    Frame::new(lang.text(shown.title), content, SIZE, window, lang, palette)
+        .subtitle(fill_template(
+            lang.text(Msg::TransferProgressTo),
+            &[("{target}", &target)],
+        ))
+        .under_line(lang.text(shown.abort_hint))
+        .buttons(vec![
+            choice(
+                lang.text(Msg::TransferBackground),
+                send(TransferDialogMessage::Background),
+                BACKGROUND_FOCUS,
+            ),
+            choice(
+                lang.text(Msg::TransferAbort),
+                OpsMessage::AbortJob,
+                ABORT_FOCUS,
+            ),
+        ])
+        .on_close(send(TransferDialogMessage::Background))
+        .into_element()
 }

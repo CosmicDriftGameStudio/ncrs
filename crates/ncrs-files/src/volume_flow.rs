@@ -220,6 +220,37 @@ impl Panels {
         actions
     }
 
+    /// The mount of a plugged-in drive ended. A failure is shown in the status
+    /// bar. A success opens the drive in `side`, unless the user has moved
+    /// that panel since the mount started: then it stays where it is.
+    pub fn device_mounted(
+        &mut self,
+        side: PanelSide,
+        started_in: &Path,
+        name: &str,
+        result: Result<PathBuf, String>,
+        lang: Language,
+    ) -> Vec<Action> {
+        match result {
+            Err(reason) => vec![Action::ShowError(fill_template(
+                lang.text(Msg::VolumesErrorMount),
+                &[("{name}", name), ("{reason}", &reason)],
+            ))],
+            Ok(_) if self.panel(side).path != started_in => Vec::new(),
+            Ok(mount_point) => {
+                self.active = side;
+                vec![
+                    Action::ClearMessages,
+                    Action::Load {
+                        side,
+                        path: mount_point,
+                        select: None,
+                    },
+                ]
+            }
+        }
+    }
+
     /// Closes the menu and takes its panel to the highlighted drive, as any
     /// directory change does: a failing read shows its error in the status bar.
     pub fn go_to_selected_volume(&mut self, lang: Language) -> Vec<Action> {
@@ -241,6 +272,22 @@ impl Panels {
                     folder: row.folder.clone(),
                 },
             }];
+        }
+        if let Some((volume, device)) = menu
+            .volumes
+            .get(menu.selected)
+            .and_then(|volume| volume.unmounted.as_ref().map(|device| (volume, device)))
+        {
+            self.active = menu.side;
+            return vec![
+                Action::ClearMessages,
+                Action::MountDevice {
+                    side: menu.side,
+                    from: self.panel(menu.side).path.clone(),
+                    name: volume.name.clone(),
+                    device: device.clone(),
+                },
+            ];
         }
         let target: PathBuf = match menu.volumes.get(menu.selected) {
             Some(volume) => volume.path.clone(),
@@ -404,5 +451,108 @@ mod mailbox_row_tests {
             }]
         );
         assert!(panels.volume_menu.is_none());
+    }
+}
+
+#[cfg(test)]
+mod device_mount_tests {
+    use super::*;
+    use crate::panel::PanelState;
+    use ncrs_fs::BlockDevice;
+
+    fn panels_with_a_plugged_in_drive() -> Panels {
+        let mut panels = Panels::new(
+            PanelState::new(PathBuf::from("/data")),
+            PanelState::new(PathBuf::from("/other")),
+            PanelSide::Left,
+        );
+        let stick = Volume {
+            name: "STICK".into(),
+            path: PathBuf::from("/dev/sdb1"),
+            unmounted: Some(BlockDevice::new("/dev/sdb1")),
+        };
+        panels.open_volume_menu_on(
+            PanelSide::Left,
+            false,
+            false,
+            VolumeFacts {
+                volumes: vec![stick],
+                ..VolumeFacts::default()
+            },
+        );
+        panels
+    }
+
+    #[test]
+    fn enter_on_a_plugged_in_drive_asks_for_the_mount_instead_of_a_load() {
+        let mut panels = panels_with_a_plugged_in_drive();
+        assert_eq!(
+            panels.go_to_selected_volume(Language::English),
+            vec![
+                Action::ClearMessages,
+                Action::MountDevice {
+                    side: PanelSide::Left,
+                    from: PathBuf::from("/data"),
+                    name: "STICK".into(),
+                    device: BlockDevice::new("/dev/sdb1"),
+                }
+            ]
+        );
+        assert!(panels.volume_menu.is_none());
+    }
+
+    #[test]
+    fn a_finished_mount_opens_the_drive_where_the_panel_still_is() {
+        let mut panels = panels_with_a_plugged_in_drive();
+        assert_eq!(
+            panels.device_mounted(
+                PanelSide::Left,
+                Path::new("/data"),
+                "STICK",
+                Ok(PathBuf::from("/media/marc/STICK")),
+                Language::English,
+            ),
+            vec![
+                Action::ClearMessages,
+                Action::Load {
+                    side: PanelSide::Left,
+                    path: PathBuf::from("/media/marc/STICK"),
+                    select: None,
+                }
+            ]
+        );
+    }
+
+    #[test]
+    fn a_late_mount_does_not_pull_a_panel_away_from_where_the_user_went() {
+        let mut panels = panels_with_a_plugged_in_drive();
+        assert!(panels
+            .device_mounted(
+                PanelSide::Left,
+                Path::new("/somewhere/else"),
+                "STICK",
+                Ok(PathBuf::from("/media/marc/STICK")),
+                Language::English,
+            )
+            .is_empty());
+    }
+
+    #[test]
+    fn a_failed_mount_shows_the_system_text_in_the_status_bar_even_when_late() {
+        let mut panels = panels_with_a_plugged_in_drive();
+        for started_in in ["/data", "/somewhere/else"] {
+            assert_eq!(
+                panels.device_mounted(
+                    PanelSide::Left,
+                    Path::new(started_in),
+                    "STICK",
+                    Err("Not authorized".into()),
+                    Language::English,
+                ),
+                vec![Action::ShowError(
+                    "STICK could not be mounted: Not authorized".into()
+                )]
+            );
+        }
     }
 }

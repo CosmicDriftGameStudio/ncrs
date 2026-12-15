@@ -15,6 +15,7 @@ use std::sync::Arc;
 pub mod pace;
 pub mod same_names;
 pub mod same_view;
+pub mod space;
 pub mod view;
 
 pub use crate::message::TransferDialogMessage;
@@ -103,6 +104,8 @@ pub struct Scan {
     pub files: usize,
     pub folders: usize,
     pub bytes: u64,
+    /// The size of the largest single file.
+    pub largest: u64,
     /// Entries that could not be read or listed; they are left out of the
     /// other numbers.
     pub unreadable: usize,
@@ -139,6 +142,7 @@ pub fn scan(sources: &[PathBuf], cancel: &AtomicBool) -> Scan {
         if !meta.is_dir() {
             found.files += 1;
             found.bytes += meta.len();
+            found.largest = found.largest.max(meta.len());
             continue;
         }
         found.folders += 1;
@@ -219,6 +223,16 @@ pub enum Refusal {
     /// The target starts like an address (`sftp://`) but is none: it is not a
     /// path of this computer either, so the disk is never asked about it.
     BadAddress,
+    /// The file system of the target takes no file as large as this one, the
+    /// largest of the selection.
+    FileTooLarge {
+        largest: u64,
+    },
+    /// The target's disk has less room than the copy needs.
+    NoSpace {
+        needed: u64,
+        free: u64,
+    },
 }
 
 fn refusal_of(error: &io::Error) -> Refusal {
@@ -453,6 +467,7 @@ impl TransferDialog {
 
     pub fn set_kind(&mut self, kind: TransferKind) {
         self.kind = kind;
+        self.forget_no_space();
     }
 
     pub fn sources(&self) -> &[PathBuf] {
@@ -488,6 +503,15 @@ impl TransferDialog {
 
     pub fn set_policy(&mut self, policy: Policy) {
         self.policy = policy;
+        self.forget_no_space();
+    }
+
+    /// The overwrite credit depends on the policy, and a move on one drive needs
+    /// no space at all, so a "not enough space" found before is asked again.
+    fn forget_no_space(&mut self) {
+        if matches!(self.refusal, Some(Refusal::NoSpace { .. })) {
+            self.refusal = None;
+        }
     }
 
     pub const fn scan(&self) -> Option<Scan> {
@@ -548,6 +572,7 @@ impl TransferDialog {
     /// The next policy, for the key that turns through them.
     pub fn next_policy(&mut self) {
         self.policy = self.policy.next();
+        self.forget_no_space();
     }
 
     pub const fn refusal(&self) -> Option<Refusal> {

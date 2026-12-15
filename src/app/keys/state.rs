@@ -293,6 +293,7 @@ impl App {
             conflict_open: self.ops.conflict_is_open(),
             transfer_dialog,
             transfer_progress,
+            queue_mask: self.ops.queue_mask.is_some(),
             permissions_dialog,
             batch_rename_dialog,
             ..PromptKeyState::default()

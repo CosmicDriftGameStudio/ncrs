@@ -5,13 +5,13 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use iced::Task;
-use ncrs_core::PanelSide;
-use ncrs_i18n::Language;
+use ncrs_core::{PanelSide, TransferKind};
+use ncrs_i18n::{Language, Msg};
 
 use crate::clipboard_paste::{pasted_name, PastedContent, PastedKind};
 use crate::prompt::Prompt;
 use crate::prompt_view::FIELD_ID;
-use crate::state::Ops;
+use crate::state::{ArchiveWriteKind, Ops};
 use crate::transfer::view::Progress;
 
 /// How long after the last dropped file the drop counts as complete.
@@ -46,16 +46,13 @@ impl Ops {
         Some(std::mem::take(&mut self.dropped_files))
     }
 
-    /// A job runs or a dialog is open, so nothing may start a transfer into
-    /// the active panel.
+    /// A dialog is open, so nothing may start a transfer into the active
+    /// panel. A running job is no reason: the transfer waits behind it.
     pub fn transfer_into_panel_is_blocked(&self, transfer_dialog_open: bool) -> bool {
-        self.transfer.is_some()
-            || self.extracting.is_some()
-            || self.prompt.is_some()
+        self.prompt.is_some()
             || self.conflict_is_open()
             || self.delete_dialog.is_some()
             || transfer_dialog_open
-            || self.archive_write.is_some()
     }
 
     /// Asks for the name of the file a pasted picture or text becomes in the
@@ -84,17 +81,44 @@ impl Ops {
     /// How far the running transfer is, with the mask up or not: the status
     /// bar tells it when the mask is closed.
     pub fn running_progress(&self) -> Option<Progress<'_>> {
-        let transfer = self.transfer.as_ref()?;
-        let (done, total) = if transfer.sources.len() > 1 {
-            (self.transfer_rows_done, transfer.sources.len())
-        } else {
+        let tick_counts = || {
             self.transfer_tick
                 .as_ref()
                 .map_or((0, 0), |tick| (tick.done, tick.total))
         };
+        let (title, target, (done, total)) = if let Some(transfer) = self.transfer.as_ref() {
+            let counts = if transfer.sources.len() > 1 {
+                (self.transfer_rows_done, transfer.sources.len())
+            } else {
+                tick_counts()
+            };
+            let title = match transfer.kind {
+                TransferKind::Copy => Msg::JobCopy,
+                TransferKind::Move => Msg::JobMove,
+            };
+            (title, transfer.target.as_path(), counts)
+        } else {
+            let write = self.archive_write.as_ref()?;
+            let (title, target) = match &write.what {
+                ArchiveWriteKind::Pack { folder, .. } => (Msg::JobPack, folder.as_path()),
+                ArchiveWriteKind::CopyIn => (Msg::JobCopy, write.archive.as_path()),
+                ArchiveWriteKind::ExtractHere { .. } => (Msg::JobExtract, write.archive.as_path()),
+                ArchiveWriteKind::Delete => return None,
+            };
+            (title, target, tick_counts())
+        };
+        let one_archive = self
+            .archive_write
+            .as_ref()
+            .is_some_and(|write| !matches!(write.what, ArchiveWriteKind::ExtractHere { .. }));
         Some(Progress {
-            kind: transfer.kind,
-            target: &transfer.target,
+            title,
+            abort_hint: if one_archive {
+                Msg::TransferProgressHintArchive
+            } else {
+                Msg::TransferProgressHint
+            },
+            target,
             done,
             total,
             bytes_done: self.transfer_bytes_done(),
@@ -112,5 +136,50 @@ impl Ops {
             left_out: self.transfer_tick.as_ref().map_or(0, |tick| tick.left_out),
             decisions: &self.decisions,
         })
+    }
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use crate::state::{ArchiveWrite, ArchiveWriteKind, Ops};
+    use ncrs_core::PanelSide;
+    use ncrs_i18n::Msg;
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_running_pack_reports_its_title_and_bytes() {
+        let mut ops = Ops {
+            archive_write: Some(ArchiveWrite {
+                side: PanelSide::Left,
+                archive: PathBuf::from("/out/a.zip"),
+                what: ArchiveWriteKind::Pack {
+                    name: "a.zip".into(),
+                    folder: PathBuf::from("/out"),
+                },
+            }),
+            transfer_mask_visible: true,
+            ..Ops::default()
+        };
+
+        ops.note_tick(
+            &ncrs_fs::transfer::Tick {
+                done: 1,
+                total: 4,
+                bytes_done: 50,
+                bytes_total: 200,
+                current: None,
+                left_out: 0,
+            },
+            std::time::Instant::now(),
+        );
+
+        let shown = ops.running_progress().expect("a pack shows progress");
+
+        assert_eq!(shown.title, Msg::JobPack);
+        assert_eq!(shown.abort_hint, Msg::TransferProgressHintArchive);
+        assert_eq!((shown.done, shown.total), (1, 4));
+        assert_eq!(shown.bytes_done, 50);
+        assert_eq!(shown.bytes_total, Some(200));
+        assert!(ops.progress_mask_is_open());
     }
 }

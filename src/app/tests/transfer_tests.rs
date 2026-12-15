@@ -145,7 +145,7 @@ async fn tab_switches_between_copy_and_move_and_escape_closes() {
 }
 
 #[tokio::test]
-async fn f5_during_a_transfer_brings_the_progress_back() {
+async fn f5_during_a_transfer_in_the_background_queues_another_copy() {
     let root = tempfile::tempdir().unwrap();
     let (mut app, _, _) = dialog_app(root.path());
     let _open = app.update(Message::Transfer(TransferKind::Copy));
@@ -153,9 +153,22 @@ async fn f5_during_a_transfer_brings_the_progress_back() {
         .await;
     let _hidden = app.update(dialog_message(TransferDialogMessage::Background));
     assert!(!app.ops.progress_mask_is_open());
+    let running = app.ops.transfer.clone();
+    assert!(running.is_some());
+
     let _again = app.update(Message::Transfer(TransferKind::Copy));
-    assert!(app.ops.progress_mask_is_open());
+    assert!(
+        app.ops.transfer_dialog.is_some(),
+        "a new copy can be set up"
+    );
+    app.settle_checks_for_test(dialog_message(TransferDialogMessage::Confirm))
+        .await;
     assert!(app.ops.transfer_dialog.is_none());
+    assert_eq!(app.ops.transfer, running);
+    assert_eq!(app.ops.waiting.len(), 1);
+
+    let _shown = app.update(dialog_message(TransferDialogMessage::ShowProgress));
+    assert!(app.ops.progress_mask_is_open());
 }
 
 /// Tagged rows win over the cursor. This is the whole point of tagging: the

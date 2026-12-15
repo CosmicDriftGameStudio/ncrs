@@ -330,7 +330,7 @@ pub fn view<'a, Message: Clone + 'a>(
                 Line::Drive(index, volume) => (
                     index,
                     volume.name.clone(),
-                    volume.path.to_string_lossy().into_owned(),
+                    drive_path_text(volume, lang),
                     true,
                 ),
                 Line::Favourite(index, row) => (
@@ -409,6 +409,15 @@ pub fn view<'a, Message: Clone + 'a>(
     .into_element()
 }
 
+/// The path column of a drive: where it is mounted, or that it is not.
+fn drive_path_text(volume: &Volume, lang: Language) -> String {
+    if volume.unmounted.is_some() {
+        lang.text(Msg::VolumesNotMounted).to_owned()
+    } else {
+        volume.path.to_string_lossy().into_owned()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -453,5 +462,28 @@ mod tests {
 
         all.kind = MailboxKind::AllInboxes { accounts: 1 };
         assert_eq!(all.shown_detail(Language::German), "1 Konto \u{b7} 23 neu");
+    }
+
+    #[test]
+    fn a_drive_that_is_not_mounted_says_so_in_the_path_column() {
+        let mounted = Volume {
+            name: "Stick".into(),
+            path: PathBuf::from("/media/stick"),
+            unmounted: None,
+        };
+        let plugged_in = Volume {
+            name: "sdb1".into(),
+            path: PathBuf::from("/dev/sdb1"),
+            unmounted: Some(ncrs_fs::BlockDevice::new("/dev/sdb1")),
+        };
+        assert_eq!(drive_path_text(&mounted, Language::German), "/media/stick");
+        assert_eq!(
+            drive_path_text(&plugged_in, Language::German),
+            "nicht eingehängt"
+        );
+        assert_eq!(
+            drive_path_text(&plugged_in, Language::English),
+            "not mounted"
+        );
     }
 }

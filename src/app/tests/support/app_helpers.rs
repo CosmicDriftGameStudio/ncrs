@@ -735,6 +735,7 @@ impl App {
             files: count * 4,
             folders: count.div_ceil(2),
             bytes: 48_300_000,
+            largest: 12_000_000,
             unreadable: 0,
         }));
         dialog.set_conflicts(dialog.edit(), 3);

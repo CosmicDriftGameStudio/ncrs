@@ -50,7 +50,7 @@ brew install --cask cosmicdriftgamestudio/ncrs/ncrs
 On Debian and Ubuntu, add the key and the repository once:
 
 ```bash
-sudo curl -fsSLo /etc/apt/keyrings/ncrs.asc https://packages.cosmicdriftgamestudio.com/ncrs.asc
+sudo wget -qO /etc/apt/keyrings/ncrs.asc https://packages.cosmicdriftgamestudio.com/ncrs.asc
 echo "deb [signed-by=/etc/apt/keyrings/ncrs.asc] https://packages.cosmicdriftgamestudio.com/deb stable main" \
   | sudo tee /etc/apt/sources.list.d/ncrs.list
 sudo apt update && sudo apt install ncrs
@@ -82,6 +82,12 @@ script:
 curl -fsSL https://raw.githubusercontent.com/CosmicDriftGameStudio/ncrs/main/install.sh | sh
 ```
 
+Without `curl` (a fresh Ubuntu desktop has only `wget`):
+
+```bash
+wget -qO- https://raw.githubusercontent.com/CosmicDriftGameStudio/ncrs/main/install.sh | sh
+```
+
 On Windows (PowerShell):
 
 ```powershell
@@ -111,6 +117,11 @@ needs no `sudo`, and is safe to re-run. Remove it again with:
 ```bash
 curl -fsSL https://raw.githubusercontent.com/CosmicDriftGameStudio/ncrs/main/install.sh | sh -s -- --uninstall
 ```
+
+(or `wget -qO-` in place of `curl -fsSL`). Use either the script or a package,
+not both: `~/.local/bin` comes before `/usr/bin` on Ubuntu, so a copy from the
+script keeps starting in the terminal after `apt upgrade` has brought a newer
+one.
 
 Set `NCRS_BIN_DIR` to install elsewhere, or `NCRS_REPO` if you fork it.
 
@@ -158,7 +169,7 @@ and marks clashes; "Undo rename" in the command list puts the old names back.
 
 ![The drive menu on Alt+F1](docs/screenshots/drive-menu.png)
 
-The drive menu (`Alt+F1` for the left panel, `Alt+F2` for the right).
+The drive menu (`Alt+F1` for the left panel, `Alt+F2` for the right; on Linux `Ctrl+F1` and `Ctrl+F2`, as GNOME keeps the `Alt` keys for itself).
 Below the drives it lists your favourite folders: add the active folder with
 `Ctrl`+`D` (`Cmd`+`D` on macOS), remove one with `Del` (`⌫` on macOS) in the menu. A favourite whose folder is gone
 stays in the list, dimmed, and says so when you pick it.
@@ -213,7 +224,7 @@ The same window in German, switched with F9.
 - Confirmations (e.g. *Path copied*) appear at the right of the status bar for three seconds
 - The right end of the status bar shows the language, the theme and the app version; the version opens the Updates settings page, and a dot on it marks a newer release
 - Mouse click selects a row and activates its panel; the wheel and the trackpad scroll the panel under the pointer
-- Drive menu (`Alt`+`F1` / `Alt`+`F2`): jump a panel to the system volume, home, iCloud Drive and
+- Drive menu (`Alt`+`F1` / `Alt`+`F2`, on Linux `Ctrl`+`F1` / `Ctrl`+`F2`): jump a panel to the system volume, home, iCloud Drive and
   cloud storage folders such as Google Drive, OneDrive or Dropbox (macOS), mounted volumes or
   drive letters, the same places as in the Finder sidebar; see [Drives on macOS](#drives-on-macos)
 - Search in file names and contents below a directory, in the panel, the way
@@ -341,7 +352,7 @@ The defaults. Most of them can be changed in the keyboard shortcuts dialog (`Cmd
 | `Shift`+`F4`       | New file: creates an empty file under the name asked for and opens it in the editor like `F4`; an existing name is never overwritten |
 | `F8`               | Delete to the trash, after a confirmation |
 | `Shift`+`F8`       | Delete permanently (`Enter` cancels; `Shift`+`F8` again confirms) |
-| `Alt`+`F1` / `Alt`+`F2` | Drive menu for the left / right panel (`↑`/`↓`, `Home`/`End`, `Enter` goes, `Esc` closes; `Option` on macOS); below the drives come the favourite folders (`Enter` goes, `Del` (`⌫` on macOS) removes) |
+| `Alt`+`F1` / `Alt`+`F2` (Linux: `Ctrl`+`F1` / `Ctrl`+`F2`) | Drive menu for the left / right panel (`↑`/`↓`, `Home`/`End`, `Enter` goes, `Esc` closes; `Option` on macOS); below the drives come the favourite folders (`Enter` goes, `Del` (`⌫` on macOS) removes) |
 | `Alt`+`←` / `Alt`+`→` (also `Cmd`+`[` / `Cmd`+`]` on macOS) | Back / forward in the active panel's folder history |
 | `Ctrl`+`D` (`Cmd`+`D` on macOS) | Add the active panel's folder to the favourites (`remove_favourite` and `favourites` have no default key); the right-click menu has "Add to favourites" / "Remove from favourites" for the folder under the cursor |
 | Right click / `Shift`+`F10` / `Option` tapped alone | Context menu at the pointer or the cursor row (`↑`/`↓`, `Home`/`End`, `Enter` runs, `Esc` closes; `Ctrl`+click also on a Mac) |
@@ -458,7 +469,7 @@ System Settings > Privacy & Security > Full Disk Access.
 ## SFTP servers
 
 A server opens in a panel like any folder. Connect with "Connect to server…" (command
-list, no key by default), pick a saved server in the drive menu (`Alt`+`F1`/`F2`), or
+list, no key by default), pick a saved server in the drive menu (`Alt`+`F1`/`F2`, on Linux `Ctrl`+`F1`/`F2`), or
 type `sftp://user@host[:port]/path` into the path field. A host alias from
 `~/.ssh/config` works too, with its `HostName`, `User`, `Port` and `IdentityFile`.
 

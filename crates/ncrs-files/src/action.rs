@@ -5,6 +5,7 @@ use crate::context_menu::{ContextAction, HermesAction};
 use iced::Point;
 use ncrs_core::{Column, PanelSide, TransferKind};
 use ncrs_fs::remote::{RemotePath, RemoteUrl, ServerId};
+use ncrs_fs::BlockDevice;
 
 /// What a panel asks the app for, because it reaches outside the panels. The
 /// app runs the actions of one `update` in order, right after it.
@@ -99,6 +100,15 @@ pub enum Action {
     },
     /// The row "Alle Posteingänge" of the drive menu: opens the mail tab on all inboxes.
     OpenAllInboxes,
+    /// A plugged-in drive chosen in the drive menu: mounts it off the UI
+    /// thread. `from` is the folder `side` showed at that moment, so a late
+    /// answer does not pull the panel away from where the user went since.
+    MountDevice {
+        side: PanelSide,
+        from: PathBuf,
+        name: String,
+        device: BlockDevice,
+    },
     /// The trash row of the drive menu: shows the trash on `side`.
     OpenTrash(PanelSide),
     /// A server closed from its row in the drive menu.

@@ -138,6 +138,9 @@ pub struct JobStatus {
     pub label: &'static str,
     pub done: usize,
     pub total: usize,
+    /// How far the job is, when that is finer than `done` of `total`: one
+    /// large file is one item until its last byte.
+    pub fraction: Option<f32>,
     /// How many jobs are waiting behind this one.
     pub waiting: usize,
     /// Whether the running job can be stopped. False while a prompt is open,
@@ -558,7 +561,7 @@ pub fn view<'a, M: Clone + 'a>(
         if job.total == 0 {
             return words.into();
         }
-        let fraction = job.done as f32 / job.total as f32;
+        let fraction = job.fraction.unwrap_or(job.done as f32 / job.total as f32);
         row![
             words,
             container(ncrs_ui_kit::kit::progress_bar(fraction, palette)).width(JOB_BAR_WIDTH),

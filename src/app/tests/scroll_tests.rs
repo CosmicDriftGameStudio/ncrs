@@ -109,6 +109,7 @@ async fn a_dialog_or_the_menu_keeps_the_panel_still() {
         vec![fs::Volume {
             name: "Root".to_string(),
             path: PathBuf::from("/"),
+            unmounted: None,
         }]
     });
     with_menu

@@ -52,6 +52,7 @@ impl KeyActionMessage for KeyAction {
             Self::ShowProgress => Message::Ops(OpsMessage::TransferDialog(
                 TransferDialogMessage::ShowProgress,
             )),
+            Self::ShowQueue => Message::Ops(OpsMessage::Queue(ncrs_ops::QueueMessage::Open)),
             Self::TransferNextPolicy => Message::Ops(OpsMessage::TransferDialog(
                 TransferDialogMessage::NextPolicy,
             )),
@@ -254,9 +255,12 @@ mod tests {
         use ncrs_git_view::GitKeys;
         // The keys depend on the platform; both sets are checked here, not
         // only the one this binary was built for.
-        for mac in [true, false] {
-            let taken = clashes(&GitKeys::defaults_for(mac), &default_bindings_for(mac));
-            assert!(taken.is_empty(), "mac: {mac}: {taken:?}");
+        for platform in KeyPlatform::ALL {
+            let taken = clashes(
+                &GitKeys::defaults_for(platform.is_mac()),
+                &default_bindings_for(platform),
+            );
+            assert!(taken.is_empty(), "{platform:?}: {taken:?}");
         }
     }
 
@@ -264,9 +268,12 @@ mod tests {
     fn no_repos_shortcut_is_taken_by_the_app_keymap() {
         use crate::repos_keys::clashes;
         use ncrs_repos::ReposKeys;
-        for mac in [true, false] {
-            let taken = clashes(&ReposKeys::defaults_for(mac), &default_bindings_for(mac));
-            assert!(taken.is_empty(), "mac: {mac}: {taken:?}");
+        for platform in KeyPlatform::ALL {
+            let taken = clashes(
+                &ReposKeys::defaults_for(platform.is_mac()),
+                &default_bindings_for(platform),
+            );
+            assert!(taken.is_empty(), "{platform:?}: {taken:?}");
         }
     }
 
