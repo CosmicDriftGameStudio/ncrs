@@ -692,6 +692,10 @@ portal /home/marc/doc fuse.portal rw 0 0
             volumes[1].path,
             dir.path().join("smb-share:server=nas,share=foto")
         );
+    }
+
+    #[test]
+    fn without_gvfs_nothing_is_listed() {
         assert!(gvfs_volumes(Path::new("/definitely/not/here"), Duration::from_secs(5)).is_empty());
     }
 
