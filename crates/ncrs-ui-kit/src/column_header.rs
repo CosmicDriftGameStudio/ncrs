@@ -9,7 +9,7 @@ use iced::{alignment, Background, Element, Length, Point, Theme};
 use ncrs_core::{Column, DateFormat, SizeFormat, SortKey};
 use ncrs_i18n::{Language, Msg};
 
-use crate::column_grip::{column_grip, GripEvents};
+use crate::column_grip::{column_grip, grip_hint, GripEvents};
 use crate::git_mark::{git_column_title, GIT_COLUMN_WIDTH};
 use crate::layout::{
     standard_column_width, COLUMN_DROP_LINE_WIDTH, COLUMN_GRIP_WIDTH, COLUMN_HEADER_HEIGHT,
@@ -111,6 +111,8 @@ pub struct ColumnLayout<'a> {
     pub columns: &'a [Column],
     /// Pixels; a column without an entry has its standard width.
     pub widths: &'a [(Column, u16)],
+    /// The column being dragged and its width now, before it is saved.
+    pub dragged: Option<(Column, f32)>,
     pub date_format: DateFormat,
     pub size_format: SizeFormat,
     pub lang: Language,
@@ -125,6 +127,7 @@ impl ColumnLayout<'static> {
         Self {
             columns: &Column::DEFAULT,
             widths: &[],
+            dragged: None,
             date_format: DateFormat::Iso,
             size_format: SizeFormat::Readable,
             lang,
@@ -144,6 +147,9 @@ impl<'a> ColumnLayout<'a> {
     pub fn width_of(&self, column: Column) -> f32 {
         if column == Column::Icon {
             return ICON_COLUMN_WIDTH;
+        }
+        if let Some((_, width)) = self.dragged.filter(|(dragged, _)| *dragged == column) {
+            return width;
         }
         self.widths
             .iter()
@@ -198,6 +204,14 @@ impl<'a> ColumnLayout<'a> {
             .filter(|column| *column != Column::Name)
             .map(|column| self.width_of(column))
             .sum::<f32>()
+    }
+
+    /// The titles and the rows both follow the column `drag` resizes.
+    pub const fn with_drag(mut self, drag: Option<HeaderDrag>) -> Self {
+        if let Some(HeaderDrag::Resize { column, width, .. }) = drag {
+            self.dragged = Some((column, width));
+        }
+        self
     }
 
     pub const fn with_git(mut self, git: bool) -> Self {
@@ -315,7 +329,12 @@ pub enum HeaderDrag {
         drop_before: usize,
     },
     /// The right edge of the column follows the pointer.
-    Resize { column: Column, width: f32 },
+    Resize {
+        column: Column,
+        width: f32,
+        /// The pointer counted from the left edge of the panel, once it moved.
+        pointer_x: Option<f32>,
+    },
 }
 
 /// What the titles send. A title is pressed rather than clicked, because
@@ -359,13 +378,6 @@ pub fn column_header<'a, M: Clone + 'a>(
         };
         format!("{}{arrow}", lang.text(column_message(column)))
     };
-    let width_of = |column: Column| match drag {
-        Some(HeaderDrag::Resize {
-            column: dragged,
-            width,
-        }) if dragged == column => width,
-        _ => layout.width_of(column),
-    };
     let shown: Vec<Column> = layout.shown().collect();
 
     let mut cells: Vec<Element<'a, M>> = Vec::with_capacity(shown.len() + 1);
@@ -406,7 +418,7 @@ pub fn column_header<'a, M: Clone + 'a>(
         let length = if column == Column::Name {
             Length::Fill
         } else {
-            Length::Fixed(width_of(column))
+            Length::Fixed(layout.width_of(column))
         };
         slots.push(TitleSlot::new(length, Some(column_alignment(column))));
         let label = text(title)
@@ -505,6 +517,7 @@ pub fn column_header<'a, M: Clone + 'a>(
                         on_reset: (handlers.on_reset)(column),
                         on_enter: (handlers.on_grip_hover)(Some(column)),
                         on_exit: (handlers.on_grip_hover)(None),
+                        hint: grip_hint(lang, lang.text(column_message(column))),
                     },
                     palette,
                 )
@@ -753,6 +766,28 @@ mod tests {
             standard_column_width(Column::Owner)
         );
         assert_eq!(shown.width_of(Column::Icon), ICON_COLUMN_WIDTH);
+    }
+
+    #[test]
+    fn the_dragged_column_has_its_width_in_the_titles_and_the_rows() {
+        let drag = HeaderDrag::Resize {
+            column: Column::Size,
+            width: 260.0,
+            pointer_x: None,
+        };
+        let widths = [(Column::Size, 120)];
+        let dragged = layout(&THREE, &widths).with_drag(Some(drag));
+        assert_eq!(dragged.width_of(Column::Size), 260.0);
+        assert_eq!(
+            dragged.width_of(Column::Type),
+            standard_column_width(Column::Type)
+        );
+        assert_eq!(
+            layout(&THREE, &widths)
+                .with_drag(None)
+                .width_of(Column::Size),
+            120.0
+        );
     }
 
     #[test]

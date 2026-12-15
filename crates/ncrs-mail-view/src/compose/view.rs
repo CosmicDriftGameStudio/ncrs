@@ -442,6 +442,7 @@ fn attachment_row<'a>(
             columns: ColumnLayout {
                 columns: &ATTACHMENT_COLUMNS,
                 widths: &[],
+                dragged: None,
                 date_format: DateFormat::Iso,
                 size_format: SizeFormat::Readable,
                 lang: ctx.lang,

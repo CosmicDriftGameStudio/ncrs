@@ -266,6 +266,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         Some(ColumnGrips {
             state: &state.split,
             map: &Message::Split,
+            lang: ctx.lang,
         }),
     ))
     .padding(Padding::from([0.0, spacing::XXL]));

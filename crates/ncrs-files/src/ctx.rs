@@ -56,6 +56,7 @@ impl<'a> ColumnSettings<'a> {
         ColumnLayout {
             columns: self.of(side),
             widths: self.widths,
+            dragged: None,
             date_format: self.date_format,
             size_format: self.size_format,
             lang,

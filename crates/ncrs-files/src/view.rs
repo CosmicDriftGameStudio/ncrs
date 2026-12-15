@@ -19,7 +19,8 @@ use crate::message::PanelMessage;
 use crate::panel::PanelState;
 use crate::panel_totals::{footer_text, panel_totals};
 use crate::special_folders::special_folder_of;
-use ncrs_ui_kit::column_header::{column_header, HeaderEvents, TrailingColumn};
+use ncrs_ui_kit::column_header::{column_header, HeaderDrag, HeaderEvents, TrailingColumn};
+use ncrs_ui_kit::splitter::{column_size_layer, with_layer};
 
 /// Renders one panel.
 ///
@@ -44,7 +45,8 @@ pub fn view<'a>(state: &'a PanelState, ctx: ViewCtx<'a>) -> Element<'a, PanelMes
     let layout = ctx
         .columns
         .layout(side, lang)
-        .with_git(state.git.shows_column());
+        .with_git(state.git.shows_column())
+        .with_drag(ctx.header_drag);
     let on_row_click = move |index, click| match click {
         RowClick::Open => PanelMessage::RowActivated {
             side,
@@ -144,7 +146,15 @@ pub fn view<'a>(state: &'a PanelState, ctx: ViewCtx<'a>) -> Element<'a, PanelMes
     // The wheel belongs to the panel under the pointer. The rows are drawn from
     // the window `scroll_offset` selects, not by a `scrollable`, so the panel
     // has to ask for the wheel itself.
-    mouse_area(panel_frame(
+    let size_label = match ctx.header_drag {
+        Some(HeaderDrag::Resize {
+            width,
+            pointer_x: Some(pointer_x),
+            ..
+        }) => Some(column_size_layer(width, pointer_x, lang, palette)),
+        _ => None,
+    };
+    let panel = panel_frame(
         column![
             column_header(
                 palette,
@@ -172,11 +182,12 @@ pub fn view<'a>(state: &'a PanelState, ctx: ViewCtx<'a>) -> Element<'a, PanelMes
         ]
         .extend(git_legend_of(state, lang, palette)),
         palette,
-    ))
-    .on_scroll(move |delta| PanelMessage::PanelScrolled { side, delta })
-    .on_enter(PanelMessage::PanelEntered(side))
-    .on_exit(PanelMessage::PanelExited(side))
-    .into()
+    );
+    mouse_area(with_layer(panel, size_label))
+        .on_scroll(move |delta| PanelMessage::PanelScrolled { side, delta })
+        .on_enter(PanelMessage::PanelEntered(side))
+        .on_exit(PanelMessage::PanelExited(side))
+        .into()
 }
 
 /// The line under the rows: the counts, or, where the file under the cursor has a mail or a

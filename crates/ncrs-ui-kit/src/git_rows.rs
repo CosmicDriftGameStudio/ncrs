@@ -186,21 +186,21 @@ pub fn commit_header<'a, M: Clone + 'a>(
         .width(Length::Fill)
         .clip(true)
     };
-    let strip = |column: CommitColumn| -> Element<'a, M> {
+    let strip = |column: CommitColumn, title: &str| -> Element<'a, M> {
         match &grips {
             Some(bars) => split_column_grip(
-                bars.state,
                 column,
+                title,
                 size::COLUMN_GAP,
                 alignment::Horizontal::Center,
-                bars.map,
+                bars,
                 palette,
             ),
             None => Space::new().width(size::COLUMN_GAP).into(),
         }
     };
     let cell = |title: &str, column: CommitColumn| -> Element<'a, M> {
-        row![strip(column), label(title)]
+        row![strip(column, title), label(title)]
             .align_y(alignment::Vertical::Center)
             .width(f32::from(columns.of(column)) + size::COLUMN_GAP)
             .into()

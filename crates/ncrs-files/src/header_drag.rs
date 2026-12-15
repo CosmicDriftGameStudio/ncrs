@@ -30,6 +30,8 @@ pub enum HeaderPhase {
         width: f32,
         /// The bounds of the column and which edge follows the pointer.
         pane: Pane,
+        /// The pointer counted from the panel's edge; `None` until it moved.
+        pointer_x: Option<f32>,
     },
 }
 
@@ -89,6 +91,7 @@ impl HeaderPress {
                 start_width,
                 width: start_width,
                 pane,
+                pointer_x: None,
             },
         }
     }
@@ -131,6 +134,7 @@ impl HeaderPress {
                     start_width,
                     width: pane.moved(start_width, position.x - self.origin.x),
                     pane,
+                    pointer_x: Some(position.x - left),
                 };
             }
         }
@@ -149,9 +153,12 @@ impl HeaderPress {
                 ghost_x,
                 drop_before,
             }),
-            HeaderPhase::Resizing { width, .. } => Some(HeaderDrag::Resize {
+            HeaderPhase::Resizing {
+                width, pointer_x, ..
+            } => Some(HeaderDrag::Resize {
                 column: self.column,
                 width,
+                pointer_x,
             }),
         }
     }
@@ -326,7 +333,8 @@ mod tests {
             press.view(),
             Some(HeaderDrag::Resize {
                 column: Column::Size,
-                width: 150.0
+                width: 150.0,
+                pointer_x: Some(350.0)
             })
         );
         press.moved_to(Point::new(-5000.0, 10.0), &spans(), 1001.0);
@@ -334,7 +342,8 @@ mod tests {
             press.view(),
             Some(HeaderDrag::Resize {
                 column: Column::Size,
-                width: 600.0
+                width: 600.0,
+                pointer_x: Some(-5000.0)
             })
         );
     }
@@ -355,7 +364,8 @@ mod tests {
             press.view(),
             Some(HeaderDrag::Resize {
                 column: Column::Size,
-                width: 150.0
+                width: 150.0,
+                pointer_x: Some(450.0)
             })
         );
         press.moved_to(Point::new(0.0, 10.0), &spans, 1001.0);
@@ -363,7 +373,8 @@ mod tests {
             press.view(),
             Some(HeaderDrag::Resize {
                 column: Column::Size,
-                width: size::COLUMN_MIN
+                width: size::COLUMN_MIN,
+                pointer_x: Some(0.0)
             })
         );
     }

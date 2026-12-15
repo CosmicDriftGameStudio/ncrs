@@ -228,7 +228,7 @@ pub fn repo_header_titled<'a, M: Clone + 'a>(
 ) -> Element<'a, M> {
     let title = |msg: Msg| label(lang.text(msg).to_owned(), palette.dim_text);
     let fixed = |width: f32, content: Element<'a, M>| cell(Length::Fixed(width), content);
-    let draggable = |column: RepoColumn, content: Element<'a, M>| -> Element<'a, M> {
+    let draggable = |column: RepoColumn, msg: Msg, content: Element<'a, M>| -> Element<'a, M> {
         let width = columns.of(column);
         let Some(bars) = grips.as_ref().filter(|_| width > 0.0) else {
             return fixed(width, content);
@@ -239,11 +239,11 @@ pub fn repo_header_titled<'a, M: Clone + 'a>(
             alignment::Horizontal::Left
         };
         let grip = split_column_grip(
-            bars.state,
             column,
+            lang.text(msg),
             size::COLUMN_GAP,
             edge,
-            bars.map,
+            bars,
             palette,
         );
         stack![
@@ -259,7 +259,11 @@ pub fn repo_header_titled<'a, M: Clone + 'a>(
         row![
             fixed(columns.checkbox, kit::checkbox(all, on_toggle_all, palette)),
             fixed(columns.star, Space::new().into()),
-            draggable(RepoColumn::Name, title(Msg::RepoRowColumnName)),
+            draggable(
+                RepoColumn::Name,
+                Msg::RepoRowColumnName,
+                title(Msg::RepoRowColumnName)
+            ),
             cell(
                 Length::Fill,
                 if columns.location {
@@ -268,10 +272,26 @@ pub fn repo_header_titled<'a, M: Clone + 'a>(
                     Space::new().into()
                 },
             ),
-            draggable(RepoColumn::Branch, title(Msg::RepoRowColumnBranch)),
-            draggable(RepoColumn::Standing, title(Msg::RepoRowColumnStanding)),
-            draggable(RepoColumn::Changes, title(Msg::RepoRowColumnChanges)),
-            draggable(RepoColumn::Fetched, title(Msg::RepoRowColumnFetched)),
+            draggable(
+                RepoColumn::Branch,
+                Msg::RepoRowColumnBranch,
+                title(Msg::RepoRowColumnBranch)
+            ),
+            draggable(
+                RepoColumn::Standing,
+                Msg::RepoRowColumnStanding,
+                title(Msg::RepoRowColumnStanding)
+            ),
+            draggable(
+                RepoColumn::Changes,
+                Msg::RepoRowColumnChanges,
+                title(Msg::RepoRowColumnChanges)
+            ),
+            draggable(
+                RepoColumn::Fetched,
+                Msg::RepoRowColumnFetched,
+                title(Msg::RepoRowColumnFetched)
+            ),
             fixed(
                 columns.actions,
                 actions_title.map_or_else(

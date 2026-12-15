@@ -12391,6 +12391,12 @@
       "de": "Standard wiederherstellen"
     },
     {
+      "key": "column_grip.hint",
+      "context": "Tooltip of the thin line at the edge of a column title in a list header (files, repositories, commits). {column} is the title of the column that the drag changes, as shown in the header. Say that dragging changes the width of that column and that a double click gives it its standard width.",
+      "en": "Drag to change the width of “{column}” · double-click: standard width",
+      "de": "Ziehen ändert die Breite von „{column}“ · Doppelklick: Standardbreite"
+    },
+    {
       "key": "column_type.folder",
       "context": "Value in the Type column of a file panel for a folder. One word, noun.",
       "en": "Folder",

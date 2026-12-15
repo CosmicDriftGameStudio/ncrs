@@ -133,6 +133,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         Some(ColumnGrips {
             state: &state.column_split,
             map: &Message::ColumnSplit,
+            lang: ctx.lang,
         }),
         palette,
     );

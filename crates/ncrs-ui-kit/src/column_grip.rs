@@ -5,7 +5,9 @@
 use iced::mouse::Interaction;
 use iced::widget::{container, mouse_area, Space};
 use iced::{alignment, Element, Length, Padding};
+use ncrs_i18n::{fill_template, Language, Msg};
 
+use crate::kit::tooltip;
 use crate::palette::Palette;
 use crate::splitter::{look_of, SplitMessage, SplitState};
 use crate::theme::git::{self, SplitterLook};
@@ -18,6 +20,13 @@ pub struct GripEvents<M> {
     pub on_reset: M,
     pub on_enter: M,
     pub on_exit: M,
+    /// The tooltip: which column it is and how to get its standard width.
+    pub hint: String,
+}
+
+/// The tooltip of the edge of the column titled `title`.
+pub fn grip_hint(lang: Language, title: &str) -> String {
+    fill_template(lang.text(Msg::ColumnGripHint), &[("{column}", title)])
 }
 
 /// The strip `width` wide over the edge of a column; the line lies at its
@@ -44,13 +53,20 @@ pub fn column_grip<'a, M: Clone + 'a>(
         .height(Length::Fill)
         .padding(Padding::from([spacing::XS, 0.0]))
         .align_x(line_at);
-    mouse_area(strip)
+    let area = mouse_area(strip)
         .on_press(events.on_press)
         .on_double_click(events.on_reset)
         .on_enter(events.on_enter)
         .on_exit(events.on_exit)
-        .interaction(Interaction::ResizingHorizontally)
-        .into()
+        .interaction(Interaction::ResizingHorizontally);
+    // Always wrapped, whatever `look` is: a tree that changes between press
+    // and release loses the double click.
+    tooltip(
+        area,
+        events.hint,
+        iced::widget::tooltip::Position::Bottom,
+        palette,
+    )
 }
 
 /// The edges of the columns of a list that can be dragged: the drag the
@@ -58,6 +74,7 @@ pub fn column_grip<'a, M: Clone + 'a>(
 pub struct ColumnGrips<'g, Id, M> {
     pub state: &'g SplitState<Id>,
     pub map: &'g dyn Fn(SplitMessage<Id>) -> M,
+    pub lang: Language,
 }
 
 impl<Id, M> std::fmt::Debug for ColumnGrips<'_, Id, M> {
@@ -68,15 +85,16 @@ impl<Id, M> std::fmt::Debug for ColumnGrips<'_, Id, M> {
 
 /// A grip for a list whose drag a [`SplitState`] keeps: `id` is the column.
 pub fn split_column_grip<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
-    state: &SplitState<Id>,
     id: Id,
+    title: &str,
     width: f32,
     line_at: alignment::Horizontal,
-    map: impl Fn(SplitMessage<Id>) -> M,
+    grips: &ColumnGrips<'_, Id, M>,
     palette: &Palette,
 ) -> Element<'a, M> {
+    let map = grips.map;
     column_grip(
-        look_of(state, id),
+        look_of(grips.state, id),
         width,
         line_at,
         GripEvents {
@@ -84,6 +102,7 @@ pub fn split_column_grip<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
             on_reset: map(SplitMessage::Reset(id)),
             on_enter: map(SplitMessage::Hover(id)),
             on_exit: map(SplitMessage::Leave),
+            hint: grip_hint(grips.lang, title),
         },
         palette,
     )

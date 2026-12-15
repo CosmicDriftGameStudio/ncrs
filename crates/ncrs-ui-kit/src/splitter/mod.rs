@@ -199,6 +199,27 @@ fn split_layer<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
     Some(stack![capture, label].into())
 }
 
+/// The size label for a column of a list header that is dragged, as a layer
+/// over the list: `pointer_x` is the pointer counted from the left edge of
+/// the list, which has its header at the top.
+pub fn column_size_layer<'a, M: 'a>(
+    width: f32,
+    pointer_x: f32,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let colors = *palette;
+    let at = Point::new(pointer_x, size::COLUMN_HEADER / 2.0);
+    responsive(move |bounds| {
+        container(size_label(width, lang, &colors))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(label_place(Axis::Columns, at, bounds))
+            .into()
+    })
+    .into()
+}
+
 /// Room kept for the size label, a bit more than its longest text needs.
 const LABEL_ROOM: Size = Size::new(160.0, 32.0);
 
