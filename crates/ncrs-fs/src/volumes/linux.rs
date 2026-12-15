@@ -675,6 +675,8 @@ portal /home/marc/doc fuse.portal rw 0 0
         assert_eq!(gvfs_dir(Some(""), 1000), Path::new("/run/user/1000/gvfs"));
     }
 
+    // Windows takes no ':' in a folder name.
+    #[cfg(unix)]
     #[test]
     fn gvfs_folders_are_listed_by_name() {
         let dir = tempfile::Builder::new()
