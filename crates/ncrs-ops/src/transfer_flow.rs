@@ -29,7 +29,7 @@ use crate::state::{Ops, PendingConflict, Transfer};
 use crate::transfer::pace::Pace;
 use crate::transfer::same_names::{overlap, Overlap, OVERLAP_BUDGET};
 use crate::transfer::view::BACKGROUND_FOCUS;
-use crate::transfer::Policy;
+use crate::transfer::{Policy, Scan};
 use crate::waiting::{enqueue, QueuedTransfer, Waiting};
 
 /// `name` in `folder`. A folder on a server is joined as text, because
@@ -62,8 +62,8 @@ pub fn refusal_text(lang: Language, refusal: fs::archive::SevenZipRefusal) -> St
 pub struct TransferFacts {
     /// How many names the target had of the selection when it was confirmed.
     pub same_names_total: usize,
-    /// The bytes the dialog counted for the whole selection, if it did.
-    pub scan_bytes: Option<u64>,
+    /// What the dialog counted for the whole selection, if it did.
+    pub scan: Option<Scan>,
     /// "Start anyway" was chosen after "not enough space".
     pub skip_space: bool,
 }
@@ -161,7 +161,7 @@ pub fn start_checked(
     }
     ops.transfer_completed = false;
     ops.same_names_total = facts.same_names_total;
-    ops.transfer_scan_bytes = facts.scan_bytes;
+    ops.transfer_scan_bytes = facts.scan.map(|scan| scan.bytes);
     if let Some(location) = fs::archive::locate_in_archive(&target) {
         let started = begin_copy_into_archive(ops, location, sources, policy, source_side, ctx);
         return if show_mask {

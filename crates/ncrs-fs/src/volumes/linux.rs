@@ -439,25 +439,30 @@ mod system {
     }
 
     /// `lsblk` without a shell. Older versions do not know `MOUNTPOINTS`, so
-    /// the singular is tried when the plural is refused. `None` without
-    /// `lsblk` or when it takes too long.
+    /// the singular is tried when the plural is refused, and before 2.35 not
+    /// `PARTTYPENAME` either: then no partition counts as a system one.
+    /// `None` without `lsblk` or when it takes too long.
     fn lsblk_rows(device: Option<PathBuf>) -> Option<Vec<BlockRow>> {
         within(LSBLK_LIMIT, move || {
-            ["MOUNTPOINTS", "MOUNTPOINT"]
-                .into_iter()
-                .find_map(|column| {
-                    let mut command = Command::new(LSBLK);
-                    command
-                        .args(["--pairs", "-o"])
-                        .arg(format!("PATH,LABEL,FSTYPE,{column},TYPE,PARTTYPENAME"))
-                        .stdin(Stdio::null());
-                    command.args(device.as_deref());
-                    let output = command.output().ok()?;
-                    output
-                        .status
-                        .success()
-                        .then(|| parse_lsblk(&String::from_utf8_lossy(&output.stdout)))
-                })
+            [
+                "MOUNTPOINTS,TYPE,PARTTYPENAME",
+                "MOUNTPOINT,TYPE,PARTTYPENAME",
+                "MOUNTPOINT,TYPE",
+            ]
+            .into_iter()
+            .find_map(|columns| {
+                let mut command = Command::new(LSBLK);
+                command
+                    .args(["--pairs", "-o"])
+                    .arg(format!("PATH,LABEL,FSTYPE,{columns}"))
+                    .stdin(Stdio::null());
+                command.args(device.as_deref());
+                let output = command.output().ok()?;
+                output
+                    .status
+                    .success()
+                    .then(|| parse_lsblk(&String::from_utf8_lossy(&output.stdout)))
+            })
         })
         .flatten()
     }

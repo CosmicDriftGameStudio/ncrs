@@ -46,11 +46,11 @@ pub fn check_transfer_dialog(ops: &Ops) -> Outcome {
     };
     let (id, edit, kind) = (dialog.id(), dialog.edit(), dialog.kind());
     let (sources, requested) = (dialog.sources().to_vec(), dialog.target_path());
-    let (policy, scan_bytes) = (dialog.policy(), dialog.scan().map(|scan| scan.bytes));
+    let (policy, counted) = (dialog.policy(), dialog.scan());
     // Enter on a shown "not enough space" starts anyway.
     let skip_space = matches!(dialog.refusal(), Some(Refusal::NoSpace { .. }));
     let check = off_the_ui_thread(
-        move || validate_with_space(kind, &sources, &requested, policy, scan_bytes, skip_space),
+        move || validate_with_space(kind, &sources, &requested, policy, counted, skip_space),
         Err(Refusal::Unreadable),
         move |result| OpsMessage::TransferChecked {
             dialog: id,
@@ -87,14 +87,14 @@ pub fn transfer_checked(
     let sources = open.sources().to_vec();
     let policy = open.policy();
     let skip_space = matches!(open.refusal(), Some(Refusal::NoSpace { .. }));
-    let (same_names, scan_bytes) = (open.same_names().len(), open.scan().map(|scan| scan.bytes));
+    let (same_names, scan) = (open.same_names().len(), open.scan());
     if let Some(refusal) = unreachable_server_text(ctx.remote, &target, ctx.lang) {
         return actions(vec![Action::ShowError(refusal)]);
     }
     ops.transfer_dialog = None;
     let facts = TransferFacts {
         same_names_total: same_names,
-        scan_bytes,
+        scan,
         skip_space,
     };
     let (started, asked) =

@@ -153,7 +153,7 @@ fn check_queued(item: &QueuedTransfer) -> Result<PathBuf, Refusal> {
         &item.sources,
         &item.target,
         item.policy,
-        item.facts.scan_bytes,
+        item.facts.scan,
         item.facts.skip_space,
     )
 }
@@ -207,6 +207,8 @@ fn refuse_queued(
         .show_transfer_dialog(item.kind, item.sources, item.target, (None, None))
         .map(OpsMessage::TransferDialog);
     if let Some(dialog) = ops.transfer_dialog.as_mut() {
+        // The policy first: setting it forgets a "not enough space".
+        dialog.set_policy(item.policy);
         dialog.refuse(refusal);
     }
     (opened, Vec::new())
@@ -357,6 +359,7 @@ mod tests {
         let mut ops = Ops {
             starting: Some(Waiting::Transfer(QueuedTransfer {
                 staging: Some(staging),
+                policy: Policy::Overwrite,
                 ..copy
             })),
             ..Ops::default()
@@ -367,6 +370,11 @@ mod tests {
         assert!(asked.is_empty());
         let dialog = ops.transfer_dialog.as_ref().unwrap();
         assert_eq!(dialog.refusal(), Some(refusal));
+        assert_eq!(
+            dialog.policy(),
+            Policy::Overwrite,
+            "the chosen answer to same names stays"
+        );
         assert_eq!(dialog.target_path(), to.path());
         assert!(pasted.exists(), "the only copy of the paste is kept");
     }
@@ -433,7 +441,10 @@ mod tests {
         let facts = TransferFacts {
             skip_space: true,
             // More than any disk has, so the check would refuse.
-            scan_bytes: Some(u64::MAX),
+            scan: Some(crate::transfer::Scan {
+                bytes: u64::MAX,
+                ..crate::transfer::Scan::default()
+            }),
             ..TransferFacts::default()
         };
         let from = tempfile::tempdir().unwrap();

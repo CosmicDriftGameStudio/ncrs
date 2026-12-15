@@ -10,7 +10,7 @@ use ncrs_core::TransferKind;
 use ncrs_fs::archive;
 use ncrs_fs::remote::RemotePath;
 
-use super::{scan, Policy, Refusal};
+use super::{scan, Policy, Refusal, Scan};
 
 /// What is asked about the disk: the free bytes of the volume `path` is on.
 pub fn free_on_disk(path: &Path) -> io::Result<u64> {
@@ -87,6 +87,7 @@ fn bytes_needed(
 fn check_largest_file(
     sources: &[PathBuf],
     target: &Path,
+    counted: Option<u64>,
     limit: &dyn Fn(&Path) -> Option<u64>,
 ) -> Result<(), Refusal> {
     if !is_plain_disk_path(target) || !sources.iter().all(|source| is_plain_disk_path(source)) {
@@ -95,7 +96,7 @@ fn check_largest_file(
     let Some(largest_allowed) = limit(target) else {
         return Ok(());
     };
-    let largest = scan(sources, &AtomicBool::new(false)).largest;
+    let largest = counted.unwrap_or_else(|| scan(sources, &AtomicBool::new(false)).largest);
     if largest > largest_allowed {
         return Err(Refusal::FileTooLarge { largest });
     }
@@ -135,7 +136,7 @@ pub fn validate_with_space(
     sources: &[PathBuf],
     requested: &Path,
     policy: Policy,
-    scan_bytes: Option<u64>,
+    counted: Option<Scan>,
     skip_space: bool,
 ) -> Result<PathBuf, Refusal> {
     validate_with(
@@ -143,7 +144,7 @@ pub fn validate_with_space(
         sources,
         requested,
         policy,
-        scan_bytes,
+        counted,
         skip_space,
         &free_on_disk,
     )
@@ -154,14 +155,16 @@ pub fn validate_with(
     sources: &[PathBuf],
     requested: &Path,
     policy: Policy,
-    scan_bytes: Option<u64>,
+    counted: Option<Scan>,
     skip_space: bool,
     free: &dyn Fn(&Path) -> io::Result<u64>,
 ) -> Result<PathBuf, Refusal> {
     let resolved = super::validate(kind, sources, requested)?;
-    check_largest_file(sources, &resolved, &ncrs_os_probe::largest_file)?;
+    let largest = counted.map(|scan| scan.largest);
+    check_largest_file(sources, &resolved, largest, &ncrs_os_probe::largest_file)?;
     if !skip_space {
-        check_space(kind, sources, &resolved, policy, scan_bytes, free)?;
+        let bytes = counted.map(|scan| scan.bytes);
+        check_space(kind, sources, &resolved, policy, bytes, free)?;
     }
     Ok(resolved)
 }
@@ -220,7 +223,8 @@ mod tests {
     #[test]
     fn a_file_the_target_cannot_hold_is_refused_before_the_copy() {
         let (_from, to, file) = folders_with_file(1000);
-        let check = |limit| check_largest_file(std::slice::from_ref(&file), to.path(), &|_| limit);
+        let check =
+            |limit| check_largest_file(std::slice::from_ref(&file), to.path(), None, &|_| limit);
 
         assert_eq!(
             check(Some(999)),
