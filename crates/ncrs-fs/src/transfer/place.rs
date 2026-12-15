@@ -198,6 +198,7 @@ impl<S: Source, P: Progress> Run<'_, S, P> {
             let (items, bytes) = count_items(source, self.progress)?;
             self.total = items;
             self.progress.bytes_known(bytes);
+            self.progress.items_known(items);
         }
         Ok(())
     }

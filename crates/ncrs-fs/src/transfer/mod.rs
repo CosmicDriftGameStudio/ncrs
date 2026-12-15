@@ -134,6 +134,11 @@ pub trait Progress {
     /// Called at most once per run, before its first `advanced`.
     fn bytes_known(&mut self, _total: u64) {}
 
+    /// How many items the run will place, told before the first one, after
+    /// [`Progress::bytes_known`]. The byte ticks of a large file go out long
+    /// before its first item is done and must not read "0 of 0".
+    fn items_known(&mut self, _total: usize) {}
+
     /// How many bytes several runs that follow each other hold together. Called
     /// before the first of them, so the bar does not start over with each.
     fn batch_known(&mut self, _total: u64) {}
@@ -300,6 +305,10 @@ impl Progress for Reporting<'_> {
             .bytes_done
             .saturating_add(total)
             .max(self.bytes_announced);
+    }
+
+    fn items_known(&mut self, total: usize) {
+        self.total = self.done_before.saturating_add(total);
     }
 
     fn batch_known(&mut self, total: u64) {

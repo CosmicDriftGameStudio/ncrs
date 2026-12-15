@@ -77,6 +77,38 @@ async fn the_last_tick_is_the_finished_one() {
     );
 }
 
+/// A single large file sends byte ticks before it is done; each of them
+/// already knows there is one file, or the mask reads "Counting files".
+#[tokio::test]
+async fn the_byte_ticks_of_one_file_know_its_count() {
+    let dir = scratch("one-file");
+    let src = dir.path().join("big.bin");
+    let dst = dir.path().join("dst");
+    fs::write(&src, vec![7; 4 * 1024 * 1024]).unwrap();
+    fs::create_dir_all(&dst).unwrap();
+
+    let (tx, mut rx) = mpsc::unbounded_channel();
+    run_reporting(
+        &src,
+        &dst,
+        ncrs_core::TransferKind::Copy,
+        OnConflict::Fail,
+        &tx,
+    )
+    .unwrap();
+
+    let ticks: Vec<Tick> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+    assert!(ticks.iter().any(|tick| tick.bytes_done > 0), "no byte tick");
+    assert!(
+        ticks.iter().all(|tick| tick.total == 1),
+        "{:?}",
+        ticks
+            .iter()
+            .map(|tick| (tick.done, tick.total, tick.bytes_done))
+            .collect::<Vec<_>>()
+    );
+}
+
 #[test]
 fn a_flood_of_small_steps_sends_few_ticks_and_the_finished_one() {
     let (tx, mut rx) = mpsc::unbounded_channel();
