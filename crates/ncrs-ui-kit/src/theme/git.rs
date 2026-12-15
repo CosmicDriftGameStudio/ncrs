@@ -23,6 +23,16 @@ pub fn purple(palette: &Palette) -> Color {
     palette.primary_button().0
 }
 
+/// How much of the dim text the line at the edge of a column keeps; the rest is
+/// the ground.
+const COLUMN_LINE_SHARE: f32 = 0.45;
+
+/// The line at the edge of a column of a list head at rest: far quieter than
+/// the titles, yet seen on the ground of the list in every theme.
+pub fn column_line_at_rest(palette: &Palette) -> Color {
+    super::mix(palette.dim_text, palette.background, COLUMN_LINE_SHARE)
+}
+
 /// The orange of what is behind, of a detached head and of a skipped repository.
 pub const fn orange() -> Color {
     MODIFIED_ORANGE

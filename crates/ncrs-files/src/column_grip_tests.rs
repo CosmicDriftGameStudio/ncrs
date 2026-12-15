@@ -26,6 +26,25 @@ type Running = RunningView<
 >;
 
 fn the_view(state: &PanelState) -> iced::Element<'_, PanelMessage, iced::Theme, iced::Renderer> {
+    view_with(state, ColumnSettings::STANDARD)
+}
+
+fn the_view_with_type(
+    state: &PanelState,
+) -> iced::Element<'_, PanelMessage, iced::Theme, iced::Renderer> {
+    view_with(
+        state,
+        ColumnSettings {
+            left: &[Column::Icon, Column::Name, Column::Type, Column::Size],
+            ..ColumnSettings::STANDARD
+        },
+    )
+}
+
+fn view_with<'a>(
+    state: &'a PanelState,
+    columns: ColumnSettings<'static>,
+) -> iced::Element<'a, PanelMessage, iced::Theme, iced::Renderer> {
     // Leaked once per test: the view borrows what it is given for as long as it lives.
     let noted: &'static HashSet<PathBuf> = Box::leak(Box::default());
     view(
@@ -38,7 +57,7 @@ fn the_view(state: &PanelState) -> iced::Element<'_, PanelMessage, iced::Theme, 
             visible_rows: 20,
             compare_marks: None,
             hermes_cell: None,
-            columns: ColumnSettings::STANDARD,
+            columns,
             special_folders: &[],
             noted,
             header_drag: None,
@@ -99,5 +118,63 @@ async fn a_double_click_on_a_grip_resets_it_though_the_view_is_built_again_after
             .iter()
             .any(|message| matches!(message, PanelMessage::HeaderPressed { .. })),
         "a press on the grip must not be a click on the title"
+    );
+}
+
+#[tokio::test]
+async fn the_title_beside_a_grip_is_pressed_and_the_line_drags() {
+    let state = PanelState::new(PathBuf::from("/"));
+    let mut running = Running::new(state, WINDOW, the_view_with_type, the_update)
+        .await
+        .expect("the tiny-skia renderer");
+    let grip_of_type = |view: &Running| {
+        view.seen().iter().any(|message| {
+            matches!(
+                message,
+                PanelMessage::HeaderGripHover {
+                    column: Some(Column::Type),
+                    ..
+                }
+            )
+        })
+    };
+    let mut found = None;
+    'scan: for x in 0..1740 {
+        running.at(Point::new(x as f32, 20.0));
+        if grip_of_type(&running) {
+            found = Some(x as f32);
+            break 'scan;
+        }
+    }
+    let strip_start = found.expect("no grip at the type column");
+    let title_start = strip_start + 8.0;
+
+    running.at(Point::new(title_start + 3.0, 20.0));
+    running.press();
+    running.release();
+    assert!(
+        running.seen().iter().any(|message| matches!(
+            message,
+            PanelMessage::HeaderPressed {
+                column: Column::Type,
+                ..
+            }
+        )),
+        "a press on the first letters of the title must press the title; got {:?}",
+        running.seen()
+    );
+
+    running.at(Point::new(strip_start + 4.0, 20.0));
+    running.press();
+    assert!(
+        running.seen().iter().any(|message| matches!(
+            message,
+            PanelMessage::HeaderResizePressed {
+                column: Column::Type,
+                ..
+            }
+        )),
+        "a press on the line must start the drag; got {:?}",
+        running.seen()
     );
 }

@@ -23,6 +23,82 @@ use crate::theme::git::SplitterLook;
 use crate::theme::size::COLUMN_MIN;
 use crate::theme::{self, font_size, spacing};
 
+/// How far the line of a column edge stays from the titles beside it.
+const GRIP_CLEARANCE: f32 = spacing::XS;
+
+/// A cell of the titles as the layer of grips over them sees it. `align` is
+/// where the title sits; `None` for the drop line, which no grip may use.
+struct TitleSlot {
+    length: Length,
+    align: Option<alignment::Horizontal>,
+    at_left: Option<GripPlace>,
+    at_right: Option<GripPlace>,
+}
+
+impl TitleSlot {
+    const fn new(length: Length, align: Option<alignment::Horizontal>) -> Self {
+        Self {
+            length,
+            align,
+            at_left: None,
+            at_right: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct GripPlace {
+    column: Column,
+    width: f32,
+    line_at: alignment::Horizontal,
+}
+
+/// Puts the grip of each `(column, own slot, side)` at an edge of a slot. The
+/// line keeps clear of the titles beside the edge: inside the left column's
+/// right end, or inside a right-aligned column's left end; only where a
+/// right-aligned title meets a left-aligned one it lies on the edge.
+fn place_grips(slots: &mut [TitleSlot], grips: &[(Column, usize, PaneSide)]) {
+    let clear_of_text = 2.0 * GRIP_CLEARANCE;
+    for &(column, own, side) in grips {
+        let usable = |wanted: Option<usize>| {
+            let index = wanted?;
+            let align = slots.get(index)?.align?;
+            Some((index, align))
+        };
+        let (before, after) = match side {
+            PaneSide::End => (usable(own.checked_sub(1)), usable(Some(own))),
+            PaneSide::Start => (usable(Some(own)), usable(Some(own + 1))),
+        };
+        let grip_at = |line_at, width| GripPlace {
+            column,
+            width,
+            line_at,
+        };
+        let centered = grip_at(alignment::Horizontal::Center, clear_of_text);
+        let on_edge = grip_at(alignment::Horizontal::Left, COLUMN_GRIP_WIDTH);
+        let (target, at_right, chosen) = match (before, after) {
+            (_, Some((index, alignment::Horizontal::Right))) => (index, false, centered),
+            (Some((index, align)), _) if align != alignment::Horizontal::Right => {
+                (index, true, centered)
+            }
+            (_, Some((index, _))) => (index, false, on_edge),
+            _ if side == PaneSide::End => (own, false, on_edge),
+            _ => (
+                own,
+                true,
+                grip_at(alignment::Horizontal::Right, COLUMN_GRIP_WIDTH),
+            ),
+        };
+        if let Some(slot) = slots.get_mut(target) {
+            if at_right {
+                slot.at_right = Some(chosen);
+            } else {
+                slot.at_left = Some(chosen);
+            }
+        }
+    }
+}
+
 /// Room for the check mark in front of a menu entry.
 const MENU_CHECK_WIDTH: f32 = 18.0;
 
@@ -293,6 +369,8 @@ pub fn column_header<'a, M: Clone + 'a>(
     let shown: Vec<Column> = layout.shown().collect();
 
     let mut cells: Vec<Element<'a, M>> = Vec::with_capacity(shown.len() + 1);
+    let mut slots: Vec<TitleSlot> = Vec::with_capacity(shown.len() + 2);
+    let mut grips: Vec<(Column, usize, PaneSide)> = Vec::new();
     let git_title = || -> Element<'a, M> {
         container(git_column_title(palette))
             .width(GIT_COLUMN_WIDTH)
@@ -301,12 +379,21 @@ pub fn column_header<'a, M: Clone + 'a>(
             .align_y(alignment::Vertical::Center)
             .into()
     };
+    let git_slot = || {
+        TitleSlot::new(
+            Length::Fixed(GIT_COLUMN_WIDTH),
+            Some(alignment::Horizontal::Center),
+        )
+    };
+    let drop_slot = || TitleSlot::new(Length::Fixed(COLUMN_DROP_LINE_WIDTH), None);
     for (index, column) in shown.iter().copied().enumerate() {
         if layout.git && index > 0 && shown.get(index - 1) == Some(&Column::Name) {
             cells.push(git_title());
+            slots.push(git_slot());
         }
         if matches!(drag, Some(HeaderDrag::Reorder { drop_before, .. }) if drop_before == index) {
             cells.push(drop_line(palette));
+            slots.push(drop_slot());
         }
         let title = if column == Column::Icon {
             String::new()
@@ -321,6 +408,7 @@ pub fn column_header<'a, M: Clone + 'a>(
         } else {
             Length::Fixed(width_of(column))
         };
+        slots.push(TitleSlot::new(length, Some(column_alignment(column))));
         let label = text(title)
             .size(font_size::SMALL)
             .color(if dimmed {
@@ -354,47 +442,22 @@ pub fn column_header<'a, M: Clone + 'a>(
             cells.push(pressable.into());
             continue;
         }
-        let edge = match layout.resize_side_of(column) {
-            PaneSide::Start => alignment::Horizontal::Right,
-            PaneSide::End => alignment::Horizontal::Left,
-        };
-        let look = match drag {
-            Some(HeaderDrag::Resize {
-                column: dragged, ..
-            }) if dragged == column => SplitterLook::Dragged,
-            _ if handlers.hovered == Some(column) => SplitterLook::Hovered,
-            _ => SplitterLook::Idle,
-        };
-        let grip = column_grip(
-            look,
-            COLUMN_GRIP_WIDTH,
-            edge,
-            GripEvents {
-                on_press: (handlers.on_resize)(column),
-                on_reset: (handlers.on_reset)(column),
-                on_enter: (handlers.on_grip_hover)(Some(column)),
-                on_exit: (handlers.on_grip_hover)(None),
-            },
-            palette,
-        );
-        cells.push(
-            stack![
-                pressable,
-                container(grip)
-                    .width(Length::Fill)
-                    .height(Length::Fill)
-                    .align_x(edge)
-            ]
-            .width(length)
-            .height(Length::Fill)
-            .into(),
-        );
+        grips.push((column, slots.len() - 1, layout.resize_side_of(column)));
+        cells.push(pressable.into());
     }
     if layout.git && shown.last() == Some(&Column::Name) {
         cells.push(git_title());
+        slots.push(git_slot());
     }
     if matches!(drag, Some(HeaderDrag::Reorder { drop_before, .. }) if drop_before >= shown.len()) {
         cells.push(drop_line(palette));
+        slots.push(drop_slot());
+    }
+    if trailing.title().is_some() {
+        slots.push(TitleSlot::new(
+            Length::Fixed(HERMES_COLUMN_WIDTH),
+            Some(alignment::Horizontal::Left),
+        ));
     }
 
     let titles = Row::new()
@@ -412,12 +475,66 @@ pub fn column_header<'a, M: Clone + 'a>(
             .into()
         }))
         .align_y(alignment::Vertical::Center);
-    let titles_bar: Element<'a, M> = container(titles)
+    let titles_row: Element<'a, M> = container(titles)
         .padding([0.0, spacing::CELL_PADDING_X])
         .height(Length::Fill)
         .align_y(alignment::Vertical::Center)
         .width(Length::Fill)
         .into();
+    let titles_bar: Element<'a, M> = match events.as_ref() {
+        Some(handlers) => {
+            place_grips(&mut slots, &grips);
+            let strip = |wanted: Option<GripPlace>| -> Element<'a, M> {
+                let Some(place) = wanted else {
+                    return Space::new().width(0.0).into();
+                };
+                let column = place.column;
+                let look = match drag {
+                    Some(HeaderDrag::Resize {
+                        column: dragged, ..
+                    }) if dragged == column => SplitterLook::Dragged,
+                    _ if handlers.hovered == Some(column) => SplitterLook::Hovered,
+                    _ => SplitterLook::Idle,
+                };
+                column_grip(
+                    look,
+                    place.width,
+                    place.line_at,
+                    GripEvents {
+                        on_press: (handlers.on_resize)(column),
+                        on_reset: (handlers.on_reset)(column),
+                        on_enter: (handlers.on_grip_hover)(Some(column)),
+                        on_exit: (handlers.on_grip_hover)(None),
+                    },
+                    palette,
+                )
+            };
+            let layer = Row::new()
+                .push(Space::new().width(TAG_COLUMN_WIDTH))
+                .extend(slots.iter().map(|slot| {
+                    container(
+                        Row::new()
+                            .push(strip(slot.at_left))
+                            .push(Space::new().width(Length::Fill))
+                            .push(strip(slot.at_right))
+                            .height(Length::Fill),
+                    )
+                    .width(slot.length)
+                    .height(Length::Fill)
+                    .clip(true)
+                    .into()
+                }));
+            stack![
+                titles_row,
+                container(layer)
+                    .padding([0.0, spacing::CELL_PADDING_X])
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+            ]
+            .into()
+        }
+        None => titles_row,
+    };
 
     let bar = match drag {
         Some(HeaderDrag::Reorder {
