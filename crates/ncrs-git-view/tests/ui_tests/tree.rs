@@ -146,3 +146,49 @@ async fn a_list_keeps_its_scroll_position_while_a_bar_is_dragged() {
     running.release();
     assert_eq!(scrolled(&mut running), before);
 }
+
+#[tokio::test]
+async fn a_double_click_on_a_column_bar_resets_it_though_the_view_is_built_again_after_each_message(
+) {
+    use ncrs_ui_kit::git_rows::CommitColumn;
+
+    let mut running = running(on_a_commit()).await;
+    let hovered = |view: &Running| {
+        view.seen().iter().any(|message| {
+            matches!(
+                message,
+                Message::ColumnSplit(SplitMessage::Hover(CommitColumn::Author))
+            )
+        })
+    };
+    let mut found = None;
+    'rows: for y in (40..220).step_by(6) {
+        for x in (500..1500).step_by(3) {
+            running.at(Point::new(x as f32, y as f32));
+            if hovered(&running) {
+                found = Some(Point::new(x as f32, y as f32));
+                break 'rows;
+            }
+        }
+    }
+    let at = found.expect("no bar before the author column");
+    running.double_click(at);
+    assert!(
+        running.seen().iter().any(|message| matches!(
+            message,
+            Message::ColumnSplit(SplitMessage::Reset(CommitColumn::Author))
+        )),
+        "no Reset arrived; got {:?}",
+        running
+            .seen()
+            .iter()
+            .map(|message| format!("{message:?}"))
+            .collect::<Vec<_>>()
+    );
+}
+
+fn on_a_commit() -> State {
+    let mut state = repository();
+    on_commit(&mut state);
+    state
+}

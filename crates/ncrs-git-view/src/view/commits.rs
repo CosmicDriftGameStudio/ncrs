@@ -7,6 +7,7 @@ use iced::{Element, Length};
 use ncrs_git::{LogCommit, RefKind, SegmentHalf};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::action_rows::context_area;
+use ncrs_ui_kit::column_grip::ColumnGrips;
 use ncrs_ui_kit::commit_graph::{graph_cell, GraphCell, GraphLine, LineHalf, LANE_WIDTH};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::git_lines::{summarize_refs, wip_row, WipRow};
@@ -15,7 +16,7 @@ use ncrs_ui_kit::git_rows::{
 };
 use ncrs_ui_kit::kit::{button, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll_tracked;
-use ncrs_ui_kit::theme::{self, font_size, spacing};
+use ncrs_ui_kit::theme::{self, spacing};
 
 use super::{notice, COMMITS_ID};
 use crate::actions::MenuTarget;
@@ -32,15 +33,9 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     if state.row_count() == 0 {
         return notice(ctx, Msg::GitViewNoCommits);
     }
-    let columns = state.columns_in_view(ctx.columns);
-    // The column is at least as wide as its own title.
-    let title_lanes = (format::estimated_width(
-        ctx.lang.text(Msg::GitViewColumnGraph),
-        font_size::COLUMN_HEADER,
-    ) / LANE_WIDTH)
-        .ceil() as usize;
-    let lanes = log.lane_count.max(title_lanes).max(1);
-    let graph_width = LANE_WIDTH * lanes as f32;
+    let graph_width = crate::columns::graph_width(state, ctx.lang);
+    let lanes = (graph_width / LANE_WIDTH).round() as usize;
+    let columns = super::columns_in_view(state, ctx, graph_width);
     let pane_width = super::commits_pane_width(state, ctx);
     let shown = ShownColumns::fitting(pane_width, graph_width, columns, !super::is_narrow(ctx));
     let message_width = commit_message_width(pane_width, graph_width, columns, shown);
@@ -135,7 +130,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ],
         columns,
         shown,
-        Some(Box::new(Message::ResizePressed)),
+        Some(ColumnGrips {
+            state: &state.column_split,
+            map: &Message::ColumnSplit,
+        }),
         palette,
     );
     column![

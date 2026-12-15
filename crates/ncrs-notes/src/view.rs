@@ -208,6 +208,7 @@ fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Messa
         .into();
     }
     let rows = state.rows().into_iter().map(|entry| {
+        let mut whole_path = None;
         let label = match &entry.key {
             RowKey::Folder(folder) => folder
                 .file_name()
@@ -218,7 +219,12 @@ fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Messa
                 .note(path)
                 .map(|note| match &note.kind {
                     Kind::File { file, .. } => {
-                        path_fitted_to_row(&path_below_home(file, ctx.home), entry.depth, width)
+                        let below_home = path_below_home(file, ctx.home);
+                        let fitted = path_fitted_to_row(&below_home, entry.depth, width);
+                        if fitted != below_home {
+                            whole_path = Some(below_home);
+                        }
+                        fitted
                     }
                     Kind::Topic => note.title.clone(),
                 })
@@ -249,7 +255,16 @@ fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Messa
             }),
             ctx.palette,
         );
-        Element::from(mouse_area(row).on_right_press(Message::OpenMenu(key)))
+        let row_with_menu = Element::from(mouse_area(row).on_right_press(Message::OpenMenu(key)));
+        match whole_path {
+            Some(path) => ncrs_ui_kit::kit::tooltip(
+                row_with_menu,
+                path,
+                iced::widget::tooltip::Position::Bottom,
+                ctx.palette,
+            ),
+            None => row_with_menu,
+        }
     });
     column(rows).into()
 }
@@ -269,7 +284,7 @@ fn path_below_home(file: &Path, home: &Path) -> String {
 /// where the row is too narrow.
 fn path_fitted_to_row(path: &str, depth: usize, width: f32) -> String {
     let room = width - 2.0 * TREE_SIDE - ROW_OVERHEAD - TREE_INDENT * depth as f32;
-    format::fit_middle(path, room, font_size::BODY)
+    format::fit_path_or_name_middle(path, room, font_size::BODY)
 }
 
 fn place(note: &Note, ctx: ViewCtx<'_>) -> String {

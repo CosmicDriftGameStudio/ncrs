@@ -1,12 +1,12 @@
 //! The rows of the Git view: a commit with its graph, ref chips, and a changed
 //! file with its line counts, and the lines of a diff.
 
-use iced::mouse::Interaction;
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke};
 use iced::widget::text::{LineHeight, Wrapping};
-use iced::widget::{button, container, mouse_area, responsive, row, stack, text, Row, Space};
+use iced::widget::{button, container, responsive, row, stack, text, Row, Space};
 use iced::{alignment, mouse, Color, Element, Length, Padding, Point, Rectangle, Renderer, Theme};
 
+use crate::column_grip::{split_column_grip, ColumnGrips};
 use crate::format::{estimated_text_width, estimated_width, fit_end};
 pub use crate::git_columns::{commit_message_width, ShownColumns, COMMIT_MESSAGE_MIN};
 use crate::palette::Palette;
@@ -23,9 +23,6 @@ const WASH_ALPHA: f32 = 0.18;
 const HATCH_ALPHA: f32 = 0.22;
 const HATCH_STEP: f32 = 6.0;
 const DIMMED_ALPHA: f32 = 0.55;
-/// A column dragged narrower or wider stops here.
-pub const COMMIT_COLUMN_MIN: u16 = 50;
-pub const COMMIT_COLUMN_MAX: u16 = 600;
 
 /// The commit columns after the message, in pixels; the message takes what is left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,7 +48,7 @@ impl CommitColumns {
     }
 
     pub fn with(self, column: CommitColumn, wanted: u16) -> Self {
-        let width = wanted.clamp(COMMIT_COLUMN_MIN, COMMIT_COLUMN_MAX);
+        let width = wanted.max(size::COLUMN_MIN as u16);
         match column {
             CommitColumn::Author => Self {
                 author: width,
@@ -63,14 +60,6 @@ impl CommitColumns {
             },
             CommitColumn::Sha => Self { sha: width, ..self },
         }
-    }
-
-    /// `column` after its left edge was dragged `delta` pixels to the right.
-    pub fn dragged(self, column: CommitColumn, delta: f32) -> Self {
-        let wanted = (f32::from(self.of(column)) - delta)
-            .round()
-            .clamp(f32::from(COMMIT_COLUMN_MIN), f32::from(COMMIT_COLUMN_MAX));
-        self.with(column, wanted as u16)
     }
 }
 
@@ -176,14 +165,14 @@ impl<M> std::fmt::Debug for CommitRow<'_, M> {
 }
 
 /// The titles above the commit columns; `graph_width` is the width of the graph cells.
-/// With `on_resize` the gap before each column after the message can be
-/// pressed and dragged to change that column's width.
+/// With `grips` the gap before each column after the message holds a line that
+/// can be dragged to change that column's width.
 pub fn commit_header<'a, M: Clone + 'a>(
     graph_width: f32,
     labels: [&str; 5],
     columns: CommitColumns,
     shown: ShownColumns,
-    on_resize: Option<Box<dyn Fn(CommitColumn) -> M + 'a>>,
+    grips: Option<ColumnGrips<'_, CommitColumn, M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
     let [graph, message, author, date, sha] = labels;
@@ -198,16 +187,16 @@ pub fn commit_header<'a, M: Clone + 'a>(
         .clip(true)
     };
     let strip = |column: CommitColumn| -> Element<'a, M> {
-        let line = container(theme::vertical_rule(palette.border_inactive))
-            .width(size::COLUMN_GAP)
-            .height(Length::Fill)
-            .center_x(size::COLUMN_GAP);
-        match &on_resize {
-            Some(pressed) => mouse_area(line)
-                .on_press(pressed(column))
-                .interaction(Interaction::ResizingHorizontally)
-                .into(),
-            None => line.into(),
+        match &grips {
+            Some(bars) => split_column_grip(
+                bars.state,
+                column,
+                size::COLUMN_GAP,
+                alignment::Horizontal::Center,
+                bars.map,
+                palette,
+            ),
+            None => Space::new().width(size::COLUMN_GAP).into(),
         }
     };
     let cell = |title: &str, column: CommitColumn| -> Element<'a, M> {
@@ -246,7 +235,7 @@ fn message_cell<'a, M: 'a>(
     bold: bool,
     on_chosen: bool,
     palette: &Palette,
-) -> Element<'a, M> {
+) -> (Element<'a, M>, bool) {
     let chips_width: f32 = chips
         .iter()
         .map(|(label, kind)| {
@@ -256,6 +245,7 @@ fn message_cell<'a, M: 'a>(
         })
         .sum();
     let fitted = fit_end(message, width - chips_width, font_size::BODY);
+    let shortened = fitted != message;
     // No empty row before the text: its gap would push the message right.
     let chip_row = (!chips.is_empty()).then(|| {
         Row::with_children(
@@ -265,7 +255,7 @@ fn message_cell<'a, M: 'a>(
         )
         .spacing(spacing::XS)
     });
-    Row::new()
+    let cell = Row::new()
         .extend(chip_row.map(Element::from))
         .push(
             text(fitted)
@@ -281,7 +271,22 @@ fn message_cell<'a, M: 'a>(
         .spacing(spacing::XS)
         .align_y(alignment::Vertical::Center)
         .width(Length::Fill)
-        .into()
+        .into();
+    (cell, shortened)
+}
+
+/// The whole message, and below it what the hidden columns would show.
+fn message_tooltip(commit: &CommitRow<'_, impl Clone>) -> Option<String> {
+    let hidden: Vec<&str> = [
+        (commit.shown.author, commit.author.as_str()),
+        (commit.shown.date, commit.date.as_str()),
+        (commit.shown.sha, commit.sha.as_str()),
+    ]
+    .into_iter()
+    .filter(|(shown, _)| !shown)
+    .map(|(_, value)| value)
+    .collect();
+    (!hidden.is_empty()).then(|| format!("{}\n{}", commit.message, hidden.join(" · ")))
 }
 
 pub fn commit_row<'a, M: Clone + 'a>(
@@ -317,7 +322,8 @@ pub fn commit_row<'a, M: Clone + 'a>(
         .width(f32::from(width))
         .clip(true)
     };
-    let message = message_cell(
+    let hidden_tooltip = message_tooltip(&commit);
+    let (message, shortened) = message_cell(
         commit.chips,
         &commit.message,
         commit.message_width,
@@ -326,9 +332,18 @@ pub fn commit_row<'a, M: Clone + 'a>(
         commit.chosen,
         palette,
     );
+    let message_shown = match hidden_tooltip.or_else(|| shortened.then(|| commit.message.clone())) {
+        Some(whole) => crate::kit::tooltip(
+            message,
+            whole,
+            iced::widget::tooltip::Position::Bottom,
+            palette,
+        ),
+        None => message,
+    };
     let line = row![
         commit.graph,
-        container(message).width(Length::Fill).clip(true),
+        container(message_shown).width(Length::Fill).clip(true),
     ]
     .extend(
         commit

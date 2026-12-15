@@ -6,14 +6,15 @@ use std::path::{Path, PathBuf};
 use iced::widget::{column, container, mouse_area};
 use iced::{Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
+use ncrs_ui_kit::column_grip::ColumnGrips;
 use ncrs_ui_kit::format::{date_text, local_time, DateFormat};
 use ncrs_ui_kit::git_state::{outcome_mark, outcome_mark_inked};
 use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::repo_row::{
-    path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, BranchTag, RepoColumns,
-    RepoRow,
+    path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, BranchTag, RepoColumn,
+    RepoColumns, RepoRow,
 };
 use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
@@ -21,7 +22,7 @@ use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::ctx::ViewCtx;
 use crate::message::Message;
-use crate::resize::remembered;
+use crate::resize::{pane_of, remembered};
 use crate::rows::{name_of, Group, GroupKey, Row, RowKind};
 use crate::state::State;
 use crate::summary::Reading;
@@ -34,9 +35,19 @@ const LOCATION_CHARS: usize = 52;
 /// Beside the clean-up there is only room for the branch and the standing.
 fn columns(state: &State, ctx: ViewCtx<'_>) -> RepoColumns {
     let beside_cleanup = state.cleanup.is_some();
-    let base = state
-        .column_drag
-        .map_or_else(|| remembered(ctx.settings), |drag| drag.current);
+    let remembered = remembered(ctx.settings);
+    let width_of = |column: RepoColumn| {
+        let pane = pane_of(column, ctx.settings, ctx.window.width, beside_cleanup);
+        state.split.size_of(column, pane)
+    };
+    let base = RepoColumns {
+        name: width_of(RepoColumn::Name),
+        branch: width_of(RepoColumn::Branch),
+        standing: width_of(RepoColumn::Standing),
+        changes: width_of(RepoColumn::Changes),
+        fetched: width_of(RepoColumn::Fetched),
+        ..remembered
+    };
     RepoColumns {
         location: !beside_cleanup,
         changes: if beside_cleanup { 0.0 } else { base.changes },
@@ -252,7 +263,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         all_checked(state),
         Some(Message::AllToggled),
         cleanable_title,
-        Some(Box::new(Message::ResizePressed)),
+        Some(ColumnGrips {
+            state: &state.split,
+            map: &Message::Split,
+        }),
     ))
     .padding(Padding::from([0.0, spacing::XXL]));
     let cursor = state.cursor();

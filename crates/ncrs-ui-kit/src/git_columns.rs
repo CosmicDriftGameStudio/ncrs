@@ -1,7 +1,7 @@
 //! Which columns after the message a commit list shows, decided by the width
 //! of the list.
 
-use crate::git_rows::CommitColumns;
+use crate::git_rows::{CommitColumn, CommitColumns};
 use crate::theme::{size, spacing};
 
 /// Room the scroll bar of the list takes from the message.
@@ -93,6 +93,27 @@ pub fn commit_message_width(
         .max(0.0)
 }
 
+/// How wide `column` may get in a list `pane_width` wide: what the others
+/// and the message, at its minimum, leave. Not below the narrowest column.
+pub fn commit_column_max(
+    pane_width: f32,
+    graph_width: f32,
+    columns: CommitColumns,
+    shown: ShownColumns,
+    column: CommitColumn,
+) -> f32 {
+    let without = match column {
+        CommitColumn::Author => CommitColumns {
+            author: 0,
+            ..columns
+        },
+        CommitColumn::Date => CommitColumns { date: 0, ..columns },
+        CommitColumn::Sha => CommitColumns { sha: 0, ..columns },
+    };
+    (commit_message_width(pane_width, graph_width, without, shown) - COMMIT_MESSAGE_MIN)
+        .max(size::COLUMN_MIN)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -104,6 +125,27 @@ mod tests {
     fn a_wide_list_shows_everything() {
         let shown = ShownColumns::fitting(1200.0, GRAPH, STANDARD, true);
         assert_eq!(shown, ShownColumns::ALL);
+    }
+
+    #[test]
+    fn a_column_may_grow_until_the_message_has_its_minimum() {
+        let max = commit_column_max(
+            1200.0,
+            GRAPH,
+            STANDARD,
+            ShownColumns::ALL,
+            CommitColumn::Author,
+        );
+        let wider = CommitColumns {
+            author: max as u16,
+            ..STANDARD
+        };
+        let message = commit_message_width(1200.0, GRAPH, wider, ShownColumns::ALL);
+        assert!((message - COMMIT_MESSAGE_MIN).abs() < 1.0);
+        assert_eq!(
+            commit_column_max(100.0, GRAPH, STANDARD, ShownColumns::ALL, CommitColumn::Sha),
+            size::COLUMN_MIN
+        );
     }
 
     #[test]

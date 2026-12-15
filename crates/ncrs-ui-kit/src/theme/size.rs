@@ -46,6 +46,8 @@ pub const TAB_ARROW: f32 = 32.0;
 pub const ICON: f32 = 14.0;
 /// The gap between two columns of a list of rows.
 pub const COLUMN_GAP: f32 = 12.0;
+/// The narrowest a column of a list is dragged to.
+pub const COLUMN_MIN: f32 = 40.0;
 
 /// The header of the Git tab and of the repository list, the two pickers in it.
 pub const PICKER_HEADER: f32 = 52.0;

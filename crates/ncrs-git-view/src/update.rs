@@ -9,11 +9,13 @@ use ncrs_git::{ChangedFile, CommitDetail, DiffTarget, Log, RefsOverview};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_to_child};
+use ncrs_ui_kit::splitter::SplitState;
 use ncrs_ui_kit::theme::size;
 
 use crate::action::Action;
 use crate::actions::{Dialog, MenuTarget, OpenMenu};
 use crate::branch_marks;
+use crate::columns;
 use crate::commit_menu;
 use crate::ctx::Ctx;
 use crate::diff_layout::hunk_id;
@@ -23,11 +25,11 @@ use crate::image_preview::LoadedDiff;
 use crate::load;
 use crate::message::Message;
 use crate::navigate;
+use crate::panes::Layout;
 use crate::picker;
 use crate::range_select;
 use crate::state::{
-    remotes_were_chosen, Area, ColumnDrag, Detail, DiffState, Fold, Section, SidebarItem, State,
-    Subject, PAGE,
+    remotes_were_chosen, Area, Detail, DiffState, Fold, Section, SidebarItem, State, Subject, PAGE,
 };
 use crate::sync_handlers;
 use crate::view::{DIFF_ID, FILTER_ID};
@@ -140,31 +142,14 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::FilePressed(index) => file_pressed(state, index),
         Message::ToggleFold(fold) => (Task::none(), toggle_fold(state, fold)),
-        Message::ResizePressed(column) => {
-            state.column_drag = Some(ColumnDrag {
-                column,
-                start: ctx.columns,
-                origin: None,
-                current: ctx.columns,
+        Message::ColumnSplit(split_message) => {
+            let layout = Layout::of(state, ctx.window_width, ctx.panes);
+            let pane_width = columns::commits_pane_width(state, ctx.window_width, layout);
+            let graph = columns::graph_width(state, ctx.lang);
+            let resized = state.column_split.update(split_message, |column| {
+                columns::column_pane(ctx.columns, pane_width, graph, ctx.window_width, column)
             });
-            quiet(Task::none())
-        }
-        Message::ResizeMoved(x) => {
-            if let Some(drag) = state.column_drag.as_mut() {
-                let origin = *drag.origin.get_or_insert(x);
-                drag.current = drag.start.dragged(drag.column, x - origin);
-            }
-            quiet(Task::none())
-        }
-        Message::ResizeReleased => {
-            let resized = state
-                .column_drag
-                .take()
-                .filter(|drag| drag.current != drag.start);
-            (
-                Task::none(),
-                resized.map(|drag| Action::ColumnsResized(drag.current)),
-            )
+            (Task::none(), resized.map(Action::ColumnResized))
         }
         Message::LoadMore => quiet(load_more(state)),
         Message::SetTreeMode(tree) => {
@@ -923,7 +908,8 @@ fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
         state.actions.menu = None;
         return quiet(Task::none());
     }
-    if state.column_drag.take().is_some() {
+    if state.column_split.is_dragging() {
+        state.column_split = SplitState::default();
         return quiet(Task::none());
     }
     if state.filter_focused {

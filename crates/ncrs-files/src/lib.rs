@@ -4,6 +4,8 @@
 
 pub mod action;
 #[cfg(test)]
+mod column_grip_tests;
+#[cfg(test)]
 mod compare_column_ui_tests;
 pub mod context_menu;
 pub mod context_menu_flow;

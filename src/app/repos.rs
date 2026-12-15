@@ -27,6 +27,7 @@ impl App {
                 .iter()
                 .filter_map(|(_, state)| state.root.clone())
                 .collect(),
+            window_width: self.window_size.width,
         }
     }
 

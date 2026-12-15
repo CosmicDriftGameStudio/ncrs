@@ -9,6 +9,7 @@ use ncrs_fs::remote::RemotePath;
 use ncrs_fs::{SortColumn, SortKey};
 use ncrs_i18n::Language;
 use ncrs_ui_kit::column_header::{column_spans, ColumnSpan};
+use ncrs_ui_kit::splitter::Pane;
 
 use crate::action::Action;
 use crate::context_menu::HermesAction;
@@ -310,12 +311,33 @@ pub fn update(
         }
         PanelMessage::HeaderResizePressed { side, column } => {
             panels.header_menu = None;
-            let width = ctx
-                .columns
-                .layout(side, Language::default())
-                .width_of(column);
-            panels.header_press = Some(HeaderPress::resizing(side, column, ctx.pointer, width));
+            let git = panels.panel(side).git.shows_column();
+            let layout = ctx.columns.layout(side, Language::default()).with_git(git);
+            let width = layout.width_of(column);
+            let pane = Pane::column(
+                layout.resize_side_of(column),
+                width,
+                None,
+                layout.max_width_of(
+                    column,
+                    header_drag::panel_width(ctx.window_size.width),
+                    ctx.has_hermes_column,
+                ),
+            );
+            panels.header_press = Some(HeaderPress::resizing(
+                side,
+                column,
+                ctx.pointer,
+                width,
+                pane,
+            ));
             actions.push(Action::DragArmed(true));
+        }
+        PanelMessage::HeaderGripHover { side, column } => {
+            panels.panel_mut(side).grip_hovered = column;
+        }
+        PanelMessage::HeaderResetWidth(column) => {
+            actions.push(Action::ColumnWidthReset { column });
         }
         PanelMessage::HeaderContext(side) => open_header_menu(panels, ctx, side, &mut actions),
         PanelMessage::HeaderMenuToggleColumn(column) => {
@@ -755,7 +777,9 @@ fn finish_header_press(panels: &mut Panels, ctx: &Ctx<'_>, actions: &mut Vec<Act
                 });
             }
         }
-        HeaderPhase::Resizing { start_width, width } => {
+        HeaderPhase::Resizing {
+            start_width, width, ..
+        } => {
             if (width - start_width).abs() >= 1.0 {
                 actions.push(Action::ColumnWidth {
                     column: press.column,

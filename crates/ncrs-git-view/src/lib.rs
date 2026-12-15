@@ -5,6 +5,7 @@ pub mod action;
 pub mod actions;
 mod branch_marks;
 pub mod cleanup;
+mod columns;
 pub mod commit_menu;
 pub mod credentials;
 pub mod ctx;

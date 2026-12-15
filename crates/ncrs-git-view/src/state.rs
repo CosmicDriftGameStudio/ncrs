@@ -9,7 +9,7 @@ use ncrs_git::{
     ChangedFile, CommitDetail, FileDiff, Log, LogCommit, RefLabel, RefsOverview, WorktreeInfo,
 };
 use ncrs_ui_kit::git_rows::{CommitColumn, CommitColumns};
-use ncrs_ui_kit::splitter::SplitState;
+use ncrs_ui_kit::splitter::{Pane, SplitState};
 
 use crate::actions::{Actions, MenuTarget, WipFocus};
 use crate::credentials::JobToken;
@@ -174,18 +174,6 @@ pub enum SidebarItem {
     Stash(usize),
 }
 
-/// A commit column whose width is being dragged.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ColumnDrag {
-    pub column: CommitColumn,
-    /// The widths when the press began.
-    pub start: CommitColumns,
-    /// Where the pointer was at the first move after the press.
-    pub origin: Option<f32>,
-    /// The widths as dragged so far.
-    pub current: CommitColumns,
-}
-
 /// What the right side of the Git tab is about.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Subject {
@@ -305,8 +293,8 @@ pub struct State {
     pub filter_focused: bool,
     pub area: Area,
     pub collapsed: HashSet<Fold>,
-    /// A commit column being dragged to another width.
-    pub column_drag: Option<ColumnDrag>,
+    /// The bars between the commit columns.
+    pub column_split: SplitState<CommitColumn>,
     /// The bars between the panes: the one being dragged and the one under the pointer.
     pub split: SplitState<Split>,
     /// The repository or branch picker that is open.
@@ -520,9 +508,24 @@ impl State {
             .find(|worktree| worktree.is_current)
     }
 
-    /// The commit columns as drawn: the ones being dragged, else the remembered ones.
-    pub fn columns_in_view(&self, remembered: CommitColumns) -> CommitColumns {
-        self.column_drag.map_or(remembered, |drag| drag.current)
+    /// The commit columns as drawn: a dragged one at its width so far, the rest as remembered.
+    pub fn columns_in_view(
+        &self,
+        remembered: CommitColumns,
+        pane_of: impl Fn(CommitColumn) -> Pane,
+    ) -> CommitColumns {
+        let width = |column: CommitColumn| {
+            if self.column_split.is_dragged(column) {
+                self.column_split.size_of(column, pane_of(column)).round() as u16
+            } else {
+                remembered.of(column)
+            }
+        };
+        CommitColumns {
+            author: width(CommitColumn::Author),
+            date: width(CommitColumn::Date),
+            sha: width(CommitColumn::Sha),
+        }
     }
 
     /// The first row of the list stands for the changes of the working copy:

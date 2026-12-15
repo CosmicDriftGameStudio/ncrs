@@ -133,6 +133,10 @@ pub enum Action {
         column: Column,
         width: u16,
     },
+    /// A column was double clicked at its grip: its saved width goes.
+    ColumnWidthReset {
+        column: Column,
+    },
     /// The "same columns in both panels" entry of the header menu.
     SameColumnsInBoth(bool),
     /// Back to the default columns and widths of the panel whose header menu

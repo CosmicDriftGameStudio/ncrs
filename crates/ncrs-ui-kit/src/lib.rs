@@ -42,6 +42,7 @@ pub mod choice_rows;
 pub mod choice_tiles;
 pub mod color_chip;
 pub mod color_picker;
+pub mod column_grip;
 pub mod column_header;
 pub mod commit_graph;
 pub mod compare_bar;

@@ -11,8 +11,11 @@ use ncrs_ui_kit::palette::Palette;
 
 use crate::keys::ReposKeys;
 
+/// The window a tab that remembers nothing is in.
+const STANDARD_WINDOW_WIDTH: f32 = 1740.0;
+
 /// What `update` reads from the app.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Ctx {
     pub lang: Language,
     /// `[repos]` of the config.
@@ -28,6 +31,8 @@ pub struct Ctx {
     pub sandbox_roots: Option<Vec<PathBuf>>,
     /// The repositories shown in a Git tab right now.
     pub open_roots: Vec<PathBuf>,
+    /// The width of the window, for how wide a column may be dragged.
+    pub window_width: f32,
 }
 
 impl Ctx {
@@ -42,6 +47,7 @@ impl Ctx {
             actions_available: true,
             sandbox_roots: None,
             open_roots: Vec::new(),
+            window_width: STANDARD_WINDOW_WIDTH,
         }
     }
 }

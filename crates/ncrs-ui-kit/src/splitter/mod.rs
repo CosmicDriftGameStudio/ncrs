@@ -24,7 +24,7 @@ pub use pane::{Axis, Direction, Pane, PaneSide, Step};
 pub use state::{Resized, SplitMessage, SplitState};
 
 /// The look of the bar of `id` now.
-fn look_of<Id: Copy + Eq>(state: &SplitState<Id>, id: Id) -> SplitterLook {
+pub fn look_of<Id: Copy + Eq>(state: &SplitState<Id>, id: Id) -> SplitterLook {
     if state.is_dragged(id) {
         SplitterLook::Dragged
     } else if state.is_hovered(id) {
@@ -66,24 +66,49 @@ pub fn handle<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let look = look_of(state, id);
-    let dot = || {
-        container(Space::new())
+    let dot = |lit: bool| -> Element<'a, M> {
+        let dot = container(Space::new())
             .width(size::SPLITTER_BAR - 2.0)
-            .height(size::SPLITTER_BAR - 2.0)
-            .style(git::splitter_dot(palette))
+            .height(size::SPLITTER_BAR - 2.0);
+        if lit {
+            dot.style(git::splitter_dot(palette)).into()
+        } else {
+            dot.style(git::splitter_dot_at_rest(palette)).into()
+        }
+    };
+    let dots = |lit: bool| -> Element<'a, M> {
+        match axis {
+            Axis::Columns => column![dot(lit), dot(lit), dot(lit)]
+                .spacing(spacing::XS)
+                .align_x(alignment::Horizontal::Center)
+                .into(),
+            Axis::Rows => row![dot(lit), dot(lit), dot(lit)]
+                .spacing(spacing::XS)
+                .align_y(alignment::Vertical::Center)
+                .into(),
+        }
     };
     let lit = look != SplitterLook::Idle;
-    let content: Element<'a, M> = match (axis, lit) {
-        (Axis::Columns, false) => vertical_rule(palette.border_inactive),
-        (Axis::Rows, false) => horizontal_rule(palette.border_inactive),
-        (Axis::Columns, true) => column![dot(), dot(), dot()]
-            .spacing(spacing::XS)
-            .align_x(alignment::Horizontal::Center)
-            .into(),
-        (Axis::Rows, true) => row![dot(), dot(), dot()]
-            .spacing(spacing::XS)
-            .align_y(alignment::Vertical::Center)
-            .into(),
+    let content: Element<'a, M> = if lit {
+        dots(true)
+    } else {
+        // The line with the dots on it: a bar that can be dragged looks
+        // different from a line that is only drawn.
+        let rule: Element<'a, M> = match axis {
+            Axis::Columns => vertical_rule(palette.border_inactive),
+            Axis::Rows => horizontal_rule(palette.border_inactive),
+        };
+        let centred = |inner: Element<'a, M>| {
+            container(inner)
+                .width(Length::Fill)
+                .height(Length::Fill)
+                .align_x(alignment::Horizontal::Center)
+                .align_y(alignment::Vertical::Center)
+        };
+        stack![centred(rule), centred(dots(false))]
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .into()
     };
     let drawn = container(content)
         .align_x(alignment::Horizontal::Center)

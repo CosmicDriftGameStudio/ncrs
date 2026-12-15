@@ -33,7 +33,7 @@ fn entry_row<'a>(
     entry: &'a FileHistoryEntry,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
-    let columns = state.columns_in_view(ctx.columns);
+    let columns = super::columns_in_view(state, ctx, LANE_WIDTH);
     let pane_width = super::commits_pane_width(state, ctx);
     let shown = ShownColumns::fitting(pane_width, LANE_WIDTH, columns, !super::is_narrow(ctx));
     let commit = &entry.commit;

@@ -65,6 +65,9 @@ pub struct Pane {
     pub room: f32,
     /// What the other panes and bars in the same row already take.
     pub taken: f32,
+    /// What the pane between the bars keeps at least; [`Axis::middle_min`]
+    /// unless the middle needs more.
+    pub middle_min: f32,
     /// The size the user dragged to.
     pub saved: Option<u16>,
 }
@@ -73,7 +76,22 @@ impl Pane {
     /// What the pane may grow to: the room the others leave, less what the
     /// middle keeps. A room too small for the minimum leaves the minimum.
     pub fn max(self) -> f32 {
-        (self.room - self.taken - self.axis.middle_min()).max(self.min)
+        (self.room - self.taken - self.middle_min).max(self.min)
+    }
+
+    /// A column of a list: at least [`size::COLUMN_MIN`], at most `max`, the
+    /// room the list leaves it; there is no middle pane to keep.
+    pub fn column(side: PaneSide, default: f32, saved: Option<u16>, max: f32) -> Self {
+        Self {
+            axis: Axis::Columns,
+            side,
+            min: size::COLUMN_MIN,
+            default,
+            room: max,
+            taken: 0.0,
+            middle_min: 0.0,
+            saved,
+        }
     }
 
     pub fn clamp(self, size: f32) -> f32 {
@@ -88,7 +106,7 @@ impl Pane {
 
     /// `size` moved by `delta` pixels in the direction the pointer went; a
     /// pane behind its bar shrinks when the pointer goes on.
-    pub(in crate::splitter) fn moved(self, from: f32, delta: f32) -> f32 {
+    pub fn moved(self, from: f32, delta: f32) -> f32 {
         let signed = match self.side {
             PaneSide::Start => delta,
             PaneSide::End => -delta,

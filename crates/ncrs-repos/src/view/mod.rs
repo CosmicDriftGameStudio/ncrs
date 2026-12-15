@@ -17,7 +17,7 @@ use ncrs_ui_kit::popup_menu::{
     menu_rows_height, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
     POPUP_MENU_WIDTH,
 };
-use ncrs_ui_kit::splitter::{drag_capture, Axis};
+use ncrs_ui_kit::splitter::with_split_layer;
 use ncrs_ui_kit::theme::{self, size};
 
 use crate::cleanup::Phase;
@@ -146,14 +146,15 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let full_page = column![filled_page, status_bar(state, ctx)].height(Length::Fill);
     // The page stays the first layer whatever lies over it, so the list keeps
     // its scroll when a menu or a dialog opens.
-    let mut layers = stack![full_page];
-    if state.column_drag.is_some() {
-        layers = layers.push(drag_capture(
-            Axis::Columns,
-            |point| Message::ResizeMoved(point.x),
-            Message::ResizeReleased,
-        ));
-    }
+    let layered = with_split_layer(
+        full_page,
+        &state.split,
+        Message::Split,
+        None,
+        ctx.lang,
+        palette,
+    );
+    let mut layers = stack![layered];
     if let Some(ask) = &state.credential {
         layers = layers.push(scrim(credential::dialog(ask, ctx)));
     } else if let Some(draft) = state.clone_draft() {
@@ -196,4 +197,9 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
         below
     };
     Point::new(MENU_X, y)
+}
+
+/// The width the clean-up pane takes from the list while it is open.
+pub fn cleanup_room() -> f32 {
+    cleanup_pane::PANE_WIDTH
 }

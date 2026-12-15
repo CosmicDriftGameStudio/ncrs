@@ -31,7 +31,7 @@ use ncrs_ui_kit::action_rows::BANNER_HEIGHT;
 use ncrs_ui_kit::git_rows::{DiffSide, DiffTone};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::page_text::page_line;
-use ncrs_ui_kit::splitter::{drag_capture, handle, with_split_layer, Axis};
+use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
 use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 
 use crate::actions::{Dialog, Unavailable, WipFocus};
@@ -171,18 +171,19 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .map(|warning| warning.with_key(ctx.space_key)),
         palette,
     ));
-    let column_drag = state.column_drag.is_some().then(|| {
-        drag_capture(
-            Axis::Columns,
-            |point| Message::ResizeMoved(point.x),
-            Message::ResizeReleased,
-        )
-    });
-    let layered = with_split_layer(
+    let columns_layered = with_split_layer(
         page,
+        &state.column_split,
+        Message::ColumnSplit,
+        None,
+        ctx.lang,
+        palette,
+    );
+    let layered = with_split_layer(
+        columns_layered,
         &state.split,
         Message::Split,
-        column_drag,
+        None,
         ctx.lang,
         palette,
     );
@@ -311,6 +312,24 @@ fn detail_width(state: &State, ctx: ViewCtx<'_>) -> f32 {
 /// How wide the commit list is: what the sidebar, the detail pane and the bars between leave.
 fn commits_pane_width(state: &State, ctx: ViewCtx<'_>) -> f32 {
     ctx.window.width - sidebar_width(ctx, state) - detail_width(state, ctx) - 2.0 * size::SPLITTER
+}
+
+/// The commit columns as drawn now, and the bounds each is dragged within.
+fn columns_in_view(
+    state: &State,
+    ctx: ViewCtx<'_>,
+    graph_width: f32,
+) -> ncrs_ui_kit::git_rows::CommitColumns {
+    let pane_width = commits_pane_width(state, ctx);
+    state.columns_in_view(ctx.columns, |column| {
+        crate::columns::column_pane(
+            ctx.columns,
+            pane_width,
+            graph_width,
+            ctx.window.width,
+            column,
+        )
+    })
 }
 
 fn splitter_between<'a>(split: Split, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {

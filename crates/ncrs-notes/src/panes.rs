@@ -80,6 +80,7 @@ impl Layout {
                 default: size::SIDE_PANE,
                 room: self.window_width,
                 taken: size::SPLITTER,
+                middle_min: size::MIDDLE_MIN_COLUMNS,
                 saved: self.saved.sidebar,
             },
             Split::Preview => {
@@ -91,6 +92,7 @@ impl Layout {
                     default: ((room - size::SPLITTER) / 2.0).floor(),
                     room,
                     taken: size::SPLITTER,
+                    middle_min: size::MIDDLE_MIN_COLUMNS,
                     saved: self.saved.preview,
                 }
             }

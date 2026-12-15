@@ -38,10 +38,8 @@ pub const DATE_COLUMN_WIDTH: f32 = 150.0;
 /// The symbol column: the 16 px symbol and the gap to the next column.
 pub const ICON_COLUMN_WIDTH: f32 = 24.0;
 pub const FILE_ICON_SIZE: f32 = 16.0;
-/// A column dragged narrower or wider stops here.
-pub const MIN_COLUMN_WIDTH: f32 = 40.0;
-pub const MAX_COLUMN_WIDTH: f32 = 600.0;
-/// The strip at the right edge of a title that resizes the column.
+/// The strip over the edge of a title that resizes the column; the titles
+/// lie against each other, so it is narrower than the gap of the other lists.
 pub const COLUMN_GRIP_WIDTH: f32 = 6.0;
 /// The line in the accent color where a dragged title would land.
 pub const COLUMN_DROP_LINE_WIDTH: f32 = 2.0;

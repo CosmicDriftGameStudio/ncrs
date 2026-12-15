@@ -9,14 +9,18 @@ use iced::{alignment, Background, Element, Length, Point, Theme};
 use ncrs_core::{Column, DateFormat, SizeFormat, SortKey};
 use ncrs_i18n::{Language, Msg};
 
+use crate::column_grip::{column_grip, GripEvents};
 use crate::git_mark::{git_column_title, GIT_COLUMN_WIDTH};
 use crate::layout::{
     standard_column_width, COLUMN_DROP_LINE_WIDTH, COLUMN_GRIP_WIDTH, COLUMN_HEADER_HEIGHT,
-    HERMES_CELL_GAP, HERMES_COLUMN_WIDTH, ICON_COLUMN_WIDTH, MAX_COLUMN_WIDTH, MENU_ITEM_HEIGHT,
-    MENU_PADDING, MENU_SEPARATOR_HEIGHT, MENU_WIDTH, MIN_COLUMN_WIDTH, TAG_COLUMN_WIDTH,
+    HERMES_CELL_GAP, HERMES_COLUMN_WIDTH, ICON_COLUMN_WIDTH, MENU_ITEM_HEIGHT, MENU_PADDING,
+    MENU_SEPARATOR_HEIGHT, MENU_WIDTH, TAG_COLUMN_WIDTH,
 };
 use crate::palette::Palette;
 use crate::popup_menu::{popup_layer, RightPress};
+use crate::splitter::PaneSide;
+use crate::theme::git::SplitterLook;
+use crate::theme::size::COLUMN_MIN;
 use crate::theme::{self, font_size, spacing};
 
 /// Room for the check mark in front of a menu entry.
@@ -72,7 +76,42 @@ impl<'a> ColumnLayout<'a> {
                 || standard_column_width(column),
                 |(_, width)| f32::from(*width),
             )
-            .clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH)
+            .max(COLUMN_MIN)
+    }
+
+    /// How wide `column` may get in a panel `panel_width` wide: what the
+    /// other columns leave, the name keeping its minimum.
+    pub fn max_width_of(self, column: Column, panel_width: f32, with_hermes: bool) -> f32 {
+        let hermes = if with_hermes {
+            HERMES_COLUMN_WIDTH
+        } else {
+            0.0
+        };
+        let others = self.fixed_width()
+            - if column == Column::Name {
+                0.0
+            } else {
+                self.width_of(column)
+            };
+        (panel_width
+            - 2.0 * spacing::CELL_PADDING_X
+            - TAG_COLUMN_WIDTH
+            - others
+            - hermes
+            - COLUMN_MIN)
+            .max(COLUMN_MIN)
+    }
+
+    /// On which side of the name `column` lies decides which edge of it is
+    /// the grip: the name takes what the others leave, so the edge towards
+    /// the name is the one that follows the pointer.
+    pub fn resize_side_of(self, column: Column) -> PaneSide {
+        let name_index = self.shown().position(|shown| shown == Column::Name);
+        let column_index = self.shown().position(|shown| shown == column);
+        match (column_index, name_index) {
+            (Some(after), Some(before)) if after > before => PaneSide::End,
+            _ => PaneSide::Start,
+        }
     }
 
     /// What the columns besides the name take.
@@ -164,7 +203,7 @@ pub fn column_spans(
         - TAG_COLUMN_WIDTH
         - layout.fixed_width()
         - hermes)
-        .max(MIN_COLUMN_WIDTH);
+        .max(COLUMN_MIN);
     let mut left = spacing::CELL_PADDING_X + TAG_COLUMN_WIDTH;
     layout
         .shown()
@@ -208,6 +247,12 @@ pub enum HeaderDrag {
 pub struct HeaderEvents<'a, M> {
     pub on_press: Box<dyn Fn(Column) -> M + 'a>,
     pub on_resize: Box<dyn Fn(Column) -> M + 'a>,
+    /// A double click on the edge of a column.
+    pub on_reset: Box<dyn Fn(Column) -> M + 'a>,
+    /// The pointer came to the edge of a column (`Some`) or left it.
+    pub on_grip_hover: Box<dyn Fn(Option<Column>) -> M + 'a>,
+    /// The column whose edge the pointer is on.
+    pub hovered: Option<Column>,
     /// A right click anywhere on the header.
     pub on_context: M,
 }
@@ -309,16 +354,36 @@ pub fn column_header<'a, M: Clone + 'a>(
             cells.push(pressable.into());
             continue;
         }
-        let grip = mouse_area(Space::new().width(COLUMN_GRIP_WIDTH).height(Length::Fill))
-            .on_press((handlers.on_resize)(column))
-            .interaction(Interaction::ResizingHorizontally);
+        let edge = match layout.resize_side_of(column) {
+            PaneSide::Start => alignment::Horizontal::Right,
+            PaneSide::End => alignment::Horizontal::Left,
+        };
+        let look = match drag {
+            Some(HeaderDrag::Resize {
+                column: dragged, ..
+            }) if dragged == column => SplitterLook::Dragged,
+            _ if handlers.hovered == Some(column) => SplitterLook::Hovered,
+            _ => SplitterLook::Idle,
+        };
+        let grip = column_grip(
+            look,
+            COLUMN_GRIP_WIDTH,
+            edge,
+            GripEvents {
+                on_press: (handlers.on_resize)(column),
+                on_reset: (handlers.on_reset)(column),
+                on_enter: (handlers.on_grip_hover)(Some(column)),
+                on_exit: (handlers.on_grip_hover)(None),
+            },
+            palette,
+        );
         cells.push(
             stack![
                 pressable,
                 container(grip)
                     .width(Length::Fill)
                     .height(Length::Fill)
-                    .align_x(alignment::Horizontal::Right)
+                    .align_x(edge)
             ]
             .width(length)
             .height(Length::Fill)
@@ -537,7 +602,26 @@ mod tests {
     }
 
     #[test]
-    fn a_dragged_width_replaces_the_standard_and_stays_within_bounds() {
+    fn a_column_grows_until_the_name_keeps_its_minimum_and_follows_the_name_side() {
+        let columns = [Column::Size, Column::Name, Column::Modified];
+        let shown = layout(&columns, &[]);
+        let room = 2.0 * spacing::CELL_PADDING_X + TAG_COLUMN_WIDTH;
+        let panel = 800.0;
+        let others = standard_column_width(Column::Size);
+        assert_eq!(
+            shown.max_width_of(Column::Modified, panel, false),
+            panel - room - others - COLUMN_MIN
+        );
+        assert_eq!(shown.resize_side_of(Column::Size), PaneSide::Start);
+        assert_eq!(shown.resize_side_of(Column::Modified), PaneSide::End);
+        assert_eq!(
+            shown.max_width_of(Column::Modified, 10.0, false),
+            COLUMN_MIN
+        );
+    }
+
+    #[test]
+    fn a_dragged_width_replaces_the_standard_and_has_a_minimum_only() {
         let widths = [
             (Column::Size, 120),
             (Column::Modified, 5),
@@ -545,8 +629,8 @@ mod tests {
         ];
         let shown = layout(&THREE, &widths);
         assert_eq!(shown.width_of(Column::Size), 120.0);
-        assert_eq!(shown.width_of(Column::Modified), MIN_COLUMN_WIDTH);
-        assert_eq!(shown.width_of(Column::Type), MAX_COLUMN_WIDTH);
+        assert_eq!(shown.width_of(Column::Modified), COLUMN_MIN);
+        assert_eq!(shown.width_of(Column::Type), 9000.0);
         assert_eq!(
             shown.width_of(Column::Owner),
             standard_column_width(Column::Owner)

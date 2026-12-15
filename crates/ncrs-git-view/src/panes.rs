@@ -42,6 +42,9 @@ pub const WIP_PANE: f32 = 520.0;
 /// and the commit list drops its SHA column, so the message keeps its room.
 pub const NARROW_WIDTH: f32 = 1400.0;
 
+/// The commit list keeps this much while a side pane is dragged wider: enough to
+/// tell commits apart by their message.
+pub const COMMIT_LIST_MIN: f32 = 420.0;
 const SIDEBAR_MIN: f32 = 200.0;
 const DETAIL_MIN: f32 = 280.0;
 
@@ -120,6 +123,7 @@ impl Layout {
                 // The sidebar leaves the detail pane its minimum, whatever it is
                 // now: the detail pane in turn gives way to the sidebar.
                 taken: bars + self.detail_min(),
+                middle_min: COMMIT_LIST_MIN,
                 saved: self.saved.sidebar,
             },
             Split::Detail => {
@@ -135,6 +139,7 @@ impl Layout {
                     default,
                     room: self.window_width,
                     taken: bars + self.sidebar_shown,
+                    middle_min: COMMIT_LIST_MIN,
                     saved: self.saved.detail,
                 }
             }

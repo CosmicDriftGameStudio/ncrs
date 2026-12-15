@@ -12,7 +12,7 @@ use crate::popup_menu::{popup_menu_rows_in, MenuRow, PopupEntry};
 use crate::section_head::{section_head, SectionHead};
 use crate::splitter::{handle, size_label, Axis, Pane, PaneSide, SplitMessage, SplitState};
 use crate::theme::git::SplitterLook;
-use crate::theme::{font_size, spacing};
+use crate::theme::{font_size, size, spacing};
 use crate::titled_area::{titled_area, AreaKind};
 
 type Cell<'a> = Element<'a, ()>;
@@ -43,6 +43,7 @@ const GALLERY_PANE: Pane = Pane {
     default: 130.0,
     room: 600.0,
     taken: 0.0,
+    middle_min: size::MIDDLE_MIN_COLUMNS,
     saved: None,
 };
 

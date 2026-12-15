@@ -14427,8 +14427,8 @@
     {
       "key": "notes.status_view",
       "context": "Status line of the notes tab while a note is shown. Takes {key}, the key that starts a new note, spelled for the platform (e.g. ⌘N or Ctrl+N); keep {key} as is. The other keys are written as they are on the keyboard.",
-      "en": "{key} new note · F7 new folder · Shift+F6 rename · F6 move · F8 delete · Enter edits · Esc closes",
-      "de": "{key} neue Notiz · F7 neuer Ordner · Umschalt+F6 umbenennen · F6 verschieben · F8 löschen · Enter bearbeitet · Esc schließt"
+      "en": "{key} new note · F7 new folder · Shift+F6 rename · F6 move · F8 delete · Enter edits · Tab to the bars · Esc closes",
+      "de": "{key} neue Notiz · F7 neuer Ordner · Umschalt+F6 umbenennen · F6 verschieben · F8 löschen · Enter bearbeitet · Tab zu den Griffen · Esc schließt"
     },
     {
       "key": "notes.status_edit",

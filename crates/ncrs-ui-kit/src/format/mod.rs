@@ -764,6 +764,24 @@ pub fn menu_key_arrow_label(arrow: char) -> String {
     }
 }
 
+/// A path cut to `width_px` like [`fit_middle`], except that a file name too
+/// wide for the room on its own is cut in its middle and stands without the
+/// folder (`Vaillant-of…part-0.pdf`), where [`fit_middle`] would cut its front.
+pub fn fit_path_or_name_middle(path: &str, width_px: f32, font_size: f32) -> String {
+    if estimated_width(path, font_size) <= width_px {
+        return path.to_owned();
+    }
+    let Some(separator) = path.rfind(['/', '\\']) else {
+        return fit_middle(path, width_px, font_size);
+    };
+    let component = path.get(separator..).unwrap_or_default();
+    let budget = width_px - estimated_width("…", font_size) - SUMMING_SLACK_PX;
+    if estimated_width(component, font_size) <= budget {
+        return fit_middle(path, width_px, font_size);
+    }
+    fit_middle(component.get(1..).unwrap_or_default(), width_px, font_size)
+}
+
 /// [`fit_keeping_folder`] counted in characters.
 pub fn ellipsize_keeping_folder(text: &str, max_chars: usize) -> String {
     if text.chars().count() <= max_chars {

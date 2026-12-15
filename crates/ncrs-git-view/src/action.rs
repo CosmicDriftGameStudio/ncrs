@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use ncrs_ui_kit::git_rows::CommitColumns;
+use ncrs_ui_kit::git_rows::CommitColumn;
 
 use crate::panes::Split;
 use ncrs_ui_kit::splitter::Resized;
@@ -23,7 +23,7 @@ pub enum Action {
     /// the app remembers them.
     FoldsChanged { root: PathBuf, folded: Vec<String> },
     /// The commit columns were dragged to these widths; the app remembers them.
-    ColumnsResized(CommitColumns),
+    ColumnResized(Resized<CommitColumn>),
     /// The sidebar or the detail pane was dragged or keyed to another width, or
     /// reset to the standard (`None`); the app remembers it.
     PaneResized(Resized<Split>),

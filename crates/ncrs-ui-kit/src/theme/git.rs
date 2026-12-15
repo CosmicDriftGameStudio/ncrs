@@ -287,6 +287,21 @@ pub fn splitter_dot(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
     }
 }
 
+/// One dot of the grip of a splitter at rest: quieter than the one on the
+/// purple bar, but seen, so that a bar that can be dragged differs from a
+/// line that is only drawn.
+pub fn splitter_dot_at_rest(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
+    let ink = palette.dim_text;
+    move |_theme| container::Style {
+        background: Some(Background::Color(ink)),
+        border: Border {
+            radius: 1.5.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
 // --- commit rows of the graph (#366 refs) ---
 
 /// How a commit row stands to the cursor and to the range of selected rows.

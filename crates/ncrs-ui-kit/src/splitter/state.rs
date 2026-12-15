@@ -64,11 +64,11 @@ impl<Id: Copy + Eq> SplitState<Id> {
         self.drag.is_some()
     }
 
-    pub(in crate::splitter) fn is_dragged(&self, id: Id) -> bool {
+    pub fn is_dragged(&self, id: Id) -> bool {
         self.drag.is_some_and(|drag| drag.id == id)
     }
 
-    pub(in crate::splitter) fn is_hovered(&self, id: Id) -> bool {
+    pub fn is_hovered(&self, id: Id) -> bool {
         self.hovered == Some(id)
     }
 

@@ -1,28 +1,17 @@
-//! The widths of the list columns: what is remembered, and dragging one.
+//! The widths of the list columns: what is remembered, and what a column may be dragged to.
 
 use ncrs_config::repos::{ReposColumnWidths, ReposSettings};
 use ncrs_ui_kit::repo_row::{RepoColumn, RepoColumns};
-
-use crate::action::Action;
-use crate::state::State;
+use ncrs_ui_kit::splitter::{Pane, PaneSide, Resized};
+use ncrs_ui_kit::theme::{size, spacing};
 
 /// The chips of "3 behind origin/main" and "11 local changes" and the time
 /// "yesterday 17:01" need more than [`RepoColumns::STANDARD`] gives them.
 const STANDING_WIDTH: f32 = 250.0;
 const CHANGES_WIDTH: f32 = 160.0;
 const FETCHED_WIDTH: f32 = 122.0;
-
-/// A column being dragged.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ColumnDrag {
-    pub column: RepoColumn,
-    /// The widths when the press began.
-    pub start: RepoColumns,
-    /// Where the pointer was at the first move after the press.
-    pub origin: Option<f32>,
-    /// The widths as dragged so far.
-    pub current: RepoColumns,
-}
+/// What the location keeps while a column beside it is dragged wider.
+const LOCATION_MIN: f32 = 160.0;
 
 /// The widths the list has when nothing special (clean-up pane, run) changes
 /// them: what the user dragged, the standard for the rest.
@@ -39,11 +28,87 @@ pub fn remembered(settings: &ReposSettings) -> RepoColumns {
     }
 }
 
-/// `remembered` with the one column of `drag` set to its dragged width.
-fn widths_after(drag: &ColumnDrag, remembered: ReposColumnWidths) -> ReposColumnWidths {
-    // The kit clamps a width to 80..=800, so the cast cannot truncate.
-    let pixels = Some(drag.current.of(drag.column).round() as u16);
-    match drag.column {
+fn saved_of(column: RepoColumn, widths: ReposColumnWidths) -> Option<u16> {
+    match column {
+        RepoColumn::Name => widths.name,
+        RepoColumn::Branch => widths.branch,
+        RepoColumn::Standing => widths.standing,
+        RepoColumn::Changes => widths.changes,
+        RepoColumn::Fetched => widths.fetched,
+    }
+}
+
+/// What a column may be: the name grows with its right edge, the columns after
+/// the location with their left edge. The room is what the window leaves
+/// besides the other columns and the location at its minimum, less the clean-up
+/// pane while it is open.
+pub fn pane_of(
+    column: RepoColumn,
+    settings: &ReposSettings,
+    window_width: f32,
+    cleanup_open: bool,
+) -> Pane {
+    let standard = remembered(&ReposSettings::default());
+    let others = RepoColumns {
+        changes: if cleanup_open {
+            0.0
+        } else {
+            remembered(settings).changes
+        },
+        fetched: if cleanup_open {
+            0.0
+        } else {
+            remembered(settings).fetched
+        },
+        ..remembered(settings)
+    };
+    let beside = [
+        RepoColumn::Name,
+        RepoColumn::Branch,
+        RepoColumn::Standing,
+        RepoColumn::Changes,
+        RepoColumn::Fetched,
+    ]
+    .into_iter()
+    .filter(|other| *other != column)
+    .map(|other| others.of(other))
+    .sum::<f32>();
+    let cleanup = if cleanup_open {
+        crate::view::cleanup_room()
+    } else {
+        0.0
+    };
+    // The location is not shown beside the clean-up pane, so it keeps nothing.
+    let location_room = if cleanup_open { 0.0 } else { LOCATION_MIN };
+    let max = window_width
+        - 2.0 * spacing::XXL
+        - cleanup
+        - RepoColumns::STANDARD.checkbox
+        - RepoColumns::STANDARD.star
+        - RepoColumns::STANDARD.actions
+        - beside
+        - location_room;
+    let side = if column == RepoColumn::Name {
+        PaneSide::Start
+    } else {
+        PaneSide::End
+    };
+    Pane::column(
+        side,
+        standard.of(column),
+        saved_of(column, settings.columns),
+        max.max(size::COLUMN_MIN),
+    )
+}
+
+/// `remembered` with the one column of `resized` set to its dragged width, or
+/// forgotten.
+pub fn widths_after(
+    resized: Resized<RepoColumn>,
+    remembered: ReposColumnWidths,
+) -> ReposColumnWidths {
+    let pixels = resized.size;
+    match resized.id {
         RepoColumn::Name => ReposColumnWidths {
             name: pixels,
             ..remembered
@@ -65,30 +130,4 @@ fn widths_after(drag: &ColumnDrag, remembered: ReposColumnWidths) -> ReposColumn
             ..remembered
         },
     }
-}
-
-pub fn press(state: &mut State, column: RepoColumn, settings: &ReposSettings) {
-    let start = remembered(settings);
-    state.column_drag = Some(ColumnDrag {
-        column,
-        start,
-        origin: None,
-        current: start,
-    });
-}
-
-pub fn moved(state: &mut State, x: f32) {
-    if let Some(drag) = state.column_drag.as_mut() {
-        let origin = *drag.origin.get_or_insert(x);
-        drag.current = drag.start.dragged(drag.column, x - origin);
-    }
-}
-
-/// Ends the drag; the widths when they changed.
-pub fn release(state: &mut State, settings: &ReposSettings) -> Option<Action> {
-    state
-        .column_drag
-        .take()
-        .filter(|drag| drag.current != drag.start)
-        .map(|drag| Action::ColumnsResized(widths_after(&drag, settings.columns)))
 }

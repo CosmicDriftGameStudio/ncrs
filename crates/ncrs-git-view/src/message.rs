@@ -50,11 +50,8 @@ pub enum Message {
     /// A folder row of the file tree: the pane gets the focus.
     FolderPressed,
     ToggleFold(Fold),
-    /// The gap before a commit column was pressed: dragging changes its width.
-    ResizePressed(CommitColumn),
-    /// The pointer moved to this x while a column is dragged.
-    ResizeMoved(f32),
-    ResizeReleased,
+    /// The bar before a commit column: dragging changes its width.
+    ColumnSplit(ncrs_ui_kit::splitter::SplitMessage<CommitColumn>),
     LoadMore,
     SetTreeMode(bool),
     SetUnified(bool),

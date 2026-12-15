@@ -158,6 +158,12 @@ pub fn view<'a>(state: &'a PanelState, ctx: ViewCtx<'a>) -> Element<'a, PanelMes
                         side,
                         column
                     }),
+                    on_reset: Box::new(PanelMessage::HeaderResetWidth),
+                    on_grip_hover: Box::new(move |column| PanelMessage::HeaderGripHover {
+                        side,
+                        column
+                    }),
+                    hovered: state.grip_hovered,
                     on_context: PanelMessage::HeaderContext(side),
                 }),
             ),

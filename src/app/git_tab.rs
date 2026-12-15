@@ -6,7 +6,7 @@ use crate::app::*;
 use crate::messages::{GitFileView, GitTabId};
 use ncrs_config::panes::PaneKey;
 use ncrs_git_view::Action as Ask;
-use ncrs_ui_kit::git_rows::CommitColumns;
+use ncrs_ui_kit::git_rows::{CommitColumn, CommitColumns};
 use std::path::{Path, PathBuf};
 
 impl App {
@@ -257,13 +257,13 @@ impl App {
                 }
                 Task::none()
             }
-            Ask::ColumnsResized(columns) => {
-                let changed = ncrs_config::git_view::GitViewSettings {
-                    author_width: Some(columns.author),
-                    date_width: Some(columns.date),
-                    sha_width: Some(columns.sha),
-                    ..self.git_view_settings.clone()
-                };
+            Ask::ColumnResized(resized) => {
+                let mut changed = self.git_view_settings.clone();
+                match resized.id {
+                    CommitColumn::Author => changed.author_width = resized.size,
+                    CommitColumn::Date => changed.date_width = resized.size,
+                    CommitColumn::Sha => changed.sha_width = resized.size,
+                }
                 self.save_git_view(changed)
             }
         }

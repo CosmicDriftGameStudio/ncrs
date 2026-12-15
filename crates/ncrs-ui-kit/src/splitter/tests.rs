@@ -10,6 +10,7 @@ fn pane(side: PaneSide, room: f32, taken: f32, saved: Option<u16>) -> Pane {
         default: 300.0,
         room,
         taken,
+        middle_min: size::MIDDLE_MIN_COLUMNS,
         saved,
     }
 }

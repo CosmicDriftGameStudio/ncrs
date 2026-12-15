@@ -180,6 +180,13 @@ pub enum PanelMessage {
         side: PanelSide,
         column: Column,
     },
+    /// The pointer came to the resize grip of a column (`Some`) or left it.
+    HeaderGripHover {
+        side: PanelSide,
+        column: Option<Column>,
+    },
+    /// A double click on the resize grip: the column gets its standard width.
+    HeaderResetWidth(Column),
     /// Right click on the header of a panel: opens the menu of columns.
     HeaderContext(PanelSide),
     /// A column ticked or unticked in the header menu.

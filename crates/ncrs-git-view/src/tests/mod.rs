@@ -8,8 +8,6 @@ use ncrs_git::{
 };
 use ncrs_i18n::Language;
 
-use ncrs_ui_kit::git_rows::{CommitColumn, CommitColumns, COMMIT_COLUMN_MAX};
-
 use iced::Point;
 use ncrs_ui_kit::splitter::{Direction, Resized, SplitMessage, Step};
 use ncrs_ui_kit::theme::size;
@@ -19,6 +17,8 @@ use crate::keys::KeyContext;
 use crate::panes::{Layout, SavedPanes, Split};
 use crate::state::{remote_groups, Area, Fold, Section, SidebarItem, Subject};
 use crate::{git_view_key, open, tab_title, update, Action, Ctx, GitKeys, Message, State};
+
+mod columns;
 
 const CTX: Ctx = Ctx::new(Language::English);
 
@@ -708,40 +708,6 @@ fn remotes_start_shut_until_the_user_has_chosen() {
     assert!(folded.contains(&"seen:remotes".to_owned()));
 }
 
-#[test]
-fn dragging_a_column_header_resizes_it_and_reports_the_width_once() {
-    let mut state = opened(&["aaaaaaa"], 0);
-    let standard = CommitColumns::STANDARD;
-    send(&mut state, Message::ResizePressed(CommitColumn::Author));
-    assert_eq!(send(&mut state, Message::ResizeMoved(500.0)), None);
-    assert_eq!(send(&mut state, Message::ResizeMoved(450.0)), None);
-    assert_eq!(
-        state.columns_in_view(standard).author,
-        standard.author + 50,
-        "dragging left widens the column on the right of the gap"
-    );
-    assert_eq!(
-        send(&mut state, Message::ResizeReleased),
-        Some(Action::ColumnsResized(CommitColumns {
-            author: standard.author + 50,
-            ..standard
-        }))
-    );
-    assert_eq!(send(&mut state, Message::ResizeReleased), None);
-
-    send(&mut state, Message::ResizePressed(CommitColumn::Sha));
-    send(&mut state, Message::ResizeMoved(100.0));
-    send(&mut state, Message::ResizeMoved(-5_000.0));
-    assert_eq!(
-        state.columns_in_view(standard).sha,
-        COMMIT_COLUMN_MAX,
-        "stops at the widest"
-    );
-    send(&mut state, Message::Escape);
-    assert!(state.column_drag.is_none());
-    assert_eq!(state.columns_in_view(standard), standard);
-}
-
 fn with_branches(state: &mut State, names: &[&str]) {
     let mut overview = state.overview.clone().expect("refs are loaded");
     overview.local = names
@@ -871,7 +837,7 @@ fn the_detail_pane_can_be_dragged_past_720_up_to_the_minimum_of_the_middle() {
     let ctx = Ctx::new(Language::English);
     assert_eq!(ctx.window_width, 1740.0);
     let released = drag(&mut state, &ctx, Split::Detail, 1000.0, -500.0);
-    let wide = 1740.0 - 2.0 * size::SPLITTER - 300.0 - 320.0;
+    let wide = 1740.0 - 2.0 * size::SPLITTER - 300.0 - crate::panes::COMMIT_LIST_MIN;
     assert_eq!(released, resized(Some(wide as u16), Split::Detail));
     assert!(wide > 720.0);
 }
@@ -882,7 +848,10 @@ fn the_sidebar_leaves_the_detail_pane_its_minimum() {
     let ctx = Ctx::new(Language::English);
     let plain = Layout::of(&state, ctx.window_width, ctx.panes);
     let widest = plain.pane(Split::Sidebar).max();
-    assert_eq!(widest, 1740.0 - 2.0 * size::SPLITTER - 280.0 - 320.0);
+    assert_eq!(
+        widest,
+        1740.0 - 2.0 * size::SPLITTER - 280.0 - crate::panes::COMMIT_LIST_MIN
+    );
     let with_widest_sidebar = Ctx {
         panes: SavedPanes {
             sidebar: Some(widest as u16),

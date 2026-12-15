@@ -607,20 +607,24 @@ pub fn update(state: &mut State, incoming: Message, ctx: &Ctx) -> Outcome {
             state.list_scroll = offset;
             quiet(Task::none())
         }
-        Message::ResizePressed(column) => {
-            crate::resize::press(state, column, &ctx.settings);
-            quiet(Task::none())
+        Message::Split(message) => {
+            let cleanup_open = state.cleanup.is_some();
+            let outcome = state.split.update(message, |column| {
+                crate::resize::pane_of(column, &ctx.settings, ctx.window_width, cleanup_open)
+            });
+            (
+                Task::none(),
+                outcome
+                    .map(|resized| {
+                        Action::ColumnsResized(crate::resize::widths_after(
+                            resized,
+                            ctx.settings.columns,
+                        ))
+                    })
+                    .into_iter()
+                    .collect(),
+            )
         }
-        Message::ResizeMoved(x) => {
-            crate::resize::moved(state, x);
-            quiet(Task::none())
-        }
-        Message::ResizeReleased => (
-            Task::none(),
-            crate::resize::release(state, &ctx.settings)
-                .into_iter()
-                .collect(),
-        ),
         Message::CleanableRead(path, count) => {
             match count {
                 Some(branches) => state.cleanable.insert(path, branches),
