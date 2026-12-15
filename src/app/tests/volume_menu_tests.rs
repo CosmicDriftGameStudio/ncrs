@@ -45,7 +45,10 @@ fn alt_f1_and_alt_f2_open_the_menu_for_their_panel() {
         route(Named::F1, Modifiers::default()),
         Some(Message::CommandPalette(CommandPaletteMessage::Toggle))
     );
-    assert_eq!(route(Named::F1, Modifiers::CTRL), None);
+    // GNOME keeps Alt+F1 and Alt+F2, so Linux opens the menus on Ctrl too.
+    let ctrl_f1 = cfg!(target_os = "linux")
+        .then_some(Message::Files(MenuMessage::VolumeMenu(PanelSide::Left)));
+    assert_eq!(route(Named::F1, Modifiers::CTRL), ctrl_f1);
 }
 
 #[test]
