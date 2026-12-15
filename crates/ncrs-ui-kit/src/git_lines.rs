@@ -9,7 +9,8 @@ use ncrs_i18n::{fill_template, Language, Msg};
 
 use crate::commit_graph::{lane_x, LANE_WIDTH};
 use crate::file_icon::git_branch_icon;
-use crate::git_rows::{CommitColumns, RefChipKind};
+use crate::format::{estimated_width, fit_end};
+use crate::git_rows::{CommitColumns, RefChipKind, ShownColumns};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, git, size, spacing};
 use crate::{APP_FONT, APP_FONT_BOLD};
@@ -76,8 +77,18 @@ pub struct WipRow<M> {
     /// How many lanes the graph column of the list is wide.
     pub lanes: usize,
     pub columns: CommitColumns,
-    pub show_sha: bool,
+    pub shown: ShownColumns,
+    /// How wide the message cell is, from `commit_message_width`: the counts
+    /// behind the title are cut to it.
+    pub message_width: f32,
     pub on_press: M,
+}
+
+/// The counts after the title of the WIP row: whole, cut with an ellipsis, or
+/// empty where not even that fits next to the title.
+fn fit_wip_counts(title: &str, counts: &str, message_width: f32) -> String {
+    let room = message_width - estimated_width(title, font_size::BODY) - spacing::M;
+    fit_end(counts, room, font_size::BODY)
 }
 
 /// "Local changes", how many files are changed and staged, and "WIP" where
@@ -104,24 +115,29 @@ pub fn wip_row<'a, M: Clone + 'a>(
     let ring = Canvas::new(WipRing)
         .width(LANE_WIDTH * wip.lanes.max(1) as f32)
         .height(size::ROW);
-    let message = row![
-        text(lang.text(Msg::GitViewWipTitle))
-            .size(font_size::BODY)
-            .font(APP_FONT_BOLD)
-            .color(title_ink)
-            .wrapping(text::Wrapping::None),
-        text(match wip.staged {
-            Some(staged) => format!(
-                "{} \u{b7} {}",
-                count(Msg::GitViewWipChanged, wip.changed),
-                count(Msg::GitViewWipStaged, staged)
-            ),
-            None => count(Msg::GitViewWipChanged, wip.changed),
-        })
+    let title = lang.text(Msg::GitViewWipTitle);
+    let full_counts = match wip.staged {
+        Some(staged) => format!(
+            "{} \u{b7} {}",
+            count(Msg::GitViewWipChanged, wip.changed),
+            count(Msg::GitViewWipStaged, staged)
+        ),
+        None => count(Msg::GitViewWipChanged, wip.changed),
+    };
+    let counts = fit_wip_counts(title, &full_counts, wip.message_width);
+    let message = row![text(title)
         .size(font_size::BODY)
-        .color(dim)
-        .wrapping(text::Wrapping::None),
-    ]
+        .font(APP_FONT_BOLD)
+        .color(title_ink)
+        .wrapping(text::Wrapping::None)]
+    .extend((!counts.is_empty()).then(|| {
+        Element::from(
+            text(counts)
+                .size(font_size::BODY)
+                .color(dim)
+                .wrapping(text::Wrapping::None),
+        )
+    }))
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
     let cell = |content: &str, width: u16| {
@@ -134,18 +150,24 @@ pub fn wip_row<'a, M: Clone + 'a>(
         .width(f32::from(width))
         .clip(true)
     };
-    let line = row![
-        ring,
-        container(message).width(Length::Fill).clip(true),
-        cell("\u{2013}", wip.columns.author),
-        cell(lang.text(Msg::GitViewWipNow), wip.columns.date),
-    ]
-    .extend(
-        wip.show_sha
-            .then(|| Element::from(cell(lang.text(Msg::GitViewWipMarker), wip.columns.sha))),
-    )
-    .spacing(size::COLUMN_GAP)
-    .align_y(alignment::Vertical::Center);
+    let line = row![ring, container(message).width(Length::Fill).clip(true),]
+        .extend(
+            wip.shown
+                .author
+                .then(|| Element::from(cell("\u{2013}", wip.columns.author))),
+        )
+        .extend(
+            wip.shown
+                .date
+                .then(|| Element::from(cell(lang.text(Msg::GitViewWipNow), wip.columns.date))),
+        )
+        .extend(
+            wip.shown
+                .sha
+                .then(|| Element::from(cell(lang.text(Msg::GitViewWipMarker), wip.columns.sha))),
+        )
+        .spacing(size::COLUMN_GAP)
+        .align_y(alignment::Vertical::Center);
     button(
         container(line)
             .padding([0.0, spacing::CELL_PADDING_X])
@@ -409,6 +431,17 @@ pub fn purple_link<'a, M: Clone + 'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wip_counts_are_cut_or_dropped_never_clipped() {
+        let counts = "7 geändert \u{b7} 2 vorgemerkt";
+        let title = "Lokale Änderungen";
+        let title_width = estimated_width(title, font_size::BODY) + spacing::M;
+        assert_eq!(fit_wip_counts(title, counts, title_width + 1000.0), counts);
+        let cut = fit_wip_counts(title, counts, title_width + 80.0);
+        assert!(cut.ends_with('\u{2026}') && cut.len() < counts.len());
+        assert!(fit_wip_counts(title, counts, title_width + 2.0).is_empty());
+    }
 
     fn chips(items: &[(&str, RefChipKind)]) -> Vec<(String, RefChipKind)> {
         items

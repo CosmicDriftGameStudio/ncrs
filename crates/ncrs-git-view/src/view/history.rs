@@ -7,7 +7,9 @@ use ncrs_git::FileHistoryEntry;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::commit_graph::{graph_cell, GraphCell, LANE_WIDTH};
 use ncrs_ui_kit::format::fit_middle;
-use ncrs_ui_kit::git_rows::{commit_message_width, commit_row, CommitRow, RefChipKind};
+use ncrs_ui_kit::git_rows::{
+    commit_message_width, commit_row, CommitRow, RefChipKind, ShownColumns,
+};
 use ncrs_ui_kit::kit::{button, Tone};
 use ncrs_ui_kit::page_scroll::{page_rows, RowWindow};
 use ncrs_ui_kit::page_text::{page_heading, page_line};
@@ -31,8 +33,9 @@ fn entry_row<'a>(
     entry: &'a FileHistoryEntry,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
-    let show_sha = !super::is_narrow(ctx);
     let columns = state.columns_in_view(ctx.columns);
+    let pane_width = super::commits_pane_width(state, ctx);
+    let shown = ShownColumns::fitting(pane_width, LANE_WIDTH, columns, !super::is_narrow(ctx));
     let commit = &entry.commit;
     let chips = entry.old_path.as_ref().map(|old| {
         let old_name = fit_middle(old, RENAME_ROOM, font_size::SMALL);
@@ -60,13 +63,8 @@ fn entry_row<'a>(
             date: date_of(commit, ctx),
             sha: commit.short.clone(),
             columns,
-            message_width: commit_message_width(
-                super::commits_pane_width(state, ctx),
-                LANE_WIDTH,
-                columns,
-                show_sha,
-            ),
-            show_sha,
+            message_width: commit_message_width(pane_width, LANE_WIDTH, columns, shown),
+            shown,
             chosen: history.cursor == index,
             marked: false,
             selected: false,

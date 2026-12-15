@@ -11,7 +11,7 @@ use crate::commit_graph::{graph_cell, GraphCell};
 use crate::git_lines::{
     mark_head, summarize_refs, wip_row, worktree_line, WipRow, WorktreeLine, WorktreeState,
 };
-use crate::git_rows::{commit_row, ref_chip, CommitColumns, CommitRow, RefChipKind};
+use crate::git_rows::{commit_row, ref_chip, CommitColumns, CommitRow, RefChipKind, ShownColumns};
 use crate::git_state::{outcome_mark, standing_chip, RunOutcome, Standing};
 use crate::header_picker::{
     filter_rows, header_picker, picker_list, picker_separator, PickerLine, PickerMark, PickerRow,
@@ -190,7 +190,7 @@ fn the_ref_labels_look_the_same() {
                 sha: "584a5b6".to_owned(),
                 columns,
                 message_width: 330.0,
-                show_sha: true,
+                shown: ShownColumns::ALL,
                 chosen: false,
                 marked: false,
                 selected: false,
@@ -240,7 +240,8 @@ fn the_work_in_progress_row_looks_the_same() {
                 selected: false,
                 lanes: 2,
                 columns,
-                show_sha: true,
+                shown: ShownColumns::ALL,
+                message_width: 330.0,
                 on_press: (),
             },
             LANGUAGE,
@@ -474,7 +475,7 @@ fn the_commit_rows_of_a_selected_range_look_the_same() {
                 sha: "584a5b6".to_owned(),
                 columns: CommitColumns::STANDARD,
                 message_width: 330.0,
-                show_sha: true,
+                shown: ShownColumns::ALL,
                 chosen,
                 marked,
                 selected,

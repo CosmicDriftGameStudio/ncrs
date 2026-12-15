@@ -8,6 +8,7 @@ use iced::widget::{button, container, mouse_area, responsive, row, stack, text, 
 use iced::{alignment, mouse, Color, Element, Length, Padding, Point, Rectangle, Renderer, Theme};
 
 use crate::format::{estimated_text_width, estimated_width, fit_end};
+pub use crate::git_columns::{commit_message_width, ShownColumns, COMMIT_MESSAGE_MIN};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, git, size, spacing};
 use crate::tree_list::TREE_INDENT;
@@ -22,8 +23,6 @@ const WASH_ALPHA: f32 = 0.18;
 const HATCH_ALPHA: f32 = 0.22;
 const HATCH_STEP: f32 = 6.0;
 const DIMMED_ALPHA: f32 = 0.55;
-/// Room the scroll bar of the list takes from the message.
-const SCROLL_BAR_ROOM: f32 = 12.0;
 /// A column dragged narrower or wider stops here.
 pub const COMMIT_COLUMN_MIN: u16 = 50;
 pub const COMMIT_COLUMN_MAX: u16 = 600;
@@ -73,14 +72,6 @@ impl CommitColumns {
             .clamp(f32::from(COMMIT_COLUMN_MIN), f32::from(COMMIT_COLUMN_MAX));
         self.with(column, wanted as u16)
     }
-
-    /// What the columns, the gaps in front of them and the SHA column when shown take.
-    fn taken(self, show_sha: bool) -> f32 {
-        let columns = f32::from(self.author) + f32::from(self.date);
-        let sha = if show_sha { f32::from(self.sha) } else { 0.0 };
-        let gaps = if show_sha { 3.0 } else { 2.0 };
-        columns + sha + gaps * size::COLUMN_GAP
-    }
 }
 
 /// The columns of the commit list whose width can be dragged.
@@ -89,22 +80,6 @@ pub enum CommitColumn {
     Author,
     Date,
     Sha,
-}
-
-/// How wide the message cell of a commit row is in a list `pane_width` wide.
-pub fn commit_message_width(
-    pane_width: f32,
-    graph_width: f32,
-    columns: CommitColumns,
-    show_sha: bool,
-) -> f32 {
-    (pane_width
-        - 2.0 * (spacing::XXL + spacing::CELL_PADDING_X)
-        - graph_width
-        - size::COLUMN_GAP
-        - columns.taken(show_sha)
-        - SCROLL_BAR_ROOM)
-        .max(0.0)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,8 +155,8 @@ pub struct CommitRow<'a, M> {
     /// How wide the message cell is, from [`commit_message_width`]: a longer
     /// message is cut with an ellipsis.
     pub message_width: f32,
-    /// The SHA column is left out where the message needs the room.
-    pub show_sha: bool,
+    /// The columns that fit the list, from [`ShownColumns::fitting`].
+    pub shown: ShownColumns,
     pub chosen: bool,
     /// The row is the cursor row while the keys are elsewhere: it rests in grey.
     pub marked: bool,
@@ -207,7 +182,7 @@ pub fn commit_header<'a, M: Clone + 'a>(
     graph_width: f32,
     labels: [&str; 5],
     columns: CommitColumns,
-    show_sha: bool,
+    shown: ShownColumns,
     on_resize: Option<Box<dyn Fn(CommitColumn) -> M + 'a>>,
     palette: &Palette,
 ) -> Element<'a, M> {
@@ -251,14 +226,14 @@ pub fn commit_header<'a, M: Clone + 'a>(
             )
             .width(graph_width + size::COLUMN_GAP),
             label(message),
-            cell(author, CommitColumn::Author),
-            cell(date, CommitColumn::Date),
         ]
-        .extend(show_sha.then(|| cell(sha, CommitColumn::Sha)))
+        .extend(shown.author.then(|| cell(author, CommitColumn::Author)))
+        .extend(shown.date.then(|| cell(date, CommitColumn::Date)))
+        .extend(shown.sha.then(|| cell(sha, CommitColumn::Sha)))
         .align_y(alignment::Vertical::Center),
     )
     .padding([0.0, spacing::XXL + spacing::CELL_PADDING_X])
-    .height(size::COLUMN_HEADER)
+    .center_y(size::COLUMN_HEADER)
     .into()
 }
 
@@ -354,12 +329,23 @@ pub fn commit_row<'a, M: Clone + 'a>(
     let line = row![
         commit.graph,
         container(message).width(Length::Fill).clip(true),
-        cell(commit.author, dim, commit.columns.author),
-        cell(commit.date, dim, commit.columns.date),
     ]
     .extend(
         commit
-            .show_sha
+            .shown
+            .author
+            .then(|| Element::from(cell(commit.author, dim, commit.columns.author))),
+    )
+    .extend(
+        commit
+            .shown
+            .date
+            .then(|| Element::from(cell(commit.date, dim, commit.columns.date))),
+    )
+    .extend(
+        commit
+            .shown
+            .sha
             .then(|| Element::from(cell(commit.sha, dim, commit.columns.sha))),
     )
     .spacing(size::COLUMN_GAP)

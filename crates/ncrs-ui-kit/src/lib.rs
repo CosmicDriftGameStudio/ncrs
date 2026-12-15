@@ -69,6 +69,7 @@ pub mod format;
 pub mod frame;
 #[cfg(test)]
 mod gallery_tests;
+pub mod git_columns;
 pub mod git_lines;
 pub mod git_mark;
 pub mod git_rows;
