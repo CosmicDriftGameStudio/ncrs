@@ -47,15 +47,20 @@ const NOTE_ID: &str = "notes-note";
 /// The margin the tree keeps at its sides: the rows bring `CELL_PADDING_X` of their own, so the
 /// fold mark stands where the search field starts.
 const TREE_SIDE: f32 = spacing::PANE_INSET - spacing::CELL_PADDING_X;
-/// The room the label of a dragged bar needs at the right edge of the window.
-const SPLIT_LABEL_WIDTH: f32 = 90.0;
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>, new_note_key: &str) -> Element<'a, Message> {
     let palette = ctx.palette;
     let hint = match (state.searching(), state.editing()) {
         _ if state.focus != Focus::Tree => fill_template(
             ctx.lang.text(Msg::SplitterStatus),
-            &[("{escape}", ctx.lang.text(Msg::SplitterEscapeBack))],
+            &[(
+                "{escape}",
+                ctx.lang.text(if state.editing() {
+                    Msg::SplitterEscapeText
+                } else {
+                    Msg::SplitterEscapeBack
+                }),
+            )],
         ),
         (_, true) => ctx.lang.text(Msg::NotesStatusEdit).to_owned(),
         (true, false) => ctx.lang.text(Msg::NotesStatusSearch).to_owned(),
@@ -92,18 +97,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>, new_note_key: &str) -> Eleme
     .width(Length::Fill)
     .height(Length::Fill)
     .into();
-    let window_width = ctx.window.width;
     with_split_layer(
         page,
         &state.split,
         Message::Split,
-        move |split, shown| {
-            let left = match split {
-                Split::Sidebar => shown + spacing::M,
-                Split::Preview => window_width - shown - SPLIT_LABEL_WIDTH - spacing::M,
-            };
-            Point::new(left, spacing::M)
-        },
         question(state, ctx).or_else(|| context_menu(state, ctx)),
         ctx.lang,
         palette,

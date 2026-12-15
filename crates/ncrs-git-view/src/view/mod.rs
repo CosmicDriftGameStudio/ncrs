@@ -23,7 +23,7 @@ mod toolbar;
 mod wip_pane;
 
 use iced::widget::{column, container, row};
-use iced::{Element, Length, Point};
+use iced::{Element, Length};
 use ncrs_config::keymap::KeyAction;
 use ncrs_git::{DiffRow, FileDiff, RowKind};
 use ncrs_i18n::{fill_template, Language, Msg};
@@ -79,8 +79,6 @@ pub const HISTORY_DIFF_ID: &str = "git-history-diff";
 pub const BLAME_ID: &str = "git-blame";
 const DETAIL_ID: &str = "git-detail";
 const SIDEBAR_ID: &str = "git-sidebar";
-/// What the label with the width of a dragged bar takes at most.
-const SPLIT_LABEL_WIDTH: f32 = 90.0;
 
 fn is_narrow(ctx: ViewCtx<'_>) -> bool {
     ctx.window.width < NARROW_WIDTH
@@ -180,19 +178,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             Message::ResizeReleased,
         )
     });
-    let window_width = ctx.window.width;
-    let body_offset = body_top(state);
     let layered = with_split_layer(
         page,
         &state.split,
         Message::Split,
-        move |split, size| {
-            let left = match split {
-                Split::Sidebar => size + spacing::M,
-                Split::Detail => window_width - size - SPLIT_LABEL_WIDTH - spacing::M,
-            };
-            Point::new(left, body_offset + spacing::M)
-        },
         column_drag,
         ctx.lang,
         palette,

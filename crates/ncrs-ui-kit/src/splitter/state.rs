@@ -35,6 +35,8 @@ struct Drag<Id> {
     shown: f32,
     origin: Option<f32>,
     current: f32,
+    /// The last place the pointer was seen while dragging.
+    pointer: Option<Point>,
 }
 
 /// The bars of one view: the one being dragged and the one under the pointer.
@@ -70,10 +72,11 @@ impl<Id: Copy + Eq> SplitState<Id> {
         self.hovered == Some(id)
     }
 
-    /// The bar being dragged, the axis of its pane and the size dragged to.
-    pub(in crate::splitter) fn drag_in_view(&self) -> Option<(Id, Axis, f32)> {
+    /// The axis of the pane being dragged, the size dragged to and where the
+    /// pointer was last seen (`None` before the first move).
+    pub(in crate::splitter) fn drag_in_view(&self) -> Option<(Axis, f32, Option<Point>)> {
         let drag = self.drag?;
-        Some((drag.id, drag.pane.axis, drag.current))
+        Some((drag.pane.axis, drag.current, drag.pointer))
     }
 
     /// The size of `pane` as shown: the one dragged to while its bar is dragged.
@@ -101,6 +104,7 @@ impl<Id: Copy + Eq> SplitState<Id> {
                     shown,
                     origin: None,
                     current: shown,
+                    pointer: None,
                 });
                 None
             }
@@ -131,6 +135,7 @@ impl<Id: Copy + Eq> SplitState<Id> {
             }
             SplitMessage::Moved(point) => {
                 if let Some(drag) = self.drag.as_mut() {
+                    drag.pointer = Some(point);
                     let along = match drag.pane.axis {
                         Axis::Columns => point.x,
                         Axis::Rows => point.y,

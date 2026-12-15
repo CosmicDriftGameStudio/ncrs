@@ -9,6 +9,7 @@ use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::Message;
 use crate::state::State;
+use crate::view::EDITOR_ID;
 
 /// The two bars: right of the list and left of the preview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -132,14 +133,23 @@ pub fn move_focus(state: &mut State, ctx: &Ctx, forwards: bool) -> Task<Message>
     let layout = Layout::of(state, ctx.window_width, ctx.panes);
     let preview = state.editing() && layout.preview_is_shown();
     state.focus = bar_after(state.focus, preview, forwards);
-    ncrs_ui_kit::focus::release_focus()
+    keys_taken_or_given_back(state)
 }
 
-/// Escape on a bar: back to the tree. `false` where no bar had the keys.
-pub fn leave_bar(state: &mut State) -> bool {
-    let on_bar = state.focus != Focus::Tree;
+/// Where the keys are now: on a bar the text lets go of them, back from a bar
+/// a note being edited gets its input focus again.
+fn keys_taken_or_given_back(state: &State) -> Task<Message> {
+    if state.focus == Focus::Tree && state.editing() {
+        iced::widget::operation::focus(EDITOR_ID)
+    } else {
+        ncrs_ui_kit::focus::release_focus()
+    }
+}
+
+/// Escape on a bar: back to the tree, or to the text of a note being edited.
+pub fn leave_bar(state: &mut State) -> Task<Message> {
     state.focus = Focus::Tree;
-    on_bar
+    keys_taken_or_given_back(state)
 }
 
 /// Moves a bar, and tells the app what to save.

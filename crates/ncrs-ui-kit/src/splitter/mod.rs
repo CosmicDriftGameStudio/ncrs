@@ -134,41 +134,47 @@ pub fn with_layer<'a, M: 'a>(
 }
 
 /// `page` with what lies over it while a bar is dragged: the layer that
-/// catches the pointer, and near the bar the size it has now. `label_at` says
-/// where the label goes: the top left corner, from the bar being dragged and
-/// its size. `instead` is a layer of the tab's own that takes the place when
+/// catches the pointer, and beside the pointer the size it has now (after the
+/// first move). `instead` is a layer of the tab's own that takes the place when
 /// no bar is dragged, such as the drag of a column title.
 pub fn with_split_layer<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
     page: impl Into<Element<'a, M>>,
     state: &SplitState<Id>,
     map: impl Fn(SplitMessage<Id>) -> M + 'a,
-    label_at: impl Fn(Id, f32) -> Point,
     instead: Option<Element<'a, M>>,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, M> {
-    with_layer(
-        page,
-        split_layer(state, map, label_at, lang, palette).or(instead),
-    )
+    with_layer(page, split_layer(state, map, lang, palette).or(instead))
 }
 
 fn split_layer<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
     state: &SplitState<Id>,
     map: impl Fn(SplitMessage<Id>) -> M + 'a,
-    label_at: impl Fn(Id, f32) -> Point,
     lang: Language,
     palette: &Palette,
 ) -> Option<Element<'a, M>> {
-    let (id, axis, dragged_to) = state.drag_in_view()?;
+    let (axis, dragged_to, pointer) = state.drag_in_view()?;
     let released = map(SplitMessage::Released);
     let capture = drag_capture(axis, move |point| map(SplitMessage::Moved(point)), released);
-    let at = label_at(id, dragged_to);
-    let label = container(size_label(dragged_to, lang, palette)).padding(Padding {
-        left: at.x.max(0.0),
-        top: at.y.max(0.0),
-        ..Padding::ZERO
-    });
+    let label: Element<'a, M> = match pointer {
+        Some(at) => {
+            // Right of the pointer; above it for a bar that lies, so that the
+            // label is not pushed out of the window at the bottom.
+            let top = match axis {
+                Axis::Columns => at.y + spacing::L,
+                Axis::Rows => at.y - spacing::XXL - spacing::L,
+            };
+            container(size_label(dragged_to, lang, palette))
+                .padding(Padding {
+                    left: (at.x + spacing::L).max(0.0),
+                    top: top.max(0.0),
+                    ..Padding::ZERO
+                })
+                .into()
+        }
+        None => Space::new().into(),
+    };
     Some(stack![capture, label].into())
 }
 

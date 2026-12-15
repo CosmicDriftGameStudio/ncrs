@@ -14433,8 +14433,8 @@
     {
       "key": "notes.status_edit",
       "context": "Status line of the notes tab while a note is edited.",
-      "en": "Saves while you type · Esc back to the view",
-      "de": "Speichert beim Tippen · Esc zurück zur Ansicht"
+      "en": "Saves while you type · ⇧Tab to the bars · Esc back to the view",
+      "de": "Speichert beim Tippen · ⇧Tab zu den Griffen · Esc zurück zur Ansicht"
     },
     {
       "key": "notes.status_search",
@@ -17729,6 +17729,12 @@
       "context": "Ends the sentence of splitter.status: Esc closes the tab. Lower case, no full stop.",
       "en": "closes",
       "de": "schließt"
+    },
+    {
+      "key": "splitter.escape_text",
+      "context": "Ends the sentence of splitter.status: Esc goes back from the bar to the text of the note being edited. Lower case, no full stop.",
+      "en": "back to the text",
+      "de": "zurück zum Text"
     },
     {
       "key": "splitter.escape_back",

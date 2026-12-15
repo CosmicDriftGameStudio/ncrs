@@ -105,6 +105,49 @@ fn tab_stays_with_the_text_while_a_note_is_edited() {
 }
 
 #[test]
+fn shift_tab_leaves_the_text_for_the_preview_bar_then_the_list_bar_and_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = state_in(dir.path());
+    let wide = ctx(SavedPanes::default());
+    let _ = update(&mut state, Message::SetMode(Mode::Edit), &wide);
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
+    assert_eq!(state.focus, Focus::Bar(Split::Preview));
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
+    assert_eq!(state.focus, Focus::Bar(Split::Sidebar));
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
+    assert_eq!(state.focus, Focus::Tree);
+    assert_eq!(
+        state.key_mode(),
+        KeyMode::Editing,
+        "the text has the keys again"
+    );
+
+    // Without a preview the first stop is the list bar, and Tab on it goes back to the text.
+    let narrow = Ctx {
+        window_width: 900.0,
+        ..wide
+    };
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &narrow);
+    assert_eq!(state.focus, Focus::Bar(Split::Sidebar));
+    send(&mut state, Named::Tab, Modifiers::empty(), &narrow);
+    assert_eq!(state.focus, Focus::Tree);
+    assert_eq!(state.key_mode(), KeyMode::Editing);
+}
+
+#[test]
+fn escape_on_a_bar_goes_back_to_the_text_and_does_not_end_the_editing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = state_in(dir.path());
+    let ctx = ctx(SavedPanes::default());
+    let _ = update(&mut state, Message::SetMode(Mode::Edit), &ctx);
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &ctx);
+    let (_, action) = update(&mut state, Message::Escape, &ctx);
+    assert_eq!(action, None);
+    assert_eq!(state.focus, Focus::Tree);
+    assert!(state.editing(), "Esc on a bar does not end the editing");
+}
+
+#[test]
 fn the_arrows_move_the_list_bar_and_the_app_is_told_the_new_width() {
     let dir = tempfile::tempdir().unwrap();
     let mut state = state_in(dir.path());
@@ -206,4 +249,70 @@ fn a_drag_of_the_list_bar_changes_the_shown_width_at_once_and_saves_on_release()
             size: Some((standard + 240.0) as u16)
         }))
     );
+}
+
+type Running = ncrs_ui_kit::running_view::RunningView<
+    State,
+    Message,
+    iced::Renderer,
+    fn(&State) -> iced::Element<'_, Message, iced::Theme, iced::Renderer>,
+    fn(&mut State, Message),
+>;
+
+fn the_view(state: &State) -> iced::Element<'_, Message, iced::Theme, iced::Renderer> {
+    // Leaked once per test: the view borrows its palette for as long as it lives.
+    let palette: &'static ncrs_ui_kit::palette::Palette = Box::leak(Box::new(
+        ncrs_ui_kit::palette::ThemePreset::Cosmic.palette(),
+    ));
+    ncrs_notes::view(
+        state,
+        ncrs_notes::ViewCtx {
+            disk_warning: None,
+            space_key: "",
+            lang: Language::English,
+            palette,
+            home: std::path::Path::new("/home/anna"),
+            date_format: ncrs_ui_kit::format::DateFormat::Iso,
+            window: iced::Size::new(WIDE, 1130.0),
+            panes: SavedPanes::default(),
+        },
+        "\u{2318}N",
+    )
+}
+
+fn the_update(state: &mut State, message: Message) {
+    drop(update(state, message, &ctx(SavedPanes::default())));
+}
+
+#[tokio::test]
+async fn a_double_click_on_either_bar_resets_it_though_the_view_is_built_again_after_each_message()
+{
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = state_in(dir.path());
+    let _ = update(
+        &mut state,
+        Message::SetMode(Mode::Edit),
+        &ctx(SavedPanes::default()),
+    );
+    let side = ncrs_notes::sidebar_width(&state, WIDE, SavedPanes::default());
+    let preview = ncrs_notes::preview_width(&state, WIDE, SavedPanes::default());
+    let splitter = ncrs_ui_kit::theme::size::SPLITTER;
+    let list_bar = iced::Point::new(side + splitter / 2.0, 400.0);
+    let preview_bar = iced::Point::new(WIDE - preview - splitter / 2.0, 400.0);
+
+    let mut running = Running::new(state, iced::Size::new(WIDE, 1130.0), the_view, the_update)
+        .await
+        .expect("the tiny-skia renderer");
+    running.double_click(list_bar);
+    running.double_click(preview_bar);
+    for split in [Split::Sidebar, Split::Preview] {
+        assert!(
+            running
+                .seen()
+                .iter()
+                .any(|message| *message == Message::Split(SplitMessage::Reset(split))),
+            "no Reset of {split:?} arrived; got {:?}",
+            running.seen()
+        );
+    }
 }

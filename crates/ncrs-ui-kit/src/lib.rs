@@ -116,6 +116,8 @@ pub mod popup_menu;
 pub mod rename_row;
 pub mod repo_row;
 pub mod row_scroll;
+#[cfg(feature = "test-support")]
+pub mod running_view;
 pub mod section_head;
 pub mod setting_rows;
 pub mod size_row;

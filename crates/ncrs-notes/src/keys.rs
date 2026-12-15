@@ -49,8 +49,10 @@ pub fn notes_key(key: &Key, modifiers: Modifiers, key_mode: impl Into<KeyMode>) 
         KeyMode::Tree | KeyMode::Editing => {}
     }
     let editing = mode == KeyMode::Editing;
-    if !editing {
-        if let Some(stop) = tab_key(key, modifiers) {
+    // Tab is not the text's to give up (it does nothing there), Shift+Tab leaves the text for the bars.
+    let tab_stop = tab_key(key, modifiers);
+    if !editing || tab_stop == Some(Message::PreviousStop) {
+        if let Some(stop) = tab_stop {
             return Some(stop);
         }
     }

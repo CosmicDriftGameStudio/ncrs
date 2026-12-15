@@ -183,7 +183,7 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
         }
         Message::ToggleLock => secure::handle(state, Message::Unlock, ctx),
         Message::Escape if manage::close_overlay(state) => nothing,
-        Message::Escape if panes::leave_bar(state) => nothing,
+        Message::Escape if state.focus != panes::Focus::Tree => (panes::leave_bar(state), None),
         Message::Split(bar) => panes::split(state, bar, ctx),
         Message::NextStop => (panes::move_focus(state, ctx, true), None),
         Message::PreviousStop => (panes::move_focus(state, ctx, false), None),

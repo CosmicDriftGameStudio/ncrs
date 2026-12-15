@@ -491,8 +491,8 @@ mod ui_tests {
         let ctx = Ctx::new(Language::German);
         for message in [
             SplitMessage::Pressed(Split::Sidebar),
-            SplitMessage::Moved(Point::new(300.0, 0.0)),
-            SplitMessage::Moved(Point::new(372.0, 0.0)),
+            SplitMessage::Moved(Point::new(300.0, 300.0)),
+            SplitMessage::Moved(Point::new(372.0, 300.0)),
         ] {
             drop(update(&mut state, Message::Split(message), &ctx));
         }
