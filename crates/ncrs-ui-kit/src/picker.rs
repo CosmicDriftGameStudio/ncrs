@@ -105,7 +105,7 @@ pub fn group_header<'a, M: 'a>(label: &str, marks: &[&str], palette: &Palette) -
             .wrapping(Wrapping::None)
     };
     let mut line = iced::widget::row![heading(label.to_uppercase())]
-        .spacing(spacing::SECTION_GAP)
+        .spacing(spacing::M)
         .align_y(iced::alignment::Vertical::Center);
     for mark in marks {
         line = line.push(heading((*mark).to_owned()));

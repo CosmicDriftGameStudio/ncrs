@@ -942,10 +942,11 @@ fn a_double_click_resets_a_splitter_and_the_keys_nudge_it() {
 }
 
 #[test]
-fn pressing_a_bar_moves_the_focus_to_it() {
+fn pressing_a_bar_leaves_the_keys_where_they_are() {
     let mut state = opened(&["aaaaaaa"], 0);
+    let before = state.area;
     split(&mut state, &CTX, SplitMessage::Pressed(Split::Detail));
-    assert_eq!(state.area, Area::DetailSplit);
+    assert_eq!(state.area, before);
 }
 
 #[test]

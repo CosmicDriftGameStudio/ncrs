@@ -13,6 +13,7 @@ use crate::section_head::{section_head, SectionHead};
 use crate::splitter::{handle, size_label, Axis, Pane, PaneSide, SplitMessage, SplitState};
 use crate::theme::git::SplitterLook;
 use crate::theme::{font_size, spacing};
+use crate::titled_area::{titled_area, AreaKind};
 
 type Cell<'a> = Element<'a, ()>;
 
@@ -278,4 +279,29 @@ fn the_menu_with_a_submenu_looks_the_same() {
     // The last menu is at the right edge: its submenu folds to the left.
     let content: Cell<'_> = stack![at(16.0, false), at(340.0, true), at(1380.0, true)].into();
     matches_picture("submenu", window, content);
+}
+
+fn titled<'a>(kind: AreaKind, title: &str, id: &'static str, p: &Palette) -> Cell<'a> {
+    let rows = column((0..14).map(|number| {
+        let line: Cell<'a> = kit::dim(format!("feat/branch-number-{number}"), p);
+        line
+    }))
+    .spacing(spacing::XS);
+    let area = titled_area(
+        crate::page_text::page_heading(title, p),
+        move |margin| crate::page_scroll::page_scroll_padded(id, rows.into(), margin),
+        kind,
+    );
+    container(area).width(380.0).height(Length::Fill).into()
+}
+
+#[test]
+fn the_titled_area_looks_the_same() {
+    let p = palette();
+    let content = row![
+        titled(AreaKind::Pane, "Pane: 16 px", "gallery-pane", &p),
+        crate::theme::vertical_rule(p.border_inactive),
+        titled(AreaKind::Page, "Page: 24 px", "gallery-page", &p),
+    ];
+    matches_picture("titled-area", Size::new(781.0, 300.0), content.into());
 }

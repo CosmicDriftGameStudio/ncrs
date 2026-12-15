@@ -106,6 +106,7 @@ pub mod place_row_alert;
 pub mod stage_row;
 pub mod success_line;
 pub mod summary_head;
+pub mod titled_area;
 pub use ncrs_core::palette;
 pub mod panel_footer;
 pub mod permission_grid;

@@ -8,15 +8,24 @@ use std::collections::BTreeMap;
 pub enum PaneKey {
     GitSidebar,
     GitDetail,
+    NotesSidebar,
+    NotesPreview,
 }
 
 impl PaneKey {
-    pub const ALL: [Self; 2] = [Self::GitSidebar, Self::GitDetail];
+    pub const ALL: [Self; 4] = [
+        Self::GitSidebar,
+        Self::GitDetail,
+        Self::NotesSidebar,
+        Self::NotesPreview,
+    ];
 
     pub const fn key(self) -> &'static str {
         match self {
             Self::GitSidebar => "git_sidebar",
             Self::GitDetail => "git_detail",
+            Self::NotesSidebar => "notes_sidebar",
+            Self::NotesPreview => "notes_preview",
         }
     }
 

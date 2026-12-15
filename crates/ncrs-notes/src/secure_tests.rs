@@ -18,6 +18,11 @@ use ncrs_user_verify::{Check, Denied, Scripted};
 
 const CTX: Ctx = Ctx {
     lang: Language::English,
+    window_width: 1200.0,
+    panes: crate::SavedPanes {
+        sidebar: None,
+        preview: None,
+    },
 };
 
 fn state_with_note(root: &Path, text: &str) -> State {

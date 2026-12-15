@@ -448,7 +448,7 @@ impl App {
     /// A note typed in the last pause before its save is still only in memory.
     /// A note that cannot be saved holds the quit back once; asking again quits.
     fn notes_hold_quit(&mut self) -> bool {
-        let ctx = ncrs_notes::Ctx { lang: self.lang };
+        let ctx = self.notes_ctx();
         let failures = ncrs_notes::flush_now(&mut self.notes, &ctx);
         if failures.is_empty() || std::mem::replace(&mut self.notes.quit_warned, true) {
             return false;

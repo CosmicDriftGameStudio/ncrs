@@ -4,7 +4,6 @@
 use iced::widget::operation;
 use iced::widget::scrollable::AbsoluteOffset;
 use iced::Task;
-use ncrs_ui_kit::splitter::SplitMessage;
 use ncrs_ui_kit::theme::size;
 
 use crate::action::Action;
@@ -13,7 +12,7 @@ use crate::file_views;
 use crate::handlers;
 use crate::load;
 use crate::message::{Chip, Message};
-use crate::panes::{Layout, Split};
+use crate::panes::Layout;
 use crate::picker;
 use crate::state::{Area, State, PAGE};
 use crate::update::{ensure_detail, quiet, Outcome};
@@ -43,12 +42,6 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             (Task::batch([closed, asked]), action)
         }
         Message::Split(split_message) => {
-            if let SplitMessage::Pressed(split) = split_message {
-                state.area = match split {
-                    Split::Sidebar => Area::SidebarSplit,
-                    Split::Detail => Area::DetailSplit,
-                };
-            }
             let layout = Layout::of(state, ctx.window_width, ctx.panes);
             let resized = state
                 .split

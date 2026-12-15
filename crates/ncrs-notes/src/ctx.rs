@@ -5,10 +5,16 @@ use std::path::Path;
 use ncrs_i18n::Language;
 use ncrs_ui_kit::palette::Palette;
 
+use crate::panes::SavedPanes;
+
 /// What `update` reads from the app.
 #[derive(Debug, Clone, Copy)]
 pub struct Ctx {
     pub lang: Language,
+    /// The window, for the widths of the list and the preview.
+    pub window_width: f32,
+    /// The sizes the user dragged the panes to.
+    pub panes: SavedPanes,
 }
 
 /// What `view` reads from the app.
@@ -24,4 +30,5 @@ pub struct ViewCtx<'a> {
     pub date_format: ncrs_ui_kit::format::DateFormat,
     /// The window, for the size of the questions over the tab.
     pub window: iced::Size,
+    pub panes: SavedPanes,
 }

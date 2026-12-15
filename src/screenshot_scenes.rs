@@ -144,6 +144,8 @@ impl Scenes {
     pub fn notes(&self) -> ncrs_notes::State {
         let ctx = ncrs_notes::Ctx {
             lang: self.language,
+            window_width: 1200.0,
+            panes: ncrs_notes::SavedPanes::default(),
         };
         let words = notes_text(self.language);
         let mut state = ncrs_notes::State::new(self.notes.clone());

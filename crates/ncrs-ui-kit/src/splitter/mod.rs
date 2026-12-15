@@ -1,8 +1,9 @@
 //! A pane with a bar between it and its neighbour that can be dragged: the
 //! bounds of the pane, the drag, the keys, the bar and the layer shown while
 //! dragging. A tab keeps a [`SplitState`], passes every [`SplitMessage`] to
-//! it, draws [`handle`] and [`layer`], and saves what [`Resized`] says.
+//! it, draws [`handle`], wraps its page in [`with_split_layer`], and saves what [`Resized`] says.
 
+mod keys;
 mod pane;
 mod state;
 #[cfg(test)]
@@ -18,6 +19,7 @@ use crate::palette::Palette;
 use crate::theme::git::{self, SplitterLook};
 use crate::theme::{font_size, horizontal_rule, size, spacing, vertical_rule};
 
+pub use keys::key_message;
 pub use pane::{Axis, Direction, Pane, PaneSide, Step};
 pub use state::{Resized, SplitMessage, SplitState};
 
@@ -108,9 +110,9 @@ pub fn handle<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
         .on_enter(map(SplitMessage::Hover(id)))
         .on_exit(map(SplitMessage::Leave))
         .interaction(interaction);
-    if look == SplitterLook::Dragged {
-        return area.into();
-    }
+    // Always wrapped, also while dragged: the widget tree must not change
+    // between press and release, or the last click (the double click) and the
+    // scroll positions of the lists are lost.
     tooltip(
         area,
         lang.text(Msg::SplitterHint),
@@ -119,11 +121,39 @@ pub fn handle<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
     )
 }
 
-/// What lies over the view while a bar is dragged: the layer that catches the
-/// pointer, and near the bar the size it has now. `label_at` says where the
-/// label goes: the top left corner, from the bar being dragged and its size.
-/// `None` while no bar is dragged.
-pub fn layer<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
+/// `page` with `over` on top of it, or an empty layer that takes no mouse
+/// event. The widget tree has the same shape either way: a tab that returns
+/// the bare page while nothing is dragged and a stack while one is would lose
+/// the widget state (the last click, the scroll positions) at every press.
+pub fn with_layer<'a, M: 'a>(
+    page: impl Into<Element<'a, M>>,
+    over: Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    let top = over.unwrap_or_else(|| Space::new().width(Length::Fill).height(Length::Fill).into());
+    stack![page.into(), top].into()
+}
+
+/// `page` with what lies over it while a bar is dragged: the layer that
+/// catches the pointer, and near the bar the size it has now. `label_at` says
+/// where the label goes: the top left corner, from the bar being dragged and
+/// its size. `instead` is a layer of the tab's own that takes the place when
+/// no bar is dragged, such as the drag of a column title.
+pub fn with_split_layer<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
+    page: impl Into<Element<'a, M>>,
+    state: &SplitState<Id>,
+    map: impl Fn(SplitMessage<Id>) -> M + 'a,
+    label_at: impl Fn(Id, f32) -> Point,
+    instead: Option<Element<'a, M>>,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, M> {
+    with_layer(
+        page,
+        split_layer(state, map, label_at, lang, palette).or(instead),
+    )
+}
+
+fn split_layer<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
     state: &SplitState<Id>,
     map: impl Fn(SplitMessage<Id>) -> M + 'a,
     label_at: impl Fn(Id, f32) -> Point,

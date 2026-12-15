@@ -2,8 +2,10 @@
 
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use ncrs_ui_kit::splitter::{key_message, Axis, PaneSide};
 
 use crate::message::{Message, Mode};
+use crate::panes::Split;
 
 /// Who has the keys of the tab right now.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -19,6 +21,8 @@ pub enum KeyMode {
     Question,
     /// The menu of a row is open: arrows and Enter pick an entry.
     Menu,
+    /// A bar has the keys: arrows move it, Home sets it back, Tab goes on.
+    Bar(Split),
 }
 
 impl From<bool> for KeyMode {
@@ -41,9 +45,15 @@ pub fn notes_key(key: &Key, modifiers: Modifiers, key_mode: impl Into<KeyMode>) 
         KeyMode::Typing => return None,
         KeyMode::Question => return question_key(key, modifiers),
         KeyMode::Menu => return menu_key(key, modifiers),
+        KeyMode::Bar(split) => return bar_key(split, key, modifiers),
         KeyMode::Tree | KeyMode::Editing => {}
     }
     let editing = mode == KeyMode::Editing;
+    if !editing {
+        if let Some(stop) = tab_key(key, modifiers) {
+            return Some(stop);
+        }
+    }
     if modifiers == Modifiers::COMMAND {
         return match key.as_ref() {
             Key::Character("n") => Some(Message::NewNote),
@@ -107,4 +117,24 @@ fn menu_key(key: &Key, modifiers: Modifiers) -> Option<Message> {
         Key::Named(Named::Enter) => Some(Message::Enter),
         _ => None,
     }
+}
+
+/// Tab and Shift+Tab walk through the tree and the bars.
+fn tab_key(key: &Key, modifiers: Modifiers) -> Option<Message> {
+    match (key.as_ref(), modifiers) {
+        (Key::Named(Named::Tab), Modifiers::SHIFT) => Some(Message::PreviousStop),
+        (Key::Named(Named::Tab), other) if other.is_empty() => Some(Message::NextStop),
+        _ => None,
+    }
+}
+
+fn bar_key(split: Split, key: &Key, modifiers: Modifiers) -> Option<Message> {
+    if let Some(stop) = tab_key(key, modifiers) {
+        return Some(stop);
+    }
+    let side = match split {
+        Split::Sidebar => PaneSide::Start,
+        Split::Preview => PaneSide::End,
+    };
+    key_message(split, Axis::Columns, side, key, modifiers).map(Message::Split)
 }

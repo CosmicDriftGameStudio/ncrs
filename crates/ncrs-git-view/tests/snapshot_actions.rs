@@ -44,6 +44,7 @@ mod ui_tests {
     mod fixtures;
     use fixtures::*;
     mod file_views;
+    mod tree;
 
     #[test]
     fn local_changes_picture() {
@@ -488,7 +489,6 @@ mod ui_tests {
         let mut state = repository();
         on_commit(&mut state);
         let ctx = Ctx::new(Language::German);
-        let area = state.area;
         for message in [
             SplitMessage::Pressed(Split::Sidebar),
             SplitMessage::Moved(Point::new(300.0, 0.0)),
@@ -496,8 +496,6 @@ mod ui_tests {
         ] {
             drop(update(&mut state, Message::Split(message), &ctx));
         }
-        // The press moves the focus to the bar; the picture is of the bar alone.
-        state.area = area;
         picture(&state, "tests/snapshots/git-splitter-dragged-cosmic");
     }
 

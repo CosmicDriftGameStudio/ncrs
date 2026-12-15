@@ -23,6 +23,11 @@ use ncrs_notes::{notes_key, update, Action, Ctx, KeyMode, Message, State, TrashS
 
 const CTX: Ctx = Ctx {
     lang: Language::English,
+    window_width: 1200.0,
+    panes: ncrs_notes::SavedPanes {
+        sidebar: None,
+        preview: None,
+    },
 };
 
 /// A trash that is a folder of the test.

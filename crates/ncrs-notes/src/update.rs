@@ -16,6 +16,7 @@ use crate::crypt::{is_encrypted_path, NoteKey};
 use crate::ctx::Ctx;
 use crate::manage::{self, MenuEnter};
 use crate::message::{Message, Mode};
+use crate::panes;
 use crate::secure;
 use crate::state::{State, Write};
 use crate::store::{self, Expect, Kind, Note, Replaced, Scan, WriteError};
@@ -73,7 +74,13 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message>,
             | Message::Left
             | Message::Right
             | Message::Tick(_)
+            | Message::Split(_)
+            | Message::NextStop
+            | Message::PreviousStop
     );
+    if panes::takes_the_keys_back(&message) {
+        state.focus = panes::Focus::Tree;
+    }
     // The clock and the answers of the tasks are not input.
     if !matches!(
         message,
@@ -176,6 +183,10 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
         }
         Message::ToggleLock => secure::handle(state, Message::Unlock, ctx),
         Message::Escape if manage::close_overlay(state) => nothing,
+        Message::Escape if panes::leave_bar(state) => nothing,
+        Message::Split(bar) => panes::split(state, bar, ctx),
+        Message::NextStop => (panes::move_focus(state, ctx, true), None),
+        Message::PreviousStop => (panes::move_focus(state, ctx, false), None),
         Message::Escape => escape(state, ctx),
         Message::AskWhyDiskFull => (Task::none(), Some(Action::AskWhyDiskFull)),
         Message::Close => close(state),

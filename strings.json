@@ -17714,13 +17714,31 @@
     },
     {
       "key": "splitter.hint",
-      "context": "Tooltip of the thin bar between two panes of a page that can be dragged to change a pane's width.",
-      "en": "Drag to change the width · double-click resets",
-      "de": "Ziehen ändert die Breite · Doppelklick setzt zurück"
+      "context": "Tooltip of the thin bar between two panes of a page that can be dragged to change a pane's width or height.",
+      "en": "Drag to change the size · double-click resets",
+      "de": "Ziehen ändert die Größe · Doppelklick setzt zurück"
+    },
+    {
+      "key": "splitter.status",
+      "context": "Status line while a bar between two panes has the keyboard (Git tab, Notes). Keep the key names as they are on the keyboard. {escape} is what Esc does there: see splitter.escape_closes and splitter.escape_back.",
+      "en": "←→ move the bar by 16 px · ⇧←→ by 64 px · Home standard size · Tab next area · Esc {escape}",
+      "de": "←→ Balken um 16 px · ⇧←→ um 64 px · Pos1 Standardgröße · Tab nächster Bereich · Esc {escape}"
+    },
+    {
+      "key": "splitter.escape_closes",
+      "context": "Ends the sentence of splitter.status: Esc closes the tab. Lower case, no full stop.",
+      "en": "closes",
+      "de": "schließt"
+    },
+    {
+      "key": "splitter.escape_back",
+      "context": "Ends the sentence of splitter.status: Esc goes back from the bar to the list of the tab. Lower case, no full stop.",
+      "en": "back to the list",
+      "de": "zurück zur Liste"
     },
     {
       "key": "splitter.width",
-      "context": "Small label that follows the mouse while a pane's width is dragged. {width} is the width in pixels. Keep px.",
+      "context": "Small label near the bar while a pane's width or height is dragged. {width} is the width or height in pixels. Keep px.",
       "en": "{width} px",
       "de": "{width} px"
     },
@@ -18089,12 +18107,6 @@
       "context": "Git tab: status line while a picker list in the header is open. Keep the key names as they are on the keyboard.",
       "en": "Type to search · ↑↓ choose · Enter confirms · Esc closes the list",
       "de": "Tippen sucht · ↑↓ wählen · Enter bestätigt · Esc schließt die Liste"
-    },
-    {
-      "key": "git_view.status_splitter",
-      "context": "Git tab: status line while a splitter bar between two panes has the keys. Keep the key names as they are on the keyboard.",
-      "en": "←→ move the bar by 16 px · ⇧←→ by 64 px · Home standard width · Tab next area · Esc closes",
-      "de": "←→ Balken um 16 px · ⇧←→ um 64 px · Pos1 Standardbreite · Tab nächster Bereich · Esc schließt"
     },
     {
       "key": "git_view.status_commits_keys",

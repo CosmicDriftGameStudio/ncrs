@@ -22,7 +22,7 @@ mod sync_menu;
 mod toolbar;
 mod wip_pane;
 
-use iced::widget::{column, container, row, stack};
+use iced::widget::{column, container, row};
 use iced::{Element, Length, Point};
 use ncrs_config::keymap::KeyAction;
 use ncrs_git::{DiffRow, FileDiff, RowKind};
@@ -31,7 +31,7 @@ use ncrs_ui_kit::action_rows::BANNER_HEIGHT;
 use ncrs_ui_kit::git_rows::{DiffSide, DiffTone};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::page_text::page_line;
-use ncrs_ui_kit::splitter::{drag_capture, handle, layer, Axis};
+use ncrs_ui_kit::splitter::{drag_capture, handle, with_split_layer, Axis};
 use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 
 use crate::actions::{Dialog, Unavailable, WipFocus};
@@ -173,21 +173,31 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .map(|warning| warning.with_key(ctx.space_key)),
         palette,
     ));
-    if state.column_drag.is_some() {
-        return stack![
-            page,
-            drag_capture(
-                Axis::Columns,
-                |point| Message::ResizeMoved(point.x),
-                Message::ResizeReleased
-            )
-        ]
-        .into();
-    }
-    if let Some(dragged) = drag_layer(state, ctx) {
-        return stack![page, dragged].into();
-    }
-    overlay::over(page.into(), state, ctx)
+    let column_drag = state.column_drag.is_some().then(|| {
+        drag_capture(
+            Axis::Columns,
+            |point| Message::ResizeMoved(point.x),
+            Message::ResizeReleased,
+        )
+    });
+    let window_width = ctx.window.width;
+    let body_offset = body_top(state);
+    let layered = with_split_layer(
+        page,
+        &state.split,
+        Message::Split,
+        move |split, size| {
+            let left = match split {
+                Split::Sidebar => size + spacing::M,
+                Split::Detail => window_width - size - SPLIT_LABEL_WIDTH - spacing::M,
+            };
+            Point::new(left, body_offset + spacing::M)
+        },
+        column_drag,
+        ctx.lang,
+        palette,
+    );
+    overlay::over(layered, state, ctx)
 }
 
 /// The middle: the commit list, or what lies over it.
@@ -330,25 +340,6 @@ fn splitter_between<'a>(split: Split, state: &State, ctx: ViewCtx<'a>) -> Elemen
     )
 }
 
-/// The size of the bar being dragged, near the bar.
-fn drag_layer<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
-    let window_width = ctx.window.width;
-    let label_at = |split: Split, size: f32| {
-        let left = match split {
-            Split::Sidebar => size + spacing::M,
-            Split::Detail => window_width - size - SPLIT_LABEL_WIDTH - spacing::M,
-        };
-        Point::new(left, body_top(state) + spacing::M)
-    };
-    layer(
-        &state.split,
-        Message::Split,
-        label_at,
-        ctx.lang,
-        ctx.palette,
-    )
-}
-
 /// The keys of the focus; with the actions on, the keys of the actions too.
 fn hint_line(state: &State, ctx: ViewCtx<'_>) -> String {
     let key = |shortcut: Shortcut| shortcut.label(ctx.keys);
@@ -372,7 +363,10 @@ fn hint_line(state: &State, ctx: ViewCtx<'_>) -> String {
         return ctx.lang.text(Msg::GitViewStatusPicker).to_owned();
     }
     if state.area.split().is_some() {
-        return ctx.lang.text(Msg::GitViewStatusSplitter).to_owned();
+        return fill_template(
+            ctx.lang.text(Msg::SplitterStatus),
+            &[("{escape}", ctx.lang.text(Msg::SplitterEscapeCloses))],
+        );
     }
     let covered = state.list_is_covered();
     if covered && !state.filter_focused && state.area != Area::Sidebar {

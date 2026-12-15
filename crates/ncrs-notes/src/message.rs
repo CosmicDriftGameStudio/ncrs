@@ -62,6 +62,12 @@ pub enum Message {
     Enter,
     /// Escape: leaves the editor, then the search, then the tab.
     Escape,
+    /// A bar of the tab was pressed, dragged or moved with the keys.
+    Split(ncrs_ui_kit::splitter::SplitMessage<crate::panes::Split>),
+    /// Tab: the next stop among the tree and the bars.
+    NextStop,
+    /// Shift+Tab: the stop before.
+    PreviousStop,
     /// The cross of the tab.
     Close,
     /// The disk warning in the status bar was pressed.

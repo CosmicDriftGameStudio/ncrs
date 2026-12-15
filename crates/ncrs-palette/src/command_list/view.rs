@@ -123,7 +123,7 @@ fn command_row<'a>(
         palette
     )]
     .extend(theme_text)
-    .spacing(spacing::SECTION_GAP);
+    .spacing(spacing::M);
     row![
         container(names).width(Length::Fill),
         text(entry.shortcut.as_deref().unwrap_or_default())
