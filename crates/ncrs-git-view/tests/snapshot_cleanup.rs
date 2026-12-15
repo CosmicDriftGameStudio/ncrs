@@ -31,11 +31,10 @@ mod ui_tests {
         Unavailable,
     };
     use ncrs_git_view::cleanup::{CleanupDialog, Phase, Pick};
-    use ncrs_git_view::panes::PaneDrag;
     use ncrs_git_view::picker::Picker;
     use ncrs_git_view::state::{Area, Detail, Fold, Section, Subject};
     use ncrs_git_view::{
-        update, view, Ctx, Message, PaneWidths, PickerKind, RepoEntry, Split, State, ViewCtx,
+        update, view, Ctx, Message, PickerKind, RepoEntry, SavedPanes, Split, State, ViewCtx,
     };
     use ncrs_i18n::Language;
     use ncrs_ui_kit::format::DateFormat;

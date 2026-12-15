@@ -692,6 +692,10 @@ impl App {
                 self.git_view_settings = settings;
                 Task::none()
             }
+            SettingChange::Panes(sizes) => {
+                self.pane_sizes = sizes;
+                Task::none()
+            }
             SettingChange::Columns(columns) => {
                 self.columns = columns;
                 Task::none()

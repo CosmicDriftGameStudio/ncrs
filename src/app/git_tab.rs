@@ -4,6 +4,7 @@
 use crate::app::update::git_repository_of;
 use crate::app::*;
 use crate::messages::{GitFileView, GitTabId};
+use ncrs_config::panes::PaneKey;
 use ncrs_git_view::Action as Ask;
 use ncrs_ui_kit::git_rows::CommitColumns;
 use std::path::{Path, PathBuf};
@@ -18,6 +19,7 @@ impl App {
                 .unwrap_or_default(),
             columns: self.git_columns(),
             panes: self.git_panes(),
+            window_width: self.window_size.width,
             repositories: self.git_known_repositories(),
             pull_default: self.git_pull_default(),
             modifiers: self.modifiers,
@@ -47,10 +49,12 @@ impl App {
             .collect()
     }
 
-    /// The panes the user dragged to; the standard widths where none were.
-    fn git_panes(&self) -> ncrs_git_view::PaneWidths {
-        let settings = &self.git_view_settings;
-        ncrs_git_view::PaneWidths::saved(settings.sidebar_width, settings.detail_width)
+    /// The panes the user dragged to; none where the standard size holds.
+    fn git_panes(&self) -> ncrs_git_view::SavedPanes {
+        ncrs_git_view::SavedPanes {
+            sidebar: self.saved_pane_size(PaneKey::GitSidebar),
+            detail: self.saved_pane_size(PaneKey::GitDetail),
+        }
     }
 
     /// The commit columns the user dragged to; the standard width where none was.
@@ -239,13 +243,12 @@ impl App {
                     .with_folded(&folds_key(&root), folded);
                 self.save_git_view(changed)
             }
-            Ask::PanesResized(widths) => {
-                let changed = ncrs_config::git_view::GitViewSettings {
-                    sidebar_width: Some(widths.sidebar),
-                    detail_width: Some(widths.detail),
-                    ..self.git_view_settings.clone()
+            Ask::PaneResized(resized) => {
+                let key = match resized.id {
+                    ncrs_git_view::Split::Sidebar => PaneKey::GitSidebar,
+                    ncrs_git_view::Split::Detail => PaneKey::GitDetail,
                 };
-                self.save_git_view(changed)
+                self.save_pane_size(key, resized.size)
             }
             Ask::OpenRepository(root) => self.open_git_tab_at(root),
             Ask::WorktreesRemoved(folders) => {
@@ -268,7 +271,10 @@ impl App {
 
     /// Takes `settings` at once and writes them to the config, one write after
     /// the other with the other settings.
-    fn save_git_view(&mut self, settings: ncrs_config::git_view::GitViewSettings) -> Task<Message> {
+    pub(in crate::app) fn save_git_view(
+        &mut self,
+        settings: ncrs_config::git_view::GitViewSettings,
+    ) -> Task<Message> {
         if settings == self.git_view_settings {
             return Task::none();
         }

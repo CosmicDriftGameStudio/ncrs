@@ -11,13 +11,13 @@ use iced::widget::{column, row, stack};
 use iced::{Element, Length, Point};
 use ncrs_config::keymap::KeyAction;
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::git_rows::drag_capture;
 use ncrs_ui_kit::kit::scrim;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
     menu_rows_height, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
     POPUP_MENU_WIDTH,
 };
+use ncrs_ui_kit::splitter::{drag_capture, Axis};
 use ncrs_ui_kit::theme::{self, size};
 
 use crate::cleanup::Phase;
@@ -148,7 +148,11 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     // its scroll when a menu or a dialog opens.
     let mut layers = stack![full_page];
     if state.column_drag.is_some() {
-        layers = layers.push(drag_capture(Message::ResizeMoved, Message::ResizeReleased));
+        layers = layers.push(drag_capture(
+            Axis::Columns,
+            |point| Message::ResizeMoved(point.x),
+            Message::ResizeReleased,
+        ));
     }
     if let Some(ask) = &state.credential {
         layers = layers.push(scrim(credential::dialog(ask, ctx)));

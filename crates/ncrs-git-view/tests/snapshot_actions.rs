@@ -28,18 +28,18 @@ mod ui_tests {
         Unavailable,
     };
     use ncrs_git_view::credentials::CredentialAsk;
-    use ncrs_git_view::panes::PaneDrag;
     use ncrs_git_view::picker::Picker;
     use ncrs_git_view::state::{Area, Detail, Fold, Section, Subject};
     use ncrs_git_view::sync_menu::{SyncKind, SyncMenu};
     use ncrs_git_view::{
-        update, view, Ctx, Message, PaneWidths, PickerKind, RepoEntry, Split, State, ViewCtx,
+        update, view, Ctx, Message, PickerKind, RepoEntry, SavedPanes, Split, State, ViewCtx,
     };
     use ncrs_i18n::Language;
     use ncrs_ui_kit::format::DateFormat;
     use ncrs_ui_kit::git_rows::CommitColumns;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
+    use ncrs_ui_kit::splitter::SplitMessage;
 
     mod fixtures;
     use fixtures::*;
@@ -475,9 +475,9 @@ mod ui_tests {
             &state,
             "tests/snapshots/git-splitter-resized-cosmic",
             None,
-            PaneWidths {
-                sidebar: 380,
-                detail: 560,
+            SavedPanes {
+                sidebar: Some(380),
+                detail: Some(560),
             },
             ThemePreset::Cosmic,
         );
@@ -487,16 +487,17 @@ mod ui_tests {
     fn splitter_dragged_picture() {
         let mut state = repository();
         on_commit(&mut state);
-        let widths = PaneWidths {
-            sidebar: 372,
-            detail: 450,
-        };
-        state.pane_drag = Some(PaneDrag {
-            split: Split::Sidebar,
-            start: PaneWidths::STANDARD,
-            origin: Some(300.0),
-            current: widths,
-        });
+        let ctx = Ctx::new(Language::German);
+        let area = state.area;
+        for message in [
+            SplitMessage::Pressed(Split::Sidebar),
+            SplitMessage::Moved(Point::new(300.0, 0.0)),
+            SplitMessage::Moved(Point::new(372.0, 0.0)),
+        ] {
+            drop(update(&mut state, Message::Split(message), &ctx));
+        }
+        // The press moves the focus to the bar; the picture is of the bar alone.
+        state.area = area;
         picture(&state, "tests/snapshots/git-splitter-dragged-cosmic");
     }
 
@@ -558,7 +559,7 @@ mod ui_tests {
             &state,
             "tests/snapshots/git-overview-dracula",
             None,
-            PaneWidths::STANDARD,
+            SavedPanes::NONE,
             ThemePreset::Dracula,
         );
     }

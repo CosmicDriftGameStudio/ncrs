@@ -3,7 +3,7 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
-use ncrs_ui_kit::splitter::{Direction, Step};
+use ncrs_ui_kit::splitter::{Direction, SplitMessage, Step};
 
 use crate::git_keys::GitKeys;
 use crate::message::Message;
@@ -202,13 +202,19 @@ fn splitter_key(split: Split, key: &Key, modifiers: Modifiers) -> Option<Message
         }
     };
     match key.as_ref() {
-        Key::Named(Named::ArrowRight) => {
-            Some(Message::SplitNudge(split, step, pane_direction(true)))
+        Key::Named(Named::ArrowRight) => Some(Message::Split(SplitMessage::Nudge(
+            split,
+            step,
+            pane_direction(true),
+        ))),
+        Key::Named(Named::ArrowLeft) => Some(Message::Split(SplitMessage::Nudge(
+            split,
+            step,
+            pane_direction(false),
+        ))),
+        Key::Named(Named::Home) if modifiers.is_empty() => {
+            Some(Message::Split(SplitMessage::Reset(split)))
         }
-        Key::Named(Named::ArrowLeft) => {
-            Some(Message::SplitNudge(split, step, pane_direction(false)))
-        }
-        Key::Named(Named::Home) if modifiers.is_empty() => Some(Message::SplitReset(split)),
         Key::Named(Named::Tab) if modifiers.is_empty() => Some(Message::NextArea),
         _ => None,
     }

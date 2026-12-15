@@ -102,6 +102,7 @@ impl App {
             kinds: Kinds::default(),
             columns: ncrs_config::panel_columns::PanelColumns::default(),
             git_view_settings: ncrs_config::git_view::GitViewSettings::default(),
+            pane_sizes: ncrs_config::panes::PaneSizes::default(),
             git_settings: ncrs_config::git::GitSettings::default(),
             special_folders: Vec::new(),
             special_folders_source: (Vec::new(), Vec::new()),

@@ -9,12 +9,13 @@ use ncrs_git::{
     ChangedFile, CommitDetail, FileDiff, Log, LogCommit, RefLabel, RefsOverview, WorktreeInfo,
 };
 use ncrs_ui_kit::git_rows::{CommitColumn, CommitColumns};
+use ncrs_ui_kit::splitter::SplitState;
 
 use crate::actions::{Actions, MenuTarget, WipFocus};
 use crate::credentials::JobToken;
 use crate::file_views::{self, BlameState, HistoryState};
 use crate::image_preview::ImagePreview;
-use crate::panes::{PaneDrag, Split};
+use crate::panes::Split;
 use crate::picker::Picker;
 
 /// Commits asked for at once; the next page asks for this many more.
@@ -306,10 +307,8 @@ pub struct State {
     pub collapsed: HashSet<Fold>,
     /// A commit column being dragged to another width.
     pub column_drag: Option<ColumnDrag>,
-    /// A splitter being dragged.
-    pub pane_drag: Option<PaneDrag>,
-    /// The splitter the pointer is on.
-    pub hovered_split: Option<Split>,
+    /// The bars between the panes: the one being dragged and the one under the pointer.
+    pub split: SplitState<Split>,
     /// The repository or branch picker that is open.
     pub picker: Option<Picker>,
     /// The user has opened or shut "Remotes" at least once.

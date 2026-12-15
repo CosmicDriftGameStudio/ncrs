@@ -107,19 +107,6 @@ pub fn commit_message_width(
         .max(0.0)
 }
 
-/// A layer over the whole view while a column is dragged: the pointer moves
-/// and the release are seen wherever the pointer is.
-pub fn drag_capture<'a, M: Clone + 'a>(
-    on_move: impl Fn(f32) -> M + 'a,
-    on_release: M,
-) -> Element<'a, M> {
-    mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-        .on_move(move |point| on_move(point.x))
-        .on_release(on_release)
-        .interaction(Interaction::ResizingHorizontally)
-        .into()
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RefChipKind {
     /// The checked-out branch: filled, bold, with a tick.

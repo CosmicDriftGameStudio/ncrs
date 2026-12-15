@@ -12,7 +12,7 @@ use crate::image_preview::LoadedDiff;
 use crate::state::Subject;
 
 use ncrs_ui_kit::git_rows::CommitColumn;
-use ncrs_ui_kit::splitter::{Direction, Step};
+use ncrs_ui_kit::splitter::SplitMessage;
 
 use crate::actions::{
     ChangeSide, ConflictAction, IgnoreChoice, MenuAction, MenuTarget, Side, WipFocus,
@@ -159,14 +159,8 @@ pub enum Message {
     PickerNewBranch,
     /// The enter of the search field; the key handler has taken the key already.
     PickerSubmit,
-    SplitPressed(Split),
-    SplitHover(Split),
-    SplitLeave,
-    SplitReset(Split),
-    SplitNudge(Split, Step, Direction),
-    /// The pointer moved to this x while a splitter is dragged.
-    PaneMoved(f32),
-    PaneReleased,
+    /// What the bars between the panes send.
+    Split(SplitMessage<Split>),
     JumpToHead,
     JumpToWip,
     JumpToCommit(String),

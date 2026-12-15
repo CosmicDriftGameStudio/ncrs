@@ -382,13 +382,7 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         | Message::PickerEnterWithStash
         | Message::PickerNewBranch
         | Message::PickerSubmit
-        | Message::SplitPressed(_)
-        | Message::SplitHover(_)
-        | Message::SplitLeave
-        | Message::SplitReset(_)
-        | Message::SplitNudge(..)
-        | Message::PaneMoved(_)
-        | Message::PaneReleased
+        | Message::Split(_)
         | Message::JumpToHead
         | Message::JumpToWip
         | Message::JumpToCommit(_)

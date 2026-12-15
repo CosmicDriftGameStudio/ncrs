@@ -1,13 +1,12 @@
-//! How wide the sidebar and the detail pane are, and what dragging a splitter
-//! or pressing its keys does to them.
+//! The two bars of the tab, left and right of the commit list, and what the
+//! panes at their sides may be.
 
-use ncrs_ui_kit::splitter::{Direction, PaneBounds, PaneWidth, Step};
+use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide};
 use ncrs_ui_kit::theme::size;
 
-pub const SIDEBAR_BOUNDS: PaneBounds = PaneBounds::new(200.0, 480.0, size::SIDE_PANE);
-pub const DETAIL_BOUNDS: PaneBounds = PaneBounds::new(280.0, 720.0, size::DETAIL_PANE);
+use crate::state::State;
 
-/// The two splitters: left of the commit list and right of it.
+/// The two bars: left of the commit list and right of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Split {
     Sidebar,
@@ -15,120 +14,130 @@ pub enum Split {
 }
 
 impl Split {
-    pub const fn bounds(self) -> PaneBounds {
-        match self {
-            Self::Sidebar => SIDEBAR_BOUNDS,
-            Self::Detail => DETAIL_BOUNDS,
-        }
-    }
-
     /// Moving the pointer to the right makes the sidebar wider and the detail pane narrower.
     pub const fn grows_rightwards(self) -> bool {
         matches!(self, Self::Sidebar)
     }
 }
 
-/// The widths in logical pixels, as the app remembers them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct PaneWidths {
-    pub sidebar: u16,
-    pub detail: u16,
+/// The sizes the user dragged to, as the app remembers them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SavedPanes {
+    pub sidebar: Option<u16>,
+    pub detail: Option<u16>,
 }
 
-impl PaneWidths {
-    /// The widths the tab starts with.
-    pub const STANDARD: Self = Self {
-        sidebar: 300,
-        detail: 450,
+impl SavedPanes {
+    pub const NONE: Self = Self {
+        sidebar: None,
+        detail: None,
     };
+}
 
-    /// The saved widths, or the standard ones where none was saved.
-    pub fn saved(sidebar: Option<u16>, detail: Option<u16>) -> Self {
-        Self {
-            sidebar: sidebar.unwrap_or(Self::STANDARD.sidebar),
-            detail: detail.unwrap_or(Self::STANDARD.detail),
-        }
-    }
+/// The width of the pane of the local changes and of a file's history: the
+/// buttons of a file and the lines of a diff need the room.
+pub const WIP_PANE: f32 = 520.0;
 
-    fn raw(self, split: Split) -> u16 {
-        match split {
-            Split::Sidebar => self.sidebar,
-            Split::Detail => self.detail,
-        }
-    }
+/// Below this window width the detail pane starts as wide as the sidebar
+/// and the commit list drops its SHA column, so the message keeps its room.
+pub const NARROW_WIDTH: f32 = 1400.0;
 
-    /// The pane of `split`, brought into its bounds.
-    pub fn pane(self, split: Split) -> PaneWidth {
-        PaneWidth::at(split.bounds(), f32::from(self.raw(split)))
-    }
+const SIDEBAR_MIN: f32 = 200.0;
+const DETAIL_MIN: f32 = 280.0;
 
-    pub fn width(self, split: Split) -> f32 {
-        self.pane(split).width()
-    }
+/// What the right side shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RightPane {
+    Commit,
+    /// The files of a diff that is not about the commit under the cursor.
+    Files,
+    /// What the chosen commit changed in the file of the history.
+    History,
+    Changes,
+    Merge,
+}
 
-    pub fn with(self, split: Split, pane: PaneWidth) -> Self {
-        let pixels = pane.width().round() as u16;
-        match split {
-            Split::Sidebar => Self {
-                sidebar: pixels,
-                ..self
-            },
-            Split::Detail => Self {
-                detail: pixels,
-                ..self
-            },
-        }
-    }
-
-    /// `split` after the pointer moved by `delta` (positive: to the right).
-    pub fn dragged(self, split: Split, delta: f32) -> Self {
-        let signed = if split.grows_rightwards() {
-            delta
+pub fn right_pane_of(state: &State) -> RightPane {
+    if state.diff.is_some() {
+        return if state.diff_has_own_list() {
+            RightPane::Files
         } else {
-            -delta
+            RightPane::Commit
         };
-        self.with(split, self.pane(split).dragged(signed))
     }
-
-    pub fn nudged(self, split: Split, step: Step, direction: Direction) -> Self {
-        self.with(split, self.pane(split).nudged(step, direction))
+    if state.history.is_some() {
+        return RightPane::History;
     }
-
-    pub fn reset(self, split: Split) -> Self {
-        self.with(split, self.pane(split).reset())
+    if state.actions.merge.is_some() {
+        return RightPane::Merge;
     }
+    if state.changes_shown() {
+        return RightPane::Changes;
+    }
+    RightPane::Commit
 }
 
-impl Default for PaneWidths {
-    fn default() -> Self {
-        Self::STANDARD
+/// Everything the bounds of the two panes depend on.
+#[derive(Debug, Clone, Copy)]
+pub struct Layout {
+    window_width: f32,
+    saved: SavedPanes,
+    right: RightPane,
+    /// The sidebar as shown, the room the detail pane gets to share.
+    sidebar_shown: f32,
+}
+
+impl Layout {
+    pub fn of(state: &State, window_width: f32, saved: SavedPanes) -> Self {
+        let mut layout = Self {
+            window_width,
+            saved,
+            right: right_pane_of(state),
+            sidebar_shown: 0.0,
+        };
+        layout.sidebar_shown = state
+            .split
+            .size_of(Split::Sidebar, layout.pane(Split::Sidebar));
+        layout
     }
-}
 
-/// A splitter being dragged.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PaneDrag {
-    pub split: Split,
-    /// The widths when the press began.
-    pub start: PaneWidths,
-    /// Where the pointer was at the first move after the press.
-    pub origin: Option<f32>,
-    /// The widths as dragged so far.
-    pub current: PaneWidths,
-}
-
-impl PaneDrag {
-    pub fn begin(split: Split, widths: PaneWidths) -> Self {
-        Self {
-            split,
-            start: widths,
-            origin: None,
-            current: widths,
+    fn detail_min(self) -> f32 {
+        match self.right {
+            RightPane::Changes | RightPane::History => WIP_PANE,
+            RightPane::Commit | RightPane::Files | RightPane::Merge => DETAIL_MIN,
         }
     }
 
-    pub fn moved(&mut self, x: f32) {
-        let origin = *self.origin.get_or_insert(x);
-        self.current = self.start.dragged(self.split, x - origin);
+    pub fn pane(self, split: Split) -> Pane {
+        let bars = 2.0 * size::SPLITTER;
+        match split {
+            Split::Sidebar => Pane {
+                axis: Axis::Columns,
+                side: PaneSide::Start,
+                min: SIDEBAR_MIN,
+                default: size::SIDE_PANE,
+                room: self.window_width,
+                // The sidebar leaves the detail pane its minimum, whatever it is
+                // now: the detail pane in turn gives way to the sidebar.
+                taken: bars + self.detail_min(),
+                saved: self.saved.sidebar,
+            },
+            Split::Detail => {
+                let narrow = self.window_width < NARROW_WIDTH;
+                let default = match self.right {
+                    RightPane::Commit | RightPane::Files if narrow => size::SIDE_PANE,
+                    _ => size::DETAIL_PANE,
+                };
+                Pane {
+                    axis: Axis::Columns,
+                    side: PaneSide::End,
+                    min: self.detail_min(),
+                    default,
+                    room: self.window_width,
+                    taken: bars + self.sidebar_shown,
+                    saved: self.saved.detail,
+                }
+            }
+        }
     }
 }

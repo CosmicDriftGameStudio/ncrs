@@ -2,6 +2,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::panes::PaneKey;
+
 /// What the Git tab remembers: how wide its commit columns are, and per
 /// repository which groups of the left list are folded.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -17,6 +19,28 @@ pub struct GitViewSettings {
 }
 
 impl GitViewSettings {
+    /// The width an older version saved for `pane` here; it counts until `[panes]` has one.
+    pub fn legacy_pane(&self, pane: PaneKey) -> Option<u16> {
+        match pane {
+            PaneKey::GitSidebar => self.sidebar_width,
+            PaneKey::GitDetail => self.detail_width,
+        }
+    }
+
+    /// These settings without the width an older version saved for `pane`.
+    pub fn without_legacy_pane(&self, pane: PaneKey) -> Self {
+        match pane {
+            PaneKey::GitSidebar => Self {
+                sidebar_width: None,
+                ..self.clone()
+            },
+            PaneKey::GitDetail => Self {
+                detail_width: None,
+                ..self.clone()
+            },
+        }
+    }
+
     /// The groups folded in the repository at `root`.
     pub fn folded_in(&self, root: &str) -> &[String] {
         self.folded.get(root).map_or(&[], Vec::as_slice)

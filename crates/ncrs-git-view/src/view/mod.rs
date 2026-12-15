@@ -23,23 +23,22 @@ mod toolbar;
 mod wip_pane;
 
 use iced::widget::{column, container, row, stack};
-use iced::{Element, Length, Padding};
+use iced::{Element, Length, Point};
 use ncrs_config::keymap::KeyAction;
 use ncrs_git::{DiffRow, FileDiff, RowKind};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::action_rows::BANNER_HEIGHT;
-use ncrs_ui_kit::git_rows::{drag_capture, DiffSide, DiffTone};
+use ncrs_ui_kit::git_rows::{DiffSide, DiffTone};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::page_text::page_line;
-use ncrs_ui_kit::splitter::{splitter, width_label, SplitterMessages};
-use ncrs_ui_kit::theme::git::SplitterLook;
+use ncrs_ui_kit::splitter::{drag_capture, handle, layer, Axis};
 use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 
 use crate::actions::{Dialog, Unavailable, WipFocus};
 use crate::ctx::ViewCtx;
 use crate::file_views::{middle, Middle};
 use crate::message::Message;
-use crate::panes::{PaneWidths, Split};
+use crate::panes::{right_pane_of, Layout, RightPane, Split, NARROW_WIDTH};
 use crate::shortcuts::Shortcut;
 use crate::state::{Area, State};
 
@@ -80,9 +79,6 @@ pub const HISTORY_DIFF_ID: &str = "git-history-diff";
 pub const BLAME_ID: &str = "git-blame";
 const DETAIL_ID: &str = "git-detail";
 const SIDEBAR_ID: &str = "git-sidebar";
-/// Below this window width the detail pane is as wide as the sidebar at most
-/// and the commit list drops its SHA column, so the message keeps its room.
-const NARROW_WIDTH: f32 = 1400.0;
 /// What the label with the width of a dragged bar takes at most.
 const SPLIT_LABEL_WIDTH: f32 = 90.0;
 
@@ -180,56 +176,18 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     if state.column_drag.is_some() {
         return stack![
             page,
-            drag_capture(Message::ResizeMoved, Message::ResizeReleased)
+            drag_capture(
+                Axis::Columns,
+                |point| Message::ResizeMoved(point.x),
+                Message::ResizeReleased
+            )
         ]
         .into();
     }
-    if state.pane_drag.is_some() {
-        let mut layers = stack![
-            page,
-            drag_capture(Message::PaneMoved, Message::PaneReleased)
-        ];
-        if let Some(label) = drag_label(state, ctx) {
-            layers = layers.push(label);
-        }
-        return layers.into();
+    if let Some(dragged) = drag_layer(state, ctx) {
+        return stack![page, dragged].into();
     }
     overlay::over(page.into(), state, ctx)
-}
-
-/// The width of the pane of the local changes and of a file's history: the
-/// buttons of a file and the lines of a diff need the room.
-const WIP_PANE: f32 = 520.0;
-
-/// What the right side shows.
-enum Pane {
-    Commit,
-    /// The files of a diff that is not about the commit under the cursor.
-    Files,
-    /// What the chosen commit changed in the file of the history.
-    History,
-    Changes,
-    Merge,
-}
-
-fn pane_of(state: &State) -> Pane {
-    if state.diff.is_some() {
-        return if state.diff_has_own_list() {
-            Pane::Files
-        } else {
-            Pane::Commit
-        };
-    }
-    if state.history.is_some() {
-        return Pane::History;
-    }
-    if state.actions.merge.is_some() {
-        return Pane::Merge;
-    }
-    if state.changes_shown() {
-        return Pane::Changes;
-    }
-    Pane::Commit
 }
 
 /// The middle: the commit list, or what lies over it.
@@ -309,22 +267,22 @@ fn body_top(state: &State) -> f32 {
 }
 
 fn detail_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let shown = match pane_of(state) {
-        Pane::Commit => None,
-        Pane::Files => state.diff.as_ref().map(|shown| {
+    let shown = match right_pane_of(state) {
+        RightPane::Commit => None,
+        RightPane::Files => state.diff.as_ref().map(|shown| {
             let width = detail_width(state, ctx);
             diff::file_list(shown, width, ctx)
         }),
-        Pane::History => state
+        RightPane::History => state
             .history
             .as_ref()
             .map(|shown| history::diff_pane(state, shown, ctx)),
-        Pane::Merge => state
+        RightPane::Merge => state
             .actions
             .merge
             .as_ref()
             .map(|merge| merge::view(merge, ctx)),
-        Pane::Changes => state
+        RightPane::Changes => state
             .actions
             .local
             .as_ref()
@@ -333,24 +291,22 @@ fn detail_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     shown.unwrap_or_else(|| detail::view(state, ctx))
 }
 
-/// The widths as shown: the ones being dragged, else the remembered ones.
-fn panes_in_view(state: &State, ctx: ViewCtx<'_>) -> PaneWidths {
-    state.pane_drag.map_or(ctx.panes, |drag| drag.current)
+fn layout_of(state: &State, ctx: ViewCtx<'_>) -> Layout {
+    Layout::of(state, ctx.window.width, ctx.panes)
 }
 
 pub fn sidebar_width(ctx: ViewCtx<'_>, state: &State) -> f32 {
-    panes_in_view(state, ctx).width(Split::Sidebar)
+    let layout = layout_of(state, ctx);
+    state
+        .split
+        .size_of(Split::Sidebar, layout.pane(Split::Sidebar))
 }
 
-/// A narrow window keeps the detail pane to the width of the sidebar at most,
-/// so the commit list keeps its room.
 fn detail_width(state: &State, ctx: ViewCtx<'_>) -> f32 {
-    let wanted = panes_in_view(state, ctx).width(Split::Detail);
-    match pane_of(state) {
-        Pane::Commit | Pane::Files if is_narrow(ctx) => wanted.min(size::SIDE_PANE),
-        Pane::Changes | Pane::History => wanted.max(WIP_PANE),
-        Pane::Commit | Pane::Files | Pane::Merge => wanted,
-    }
+    let layout = layout_of(state, ctx);
+    state
+        .split
+        .size_of(Split::Detail, layout.pane(Split::Detail))
 }
 
 /// How wide the commit list is: what the sidebar, the detail pane and the bars between leave.
@@ -359,49 +315,37 @@ fn commits_pane_width(state: &State, ctx: ViewCtx<'_>) -> f32 {
 }
 
 fn splitter_between<'a>(split: Split, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let look = if state.pane_drag.is_some_and(|drag| drag.split == split) {
-        SplitterLook::Dragged
-    } else if state.hovered_split == Some(split) {
-        SplitterLook::Hovered
-    } else {
-        SplitterLook::Idle
-    };
     let at = match split {
         Split::Sidebar => Area::SidebarSplit,
         Split::Detail => Area::DetailSplit,
     };
-    splitter(
-        look,
+    handle(
+        &state.split,
+        split,
+        Axis::Columns,
         state.area == at,
-        SplitterMessages {
-            press: Message::SplitPressed(split),
-            reset: Message::SplitReset(split),
-            hover: Message::SplitHover(split),
-            leave: Message::SplitLeave,
-        },
+        Message::Split,
         ctx.lang,
         ctx.palette,
     )
 }
 
-/// The width of the bar being dragged, near the bar.
-fn drag_label<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
-    let drag = state.pane_drag?;
-    let widths = drag.current;
-    let left = match drag.split {
-        Split::Sidebar => widths.width(Split::Sidebar) + spacing::M,
-        Split::Detail => {
-            ctx.window.width - widths.width(Split::Detail) - SPLIT_LABEL_WIDTH - spacing::M
-        }
+/// The size of the bar being dragged, near the bar.
+fn drag_layer<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
+    let window_width = ctx.window.width;
+    let label_at = |split: Split, size: f32| {
+        let left = match split {
+            Split::Sidebar => size + spacing::M,
+            Split::Detail => window_width - size - SPLIT_LABEL_WIDTH - spacing::M,
+        };
+        Point::new(left, body_top(state) + spacing::M)
     };
-    Some(
-        container(width_label(widths.width(drag.split), ctx.lang, ctx.palette))
-            .padding(Padding {
-                left: left.max(0.0),
-                top: body_top(state) + spacing::M,
-                ..Padding::ZERO
-            })
-            .into(),
+    layer(
+        &state.split,
+        Message::Split,
+        label_at,
+        ctx.lang,
+        ctx.palette,
     )
 }
 
@@ -464,7 +408,7 @@ fn hint_line(state: &State, ctx: ViewCtx<'_>) -> String {
             ],
         );
     }
-    if acting && matches!(pane_of(state), Pane::Changes) && state.area != Area::Sidebar {
+    if acting && matches!(right_pane_of(state), RightPane::Changes) && state.area != Area::Sidebar {
         let focus = state
             .actions
             .local

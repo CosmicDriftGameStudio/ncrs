@@ -40,6 +40,7 @@ use crate::palette::{
 use crate::panel_columns::{
     columns_from_keys, Appearance, DateFormat, FontChoice, FontSizeChoice, PanelColumns, SizeFormat,
 };
+use crate::panes::{PaneKey, PaneSizes};
 use crate::repos::{ReposSection, ReposSettings};
 use crate::space::{SpaceSection, SpaceSettings};
 use crate::system_monitor::SystemSettings;
@@ -236,6 +237,12 @@ pub struct Config {
     /// What the Git tab remembers.
     #[serde(skip)]
     pub git_view: GitViewSettings,
+    /// The `[panes]` section as written; `load` checks it into `panes`.
+    #[serde(default, rename = "panes")]
+    pub panes_section: PanesSection,
+    /// What the user dragged the panes to.
+    #[serde(skip)]
+    pub panes: PaneSizes,
     /// The `[appearance]` section as written; `load` checks it into `appearance`.
     #[serde(default, rename = "appearance")]
     pub appearance_section: AppearanceSection,
@@ -337,16 +344,16 @@ pub use self::sections::{
     merge_saved_server, AiProviderName, AiSection, AiSetting, AppearanceSection, ColumnsSection,
     ContrastWarning, FileListTagsSection, Filing, FilingLocation, FilingSection, GitViewSection,
     HermesSection, KeyEntry, KeySection, KindSection, KindWarning, LanguageWarning, LoadValue,
-    LocationEntry, LocationModeName, ModulesSection, ServerEntry, ServerSection, ThemeEntry,
-    ThemeSection, TransferName, VscodeWarning,
+    LocationEntry, LocationModeName, ModulesSection, PaneEntry, PanesSection, ServerEntry,
+    ServerSection, ThemeEntry, ThemeSection, TransferName, VscodeWarning,
 };
 pub use self::setting_writes::{
     remove_vscode_theme, write_ai_provider, write_appearance, write_check_for_updates, write_color,
     write_colors_cleared, write_columns, write_favourites_bar, write_file_list_tags,
     write_filing_explanation_hidden, write_filing_load, write_git_view, write_hermes_enabled,
     write_keys, write_language, write_notes_settings, write_open_rules, write_own_details,
-    write_program, write_system_settings, write_theme_preset, AiProviderChoice, KeyChange,
-    OwnDetail,
+    write_panes, write_program, write_system_settings, write_theme_preset, AiProviderChoice,
+    KeyChange, OwnDetail,
 };
 use self::sorting::*;
 pub use self::sorting::{

@@ -339,6 +339,7 @@ impl App {
                 self.file_list_tags = config.file_list_tags;
                 self.columns = config.columns;
                 self.git_view_settings = config.git_view;
+                self.pane_sizes = config.panes;
                 self.git_settings = config.git;
                 self.start_appearance(config.appearance);
                 self.keymap = config.keymap;
@@ -653,6 +654,7 @@ impl App {
             kinds: Kinds::default(),
             columns: ncrs_config::panel_columns::PanelColumns::default(),
             git_view_settings: ncrs_config::git_view::GitViewSettings::default(),
+            pane_sizes: ncrs_config::panes::PaneSizes::default(),
             git_settings: ncrs_config::git::GitSettings::default(),
             special_folders: Vec::new(),
             special_folders_source: (Vec::new(), Vec::new()),

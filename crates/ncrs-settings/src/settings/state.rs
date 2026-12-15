@@ -788,6 +788,7 @@ fn fields_of(change: &SettingChange) -> Vec<SettingField> {
         | SettingChange::FileListTags(_)
         | SettingChange::Columns(_)
         | SettingChange::GitView(_)
+        | SettingChange::Panes(_)
         | SettingChange::Appearance(_)
         | SettingChange::System(_) => Vec::new(),
         SettingChange::Space(_) => vec![SettingField::SpaceWarnFrom],

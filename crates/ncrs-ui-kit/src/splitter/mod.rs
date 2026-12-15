@@ -1,0 +1,155 @@
+//! A pane with a bar between it and its neighbour that can be dragged: the
+//! bounds of the pane, the drag, the keys, the bar and the layer shown while
+//! dragging. A tab keeps a [`SplitState`], passes every [`SplitMessage`] to
+//! it, draws [`handle`] and [`layer`], and saves what [`Resized`] says.
+
+mod pane;
+mod state;
+#[cfg(test)]
+mod tests;
+
+use iced::mouse::Interaction;
+use iced::widget::{column, container, mouse_area, row, stack, text, Space};
+use iced::{alignment, Element, Length, Padding, Point};
+use ncrs_i18n::{fill_template, Language, Msg};
+
+use crate::kit::{focused, tooltip};
+use crate::palette::Palette;
+use crate::theme::git::{self, SplitterLook};
+use crate::theme::{font_size, horizontal_rule, size, spacing, vertical_rule};
+
+pub use pane::{Axis, Direction, Pane, PaneSide, Step};
+pub use state::{Resized, SplitMessage, SplitState};
+
+/// The look of the bar of `id` now.
+fn look_of<Id: Copy + Eq>(state: &SplitState<Id>, id: Id) -> SplitterLook {
+    if state.is_dragged(id) {
+        SplitterLook::Dragged
+    } else if state.is_hovered(id) {
+        SplitterLook::Hovered
+    } else {
+        SplitterLook::Idle
+    }
+}
+
+/// A layer over the whole view while a bar is dragged: the pointer moves and
+/// the release are seen wherever the pointer is.
+pub fn drag_capture<'a, M: Clone + 'a>(
+    axis: Axis,
+    on_move: impl Fn(Point) -> M + 'a,
+    on_release: M,
+) -> Element<'a, M> {
+    let interaction = match axis {
+        Axis::Columns => Interaction::ResizingHorizontally,
+        Axis::Rows => Interaction::ResizingVertically,
+    };
+    mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+        .on_move(on_move)
+        .on_release(on_release)
+        .interaction(interaction)
+        .into()
+}
+
+/// The bar of `id`: [`size::SPLITTER`] of room along the axis, the whole
+/// length across. It draws a thin line at rest, so that it is not taken for a
+/// scrollbar, and a purple bar with a grip while hovered or dragged.
+/// `has_focus` draws the keyboard focus around it.
+pub fn handle<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
+    state: &SplitState<Id>,
+    id: Id,
+    axis: Axis,
+    has_focus: bool,
+    map: impl Fn(SplitMessage<Id>) -> M,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let look = look_of(state, id);
+    let dot = || {
+        container(Space::new())
+            .width(size::SPLITTER_BAR - 2.0)
+            .height(size::SPLITTER_BAR - 2.0)
+            .style(git::splitter_dot(palette))
+    };
+    let lit = look != SplitterLook::Idle;
+    let content: Element<'a, M> = match (axis, lit) {
+        (Axis::Columns, false) => vertical_rule(palette.border_inactive),
+        (Axis::Rows, false) => horizontal_rule(palette.border_inactive),
+        (Axis::Columns, true) => column![dot(), dot(), dot()]
+            .spacing(spacing::XS)
+            .align_x(alignment::Horizontal::Center)
+            .into(),
+        (Axis::Rows, true) => row![dot(), dot(), dot()]
+            .spacing(spacing::XS)
+            .align_y(alignment::Vertical::Center)
+            .into(),
+    };
+    let drawn = container(content)
+        .align_x(alignment::Horizontal::Center)
+        .align_y(alignment::Vertical::Center)
+        .style(git::splitter(palette, look));
+    let sized_bar = match axis {
+        Axis::Columns => drawn.width(size::SPLITTER_BAR).height(Length::Fill),
+        Axis::Rows => drawn.width(Length::Fill).height(size::SPLITTER_BAR),
+    };
+    let centred = container(focused(sized_bar, has_focus, palette))
+        .align_x(alignment::Horizontal::Center)
+        .align_y(alignment::Vertical::Center);
+    let room = match axis {
+        Axis::Columns => centred.width(size::SPLITTER).height(Length::Fill),
+        Axis::Rows => centred.width(Length::Fill).height(size::SPLITTER),
+    };
+    let interaction = match axis {
+        Axis::Columns => Interaction::ResizingHorizontally,
+        Axis::Rows => Interaction::ResizingVertically,
+    };
+    let area = mouse_area(room)
+        .on_press(map(SplitMessage::Pressed(id)))
+        .on_double_click(map(SplitMessage::Reset(id)))
+        .on_enter(map(SplitMessage::Hover(id)))
+        .on_exit(map(SplitMessage::Leave))
+        .interaction(interaction);
+    if look == SplitterLook::Dragged {
+        return area.into();
+    }
+    tooltip(
+        area,
+        lang.text(Msg::SplitterHint),
+        iced::widget::tooltip::Position::FollowCursor,
+        palette,
+    )
+}
+
+/// What lies over the view while a bar is dragged: the layer that catches the
+/// pointer, and near the bar the size it has now. `label_at` says where the
+/// label goes: the top left corner, from the bar being dragged and its size.
+/// `None` while no bar is dragged.
+pub fn layer<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
+    state: &SplitState<Id>,
+    map: impl Fn(SplitMessage<Id>) -> M + 'a,
+    label_at: impl Fn(Id, f32) -> Point,
+    lang: Language,
+    palette: &Palette,
+) -> Option<Element<'a, M>> {
+    let (id, axis, dragged_to) = state.drag_in_view()?;
+    let released = map(SplitMessage::Released);
+    let capture = drag_capture(axis, move |point| map(SplitMessage::Moved(point)), released);
+    let at = label_at(id, dragged_to);
+    let label = container(size_label(dragged_to, lang, palette)).padding(Padding {
+        left: at.x.max(0.0),
+        top: at.y.max(0.0),
+        ..Padding::ZERO
+    });
+    Some(stack![capture, label].into())
+}
+
+/// The small label that shows the size while a bar is dragged.
+pub fn size_label<'a, M: 'a>(pixels: f32, lang: Language, palette: &Palette) -> Element<'a, M> {
+    let words = fill_template(
+        lang.text(Msg::SplitterWidth),
+        &[("{width}", &format!("{pixels:.0}"))],
+    );
+    container(text(words).size(font_size::SMALL))
+        .padding([spacing::XS, spacing::M])
+        .style(crate::theme::dialog(palette))
+        .into()
+}

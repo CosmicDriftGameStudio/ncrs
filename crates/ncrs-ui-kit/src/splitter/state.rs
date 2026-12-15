@@ -1,0 +1,153 @@
+//! What a pane with a bar remembers while it is dragged, and what the bar
+//! reports once the size has changed.
+
+use iced::Point;
+
+use super::pane::{Axis, Direction, Pane, Step};
+
+/// What the bar and the layer over the view send.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SplitMessage<Id> {
+    Pressed(Id),
+    Hover(Id),
+    Leave,
+    /// A double click.
+    Reset(Id),
+    Nudge(Id, Step, Direction),
+    /// The pointer moved while a bar is dragged.
+    Moved(Point),
+    Released,
+}
+
+/// A pane got another size; `None` means the default again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Resized<Id> {
+    pub id: Id,
+    pub size: Option<u16>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Drag<Id> {
+    id: Id,
+    pane: Pane,
+    /// The size shown when the press began: a window made smaller since the
+    /// size was saved starts the drag where the pane is, not where it was.
+    shown: f32,
+    origin: Option<f32>,
+    current: f32,
+}
+
+/// The bars of one view: the one being dragged and the one under the pointer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SplitState<Id> {
+    drag: Option<Drag<Id>>,
+    hovered: Option<Id>,
+}
+
+impl<Id> Default for SplitState<Id> {
+    fn default() -> Self {
+        Self {
+            drag: None,
+            hovered: None,
+        }
+    }
+}
+
+fn pixels(size: f32) -> u16 {
+    size.round().clamp(0.0, f32::from(u16::MAX)) as u16
+}
+
+impl<Id: Copy + Eq> SplitState<Id> {
+    pub fn is_dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
+    pub(in crate::splitter) fn is_dragged(&self, id: Id) -> bool {
+        self.drag.is_some_and(|drag| drag.id == id)
+    }
+
+    pub(in crate::splitter) fn is_hovered(&self, id: Id) -> bool {
+        self.hovered == Some(id)
+    }
+
+    /// The bar being dragged, the axis of its pane and the size dragged to.
+    pub(in crate::splitter) fn drag_in_view(&self) -> Option<(Id, Axis, f32)> {
+        let drag = self.drag?;
+        Some((drag.id, drag.pane.axis, drag.current))
+    }
+
+    /// The size of `pane` as shown: the one dragged to while its bar is dragged.
+    pub fn size_of(&self, id: Id, pane: Pane) -> f32 {
+        match self.drag {
+            Some(drag) if drag.id == id => drag.current,
+            _ => pane.size(),
+        }
+    }
+
+    /// Takes a message of the bar. Answers only when a size changed: a drag
+    /// when it ends, a key or a double click at once.
+    pub fn update(
+        &mut self,
+        message: SplitMessage<Id>,
+        pane_of: impl Fn(Id) -> Pane,
+    ) -> Option<Resized<Id>> {
+        match message {
+            SplitMessage::Pressed(id) => {
+                let pane = pane_of(id);
+                let shown = pane.size();
+                self.drag = Some(Drag {
+                    id,
+                    pane,
+                    shown,
+                    origin: None,
+                    current: shown,
+                });
+                None
+            }
+            SplitMessage::Hover(id) => {
+                self.hovered = Some(id);
+                None
+            }
+            SplitMessage::Leave => {
+                self.hovered = None;
+                None
+            }
+            SplitMessage::Reset(id) => {
+                self.drag = None;
+                pane_of(id).saved.map(|_| Resized { id, size: None })
+            }
+            SplitMessage::Nudge(id, step, direction) => {
+                let pane = pane_of(id);
+                let shown = pane.size();
+                let delta = match direction {
+                    Direction::Wider => step.pixels(),
+                    Direction::Narrower => -step.pixels(),
+                };
+                let next = pane.clamp(shown + delta);
+                (pixels(next) != pixels(shown)).then(|| Resized {
+                    id,
+                    size: Some(pixels(next)),
+                })
+            }
+            SplitMessage::Moved(point) => {
+                if let Some(drag) = self.drag.as_mut() {
+                    let along = match drag.pane.axis {
+                        Axis::Columns => point.x,
+                        Axis::Rows => point.y,
+                    };
+                    let origin = *drag.origin.get_or_insert(along);
+                    drag.current = drag.pane.moved(drag.shown, along - origin);
+                }
+                None
+            }
+            SplitMessage::Released => {
+                let drag = self.drag.take()?;
+                drag.origin?;
+                (pixels(drag.current) != pixels(drag.shown)).then(|| Resized {
+                    id: drag.id,
+                    size: Some(pixels(drag.current)),
+                })
+            }
+        }
+    }
+}

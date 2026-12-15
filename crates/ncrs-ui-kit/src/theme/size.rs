@@ -49,8 +49,17 @@ pub const COLUMN_GAP: f32 = 12.0;
 
 /// The header of the Git tab and of the repository list, the two pickers in it.
 pub const PICKER_HEADER: f32 = 52.0;
-/// The bar between two panes that can be dragged.
-pub const SPLITTER: f32 = 5.0;
+/// The room of the bar between two panes that can be dragged, in the layout
+/// along the axis of the panes.
+pub const SPLITTER: f32 = 9.0;
+/// The part of that room the bar draws: a thin line at rest, a purple bar
+/// while hovered or dragged.
+pub const SPLITTER_BAR: f32 = 5.0;
+/// What the middle of three panes in a row keeps at least while the panes at
+/// its sides are dragged wider.
+pub const MIDDLE_MIN_COLUMNS: f32 = 320.0;
+/// The same for panes that lie above each other.
+pub const MIDDLE_MIN_ROWS: f32 = 120.0;
 /// The detail pane of the Git tab, one and a half side panes.
 pub const DETAIL_PANE: f32 = 450.0;
 /// A row of the repository list.

@@ -49,6 +49,7 @@ pub fn write_setting_change(
         SettingChange::System(settings) => config::write_system_settings(path, &settings),
         SettingChange::Columns(columns) => config::write_columns(path, &columns),
         SettingChange::GitView(settings) => config::write_git_view(path, &settings),
+        SettingChange::Panes(sizes) => config::write_panes(path, &sizes),
         SettingChange::Appearance(appearance) => config::write_appearance(path, &appearance),
         SettingChange::Locations(locations) => config::write_read_folders(path, &locations),
     };

@@ -380,7 +380,7 @@ pub fn picture_at(state: &State, reference: &str, hover: Option<Point>) {
         state,
         reference,
         hover,
-        PaneWidths::STANDARD,
+        SavedPanes::NONE,
         ThemePreset::Cosmic,
     );
 }
@@ -389,7 +389,7 @@ pub fn picture_in(
     state: &State,
     reference: &str,
     hover: Option<Point>,
-    panes: PaneWidths,
+    panes: SavedPanes,
     preset: ThemePreset,
 ) {
     let palette = preset.palette();
