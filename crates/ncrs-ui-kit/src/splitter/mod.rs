@@ -10,8 +10,8 @@ mod state;
 mod tests;
 
 use iced::mouse::Interaction;
-use iced::widget::{column, container, mouse_area, row, stack, text, Space};
-use iced::{alignment, Element, Length, Padding, Point};
+use iced::widget::{column, container, mouse_area, responsive, row, stack, text, Space};
+use iced::{alignment, Element, Length, Padding, Point, Size};
 use ncrs_i18n::{fill_template, Language, Msg};
 
 use crate::kit::{focused, tooltip};
@@ -184,23 +184,38 @@ fn split_layer<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
     let capture = drag_capture(axis, move |point| map(SplitMessage::Moved(point)), released);
     let label: Element<'a, M> = match pointer {
         Some(at) => {
-            // Right of the pointer; above it for a bar that lies, so that the
-            // label is not pushed out of the window at the bottom.
-            let top = match axis {
-                Axis::Columns => at.y + spacing::L,
-                Axis::Rows => at.y - spacing::XXL - spacing::L,
-            };
-            container(size_label(dragged_to, lang, palette))
-                .padding(Padding {
-                    left: (at.x + spacing::L).max(0.0),
-                    top: top.max(0.0),
-                    ..Padding::ZERO
-                })
-                .into()
+            let colors = *palette;
+            responsive(move |window| {
+                container(size_label(dragged_to, lang, &colors))
+                    .width(Length::Fill)
+                    .height(Length::Fill)
+                    .padding(label_place(axis, at, window))
+                    .into()
+            })
+            .into()
         }
         None => Space::new().into(),
     };
     Some(stack![capture, label].into())
+}
+
+/// Room kept for the size label, a bit more than its longest text needs.
+const LABEL_ROOM: Size = Size::new(160.0, 32.0);
+
+/// Right of the pointer; above it for a bar that lies. Near the edges of the
+/// window the label stops, so that it is never cut.
+fn label_place(axis: Axis, at: Point, window: Size) -> Padding {
+    let top = match axis {
+        Axis::Columns => at.y + spacing::L,
+        Axis::Rows => at.y - spacing::XXL - spacing::L,
+    };
+    Padding {
+        left: (at.x + spacing::L)
+            .min(window.width - LABEL_ROOM.width)
+            .max(0.0),
+        top: top.min(window.height - LABEL_ROOM.height).max(0.0),
+        ..Padding::ZERO
+    }
 }
 
 /// The small label that shows the size while a bar is dragged.

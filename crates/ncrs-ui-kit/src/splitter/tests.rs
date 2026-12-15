@@ -178,4 +178,25 @@ fn a_bar_under_the_pointer_and_a_dragged_one_look_different() {
     assert_eq!(look_of(&state, 2), SplitterLook::Idle);
 }
 
+#[test]
+fn the_size_label_stays_in_the_window() {
+    let window = Size::new(1740.0, 1130.0);
+    for axis in [Axis::Columns, Axis::Rows] {
+        for at in [
+            Point::ORIGIN,
+            Point::new(1740.0, 1130.0),
+            Point::new(2000.0, -50.0),
+        ] {
+            let place = label_place(axis, at, window);
+            assert!(place.left >= 0.0 && place.left + LABEL_ROOM.width <= window.width);
+            assert!(place.top >= 0.0 && place.top + LABEL_ROOM.height <= window.height);
+        }
+    }
+    let free = label_place(Axis::Columns, Point::new(600.0, 400.0), window);
+    assert_eq!(
+        (free.left, free.top),
+        (600.0 + spacing::L, 400.0 + spacing::L)
+    );
+}
+
 const ONE: u8 = 1;
