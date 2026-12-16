@@ -227,7 +227,7 @@ fn notice<'a>(ctx: ViewCtx<'a>, text: Msg) -> Element<'a, Message> {
         font_size::BODY,
         ctx.palette.dim_text,
     ))
-    .padding(spacing::M)
+    .padding([spacing::M, spacing::PANE_INSET])
     .into()
 }
 
