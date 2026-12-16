@@ -195,23 +195,37 @@ pub fn place(anchor: f32, length: f32, limit: f32) -> f32 {
 /// Where the context menu opens for the cursor row of a panel when it is
 /// opened from the keyboard: just below the row, a little into the name column.
 ///
-/// `row_in_view` is the row's position counted from the first visible row.
+/// `panel_left` is where the panel starts in the window; `row_in_view` is the
+/// row's position counted from the first visible row.
 pub fn cursor_row_anchor(
-    right_panel: bool,
+    panel_left: f32,
     row_in_view: usize,
     row_height: f32,
-    window: Size,
     bar_height: f32,
 ) -> Point {
-    let panel_width = (window.width - spacing::BORDER_WIDTH) / 2.0;
-    let panel_left = if right_panel {
-        panel_width + spacing::BORDER_WIDTH
-    } else {
-        0.0
-    };
     let rows_top = size::TITLE_BAR + bar_height + COLUMN_HEADER_HEIGHT;
     Point::new(
         panel_left + 3.0 * TAG_COLUMN_WIDTH,
         rows_top + (row_in_view + 1) as f32 * row_height,
     )
+}
+
+#[cfg(test)]
+mod anchor_tests {
+    use super::*;
+
+    #[test]
+    fn the_anchor_follows_the_left_edge_of_the_panel_it_is_given() {
+        let left = cursor_row_anchor(0.0, 1, 20.0, 0.0);
+        let right = cursor_row_anchor(900.0, 1, 20.0, 0.0);
+        assert_eq!(right.x - left.x, 900.0);
+        assert_eq!(right.y, left.y);
+    }
+
+    #[test]
+    fn the_favourites_bar_pushes_the_anchor_down() {
+        let without = cursor_row_anchor(0.0, 0, 20.0, 0.0);
+        let with = cursor_row_anchor(0.0, 0, 20.0, 30.0);
+        assert_eq!(with.y, without.y + 30.0);
+    }
 }

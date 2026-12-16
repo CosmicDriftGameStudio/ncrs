@@ -83,7 +83,7 @@ pub fn space_group_head<'a, M: Clone + 'a>(
             .align_x(alignment::Horizontal::Right),
         );
     let bar = container(line)
-        .padding([0.0, spacing::M])
+        .padding([0.0, spacing::PAGE_INSET])
         .width(Length::Fill)
         .height(Length::Fill)
         .align_y(alignment::Vertical::Center)

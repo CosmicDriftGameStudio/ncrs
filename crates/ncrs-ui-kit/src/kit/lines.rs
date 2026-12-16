@@ -491,6 +491,28 @@ pub fn scrim_anchored<'a, M: 'a>(
     vertical: iced::alignment::Vertical,
     inset: iced::Padding,
 ) -> iced::Element<'a, M> {
+    // A container alone lets presses through to what it covers.
+    iced::widget::opaque(backdrop(content, horizontal, vertical, inset))
+}
+
+/// [`scrim`] for a card that leaves the page behind it usable: only the card itself takes
+/// presses, next to it they reach the page.
+pub fn scrim_around_card<'a, M: 'a>(card: iced::Element<'a, M>) -> iced::Element<'a, M> {
+    backdrop(
+        iced::widget::opaque(card),
+        iced::alignment::Horizontal::Center,
+        iced::alignment::Vertical::Center,
+        iced::Padding::ZERO,
+    )
+    .into()
+}
+
+fn backdrop<'a, M: 'a>(
+    content: iced::Element<'a, M>,
+    horizontal: iced::alignment::Horizontal,
+    vertical: iced::alignment::Vertical,
+    inset: iced::Padding,
+) -> iced::widget::Container<'a, M> {
     iced::widget::container(content)
         .width(iced::Length::Fill)
         .height(iced::Length::Fill)
@@ -501,7 +523,6 @@ pub fn scrim_anchored<'a, M: 'a>(
             background: Some(iced::Background::Color(crate::theme::SCRIM)),
             ..iced::widget::container::Style::default()
         })
-        .into()
 }
 
 /// `content` with `label` in a small box on hover.

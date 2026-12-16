@@ -21,12 +21,11 @@ pub enum PaneKey {
     SpaceLog,
     SettingsNav,
     FilesLeft,
-    MailList,
     FilingLeft,
 }
 
 impl PaneKey {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 16] = [
         Self::GitSidebar,
         Self::GitDetail,
         Self::NotesSidebar,
@@ -42,7 +41,6 @@ impl PaneKey {
         Self::SpaceLog,
         Self::SettingsNav,
         Self::FilesLeft,
-        Self::MailList,
         Self::FilingLeft,
     ];
 
@@ -63,7 +61,6 @@ impl PaneKey {
             Self::SpaceLog => "space_log",
             Self::SettingsNav => "settings_nav",
             Self::FilesLeft => "files_left",
-            Self::MailList => "mail_list",
             Self::FilingLeft => "filing_left",
         }
     }
