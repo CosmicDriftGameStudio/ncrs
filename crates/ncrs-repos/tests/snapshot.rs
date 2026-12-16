@@ -25,7 +25,7 @@ mod ui_tests {
     use ncrs_i18n::Language;
     use ncrs_repos::{
         view, BulkAction, CleanupMessage, Executed, GroupKey, Message, Offer, Outcome, Pick,
-        Reading, ReposKeys, Scan, SkipReason, State, ViewCtx,
+        Reading, ReposKeys, SavedPanes, Scan, SkipReason, State, ViewCtx,
     };
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
@@ -33,7 +33,7 @@ mod ui_tests {
     use crate::common::{fixture, now, read, repo, summary, with_worktree, Fixture, HOME};
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
-    const NAMES: [&str; 36] = [
+    const NAMES: [&str; 60] = [
         "ncrs",
         "ncrs-web",
         "kumiko",
@@ -68,6 +68,30 @@ mod ui_tests {
         "game-jam-2026",
         "shader-lab",
         "ledger",
+        "calendar-sync",
+        "budget-planner",
+        "cli-toolbox",
+        "docker-images",
+        "email-templates",
+        "font-subsetter",
+        "git-hooks",
+        "hugo-theme",
+        "icon-set",
+        "jenkins-migration",
+        "kiosk-display",
+        "log-shipper",
+        "metrics-board",
+        "nginx-configs",
+        "ocr-experiments",
+        "price-watch",
+        "qr-labels",
+        "rust-katas",
+        "sensor-hub",
+        "terminal-themes",
+        "uptime-probe",
+        "vault-notes",
+        "wiki-export",
+        "zig-playground",
         "old-website",
         "thesis",
     ];
@@ -98,6 +122,14 @@ mod ui_tests {
     }
 
     fn with_simulator<R>(state: &State, ask: impl FnOnce(&mut Simulator<'_, Message>) -> R) -> R {
+        with_panes(state, SavedPanes::default(), ask)
+    }
+
+    fn with_panes<R>(
+        state: &State,
+        panes: SavedPanes,
+        ask: impl FnOnce(&mut Simulator<'_, Message>) -> R,
+    ) -> R {
         let palette = ThemePreset::Cosmic.palette();
         let keys = ReposKeys::defaults_for(true);
         let ctx = ViewCtx {
@@ -112,6 +144,7 @@ mod ui_tests {
             now: now(),
             actions_available: true,
             settings: &ncrs_config::repos::ReposSettings::default(),
+            panes,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {
@@ -126,6 +159,16 @@ mod ui_tests {
 
     fn matches_picture(state: &State, reference: &str) -> bool {
         with_simulator(state, |simulator| {
+            simulator
+                .snapshot(&iced::Theme::Dark)
+                .unwrap()
+                .matches_reference_image(reference)
+                .unwrap()
+        })
+    }
+
+    fn matches_picture_in(state: &State, panes: SavedPanes, reference: &str) -> bool {
+        with_panes(state, panes, |simulator| {
             simulator
                 .snapshot(&iced::Theme::Dark)
                 .unwrap()
@@ -359,6 +402,50 @@ mod ui_tests {
         assert!(matches_picture(
             &fixture.state,
             "tests/snapshots/repos-cleanup-ready"
+        ));
+    }
+
+    #[test]
+    fn repos_cleanup_dragged_wide_narrows_the_list_columns() {
+        let mut fixture = cleanup_fixture();
+        answer_reads(&mut fixture, 6);
+        let panes = SavedPanes {
+            cleanup: Some(1000),
+            ..SavedPanes::default()
+        };
+        assert!(matches_picture_in(
+            &fixture.state,
+            panes,
+            "tests/snapshots/repos-cleanup-wide"
+        ));
+    }
+
+    #[test]
+    fn repos_log_dragged_high_shows_the_latest_lines() {
+        let mut fixture = crowded();
+        for name in NAMES.iter().take(10) {
+            fixture.send(Message::RowToggled(repo(name)));
+        }
+        fixture.send(Message::Bulk(BulkAction::Both));
+        let targets = fixture.state.run().unwrap().targets().to_vec();
+        for path in targets {
+            fixture.send(Message::StepDone(
+                path,
+                Box::new(Executed {
+                    outcome: Outcome::AlreadyCurrent,
+                    ran: Vec::new(),
+                    after: None,
+                }),
+            ));
+        }
+        let panes = SavedPanes {
+            log: Some(300),
+            ..SavedPanes::default()
+        };
+        assert!(matches_picture_in(
+            &fixture.state,
+            panes,
+            "tests/snapshots/repos-log-high"
         ));
     }
 

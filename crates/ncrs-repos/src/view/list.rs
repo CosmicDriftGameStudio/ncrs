@@ -7,7 +7,7 @@ use iced::widget::{column, container, mouse_area};
 use iced::{Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::column_grip::ColumnGrips;
-use ncrs_ui_kit::format::{date_text, local_time, DateFormat};
+use ncrs_ui_kit::format::{date_text, fit_end, local_time, DateFormat};
 use ncrs_ui_kit::git_state::{outcome_mark, outcome_mark_inked};
 use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
@@ -22,7 +22,8 @@ use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::ctx::ViewCtx;
 use crate::message::Message;
-use crate::resize::{pane_of, remembered};
+use crate::panes::Layout;
+use crate::resize::{fitted, pane_of, remembered};
 use crate::rows::{name_of, Group, GroupKey, Row, RowKind};
 use crate::state::State;
 use crate::summary::Reading;
@@ -34,10 +35,16 @@ const LOCATION_CHARS: usize = 52;
 /// The remembered widths, or those of the drag that runs.
 /// Beside the clean-up there is only room for the branch and the standing.
 fn columns(state: &State, ctx: ViewCtx<'_>) -> RepoColumns {
-    let beside_cleanup = state.cleanup.is_some();
+    let cleanup_room = Layout::of(state, ctx.window, ctx.panes).cleanup_room();
+    let beside_cleanup = cleanup_room.is_some();
     let remembered = remembered(ctx.settings);
     let width_of = |column: RepoColumn| {
-        let pane = pane_of(column, ctx.settings, ctx.window.width, beside_cleanup);
+        // Beside the pane the room is short for every column at once: they
+        // keep what was set and `fitted` narrows the display.
+        if beside_cleanup && !state.split.is_dragging() {
+            return remembered.of(column);
+        }
+        let pane = pane_of(column, ctx.settings, ctx.window.width, cleanup_room);
         state.split.size_of(column, pane)
     };
     let base = RepoColumns {
@@ -48,11 +55,15 @@ fn columns(state: &State, ctx: ViewCtx<'_>) -> RepoColumns {
         fetched: width_of(RepoColumn::Fetched),
         ..remembered
     };
-    RepoColumns {
+    let shown = RepoColumns {
         location: !beside_cleanup,
         changes: if beside_cleanup { 0.0 } else { base.changes },
         fetched: if beside_cleanup { 0.0 } else { base.fetched },
         ..base
+    };
+    match cleanup_room {
+        Some(room) => fitted(shown, ctx.window.width - room),
+        None => shown,
     }
 }
 
@@ -269,7 +280,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             lang: ctx.lang,
         }),
     ))
-    .padding(Padding::from([0.0, spacing::XXL]));
+    .padding(Padding::from([0.0, spacing::PAGE_INSET]));
     let cursor = state.cursor();
     let groups = state.groups();
     let body: Element<'a, Message> = if groups.is_empty() {
@@ -278,7 +289,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             font_size::BODY,
             ctx.palette.dim_text,
         ))
-        .padding(spacing::XXL)
+        .padding(spacing::PAGE_INSET)
         .into()
     } else {
         column(
@@ -294,24 +305,44 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         page_scroll_tracked_padded(
             LIST_ID,
             body,
-            Padding::from([0.0, spacing::XXL]),
+            Padding::from([0.0, spacing::PAGE_INSET]),
             Message::ListScrolled
         ),
-        footnote(is_run, ctx),
+        footnote(is_run, state, ctx),
     ]
     .height(Length::Fill)
     .into()
 }
 
-fn footnote<'a>(is_run: bool, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+/// The note under the list, cut with `…` where the list is too narrow for it.
+fn footnote<'a>(is_run: bool, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     if is_run {
         return iced::widget::Space::new().into();
     }
-    container(page_line(
-        ctx.lang.text(Msg::ReposCleanableNote),
+    let list_width = ctx.window.width
+        - Layout::of(state, ctx.window, ctx.panes)
+            .cleanup_room()
+            .unwrap_or(0.0);
+    let full = ctx.lang.text(Msg::ReposCleanableNote);
+    let shown = fit_end(
+        full,
+        list_width - 2.0 * spacing::PAGE_INSET,
         font_size::SMALL,
-        ctx.palette.dim_text,
-    ))
-    .padding(Padding::from([spacing::M, spacing::XXL]))
-    .into()
+    );
+    let plain = page_line(shown.clone(), font_size::SMALL, ctx.palette.dim_text);
+    let line = if shown == full {
+        plain
+    } else {
+        kit::tooltip(
+            plain,
+            full.to_owned(),
+            iced::widget::tooltip::Position::Top,
+            ctx.palette,
+        )
+    };
+    container(line)
+        .padding(Padding::from([spacing::M, spacing::PAGE_INSET]))
+        .width(Length::Fill)
+        .clip(true)
+        .into()
 }

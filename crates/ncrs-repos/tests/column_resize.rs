@@ -137,6 +137,7 @@ mod running {
                 now: common::now(),
                 actions_available: true,
                 settings,
+                panes: ncrs_repos::SavedPanes::default(),
             },
         )
     }

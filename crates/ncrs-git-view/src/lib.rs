@@ -51,6 +51,8 @@ pub fn actions_available(state: &State) -> bool {
 }
 
 #[cfg(test)]
+mod changes_panes_tests;
+#[cfg(test)]
 mod selection_tests;
 #[cfg(test)]
 mod stash_view_tests;

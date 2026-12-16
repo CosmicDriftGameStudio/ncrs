@@ -820,7 +820,7 @@ fn resized(size: Option<u16>, id: Split) -> Option<Action> {
 fn a_dragged_splitter_stays_in_bounds_and_reports_once_on_release() {
     let mut state = opened(&["aaaaaaa"], 0);
     let ctx = Ctx::new(Language::English);
-    let bound = Layout::of(&state, ctx.window_width, ctx.panes)
+    let bound = Layout::of(&state, (ctx.window_width, ctx.window_height), ctx.panes)
         .pane(Split::Sidebar)
         .max();
     let released = drag(&mut state, &ctx, Split::Sidebar, 100.0, 5_000.0);
@@ -846,7 +846,7 @@ fn the_detail_pane_can_be_dragged_past_720_up_to_the_minimum_of_the_middle() {
 fn the_sidebar_leaves_the_detail_pane_its_minimum() {
     let state = opened(&["aaaaaaa"], 0);
     let ctx = Ctx::new(Language::English);
-    let plain = Layout::of(&state, ctx.window_width, ctx.panes);
+    let plain = Layout::of(&state, (ctx.window_width, ctx.window_height), ctx.panes);
     let widest = plain.pane(Split::Sidebar).max();
     assert_eq!(
         widest,
@@ -856,12 +856,16 @@ fn the_sidebar_leaves_the_detail_pane_its_minimum() {
         panes: SavedPanes {
             sidebar: Some(widest as u16),
             detail: Some(900),
+            ..SavedPanes::NONE
         },
         ..ctx
     };
     let layout = Layout::of(
         &state,
-        with_widest_sidebar.window_width,
+        (
+            with_widest_sidebar.window_width,
+            with_widest_sidebar.window_height,
+        ),
         with_widest_sidebar.panes,
     );
     assert_eq!(layout.pane(Split::Detail).size(), 280.0);
@@ -870,14 +874,15 @@ fn the_sidebar_leaves_the_detail_pane_its_minimum() {
 #[test]
 fn a_narrow_window_makes_the_detail_pane_start_narrow_but_not_a_dragged_one() {
     let state = opened(&["aaaaaaa"], 0);
-    let narrow = Layout::of(&state, 1300.0, SavedPanes::NONE);
+    let narrow = Layout::of(&state, (1300.0, 1130.0), SavedPanes::NONE);
     assert_eq!(narrow.pane(Split::Detail).size(), 300.0);
     let dragged = Layout::of(
         &state,
-        1300.0,
+        (1300.0, 1130.0),
         SavedPanes {
             sidebar: None,
             detail: Some(400),
+            ..SavedPanes::NONE
         },
     );
     assert_eq!(dragged.pane(Split::Detail).size(), 400.0);
@@ -890,6 +895,7 @@ fn a_double_click_resets_a_splitter_and_the_keys_nudge_it() {
         panes: SavedPanes {
             sidebar: Some(400),
             detail: None,
+            ..SavedPanes::NONE
         },
         ..Ctx::new(Language::English)
     };

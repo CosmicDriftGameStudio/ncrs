@@ -17,6 +17,7 @@ use crate::picker::RepoEntry;
 
 /// The window a tab that remembers nothing is in.
 const STANDARD_WINDOW_WIDTH: f32 = 1740.0;
+const STANDARD_WINDOW_HEIGHT: f32 = 1130.0;
 
 /// What `update` reads from the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +32,8 @@ pub struct Ctx {
     pub panes: SavedPanes,
     /// The width of the window, for the bounds of the panes.
     pub window_width: f32,
+    /// The height of the window, for the bounds of the panes of the changes.
+    pub window_height: f32,
     /// The repositories the app knows besides the open one, for the repository picker.
     pub repositories: Vec<RepoEntry>,
     /// How the Pull button joins the fetched commits; the Pull menu picks another way for one pull.
@@ -48,6 +51,7 @@ impl Ctx {
             columns: CommitColumns::STANDARD,
             panes: SavedPanes::NONE,
             window_width: STANDARD_WINDOW_WIDTH,
+            window_height: STANDARD_WINDOW_HEIGHT,
             repositories: Vec::new(),
             pull_default: PullStrategy::FastForwardOnly,
             modifiers: Modifiers::empty(),

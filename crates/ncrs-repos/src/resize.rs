@@ -41,13 +41,14 @@ fn saved_of(column: RepoColumn, widths: ReposColumnWidths) -> Option<u16> {
 /// What a column may be: the name grows with its right edge, the columns after
 /// the location with their left edge. The room is what the window leaves
 /// besides the other columns and the location at its minimum, less the clean-up
-/// pane while it is open.
+/// pane with its bar (`cleanup_room`) while it is open.
 pub fn pane_of(
     column: RepoColumn,
     settings: &ReposSettings,
     window_width: f32,
-    cleanup_open: bool,
+    cleanup_room: Option<f32>,
 ) -> Pane {
+    let cleanup_open = cleanup_room.is_some();
     let standard = remembered(&ReposSettings::default());
     let others = RepoColumns {
         changes: if cleanup_open {
@@ -73,11 +74,7 @@ pub fn pane_of(
     .filter(|other| *other != column)
     .map(|other| others.of(other))
     .sum::<f32>();
-    let cleanup = if cleanup_open {
-        crate::view::cleanup_room()
-    } else {
-        0.0
-    };
+    let cleanup = cleanup_room.unwrap_or(0.0);
     // The location is not shown beside the clean-up pane, so it keeps nothing.
     let location_room = if cleanup_open { 0.0 } else { LOCATION_MIN };
     let max = window_width
@@ -129,5 +126,86 @@ pub fn widths_after(
             fetched: pixels,
             ..remembered
         },
+    }
+}
+
+/// What the chips of the standing column need for their longest text.
+const STANDING_CONTENT: f32 = 210.0;
+/// The least the standing, the name and the branch keep beside the clean-up
+/// pane.
+const STANDING_MIN: f32 = 90.0;
+const NAME_MIN: f32 = 150.0;
+const BRANCH_MIN: f32 = 140.0;
+/// The order a short list takes room: first the generous branch, then the name, then
+/// the chips (still a count and a few words), and only then the names down to their least.
+const SHRINK_STEPS: [(RepoColumn, f32); 6] = [
+    (RepoColumn::Branch, 200.0),
+    (RepoColumn::Name, 180.0),
+    (RepoColumn::Standing, 130.0),
+    (RepoColumn::Name, NAME_MIN),
+    (RepoColumn::Branch, BRANCH_MIN),
+    (RepoColumn::Standing, STANDING_MIN),
+];
+
+/// What the list needs at the least while the clean-up pane is open: the columns
+/// that stay (tick, star, buttons) and the name, the branch and the standing at their least.
+pub fn list_min() -> f32 {
+    let standard = RepoColumns::STANDARD;
+    2.0 * spacing::PAGE_INSET
+        + standard.checkbox
+        + standard.star
+        + standard.actions
+        + NAME_MIN
+        + BRANCH_MIN
+        + STANDING_MIN
+}
+
+/// The columns beside the clean-up pane, made narrower where the room the
+/// pane leaves the list does not hold them. The changes, the fetched time and
+/// the location are already gone; the standing is held to its content, then the
+/// columns give room in the order of [`SHRINK_STEPS`].
+pub fn fitted(columns: RepoColumns, list_width: f32) -> RepoColumns {
+    let fixed = 2.0 * spacing::PAGE_INSET
+        + columns.checkbox
+        + columns.star
+        + columns.actions
+        + columns.changes
+        + columns.fetched;
+    let mut shown = RepoColumns {
+        standing: columns.standing.min(STANDING_CONTENT),
+        ..columns
+    };
+    let mut excess = shown.name + shown.branch + shown.standing + fixed - list_width;
+    // Each step takes from one column down to its least before the next is touched.
+    for (column, least) in SHRINK_STEPS {
+        let width = shown.of(column);
+        let cut = excess.clamp(0.0, (width - least).max(0.0));
+        excess -= cut;
+        shown = shown.with(column, width - cut);
+    }
+    shown
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_narrow_list_cuts_the_standing_first_and_keeps_the_branch_readable() {
+        let columns = RepoColumns {
+            changes: 0.0,
+            fetched: 0.0,
+            ..remembered(&ReposSettings::default())
+        };
+        let roomy = fitted(columns, 2_000.0);
+        assert_eq!(roomy.standing, STANDING_CONTENT);
+        assert_eq!(roomy.name, columns.name);
+        let tight = fitted(columns, list_min());
+        assert_eq!(
+            (tight.name, tight.branch, tight.standing),
+            (NAME_MIN, BRANCH_MIN, STANDING_MIN)
+        );
+        let in_between = fitted(columns, list_min() + 100.0);
+        assert!(in_between.branch >= BRANCH_MIN);
+        assert!(in_between.standing < STANDING_CONTENT || in_between.name < columns.name);
     }
 }

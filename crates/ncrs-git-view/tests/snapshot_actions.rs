@@ -479,8 +479,140 @@ mod ui_tests {
             SavedPanes {
                 sidebar: Some(380),
                 detail: Some(560),
+                ..SavedPanes::NONE
             },
             ThemePreset::Cosmic,
+        );
+    }
+
+    #[test]
+    fn changes_with_dragged_bars_picture() {
+        let mut state = repository();
+        let mut local = local_changes();
+        local.unstaged = (1..=70)
+            .map(|number| {
+                file(
+                    &format!("src/kassenbuch/modul_{number:02}.rs"),
+                    ncrs_git::ChangeKind::Modified,
+                    number,
+                    number % 5,
+                )
+            })
+            .collect();
+        local.selected = None;
+        local.diff = None;
+        state.actions.local = Some(local);
+        state.commit_cursor = 0;
+        picture_in(
+            &state,
+            "tests/snapshots/git-changes-dragged-cosmic",
+            None,
+            SavedPanes {
+                unstaged: Some(520),
+                commit_box: Some(400),
+                ..SavedPanes::NONE
+            },
+            ThemePreset::Cosmic,
+        );
+    }
+
+    /// The heights the bars are sized by are the ones the view draws: the first file row, the
+    /// tick below the commit text and the commit button sit where `panes` computes them.
+    #[test]
+    fn the_changes_pane_is_as_high_as_the_bars_compute() {
+        use ncrs_git_view::panes::{body_top, Layout, COMMIT_BODY_MIN, COMMIT_FORM, COMMIT_TITLE};
+        use ncrs_ui_kit::theme::{size, spacing};
+
+        let mut state = repository();
+        let mut local = local_changes();
+        local.unstaged = (1..=3)
+            .map(|number| {
+                file(
+                    &format!("src/kassenbuch/modul_{number:02}.rs"),
+                    ncrs_git::ChangeKind::Modified,
+                    number,
+                    1,
+                )
+            })
+            .collect();
+        local.selected = None;
+        local.diff = None;
+        local.amend = true;
+        state.actions.local = Some(local);
+        state.commit_cursor = 0;
+        let lang = Language::German;
+        let palette = ThemePreset::Cosmic.palette();
+        let ctx = ViewCtx {
+            disk_warning: None,
+            space_key: "",
+            lang,
+            palette: &palette,
+            date_format: DateFormat::Iso,
+            window: WINDOW,
+            columns: CommitColumns::STANDARD,
+            panes: SavedPanes::NONE,
+            home: Path::new("/Users/marc"),
+            keys: &ncrs_git_view::GitKeys::default(),
+            keymap: &ncrs_config::keymap::Keymap::default(),
+            pull_default: ncrs_git::PullStrategy::FastForwardOnly,
+        };
+        let layout = Layout::of(&state, (WINDOW.width, WINDOW.height), SavedPanes::NONE);
+        let mut simulator = Simulator::with_size(
+            iced::Settings {
+                default_font: ncrs_ui_kit::APP_FONT,
+                ..iced::Settings::default()
+            },
+            WINDOW,
+            view(&state, ctx).map(|message: Message| message),
+        );
+        let center_of = |shown: &mut Simulator<'_, Message>, text: &str| {
+            shown
+                .find(text)
+                .unwrap_or_else(|_| panic!("{text} is shown"))
+                .bounds()
+                .center_y()
+        };
+        let near = |found: f32, computed: f32, what: &str| {
+            assert!(
+                (found - computed).abs() <= 1.0,
+                "{what}: drawn at {found}, computed {computed}"
+            );
+        };
+        let first_row = body_top(&state) + ncrs_git_view::panes::WIP_HEAD + size::SECTION_HEAD;
+        near(
+            center_of(&mut simulator, "src/kassenbuch/modul_01.rs"),
+            first_row + size::ROW_TALL / 2.0,
+            "first file row",
+        );
+        let box_top = WINDOW.height - size::STATUS_BAR - COMMIT_FORM - layout.commit_growth();
+        let amend = box_top
+            + spacing::M
+            + COMMIT_TITLE
+            + spacing::M
+            + COMMIT_BODY_MIN
+            + layout.commit_growth()
+            + spacing::M
+            + size::ROW_TALL / 2.0;
+        near(
+            center_of(
+                &mut simulator,
+                lang.text(ncrs_i18n::Msg::GitViewCommitAmend),
+            ),
+            amend,
+            "amend tick",
+        );
+        let button =
+            box_top + COMMIT_FORM + layout.commit_growth() - spacing::M - size::BUTTON / 2.0;
+        near(
+            center_of(
+                &mut simulator,
+                &ncrs_i18n::fill_template(
+                    lang.text(ncrs_i18n::Msg::GitViewCommitMany),
+                    &[("{count}", "2")],
+                ),
+            ),
+            button,
+            "commit button",
         );
     }
 

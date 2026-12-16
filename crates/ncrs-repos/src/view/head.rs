@@ -71,7 +71,7 @@ pub fn title<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .spacing(spacing::L)
         .align_y(alignment::Vertical::Center),
     )
-    .padding([0.0, spacing::XXL])
+    .padding([0.0, spacing::PAGE_INSET])
     .height(size::HEADER)
     .center_y(size::HEADER)
     .into()
@@ -208,7 +208,7 @@ pub fn actions<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
     container(line.push(show_worktrees).push(only_action))
-        .padding([0.0, spacing::XXL])
+        .padding([0.0, spacing::PAGE_INSET])
         .height(size::HEADER)
         .center_y(size::HEADER)
         .into()

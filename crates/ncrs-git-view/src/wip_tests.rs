@@ -125,7 +125,11 @@ fn tab_walks_the_stops_of_the_pane_before_it_leaves() {
     let mut state = with_local_changes(&["a.txt"], &["b.txt"]);
     state.actions.local.as_mut().unwrap().focus = WipFocus::Unstaged;
     send(&mut state, Message::NextArea);
+    assert_eq!(state.area, Area::UnstagedSplit);
+    send(&mut state, Message::NextArea);
     assert_eq!(pane_focus(&state), WipFocus::Staged);
+    send(&mut state, Message::NextArea);
+    assert_eq!(state.area, Area::CommitBoxSplit);
     for stop in [
         WipFocus::Title,
         WipFocus::Body,

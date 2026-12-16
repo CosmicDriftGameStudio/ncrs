@@ -1,6 +1,6 @@
 //! The lines of one file, each run of them with the commit it comes from.
 
-use iced::widget::{column, container, row};
+use iced::widget::{column, container, row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_git::{Blame, BlameLimit};
 use ncrs_i18n::{fill_template, Msg};
@@ -8,7 +8,7 @@ use ncrs_ui_kit::blame_rows::{blame_row, BlameRow};
 use ncrs_ui_kit::format::{estimated_width, fit_middle};
 use ncrs_ui_kit::page_scroll::{page_rows, RowWindow};
 use ncrs_ui_kit::page_text::{page_heading, page_line};
-use ncrs_ui_kit::theme::{self, font_size, size, spacing};
+use ncrs_ui_kit::theme::{font_size, size, spacing};
 
 use super::commits::moment;
 use super::diff::short;
@@ -74,7 +74,8 @@ pub fn view<'a>(state: &'a State, shown: &'a BlameState, ctx: ViewCtx<'a>) -> El
     };
     let room = super::commits_pane_width(state, ctx)
         - estimated_width(note, font_size::SMALL)
-        - 3.0 * spacing::M;
+        - spacing::M
+        - 2.0 * spacing::PAGE_INSET;
     let head = row![
         page_heading(&fit_middle(&title, room, font_size::ROW), palette),
         container(page_line(
@@ -109,7 +110,7 @@ pub fn view<'a>(state: &'a State, shown: &'a BlameState, ctx: ViewCtx<'a>) -> El
     };
     column![
         bar(head.into()),
-        theme::horizontal_rule(palette.border_inactive),
+        Space::new().height(spacing::HEAD_GAP),
         container(body).height(Length::Fill),
     ]
     .height(Length::Fill)

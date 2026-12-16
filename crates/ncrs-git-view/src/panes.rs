@@ -1,23 +1,39 @@
 //! The two bars of the tab, left and right of the commit list, and what the
 //! panes at their sides may be.
 
+use ncrs_ui_kit::action_rows::BANNER_HEIGHT;
 use ncrs_ui_kit::git_columns::commit_list_min;
 use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide};
-use ncrs_ui_kit::theme::size;
+use ncrs_ui_kit::theme::{size, spacing};
 
+use crate::actions::ChangeSide;
 use crate::state::State;
 
-/// The two bars: left of the commit list and right of it.
+/// The bars: left of the commit list, right of it, and the two in the
+/// changes pane (between the lists, above the commit box).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Split {
     Sidebar,
     Detail,
+    Unstaged,
+    CommitBox,
 }
 
 impl Split {
-    /// Moving the pointer to the right makes the sidebar wider and the detail pane narrower.
-    pub const fn grows_rightwards(self) -> bool {
-        matches!(self, Self::Sidebar)
+    pub const fn axis(self) -> Axis {
+        match self {
+            Self::Sidebar | Self::Detail => Axis::Columns,
+            Self::Unstaged | Self::CommitBox => Axis::Rows,
+        }
+    }
+
+    /// The side of the bar the pane it sizes lies on: the sidebar and the
+    /// unstaged list lie before it, the others after it.
+    pub const fn side(self) -> PaneSide {
+        match self {
+            Self::Sidebar | Self::Unstaged => PaneSide::Start,
+            Self::Detail | Self::CommitBox => PaneSide::End,
+        }
     }
 }
 
@@ -26,12 +42,16 @@ impl Split {
 pub struct SavedPanes {
     pub sidebar: Option<u16>,
     pub detail: Option<u16>,
+    pub unstaged: Option<u16>,
+    pub commit_box: Option<u16>,
 }
 
 impl SavedPanes {
     pub const NONE: Self = Self {
         sidebar: None,
         detail: None,
+        unstaged: None,
+        commit_box: None,
     };
 }
 
@@ -46,6 +66,26 @@ pub const NARROW_WIDTH: f32 = 1400.0;
 /// The commit list keeps this much while a side pane is dragged wider: enough to
 /// tell commits apart by their message and their date, with a graph of three lanes.
 pub const COMMIT_LIST_MIN: f32 = commit_list_min(ncrs_ui_kit::commit_graph::LANE_WIDTH * 3.0);
+/// The head of the changes pane: padding around two lines (branch, summary). The view
+/// gives each line this height, so the bars are sized by the same numbers.
+pub const WIP_HEAD_LINE: f32 = size::ROW;
+pub const WIP_HEAD: f32 = 2.0 * spacing::M + 2.0 * WIP_HEAD_LINE + spacing::XS;
+/// A file row with its buttons.
+pub const FILE_ROW: f32 = size::ROW_TALL;
+/// The text field for the longer commit text is at least this high.
+pub const COMMIT_BODY_MIN: f32 = 84.0;
+/// The commit field of the title: its line and the padding the field keeps above and below.
+pub const COMMIT_TITLE: f32 = ncrs_ui_kit::kit::FIELD_LINE_HEIGHT + 2.0 * spacing::XS;
+/// The box: padding, then title, text, the two ticks and the button with a gap between each.
+pub const COMMIT_FORM: f32 = 2.0 * spacing::M
+    + 3.0 * spacing::M
+    + COMMIT_TITLE
+    + COMMIT_BODY_MIN
+    + size::ROW_TALL
+    + size::BUTTON;
+/// The line that tells why nothing can be committed, with the gap before it.
+pub const COMMIT_NOTE_LINE: f32 = size::ROW;
+pub const COMMIT_NOTE: f32 = spacing::M + COMMIT_NOTE_LINE;
 const SIDEBAR_MIN: f32 = 200.0;
 const DETAIL_MIN: f32 = 280.0;
 
@@ -89,20 +129,88 @@ pub struct Layout {
     right: RightPane,
     /// The sidebar as shown, the room the detail pane gets to share.
     sidebar_shown: f32,
+    /// The height the changes pane has below its head.
+    changes_room: f32,
+    unstaged_shown: f32,
+    commit_shown: f32,
+    unstaged_default: f32,
+    commit_default: f32,
+    both_open: bool,
+    unstaged_open: bool,
+}
+
+/// How far down the body starts: the header, the gap below it and the banners.
+pub fn body_top(state: &State) -> f32 {
+    let banner = |present: bool| if present { BANNER_HEIGHT } else { 0.0 };
+    size::PICKER_HEADER
+        + spacing::HEAD_GAP
+        + if state.actions.unavailable.is_some() {
+            size::ROW
+        } else {
+            0.0
+        }
+        + banner(state.actions.merge.is_some())
+        + banner(state.actions.notice.is_some())
 }
 
 impl Layout {
-    pub fn of(state: &State, window_width: f32, saved: SavedPanes) -> Self {
+    pub fn of(state: &State, window: (f32, f32), saved: SavedPanes) -> Self {
+        let (window_width, window_height) = window;
+        let local = state.actions.local.as_ref();
+        let rows = |count: usize| size::SECTION_HEAD + count.max(1) as f32 * FILE_ROW;
+        let unstaged_open = local.is_some_and(|l| !l.folded.contains(&ChangeSide::Unstaged));
+        let staged_open = local.is_some_and(|l| !l.folded.contains(&ChangeSide::Staged));
+        let can_commit = local.is_some_and(|l| !l.staged.is_empty() || l.amend);
         let mut layout = Self {
             window_width,
             saved,
             right: right_pane_of(state),
             sidebar_shown: 0.0,
+            changes_room: window_height - body_top(state) - size::STATUS_BAR - WIP_HEAD,
+            unstaged_default: rows(local.map_or(0, |l| l.unstaged.len())),
+            commit_default: COMMIT_FORM + if can_commit { 0.0 } else { COMMIT_NOTE },
+            unstaged_shown: 0.0,
+            commit_shown: 0.0,
+            both_open: unstaged_open && staged_open,
+            unstaged_open,
         };
+        layout.commit_shown = layout.commit_default;
         layout.sidebar_shown = state
             .split
             .size_of(Split::Sidebar, layout.pane(Split::Sidebar));
+        // The two heights limit each other: the unstaged list first, with the
+        // commit box at its default, then the box, then the list again.
+        layout.unstaged_shown = layout.unstaged_height(state);
+        layout.commit_shown = state
+            .split
+            .size_of(Split::CommitBox, layout.pane(Split::CommitBox));
+        layout.unstaged_shown = layout.unstaged_height(state);
         layout
+    }
+
+    fn unstaged_height(self, state: &State) -> f32 {
+        if self.unstaged_open {
+            state
+                .split
+                .size_of(Split::Unstaged, self.pane(Split::Unstaged))
+        } else {
+            size::SECTION_HEAD
+        }
+    }
+
+    /// The height of the unstaged list while both lists are open.
+    pub fn unstaged_height_shown(self) -> f32 {
+        self.unstaged_shown
+    }
+
+    /// Whether the bar between the lists is there: not while one is folded.
+    pub fn has_list_bar(self) -> bool {
+        self.both_open
+    }
+
+    /// How much taller than its default the commit box is.
+    pub fn commit_growth(self) -> f32 {
+        (self.commit_shown - self.commit_default).max(0.0)
     }
 
     fn detail_min(self) -> f32 {
@@ -144,6 +252,26 @@ impl Layout {
                     saved: self.saved.detail,
                 }
             }
+            Split::Unstaged => Pane {
+                axis: Axis::Rows,
+                side: PaneSide::Start,
+                min: size::SECTION_HEAD + size::ROW,
+                default: self.unstaged_default,
+                room: self.changes_room,
+                taken: 2.0 * size::SPLITTER + self.commit_shown,
+                middle_min: size::MIDDLE_MIN_ROWS,
+                saved: self.saved.unstaged,
+            },
+            Split::CommitBox => Pane {
+                axis: Axis::Rows,
+                side: PaneSide::End,
+                min: self.commit_default,
+                default: self.commit_default,
+                room: self.changes_room,
+                taken: 2.0 * size::SPLITTER + self.unstaged_shown,
+                middle_min: size::MIDDLE_MIN_ROWS,
+                saved: self.saved.commit_box,
+            },
         }
     }
 }

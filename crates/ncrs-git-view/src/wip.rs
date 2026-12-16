@@ -140,7 +140,19 @@ pub fn move_selection(state: &mut State, delta: isize) -> Task<Message> {
 }
 
 /// Tab and Shift+Tab: through the stops of the pane, then on to the next area.
+/// The bars of the pane sit in the ring: below the unstaged list (while both
+/// lists are open) and above the commit box.
 pub fn tab(state: &mut State, forward: bool) -> Task<Message> {
+    if state.changes_shown() && matches!(state.area, Area::UnstagedSplit | Area::CommitBoxSplit) {
+        let target = match (state.area, forward) {
+            (Area::UnstagedSplit, true) => WipFocus::Staged,
+            (Area::UnstagedSplit, false) => WipFocus::Unstaged,
+            (_, true) => WipFocus::Title,
+            (_, false) => WipFocus::Staged,
+        };
+        state.area = Area::Detail;
+        return go_to(state, target);
+    }
     if !(state.area == Area::Detail && state.changes_shown()) {
         state.area = if forward {
             state.area.next()
@@ -168,12 +180,34 @@ pub fn tab(state: &mut State, forward: bool) -> Task<Message> {
         };
         return release_focus();
     }
-    local.focus = if forward {
+    let lists_open = !local.folded.contains(&ChangeSide::Unstaged)
+        && !local.folded.contains(&ChangeSide::Staged);
+    let next_bar = match (local.focus, forward) {
+        (WipFocus::Unstaged, true) | (WipFocus::Staged, false) if lists_open => {
+            Some(Area::UnstagedSplit)
+        }
+        (WipFocus::Staged, true) | (WipFocus::Title, false) => Some(Area::CommitBoxSplit),
+        _ => None,
+    };
+    if let Some(bar) = next_bar {
+        state.area = bar;
+        return release_focus();
+    }
+    let focus = if forward {
         local.focus.next()
     } else {
         local.focus.previous()
     };
-    let focus = local.focus;
+    go_to(state, focus)
+}
+
+/// Puts the Tab ring on `focus`; a file list takes the first file when the
+/// chosen one is on the other side.
+fn go_to(state: &mut State, focus: WipFocus) -> Task<Message> {
+    let Some(local) = state.actions.local.as_mut() else {
+        return Task::none();
+    };
+    local.focus = focus;
     let wanted = match focus {
         WipFocus::Unstaged => Some((ChangeSide::Unstaged, !local.unstaged.is_empty())),
         WipFocus::Staged => Some((ChangeSide::Staged, !local.staged.is_empty())),
@@ -260,6 +294,10 @@ pub fn toggle_push_after(state: &mut State) {
 pub fn escape_step(state: &mut State) -> Option<Task<Message>> {
     if !state.changes_shown() {
         return None;
+    }
+    if matches!(state.area, Area::UnstagedSplit | Area::CommitBoxSplit) {
+        state.area = Area::Detail;
+        return Some(Task::none());
     }
     let local = state.actions.local.as_mut()?;
     if local.focus.is_field() {

@@ -143,7 +143,7 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::FilePressed(index) => file_pressed(state, index),
         Message::ToggleFold(fold) => (Task::none(), toggle_fold(state, fold)),
         Message::ColumnSplit(split_message) => {
-            let layout = Layout::of(state, ctx.window_width, ctx.panes);
+            let layout = Layout::of(state, (ctx.window_width, ctx.window_height), ctx.panes);
             let pane_width = columns::commits_pane_width(state, ctx.window_width, layout);
             let graph = columns::graph_width(state, ctx.lang);
             let resized = state.column_split.update(split_message, |column| {
@@ -254,7 +254,9 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
                 Area::Commits => state
                     .commit_at(state.commit_cursor)
                     .map(|commit| MenuTarget::Commit(commit.id.clone())),
-                Area::Detail => file_views::menu_of_current(state),
+                Area::Detail | Area::UnstagedSplit | Area::CommitBoxSplit => {
+                    file_views::menu_of_current(state)
+                }
                 Area::Sidebar | Area::SidebarSplit | Area::DetailSplit => state
                     .sidebar_items()
                     .get(state.sidebar_cursor)
@@ -714,7 +716,9 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
             let index = state.file_cursor;
             quiet(open_diff(state, index))
         }
-        Area::SidebarSplit | Area::DetailSplit => quiet(Task::none()),
+        Area::SidebarSplit | Area::DetailSplit | Area::UnstagedSplit | Area::CommitBoxSplit => {
+            quiet(Task::none())
+        }
     }
 }
 
@@ -773,7 +777,9 @@ fn move_cursor(state: &mut State, delta: isize) -> Task<Message> {
             state.file_cursor = step(state.file_cursor, delta, len);
             Task::none()
         }
-        Area::SidebarSplit | Area::DetailSplit => Task::none(),
+        Area::SidebarSplit | Area::DetailSplit | Area::UnstagedSplit | Area::CommitBoxSplit => {
+            Task::none()
+        }
     }
 }
 

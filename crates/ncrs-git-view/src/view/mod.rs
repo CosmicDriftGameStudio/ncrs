@@ -22,23 +22,22 @@ mod sync_menu;
 mod toolbar;
 mod wip_pane;
 
-use iced::widget::{column, container, row};
+use iced::widget::{column, container, row, Space};
 use iced::{Element, Length};
 use ncrs_config::keymap::KeyAction;
 use ncrs_git::{DiffRow, FileDiff, RowKind};
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::action_rows::BANNER_HEIGHT;
 use ncrs_ui_kit::git_rows::{DiffSide, DiffTone};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::page_text::page_line;
-use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
-use ncrs_ui_kit::theme::{self, font_size, size, spacing};
+use ncrs_ui_kit::splitter::{handle, with_split_layer};
+use ncrs_ui_kit::theme::{font_size, size, spacing};
 
 use crate::actions::{Dialog, Unavailable, WipFocus};
 use crate::ctx::ViewCtx;
 use crate::file_views::{middle, Middle};
 use crate::message::Message;
-use crate::panes::{right_pane_of, Layout, RightPane, Split, NARROW_WIDTH};
+use crate::panes::{body_top, right_pane_of, Layout, RightPane, Split, NARROW_WIDTH};
 use crate::shortcuts::Shortcut;
 use crate::state::{Area, State};
 
@@ -139,7 +138,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     .height(Length::Fill);
     let mut top = column![
         header::view(state, ctx),
-        theme::horizontal_rule(palette.border_inactive),
+        Space::new().height(spacing::HEAD_GAP),
     ]
     .width(Length::Fill)
     .height(Length::Fill);
@@ -252,20 +251,6 @@ fn diff_summary(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
     }
 }
 
-/// How far down the body starts: the header, its rule and the banners.
-fn body_top(state: &State) -> f32 {
-    let banner = |present: bool| if present { BANNER_HEIGHT } else { 0.0 };
-    size::PICKER_HEADER
-        + spacing::BORDER_WIDTH
-        + if state.actions.unavailable.is_some() {
-            size::ROW
-        } else {
-            0.0
-        }
-        + banner(state.actions.merge.is_some())
-        + banner(state.actions.notice.is_some())
-}
-
 fn detail_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let shown = match right_pane_of(state) {
         RightPane::Commit => None,
@@ -292,7 +277,7 @@ fn detail_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 fn layout_of(state: &State, ctx: ViewCtx<'_>) -> Layout {
-    Layout::of(state, ctx.window.width, ctx.panes)
+    Layout::of(state, (ctx.window.width, ctx.window.height), ctx.panes)
 }
 
 pub fn sidebar_width(ctx: ViewCtx<'_>, state: &State) -> f32 {
@@ -332,15 +317,21 @@ fn columns_in_view(
     })
 }
 
-fn splitter_between<'a>(split: Split, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+pub(in crate::view) fn splitter_between<'a>(
+    split: Split,
+    state: &State,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
     let at = match split {
         Split::Sidebar => Area::SidebarSplit,
         Split::Detail => Area::DetailSplit,
+        Split::Unstaged => Area::UnstagedSplit,
+        Split::CommitBox => Area::CommitBoxSplit,
     };
     handle(
         &state.split,
         split,
-        Axis::Columns,
+        split.axis(),
         state.area == at,
         Message::Split,
         ctx.lang,
@@ -469,6 +460,6 @@ fn hint_of(state: &State) -> Msg {
     match state.area {
         Area::Sidebar => Msg::GitViewStatusSidebar,
         Area::Commits | Area::SidebarSplit | Area::DetailSplit => Msg::GitViewStatusCommits,
-        Area::Detail => Msg::GitViewStatusDetail,
+        Area::Detail | Area::UnstagedSplit | Area::CommitBoxSplit => Msg::GitViewStatusDetail,
     }
 }

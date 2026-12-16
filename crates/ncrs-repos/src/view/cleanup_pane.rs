@@ -30,9 +30,6 @@ use crate::message::Message;
 use crate::rows::name_of;
 use crate::shortcuts::Shortcut;
 
-/// The width of the pane; the list keeps the rest of the window.
-pub const PANE_WIDTH: f32 = 560.0;
-
 fn keep_text(why: KeepReason, lang: Language) -> String {
     let fixed = |msg: Msg| lang.text(msg).to_owned();
     match why {
@@ -463,7 +460,7 @@ fn buttons<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 /// The pane, with a rule at its left edge.
-pub fn view<'a>(cleanup: &'a Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+pub fn view<'a>(cleanup: &'a Cleanup, width: f32, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let title = match cleanup.order.as_slice() {
         [only] => fill_template(
@@ -523,14 +520,11 @@ pub fn view<'a>(cleanup: &'a Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Message> 
         dim(ctx.lang.text(Msg::ReposCleanupRunNote).to_owned(), ctx),
     ]
     .spacing(spacing::L)
-    .padding(spacing::XL)
-    .width(PANE_WIDTH);
-    row![
-        theme::vertical_rule(palette.border_inactive),
-        container(pane)
-            .width(PANE_WIDTH)
-            .height(Length::Fill)
-            .style(theme::panel(palette)),
-    ]
-    .into()
+    .padding(spacing::PANE_INSET)
+    .width(width);
+    container(pane)
+        .width(width)
+        .height(Length::Fill)
+        .style(theme::panel(palette))
+        .into()
 }

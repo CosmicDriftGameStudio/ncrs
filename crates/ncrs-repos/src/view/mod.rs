@@ -7,7 +7,7 @@ mod head;
 mod list;
 mod log;
 
-use iced::widget::{column, row, stack};
+use iced::widget::{column, row, stack, Space};
 use iced::{Element, Length, Point};
 use ncrs_config::keymap::KeyAction;
 use ncrs_i18n::{fill_template, Msg};
@@ -17,21 +17,18 @@ use ncrs_ui_kit::popup_menu::{
     menu_rows_height, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
     POPUP_MENU_WIDTH,
 };
-use ncrs_ui_kit::splitter::with_split_layer;
-use ncrs_ui_kit::theme::{self, size};
+use ncrs_ui_kit::splitter::{handle, with_split_layer};
+use ncrs_ui_kit::theme::{size, spacing};
 
 use crate::cleanup::Phase;
 use crate::ctx::ViewCtx;
 use crate::menu::{menu_items, MenuKey};
 use crate::message::Message;
+use crate::panes::{Layout, Split};
 use crate::state::State;
 
 /// Where the menu opens horizontally; its height follows the row of the cursor.
 const MENU_X: f32 = 280.0;
-/// The title, the bar of the actions, the rule and the column head above the list.
-const LIST_TOP: f32 = 32.0 + 1.0 + 32.0 + 22.0;
-/// The status bar and the note under the list.
-const BELOW_LIST: f32 = 22.0 + 30.0;
 
 /// The title of the tab.
 pub fn tab_title(ctx: ViewCtx<'_>) -> String {
@@ -125,9 +122,21 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
+    let layout = Layout::of(state, ctx.window, ctx.panes);
+    let bar = |split: Split| {
+        handle(
+            &state.panes,
+            split,
+            split.axis(),
+            state.bar == Some(split),
+            Message::PaneSplit,
+            ctx.lang,
+            palette,
+        )
+    };
     let mut page = column![
         head::title(state, ctx),
-        theme::horizontal_rule(palette.border_inactive),
+        Space::new().height(spacing::HEAD_GAP),
         head::actions(state, ctx),
     ];
     if let Some(banner) = head::banner(state, ctx) {
@@ -135,21 +144,40 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     }
     page = match &state.cleanup {
         Some(cleanup) => page.push(
-            row![list::view(state, ctx), cleanup_pane::view(cleanup, ctx)].height(Length::Fill),
+            row![
+                list::view(state, ctx),
+                bar(Split::Cleanup),
+                cleanup_pane::view(
+                    cleanup,
+                    state
+                        .panes
+                        .size_of(Split::Cleanup, layout.pane(Split::Cleanup)),
+                    ctx
+                ),
+            ]
+            .height(Length::Fill),
         ),
         None => page.push(list::view(state, ctx)),
     };
-    if let Some(run) = state.run() {
-        page = page.push(log::view(run, ctx));
+    if let (Some(run), Some(height)) = (state.run(), layout.log_shown()) {
+        page = page.push(bar(Split::Log)).push(log::view(run, height, ctx));
     }
     let filled_page = page.width(Length::Fill).height(Length::Fill);
     let full_page = column![filled_page, status_bar(state, ctx)].height(Length::Fill);
     // The page stays the first layer whatever lies over it, so the list keeps
     // its scroll when a menu or a dialog opens.
-    let layered = with_split_layer(
+    let columns_layer = with_split_layer(
         full_page,
         &state.split,
         Message::Split,
+        None,
+        ctx.lang,
+        palette,
+    );
+    let layered = with_split_layer(
+        columns_layer,
+        &state.panes,
+        Message::PaneSplit,
         None,
         ctx.lang,
         palette,
@@ -187,9 +215,11 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
             content_top += size::REPO_ROW;
         }
     }
-    let viewport = (ctx.window.height - LIST_TOP - BELOW_LIST).max(size::REPO_ROW);
+    let layout = Layout::of(state, ctx.window, ctx.panes);
+    let list_top = layout.list_top();
+    let viewport = (ctx.window.height - list_top - layout.below_list()).max(size::REPO_ROW);
     let in_view = (content_top - state.list_scroll).clamp(0.0, viewport - size::REPO_ROW);
-    let row_top = LIST_TOP + in_view;
+    let row_top = list_top + in_view;
     let below = row_top + size::REPO_ROW;
     let y = if below + height > ctx.window.height {
         (row_top - height).max(0.0)
@@ -197,9 +227,4 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
         below
     };
     Point::new(MENU_X, y)
-}
-
-/// The width the clean-up pane takes from the list while it is open.
-pub fn cleanup_room() -> f32 {
-    cleanup_pane::PANE_WIDTH
 }

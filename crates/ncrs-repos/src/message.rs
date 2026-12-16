@@ -31,6 +31,9 @@ pub enum Message {
     Right,
     ExtendUp,
     ExtendDown,
+    /// Shift+Left and Shift+Right: only a bar with the keys takes them, the coarse step.
+    ExtendLeft,
+    ExtendRight,
     PageUp,
     PageDown,
     First,
@@ -85,6 +88,8 @@ pub enum Message {
     ListScrolled(f32),
     /// The edge of a column head: pressed, hovered, double clicked, dragged.
     Split(ncrs_ui_kit::splitter::SplitMessage<ncrs_ui_kit::repo_row::RepoColumn>),
+    /// A bar between the list and the clean-up pane or above the log: pressed, hovered, double clicked, dragged, keyed.
+    PaneSplit(ncrs_ui_kit::splitter::SplitMessage<crate::panes::Split>),
     /// Every minute while the tab is in view: reads every repo again.
     Tick,
     /// The tab came into view: reads every repo again when the last read is old.

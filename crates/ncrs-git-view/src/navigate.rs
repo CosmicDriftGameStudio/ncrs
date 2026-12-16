@@ -42,7 +42,7 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             (Task::batch([closed, asked]), action)
         }
         Message::Split(split_message) => {
-            let layout = Layout::of(state, ctx.window_width, ctx.panes);
+            let layout = Layout::of(state, (ctx.window_width, ctx.window_height), ctx.panes);
             let resized = state
                 .split
                 .update(split_message, |split| layout.pane(split));

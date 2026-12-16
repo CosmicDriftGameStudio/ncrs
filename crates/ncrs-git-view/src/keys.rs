@@ -3,7 +3,7 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
-use ncrs_ui_kit::splitter::{key_message, Axis, PaneSide};
+use ncrs_ui_kit::splitter::key_message;
 
 use crate::git_keys::GitKeys;
 use crate::message::Message;
@@ -187,12 +187,7 @@ fn picker_key(keys: &GitKeys, key: &Key, modifiers: Modifiers) -> Option<Message
 
 /// The arrows on a focused splitter move the bar, Home resets it, Tab goes on.
 fn splitter_key(split: Split, key: &Key, modifiers: Modifiers) -> Option<Message> {
-    let side = if split.grows_rightwards() {
-        PaneSide::Start
-    } else {
-        PaneSide::End
-    };
-    if let Some(message) = key_message(split, Axis::Columns, side, key, modifiers) {
+    if let Some(message) = key_message(split, split.axis(), split.side(), key, modifiers) {
         return Some(Message::Split(message));
     }
     match key.as_ref() {

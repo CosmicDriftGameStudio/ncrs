@@ -30,6 +30,11 @@ pub enum Area {
     Commits,
     DetailSplit,
     Detail,
+    /// The bar between the unstaged and the staged list of the changes. Tab
+    /// reaches it from inside the pane, see `wip::tab`.
+    UnstagedSplit,
+    /// The bar above the commit box.
+    CommitBoxSplit,
 }
 
 impl Area {
@@ -40,7 +45,7 @@ impl Area {
             Self::SidebarSplit => Self::Commits,
             Self::Commits => Self::DetailSplit,
             Self::DetailSplit => Self::Detail,
-            Self::Detail => Self::Sidebar,
+            Self::Detail | Self::UnstagedSplit | Self::CommitBoxSplit => Self::Sidebar,
         }
     }
 
@@ -50,7 +55,7 @@ impl Area {
             Self::SidebarSplit => Self::Sidebar,
             Self::Commits => Self::SidebarSplit,
             Self::DetailSplit => Self::Commits,
-            Self::Detail => Self::DetailSplit,
+            Self::Detail | Self::UnstagedSplit | Self::CommitBoxSplit => Self::DetailSplit,
         }
     }
 
@@ -58,14 +63,20 @@ impl Area {
     pub fn next_list(self) -> Self {
         match self {
             Self::Sidebar | Self::SidebarSplit => Self::Commits,
-            Self::Commits | Self::DetailSplit | Self::Detail => Self::Detail,
+            Self::Commits
+            | Self::DetailSplit
+            | Self::Detail
+            | Self::UnstagedSplit
+            | Self::CommitBoxSplit => Self::Detail,
         }
     }
 
     pub fn previous_list(self) -> Self {
         match self {
             Self::Sidebar | Self::SidebarSplit | Self::Commits => Self::Sidebar,
-            Self::DetailSplit | Self::Detail => Self::Commits,
+            Self::DetailSplit | Self::Detail | Self::UnstagedSplit | Self::CommitBoxSplit => {
+                Self::Commits
+            }
         }
     }
 
@@ -74,6 +85,8 @@ impl Area {
         match self {
             Self::SidebarSplit => Some(Split::Sidebar),
             Self::DetailSplit => Some(Split::Detail),
+            Self::UnstagedSplit => Some(Split::Unstaged),
+            Self::CommitBoxSplit => Some(Split::CommitBox),
             Self::Sidebar | Self::Commits | Self::Detail => None,
         }
     }

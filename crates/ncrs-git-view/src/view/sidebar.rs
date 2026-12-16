@@ -2,18 +2,18 @@
 //! each group under a section head.
 
 use iced::widget::{column, container};
-use iced::Element;
+use iced::{Element, Padding};
 use ncrs_git::{BranchInfo, WorktreeInfo};
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::format::{estimated_text_width, estimated_width, fit_end, fit_middle};
 use ncrs_ui_kit::git_lines::{worktree_line, WorktreeLine, WorktreeState};
 use ncrs_ui_kit::kit::dim;
+use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
 use ncrs_ui_kit::theme::{font_size, git, spacing};
 use ncrs_ui_kit::tree_list::{
-    tree_row, tree_row_strong, tree_row_tagged, tree_scroll, TreeRow, LIST_INSET, ROW_OVERHEAD,
-    TREE_INDENT,
+    tree_row, tree_row_strong, tree_row_tagged, TreeRow, ROW_OVERHEAD, TREE_INDENT,
 };
 
 use super::{sidebar_width, SIDEBAR_ID};
@@ -22,6 +22,11 @@ use crate::message::Message;
 use crate::state::{remote_groups, Area, Fold, Section, SidebarItem, State};
 use crate::update::menu_target_of;
 
+/// The margin at the left and right of the tree: the edge of a pane, plus what its rows keep from it.
+/// The rows pad their text by `CELL_PADDING_X`: the text starts on the page edge, and
+/// ends a pane inset before the handle.
+const TREE_LEFT: f32 = spacing::PAGE_INSET - spacing::CELL_PADDING_X;
+const TREE_RIGHT: f32 = spacing::PANE_INSET - spacing::CELL_PADDING_X;
 /// Room the scroll bar of the list takes from a label.
 const SCROLL_BAR_ROOM: f32 = 12.0;
 
@@ -45,7 +50,8 @@ fn label_budget(width: f32, depth: usize, trail: &str) -> f32 {
         estimated_width(trail, font_size::SMALL) + spacing::XS
     };
     width
-        - 2.0 * LIST_INSET
+        - TREE_LEFT
+        - TREE_RIGHT
         - ROW_OVERHEAD
         - spacing::CELL_PADDING_X
         - TREE_INDENT * depth as f32
@@ -139,7 +145,15 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 .padding([spacing::M, spacing::L]),
         );
     }
-    tree_scroll(SIDEBAR_ID, tree.into())
+    page_scroll_padded(
+        SIDEBAR_ID,
+        tree.into(),
+        Padding {
+            left: TREE_LEFT,
+            right: TREE_RIGHT,
+            ..Padding::from(spacing::XS)
+        },
+    )
 }
 
 /// A local branch Space marked for deleting.

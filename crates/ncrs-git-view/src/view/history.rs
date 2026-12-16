@@ -1,7 +1,7 @@
 //! The history of one file: its commits in the middle, what the chosen one
 //! changed in it at the right.
 
-use iced::widget::{column, container};
+use iced::widget::{column, container, Space};
 use iced::{Element, Length};
 use ncrs_git::FileHistoryEntry;
 use ncrs_i18n::{fill_template, Msg};
@@ -13,7 +13,7 @@ use ncrs_ui_kit::git_rows::{
 use ncrs_ui_kit::kit::{button, Tone};
 use ncrs_ui_kit::page_scroll::{page_rows, RowWindow};
 use ncrs_ui_kit::page_text::{page_heading, page_line};
-use ncrs_ui_kit::theme::{self, font_size, size, spacing};
+use ncrs_ui_kit::theme::{font_size, size, spacing};
 
 use super::commits::date_of;
 use super::diff_toolbar::bar;
@@ -86,13 +86,13 @@ pub fn view<'a>(
         ctx.lang.text(Msg::GitViewHistoryTitle),
         &[("{path}", &history.path)],
     );
-    let room = super::commits_pane_width(state, ctx) - 2.0 * spacing::M;
+    let room = super::commits_pane_width(state, ctx) - 2.0 * spacing::PAGE_INSET;
     let mut page = column![
         bar(page_heading(
             &fit_middle(&title, room, font_size::ROW),
             palette
         )),
-        theme::horizontal_rule(palette.border_inactive),
+        Space::new().height(spacing::HEAD_GAP),
     ];
     match &history.log {
         None => page = page.push(notice(ctx, Msg::GitViewLoading)),
@@ -143,7 +143,7 @@ pub fn diff_pane<'a>(
             },
         );
     };
-    let room = super::detail_width(state, ctx) - 2.0 * spacing::M;
+    let room = super::detail_width(state, ctx) - 2.0 * spacing::PAGE_INSET;
     let ink = if state.area == Area::Detail {
         palette.text
     } else {
@@ -163,7 +163,7 @@ pub fn diff_pane<'a>(
             font_size::BODY,
             ink
         )),
-        theme::horizontal_rule(palette.border_inactive),
+        Space::new().height(spacing::HEAD_GAP),
         container(body).height(Length::Fill),
     ]
     .height(Length::Fill)

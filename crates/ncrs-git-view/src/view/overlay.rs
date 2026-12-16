@@ -841,7 +841,7 @@ pub fn over<'a>(
     }
     if state.actions.sync_menu.is_some() {
         // The header stays live: its buttons close the menu themselves.
-        let below_header = size::PICKER_HEADER + spacing::BORDER_WIDTH;
+        let below_header = size::PICKER_HEADER + spacing::HEAD_GAP;
         let catcher = popup_layer(
             Space::new().into(),
             Some(Message::CloseMenu),

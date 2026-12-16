@@ -10,7 +10,7 @@ use ncrs_ui_kit::git_lines::{fact_row, purple_link, summarize_refs};
 use ncrs_ui_kit::git_rows::ref_chip;
 use ncrs_ui_kit::kit::{key_cap, segmented};
 use ncrs_ui_kit::page_text::{page_heading_wrapped, page_line, page_paragraph};
-use ncrs_ui_kit::theme::{self, font_size, spacing};
+use ncrs_ui_kit::theme::{font_size, spacing};
 use ncrs_ui_kit::tree_list::{
     tree_row, tree_scroll, TreeRow, LIST_INSET, ROW_OVERHEAD, TREE_INDENT,
 };
@@ -191,7 +191,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let list = column(files).width(Length::Fill);
     column![
         container(head).padding(spacing::M),
-        theme::horizontal_rule(palette.border_inactive),
+        Space::new().height(spacing::HEAD_GAP),
         container(
             row![
                 page_line(count, font_size::SMALL, palette.dim_text),
