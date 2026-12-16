@@ -24,7 +24,7 @@ impl GitViewSettings {
         match pane {
             PaneKey::GitSidebar => self.sidebar_width,
             PaneKey::GitDetail => self.detail_width,
-            PaneKey::NotesSidebar | PaneKey::NotesPreview => None,
+            _ => None,
         }
     }
 
@@ -39,7 +39,7 @@ impl GitViewSettings {
                 detail_width: None,
                 ..self.clone()
             },
-            PaneKey::NotesSidebar | PaneKey::NotesPreview => self.clone(),
+            _ => self.clone(),
         }
     }
 

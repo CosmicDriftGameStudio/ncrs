@@ -10,14 +10,40 @@ pub enum PaneKey {
     GitDetail,
     NotesSidebar,
     NotesPreview,
+    GitUnstaged,
+    GitCommitBox,
+    ReposCleanup,
+    ReposLog,
+    MonitorSide,
+    MonitorTop,
+    SpaceSide,
+    SpaceDetail,
+    SpaceLog,
+    SettingsNav,
+    FilesLeft,
+    MailList,
+    FilingLeft,
 }
 
 impl PaneKey {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 17] = [
         Self::GitSidebar,
         Self::GitDetail,
         Self::NotesSidebar,
         Self::NotesPreview,
+        Self::GitUnstaged,
+        Self::GitCommitBox,
+        Self::ReposCleanup,
+        Self::ReposLog,
+        Self::MonitorSide,
+        Self::MonitorTop,
+        Self::SpaceSide,
+        Self::SpaceDetail,
+        Self::SpaceLog,
+        Self::SettingsNav,
+        Self::FilesLeft,
+        Self::MailList,
+        Self::FilingLeft,
     ];
 
     pub const fn key(self) -> &'static str {
@@ -26,6 +52,19 @@ impl PaneKey {
             Self::GitDetail => "git_detail",
             Self::NotesSidebar => "notes_sidebar",
             Self::NotesPreview => "notes_preview",
+            Self::GitUnstaged => "git_unstaged",
+            Self::GitCommitBox => "git_commit_box",
+            Self::ReposCleanup => "repos_cleanup",
+            Self::ReposLog => "repos_log",
+            Self::MonitorSide => "monitor_side",
+            Self::MonitorTop => "monitor_top",
+            Self::SpaceSide => "space_side",
+            Self::SpaceDetail => "space_detail",
+            Self::SpaceLog => "space_log",
+            Self::SettingsNav => "settings_nav",
+            Self::FilesLeft => "files_left",
+            Self::MailList => "mail_list",
+            Self::FilingLeft => "filing_left",
         }
     }
 
