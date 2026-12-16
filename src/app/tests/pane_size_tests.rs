@@ -42,19 +42,93 @@ fn the_notes_panes_are_saved_apart_from_git_and_reach_the_notes_tab() {
     assert_eq!(app.notes_ctx().panes.sidebar, None);
 }
 
+fn press(app: &App, key: Named, repeat: bool) -> Option<Message> {
+    let unidentified =
+        keyboard::key::Physical::Unidentified(keyboard::key::NativeCode::Unidentified);
+    crate::app::keys::route_press(
+        &app.prompt_key_state(),
+        Key::Named(key),
+        unidentified,
+        Modifiers::empty(),
+        repeat,
+    )
+}
+
 #[test]
-fn a_held_arrow_on_a_bar_repeats_in_the_notes_and_the_git_tab() {
-    use ncrs_ui_kit::splitter::{Direction, SplitMessage, Step};
-    let notes = Message::Notes(ncrs_notes::Message::Split(SplitMessage::Nudge(
-        ncrs_notes::Split::Sidebar,
-        Step::Fine,
-        Direction::Wider,
-    )));
-    assert!(crate::app::keys::repeats(&notes));
-    let reset = Message::Notes(ncrs_notes::Message::Split(SplitMessage::Reset(
-        ncrs_notes::Split::Sidebar,
-    )));
-    assert!(!crate::app::keys::repeats(&reset));
+fn a_held_arrow_goes_on_moving_the_bar_that_has_the_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app();
+    app.window_size = iced::Size::new(1740.0, 1130.0);
+    drop(app.open_git_tab_at(dir.path().to_path_buf()));
+    let hold = |shown: &mut App, repeat: bool| {
+        let arrow = press(shown, Named::ArrowLeft, repeat).expect("a held arrow repeats");
+        drop(shown.update(arrow));
+        shown.pane_sizes.clone()
+    };
+    let standard = app.pane_sizes.clone();
+    let mut first = standard.clone();
+    for _ in 0..8 {
+        let tab = press(&app, Named::Tab, false).expect("Tab goes to the next area");
+        drop(app.update(tab));
+        first = hold(&mut app, false);
+        if first != standard {
+            break;
+        }
+    }
+    assert_ne!(first, standard, "Tab reaches no bar");
+    let second = hold(&mut app, true);
+    let third = hold(&mut app, true);
+    assert_ne!(first, second);
+    assert_ne!(second, third);
+}
+
+/// Runs `task` and what its answers start, as the window does.
+async fn settle(app: &mut App, task: Task<Message>) {
+    let mut waiting = vec![task];
+    while let Some(next) = waiting.pop() {
+        let Some(mut answers) = iced_test::runtime::task::into_stream(next) else {
+            continue;
+        };
+        while let Some(answer) = answers.next().await {
+            if let iced_test::runtime::Action::Output(message) = answer {
+                waiting.push(app.update(message));
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn steps_faster_than_the_disk_end_with_the_last_size_in_the_app_and_in_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    let mut app = app().with_config_path_for_test(path.clone());
+    let first = app.save_pane_size(PaneKey::NotesSidebar, Some(300));
+    let others: Vec<Task<Message>> = [316, 332, 348]
+        .into_iter()
+        .map(|size| app.save_pane_size(PaneKey::NotesSidebar, Some(size)))
+        .collect();
+    // The later steps reach the disk first; only the last size may stay.
+    for task in others.into_iter().rev().chain([first]) {
+        settle(&mut app, task).await;
+        assert_eq!(app.saved_pane_size(PaneKey::NotesSidebar), Some(348));
+    }
+    let stored = ncrs_config::config::load(&path).unwrap();
+    assert_eq!(stored.panes.get(PaneKey::NotesSidebar), Some(348));
+}
+
+#[tokio::test]
+async fn a_size_is_written_again_after_a_write_that_failed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "this is = not = toml").unwrap();
+    let mut app = app().with_config_path_for_test(path.clone());
+    let refused = app.save_pane_size(PaneKey::NotesSidebar, Some(300));
+    settle(&mut app, refused).await;
+    std::fs::write(&path, "").unwrap();
+    let saving = app.save_pane_size(PaneKey::NotesSidebar, Some(316));
+    settle(&mut app, saving).await;
+    let stored = ncrs_config::config::load(&path).unwrap();
+    assert_eq!(stored.panes.get(PaneKey::NotesSidebar), Some(316));
 }
 
 /// One coarse step on the bar of every pane, as its tab sends it.

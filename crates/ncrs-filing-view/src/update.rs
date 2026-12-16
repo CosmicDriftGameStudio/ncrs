@@ -90,35 +90,33 @@ fn decide_when_idle(session: &mut Session, ctx: &Ctx) -> Task<Message> {
     decide_again(session, false, ctx)
 }
 
-/// Whether a press of the mouse can send `message`: whatever the user clicks
-/// takes the keys from the bar. Messages that only report finished work or
-/// come from keys never take them.
-fn is_click(message: &Message) -> bool {
-    match message {
-        Message::Select(_)
-        | Message::MakeRule(_)
-        | Message::SuggestRule(_)
-        | Message::Assign(_)
-        | Message::Leave(_)
-        | Message::Ask(_)
-        | Message::QuestionToggle(_)
-        | Message::QuestionAnswer(_)
-        | Message::StartRename
-        | Message::ToggleOnlyNew
-        | Message::ToggleTrashDupes
-        | Message::ToggleFolder(..)
-        | Message::File(_) => true,
-        Message::Mail(mail) => !matches!(
-            mail,
-            MailMessage::Planned { .. }
-                | MailMessage::Ran(..)
-                | MailMessage::RunUndone(_)
-                | MailMessage::RereadDone(..)
-                | MailMessage::PressLink(_)
-                | MailMessage::SetBlocked(_)
-        ),
-        _ => false,
-    }
+/// Only the keys of the bar and of an open question and what arrives on its own leave the keys
+/// on the bar. Any other message is a click or an action of the page itself, so the keys follow
+/// it; a list of the clicks would miss the next button.
+fn takes_the_keys_back(message: &Message) -> bool {
+    !matches!(
+        message,
+        Message::Split(_)
+            | Message::ToggleBar
+            | Message::Tick
+            | Message::Planned { .. }
+            | Message::RulesChanged
+            | Message::QuestionToggleMarked
+            | Message::QuestionNext
+            | Message::QuestionPrevious
+            | Message::QuestionLeave
+            | Message::FoldersListed(..)
+            | Message::ExistingRead(..)
+            | Message::Carried(..)
+            | Message::Answered(..)
+            | Message::Mail(
+                MailMessage::Planned { .. }
+                    | MailMessage::Ran(..)
+                    | MailMessage::RunUndone(_)
+                    | MailMessage::RereadDone(..)
+                    | MailMessage::SetBlocked(_)
+            )
+    )
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
@@ -127,7 +125,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
         let resized = state.split.update(bar, |_| pane);
         return (Task::none(), resized.map(Action::PaneResized));
     }
-    if is_click(&message) {
+    if takes_the_keys_back(&message) {
         state.bar_has_focus = false;
     }
     match message {

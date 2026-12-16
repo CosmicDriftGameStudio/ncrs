@@ -180,6 +180,16 @@ fn a_click_on_a_row_takes_the_keys_from_the_bar() {
 }
 
 #[test]
+fn a_button_of_the_action_bar_takes_the_keys_and_a_finished_step_does_not() {
+    let mut fixture = with_run();
+    fixture.state.bar = Some(Split::Log);
+    fixture.send(Message::Tick);
+    assert_eq!(fixture.state.bar, Some(Split::Log));
+    fixture.send(Message::Bulk(BulkAction::Fetch));
+    assert_eq!(fixture.state.bar, None);
+}
+
+#[test]
 fn list_keys_do_nothing_while_a_bar_has_the_keys() {
     let mut fixture = with_run();
     fixture.state.bar = Some(Split::Log);

@@ -1,7 +1,6 @@
 use crate::app::*;
 use crate::messages::MenuMessage;
 use ncrs_files::MailBoxMessage;
-use ncrs_ui_kit::splitter::SplitMessage;
 
 fn delete_dialog_key(
     prompt: &PromptKeyState,
@@ -467,14 +466,9 @@ pub(in crate::app) fn repeats(message: &Message) -> bool {
                     | ncrs_git_view::Message::NextFile
                     | ncrs_git_view::Message::PreviousFile
                     | ncrs_git_view::Message::NextHunk
-                    | ncrs_git_view::Message::PreviousHunk
-                    | ncrs_git_view::Message::Split(SplitMessage::Nudge(..)),
+                    | ncrs_git_view::Message::PreviousHunk,
             )
-            | Message::Notes(
-                ncrs_notes::Message::Up
-                    | ncrs_notes::Message::Down
-                    | ncrs_notes::Message::Split(SplitMessage::Nudge(..)),
-            )
+            | Message::Notes(ncrs_notes::Message::Up | ncrs_notes::Message::Down)
             | Message::Search(
                 SearchMessage::ToggleTag
                     | SearchMessage::TagMove(_)

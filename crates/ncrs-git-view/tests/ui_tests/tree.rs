@@ -128,6 +128,39 @@ async fn a_double_click_on_a_bar_resets_it_though_the_view_is_built_again_after_
 }
 
 #[tokio::test]
+async fn a_button_let_go_outside_the_window_ends_the_drag() {
+    let mut running = running(with_long_sidebar()).await;
+    running.at(sidebar_bar());
+    running.press();
+    running.at(Point::new(sidebar_bar().x + 60.0, 400.0));
+    running.at(Point::new(sidebar_bar().x + 80.0, -40.0));
+    running.release();
+    let split_messages = |view: &Running| {
+        view.seen()
+            .iter()
+            .filter(|message| {
+                matches!(
+                    message,
+                    Message::Split(SplitMessage::Moved(_) | SplitMessage::Released)
+                )
+            })
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    let sent = split_messages(&running);
+    assert!(
+        matches!(sent.last(), Some(Message::Split(SplitMessage::Released))),
+        "{sent:?}"
+    );
+    running.at(Point::new(700.0, 500.0));
+    assert_eq!(
+        split_messages(&running).len(),
+        sent.len(),
+        "the bar still follows"
+    );
+}
+
+#[tokio::test]
 async fn a_list_keeps_its_scroll_position_while_a_bar_is_dragged() {
     let mut running = running(with_long_sidebar()).await;
     let mut scroll = scrollable::scroll_to(

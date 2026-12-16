@@ -3,6 +3,7 @@
 //! dragging. A tab keeps a [`SplitState`], passes every [`SplitMessage`] to
 //! it, draws [`handle`], wraps its page in [`with_split_layer`], and saves what [`Resized`] says.
 
+mod capture;
 mod keys;
 mod pane;
 mod state;
@@ -19,6 +20,7 @@ use crate::palette::Palette;
 use crate::theme::git::{self, SplitterLook};
 use crate::theme::{font_size, horizontal_rule, size, spacing, vertical_rule};
 
+pub use capture::drag_capture;
 pub use keys::key_message;
 pub use pane::{Axis, Direction, Pane, PaneSide, Step};
 pub use state::{Resized, SplitMessage, SplitState};
@@ -32,24 +34,6 @@ pub fn look_of<Id: Copy + Eq>(state: &SplitState<Id>, id: Id) -> SplitterLook {
     } else {
         SplitterLook::Idle
     }
-}
-
-/// A layer over the whole view while a bar is dragged: the pointer moves and
-/// the release are seen wherever the pointer is.
-pub fn drag_capture<'a, M: Clone + 'a>(
-    axis: Axis,
-    on_move: impl Fn(Point) -> M + 'a,
-    on_release: M,
-) -> Element<'a, M> {
-    let interaction = match axis {
-        Axis::Columns => Interaction::ResizingHorizontally,
-        Axis::Rows => Interaction::ResizingVertically,
-    };
-    mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
-        .on_move(on_move)
-        .on_release(on_release)
-        .interaction(interaction)
-        .into()
 }
 
 /// The bar of `id`: [`size::SPLITTER`] of room along the axis, the whole

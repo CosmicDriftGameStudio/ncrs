@@ -274,8 +274,7 @@ impl App {
         }
     }
 
-    /// Takes `settings` at once and writes them to the config, one write after
-    /// the other with the other settings.
+    /// Takes `settings` at once and writes them to the config.
     pub(in crate::app) fn save_git_view(
         &mut self,
         settings: ncrs_config::git_view::GitViewSettings,
@@ -283,13 +282,8 @@ impl App {
         if settings == self.git_view_settings {
             return Task::none();
         }
-        self.git_view_settings = settings.clone();
-        if self.config_path.is_none() {
-            return Task::none();
-        }
-        self.update_settings(ncrs_settings::message::SettingsMessage::Change(
-            ncrs_settings::message::SettingChange::GitView(settings),
-        ))
+        self.git_view_settings = settings;
+        self.write_git_view()
     }
 }
 

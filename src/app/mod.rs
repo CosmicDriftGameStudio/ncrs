@@ -455,6 +455,7 @@ pub struct App {
     git_view_settings: ncrs_config::git_view::GitViewSettings,
     /// What the user dragged the panes of every tab to, from `[panes]`.
     pane_sizes: ncrs_config::panes::PaneSizes,
+    view_writes: panes::ViewWrites,
     /// How the Git tab pulls and how often it fetches in the background.
     git_settings: ncrs_config::git::GitSettings,
     /// Folders that get a symbol of their own, worked out from the

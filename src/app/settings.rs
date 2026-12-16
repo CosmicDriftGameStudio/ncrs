@@ -259,7 +259,12 @@ impl App {
             SettingsMessage::Look(ncrs_settings::look::LookEdit::OpenPicker(_))
         );
         let searches = matches!(&message, SettingsMessage::SearchChanged(_));
-        let run_task = self.run_settings(ncrs_settings::Message::Settings(message));
+        let next_write = match &message {
+            SettingsMessage::Written { change, .. } => self.view_write_ended(change),
+            _ => Task::none(),
+        };
+        let settings_run = self.run_settings(ncrs_settings::Message::Settings(message));
+        let run_task = Task::batch([settings_run, next_write]);
         let settings_task = if searches {
             Task::batch([run_task, self.focus_first_hit()])
         } else {
@@ -704,14 +709,8 @@ impl App {
                 self.git_settings = settings;
                 Task::none()
             }
-            SettingChange::GitView(settings) => {
-                self.git_view_settings = settings;
-                Task::none()
-            }
-            SettingChange::Panes(sizes) => {
-                self.pane_sizes = sizes;
-                Task::none()
-            }
+            // Taken before the write; by now the user may be further on.
+            SettingChange::GitView(_) | SettingChange::Panes(_) => Task::none(),
             SettingChange::Columns(columns) => {
                 self.columns = columns;
                 Task::none()

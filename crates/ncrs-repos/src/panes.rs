@@ -172,29 +172,51 @@ pub fn bar_message(split: Split, message: &Message) -> Option<SplitMessage<Split
     )
 }
 
-/// A click on the page, or the key that opens something on it, takes the keys back from a bar.
+/// Only the keys of a bar, the login dialog over it and what arrives on its own leave the keys
+/// on the bar. Any other message is a click or an action of the page itself, so the keys follow
+/// it; a list of the clicks would miss the next button.
 pub fn takes_the_keys_back(message: &Message) -> bool {
-    matches!(
+    let is_key_of_a_bar = is_idle_with_bar(message)
+        || matches!(
+            message,
+            Message::Up
+                | Message::Down
+                | Message::Left
+                | Message::Right
+                | Message::ExtendUp
+                | Message::ExtendDown
+                | Message::ExtendLeft
+                | Message::ExtendRight
+                | Message::First
+                | Message::SwitchFocus
+                | Message::Escape
+                | Message::Split(_)
+                | Message::PaneSplit(_)
+        );
+    let comes_on_its_own = matches!(
         message,
-        Message::RowPressed(_)
-            | Message::RowToggled(_)
-            | Message::AllToggled
-            | Message::FavouriteClicked(_)
-            | Message::RowOpened(_)
-            | Message::RowRemoved(_)
-            | Message::GroupToggled(_)
-            | Message::OpenMenuAt(_)
-            | Message::FocusFilter
-            | Message::FilterChanged(_)
-            | Message::CloneOpen
+        Message::Hovered(_)
+            | Message::ListScrolled(_)
+            | Message::Rescan
+            | Message::Scanned(_)
+            | Message::Learn(_)
+            | Message::SummaryRead(..)
+            | Message::CleanableRead(..)
+            | Message::Tick
+            | Message::Shown
+            | Message::StepDone(..)
+            | Message::CredentialAsked(_)
+            | Message::CredentialTyped(..)
+            | Message::CredentialSend(_)
+            | Message::CredentialCancel(_)
+            | Message::CloneDone(_)
             | Message::Cleanup(
-                CleanupMessage::Open
-                    | CleanupMessage::CursorTo(_)
-                    | CleanupMessage::Toggle(_)
-                    | CleanupMessage::ToggleGroup(_)
-                    | CleanupMessage::FoldGroup(_)
+                CleanupMessage::Scanned(..)
+                    | CleanupMessage::Deleted(..)
+                    | CleanupMessage::Undone(..)
             )
-    )
+    );
+    !is_key_of_a_bar && !comes_on_its_own
 }
 
 /// Keys of the list that do nothing while a bar has the keys, so that the

@@ -79,9 +79,12 @@ pub fn filing_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<Me
     }
     if matches!(key.as_ref(), Key::Named(Named::Tab))
         && (modifiers.is_empty() || modifiers == Modifiers::SHIFT)
-        && !facts.mail_question
+        && (facts.bar || !facts.mail_question)
     {
         return Some(Message::ToggleBar);
+    }
+    if facts.mail_question && modifiers.is_empty() && key.as_ref() == Key::Character("a") {
+        return Some(Message::Mail(MailMessage::Automatic(true)));
     }
     if facts.bar {
         return key_message(Bar::Between, Axis::Columns, PaneSide::Start, key, modifiers)
@@ -89,9 +92,6 @@ pub fn filing_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<Me
     }
     if facts.mail_undo && modifiers == Modifiers::COMMAND && key.as_ref() == Key::Character("z") {
         return Some(Message::Mail(MailMessage::Undo));
-    }
-    if facts.mail_question && modifiers.is_empty() && key.as_ref() == Key::Character("a") {
-        return Some(Message::Mail(MailMessage::Automatic(true)));
     }
     if facts.mail_taken && modifiers.is_empty() {
         if let Some(at) = digit_link(key) {
@@ -143,5 +143,31 @@ fn question_key(key: &Key) -> Option<Message> {
         Key::Named(Named::ArrowDown) => Some(Message::QuestionNext),
         Key::Named(Named::Space) => Some(Message::QuestionToggleMarked),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_about_a_rule_is_answered_and_tab_leaves_while_the_bar_has_the_keys() {
+        let facts = KeyFacts {
+            session: true,
+            mail: true,
+            mail_question: true,
+            bar: true,
+            ..KeyFacts::default()
+        };
+        let pressed = |key: Key| filing_key(&key, Modifiers::empty(), facts);
+        assert_eq!(
+            pressed(Key::Character("a".into())),
+            Some(Message::Mail(MailMessage::Automatic(true)))
+        );
+        assert_eq!(pressed(Key::Named(Named::Tab)), Some(Message::ToggleBar));
+        assert!(matches!(
+            pressed(Key::Named(Named::ArrowRight)),
+            Some(Message::Split(_))
+        ));
     }
 }

@@ -1,8 +1,18 @@
 //! The sizes the user dragged panes to, the same for every tab.
 
-use ncrs_config::panes::PaneKey;
+use ncrs_config::git_view::GitViewSettings;
+use ncrs_config::panes::{PaneKey, PaneSizes};
+use ncrs_settings::message::SettingChange;
 
 use crate::app::*;
+
+/// What is on its way to the config. A held arrow changes a size many times a second: with one
+/// write at a time, and the newest state after it, an older size never ends up last in the file.
+#[derive(Debug, Default)]
+pub struct ViewWrites {
+    panes: Option<PaneSizes>,
+    git_view: Option<GitViewSettings>,
+}
 
 impl App {
     /// The size saved for `pane`: `[panes]`, else the width an older version
@@ -27,13 +37,40 @@ impl App {
         if sizes == self.pane_sizes {
             return saved_view;
         }
-        self.pane_sizes = sizes.clone();
-        if self.config_path.is_none() {
-            return saved_view;
+        self.pane_sizes = sizes;
+        Task::batch([saved_view, self.write_panes()])
+    }
+
+    fn write_panes(&mut self) -> Task<Message> {
+        if self.config_path.is_none() || self.view_writes.panes.is_some() {
+            return Task::none();
         }
-        let saved = self.update_settings(ncrs_settings::message::SettingsMessage::Change(
-            ncrs_settings::message::SettingChange::Panes(sizes),
-        ));
-        Task::batch([saved_view, saved])
+        let sizes = self.pane_sizes.clone();
+        self.view_writes.panes = Some(sizes.clone());
+        self.update_settings(SettingsMessage::Change(SettingChange::Panes(sizes)))
+    }
+
+    pub(in crate::app) fn write_git_view(&mut self) -> Task<Message> {
+        if self.config_path.is_none() || self.view_writes.git_view.is_some() {
+            return Task::none();
+        }
+        let settings = self.git_view_settings.clone();
+        self.view_writes.git_view = Some(settings.clone());
+        self.update_settings(SettingsMessage::Change(SettingChange::GitView(settings)))
+    }
+
+    /// The write of `change` ended, well or not: what was set since then is written now.
+    pub(in crate::app) fn view_write_ended(&mut self, change: &SettingChange) -> Task<Message> {
+        match change {
+            SettingChange::Panes(_) => match self.view_writes.panes.take() {
+                Some(written) if written != self.pane_sizes => self.write_panes(),
+                _ => Task::none(),
+            },
+            SettingChange::GitView(_) => match self.view_writes.git_view.take() {
+                Some(written) if written != self.git_view_settings => self.write_git_view(),
+                _ => Task::none(),
+            },
+            _ => Task::none(),
+        }
     }
 }
