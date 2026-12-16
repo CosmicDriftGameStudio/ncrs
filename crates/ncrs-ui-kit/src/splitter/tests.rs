@@ -1,6 +1,7 @@
 use iced::Point;
 
 use super::*;
+use crate::palette::ThemePreset;
 
 fn pane(side: PaneSide, room: f32, taken: f32, saved: Option<u16>) -> Pane {
     Pane {
@@ -234,4 +235,32 @@ fn a_saved_half_survives_a_window_that_is_too_small_for_it() {
     assert!(small.size() < 1000.0);
     assert!(800.0 - size::SPLITTER - small.size() >= size::MIDDLE_MIN_COLUMNS - 1.0);
     assert_eq!(Pane::left_half(1740.0, Some(1000)).size(), 1000.0);
+}
+
+#[test]
+fn escape_gives_a_drag_up_and_does_not_reach_the_page() {
+    let pane = pane(PaneSide::Start, 1740.0, 400.0, Some(320));
+    let mut state: SplitState<u8> = SplitState::default();
+    state.update(SplitMessage::Pressed(1), |_| pane);
+    state.update(SplitMessage::Moved(Point::new(100.0, 0.0)), |_| pane);
+    state.update(SplitMessage::Moved(Point::new(180.0, 0.0)), |_| pane);
+    let escape = |shown: &SplitState<u8>| {
+        let mut window = iced_test::simulator(with_split_layer(
+            Space::new(),
+            shown,
+            |message| message,
+            None,
+            Language::English,
+            &ThemePreset::Cosmic.palette(),
+        ));
+        let status = window.tap_key(iced::keyboard::key::Named::Escape);
+        (status, window.into_messages().collect::<Vec<_>>())
+    };
+    let (status, sent) = escape(&state);
+    assert_eq!(status, iced::event::Status::Captured);
+    assert_eq!(sent, [SplitMessage::Cancelled]);
+    assert_eq!(state.update(SplitMessage::Cancelled, |_| pane), None);
+    assert!(!state.is_dragging());
+    assert_eq!(state.size_of(1, pane), 320.0);
+    assert_eq!(escape(&state), (iced::event::Status::Ignored, Vec::new()));
 }

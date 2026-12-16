@@ -17,6 +17,8 @@ pub enum SplitMessage<Id> {
     /// The pointer moved while a bar is dragged.
     Moved(Point),
     Released,
+    /// Escape while a bar is dragged: the pane goes back to the size it had.
+    Cancelled,
 }
 
 /// A pane got another size; `None` means the default again.
@@ -143,6 +145,10 @@ impl<Id: Copy + Eq> SplitState<Id> {
                     let origin = *drag.origin.get_or_insert(along);
                     drag.current = drag.pane.moved(drag.shown, along - origin);
                 }
+                None
+            }
+            SplitMessage::Cancelled => {
+                self.drag = None;
                 None
             }
             SplitMessage::Released => {

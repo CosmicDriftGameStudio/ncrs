@@ -4,8 +4,9 @@ use iced::advanced::layout::{self, Layout};
 use iced::advanced::renderer;
 use iced::advanced::widget::Tree;
 use iced::advanced::{Clipboard, Shell, Widget};
+use iced::keyboard::key::{Key, Named};
 use iced::mouse::{self, Interaction};
-use iced::{touch, window, Element, Event, Length, Point, Rectangle, Size};
+use iced::{keyboard, touch, window, Element, Event, Length, Point, Rectangle, Size};
 
 use super::Axis;
 
@@ -13,18 +14,21 @@ struct DragCapture<'a, M> {
     interaction: Interaction,
     on_move: Box<dyn Fn(Point) -> M + 'a>,
     on_release: M,
+    on_cancel: M,
 }
 
 /// A layer over the whole view while a bar is dragged: the pointer moves and
 /// the release are seen wherever the pointer is, also beside the layer and
 /// outside the window. A `mouse_area` hears only what happens over it, so a
 /// button let go elsewhere would leave the bar stuck to the pointer. A window
-/// that loses the focus ends the drag too. The points count from the corner of
+/// that loses the focus ends the drag too. Escape gives the drag up and goes no
+/// further, or the page below would close. The points count from the corner of
 /// the layer.
 pub fn drag_capture<'a, M: Clone + 'a>(
     axis: Axis,
     on_move: impl Fn(Point) -> M + 'a,
     on_release: M,
+    on_cancel: M,
 ) -> Element<'a, M> {
     Element::new(DragCapture {
         interaction: match axis {
@@ -33,6 +37,7 @@ pub fn drag_capture<'a, M: Clone + 'a>(
         },
         on_move: Box::new(on_move),
         on_release,
+        on_cancel,
     })
 }
 
@@ -80,6 +85,13 @@ impl<M: Clone, Theme, Renderer: iced::advanced::Renderer> Widget<M, Theme, Rende
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left))
             | Event::Touch(touch::Event::FingerLifted { .. } | touch::Event::FingerLost { .. })
             | Event::Window(window::Event::Unfocused) => shell.publish(self.on_release.clone()),
+            Event::Keyboard(keyboard::Event::KeyPressed {
+                key: Key::Named(Named::Escape),
+                ..
+            }) => {
+                shell.publish(self.on_cancel.clone());
+                shell.capture_event();
+            }
             _ => {}
         }
     }

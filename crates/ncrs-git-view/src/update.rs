@@ -9,7 +9,6 @@ use ncrs_git::{ChangedFile, CommitDetail, DiffTarget, Log, RefsOverview};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_to_child};
-use ncrs_ui_kit::splitter::SplitState;
 use ncrs_ui_kit::theme::size;
 
 use crate::action::Action;
@@ -929,10 +928,6 @@ fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
     }
     if state.actions.menu.is_some() {
         state.actions.menu = None;
-        return quiet(Task::none());
-    }
-    if state.column_split.is_dragging() {
-        state.column_split = SplitState::default();
         return quiet(Task::none());
     }
     if state.filter_focused {

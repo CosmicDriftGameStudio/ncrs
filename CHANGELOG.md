@@ -11,8 +11,9 @@ All notable changes to this project are documented here. The format follows
 - Lines between two areas could be dragged in a few places only, stopped at
   limits that made no sense and looked different everywhere. Every line between
   two areas, in all tabs, can now be dragged: it looks the same, shows its size
-  while you drag, goes back with a double click, and ncrs remembers it. The
-  margins around lists, previews and side panes are the same everywhere too.
+  while you drag, goes back with a double click, and ncrs remembers it. `Esc`
+  while dragging puts it back. The margins around lists, previews and side panes
+  are the same everywhere too.
 - Git tab: with many local changes the list did not follow the chosen file, so
   the lower ones could not be reached with the arrow keys.
 - Hermes: switching a source to "Watch" left the files already in the folder

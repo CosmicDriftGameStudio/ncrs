@@ -79,14 +79,3 @@ fn a_double_click_on_a_column_bar_forgets_its_width() {
         }))
     );
 }
-
-#[test]
-fn escape_lets_go_of_a_dragged_column() {
-    let mut state = opened(&["aaaaaaa"], 0);
-    send(
-        &mut state,
-        column_message(SplitMessage::Pressed(CommitColumn::Author)),
-    );
-    send(&mut state, Message::Escape);
-    assert!(!state.column_split.is_dragging());
-}
