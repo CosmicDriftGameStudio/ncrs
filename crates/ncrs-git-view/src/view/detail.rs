@@ -1,7 +1,7 @@
 //! The right side: what the commit says and the files it changed.
 
 use iced::widget::{column, container, row, Column, Row, Space};
-use iced::{Element, Length};
+use iced::{Element, Length, Padding};
 use ncrs_git::CommitDetail;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::context_area;
@@ -17,7 +17,7 @@ use ncrs_ui_kit::tree_list::{
 
 use super::commits::{chip_kind, moment};
 use super::diff_toolbar::kind_letter;
-use super::DETAIL_ID;
+use super::{DETAIL_ID, DETAIL_PADDING, ROWS_INSET, ROWS_INSET_END};
 use crate::actions::MenuTarget;
 use crate::ctx::ViewCtx;
 use crate::file_views::commit_of;
@@ -46,7 +46,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             font_size::BODY,
             palette.dim_text,
         ))
-        .padding(spacing::M)
+        .padding(DETAIL_PADDING)
         .into();
     };
     let mut head = Column::new().spacing(spacing::XS).width(Length::Fill);
@@ -160,7 +160,8 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                     .map(|(figure, _)| estimated_width(figure, font_size::SMALL) + spacing::XS)
                     .sum();
                 let room = width
-                    - 2.0 * LIST_INSET
+                    - ROWS_INSET
+                    - ROWS_INSET_END
                     - ROW_OVERHEAD
                     - FILE_LEAD_ROOM
                     - SCROLL_BAR_ROOM
@@ -190,7 +191,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     });
     let list = column(files).width(Length::Fill);
     column![
-        container(head).padding(spacing::M),
+        container(head).padding(DETAIL_PADDING),
         Space::new().height(spacing::HEAD_GAP),
         container(
             row![
@@ -201,8 +202,12 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .spacing(spacing::M)
             .align_y(iced::alignment::Vertical::Center)
         )
-        .padding(spacing::M),
-        tree_scroll(DETAIL_ID, list.into()),
+        .padding(DETAIL_PADDING),
+        container(tree_scroll(DETAIL_ID, list.into())).padding(
+            Padding::default()
+                .left(ROWS_INSET - LIST_INSET)
+                .right(ROWS_INSET_END - LIST_INSET)
+        ),
     ]
     .into()
 }

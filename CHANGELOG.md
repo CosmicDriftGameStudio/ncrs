@@ -25,7 +25,8 @@ All notable changes to this project are documented here. The format follows
 - Hermes: the history on the Filing page and the activity page showed a new run
   only after the page was opened again.
 - Monitor: in a narrow task table the names of the programs were the first thing
-  to go, and long running times were cut. The names now stay.
+  to go, and long running times were cut. The names now stay, and the drives lead
+  the side pane, so "Free up space" is in view without scrolling.
 - Long names in the folder comparison and of worktrees in a narrow side pane end
   in `…` instead of being cut off or missing.
 - A copy in the background blocked everything else. Copying, packing, extracting
@@ -38,6 +39,8 @@ All notable changes to this project are documented here. The format follows
   installer works without curl, and keys that GNOME keeps for itself have
   replacements: `Ctrl+F1`, `Ctrl+F2`, `Ctrl+Shift+F5` and `Ctrl+Shift+F`.
 - A new file in the folder no longer closes an open context menu.
+- The context menu opens under its row again: in the Git tab for a changed file,
+  and in "Free up space" during and after a cleanup.
 - "Later" on the question about documents without text put it off for good. ncrs
   asks again at the next start, and the Index settings have a button for it.
 - Mail: replies stay in their thread, an unsent new mail is not dropped by `Esc`

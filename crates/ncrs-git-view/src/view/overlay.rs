@@ -275,7 +275,9 @@ fn anchor(state: &State, target: MenuTarget, ctx: ViewCtx<'_>) -> Point {
                 .flat_map(|merge| &merge.conflicts);
             let row = conflicts.into_iter().position(|it| it.path == *path);
             Point::new(
-                ctx.window.width - super::detail_width(state, ctx) + ROW_OVERHEAD,
+                ctx.window.width - super::detail_width(state, ctx)
+                    + super::ROWS_INSET
+                    + ROW_OVERHEAD,
                 top + (row.unwrap_or_default() + 1) as f32 * size::ROW_TALL,
             )
         }

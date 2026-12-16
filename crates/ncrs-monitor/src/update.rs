@@ -123,7 +123,6 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             (check_filter_focus(), None)
         }
         M::FilterChanged(filter) => {
-            state.bar_focus = None;
             state.filter = filter;
             state.filter_focused = true;
             state.restart_list();
@@ -131,7 +130,6 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             none()
         }
         M::FocusFilter => {
-            state.bar_focus = None;
             state.filter_focused = true;
             (operation::focus(FILTER_ID), None)
         }

@@ -65,11 +65,15 @@ pub const LOG_TITLE: f32 = 26.0;
 /// room, so the page's sum below is what is drawn (`the_list_of_a_result_is_exactly_its_minimum…`
 /// in `tests/snapshot.rs` measures it).
 pub const RESULT_TOP: f32 = 101.0;
+/// Where the rows of a result start.
+// The column header is its height and the rule under it.
+pub const RESULT_LIST_TOP: f32 = RESULT_TOP + size::COLUMN_HEADER + 1.0;
+/// Where the rows start while a run goes on.
+pub const RUN_LIST_TOP: f32 = 104.0;
 /// The height of the line under the list.
 pub const LIST_FOOT: f32 = 26.0;
 /// What the page keeps above the log besides the list: head, banner, column header and footer.
-// The column header is its height and the rule under it.
-const ABOVE_LOG: f32 = RESULT_TOP + size::COLUMN_HEADER + 1.0 + LIST_FOOT;
+const ABOVE_LOG: f32 = RESULT_LIST_TOP + LIST_FOOT;
 
 /// Everything the bounds of the panes depend on.
 #[derive(Debug, Clone, Copy)]

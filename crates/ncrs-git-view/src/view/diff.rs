@@ -2,7 +2,7 @@
 //! list of the files it can show.
 
 use iced::widget::{column, container, responsive, Column, Row, Space};
-use iced::{alignment, Element, Length};
+use iced::{alignment, Element, Length, Padding};
 use ncrs_git::{ChangeKind, FileDiff, RowKind, EMPTY_TREE};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::context_area;
@@ -12,7 +12,7 @@ use ncrs_ui_kit::git_rows::{
     COUNT_WIDTH,
 };
 use ncrs_ui_kit::image_compare::{image_compare, ImageSide};
-use ncrs_ui_kit::page_scroll::page_scroll;
+use ncrs_ui_kit::page_scroll::{page_scroll, page_scroll_padded};
 use ncrs_ui_kit::page_text::{ellipsis_line, page_heading, page_line, CutAt};
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
@@ -38,7 +38,7 @@ const PATH_ROOM_NARROW: f32 = 200.0;
 /// Below this width of the middle the toolbar leaves out which change of how many is shown.
 const STEPPER_NARROW: f32 = 912.0;
 /// What the counts, the scroll bar and the padding take from a name in the list of files.
-const FILE_LABEL_TAKEN: f32 = COUNT_WIDTH + 70.0;
+const FILE_LABEL_TAKEN: f32 = COUNT_WIDTH + 22.0;
 /// The side of a comparison that has no commit: before the first one.
 const NO_SIDE: &str = "\u{2013}";
 /// How many characters of a commit's id are written.
@@ -258,7 +258,11 @@ pub fn file_list<'a>(shown: &'a DiffState, width: f32, ctx: ViewCtx<'a>) -> Elem
         };
         context_area(line, Message::OpenMenu(target))
     }));
-    page_scroll("git-diff-files", files.into())
+    page_scroll_padded(
+        "git-diff-files",
+        files.into(),
+        Padding::default().top(spacing::XL).bottom(spacing::XL),
+    )
 }
 
 /// The lines of the diff in a scroll area of their own.

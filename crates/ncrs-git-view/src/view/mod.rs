@@ -23,7 +23,7 @@ mod toolbar;
 mod wip_pane;
 
 use iced::widget::{column, container, row, Space};
-use iced::{Element, Length};
+use iced::{Element, Length, Padding};
 use ncrs_config::keymap::KeyAction;
 use ncrs_git::{DiffRow, FileDiff, RowKind};
 use ncrs_i18n::{fill_template, Language, Msg};
@@ -252,12 +252,26 @@ fn diff_summary(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
     }
 }
 
+/// What the right side sets its text in by: beside the bar like any pane, at the
+/// edge of the window like the head of the page.
+const DETAIL_PADDING: Padding = Padding {
+    top: spacing::M,
+    right: spacing::PAGE_INSET,
+    bottom: spacing::M,
+    left: spacing::PANE_INSET,
+};
+/// What [`DETAIL_PADDING`] takes from the width of the pane.
+const DETAIL_INSETS: f32 = spacing::PANE_INSET + spacing::PAGE_INSET;
+/// The same for rows, which have a padding of their own.
+const ROWS_INSET: f32 = spacing::PANE_INSET - spacing::CELL_PADDING_X;
+const ROWS_INSET_END: f32 = spacing::PAGE_INSET - spacing::CELL_PADDING_X;
+
 fn detail_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let shown = match right_pane_of(state) {
         RightPane::Commit => None,
         RightPane::Files => state.diff.as_ref().map(|shown| {
-            let width = detail_width(state, ctx);
-            diff::file_list(shown, width, ctx)
+            let width = detail_width(state, ctx) - ROWS_INSET - ROWS_INSET_END;
+            rows_set_in(diff::file_list(shown, width, ctx))
         }),
         RightPane::History => state
             .history
@@ -267,7 +281,7 @@ fn detail_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .actions
             .merge
             .as_ref()
-            .map(|merge| merge::view(merge, ctx)),
+            .map(|merge| rows_set_in(merge::view(merge, ctx))),
         RightPane::Changes => state
             .actions
             .local
@@ -275,6 +289,12 @@ fn detail_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .map(|local| wip_pane::view(state, local, ctx)),
     };
     shown.unwrap_or_else(|| detail::view(state, ctx))
+}
+
+fn rows_set_in<'a>(rows: Element<'a, Message>) -> Element<'a, Message> {
+    container(rows)
+        .padding(Padding::default().left(ROWS_INSET).right(ROWS_INSET_END))
+        .into()
 }
 
 fn layout_of(state: &State, ctx: ViewCtx<'_>) -> Layout {

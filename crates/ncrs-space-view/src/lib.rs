@@ -29,7 +29,7 @@ pub use decide::{
 };
 pub use keys::{space_key, AppKey, KeyMode, KeyOverride, SpaceKeys, SpaceKeysError};
 pub use message::{DecideTarget, Finished, MenuEntry, Message};
-pub use panes::{size_of as pane_size, Arrow, SavedPanes, Split};
+pub use panes::{size_of as pane_size, Arrow, SavedPanes, Split, RESULT_LIST_TOP, RUN_LIST_TOP};
 pub use rows::{DisplayRow, Item, RowKind};
 pub use shortcuts::{commands, message_of_command, Shortcut};
 pub use skipped::skipped_lines;

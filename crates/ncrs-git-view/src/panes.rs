@@ -68,7 +68,7 @@ impl SavedPanes {
 
 /// The width of the pane of the local changes and of a file's history: the
 /// buttons of a file and the lines of a diff need the room.
-pub const WIP_PANE: f32 = 520.0;
+pub const WIP_PANE: f32 = 544.0;
 
 /// Below this window width the detail pane starts as wide as the sidebar
 /// and the commit list drops its SHA column, so the message keeps its room.

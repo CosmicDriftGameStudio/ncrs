@@ -15,8 +15,6 @@ use crate::palette::Palette;
 use crate::theme::git::{self, faint};
 use crate::theme::{self, font_size, size, spacing};
 
-/// The height of the result bar.
-const BANNER_HEIGHT: f32 = 36.0;
 /// The width of the rule at the left of the result bar.
 const BANNER_RULE: f32 = 3.0;
 
@@ -658,7 +656,7 @@ fn banner_frame<'a, M: Clone + 'a>(
         .height(Length::Fill),
     )
     .width(Length::Fill)
-    .height(BANNER_HEIGHT)
+    .height(size::RESULT_BANNER)
     .style(git::result_banner(palette))
     .into()
 }

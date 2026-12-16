@@ -16,7 +16,10 @@ use ncrs_ui_kit::section_head::{section_head_with, SectionHead};
 use ncrs_ui_kit::theme::{font_size, spacing};
 
 use super::diff_toolbar::kind_letter;
-use super::{commit_box, splitter_between};
+use super::{
+    commit_box, rows_set_in, splitter_between, DETAIL_INSETS, DETAIL_PADDING, ROWS_INSET,
+    ROWS_INSET_END,
+};
 use crate::actions::{ChangeSide, LocalChanges, MenuTarget, WipFocus};
 use crate::ctx::ViewCtx;
 use crate::handlers::current_branch;
@@ -117,7 +120,7 @@ fn empty_line<'a>(text: &str, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         font_size::SMALL,
         ctx.palette.dim_text,
     ))
-    .padding([0.0, spacing::M])
+    .padding([0.0, spacing::CELL_PADDING_X])
     .height(FILE_ROW)
     .center_y(FILE_ROW)
     .into()
@@ -145,7 +148,7 @@ fn header<'a>(
         let template = lang.text(Msg::GitViewWipWorktree);
         let frame = fill_template(template, &[("{path}", "")]);
         let room = width
-            - 2.0 * spacing::M
+            - DETAIL_INSETS
             - estimated_width(&format!("{summary} \u{b7} {frame}"), font_size::SMALL);
         let path = worktree.path.display().to_string();
         summary = format!(
@@ -178,7 +181,7 @@ fn header<'a>(
         line(page_line(summary, font_size::SMALL, palette.dim_text)),
     ]
     .spacing(spacing::XS);
-    container(head).padding(spacing::M).into()
+    container(head).padding(DETAIL_PADDING).into()
 }
 
 fn heading<'a>(
@@ -258,12 +261,13 @@ pub fn view<'a>(
     let list_ring = |stop: WipFocus| has_keys && !local.diff_open && local.focus == stop;
     let nothing = local.unstaged.is_empty() && local.staged.is_empty();
     let width = super::detail_width(state, ctx);
+    let rows_width = width - ROWS_INSET - ROWS_INSET_END;
     let layout = super::layout_of(state, ctx);
     let list = |side: ChangeSide, files: &'a [ChangedFile], stop: WipFocus, empty: Msg| {
         let folded = local.folded.contains(&side);
         let head = heading(side, local, ctx);
         let body: Element<'a, Message> = if folded {
-            return focused(column![head], list_ring(stop), palette);
+            return rows_set_in(focused(column![head], list_ring(stop), palette));
         } else if files.is_empty() {
             let text = if nothing && side == ChangeSide::Unstaged {
                 Msg::GitViewNothingToCommit
@@ -274,11 +278,11 @@ pub fn view<'a>(
         } else {
             page_scroll_padded(
                 list_id(side),
-                file_rows(files, side, local, (width, list_ring(stop)), ctx),
+                file_rows(files, side, local, (rows_width, list_ring(stop)), ctx),
                 Padding::ZERO,
             )
         };
-        focused(column![head, body], list_ring(stop), palette)
+        rows_set_in(focused(column![head, body], list_ring(stop), palette))
     };
     let unstaged = list(
         ChangeSide::Unstaged,

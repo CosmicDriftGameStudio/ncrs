@@ -593,6 +593,33 @@ mod ui_tests {
     }
 
     #[test]
+    fn the_rows_of_a_run_and_of_its_result_start_where_the_menu_expects_them() {
+        let app = ctx();
+        let (mut running, _) = tab(board_scan(true), &app);
+        send(&mut running, Message::DeleteSafe, &app);
+        send(&mut running, Message::ConfirmAccept, &app);
+        assert!(running.running().is_some());
+        let top_of_rows = |state: &State| {
+            with_simulator(state, &app, |simulator| {
+                simulator
+                    .find(iced::widget::Id::new(ncrs_space_view::LIST_ID))
+                    .unwrap()
+                    .bounds()
+                    .y
+            })
+        };
+        for (drawn, expected) in [
+            (top_of_rows(&running), ncrs_space_view::RUN_LIST_TOP),
+            (
+                top_of_rows(&result_tab(&app)),
+                ncrs_space_view::RESULT_LIST_TOP,
+            ),
+        ] {
+            assert!((drawn - expected).abs() < 1.0, "{drawn} is not {expected}");
+        }
+    }
+
+    #[test]
     fn the_result_hides_the_delete_and_remove_buttons_of_the_head() {
         use ncrs_i18n::Msg;
         let app = ctx();

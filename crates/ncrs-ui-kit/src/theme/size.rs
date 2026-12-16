@@ -122,3 +122,5 @@ pub const MATRIX_LABEL: f32 = 250.0;
 pub const MATRIX_STATE: f32 = 160.0;
 /// The column of the button at the end of a row of a table of agreements.
 pub const MATRIX_ACTION: f32 = 134.0;
+/// The line that says what an action on several repositories came to.
+pub const RESULT_BANNER: f32 = 36.0;

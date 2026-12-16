@@ -44,8 +44,6 @@ const CLEANUP_MIN: f32 = 360.0;
 /// The log starts as one line and is never lower than that.
 pub const LOG_MIN: f32 = size::HEADER;
 
-/// What the banner of a finished run takes from the height.
-const BANNER_HEIGHT: f32 = 36.0;
 /// The note under the list; a run shows results there instead and has none.
 pub const FOOTNOTE_HEIGHT: f32 = 30.0;
 
@@ -97,7 +95,11 @@ impl Layout {
         size::HEADER
             + spacing::HEAD_GAP
             + size::HEADER
-            + if self.banner { BANNER_HEIGHT } else { 0.0 }
+            + if self.banner {
+                size::RESULT_BANNER
+            } else {
+                0.0
+            }
             + size::COLUMN_HEADER
     }
 

@@ -113,12 +113,16 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
     popup_under_row(
         RowAnchor {
             window_height: ctx.window.height,
-            list_top: if state.in_run_view() {
-                LIST_TOP
+            list_top: if state.result().is_some() {
+                crate::panes::RESULT_LIST_TOP
+            } else if state.running().is_some() {
+                crate::panes::RUN_LIST_TOP
             } else {
                 LIST_TOP + size::SUMMARY_HEAD
             },
-            below_list: BELOW_LIST + log_room(state, ctx.window, ctx.panes),
+            below_list: BELOW_LIST
+                + crate::panes::LIST_FOOT
+                + log_room(state, ctx.window, ctx.panes),
             row_height: SIZE_ROW_COMPACT,
             row_offset: content_top,
             scroll: state.list_scroll,

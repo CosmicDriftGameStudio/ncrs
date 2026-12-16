@@ -137,7 +137,7 @@ pub fn view<'a>(
         .height(size::BUTTON),
     ]
     .spacing(spacing::M)
-    .padding(spacing::M);
+    .padding(super::DETAIL_PADDING);
     if !can_commit {
         form = form.push(
             container(page_line(
