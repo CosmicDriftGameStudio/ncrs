@@ -16,6 +16,7 @@ mod snapshot;
 mod space_hint;
 mod state;
 mod status;
+mod task_columns;
 mod tasks;
 mod units;
 mod update;

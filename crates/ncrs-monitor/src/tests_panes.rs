@@ -299,6 +299,15 @@ fn a_page_dragged_as_small_as_it_goes_matches_its_picture() {
 }
 
 #[test]
+fn a_page_with_the_narrowest_task_table_still_names_the_programs() {
+    let saved = SavedPanes {
+        side: Some(u16::MAX),
+        top: None,
+    };
+    matches_panes_picture(saved, "system-page-panes-narrow-tasks");
+}
+
+#[test]
 fn a_page_as_it_opens_matches_its_picture() {
     matches_panes_picture(SavedPanes::default(), "system-page-panes-default");
 }

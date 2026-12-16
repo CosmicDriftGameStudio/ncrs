@@ -17,7 +17,7 @@ use ncrs_ui_kit::meter::{
 };
 use ncrs_ui_kit::page_scroll::page_scroll_floating;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
-use ncrs_ui_kit::page_text::{page_band, page_heading, page_line};
+use ncrs_ui_kit::page_text::{ellipsis_line, page_band, page_heading, page_line, CutAt};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::popup_menu::{popup_layer, popup_menu, PopupEntry, RightPress};
 use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
@@ -33,6 +33,10 @@ use crate::message::MonitorMessage;
 use crate::panes::{Layout, Split, SIDE_WIDE_FROM};
 use crate::snapshot::{DriveRow, HostInfo, Snapshot};
 use crate::state::{Failure, MenuEntry, State};
+use crate::task_columns::{
+    column_width, columns_that_fit, command_room, FILTER_WIDTH, HEAD_WITH_COUNTS_FROM,
+    PATH_READS_FROM,
+};
 use crate::tasks::TaskColumn;
 use crate::units::{
     clock_time, load_text, one_decimal_or_dash, page_size, percent_or_dash, rate_or_dash,
@@ -42,8 +46,6 @@ use crate::units::{
 pub const FILTER_ID: &str = "monitor-filter";
 
 const SIDE_SCROLL_ID: &str = "monitor-side";
-const NUMBER_WIDTH: f32 = 64.0;
-const NAME_WIDTH: f32 = 100.0;
 
 type Page<'a> = Element<'a, MonitorMessage>;
 
@@ -391,48 +393,38 @@ fn sensors_block<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> 
 }
 
 /// `count` is the number of tasks in a grouped row, shown in the pid column.
-fn task_cells(
+/// Where the room is short the name stands for the command, whose start is only folders.
+fn task_cell(
     state: &State,
     task: &crate::snapshot::TaskRow,
     count: Option<usize>,
+    column: TaskColumn,
+    room_is_short: bool,
     lang: Language,
-) -> Vec<TableCell> {
-    let memory_total = state
-        .snapshot()
-        .and_then(|s| s.memory)
-        .map_or(0, |m| m.total);
-    let memory_percent =
-        (memory_total > 0).then(|| (task.resident as f64 * 100.0 / memory_total as f64) as f32);
-    let command: String = task.command.chars().skip(state.command_offset).collect();
-    vec![
-        TableCell::plain(one_decimal_or_dash(task.cpu, lang)),
-        TableCell::plain(one_decimal_or_dash(memory_percent, lang)),
-        TableCell::plain(page_size(task.resident, lang)),
-        TableCell::plain(count.map_or_else(
+) -> TableCell {
+    TableCell::plain(match column {
+        TaskColumn::Cpu => one_decimal_or_dash(task.cpu, lang),
+        TaskColumn::Memory => {
+            let total = state
+                .snapshot()
+                .and_then(|s| s.memory)
+                .map_or(0, |m| m.total);
+            let percent = (total > 0).then(|| (task.resident as f64 * 100.0 / total as f64) as f32);
+            one_decimal_or_dash(percent, lang)
+        }
+        TaskColumn::Resident => page_size(task.resident, lang),
+        TaskColumn::Pid => count.map_or_else(
             || task.pid.to_string(),
             |members| format!("\u{d7}{members}"),
-        )),
-        TableCell::plain(task.user.clone()),
-        TableCell::plain(clock_time(task.cpu_seconds)),
-        TableCell::plain(
-            task.status
-                .map_or_else(|| DASH.to_owned(), |status| status.letter().to_string()),
         ),
-        TableCell::plain(command),
-    ]
-}
-
-fn task_column_width(column: TaskColumn) -> Length {
-    match column {
-        TaskColumn::Cpu
-        | TaskColumn::Memory
-        | TaskColumn::Resident
-        | TaskColumn::Pid
-        | TaskColumn::Time => Length::Fixed(NUMBER_WIDTH),
-        TaskColumn::User => Length::Fixed(NAME_WIDTH),
-        TaskColumn::Status => Length::Fixed(28.0),
-        TaskColumn::Command => Length::Fill,
-    }
+        TaskColumn::User => task.user.clone(),
+        TaskColumn::Time => clock_time(task.cpu_seconds),
+        TaskColumn::Status => task
+            .status
+            .map_or_else(|| DASH.to_owned(), |status| status.letter().to_string()),
+        TaskColumn::Command if room_is_short => task.name.clone(),
+        TaskColumn::Command => task.command.chars().skip(state.command_offset).collect(),
+    })
 }
 
 fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
@@ -442,16 +434,17 @@ fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
         window_size,
         ..
     } = ctx;
-    let visible = visible_rows(
-        window_size.height,
-        Layout::new(window_size, ctx.panes).top_height(state),
-    );
+    let layout = Layout::new(window_size, ctx.panes);
+    let visible = visible_rows(window_size.height, layout.top_height(state));
+    let width = layout.tasks_width(state);
+    let shown = columns_that_fit(width, state.column);
+    let room_is_short = command_room(width, &shown) < PATH_READS_FROM;
     let first = state.window.offset(state.order.len(), visible);
-    let columns: Vec<TableColumn<MonitorMessage>> = TaskColumn::ALL
+    let columns: Vec<TableColumn<MonitorMessage>> = shown
         .iter()
         .map(|&column_kind| TableColumn {
             title: lang.text(column_kind.title()).to_owned(),
-            width: task_column_width(column_kind),
+            width: column_width(column_kind),
             align_right: column_kind.is_right_aligned(),
             sort: if column_kind == state.column {
                 if column_kind.sorts_descending() {
@@ -470,7 +463,10 @@ fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
             let task = state.row_at(row_index)?;
             let count = state.group_at(row_index).map(crate::tasks::Group::count);
             Some(TableRow {
-                cells: task_cells(state, task, count, lang),
+                cells: shown
+                    .iter()
+                    .map(|&column| task_cell(state, task, count, column, room_is_short, lang))
+                    .collect(),
                 is_cursor: state.drive_focus.is_none() && state.cursor_index == row_index,
                 on_press: Some(MonitorMessage::SelectRow(task.pid)),
                 on_right_press: Some(MonitorMessage::OpenMenu(task.pid)),
@@ -507,14 +503,24 @@ fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
         MonitorMessage::FilterDone,
         palette,
     ))
-    .width(240.0);
+    .width(if width < HEAD_WITH_COUNTS_FROM {
+        Length::Fill
+    } else {
+        Length::Fixed(FILTER_WIDTH)
+    });
     let mut head = row![heading(lang.text(Msg::MonitorTasks), palette)]
         .spacing(spacing::L)
         .align_y(alignment::Vertical::Center);
-    if let Some(counts) = summary {
-        head = head.push(label(counts, palette.dim_text));
+    if width >= HEAD_WITH_COUNTS_FROM {
+        head = head.push(ellipsis_line(
+            summary.unwrap_or_default(),
+            font_size::BODY,
+            ncrs_ui_kit::APP_FONT,
+            palette.dim_text,
+            CutAt::End,
+        ));
     }
-    head = head.push(Space::new().width(Length::Fill)).push(filter);
+    head = head.push(filter);
     let table = mouse_area(data_table(&columns, rows, palette)).on_scroll(MonitorMessage::Scroll);
     let mut block = column![container(head)
         .height(TASKS_HEAD_HEIGHT)

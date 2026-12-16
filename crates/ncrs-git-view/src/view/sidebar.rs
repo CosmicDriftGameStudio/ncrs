@@ -30,10 +30,10 @@ const TREE_RIGHT: f32 = spacing::PANE_INSET - spacing::CELL_PADDING_X;
 /// Room the scroll bar of the list takes from a label.
 const SCROLL_BAR_ROOM: f32 = 12.0;
 
-/// Tick, branch symbol, the square before the folder and the gaps of a worktree row.
-const WORKTREE_FIXED_ROOM: f32 = 70.0;
-/// Room for the distance and the number of changes at the right of a worktree row.
-const WORKTREE_TRAIL_ROOM: f32 = 60.0;
+/// Tick, branch symbol and the gaps of a worktree row.
+const WORKTREE_FIXED_ROOM: f32 = 46.0;
+/// The square before the folder of a worktree row and its gap.
+const WORKTREE_FOLDER_MARK_ROOM: f32 = 24.0;
 /// "detached at " and the short id of a detached worktree, in characters.
 const DETACHED_TITLE_CHARS: usize = 20;
 /// The "merged" label at the right of a merged worktree, in characters.
@@ -256,6 +256,33 @@ fn child_label(state: &State, item: SidebarItem, lang: Language) -> (String, Str
     }
 }
 
+/// The characters of `↑3`.
+fn arrow_chars(count: u32) -> usize {
+    if count == 0 {
+        0
+    } else {
+        1 + count.to_string().len()
+    }
+}
+
+/// The characters of `● 12`.
+fn count_chars(count: u32) -> usize {
+    if count == 0 {
+        0
+    } else {
+        2 + count.to_string().len()
+    }
+}
+
+/// What the notes at the right of a worktree row take, each with the gap before it.
+fn worktree_trail_room(notes: [usize; 4]) -> f32 {
+    notes
+        .into_iter()
+        .filter(|chars| *chars > 0)
+        .map(|chars| estimated_text_width(chars, font_size::SMALL) + spacing::M)
+        .sum()
+}
+
 fn worktree_row_of<'a>(
     worktree: &WorktreeInfo,
     chosen: bool,
@@ -287,19 +314,21 @@ fn worktree_row_of<'a>(
         WorktreeState::Detached => estimated_text_width(DETACHED_TITLE_CHARS, font_size::BODY),
         _ => estimated_text_width(branch_name.chars().count(), font_size::BODY),
     };
-    let merged_room = if state == WorktreeState::Merged {
-        estimated_text_width(MERGED_LABEL_CHARS, font_size::SMALL)
+    let changes = u32::try_from(worktree.wip).unwrap_or(u32::MAX);
+    let merged_chars = if state == WorktreeState::Merged {
+        MERGED_LABEL_CHARS
     } else {
-        0.0
+        0
     };
-    let beside = WORKTREE_FIXED_ROOM + name_room + WORKTREE_TRAIL_ROOM + merged_room;
-    let shown_name = fit_end(
-        &branch_name,
-        (label_budget(width, 0, "") - WORKTREE_FIXED_ROOM - WORKTREE_TRAIL_ROOM - merged_room)
-            .max(0.0),
-        font_size::BODY,
-    );
-    let room = label_budget(width, 0, "") - beside;
+    let trail_room = worktree_trail_room([
+        arrow_chars(worktree.upstream_behind),
+        arrow_chars(worktree.upstream_ahead),
+        count_chars(changes),
+        merged_chars,
+    ]);
+    let name_budget = label_budget(width, 0, "") - WORKTREE_FIXED_ROOM - trail_room;
+    let shown_name = fit_end(&branch_name, name_budget.max(0.0), font_size::BODY);
+    let room = name_budget - name_room - WORKTREE_FOLDER_MARK_ROOM;
     // A folder that would shrink to a few letters says nothing: leave it out.
     let shown_folder = if room < estimated_text_width(FOLDER_MIN_CHARS, font_size::BODY) {
         String::new()
@@ -313,7 +342,7 @@ fn worktree_row_of<'a>(
             folder: shown_folder,
             ahead: worktree.upstream_ahead,
             behind: worktree.upstream_behind,
-            changes: u32::try_from(worktree.wip).unwrap_or(u32::MAX),
+            changes,
             chosen,
             on_press: Message::SidebarPressed(index),
             on_double_press: Message::SidebarDoublePressed(index),

@@ -86,6 +86,11 @@ impl Layout {
         state.split.size_of(Split::Side, self.pane(Split::Side))
     }
 
+    /// The width of the task table as shown now.
+    pub fn tasks_width(self, state: &State) -> f32 {
+        self.window.width - self.side_width(state) - size::SPLITTER - 2.0 * spacing::PAGE_INSET
+    }
+
     /// The height of the top band as shown now, also while its handle is dragged.
     pub fn top_height(self, state: &State) -> f32 {
         state.split.size_of(Split::Top, self.pane(Split::Top))

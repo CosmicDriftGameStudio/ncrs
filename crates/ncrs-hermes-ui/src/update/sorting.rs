@@ -684,6 +684,7 @@ fn written(
     }
 }
 
+/// The plan over everything that is there: without `once` the tab lists only the open questions.
 fn plan_of_saved(dialog: &SourceDialog, filing: &Filing) -> Option<Action> {
     if let Some(wanted) = dialog.mail_source() {
         return filing
@@ -702,7 +703,7 @@ fn plan_of_saved(dialog: &SourceDialog, filing: &Filing) -> Option<Action> {
         .find(|setting| setting.source.path == *folder)
         .map(|setting| Action::OpenPlan {
             source: setting.source.clone(),
-            once: false,
+            once: true,
         })
 }
 
@@ -886,7 +887,7 @@ mod tests {
             assert!(hermes.source_dialog.is_none());
             let opened = actions
                 .iter()
-                .filter(|action| matches!(action, Action::OpenPlan { source, once: false } if source.watch))
+                .filter(|action| matches!(action, Action::OpenPlan { source, once: true } if source.watch))
                 .count();
             assert_eq!(opened, plans);
         }

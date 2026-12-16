@@ -14893,12 +14893,6 @@
       "de": "Quellen"
     },
     {
-      "key": "sorting.sources_note",
-      "context": "Filing page of the settings: short note after the heading Sources. Says that Hermes watches the folders and files what arrives.",
-      "en": "are watched",
-      "de": "werden überwacht"
-    },
-    {
       "key": "sorting.add_source",
       "context": "Filing page of the settings: button that opens the dialog for a new source folder. The plus is part of the label; the ellipsis means a dialog follows.",
       "en": "+ Source…",
@@ -15188,9 +15182,9 @@
     },
     {
       "key": "rules.form_stage_with_ok_means",
-      "context": "Beside the switch \"With OK / Automatic\" of the rule dialog, when With OK is on: what that means.",
-      "en": "Hermes only files once you say OK in the plan.",
-      "de": "Hermes legt erst ab, wenn du im Plan OK sagst."
+      "context": "Beside the switch \"With OK / Automatic\" of the rule dialog, when With OK is on: what that means. It is about mail only: files that arrive in a watched folder are always filed without asking.",
+      "en": "Applies to mail: Hermes only files once you say OK in the plan.",
+      "de": "Gilt für Mails: Hermes legt erst ab, wenn du im Plan OK sagst."
     },
     {
       "key": "sorting.try_name_taken",
@@ -15254,9 +15248,21 @@
     },
     {
       "key": "sorting.source_summary",
-      "context": "Filing page of the settings: status on the line of a source. {files} is what happens to the files (move or copy), {no_text} what happens to a file in which no text was found (ask or skip).",
-      "en": "{files} · no text: {no_text}",
-      "de": "{files} · ohne Text: {no_text}"
+      "context": "Filing page of the settings: status on the line of a source. {when} says whether the folder is watched or filed one time, {files} is what happens to the files (move or copy), {no_text} what happens to a file in which no text was found (ask or skip).",
+      "en": "{when} · {files} · no text: {no_text}",
+      "de": "{when} · {files} · ohne Text: {no_text}"
+    },
+    {
+      "key": "sorting.source_watched",
+      "context": "Filing page of the settings: part of the status of a source, Hermes watches the folder and files what arrives. Lower case participle, fills {when} of the status.",
+      "en": "watched",
+      "de": "überwacht"
+    },
+    {
+      "key": "sorting.source_once",
+      "context": "Filing page of the settings: part of the status of a source, the folder is filed one time when the user starts it, nothing is watched. Lower case, fills {when} of the status.",
+      "en": "once",
+      "de": "einmal"
     },
     {
       "key": "sorting.source_move",
@@ -24230,9 +24236,9 @@
     },
     {
       "key": "rules.form_stage_automatic_note",
-      "context": "Note under the stage choice when the rule runs by itself.",
-      "en": "Hermes files by itself, without asking.",
-      "de": "Hermes legt von selbst ab, ohne zu fragen."
+      "context": "Note under the stage choice when the rule runs by itself. It is about mail only, like the note for With OK.",
+      "en": "Applies to mail: Hermes files by itself, without asking.",
+      "de": "Gilt für Mails: Hermes legt von selbst ab, ohne zu fragen."
     },
     {
       "key": "rules.mail_moves_to",
