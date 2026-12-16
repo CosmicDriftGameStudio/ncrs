@@ -189,14 +189,12 @@ fn selection_section<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a,
 }
 
 pub fn view<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let palette = ctx.palette;
     let mut sections = column![].width(Length::Fill);
     if let Some(entry) = pane.cursor_item() {
-        sections = sections
-            .push(container(item_section(pane, entry, ctx)).padding(spacing::XL))
-            .push(theme::horizontal_rule(palette.border_inactive));
+        sections =
+            sections.push(container(item_section(pane, entry, ctx)).padding(spacing::PANE_INSET));
     }
     sections
-        .push(container(selection_section(pane, ctx)).padding(spacing::XL))
+        .push(container(selection_section(pane, ctx)).padding(spacing::PANE_INSET))
         .into()
 }

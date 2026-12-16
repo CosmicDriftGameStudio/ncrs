@@ -13,6 +13,8 @@ mod notes;
 mod own_server;
 mod page;
 #[cfg(test)]
+mod panes_tests;
+#[cfg(test)]
 mod space_folder_tests;
 mod theme;
 

@@ -291,3 +291,25 @@ pub fn log_lines(rows: &[LogRow]) -> Vec<String> {
     }
     lines
 }
+
+/// The tab after a delete run of the safe rows, the result and its log on the page.
+pub fn result_tab(app: &Ctx) -> State {
+    let (mut state, _) = tab(crowded_scan(true), app);
+    send(&mut state, Message::DeleteSafe, app);
+    send(&mut state, Message::ConfirmAccept, app);
+    let run = state.running().unwrap().run;
+    let rows = board_run_rows();
+    let lines = log_lines(&rows);
+    send(
+        &mut state,
+        Message::RunFinished(ncrs_space_view::Finished {
+            run,
+            log: log_of(rows),
+            free_after: Some(80 * GB),
+            log_error: None,
+        }),
+        app,
+    );
+    send(&mut state, Message::LogRead(lines), app);
+    state
+}

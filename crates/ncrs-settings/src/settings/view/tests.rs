@@ -50,6 +50,8 @@ fn searching_the_theme_name_of_a_page_lists_it() {
             repos_scan: ReposScanFacts::default(),
             lang: Language::EnglishFuturama,
             palette: &palette,
+            window_width: 1200.0,
+            nav_width: None,
         };
 
         assert!(listed_features(&view).contains(&SettingsFeature::Hermes));
@@ -90,6 +92,8 @@ fn the_full_version_page_is_nowhere_when_nothing_is_locked() {
             repos_scan: ReposScanFacts::default(),
             lang: Language::English,
             palette: &palette,
+            window_width: 1200.0,
+            nav_width: None,
         };
         assert_eq!(listed_features(&view).contains(&page), shown);
         assert_eq!(shown_feature(&view) == Some(page), shown);
@@ -124,6 +128,8 @@ fn the_command_list_gets_every_page_and_every_row_the_tab_search_filters() {
         repos_scan: ReposScanFacts::default(),
         lang: Language::English,
         palette: &palette,
+        window_width: 1200.0,
+        nav_width: None,
     };
 
     let targets = search_targets(&view);
@@ -592,6 +598,8 @@ fn rows_of(feature: SettingsFeature, state: &SettingsState, lang: Language) -> V
         repos_scan: ReposScanFacts::default(),
         lang,
         palette: &palette,
+        window_width: 1200.0,
+        nav_width: None,
     };
     groups_of(feature, &view)
         .into_iter()
@@ -684,6 +692,8 @@ fn ai_view<'a>(
         repos_scan: ReposScanFacts::default(),
         lang,
         palette,
+        window_width: 1200.0,
+        nav_width: None,
     }
 }
 
@@ -853,6 +863,8 @@ mod ui_tests {
             repos_scan: ReposScanFacts::default(),
             lang: Language::German,
             palette: &palette,
+            window_width: 1200.0,
+            nav_width: None,
         };
         let framed = iced::widget::container(page(Some(SettingsFeature::Space), &view))
             .max_width(ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH)
@@ -916,6 +928,7 @@ fn the_status_bar_names_a_mail_account_that_is_out_of_reach() {
         page_keys: None,
         look_keys: None,
         read_errors_documents: None,
+        handle_keys: false,
         space_free: None,
         mail_sync: None,
         mail_trouble: trouble.map(str::to_owned),

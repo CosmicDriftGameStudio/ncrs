@@ -117,6 +117,16 @@ pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
         ("\u{23ce}", lang.text(Msg::SettingsConfigKeyChangeOpen)),
         ("Esc", lang.text(Msg::SettingsSpaceKeyClose)),
     ];
+    let handle_keys = [
+        ("\u{2190}\u{2192}", lang.text(Msg::SettingsKeyHandleWidth)),
+        (
+            "\u{21e7}\u{2190}\u{2192}",
+            lang.text(Msg::SettingsKeyHandleCoarse),
+        ),
+        ("Home", lang.text(Msg::SettingsKeyHandleReset)),
+        ("Tab", lang.text(Msg::SpaceKeyNextArea)),
+        ("Esc", lang.text(Msg::SettingsKeyHandleBack)),
+    ];
     let place_text = hermes_place(bar.feature, lang).unwrap_or_default();
     let index_place_text = place_of(bar.feature, lang);
     let with_place = |keys| match place_text.as_str() {
@@ -168,6 +178,7 @@ pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
     let line = match (bar.failure, bar.notice) {
         (Some(failure), _) => PageStatusLine::Failure(failure),
         (None, Some(notice)) => PageStatusLine::Notice(notice),
+        (None, None) if bar.handle_keys => PageStatusLine::Keys(&handle_keys),
         (None, None) if simple_look_keys.is_some() => {
             with_applies(simple_look_keys.as_deref().unwrap_or_default())
         }

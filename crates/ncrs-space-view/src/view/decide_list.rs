@@ -90,7 +90,7 @@ pub fn hermes<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Messag
         palette,
     ));
     container(block)
-        .padding([spacing::M, spacing::XXL])
+        .padding([spacing::M, spacing::PAGE_INSET])
         .width(Length::Fill)
         .into()
 }
@@ -115,7 +115,7 @@ fn item_row<'a>(
             color: theme::space::decide(),
             dimmed: !is_chosen,
             cursor: is_cursor,
-            focused: pane.area() == DecideArea::List,
+            focused: pane.shows_focus(DecideArea::List),
             on_press: Some(decide(DecideMessage::RowPressed(path.clone()))),
             on_toggle: Some(decide(DecideMessage::RowToggled(path.clone()))),
         },
@@ -147,7 +147,7 @@ fn group_view<'a>(
             open: is_open,
             check,
             dimmed: check == Check::Off,
-            focused: head_cursor && pane.area() == DecideArea::List,
+            focused: head_cursor && pane.shows_focus(DecideArea::List),
             on_toggle: decide(DecideMessage::HeadToggled(group.kind)),
             on_check: decide(DecideMessage::GroupToggled(group.kind)),
         },
@@ -169,7 +169,7 @@ fn group_view<'a>(
                     ),
                     size_compact_gb(bytes, ctx.lang),
                     at_more,
-                    at_more && pane.area() == DecideArea::List,
+                    at_more && pane.shows_focus(DecideArea::List),
                     decide(DecideMessage::MoreOpened(group.kind)),
                     ctx.palette,
                 ),
@@ -188,7 +188,7 @@ fn groups<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             ""
         };
         return container(page_line(note, font_size::BODY, ctx.palette.dim_text))
-            .padding(spacing::XXL)
+            .padding(spacing::PAGE_INSET)
             .into();
     }
     let biggest_group = pane
@@ -252,7 +252,7 @@ pub fn folder_line<'a>(
         .spacing(spacing::L)
         .align_y(alignment::Vertical::Center),
     )
-    .padding([spacing::M, spacing::XXL])
+    .padding([spacing::M, spacing::PAGE_INSET])
     .width(Length::Fill)
     .into()
 }

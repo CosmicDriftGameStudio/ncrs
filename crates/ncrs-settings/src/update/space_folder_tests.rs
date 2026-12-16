@@ -78,6 +78,8 @@ fn send(settings: &mut Settings, path: &Path, message: SettingsMessage) -> usize
         git_shortcuts: Vec::new(),
         mail_secrets: Arc::new(ncrs_mail::InMemoryMailSecrets::new()),
         services: services(),
+        window_width: 1200.0,
+        nav_width: None,
     };
     let (task, _) = update(settings, Message::Settings(message), &ctx);
     task.units()

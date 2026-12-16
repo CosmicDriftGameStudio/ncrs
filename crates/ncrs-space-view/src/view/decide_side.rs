@@ -10,7 +10,7 @@ use ncrs_ui_kit::decide_row::{side_head, side_row, SideLook, SideRow};
 use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
-use ncrs_ui_kit::theme::{self, spacing};
+use ncrs_ui_kit::theme::spacing;
 
 use super::list::group_color;
 use crate::ctx::ViewCtx;
@@ -66,7 +66,7 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
                     fraction: row.bytes as f32 / biggest.max(1) as f32,
                     color: group_color(group, palette),
                     look,
-                    focused: pane.area() == DecideArea::Side && row.path == pane.side_cursor(),
+                    focused: pane.shows_focus(DecideArea::Side) && row.path == pane.side_cursor(),
                     on_press: Some(Message::Decide(DecideMessage::SidePressed(
                         row.path.clone(),
                     ))),
@@ -82,9 +82,11 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
             Padding::ZERO,
         ))
         .height(Length::Fill),
-        theme::horizontal_rule(palette.border_inactive),
         container(kit::dim(ctx.lang.text(Msg::SpaceDecideNote), palette))
-            .padding(spacing::XL)
+            .padding(Padding {
+                left: spacing::PAGE_INSET,
+                ..Padding::new(spacing::PANE_INSET)
+            })
             .width(Length::Fill),
     ]
     .into()
@@ -113,7 +115,7 @@ fn merged_worktrees<'a>(
             fraction: (bytes as f32 / biggest.max(1) as f32).min(1.0),
             color: group_color(Group::Worktrees, ctx.palette),
             look: SideLook::Normal,
-            focused: pane.area() == DecideArea::Side
+            focused: pane.shows_focus(DecideArea::Side)
                 && state
                     .group_rows(Group::Worktrees)
                     .any(|row| row.path == pane.side_cursor()),

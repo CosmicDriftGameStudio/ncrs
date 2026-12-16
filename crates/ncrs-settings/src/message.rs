@@ -188,6 +188,8 @@ pub enum SettingsMessage {
     ChooseFileListTags,
     Close,
     Select(SettingsFeature),
+    /// The bar between the list of pages and the page.
+    Split(ncrs_ui_kit::splitter::SplitMessage<crate::panes::Split>),
     /// A key of the keyboard focus; the app turns it into a step.
     FocusKey(crate::focus::FocusKey),
     /// Where the keyboard is now.

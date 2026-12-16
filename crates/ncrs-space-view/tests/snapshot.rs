@@ -20,12 +20,15 @@ mod ui_tests {
     use ncrs_i18n::Language;
     use ncrs_space::decide::{DownloadGroups, DownloadItem, DuplicateSet, Matched};
     use ncrs_space::{InstalledApp, VersionRelation};
-    use ncrs_space_view::{view, Ctx, DecideMessage, Message, SpaceKeys, State, ViewCtx};
+    use ncrs_space_view::{
+        view, Ctx, DecideMessage, Message, SavedPanes, SpaceKeys, State, ViewCtx,
+    };
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
     use crate::common::{
-        board_run_rows, board_scan, ctx, log_lines, log_of, now, path, send, tab, GB, HOME,
+        board_run_rows, board_scan, crowded_scan, ctx, log_lines, log_of, now, path, result_tab,
+        send, tab, GB, HOME,
     };
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
@@ -35,12 +38,22 @@ mod ui_tests {
         app: &Ctx,
         ask: impl FnOnce(&mut Simulator<'_, Message>) -> R,
     ) -> R {
+        with_simulator_sized(state, app, WINDOW, ask)
+    }
+
+    fn with_simulator_sized<R>(
+        state: &State,
+        app: &Ctx,
+        window: Size,
+        ask: impl FnOnce(&mut Simulator<'_, Message>) -> R,
+    ) -> R {
         let palette = ThemePreset::Cosmic.palette();
         let keys = SpaceKeys::defaults_for(true);
         let ctx = ViewCtx {
+            panes: app.panes,
             lang: Language::German,
             palette: &palette,
-            window: WINDOW,
+            window,
             keys: &keys,
             home: Path::new(HOME),
             now: now(),
@@ -60,7 +73,7 @@ mod ui_tests {
                 default_font: ncrs_ui_kit::APP_FONT,
                 ..iced::Settings::default()
             },
-            WINDOW,
+            window,
             view(state, ctx).map(|message: Message| message),
         );
         ask(&mut simulator)
@@ -190,17 +203,8 @@ mod ui_tests {
         ));
     }
 
-    #[test]
-    fn space_decide_pane() {
-        let mut app = ctx();
-        app.trash_can_purge = true;
-        let (mut state, _) = tab(board_scan(true), &app);
-        send(
-            &mut state,
-            Message::RowPressed(path(&format!("{HOME}/Downloads"))),
-            &app,
-        );
-        send(&mut state, Message::Enter, &app);
+    /// 60 entries of a Downloads folder, in the groups the decide pane shows.
+    fn downloads_groups() -> DownloadGroups {
         const MB: u64 = 1_000_000;
         let item = |name: &str, megabytes: u64, days: u64| DownloadItem {
             path: path(&format!("{HOME}/Downloads/{name}")),
@@ -248,7 +252,9 @@ mod ui_tests {
         let hetzner_invoice = {
             let mut set = copy_of("Rechnung-Hetzner-2026-10.pdf", 0, 25, "Rechnungen/2026");
             set.keep.size = 180_000;
-            set.extra[0].size = 180_000;
+            for twin in &mut set.extra {
+                twin.size = 180_000;
+            }
             set
         };
         let groups = DownloadGroups {
@@ -327,6 +333,21 @@ mod ui_tests {
                 .collect(),
             ..DownloadGroups::default()
         };
+        groups
+    }
+
+    #[test]
+    fn space_decide_pane() {
+        let mut app = ctx();
+        app.trash_can_purge = true;
+        let (mut state, _) = tab(board_scan(true), &app);
+        send(
+            &mut state,
+            Message::RowPressed(path(&format!("{HOME}/Downloads"))),
+            &app,
+        );
+        send(&mut state, Message::Enter, &app);
+        let groups = downloads_groups();
         send(
             &mut state,
             Message::Decide(DecideMessage::Loaded {
@@ -477,6 +498,53 @@ mod ui_tests {
     }
 
     #[test]
+    fn space_result_with_the_hermes_pane_and_the_log_dragged_large() {
+        let mut app = ctx();
+        app.panes = SavedPanes {
+            side: None,
+            detail: Some(760),
+            log: Some(420),
+        };
+        let state = result_tab(&app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-result-panes-large"
+        ));
+    }
+
+    #[test]
+    fn space_decide_with_both_side_panes_dragged_large() {
+        let mut app = ctx();
+        app.panes = SavedPanes {
+            side: Some(520),
+            detail: Some(620),
+            log: None,
+        };
+        let (mut state, _) = tab(crowded_scan(true), &app);
+        send(
+            &mut state,
+            Message::RowPressed(path(&format!("{HOME}/Downloads"))),
+            &app,
+        );
+        send(&mut state, Message::Enter, &app);
+        send(
+            &mut state,
+            Message::Decide(DecideMessage::Loaded {
+                folder: path(&format!("{HOME}/Downloads")),
+                groups: Box::new(downloads_groups()),
+            }),
+            &app,
+        );
+        send(&mut state, Message::Down, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-decide-panes-large"
+        ));
+    }
+
+    #[test]
     fn space_finished_dense() {
         let app = ctx();
         let (mut state, _) = tab(dense_scan(), &app);
@@ -496,6 +564,32 @@ mod ui_tests {
             &app,
             "tests/snapshots/space-finished-dense-open"
         ));
+    }
+
+    #[test]
+    fn the_list_of_a_result_is_exactly_its_minimum_after_the_log_is_pulled_all_the_way_up() {
+        let mut app = ctx();
+        app.panes = SavedPanes {
+            log: Some(u16::MAX),
+            ..app.panes
+        };
+        let state = result_tab(&app);
+        for window in [WINDOW, Size::new(1100.0, 700.0), Size::new(900.0, 560.0)] {
+            let list = with_simulator_sized(&state, &app, window, |simulator| {
+                simulator
+                    .find(iced::widget::Id::new(ncrs_space_view::LIST_ID))
+                    .unwrap()
+                    .bounds()
+                    .height
+            });
+            // The log took all it may: the list is at its minimum, not smaller (the room the page
+            // keeps besides the list is too small) and not bigger (it is too large).
+            let minimum = ncrs_ui_kit::theme::size::MIDDLE_MIN_ROWS;
+            assert!(
+                (minimum..minimum + 1.0).contains(&list),
+                "the list is {list} px high at {window:?}, it should be {minimum}"
+            );
+        }
     }
 
     #[test]
@@ -565,6 +659,7 @@ mod measuring_summary {
         let palette = ThemePreset::Cosmic.palette();
         let keys = SpaceKeys::defaults_for(true);
         let view_ctx = ViewCtx {
+            panes: ncrs_space_view::SavedPanes::default(),
             lang: Language::German,
             palette: &palette,
             window: Size::new(1740.0, 1130.0),

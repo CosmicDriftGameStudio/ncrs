@@ -42,6 +42,9 @@ pub struct Ctx<'a> {
     /// Where the passwords and sign-ins of the mailboxes are kept.
     pub mail_secrets: Arc<dyn MailSecrets>,
     pub services: Services,
+    pub window_width: f32,
+    /// The saved width of the list of pages.
+    pub nav_width: Option<u16>,
 }
 
 /// The downloads, which the tests of the app replace by fakes.

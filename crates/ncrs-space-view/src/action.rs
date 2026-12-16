@@ -29,6 +29,8 @@ pub enum Action {
     },
     /// Undo the last trash run of the tab; the answer comes back as `DecideMessage::Undone`.
     UndoTrash,
+    /// A bar was dragged, nudged or reset: the app saves the size.
+    PaneResized(ncrs_ui_kit::splitter::Resized<crate::panes::Split>),
     /// Nothing is left to leave with Esc: the app may close the tab.
     Closed,
 }

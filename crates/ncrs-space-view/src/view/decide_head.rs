@@ -172,7 +172,7 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
         .spacing(spacing::XL)
         .align_y(alignment::Vertical::Center),
     )
-    .padding([spacing::M, spacing::XXL])
+    .padding([spacing::M, spacing::PAGE_INSET])
     .width(Length::Fill)
     .into()
 }

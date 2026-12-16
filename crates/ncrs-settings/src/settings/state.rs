@@ -183,6 +183,8 @@ pub struct SettingsState {
     pub notes: NotesPage,
     /// The sections, the question and the color picker of the Appearance page.
     pub look: crate::look::LookState,
+    /// The bar between the list of pages and the page.
+    pub split: ncrs_ui_kit::splitter::SplitState<crate::panes::Split>,
 }
 
 /// Why the value of a field was not written.
@@ -264,6 +266,7 @@ impl SettingsState {
             usage_problem: None,
             notes: NotesPage::default(),
             look: crate::look::LookState::default(),
+            split: ncrs_ui_kit::splitter::SplitState::default(),
         }
     }
 

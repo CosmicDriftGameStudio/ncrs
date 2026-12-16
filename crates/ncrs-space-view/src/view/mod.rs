@@ -16,7 +16,7 @@ mod pane;
 mod result;
 mod rules;
 
-use iced::widget::{column, stack};
+use iced::widget::{column, container, stack};
 use iced::{Element, Length, Point};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
@@ -27,22 +27,41 @@ use ncrs_ui_kit::popup_menu::{
     RightPress, RowAnchor, POPUP_MENU_WIDTH,
 };
 use ncrs_ui_kit::size_row::SIZE_ROW_COMPACT;
-use ncrs_ui_kit::theme::{self, size};
+use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
+use ncrs_ui_kit::theme::size;
 
 use crate::confirm::ConfirmKind;
 use crate::ctx::ViewCtx;
 use crate::menu::menu_items;
 use crate::message::Message;
+use crate::panes::{log_room, Split};
 use crate::rows::Item;
 use crate::shortcuts::Shortcut;
 use crate::state::State;
 
 /// Where the menu opens horizontally; its height follows the row of the cursor.
 const MENU_X: f32 = 280.0;
-/// The head with its rule above the list.
-const LIST_TOP: f32 = 32.0 + 1.0;
+/// The head above the list.
+const LIST_TOP: f32 = 32.0;
 /// The status bar.
-const BELOW_LIST: f32 = 22.0;
+const BELOW_LIST: f32 = size::STATUS_BAR;
+
+/// The bar of `split`, with the keyboard focus drawn when it has the keys.
+fn bar_between<'a>(split: Split, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let axis = match split {
+        Split::Side | Split::Detail => Axis::Columns,
+        Split::Log => Axis::Rows,
+    };
+    handle(
+        &state.split,
+        split,
+        axis,
+        state.bar_in_focus() == Some(split),
+        Message::Split,
+        ctx.lang,
+        ctx.palette,
+    )
+}
 
 /// The title of the tab.
 pub fn tab_title(ctx: ViewCtx<'_>) -> String {
@@ -99,7 +118,7 @@ fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
             } else {
                 LIST_TOP + size::SUMMARY_HEAD
             },
-            below_list: BELOW_LIST,
+            below_list: BELOW_LIST + log_room(state, ctx.window, ctx.panes),
             row_height: SIZE_ROW_COMPACT,
             row_offset: content_top,
             scroll: state.list_scroll,
@@ -180,9 +199,19 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .iter()
         .map(|(key, msg)| (key.as_str(), ctx.lang.text(*msg)))
         .collect();
-    let line = match state.failure() {
-        Some(failure) => PageStatusLine::Failure(failure),
-        None => PageStatusLine::Keys(&labelled),
+    let bar_hint = state.bar_in_focus().map(|bar| {
+        fill_template(
+            ctx.lang.text(match bar {
+                Split::Log => Msg::SplitterStatusRows,
+                Split::Side | Split::Detail => Msg::SplitterStatus,
+            }),
+            &[("{escape}", ctx.lang.text(Msg::SplitterEscapeBack))],
+        )
+    });
+    let line = match (state.failure(), bar_hint.as_deref()) {
+        (Some(failure), _) => PageStatusLine::Failure(failure),
+        (None, Some(hint)) => PageStatusLine::Hint(hint),
+        (None, None) => PageStatusLine::Keys(&labelled),
     };
     let right = chosen_text(state, ctx).or_else(|| Some(head::status_info(state, ctx)));
     let mode = if state.confirm().is_some() {
@@ -206,23 +235,25 @@ fn chosen_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
 }
 
 fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let palette = ctx.palette;
     if let Some(pane) = state.decide() {
         return decide::view(pane, state, ctx);
     }
     if state.show_rules() {
         return rules::view(ctx);
     }
-    let mut page = column![
-        head::view(state, ctx),
-        theme::horizontal_rule(palette.border_inactive),
-    ];
+    let mut top = column![head::view(state, ctx)];
     if let Some(running) = state.running() {
-        page = page.push(result::running_banner(running, ctx));
+        top = top.push(result::running_banner(running, ctx));
     } else if let Some(done) = state.result() {
-        page = page.push(result::banner(state, done, ctx));
+        top = top.push(result::banner(state, done, ctx));
     } else {
-        page = page.push(result::summary(state, ctx));
+        top = top.push(result::summary(state, ctx));
+    }
+    let mut page = column![];
+    if state.result().is_some() {
+        page = page.push(container(top).height(crate::panes::RESULT_TOP));
+    } else {
+        page = page.push(top);
     }
     page = page.push(list::view(state, ctx));
     if let Some(done) = state.result() {
@@ -232,13 +263,21 @@ fn body<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let page = column![
+    let plain = column![
         column![body(state, ctx)].height(Length::Fill),
         status_bar(state, ctx)
     ]
     .width(Length::Fill)
     .height(Length::Fill);
     // The page stays the first layer whatever lies over it, so the list keeps its scroll.
+    let page = with_split_layer(
+        plain,
+        &state.split,
+        Message::Split,
+        None,
+        ctx.lang,
+        ctx.palette,
+    );
     let mut layers = stack![page];
     if let Some(ask) = state.confirm() {
         layers = layers.push(scrim(confirm::dialog(ask, state, ctx)));
