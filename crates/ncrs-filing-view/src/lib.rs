@@ -11,6 +11,7 @@ pub mod keys;
 pub mod left;
 pub mod mail;
 pub mod message;
+pub mod panes;
 pub mod question;
 pub mod right;
 pub mod run;
@@ -26,6 +27,7 @@ pub use ctx::{Ctx, ViewCtx};
 pub use keys::{filing_key, key_facts, KeyFacts};
 pub use mail::{open_mail, BlockedAccount, MailMessage, MailSession, Server};
 pub use message::Message;
+pub use panes::Bar;
 pub use state::{
     busy_source, is_open, is_running, question_is_open, stop, tab_title, Change, Link, Outcome,
     Row, Session, State,

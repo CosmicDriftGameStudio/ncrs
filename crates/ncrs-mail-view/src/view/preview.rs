@@ -474,7 +474,7 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
     let palette = ctx.palette;
     let Some(item) = state.current() else {
         return container(kit::dim(ctx.lang.text(Msg::MailViewPreviewEmpty), palette))
-            .padding(spacing::L)
+            .padding(spacing::PANE_INSET)
             .into();
     };
     let body = state.body();
@@ -541,23 +541,22 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
             palette,
         ));
     }
-    page = page.push(column![
-        mail_header(
-            MailHeader {
-                subject: &item.subject,
-                facts,
-                state: body
-                    .and_then(|loaded| loaded.filing.as_ref())
-                    .filter(|filing| filing.filed_at.is_some())
-                    .map(|filing| state_box(state, filing.rule.is_some(), ctx)),
-                attachments_title: &state.shown.attachments_title,
-                attachments,
-            },
-            palette,
-        ),
-        theme::horizontal_rule(palette.border_inactive),
-    ]);
-    let mut text_block = Column::new().spacing(spacing::M).padding(spacing::L);
+    page = page.push(column![mail_header(
+        MailHeader {
+            subject: &item.subject,
+            facts,
+            state: body
+                .and_then(|loaded| loaded.filing.as_ref())
+                .filter(|filing| filing.filed_at.is_some())
+                .map(|filing| state_box(state, filing.rule.is_some(), ctx)),
+            attachments_title: &state.shown.attachments_title,
+            attachments,
+        },
+        palette,
+    ),]);
+    let mut text_block = Column::new()
+        .spacing(spacing::HEAD_GAP)
+        .padding(spacing::PANE_INSET);
     if big {
         text_block = text_block
             .push(actions(ctx))
@@ -614,7 +613,7 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
     column![
         container(scrolled).height(Length::Fill),
         container(kit::dim(ctx.lang.text(Msg::MailViewPreviewHint), palette))
-            .padding(Padding::from([spacing::M, spacing::L])),
+            .padding(Padding::from([spacing::HEAD_GAP, spacing::PANE_INSET])),
     ]
     .into()
 }

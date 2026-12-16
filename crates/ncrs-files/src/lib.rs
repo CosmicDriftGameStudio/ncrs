@@ -42,6 +42,7 @@ pub mod panel;
 pub mod panel_drag;
 pub mod panel_history;
 pub mod panel_totals;
+pub mod panes;
 pub mod path_field;
 pub mod platform;
 pub mod reload;
@@ -65,6 +66,7 @@ pub use mail_box::{
 pub use mail_origin::{MailFiled, MailOrigin, MailReceived, MailSent};
 pub use menu_message::MenuMessage;
 pub use message::PanelMessage;
+pub use panes::Bar;
 pub use state::Panels;
 pub use update::update;
 pub use view::view;

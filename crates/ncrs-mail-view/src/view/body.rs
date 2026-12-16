@@ -2,7 +2,7 @@
 //! or the source, and the table of the sender's earlier mails.
 
 use iced::widget::{column, container};
-use iced::{Element, Length, Padding};
+use iced::{Element, Length};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::format::day_in;
 use ncrs_ui_kit::hermes_state::HermesFileState;
@@ -78,7 +78,7 @@ pub(in crate::view) fn text<'a>(
         }
     }
     container(block)
-        .padding(Padding::from([spacing::L, spacing::XXL]))
+        .padding(spacing::PAGE_INSET)
         .width(Length::Fill)
         .into()
 }

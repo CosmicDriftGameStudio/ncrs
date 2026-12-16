@@ -421,7 +421,7 @@ fn attachment_row<'a>(
     ctx: ViewCtx<'a>,
 ) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
-    let row_width = (ctx.window.width - 1.0) / 2.0 - 2.0 * spacing::L - CROSS_WIDTH;
+    let row_width = ctx.list_width - 2.0 * spacing::L - CROSS_WIDTH;
     let (name_share, detail_share) = if file.filed_in.is_some() {
         (NAME_PORTION, DETAIL_PORTION)
     } else {
@@ -660,17 +660,17 @@ pub fn page<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Elemen
             ),
         ));
     }
-    content = content
-        .push(theme::horizontal_rule(palette.border_inactive))
-        .push(
-            row![
-                dim_small(form.key_hint(), palette),
-                Space::new().width(Length::Fill),
-                dim_small(form.drafts_hint(), palette),
-            ]
-            .align_y(alignment::Vertical::Center),
-        );
-    let padded = container(content).padding(spacing::L).width(Length::Fill);
+    content = content.push(
+        row![
+            dim_small(form.key_hint(), palette),
+            Space::new().width(Length::Fill),
+            dim_small(form.drafts_hint(), palette),
+        ]
+        .align_y(alignment::Vertical::Center),
+    );
+    let padded = container(content)
+        .padding(spacing::PANE_INSET)
+        .width(Length::Fill);
     page_scroll_padded(SCROLL_ID, padded.into(), Padding::ZERO).map(Message::Compose)
 }
 

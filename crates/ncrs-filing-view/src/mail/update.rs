@@ -48,6 +48,7 @@ pub fn open_mail(state: &mut State, source: MailSortSource, ctx: &Ctx) -> Task<M
     let mut session = MailSession::new(source, ctx.mail_accounts.clone());
     let task = plan_again(&mut session, ctx);
     state.mail = Some(session);
+    state.bar_has_focus = false;
     task
 }
 

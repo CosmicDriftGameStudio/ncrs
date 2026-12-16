@@ -63,6 +63,7 @@ pub fn open(state: &mut State, source: SortSource, once: bool, ctx: &Ctx) -> Tas
         return Task::none();
     }
     crate::state::stop(state);
+    state.bar_has_focus = false;
     state.mail = None;
     let mut session = Session::new(source, once);
     // What is known is shown at once; the rest is read after that.
@@ -90,6 +91,22 @@ fn decide_when_idle(session: &mut Session, ctx: &Ctx) -> Task<Message> {
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
+    if let Message::Split(bar) = message {
+        let pane = crate::panes::left_pane(ctx.window_width, ctx.saved_left);
+        let resized = state.split.update(bar, |_| pane);
+        return (Task::none(), resized.map(Action::PaneResized));
+    }
+    match message {
+        Message::ToggleBar => {
+            state.bar_has_focus = !state.bar_has_focus;
+            return nothing();
+        }
+        Message::QuestionLeave if state.bar_has_focus => {
+            state.bar_has_focus = false;
+            return nothing();
+        }
+        _ => {}
+    }
     if state.mail.is_some() {
         return mail::update(state, message, ctx);
     }
@@ -744,6 +761,7 @@ fn cancel(state: &mut State) -> Step {
         }
     }
     crate::state::stop(state);
+    state.bar_has_focus = false;
     state.session = None;
     (Task::none(), Some(Action::Close))
 }

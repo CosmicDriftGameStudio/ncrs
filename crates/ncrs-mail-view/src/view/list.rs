@@ -158,9 +158,9 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     .into()
 }
 
-/// The list takes half the window, less the rule between the panels.
+/// The width of the panel the list stands in.
 fn list_panel_width(ctx: ViewCtx<'_>) -> f32 {
-    (ctx.window.width - 1.0) / 2.0
+    ctx.list_width
 }
 
 /// The open folder is a source of the filing that is not paused.

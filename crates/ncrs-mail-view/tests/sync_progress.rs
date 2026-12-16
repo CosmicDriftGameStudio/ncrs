@@ -79,6 +79,8 @@ fn the_head_line_counts_the_folder_the_account_and_the_new_mails() {
         lang: Language::German,
         palette: &palette,
         window: Size::new(1740.0, 1130.0),
+        list_width: 869.5,
+        other_width: 869.5,
         keys: &keys,
         now: now(),
         since: since(),

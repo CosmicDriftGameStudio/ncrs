@@ -9,6 +9,8 @@ use ncrs_fs::{ReadError, SortColumn, SortKey};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PanelMessage {
+    /// The bar between the panels: pressed, dragged, nudged or reset.
+    Split(ncrs_ui_kit::splitter::SplitMessage<crate::panes::Bar>),
     /// Result of an async directory read.
     DirectoryLoaded {
         side: PanelSide,

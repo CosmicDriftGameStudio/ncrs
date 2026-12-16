@@ -4,9 +4,14 @@ use std::path::PathBuf;
 
 use ncrs_index::{BatchId, DocumentId, RuleId, TargetId};
 use ncrs_intake::LocationTransfer;
+use ncrs_ui_kit::splitter::Resized;
+
+use crate::panes::Bar;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
+    /// The user set the left half to another width, or back to half.
+    PaneResized(Resized<Bar>),
     /// The tab is to go.
     Close,
     /// Ask the user for a folder, starting in `start`, and answer with

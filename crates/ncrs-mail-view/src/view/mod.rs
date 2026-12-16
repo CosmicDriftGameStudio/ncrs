@@ -364,9 +364,9 @@ pub fn read_view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message>
 
 fn panels<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     row![
-        list_view(state, ctx),
+        container(list_view(state, ctx)).width(ctx.list_width),
         theme::vertical_rule(ctx.palette.border_inactive),
-        side_other(state, ctx),
+        container(side_other(state, ctx)).width(Length::Fill),
     ]
     .height(Length::Fill)
     .into()

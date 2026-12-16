@@ -74,6 +74,8 @@ pub struct Ctx<'a> {
     /// Rows that fit into a panel.
     pub visible_rows: usize,
     pub window_size: Size,
+    /// The width the user dragged the left panel to.
+    pub left_panel_width: Option<u16>,
     pub modifiers: Modifiers,
     /// Whether the held modifiers turn a click into a right click.
     pub is_context_click: bool,

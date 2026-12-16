@@ -6,7 +6,6 @@ use iced::Point;
 use ncrs_core::{Column, PanelSide};
 use ncrs_ui_kit::column_header::{ColumnSpan, HeaderDrag};
 use ncrs_ui_kit::splitter::Pane;
-use ncrs_ui_kit::theme::spacing;
 
 use crate::panel_drag::DRAG_THRESHOLD;
 
@@ -41,19 +40,6 @@ pub struct HeaderPress {
     pub column: Column,
     pub origin: Point,
     pub phase: HeaderPhase,
-}
-
-/// Width of one panel; the same split the app makes of the window.
-pub fn panel_width(window_width: f32) -> f32 {
-    (window_width - spacing::BORDER_WIDTH) / 2.0
-}
-
-/// Where the panel on `side` starts, counted from the left edge of the window.
-pub fn panel_left(side: PanelSide, window_width: f32) -> f32 {
-    match side {
-        PanelSide::Left => 0.0,
-        PanelSide::Right => panel_width(window_width) + spacing::BORDER_WIDTH,
-    }
 }
 
 /// The index among `spans` a title dropped with the pointer at `local_x`
@@ -97,9 +83,8 @@ impl HeaderPress {
     }
 
     /// The pointer moved to `position`. `spans` are the shown columns of the
-    /// panel as they lie now.
-    pub fn moved_to(&mut self, position: Point, spans: &[ColumnSpan], window_width: f32) {
-        let left = panel_left(self.side, window_width);
+    /// panel as they lie now; `left` is where the panel starts in the window.
+    pub fn moved_to(&mut self, position: Point, spans: &[ColumnSpan], left: f32) {
         match self.phase {
             HeaderPhase::Pressed => {
                 if self.origin.distance(position) < DRAG_THRESHOLD {
@@ -115,7 +100,7 @@ impl HeaderPress {
                     drop_before: 0,
                     before: None,
                 };
-                self.moved_to(position, spans, window_width);
+                self.moved_to(position, spans, left);
             }
             HeaderPhase::Reordering { grab_offset, .. } => {
                 let local_x = position.x - left;
@@ -281,11 +266,11 @@ mod tests {
         let spans = spans();
         let mut press =
             HeaderPress::pressed(PanelSide::Left, Column::Size, Point::new(320.0, 10.0));
-        press.moved_to(Point::new(322.0, 10.0), &spans, 1001.0);
+        press.moved_to(Point::new(322.0, 10.0), &spans, 0.0);
         assert_eq!(press.phase, HeaderPhase::Pressed);
         assert_eq!(press.view(), None);
 
-        press.moved_to(Point::new(100.0, 10.0), &spans, 1001.0);
+        press.moved_to(Point::new(100.0, 10.0), &spans, 0.0);
         let HeaderPhase::Reordering {
             grab_offset,
             drop_before,
@@ -303,15 +288,13 @@ mod tests {
     #[test]
     fn the_right_panel_counts_from_its_own_edge() {
         let spans = spans();
-        let window = 1001.0;
-        let left = panel_left(PanelSide::Right, window);
-        assert_eq!(left, 501.0);
+        let left = 501.0;
         let mut press = HeaderPress::pressed(
             PanelSide::Right,
             Column::Size,
             Point::new(left + 320.0, 10.0),
         );
-        press.moved_to(Point::new(left + 450.0, 10.0), &spans, window);
+        press.moved_to(Point::new(left + 450.0, 10.0), &spans, left);
         let Some(HeaderDrag::Reorder { drop_before, .. }) = press.view() else {
             panic!("expected a reorder");
         };
@@ -328,7 +311,7 @@ mod tests {
             100.0,
             pane,
         );
-        press.moved_to(Point::new(350.0, 10.0), &spans(), 1001.0);
+        press.moved_to(Point::new(350.0, 10.0), &spans(), 0.0);
         assert_eq!(
             press.view(),
             Some(HeaderDrag::Resize {
@@ -337,7 +320,7 @@ mod tests {
                 pointer_x: Some(350.0)
             })
         );
-        press.moved_to(Point::new(-5000.0, 10.0), &spans(), 1001.0);
+        press.moved_to(Point::new(-5000.0, 10.0), &spans(), 0.0);
         assert_eq!(
             press.view(),
             Some(HeaderDrag::Resize {
@@ -359,7 +342,7 @@ mod tests {
             100.0,
             pane,
         );
-        press.moved_to(Point::new(450.0, 10.0), &spans, 1001.0);
+        press.moved_to(Point::new(450.0, 10.0), &spans, 0.0);
         assert_eq!(
             press.view(),
             Some(HeaderDrag::Resize {
@@ -368,7 +351,7 @@ mod tests {
                 pointer_x: Some(450.0)
             })
         );
-        press.moved_to(Point::new(0.0, 10.0), &spans, 1001.0);
+        press.moved_to(Point::new(0.0, 10.0), &spans, 0.0);
         assert_eq!(
             press.view(),
             Some(HeaderDrag::Resize {

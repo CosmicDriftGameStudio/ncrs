@@ -21,6 +21,9 @@ pub struct Ctx {
     pub mail_accounts: Vec<(String, String)>,
     /// The user hid the explanation box of the plan.
     pub explanation_hidden: bool,
+    /// The width of the window and the width the user dragged the left half to.
+    pub window_width: f32,
+    pub saved_left: Option<u16>,
 }
 
 /// What `view` reads from the app.
@@ -33,4 +36,6 @@ pub struct ViewCtx<'a> {
     pub home: &'a Path,
     /// The explanation box of the plan is hidden; its link in the head brings it back.
     pub explanation_hidden: bool,
+    /// The width the user dragged the left half to.
+    pub saved_left: Option<u16>,
 }

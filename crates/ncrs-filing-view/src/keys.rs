@@ -4,8 +4,11 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_intake::LocationTransfer;
 
+use ncrs_ui_kit::splitter::{key_message, Axis, PaneSide};
+
 use crate::mail::MailMessage;
 use crate::message::Message;
+use crate::panes::Bar;
 use crate::state::State;
 
 /// What the keys read of the state of the tab.
@@ -26,6 +29,8 @@ pub struct KeyFacts {
     pub mail_question: bool,
     /// The mail at the bar has a taken name to answer: the digits choose.
     pub mail_taken: bool,
+    /// The bar between the halves has the keys.
+    pub bar: bool,
 }
 
 pub fn key_facts(state: &State) -> KeyFacts {
@@ -38,6 +43,7 @@ pub fn key_facts(state: &State) -> KeyFacts {
             mail_undo: mail.last_run.is_some() && !mail.is_busy(),
             mail_question: !mail.questions.is_empty(),
             mail_taken: mail.selected_asks_taken() && !mail.is_busy(),
+            bar: state.bar_has_focus,
             ..KeyFacts::default()
         };
     }
@@ -54,6 +60,7 @@ pub fn key_facts(state: &State) -> KeyFacts {
             mail_undo: false,
             mail_question: false,
             mail_taken: false,
+            bar: state.bar_has_focus,
         })
 }
 
@@ -69,6 +76,16 @@ pub fn filing_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<Me
     }
     if facts.renaming {
         return None;
+    }
+    if matches!(key.as_ref(), Key::Named(Named::Tab))
+        && (modifiers.is_empty() || modifiers == Modifiers::SHIFT)
+        && !facts.mail_question
+    {
+        return Some(Message::ToggleBar);
+    }
+    if facts.bar {
+        return key_message(Bar::Between, Axis::Columns, PaneSide::Start, key, modifiers)
+            .map(Message::Split);
     }
     if facts.mail_undo && modifiers == Modifiers::COMMAND && key.as_ref() == Key::Character("z") {
         return Some(Message::Mail(MailMessage::Undo));
