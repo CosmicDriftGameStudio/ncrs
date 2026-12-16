@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.6] — 2026-12-16
+
+### Fixed
+
+- Hermes: a folder switched to "Watch" left everything alone that was in it at
+  that moment, also what had come since you last filed it. Now Hermes catches up
+  on those files by itself; only older ones wait for the plan. Folders that are
+  watched already catch up at the next start. On a drive of its own, such as a
+  USB stick, everything already there still waits for the plan.
+
 ## [2.0.5] — 2026-12-16
 
 ### Fixed

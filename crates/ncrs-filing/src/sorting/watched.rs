@@ -1,7 +1,9 @@
 //! Filing from a watched source without being asked: only what one rule
-//! decides, and only files that came after the source was watched.
+//! decides, and only files that came after the user last filed the source, or
+//! after it was watched when that never happened.
 
 use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use ncrs_fs::transfer::Progress;
 use ncrs_index::{BatchKind, DocumentStatus, FileStamp, Index, ReviewReason, TargetId};
@@ -27,7 +29,8 @@ pub enum WatchedFiles {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WatchedReport {
     Skipped(WatchedSkip),
-    /// The first look at the source: what lies there stays there.
+    /// The first look at the source. The next one files what came since the
+    /// last run the user confirmed; the rest stays.
     BacklogRecorded {
         files: usize,
     },
@@ -142,7 +145,18 @@ pub fn watch_with<P: Progress>(
     if !targets_waiting.is_empty() {
         return Ok(WatchedReport::Waiting(targets_waiting));
     }
-    let new = match new_files(access, source, &root, files)? {
+    // Another drive can appear under the same path, and the last run says
+    // nothing about what is on that one.
+    let last_run = if own_volume == Some(true) {
+        None
+    } else {
+        access.with_index(|index| {
+            index
+                .last_confirmed_run_from(&source.path, &root)
+                .map_err(text)
+        })?
+    };
+    let new = match new_files(access, source, &root, files, last_run)? {
         Ok(new) => new,
         Err(err) => return Ok(waiting(err)),
     };
@@ -186,7 +200,7 @@ pub fn watch_with<P: Progress>(
 }
 
 /// The sources are taken stock of anew the next time they are watched: what
-/// came while nobody watched is not new.
+/// came while nobody watched is only new when it came after a confirmed run.
 pub fn forget_backlog(access: &SortingAccess, sources: &[PathBuf]) -> Result<(), String> {
     access.with_index(|index| {
         sources
@@ -249,6 +263,7 @@ fn new_files(
     source: &SortSource,
     root: &Path,
     files: &WatchedFiles,
+    last_run: Option<i64>,
 ) -> Result<Result<Vec<PathBuf>, ReadError>, String> {
     let wanted = match files {
         WatchedFiles::All => PlanFiles::All,
@@ -258,19 +273,36 @@ fn new_files(
         Ok(found) => found,
         Err(err) => return Ok(Err(err)),
     };
+    let now = SystemTime::now();
     let mut new = Vec::new();
     for file in found {
         let path = root.join(&file.relative);
-        let is_backlog = access.with_index(|index| {
-            index
-                .is_backlog(&source.path, &path, file.stamp)
-                .map_err(text)
-        })?;
-        if !is_backlog {
+        let is_new = came_since(last_run, file.stamp, now)
+            || !access.with_index(|index| {
+                index
+                    .is_backlog(&source.path, &path, file.stamp)
+                    .map_err(text)
+            })?;
+        if is_new {
             new.push(path);
         }
     }
     Ok(Ok(new))
+}
+
+/// ponytail: the modification time stands for the arrival. A file that kept an
+/// older one (unpacked, copied with its times) waits in the plan; the creation
+/// time would find more of them, but not every file system has one. A time in
+/// the future says nothing about the arrival, so the stock decides.
+fn came_since(last_run: Option<i64>, stamp: FileStamp, now: SystemTime) -> bool {
+    let Some(started_at) = last_run.and_then(|seconds| u64::try_from(seconds).ok()) else {
+        return false;
+    };
+    stamp.mtime <= now
+        && stamp
+            .mtime
+            .duration_since(UNIX_EPOCH)
+            .is_ok_and(|modified| modified.as_secs() >= started_at)
 }
 
 enum Step {
@@ -318,5 +350,29 @@ fn step(index: &Index, source: &SortSource, row: &PlanRow) -> Result<Step, Strin
             ask(ReviewReason::NoText)
         }
         _ => Ok(Step::Leave),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    #[test]
+    fn only_a_time_between_the_last_run_and_now_counts_as_come_since() {
+        let at = |seconds| UNIX_EPOCH + Duration::from_secs(seconds);
+        let came = |last_run, seconds| {
+            let stamp = FileStamp {
+                size: 1,
+                mtime: at(seconds),
+            };
+            came_since(last_run, stamp, at(200))
+        };
+
+        assert!(came(Some(100), 100) && came(Some(100), 200));
+        assert!(!came(Some(100), 99), "seen by the run");
+        assert!(!came(Some(100), 201), "a time in the future");
+        assert!(!came(None, 150), "never filed");
     }
 }

@@ -39,7 +39,10 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 mkdir -p "$dest"
+# Hugging Face answers 429 when several CI jobs ask at once; curl waits as long as
+# its Retry-After says, else doubles the pause.
 curl --proto '=https' --fail --silent --show-error --location \
+  --retry 6 --retry-max-time 600 \
   --max-filesize "$SIZE" \
   --output "$work/$NAME" \
   "$URL"

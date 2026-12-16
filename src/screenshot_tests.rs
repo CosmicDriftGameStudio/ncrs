@@ -263,19 +263,23 @@ fn compare_app() -> App {
     app.with_comparison_for_test(compared_showcase())
 }
 
-fn batch_rename_app() -> App {
-    let mut app = showcase_app();
+fn batch_rename_app(language: Language) -> App {
+    let mut app = localized(showcase_app(), language).in_language(language);
+    let (stem, pattern) = match language {
+        Language::German => ("urlaub", "Urlaub {date modified} {counter}{extension}"),
+        _ => ("holiday", "Holiday {date modified} {counter}{extension}"),
+    };
     app.activate_panel_for_test(PanelSide::Right);
     let photos: Vec<String> = (1..=12)
-        .map(|number| format!("holiday-{number:03}.jpg"))
+        .map(|number| format!("{stem}-{number:03}.jpg"))
         .collect();
     let downloads = app.panel_mut_for_test(PanelSide::Right);
-    let last = position_of(&downloads.entries, "holiday-003.jpg");
+    let last = position_of(&downloads.entries, &format!("{stem}-003.jpg"));
     let template = downloads
         .entries
         .get(last)
         .cloned()
-        .expect("holiday-003.jpg in the downloads panel");
+        .expect("the third photo in the downloads panel");
     for (offset, name) in photos.iter().skip(3).enumerate() {
         let mut photo = template.clone();
         photo.name = OsString::from(name);
@@ -289,7 +293,7 @@ fn batch_rename_app() -> App {
     }
     let _opened = app.update(Message::Panel(PanelMessage::RenameStart));
     let _typed = app.update(Message::from(ncrs_ops::OpsMessage::BatchRename(
-        BatchRenameMessage::PatternInput("Holiday {date modified} {counter}{extension}".to_owned()),
+        BatchRenameMessage::PatternInput(pattern.to_owned()),
     )));
     app
 }
@@ -564,13 +568,6 @@ mod tests {
         write_screenshot(&compare_app(), "compare.png");
 
         write_screenshot_to(
-            &batch_rename_app(),
-            OUTPUT_DIRECTORY,
-            FILING_WINDOW_SIZE,
-            "batch-rename.png",
-        );
-
-        write_screenshot_to(
             &own_server_app(),
             OUTPUT_DIRECTORY,
             FILING_WINDOW_SIZE,
@@ -586,12 +583,16 @@ mod tests {
             &page_app().showing_notes_for_test(pages.notes()),
             "notes.png",
         );
-        page(
-            &page_app().showing_monitor_for_test(monitor(FILING_WINDOW_SIZE)),
-            "monitor.png",
-        );
         for (suffix, language) in [("", Language::English), ("-de", Language::German)] {
             let in_language = || page_app().in_language(language);
+            page(
+                &batch_rename_app(language),
+                &format!("batch-rename{suffix}.png"),
+            );
+            page(
+                &in_language().showing_monitor_for_test(monitor(FILING_WINDOW_SIZE)),
+                &format!("monitor{suffix}.png"),
+            );
             page(
                 &in_language().showing_git_for_test(pages.git()),
                 &format!("git{suffix}.png"),

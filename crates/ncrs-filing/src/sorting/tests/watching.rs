@@ -1,5 +1,7 @@
 use ncrs_config::config::{PauseReason, SourceSetting};
-use ncrs_index::{BatchKind, DocumentStatus, JournalState, NewJournalItem, ReviewReason, Transfer};
+use ncrs_index::{
+    BatchKind, DocumentStatus, FileStamp, JournalState, NewJournalItem, ReviewReason, Transfer,
+};
 
 use super::*;
 use crate::execute::{open_run_batch, RunPlaces};
@@ -66,6 +68,76 @@ fn what_came_while_the_source_was_not_watched_stays() {
     assert!(meanwhile.exists());
     setup.write("Q1/new.txt", "acme Ref A2");
     assert_eq!(filed(&setup.watch_after_reading(&source)), 1);
+}
+
+#[test]
+fn what_came_after_the_last_confirmed_run_is_filed_even_before_watching() {
+    let setup = Setup::new();
+    setup.rule("t1", "acme", "Acme/{number}");
+    let source = setup.source("Q1", &["t1"]);
+    let left_behind = setup.write("Q1/old.txt", "acme Ref A1");
+    let confirmed = setup.write("Q1/confirmed.txt", "acme Ref A2");
+    let mut request = request_of(&source, &setup.plan(&source));
+    request.entries.retain(|entry| entry.path == confirmed);
+    run(&setup.access, &request, &mut Counting).unwrap();
+
+    // A file just written still counts as being written, so the run goes back instead.
+    setup.index(|index| {
+        index
+            .connection()
+            .execute_batch("UPDATE execution_batch SET started_at = started_at - 300")
+            .unwrap();
+    });
+
+    setup.write_at("Q1/since.txt", "acme Ref A3", 60);
+    let look = |own_volume| {
+        setup.plan(&source);
+        setup.watch_volume(
+            &source,
+            Volume {
+                is_mounted: |_: &Path| true,
+                is_own: move |_: &Path| Some(own_volume),
+            },
+        )
+    };
+    let first_look = WatchedReport::BacklogRecorded { files: 2 };
+    assert_eq!(look(true), first_look);
+    assert_eq!(filed(&look(true)), 0, "it may be another drive by now");
+    assert_eq!(look(false), first_look);
+    assert_eq!(filed(&look(false)), 1);
+    assert!(setup.path("T1/Acme/A3.txt").exists() && left_behind.exists());
+
+    // A run of the watcher does not make a file old that it had not read yet.
+    let late = setup.write_at("Q1/read_later.txt", "acme Ref A4", 60);
+    let stock = [&left_behind, &late].map(|path| {
+        let metadata = path.metadata().unwrap();
+        let stamp = FileStamp {
+            size: metadata.len(),
+            mtime: metadata.modified().unwrap(),
+        };
+        (path.clone(), stamp)
+    });
+    setup.index_mut(|index| {
+        index
+            .set_source_backlog(&source.path, &stock, Some(false))
+            .unwrap();
+    });
+    assert_eq!(filed(&look(false)), 1);
+    assert!(left_behind.exists() && !late.exists());
+}
+
+#[test]
+fn a_run_that_was_taken_back_is_not_filed_again() {
+    let setup = Setup::new();
+    setup.rule("t1", "acme", "Acme/{number}");
+    let source = setup.source("Q1", &["t1"]);
+    let file = setup.write("Q1/a.txt", "acme Ref A1");
+    let report = setup.run(&source).unwrap();
+    setup.access.undo(report.run.unwrap()).unwrap();
+
+    setup.watch_after_reading(&source);
+    assert_eq!(filed(&setup.watch(&source)), 0);
+    assert!(file.exists());
 }
 
 /// The app is closed and started again: only the index is left.
