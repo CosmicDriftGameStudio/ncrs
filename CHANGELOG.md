@@ -4,6 +4,41 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.5] — 2026-12-16
+
+### Fixed
+
+- Lines between two areas could be dragged in a few places only, stopped at
+  limits that made no sense and looked different everywhere. Every line between
+  two areas, in all tabs, can now be dragged: it looks the same, shows its size
+  while you drag, goes back with a double click, and ncrs remembers it. The
+  margins around lists, previews and side panes are the same everywhere too.
+- Git tab: with many local changes the list did not follow the chosen file, so
+  the lower ones could not be reached with the arrow keys.
+- Hermes: switching a source to "Watch" left the files already in the folder
+  where they were without saying so. The dialog now says it and offers "Save and
+  show plan" for them. The activity page names the folders and mailboxes being
+  watched, and its second view is called "Mail rules", which is what it counts.
+- Hermes: a source switched to "Watch" while its plan was open did not remember
+  what was in the folder. Files that arrived before the next start of ncrs then
+  counted as old and were never filed.
+- A copy in the background blocked everything else. Copying, packing, extracting
+  and deleting now wait in a queue that you can reorder, and start in order.
+- Copying to a full disk failed only after minutes. ncrs checks the free space
+  before it starts, and refuses files of 4 GiB and more for a FAT32 drive.
+- The progress of a copy to a USB stick ran ahead of the stick. It now shows what
+  has arrived there; single large files and archives show progress as well.
+- Linux: the drive menu lists mounts and plugged-in drives it missed before, the
+  installer works without curl, and keys that GNOME keeps for itself have
+  replacements: `Ctrl+F1`, `Ctrl+F2`, `Ctrl+Shift+F5` and `Ctrl+Shift+F`.
+- A new file in the folder no longer closes an open context menu.
+- "Later" on the question about documents without text put it off for good. ncrs
+  asks again at the next start, and the Index settings have a button for it.
+- Mail: replies stay in their thread, an unsent new mail is not dropped by `Esc`
+  without a question, and actions on a mail keep to the folder it lies in.
+- Git: discarding and stashing keep symbolic links and staged changes as they
+  were, and applying a stash is refused during an open merge.
+
 ## [2.0.4] — 2026-12-09
 
 ### Fixed
