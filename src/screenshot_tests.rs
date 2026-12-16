@@ -564,13 +564,6 @@ mod tests {
         write_screenshot(&compare_app(), "compare.png");
 
         write_screenshot_to(
-            &batch_rename_app(),
-            OUTPUT_DIRECTORY,
-            FILING_WINDOW_SIZE,
-            "batch-rename.png",
-        );
-
-        write_screenshot_to(
             &own_server_app(),
             OUTPUT_DIRECTORY,
             FILING_WINDOW_SIZE,
@@ -586,12 +579,16 @@ mod tests {
             &page_app().showing_notes_for_test(pages.notes()),
             "notes.png",
         );
-        page(
-            &page_app().showing_monitor_for_test(monitor(FILING_WINDOW_SIZE)),
-            "monitor.png",
-        );
         for (suffix, language) in [("", Language::English), ("-de", Language::German)] {
             let in_language = || page_app().in_language(language);
+            page(
+                &batch_rename_app().in_language(language),
+                &format!("batch-rename{suffix}.png"),
+            );
+            page(
+                &in_language().showing_monitor_for_test(monitor(FILING_WINDOW_SIZE)),
+                &format!("monitor{suffix}.png"),
+            );
             page(
                 &in_language().showing_git_for_test(pages.git()),
                 &format!("git{suffix}.png"),
