@@ -730,7 +730,9 @@ impl SettingsState {
             self.facts_requested = false;
         }
         self.file = Ok(Box::new(config.clone()));
-        self.changed += 1;
+        if !change.is_view_state() {
+            self.changed += 1;
+        }
     }
 
     /// Shows a failed write at the row of `change`. `false` when it has no

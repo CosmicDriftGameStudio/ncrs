@@ -7,6 +7,7 @@ use iced::Point;
 use ncrs_config::config;
 use ncrs_config::file_list_tags::FileListTags;
 use ncrs_config::keymap::Keymap;
+use ncrs_config::panes::PaneSizes;
 use ncrs_i18n::Language;
 use ncrs_ui_kit::splitter::{Resized, SplitMessage};
 use ncrs_ui_kit::theme::size;
@@ -15,7 +16,7 @@ use super::update;
 use crate::action::Action;
 use crate::ctx::{Ctx, Services};
 use crate::focus::{Area, Focus};
-use crate::message::{Message, SettingsMessage};
+use crate::message::{Message, SettingChange, SettingsMessage};
 use crate::panes::{nav_pane, Split, NAV_MIN, PAGE_MIN};
 use crate::settings::SettingsState;
 use crate::state::Settings;
@@ -151,4 +152,24 @@ fn a_click_on_the_page_takes_the_keys_from_the_handle_and_a_drag_of_it_keeps_the
         "font".to_owned(),
     )));
     assert_eq!(focus_area(&world), Area::Pages);
+}
+
+#[test]
+fn a_saved_bar_neither_hides_a_failed_write_nor_counts_as_a_changed_setting() {
+    let mut world = World::new();
+    world.settings.failure = Some("disk full".to_owned());
+    let mut answer = |change: SettingChange| {
+        let file = config::from_text("").unwrap();
+        world.send_message(Message::Settings(SettingsMessage::Written {
+            change,
+            result: Ok(Box::new(file)),
+        }));
+        let page = world.settings.page.as_ref().unwrap();
+        (world.settings.failure.is_some(), page.changed)
+    };
+    assert_eq!(
+        answer(SettingChange::Panes(PaneSizes::default())),
+        (true, 0)
+    );
+    assert_eq!(answer(SettingChange::FavouritesBar(false)), (false, 1));
 }

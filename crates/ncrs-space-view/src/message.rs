@@ -133,5 +133,5 @@ pub enum Message {
     NextStop,
     PreviousStop,
     /// An arrow with Shift: the big step of the bar that has the keys.
-    BarCoarse(crate::panes::Arrow),
+    BarCoarse(iced::keyboard::key::Named),
 }

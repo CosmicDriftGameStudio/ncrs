@@ -23,7 +23,7 @@ pub enum Split {
 }
 
 impl Split {
-    const fn axis(self) -> Axis {
+    pub const fn axis(self) -> Axis {
         match self {
             Self::Side | Self::Detail => Axis::Columns,
             Self::Log => Axis::Rows,
@@ -36,15 +36,6 @@ impl Split {
             Self::Detail | Self::Log => PaneSide::End,
         }
     }
-}
-
-/// An arrow with Shift held: the big step of the bar that has the keys.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Arrow {
-    Left,
-    Right,
-    Up,
-    Down,
 }
 
 /// The sizes the user dragged to, as the app remembers them.
@@ -274,15 +265,7 @@ pub fn bar_key(
         Message::Up => pressed(Named::ArrowUp, Modifiers::empty()),
         Message::Down => pressed(Named::ArrowDown, Modifiers::empty()),
         Message::First => pressed(Named::Home, Modifiers::empty()),
-        Message::BarCoarse(arrow) => pressed(
-            match arrow {
-                Arrow::Left => Named::ArrowLeft,
-                Arrow::Right => Named::ArrowRight,
-                Arrow::Up => Named::ArrowUp,
-                Arrow::Down => Named::ArrowDown,
-            },
-            Modifiers::SHIFT,
-        ),
+        Message::BarCoarse(arrow) => pressed(*arrow, Modifiers::SHIFT),
         Message::Last
         | Message::PageUp
         | Message::PageDown

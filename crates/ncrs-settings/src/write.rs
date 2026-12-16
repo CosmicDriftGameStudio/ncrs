@@ -67,7 +67,9 @@ pub fn write_setting(
         settings.failure = Some(ctx.lang.text(Msg::FilingSetupNoConfigPath).to_owned());
         return Task::none();
     };
-    settings.failure = None;
+    if !change.is_view_state() {
+        settings.failure = None;
+    }
     let written_path = config_path.clone();
     let written_change = change.clone();
     // Started only when the task runs, so writes chained one after the

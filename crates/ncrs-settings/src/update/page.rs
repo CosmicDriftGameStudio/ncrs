@@ -405,7 +405,9 @@ fn written(
 ) -> Task<Message> {
     match result {
         Ok(config) => {
-            settings.failure = None;
+            if !change.is_view_state() {
+                settings.failure = None;
+            }
             let mut keeping = Task::none();
             if let (SettingChange::MailAccounts(kept), Some(state)) =
                 (&change, settings.page.as_ref())

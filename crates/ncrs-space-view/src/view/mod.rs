@@ -27,7 +27,7 @@ use ncrs_ui_kit::popup_menu::{
     RightPress, RowAnchor, POPUP_MENU_WIDTH,
 };
 use ncrs_ui_kit::size_row::SIZE_ROW_COMPACT;
-use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
+use ncrs_ui_kit::splitter::{handle, with_split_layer};
 use ncrs_ui_kit::theme::size;
 
 use crate::confirm::ConfirmKind;
@@ -48,14 +48,10 @@ const BELOW_LIST: f32 = size::STATUS_BAR;
 
 /// The bar of `split`, with the keyboard focus drawn when it has the keys.
 fn bar_between<'a>(split: Split, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let axis = match split {
-        Split::Side | Split::Detail => Axis::Columns,
-        Split::Log => Axis::Rows,
-    };
     handle(
         &state.split,
         split,
-        axis,
+        split.axis(),
         state.bar_in_focus() == Some(split),
         Message::Split,
         ctx.lang,

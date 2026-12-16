@@ -9,7 +9,6 @@ use ncrs_config::keymap::{ChordTable, ChordTableError, TabActions};
 pub use ncrs_config::keymap::{Chord, KeyOverride};
 
 use crate::message::Message;
-use crate::panes::Arrow;
 use crate::shortcuts::Shortcut;
 
 /// Why `[keys.space]` cannot be applied: the place of the line in the overrides,
@@ -185,10 +184,9 @@ pub fn space_key(
     }
     if modifiers == Modifiers::SHIFT {
         return match key.as_ref() {
-            Key::Named(Named::ArrowLeft) => Some(Message::BarCoarse(Arrow::Left)),
-            Key::Named(Named::ArrowRight) => Some(Message::BarCoarse(Arrow::Right)),
-            Key::Named(Named::ArrowUp) => Some(Message::BarCoarse(Arrow::Up)),
-            Key::Named(Named::ArrowDown) => Some(Message::BarCoarse(Arrow::Down)),
+            Key::Named(
+                arrow @ (Named::ArrowLeft | Named::ArrowRight | Named::ArrowUp | Named::ArrowDown),
+            ) => Some(Message::BarCoarse(arrow)),
             _ => None,
         };
     }

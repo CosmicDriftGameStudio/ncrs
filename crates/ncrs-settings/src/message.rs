@@ -90,6 +90,13 @@ pub enum SettingChange {
     Locations(Vec<FilingLocation>),
 }
 
+impl SettingChange {
+    /// How a page looks, saved on its own while the user works; not a setting the user changed.
+    pub const fn is_view_state(&self) -> bool {
+        matches!(self, Self::GitView(_) | Self::Panes(_))
+    }
+}
+
 /// An edit on the Columns page. All but `Side` become a [`SettingChange::Columns`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnsEdit {
