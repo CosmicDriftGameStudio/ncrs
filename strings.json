@@ -18350,9 +18350,9 @@
     },
     {
       "key": "repos.remove",
-      "context": "Button, menu entry and command in the Repos tab: takes a repository, whose folder is gone, off the list.",
+      "context": "Button, menu entry and command in the Repos tab: takes a repository, whose folder is gone, off the list. At most 16 characters: the button sits in a narrow column.",
       "en": "Remove from list",
-      "de": "Aus der Liste entfernen"
+      "de": "Aus Liste nehmen"
     },
     {
       "key": "repos.open",
