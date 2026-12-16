@@ -68,6 +68,9 @@ pub fn open(state: &mut State, root: PathBuf, name: String, ctx: &Ctx) -> Task<M
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
+    if crate::panes::takes_the_keys_back(&message) {
+        state.area = state.area.off_the_bar();
+    }
     let before = file_views::middle(state);
     let (task, action) = dispatch(state, message, ctx);
     if file_views::middle(state) == before {

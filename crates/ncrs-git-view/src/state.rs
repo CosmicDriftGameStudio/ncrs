@@ -80,6 +80,16 @@ impl Area {
         }
     }
 
+    /// Where the keys go when a click or an action takes them from a bar: the list beside it.
+    pub const fn off_the_bar(self) -> Self {
+        match self {
+            Self::SidebarSplit => Self::Sidebar,
+            Self::DetailSplit => Self::Commits,
+            Self::UnstagedSplit | Self::CommitBoxSplit => Self::Detail,
+            Self::Sidebar | Self::Commits | Self::Detail => self,
+        }
+    }
+
     /// The splitter this area is, if it is one.
     pub const fn split(self) -> Option<Split> {
         match self {

@@ -38,10 +38,29 @@ fn saved_of(column: RepoColumn, widths: ReposColumnWidths) -> Option<u16> {
     }
 }
 
+/// The widths as shown beside the open clean-up pane: the remembered ones
+/// without the columns that are gone there, narrowed by [`fitted`] to the room
+/// the pane leaves.
+fn shown_beside_cleanup(
+    settings: &ReposSettings,
+    window_width: f32,
+    cleanup_room: f32,
+) -> RepoColumns {
+    let kept = RepoColumns {
+        changes: 0.0,
+        fetched: 0.0,
+        ..remembered(settings)
+    };
+    fitted(kept, window_width - cleanup_room)
+}
+
 /// What a column may be: the name grows with its right edge, the columns after
 /// the location with their left edge. The room is what the window leaves
 /// besides the other columns and the location at its minimum, less the clean-up
-/// pane with its bar (`cleanup_room`) while it is open.
+/// pane with its bar (`cleanup_room`) while it is open. Beside the pane the
+/// columns count with the widths shown there, and the one pressed starts from
+/// its shown width, so that a press moves nothing and a small window never
+/// changes what was saved.
 pub fn pane_of(
     column: RepoColumn,
     settings: &ReposSettings,
@@ -50,19 +69,8 @@ pub fn pane_of(
 ) -> Pane {
     let cleanup_open = cleanup_room.is_some();
     let standard = remembered(&ReposSettings::default());
-    let others = RepoColumns {
-        changes: if cleanup_open {
-            0.0
-        } else {
-            remembered(settings).changes
-        },
-        fetched: if cleanup_open {
-            0.0
-        } else {
-            remembered(settings).fetched
-        },
-        ..remembered(settings)
-    };
+    let shown = cleanup_room.map(|room| shown_beside_cleanup(settings, window_width, room));
+    let others = shown.unwrap_or_else(|| remembered(settings));
     let beside = [
         RepoColumn::Name,
         RepoColumn::Branch,
@@ -90,12 +98,16 @@ pub fn pane_of(
     } else {
         PaneSide::End
     };
-    Pane::column(
-        side,
-        standard.of(column),
-        saved_of(column, settings.columns),
-        max.max(size::COLUMN_MIN),
-    )
+    let saved = saved_of(column, settings.columns);
+    match shown {
+        Some(narrowed) => Pane::column(
+            side,
+            narrowed.of(column),
+            saved.map(|_| narrowed.of(column).round() as u16),
+            max.max(size::COLUMN_MIN),
+        ),
+        None => Pane::column(side, standard.of(column), saved, max.max(size::COLUMN_MIN)),
+    }
 }
 
 /// `remembered` with the one column of `resized` set to its dragged width, or
@@ -207,5 +219,43 @@ mod tests {
         let in_between = fitted(columns, list_min() + 100.0);
         assert!(in_between.branch >= BRANCH_MIN);
         assert!(in_between.standing < STANDING_CONTENT || in_between.name < columns.name);
+    }
+
+    #[test]
+    fn pressing_a_column_beside_the_cleanup_pane_moves_none_of_the_columns() {
+        use ncrs_ui_kit::splitter::{SplitMessage, SplitState};
+
+        let mut settings = ReposSettings::default();
+        settings.columns.name = Some(400);
+        settings.columns.branch = Some(400);
+        settings.columns.standing = Some(300);
+        let window = 1_400.0;
+        let room = Some(560.0 + size::SPLITTER);
+        let shown = fitted(
+            RepoColumns {
+                changes: 0.0,
+                fetched: 0.0,
+                ..remembered(&settings)
+            },
+            window - 560.0 - size::SPLITTER,
+        );
+        let columns = [RepoColumn::Name, RepoColumn::Branch, RepoColumn::Standing];
+        let pane = |column| pane_of(column, &settings, window, room);
+        for pressed in columns {
+            let mut state = SplitState::default();
+            state.update(SplitMessage::Pressed(pressed), pane);
+            for column in columns {
+                let moved = (state.size_of(column, pane(column)) - shown.of(column)).abs();
+                // The saved size is whole pixels, the shown one may be cut to a fraction.
+                assert!(
+                    moved <= 0.5,
+                    "{column:?} moved by {moved} while {pressed:?} is pressed"
+                );
+            }
+        }
+        assert!(
+            shown.name < 400.0 || shown.branch < 400.0,
+            "the window is too small for the saved widths"
+        );
     }
 }

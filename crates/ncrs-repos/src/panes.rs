@@ -7,6 +7,7 @@ use iced::Size;
 use ncrs_ui_kit::splitter::{key_message, Axis, Pane, PaneSide, SplitMessage};
 use ncrs_ui_kit::theme::{size, spacing};
 
+use crate::cleanup::CleanupMessage;
 use crate::message::Message;
 use crate::state::State;
 
@@ -168,5 +169,50 @@ pub fn bar_message(split: Split, message: &Message) -> Option<SplitMessage<Split
         split.side(),
         &Key::Named(named),
         modifiers,
+    )
+}
+
+/// A click on the page, or the key that opens something on it, takes the keys back from a bar.
+pub fn takes_the_keys_back(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::RowPressed(_)
+            | Message::RowToggled(_)
+            | Message::AllToggled
+            | Message::FavouriteClicked(_)
+            | Message::RowOpened(_)
+            | Message::RowRemoved(_)
+            | Message::GroupToggled(_)
+            | Message::OpenMenuAt(_)
+            | Message::FocusFilter
+            | Message::FilterChanged(_)
+            | Message::CloneOpen
+            | Message::Cleanup(
+                CleanupMessage::Open
+                    | CleanupMessage::CursorTo(_)
+                    | CleanupMessage::Toggle(_)
+                    | CleanupMessage::ToggleGroup(_)
+                    | CleanupMessage::FoldGroup(_)
+            )
+    )
+}
+
+/// Keys of the list that do nothing while a bar has the keys, so that the
+/// hidden cursor is not acted on (Enter would confirm a clean-up).
+pub const fn is_idle_with_bar(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::Enter
+            | Message::Mark
+            | Message::MarkAll
+            | Message::PageUp
+            | Message::PageDown
+            | Message::Last
+            | Message::ToggleFavouriteAtCursor
+            | Message::RemoveAtCursor
+            | Message::OpenMenuKey
+            | Message::ShowInFilesAtCursor
+            | Message::OpenTerminalAtCursor
+            | Message::CopyPathAtCursor
     )
 }

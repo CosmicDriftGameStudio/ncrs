@@ -293,31 +293,39 @@ pub fn bar_key(
     })
 }
 
-/// A click or a key of the page itself takes the keys back from a bar.
+/// Only the keys of a bar and what arrives on its own leave the keys on the bar. Any other
+/// message is a click or an action of the page itself, so the keys follow it; a list of the
+/// clicks would miss the next button.
 pub fn takes_the_keys_back(message: &Message) -> bool {
-    matches!(
+    use crate::decide::DecideMessage;
+    !matches!(
         message,
-        Message::RowPressed(_)
-            | Message::RowToggled(_)
-            | Message::HeadToggled(_)
-            | Message::HeadTicked(_)
-            | Message::SmallToggled(_)
-            | Message::SmallTicked(_)
-            | Message::ExpandWorktrees
-            | Message::ExpandBuilds
-            | Message::LogToggled
-            | Message::RowOpened(_)
-            | Message::OpenDecide(_)
-            | Message::OpenMenuAt(_)
-            | Message::FocusFilter
-            | Message::ShowRules
+        Message::Up
+            | Message::Down
+            | Message::PageUp
+            | Message::PageDown
+            | Message::First
+            | Message::Last
+            | Message::Left
+            | Message::Right
+            | Message::Toggle
+            | Message::Enter
+            | Message::Escape
+            | Message::OpenMenuKey
+            | Message::BarCoarse(_)
+            | Message::Split(_)
+            | Message::NextStop
+            | Message::PreviousStop
+            | Message::ListScrolled(_)
+            | Message::ScanProgress { .. }
+            | Message::ScanFound { .. }
+            | Message::Scanned { .. }
+            | Message::RunProgress { .. }
+            | Message::RunRow { .. }
+            | Message::RunFinished(_)
+            | Message::LogRead(_)
             | Message::Decide(
-                crate::decide::DecideMessage::RowPressed(_)
-                    | crate::decide::DecideMessage::RowToggled(_)
-                    | crate::decide::DecideMessage::HeadToggled(_)
-                    | crate::decide::DecideMessage::GroupToggled(_)
-                    | crate::decide::DecideMessage::MoreOpened(_)
-                    | crate::decide::DecideMessage::SidePressed(_)
+                DecideMessage::Loaded { .. } | DecideMessage::Trashed(_) | DecideMessage::Undone(_)
             )
     )
 }

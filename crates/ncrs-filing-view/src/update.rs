@@ -17,7 +17,7 @@ use crate::ctx::Ctx;
 use crate::decide::{decide, Decided};
 use crate::folders::{list_target_folders, read_existing};
 use crate::left::link_of;
-use crate::mail;
+use crate::mail::{self, MailMessage};
 use crate::message::Message;
 use crate::question::Question;
 use crate::run::{carry_answer, carry_out, file_name, problems, Carried, Duplicates, RunProgress};
@@ -90,18 +90,52 @@ fn decide_when_idle(session: &mut Session, ctx: &Ctx) -> Task<Message> {
     decide_again(session, false, ctx)
 }
 
+/// Whether a press of the mouse can send `message`: whatever the user clicks
+/// takes the keys from the bar. Messages that only report finished work or
+/// come from keys never take them.
+fn is_click(message: &Message) -> bool {
+    match message {
+        Message::Select(_)
+        | Message::MakeRule(_)
+        | Message::SuggestRule(_)
+        | Message::Assign(_)
+        | Message::Leave(_)
+        | Message::Ask(_)
+        | Message::QuestionToggle(_)
+        | Message::QuestionAnswer(_)
+        | Message::StartRename
+        | Message::ToggleOnlyNew
+        | Message::ToggleTrashDupes
+        | Message::ToggleFolder(..)
+        | Message::File(_) => true,
+        Message::Mail(mail) => !matches!(
+            mail,
+            MailMessage::Planned { .. }
+                | MailMessage::Ran(..)
+                | MailMessage::RunUndone(_)
+                | MailMessage::RereadDone(..)
+                | MailMessage::PressLink(_)
+                | MailMessage::SetBlocked(_)
+        ),
+        _ => false,
+    }
+}
+
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
     if let Message::Split(bar) = message {
         let pane = crate::panes::left_pane(ctx.window_width, ctx.saved_left);
         let resized = state.split.update(bar, |_| pane);
         return (Task::none(), resized.map(Action::PaneResized));
     }
+    if is_click(&message) {
+        state.bar_has_focus = false;
+    }
     match message {
         Message::ToggleBar => {
             state.bar_has_focus = !state.bar_has_focus;
             return nothing();
         }
-        Message::QuestionLeave if state.bar_has_focus => {
+        Message::QuestionLeave if state.bar_has_focus && !crate::state::question_is_open(state) => {
             state.bar_has_focus = false;
             return nothing();
         }

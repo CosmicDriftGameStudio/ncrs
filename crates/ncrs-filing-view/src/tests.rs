@@ -947,3 +947,28 @@ fn without_the_handle_the_arrows_stay_with_the_rows() {
         Some(Message::Split(_))
     ));
 }
+
+#[test]
+fn a_click_on_a_file_takes_the_keys_from_the_bar() {
+    let setup = setup();
+    one_of_each(&setup);
+    let ctx = setup.ctx();
+    let mut state = setup.planned();
+    send(&mut state, Message::ToggleBar, &ctx);
+    assert!(state.bar_has_focus);
+    send(&mut state, Message::Select(PathBuf::from("a.txt")), &ctx);
+    assert!(!state.bar_has_focus);
+}
+
+#[test]
+fn the_first_escape_closes_an_open_question_even_after_the_bar_had_the_keys() {
+    let setup = setup();
+    one_of_each(&setup);
+    let ctx = setup.ctx();
+    let mut state = setup.planned();
+    send(&mut state, Message::ToggleBar, &ctx);
+    send(&mut state, Message::Ask(PathBuf::from("both.txt")), &ctx);
+    assert!(question_is_open(&state));
+    send(&mut state, Message::QuestionLeave, &ctx);
+    assert!(!question_is_open(&state));
+}

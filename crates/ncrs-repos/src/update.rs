@@ -19,7 +19,7 @@ use crate::bulk::BulkAction;
 use crate::cleanup;
 use crate::ctx::Ctx;
 use crate::message::{MenuEntry, Message};
-use crate::panes::{bar_message, bars_of, Layout};
+use crate::panes::{bar_message, bars_of, is_idle_with_bar, takes_the_keys_back, Layout};
 use crate::rows::{is_hidden_worktree, RowKind};
 use crate::run;
 use crate::scan::{ScanRequest, ScanResult};
@@ -39,7 +39,11 @@ fn layout_of(state: &State, ctx: &Ctx) -> Layout {
 /// Tab, the arrows and Escape while a bar has the keys, and Tab on the way to
 /// one. Any other message comes back.
 fn bar_keys(state: &mut State, message: Message, ctx: &Ctx) -> Result<Outcome, Message> {
-    if state.clone.is_some() || state.filter_focused || state.menu.is_some() {
+    if state.clone.is_some()
+        || state.credential.is_some()
+        || state.filter_focused
+        || state.menu.is_some()
+    {
         return Err(message);
     }
     let bars = bars_of(state);
@@ -64,6 +68,7 @@ fn bar_keys(state: &mut State, message: Message, ctx: &Ctx) -> Result<Outcome, M
         }
         (Some(current), _) => match bar_message(current, &message) {
             Some(split) => Ok(update(state, Message::PaneSplit(split), ctx)),
+            None if is_idle_with_bar(&message) => Ok(quiet(Task::none())),
             None => Err(message),
         },
         (None, Message::SwitchFocus) => {
@@ -458,6 +463,9 @@ pub fn update(state: &mut State, incoming: Message, ctx: &Ctx) -> Outcome {
         .bar
         .is_some_and(|bar| !crate::panes::bars_of(state).contains(&bar))
     {
+        state.bar = None;
+    }
+    if takes_the_keys_back(&incoming) {
         state.bar = None;
     }
     let after_bars = match bar_keys(state, incoming, ctx) {

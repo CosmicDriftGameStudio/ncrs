@@ -11,7 +11,7 @@ use crate::ctx::Ctx;
 use crate::kill::{KillFailure, KillTarget};
 use crate::layout::{rows_top, visible_rows};
 use crate::message::MonitorMessage;
-use crate::panes::{move_focus, Layout};
+use crate::panes::{move_focus, takes_the_keys_back, Layout};
 use crate::sampler::{Depth, Sampler};
 use crate::snapshot::{Snapshot, TaskRow};
 use crate::state::{program_folder, Failure, KillDialog, Menu, MenuEntry, SharedSampler, State};
@@ -30,6 +30,9 @@ pub fn tick_every(state: &State) -> Option<Duration> {
 
 pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome {
     use MonitorMessage as M;
+    if takes_the_keys_back(&message) {
+        state.bar_focus = None;
+    }
     let layout = Layout::new(ctx.window_size, ctx.panes);
     let top_band = layout.top_height(state);
     let visible = visible_rows(ctx.window_size.height, top_band);
@@ -98,7 +101,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         }
         M::SelectRow(pid) => {
             state.menu = None;
-            state.bar_focus = None;
+            state.drive_focus = None;
             if let Some(row) = row_of(state, pid) {
                 state.put_cursor_on_row(row);
             }

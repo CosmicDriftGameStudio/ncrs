@@ -1,6 +1,6 @@
 //! The bar between the two halves of the tab and how wide each half is.
 
-use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide, SplitState};
+use ncrs_ui_kit::splitter::{Pane, SplitState};
 use ncrs_ui_kit::theme::size;
 
 /// The tab has one bar, between the halves.
@@ -9,22 +9,9 @@ pub enum Bar {
     Between,
 }
 
-/// What each half keeps at least.
-pub const HALF_MIN: f32 = size::MIDDLE_MIN_COLUMNS;
-
-/// The left half as the window allows: half of what the bar leaves unless the
-/// user dragged it to another width.
+/// The left half as the window allows.
 pub fn left_pane(window_width: f32, saved: Option<u16>) -> Pane {
-    Pane {
-        axis: Axis::Columns,
-        side: PaneSide::Start,
-        min: HALF_MIN,
-        default: ((window_width - size::SPLITTER) / 2.0).floor(),
-        room: window_width,
-        taken: size::SPLITTER,
-        middle_min: HALF_MIN,
-        saved,
-    }
+    Pane::left_half(window_width, saved)
 }
 
 /// The width of the left half as shown now, also while the bar is dragged.

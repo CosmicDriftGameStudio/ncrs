@@ -265,3 +265,20 @@ fn the_log_bar_is_moved_with_the_up_and_down_arrows() {
     send(&mut state, Message::LogToggled, &app);
     assert_eq!(state.bar_in_focus(), None);
 }
+
+#[test]
+fn a_click_on_a_button_of_the_page_takes_the_keys_from_the_bar() {
+    let app = ctx();
+    let mut state = decide_tab(&app);
+    let none = Modifiers::empty();
+    press(&mut state, Named::Tab, none, &app);
+    press(&mut state, Named::Tab, none, &app);
+    assert_eq!(state.bar_in_focus(), Some(Split::Side));
+    send(
+        &mut state,
+        Message::Decide(ncrs_space_view::DecideMessage::ToggleEmptyTrash),
+        &app,
+    );
+    assert_eq!(state.bar_in_focus(), None);
+    assert_eq!(press(&mut state, Named::ArrowRight, none, &app), vec![]);
+}

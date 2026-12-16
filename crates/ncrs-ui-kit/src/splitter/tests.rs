@@ -200,3 +200,38 @@ fn the_size_label_stays_in_the_window() {
 }
 
 const ONE: u8 = 1;
+
+#[test]
+fn the_left_half_defaults_to_half_of_what_the_bar_leaves() {
+    for width in [900.0, 1203.0, 1740.0, 2560.0] {
+        let left = Pane::left_half(width, None).size();
+        let right = width - size::SPLITTER - left;
+        assert!((left - right).abs() <= 1.0, "{width}: {left} vs {right}");
+    }
+}
+
+#[test]
+fn both_halves_keep_their_minimum_at_either_end_of_a_drag() {
+    let wide = 1740.0;
+    let pane = Pane::left_half(wide, None);
+    let start = pane.size() + size::SPLITTER / 2.0;
+    let drag_to = |to: f32| {
+        dragged(pane, &[Point::new(start, 0.0), Point::new(to, 0.0)])
+            .1?
+            .size
+    };
+    let far_right = drag_to(wide * 2.0).unwrap();
+    assert_eq!(
+        f32::from(far_right),
+        wide - size::SPLITTER - size::MIDDLE_MIN_COLUMNS
+    );
+    assert_eq!(drag_to(-500.0), Some(size::MIDDLE_MIN_COLUMNS as u16));
+}
+
+#[test]
+fn a_saved_half_survives_a_window_that_is_too_small_for_it() {
+    let small = Pane::left_half(800.0, Some(1000));
+    assert!(small.size() < 1000.0);
+    assert!(800.0 - size::SPLITTER - small.size() >= size::MIDDLE_MIN_COLUMNS - 1.0);
+    assert_eq!(Pane::left_half(1740.0, Some(1000)).size(), 1000.0);
+}

@@ -6,6 +6,7 @@ use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide};
 use ncrs_ui_kit::theme::{size, spacing};
 
 use crate::layout::{TOP_BAND_HEIGHT, TOP_BAND_MIN};
+use crate::message::MonitorMessage;
 use crate::state::State;
 
 /// The two handles: under the top band and right of the side band.
@@ -13,6 +14,16 @@ use crate::state::State;
 pub enum Split {
     Side,
     Top,
+}
+
+impl Split {
+    /// The hint of the status bar while the handle has the keys: only the arrows that move it.
+    pub const fn status_text(self) -> ncrs_i18n::Msg {
+        match self {
+            Self::Side => ncrs_i18n::Msg::SplitterStatus,
+            Self::Top => ncrs_i18n::Msg::SplitterStatusRows,
+        }
+    }
 }
 
 /// The sizes the user dragged to, as the app remembers them.
@@ -115,4 +126,33 @@ pub fn move_focus(state: &mut State, forwards: bool) {
         Stop::Drives => state.drive_focus = Some(0),
         Stop::Handle(split) => state.bar_focus = Some(split),
     }
+}
+
+/// Only the keys of the page, the keys that move a handle and what arrives on its own leave the
+/// keys on a handle. Any other message is a click or an action, so the keys follow it; a list of
+/// the clicks would miss the next button.
+pub const fn takes_the_keys_back(message: &MonitorMessage) -> bool {
+    use MonitorMessage as M;
+    !matches!(
+        message,
+        M::Move(_)
+            | M::PageMove(_)
+            | M::First
+            | M::Last
+            | M::ShiftCommands(_)
+            | M::Scroll(_)
+            | M::Escape
+            | M::NextStop
+            | M::PreviousStop
+            | M::Split(_)
+            | M::DriveMove(_)
+            | M::DriveOpen
+            | M::Tick
+            | M::MeasureAgain
+            | M::Measured(..)
+            | M::DrivesMeasured(_)
+            | M::MeasureFailed(_)
+            | M::Killed { .. }
+            | M::FilterFocusChecked(_)
+    )
 }

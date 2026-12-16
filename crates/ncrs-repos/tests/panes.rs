@@ -12,6 +12,7 @@ mod common;
 
 use common::{fixture, read, summary, Fixture};
 use iced::Point;
+use ncrs_git::askpass::{AskRequest, PromptKind};
 use ncrs_repos::{Action, BulkAction, CleanupMessage, Message, Split};
 use ncrs_ui_kit::splitter::{Resized, SplitMessage};
 
@@ -138,4 +139,60 @@ fn shift_left_on_the_bar_takes_the_coarse_step() {
     fixture.send(Message::SwitchFocus);
     let reported = resized(fixture.send(Message::ExtendLeft));
     assert_eq!(reported.size, Some(624));
+}
+
+fn ask_login(fixture: &mut Fixture) {
+    fixture.send(Message::CredentialAsked(AskRequest {
+        id: 1,
+        job: fixture.state.job,
+        prompt: "Username for 'https://example.invalid': ".to_owned(),
+        kind: PromptKind::Text,
+    }));
+}
+
+#[test]
+fn escape_closes_the_login_dialog_before_a_bar_with_the_keys_reacts() {
+    let mut fixture = with_run();
+    fixture.state.bar = Some(Split::Log);
+    ask_login(&mut fixture);
+    fixture.send(Message::Escape);
+    assert!(fixture.state.credential.is_none());
+}
+
+#[test]
+fn tab_behind_the_login_dialog_gives_no_bar_the_keys() {
+    let mut fixture = with_run();
+    ask_login(&mut fixture);
+    fixture.send(Message::SwitchFocus);
+    assert_eq!(fixture.state.bar, None);
+}
+
+#[test]
+fn a_click_on_a_row_takes_the_keys_from_the_bar() {
+    let mut fixture = with_run();
+    fixture.state.bar = Some(Split::Log);
+    fixture.send(Message::RowPressed(common::repo("alpha")));
+    assert_eq!(fixture.state.bar, None);
+    let before = fixture.state.cursor();
+    let actions = fixture.send(Message::Down);
+    assert_ne!(fixture.state.cursor(), before);
+    assert!(actions.is_empty(), "the bar did not move: {actions:?}");
+}
+
+#[test]
+fn list_keys_do_nothing_while_a_bar_has_the_keys() {
+    let mut fixture = with_run();
+    fixture.state.bar = Some(Split::Log);
+    let cursor = fixture.state.cursor();
+    for key in [
+        Message::Enter,
+        Message::Mark,
+        Message::PageDown,
+        Message::Last,
+    ] {
+        let actions = fixture.send(key);
+        assert!(actions.is_empty(), "{actions:?}");
+    }
+    assert_eq!(fixture.state.cursor(), cursor);
+    assert_eq!(fixture.state.bar, Some(Split::Log));
 }

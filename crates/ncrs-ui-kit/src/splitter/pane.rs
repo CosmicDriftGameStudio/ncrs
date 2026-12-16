@@ -79,6 +79,22 @@ impl Pane {
         (self.room - self.taken - self.middle_min).max(self.min)
     }
 
+    /// The left of two halves side by side with one bar between them: each
+    /// keeps at least [`size::MIDDLE_MIN_COLUMNS`] and the default is half of
+    /// what the bar leaves.
+    pub fn left_half(window_width: f32, saved: Option<u16>) -> Self {
+        Self {
+            axis: Axis::Columns,
+            side: PaneSide::Start,
+            min: size::MIDDLE_MIN_COLUMNS,
+            default: ((window_width - size::SPLITTER) / 2.0).floor(),
+            room: window_width,
+            taken: size::SPLITTER,
+            middle_min: size::MIDDLE_MIN_COLUMNS,
+            saved,
+        }
+    }
+
     /// A column of a list: at least [`size::COLUMN_MIN`], at most `max`, the
     /// room the list leaves it; there is no middle pane to keep.
     pub fn column(side: PaneSide, default: f32, saved: Option<u16>, max: f32) -> Self {

@@ -150,3 +150,34 @@ fn escape_leaves_a_bar_for_the_pane() {
     send(&mut state, Message::Escape);
     assert_eq!(state.area, Area::Detail);
 }
+
+#[test]
+fn the_hint_of_a_bar_names_only_the_arrows_that_move_it() {
+    let text = |split: Split| Language::English.text(split.status_text());
+    for split in [Split::Unstaged, Split::CommitBox] {
+        assert!(text(split).contains('\u{2191}'), "{split:?}");
+        assert!(!text(split).contains('\u{2190}'), "{split:?}");
+    }
+    for split in [Split::Sidebar, Split::Detail] {
+        assert!(text(split).contains('\u{2190}'), "{split:?}");
+        assert!(!text(split).contains('\u{2191}'), "{split:?}");
+    }
+}
+
+#[test]
+fn a_click_on_a_button_of_the_page_takes_the_keys_from_the_bar_and_a_drag_of_it_keeps_them() {
+    let mut state = with_files(3, 2);
+    let ctx = Ctx::new(Language::English);
+    state.area = Area::UnstagedSplit;
+    let _ = update(
+        &mut state,
+        Message::Split(SplitMessage::Moved(Point::new(0.0, 300.0))),
+        &ctx,
+    );
+    assert_eq!(state.area, Area::UnstagedSplit);
+    let _ = update(&mut state, Message::SetTreeMode(true), &ctx);
+    assert_eq!(state.area, Area::Detail);
+    state.area = Area::DetailSplit;
+    let _ = update(&mut state, Message::SetTreeMode(false), &ctx);
+    assert_eq!(state.area, Area::Commits);
+}

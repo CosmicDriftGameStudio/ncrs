@@ -6,7 +6,10 @@ use ncrs_ui_kit::git_columns::commit_list_min;
 use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide};
 use ncrs_ui_kit::theme::{size, spacing};
 
+use ncrs_i18n::Msg;
+
 use crate::actions::ChangeSide;
+use crate::message::Message;
 use crate::state::State;
 
 /// The bars: left of the commit list, right of it, and the two in the
@@ -20,6 +23,14 @@ pub enum Split {
 }
 
 impl Split {
+    /// The hint of the status bar while the bar has the keys: only the arrows that move it.
+    pub const fn status_text(self) -> Msg {
+        match self.axis() {
+            Axis::Columns => Msg::SplitterStatus,
+            Axis::Rows => Msg::SplitterStatusRows,
+        }
+    }
+
     pub const fn axis(self) -> Axis {
         match self {
             Self::Sidebar | Self::Detail => Axis::Columns,
@@ -274,4 +285,57 @@ impl Layout {
             },
         }
     }
+}
+
+/// Only the keys of the page, the keys that act on a bar and what arrives on its own leave the
+/// keys on a bar. Any other message is a click or an action, so the keys follow it; a list of
+/// the clicks would miss the next button.
+pub const fn takes_the_keys_back(message: &Message) -> bool {
+    !matches!(
+        message,
+        Message::Up
+            | Message::Down
+            | Message::Left
+            | Message::Right
+            | Message::Enter
+            | Message::Escape
+            | Message::NextArea
+            | Message::PreviousArea
+            | Message::NextHunk
+            | Message::PreviousHunk
+            | Message::NextFile
+            | Message::PreviousFile
+            | Message::ViewFile
+            | Message::Extend(_)
+            | Message::MarkBranch
+            | Message::MarkCommit
+            | Message::HistoryKey
+            | Message::BlameKey
+            | Message::SyncMenuLetter(_)
+            | Message::PickerEnterWithStash
+            | Message::PickerNewBranch
+            | Message::PickerSubmit
+            | Message::Cleanup(_)
+            | Message::Split(_)
+            | Message::ColumnSplit(_)
+            | Message::RefsLoaded(..)
+            | Message::LogLoaded(..)
+            | Message::DetailLoaded(..)
+            | Message::WorkingLoaded(..)
+            | Message::DiffLoaded(..)
+            | Message::ContainingLoaded(..)
+            | Message::ActionsLoaded(..)
+            | Message::JobDone(_)
+            | Message::RangeLoaded(..)
+            | Message::ResetLossLoaded(..)
+            | Message::CompareLoaded(..)
+            | Message::HistoryLoaded(..)
+            | Message::HistoryDiffLoaded(..)
+            | Message::BlameLoaded(..)
+            | Message::CommitsScrolled(_)
+            | Message::HistoryScrolled(_)
+            | Message::BlameScrolled(_)
+            | Message::CredentialAsked(_)
+            | Message::BackgroundFetch
+    )
 }

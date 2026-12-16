@@ -318,3 +318,30 @@ fn a_lower_top_band_drops_the_host_line_then_the_detail_line_and_a_taller_one_ma
     assert!(!least.host_line && !least.detail_line);
     assert!(least.bar_height < 9.0, "no room is wasted on the bars");
 }
+
+#[test]
+fn the_hint_of_a_handle_names_only_the_arrows_that_move_it() {
+    let text = |split: Split| ncrs_i18n::Language::English.text(split.status_text());
+    assert!(text(Split::Top).contains('\u{2191}') && !text(Split::Top).contains('\u{2190}'));
+    assert!(text(Split::Side).contains('\u{2190}') && !text(Split::Side).contains('\u{2191}'));
+}
+
+#[test]
+fn a_click_on_the_page_takes_the_keys_from_a_handle_and_a_tick_does_not() {
+    let mut state = open_state(many_tasks(5));
+    let ctx = ctx_with(SavedPanes::default(), WINDOW);
+    state.bar_focus = Some(Split::Top);
+    let _ = update(&mut state, MonitorMessage::Tick, &ctx);
+    assert_eq!(state.bar_focus, Some(Split::Top));
+    let _ = update(&mut state, MonitorMessage::ToggleGroups, &ctx);
+    assert_eq!(state.bar_focus, None);
+}
+
+#[test]
+fn a_click_on_a_task_takes_the_keys_from_the_drives() {
+    let mut state = open_state(many_tasks(5));
+    let ctx = ctx_with(SavedPanes::default(), WINDOW);
+    state.drive_focus = Some(0);
+    let _ = update(&mut state, MonitorMessage::SelectRow(1), &ctx);
+    assert_eq!(state.drive_focus, None);
+}

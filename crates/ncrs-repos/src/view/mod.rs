@@ -17,7 +17,7 @@ use ncrs_ui_kit::popup_menu::{
     menu_rows_height, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
     POPUP_MENU_WIDTH,
 };
-use ncrs_ui_kit::splitter::{handle, with_split_layer};
+use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
 use ncrs_ui_kit::theme::{size, spacing};
 
 use crate::cleanup::Phase;
@@ -75,8 +75,19 @@ fn menu_rows(state: &State, ctx: ViewCtx<'_>) -> Vec<MenuRow<Message>> {
 
 fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let progress;
+    let bar_hint = state.bar.map(|bar| {
+        fill_template(
+            ctx.lang.text(match bar.axis() {
+                Axis::Columns => Msg::SplitterStatus,
+                Axis::Rows => Msg::SplitterStatusRows,
+            }),
+            &[("{escape}", ctx.lang.text(Msg::SplitterEscapeBack))],
+        )
+    });
     let line = if let Some(failure) = state.failure() {
         PageStatusLine::Failure(failure)
+    } else if let Some(hint) = bar_hint.as_deref() {
+        PageStatusLine::Hint(hint)
     } else if state.cleanup.is_some() {
         PageStatusLine::Hint(ctx.lang.text(Msg::ReposCleanupHint))
     } else if let Some(run) = state.run().filter(|run| !run.is_finished()) {

@@ -316,3 +316,15 @@ async fn a_double_click_on_either_bar_resets_it_though_the_view_is_built_again_a
         );
     }
 }
+
+#[test]
+fn a_click_on_the_page_takes_the_keys_from_a_bar_and_a_drag_of_it_keeps_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = state_in(dir.path());
+    let ctx = ctx(SavedPanes::default());
+    state.focus = Focus::Bar(Split::Sidebar);
+    let _ = update(&mut state, Message::Split(SplitMessage::Released), &ctx);
+    assert_eq!(state.focus, Focus::Bar(Split::Sidebar));
+    let _ = update(&mut state, Message::Reload, &ctx);
+    assert_eq!(state.focus, Focus::Tree);
+}

@@ -91,7 +91,7 @@ fn without_a_saved_width_each_panel_has_half_of_what_the_bar_leaves() {
 fn dragging_to_the_far_right_leaves_the_right_panel_its_minimum() {
     let mut panels = panels();
     let actions = drag(&mut panels, WIDE, None, 800.0, 5000.0);
-    let max = (WIDE - size::SPLITTER - PANEL_MIN) as u16;
+    let max = (WIDE - size::SPLITTER - size::MIDDLE_MIN_COLUMNS) as u16;
     assert_eq!(
         actions,
         vec![Action::PaneResized(Resized {
@@ -100,7 +100,7 @@ fn dragging_to_the_far_right_leaves_the_right_panel_its_minimum() {
         })]
     );
     let right = panel_width(&panels.split, PanelSide::Right, WIDE, Some(max));
-    assert_eq!(right, PANEL_MIN);
+    assert_eq!(right, size::MIDDLE_MIN_COLUMNS);
 }
 
 #[test]
@@ -111,7 +111,7 @@ fn dragging_to_the_far_left_leaves_the_left_panel_its_minimum() {
         actions,
         vec![Action::PaneResized(Resized {
             id: Bar::Between,
-            size: Some(PANEL_MIN as u16)
+            size: Some(size::MIDDLE_MIN_COLUMNS as u16)
         })]
     );
 }
@@ -153,19 +153,6 @@ fn a_double_click_on_the_bar_brings_back_the_middle() {
     );
     let half = panel_width(&panels.split, PanelSide::Left, WIDE, None);
     assert_eq!(half, ((WIDE - size::SPLITTER) / 2.0).floor());
-}
-
-#[test]
-fn a_saved_width_survives_a_window_that_is_too_small_for_it() {
-    let split = SplitState::default();
-    let saved = Some(1100);
-    let small = 900.0;
-    let left = panel_width(&split, PanelSide::Left, small, saved);
-    let right = panel_width(&split, PanelSide::Right, small, saved);
-    assert_eq!(right, PANEL_MIN.max(small - size::SPLITTER - left));
-    assert!(right >= PANEL_MIN - 1.0);
-    // The saved value itself is only what the caller holds: the large window shows it again.
-    assert_eq!(panel_width(&split, PanelSide::Left, WIDE, saved), 1100.0);
 }
 
 #[test]

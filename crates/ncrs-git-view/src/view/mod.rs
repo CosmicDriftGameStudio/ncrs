@@ -294,9 +294,9 @@ fn detail_width(state: &State, ctx: ViewCtx<'_>) -> f32 {
         .size_of(Split::Detail, layout.pane(Split::Detail))
 }
 
-/// How wide the commit list is: what the sidebar, the detail pane and the bars between leave.
+/// How wide the commit list is as drawn now.
 fn commits_pane_width(state: &State, ctx: ViewCtx<'_>) -> f32 {
-    ctx.window.width - sidebar_width(ctx, state) - detail_width(state, ctx) - 2.0 * size::SPLITTER
+    crate::columns::commits_pane_width(state, ctx.window.width, layout_of(state, ctx))
 }
 
 /// The commit columns as drawn now, and the bounds each is dragged within.
@@ -361,9 +361,9 @@ fn hint_line(state: &State, ctx: ViewCtx<'_>) -> String {
     if state.picker.is_some() {
         return ctx.lang.text(Msg::GitViewStatusPicker).to_owned();
     }
-    if state.area.split().is_some() {
+    if let Some(split) = state.area.split() {
         return fill_template(
-            ctx.lang.text(Msg::SplitterStatus),
+            ctx.lang.text(split.status_text()),
             &[("{escape}", ctx.lang.text(Msg::SplitterEscapeCloses))],
         );
     }

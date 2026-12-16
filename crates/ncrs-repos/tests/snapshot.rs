@@ -25,7 +25,7 @@ mod ui_tests {
     use ncrs_i18n::Language;
     use ncrs_repos::{
         view, BulkAction, CleanupMessage, Executed, GroupKey, Message, Offer, Outcome, Pick,
-        Reading, ReposKeys, SavedPanes, Scan, SkipReason, State, ViewCtx,
+        Reading, ReposKeys, SavedPanes, Scan, SkipReason, Split, State, ViewCtx,
     };
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
@@ -273,6 +273,18 @@ mod ui_tests {
 
         fixture.send(Message::CloseResult);
         assert!(shows_text(&fixture.state, "4242"));
+    }
+
+    #[test]
+    fn a_handle_with_the_keys_names_the_keys_that_move_it() {
+        let mut fixture = crowded();
+        fixture.send(Message::RowToggled(repo("ncrs")));
+        fixture.send(Message::Bulk(BulkAction::Fetch));
+        fixture.state.bar = Some(Split::Log);
+        assert!(shows_text(
+            &fixture.state,
+            "↑↓ move the handle by 16 px · ⇧↑↓ by 64 px · Home standard size · Tab next area · Esc back to the list"
+        ));
     }
 
     #[test]

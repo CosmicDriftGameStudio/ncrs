@@ -566,7 +566,11 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
     ));
     keys.push(("F1", lang.text(Msg::ShortcutCommands)));
     let on_handle = fill_template(
-        lang.text(Msg::SplitterStatus),
+        lang.text(
+            state
+                .bar_focus
+                .map_or(Msg::SplitterStatus, Split::status_text),
+        ),
         &[("{escape}", lang.text(Msg::SplitterEscapeBack))],
     );
     let line = match (&failure, &notice) {

@@ -165,16 +165,33 @@ pub fn split(
     (Task::none(), resized.map(Action::PaneResized))
 }
 
-/// A click in the list, the search or a mode switch puts the keys back on the tree or the text.
+/// Only the keys of the tree and of a bar and what arrives on its own leave the keys on a bar.
+/// Any other message is a click or an action (a click into the editor too), so the keys follow
+/// it; a list of the clicks would miss the next button.
 pub fn takes_the_keys_back(message: &Message) -> bool {
-    matches!(
+    !matches!(
         message,
-        Message::Pressed(_)
-            | Message::HitPressed(_)
-            | Message::FocusSearch
-            | Message::SearchChanged(_)
-            | Message::SetMode(_)
-            | Message::NewNote
-            | Message::NewFolder
+        Message::Up
+            | Message::Down
+            | Message::Left
+            | Message::Right
+            | Message::Enter
+            | Message::Escape
+            | Message::Split(_)
+            | Message::NextStop
+            | Message::PreviousStop
+            | Message::DialogToggleFocus
+            | Message::Tick(_)
+            | Message::Loaded(_)
+            | Message::Saved(..)
+            | Message::SaveDue(_)
+            | Message::FolderMade(_)
+            | Message::LinksResolved(..)
+            | Message::Unlocked(..)
+            | Message::UnlockDenied(_)
+            | Message::RecoveryReady(_)
+            | Message::RecoveryDenied(_)
+            | Message::Restored(..)
+            | Message::SyncDone(_)
     )
 }

@@ -14,6 +14,7 @@ use ncrs_ui_kit::theme::size;
 use super::update;
 use crate::action::Action;
 use crate::ctx::{Ctx, Services};
+use crate::focus::{Area, Focus};
 use crate::message::{Message, SettingsMessage};
 use crate::panes::{nav_pane, Split, NAV_MIN, PAGE_MIN};
 use crate::settings::SettingsState;
@@ -57,6 +58,10 @@ impl World {
     }
 
     fn send(&mut self, message: SplitMessage<Split>) -> Vec<Action> {
+        self.send_message(Message::Settings(SettingsMessage::Split(message)))
+    }
+
+    fn send_message(&mut self, message: Message) -> Vec<Action> {
         let ctx = Ctx {
             lang: Language::English,
             keymap: &self.keymap,
@@ -76,12 +81,7 @@ impl World {
             window_width: self.window_width,
             nav_width: self.nav_width,
         };
-        update(
-            &mut self.settings,
-            Message::Settings(SettingsMessage::Split(message)),
-            &ctx,
-        )
-        .1
+        update(&mut self.settings, message, &ctx).1
     }
 
     fn drag_to(&mut self, x: f32) -> Vec<Action> {
@@ -132,4 +132,23 @@ fn a_small_window_clamps_the_shown_width_and_keeps_the_saved_one() {
     let small = nav_pane(800.0, Some(700));
     assert_eq!(small.size(), 800.0 - size::SPLITTER - PAGE_MIN);
     assert_eq!(nav_pane(300.0, Some(700)).size(), NAV_MIN);
+}
+
+fn focus_area(world: &World) -> Area {
+    world.settings.page.as_ref().unwrap().focus.area
+}
+
+#[test]
+fn a_click_on_the_page_takes_the_keys_from_the_handle_and_a_drag_of_it_keeps_them() {
+    let mut world = World::new();
+    world.settings.page.as_mut().unwrap().focus = Focus {
+        area: Area::Bar,
+        ..Focus::default()
+    };
+    world.send(SplitMessage::Moved(Point::new(300.0, 400.0)));
+    assert_eq!(focus_area(&world), Area::Bar);
+    world.send_message(Message::Settings(SettingsMessage::SearchChanged(
+        "font".to_owned(),
+    )));
+    assert_eq!(focus_area(&world), Area::Pages);
 }

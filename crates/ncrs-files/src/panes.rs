@@ -2,7 +2,7 @@
 //! every width of a panel is taken from.
 
 use ncrs_core::PanelSide;
-use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide, SplitState};
+use ncrs_ui_kit::splitter::{Pane, SplitState};
 use ncrs_ui_kit::theme::size;
 
 /// The bars of the file view; the panels have one, between them.
@@ -11,22 +11,9 @@ pub enum Bar {
     Between,
 }
 
-/// What each panel keeps at least.
-pub const PANEL_MIN: f32 = size::MIDDLE_MIN_COLUMNS;
-
-/// The left panel as the window allows: half of what the bar leaves unless
-/// the user dragged it to another width.
+/// The left panel as the window allows.
 pub fn left_pane(window_width: f32, saved: Option<u16>) -> Pane {
-    Pane {
-        axis: Axis::Columns,
-        side: PaneSide::Start,
-        min: PANEL_MIN,
-        default: ((window_width - size::SPLITTER) / 2.0).floor(),
-        room: window_width,
-        taken: size::SPLITTER,
-        middle_min: PANEL_MIN,
-        saved,
-    }
+    Pane::left_half(window_width, saved)
 }
 
 /// The width of the left panel as shown now, also while the bar is dragged.
