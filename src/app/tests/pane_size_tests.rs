@@ -131,17 +131,32 @@ async fn a_size_is_written_again_after_a_write_that_failed() {
     assert_eq!(stored.panes.get(PaneKey::NotesSidebar), Some(316));
 }
 
-/// One coarse step on the bar of every pane, as its tab sends it.
-fn step_on_every_bar(git_tab: crate::messages::GitTabId) -> Vec<(PaneKey, Message)> {
+#[derive(Clone, Copy)]
+enum OnBar {
+    /// One coarse step with the keys.
+    Step,
+    /// The button goes down on it.
+    Press,
+}
+
+/// `act` on the bar of every pane, as its tab sends it.
+fn on_every_bar(git_tab: crate::messages::GitTabId, act: OnBar) -> Vec<(PaneKey, Message)> {
     use ncrs_ui_kit::splitter::{Direction, SplitMessage, Step};
-    fn step<Id>(id: Id) -> SplitMessage<Id> {
-        SplitMessage::Nudge(id, Step::Coarse, Direction::Wider)
+    let step = Acting(act);
+    struct Acting(OnBar);
+    impl Acting {
+        fn on<Id>(&self, id: Id) -> SplitMessage<Id> {
+            match self.0 {
+                OnBar::Step => SplitMessage::Nudge(id, Step::Coarse, Direction::Wider),
+                OnBar::Press => SplitMessage::Pressed(id),
+            }
+        }
     }
-    let git = |id| Message::GitView(git_tab, ncrs_git_view::Message::Split(step(id)));
-    let notes = |id| Message::Notes(ncrs_notes::Message::Split(step(id)));
-    let repos = |id| Message::Repos(ncrs_repos::Message::PaneSplit(step(id)));
-    let monitor = |id| Message::Monitor(MonitorMessage::Split(step(id)));
-    let space = |id| Message::Space(ncrs_space_view::Message::Split(step(id)));
+    let git = |id| Message::GitView(git_tab, ncrs_git_view::Message::Split(step.on(id)));
+    let notes = |id| Message::Notes(ncrs_notes::Message::Split(step.on(id)));
+    let repos = |id| Message::Repos(ncrs_repos::Message::PaneSplit(step.on(id)));
+    let monitor = |id| Message::Monitor(MonitorMessage::Split(step.on(id)));
+    let space = |id| Message::Space(ncrs_space_view::Message::Split(step.on(id)));
     vec![
         (PaneKey::GitSidebar, git(ncrs_git_view::Split::Sidebar)),
         (PaneKey::GitDetail, git(ncrs_git_view::Split::Detail)),
@@ -158,17 +173,17 @@ fn step_on_every_bar(git_tab: crate::messages::GitTabId) -> Vec<(PaneKey, Messag
         (PaneKey::SpaceLog, space(ncrs_space_view::Split::Log)),
         (
             PaneKey::SettingsNav,
-            Message::Settings(SettingsMessage::Split(step(ncrs_settings::Split::Nav))),
+            Message::Settings(SettingsMessage::Split(step.on(ncrs_settings::Split::Nav))),
         ),
         (
             PaneKey::FilesLeft,
-            Message::Panel(PanelMessage::Split(step(ncrs_files::Bar::Between))),
+            Message::Panel(PanelMessage::Split(step.on(ncrs_files::Bar::Between))),
         ),
         (
             PaneKey::FilingLeft,
-            Message::FilingView(ncrs_filing_view::Message::Split(step(
-                ncrs_filing_view::Bar::Between,
-            ))),
+            Message::FilingView(ncrs_filing_view::Message::Split(
+                step.on(ncrs_filing_view::Bar::Between),
+            )),
         ),
     ]
 }
@@ -185,7 +200,7 @@ async fn every_bar_saves_its_own_pane_and_the_next_start_reads_it() {
         drop(app.open_repos());
         drop(app.open_space());
         drop(app.update(Message::Settings(SettingsMessage::Toggle)));
-        let step = step_on_every_bar(git_tab)
+        let step = on_every_bar(git_tab, OnBar::Step)
             .into_iter()
             .find_map(|(pane, step)| (pane == key).then_some(step));
         let saving = app.update(step.unwrap_or_else(|| panic!("{key:?} has no bar here")));
@@ -200,6 +215,65 @@ async fn every_bar_saves_its_own_pane_and_the_next_start_reads_it() {
         let stored = ncrs_config::config::load(&path).unwrap();
         assert_eq!(stored.panes.get(key), app.pane_sizes.get(key), "{key:?}");
     }
+}
+
+/// The fields of a tab may have the Escape first, so the app hears it also when the window says it
+/// was taken; a dragged line is given up there before the tab closes.
+#[tokio::test]
+async fn escape_gives_up_the_drag_of_any_line_and_closes_nothing() {
+    use ncrs_ui_kit::splitter::SplitMessage::Pressed;
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app().with_config_path_for_test(dir.path().join("config.toml"));
+    app.window_size = iced::Size::new(1740.0, 1130.0);
+    drop(app.open_repos());
+    drop(app.open_space());
+    drop(app.update(Message::Settings(SettingsMessage::Toggle)));
+    drop(app.open_git_tab_at(dir.path().to_path_buf()));
+    let git_tab = app.git_tab_ids_for_test()[0];
+    let shown = app.shown_tab_for_test();
+    let columns = [
+        Message::GitView(
+            git_tab,
+            ncrs_git_view::Message::ColumnSplit(Pressed(
+                ncrs_ui_kit::git_rows::CommitColumn::Author,
+            )),
+        ),
+        Message::Repos(ncrs_repos::Message::Split(Pressed(
+            ncrs_ui_kit::repo_row::RepoColumn::Branch,
+        ))),
+    ];
+    let panes = on_every_bar(git_tab, OnBar::Press);
+    assert_eq!(panes.len(), PaneKey::ALL.len());
+    for press in panes.into_iter().map(|(_, press)| press).chain(columns) {
+        drop(app.update(press.clone()));
+        assert!(app.input.lock().line_drag.is_some(), "{press:?}");
+        let give_up = app
+            .input
+            .lock()
+            .handle(&escape_event(), iced::event::Status::Captured)
+            .unwrap();
+        drop(app.update(give_up));
+        assert_eq!(app.input.lock().line_drag, None, "{press:?}");
+        assert_eq!(app.shown_tab_for_test(), shown, "{press:?}");
+    }
+    assert!(app.git_tabs.get(git_tab).unwrap().root.is_some());
+    assert!(PaneKey::ALL
+        .into_iter()
+        .all(|key| app.pane_sizes.get(key).is_none()));
+}
+
+fn escape_event() -> iced::Event {
+    use iced::keyboard::{self, key};
+    let escape = key::Key::Named(Named::Escape);
+    iced::Event::Keyboard(keyboard::Event::KeyPressed {
+        key: escape.clone(),
+        modified_key: escape,
+        physical_key: key::Physical::Unidentified(key::NativeCode::Unidentified),
+        location: keyboard::Location::Standard,
+        modifiers: keyboard::Modifiers::empty(),
+        text: None,
+        repeat: false,
+    })
 }
 
 #[tokio::test]

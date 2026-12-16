@@ -10,7 +10,9 @@ impl App {
         // An overlay answers Escape itself.
         let search_open = self.search_has_keys() && !self.overlay_is_open();
         let job_running = state.job_running;
+        let line_drag = self.line_drag_given_up();
         let mut input = self.input.lock();
+        input.line_drag = line_drag;
         input.path_editing = state.path_editing;
         input.command_line = state.command_line;
         input.search_open = search_open;
@@ -82,6 +84,66 @@ impl App {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = state;
         }
+    }
+
+    /// What gives up the drag of a line between two areas or columns, whichever tab has one.
+    fn line_drag_given_up(&self) -> Option<Message> {
+        use ncrs_ui_kit::splitter::SplitMessage::Cancelled;
+        let git = self.git_tabs.iter().flat_map(|(id, state)| {
+            [
+                (
+                    state.split.is_dragging(),
+                    Message::GitView(id, ncrs_git_view::Message::Split(Cancelled)),
+                ),
+                (
+                    state.column_split.is_dragging(),
+                    Message::GitView(id, ncrs_git_view::Message::ColumnSplit(Cancelled)),
+                ),
+            ]
+        });
+        let repos = self.repos.as_ref();
+        [
+            (
+                self.panels.split.is_dragging(),
+                Message::Panel(PanelMessage::Split(Cancelled)),
+            ),
+            (
+                self.monitor.split.is_dragging(),
+                Message::Monitor(MonitorMessage::Split(Cancelled)),
+            ),
+            (
+                self.notes.split.is_dragging(),
+                Message::Notes(ncrs_notes::Message::Split(Cancelled)),
+            ),
+            (
+                self.filing_view.split.is_dragging(),
+                Message::FilingView(ncrs_filing_view::Message::Split(Cancelled)),
+            ),
+            (
+                repos.is_some_and(|state| state.panes.is_dragging()),
+                Message::Repos(ncrs_repos::Message::PaneSplit(Cancelled)),
+            ),
+            (
+                repos.is_some_and(|state| state.split.is_dragging()),
+                Message::Repos(ncrs_repos::Message::Split(Cancelled)),
+            ),
+            (
+                self.space
+                    .as_ref()
+                    .is_some_and(|state| state.split.is_dragging()),
+                Message::Space(ncrs_space_view::Message::Split(Cancelled)),
+            ),
+            (
+                self.settings
+                    .page
+                    .as_ref()
+                    .is_some_and(|page| page.split.is_dragging()),
+                Message::Settings(SettingsMessage::Split(Cancelled)),
+            ),
+        ]
+        .into_iter()
+        .chain(git)
+        .find_map(|(dragged, give_up)| dragged.then_some(give_up))
     }
 
     /// The state the key routing needs, cheap to clone.

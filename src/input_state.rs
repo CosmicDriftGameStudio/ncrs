@@ -135,6 +135,9 @@ pub struct InputState {
     /// A row is held with the left button: the pointer and the button decide
     /// whether it becomes a drag.
     pub panel_drag_armed: bool,
+    /// A line between two areas or columns is dragged: Escape sends this, which
+    /// gives the drag up, before it closes anything.
+    pub line_drag: Option<Message>,
     /// Another app's window has the keyboard. Until the first event it is ours.
     pub window_unfocused: bool,
 }
@@ -231,6 +234,9 @@ impl InputState {
             }
             event::Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => {
                 self.alt_tap.key_pressed(key);
+                if matches!(key, Key::Named(Named::Escape)) && self.line_drag.is_some() {
+                    return self.line_drag.clone();
+                }
                 let leaves_field = matches!(key, Key::Named(Named::Escape | Named::Tab));
                 if self.path_editing && leaves_field {
                     return Some(Message::Panel(PanelMessage::PathFieldCancel));

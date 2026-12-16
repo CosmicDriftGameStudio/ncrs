@@ -165,13 +165,7 @@ fn split_layer<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(
 ) -> Option<Element<'a, M>> {
     let (axis, dragged_to, pointer) = state.drag_in_view()?;
     let released = map(SplitMessage::Released);
-    let cancelled = map(SplitMessage::Cancelled);
-    let capture = drag_capture(
-        axis,
-        move |point| map(SplitMessage::Moved(point)),
-        released,
-        cancelled,
-    );
+    let capture = drag_capture(axis, move |point| map(SplitMessage::Moved(point)), released);
     let label: Element<'a, M> = match pointer {
         Some(at) => {
             let colors = *palette;
