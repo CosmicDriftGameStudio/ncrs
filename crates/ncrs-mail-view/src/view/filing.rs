@@ -20,7 +20,7 @@ const ESCAPE_KEY: &str = "Esc";
 
 /// The width the "Ziele" tree has: the panel beside the list, set in by the padding of the body.
 pub(in crate::view) fn goals_width(ctx: ViewCtx<'_>) -> f32 {
-    ctx.other_width - 2.0 * spacing::L
+    ctx.other_width - 2.0 * spacing::PANE_INSET
 }
 
 fn counted(ctx: ViewCtx<'_>, one: Msg, many: Msg, count: usize) -> String {

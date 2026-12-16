@@ -22,6 +22,12 @@ All notable changes to this project are documented here. The format follows
 - Hermes: a source switched to "Watch" while its plan was open did not remember
   what was in the folder. Files that arrived before the next start of ncrs then
   counted as old and were never filed.
+- Hermes: the history on the Filing page and the activity page showed a new run
+  only after the page was opened again.
+- Monitor: in a narrow task table the names of the programs were the first thing
+  to go, and long running times were cut. The names now stay.
+- Long names in the folder comparison and of worktrees in a narrow side pane end
+  in `…` instead of being cut off or missing.
 - A copy in the background blocked everything else. Copying, packing, extracting
   and deleting now wait in a queue that you can reorder, and start in order.
 - Copying to a full disk failed only after minutes. ncrs checks the free space

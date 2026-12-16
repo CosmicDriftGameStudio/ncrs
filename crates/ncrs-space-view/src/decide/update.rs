@@ -87,14 +87,6 @@ pub fn update(state: &mut DecideState, message: DecideMessage, ctx: &Ctx) -> Out
             }
             quiet(Task::none())
         }
-        DecideMessage::NextArea => {
-            state.area = state.area.next();
-            quiet(Task::none())
-        }
-        DecideMessage::PreviousArea => {
-            state.area = state.area.previous();
-            quiet(Task::none())
-        }
         DecideMessage::RowPressed(path) => {
             state.area = DecideArea::List;
             state.cursor = Some(DecideKey::Item(path));

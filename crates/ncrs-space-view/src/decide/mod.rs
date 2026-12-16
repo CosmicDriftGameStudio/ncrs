@@ -77,24 +77,6 @@ pub enum DecideArea {
     Detail,
 }
 
-impl DecideArea {
-    pub const fn next(self) -> Self {
-        match self {
-            Self::Side => Self::List,
-            Self::List => Self::Detail,
-            Self::Detail => Self::Side,
-        }
-    }
-
-    pub const fn previous(self) -> Self {
-        match self {
-            Self::Side => Self::Detail,
-            Self::List => Self::Side,
-            Self::Detail => Self::List,
-        }
-    }
-}
-
 /// One stop of the keyboard in the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecideKey {
@@ -133,9 +115,6 @@ pub enum DecideMessage {
     Last,
     Toggle,
     Enter,
-    /// Tab: the keys go to the next part of the pane.
-    NextArea,
-    PreviousArea,
     RowPressed(PathBuf),
     RowToggled(PathBuf),
     HeadToggled(DecideGroupKind),

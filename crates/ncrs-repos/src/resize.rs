@@ -85,7 +85,7 @@ pub fn pane_of(
     let cleanup = cleanup_room.unwrap_or(0.0);
     // The location is not shown beside the clean-up pane, so it keeps nothing.
     let location_room = if cleanup_open { 0.0 } else { LOCATION_MIN };
-    let max = window_width
+    let free = window_width
         - 2.0 * spacing::XXL
         - cleanup
         - RepoColumns::STANDARD.checkbox
@@ -93,6 +93,12 @@ pub fn pane_of(
         - RepoColumns::STANDARD.actions
         - beside
         - location_room;
+    // Beside the clean-up pane the standing is never shown wider than its content.
+    let max = if cleanup_open && column == RepoColumn::Standing {
+        free.min(STANDING_CONTENT)
+    } else {
+        free
+    };
     let side = if column == RepoColumn::Name {
         PaneSide::Start
     } else {
@@ -257,5 +263,27 @@ mod tests {
             shown.name < 400.0 || shown.branch < 400.0,
             "the window is too small for the saved widths"
         );
+    }
+
+    #[test]
+    fn the_standing_beside_the_cleanup_pane_is_dragged_no_wider_than_it_is_shown() {
+        let window = 1_740.0;
+        let room = Some(560.0 + size::SPLITTER);
+        let pane = pane_of(
+            RepoColumn::Standing,
+            &ReposSettings::default(),
+            window,
+            room,
+        );
+        let dragged = RepoColumns {
+            changes: 0.0,
+            fetched: 0.0,
+            standing: pane.max(),
+            ..remembered(&ReposSettings::default())
+        };
+
+        let shown = fitted(dragged, window - 560.0 - size::SPLITTER);
+
+        assert_eq!(shown.standing, pane.max());
     }
 }

@@ -251,3 +251,34 @@ async fn drive(app: &mut App, first: Task<Message>) {
         }
     }
 }
+
+#[tokio::test]
+async fn the_open_filing_page_reads_its_history_again_after_a_run() {
+    let config = tempfile::tempdir().unwrap();
+    let (mut app, source) = with_a_folder_to_file(&config);
+    let read_before_the_run = ncrs_core::facts::RunFacts {
+        batch: 1,
+        day: ncrs_core::facts::RunDay::Today,
+        time: "12:08".to_owned(),
+        files: 40,
+        from: "Scans".to_owned(),
+        to: "Documents".to_owned(),
+        examples: Vec::new(),
+        undoable: true,
+    };
+    app.hermes.sorting = Some(ncrs_hermes_ui::sorting_page::SortingPage {
+        runs: vec![read_before_the_run],
+        ..Default::default()
+    });
+    // Without an index to read, a fresh history is an empty one.
+    app.hermes.filing = None;
+
+    let finished = app.run_filing_action(moved_run(&source, 1));
+    drive(&mut app, finished).await;
+
+    let page = app.hermes.sorting.as_ref().expect("the page stays open");
+    assert!(
+        page.runs.is_empty(),
+        "still the history from before the run"
+    );
+}

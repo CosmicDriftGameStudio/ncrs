@@ -421,7 +421,7 @@ fn attachment_row<'a>(
     ctx: ViewCtx<'a>,
 ) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
-    let row_width = ctx.list_width - 2.0 * spacing::L - CROSS_WIDTH;
+    let row_width = ctx.list_width - 2.0 * spacing::PANE_INSET - CROSS_WIDTH;
     let (name_share, detail_share) = if file.filed_in.is_some() {
         (NAME_PORTION, DETAIL_PORTION)
     } else {

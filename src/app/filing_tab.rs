@@ -189,7 +189,10 @@ impl App {
                 } else {
                     Task::none()
                 };
-                Task::batch([told, self.reload_panels()])
+                let listed = self.with_hermes(|hermes, ctx| {
+                    ncrs_hermes_ui::runs_changed(hermes, ctx).map(Message::from)
+                });
+                Task::batch([told, listed, self.reload_panels()])
             }
         }
     }
