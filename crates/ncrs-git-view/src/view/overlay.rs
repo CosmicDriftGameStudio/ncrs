@@ -299,7 +299,10 @@ fn anchor(state: &State, target: MenuTarget, ctx: ViewCtx<'_>) -> Point {
 fn menu<'a>(state: &State, open: OpenMenu, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let rows = rows_of(state, &open, ctx);
     let height = menu_rows_height(&rows);
-    let mut origin = anchor(state, open.target.clone(), ctx);
+    let mut origin = open.row.map_or_else(
+        || anchor(state, open.target.clone(), ctx),
+        |row| Point::new(row.x + ROW_OVERHEAD, row.y + row.height),
+    );
     origin.y = origin.y.min(ctx.window.height - height).max(0.0);
     popup_layer(
         popup_menu_rows_in(rows, MENU_WIDTH, origin, ctx.window, ctx.palette),

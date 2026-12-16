@@ -59,8 +59,7 @@ fn build_folders(row: &DisplayRow, ctx: ViewCtx<'_>) -> String {
         .map(|name| name.to_string_lossy().into_owned())
         .collect();
     let shared = row.path.parent().unwrap_or(&row.path);
-    let all = format!("{}/{}", shown_path(shared, ctx.home), names.join(", "));
-    all
+    format!("{}/{}", shown_path(shared, ctx.home), names.join(", "))
 }
 
 /// The folders under the merged Rust-build row, once opened; the row itself is one line.

@@ -332,6 +332,7 @@ pub const fn takes_the_keys_back(message: &Message) -> bool {
             | Message::HistoryLoaded(..)
             | Message::HistoryDiffLoaded(..)
             | Message::BlameLoaded(..)
+            | Message::ChangeRowMeasured(_)
             | Message::CommitsScrolled(_)
             | Message::HistoryScrolled(_)
             | Message::BlameScrolled(_)

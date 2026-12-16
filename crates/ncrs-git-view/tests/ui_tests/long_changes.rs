@@ -144,3 +144,95 @@ async fn the_list_follows_the_file_the_arrows_choose() {
         cache = screen.into_cache();
     }
 }
+
+/// Where the open menu starts and where the row of `side` with `name` ends, after a right click.
+async fn menu_and_row(state: &mut State, side: ChangeSide, index: usize) -> (f32, f32) {
+    let font = ncrs_ui_kit::APP_FONT;
+    let mut renderer = <iced::Renderer as Headless>::new(font, iced::Pixels(13.0), None)
+        .await
+        .unwrap();
+    let ctx = Ctx::new(Language::German);
+    let (asked, _) = update(state, Message::OpenChangeMenu(side, index), &ctx);
+    let mut answers = Vec::new();
+    let mut screen = UserInterface::build(shown(state), SMALL, Cache::default(), &mut renderer);
+    let mut actions = task::into_stream(asked).unwrap();
+    while let Some(action) = actions.next().await {
+        match action {
+            Action::Widget(step) => run(&mut screen, &renderer, step),
+            Action::Output(answer) => answers.push(answer),
+            _ => {}
+        }
+    }
+    let cache = screen.into_cache();
+    for answer in answers {
+        if matches!(answer, Message::ChangeRowMeasured(_)) {
+            drop(update(state, answer, &ctx));
+        }
+    }
+    let mut screen = UserInterface::build(shown(state), SMALL, cache, &mut renderer);
+    let mut bounds_of = |text: &str| {
+        let mut search = Selector::find(text);
+        screen.operate(&renderer, &mut operation::black_box(&mut search));
+        let Outcome::Some(Some(found)) = search.finish() else {
+            panic!("{text} is on the screen");
+        };
+        found.visible_bounds().expect("it is in view")
+    };
+    let local = state.actions.local.as_ref().unwrap();
+    let files = match side {
+        ChangeSide::Unstaged => &local.unstaged,
+        ChangeSide::Staged => &local.staged,
+    };
+    let row = bounds_of(files[index].path.as_str());
+    let menu = bounds_of(Language::German.text(ncrs_i18n::Msg::GitViewHistory));
+    (menu.y, row.y + row.height)
+}
+
+#[tokio::test]
+async fn the_menu_of_a_changed_file_opens_under_its_row_wherever_the_row_is() {
+    let staged = || {
+        vec![
+            file("src/a.rs", ChangeKind::Modified, 1, 1),
+            file("src/b.rs", ChangeKind::Modified, 1, 1),
+        ]
+    };
+    let with = |unstaged: usize, folded: bool| {
+        let mut state = many_changes();
+        let local = state.actions.local.as_mut().unwrap();
+        local.unstaged.truncate(unstaged);
+        local.staged = staged();
+        if folded {
+            local.folded.insert(ChangeSide::Unstaged);
+        }
+        state
+    };
+    let cases = [
+        ("only staged files", with(0, false), ChangeSide::Staged, 1),
+        (
+            "a full list above",
+            with(FILES, false),
+            ChangeSide::Staged,
+            1,
+        ),
+        (
+            "a folded list above",
+            with(FILES, true),
+            ChangeSide::Staged,
+            1,
+        ),
+        (
+            "a row below the fold",
+            with(FILES, false),
+            ChangeSide::Unstaged,
+            60,
+        ),
+    ];
+    for (case, mut state, side, index) in cases {
+        let (menu, row) = menu_and_row(&mut state, side, index).await;
+        let gap = menu - row;
+        assert!(
+            (0.0..24.0).contains(&gap),
+            "{case}: {gap} px between row and menu"
+        );
+    }
+}

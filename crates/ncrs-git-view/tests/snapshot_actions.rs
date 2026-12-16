@@ -773,6 +773,7 @@ mod ui_tests {
             target: MenuTarget::Commit(opened_on),
             cursor,
             submenu,
+            row: None,
         });
         state
     }

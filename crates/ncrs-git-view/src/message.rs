@@ -77,6 +77,10 @@ pub enum Message {
     Refresh,
     // The actions of #338.
     SelectChange(ChangeSide, usize),
+    /// A right click on a file of the local changes.
+    OpenChangeMenu(ChangeSide, usize),
+    /// Where the chosen file of the local changes lies in the window.
+    ChangeRowMeasured(Option<iced::Rectangle>),
     Stage(usize),
     Unstage(usize),
     StageAll,

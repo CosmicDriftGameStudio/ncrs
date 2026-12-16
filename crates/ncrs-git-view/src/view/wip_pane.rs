@@ -11,7 +11,7 @@ use ncrs_ui_kit::git_rows::{ref_chip, RefChipKind};
 use ncrs_ui_kit::kit::{focused, small_button, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::page_line;
-use ncrs_ui_kit::row_scroll::row_into_view;
+use ncrs_ui_kit::row_scroll::{row_in_window, row_into_view};
 use ncrs_ui_kit::section_head::{section_head_with, SectionHead};
 use ncrs_ui_kit::theme::{font_size, spacing};
 
@@ -20,7 +20,7 @@ use super::{
     commit_box, rows_set_in, splitter_between, DETAIL_INSETS, DETAIL_PADDING, ROWS_INSET,
     ROWS_INSET_END,
 };
-use crate::actions::{ChangeSide, LocalChanges, MenuTarget, WipFocus};
+use crate::actions::{ChangeSide, LocalChanges, WipFocus};
 use crate::ctx::ViewCtx;
 use crate::handlers::current_branch;
 use crate::message::Message;
@@ -101,15 +101,11 @@ fn file_rows<'a>(
             },
             palette,
         );
-        let target = MenuTarget::File {
-            path: file.path.clone(),
-            at: None,
-        };
         let mut line = container(shown).height(FILE_ROW).center_y(FILE_ROW);
         if local.selected == Some((side, index)) {
             line = line.id(CHOSEN_FILE_ID);
         }
-        context_area(line.into(), Message::OpenMenu(target))
+        context_area(line.into(), Message::OpenChangeMenu(side, index))
     }))
     .into()
 }
@@ -248,6 +244,11 @@ const fn list_id(side: ChangeSide) -> &'static str {
 /// Scrolls the list of `side` until the chosen file is wholly in view.
 pub fn chosen_file_into_view(side: ChangeSide) -> Task<Message> {
     row_into_view(list_id(side), CHOSEN_FILE_ID)
+}
+
+/// Where the chosen file of `side` lies in the window now.
+pub fn chosen_file_in_window(side: ChangeSide) -> Task<Message> {
+    row_in_window(list_id(side), CHOSEN_FILE_ID).map(Message::ChangeRowMeasured)
 }
 
 pub fn view<'a>(

@@ -16,7 +16,7 @@ use crate::load;
 use crate::message::Message;
 use crate::state::{Area, State};
 use crate::update::{ensure_detail, quiet, Outcome};
-use crate::view::{chosen_file_into_view, BODY_ID, HUNKS_ID, TITLE_ID};
+use crate::view::{chosen_file_in_window, chosen_file_into_view, BODY_ID, HUNKS_ID, TITLE_ID};
 
 pub fn selected(local: &LocalChanges) -> Option<(ChangeSide, usize, &ChangedFile)> {
     let (side, index) = local.selected?;
@@ -132,11 +132,45 @@ pub fn move_selection(state: &mut State, delta: isize) -> Task<Message> {
     let Some(&(side, index)) = all.get(next) else {
         return Task::none();
     };
+    choose(local, side, index);
+    Task::batch([load::actions(state), chosen_file_into_view(side)])
+}
+
+fn choose(local: &mut LocalChanges, side: ChangeSide, index: usize) {
     local.selected = Some((side, index));
     local.diff = None;
     local.preview = None;
     local.focus = focus_of(side);
-    Task::batch([load::actions(state), chosen_file_into_view(side)])
+}
+
+/// A right click chooses the file like the arrows do, and answers with its path.
+pub fn choose_for_menu(
+    state: &mut State,
+    side: ChangeSide,
+    index: usize,
+) -> Option<(String, Task<Message>)> {
+    let local = state.actions.local.as_mut()?;
+    let files = match side {
+        ChangeSide::Unstaged => &local.unstaged,
+        ChangeSide::Staged => &local.staged,
+    };
+    let path = files.get(index)?.path.clone();
+    if local.selected == Some((side, index)) {
+        return Some((path, Task::none()));
+    }
+    choose(local, side, index);
+    Some((path, load::actions(state)))
+}
+
+/// Measures the row the open menu of a local change hangs at, scrolled into view.
+pub fn measure_menu_row(state: &State) -> Task<Message> {
+    let local = state.actions.local.as_ref();
+    match local.and_then(|found| found.selected) {
+        Some((side, _)) if state.changes_shown() && file_views::menu_is_open(state) => {
+            chosen_file_into_view(side).chain(chosen_file_in_window(side))
+        }
+        _ => Task::none(),
+    }
 }
 
 /// Tab and Shift+Tab: through the stops of the pane, then on to the next area.

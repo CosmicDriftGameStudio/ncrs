@@ -24,7 +24,7 @@ use ncrs_config::SettingsFeature;
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{
-    AiModelMessage, KeyBindingsMessage, Message, OcrModelsMessage, SettingsMessage,
+    AiModelMessage, KeyBindingsMessage, Message, OcrModelsMessage, SettingChange, SettingsMessage,
     ThemeFetchMessage,
 };
 use crate::state::Settings;
@@ -67,6 +67,8 @@ fn takes_the_keys_back(message: &Message) -> bool {
             SettingsMessage::FocusKey(_)
                 | SettingsMessage::SetFocus(_)
                 | SettingsMessage::Split(_)
+                // The app writes the size of a bar with these.
+                | SettingsMessage::Change(SettingChange::Panes(_) | SettingChange::GitView(_))
                 | SettingsMessage::Toggle
                 | SettingsMessage::SystemLoaded { .. }
                 | SettingsMessage::DrivesLoaded(_)

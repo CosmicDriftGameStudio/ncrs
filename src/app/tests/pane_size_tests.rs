@@ -201,3 +201,24 @@ async fn every_bar_saves_its_own_pane_and_the_next_start_reads_it() {
         assert_eq!(stored.panes.get(key), app.pane_sizes.get(key), "{key:?}");
     }
 }
+
+#[tokio::test]
+async fn the_bar_of_the_settings_keeps_the_keys_while_its_size_is_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app().with_config_path_for_test(dir.path().join("config.toml"));
+    app.window_size = iced::Size::new(1740.0, 1130.0);
+    drop(app.update(Message::Settings(SettingsMessage::Toggle)));
+    let on_the_bar = ncrs_settings::focus::Focus {
+        area: ncrs_settings::focus::Area::Bar,
+        ..ncrs_settings::focus::Focus::default()
+    };
+    drop(app.update(Message::Settings(SettingsMessage::SetFocus(on_the_bar))));
+    let mut sizes = vec![app.saved_pane_size(PaneKey::SettingsNav)];
+    for repeat in [false, true, true] {
+        let arrow = press(&app, Named::ArrowRight, repeat).expect("the bar takes the arrow");
+        let saving = app.update(arrow);
+        settle(&mut app, saving).await;
+        sizes.push(app.saved_pane_size(PaneKey::SettingsNav));
+    }
+    assert!(sizes.windows(2).all(|pair| pair[0] < pair[1]), "{sizes:?}");
+}

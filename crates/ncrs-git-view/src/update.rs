@@ -251,6 +251,20 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             (Task::none(), Some(Action::Close))
         }
         Message::OpenMenu(target) => open_menu(state, target),
+        Message::OpenChangeMenu(side, index) => {
+            let Some((path, reading)) = crate::wip::choose_for_menu(state, side, index) else {
+                return quiet(Task::none());
+            };
+            let (opening, action) = open_menu(state, MenuTarget::File { path, at: None });
+            let measuring = crate::wip::measure_menu_row(state);
+            (Task::batch([reading, opening, measuring]), action)
+        }
+        Message::ChangeRowMeasured(row) => {
+            if let Some(open) = state.actions.menu.as_mut() {
+                open.row = row;
+            }
+            quiet(Task::none())
+        }
         Message::OpenMenuKey => {
             let target = match state.area {
                 Area::Commits if state.list_is_covered() => file_views::menu_of_current(state),
@@ -267,7 +281,7 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             };
             state.actions.menu = target.map(OpenMenu::new);
             file_views::start_menu_on_first_enabled(state);
-            quiet(Task::none())
+            quiet(crate::wip::measure_menu_row(state))
         }
         file @ (Message::OpenHistory(_)
         | Message::OpenBlame(..)
