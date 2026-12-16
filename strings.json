@@ -3968,9 +3968,21 @@
     },
     {
       "key": "activity_page.view_rules",
-      "context": "Label of the second switch button on the activity page: the rules that file mail. {count} is how many rules there are.",
-      "en": "Rules ({count})",
-      "de": "Regeln ({count})"
+      "context": "Label of the second switch button on the activity page: the rules that file mail, not the ones for folders. {count} is how many mail rules there are.",
+      "en": "Mail rules ({count})",
+      "de": "Mail-Regeln ({count})"
+    },
+    {
+      "key": "activity_page.watched",
+      "context": "Line at the top of the activity page: the folders and mailboxes Hermes watches. {names} is a list of their names.",
+      "en": "Watched: {names}",
+      "de": "Überwacht: {names}"
+    },
+    {
+      "key": "activity_page.watched_none",
+      "context": "Line at the top of the activity page when Hermes watches no folder and no mailbox. Watch is the name of the choice in the source dialog.",
+      "en": "No source is set to “Watch”: new files and mails stay where they are.",
+      "de": "Keine Quelle steht auf „Überwachen“: Neue Dateien und Mails bleiben, wo sie sind."
     },
     {
       "key": "activity_page.view_switch",
@@ -15433,6 +15445,12 @@
       "de": "Plan zeigen"
     },
     {
+      "key": "sorting.save_and_plan",
+      "context": "Main button of the source dialog, when the folder or mailbox was not watched before: saves the source and opens the plan of what lies there already. Nothing is moved yet.",
+      "en": "Save and show plan",
+      "de": "Speichern, Plan zeigen"
+    },
+    {
       "key": "sorting.glob_problem",
       "context": "Source dialog: error under the Include or Exclude field. {pattern} is the file pattern that cannot be used, as the user typed it.",
       "en": "The pattern “{pattern}” is not valid.",
@@ -15476,9 +15494,9 @@
     },
     {
       "key": "sorting.hint_existing_stay",
-      "context": "Source dialog: hint under the choice Watch. Files that are in the folder already are not filed by themselves; they show up in the plan.",
-      "en": "Files that are in the folder already stay; they appear in the plan.",
-      "de": "Was schon im Ordner liegt, bleibt liegen und erscheint im Plan."
+      "context": "Source dialog: hint under the choice Watch, when the folder was not watched before. Files in it now are not filed by themselves; the plan shows them. Files that arrive later are, also the ones that arrived while ncrs was closed.",
+      "en": "Files that are in the folder already are not filed by themselves: you decide about them in the plan. What comes from now on is filed, also what comes while ncrs is closed.",
+      "de": "Was schon im Ordner liegt, wird nicht von selbst einsortiert: Darüber entscheidest du im Plan. Was ab jetzt dazukommt, wird einsortiert, auch wenn es kommt, während ncrs geschlossen ist."
     },
     {
       "key": "sorting.state_paused",

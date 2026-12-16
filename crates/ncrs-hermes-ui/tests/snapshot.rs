@@ -459,6 +459,24 @@ mod ui_tests {
     }
 
     #[test]
+    fn source_dialog_of_a_source_that_is_switched_to_watching_picture() {
+        let mut filing = filing();
+        for setting in &mut filing.sources {
+            setting.source.watch = false;
+        }
+        let folder = filing.sources[0].source.path.clone();
+        let mut dialog = SourceDialog::new(SourceDialogKind::Watched, Some(&folder), &filing);
+        dialog.folder_check = FolderCheck::Found(folder);
+        dialog.watch = true;
+        let hermes = Hermes {
+            filing_config: filing,
+            source_dialog: Some(dialog),
+            ..Hermes::default()
+        };
+        picture(&hermes, "source-dialog-switched-to-watching");
+    }
+
+    #[test]
     fn target_confirm_question_picture() {
         let filing = filing();
         let target = filing.targets[0].target.clone();

@@ -111,9 +111,6 @@ pub fn watch_with<P: Progress>(
         busy == source.path
             || ncrs_intake::canonical_path(busy).is_ok_and(|canonical_busy| canonical_busy == root)
     });
-    if is_busy {
-        return Ok(WatchedReport::Skipped(WatchedSkip::Busy));
-    }
     if access.is_in_target(&root) {
         return Ok(WatchedReport::Skipped(WatchedSkip::InsideTarget));
     }
@@ -134,6 +131,11 @@ pub fn watch_with<P: Progress>(
             }
             Ok(backlog) => record_backlog(access, source, &backlog, own_volume),
         };
+    }
+    // After the stock: that one files nothing, and what comes while the plan is
+    // open or ncrs is closed must count as new.
+    if is_busy {
+        return Ok(WatchedReport::Skipped(WatchedSkip::Busy));
     }
     // Before the walk: while a drive is away this is asked again and again.
     let targets_waiting = access.waiting(&source.targets);

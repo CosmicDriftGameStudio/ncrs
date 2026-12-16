@@ -42,7 +42,7 @@ pub fn view<'a>(
 ) -> Element<'a, Message> {
     let problems = dialog.problems(filing);
     let once = dialog.kind == SourceDialogKind::Once;
-    let submit = send(SortingMessage::Save);
+    let submit = send(SortingMessage::Enter);
     let mut body = Column::new().spacing(GAP_S);
 
     let mailbox = dialog.medium == SourceMedium::Mailbox;
@@ -329,27 +329,44 @@ fn finish<'a>(
         palette,
     );
     let ready = dialog.can_be_saved(filing);
-    let (title, action) = if once {
-        (
-            Msg::SortingOnceTitle,
-            kit::button(
-                lang.text(Msg::SortingShowPlan),
-                ready.then(|| send(SortingMessage::ShowPlan)),
-                Tone::Primary,
-                palette,
-            ),
-        )
-    } else {
-        (
-            Msg::SortingSourceTitle,
-            kit::button(
-                lang.text(Msg::SavedQueriesSave),
-                ready.then(|| send(SortingMessage::Save)),
-                Tone::Primary,
-                palette,
-            ),
+    let button = |label: Msg, message: SortingMessage, tone: Tone| {
+        kit::button(
+            lang.text(label),
+            ready.then(|| send(message)),
+            tone,
+            palette,
         )
     };
+    let title = if once {
+        Msg::SortingOnceTitle
+    } else {
+        Msg::SortingSourceTitle
+    };
+    let mut buttons = vec![cancel];
+    if once {
+        buttons.push(button(
+            Msg::SortingShowPlan,
+            SortingMessage::ShowPlan,
+            Tone::Primary,
+        ));
+    } else if dialog.starts_watching() {
+        buttons.push(button(
+            Msg::SavedQueriesSave,
+            SortingMessage::Save,
+            Tone::Secondary,
+        ));
+        buttons.push(button(
+            Msg::SortingSaveAndPlan,
+            SortingMessage::SaveAndPlan,
+            Tone::Primary,
+        ));
+    } else {
+        buttons.push(button(
+            Msg::SavedQueriesSave,
+            SortingMessage::Save,
+            Tone::Primary,
+        ));
+    }
     let frame = Frame::new(
         lang.text(title),
         body,
@@ -373,7 +390,7 @@ fn finish<'a>(
         None => frame,
     };
     titled_frame
-        .buttons(vec![cancel, action])
+        .buttons(buttons)
         .on_close(send(SortingMessage::Cancel))
         .hints(KeyHints {
             enter: true,
@@ -397,15 +414,15 @@ fn when_hints<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Option<Element<'a, Message>> {
-    let is_new = dialog.watch && dialog.replacing.is_none();
     let stay_text = lang.text(if dialog.medium == SourceMedium::Mailbox {
         Msg::SortingHintExistingStayMail
     } else {
         Msg::SortingHintExistingStay
     });
-    let existing_stay = is_new.then(|| kit::paragraph(stay_text.to_owned(), palette));
-    let not_read = dialog
-        .is_not_read_by_itself(filing)
+    let holds_target = dialog.is_not_read_by_itself(filing);
+    let existing_stay = (dialog.starts_watching() && !holds_target)
+        .then(|| kit::paragraph(stay_text.to_owned(), palette));
+    let not_read = holds_target
         .then(|| kit::warning_line(lang.text(Msg::SortingHintHoldsTarget).to_owned(), palette));
     let hints: Vec<_> = existing_stay.into_iter().chain(not_read).collect();
     (!hints.is_empty()).then(|| kit::stack(hints).into())

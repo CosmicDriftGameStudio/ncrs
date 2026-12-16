@@ -166,7 +166,8 @@ impl Watching {
             if !wants_all && !self.changed.contains_key(&source.path) {
                 continue;
             }
-            if is_busy(source) {
+            // A source just switched on is only taken stock of, which disturbs no plan.
+            if is_busy(source) && !self.switched_on.contains(&source.path) {
                 if wants_all {
                     self.all.insert(source.path.clone());
                 }
@@ -447,6 +448,19 @@ mod tests {
         assert_eq!(
             paths(&watching.take_due(&sources, never_busy)),
             [changed(&["/in/a.pdf"])]
+        );
+    }
+
+    #[test]
+    fn a_source_just_switched_on_is_taken_stock_of_though_its_plan_is_open() {
+        let on = [source("/in")];
+        let mut watching = watching_after_the_start(&on);
+        watching.switch(&[], &on);
+        watching.mark_all();
+
+        assert_eq!(
+            paths(&watching.take_due(&on, |_| true)),
+            [WatchedFiles::All]
         );
     }
 

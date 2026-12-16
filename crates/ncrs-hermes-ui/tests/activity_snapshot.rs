@@ -18,6 +18,7 @@ mod ui_tests {
     use iced::widget::container;
     use iced::{Element, Length, Size};
     use iced_test::Simulator;
+    use ncrs_config::config::{Filing, SourceSetting};
     use ncrs_config::file_list_tags::FileListTags;
     use ncrs_config::palette::ThemePreset;
     use ncrs_filing::filing::{
@@ -34,6 +35,7 @@ mod ui_tests {
         BatchId, BatchKind, Condition, ConditionKind, DocumentId, Index, RuleConditions, RuleId,
         RuleMail, RuleSpec, RuleStage,
     };
+    use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource};
     use ncrs_pipeline::{RunnerState, Snapshot};
     use ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH;
     use ncrs_ui_kit::setting_rows::RowFocus;
@@ -234,6 +236,23 @@ mod ui_tests {
         ]
     }
 
+    fn watched(folder: &str) -> SourceSetting {
+        SourceSetting {
+            source: SortSource {
+                path: Path::new(HOME).join(folder),
+                include: String::new(),
+                exclude: String::new(),
+                targets: Vec::new(),
+                watch: true,
+                transfer: LocationTransfer::default(),
+                no_text: OnNoText::default(),
+                several: OnSeveralTargets::default(),
+                own_volume: None,
+            },
+            paused: None,
+        }
+    }
+
     fn page(step: impl FnOnce(&mut ActivityPage)) -> Hermes {
         let mut page = ActivityPage::new()
             .in_utc()
@@ -251,6 +270,10 @@ mod ui_tests {
         step(&mut page);
         let mut hermes = Hermes {
             activity: Some(page),
+            filing_config: Filing {
+                sources: ["Downloads", "Documents"].map(watched).into(),
+                ..Filing::default()
+            },
             ..Hermes::default()
         };
         let mut snapshot = Snapshot::off();

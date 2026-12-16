@@ -1,3 +1,5 @@
+use ncrs_config::config::{PauseReason, SourceSetting};
+use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource};
 use ncrs_ui_kit::setting_rows::RowKey;
 
 use super::*;
@@ -28,10 +30,19 @@ fn idle() -> HermesStatus {
 }
 
 fn board_of(page: &ActivityPage, status: Option<HermesStatus>) -> Board<'static> {
+    board_with(page, status, &Filing::default())
+}
+
+fn board_with(
+    page: &ActivityPage,
+    status: Option<HermesStatus>,
+    filing: &Filing,
+) -> Board<'static> {
     board(
         page,
         status,
         None,
+        filing,
         Path::new(""),
         Language::German,
         &Palette::default(),
@@ -60,8 +71,7 @@ fn the_mailbox_line_names_the_last_sync_and_then_the_accounts_with_trouble() {
             .next()
             .unwrap()
             .rows
-            .pop()
-            .unwrap()
+            .remove(0)
             .label
     };
     assert!(status_line(&page).starts_with("Hermes bereit \u{b7} Postfächer: Abgleich "));
@@ -89,8 +99,48 @@ fn a_running_first_read_is_a_line_of_its_own_above_the_status_line() {
 #[test]
 fn an_idle_hermes_says_its_word_and_leaves_no_empty_row() {
     let rows = now_rows(Some(idle()));
-    assert_eq!(rows.len(), 1);
+    assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].label, "Hermes bereit");
+    assert_eq!(
+        rows[1].label,
+        Language::German.text(Msg::ActivityPageWatchedNone)
+    );
+}
+
+#[test]
+fn the_watched_line_names_the_watched_folders_and_neither_paused_nor_single_ones() {
+    let setting = |name: &str, watch: bool, paused: Option<PauseReason>| SourceSetting {
+        source: SortSource {
+            path: Path::new("/home").join(name),
+            include: String::new(),
+            exclude: String::new(),
+            targets: Vec::new(),
+            watch,
+            transfer: LocationTransfer::default(),
+            no_text: OnNoText::default(),
+            several: OnSeveralTargets::default(),
+            own_volume: None,
+        },
+        paused,
+    };
+    let filing = Filing {
+        sources: vec![
+            setting("Downloads", true, None),
+            setting("Once", false, None),
+            setting(
+                "Paused",
+                true,
+                Some(PauseReason::UnusablePath("x".to_owned())),
+            ),
+            setting("Documents", true, None),
+        ],
+        ..Filing::default()
+    };
+    let rows = board_with(&ActivityPage::new(), Some(idle()), &filing)
+        .groups
+        .remove(0)
+        .rows;
+    assert_eq!(rows[1].label, "Überwacht: Downloads, Documents");
 }
 
 #[test]

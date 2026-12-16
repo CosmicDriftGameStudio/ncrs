@@ -289,7 +289,15 @@ pub fn update(
             press_focused(hermes);
             Task::none()
         }
-        SortingMessage::Enter | SortingMessage::Save => save(hermes, ctx, actions),
+        SortingMessage::Enter => {
+            let plans = hermes
+                .source_dialog
+                .as_ref()
+                .is_some_and(SourceDialog::starts_watching);
+            save(hermes, plans, ctx, actions)
+        }
+        SortingMessage::Save => save(hermes, false, ctx, actions),
+        SortingMessage::SaveAndPlan => save(hermes, true, ctx, actions),
         SortingMessage::ShowPlan => show_plan(hermes, ctx),
         SortingMessage::Cancel => {
             hermes.source_dialog = None;
@@ -486,8 +494,13 @@ fn write_task(
     )
 }
 
-fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
-    let Some(dialog) = hermes.source_dialog.as_ref() else {
+fn save(
+    hermes: &mut Hermes,
+    opens_plan: bool,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
+    let Some(dialog) = hermes.source_dialog.as_mut() else {
         return Task::none();
     };
     if dialog.kind == SourceDialogKind::Once {
@@ -496,6 +509,7 @@ fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<M
     if !dialog.can_be_saved(&hermes.filing_config) {
         return Task::none();
     }
+    dialog.plan_after_save = opens_plan;
     if dialog.medium == SourceMedium::Mailbox {
         return save_mail(hermes, ctx, actions);
     }
@@ -647,12 +661,17 @@ fn written(
 ) -> Task<Message> {
     match result {
         Ok(filing) => {
-            hermes.source_dialog = None;
+            let saved_dialog = hermes.source_dialog.take();
             let (applies, applying) = lifecycle::apply_saved_filing(hermes, filing, ctx);
             actions.push(Action::ShowNotice(lifecycle::saved_filing_notice(
                 applies, ctx,
             )));
             actions.push(Action::RulesChanged);
+            actions.extend(
+                saved_dialog
+                    .filter(|dialog| dialog.plan_after_save)
+                    .and_then(|dialog| plan_of_saved(&dialog, &hermes.filing_config)),
+            );
             Task::batch([applying, load(hermes, ctx)])
         }
         Err(error) => {
@@ -663,6 +682,28 @@ fn written(
             Task::none()
         }
     }
+}
+
+fn plan_of_saved(dialog: &SourceDialog, filing: &Filing) -> Option<Action> {
+    if let Some(wanted) = dialog.mail_source() {
+        return filing
+            .mail_sources
+            .iter()
+            .map(|setting| &setting.source)
+            .find(|source| source.account == wanted.account && source.folder == wanted.folder)
+            .map(|source| Action::OpenMailPlan(source.clone()));
+    }
+    let FolderCheck::Found(folder) = &dialog.folder_check else {
+        return None;
+    };
+    filing
+        .sources
+        .iter()
+        .find(|setting| setting.source.path == *folder)
+        .map(|setting| Action::OpenPlan {
+            source: setting.source.clone(),
+            once: false,
+        })
 }
 
 fn undo(hermes: &Hermes, batch: i64, ctx: &Ctx<'_>) -> Task<Message> {
@@ -692,7 +733,7 @@ mod tests {
     use super::*;
     use std::path::Path;
 
-    use ncrs_config::config::TargetSetting;
+    use ncrs_config::config::{SourceSetting, TargetSetting};
     use ncrs_i18n::Language;
     use ncrs_index::{Kinds, TargetId};
     use ncrs_intake::SortTarget;
@@ -823,6 +864,32 @@ mod tests {
             .source_dialog
             .as_ref()
             .is_some_and(|dialog| !dialog.saving));
+    }
+
+    #[test]
+    fn a_source_saved_with_its_plan_opens_the_plan_and_one_just_saved_does_not() {
+        for (opens_plan, plans) in [(true, 1), (false, 0)] {
+            let mut hermes = hermes_with_dialog(&["main"]);
+            let folder = PathBuf::from("/in");
+            let dialog = hermes.source_dialog.as_mut().expect("dialog");
+            dialog.folder = folder.to_string_lossy().into_owned();
+            dialog.folder_check = FolderCheck::Found(folder);
+            dialog.plan_after_save = opens_plan;
+            let mut saved = filing_with(&["main"]);
+            saved.sources = vec![SourceSetting {
+                source: dialog.source(Path::new("/nowhere")),
+                paused: None,
+            }];
+
+            let actions = step(&mut hermes, SortingMessage::Written(Box::new(Ok(saved))));
+
+            assert!(hermes.source_dialog.is_none());
+            let opened = actions
+                .iter()
+                .filter(|action| matches!(action, Action::OpenPlan { source, once: false } if source.watch))
+                .count();
+            assert_eq!(opened, plans);
+        }
     }
 
     #[test]
