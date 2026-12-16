@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Guards two structure rules of CLAUDE.md:
+# Guards three structure rules of CLAUDE.md:
 #   1. Backend crates do not depend on ncrs-ui-kit.
 #   2. No Rust file over 1000 lines.
+#   3. No fixed line between areas: outside the kit a line is a splitter handle.
 # The allowances below are the current exceptions. They may only shrink.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,6 +19,19 @@ crates/ncrs-filing/src/chat_work/tests/mod.rs
 crates/ncrs-pipeline/src/runner/mod.rs
 crates/ncrs-intake/src/filing_plan/tests/mod.rs
 crates/ncrs-index/src/model/mod.rs
+"
+
+# Lines that are not between areas: under column titles, the edge of a window
+# bar, two columns of a dialog, a quoted mail, and the two mail panels side by
+# side, which only the snapshots draw (in the app they lie in the file panels).
+rule_allowance="
+crates/ncrs-git-view/src/view/commits.rs
+crates/ncrs-mail-view/src/compose/view.rs
+crates/ncrs-mail-view/src/view/mod.rs
+crates/ncrs-palette/src/command_line/view.rs
+crates/ncrs-settings/src/trial_ended.rs
+src/ui/statusbar/mod.rs
+src/ui/titlebar.rs
 "
 
 status=0
@@ -40,5 +54,12 @@ while IFS= read -r file; do
     status=1
   fi
 done < <(git ls-files 'src/*.rs' 'crates/*.rs')
+
+while IFS= read -r file; do
+  if ! printf '%s\n' "$rule_allowance" | grep -qxF "$file"; then
+    echo "::error file=$file::$file draws a fixed line; between areas use splitter::handle, under a head use distance"
+    status=1
+  fi
+done < <(git grep -lE '(vertical|horizontal)_rule\(' -- 'src/*.rs' 'crates/*.rs' ':!crates/ncrs-ui-kit/')
 
 exit $status
