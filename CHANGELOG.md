@@ -40,7 +40,7 @@ All notable changes to this project are documented here. The format follows
   replacements: `Ctrl+F1`, `Ctrl+F2`, `Ctrl+Shift+F5` and `Ctrl+Shift+F`.
 - A new file in the folder no longer closes an open context menu.
 - The context menu opens under its row again: in the Git tab for a changed file,
-  and in "Free up space" during and after a cleanup.
+  in the Mail tab, and in "Free up space" during and after a cleanup.
 - "Later" on the question about documents without text put it off for good. ncrs
   asks again at the next start, and the Index settings have a button for it.
 - Mail: replies stay in their thread, an unsent new mail is not dropped by `Esc`

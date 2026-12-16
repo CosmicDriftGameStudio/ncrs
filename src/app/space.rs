@@ -48,7 +48,7 @@ impl App {
             log_dir: self.space_log_dir(),
             trash_can_purge: self.trash.can_purge(),
             can_undo_trash: self.can_undo_trash(),
-            window: self.window_size,
+            window: self.page_size(),
             panes: self.space_panes(),
             now: self.wall_clock.now(),
             last_scan: self.space_last_scan.clone(),
@@ -61,7 +61,7 @@ impl App {
                 let ctx = ncrs_space_view::ViewCtx {
                     lang: self.lang,
                     palette: &self.palette,
-                    window: self.window_size,
+                    window: self.page_size(),
                     panes: self.space_panes(),
                     keys: &self.space_keys,
                     home: &self.home,

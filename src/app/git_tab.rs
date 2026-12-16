@@ -20,7 +20,7 @@ impl App {
             columns: self.git_columns(),
             panes: self.git_panes(),
             window_width: self.window_size.width,
-            window_height: self.window_size.height,
+            window_height: self.page_size().height,
             repositories: self.git_known_repositories(),
             pull_default: self.git_pull_default(),
             modifiers: self.modifiers,
@@ -86,7 +86,7 @@ impl App {
             lang: self.lang,
             palette: &self.palette,
             date_format: self.columns.date_format,
-            window: self.window_size,
+            window: self.page_size(),
             columns: self.git_columns(),
             panes: self.git_panes(),
             home: &self.home,
@@ -103,7 +103,10 @@ impl App {
             }
             None => Space::new().into(),
         };
-        container(content).width(Length::Fill).height(Length::Fill)
+        container(content)
+            .id(ncrs_ui_kit::row_scroll::PAGE_ID)
+            .width(Length::Fill)
+            .height(Length::Fill)
     }
 
     /// "Open Git view": shows the tab for the repository the cursor or the

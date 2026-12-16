@@ -16,10 +16,14 @@ use iced::keyboard::{Key, Modifiers};
 use iced::widget::text_editor;
 use iced::Rectangle;
 use iced_test::selector::Candidate;
+use iced_test::Simulator;
 use ncrs_git::PullStrategy;
-use ncrs_git_view::actions::{ConflictAction, Dialog, MenuTarget, Notice, Question, Side};
+use ncrs_git_view::actions::{
+    ChangeSide, ConflictAction, Dialog, MenuTarget, Notice, Question, Side,
+};
 use ncrs_git_view::state::SidebarItem;
 use ncrs_git_view::Message as View;
+use ncrs_ui_kit::theme::size;
 
 use super::acceptance_v160::{shoot_into, Live, World};
 use super::acceptance_v160_git::{append, commit_all, run_git, write};
@@ -891,4 +895,28 @@ fn the_command_list_runs_a_git_action_of_the_tab() {
         flow.session.app.shown_tab_for_test(),
         ShownTab::Git(_)
     ));
+}
+
+#[test]
+fn the_menu_of_a_changed_file_knows_where_its_row_is_below_the_tabs() {
+    let mut flow = start("git-row-menu");
+    write(&flow.repo, "docs/neu.md", "Neu");
+    flow.refresh();
+    let row = flow.unstaged_row("docs/neu.md");
+    flow.send(View::OpenChangeMenu(ChangeSide::Unstaged, row));
+    let menu = flow.view().actions.menu.as_ref().expect("the menu is open");
+    let measured = menu.row.expect("its row is measured");
+    let mut simulator = Simulator::with_size(
+        iced::Settings {
+            default_font: ncrs_ui_kit::APP_FONT,
+            ..iced::Settings::default()
+        },
+        super::WINDOW,
+        flow.session.app.view(),
+    );
+    let drawn = simulator.find("docs/neu.md").unwrap().bounds().center_y() - size::TITLE_BAR;
+    assert!(
+        (measured.y..measured.y + measured.height).contains(&drawn),
+        "the row is drawn at {drawn}, measured at {measured:?}"
+    );
 }

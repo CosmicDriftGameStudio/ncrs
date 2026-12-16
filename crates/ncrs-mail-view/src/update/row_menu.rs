@@ -1,7 +1,7 @@
 //! The menu of the row under the cursor.
 
 use iced::Task;
-use ncrs_ui_kit::row_scroll::{row_in_window, FOCUSED_ROW_ID};
+use ncrs_ui_kit::row_scroll::{row_in_page, FOCUSED_ROW_ID};
 
 use super::{apply, ask, nothing, plan_source, quiet, Outcome, LIST_ID};
 use crate::action::Action;
@@ -26,7 +26,7 @@ pub(in crate::update) fn open_row_menu(state: &mut State, ctx: &Ctx) -> Outcome 
 }
 
 pub(in crate::update) fn measure_row() -> Task<Message> {
-    row_in_window(LIST_ID, FOCUSED_ROW_ID).map(Message::RowMeasured)
+    row_in_page(LIST_ID, FOCUSED_ROW_ID).map(Message::RowMeasured)
 }
 
 pub(in crate::update) fn step_row_menu(state: &mut State, step: isize, ctx: &Ctx) {

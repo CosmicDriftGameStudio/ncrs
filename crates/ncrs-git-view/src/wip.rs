@@ -16,7 +16,7 @@ use crate::load;
 use crate::message::Message;
 use crate::state::{Area, State};
 use crate::update::{ensure_detail, quiet, Outcome};
-use crate::view::{chosen_file_in_window, chosen_file_into_view, BODY_ID, HUNKS_ID, TITLE_ID};
+use crate::view::{chosen_file_in_page, chosen_file_into_view, BODY_ID, HUNKS_ID, TITLE_ID};
 
 pub fn selected(local: &LocalChanges) -> Option<(ChangeSide, usize, &ChangedFile)> {
     let (side, index) = local.selected?;
@@ -167,7 +167,7 @@ pub fn measure_menu_row(state: &State) -> Task<Message> {
     let local = state.actions.local.as_ref();
     match local.and_then(|found| found.selected) {
         Some((side, _)) if state.changes_shown() && file_views::menu_is_open(state) => {
-            chosen_file_into_view(side).chain(chosen_file_in_window(side))
+            chosen_file_into_view(side).chain(chosen_file_in_page(side))
         }
         _ => Task::none(),
     }

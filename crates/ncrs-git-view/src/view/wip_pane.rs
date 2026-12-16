@@ -11,7 +11,7 @@ use ncrs_ui_kit::git_rows::{ref_chip, RefChipKind};
 use ncrs_ui_kit::kit::{focused, small_button, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::page_line;
-use ncrs_ui_kit::row_scroll::{row_in_window, row_into_view};
+use ncrs_ui_kit::row_scroll::{row_in_page, row_into_view};
 use ncrs_ui_kit::section_head::{section_head_with, SectionHead};
 use ncrs_ui_kit::theme::{font_size, spacing};
 
@@ -246,9 +246,9 @@ pub fn chosen_file_into_view(side: ChangeSide) -> Task<Message> {
     row_into_view(list_id(side), CHOSEN_FILE_ID)
 }
 
-/// Where the chosen file of `side` lies in the window now.
-pub fn chosen_file_in_window(side: ChangeSide) -> Task<Message> {
-    row_in_window(list_id(side), CHOSEN_FILE_ID).map(Message::ChangeRowMeasured)
+/// Where the chosen file of `side` lies in the page now.
+pub fn chosen_file_in_page(side: ChangeSide) -> Task<Message> {
+    row_in_page(list_id(side), CHOSEN_FILE_ID).map(Message::ChangeRowMeasured)
 }
 
 pub fn view<'a>(

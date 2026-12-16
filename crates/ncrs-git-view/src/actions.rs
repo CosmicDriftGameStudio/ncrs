@@ -176,7 +176,7 @@ pub struct OpenMenu {
     pub cursor: usize,
     /// The entry of the open reset submenu the keys are on.
     pub submenu: Option<usize>,
-    /// Where the row of a local change lies in the window, once that is measured.
+    /// Where the row of a local change lies in the page, once that is measured.
     pub row: Option<iced::Rectangle>,
 }
 

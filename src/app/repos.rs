@@ -28,7 +28,7 @@ impl App {
                 .filter_map(|(_, state)| state.root.clone())
                 .collect(),
             window_width: self.window_size.width,
-            window_height: self.window_size.height,
+            window_height: self.page_size().height,
             panes: self.repos_panes(),
         }
     }
@@ -48,7 +48,7 @@ impl App {
                     space_key: self.monitor.space.key.as_str(),
                     lang: self.lang,
                     palette: &self.palette,
-                    window: self.window_size,
+                    window: self.page_size(),
                     keys: &self.repos_keys,
                     keymap: &self.keymap,
                     home: Some(&self.home),
