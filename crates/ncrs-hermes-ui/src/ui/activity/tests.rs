@@ -71,7 +71,8 @@ fn the_mailbox_line_names_the_last_sync_and_then_the_accounts_with_trouble() {
             .next()
             .unwrap()
             .rows
-            .remove(0)
+            .pop()
+            .unwrap()
             .label
     };
     assert!(status_line(&page).starts_with("Hermes bereit \u{b7} Postfächer: Abgleich "));
@@ -93,18 +94,18 @@ fn a_running_first_read_is_a_line_of_its_own_above_the_status_line() {
         rows[0].label,
         "Privat: Abgleich 412 von 2.876 \u{b7} etwa 6 min"
     );
-    assert_eq!(rows[1].label, "Hermes liest Mails… \u{b7} bereit");
+    assert_eq!(rows[2].label, "Hermes liest Mails… \u{b7} bereit");
 }
 
 #[test]
 fn an_idle_hermes_says_its_word_and_leaves_no_empty_row() {
     let rows = now_rows(Some(idle()));
     assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].label, "Hermes bereit");
     assert_eq!(
-        rows[1].label,
+        rows[0].label,
         Language::German.text(Msg::ActivityPageWatchedNone)
     );
+    assert_eq!(rows[1].label, "Hermes bereit");
 }
 
 #[test]
@@ -140,7 +141,7 @@ fn the_watched_line_names_the_watched_folders_and_neither_paused_nor_single_ones
         .groups
         .remove(0)
         .rows;
-    assert_eq!(rows[1].label, "Überwacht: Downloads, Documents");
+    assert_eq!(rows[0].label, "Überwacht: Downloads, Documents");
 }
 
 #[test]

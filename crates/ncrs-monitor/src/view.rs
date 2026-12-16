@@ -9,7 +9,7 @@ use ncrs_ui_kit::data_table::{
     data_table, data_table_with_lines, SortMark, TableCell, TableColumn, TableRow,
 };
 use ncrs_ui_kit::drive_bar_line::{drive_bar_line, DriveBarLine};
-use ncrs_ui_kit::format::size_compact_gb;
+use ncrs_ui_kit::format::{fit_end, size_compact_gb};
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::meter::{
@@ -399,7 +399,7 @@ fn task_cell(
     task: &crate::snapshot::TaskRow,
     count: Option<usize>,
     column: TaskColumn,
-    room_is_short: bool,
+    short_room: Option<f32>,
     lang: Language,
 ) -> TableCell {
     TableCell::plain(match column {
@@ -422,8 +422,10 @@ fn task_cell(
         TaskColumn::Status => task
             .status
             .map_or_else(|| DASH.to_owned(), |status| status.letter().to_string()),
-        TaskColumn::Command if room_is_short => task.name.clone(),
-        TaskColumn::Command => task.command.chars().skip(state.command_offset).collect(),
+        TaskColumn::Command => match short_room {
+            Some(room) => fit_end(&task.name, room, font_size::ROW),
+            None => task.command.chars().skip(state.command_offset).collect(),
+        },
     })
 }
 
@@ -438,7 +440,7 @@ fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
     let visible = visible_rows(window_size.height, layout.top_height(state));
     let width = layout.tasks_width(state);
     let shown = columns_that_fit(width, state.column);
-    let room_is_short = command_room(width, &shown) < PATH_READS_FROM;
+    let short_room = Some(command_room(width, &shown)).filter(|room| *room < PATH_READS_FROM);
     let first = state.window.offset(state.order.len(), visible);
     let columns: Vec<TableColumn<MonitorMessage>> = shown
         .iter()
@@ -465,7 +467,7 @@ fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
             Some(TableRow {
                 cells: shown
                     .iter()
-                    .map(|&column| task_cell(state, task, count, column, room_is_short, lang))
+                    .map(|&column| task_cell(state, task, count, column, short_room, lang))
                     .collect(),
                 is_cursor: state.drive_focus.is_none() && state.cursor_index == row_index,
                 on_press: Some(MonitorMessage::SelectRow(task.pid)),
@@ -630,8 +632,9 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, MonitorMessag
             let side_width = layout.side_width(state);
             let mut side = column![].spacing(spacing::SECTION_GAP);
             for block in [
-                network_block(state, lang, palette),
+                // First, so that a long list of interfaces never pushes a full drive out of view.
                 drives_block(state, lang, palette, side_width < SIDE_WIDE_FROM),
+                network_block(state, lang, palette),
                 sensors_block(snapshot, lang, palette),
             ]
             .into_iter()

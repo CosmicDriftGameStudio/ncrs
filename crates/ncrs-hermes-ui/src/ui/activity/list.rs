@@ -28,13 +28,13 @@ pub(in crate::ui::activity) fn head_items<'a>(
     if let Some(summary) = summary_row_of(state, lang, palette) {
         items.push(Item::plain(summary));
     }
-    items.push(Item::plain(status_line(state, status, lang, palette)));
     if status.is_some() {
         items.push(Item::plain(note(
             watched_text(state, filing, lang),
             palette,
         )));
     }
+    items.push(Item::plain(status_line(state, status, lang, palette)));
     items
 }
 
