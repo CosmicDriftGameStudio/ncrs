@@ -90,11 +90,21 @@ fn what_came_after_the_last_confirmed_run_is_filed_even_before_watching() {
     });
 
     setup.write_at("Q1/since.txt", "acme Ref A3", 60);
-    assert_eq!(
-        setup.watch_after_reading(&source),
-        WatchedReport::BacklogRecorded { files: 2 }
-    );
-    assert_eq!(filed(&setup.watch(&source)), 1);
+    let look = |own_volume| {
+        setup.plan(&source);
+        setup.watch_volume(
+            &source,
+            Volume {
+                is_mounted: |_: &Path| true,
+                is_own: move |_: &Path| Some(own_volume),
+            },
+        )
+    };
+    let first_look = WatchedReport::BacklogRecorded { files: 2 };
+    assert_eq!(look(true), first_look);
+    assert_eq!(filed(&look(true)), 0, "it may be another drive by now");
+    assert_eq!(look(false), first_look);
+    assert_eq!(filed(&look(false)), 1);
     assert!(setup.path("T1/Acme/A3.txt").exists() && left_behind.exists());
 
     // A run of the watcher does not make a file old that it had not read yet.
@@ -109,10 +119,10 @@ fn what_came_after_the_last_confirmed_run_is_filed_even_before_watching() {
     });
     setup.index_mut(|index| {
         index
-            .set_source_backlog(&source.path, &stock, None)
+            .set_source_backlog(&source.path, &stock, Some(false))
             .unwrap();
     });
-    assert_eq!(filed(&setup.watch_after_reading(&source)), 1);
+    assert_eq!(filed(&look(false)), 1);
     assert!(left_behind.exists() && !late.exists());
 }
 

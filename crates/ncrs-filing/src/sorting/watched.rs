@@ -145,7 +145,18 @@ pub fn watch_with<P: Progress>(
     if !targets_waiting.is_empty() {
         return Ok(WatchedReport::Waiting(targets_waiting));
     }
-    let new = match new_files(access, source, &root, files)? {
+    // Another drive can appear under the same path, and the last run says
+    // nothing about what is on that one.
+    let last_run = if own_volume == Some(true) {
+        None
+    } else {
+        access.with_index(|index| {
+            index
+                .last_confirmed_run_from(&source.path, &root)
+                .map_err(text)
+        })?
+    };
+    let new = match new_files(access, source, &root, files, last_run)? {
         Ok(new) => new,
         Err(err) => return Ok(waiting(err)),
     };
@@ -252,6 +263,7 @@ fn new_files(
     source: &SortSource,
     root: &Path,
     files: &WatchedFiles,
+    last_run: Option<i64>,
 ) -> Result<Result<Vec<PathBuf>, ReadError>, String> {
     let wanted = match files {
         WatchedFiles::All => PlanFiles::All,
@@ -261,11 +273,6 @@ fn new_files(
         Ok(found) => found,
         Err(err) => return Ok(Err(err)),
     };
-    let last_run = access.with_index(|index| {
-        index
-            .last_confirmed_run_from(&source.path, root)
-            .map_err(text)
-    })?;
     let now = SystemTime::now();
     let mut new = Vec::new();
     for file in found {
