@@ -58,7 +58,7 @@ pub struct Watching {
     stalled: BTreeMap<PathBuf, u32>,
     everything_in: Option<u32>,
     problems: BTreeMap<PathBuf, Problem>,
-    /// Switched to watching and not run since: what they hold is backlog.
+    /// Switched to watching and not run since: they are taken stock of first.
     switched_on: BTreeSet<PathBuf>,
     /// Looking up how a folder is spelled on disk takes a moment or, on a dead
     /// mount, long: kept until the sources change.
@@ -246,6 +246,8 @@ impl Watching {
                 }
                 Ok(WatchedReport::BacklogRecorded { .. }) => {
                     self.problems.remove(source);
+                    // What came since the last confirmed run is filed right away.
+                    self.all.insert(source.clone());
                 }
                 Ok(WatchedReport::Skipped(WatchedSkip::Busy)) => {
                     self.all.insert(source.clone());
@@ -380,6 +382,11 @@ mod tests {
         assert!(watching.is_switched_on(Path::new("/in")));
         watching.finish(&Ok(ended(Ok(WatchedReport::BacklogRecorded { files: 1 }))));
         assert!(!watching.is_switched_on(Path::new("/in")));
+        assert_eq!(
+            watching.take_due(&on, never_busy),
+            [(source("/in"), WatchedFiles::All)],
+            "what came since the last confirmed run is filed right away"
+        );
     }
 
     #[test]

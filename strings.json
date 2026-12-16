@@ -15500,9 +15500,9 @@
     },
     {
       "key": "sorting.hint_existing_stay",
-      "context": "Source dialog: hint under the choice Watch, when the folder was not watched before. Files in it now are not filed by themselves; the plan shows them. Files that arrive later are, also the ones that arrived while ncrs was closed.",
-      "en": "Files that are in the folder already are not filed by themselves: you decide about them in the plan. What comes from now on is filed, also what comes while ncrs is closed.",
-      "de": "Was schon im Ordner liegt, wird nicht von selbst einsortiert: Darüber entscheidest du im Plan. Was ab jetzt dazukommt, wird einsortiert, auch wenn es kommt, während ncrs geschlossen ist."
+      "context": "Source dialog: hint under the choice Watch, when the folder was not watched before. Files that arrived after the last run the user confirmed for this folder are filed by themselves, and so are files that arrive later, also while ncrs is closed. Older files only show up in the plan; without an earlier run that is everything in the folder.",
+      "en": "Hermes files what came since your last run in this folder and what comes from now on, also while ncrs is closed. You decide about older files in the plan; without an earlier run that is everything in the folder.",
+      "de": "Hermes sortiert ein, was seit deinem letzten Lauf in diesem Ordner dazukam und was ab jetzt kommt, auch während ncrs geschlossen ist. Über Älteres entscheidest du im Plan; ohne früheren Lauf ist das alles, was schon da liegt."
     },
     {
       "key": "sorting.state_paused",

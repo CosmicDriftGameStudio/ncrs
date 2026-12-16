@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.6] — 2026-12-16
+
+### Fixed
+
+- Hermes: a folder switched to "Watch" left everything alone that was in it at
+  that moment, also what had come since your last run. Now Hermes files what
+  came since the last run you confirmed for that folder; only older files wait
+  for the plan. Folders that are watched already catch up at the next start.
+
 ## [2.0.5] — 2026-12-16
 
 ### Fixed

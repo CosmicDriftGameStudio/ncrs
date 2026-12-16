@@ -1,7 +1,9 @@
 //! Filing from a watched source without being asked: only what one rule
-//! decides, and only files that came after the source was watched.
+//! decides, and only files that came after the user last filed the source, or
+//! after it was watched when that never happened.
 
 use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
 
 use ncrs_fs::transfer::Progress;
 use ncrs_index::{BatchKind, DocumentStatus, FileStamp, Index, ReviewReason, TargetId};
@@ -27,7 +29,8 @@ pub enum WatchedFiles {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WatchedReport {
     Skipped(WatchedSkip),
-    /// The first look at the source: what lies there stays there.
+    /// The first look at the source. The next one files what came since the
+    /// last run the user confirmed; the rest stays.
     BacklogRecorded {
         files: usize,
     },
@@ -186,7 +189,7 @@ pub fn watch_with<P: Progress>(
 }
 
 /// The sources are taken stock of anew the next time they are watched: what
-/// came while nobody watched is not new.
+/// came while nobody watched is only new when it came after a confirmed run.
 pub fn forget_backlog(access: &SortingAccess, sources: &[PathBuf]) -> Result<(), String> {
     access.with_index(|index| {
         sources
@@ -258,19 +261,38 @@ fn new_files(
         Ok(found) => found,
         Err(err) => return Ok(Err(err)),
     };
+    let last_run = access.with_index(|index| {
+        index
+            .last_confirmed_run_from(&source.path, root)
+            .map_err(text)
+    })?;
     let mut new = Vec::new();
     for file in found {
         let path = root.join(&file.relative);
-        let is_backlog = access.with_index(|index| {
-            index
-                .is_backlog(&source.path, &path, file.stamp)
-                .map_err(text)
-        })?;
-        if !is_backlog {
+        let is_new = came_since(last_run, file.stamp)
+            || !access.with_index(|index| {
+                index
+                    .is_backlog(&source.path, &path, file.stamp)
+                    .map_err(text)
+            })?;
+        if is_new {
             new.push(path);
         }
     }
     Ok(Ok(new))
+}
+
+/// ponytail: the modification time stands for the arrival. A file that kept an
+/// older one (unpacked, copied with its times) waits in the plan; the creation
+/// time would find more of them, but not every file system has one.
+fn came_since(last_run: Option<i64>, stamp: FileStamp) -> bool {
+    let Some(started_at) = last_run.and_then(|seconds| u64::try_from(seconds).ok()) else {
+        return false;
+    };
+    stamp
+        .mtime
+        .duration_since(UNIX_EPOCH)
+        .is_ok_and(|modified| modified.as_secs() >= started_at)
 }
 
 enum Step {

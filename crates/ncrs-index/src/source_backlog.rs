@@ -4,6 +4,7 @@ use rusqlite::{params, OptionalExtension as _};
 
 use crate::error::IndexError;
 use crate::index::Index;
+use crate::journal::{BatchKind, Transfer};
 use crate::model::FileStamp;
 
 fn utf8(path: &Path) -> Result<&str, IndexError> {
@@ -91,6 +92,30 @@ impl Index {
             |row| row.get(0),
         )?;
         Ok(found)
+    }
+
+    /// When the last run the user confirmed in a plan of this folder started
+    /// (Unix seconds). One that was taken back counts: the user saw its files.
+    /// The watcher's own runs do not: what they left may still be waiting to
+    /// be read.
+    pub fn last_confirmed_run_from(
+        &self,
+        source: &Path,
+        resolved: &Path,
+    ) -> Result<Option<i64>, IndexError> {
+        let started_at = self.connection().query_row(
+            "SELECT MAX(started_at) FROM execution_batch
+             WHERE kind = ?1 AND transfer <> ?2
+                 AND (source_root = ?3 OR source_resolved = ?4)",
+            params![
+                BatchKind::Hermes.as_str(),
+                Transfer::Trash.as_str(),
+                utf8(source)?,
+                utf8(resolved)?
+            ],
+            |row| row.get(0),
+        )?;
+        Ok(started_at)
     }
 
     pub fn forget_backlog(&self, source: &Path) -> Result<(), IndexError> {
