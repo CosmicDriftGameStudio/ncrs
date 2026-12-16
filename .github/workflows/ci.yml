@@ -1153,7 +1153,9 @@ jobs:
         shell: pwsh
         run: |
           winget settings --enable LocalManifestFiles
-          winget validate --manifest winget-manifests
+          # The winget of the image is older than the schema winget-pkgs asks
+          # for and warns about its URL; errors still fail.
+          winget validate --manifest winget-manifests --ignore-warnings
           if ($LASTEXITCODE -ne 0) { throw 'winget validate failed' }
           winget install --manifest winget-manifests --accept-package-agreements --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE -ne 0) { throw 'winget install failed' }

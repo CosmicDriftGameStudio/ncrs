@@ -361,7 +361,7 @@ pub fn filing_tab(read: usize, done: bool, language: Language) -> FilingState {
     }
     FilingState {
         session: Some(session),
-        mail: None,
+        ..FilingState::default()
     }
 }
 

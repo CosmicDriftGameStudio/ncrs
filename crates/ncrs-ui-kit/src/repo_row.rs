@@ -94,6 +94,16 @@ pub enum RepoColumn {
     Fetched,
 }
 
+impl RepoColumn {
+    pub const ALL: [Self; 5] = [
+        Self::Name,
+        Self::Branch,
+        Self::Standing,
+        Self::Changes,
+        Self::Fetched,
+    ];
+}
+
 /// The branch of a row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BranchTag {

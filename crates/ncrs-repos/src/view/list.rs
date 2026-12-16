@@ -23,7 +23,7 @@ use ncrs_ui_kit::theme::{font_size, spacing};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::panes::Layout;
-use crate::resize::{fitted, pane_of, remembered};
+use crate::resize::{pane_of, shown_widths};
 use crate::rows::{name_of, Group, GroupKey, Row, RowKind};
 use crate::state::State;
 use crate::summary::Reading;
@@ -32,39 +32,17 @@ use crate::update::LIST_ID;
 /// The widest a location gets before its start is cut.
 const LOCATION_CHARS: usize = 52;
 
-/// The remembered widths, or those of the drag that runs.
-/// Beside the clean-up there is only room for the branch and the standing.
+/// The widths at rest, or those of the drag that runs.
 fn columns(state: &State, ctx: ViewCtx<'_>) -> RepoColumns {
     let cleanup_room = Layout::of(state, ctx.window, ctx.panes).cleanup_room();
-    let beside_cleanup = cleanup_room.is_some();
-    let remembered = remembered(ctx.settings);
-    let width_of = |column: RepoColumn| {
-        // Beside the pane the room is short for every column at once: they
-        // keep what was set and `fitted` narrows the display.
-        if beside_cleanup && !state.split.is_dragging() {
-            return remembered.of(column);
-        }
-        let pane = pane_of(column, ctx.settings, ctx.window.width, cleanup_room);
-        state.split.size_of(column, pane)
-    };
-    let base = RepoColumns {
-        name: width_of(RepoColumn::Name),
-        branch: width_of(RepoColumn::Branch),
-        standing: width_of(RepoColumn::Standing),
-        changes: width_of(RepoColumn::Changes),
-        fetched: width_of(RepoColumn::Fetched),
-        ..remembered
-    };
-    let shown = RepoColumns {
-        location: !beside_cleanup,
-        changes: if beside_cleanup { 0.0 } else { base.changes },
-        fetched: if beside_cleanup { 0.0 } else { base.fetched },
-        ..base
-    };
-    match cleanup_room {
-        Some(room) => fitted(shown, ctx.window.width - room),
-        None => shown,
-    }
+    let shown = shown_widths(ctx.settings, ctx.window.width, cleanup_room);
+    RepoColumn::ALL
+        .into_iter()
+        .find(|column| state.split.is_dragged(*column))
+        .map_or(shown, |column| {
+            let pane = pane_of(column, ctx.settings, ctx.window.width, cleanup_room);
+            shown.with(column, state.split.size_of(column, pane))
+        })
 }
 
 /// What a repository could lose; none when nothing or not known yet.

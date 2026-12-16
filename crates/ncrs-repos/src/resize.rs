@@ -38,63 +38,63 @@ fn saved_of(column: RepoColumn, widths: ReposColumnWidths) -> Option<u16> {
     }
 }
 
-/// The widths as shown beside the open clean-up pane: the remembered ones
-/// without the columns that are gone there, narrowed by [`fitted`] to the room
-/// the pane leaves.
-fn shown_beside_cleanup(
+/// The widths the list shows at rest: the remembered ones, narrowed together to the
+/// room there is. Beside the clean-up pane (`cleanup_room`, with its bar) the changes,
+/// the fetched time and the location are gone; without it the location goes once the
+/// others leave it less than its least.
+pub fn shown_widths(
     settings: &ReposSettings,
     window_width: f32,
-    cleanup_room: f32,
+    cleanup_room: Option<f32>,
 ) -> RepoColumns {
-    let kept = RepoColumns {
-        changes: 0.0,
-        fetched: 0.0,
-        ..remembered(settings)
-    };
-    fitted(kept, window_width - cleanup_room)
+    let wanted = remembered(settings);
+    if let Some(room) = cleanup_room {
+        let kept = RepoColumns {
+            location: false,
+            changes: 0.0,
+            fetched: 0.0,
+            standing: wanted.standing.min(STANDING_CONTENT),
+            ..wanted
+        };
+        return fitted(kept, window_width - room);
+    }
+    let shown = fitted(wanted, window_width);
+    RepoColumns {
+        location: window_width - taken(shown) >= LOCATION_MIN,
+        ..shown
+    }
+}
+
+/// What the columns and the margins of the list take, without the location.
+fn taken(columns: RepoColumns) -> f32 {
+    2.0 * spacing::PAGE_INSET
+        + columns.checkbox
+        + columns.star
+        + columns.name
+        + columns.branch
+        + columns.standing
+        + columns.changes
+        + columns.fetched
+        + columns.actions
 }
 
 /// What a column may be: the name grows with its right edge, the columns after
 /// the location with their left edge. The room is what the window leaves
-/// besides the other columns and the location at its minimum, less the clean-up
-/// pane with its bar (`cleanup_room`) while it is open. Beside the pane the
-/// columns count with the widths shown there, and the one pressed starts from
-/// its shown width, so that a press moves nothing and a small window never
-/// changes what was saved.
+/// besides the other columns as they are shown and the location at its least
+/// while it is shown. The one pressed starts from its shown width, so that a
+/// press moves nothing and a small window never changes what was saved.
 pub fn pane_of(
     column: RepoColumn,
     settings: &ReposSettings,
     window_width: f32,
     cleanup_room: Option<f32>,
 ) -> Pane {
-    let cleanup_open = cleanup_room.is_some();
-    let standard = remembered(&ReposSettings::default());
-    let shown = cleanup_room.map(|room| shown_beside_cleanup(settings, window_width, room));
-    let others = shown.unwrap_or_else(|| remembered(settings));
-    let beside = [
-        RepoColumn::Name,
-        RepoColumn::Branch,
-        RepoColumn::Standing,
-        RepoColumn::Changes,
-        RepoColumn::Fetched,
-    ]
-    .into_iter()
-    .filter(|other| *other != column)
-    .map(|other| others.of(other))
-    .sum::<f32>();
-    let cleanup = cleanup_room.unwrap_or(0.0);
-    // The location is not shown beside the clean-up pane, so it keeps nothing.
-    let location_room = if cleanup_open { 0.0 } else { LOCATION_MIN };
-    let free = window_width
-        - 2.0 * spacing::XXL
-        - cleanup
-        - RepoColumns::STANDARD.checkbox
-        - RepoColumns::STANDARD.star
-        - RepoColumns::STANDARD.actions
-        - beside
+    let shown = shown_widths(settings, window_width, cleanup_room);
+    let location_room = if shown.location { LOCATION_MIN } else { 0.0 };
+    let free = window_width - cleanup_room.unwrap_or(0.0) - taken(shown) + shown.of(column)
         - location_room;
     // Beside the clean-up pane the standing is never shown wider than its content.
-    let max = if cleanup_open && column == RepoColumn::Standing {
+    let max = if cleanup_room.is_some() && column == RepoColumn::Standing {
         free.min(STANDING_CONTENT)
     } else {
         free
@@ -104,16 +104,12 @@ pub fn pane_of(
     } else {
         PaneSide::End
     };
-    let saved = saved_of(column, settings.columns);
-    match shown {
-        Some(narrowed) => Pane::column(
-            side,
-            narrowed.of(column),
-            saved.map(|_| narrowed.of(column).round() as u16),
-            max.max(size::COLUMN_MIN),
-        ),
-        None => Pane::column(side, standard.of(column), saved, max.max(size::COLUMN_MIN)),
-    }
+    Pane::column(
+        side,
+        shown.of(column),
+        saved_of(column, settings.columns).map(|_| shown.of(column).round() as u16),
+        max.max(size::COLUMN_MIN),
+    )
 }
 
 /// `remembered` with the one column of `resized` set to its dragged width, or
@@ -149,14 +145,15 @@ pub fn widths_after(
 
 /// What the chips of the standing column need for their longest text.
 const STANDING_CONTENT: f32 = 210.0;
-/// The least the standing, the name and the branch keep beside the clean-up
-/// pane.
+/// The least the standing, the name and the branch keep in a narrow list.
 const STANDING_MIN: f32 = 90.0;
 const NAME_MIN: f32 = 150.0;
 const BRANCH_MIN: f32 = 140.0;
-/// The order a short list takes room: first the generous branch, then the name, then
-/// the chips (still a count and a few words), and only then the names down to their least.
-const SHRINK_STEPS: [(RepoColumn, f32); 6] = [
+/// The order a narrow list takes room: first what the chips do not need, then the
+/// generous branch, then the name, then the chips (still a count and a few words), and
+/// only then the names down to their least.
+const SHRINK_STEPS: [(RepoColumn, f32); 7] = [
+    (RepoColumn::Standing, STANDING_CONTENT),
     (RepoColumn::Branch, 200.0),
     (RepoColumn::Name, 180.0),
     (RepoColumn::Standing, 130.0),
@@ -178,31 +175,23 @@ pub fn list_min() -> f32 {
         + STANDING_MIN
 }
 
-/// The columns beside the clean-up pane, made narrower where the room the
-/// pane leaves the list does not hold them. The changes, the fetched time and
-/// the location are already gone; the standing is held to its content, then the
-/// columns give room in the order of [`SHRINK_STEPS`].
-pub fn fitted(columns: RepoColumns, list_width: f32) -> RepoColumns {
-    let fixed = 2.0 * spacing::PAGE_INSET
-        + columns.checkbox
-        + columns.star
-        + columns.actions
-        + columns.changes
-        + columns.fetched;
-    let mut shown = RepoColumns {
-        standing: columns.standing.min(STANDING_CONTENT),
-        ..columns
-    };
-    let mut excess = shown.name + shown.branch + shown.standing + fixed - list_width;
+/// `columns` made narrower where a list `list_width` wide does not hold them: they give
+/// room one after the other, in the order of [`SHRINK_STEPS`].
+fn fitted(columns: RepoColumns, list_width: f32) -> RepoColumns {
+    let mut shown = columns;
+    let mut excess = taken(columns) - list_width;
     // Each step takes from one column down to its least before the next is touched.
     for (column, least) in SHRINK_STEPS {
         let width = shown.of(column);
         let cut = excess.clamp(0.0, (width - least).max(0.0));
-        excess -= cut;
-        shown = shown.with(column, width - cut);
+        if cut > 0.0 {
+            excess -= cut;
+            shown = shown.with(column, width - cut);
+        }
     }
     shown
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -215,7 +204,7 @@ mod tests {
             ..remembered(&ReposSettings::default())
         };
         let roomy = fitted(columns, 2_000.0);
-        assert_eq!(roomy.standing, STANDING_CONTENT);
+        assert_eq!(roomy, columns);
         assert_eq!(roomy.name, columns.name);
         let tight = fitted(columns, list_min());
         assert_eq!(
@@ -237,14 +226,7 @@ mod tests {
         settings.columns.standing = Some(300);
         let window = 1_400.0;
         let room = Some(560.0 + size::SPLITTER);
-        let shown = fitted(
-            RepoColumns {
-                changes: 0.0,
-                fetched: 0.0,
-                ..remembered(&settings)
-            },
-            window - 560.0 - size::SPLITTER,
-        );
+        let shown = shown_widths(&settings, window, room);
         let columns = [RepoColumn::Name, RepoColumn::Branch, RepoColumn::Standing];
         let pane = |column| pane_of(column, &settings, window, room);
         for pressed in columns {
@@ -275,15 +257,33 @@ mod tests {
             window,
             room,
         );
-        let dragged = RepoColumns {
-            changes: 0.0,
-            fetched: 0.0,
-            standing: pane.max(),
-            ..remembered(&ReposSettings::default())
-        };
+        let mut settings = ReposSettings::default();
+        settings.columns.standing = Some(pane.max().round() as u16);
 
-        let shown = fitted(dragged, window - 560.0 - size::SPLITTER);
+        let shown = shown_widths(&settings, window, room);
 
         assert_eq!(shown.standing, pane.max());
+    }
+
+    #[test]
+    fn the_columns_share_the_room_a_laptop_window_lacks() {
+        let settings = ReposSettings::default();
+        for window in [1_100.0, 1_280.0, 1_440.0, 1_512.0, 1_740.0] {
+            let shown = shown_widths(&settings, window, None);
+            assert!(taken(shown) <= window, "{window}: {shown:?}");
+            assert!(shown.name >= NAME_MIN && shown.branch >= BRANCH_MIN);
+            assert_eq!(shown.changes, CHANGES_WIDTH, "{window}");
+            assert_eq!(
+                shown.location,
+                window >= taken(remembered(&settings)) + LOCATION_MIN,
+                "{window}"
+            );
+            for column in RepoColumn::ALL {
+                let pane = pane_of(column, &settings, window, None);
+                assert_eq!(pane.size(), shown.of(column), "{window}: {column:?}");
+            }
+        }
+        let wide = shown_widths(&settings, 1_740.0, None);
+        assert_eq!(wide, remembered(&settings));
     }
 }
