@@ -4,6 +4,8 @@ use iced::{Point, Size};
 use ncrs_i18n::Language;
 use ncrs_ui_kit::palette::Palette;
 
+use crate::panes::SavedPanes;
+
 /// What `update` reads from the app.
 #[derive(Debug, Clone, Copy)]
 pub struct Ctx {
@@ -14,6 +16,8 @@ pub struct Ctx {
     /// The moment this message is handled; the page holds its refresh while the
     /// user is moving the cursor.
     pub now: Instant,
+    /// The sizes the user dragged the handles to.
+    pub panes: SavedPanes,
 }
 
 /// What `view` reads from the app.
@@ -26,4 +30,5 @@ pub struct ViewCtx<'a> {
     pub lang: Language,
     pub palette: &'a Palette,
     pub window_size: Size,
+    pub panes: SavedPanes,
 }

@@ -1,5 +1,9 @@
 use std::path::PathBuf;
 
+use ncrs_ui_kit::splitter::Resized;
+
+use crate::panes::Split;
+
 /// What the page asks the app for, because it reaches outside the page. The
 /// app runs it right after `update`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +21,8 @@ pub enum Action {
         file: Option<String>,
     },
     CopyToClipboard(String),
+    /// A handle got another size, or the default again: the app saves it.
+    PaneResized(Resized<Split>),
     /// The app shows the Platz tab.
     OpenSpace,
 }

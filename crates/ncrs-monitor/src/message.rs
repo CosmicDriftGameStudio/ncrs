@@ -1,8 +1,10 @@
 use std::path::PathBuf;
 
 use iced::mouse::ScrollDelta;
+use ncrs_ui_kit::splitter::SplitMessage;
 
 use crate::kill::KillFailure;
+use crate::panes::Split;
 use crate::sampler::Depth;
 use crate::snapshot::{DriveRow, Snapshot};
 use crate::tasks::TaskColumn;
@@ -61,8 +63,12 @@ pub enum MonitorMessage {
     MenuClose,
 
     OpenDrive(PathBuf),
-    /// Tab: the cursor goes to the drive list, and back to the tasks.
-    DriveFocus,
+    /// Tab: the keys go on to the drive list, the two handles and back to the tasks.
+    NextStop,
+    /// Shift+Tab: the same way back.
+    PreviousStop,
+    /// A handle was pressed, dragged, double clicked or moved with a key.
+    Split(SplitMessage<Split>),
     DriveMove(isize),
     /// Enter on the drive under the cursor.
     DriveOpen,

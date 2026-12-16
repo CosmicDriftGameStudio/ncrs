@@ -9,6 +9,9 @@ use ncrs_i18n::Language;
 use ncrs_ui_kit::palette::ThemePreset;
 use ncrs_ui_kit::theme;
 
+use crate::layout::TOP_BAND_HEIGHT;
+#[path = "tests_panes.rs"]
+mod panes_tests;
 use crate::state::MenuEntry;
 use crate::*;
 
@@ -23,6 +26,7 @@ fn ctx_at(now: Instant) -> Ctx {
         window_size: WINDOW,
         pointer: Point::new(300.0, 300.0),
         now,
+        panes: SavedPanes::default(),
     }
 }
 
@@ -260,7 +264,7 @@ fn a_task_that_is_gone_leaves_the_cursor_on_its_row() {
 /// and the window follows it.
 #[test]
 fn a_measurement_keeps_the_cursor_on_its_task_and_in_the_window() {
-    let visible = visible_rows(WINDOW.height);
+    let visible = visible_rows(WINDOW.height, TOP_BAND_HEIGHT);
     let reversed = || {
         let mut reversed = many_tasks(100);
         for (index, task) in reversed.tasks.iter_mut().enumerate() {
@@ -334,9 +338,10 @@ fn sorting_filtering_and_grouping_start_the_list_at_the_top() {
         let _ = update(&mut state, message, &ctx());
         assert_eq!(state.test_cursor_row(), 0);
         assert_eq!(
-            state
-                .window
-                .offset(state.test_row_count(), visible_rows(WINDOW.height)),
+            state.window.offset(
+                state.test_row_count(),
+                visible_rows(WINDOW.height, TOP_BAND_HEIGHT)
+            ),
             0
         );
     }
@@ -517,6 +522,7 @@ fn view_ctx() -> ViewCtx<'static> {
         lang: Language::English,
         palette: PALETTE.get_or_init(|| ThemePreset::DEFAULT.palette()),
         window_size: WINDOW,
+        panes: SavedPanes::default(),
     }
 }
 
@@ -588,6 +594,13 @@ fn many_tasks(count: u32) -> Snapshot {
             )
         })
         .collect();
+    let total = count as usize;
+    many.counts = Some(TaskCounts {
+        total,
+        running: 1,
+        sleeping: total.saturating_sub(1),
+        other: 0,
+    });
     many
 }
 
@@ -595,7 +608,7 @@ fn many_tasks(count: u32) -> Snapshot {
 /// view ends inside the page without room for one more.
 #[test]
 fn the_rows_fill_the_page_without_a_cut_off_row() {
-    use crate::layout::{visible_rows, ROWS_BOTTOM, ROWS_TOP};
+    use crate::layout::{rows_top, visible_rows, ROWS_BOTTOM};
     let palette = ThemePreset::DEFAULT.palette();
     let row_height = ncrs_ui_kit::layout::ROW_HEIGHT;
     for height in [480.0, 600.0, 760.0, 901.0] {
@@ -627,7 +640,8 @@ fn the_rows_fill_the_page_without_a_cut_off_row() {
             window,
             iced::widget::container(content).style(theme::root(&palette)),
         );
-        let rows = visible_rows(height);
+        let rows = visible_rows(height, TOP_BAND_HEIGHT);
+        let rows_top = rows_top(TOP_BAND_HEIGHT);
         let row_top = |shown: &mut Simulator<'_, MonitorMessage>, index: usize| {
             let line = format!("/usr/bin/t{index:03} --flag");
             let found = shown.find(line.as_str()).unwrap();
@@ -635,8 +649,8 @@ fn the_rows_fill_the_page_without_a_cut_off_row() {
         };
         let first = row_top(&mut simulator, 0);
         assert!(
-            (first - ROWS_TOP).abs() < 3.0,
-            "{height}: {first} vs {ROWS_TOP}"
+            (first - rows_top).abs() < 3.0,
+            "{height}: {first} vs {rows_top}"
         );
         let last_bottom = row_top(&mut simulator, rows - 1) + row_height;
         let room_end = height - ROWS_BOTTOM;
@@ -734,7 +748,11 @@ fn the_option_tap_opens_the_menu_on_the_first_row_and_the_next_one_closes_it() {
     assert!(state.menu_is_open());
     let origin = state.menu.as_ref().unwrap().origin;
     assert!(
-        (origin.y - (crate::layout::ROWS_TOP + ncrs_ui_kit::layout::ROW_HEIGHT)).abs() < 0.5,
+        (origin.y
+            - (crate::layout::rows_top(crate::layout::TOP_BAND_HEIGHT)
+                + ncrs_ui_kit::layout::ROW_HEIGHT))
+            .abs()
+            < 0.5,
         "right under the first row"
     );
     let _ = update(&mut state, MonitorMessage::MenuKey, &ctx());
@@ -843,7 +861,7 @@ mod ui_tests {
             home: Some(PathBuf::from("/Users/marc")),
             key: "\u{2318}\u{21e7}P".to_owned(),
         });
-        let _ = update(&mut state, MonitorMessage::DriveFocus, &ctx());
+        let _ = update(&mut state, MonitorMessage::NextStop, &ctx());
         matches_image_with(
             &state,
             "system-page-drive-warning",
