@@ -150,11 +150,23 @@ impl App {
         {
             return self.switch_activity_view();
         }
-        let key = match page.focus.area {
-            ncrs_settings::focus::Area::Pages => FocusKey::Right,
-            ncrs_settings::focus::Area::Rows => FocusKey::Escape,
-        };
-        self.settings_focus_key(key)
+        use ncrs_settings::focus::{Area, Focus};
+        // Page list, then the handle beside it, then the rows; backwards the other way round.
+        match (page.focus.area, backward) {
+            (Area::Pages, false) | (Area::Rows, true) => {
+                self.update_settings(SettingsMessage::SetFocus(Focus {
+                    area: Area::Bar,
+                    ..Focus::default()
+                }))
+            }
+            (Area::Bar, true) => self.update_settings(SettingsMessage::SetFocus(Focus::default())),
+            (Area::Bar, false) => {
+                let pages = self.update_settings(SettingsMessage::SetFocus(Focus::default()));
+                Task::batch([pages, self.settings_focus_key(FocusKey::Right)])
+            }
+            (Area::Pages, true) => self.settings_focus_key(FocusKey::Right),
+            (Area::Rows, false) => self.settings_focus_key(FocusKey::Escape),
+        }
     }
 
     /// Tab in an open color picker walks between its tones and its hex field.

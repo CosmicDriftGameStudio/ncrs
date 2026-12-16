@@ -356,7 +356,7 @@ impl App {
             view,
             visible_rows: self.trash_rows(),
             is_active: self.panels.active == side,
-            panel_width: self.window_size.width / 2.0,
+            panel_width: self.panel_side_width(side),
             lang: self.lang,
             date_format: self.columns.date_format,
             palette: &self.palette,

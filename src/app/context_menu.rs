@@ -110,6 +110,12 @@ impl App {
             search_side: self.search.open.then_some(self.search.side),
             visible_rows: self.visible_rows,
             window: self.window_size,
+            right_panel_left: ncrs_files::panes::panel_left(
+                &self.panels.split,
+                PanelSide::Right,
+                self.window_size.width,
+                self.files_left_saved(),
+            ),
             favourites_bar_height: self.favourites_bar_height(),
         }
     }

@@ -16,7 +16,7 @@ impl App {
                         self.hermes.hermes_spinner_angle,
                         &self.file_list_tags,
                         &self.tag_exceptions,
-                        self.window_size.width / 2.0,
+                        self.panel_side_width(side),
                         &self.kinds,
                     );
                     let (lang, palette) = (self.lang, self.palette);
@@ -109,12 +109,7 @@ impl App {
             })
         };
 
-        let panels = row![
-            side_view(PanelSide::Left),
-            theme::vertical_rule(self.palette.border),
-            side_view(PanelSide::Right),
-        ]
-        .height(Length::Fill);
+        let panels = self.panels_row(side_view);
 
         let below_title_bar = if self.filing_shown() {
             self.filing_area()
@@ -149,7 +144,7 @@ impl App {
                 )
                 .collect();
             let panels_area: Element<'_, Message> = if bars.is_empty() {
-                panels.into()
+                panels
             } else {
                 iced::widget::Column::with_children(bars)
                     .push(panels)
@@ -265,7 +260,11 @@ impl App {
             let card = Column::with_children(cards)
                 .spacing(theme::spacing::LINE_GAP)
                 .align_x(iced::Alignment::Center);
-            Stack::with_children([window.into(), ncrs_ui_kit::kit::scrim(card.into())]).into()
+            Stack::with_children([
+                window.into(),
+                ncrs_ui_kit::kit::scrim_around_card(card.into()),
+            ])
+            .into()
         };
         let root = if cfg!(target_os = "macos") {
             base
@@ -283,6 +282,38 @@ impl App {
             Some(on_top) => Stack::with_children([root, on_top]).into(),
             None => root,
         }
+    }
+
+    /// The two panels with the bar between them that can be dragged. The layer
+    /// that catches the pointer wraps the row also while nothing is dragged, so
+    /// the widget tree keeps its shape and no click or scroll state is lost.
+    fn panels_row<'a>(
+        &'a self,
+        side_view: impl Fn(PanelSide) -> Element<'a, Message>,
+    ) -> Element<'a, Message> {
+        let bar = ncrs_ui_kit::splitter::handle(
+            &self.panels.split,
+            ncrs_files::Bar::Between,
+            ncrs_ui_kit::splitter::Axis::Columns,
+            false,
+            |message| Message::Panel(PanelMessage::Split(message)),
+            self.lang,
+            &self.palette,
+        );
+        let row = row![
+            container(side_view(PanelSide::Left)).width(self.panel_side_width(PanelSide::Left)),
+            bar,
+            container(side_view(PanelSide::Right)).width(Length::Fill),
+        ]
+        .height(Length::Fill);
+        ncrs_ui_kit::splitter::with_split_layer(
+            row,
+            &self.panels.split,
+            |message| Message::Panel(PanelMessage::Split(message)),
+            None,
+            self.lang,
+            &self.palette,
+        )
     }
 
     pub(in crate::app) fn hermes_view_ctx(&self) -> ncrs_hermes_ui::ViewCtx<'_> {

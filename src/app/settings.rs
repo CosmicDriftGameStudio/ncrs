@@ -32,6 +32,8 @@ impl App {
             protection: Some(self.protection_panel(&overview)),
             lang: self.lang,
             palette: &self.palette,
+            window_width: self.window_size.width,
+            nav_width: self.saved_pane_size(ncrs_config::panes::PaneKey::SettingsNav),
         }
     }
 
@@ -98,6 +100,8 @@ impl App {
                 open_link: ncrs_settings::accounts::jobs::open_link,
             },
             mail_secrets: std::sync::Arc::clone(&self.mail_secrets),
+            window_width: self.window_size.width,
+            nav_width: self.saved_pane_size(ncrs_config::panes::PaneKey::SettingsNav),
         }
     }
 
@@ -210,6 +214,12 @@ impl App {
             Ask::NotesRestore(text) => self.update_notes(ncrs_notes::Message::Restore(text)),
             Ask::NotesSyncNow => self.update_notes(ncrs_notes::Message::SyncNow),
             Ask::Store(button) => self.press_store_button(button),
+            Ask::PaneResized(resized) => {
+                let key = match resized.id {
+                    ncrs_settings::Split::Nav => ncrs_config::panes::PaneKey::SettingsNav,
+                };
+                self.save_pane_size(key, resized.size)
+            }
             Ask::TogglePause => {
                 self.update(Message::FilingStatus(FilingStatusMessage::TogglePause))
             }
@@ -334,6 +344,11 @@ impl App {
             && state.focus.area == ncrs_settings::focus::Area::Pages
         {
             return self.update(Message::Settings(SettingsMessage::OpenConfigFile));
+        }
+        if state.focus.area == ncrs_settings::focus::Area::Bar {
+            if let Some(nudge) = ncrs_settings::focus::bar_message(key) {
+                return self.update_settings(nudge);
+            }
         }
         let view = self.settings_view(state);
         let facts = settings_ui::focus_facts(&view).map(|(listed, current, page_rows)| {
@@ -593,6 +608,7 @@ impl App {
             failure: self.settings_status_failure(),
             notice: self.notice.as_deref(),
             space_free,
+            handle_keys: state.focus.area == ncrs_settings::focus::Area::Bar,
             mail_sync: self.file_panels_mail_sync(),
             mail_trouble: self.mail_trouble_line(),
             config_broken: state.file.is_err()

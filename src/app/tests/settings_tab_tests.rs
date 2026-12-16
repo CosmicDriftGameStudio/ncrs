@@ -78,13 +78,17 @@ fn tab_stays_on_the_page_and_ctrl_tab_walks_the_tabs_and_closes_none() {
 }
 
 #[test]
-fn tab_on_the_page_moves_between_the_page_list_and_the_rows() {
+fn tab_on_the_page_moves_between_the_page_list_the_handle_and_the_rows() {
     use ncrs_settings::focus::Area;
     let mut app = App::with_fixed_panels();
     open(&mut app);
     assert_eq!(app.settings.page.as_ref().unwrap().focus.area, Area::Pages);
     tab(&mut app, Modifiers::empty());
+    assert_eq!(app.settings.page.as_ref().unwrap().focus.area, Area::Bar);
+    tab(&mut app, Modifiers::empty());
     assert_eq!(app.settings.page.as_ref().unwrap().focus.area, Area::Rows);
+    tab(&mut app, Modifiers::SHIFT);
+    assert_eq!(app.settings.page.as_ref().unwrap().focus.area, Area::Bar);
     tab(&mut app, Modifiers::SHIFT);
     assert_eq!(app.settings.page.as_ref().unwrap().focus.area, Area::Pages);
     assert_eq!(app.shown_tab, ShownTab::Settings);

@@ -46,7 +46,9 @@ impl App {
             && !self.notes.searching();
         input.filing = self.filing_shown() && !self.blocking_overlay_is_open();
         input.filing_renaming = input.filing && state.filing_keys.renaming;
-        input.filing_question = input.filing && state.filing_keys.question;
+        // Escape leaves the bar through the same message that leaves a question.
+        input.filing_question =
+            input.filing && (state.filing_keys.question || state.filing_keys.bar);
         input.repos = self.repos_shown() && !self.blocking_overlay_is_open();
         input.mail = self.mail_shown() && !self.blocking_overlay_is_open();
         input.space = self.space_shown() && !self.blocking_overlay_is_open();
@@ -160,7 +162,7 @@ impl App {
         let monitor_dialog = monitor && self.monitor.dialog_is_open();
         let monitor_menu = monitor && self.monitor.menu_is_open();
         let monitor_drive_focused = monitor && self.monitor.drive_list_has_focus();
-        let monitor_drives_listed = monitor && self.monitor.drives_are_listed();
+        let monitor_bar_focused = self.monitor.bar_focus.filter(|_| monitor);
         let viewer = self.viewer_shown();
         let viewer_markdown = viewer && self.viewer.shows_markdown();
         let notes = self.notes_shown();
@@ -264,7 +266,7 @@ impl App {
             monitor_dialog,
             monitor_menu,
             monitor_drive_focused,
-            monitor_drives_listed,
+            monitor_bar_focused,
             viewer,
             viewer_markdown,
             notes,

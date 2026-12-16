@@ -17731,6 +17731,12 @@
       "de": "←→ Griff um 16 px · ⇧←→ um 64 px · Pos1 Standardgröße · Tab nächster Bereich · Esc {escape}"
     },
     {
+      "key": "splitter.status_rows",
+      "context": "Status line while a handle that lies between two panes above each other (the log under a list) has the keyboard. Keep the key names as they are on the keyboard. {escape} is what Esc does there: see splitter.escape_back.",
+      "en": "↑↓ move the handle by 16 px · ⇧↑↓ by 64 px · Home standard size · Tab next area · Esc {escape}",
+      "de": "↑↓ Griff um 16 px · ⇧↑↓ um 64 px · Pos1 Standardgröße · Tab nächster Bereich · Esc {escape}"
+    },
+    {
       "key": "splitter.escape_closes",
       "context": "Ends the sentence of splitter.status: Esc closes the tab. Lower case, no full stop.",
       "en": "closes",
@@ -21197,6 +21203,30 @@
       "context": "Verb after a key in the status bar of the Platz tab: Tab moves on.",
       "en": "next area",
       "de": "nächster Bereich"
+    },
+    {
+      "key": "settings.key_handle_width",
+      "context": "Verb after the key cap with the left and right arrows in the status bar of the Settings tab while the handle between the page list and the page has the keyboard.",
+      "en": "width",
+      "de": "Breite"
+    },
+    {
+      "key": "settings.key_handle_coarse",
+      "context": "Verb after the key cap Shift plus the left and right arrows in the status bar of the Settings tab while the handle between the page list and the page has the keyboard.",
+      "en": "big step",
+      "de": "großer Schritt"
+    },
+    {
+      "key": "settings.key_handle_reset",
+      "context": "Verb after the key cap Home in the status bar of the Settings tab while the handle between the page list and the page has the keyboard: the handle goes back to its default width.",
+      "en": "default width",
+      "de": "Standardbreite"
+    },
+    {
+      "key": "settings.key_handle_back",
+      "context": "Verb after the key cap Escape in the status bar of the Settings tab while the handle between the page list and the page has the keyboard: the keyboard goes back to the list of pages.",
+      "en": "to the list",
+      "de": "zur Liste"
     },
     {
       "key": "space.key_back",
@@ -24746,9 +24776,9 @@
     },
     {
       "key": "filing_view.mail_hint_sides",
-      "context": "Right end of the function key line of the filing tab for a mailbox, after the key cap Tab: the key switches between the list of mails (source) and the targets.",
-      "en": "Source / targets",
-      "de": "Quelle / Ziele"
+      "context": "Right end of the function key line of the filing tab for a mailbox, after the key cap Tab: the key gives the keyboard to the handle between the list of mails and the targets, so the arrows change the width.",
+      "en": "Handle",
+      "de": "Griff"
     },
     {
       "key": "filing_view.mail_undo_run",

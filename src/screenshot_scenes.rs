@@ -479,6 +479,7 @@ pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
         window_size: window,
         pointer: iced::Point::ORIGIN,
         now: std::time::Instant::now(),
+        panes: ncrs_monitor::SavedPanes::default(),
     };
     let mut state = ncrs_monitor::State::default();
     for message in [

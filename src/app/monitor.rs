@@ -1,4 +1,5 @@
 use crate::app::*;
+use ncrs_config::panes::PaneKey;
 use ncrs_monitor::Action as Ask;
 
 impl App {
@@ -7,6 +8,14 @@ impl App {
             window_size: self.window_size,
             pointer: self.input.lock().pointer,
             now: std::time::Instant::now(),
+            panes: self.monitor_panes(),
+        }
+    }
+
+    fn monitor_panes(&self) -> ncrs_monitor::SavedPanes {
+        ncrs_monitor::SavedPanes {
+            side: self.saved_pane_size(PaneKey::MonitorSide),
+            top: self.saved_pane_size(PaneKey::MonitorTop),
         }
     }
 
@@ -17,6 +26,7 @@ impl App {
             lang: self.lang,
             palette: &self.palette,
             window_size: self.window_size,
+            panes: self.monitor_panes(),
         }
     }
 
@@ -72,6 +82,13 @@ impl App {
             Ask::AskWhyDiskFull => self.open_space(),
             Ask::Opened | Ask::Closed => Task::none(),
             Ask::OpenSpace => self.open_space(),
+            Ask::PaneResized(resized) => {
+                let key = match resized.id {
+                    ncrs_monitor::Split::Side => PaneKey::MonitorSide,
+                    ncrs_monitor::Split::Top => PaneKey::MonitorTop,
+                };
+                self.save_pane_size(key, resized.size)
+            }
             Ask::CopyToClipboard(text) => {
                 let notice = self.lang.text(Msg::MonitorNoticeCopied).to_owned();
                 Task::batch([iced::clipboard::write(text), self.show_notice(notice)])

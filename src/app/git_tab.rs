@@ -20,6 +20,7 @@ impl App {
             columns: self.git_columns(),
             panes: self.git_panes(),
             window_width: self.window_size.width,
+            window_height: self.window_size.height,
             repositories: self.git_known_repositories(),
             pull_default: self.git_pull_default(),
             modifiers: self.modifiers,
@@ -54,6 +55,8 @@ impl App {
         ncrs_git_view::SavedPanes {
             sidebar: self.saved_pane_size(PaneKey::GitSidebar),
             detail: self.saved_pane_size(PaneKey::GitDetail),
+            unstaged: self.saved_pane_size(PaneKey::GitUnstaged),
+            commit_box: self.saved_pane_size(PaneKey::GitCommitBox),
         }
     }
 
@@ -247,6 +250,8 @@ impl App {
                 let key = match resized.id {
                     ncrs_git_view::Split::Sidebar => PaneKey::GitSidebar,
                     ncrs_git_view::Split::Detail => PaneKey::GitDetail,
+                    ncrs_git_view::Split::Unstaged => PaneKey::GitUnstaged,
+                    ncrs_git_view::Split::CommitBox => PaneKey::GitCommitBox,
                 };
                 self.save_pane_size(key, resized.size)
             }
