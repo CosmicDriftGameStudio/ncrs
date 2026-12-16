@@ -2,7 +2,7 @@
 //! and staged, each with its buttons, and the commit box.
 
 use iced::widget::{column, container, row, Column, Space};
-use iced::{alignment, Element, Length, Padding};
+use iced::{alignment, Element, Length, Padding, Task};
 use ncrs_git::ChangedFile;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::{action_row, context_area, ActionRow};
@@ -11,6 +11,7 @@ use ncrs_ui_kit::git_rows::{ref_chip, RefChipKind};
 use ncrs_ui_kit::kit::{focused, small_button, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::page_line;
+use ncrs_ui_kit::row_scroll::row_into_view;
 use ncrs_ui_kit::section_head::{section_head_with, SectionHead};
 use ncrs_ui_kit::theme::{font_size, spacing};
 
@@ -101,10 +102,11 @@ fn file_rows<'a>(
             path: file.path.clone(),
             at: None,
         };
-        context_area(
-            container(shown).height(FILE_ROW).center_y(FILE_ROW).into(),
-            Message::OpenMenu(target),
-        )
+        let mut line = container(shown).height(FILE_ROW).center_y(FILE_ROW);
+        if local.selected == Some((side, index)) {
+            line = line.id(CHOSEN_FILE_ID);
+        }
+        context_area(line.into(), Message::OpenMenu(target))
     }))
     .into()
 }
@@ -231,6 +233,19 @@ fn heading<'a>(
 
 const UNSTAGED_ID: &str = "git-wip-unstaged";
 const STAGED_ID: &str = "git-wip-staged";
+const CHOSEN_FILE_ID: &str = "git-wip-chosen-file";
+
+const fn list_id(side: ChangeSide) -> &'static str {
+    match side {
+        ChangeSide::Unstaged => UNSTAGED_ID,
+        ChangeSide::Staged => STAGED_ID,
+    }
+}
+
+/// Scrolls the list of `side` until the chosen file is wholly in view.
+pub fn chosen_file_into_view(side: ChangeSide) -> Task<Message> {
+    row_into_view(list_id(side), CHOSEN_FILE_ID)
+}
 
 pub fn view<'a>(
     state: &'a State,
@@ -257,12 +272,8 @@ pub fn view<'a>(
             };
             empty_line(lang.text(text), ctx)
         } else {
-            let id = match side {
-                ChangeSide::Unstaged => UNSTAGED_ID,
-                ChangeSide::Staged => STAGED_ID,
-            };
             page_scroll_padded(
-                id,
+                list_id(side),
                 file_rows(files, side, local, (width, list_ring(stop)), ctx),
                 Padding::ZERO,
             )

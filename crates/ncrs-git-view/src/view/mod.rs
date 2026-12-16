@@ -68,6 +68,7 @@ pub use changes::HUNKS_ID;
 pub use commit_box::{BODY_ID, TITLE_ID};
 pub use commit_menu::TAG_ID;
 pub use overlay::{NAME_ID, RENAME_ID};
+pub use wip_pane::chosen_file_into_view;
 
 /// The ids of the fields and scroll areas, for the focus and scroll tasks.
 pub const FILTER_ID: &str = "git-filter";

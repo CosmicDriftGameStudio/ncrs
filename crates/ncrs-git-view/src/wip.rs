@@ -16,7 +16,7 @@ use crate::load;
 use crate::message::Message;
 use crate::state::{Area, State};
 use crate::update::{ensure_detail, quiet, Outcome};
-use crate::view::{BODY_ID, HUNKS_ID, TITLE_ID};
+use crate::view::{chosen_file_into_view, BODY_ID, HUNKS_ID, TITLE_ID};
 
 pub fn selected(local: &LocalChanges) -> Option<(ChangeSide, usize, &ChangedFile)> {
     let (side, index) = local.selected?;
@@ -136,7 +136,7 @@ pub fn move_selection(state: &mut State, delta: isize) -> Task<Message> {
     local.diff = None;
     local.preview = None;
     local.focus = focus_of(side);
-    load::actions(state)
+    Task::batch([load::actions(state), chosen_file_into_view(side)])
 }
 
 /// Tab and Shift+Tab: through the stops of the pane, then on to the next area.
@@ -222,7 +222,11 @@ fn go_to(state: &mut State, focus: WipFocus) -> Task<Message> {
         local.selected = Some((side, 0));
         local.diff = None;
         local.preview = None;
-        return Task::batch([focus_task(focus), load::actions(state)]);
+        return Task::batch([
+            focus_task(focus),
+            load::actions(state),
+            chosen_file_into_view(side),
+        ]);
     }
     focus_task(focus)
 }

@@ -44,6 +44,7 @@ mod ui_tests {
     mod fixtures;
     use fixtures::*;
     mod file_views;
+    mod long_changes;
     mod tree;
 
     #[test]
