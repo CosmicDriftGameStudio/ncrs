@@ -220,5 +220,8 @@ async fn the_bar_of_the_settings_keeps_the_keys_while_its_size_is_written() {
         settle(&mut app, saving).await;
         sizes.push(app.saved_pane_size(PaneKey::SettingsNav));
     }
-    assert!(sizes.windows(2).all(|pair| pair[0] < pair[1]), "{sizes:?}");
+    assert!(
+        sizes.is_sorted_by(|narrow, wide| narrow < wide),
+        "{sizes:?}"
+    );
 }

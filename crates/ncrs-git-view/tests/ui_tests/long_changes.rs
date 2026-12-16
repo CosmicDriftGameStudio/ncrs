@@ -169,10 +169,10 @@ async fn menu_and_row(state: &mut State, side: ChangeSide, index: usize) -> (f32
             drop(update(state, answer, &ctx));
         }
     }
-    let mut screen = UserInterface::build(shown(state), SMALL, cache, &mut renderer);
+    let mut with_menu = UserInterface::build(shown(state), SMALL, cache, &mut renderer);
     let mut bounds_of = |text: &str| {
         let mut search = Selector::find(text);
-        screen.operate(&renderer, &mut operation::black_box(&mut search));
+        with_menu.operate(&renderer, &mut operation::black_box(&mut search));
         let Outcome::Some(Some(found)) = search.finish() else {
             panic!("{text} is on the screen");
         };
@@ -183,7 +183,7 @@ async fn menu_and_row(state: &mut State, side: ChangeSide, index: usize) -> (f32
         ChangeSide::Unstaged => &local.unstaged,
         ChangeSide::Staged => &local.staged,
     };
-    let row = bounds_of(files[index].path.as_str());
+    let row = bounds_of(files.get(index).expect("the file is listed").path.as_str());
     let menu = bounds_of(Language::German.text(ncrs_i18n::Msg::GitViewHistory));
     (menu.y, row.y + row.height)
 }
