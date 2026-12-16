@@ -9,9 +9,10 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - Hermes: a folder switched to "Watch" left everything alone that was in it at
-  that moment, also what had come since your last run. Now Hermes files what
-  came since the last run you confirmed for that folder; only older files wait
-  for the plan. Folders that are watched already catch up at the next start.
+  that moment, also what had come since you last filed it. Now Hermes catches up
+  on those files by itself; only older ones wait for the plan. Folders that are
+  watched already catch up at the next start. On a drive of its own, such as a
+  USB stick, everything already there still waits for the plan.
 
 ## [2.0.5] — 2026-12-16
 
