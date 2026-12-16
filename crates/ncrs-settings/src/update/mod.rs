@@ -13,6 +13,8 @@ mod notes;
 mod own_server;
 mod page;
 #[cfg(test)]
+mod panes_tests;
+#[cfg(test)]
 mod space_folder_tests;
 mod theme;
 
@@ -21,7 +23,10 @@ use ncrs_config::SettingsFeature;
 
 use crate::action::Action;
 use crate::ctx::Ctx;
-use crate::message::Message;
+use crate::message::{
+    AiModelMessage, KeyBindingsMessage, Message, OcrModelsMessage, SettingChange, SettingsMessage,
+    ThemeFetchMessage,
+};
 use crate::state::Settings;
 
 pub use self::models::ocr_models_present;
@@ -52,7 +57,60 @@ fn keeping_chosen_in_view(
     }
 }
 
+/// Only the keys that move the focus and what arrives on its own leave the keys on the handle.
+/// Any other message is a click or an action, so the keys follow it; a list of the clicks would
+/// miss the next button.
+fn takes_the_keys_back(message: &Message) -> bool {
+    !match message {
+        Message::Settings(inner) => matches!(
+            inner,
+            SettingsMessage::FocusKey(_)
+                | SettingsMessage::SetFocus(_)
+                | SettingsMessage::Split(_)
+                // The app writes the size of a bar with these.
+                | SettingsMessage::Change(SettingChange::Panes(_) | SettingChange::GitView(_))
+                | SettingsMessage::Toggle
+                | SettingsMessage::SystemLoaded { .. }
+                | SettingsMessage::DrivesLoaded(_)
+                | SettingsMessage::FactsLoaded(_)
+                | SettingsMessage::MailFactsLoaded(_)
+                | SettingsMessage::UsageLoaded(..)
+                | SettingsMessage::AiChecked { .. }
+                | SettingsMessage::AiKeyStored(_)
+                | SettingsMessage::ProgramPicked { .. }
+                | SettingsMessage::ThemeFilePicked(_)
+                | SettingsMessage::FolderPicked { .. }
+                | SettingsMessage::FolderGranted { .. }
+                | SettingsMessage::Integrated(_)
+                | SettingsMessage::ModelRemoved { .. }
+                | SettingsMessage::Written { .. }
+        ),
+        Message::KeyBindings(inner) => matches!(inner, KeyBindingsMessage::Written(_)),
+        Message::ThemeFetch(inner) => matches!(
+            inner,
+            ThemeFetchMessage::Fetched { .. } | ThemeFetchMessage::Installed { .. }
+        ),
+        Message::OcrModels(inner) => matches!(
+            inner,
+            OcrModelsMessage::Progress | OcrModelsMessage::Downloaded { .. }
+        ),
+        Message::AiModel(inner) => matches!(
+            inner,
+            AiModelMessage::Progress | AiModelMessage::Downloaded { .. }
+        ),
+    }
+}
+
 pub fn update(settings: &mut Settings, message: Message, ctx: &Ctx<'_>) -> Outcome {
+    if takes_the_keys_back(&message) {
+        if let Some(state) = settings
+            .page
+            .as_mut()
+            .filter(|state| state.focus.area == crate::focus::Area::Bar)
+        {
+            state.focus = crate::focus::Focus::default();
+        }
+    }
     let before = shown_page(settings).map(|(feature, query)| (feature, query.to_owned()));
     let mut actions = Vec::new();
     let task = match message {

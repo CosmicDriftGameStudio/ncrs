@@ -308,7 +308,8 @@ fn dragging_the_edge_of_a_title_saves_the_width() {
 
     let mut session = session_with_config_file(dir.path(), &config);
     let size = first_text(&mut session, "Size");
-    let edge = Point::new(size.x + size.width - 2.0, size.center_y());
+    // The line towards the name: the one that follows the pointer.
+    let edge = Point::new(size.x + 2.0, size.center_y());
     session.interact(vec![
         Event::Mouse(mouse::Event::CursorMoved { position: edge }),
         Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
@@ -322,9 +323,13 @@ fn dragging_the_edge_of_a_title_saves_the_width() {
     session.settle();
 
     let widths = saved_columns(&config).widths;
+    let saved = widths.iter().find(|(column, _)| *column == Column::Size);
+    let Some((_, wider)) = saved else {
+        panic!("config.toml holds no width for Size: {widths:?}");
+    };
     assert!(
-        widths.iter().any(|(column, _)| *column == Column::Size),
-        "config.toml holds no width for Size: {widths:?}"
+        (f32::from(*wider) - size.width - 30.0).abs() < 2.0,
+        "{wider}"
     );
 }
 

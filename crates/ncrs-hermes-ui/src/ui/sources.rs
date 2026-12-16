@@ -60,7 +60,7 @@ pub fn group<'a>(
     }
     Group::headed(
         lang.text(Msg::SortingSourcesTitle),
-        Some(lang.text(Msg::SortingSourcesNote)),
+        None,
         vec![RowButton::new(
             lang.text(Msg::SortingAddSource),
             Some(send(SortingMessage::AddSource)),
@@ -257,6 +257,11 @@ fn source_summary(setting: &SourceSetting, lang: Language) -> String {
         LocationTransfer::Move => Msg::SortingSourceMove,
         LocationTransfer::Copy => Msg::SortingSourceCopy,
     };
+    let when = if source.watch {
+        Msg::SortingSourceWatched
+    } else {
+        Msg::SortingSourceOnce
+    };
     let no_text = match source.no_text {
         OnNoText::Ask => Msg::SortingSourceNoTextAsk,
         OnNoText::Skip => Msg::SortingSourceNoTextSkip,
@@ -264,6 +269,7 @@ fn source_summary(setting: &SourceSetting, lang: Language) -> String {
     fill_template(
         lang.text(Msg::SortingSourceSummary),
         &[
+            ("{when}", lang.text(when)),
             ("{files}", lang.text(files)),
             ("{no_text}", lang.text(no_text)),
         ],

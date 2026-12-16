@@ -5,6 +5,7 @@ pub mod action;
 pub mod actions;
 mod branch_marks;
 pub mod cleanup;
+mod columns;
 pub mod commit_menu;
 pub mod credentials;
 pub mod ctx;
@@ -37,7 +38,7 @@ pub use ctx::{Ctx, ViewCtx};
 pub use git_keys::{GitKeys, GitKeysError, KeyOverride};
 pub use keys::{commit_field_key, git_view_key, KeyContext};
 pub use message::Message;
-pub use panes::{PaneWidths, Split};
+pub use panes::{SavedPanes, Split};
 pub use picker::{PickerKind, RepoEntry};
 pub use shortcuts::{commands, message_of_command};
 pub use state::State;
@@ -49,6 +50,8 @@ pub fn actions_available(state: &State) -> bool {
     state.actions.unavailable.is_none() && state.actions.local.is_some()
 }
 
+#[cfg(test)]
+mod changes_panes_tests;
 #[cfg(test)]
 mod selection_tests;
 #[cfg(test)]

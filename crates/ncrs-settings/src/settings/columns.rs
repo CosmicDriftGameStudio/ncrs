@@ -78,6 +78,13 @@ pub fn with_column_width(current: &PanelColumns, column: Column, width: u16) -> 
     changed
 }
 
+/// `current` without a saved width for `column`: it goes back to its standard.
+pub fn without_column_width(current: &PanelColumns, column: Column) -> PanelColumns {
+    let mut changed = current.clone();
+    changed.widths.retain(|(wide, _)| *wide != column);
+    changed
+}
+
 fn edit_list(columns: &mut PanelColumns, side: PanelSide, edit: impl FnOnce(&mut Vec<Column>)) {
     let list = match side {
         PanelSide::Right if !columns.same_in_both => &mut columns.right,

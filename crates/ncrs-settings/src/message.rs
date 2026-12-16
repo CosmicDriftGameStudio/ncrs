@@ -81,11 +81,20 @@ pub enum SettingChange {
     Columns(PanelColumns),
     /// The whole `[git_view]` section: what the Git tab remembers.
     GitView(ncrs_config::git_view::GitViewSettings),
+    /// The whole `[panes]` section: the sizes the user dragged panes to.
+    Panes(ncrs_config::panes::PaneSizes),
     /// The whole `[appearance]` section: the font and its size.
     Appearance(Appearance),
     /// The whole list of read folders, as it is to be written. Hermes and the
     /// AI stay as they are.
     Locations(Vec<FilingLocation>),
+}
+
+impl SettingChange {
+    /// How a page looks, saved on its own while the user works; not a setting the user changed.
+    pub const fn is_view_state(&self) -> bool {
+        matches!(self, Self::GitView(_) | Self::Panes(_))
+    }
 }
 
 /// An edit on the Columns page. All but `Side` become a [`SettingChange::Columns`].
@@ -186,6 +195,8 @@ pub enum SettingsMessage {
     ChooseFileListTags,
     Close,
     Select(SettingsFeature),
+    /// The bar between the list of pages and the page.
+    Split(ncrs_ui_kit::splitter::SplitMessage<crate::panes::Split>),
     /// A key of the keyboard focus; the app turns it into a step.
     FocusKey(crate::focus::FocusKey),
     /// Where the keyboard is now.

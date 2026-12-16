@@ -11,6 +11,7 @@ use ncrs_space::Scan;
 use ncrs_ui_kit::palette::Palette;
 
 use crate::keys::SpaceKeys;
+use crate::panes::SavedPanes;
 
 /// What `update` reads from the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,6 +34,8 @@ pub struct Ctx {
     /// The app holds a run of its own trash that Undo can bring back.
     pub can_undo_trash: bool,
     pub window: Size,
+    /// The sizes the user dragged the panes to.
+    pub panes: SavedPanes,
     pub now: SystemTime,
     /// The last finished measure of this session: the list shows it while a new one runs.
     pub last_scan: Option<Arc<Scan>>,
@@ -52,6 +55,7 @@ impl Ctx {
             trash_can_purge: false,
             can_undo_trash: false,
             window: Size::new(1740.0, 1130.0),
+            panes: SavedPanes::default(),
             now: SystemTime::UNIX_EPOCH,
             last_scan: None,
         }
@@ -65,6 +69,8 @@ pub struct ViewCtx<'a> {
     pub palette: &'a Palette,
     /// The window: the tab fills it.
     pub window: Size,
+    /// The sizes the user dragged the panes to.
+    pub panes: SavedPanes,
     /// The keys of the actions, `[keys.space]` applied.
     pub keys: &'a SpaceKeys,
     /// What a leading `~` shortens in a place.

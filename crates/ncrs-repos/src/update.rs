@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use iced::widget::operation;
-use iced::Task;
+use iced::{Size, Task};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
 
@@ -19,6 +19,7 @@ use crate::bulk::BulkAction;
 use crate::cleanup;
 use crate::ctx::Ctx;
 use crate::message::{MenuEntry, Message};
+use crate::panes::{bar_message, bars_of, is_idle_with_bar, takes_the_keys_back, Layout};
 use crate::rows::{is_hidden_worktree, RowKind};
 use crate::run;
 use crate::scan::{ScanRequest, ScanResult};
@@ -26,6 +27,66 @@ use crate::state::{Scope, State};
 use crate::store::{Origin, ScanStamp, Store};
 use crate::tasks;
 use crate::texts::store_error_text;
+
+fn layout_of(state: &State, ctx: &Ctx) -> Layout {
+    Layout::of(
+        state,
+        Size::new(ctx.window_width, ctx.window_height),
+        ctx.panes,
+    )
+}
+
+/// Tab, the arrows and Escape while a bar has the keys, and Tab on the way to
+/// one. Any other message comes back.
+fn bar_keys(state: &mut State, message: Message, ctx: &Ctx) -> Result<Outcome, Message> {
+    if state.clone.is_some()
+        || state.credential.is_some()
+        || state.filter_focused
+        || state.menu.is_some()
+    {
+        return Err(message);
+    }
+    let bars = bars_of(state);
+    match (state.bar, &message) {
+        (Some(_), Message::Escape) => {
+            state.bar = None;
+            Ok(quiet(Task::none()))
+        }
+        (Some(current), Message::SwitchFocus) => {
+            let next = bars
+                .iter()
+                .position(|bar| *bar == current)
+                .and_then(|at| bars.get(at + 1))
+                .copied();
+            state.bar = next;
+            if next.is_none() {
+                if let Some(cleanup) = state.cleanup.as_mut() {
+                    cleanup.list_focus = false;
+                }
+            }
+            Ok(quiet(Task::none()))
+        }
+        (Some(current), _) => match bar_message(current, &message) {
+            Some(split) => Ok(update(state, Message::PaneSplit(split), ctx)),
+            None if is_idle_with_bar(&message) => Ok(quiet(Task::none())),
+            None => Err(message),
+        },
+        (None, Message::SwitchFocus) => {
+            let on_the_pane = state
+                .cleanup
+                .as_ref()
+                .is_some_and(|cleanup| !cleanup.list_focus);
+            match bars.first() {
+                Some(first) if !on_the_pane => {
+                    state.bar = Some(*first);
+                    Ok(quiet(release_focus()))
+                }
+                _ => Err(message),
+            }
+        }
+        (None, _) => Err(message),
+    }
+}
 
 /// The id of the scrollable around the list.
 pub const LIST_ID: &str = "repos-list";
@@ -398,7 +459,20 @@ fn reachable_cursor(state: &State) -> Option<PathBuf> {
 
 pub fn update(state: &mut State, incoming: Message, ctx: &Ctx) -> Outcome {
     state.open_roots.clone_from(&ctx.open_roots);
-    let after_cleanup = match cleanup::update(state, incoming, ctx) {
+    if state
+        .bar
+        .is_some_and(|bar| !crate::panes::bars_of(state).contains(&bar))
+    {
+        state.bar = None;
+    }
+    if takes_the_keys_back(&incoming) {
+        state.bar = None;
+    }
+    let after_bars = match bar_keys(state, incoming, ctx) {
+        Ok(outcome) => return outcome,
+        Err(other) => other,
+    };
+    let after_cleanup = match cleanup::update(state, after_bars, ctx) {
         Ok(outcome) => return outcome,
         Err(other) => other,
     };
@@ -419,6 +493,7 @@ pub fn update(state: &mut State, incoming: Message, ctx: &Ctx) -> Outcome {
         Message::Last => jump(state, true),
         Message::ExtendUp => extend(state, -1),
         Message::ExtendDown => extend(state, 1),
+        Message::ExtendLeft | Message::ExtendRight => quiet(Task::none()),
         Message::Mark => {
             if let Some(path) = state.cursor() {
                 toggle_mark(state, &path);
@@ -607,20 +682,32 @@ pub fn update(state: &mut State, incoming: Message, ctx: &Ctx) -> Outcome {
             state.list_scroll = offset;
             quiet(Task::none())
         }
-        Message::ResizePressed(column) => {
-            crate::resize::press(state, column, &ctx.settings);
-            quiet(Task::none())
+        Message::PaneSplit(message) => {
+            let layout = layout_of(state, ctx);
+            let resized = state.panes.update(message, |bar| layout.pane(bar));
+            (
+                Task::none(),
+                resized.map(Action::PaneResized).into_iter().collect(),
+            )
         }
-        Message::ResizeMoved(x) => {
-            crate::resize::moved(state, x);
-            quiet(Task::none())
+        Message::Split(message) => {
+            let cleanup_room = layout_of(state, ctx).cleanup_room();
+            let outcome = state.split.update(message, |column| {
+                crate::resize::pane_of(column, &ctx.settings, ctx.window_width, cleanup_room)
+            });
+            (
+                Task::none(),
+                outcome
+                    .map(|resized| {
+                        Action::ColumnsResized(crate::resize::widths_after(
+                            resized,
+                            ctx.settings.columns,
+                        ))
+                    })
+                    .into_iter()
+                    .collect(),
+            )
         }
-        Message::ResizeReleased => (
-            Task::none(),
-            crate::resize::release(state, &ctx.settings)
-                .into_iter()
-                .collect(),
-        ),
         Message::CleanableRead(path, count) => {
             match count {
                 Some(branches) => state.cleanable.insert(path, branches),

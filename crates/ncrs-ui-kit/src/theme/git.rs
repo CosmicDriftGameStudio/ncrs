@@ -23,6 +23,15 @@ pub fn purple(palette: &Palette) -> Color {
     palette.primary_button().0
 }
 
+/// How much of the dim text a draggable line keeps; the rest is the ground.
+const COLUMN_LINE_SHARE: f32 = 0.6;
+
+/// A draggable line at rest (a column edge or a pane splitter): far quieter than
+/// the titles, yet seen on the window ground and on a panel in every theme.
+pub fn drag_line_at_rest(palette: &Palette) -> Color {
+    super::mix(palette.dim_text, palette.background, COLUMN_LINE_SHARE)
+}
+
 /// The orange of what is behind, of a detached head and of a skipped repository.
 pub const fn orange() -> Color {
     MODIFIED_ORANGE
@@ -277,6 +286,21 @@ pub fn marked_row(
 /// One dot of the grip of a splitter.
 pub fn splitter_dot(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
     let ink = palette.cursor_text;
+    move |_theme| container::Style {
+        background: Some(Background::Color(ink)),
+        border: Border {
+            radius: 1.5.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
+/// One dot of the grip of a splitter at rest: quieter than the one on the
+/// purple bar, but seen, so that a bar that can be dragged differs from a
+/// line that is only drawn.
+pub fn splitter_dot_at_rest(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
+    let ink = palette.dim_text;
     move |_theme| container::Style {
         background: Some(Background::Color(ink)),
         border: Border {

@@ -11,7 +11,7 @@ use ncrs_ui_kit::info_card::{
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::{page_heading, page_line};
-use ncrs_ui_kit::theme::{self, font_size, spacing};
+use ncrs_ui_kit::theme::{font_size, spacing};
 
 use super::list::group_color;
 use crate::ctx::ViewCtx;
@@ -140,7 +140,6 @@ fn safe_card<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     );
     lines.extend([
         os_block(Msg::SpaceRulesOsAll, everywhere, ctx),
-        theme::horizontal_rule(palette.border_inactive),
         card_note(ctx.lang.text(Msg::SpaceRulesExactPaths), palette),
     ]);
     info_card(
@@ -341,7 +340,6 @@ pub fn view<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     .spacing(spacing::XL);
     column![
         container(head).padding([spacing::L, spacing::XL]),
-        theme::horizontal_rule(palette.border_inactive),
         container(color_legend(ctx)).padding([spacing::M, spacing::XL]),
         page_scroll_padded(
             RULES_SCROLL_ID,

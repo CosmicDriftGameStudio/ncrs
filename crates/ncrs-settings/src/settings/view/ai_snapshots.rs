@@ -78,8 +78,42 @@ mod ui_tests {
             repos_scan: ReposScanFacts::default(),
             lang: Language::German,
             palette: &palette,
+            window_width: 1200.0,
+            nav_width: None,
         };
         matches_image(page(Some(feature), &view), name);
+    }
+
+    /// The list of pages dragged wide: the page keeps its width and the bar sits between them.
+    #[test]
+    fn the_list_of_pages_dragged_wide_looks_the_same() {
+        let state = state_of(SERVER);
+        let filing = Filing::default();
+        let palette = ThemePreset::DEFAULT.palette();
+        let view = SettingsView {
+            state: &state,
+            preset: ThemePreset::DEFAULT,
+            vscode_theme: None,
+            filing: &filing,
+            servers: &[],
+            protection: None,
+            home: Path::new("/home/test"),
+            keys_changed: 0,
+            updates_listed: true,
+            entitlement: ncrs_store::Entitlement::Unrestricted,
+            full_price: None,
+            facts: DocumentsFacts::default(),
+            favourites: FavouritesFacts::default(),
+            repos_scan: ReposScanFacts::default(),
+            lang: Language::German,
+            palette: &palette,
+            window_width: WINDOW.width,
+            nav_width: Some(620),
+        };
+        matches_image(
+            crate::settings::view::view(&view),
+            "settings-nav-dragged-wide",
+        );
     }
 
     #[test]

@@ -8,7 +8,6 @@ use ncrs_config::keymap::{ChordTable, ChordTableError, TabActions};
 
 pub use ncrs_config::keymap::{Chord, KeyOverride};
 
-use crate::decide::DecideMessage;
 use crate::message::Message;
 use crate::shortcuts::Shortcut;
 
@@ -179,11 +178,17 @@ pub fn space_key(
     }
     if matches!(key.as_ref(), Key::Named(Named::Tab)) {
         if modifiers == Modifiers::SHIFT {
-            return Some(Message::Decide(DecideMessage::PreviousArea));
+            return Some(Message::PreviousStop);
         }
-        return modifiers
-            .is_empty()
-            .then_some(Message::Decide(DecideMessage::NextArea));
+        return modifiers.is_empty().then_some(Message::NextStop);
+    }
+    if modifiers == Modifiers::SHIFT {
+        return match key.as_ref() {
+            Key::Named(
+                arrow @ (Named::ArrowLeft | Named::ArrowRight | Named::ArrowUp | Named::ArrowDown),
+            ) => Some(Message::BarCoarse(arrow)),
+            _ => None,
+        };
     }
     if !modifiers.is_empty() {
         return None;

@@ -49,6 +49,7 @@ pub fn write_setting_change(
         SettingChange::System(settings) => config::write_system_settings(path, &settings),
         SettingChange::Columns(columns) => config::write_columns(path, &columns),
         SettingChange::GitView(settings) => config::write_git_view(path, &settings),
+        SettingChange::Panes(sizes) => config::write_panes(path, &sizes),
         SettingChange::Appearance(appearance) => config::write_appearance(path, &appearance),
         SettingChange::Locations(locations) => config::write_read_folders(path, &locations),
     };
@@ -66,7 +67,9 @@ pub fn write_setting(
         settings.failure = Some(ctx.lang.text(Msg::FilingSetupNoConfigPath).to_owned());
         return Task::none();
     };
-    settings.failure = None;
+    if !change.is_view_state() {
+        settings.failure = None;
+    }
     let written_path = config_path.clone();
     let written_change = change.clone();
     // Started only when the task runs, so writes chained one after the

@@ -101,21 +101,18 @@ pub fn mail_read_head<'a, M: Clone + 'a>(
         column_of(&head.right),
     ]
     .spacing(spacing::L);
-    container(column![title, facts].spacing(spacing::M))
-        .padding([spacing::L, spacing::XL])
+    container(column![title, facts].spacing(spacing::HEAD_GAP))
+        .padding(spacing::PAGE_INSET)
         .width(Length::Fill)
         .into()
 }
 
-/// A band the width of the page with a rule below it.
-fn band<'a, M: 'a>(content: Element<'a, M>, palette: &Palette) -> Element<'a, M> {
-    column![
-        container(content)
-            .padding([spacing::M, spacing::XL])
-            .width(Length::Fill),
-        theme::horizontal_rule(palette.border_inactive),
-    ]
-    .into()
+/// A band the width of the page.
+fn band<'a, M: 'a>(content: Element<'a, M>) -> Element<'a, M> {
+    container(content)
+        .padding([spacing::HEAD_GAP, spacing::PAGE_INSET])
+        .width(Length::Fill)
+        .into()
 }
 
 pub struct MailStateBand<'a, 'f, M> {
@@ -172,7 +169,7 @@ pub fn mail_state_band<'a, M: Clone + 'a>(
             ),
         ]);
     }
-    band(lines.into(), palette)
+    band(lines.into())
 }
 
 /// "ANHÄNGE  1 · 184 KB": a bar the width of the page with rules above and below.
@@ -196,16 +193,12 @@ pub fn mail_section_bar<'a, M: Clone + 'a>(
     if let Some(end) = right {
         line = line.push(end);
     }
-    column![
-        theme::horizontal_rule(palette.border_inactive),
-        container(line)
-            .padding([0.0, spacing::XL])
-            .height(size::SECTION_HEAD)
-            .align_y(alignment::Vertical::Center)
-            .width(Length::Fill),
-        theme::horizontal_rule(palette.border_inactive),
-    ]
-    .into()
+    container(line)
+        .padding([0.0, spacing::PAGE_INSET])
+        .height(size::SECTION_HEAD)
+        .align_y(alignment::Vertical::Center)
+        .width(Length::Fill)
+        .into()
 }
 
 pub struct MailAttachmentLine<'a, M> {
@@ -239,7 +232,7 @@ pub fn mail_attachment_line<'a, M: Clone + 'a>(line: MailAttachmentLine<'a, M>) 
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center)
-    .padding([0.0, spacing::M])
+    .padding([0.0, spacing::PAGE_INSET])
     .into()
 }
 
@@ -314,7 +307,7 @@ pub fn mail_earlier_table<'a, M: Clone + 'a>(
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center),
     )
-    .padding([0.0, spacing::XL])
+    .padding([0.0, spacing::PAGE_INSET])
     .height(size::SECTION_HEAD)
     .align_y(alignment::Vertical::Center);
     let lines = rows.into_iter().map(|earlier| {
@@ -360,20 +353,14 @@ pub fn mail_earlier_table<'a, M: Clone + 'a>(
             line = line.push(link);
         }
         button(line)
-            .padding([0.0, spacing::XL])
+            .padding([0.0, spacing::PAGE_INSET])
             .height(size::ROW_TALL)
             .width(Length::Fill)
             .on_press(earlier.on_open)
             .style(theme::row(palette, false, false, true))
             .into()
     });
-    column![
-        theme::horizontal_rule(palette.border_inactive),
-        head,
-        theme::horizontal_rule(palette.border_inactive),
-        column(lines),
-    ]
-    .into()
+    column![head, column(lines)].into()
 }
 
 impl<M> std::fmt::Debug for MailStateBand<'_, '_, M> {

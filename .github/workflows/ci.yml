@@ -208,6 +208,9 @@ jobs:
         if: runner.os == 'Windows'
         uses: jakoch/install-vulkan-sdk-action@188c1d3f81ee2c59e9b082f97b4baed622accd96 # v1.8.0
         with:
+          # Fixed: the cached llama.cpp build links against the folder of this
+          # version and fails with LNK1181 once another one is installed.
+          vulkan_version: 1.4.363.1
           install_runtime: false
           cache: true
           stripdown: true
@@ -545,6 +548,9 @@ jobs:
         if: matrix.target == 'x86_64-pc-windows-msvc'
         uses: jakoch/install-vulkan-sdk-action@188c1d3f81ee2c59e9b082f97b4baed622accd96 # v1.8.0
         with:
+          # Fixed: the cached llama.cpp build links against the folder of this
+          # version and fails with LNK1181 once another one is installed.
+          vulkan_version: 1.4.363.1
           install_runtime: false
           cache: true
           stripdown: true
@@ -1153,7 +1159,9 @@ jobs:
         shell: pwsh
         run: |
           winget settings --enable LocalManifestFiles
-          winget validate --manifest winget-manifests
+          # The winget of the image is older than the schema winget-pkgs asks
+          # for and warns about its URL; errors still fail.
+          winget validate --manifest winget-manifests --ignore-warnings
           if ($LASTEXITCODE -ne 0) { throw 'winget validate failed' }
           winget install --manifest winget-manifests --accept-package-agreements --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE -ne 0) { throw 'winget install failed' }

@@ -228,7 +228,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         palette,
     ));
     container(line)
-        .padding([spacing::XS, spacing::XXL])
+        .padding([spacing::XS, spacing::PAGE_INSET])
         .width(Length::Fill)
         .into()
 }

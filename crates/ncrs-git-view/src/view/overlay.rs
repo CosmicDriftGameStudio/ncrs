@@ -275,7 +275,9 @@ fn anchor(state: &State, target: MenuTarget, ctx: ViewCtx<'_>) -> Point {
                 .flat_map(|merge| &merge.conflicts);
             let row = conflicts.into_iter().position(|it| it.path == *path);
             Point::new(
-                ctx.window.width - super::detail_width(state, ctx) + ROW_OVERHEAD,
+                ctx.window.width - super::detail_width(state, ctx)
+                    + super::ROWS_INSET
+                    + ROW_OVERHEAD,
                 top + (row.unwrap_or_default() + 1) as f32 * size::ROW_TALL,
             )
         }
@@ -297,7 +299,10 @@ fn anchor(state: &State, target: MenuTarget, ctx: ViewCtx<'_>) -> Point {
 fn menu<'a>(state: &State, open: OpenMenu, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let rows = rows_of(state, &open, ctx);
     let height = menu_rows_height(&rows);
-    let mut origin = anchor(state, open.target.clone(), ctx);
+    let mut origin = open.row.map_or_else(
+        || anchor(state, open.target.clone(), ctx),
+        |row| Point::new(row.x + ROW_OVERHEAD, row.y + row.height),
+    );
     origin.y = origin.y.min(ctx.window.height - height).max(0.0);
     popup_layer(
         popup_menu_rows_in(rows, MENU_WIDTH, origin, ctx.window, ctx.palette),
@@ -841,7 +846,7 @@ pub fn over<'a>(
     }
     if state.actions.sync_menu.is_some() {
         // The header stays live: its buttons close the menu themselves.
-        let below_header = size::PICKER_HEADER + spacing::BORDER_WIDTH;
+        let below_header = size::PICKER_HEADER + spacing::HEAD_GAP;
         let catcher = popup_layer(
             Space::new().into(),
             Some(Message::CloseMenu),

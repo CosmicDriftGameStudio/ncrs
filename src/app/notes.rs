@@ -1,12 +1,24 @@
 use crate::app::*;
+use ncrs_config::panes::PaneKey;
 use ncrs_notes::Action as Ask;
 
 /// Longest part of a note's first line the status bar shows.
 const NOTE_LINE_CHARS: usize = 60;
 
 impl App {
-    fn notes_ctx(&self) -> ncrs_notes::Ctx {
-        ncrs_notes::Ctx { lang: self.lang }
+    pub(in crate::app) fn notes_ctx(&self) -> ncrs_notes::Ctx {
+        ncrs_notes::Ctx {
+            lang: self.lang,
+            window_width: self.window_size.width,
+            panes: self.notes_panes(),
+        }
+    }
+
+    fn notes_panes(&self) -> ncrs_notes::SavedPanes {
+        ncrs_notes::SavedPanes {
+            sidebar: self.saved_pane_size(PaneKey::NotesSidebar),
+            preview: self.saved_pane_size(PaneKey::NotesPreview),
+        }
     }
 
     pub(in crate::app) fn notes_area(&self) -> Container<'_, Message> {
@@ -23,6 +35,7 @@ impl App {
             home: &self.home,
             date_format: self.columns.date_format,
             window: self.window_size,
+            panes: self.notes_panes(),
         };
         container(ncrs_notes::view(&self.notes, ctx, &new_note_key).map(Message::Notes))
             .width(Length::Fill)
@@ -129,6 +142,13 @@ impl App {
 
     fn run_notes_action(&mut self, action: Ask) -> Task<Message> {
         match action {
+            Ask::PaneResized(resized) => {
+                let key = match resized.id {
+                    ncrs_notes::Split::Sidebar => PaneKey::NotesSidebar,
+                    ncrs_notes::Split::Preview => PaneKey::NotesPreview,
+                };
+                self.save_pane_size(key, resized.size)
+            }
             Ask::AskWhyDiskFull => self.open_space(),
             Ask::Close => Task::none(),
             Ask::OpenUrl(url) => {

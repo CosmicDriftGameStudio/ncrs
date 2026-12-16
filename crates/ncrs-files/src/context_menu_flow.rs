@@ -24,6 +24,8 @@ pub struct MenuOpenCtx {
     pub search_side: Option<PanelSide>,
     pub visible_rows: usize,
     pub window: Size,
+    /// Where the right panel starts in the window, the bar between the panels counted in.
+    pub right_panel_left: f32,
     /// Height of the favourites bar above the panels, 0 while it is hidden.
     pub favourites_bar_height: f32,
 }
@@ -236,13 +238,16 @@ impl Panels {
         panel.select(index, ctx.visible_rows);
         let cursor_panel = self.panel(side);
         Some(anchor.unwrap_or_else(|| {
+            let panel_left = match side {
+                PanelSide::Left => 0.0,
+                PanelSide::Right => ctx.right_panel_left,
+            };
             layout::cursor_row_anchor(
-                side == PanelSide::Right,
+                panel_left,
                 cursor_panel
                     .selected
                     .saturating_sub(cursor_panel.scroll_offset),
                 cursor_panel.row_height(),
-                ctx.window,
                 ctx.favourites_bar_height,
             )
         }))

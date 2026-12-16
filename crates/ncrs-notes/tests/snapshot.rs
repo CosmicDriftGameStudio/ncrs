@@ -25,6 +25,11 @@ mod ui_tests {
 
     const CTX: Ctx = Ctx {
         lang: Language::English,
+        window_width: 1200.0,
+        panes: ncrs_notes::SavedPanes {
+            sidebar: None,
+            preview: None,
+        },
     };
 
     const HEATING: &str = "# Heating service\n\nService every October, Krause Haustechnik, phone 089 1234567.\n\n## Open\n\n- Book the 2026 appointment\n- Invoice 2025 filed, see [invoice-2025-10.pdf](file:///home/anna/Documents/invoice-2025-10.pdf)\n\n## Values\n\n- Pressure should be 1.5 bar, measured 1.3 bar\n- Filter last changed 10/2025\n";
@@ -77,6 +82,7 @@ mod ui_tests {
             home,
             date_format: ncrs_ui_kit::format::DateFormat::Iso,
             window: size,
+            panes: ncrs_notes::SavedPanes::default(),
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {
@@ -143,6 +149,109 @@ mod ui_tests {
             Path::new("/home/anna"),
             "tests/snapshots/notes-edit-split-cosmic",
             Size::new(1700.0, 640.0),
+        );
+    }
+
+    const FOLDERS: [&str; 10] = [
+        "House", "Travel", "Garden", "Taxes", "Car", "Health", "Work", "Recipes", "Books", "Ideas",
+    ];
+
+    /// What a person who uses the tab for a while has: about 70 notes in ten
+    /// folders, notes on files with long paths, and one long note open.
+    fn busy_state(root: &Path) -> State {
+        for (index, folder) in FOLDERS.iter().enumerate() {
+            for number in 0..6 {
+                write(
+                    root,
+                    &format!("{folder}/{folder} note {number}.md"),
+                    &format!("Note {number} of {index}: a short text about {folder}.\n"),
+                );
+            }
+        }
+        for number in 0..8 {
+            write(
+                root,
+                &format!(
+                    ".files/Offer-{number:04x}abcd.md"
+                ),
+                &format!(
+                    "---\nfile: /home/anna/Documents/Contracts/2025/Heating/Vaillant-offer-with-installation-and-maintenance-part-{number}.pdf\n---\nOffer {number}: valid until 31 December.\n"
+                ),
+            );
+        }
+        let long: String = (0..60)
+            .map(|line| format!("Line {line}: the heating runs from October to April and the pressure is checked every month.\n\n"))
+            .collect();
+        write(
+            root,
+            "House/Heating service.md",
+            &format!("# Heating service\n\n{long}"),
+        );
+        let mut state = State::new(root.to_owned());
+        let mut found = scan(root).unwrap();
+        for note in &mut found.notes {
+            note.modified = None;
+        }
+        state.open = true;
+        let _ = update(&mut state, Message::Loaded(Box::new(Ok(found))), &CTX);
+        state.expanded.insert("House".into());
+        state.expanded.insert("Travel".into());
+        let note = root.join("House/Heating service.md");
+        let _ = update(&mut state, Message::Pressed(RowKey::Note(note)), &CTX);
+        state
+    }
+
+    const BUSY_WINDOW: Size = Size::new(1740.0, 1130.0);
+
+    #[tokio::test]
+    async fn notes_tab_busy_view_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = busy_state(dir.path());
+        picture_sized(
+            &state,
+            Path::new("/home/anna"),
+            "tests/snapshots/notes-busy-view-cosmic",
+            BUSY_WINDOW,
+        );
+    }
+
+    #[tokio::test]
+    async fn notes_tab_busy_edit_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = busy_state(dir.path());
+        let _ = update(&mut state, Message::SetMode(Mode::Edit), &CTX);
+        picture_sized(
+            &state,
+            Path::new("/home/anna"),
+            "tests/snapshots/notes-busy-edit-cosmic",
+            BUSY_WINDOW,
+        );
+    }
+
+    #[tokio::test]
+    async fn notes_tab_dragged_sidebar_picture() {
+        use iced::Point;
+        use ncrs_notes::Split;
+        use ncrs_ui_kit::splitter::SplitMessage;
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = busy_state(dir.path());
+        let ctx = Ctx {
+            window_width: BUSY_WINDOW.width,
+            ..CTX
+        };
+        let grab = ncrs_ui_kit::theme::size::SIDE_PANE;
+        for message in [
+            SplitMessage::Pressed(Split::Sidebar),
+            SplitMessage::Moved(Point::new(grab, 400.0)),
+            SplitMessage::Moved(Point::new(grab + 240.0, 400.0)),
+        ] {
+            let _ = update(&mut state, Message::Split(message), &ctx);
+        }
+        picture_sized(
+            &state,
+            Path::new("/home/anna"),
+            "tests/snapshots/notes-busy-dragged-cosmic",
+            BUSY_WINDOW,
         );
     }
 }

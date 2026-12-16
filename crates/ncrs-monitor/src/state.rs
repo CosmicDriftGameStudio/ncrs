@@ -5,10 +5,12 @@ use std::time::{Duration, Instant};
 use iced::Point;
 use ncrs_config::system_monitor::{StatusValue, SystemSettings};
 use ncrs_ui_kit::list_window::ListWindow;
+use ncrs_ui_kit::splitter::SplitState;
 
 use crate::drives::{DriveMeasurer, DriveProbe};
 use crate::gate::Gate;
 use crate::kill::{KillFailure, KillTarget};
+use crate::panes::Split;
 use crate::sampler::{Depth, Sampler, SystemDrives, Wanted};
 use crate::snapshot::{DriveRow, NetworkRow, Snapshot, TaskRow};
 use crate::tasks::{order_groups, order_tasks, Group, TaskColumn};
@@ -102,6 +104,9 @@ pub struct State {
     pub notice: Option<String>,
     /// The drive under the cursor while the drive list has it.
     pub drive_focus: Option<usize>,
+    /// The handle that has the keys (reached with Tab).
+    pub bar_focus: Option<Split>,
+    pub split: SplitState<Split>,
 }
 
 impl Default for State {
@@ -137,6 +142,8 @@ impl State {
             failure: None,
             notice: None,
             drive_focus: None,
+            bar_focus: None,
+            split: SplitState::default(),
         }
     }
 
@@ -185,6 +192,10 @@ impl State {
 
     pub fn drive_list_has_focus(&self) -> bool {
         self.drive_focus.is_some()
+    }
+
+    pub fn bar_has_focus(&self) -> bool {
+        self.bar_focus.is_some()
     }
 
     pub fn menu_is_open(&self) -> bool {

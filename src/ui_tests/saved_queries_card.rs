@@ -220,7 +220,7 @@ fn matches_snapshot(list: SavedQueries, name: &str) {
 }
 
 fn matches_snapshot_in(list: SavedQueries, name: &str, window: Option<iced::Size>) {
-    let language = if name.contains("_de") {
+    let language = if name.ends_with("_de") {
         Language::German
     } else {
         Language::English

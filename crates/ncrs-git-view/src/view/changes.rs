@@ -6,12 +6,11 @@ use iced::{alignment, Element, Length};
 use ncrs_git::{ChangeKind, DiffHunk};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::hunk_bar;
-use ncrs_ui_kit::format::fit_middle;
 use ncrs_ui_kit::git_rows::{diff_note, diff_pair, diff_unified_line, long_lines_for, LongLines};
 use ncrs_ui_kit::kit::{compact_button, focused_frame, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll;
-use ncrs_ui_kit::page_text::{page_heading, page_line};
-use ncrs_ui_kit::theme::{self, font_size, size, spacing};
+use ncrs_ui_kit::page_text::{ellipsis_line, page_line, CutAt};
+use ncrs_ui_kit::theme::{font_size, size, spacing};
 
 use super::diff_toolbar::{
     bar, change_stepper, file_row, kind_letter, layout_choice, whitespace_choice, FileButtons,
@@ -24,9 +23,6 @@ use crate::diff_layout::{hunk_id, hunk_title, pairs};
 use crate::message::Message;
 
 pub const HUNKS_ID: &str = "git-local-diff";
-
-/// How much of the path the first row of the toolbar shows before the middle of it is cut out.
-const PATH_ROOM: f32 = 240.0;
 
 /// The file with what can be done to it and how it is shown, then where it
 /// comes from and the way to the editor: two rows of one line each.
@@ -88,14 +84,13 @@ fn toolbar_rows<'a>(
             font_size::BODY,
             palette.text,
         ))
-        .push(
-            container(page_heading(
-                &fit_middle(&file.path, PATH_ROOM, font_size::ROW),
-                palette,
-            ))
-            .width(Length::Fill)
-            .clip(true),
-        )
+        .push(ellipsis_line(
+            file.path.clone(),
+            font_size::ROW,
+            ncrs_ui_kit::APP_FONT_BOLD,
+            palette.text,
+            CutAt::Middle,
+        ))
         .extend((!narrow).then(|| {
             page_line(
                 lang.text(state_text).to_owned(),
@@ -288,7 +283,7 @@ pub fn diff_view<'a>(
 ) -> Element<'a, Message> {
     column![
         toolbar(local, ctx),
-        theme::horizontal_rule(ctx.palette.border_inactive),
+        Space::new().height(spacing::HEAD_GAP),
         hunks(local, has_keys, ctx),
     ]
     .height(Length::Fill)

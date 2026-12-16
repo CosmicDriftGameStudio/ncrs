@@ -3,7 +3,7 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
-use ncrs_ui_kit::splitter::{Direction, Step};
+use ncrs_ui_kit::splitter::key_message;
 
 use crate::git_keys::GitKeys;
 use crate::message::Message;
@@ -185,30 +185,12 @@ fn picker_key(keys: &GitKeys, key: &Key, modifiers: Modifiers) -> Option<Message
     }
 }
 
-/// The arrows on a focused splitter move the bar: 16 px, with ⇧ 64 px; Home resets.
+/// The arrows on a focused splitter move the bar, Home resets it, Tab goes on.
 fn splitter_key(split: Split, key: &Key, modifiers: Modifiers) -> Option<Message> {
-    let step = if modifiers == Modifiers::SHIFT {
-        Step::Coarse
-    } else if modifiers.is_empty() {
-        Step::Fine
-    } else {
-        return None;
-    };
-    let pane_direction = |rightwards: bool| {
-        if rightwards == split.grows_rightwards() {
-            Direction::Wider
-        } else {
-            Direction::Narrower
-        }
-    };
+    if let Some(message) = key_message(split, split.axis(), split.side(), key, modifiers) {
+        return Some(Message::Split(message));
+    }
     match key.as_ref() {
-        Key::Named(Named::ArrowRight) => {
-            Some(Message::SplitNudge(split, step, pane_direction(true)))
-        }
-        Key::Named(Named::ArrowLeft) => {
-            Some(Message::SplitNudge(split, step, pane_direction(false)))
-        }
-        Key::Named(Named::Home) if modifiers.is_empty() => Some(Message::SplitReset(split)),
         Key::Named(Named::Tab) if modifiers.is_empty() => Some(Message::NextArea),
         _ => None,
     }

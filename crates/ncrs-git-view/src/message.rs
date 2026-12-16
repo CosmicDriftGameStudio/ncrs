@@ -12,7 +12,7 @@ use crate::image_preview::LoadedDiff;
 use crate::state::Subject;
 
 use ncrs_ui_kit::git_rows::CommitColumn;
-use ncrs_ui_kit::splitter::{Direction, Step};
+use ncrs_ui_kit::splitter::SplitMessage;
 
 use crate::actions::{
     ChangeSide, ConflictAction, IgnoreChoice, MenuAction, MenuTarget, Side, WipFocus,
@@ -50,11 +50,8 @@ pub enum Message {
     /// A folder row of the file tree: the pane gets the focus.
     FolderPressed,
     ToggleFold(Fold),
-    /// The gap before a commit column was pressed: dragging changes its width.
-    ResizePressed(CommitColumn),
-    /// The pointer moved to this x while a column is dragged.
-    ResizeMoved(f32),
-    ResizeReleased,
+    /// The bar before a commit column: dragging changes its width.
+    ColumnSplit(ncrs_ui_kit::splitter::SplitMessage<CommitColumn>),
     LoadMore,
     SetTreeMode(bool),
     SetUnified(bool),
@@ -80,6 +77,10 @@ pub enum Message {
     Refresh,
     // The actions of #338.
     SelectChange(ChangeSide, usize),
+    /// A right click on a file of the local changes.
+    OpenChangeMenu(ChangeSide, usize),
+    /// Where the chosen file of the local changes lies in the page.
+    ChangeRowMeasured(Option<iced::Rectangle>),
     Stage(usize),
     Unstage(usize),
     StageAll,
@@ -159,14 +160,8 @@ pub enum Message {
     PickerNewBranch,
     /// The enter of the search field; the key handler has taken the key already.
     PickerSubmit,
-    SplitPressed(Split),
-    SplitHover(Split),
-    SplitLeave,
-    SplitReset(Split),
-    SplitNudge(Split, Step, Direction),
-    /// The pointer moved to this x while a splitter is dragged.
-    PaneMoved(f32),
-    PaneReleased,
+    /// What the bars between the panes send.
+    Split(SplitMessage<Split>),
     JumpToHead,
     JumpToWip,
     JumpToCommit(String),

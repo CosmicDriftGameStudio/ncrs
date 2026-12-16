@@ -78,6 +78,10 @@ pub struct ViewCtx<'a> {
     pub palette: &'a Palette,
     /// The window: the tab fills it.
     pub window: Size,
+    /// The width of the panel with the list, as the bar between the panels leaves it.
+    pub list_width: f32,
+    /// The width of the panel beside it: the mail under the cursor, or the plan.
+    pub other_width: f32,
     /// The keys of the actions, `[keys.mail]` applied.
     pub keys: &'a MailKeys,
     pub now: SystemTime,

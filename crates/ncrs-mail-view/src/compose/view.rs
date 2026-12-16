@@ -16,9 +16,7 @@ use ncrs_ui_kit::column_header::ColumnLayout;
 use ncrs_ui_kit::compare_cell::CompareCell;
 use ncrs_ui_kit::confirm::ConfirmButton;
 use ncrs_ui_kit::file_row::{file_row, RowExtras, SizeProgress};
-use ncrs_ui_kit::format::{
-    ellipsize_keeping_folder, fit_middle, home_relative, size_compact, MONOSPACE_EM,
-};
+use ncrs_ui_kit::format::{ellipsize_keeping_folder, home_relative, size_compact, MONOSPACE_EM};
 use ncrs_ui_kit::git_mark::GitCell;
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::hermes_state_line::{hermes_state_line, HermesStateLine, StateWord};
@@ -410,8 +408,6 @@ const CROSS_WIDTH: f32 = 30.0;
 
 /// No date and no Hermes column: the name takes the width they would hold.
 const ATTACHMENT_COLUMNS: [Column; 2] = [Column::Icon, Column::Name];
-/// The symbol column, the cell padding and the gap before the size, in pixels.
-const ATTACHMENT_NAME_FRAME: f32 = 48.0;
 
 /// One line per attachment: the file row, what Hermes did with the file, and the cross.
 fn attachment_row<'a>(
@@ -421,18 +417,14 @@ fn attachment_row<'a>(
     ctx: ViewCtx<'a>,
 ) -> Element<'a, ComposeMessage> {
     let palette = ctx.palette;
-    let row_width = (ctx.window.width - 1.0) / 2.0 - 2.0 * spacing::L - CROSS_WIDTH;
+    let row_width = ctx.list_width - 2.0 * spacing::PANE_INSET - CROSS_WIDTH;
     let (name_share, detail_share) = if file.filed_in.is_some() {
         (NAME_PORTION, DETAIL_PORTION)
     } else {
         (4, 1)
     };
-    let size_words = size_compact(file.size, ctx.lang);
-    let name_width = row_width * f32::from(name_share) / f32::from(name_share + detail_share)
-        - ATTACHMENT_NAME_FRAME
-        - size_words.chars().count() as f32 * font_size::SMALL * MONOSPACE_EM;
     let listed = file_row(
-        &entry_of(file, fit_middle(&file.name, name_width, font_size::FILE)),
+        &entry_of(file, file.name.clone()),
         Selection::default(),
         true,
         palette,
@@ -442,6 +434,7 @@ fn attachment_row<'a>(
             columns: ColumnLayout {
                 columns: &ATTACHMENT_COLUMNS,
                 widths: &[],
+                dragged: None,
                 date_format: DateFormat::Iso,
                 size_format: SizeFormat::Readable,
                 lang: ctx.lang,
@@ -485,7 +478,7 @@ fn attachment_row<'a>(
     };
     let named = row![
         container(listed).width(Length::Fill),
-        dim_small(size_words, palette),
+        dim_small(size_compact(file.size, ctx.lang), palette),
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
@@ -659,17 +652,17 @@ pub fn page<'a>(state: &'a State, form: &'a Compose, ctx: ViewCtx<'a>) -> Elemen
             ),
         ));
     }
-    content = content
-        .push(theme::horizontal_rule(palette.border_inactive))
-        .push(
-            row![
-                dim_small(form.key_hint(), palette),
-                Space::new().width(Length::Fill),
-                dim_small(form.drafts_hint(), palette),
-            ]
-            .align_y(alignment::Vertical::Center),
-        );
-    let padded = container(content).padding(spacing::L).width(Length::Fill);
+    content = content.push(
+        row![
+            dim_small(form.key_hint(), palette),
+            Space::new().width(Length::Fill),
+            dim_small(form.drafts_hint(), palette),
+        ]
+        .align_y(alignment::Vertical::Center),
+    );
+    let padded = container(content)
+        .padding(spacing::PANE_INSET)
+        .width(Length::Fill);
     page_scroll_padded(SCROLL_ID, padded.into(), Padding::ZERO).map(Message::Compose)
 }
 

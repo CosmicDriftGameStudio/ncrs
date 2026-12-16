@@ -5,7 +5,7 @@ use iced::widget::{column, container, row, text};
 use iced::{alignment, Element, Length};
 
 use crate::palette::Palette;
-use crate::theme::{self, font_size, size, spacing};
+use crate::theme::{font_size, size, spacing};
 use crate::APP_FONT_BOLD;
 
 /// One line of the facts: From, To, Date, Account and folder.
@@ -92,25 +92,26 @@ pub fn mail_header<'a, M: Clone + 'a>(
         .into()
     }))
     .spacing(spacing::XS);
-    let mut head = column![subject, facts]
-        .spacing(spacing::M)
+    let mut head = column![column![subject, facts].spacing(spacing::HEAD_GAP)]
+        .spacing(spacing::SECTION_GAP)
         .width(Length::Fill);
     if let Some(state) = header.state {
         head = head.push(state);
     }
     if !header.attachments.is_empty() {
-        head = head
-            .push(theme::horizontal_rule(palette.border_inactive))
-            .push(
+        head = head.push(
+            column![
                 text(header.attachments_title)
                     .size(font_size::SMALL)
                     .color(palette.dim_text)
                     .wrapping(Wrapping::None),
-            )
-            .push(column(header.attachments));
+                column(header.attachments),
+            ]
+            .spacing(spacing::HEAD_GAP),
+        );
     }
     container(head)
-        .padding(spacing::L)
+        .padding(spacing::PANE_INSET)
         .width(Length::Fill)
         .into()
 }

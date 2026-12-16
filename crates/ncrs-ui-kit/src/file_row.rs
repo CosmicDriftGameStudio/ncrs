@@ -20,6 +20,7 @@ use crate::kit::{self, Icon};
 use crate::layout::{
     FILE_ICON_SIZE, HERMES_CELL_GAP, HERMES_COLUMN_WIDTH, ROW_HEIGHT, TAG_COLUMN_WIDTH,
 };
+use crate::page_text::{ellipsis_line, CutAt};
 use crate::palette::Palette;
 use crate::tags::ShownTags;
 use crate::theme::{self, font_size, size, spacing};
@@ -269,7 +270,14 @@ pub fn file_row<'a, M: Clone + 'a>(
         _ => name,
     };
     let note_color = if highlighted { color } else { palette.dim_text };
-    let name_cell = row![cell(shown_name)]
+    // Without a Hermes cell the row does not know its width, so the name measures itself. It
+    // then fills the column; a note marker has to follow the name directly.
+    let name_text: Element<'a, M> = if hermes.is_none() && !has_note {
+        ellipsis_line(shown_name, font_size::FILE, font, color, CutAt::Middle)
+    } else {
+        cell(shown_name).into()
+    };
+    let name_cell = row![name_text]
         .extend(has_note.then(|| note_marker(note_color, font_size::FILE)))
         .extend(hermes.as_ref().and_then(HermesCell::role_tag))
         .extend(

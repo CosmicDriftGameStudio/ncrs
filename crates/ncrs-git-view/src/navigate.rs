@@ -12,7 +12,7 @@ use crate::file_views;
 use crate::handlers;
 use crate::load;
 use crate::message::{Chip, Message};
-use crate::panes::PaneDrag;
+use crate::panes::Layout;
 use crate::picker;
 use crate::state::{Area, State, PAGE};
 use crate::update::{ensure_detail, quiet, Outcome};
@@ -41,39 +41,12 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             let (asked, action) = handlers::begin_new_branch(state, from);
             (Task::batch([closed, asked]), action)
         }
-        Message::SplitPressed(split) => {
-            state.area = if split == crate::panes::Split::Sidebar {
-                Area::SidebarSplit
-            } else {
-                Area::DetailSplit
-            };
-            state.pane_drag = Some(PaneDrag::begin(split, ctx.panes));
-            quiet(Task::none())
-        }
-        Message::SplitHover(split) => {
-            state.hovered_split = Some(split);
-            quiet(Task::none())
-        }
-        Message::SplitLeave => {
-            state.hovered_split = None;
-            quiet(Task::none())
-        }
-        Message::SplitReset(split) => resized(ctx, ctx.panes.reset(split)),
-        Message::SplitNudge(split, step, direction) => {
-            resized(ctx, ctx.panes.nudged(split, step, direction))
-        }
-        Message::PaneMoved(x) => {
-            if let Some(drag) = state.pane_drag.as_mut() {
-                drag.moved(x);
-            }
-            quiet(Task::none())
-        }
-        Message::PaneReleased => {
-            let finished = state.pane_drag.take();
-            match finished {
-                Some(drag) => resized(ctx, drag.current),
-                None => quiet(Task::none()),
-            }
+        Message::Split(split_message) => {
+            let layout = Layout::of(state, (ctx.window_width, ctx.window_height), ctx.panes);
+            let resized = state
+                .split
+                .update(split_message, |split| layout.pane(split));
+            (Task::none(), resized.map(Action::PaneResized))
         }
         Message::JumpToHead => quiet(jump_to_head(state)),
         Message::JumpToWip => quiet(jump_to_working_copy(state)),
@@ -131,13 +104,6 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
 fn jump_to_head(state: &mut State) -> Task<Message> {
     let head = state.log.as_ref().and_then(|log| log.head.clone());
     head.map_or_else(Task::none, |sha| jump_to(state, sha))
-}
-
-fn resized(ctx: &Ctx, widths: crate::panes::PaneWidths) -> Outcome {
-    (
-        Task::none(),
-        (widths != ctx.panes).then_some(Action::PanesResized(widths)),
-    )
 }
 
 /// Puts the cursor of the commit list on `sha`; what lies over the list is

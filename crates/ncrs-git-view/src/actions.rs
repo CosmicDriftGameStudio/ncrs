@@ -168,14 +168,16 @@ pub enum MenuAction {
     RemoveWorktree,
 }
 
-/// The menu that is open: it hangs at the row of its target in the left list.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The menu that is open: it hangs at the row of its target.
+#[derive(Debug, Clone, PartialEq)]
 pub struct OpenMenu {
     pub target: MenuTarget,
     /// The entry of a commit or file menu the keys are on.
     pub cursor: usize,
     /// The entry of the open reset submenu the keys are on.
     pub submenu: Option<usize>,
+    /// Where the row of a local change lies in the page, once that is measured.
+    pub row: Option<iced::Rectangle>,
 }
 
 impl OpenMenu {
@@ -184,6 +186,7 @@ impl OpenMenu {
             target,
             cursor: 0,
             submenu: None,
+            row: None,
         }
     }
 }

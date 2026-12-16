@@ -12,11 +12,15 @@ use ncrs_ui_kit::git_rows::CommitColumns;
 use ncrs_ui_kit::palette::Palette;
 
 use crate::git_keys::GitKeys;
-use crate::panes::PaneWidths;
+use crate::panes::SavedPanes;
 use crate::picker::RepoEntry;
 
+/// The window a tab that remembers nothing is in.
+const STANDARD_WINDOW_WIDTH: f32 = 1740.0;
+const STANDARD_WINDOW_HEIGHT: f32 = 1130.0;
+
 /// What `update` reads from the app.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Ctx {
     pub lang: Language,
     /// The folded groups the app remembers for the repository that is opened,
@@ -24,8 +28,12 @@ pub struct Ctx {
     pub folded: Vec<String>,
     /// The widths of the commit columns the app remembers.
     pub columns: CommitColumns,
-    /// The widths of the sidebar and the detail pane the app remembers.
-    pub panes: PaneWidths,
+    /// The sizes of the sidebar and the detail pane the user dragged to.
+    pub panes: SavedPanes,
+    /// The width of the window, for the bounds of the panes.
+    pub window_width: f32,
+    /// The height of the window, for the bounds of the panes of the changes.
+    pub window_height: f32,
     /// The repositories the app knows besides the open one, for the repository picker.
     pub repositories: Vec<RepoEntry>,
     /// How the Pull button joins the fetched commits; the Pull menu picks another way for one pull.
@@ -41,7 +49,9 @@ impl Ctx {
             lang,
             folded: Vec::new(),
             columns: CommitColumns::STANDARD,
-            panes: PaneWidths::STANDARD,
+            panes: SavedPanes::NONE,
+            window_width: STANDARD_WINDOW_WIDTH,
+            window_height: STANDARD_WINDOW_HEIGHT,
             repositories: Vec::new(),
             pull_default: PullStrategy::FastForwardOnly,
             modifiers: Modifiers::empty(),
@@ -63,8 +73,8 @@ pub struct ViewCtx<'a> {
     pub window: Size,
     /// The widths of the commit columns the app remembers.
     pub columns: CommitColumns,
-    /// The widths of the sidebar and the detail pane the app remembers.
-    pub panes: PaneWidths,
+    /// The sizes of the sidebar and the detail pane the user dragged to.
+    pub panes: SavedPanes,
     /// The home folder, to write paths with `~`; empty where it is not known.
     pub home: &'a Path,
     /// The keys of the Git actions, `[keys.git]` applied.

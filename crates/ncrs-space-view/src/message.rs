@@ -127,4 +127,11 @@ pub enum Message {
     HeadTicked(Group),
     // The decide pane.
     Decide(DecideMessage),
+    // The bars.
+    Split(ncrs_ui_kit::splitter::SplitMessage<crate::panes::Split>),
+    /// Tab and Shift+Tab: the next stop among the areas of the page and the bars.
+    NextStop,
+    PreviousStop,
+    /// An arrow with Shift: the big step of the bar that has the keys.
+    BarCoarse(iced::keyboard::key::Named),
 }

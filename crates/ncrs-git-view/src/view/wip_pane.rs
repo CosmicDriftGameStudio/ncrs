@@ -2,23 +2,29 @@
 //! and staged, each with its buttons, and the commit box.
 
 use iced::widget::{column, container, row, Column, Space};
-use iced::{alignment, Element, Length};
+use iced::{alignment, Element, Length, Padding, Task};
 use ncrs_git::ChangedFile;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::{action_row, context_area, ActionRow};
 use ncrs_ui_kit::format::{estimated_width, fit_middle};
 use ncrs_ui_kit::git_rows::{ref_chip, RefChipKind};
 use ncrs_ui_kit::kit::{focused, small_button, Tone};
+use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::page_line;
+use ncrs_ui_kit::row_scroll::{row_in_page, row_into_view};
 use ncrs_ui_kit::section_head::{section_head_with, SectionHead};
-use ncrs_ui_kit::theme::{self, font_size, spacing};
+use ncrs_ui_kit::theme::{font_size, spacing};
 
-use super::commit_box;
 use super::diff_toolbar::kind_letter;
-use crate::actions::{ChangeSide, LocalChanges, MenuTarget, WipFocus};
+use super::{
+    commit_box, rows_set_in, splitter_between, DETAIL_INSETS, DETAIL_PADDING, ROWS_INSET,
+    ROWS_INSET_END,
+};
+use crate::actions::{ChangeSide, LocalChanges, WipFocus};
 use crate::ctx::ViewCtx;
 use crate::handlers::current_branch;
 use crate::message::Message;
+use crate::panes::{Split, FILE_ROW, WIP_HEAD_LINE};
 use crate::state::{Area, State};
 
 /// Room the scroll bar and the gaps of a row take from its path.
@@ -95,11 +101,11 @@ fn file_rows<'a>(
             },
             palette,
         );
-        let target = MenuTarget::File {
-            path: file.path.clone(),
-            at: None,
-        };
-        context_area(shown, Message::OpenMenu(target))
+        let mut line = container(shown).height(FILE_ROW).center_y(FILE_ROW);
+        if local.selected == Some((side, index)) {
+            line = line.id(CHOSEN_FILE_ID);
+        }
+        context_area(line.into(), Message::OpenChangeMenu(side, index))
     }))
     .into()
 }
@@ -110,7 +116,9 @@ fn empty_line<'a>(text: &str, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         font_size::SMALL,
         ctx.palette.dim_text,
     ))
-    .padding([spacing::XS, spacing::M])
+    .padding([0.0, spacing::CELL_PADDING_X])
+    .height(FILE_ROW)
+    .center_y(FILE_ROW)
     .into()
 }
 
@@ -136,7 +144,7 @@ fn header<'a>(
         let template = lang.text(Msg::GitViewWipWorktree);
         let frame = fill_template(template, &[("{path}", "")]);
         let room = width
-            - 2.0 * spacing::M
+            - DETAIL_INSETS
             - estimated_width(&format!("{summary} \u{b7} {frame}"), font_size::SMALL);
         let path = worktree.path.display().to_string();
         summary = format!(
@@ -147,21 +155,29 @@ fn header<'a>(
             )
         );
     }
+    let line = |content: Element<'a, Message>| {
+        container(content)
+            .height(WIP_HEAD_LINE)
+            .center_y(WIP_HEAD_LINE)
+    };
     let head = column![
-        row![
-            page_line(
-                lang.text(Msg::GitViewWipOn).to_owned(),
-                font_size::BODY,
-                palette.text
-            ),
-            ref_chip(current_branch(state), RefChipKind::Head, palette),
-        ]
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center),
-        page_line(summary, font_size::SMALL, palette.dim_text),
+        line(
+            row![
+                page_line(
+                    lang.text(Msg::GitViewWipOn).to_owned(),
+                    font_size::BODY,
+                    palette.text
+                ),
+                ref_chip(current_branch(state), RefChipKind::Head, palette),
+            ]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center)
+            .into()
+        ),
+        line(page_line(summary, font_size::SMALL, palette.dim_text)),
     ]
     .spacing(spacing::XS);
-    container(head).padding(spacing::M).into()
+    container(head).padding(DETAIL_PADDING).into()
 }
 
 fn heading<'a>(
@@ -214,6 +230,27 @@ fn heading<'a>(
     )
 }
 
+const UNSTAGED_ID: &str = "git-wip-unstaged";
+const STAGED_ID: &str = "git-wip-staged";
+const CHOSEN_FILE_ID: &str = "git-wip-chosen-file";
+
+const fn list_id(side: ChangeSide) -> &'static str {
+    match side {
+        ChangeSide::Unstaged => UNSTAGED_ID,
+        ChangeSide::Staged => STAGED_ID,
+    }
+}
+
+/// Scrolls the list of `side` until the chosen file is wholly in view.
+pub fn chosen_file_into_view(side: ChangeSide) -> Task<Message> {
+    row_into_view(list_id(side), CHOSEN_FILE_ID)
+}
+
+/// Where the chosen file of `side` lies in the page now.
+pub fn chosen_file_in_page(side: ChangeSide) -> Task<Message> {
+    row_in_page(list_id(side), CHOSEN_FILE_ID).map(Message::ChangeRowMeasured)
+}
+
 pub fn view<'a>(
     state: &'a State,
     local: &'a LocalChanges,
@@ -221,14 +258,17 @@ pub fn view<'a>(
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
     let lang = ctx.lang;
-    let rule = || theme::horizontal_rule(palette.border_inactive);
     let has_keys = state.area == Area::Detail;
     let list_ring = |stop: WipFocus| has_keys && !local.diff_open && local.focus == stop;
     let nothing = local.unstaged.is_empty() && local.staged.is_empty();
     let width = super::detail_width(state, ctx);
+    let rows_width = width - ROWS_INSET - ROWS_INSET_END;
+    let layout = super::layout_of(state, ctx);
     let list = |side: ChangeSide, files: &'a [ChangedFile], stop: WipFocus, empty: Msg| {
-        let body: Element<'a, Message> = if local.folded.contains(&side) {
-            Space::new().into()
+        let folded = local.folded.contains(&side);
+        let head = heading(side, local, ctx);
+        let body: Element<'a, Message> = if folded {
+            return rows_set_in(focused(column![head], list_ring(stop), palette));
         } else if files.is_empty() {
             let text = if nothing && side == ChangeSide::Unstaged {
                 Msg::GitViewNothingToCommit
@@ -237,34 +277,56 @@ pub fn view<'a>(
             };
             empty_line(lang.text(text), ctx)
         } else {
-            file_rows(files, side, local, (width, list_ring(stop)), ctx)
+            page_scroll_padded(
+                list_id(side),
+                file_rows(files, side, local, (rows_width, list_ring(stop)), ctx),
+                Padding::ZERO,
+            )
         };
-        focused(
-            column![heading(side, local, ctx), body],
-            list_ring(stop),
-            palette,
-        )
+        rows_set_in(focused(column![head, body], list_ring(stop), palette))
+    };
+    let unstaged = list(
+        ChangeSide::Unstaged,
+        &local.unstaged,
+        WipFocus::Unstaged,
+        Msg::GitViewNothingToCommit,
+    );
+    let staged = list(
+        ChangeSide::Staged,
+        &local.staged,
+        WipFocus::Staged,
+        Msg::GitViewStagedEmpty,
+    );
+    let unstaged_open = !local.folded.contains(&ChangeSide::Unstaged);
+    let staged_open = !local.folded.contains(&ChangeSide::Staged);
+    let lists: Element<'a, Message> = if layout.has_list_bar() {
+        column![
+            container(unstaged).height(layout.unstaged_height_shown()),
+            splitter_between(Split::Unstaged, state, ctx),
+            container(staged).height(Length::Fill),
+        ]
+        .height(Length::Fill)
+        .into()
+    } else {
+        let fill = |open: bool| if open { Length::Fill } else { Length::Shrink };
+        let rest = if unstaged_open || staged_open {
+            Length::Shrink
+        } else {
+            Length::Fill
+        };
+        column![
+            container(unstaged).height(fill(unstaged_open)),
+            container(staged).height(fill(staged_open)),
+            Space::new().height(rest),
+        ]
+        .height(Length::Fill)
+        .into()
     };
     column![
         header(state, local, width, ctx),
-        rule(),
-        list(
-            ChangeSide::Unstaged,
-            &local.unstaged,
-            WipFocus::Unstaged,
-            Msg::GitViewNothingToCommit
-        ),
-        rule(),
-        list(
-            ChangeSide::Staged,
-            &local.staged,
-            WipFocus::Staged,
-            Msg::GitViewStagedEmpty
-        ),
-        rule(),
-        Space::new().height(Length::Fill),
-        rule(),
-        commit_box::view(local, has_keys, ctx),
+        lists,
+        splitter_between(Split::CommitBox, state, ctx),
+        commit_box::view(local, has_keys, layout.commit_growth(), ctx),
     ]
     .height(Length::Fill)
     .into()

@@ -15,7 +15,7 @@ use ncrs_git::{
     ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupRow,
     CleanupTarget, KeepReason, Kept,
 };
-use ncrs_repos::{CleanupMessage, Line, Message, Offer, Phase, Pick, RepoState, Scan};
+use ncrs_repos::{CleanupMessage, Line, Message, Offer, Phase, Pick, RepoState, Scan, Split};
 
 const NAMES: [&str; 2] = ["alpha", "bravo"];
 
@@ -244,4 +244,12 @@ fn the_menu_opens_the_pane_for_its_row_without_marks_or_favourites() {
     let opened = pane(&fixture);
     assert_eq!(opened.scope, ncrs_repos::Scope::Row);
     assert_eq!(opened.order, [repo("bravo")]);
+}
+
+#[test]
+fn enter_does_not_confirm_the_delete_while_a_bar_has_the_keys() {
+    let mut fixture = ready();
+    fixture.state.bar = Some(Split::Cleanup);
+    fixture.send(Message::Enter);
+    assert_eq!(pane(&fixture).phase, Phase::Ready);
 }

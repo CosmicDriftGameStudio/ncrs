@@ -9,6 +9,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use iced::Element;
+use ncrs_config::config::Filing;
 use ncrs_config::palette::Palette;
 use ncrs_filing::filing::{ActivityBatch, ActivityMail, MailRun};
 use ncrs_i18n::{fill_template, Language, Msg};
@@ -118,6 +119,7 @@ pub fn board<'a>(
     state: &ActivityPage,
     status: Option<HermesStatus>,
     ask: Option<&AutomaticAsk>,
+    filing: &Filing,
     home: &Path,
     lang: Language,
     palette: &Palette,
@@ -129,7 +131,7 @@ pub fn board<'a>(
     board.push(
         Some(lang.text(Msg::ActivityPageIntro).to_owned()),
         String::new(),
-        list::head_items(state, status, lang, palette),
+        list::head_items(state, status, filing, lang, palette),
     );
     match state.view() {
         ActivityView::Journal => {
@@ -164,11 +166,12 @@ pub fn groups<'a>(
     state: &ActivityPage,
     status: Option<HermesStatus>,
     ask: Option<&AutomaticAsk>,
+    filing: &Filing,
     home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> Vec<Group<'a, Message>> {
-    board(state, status, ask, home, lang, palette).groups
+    board(state, status, ask, filing, home, lang, palette).groups
 }
 
 pub(in crate::ui) fn send(message: ActivityMessage) -> Message {

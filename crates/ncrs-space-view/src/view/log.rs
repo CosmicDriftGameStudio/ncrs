@@ -11,8 +11,10 @@ use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 
+use super::bar_between;
 use crate::ctx::ViewCtx;
 use crate::message::Message;
+use crate::panes::{size_of, Split};
 use crate::rows::RowKind;
 use crate::state::{ResultState, State};
 use crate::texts::skip_text;
@@ -203,18 +205,23 @@ pub fn panel<'a>(
             ]
             .spacing(spacing::L),
         )
-        .padding([spacing::XS, spacing::XL]),
+        .padding([spacing::XS, spacing::PAGE_INSET])
+        .height(crate::panes::LOG_TITLE),
     )
     .on_press(Message::LogToggled);
-    let mut panel = column![theme::horizontal_rule(palette.border_inactive), title];
+    let mut panel = column![];
+    if !state.log_folded {
+        panel = panel.push(bar_between(Split::Log, state, ctx));
+    }
+    panel = panel.push(title);
     if !state.log_folded {
         panel = panel.push(
             container(page_scroll_padded(
                 LOG_LIST_ID,
                 body.into(),
-                Padding::from([0.0, spacing::XL]),
+                Padding::from([0.0, spacing::PAGE_INSET]),
             ))
-            .height(size::LOG_PANEL_HEIGHT),
+            .height(size_of(state, ctx.window, ctx.panes, Split::Log)),
         );
     }
     panel.into()

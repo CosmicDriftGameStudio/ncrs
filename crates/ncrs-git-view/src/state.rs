@@ -9,12 +9,13 @@ use ncrs_git::{
     ChangedFile, CommitDetail, FileDiff, Log, LogCommit, RefLabel, RefsOverview, WorktreeInfo,
 };
 use ncrs_ui_kit::git_rows::{CommitColumn, CommitColumns};
+use ncrs_ui_kit::splitter::{Pane, SplitState};
 
 use crate::actions::{Actions, MenuTarget, WipFocus};
 use crate::credentials::JobToken;
 use crate::file_views::{self, BlameState, HistoryState};
 use crate::image_preview::ImagePreview;
-use crate::panes::{PaneDrag, Split};
+use crate::panes::Split;
 use crate::picker::Picker;
 
 /// Commits asked for at once; the next page asks for this many more.
@@ -29,6 +30,11 @@ pub enum Area {
     Commits,
     DetailSplit,
     Detail,
+    /// The bar between the unstaged and the staged list of the changes. Tab
+    /// reaches it from inside the pane, see `wip::tab`.
+    UnstagedSplit,
+    /// The bar above the commit box.
+    CommitBoxSplit,
 }
 
 impl Area {
@@ -39,7 +45,7 @@ impl Area {
             Self::SidebarSplit => Self::Commits,
             Self::Commits => Self::DetailSplit,
             Self::DetailSplit => Self::Detail,
-            Self::Detail => Self::Sidebar,
+            Self::Detail | Self::UnstagedSplit | Self::CommitBoxSplit => Self::Sidebar,
         }
     }
 
@@ -49,7 +55,7 @@ impl Area {
             Self::SidebarSplit => Self::Sidebar,
             Self::Commits => Self::SidebarSplit,
             Self::DetailSplit => Self::Commits,
-            Self::Detail => Self::DetailSplit,
+            Self::Detail | Self::UnstagedSplit | Self::CommitBoxSplit => Self::DetailSplit,
         }
     }
 
@@ -57,14 +63,30 @@ impl Area {
     pub fn next_list(self) -> Self {
         match self {
             Self::Sidebar | Self::SidebarSplit => Self::Commits,
-            Self::Commits | Self::DetailSplit | Self::Detail => Self::Detail,
+            Self::Commits
+            | Self::DetailSplit
+            | Self::Detail
+            | Self::UnstagedSplit
+            | Self::CommitBoxSplit => Self::Detail,
         }
     }
 
     pub fn previous_list(self) -> Self {
         match self {
             Self::Sidebar | Self::SidebarSplit | Self::Commits => Self::Sidebar,
-            Self::DetailSplit | Self::Detail => Self::Commits,
+            Self::DetailSplit | Self::Detail | Self::UnstagedSplit | Self::CommitBoxSplit => {
+                Self::Commits
+            }
+        }
+    }
+
+    /// Where the keys go when a click or an action takes them from a bar: the list beside it.
+    pub const fn off_the_bar(self) -> Self {
+        match self {
+            Self::SidebarSplit => Self::Sidebar,
+            Self::DetailSplit => Self::Commits,
+            Self::UnstagedSplit | Self::CommitBoxSplit => Self::Detail,
+            Self::Sidebar | Self::Commits | Self::Detail => self,
         }
     }
 
@@ -73,6 +95,8 @@ impl Area {
         match self {
             Self::SidebarSplit => Some(Split::Sidebar),
             Self::DetailSplit => Some(Split::Detail),
+            Self::UnstagedSplit => Some(Split::Unstaged),
+            Self::CommitBoxSplit => Some(Split::CommitBox),
             Self::Sidebar | Self::Commits | Self::Detail => None,
         }
     }
@@ -171,18 +195,6 @@ pub enum SidebarItem {
     Tag(usize),
     Worktree(usize),
     Stash(usize),
-}
-
-/// A commit column whose width is being dragged.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct ColumnDrag {
-    pub column: CommitColumn,
-    /// The widths when the press began.
-    pub start: CommitColumns,
-    /// Where the pointer was at the first move after the press.
-    pub origin: Option<f32>,
-    /// The widths as dragged so far.
-    pub current: CommitColumns,
 }
 
 /// What the right side of the Git tab is about.
@@ -304,12 +316,10 @@ pub struct State {
     pub filter_focused: bool,
     pub area: Area,
     pub collapsed: HashSet<Fold>,
-    /// A commit column being dragged to another width.
-    pub column_drag: Option<ColumnDrag>,
-    /// A splitter being dragged.
-    pub pane_drag: Option<PaneDrag>,
-    /// The splitter the pointer is on.
-    pub hovered_split: Option<Split>,
+    /// The bars between the commit columns.
+    pub column_split: SplitState<CommitColumn>,
+    /// The bars between the panes: the one being dragged and the one under the pointer.
+    pub split: SplitState<Split>,
     /// The repository or branch picker that is open.
     pub picker: Option<Picker>,
     /// The user has opened or shut "Remotes" at least once.
@@ -521,9 +531,24 @@ impl State {
             .find(|worktree| worktree.is_current)
     }
 
-    /// The commit columns as drawn: the ones being dragged, else the remembered ones.
-    pub fn columns_in_view(&self, remembered: CommitColumns) -> CommitColumns {
-        self.column_drag.map_or(remembered, |drag| drag.current)
+    /// The commit columns as drawn: a dragged one at its width so far, the rest as remembered.
+    pub fn columns_in_view(
+        &self,
+        remembered: CommitColumns,
+        pane_of: impl Fn(CommitColumn) -> Pane,
+    ) -> CommitColumns {
+        let width = |column: CommitColumn| {
+            if self.column_split.is_dragged(column) {
+                self.column_split.size_of(column, pane_of(column)).round() as u16
+            } else {
+                remembered.of(column)
+            }
+        };
+        CommitColumns {
+            author: width(CommitColumn::Author),
+            date: width(CommitColumn::Date),
+            sha: width(CommitColumn::Sha),
+        }
     }
 
     /// The first row of the list stands for the changes of the working copy:

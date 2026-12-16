@@ -13,6 +13,7 @@ const ENTER_KEY_LABEL: &str = "\u{21b5}";
 pub(in crate::ui::activity) fn head_items<'a>(
     state: &ActivityPage,
     status: Option<HermesStatus>,
+    filing: &Filing,
     lang: Language,
     palette: &Palette,
 ) -> Vec<Item<'a>> {
@@ -27,8 +28,44 @@ pub(in crate::ui::activity) fn head_items<'a>(
     if let Some(summary) = summary_row_of(state, lang, palette) {
         items.push(Item::plain(summary));
     }
+    if status.is_some() {
+        items.push(Item::plain(note(
+            watched_text(state, filing, lang),
+            palette,
+        )));
+    }
     items.push(Item::plain(status_line(state, status, lang, palette)));
     items
+}
+
+/// "Überwacht: Downloads, Documents, Privat / INBOX", or that nothing is watched: then new files
+/// stay where they are, which the empty journal alone does not say.
+fn watched_text(state: &ActivityPage, filing: &Filing, lang: Language) -> String {
+    let folders = filing
+        .sources
+        .iter()
+        .filter(|setting| setting.paused.is_none() && setting.source.watch)
+        .map(|setting| file_name(&setting.source.path));
+    let mailboxes = filing
+        .mail_sources
+        .iter()
+        .filter(|setting| setting.paused.is_none() && setting.source.watch)
+        .map(|setting| {
+            let source = &setting.source;
+            format!(
+                "{} / {}",
+                state.account_name(&source.account),
+                source.folder
+            )
+        });
+    let names: Vec<String> = folders.chain(mailboxes).collect();
+    if names.is_empty() {
+        return lang.text(Msg::ActivityPageWatchedNone).to_owned();
+    }
+    fill_template(
+        lang.text(Msg::ActivityPageWatched),
+        &[("{names}", &names.join(", "))],
+    )
 }
 
 /// "Privat: Abgleich 412 von 2.876 · etwa 6 min".
@@ -81,8 +118,11 @@ fn status_line<'a>(
         ));
     }
     parts.extend(state.mailbox_trouble().iter().cloned());
-    let line = parts.join(SEGMENT_SEPARATOR);
-    // A row without buttons is a note, which shows its `empty` text and not the label.
+    note(parts.join(SEGMENT_SEPARATOR), palette)
+}
+
+/// A row without buttons is a note, which shows its `empty` text and not the label.
+fn note<'a>(line: String, palette: &Palette) -> SettingRow<'a, Message> {
     SettingRow {
         label: line.clone(),
         ..SettingRow::adding_buttons(Some(line), None, Vec::new(), palette)

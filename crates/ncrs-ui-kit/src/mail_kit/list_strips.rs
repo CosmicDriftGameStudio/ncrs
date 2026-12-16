@@ -77,7 +77,7 @@ pub fn mail_list_head<'a, M: Clone + 'a>(
         .push(Space::new().width(Length::Fill))
         .push(dim_text(head.right.to_owned(), palette));
     let line = container(cells)
-        .padding([0.0, spacing::L])
+        .padding([0.0, spacing::PANE_INSET])
         .height(STRIP_HEIGHT)
         .width(Length::Fill)
         .align_y(alignment::Vertical::Center);
@@ -154,7 +154,7 @@ pub fn mail_hint_row<'a, M: Clone + 'a>(
         }
     }
     container(cells)
-        .padding([0.0, spacing::L])
+        .padding([0.0, spacing::PANE_INSET])
         .height(STRIP_HEIGHT)
         .width(Length::Fill)
         .align_y(alignment::Vertical::Center)

@@ -224,7 +224,7 @@ impl App {
             FocusKey::Down | FocusKey::Right => to(&mut self.hermes, Some((at + 1).min(last))),
             FocusKey::Up | FocusKey::Left => to(&mut self.hermes, at.checked_sub(1)),
             FocusKey::Escape => to(&mut self.hermes, None),
-            FocusKey::Back => {}
+            FocusKey::Back | FocusKey::CoarseLeft | FocusKey::CoarseRight | FocusKey::Home => {}
             FocusKey::Press | FocusKey::Space => {
                 let message = buttons.get(at).cloned();
                 to(&mut self.hermes, None);

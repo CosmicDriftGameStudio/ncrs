@@ -4,6 +4,8 @@ use crate::app::*;
 use ncrs_filing_view::Action as Ask;
 use ncrs_intake::SortSource;
 
+use ncrs_config::panes::PaneKey;
+
 impl App {
     fn filing_ctx(&self) -> ncrs_filing_view::Ctx {
         ncrs_filing_view::Ctx {
@@ -20,6 +22,8 @@ impl App {
                 .map(|account| (account.id.clone(), account.name.clone()))
                 .collect(),
             explanation_hidden: self.filing_explanation_hidden,
+            window_width: self.window_size.width,
+            saved_left: self.saved_pane_size(PaneKey::FilingLeft),
         }
     }
 
@@ -30,6 +34,7 @@ impl App {
             window: self.window_size,
             home: &self.home,
             explanation_hidden: self.filing_explanation_hidden,
+            saved_left: self.saved_pane_size(PaneKey::FilingLeft),
         };
         container(ncrs_filing_view::view(&self.filing_view, ctx).map(Message::FilingView))
             .width(Length::Fill)
@@ -108,6 +113,7 @@ impl App {
     pub(in crate::app) fn run_filing_action(&mut self, action: Ask) -> Task<Message> {
         match action {
             Ask::Close => Task::none(),
+            Ask::PaneResized(resized) => self.save_pane_size(PaneKey::FilingLeft, resized.size),
             Ask::OpenActivity => self.show_hermes_page(HermesPage::Activity),
             Ask::PickFolder { start } => self.pick_granted_folder(Some(start), |folder| {
                 Message::FilingView(ncrs_filing_view::Message::FolderPicked(folder))
@@ -183,7 +189,10 @@ impl App {
                 } else {
                     Task::none()
                 };
-                Task::batch([told, self.reload_panels()])
+                let listed = self.with_hermes(|hermes, ctx| {
+                    ncrs_hermes_ui::runs_changed(hermes, ctx).map(Message::from)
+                });
+                Task::batch([told, listed, self.reload_panels()])
             }
         }
     }

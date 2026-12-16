@@ -1,7 +1,16 @@
 use crate::app::*;
+use ncrs_config::panes::PaneKey;
 use ncrs_space_view::Action as Ask;
 
 impl App {
+    fn space_panes(&self) -> ncrs_space_view::SavedPanes {
+        ncrs_space_view::SavedPanes {
+            side: self.saved_pane_size(PaneKey::SpaceSide),
+            detail: self.saved_pane_size(PaneKey::SpaceDetail),
+            log: self.saved_pane_size(PaneKey::SpaceLog),
+        }
+    }
+
     fn space_log_dir(&self) -> Option<PathBuf> {
         self.state_path
             .as_deref()
@@ -39,7 +48,8 @@ impl App {
             log_dir: self.space_log_dir(),
             trash_can_purge: self.trash.can_purge(),
             can_undo_trash: self.can_undo_trash(),
-            window: self.window_size,
+            window: self.page_size(),
+            panes: self.space_panes(),
             now: self.wall_clock.now(),
             last_scan: self.space_last_scan.clone(),
         }
@@ -51,7 +61,8 @@ impl App {
                 let ctx = ncrs_space_view::ViewCtx {
                     lang: self.lang,
                     palette: &self.palette,
-                    window: self.window_size,
+                    window: self.page_size(),
+                    panes: self.space_panes(),
                     keys: &self.space_keys,
                     home: &self.home,
                     now: self.wall_clock.now(),
@@ -114,6 +125,14 @@ impl App {
             Ask::ShowInPanel(folder) => {
                 self.shown_tab = ShownTab::Panels;
                 self.show_folder_in_active_panel(folder, None)
+            }
+            Ask::PaneResized(resized) => {
+                let key = match resized.id {
+                    ncrs_space_view::Split::Side => PaneKey::SpaceSide,
+                    ncrs_space_view::Split::Detail => PaneKey::SpaceDetail,
+                    ncrs_space_view::Split::Log => PaneKey::SpaceLog,
+                };
+                self.save_pane_size(key, resized.size)
             }
             Ask::GrantHome => self.update_grant(GrantMessage::Open),
             Ask::Measured(scan) => {

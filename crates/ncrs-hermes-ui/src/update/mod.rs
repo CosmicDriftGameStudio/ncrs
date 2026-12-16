@@ -299,7 +299,17 @@ pub fn continuous_filed(
 ) -> Outcome {
     let mut actions = Vec::new();
     watching::continuous_filed(hermes, result, ctx, &mut actions);
-    (Task::none(), actions)
+    (runs_changed(hermes, ctx), actions)
+}
+
+/// A run is over: the open page that lists runs reads them again.
+pub fn runs_changed(hermes: &Hermes, ctx: &Ctx<'_>) -> Task<Message> {
+    let history = hermes.sorting.as_ref().map(|_| sorting::load(hermes, ctx));
+    let activity = hermes
+        .activity
+        .as_ref()
+        .and_then(|_| activity::read(hermes));
+    Task::batch(history.into_iter().chain(activity))
 }
 
 pub fn update_hermes_column(

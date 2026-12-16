@@ -2,18 +2,18 @@
 //! each group under a section head.
 
 use iced::widget::{column, container};
-use iced::Element;
+use iced::{Element, Padding};
 use ncrs_git::{BranchInfo, WorktreeInfo};
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::format::{estimated_text_width, estimated_width, fit_end, fit_middle};
 use ncrs_ui_kit::git_lines::{worktree_line, WorktreeLine, WorktreeState};
 use ncrs_ui_kit::kit::dim;
+use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
 use ncrs_ui_kit::theme::{font_size, git, spacing};
 use ncrs_ui_kit::tree_list::{
-    tree_row, tree_row_strong, tree_row_tagged, tree_scroll, TreeRow, LIST_INSET, ROW_OVERHEAD,
-    TREE_INDENT,
+    tree_row, tree_row_strong, tree_row_tagged, TreeRow, ROW_OVERHEAD, TREE_INDENT,
 };
 
 use super::{sidebar_width, SIDEBAR_ID};
@@ -22,13 +22,18 @@ use crate::message::Message;
 use crate::state::{remote_groups, Area, Fold, Section, SidebarItem, State};
 use crate::update::menu_target_of;
 
+/// The margin at the left and right of the tree: the edge of a pane, plus what its rows keep from it.
+/// The rows pad their text by `CELL_PADDING_X`: the text starts on the page edge, and
+/// ends a pane inset before the handle.
+const TREE_LEFT: f32 = spacing::PAGE_INSET - spacing::CELL_PADDING_X;
+const TREE_RIGHT: f32 = spacing::PANE_INSET - spacing::CELL_PADDING_X;
 /// Room the scroll bar of the list takes from a label.
 const SCROLL_BAR_ROOM: f32 = 12.0;
 
-/// Tick, branch symbol, the square before the folder and the gaps of a worktree row.
-const WORKTREE_FIXED_ROOM: f32 = 70.0;
-/// Room for the distance and the number of changes at the right of a worktree row.
-const WORKTREE_TRAIL_ROOM: f32 = 60.0;
+/// Tick, branch symbol and the gaps of a worktree row.
+const WORKTREE_FIXED_ROOM: f32 = 46.0;
+/// The square before the folder of a worktree row and its gap.
+const WORKTREE_FOLDER_MARK_ROOM: f32 = 24.0;
 /// "detached at " and the short id of a detached worktree, in characters.
 const DETACHED_TITLE_CHARS: usize = 20;
 /// The "merged" label at the right of a merged worktree, in characters.
@@ -45,7 +50,8 @@ fn label_budget(width: f32, depth: usize, trail: &str) -> f32 {
         estimated_width(trail, font_size::SMALL) + spacing::XS
     };
     width
-        - 2.0 * LIST_INSET
+        - TREE_LEFT
+        - TREE_RIGHT
         - ROW_OVERHEAD
         - spacing::CELL_PADDING_X
         - TREE_INDENT * depth as f32
@@ -139,7 +145,15 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 .padding([spacing::M, spacing::L]),
         );
     }
-    tree_scroll(SIDEBAR_ID, tree.into())
+    page_scroll_padded(
+        SIDEBAR_ID,
+        tree.into(),
+        Padding {
+            left: TREE_LEFT,
+            right: TREE_RIGHT,
+            ..Padding::from(spacing::XS)
+        },
+    )
 }
 
 /// A local branch Space marked for deleting.
@@ -242,6 +256,33 @@ fn child_label(state: &State, item: SidebarItem, lang: Language) -> (String, Str
     }
 }
 
+/// The characters of `↑3`.
+fn arrow_chars(count: u32) -> usize {
+    if count == 0 {
+        0
+    } else {
+        1 + count.to_string().len()
+    }
+}
+
+/// The characters of `● 12`.
+fn count_chars(count: u32) -> usize {
+    if count == 0 {
+        0
+    } else {
+        2 + count.to_string().len()
+    }
+}
+
+/// What the notes at the right of a worktree row take, each with the gap before it.
+fn worktree_trail_room(notes: [usize; 4]) -> f32 {
+    notes
+        .into_iter()
+        .filter(|chars| *chars > 0)
+        .map(|chars| estimated_text_width(chars, font_size::SMALL) + spacing::M)
+        .sum()
+}
+
 fn worktree_row_of<'a>(
     worktree: &WorktreeInfo,
     chosen: bool,
@@ -273,19 +314,21 @@ fn worktree_row_of<'a>(
         WorktreeState::Detached => estimated_text_width(DETACHED_TITLE_CHARS, font_size::BODY),
         _ => estimated_text_width(branch_name.chars().count(), font_size::BODY),
     };
-    let merged_room = if state == WorktreeState::Merged {
-        estimated_text_width(MERGED_LABEL_CHARS, font_size::SMALL)
+    let changes = u32::try_from(worktree.wip).unwrap_or(u32::MAX);
+    let merged_chars = if state == WorktreeState::Merged {
+        MERGED_LABEL_CHARS
     } else {
-        0.0
+        0
     };
-    let beside = WORKTREE_FIXED_ROOM + name_room + WORKTREE_TRAIL_ROOM + merged_room;
-    let shown_name = fit_end(
-        &branch_name,
-        (label_budget(width, 0, "") - WORKTREE_FIXED_ROOM - WORKTREE_TRAIL_ROOM - merged_room)
-            .max(0.0),
-        font_size::BODY,
-    );
-    let room = label_budget(width, 0, "") - beside;
+    let trail_room = worktree_trail_room([
+        arrow_chars(worktree.upstream_behind),
+        arrow_chars(worktree.upstream_ahead),
+        count_chars(changes),
+        merged_chars,
+    ]);
+    let name_budget = label_budget(width, 0, "") - WORKTREE_FIXED_ROOM - trail_room;
+    let shown_name = fit_end(&branch_name, name_budget.max(0.0), font_size::BODY);
+    let room = name_budget - name_room - WORKTREE_FOLDER_MARK_ROOM;
     // A folder that would shrink to a few letters says nothing: leave it out.
     let shown_folder = if room < estimated_text_width(FOLDER_MIN_CHARS, font_size::BODY) {
         String::new()
@@ -299,7 +342,7 @@ fn worktree_row_of<'a>(
             folder: shown_folder,
             ahead: worktree.upstream_ahead,
             behind: worktree.upstream_behind,
-            changes: u32::try_from(worktree.wip).unwrap_or(u32::MAX),
+            changes,
             chosen,
             on_press: Message::SidebarPressed(index),
             on_double_press: Message::SidebarDoublePressed(index),

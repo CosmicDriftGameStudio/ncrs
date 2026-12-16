@@ -520,6 +520,8 @@ pub(in crate::app) fn watch_app() -> App {
     app.home = PathBuf::from(board::HOME);
     app.filing_explanation_hidden = true;
     app.filing_view = ncrs_filing_view::State {
+        split: Default::default(),
+        bar_has_focus: false,
         session: None,
         mail: Some(watch_session()),
     };
@@ -725,6 +727,8 @@ pub(in crate::app) fn tell_the_list_about_the_run(app: &mut App) {
     app.wall_clock = std::sync::Arc::new(MinuteLater);
     app.mail.as_mut().unwrap().synced_at = Some(board::at(0, 14, 21));
     app.filing_view = ncrs_filing_view::State {
+        split: Default::default(),
+        bar_has_focus: false,
         session: None,
         mail: Some(watch_session()),
     };

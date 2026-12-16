@@ -7,7 +7,7 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{CatalogId, Group};
 use ncrs_ui_kit::folded_row::folded_row;
-use ncrs_ui_kit::format::{ellipsize_end, shown_path, size_compact_gb};
+use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::kit::{self, Check};
 use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
@@ -18,10 +18,12 @@ use ncrs_ui_kit::size_row::{
     result_row_header, size_row_ext, CheckTone, ResultRowHeader, SizeRow, SizeRowExt,
 };
 use ncrs_ui_kit::space_group_head::{space_group_head, SpaceGroupHead};
-use ncrs_ui_kit::theme::{self, font_size, size, spacing};
+use ncrs_ui_kit::theme::{self, font_size, spacing};
 
+use super::bar_between;
 use crate::ctx::ViewCtx;
 use crate::message::Message;
+use crate::panes::{size_of, Split};
 use crate::rows::{matches_filter, DisplayRow, RowKind, GROUP_ORDER};
 use crate::state::{CursorKey, RunStatus, State};
 use crate::texts::{
@@ -48,9 +50,6 @@ fn has_actions(state: &State) -> bool {
             .any(|row| row.group == Group::Decide && row.can_trash())
 }
 
-/// How many characters of the folder list of the merged row fit under its name.
-const BUILD_FOLDERS_CHARS: usize = 44;
-
 /// The folders of the merged Rust-build row, after the shared folder they lie in.
 fn build_folders(row: &DisplayRow, ctx: ViewCtx<'_>) -> String {
     let names: Vec<String> = row
@@ -60,8 +59,7 @@ fn build_folders(row: &DisplayRow, ctx: ViewCtx<'_>) -> String {
         .map(|name| name.to_string_lossy().into_owned())
         .collect();
     let shared = row.path.parent().unwrap_or(&row.path);
-    let all = format!("{}/{}", shown_path(shared, ctx.home), names.join(", "));
-    ellipsize_end(&all, BUILD_FOLDERS_CHARS)
+    format!("{}/{}", shown_path(shared, ctx.home), names.join(", "))
 }
 
 /// The folders under the merged Rust-build row, once opened; the row itself is one line.
@@ -99,6 +97,7 @@ fn build_parts<'a>(
             SizeRowExt {
                 check_column: in_result,
                 slim: !in_result,
+                page_edge: true,
                 action_column: has_actions(state),
                 ..SizeRowExt::default()
             },
@@ -189,6 +188,7 @@ fn one_row<'a>(
         inline_path: true,
         result_layout: in_run,
         slim: !in_run,
+        page_edge: true,
         ..SizeRowExt::default()
     };
     let mut reason = row_reason(row, ctx.lang);
@@ -317,6 +317,7 @@ fn small_row<'a>(group: Group, state: &'a State, ctx: ViewCtx<'a>) -> Element<'a
             slim: true,
             inline_path: true,
             unavailable: group == Group::InUse,
+            page_edge: true,
             action_column: has_actions(state),
             ..SizeRowExt::default()
         },
@@ -550,6 +551,7 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
             SizeRowExt {
                 gone,
                 result_layout: true,
+                page_edge: true,
                 action_column: true,
                 action,
                 ..SizeRowExt::default()
@@ -633,7 +635,7 @@ fn groups<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             ctx.lang.text(Msg::SpaceEmpty).to_owned()
         };
         return container(page_line(note, font_size::BODY, ctx.palette.dim_text))
-            .padding(spacing::XXL)
+            .padding(spacing::PAGE_INSET)
             .into();
     }
     column(shown).width(Length::Fill).into()
@@ -681,13 +683,11 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 palette,
             ));
     }
-    column![
-        theme::horizontal_rule(palette.border_inactive),
-        container(line)
-            .padding([spacing::M, spacing::XL])
-            .width(Length::Fill),
-    ]
-    .into()
+    container(line)
+        .padding([spacing::M, spacing::PAGE_INSET])
+        .width(Length::Fill)
+        .height(crate::panes::LIST_FOOT)
+        .into()
 }
 
 /// The scrolling groups with their column header and summary, and the Hermes pane beside them.
@@ -707,9 +707,9 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     .height(Length::Fill);
     let mut page = row![list].height(Length::Fill);
     if state.result().is_some() {
-        page = page.push(
+        page = page.push(bar_between(Split::Detail, state, ctx)).push(
             container(super::pane::view(state, ctx))
-                .width(size::DETAIL_PANE)
+                .width(size_of(state, ctx.window, ctx.panes, Split::Detail))
                 .height(Length::Fill),
         );
     }

@@ -11,23 +11,28 @@ use ncrs_ui_kit::kit::{
     counted_text_field, focused, key_button, labelled_checkbox, text_area_hinted, Check, Tone,
 };
 use ncrs_ui_kit::page_text::page_line;
-use ncrs_ui_kit::theme::{font_size, spacing};
+use ncrs_ui_kit::theme::{font_size, size, spacing};
 
 use crate::actions::{LocalChanges, WipFocus};
 use crate::ctx::ViewCtx;
 use crate::keys::commit_field_key;
 use crate::message::Message;
+use crate::panes::{COMMIT_BODY_MIN, COMMIT_NOTE_LINE, COMMIT_TITLE};
 use crate::shortcuts::Shortcut;
 
 pub const TITLE_ID: &str = "git-commit-title";
 pub const BODY_ID: &str = "git-commit-body";
 /// The length after which a title is shown in the warning color; it is not enforced.
 pub const TITLE_LIMIT: usize = 72;
-/// Height of the field for the longer commit text.
-const BODY_HEIGHT: f32 = 84.0;
 
 /// `has_keys`: the pane has the keyboard, so the stop of the Tab ring shows its focus.
-pub fn view<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+/// `growth`: how much taller than its least the box is dragged; the text field takes it.
+pub fn view<'a>(
+    local: &'a LocalChanges,
+    has_keys: bool,
+    growth: f32,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
     let palette = ctx.palette;
     let lang = ctx.lang;
     let keys = ctx.keys;
@@ -53,7 +58,7 @@ pub fn view<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> El
         commit_field_key(keys, key, modifiers)
     };
     let mut form = column![
-        key_intercept_pressed(
+        container(key_intercept_pressed(
             focused(
                 counted_text_field(
                     lang.text(Msg::GitViewCommitTitlePlaceholder),
@@ -69,7 +74,8 @@ pub fn view<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> El
             ),
             resolve,
             || Message::WipFieldPressed(WipFocus::Title),
-        ),
+        ))
+        .height(COMMIT_TITLE),
         focused(
             key_intercept_pressed(
                 container(text_area_hinted(
@@ -79,7 +85,7 @@ pub fn view<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> El
                     Message::CommitBodyEdited,
                     palette,
                 ))
-                .height(BODY_HEIGHT),
+                .height(COMMIT_BODY_MIN + growth),
                 resolve,
                 || Message::WipFieldPressed(WipFocus::Body),
             ),
@@ -114,7 +120,7 @@ pub fn view<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> El
         ]
         .spacing(spacing::L)
         .align_y(alignment::Vertical::Center),
-        row![
+        container(row![
             Space::new().width(Length::Fill),
             focused(
                 key_button(
@@ -127,16 +133,21 @@ pub fn view<'a>(local: &'a LocalChanges, has_keys: bool, ctx: ViewCtx<'a>) -> El
                 ring(WipFocus::Commit),
                 palette,
             ),
-        ],
+        ])
+        .height(size::BUTTON),
     ]
     .spacing(spacing::M)
-    .padding(spacing::M);
+    .padding(super::DETAIL_PADDING);
     if !can_commit {
-        form = form.push(page_line(
-            lang.text(Msg::GitViewNothingToCommitText),
-            font_size::SMALL,
-            palette.dim_text,
-        ));
+        form = form.push(
+            container(page_line(
+                lang.text(Msg::GitViewNothingToCommitText),
+                font_size::SMALL,
+                palette.dim_text,
+            ))
+            .height(COMMIT_NOTE_LINE)
+            .center_y(COMMIT_NOTE_LINE),
+        );
     }
     form.into()
 }

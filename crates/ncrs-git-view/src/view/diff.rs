@@ -2,7 +2,7 @@
 //! list of the files it can show.
 
 use iced::widget::{column, container, responsive, Column, Row, Space};
-use iced::{alignment, Element, Length};
+use iced::{alignment, Element, Length, Padding};
 use ncrs_git::{ChangeKind, FileDiff, RowKind, EMPTY_TREE};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::context_area;
@@ -12,9 +12,9 @@ use ncrs_ui_kit::git_rows::{
     COUNT_WIDTH,
 };
 use ncrs_ui_kit::image_compare::{image_compare, ImageSide};
-use ncrs_ui_kit::page_scroll::page_scroll;
-use ncrs_ui_kit::page_text::{page_heading, page_line};
-use ncrs_ui_kit::theme::{self, font_size, size, spacing};
+use ncrs_ui_kit::page_scroll::{page_scroll, page_scroll_padded};
+use ncrs_ui_kit::page_text::{ellipsis_line, page_heading, page_line, CutAt};
+use ncrs_ui_kit::theme::{font_size, size, spacing};
 
 use super::diff_toolbar::{
     bar, change_stepper, file_row, kind_letter, layout_choice, whitespace_choice, FileButtons,
@@ -36,9 +36,9 @@ const PATH_ROOM: f32 = 360.0;
 const PATH_ROOM_NARROW: f32 = 200.0;
 
 /// Below this width of the middle the toolbar leaves out which change of how many is shown.
-const STEPPER_NARROW: f32 = 880.0;
+const STEPPER_NARROW: f32 = 912.0;
 /// What the counts, the scroll bar and the padding take from a name in the list of files.
-const FILE_LABEL_TAKEN: f32 = COUNT_WIDTH + 70.0;
+const FILE_LABEL_TAKEN: f32 = COUNT_WIDTH + 22.0;
 /// The side of a comparison that has no commit: before the first one.
 const NO_SIDE: &str = "\u{2013}";
 /// How many characters of a commit's id are written.
@@ -173,15 +173,13 @@ fn toolbar_rows<'a>(
             &fit_middle(&file.path, path_room, font_size::ROW),
             palette,
         ))
-        .push(
-            container(page_line(
-                subject.unwrap_or_default(),
-                font_size::SMALL,
-                palette.dim_text,
-            ))
-            .width(Length::Fill)
-            .clip(true),
-        )
+        .push(ellipsis_line(
+            subject.unwrap_or_default(),
+            font_size::SMALL,
+            ncrs_ui_kit::APP_FONT,
+            palette.dim_text,
+            CutAt::End,
+        ))
         .push(layout_choice(shown.unified, ctx))
         .push(whitespace_choice(shown.ignore_whitespace, ctx))
         .push(change_stepper(
@@ -214,7 +212,7 @@ pub fn view<'a>(state: &'a State, shown: &'a DiffState, ctx: ViewCtx<'a>) -> Ele
     column![
         responsive(move |bounds| toolbar_rows(state, shown, bounds.width, ctx))
             .height(2.0 * size::COMPARE_BAR),
-        theme::horizontal_rule(ctx.palette.border_inactive),
+        Space::new().height(spacing::HEAD_GAP),
         container(body).height(Length::Fill),
     ]
     .height(Length::Fill)
@@ -260,7 +258,11 @@ pub fn file_list<'a>(shown: &'a DiffState, width: f32, ctx: ViewCtx<'a>) -> Elem
         };
         context_area(line, Message::OpenMenu(target))
     }));
-    page_scroll("git-diff-files", files.into())
+    page_scroll_padded(
+        "git-diff-files",
+        files.into(),
+        Padding::default().top(spacing::XL).bottom(spacing::XL),
+    )
 }
 
 /// The lines of the diff in a scroll area of their own.

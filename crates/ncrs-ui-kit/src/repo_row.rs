@@ -1,26 +1,22 @@
 //! The repository list: the column head, one row per repository or worktree,
 //! and the bar that sums up what a fetch or pull did.
 
-use iced::mouse::Interaction;
 use iced::widget::text::Wrapping;
-use iced::widget::{container, mouse_area, row, stack, text, Row, Space};
+use iced::widget::{container, row, stack, text, Row, Space};
 use iced::{alignment, Color, Element, Length};
 use ncrs_i18n::{fill_template, Language, Msg};
 
+use crate::column_grip::{split_column_grip, ColumnGrips};
 use crate::file_icon::git_branch_icon;
-use crate::git_state::{standing_chip, standing_chip_inked, RunOutcome, Standing};
-use crate::kit::{self, icon, Check, Icon, Tone};
+use crate::format::fit_end;
+use crate::git_state::{standing_chip_width, standing_chip_within, RunOutcome, Standing};
+use crate::kit::{self, icon, tooltip, Check, Icon, Tone};
 use crate::palette::Palette;
 use crate::theme::git::{self, faint};
 use crate::theme::{self, font_size, size, spacing};
 
-/// The height of the result bar.
-const BANNER_HEIGHT: f32 = 36.0;
 /// The width of the rule at the left of the result bar.
 const BANNER_RULE: f32 = 3.0;
-/// A column dragged narrower stops at the room its title needs, a wider one at the max.
-pub const REPO_COLUMN_MIN: f32 = 80.0;
-pub const REPO_COLUMN_MAX: f32 = 800.0;
 
 /// The widths of the columns in pixels; the location takes what is left.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -61,7 +57,7 @@ impl RepoColumns {
     }
 
     pub fn with(self, column: RepoColumn, wanted: f32) -> Self {
-        let width = wanted.round().clamp(REPO_COLUMN_MIN, REPO_COLUMN_MAX);
+        let width = wanted.round().max(size::COLUMN_MIN);
         match column {
             RepoColumn::Name => Self {
                 name: width,
@@ -85,19 +81,6 @@ impl RepoColumns {
             },
         }
     }
-
-    /// `column` after its handle was dragged `delta` pixels to the right. The
-    /// name has its handle at the right edge and grows with the pointer; the
-    /// columns behind the location have it at the left edge, where the pointer
-    /// moving right makes them narrower.
-    pub fn dragged(self, column: RepoColumn, delta: f32) -> Self {
-        let signed = if column == RepoColumn::Name {
-            delta
-        } else {
-            -delta
-        };
-        self.with(column, self.of(column) + signed)
-    }
 }
 
 /// The columns of the repository list whose width can be dragged; the
@@ -109,6 +92,16 @@ pub enum RepoColumn {
     Standing,
     Changes,
     Fetched,
+}
+
+impl RepoColumn {
+    pub const ALL: [Self; 5] = [
+        Self::Name,
+        Self::Branch,
+        Self::Standing,
+        Self::Changes,
+        Self::Fetched,
+    ];
 }
 
 /// The branch of a row.
@@ -217,6 +210,31 @@ fn label<'a, M: 'a>(content: String, ink: Color) -> Element<'a, M> {
         .into()
 }
 
+/// A label cut with `…` to `room`, with the whole text in a tooltip where it was cut.
+fn cut_label<'a, M: 'a>(
+    full: String,
+    room: f32,
+    font: f32,
+    ink: Color,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let shown = fit_end(&full, room, font);
+    let line = text(shown.clone())
+        .size(font)
+        .color(ink)
+        .wrapping(Wrapping::None);
+    if shown == full {
+        line.into()
+    } else {
+        tooltip(line, full, iced::widget::tooltip::Position::Bottom, palette)
+    }
+}
+
+/// What a cell of `width` leaves its text.
+fn text_room(width: f32) -> f32 {
+    width - 2.0 * spacing::XS
+}
+
 /// The column head. `on_toggle_all` is the click on the checkbox over the rows.
 pub fn repo_header<'a, M: Clone + 'a>(
     columns: RepoColumns,
@@ -229,9 +247,10 @@ pub fn repo_header<'a, M: Clone + 'a>(
 }
 
 /// [`repo_header`] with a title over the last column, which holds what the
-/// caller puts in `RepoRow::actions`. With `on_resize` the edge of each
-/// column that can be dragged (see [`RepoColumns::dragged`]) is a handle: a
-/// press on it gives the message for that column.
+/// caller puts in `RepoRow::actions`. With `grips` the edge of each column
+/// that can be dragged is a line with a strip over it: the name at its right
+/// edge, the columns after the location at their left edge, the sides the
+/// location takes what they give.
 pub fn repo_header_titled<'a, M: Clone + 'a>(
     columns: RepoColumns,
     lang: Language,
@@ -239,14 +258,21 @@ pub fn repo_header_titled<'a, M: Clone + 'a>(
     all: Check,
     on_toggle_all: Option<M>,
     actions_title: Option<&str>,
-    on_resize: Option<Box<dyn Fn(RepoColumn) -> M + 'a>>,
+    grips: Option<ColumnGrips<'_, RepoColumn, M>>,
 ) -> Element<'a, M> {
-    let title = |msg: Msg| label(lang.text(msg).to_owned(), palette.dim_text);
+    let title = |msg: Msg, width: f32| {
+        cut_label(
+            lang.text(msg).to_owned(),
+            text_room(width),
+            font_size::BODY,
+            palette.dim_text,
+            palette,
+        )
+    };
     let fixed = |width: f32, content: Element<'a, M>| cell(Length::Fixed(width), content);
-    // The handle is invisible and lies over the edge, so the head looks the same with and without it.
-    let draggable = |column: RepoColumn, content: Element<'a, M>| -> Element<'a, M> {
+    let draggable = |column: RepoColumn, msg: Msg, content: Element<'a, M>| -> Element<'a, M> {
         let width = columns.of(column);
-        let Some(pressed) = on_resize.as_ref().filter(|_| width > 0.0) else {
+        let Some(bars) = grips.as_ref().filter(|_| width > 0.0) else {
             return fixed(width, content);
         };
         let edge = if column == RepoColumn::Name {
@@ -254,12 +280,17 @@ pub fn repo_header_titled<'a, M: Clone + 'a>(
         } else {
             alignment::Horizontal::Left
         };
-        let handle = mouse_area(Space::new().width(size::COLUMN_GAP).height(Length::Fill))
-            .on_press(pressed(column))
-            .interaction(Interaction::ResizingHorizontally);
+        let grip = split_column_grip(
+            column,
+            lang.text(msg),
+            size::COLUMN_GAP,
+            edge,
+            bars,
+            palette,
+        );
         stack![
             fixed(width, content),
-            container(handle)
+            container(grip)
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .align_x(edge)
@@ -270,19 +301,42 @@ pub fn repo_header_titled<'a, M: Clone + 'a>(
         row![
             fixed(columns.checkbox, kit::checkbox(all, on_toggle_all, palette)),
             fixed(columns.star, Space::new().into()),
-            draggable(RepoColumn::Name, title(Msg::RepoRowColumnName)),
+            draggable(
+                RepoColumn::Name,
+                Msg::RepoRowColumnName,
+                title(Msg::RepoRowColumnName, columns.of(RepoColumn::Name))
+            ),
             cell(
                 Length::Fill,
                 if columns.location {
-                    title(Msg::RepoRowColumnLocation)
+                    label(
+                        lang.text(Msg::RepoRowColumnLocation).to_owned(),
+                        palette.dim_text,
+                    )
                 } else {
                     Space::new().into()
                 },
             ),
-            draggable(RepoColumn::Branch, title(Msg::RepoRowColumnBranch)),
-            draggable(RepoColumn::Standing, title(Msg::RepoRowColumnStanding)),
-            draggable(RepoColumn::Changes, title(Msg::RepoRowColumnChanges)),
-            draggable(RepoColumn::Fetched, title(Msg::RepoRowColumnFetched)),
+            draggable(
+                RepoColumn::Branch,
+                Msg::RepoRowColumnBranch,
+                title(Msg::RepoRowColumnBranch, columns.of(RepoColumn::Branch))
+            ),
+            draggable(
+                RepoColumn::Standing,
+                Msg::RepoRowColumnStanding,
+                title(Msg::RepoRowColumnStanding, columns.of(RepoColumn::Standing))
+            ),
+            draggable(
+                RepoColumn::Changes,
+                Msg::RepoRowColumnChanges,
+                title(Msg::RepoRowColumnChanges, columns.of(RepoColumn::Changes))
+            ),
+            draggable(
+                RepoColumn::Fetched,
+                Msg::RepoRowColumnFetched,
+                title(Msg::RepoRowColumnFetched, columns.of(RepoColumn::Fetched))
+            ),
             fixed(
                 columns.actions,
                 actions_title.map_or_else(
@@ -336,19 +390,38 @@ pub fn repo_row<'a, M: Clone + 'a>(
             .into()
     };
     let name = if item.worktree {
+        let before = spacing::XL + size::ICON + 2.0 * spacing::XS;
         row![
             Space::new().width(spacing::XL),
             git_branch_icon(dim_ink, size::ICON),
-            label(item.name, text_ink),
+            cut_label(
+                item.name,
+                text_room(columns.name) - before,
+                font_size::BODY,
+                text_ink,
+                palette,
+            ),
         ]
         .spacing(spacing::XS)
         .align_y(alignment::Vertical::Center)
         .into()
     } else {
-        label(item.name, text_ink)
+        cut_label(
+            item.name,
+            text_room(columns.name),
+            font_size::BODY,
+            text_ink,
+            palette,
+        )
     };
     let branch = match item.branch {
-        _ if item.unreachable => label(lang.text(Msg::RepoRowUnreachable).to_owned(), dim_ink),
+        _ if item.unreachable => cut_label(
+            lang.text(Msg::RepoRowUnreachable).to_owned(),
+            text_room(columns.branch),
+            font_size::BODY,
+            dim_ink,
+            palette,
+        ),
         None => nothing(),
         Some(tag) => {
             let ink = if item.cursor {
@@ -358,27 +431,52 @@ pub fn repo_row<'a, M: Clone + 'a>(
             } else {
                 git::orange()
             };
-            container(
-                text(tag.name)
-                    .size(font_size::SMALL)
-                    .wrapping(Wrapping::None),
-            )
-            .padding([0.0, spacing::XS])
-            .style(git::state_label(ink))
-            .into()
+            let shown = fit_end(
+                &tag.name,
+                text_room(columns.branch) - 2.0 * spacing::XS,
+                font_size::SMALL,
+            );
+            let whole = shown == tag.name;
+            let chip = container(text(shown).size(font_size::SMALL).wrapping(Wrapping::None))
+                .padding([0.0, spacing::XS])
+                .style(git::state_label(ink));
+            if whole {
+                chip.into()
+            } else {
+                tooltip(
+                    chip,
+                    tag.name,
+                    iced::widget::tooltip::Position::Bottom,
+                    palette,
+                )
+            }
         }
     };
-    let chips = |standings: &[Standing], on_press: Option<M>| -> Element<'a, M> {
+    let chips = |standings: &[Standing], on_press: Option<M>, width: f32| -> Element<'a, M> {
         let mut line = Row::new()
             .spacing(spacing::XS)
             .align_y(alignment::Vertical::Center);
+        let mut room = text_room(width);
         for standing in standings {
-            let chip = if item.cursor {
-                standing_chip_inked(standing, lang, palette.cursor_text, on_press.clone())
+            // A chip with less room than a glyph and its frame is left out.
+            if room < 3.0 * spacing::XS + size::ICON {
+                break;
+            }
+            let ink = if item.cursor {
+                palette.cursor_text
             } else {
-                standing_chip(standing, lang, palette, on_press.clone())
+                standing.color(palette)
             };
-            line = line.push(chip);
+            let wanted = standing_chip_width(standing, lang).min(room);
+            line = line.push(standing_chip_within(
+                standing,
+                lang,
+                ink,
+                on_press.clone(),
+                wanted,
+                palette,
+            ));
+            room -= wanted + spacing::XS;
         }
         line.into()
     };
@@ -386,8 +484,8 @@ pub fn repo_row<'a, M: Clone + 'a>(
         (nothing(), nothing())
     } else {
         (
-            chips(&item.standing, item.on_standing.clone()),
-            chips(&item.changes, item.on_standing),
+            chips(&item.standing, item.on_standing.clone(), columns.standing),
+            chips(&item.changes, item.on_standing, columns.changes),
         )
     };
 
@@ -407,7 +505,16 @@ pub fn repo_row<'a, M: Clone + 'a>(
             fixed(columns.branch, branch),
             fixed(columns.standing, standing),
             fixed(columns.changes, changes),
-            fixed(columns.fetched, label(item.fetched, dim_ink)),
+            fixed(
+                columns.fetched,
+                cut_label(
+                    item.fetched,
+                    text_room(columns.fetched),
+                    font_size::BODY,
+                    dim_ink,
+                    palette,
+                ),
+            ),
             fixed(columns.actions, item.actions.unwrap_or_else(nothing)),
         ]
         .align_y(alignment::Vertical::Center),
@@ -505,7 +612,11 @@ pub fn result_banner<'a, M: Clone + 'a>(
         Tone::Secondary,
         palette,
     ));
-    banner_frame(line, palette)
+    banner_frame(
+        line,
+        palette,
+        (spacing::PAGE_INSET - BANNER_RULE, spacing::PAGE_INSET),
+    )
 }
 
 /// The bar of a result in the words of the caller: `heading`, then each
@@ -527,10 +638,15 @@ pub fn result_strip<'a, M: Clone + 'a>(
                 .align_y(alignment::Vertical::Center),
         );
     }
-    banner_frame(line, palette)
+    banner_frame(line, palette, (spacing::L, spacing::L))
 }
 
-fn banner_frame<'a, M: Clone + 'a>(line: Row<'a, M>, palette: &Palette) -> Element<'a, M> {
+/// `(left, right)`: what the text keeps from the rule and from the right edge.
+fn banner_frame<'a, M: Clone + 'a>(
+    line: Row<'a, M>,
+    palette: &Palette,
+    (left, right): (f32, f32),
+) -> Element<'a, M> {
     container(
         row![
             container(Space::new())
@@ -538,7 +654,11 @@ fn banner_frame<'a, M: Clone + 'a>(line: Row<'a, M>, palette: &Palette) -> Eleme
                 .height(Length::Fill)
                 .style(git::banner_rule(palette)),
             container(line)
-                .padding([0.0, spacing::L])
+                .padding(iced::Padding {
+                    left,
+                    right,
+                    ..iced::Padding::ZERO
+                })
                 .width(Length::Fill)
                 .height(Length::Fill)
                 .align_y(alignment::Vertical::Center),
@@ -546,7 +666,7 @@ fn banner_frame<'a, M: Clone + 'a>(line: Row<'a, M>, palette: &Palette) -> Eleme
         .height(Length::Fill),
     )
     .width(Length::Fill)
-    .height(BANNER_HEIGHT)
+    .height(size::RESULT_BANNER)
     .style(git::result_banner(palette))
     .into()
 }

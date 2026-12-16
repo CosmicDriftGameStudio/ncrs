@@ -29,6 +29,8 @@ mod folder_change_tests;
 #[cfg(test)]
 mod mouse_tagging;
 #[cfg(test)]
+mod pane_size_tests;
+#[cfg(test)]
 mod progress_bar;
 #[cfg(test)]
 mod reload_keeps_place;

@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use iced::widget::{column, opaque};
+use iced::widget::column;
 use iced::{Element, Length};
 use ncrs_filing::sorting::RowPlace;
 use ncrs_i18n::{Language, Msg};
@@ -136,7 +136,7 @@ pub fn question_dialog<'a>(question: &'a Question, ctx: ViewCtx<'_>) -> Element<
         2 => frame = frame.subtitle(lang.text(Msg::SortingQuestionMatches)),
         many => frame = frame.subtitle(count(lang, Msg::FilingViewQuestionMatchesMany, many)),
     }
-    opaque(scrim(frame.into_element()))
+    scrim(frame.into_element())
 }
 
 fn places<'a>(question: &'a Question, ctx: ViewCtx<'_>) -> Element<'a, Message> {

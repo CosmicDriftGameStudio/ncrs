@@ -160,3 +160,67 @@ fn a_bad_git_tab_width_is_dropped() {
     assert_eq!(config.git_view.author_width, None);
     assert_eq!(config.git_view.sha_width, Some(90));
 }
+
+#[test]
+fn the_sizes_of_the_panes_survive_a_write_and_a_read() {
+    use crate::panes::{PaneKey, PaneSizes};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "version = 1\n").unwrap();
+    let sizes = PaneSizes::default()
+        .with(PaneKey::GitSidebar, Some(310))
+        .with(PaneKey::GitDetail, Some(900));
+
+    let read_back = write_panes(&path, &sizes).unwrap().panes;
+    assert_eq!(read_back, sizes);
+    assert_eq!(read_back.get(PaneKey::GitDetail), Some(900));
+
+    let reset = write_panes(&path, &sizes.with(PaneKey::GitDetail, None))
+        .unwrap()
+        .panes;
+    assert_eq!(reset.get(PaneKey::GitDetail), None);
+    assert_eq!(reset.get(PaneKey::GitSidebar), Some(310));
+    assert!(!std::fs::read_to_string(&path)
+        .unwrap()
+        .contains("git_detail"));
+}
+
+#[test]
+fn the_notes_panes_are_kept_apart_from_the_git_panes() {
+    use crate::panes::{PaneKey, PaneSizes};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    std::fs::write(&path, "version = 1\n").unwrap();
+    let sizes = PaneSizes::default()
+        .with(PaneKey::GitSidebar, Some(310))
+        .with(PaneKey::NotesSidebar, Some(420))
+        .with(PaneKey::NotesPreview, Some(500));
+    let read_back = write_panes(&path, &sizes).unwrap().panes;
+    assert_eq!(read_back.get(PaneKey::NotesSidebar), Some(420));
+    assert_eq!(read_back.get(PaneKey::NotesPreview), Some(500));
+    assert_eq!(read_back.get(PaneKey::GitSidebar), Some(310));
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(text.contains("notes_sidebar = 420") && text.contains("notes_preview = 500"));
+}
+
+#[test]
+fn a_bad_pane_size_and_an_unknown_pane_are_dropped_without_refusing_the_file() {
+    use crate::panes::PaneKey;
+    let text = "[panes]\ngit_sidebar = -4\ngit_detail = \"wide\"\nnotes_list = 200\nfuture = 1\n";
+    let config = from_text(text).unwrap();
+    assert_eq!(config.panes.get(PaneKey::GitSidebar), None);
+    assert_eq!(config.panes.get(PaneKey::GitDetail), None);
+    let fine = from_text("[panes]\ngit_sidebar = 280\n").unwrap();
+    assert_eq!(fine.panes.get(PaneKey::GitSidebar), Some(280));
+}
+
+#[test]
+fn the_old_git_widths_are_read_next_to_the_panes_section() {
+    use crate::panes::PaneKey;
+    let config = from_text("[git_view]\nsidebar_width = 410\ndetail_width = 520\n").unwrap();
+    assert_eq!(config.git_view.legacy_pane(PaneKey::GitSidebar), Some(410));
+    assert_eq!(config.panes.get(PaneKey::GitSidebar), None);
+    let without = config.git_view.without_legacy_pane(PaneKey::GitSidebar);
+    assert_eq!(without.legacy_pane(PaneKey::GitSidebar), None);
+    assert_eq!(without.legacy_pane(PaneKey::GitDetail), Some(520));
+}

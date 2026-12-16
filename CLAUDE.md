@@ -29,6 +29,17 @@ towards them (see "Where code lives" below). Never copy a pattern from the code 
   `ncrs_ui_kit::theme::size`. A local `const` is for a size that belongs to one view alone.
 - User-facing text only in `strings.json`, with translator context (see CONTRIBUTING.md).
 
+### Panes and margins
+
+- A line between two areas can always be dragged: it is `splitter::handle`, its size is saved under its own `PaneKey`,
+  a double click resets it, and the drag layer (`with_split_layer`) wraps the page also while nothing is dragged.
+  An area that cannot be resized has no line, only distance.
+- A pane has a minimum and no fixed maximum; the neighbour's minimum is the limit (320 px wide, 120 px high). A small
+  window limits what is shown, never the saved size.
+- More room shows more: names, columns and row counts follow the size of the pane, never the window or a constant.
+- Margins are `spacing::PAGE_INSET` (a page, and everything under a head that spans the page), `PANE_INSET` (a pane
+  beside others), `SECTION_GAP` (between blocks) and `HEAD_GAP` (head to content). Head and content start on one line.
+
 ## Building and testing locally
 
 - Build and test only the crate you changed: `cargo check -p <crate>`, `cargo test -p <crate>`. The full workspace

@@ -18,6 +18,15 @@ pub(in crate::app) fn write_session_state(
 }
 
 impl App {
+    /// The room of a page: the window without the bar of the tabs.
+    pub(in crate::app) fn page_size(&self) -> Size {
+        let Size { width, height } = self.window_size;
+        Size::new(
+            width,
+            (height - ncrs_ui_kit::theme::size::TITLE_BAR).max(0.0),
+        )
+    }
+
     pub(in crate::app) fn apply_window_size(&mut self, size: Size) {
         self.window_size = size;
         self.resize_command_palette(size);

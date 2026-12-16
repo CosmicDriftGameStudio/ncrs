@@ -8,10 +8,12 @@ use ncrs_space::decide::DecideKind;
 use ncrs_space::{
     Entry, EntryKind, Group, LogRow, LoggedRun, MeasureProgress, RunLog, Scan, UnknownUse,
 };
+use ncrs_ui_kit::splitter::SplitState;
 
 use crate::confirm::{ConfirmKind, ConfirmState, RunPlan};
 use crate::decide::DecideState;
 use crate::message::DecideTarget;
+use crate::panes::Split;
 use crate::rows::{
     matches_filter, rows_of, DisplayRow, Item, RowKind, GROUP_ORDER, MIN_SMALL_ROWS,
     SMALL_ROW_BYTES,
@@ -232,6 +234,10 @@ pub struct State {
     pub pending_scan: Option<Arc<Scan>>,
     /// A folder to open in the decide pane as soon as the running measure ends.
     pub pending_decide: Option<DecideTarget>,
+    /// The bars: the one dragged and the one under the pointer.
+    pub split: SplitState<Split>,
+    /// The bar that has the keys (reached with Tab).
+    pub bar: Option<Split>,
 }
 
 impl State {

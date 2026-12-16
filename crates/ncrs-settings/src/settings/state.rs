@@ -183,6 +183,8 @@ pub struct SettingsState {
     pub notes: NotesPage,
     /// The sections, the question and the color picker of the Appearance page.
     pub look: crate::look::LookState,
+    /// The bar between the list of pages and the page.
+    pub split: ncrs_ui_kit::splitter::SplitState<crate::panes::Split>,
 }
 
 /// Why the value of a field was not written.
@@ -264,6 +266,7 @@ impl SettingsState {
             usage_problem: None,
             notes: NotesPage::default(),
             look: crate::look::LookState::default(),
+            split: ncrs_ui_kit::splitter::SplitState::default(),
         }
     }
 
@@ -727,7 +730,9 @@ impl SettingsState {
             self.facts_requested = false;
         }
         self.file = Ok(Box::new(config.clone()));
-        self.changed += 1;
+        if !change.is_view_state() {
+            self.changed += 1;
+        }
     }
 
     /// Shows a failed write at the row of `change`. `false` when it has no
@@ -788,6 +793,7 @@ fn fields_of(change: &SettingChange) -> Vec<SettingField> {
         | SettingChange::FileListTags(_)
         | SettingChange::Columns(_)
         | SettingChange::GitView(_)
+        | SettingChange::Panes(_)
         | SettingChange::Appearance(_)
         | SettingChange::System(_) => Vec::new(),
         SettingChange::Space(_) => vec![SettingField::SpaceWarnFrom],

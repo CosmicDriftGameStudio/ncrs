@@ -1,15 +1,15 @@
 //! The viewer tab: header, the file, status line.
 
-use iced::widget::{column, container, row};
-use iced::{alignment, Element, Length};
+use iced::widget::{column, container, row, Space};
+use iced::{alignment, Element, Length, Padding};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::kit::{button, key_button, segmented, Tone};
 use ncrs_ui_kit::markdown_view::markdown_view;
-use ncrs_ui_kit::page_scroll::page_scroll;
+use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::page_text::{page_heading, page_line, page_source};
-use ncrs_ui_kit::theme::{self, font_size, spacing};
+use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::ctx::ViewCtx;
 use crate::load::Doc;
@@ -46,8 +46,16 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     };
     column![
         header(state, doc, ctx),
-        theme::horizontal_rule(palette.border_inactive),
-        page_scroll(PAGE_ID, body),
+        Space::new().height(spacing::HEAD_GAP),
+        page_scroll_padded(
+            PAGE_ID,
+            body,
+            Padding {
+                top: 0.0,
+                bottom: spacing::XL,
+                ..Padding::from([0.0, spacing::PAGE_INSET])
+            },
+        ),
         page_status_bar(
             bar,
             DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskWhyDiskFull)
@@ -112,7 +120,7 @@ fn header<'a>(state: &State, doc: &Doc, ctx: ViewCtx<'a>) -> Element<'a, Message
             palette,
         ));
     container(line)
-        .padding([spacing::L, spacing::XXL])
+        .padding([spacing::L, spacing::PAGE_INSET])
         .width(Length::Fill)
         .into()
 }

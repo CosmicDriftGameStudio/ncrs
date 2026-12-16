@@ -9,6 +9,8 @@ use ncrs_fs::{ReadError, SortColumn, SortKey};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum PanelMessage {
+    /// The bar between the panels: pressed, dragged, nudged or reset.
+    Split(ncrs_ui_kit::splitter::SplitMessage<crate::panes::Bar>),
     /// Result of an async directory read.
     DirectoryLoaded {
         side: PanelSide,
@@ -180,6 +182,13 @@ pub enum PanelMessage {
         side: PanelSide,
         column: Column,
     },
+    /// The pointer came to the resize grip of a column (`Some`) or left it.
+    HeaderGripHover {
+        side: PanelSide,
+        column: Option<Column>,
+    },
+    /// A double click on the resize grip: the column gets its standard width.
+    HeaderResetWidth(Column),
     /// Right click on the header of a panel: opens the menu of columns.
     HeaderContext(PanelSide),
     /// A column ticked or unticked in the header menu.

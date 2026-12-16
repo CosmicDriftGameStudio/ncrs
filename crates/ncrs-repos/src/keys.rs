@@ -158,6 +158,8 @@ pub fn repos_key(
         return match key.as_ref() {
             Key::Named(Named::ArrowUp) => Some(Message::ExtendUp),
             Key::Named(Named::ArrowDown) => Some(Message::ExtendDown),
+            Key::Named(Named::ArrowLeft) => Some(Message::ExtendLeft),
+            Key::Named(Named::ArrowRight) => Some(Message::ExtendRight),
             Key::Named(Named::Tab) => Some(Message::SwitchFocus),
             _ => None,
         };

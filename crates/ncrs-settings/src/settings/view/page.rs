@@ -4,13 +4,13 @@ use iced::{alignment, Element, Length, Padding};
 
 use super::*;
 use crate::message::SettingsMessage;
+use crate::panes::{nav_pane, Split};
 use crate::settings::*;
 use ncrs_config::config::ConfigError;
 use ncrs_config::SettingsFeature;
 use ncrs_i18n::fill_template;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::kit;
-use ncrs_ui_kit::layout::SETTINGS_NAV_WIDTH;
 use ncrs_ui_kit::nav_list::{nav_list, NavGroup, NavItem};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
@@ -39,6 +39,10 @@ pub fn nav<'a>(
 ) -> Element<'a, Message> {
     let palette = view.palette;
     let lang = view.lang;
+    let nav_width = view
+        .state
+        .split
+        .size_of(Split::Nav, nav_pane(view.window_width, view.nav_width));
     let message = |query: String| SettingsMessage::SearchChanged(query);
     let search = kit::text_field(
         lang.text(Msg::SettingsSearchPlaceholder),
@@ -56,7 +60,7 @@ pub fn nav<'a>(
             label: lang.text(feature_label(feature)).to_owned(),
             suffix: hit_count(feature, view),
             chosen: shown == Some(feature),
-            dimmed: view.state.focus.area == crate::focus::Area::Rows,
+            dimmed: view.state.focus.area != crate::focus::Area::Pages,
             on_press: SettingsMessage::Select(feature),
         };
         match groups.last_mut() {
@@ -93,7 +97,7 @@ pub fn nav<'a>(
     }
     container(nav)
         .padding([NAV_PADDING_Y, spacing::M])
-        .width(SETTINGS_NAV_WIDTH)
+        .width(nav_width)
         .height(Length::Fill)
         .style(theme::statusbar(palette))
         .into()

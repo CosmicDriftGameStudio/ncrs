@@ -67,6 +67,8 @@ pub struct PanelState {
     pub compare_hidden: Vec<FileEntry>,
     /// What git says about the folder.
     pub git: PanelGit,
+    /// The column whose resize grip the pointer is on.
+    pub grip_hovered: Option<ncrs_core::Column>,
 }
 
 impl PanelState {
@@ -90,6 +92,7 @@ impl PanelState {
             rename: None,
             compare_hidden: Vec::new(),
             git: PanelGit::default(),
+            grip_hovered: None,
         }
     }
 

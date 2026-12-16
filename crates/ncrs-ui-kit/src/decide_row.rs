@@ -3,7 +3,7 @@
 //! narrow overview beside the list. All of them share the columns of [`FileColumns`].
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, mouse_area, row, text, Space};
+use iced::widget::{column, container, mouse_area, responsive, row, text, Space};
 use iced::{alignment, Color, Element, Length};
 
 use crate::kit::{self, Check};
@@ -21,14 +21,72 @@ pub struct FileColumns;
 impl FileColumns {
     pub const TICK: f32 = 32.0;
     // The reason ("same content in ~/Downloads/…") is longer than a file name.
-    pub const NAME_PORTION: u16 = 3;
+    pub const NAME_PORTION: u16 = 5;
     pub const REASON_PORTION: u16 = 4;
     pub const DATE: f32 = 100.0;
     pub const SIZE: f32 = 80.0;
     pub const BAR: f32 = 120.0;
-    const BAR_CELL: f32 = Self::BAR + spacing::XL;
+    // What a narrow list gives up, in this order: the gap in the date cell, the width of the bar,
+    // the bar, the reason. The name keeps at least `NAME_MIN`.
+    const NAME_MIN: f32 = 160.0;
+    const DATE_MIN: f32 = 76.0;
+    const BAR_MIN: f32 = 40.0;
     const BAR_HEIGHT: f32 = 8.0;
     const BAR_PORTIONS: u16 = 1000;
+}
+
+/// The widths of the cells that give way when the list is narrow.
+#[derive(Debug, Clone, Copy)]
+struct Columns {
+    date: f32,
+    /// The width of the bar; `0.0` when it is left out.
+    bar: f32,
+    reason: bool,
+}
+
+impl Columns {
+    /// The cells for a row that is `width` wide inside its margins.
+    fn for_width(width: f32) -> Self {
+        let name_share = f32::from(FileColumns::NAME_PORTION)
+            / f32::from(FileColumns::NAME_PORTION + FileColumns::REASON_PORTION);
+        let need = FileColumns::NAME_MIN / name_share;
+        let fill = |date: f32, bar: f32| {
+            let (bar_cell, bar_cells) = if bar > 0.0 {
+                (bar + spacing::XL, 1.0)
+            } else {
+                (0.0, 0.0)
+            };
+            width
+                - FileColumns::TICK
+                - FileColumns::SIZE
+                - date
+                - bar_cell
+                - spacing::M * (4.0 + bar_cells)
+        };
+        let date = (FileColumns::DATE + fill(FileColumns::DATE, FileColumns::BAR) - need)
+            .clamp(FileColumns::DATE_MIN, FileColumns::DATE);
+        let bar = (FileColumns::BAR + fill(date, FileColumns::BAR) - need).min(FileColumns::BAR);
+        if bar >= FileColumns::BAR_MIN {
+            return Self {
+                date,
+                bar,
+                reason: true,
+            };
+        }
+        Self {
+            date,
+            bar: 0.0,
+            reason: fill(date, 0.0) >= need,
+        }
+    }
+
+    fn bar_cell(self) -> f32 {
+        if self.bar > 0.0 {
+            self.bar + spacing::XL
+        } else {
+            0.0
+        }
+    }
 }
 
 fn cell<'a, M: 'a>(content: impl Into<Element<'a, M>>, width: f32) -> Element<'a, M> {
@@ -81,38 +139,79 @@ fn bar<'a, M: 'a>(fraction: f32, color: Color, width: f32, palette: &Palette) ->
 
 /// The titles above the rows: name, reason, date and size.
 pub fn file_columns_header<'a, M: 'a>(labels: [&str; 4], palette: &Palette) -> Element<'a, M> {
-    let [name, reason, date, size_title] = labels;
-    let title = |label: &str| one_line(label.to_uppercase(), font_size::SMALL, palette.dim_text);
+    let owned_labels = labels.map(str::to_owned);
+    let dim = palette.dim_text;
     let colors = *palette;
-    column![
-        container(
-            row![
-                cell(Space::new(), FileColumns::TICK),
-                container(title(name))
-                    .width(Length::FillPortion(FileColumns::NAME_PORTION))
-                    .clip(true),
+    let cells = responsive(move |size| {
+        let columns = Columns::for_width(size.width);
+        let [name, reason, date, size_title] = &owned_labels;
+        let title = |label: &str| one_line(label.to_uppercase(), font_size::SMALL, dim);
+        let mut line = row![
+            cell(Space::new(), FileColumns::TICK),
+            container(title(name))
+                .width(Length::FillPortion(FileColumns::NAME_PORTION))
+                .clip(true),
+        ];
+        if columns.reason {
+            line = line.push(
                 container(title(reason))
                     .width(Length::FillPortion(FileColumns::REASON_PORTION))
                     .clip(true),
-                cell(title(date), FileColumns::DATE),
-                container(title(size_title))
-                    .width(FileColumns::SIZE)
-                    .align_x(alignment::Horizontal::Right),
-                Space::new().width(FileColumns::BAR_CELL),
-            ]
-            .spacing(spacing::M)
-            .align_y(alignment::Vertical::Center),
+            );
+        }
+        line = line.push(cell(title(date), columns.date)).push(
+            container(title(size_title))
+                .width(FileColumns::SIZE)
+                .align_x(alignment::Horizontal::Right),
+        );
+        if columns.bar > 0.0 {
+            line = line.push(Space::new().width(columns.bar_cell()));
+        }
+        container(
+            line.spacing(spacing::M)
+                .align_y(alignment::Vertical::Center),
         )
-        .padding([0.0, spacing::XL])
-        .height(size::COLUMN_HEADER)
+        .width(Length::Fill)
+        .height(Length::Fill)
         .align_y(alignment::Vertical::Center)
-        .style(move |_theme: &iced::Theme| container::Style {
-            background: Some(colors.background.into()),
-            ..container::Style::default()
-        }),
+        .into()
+    });
+    column![
+        container(cells)
+            .padding([0.0, spacing::XL])
+            .height(size::COLUMN_HEADER)
+            .style(move |_theme: &iced::Theme| container::Style {
+                background: Some(colors.background.into()),
+                ..container::Style::default()
+            }),
         theme::horizontal_rule(palette.border_inactive),
     ]
     .into()
+}
+
+/// The title of a group head and the dim hint after it, cut to the width of the cell: the hint
+/// goes first, then the title ends in `…`.
+fn head_title<'a, M: 'a>(title: &str, hint: &str, ink: Color, dim: Color) -> Element<'a, M> {
+    let upper_title = title.to_uppercase();
+    let owned_hint = hint.to_owned();
+    let cell = responsive(move |size| {
+        let title_width = crate::format::estimated_width(&upper_title, font_size::SMALL);
+        let hint_width = crate::format::estimated_width(&owned_hint, font_size::SMALL);
+        let mut line = row![].spacing(spacing::M);
+        if title_width + spacing::M + hint_width <= size.width {
+            line = line
+                .push(bold_line(upper_title.clone(), font_size::SMALL, ink))
+                .push(one_line(owned_hint.clone(), font_size::SMALL, dim));
+        } else {
+            let shown = crate::format::fit_end(&upper_title, size.width, font_size::SMALL);
+            line = line.push(bold_line(shown, font_size::SMALL, ink));
+        }
+        container(line)
+            .height(Length::Fill)
+            .align_y(alignment::Vertical::Center)
+            .into()
+    });
+    container(cell).width(Length::Fill).clip(true).into()
 }
 
 pub struct GroupHead<M> {
@@ -145,52 +244,69 @@ pub fn group_head<'a, M: Clone + 'a>(head: GroupHead<M>, palette: &Palette) -> E
         palette.text
     };
     let arrow = if head.open { "\u{25be}" } else { "\u{25b8}" };
-    let cells = row![
-        container(
+    let GroupHead {
+        title,
+        hint,
+        count,
+        size_text,
+        fraction,
+        color,
+        dimmed,
+        check,
+        on_check,
+        ..
+    } = head;
+    let dim = palette.dim_text;
+    let border = palette.border_inactive;
+    let bar_colors = *palette;
+    let cells = responsive(move |size| {
+        let columns = Columns::for_width(size.width);
+        let tick = container(
             row![
                 one_line(arrow.to_owned(), font_size::SMALL, ink),
-                kit::checkbox(head.check, Some(head.on_check), palette),
+                kit::checkbox(check, Some(on_check.clone()), &bar_colors),
             ]
             .spacing(spacing::M)
             .align_y(alignment::Vertical::Center),
         )
-        .width(FileColumns::TICK),
+        .width(FileColumns::TICK);
+        let mut line = row![
+            tick,
+            head_title(&title, &hint, ink, dim),
+            container(one_line(
+                if count > 0 {
+                    count.to_string()
+                } else {
+                    String::new()
+                },
+                font_size::SMALL,
+                dim,
+            ))
+            .width(columns.date),
+            container(bold_line(size_text.clone(), font_size::SMALL, ink))
+                .width(FileColumns::SIZE)
+                .align_x(alignment::Horizontal::Right),
+        ];
+        if columns.bar > 0.0 {
+            line = line.push(
+                container(bar(
+                    fraction,
+                    if dimmed { border } else { color },
+                    columns.bar,
+                    &bar_colors,
+                ))
+                .width(columns.bar_cell()),
+            );
+        }
         container(
-            row![
-                bold_line(head.title.to_uppercase(), font_size::SMALL, ink),
-                one_line(head.hint, font_size::SMALL, palette.dim_text),
-            ]
-            .spacing(spacing::M),
+            line.spacing(spacing::M)
+                .align_y(alignment::Vertical::Center),
         )
         .width(Length::Fill)
-        .clip(true),
-        container(one_line(
-            if head.count > 0 {
-                head.count.to_string()
-            } else {
-                String::new()
-            },
-            font_size::SMALL,
-            palette.dim_text,
-        ))
-        .width(FileColumns::DATE),
-        container(bold_line(head.size_text, font_size::SMALL, ink))
-            .width(FileColumns::SIZE)
-            .align_x(alignment::Horizontal::Right),
-        container(bar(
-            head.fraction,
-            if head.dimmed {
-                palette.border_inactive
-            } else {
-                head.color
-            },
-            FileColumns::BAR,
-            palette,
-        ))
-        .width(FileColumns::BAR_CELL),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
+        .height(Length::Fill)
+        .align_y(alignment::Vertical::Center)
+        .into()
+    });
     let framed = column![
         theme::horizontal_rule(palette.border_inactive),
         container(cells)
@@ -276,46 +392,77 @@ pub fn file_row<'a, M: Clone + 'a>(item: FileRow<M>, palette: &Palette) -> Eleme
     } else {
         (palette.text, palette.dim_text)
     };
-    let tick: Element<'a, M> = match item.check {
-        Some(state) => kit::checkbox(state, item.on_toggle, palette),
-        None => Space::new().into(),
-    };
     let tint = if item.dimmed {
         palette.border_inactive
     } else {
         item.color
     };
-    let cells = row![
-        cell(tick, FileColumns::TICK),
-        container(ellipsis_line(
-            item.name,
-            font_size::BODY,
-            crate::APP_FONT,
-            ink,
-            CutAt::Middle
-        ))
-        .width(Length::FillPortion(FileColumns::NAME_PORTION))
-        .clip(true),
-        container(ellipsis_line(
-            item.reason,
-            font_size::SMALL,
-            crate::APP_FONT,
-            dim_ink,
-            CutAt::End
-        ))
-        .width(Length::FillPortion(FileColumns::REASON_PORTION))
-        .clip(true),
-        cell(
-            one_line(item.date, font_size::SMALL, dim_ink),
-            FileColumns::DATE
-        ),
-        container(one_line(item.size_text, font_size::BODY, ink))
-            .width(FileColumns::SIZE)
-            .align_x(alignment::Horizontal::Right),
-        container(bar(item.fraction, tint, FileColumns::BAR, palette)).width(FileColumns::BAR_CELL),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
+    let FileRow {
+        check,
+        name,
+        reason,
+        date,
+        size_text,
+        fraction,
+        on_toggle,
+        ..
+    } = item;
+    let colors = *palette;
+    let cells = responsive(move |size| {
+        let columns = Columns::for_width(size.width);
+        let tick: Element<'a, M> = match check {
+            Some(state) => kit::checkbox(state, on_toggle.clone(), &colors),
+            None => Space::new().into(),
+        };
+        let mut line = row![
+            cell(tick, FileColumns::TICK),
+            container(ellipsis_line(
+                name.clone(),
+                font_size::BODY,
+                crate::APP_FONT,
+                ink,
+                CutAt::Middle
+            ))
+            .width(Length::FillPortion(FileColumns::NAME_PORTION))
+            .clip(true),
+        ];
+        if columns.reason {
+            line = line.push(
+                container(ellipsis_line(
+                    reason.clone(),
+                    font_size::SMALL,
+                    crate::APP_FONT,
+                    dim_ink,
+                    CutAt::End,
+                ))
+                .width(Length::FillPortion(FileColumns::REASON_PORTION))
+                .clip(true),
+            );
+        }
+        line = line
+            .push(cell(
+                one_line(date.clone(), font_size::SMALL, dim_ink),
+                columns.date,
+            ))
+            .push(
+                container(one_line(size_text.clone(), font_size::BODY, ink))
+                    .width(FileColumns::SIZE)
+                    .align_x(alignment::Horizontal::Right),
+            );
+        if columns.bar > 0.0 {
+            line = line.push(
+                container(bar(fraction, tint, columns.bar, &colors)).width(columns.bar_cell()),
+            );
+        }
+        container(
+            line.spacing(spacing::M)
+                .align_y(alignment::Vertical::Center),
+        )
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .align_y(alignment::Vertical::Center)
+        .into()
+    });
     row_frame(
         cells.into(),
         on_cursor,
@@ -339,24 +486,35 @@ pub fn more_row<'a, M: Clone + 'a>(
     } else {
         palette.dim_text
     };
-    let cells = row![
-        cell(Space::new(), FileColumns::TICK),
-        container(ellipsis_line(
-            text_line,
-            font_size::SMALL,
-            crate::APP_FONT,
-            ink,
-            CutAt::End
-        ))
+    let cells = responsive(move |size| {
+        let columns = Columns::for_width(size.width);
+        let mut line = row![
+            cell(Space::new(), FileColumns::TICK),
+            container(ellipsis_line(
+                text_line.clone(),
+                font_size::SMALL,
+                crate::APP_FONT,
+                ink,
+                CutAt::End
+            ))
+            .width(Length::Fill)
+            .clip(true),
+            container(one_line(size_text.clone(), font_size::SMALL, ink))
+                .width(FileColumns::SIZE)
+                .align_x(alignment::Horizontal::Right),
+        ];
+        if columns.bar > 0.0 {
+            line = line.push(Space::new().width(columns.bar_cell()));
+        }
+        container(
+            line.spacing(spacing::M)
+                .align_y(alignment::Vertical::Center),
+        )
         .width(Length::Fill)
-        .clip(true),
-        container(one_line(size_text, font_size::SMALL, ink))
-            .width(FileColumns::SIZE)
-            .align_x(alignment::Horizontal::Right),
-        Space::new().width(FileColumns::BAR_CELL),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
+        .height(Length::Fill)
+        .align_y(alignment::Vertical::Center)
+        .into()
+    });
     row_frame(cells.into(), cursor, focused, Some(on_press), palette)
 }
 
@@ -375,7 +533,12 @@ pub fn side_head<'a, M: 'a>(title: &str, size_text: String, palette: &Palette) -
             .spacing(spacing::M)
             .align_y(alignment::Vertical::Center),
         )
-        .padding([0.0, spacing::XL])
+        .padding(iced::Padding {
+            top: 0.0,
+            right: spacing::PANE_INSET,
+            bottom: 0.0,
+            left: spacing::PAGE_INSET,
+        })
         .width(Length::Fill)
         .height(size::SECTION_HEAD)
         .align_y(alignment::Vertical::Center)
@@ -410,8 +573,6 @@ pub struct SideRow<M> {
 }
 
 const SIDE_BAR: f32 = 36.0;
-/// How many characters of a name fit in the overview before it is shortened with a dot row.
-const SIDE_NAME_CHARS: usize = 21;
 
 /// A row of the narrow overview: name, a small bar and the size.
 pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Element<'a, M> {
@@ -425,11 +586,16 @@ pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Eleme
     } else {
         item.color
     };
-    let shown = crate::format::ellipsize_end(&item.name, SIDE_NAME_CHARS);
     let name = if current {
-        bold_line(shown, font_size::BODY, palette.text)
+        ellipsis_line(
+            item.name,
+            font_size::BODY,
+            APP_FONT_BOLD,
+            palette.text,
+            CutAt::End,
+        )
     } else {
-        one_line(shown, font_size::BODY, ink)
+        ellipsis_line(item.name, font_size::BODY, crate::APP_FONT, ink, CutAt::End)
     };
     let size_ink = if current {
         palette.text
@@ -448,7 +614,12 @@ pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Eleme
     let colors = *palette;
     let focused = item.focused;
     let framed = container(cells)
-        .padding([0.0, spacing::XL])
+        .padding(iced::Padding {
+            top: 0.0,
+            right: spacing::PANE_INSET,
+            bottom: 0.0,
+            left: spacing::PAGE_INSET,
+        })
         .width(Length::Fill)
         .height(size::ROW_TALL)
         .align_y(alignment::Vertical::Center)
@@ -506,5 +677,67 @@ mod cursor_tests {
         let framed: Element<'_, u8> = row_frame(Space::new().into(), true, true, None, &palette);
         drop(framed);
         assert_ne!(palette.tagged_inactive, palette.cursor);
+    }
+}
+
+#[cfg(test)]
+mod column_tests {
+    use super::*;
+
+    const FILL: f32 = FileColumns::TICK
+        + FileColumns::SIZE
+        + FileColumns::DATE
+        + (FileColumns::BAR + spacing::XL)
+        + spacing::M * 5.0;
+
+    fn name_width(width: f32, columns: Columns) -> f32 {
+        let gaps =
+            3.0 + f32::from(u8::from(columns.reason)) + f32::from(u8::from(columns.bar > 0.0));
+        let fill = width
+            - FileColumns::TICK
+            - FileColumns::SIZE
+            - columns.date
+            - columns.bar_cell()
+            - spacing::M * gaps;
+        if columns.reason {
+            fill * f32::from(FileColumns::NAME_PORTION)
+                / f32::from(FileColumns::NAME_PORTION + FileColumns::REASON_PORTION)
+        } else {
+            fill
+        }
+    }
+
+    fn same(left: f32, right: f32) -> bool {
+        (left - right).abs() < 0.01
+    }
+
+    #[test]
+    fn a_wide_list_keeps_every_column_as_it_was() {
+        let columns = Columns::for_width(FILL + 600.0);
+        assert!(same(columns.date, FileColumns::DATE));
+        assert!(same(columns.bar, FileColumns::BAR));
+        assert!(columns.reason);
+    }
+
+    #[test]
+    fn a_narrow_list_gives_up_the_gap_then_the_bar_then_the_reason_and_the_name_keeps_its_room() {
+        let mut last = Columns::for_width(2000.0);
+        for width in (300..2000).rev().step_by(10) {
+            let columns = Columns::for_width(width as f32);
+            assert!(columns.date <= last.date && columns.bar <= last.bar);
+            assert!(columns.date >= FileColumns::DATE_MIN);
+            assert!(same(columns.bar, 0.0) || columns.bar >= FileColumns::BAR_MIN);
+            if columns.date > FileColumns::DATE_MIN {
+                assert!(same(columns.bar, FileColumns::BAR) && columns.reason);
+            }
+            if columns.bar > 0.0 {
+                assert!(columns.reason);
+            }
+            if width >= 400 {
+                assert!(name_width(width as f32, columns) >= FileColumns::NAME_MIN - 1.0);
+            }
+            last = columns;
+        }
+        assert!(!last.reason && same(last.bar, 0.0));
     }
 }

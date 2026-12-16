@@ -1,5 +1,7 @@
 //! The state of the filing tab: one session, from the first plan to the run.
 
+use crate::panes::Bar;
+use ncrs_ui_kit::splitter::SplitState;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -30,6 +32,10 @@ pub struct State {
     pub session: Option<Session>,
     /// The tab open on a mailbox; never together with a session.
     pub mail: Option<MailSession>,
+    /// The bar between the halves.
+    pub split: SplitState<Bar>,
+    /// The bar has the keys: the arrows move it, Home sets it back.
+    pub bar_has_focus: bool,
 }
 
 /// A file of the source with what the rules make of it.

@@ -63,7 +63,10 @@ use ncrs_ui_kit::layout::{SETTINGS_PAGE_MAX_WIDTH, SETTINGS_WIDE_PAGE_MAX_WIDTH}
 use ncrs_ui_kit::page_status_bar::{
     page_status_bar_with_trouble, DiskWarning, PageStatusBar, PageStatusLine,
 };
+use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
+
+use crate::panes::Split;
 
 type Message = SettingsMessage;
 use ncrs_ui_kit::palette::{Palette, ThemePreset};
@@ -117,6 +120,9 @@ pub struct SettingsView<'a> {
     pub full_price: Option<&'a str>,
     pub lang: Language,
     pub palette: &'a Palette,
+    pub window_width: f32,
+    /// The saved width of the list of pages.
+    pub nav_width: Option<u16>,
 }
 
 type SettingRow<'a> = ncrs_ui_kit::setting_rows::SettingRow<'a, Message>;
@@ -495,7 +501,7 @@ pub fn view<'a>(view: &SettingsView<'a>) -> Element<'a, Message> {
 /// Like [`view`], with the rows of the pages the app fills (see
 /// `SettingsFeature::is_filled_by_app`) put in by `app_page`, whose messages
 /// are the caller's own.
-pub fn view_with<'a, M: 'a>(
+pub fn view_with<'a, M: Clone + 'a>(
     view: &SettingsView<'a>,
     wrap: impl Fn(Message) -> M + Copy + 'a,
     app_page: impl FnOnce(SettingsFeature) -> Option<Element<'a, M>>,
@@ -567,13 +573,29 @@ pub fn view_with<'a, M: 'a>(
         .into(),
         None => scrolled.into(),
     };
-    row![
+    let page = row![
         Element::from(nav(&listed, shown, view)).map(wrap),
-        theme::vertical_rule(palette.border_inactive),
+        Element::from(handle(
+            &view.state.split,
+            Split::Nav,
+            Axis::Columns,
+            view.state.focus.area == crate::focus::Area::Bar,
+            SettingsMessage::Split,
+            view.lang,
+            palette,
+        ))
+        .map(wrap),
         content,
     ]
-    .height(Length::Fill)
-    .into()
+    .height(Length::Fill);
+    with_split_layer(
+        page,
+        &view.state.split,
+        move |bar| wrap(SettingsMessage::Split(bar)),
+        None,
+        view.lang,
+        palette,
+    )
 }
 
 /// How far the Appearance page scrolls before its rows in front of the colors are out of sight.
@@ -688,6 +710,8 @@ pub struct StatusBar<'a> {
     /// The read errors page is open: how many documents the index holds. The line shows the keys
     /// of the page and the count at the right end.
     pub read_errors_documents: Option<u64>,
+    /// The handle between the page list and the page has the keyboard: the line shows its keys.
+    pub handle_keys: bool,
     /// The free space of the home drive, dim at the right end.
     pub space_free: Option<String>,
     /// "Abgleich 14:19 · Privat · Gmail", the state of the mail accounts, dim at the right end.

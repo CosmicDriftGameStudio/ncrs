@@ -1,7 +1,7 @@
 //! The foot of the decide pane: what goes to the trash and what it means, the choice to empty
 //! the trash afterwards, how far the choice gets, and the buttons.
 
-use iced::widget::{column, container, row};
+use iced::widget::{column, container, row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::format::size_compact_gb;
@@ -41,6 +41,7 @@ fn notice_line<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Option<Element<'a
     Some(kit::paragraph(text, ctx.palette))
 }
 
+const NOTE_BAR: f32 = 3.0;
 /// The height of the bordered note line.
 const NOTE_HEIGHT: f32 = 34.0;
 
@@ -76,7 +77,7 @@ fn note<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     }
     let bordered = row![
         container("")
-            .width(3.0)
+            .width(NOTE_BAR)
             .height(NOTE_HEIGHT)
             .style(theme::line(theme::space::worktrees())),
         container(line)
@@ -86,9 +87,16 @@ fn note<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .width(Length::Fill)
             .clip(true),
     ];
-    let mut lines = column![bordered].spacing(spacing::XS);
+    // The bar hangs in the margin so the words start on the page edge like the rest.
+    let hanging = container(bordered).padding(iced::Padding {
+        top: 0.0,
+        right: spacing::PAGE_INSET,
+        bottom: 0.0,
+        left: spacing::PAGE_INSET - NOTE_BAR - spacing::M,
+    });
+    let mut lines = column![hanging].spacing(spacing::XS);
     if let Some(notice) = notice_line(pane, ctx) {
-        lines = lines.push(container(notice).padding([0.0, spacing::XXL]));
+        lines = lines.push(container(notice).padding([0.0, spacing::PAGE_INSET]));
     }
     lines.width(Length::Fill).into()
 }
@@ -116,12 +124,8 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
         pane.chosen_bytes(),
         ctx.lang,
     );
-    let foot = row![
-        page_wrapped(
-            summary(pane, state, ctx),
-            font_size::SMALL,
-            palette.dim_text
-        ),
+    let buttons = row![
+        Space::new().width(Length::Fill),
         kit::key_button(
             ctx.lang.text(Msg::DialogCancel),
             "Esc",
@@ -140,12 +144,20 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
+    // The sentence is long: it gets the whole width above the buttons, not a strip beside them.
+    let foot = column![
+        page_wrapped(
+            summary(pane, state, ctx),
+            font_size::SMALL,
+            palette.dim_text
+        ),
+        buttons,
+    ]
+    .spacing(spacing::M);
     column![
-        theme::horizontal_rule(palette.border_inactive),
         note(pane, ctx),
-        theme::horizontal_rule(palette.border_inactive),
         container(foot)
-            .padding([spacing::M, spacing::XXL])
+            .padding([spacing::M, spacing::PAGE_INSET])
             .width(Length::Fill),
     ]
     .into()

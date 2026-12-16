@@ -165,6 +165,9 @@ pub struct SizeRowExt<M> {
     /// One line: tick, name with its folder, the check only when `check` is set, the size. No
     /// bar, no reason, no check column; `note` is ignored.
     pub slim: bool,
+    /// The row's content starts on the page edge, as the head and the text of the page do,
+    /// not on the inset of a pane.
+    pub page_edge: bool,
 }
 
 impl<M> Default for SizeRowExt<M> {
@@ -181,6 +184,7 @@ impl<M> Default for SizeRowExt<M> {
             result_layout: false,
             unavailable: false,
             slim: false,
+            page_edge: false,
         }
     }
 }
@@ -302,6 +306,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
                 gone: ext.gone,
                 action: ext.action,
                 action_column: ext.action_column,
+                page_edge: ext.page_edge,
             },
             palette,
         );
@@ -402,6 +407,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
             row_height,
             item.cursor,
             ext.result_layout,
+            ext.page_edge,
             item.on_press,
             palette,
         );
@@ -476,6 +482,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         row_height,
         item.cursor,
         ext.result_layout,
+        ext.page_edge,
         item.on_press,
         palette,
     )
@@ -496,6 +503,7 @@ struct SlimCells<'a, M> {
     gone: bool,
     action: Option<(String, M)>,
     action_column: bool,
+    page_edge: bool,
 }
 
 fn slim_row<'a, M: Clone + 'a>(slim: SlimCells<'a, M>, palette: &Palette) -> Element<'a, M> {
@@ -543,6 +551,7 @@ fn slim_row<'a, M: Clone + 'a>(slim: SlimCells<'a, M>, palette: &Palette) -> Ele
         SIZE_ROW_COMPACT,
         slim.cursor,
         false,
+        slim.page_edge,
         slim.on_press,
         palette,
     )
@@ -569,12 +578,20 @@ fn finish_row<'a, M: Clone + 'a>(
     row_height: f32,
     cursor: bool,
     quiet: bool,
+    page_edge: bool,
     on_press: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
     let colors = *palette;
     let framed = container(cells)
-        .padding([0.0, spacing::XL])
+        .padding([
+            0.0,
+            if page_edge {
+                spacing::PAGE_INSET
+            } else {
+                spacing::XL
+            },
+        ])
         .width(Length::Fill)
         // Fixed: the list's scroll and menu maths count rows of exactly this height; two wrapped lines fit.
         .height(row_height)
@@ -679,7 +696,7 @@ pub fn result_row_header<'a, M: 'a>(header: ResultRowHeader, palette: &Palette) 
     }
     column![
         container(cells)
-            .padding([0.0, spacing::XL])
+            .padding([0.0, spacing::PAGE_INSET])
             .width(Length::Fill)
             .height(size::COLUMN_HEADER)
             .align_y(alignment::Vertical::Center),

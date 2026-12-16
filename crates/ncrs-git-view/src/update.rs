@@ -14,6 +14,7 @@ use ncrs_ui_kit::theme::size;
 use crate::action::Action;
 use crate::actions::{Dialog, MenuTarget, OpenMenu};
 use crate::branch_marks;
+use crate::columns;
 use crate::commit_menu;
 use crate::ctx::Ctx;
 use crate::diff_layout::hunk_id;
@@ -23,11 +24,11 @@ use crate::image_preview::LoadedDiff;
 use crate::load;
 use crate::message::Message;
 use crate::navigate;
+use crate::panes::Layout;
 use crate::picker;
 use crate::range_select;
 use crate::state::{
-    remotes_were_chosen, Area, ColumnDrag, Detail, DiffState, Fold, Section, SidebarItem, State,
-    Subject, PAGE,
+    remotes_were_chosen, Area, Detail, DiffState, Fold, Section, SidebarItem, State, Subject, PAGE,
 };
 use crate::sync_handlers;
 use crate::view::{DIFF_ID, FILTER_ID};
@@ -66,6 +67,9 @@ pub fn open(state: &mut State, root: PathBuf, name: String, ctx: &Ctx) -> Task<M
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
+    if crate::panes::takes_the_keys_back(&message) {
+        state.area = state.area.off_the_bar();
+    }
     let before = file_views::middle(state);
     let (task, action) = dispatch(state, message, ctx);
     if file_views::middle(state) == before {
@@ -140,31 +144,14 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::FilePressed(index) => file_pressed(state, index),
         Message::ToggleFold(fold) => (Task::none(), toggle_fold(state, fold)),
-        Message::ResizePressed(column) => {
-            state.column_drag = Some(ColumnDrag {
-                column,
-                start: ctx.columns,
-                origin: None,
-                current: ctx.columns,
+        Message::ColumnSplit(split_message) => {
+            let layout = Layout::of(state, (ctx.window_width, ctx.window_height), ctx.panes);
+            let pane_width = columns::commits_pane_width(state, ctx.window_width, layout);
+            let graph = columns::graph_width(state, ctx.lang);
+            let resized = state.column_split.update(split_message, |column| {
+                columns::column_pane(ctx.columns, pane_width, graph, ctx.window_width, column)
             });
-            quiet(Task::none())
-        }
-        Message::ResizeMoved(x) => {
-            if let Some(drag) = state.column_drag.as_mut() {
-                let origin = *drag.origin.get_or_insert(x);
-                drag.current = drag.start.dragged(drag.column, x - origin);
-            }
-            quiet(Task::none())
-        }
-        Message::ResizeReleased => {
-            let resized = state
-                .column_drag
-                .take()
-                .filter(|drag| drag.current != drag.start);
-            (
-                Task::none(),
-                resized.map(|drag| Action::ColumnsResized(drag.current)),
-            )
+            (Task::none(), resized.map(Action::ColumnResized))
         }
         Message::LoadMore => quiet(load_more(state)),
         Message::SetTreeMode(tree) => {
@@ -263,13 +250,29 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             (Task::none(), Some(Action::Close))
         }
         Message::OpenMenu(target) => open_menu(state, target),
+        Message::OpenChangeMenu(side, index) => {
+            let Some((path, reading)) = crate::wip::choose_for_menu(state, side, index) else {
+                return quiet(Task::none());
+            };
+            let (opening, action) = open_menu(state, MenuTarget::File { path, at: None });
+            let measuring = crate::wip::measure_menu_row(state);
+            (Task::batch([reading, opening, measuring]), action)
+        }
+        Message::ChangeRowMeasured(row) => {
+            if let Some(open) = state.actions.menu.as_mut() {
+                open.row = row;
+            }
+            quiet(Task::none())
+        }
         Message::OpenMenuKey => {
             let target = match state.area {
                 Area::Commits if state.list_is_covered() => file_views::menu_of_current(state),
                 Area::Commits => state
                     .commit_at(state.commit_cursor)
                     .map(|commit| MenuTarget::Commit(commit.id.clone())),
-                Area::Detail => file_views::menu_of_current(state),
+                Area::Detail | Area::UnstagedSplit | Area::CommitBoxSplit => {
+                    file_views::menu_of_current(state)
+                }
                 Area::Sidebar | Area::SidebarSplit | Area::DetailSplit => state
                     .sidebar_items()
                     .get(state.sidebar_cursor)
@@ -277,7 +280,7 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             };
             state.actions.menu = target.map(OpenMenu::new);
             file_views::start_menu_on_first_enabled(state);
-            quiet(Task::none())
+            quiet(crate::wip::measure_menu_row(state))
         }
         file @ (Message::OpenHistory(_)
         | Message::OpenBlame(..)
@@ -382,13 +385,7 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         | Message::PickerEnterWithStash
         | Message::PickerNewBranch
         | Message::PickerSubmit
-        | Message::SplitPressed(_)
-        | Message::SplitHover(_)
-        | Message::SplitLeave
-        | Message::SplitReset(_)
-        | Message::SplitNudge(..)
-        | Message::PaneMoved(_)
-        | Message::PaneReleased
+        | Message::Split(_)
         | Message::JumpToHead
         | Message::JumpToWip
         | Message::JumpToCommit(_)
@@ -735,7 +732,9 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
             let index = state.file_cursor;
             quiet(open_diff(state, index))
         }
-        Area::SidebarSplit | Area::DetailSplit => quiet(Task::none()),
+        Area::SidebarSplit | Area::DetailSplit | Area::UnstagedSplit | Area::CommitBoxSplit => {
+            quiet(Task::none())
+        }
     }
 }
 
@@ -794,7 +793,9 @@ fn move_cursor(state: &mut State, delta: isize) -> Task<Message> {
             state.file_cursor = step(state.file_cursor, delta, len);
             Task::none()
         }
-        Area::SidebarSplit | Area::DetailSplit => Task::none(),
+        Area::SidebarSplit | Area::DetailSplit | Area::UnstagedSplit | Area::CommitBoxSplit => {
+            Task::none()
+        }
     }
 }
 
@@ -927,9 +928,6 @@ fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
     }
     if state.actions.menu.is_some() {
         state.actions.menu = None;
-        return quiet(Task::none());
-    }
-    if state.column_drag.take().is_some() {
         return quiet(Task::none());
     }
     if state.filter_focused {

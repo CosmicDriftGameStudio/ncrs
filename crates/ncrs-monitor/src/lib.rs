@@ -10,11 +10,13 @@ mod keys;
 mod kill;
 mod layout;
 mod message;
+mod panes;
 mod sampler;
 mod snapshot;
 mod space_hint;
 mod state;
 mod status;
+mod task_columns;
 mod tasks;
 mod units;
 mod update;
@@ -26,6 +28,7 @@ pub use drives::DriveProbe;
 pub use keys::{monitor_key, KeyFacts, MonitorKey};
 pub use layout::visible_rows;
 pub use message::MonitorMessage;
+pub use panes::{SavedPanes, Split};
 pub use sampler::Depth;
 pub use snapshot::{
     CpuInfo, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, Snapshot, TaskCounts, TaskRow,

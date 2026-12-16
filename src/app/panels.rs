@@ -1,5 +1,6 @@
 use crate::app::*;
 use crate::messages::MenuMessage;
+use ncrs_config::panes::PaneKey;
 
 /// Where a shell command of this panel runs. A path inside an archive is no
 /// directory a process can start in, so it runs in the folder the archive
@@ -457,6 +458,7 @@ impl App {
                 || self.compare.marks(PanelSide::Left).is_some(),
             visible_rows: self.visible_rows,
             window_size: self.window_size,
+            left_panel_width: self.files_left_saved(),
             modifiers: self.modifiers,
             is_context_click: ncrs_files::ctx::is_context_click(self.modifiers),
             pointer,
@@ -613,10 +615,26 @@ impl App {
             .collect()
     }
 
+    /// The width the user dragged the left file panel to.
+    pub(in crate::app) fn files_left_saved(&self) -> Option<u16> {
+        self.saved_pane_size(PaneKey::FilesLeft)
+    }
+
+    /// The width of the panel on `side` as shown now, also while the bar is dragged.
+    pub(in crate::app) fn panel_side_width(&self, side: PanelSide) -> f32 {
+        ncrs_files::panes::panel_width(
+            &self.panels.split,
+            side,
+            self.window_size.width,
+            self.files_left_saved(),
+        )
+    }
+
     /// What the panels asked for because it reaches outside the panels.
     fn run_panel_action(&mut self, action: ncrs_files::Action) -> Task<Message> {
         use ncrs_files::Action;
         match action {
+            Action::PaneResized(resized) => self.save_pane_size(PaneKey::FilesLeft, resized.size),
             Action::Load { side, path, select } => {
                 self.end_mail_preview_on(side);
                 self.load(side, path, select)
@@ -777,6 +795,7 @@ impl App {
             }
             Action::ColumnsChanged { side, columns } => self.panel_columns_changed(side, columns),
             Action::ColumnWidth { column, width } => self.panel_column_resized(column, width),
+            Action::ColumnWidthReset { column } => self.panel_column_width_reset(column),
             Action::SameColumnsInBoth(same) => self.panel_columns_same_in_both(same),
             Action::RestoreColumnDefaults(side) => self.panel_column_defaults_restored(side),
             Action::OpenColumnSettings => self.open_column_settings(),

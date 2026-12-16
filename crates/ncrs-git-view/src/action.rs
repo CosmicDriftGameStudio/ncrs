@@ -2,9 +2,10 @@
 
 use std::path::PathBuf;
 
-use ncrs_ui_kit::git_rows::CommitColumns;
+use ncrs_ui_kit::git_rows::CommitColumn;
 
-use crate::panes::PaneWidths;
+use crate::panes::Split;
+use ncrs_ui_kit::splitter::Resized;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -22,9 +23,10 @@ pub enum Action {
     /// the app remembers them.
     FoldsChanged { root: PathBuf, folded: Vec<String> },
     /// The commit columns were dragged to these widths; the app remembers them.
-    ColumnsResized(CommitColumns),
-    /// The sidebar or the detail pane was dragged or keyed to another width; the app remembers it.
-    PanesResized(PaneWidths),
+    ColumnResized(Resized<CommitColumn>),
+    /// The sidebar or the detail pane was dragged or keyed to another width, or
+    /// reset to the standard (`None`); the app remembers it.
+    PaneResized(Resized<Split>),
     /// Show the repository at this folder in a Git tab of its own.
     OpenRepository(PathBuf),
     /// These worktree folders were deleted: their tabs go and the lists read again.

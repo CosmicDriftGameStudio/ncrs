@@ -46,11 +46,22 @@ pub const TAB_ARROW: f32 = 32.0;
 pub const ICON: f32 = 14.0;
 /// The gap between two columns of a list of rows.
 pub const COLUMN_GAP: f32 = 12.0;
+/// The narrowest a column of a list is dragged to.
+pub const COLUMN_MIN: f32 = 40.0;
 
 /// The header of the Git tab and of the repository list, the two pickers in it.
 pub const PICKER_HEADER: f32 = 52.0;
-/// The bar between two panes that can be dragged.
-pub const SPLITTER: f32 = 5.0;
+/// The room of the bar between two panes that can be dragged, in the layout
+/// along the axis of the panes.
+pub const SPLITTER: f32 = 9.0;
+/// The part of that room the bar draws: a thin line at rest, a purple bar
+/// while hovered or dragged.
+pub const SPLITTER_BAR: f32 = 5.0;
+/// What the middle of three panes in a row keeps at least while the panes at
+/// its sides are dragged wider.
+pub const MIDDLE_MIN_COLUMNS: f32 = 320.0;
+/// The same for panes that lie above each other.
+pub const MIDDLE_MIN_ROWS: f32 = 120.0;
 /// The detail pane of the Git tab, one and a half side panes.
 pub const DETAIL_PANE: f32 = 450.0;
 /// A row of the repository list.
@@ -72,11 +83,11 @@ pub const SIZE_ROW: f32 = 40.0;
 pub const SIZE_NAME_PORTION: u16 = 10;
 /// The share of the reason or the result at the right of a size row.
 pub const SIZE_REASON_PORTION: u16 = 8;
-/// The shares of name, folder and result in a result row: the result words get the room the
-/// folder column does not need.
-pub const SIZE_RESULT_NAME_PORTION: u16 = 8;
-pub const SIZE_RESULT_FOLDER_PORTION: u16 = 10;
-pub const SIZE_RESULT_REASON_PORTION: u16 = 13;
+/// The shares of name, folder and result in a result row: the name and the folder get the room,
+/// the short result words keep the rest.
+pub const SIZE_RESULT_NAME_PORTION: u16 = 12;
+pub const SIZE_RESULT_FOLDER_PORTION: u16 = 12;
+pub const SIZE_RESULT_REASON_PORTION: u16 = 7;
 /// The height of the bar that shows how a drive is filled.
 pub const STACKED_BAR: f32 = 14.0;
 /// The share of the check of a size row; its text wraps instead of being cut.
@@ -111,3 +122,5 @@ pub const MATRIX_LABEL: f32 = 250.0;
 pub const MATRIX_STATE: f32 = 160.0;
 /// The column of the button at the end of a row of a table of agreements.
 pub const MATRIX_ACTION: f32 = 134.0;
+/// The line that says what an action on several repositories came to.
+pub const RESULT_BANNER: f32 = 36.0;

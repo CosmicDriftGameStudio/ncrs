@@ -248,6 +248,7 @@ fn attachment<'a>(
             columns: ColumnLayout {
                 columns: &ATTACHMENT_COLUMNS,
                 widths: &[],
+                dragged: None,
                 date_format: DateFormat::Iso,
                 size_format: SizeFormat::Readable,
                 lang: ctx.lang,
@@ -341,7 +342,7 @@ fn attachment<'a>(
                 .spacing(spacing::M)
                 .align_y(alignment::Vertical::Center),
             )
-            .padding([spacing::M, spacing::XL])
+            .padding([spacing::HEAD_GAP, spacing::PAGE_INSET])
             .width(Length::Fill),
         );
     }
@@ -397,7 +398,7 @@ fn gone<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> 
     }
     Some(
         container(line)
-            .padding([spacing::M, spacing::XL])
+            .padding([spacing::HEAD_GAP, spacing::PAGE_INSET])
             .width(Length::Fill)
             .into(),
     )
@@ -407,7 +408,7 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let Some(item) = state.current() else {
         return container(kit::dim(ctx.lang.text(Msg::MailViewPreviewEmpty), palette))
-            .padding(spacing::L)
+            .padding(spacing::PAGE_INSET)
             .into();
     };
     let folder = folder_line(state, ctx);
@@ -417,7 +418,6 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .or(item.sent_at);
     let date = stamp_with_weekday(sent, ctx.lang);
     let mut page = Column::new().push(head(state, ctx, &date, &folder));
-    page = page.push(theme::horizontal_rule(palette.border_inactive));
     if let Some(band) = band(state, ctx) {
         page = page.push(band);
     }

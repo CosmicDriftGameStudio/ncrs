@@ -102,14 +102,19 @@ pub fn row_into_view<T: Send + 'static>(scroll_id: &'static str, row_id: &'stati
     })
 }
 
-struct WindowBounds {
+/// The container a page is drawn in, below the bar of the tabs.
+pub const PAGE_ID: &str = "page";
+
+struct PageBounds {
     scroll: Id,
     row: Id,
+    page: Id,
+    page_top: f32,
     scrolled: f32,
     row_bounds: Option<Rectangle>,
 }
 
-impl Operation<Option<Rectangle>> for WindowBounds {
+impl Operation<Option<Rectangle>> for PageBounds {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<Option<Rectangle>>)) {
         operate(self);
     }
@@ -117,6 +122,9 @@ impl Operation<Option<Rectangle>> for WindowBounds {
     fn container(&mut self, id: Option<&Id>, bounds: Rectangle) {
         if id == Some(&self.row) {
             self.row_bounds = Some(bounds);
+        }
+        if id == Some(&self.page) {
+            self.page_top = bounds.y;
         }
     }
 
@@ -135,18 +143,21 @@ impl Operation<Option<Rectangle>> for WindowBounds {
 
     fn finish(&self) -> Outcome<Option<Rectangle>> {
         Outcome::Some(self.row_bounds.map(|row| Rectangle {
-            y: row.y - self.scrolled,
+            y: row.y - self.scrolled - self.page_top,
             ..row
         }))
     }
 }
 
-/// Where the container `row_id` in the scrollable `scroll_id` lies in the window now, scrolled
-/// as it is; `None` when there is no such row.
-pub fn row_in_window(scroll_id: &'static str, row_id: &'static str) -> Task<Option<Rectangle>> {
-    iced::advanced::widget::operate(WindowBounds {
+/// Where the container `row_id` in the scrollable `scroll_id` lies now, scrolled as it is, from
+/// the top of the container [`PAGE_ID`] or of the window without one; `None` when there is no
+/// such row.
+pub fn row_in_page(scroll_id: &'static str, row_id: &'static str) -> Task<Option<Rectangle>> {
+    iced::advanced::widget::operate(PageBounds {
         scroll: Id::new(scroll_id),
         row: Id::new(row_id),
+        page: Id::new(PAGE_ID),
+        page_top: 0.0,
         scrolled: 0.0,
         row_bounds: None,
     })

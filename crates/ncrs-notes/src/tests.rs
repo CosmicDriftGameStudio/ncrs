@@ -14,6 +14,11 @@ use crate::{flush_now, notes_key, update, Action, Ctx, Message, Mode, State};
 
 const CTX: Ctx = Ctx {
     lang: Language::English,
+    window_width: 1200.0,
+    panes: crate::SavedPanes {
+        sidebar: None,
+        preview: None,
+    },
 };
 
 fn write(root: &Path, relative: &str, text: &str) {

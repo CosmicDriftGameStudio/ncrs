@@ -179,6 +179,8 @@ pub enum SortingMessage {
     /// Presses "+ Ziel…" when the keyboard is on it, saves otherwise.
     Enter,
     Save,
+    /// Saves the source and opens its plan with what lies there already.
+    SaveAndPlan,
     ShowPlan,
     /// The source of a one-off filing with what the disk says of its volume.
     PlanSource {

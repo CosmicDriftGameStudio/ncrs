@@ -480,10 +480,9 @@ pub fn plan_panel<'a>(
     kit::panel_frame(
         column![
             container(pane_scroll(SCROLL_ID, rows))
-                .padding(spacing::L)
+                .padding(spacing::PANE_INSET)
                 .height(Length::Fill),
-            theme::horizontal_rule(palette.border_inactive),
-            container(footer_line).padding(spacing::M),
+            container(footer_line).padding([spacing::M, spacing::PANE_INSET]),
         ],
         palette,
     )

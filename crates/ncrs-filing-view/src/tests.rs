@@ -22,11 +22,13 @@ use ncrs_intake::{
     canonical_path, LocationTransfer, OnNoText, OnSeveralTargets, SortSource, SortTarget,
 };
 use ncrs_ui_kit::palette::ThemePreset;
+use ncrs_ui_kit::splitter::{Direction, SplitMessage, Step};
 use tempfile::TempDir;
 
 use crate::decide::{decide_once, decide_questions, Decided};
 use crate::footer::figures;
 use crate::left::what_happens;
+use crate::panes::Bar;
 use crate::run::{carry_answer, carry_out, Duplicates, RunProgress};
 use crate::tree::{tree_items, Item};
 use crate::{
@@ -149,6 +151,8 @@ impl Setup {
             mail_server: None,
             mail_accounts: Vec::new(),
             explanation_hidden: false,
+            window_width: 1740.0,
+            saved_left: None,
         }
     }
 
@@ -168,6 +172,8 @@ impl Setup {
         let mut state = State {
             session: Some(Session::new(self.source(), true)),
             mail: None,
+            split: Default::default(),
+            bar_has_focus: false,
         };
         self.plan_again(&mut state);
         state
@@ -202,6 +208,8 @@ impl Setup {
         let mut state = State {
             session: Some(Session::new(self.source(), false)),
             mail: None,
+            split: Default::default(),
+            bar_has_focus: false,
         };
         let message = Message::Planned {
             session: session(&state).id,
@@ -317,6 +325,8 @@ fn without_the_index_the_tab_says_so() {
         mail_server: None,
         mail_accounts: Vec::new(),
         explanation_hidden: false,
+        window_width: 1740.0,
+        saved_left: None,
     };
     let _none = open(&mut state, setup.source(), true, &ctx);
     assert_eq!(
@@ -353,6 +363,8 @@ fn the_plan_of_another_session_is_dropped() {
     let mut state = State {
         session: Some(Session::new(setup.source(), true)),
         mail: None,
+        split: Default::default(),
+        bar_has_focus: false,
     };
     let message = Message::Planned {
         session: session(&state).id + 1,
@@ -890,4 +902,73 @@ fn rows_decided_so_far_show_before_the_plan_is_done() {
     };
     send(&mut state, failed, &setup.ctx());
     assert!(!session(&state).planned);
+}
+
+fn press(key: Key, modifiers: Modifiers, state: &State) -> Option<Message> {
+    filing_key(&key, modifiers, key_facts(state))
+}
+
+#[test]
+fn tab_gives_the_keys_to_the_handle_and_escape_takes_them_back() {
+    let setup = setup();
+    one_of_each(&setup);
+    let mut state = setup.planned();
+    let ctx = setup.ctx();
+    let tab = Key::Named(Named::Tab);
+    assert!(matches!(
+        press(tab, Modifiers::empty(), &state),
+        Some(Message::ToggleBar)
+    ));
+    assert!(send(&mut state, Message::ToggleBar, &ctx).is_none());
+    assert!(state.bar_has_focus);
+
+    let arrow = press(Key::Named(Named::ArrowRight), Modifiers::empty(), &state);
+    let Some(Message::Split(SplitMessage::Nudge(Bar::Between, Step::Fine, Direction::Wider))) =
+        arrow
+    else {
+        panic!("an arrow moves the handle by a fine step, got {arrow:?}");
+    };
+    assert!(matches!(
+        press(Key::Named(Named::Home), Modifiers::empty(), &state),
+        Some(Message::Split(SplitMessage::Reset(Bar::Between)))
+    ));
+
+    send(&mut state, Message::QuestionLeave, &ctx);
+    assert!(!state.bar_has_focus);
+}
+
+#[test]
+fn without_the_handle_the_arrows_stay_with_the_rows() {
+    let setup = setup();
+    one_of_each(&setup);
+    let state = setup.planned();
+    assert!(!matches!(
+        press(Key::Named(Named::ArrowRight), Modifiers::empty(), &state),
+        Some(Message::Split(_))
+    ));
+}
+
+#[test]
+fn a_click_on_a_file_takes_the_keys_from_the_bar() {
+    let setup = setup();
+    one_of_each(&setup);
+    let ctx = setup.ctx();
+    let mut state = setup.planned();
+    send(&mut state, Message::ToggleBar, &ctx);
+    assert!(state.bar_has_focus);
+    send(&mut state, Message::Select(PathBuf::from("a.txt")), &ctx);
+    assert!(!state.bar_has_focus);
+}
+
+#[test]
+fn the_first_escape_closes_an_open_question_even_after_the_bar_had_the_keys() {
+    let setup = setup();
+    one_of_each(&setup);
+    let ctx = setup.ctx();
+    let mut state = setup.planned();
+    send(&mut state, Message::ToggleBar, &ctx);
+    send(&mut state, Message::Ask(PathBuf::from("both.txt")), &ctx);
+    assert!(question_is_open(&state));
+    send(&mut state, Message::QuestionLeave, &ctx);
+    assert!(!question_is_open(&state));
 }

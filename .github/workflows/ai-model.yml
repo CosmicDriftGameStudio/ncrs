@@ -196,6 +196,9 @@ jobs:
       - name: Install the Vulkan SDK
         uses: jakoch/install-vulkan-sdk-action@188c1d3f81ee2c59e9b082f97b4baed622accd96 # v1.8.0
         with:
+          # Fixed: the cached llama.cpp build links against the folder of this
+          # version and fails with LNK1181 once another one is installed.
+          vulkan_version: 1.4.363.1
           install_runtime: false
           cache: true
           stripdown: true

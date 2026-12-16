@@ -6,14 +6,15 @@ use std::path::{Path, PathBuf};
 use iced::widget::{column, container, mouse_area};
 use iced::{Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::format::{date_text, local_time, DateFormat};
+use ncrs_ui_kit::column_grip::ColumnGrips;
+use ncrs_ui_kit::format::{date_text, fit_end, local_time, DateFormat};
 use ncrs_ui_kit::git_state::{outcome_mark, outcome_mark_inked};
 use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::repo_row::{
-    path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, BranchTag, RepoColumns,
-    RepoRow,
+    path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, BranchTag, RepoColumn,
+    RepoColumns, RepoRow,
 };
 use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
@@ -21,7 +22,8 @@ use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::ctx::ViewCtx;
 use crate::message::Message;
-use crate::resize::remembered;
+use crate::panes::Layout;
+use crate::resize::{pane_of, shown_widths};
 use crate::rows::{name_of, Group, GroupKey, Row, RowKind};
 use crate::state::State;
 use crate::summary::Reading;
@@ -30,19 +32,17 @@ use crate::update::LIST_ID;
 /// The widest a location gets before its start is cut.
 const LOCATION_CHARS: usize = 52;
 
-/// The remembered widths, or those of the drag that runs.
-/// Beside the clean-up there is only room for the branch and the standing.
+/// The widths at rest, or those of the drag that runs.
 fn columns(state: &State, ctx: ViewCtx<'_>) -> RepoColumns {
-    let beside_cleanup = state.cleanup.is_some();
-    let base = state
-        .column_drag
-        .map_or_else(|| remembered(ctx.settings), |drag| drag.current);
-    RepoColumns {
-        location: !beside_cleanup,
-        changes: if beside_cleanup { 0.0 } else { base.changes },
-        fetched: if beside_cleanup { 0.0 } else { base.fetched },
-        ..base
-    }
+    let cleanup_room = Layout::of(state, ctx.window, ctx.panes).cleanup_room();
+    let shown = shown_widths(ctx.settings, ctx.window.width, cleanup_room);
+    RepoColumn::ALL
+        .into_iter()
+        .find(|column| state.split.is_dragged(*column))
+        .map_or(shown, |column| {
+            let pane = pane_of(column, ctx.settings, ctx.window.width, cleanup_room);
+            shown.with(column, state.split.size_of(column, pane))
+        })
 }
 
 /// What a repository could lose; none when nothing or not known yet.
@@ -252,9 +252,13 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         all_checked(state),
         Some(Message::AllToggled),
         cleanable_title,
-        Some(Box::new(Message::ResizePressed)),
+        Some(ColumnGrips {
+            state: &state.split,
+            map: &Message::Split,
+            lang: ctx.lang,
+        }),
     ))
-    .padding(Padding::from([0.0, spacing::XXL]));
+    .padding(Padding::from([0.0, spacing::PAGE_INSET]));
     let cursor = state.cursor();
     let groups = state.groups();
     let body: Element<'a, Message> = if groups.is_empty() {
@@ -263,7 +267,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             font_size::BODY,
             ctx.palette.dim_text,
         ))
-        .padding(spacing::XXL)
+        .padding(spacing::PAGE_INSET)
         .into()
     } else {
         column(
@@ -279,24 +283,44 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         page_scroll_tracked_padded(
             LIST_ID,
             body,
-            Padding::from([0.0, spacing::XXL]),
+            Padding::from([0.0, spacing::PAGE_INSET]),
             Message::ListScrolled
         ),
-        footnote(is_run, ctx),
+        footnote(is_run, state, ctx),
     ]
     .height(Length::Fill)
     .into()
 }
 
-fn footnote<'a>(is_run: bool, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+/// The note under the list, cut with `…` where the list is too narrow for it.
+fn footnote<'a>(is_run: bool, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     if is_run {
         return iced::widget::Space::new().into();
     }
-    container(page_line(
-        ctx.lang.text(Msg::ReposCleanableNote),
+    let list_width = ctx.window.width
+        - Layout::of(state, ctx.window, ctx.panes)
+            .cleanup_room()
+            .unwrap_or(0.0);
+    let full = ctx.lang.text(Msg::ReposCleanableNote);
+    let shown = fit_end(
+        full,
+        list_width - 2.0 * spacing::PAGE_INSET,
         font_size::SMALL,
-        ctx.palette.dim_text,
-    ))
-    .padding(Padding::from([spacing::M, spacing::XXL]))
-    .into()
+    );
+    let plain = page_line(shown.clone(), font_size::SMALL, ctx.palette.dim_text);
+    let line = if shown == full {
+        plain
+    } else {
+        kit::tooltip(
+            plain,
+            full.to_owned(),
+            iced::widget::tooltip::Position::Top,
+            ctx.palette,
+        )
+    };
+    container(line)
+        .padding(Padding::from([spacing::M, spacing::PAGE_INSET]))
+        .width(Length::Fill)
+        .clip(true)
+        .into()
 }

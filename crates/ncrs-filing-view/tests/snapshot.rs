@@ -198,9 +198,15 @@ mod ui_tests {
     }
 
     fn picture_in(session: Session, lang: Language, image: &str) {
+        picture_saved(session, lang, image, None);
+    }
+
+    fn picture_saved(session: Session, lang: Language, image: &str, saved_left: Option<u16>) {
         let state = State {
             session: Some(session),
             mail: None,
+            split: Default::default(),
+            bar_has_focus: false,
         };
         let palette = ThemePreset::Cosmic.palette();
         let ctx = ViewCtx {
@@ -209,6 +215,7 @@ mod ui_tests {
             window: WINDOW,
             home: Path::new("/home/anna"),
             explanation_hidden: true,
+            saved_left,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {
@@ -235,6 +242,18 @@ mod ui_tests {
         let mut session = session(true);
         session.marked_link = Some(1);
         picture(session, "tests/snapshots/filing-plan-cosmic");
+    }
+
+    #[test]
+    fn filing_plan_with_the_handle_far_right_picture() {
+        let mut session = session(true);
+        session.marked_link = Some(1);
+        picture_saved(
+            session,
+            Language::German,
+            "tests/snapshots/filing-plan-wide-left-cosmic",
+            Some(1100),
+        );
     }
 
     #[test]

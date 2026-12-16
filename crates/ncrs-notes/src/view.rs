@@ -2,21 +2,22 @@
 
 use std::path::Path;
 
-use iced::widget::{column, container, mouse_area, responsive, row, stack};
-use iced::{alignment, Element, Length, Point};
+use iced::widget::{column, container, mouse_area, row};
+use iced::{alignment, Element, Length, Padding, Point};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::kit::{button, segmented, text_area, text_field, Tone};
 use ncrs_ui_kit::markdown_view::markdown_view;
-use ncrs_ui_kit::page_scroll::page_scroll;
+use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::page_text::{page_heading, page_line};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::popup_menu::{popup_layer, popup_menu, PopupEntry, RightPress};
-use ncrs_ui_kit::theme::{self, font_size, size, spacing};
+use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
+use ncrs_ui_kit::theme::{font_size, size, spacing};
+use ncrs_ui_kit::titled_area::{titled_area, AreaKind};
 use ncrs_ui_kit::tree_list::{
-    result_row, tree_row_with_lock, tree_scroll, ResultRow, TreeRow, LIST_INSET, ROW_OVERHEAD,
-    TREE_INDENT,
+    result_row, tree_row_with_lock, ResultRow, TreeRow, ROW_OVERHEAD, TREE_INDENT,
 };
 use ncrs_user_verify::Check;
 
@@ -25,15 +26,16 @@ use crate::ctx::ViewCtx;
 use crate::manage::menu_entries;
 use crate::manage_view::question;
 use crate::message::{Message, Mode};
+use crate::panes::{preview_width, sidebar_width, Focus, Layout, Split};
 use crate::secure::denied_text;
 use crate::state::State;
 use crate::store::{Kind, Note};
 use crate::tree::RowKey;
 
 /// Where the first row of the sidebar tree starts below the notes tab: the
-/// search field, the buttons, the rule and the padding of the list. Measured
+/// edge of the pane, the search field, the buttons and the head gap. Measured
 /// from the drawn page, as the layout is made of widgets, not of numbers.
-pub const SIDEBAR_ROWS_TOP: f32 = 72.0;
+pub const SIDEBAR_ROWS_TOP: f32 = 75.0;
 
 /// The ids of the fields, for the focus tasks.
 pub const SEARCH_ID: &str = "notes-search";
@@ -42,13 +44,24 @@ pub const RENAME_ID: &str = "notes-rename";
 const TREE_ID: &str = "notes-tree";
 const NOTE_ID: &str = "notes-note";
 
-const SIDEBAR_WIDTH: f32 = size::SIDE_PANE;
-/// From this width of the note pane the editor and the rendered note sit side by side.
-const SPLIT_MIN_WIDTH: f32 = 1100.0;
+/// The margin the tree keeps at its sides: the rows bring `CELL_PADDING_X` of their own, so the
+/// fold mark stands where the search field starts.
+const TREE_SIDE: f32 = spacing::PANE_INSET - spacing::CELL_PADDING_X;
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>, new_note_key: &str) -> Element<'a, Message> {
     let palette = ctx.palette;
     let hint = match (state.searching(), state.editing()) {
+        _ if state.focus != Focus::Tree => fill_template(
+            ctx.lang.text(Msg::SplitterStatus),
+            &[(
+                "{escape}",
+                ctx.lang.text(if state.editing() {
+                    Msg::SplitterEscapeText
+                } else {
+                    Msg::SplitterEscapeBack
+                }),
+            )],
+        ),
         (_, true) => ctx.lang.text(Msg::NotesStatusEdit).to_owned(),
         (true, false) => ctx.lang.text(Msg::NotesStatusSearch).to_owned(),
         (false, false) => fill_template(
@@ -65,9 +78,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>, new_note_key: &str) -> Eleme
         line,
         right: None,
     };
+    let list_width = sidebar_width(state, ctx.window.width, ctx.panes);
     let body = row![
-        container(sidebar(state, ctx)).width(SIDEBAR_WIDTH),
-        theme::vertical_rule(palette.border_inactive),
+        container(sidebar(state, ctx, list_width)).width(list_width),
+        bar_between(Split::Sidebar, state, ctx),
         container(note_pane(state, ctx)).width(Length::Fill),
     ]
     .height(Length::Fill);
@@ -83,10 +97,26 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>, new_note_key: &str) -> Eleme
     .width(Length::Fill)
     .height(Length::Fill)
     .into();
-    match question(state, ctx).or_else(|| context_menu(state, ctx)) {
-        Some(layer) => stack![page, layer].into(),
-        None => page,
-    }
+    with_split_layer(
+        page,
+        &state.split,
+        Message::Split,
+        question(state, ctx).or_else(|| context_menu(state, ctx)),
+        ctx.lang,
+        palette,
+    )
+}
+
+fn bar_between<'a>(split: Split, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    handle(
+        &state.split,
+        split,
+        Axis::Columns,
+        state.focus == Focus::Bar(split),
+        Message::Split,
+        ctx.lang,
+        ctx.palette,
+    )
 }
 
 /// The menu of the row that was pressed with the right button or the menu
@@ -118,7 +148,7 @@ fn context_menu<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Me
     ))
 }
 
-fn sidebar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+fn sidebar<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Message> {
     let palette = ctx.palette;
     let search = text_field(
         ctx.lang.text(Msg::NotesSearchPlaceholder),
@@ -146,18 +176,23 @@ fn sidebar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let list = if state.searching() {
         hits(state, ctx)
     } else {
-        tree(state, ctx)
+        tree(state, ctx, width)
     };
-    column![
-        container(column![search, buttons].spacing(spacing::XS)).padding(spacing::M),
-        theme::horizontal_rule(palette.border_inactive),
-        tree_scroll(TREE_ID, list),
-    ]
-    .height(Length::Fill)
-    .into()
+    titled_area(
+        column![search, buttons].spacing(spacing::XS),
+        move |area_margin| {
+            let list_margin = Padding {
+                left: TREE_SIDE,
+                right: TREE_SIDE,
+                ..area_margin
+            };
+            page_scroll_padded(TREE_ID, list, list_margin)
+        },
+        AreaKind::Pane,
+    )
 }
 
-fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Message> {
     let empty_hint = match (state.loaded, state.rows().is_empty()) {
         (false, _) => Some(Msg::NotesLoading),
         (true, true) => Some(Msg::NotesEmpty),
@@ -169,10 +204,11 @@ fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             font_size::BODY,
             ctx.palette.dim_text,
         ))
-        .padding(spacing::M)
+        .padding(spacing::CELL_PADDING_X)
         .into();
     }
     let rows = state.rows().into_iter().map(|entry| {
+        let mut whole_path = None;
         let label = match &entry.key {
             RowKey::Folder(folder) => folder
                 .file_name()
@@ -183,7 +219,12 @@ fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 .note(path)
                 .map(|note| match &note.kind {
                     Kind::File { file, .. } => {
-                        path_fitted_to_row(&path_below_home(file, ctx.home), entry.depth)
+                        let below_home = path_below_home(file, ctx.home);
+                        let fitted = path_fitted_to_row(&below_home, entry.depth, width);
+                        if fitted != below_home {
+                            whole_path = Some(below_home);
+                        }
+                        fitted
                     }
                     Kind::Topic => note.title.clone(),
                 })
@@ -214,7 +255,16 @@ fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             }),
             ctx.palette,
         );
-        Element::from(mouse_area(row).on_right_press(Message::OpenMenu(key)))
+        let row_with_menu = Element::from(mouse_area(row).on_right_press(Message::OpenMenu(key)));
+        match whole_path {
+            Some(path) => ncrs_ui_kit::kit::tooltip(
+                row_with_menu,
+                path,
+                iced::widget::tooltip::Position::Bottom,
+                ctx.palette,
+            ),
+            None => row_with_menu,
+        }
     });
     column(rows).into()
 }
@@ -232,9 +282,9 @@ fn path_below_home(file: &Path, home: &Path) -> String {
 
 /// The path cut in the middle to fit the row, so the file name stays visible
 /// where the row is too narrow.
-fn path_fitted_to_row(path: &str, depth: usize) -> String {
-    let room = SIDEBAR_WIDTH - 2.0 * LIST_INSET - ROW_OVERHEAD - TREE_INDENT * depth as f32;
-    format::fit_middle(path, room, font_size::BODY)
+fn path_fitted_to_row(path: &str, depth: usize, width: f32) -> String {
+    let room = width - 2.0 * TREE_SIDE - ROW_OVERHEAD - TREE_INDENT * depth as f32;
+    format::fit_path_or_name_middle(path, room, font_size::BODY)
 }
 
 fn place(note: &Note, ctx: ViewCtx<'_>) -> String {
@@ -258,7 +308,7 @@ fn hits<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             font_size::BODY,
             ctx.palette.dim_text,
         ))
-        .padding(spacing::M)
+        .padding(spacing::CELL_PADDING_X)
         .into();
     }
     let rows = state
@@ -289,7 +339,7 @@ fn note_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             font_size::BODY,
             palette.dim_text,
         ))
-        .padding(spacing::XXL)
+        .padding(spacing::PAGE_INSET)
         .into();
     };
     if state.is_locked(note) {
@@ -315,7 +365,7 @@ fn note_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     ]
     .spacing(spacing::XS);
     let mut head = row![titles, container("").width(Length::Fill)]
-        .spacing(spacing::M)
+        .spacing(spacing::HEAD_GAP)
         .align_y(alignment::Vertical::Center);
     if matches!(note.kind, Kind::File { .. }) {
         head = head.push(button(
@@ -340,37 +390,35 @@ fn note_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         true,
         palette,
     ));
-    let content: Element<'a, Message> = match state.mode {
-        Mode::View => rendered(state, palette),
-        Mode::Edit => responsive(move |room| {
-            let editor = container(text_area(
-                &state.editor,
-                EDITOR_ID,
-                Message::Edited,
-                palette,
-            ))
-            .padding([0.0, spacing::XXL])
-            .height(Length::Fill);
-            if room.width >= SPLIT_MIN_WIDTH {
-                row![
-                    editor.width(Length::FillPortion(1)),
-                    theme::vertical_rule(palette.border_inactive),
-                    container(rendered(state, palette)).width(Length::FillPortion(1)),
-                ]
-                .into()
-            } else {
-                editor.into()
+    let layout = Layout::of(state, ctx.window.width, ctx.panes);
+    let preview_width = preview_width(state, ctx.window.width, ctx.panes);
+    titled_area(
+        head,
+        move |margin| match state.mode {
+            Mode::View => rendered(state, palette, margin),
+            Mode::Edit => {
+                let editor = container(text_area(
+                    &state.editor,
+                    EDITOR_ID,
+                    Message::Edited,
+                    palette,
+                ))
+                .padding(margin)
+                .height(Length::Fill);
+                if layout.preview_is_shown() {
+                    row![
+                        editor.width(Length::Fill),
+                        bar_between(Split::Preview, state, ctx),
+                        container(rendered(state, palette, margin)).width(preview_width),
+                    ]
+                    .into()
+                } else {
+                    editor.into()
+                }
             }
-        })
-        .into(),
-    };
-    column![
-        container(head).padding([spacing::L, spacing::XXL]),
-        theme::horizontal_rule(palette.border_inactive),
-        content,
-    ]
-    .height(Length::Fill)
-    .into()
+        },
+        AreaKind::Page,
+    )
 }
 
 /// What stands where an encrypted note would be shown while the key is not in memory.
@@ -395,7 +443,7 @@ fn locked_page<'a>(state: &State, note: &'a Note, ctx: ViewCtx<'a>) -> Element<'
             palette,
         ),
     ]
-    .spacing(spacing::L);
+    .spacing(spacing::SECTION_GAP);
     if let Some(denied) = &state.unlock_denied {
         page = page.push(page_line(
             denied_text(denied, ctx.lang),
@@ -403,14 +451,13 @@ fn locked_page<'a>(state: &State, note: &'a Note, ctx: ViewCtx<'a>) -> Element<'
             palette.error,
         ));
     }
-    container(page).padding(spacing::XXL).into()
+    container(page).padding(spacing::PAGE_INSET).into()
 }
 
-fn rendered<'a>(state: &'a State, palette: &'a Palette) -> Element<'a, Message> {
-    page_scroll(
+fn rendered<'a>(state: &'a State, palette: &'a Palette, margin: Padding) -> Element<'a, Message> {
+    page_scroll_padded(
         NOTE_ID,
-        container(markdown_view(&state.items, palette, Message::LinkClicked))
-            .padding([0.0, spacing::XXL])
-            .into(),
+        markdown_view(&state.items, palette, Message::LinkClicked),
+        margin,
     )
 }

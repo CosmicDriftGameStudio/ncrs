@@ -51,6 +51,8 @@ const fn is_list_key(message: &Message) -> bool {
             | Message::SwitchFocus
             | Message::ExtendUp
             | Message::ExtendDown
+            | Message::ExtendLeft
+            | Message::ExtendRight
             | Message::PageUp
             | Message::PageDown
             | Message::First

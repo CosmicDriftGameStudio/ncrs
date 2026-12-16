@@ -246,7 +246,7 @@ fn document_row<'a>(
                 picker::highlighted(&name, &[], selected, room, palette),
                 picker::highlighted_dim(&folder, &[], selected, folder_room, palette),
             ]
-            .spacing(spacing::SECTION_GAP)
+            .spacing(spacing::M)
         )
         .width(Length::Fill),
         picker::highlighted_dim(mark, &[], selected, mark_chars.max(1), palette),

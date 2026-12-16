@@ -3968,9 +3968,21 @@
     },
     {
       "key": "activity_page.view_rules",
-      "context": "Label of the second switch button on the activity page: the rules that file mail. {count} is how many rules there are.",
-      "en": "Rules ({count})",
-      "de": "Regeln ({count})"
+      "context": "Label of the second switch button on the activity page: the rules that file mail, not the ones for folders. {count} is how many mail rules there are.",
+      "en": "Mail rules ({count})",
+      "de": "Mail-Regeln ({count})"
+    },
+    {
+      "key": "activity_page.watched",
+      "context": "Line at the top of the activity page: the folders and mailboxes Hermes watches. {names} is a list of their names.",
+      "en": "Watched: {names}",
+      "de": "Überwacht: {names}"
+    },
+    {
+      "key": "activity_page.watched_none",
+      "context": "Line at the top of the activity page when Hermes watches no folder and no mailbox. Watch is the name of the choice in the source dialog.",
+      "en": "No source is set to “Watch”: new files and mails stay where they are.",
+      "de": "Keine Quelle steht auf „Überwachen“: Neue Dateien und Mails bleiben, wo sie sind."
     },
     {
       "key": "activity_page.view_switch",
@@ -12391,6 +12403,12 @@
       "de": "Standard wiederherstellen"
     },
     {
+      "key": "column_grip.hint",
+      "context": "Tooltip of the thin line at the edge of a column title in a list header (files, repositories, commits). {column} is the title of the column that the drag changes, as shown in the header. Say that dragging changes the width of that column and that a double click gives it its standard width.",
+      "en": "Drag to change the width of “{column}” · double-click: standard width",
+      "de": "Ziehen ändert die Breite von „{column}“ · Doppelklick: Standardbreite"
+    },
+    {
       "key": "column_type.folder",
       "context": "Value in the Type column of a file panel for a folder. One word, noun.",
       "en": "Folder",
@@ -14427,14 +14445,14 @@
     {
       "key": "notes.status_view",
       "context": "Status line of the notes tab while a note is shown. Takes {key}, the key that starts a new note, spelled for the platform (e.g. ⌘N or Ctrl+N); keep {key} as is. The other keys are written as they are on the keyboard.",
-      "en": "{key} new note · F7 new folder · Shift+F6 rename · F6 move · F8 delete · Enter edits · Esc closes",
-      "de": "{key} neue Notiz · F7 neuer Ordner · Umschalt+F6 umbenennen · F6 verschieben · F8 löschen · Enter bearbeitet · Esc schließt"
+      "en": "{key} new note · F7 new folder · Shift+F6 rename · F6 move · F8 delete · Enter edits · Tab to the handles · Esc closes",
+      "de": "{key} neue Notiz · F7 neuer Ordner · Umschalt+F6 umbenennen · F6 verschieben · F8 löschen · Enter bearbeitet · Tab zu den Griffen · Esc schließt"
     },
     {
       "key": "notes.status_edit",
       "context": "Status line of the notes tab while a note is edited.",
-      "en": "Saves while you type · Esc back to the view",
-      "de": "Speichert beim Tippen · Esc zurück zur Ansicht"
+      "en": "Saves while you type · ⇧Tab to the handles · Esc back to the view",
+      "de": "Speichert beim Tippen · ⇧Tab zu den Griffen · Esc zurück zur Ansicht"
     },
     {
       "key": "notes.status_search",
@@ -14875,12 +14893,6 @@
       "de": "Quellen"
     },
     {
-      "key": "sorting.sources_note",
-      "context": "Filing page of the settings: short note after the heading Sources. Says that Hermes watches the folders and files what arrives.",
-      "en": "are watched",
-      "de": "werden überwacht"
-    },
-    {
       "key": "sorting.add_source",
       "context": "Filing page of the settings: button that opens the dialog for a new source folder. The plus is part of the label; the ellipsis means a dialog follows.",
       "en": "+ Source…",
@@ -15170,9 +15182,9 @@
     },
     {
       "key": "rules.form_stage_with_ok_means",
-      "context": "Beside the switch \"With OK / Automatic\" of the rule dialog, when With OK is on: what that means.",
-      "en": "Hermes only files once you say OK in the plan.",
-      "de": "Hermes legt erst ab, wenn du im Plan OK sagst."
+      "context": "Beside the switch \"With OK / Automatic\" of the rule dialog, when With OK is on: what that means. It is about mail only: files that arrive in a watched folder are always filed without asking.",
+      "en": "Applies to mail: Hermes only files once you say OK in the plan.",
+      "de": "Gilt für Mails: Hermes legt erst ab, wenn du im Plan OK sagst."
     },
     {
       "key": "sorting.try_name_taken",
@@ -15236,9 +15248,21 @@
     },
     {
       "key": "sorting.source_summary",
-      "context": "Filing page of the settings: status on the line of a source. {files} is what happens to the files (move or copy), {no_text} what happens to a file in which no text was found (ask or skip).",
-      "en": "{files} · no text: {no_text}",
-      "de": "{files} · ohne Text: {no_text}"
+      "context": "Filing page of the settings: status on the line of a source. {when} says whether the folder is watched or filed one time, {files} is what happens to the files (move or copy), {no_text} what happens to a file in which no text was found (ask or skip).",
+      "en": "{when} · {files} · no text: {no_text}",
+      "de": "{when} · {files} · ohne Text: {no_text}"
+    },
+    {
+      "key": "sorting.source_watched",
+      "context": "Filing page of the settings: part of the status of a source, Hermes watches the folder and files what arrives. Lower case participle, fills {when} of the status.",
+      "en": "watched",
+      "de": "überwacht"
+    },
+    {
+      "key": "sorting.source_once",
+      "context": "Filing page of the settings: part of the status of a source, the folder is filed one time when the user starts it, nothing is watched. Lower case, fills {when} of the status.",
+      "en": "once",
+      "de": "einmal"
     },
     {
       "key": "sorting.source_move",
@@ -15427,6 +15451,12 @@
       "de": "Plan zeigen"
     },
     {
+      "key": "sorting.save_and_plan",
+      "context": "Main button of the source dialog, when the folder or mailbox was not watched before: saves the source and opens the plan of what lies there already. Nothing is moved yet.",
+      "en": "Save and show plan",
+      "de": "Speichern, Plan zeigen"
+    },
+    {
       "key": "sorting.glob_problem",
       "context": "Source dialog: error under the Include or Exclude field. {pattern} is the file pattern that cannot be used, as the user typed it.",
       "en": "The pattern “{pattern}” is not valid.",
@@ -15470,9 +15500,9 @@
     },
     {
       "key": "sorting.hint_existing_stay",
-      "context": "Source dialog: hint under the choice Watch. Files that are in the folder already are not filed by themselves; they show up in the plan.",
-      "en": "Files that are in the folder already stay; they appear in the plan.",
-      "de": "Was schon im Ordner liegt, bleibt liegen und erscheint im Plan."
+      "context": "Source dialog: hint under the choice Watch, when the folder was not watched before. Files in it now are not filed by themselves; the plan shows them. Files that arrive later are, also the ones that arrived while ncrs was closed.",
+      "en": "Files that are in the folder already are not filed by themselves: you decide about them in the plan. What comes from now on is filed, also what comes while ncrs is closed.",
+      "de": "Was schon im Ordner liegt, wird nicht von selbst einsortiert: Darüber entscheidest du im Plan. Was ab jetzt dazukommt, wird einsortiert, auch wenn es kommt, während ncrs geschlossen ist."
     },
     {
       "key": "sorting.state_paused",
@@ -17714,13 +17744,43 @@
     },
     {
       "key": "splitter.hint",
-      "context": "Tooltip of the thin bar between two panes of a page that can be dragged to change a pane's width.",
-      "en": "Drag to change the width · double-click resets",
-      "de": "Ziehen ändert die Breite · Doppelklick setzt zurück"
+      "context": "Tooltip of the thin handle between two panes of a page that can be dragged to change a pane's width or height.",
+      "en": "Drag to change the size · double-click resets",
+      "de": "Ziehen ändert die Größe · Doppelklick setzt zurück"
+    },
+    {
+      "key": "splitter.status",
+      "context": "Status line while a handle between two panes has the keyboard (Git tab, Notes). Keep the key names as they are on the keyboard. {escape} is what Esc does there: see splitter.escape_closes and splitter.escape_back.",
+      "en": "←→ move the handle by 16 px · ⇧←→ by 64 px · Home standard size · Tab next area · Esc {escape}",
+      "de": "←→ Griff um 16 px · ⇧←→ um 64 px · Pos1 Standardgröße · Tab nächster Bereich · Esc {escape}"
+    },
+    {
+      "key": "splitter.status_rows",
+      "context": "Status line while a handle that lies between two panes above each other (the log under a list) has the keyboard. Keep the key names as they are on the keyboard. {escape} is what Esc does there: see splitter.escape_back.",
+      "en": "↑↓ move the handle by 16 px · ⇧↑↓ by 64 px · Home standard size · Tab next area · Esc {escape}",
+      "de": "↑↓ Griff um 16 px · ⇧↑↓ um 64 px · Pos1 Standardgröße · Tab nächster Bereich · Esc {escape}"
+    },
+    {
+      "key": "splitter.escape_closes",
+      "context": "Ends the sentence of splitter.status: Esc closes the tab. Lower case, no full stop.",
+      "en": "closes",
+      "de": "schließt"
+    },
+    {
+      "key": "splitter.escape_text",
+      "context": "Ends the sentence of splitter.status: Esc goes back from the handle to the text of the note being edited. Lower case, no full stop.",
+      "en": "back to the text",
+      "de": "zurück zum Text"
+    },
+    {
+      "key": "splitter.escape_back",
+      "context": "Ends the sentence of splitter.status: Esc goes back from the handle to the list of the tab. Lower case, no full stop.",
+      "en": "back to the list",
+      "de": "zurück zur Liste"
     },
     {
       "key": "splitter.width",
-      "context": "Small label that follows the mouse while a pane's width is dragged. {width} is the width in pixels. Keep px.",
+      "context": "Small label near the handle while a pane's width or height is dragged. {width} is the width or height in pixels. Keep px.",
       "en": "{width} px",
       "de": "{width} px"
     },
@@ -18091,12 +18151,6 @@
       "de": "Tippen sucht · ↑↓ wählen · Enter bestätigt · Esc schließt die Liste"
     },
     {
-      "key": "git_view.status_splitter",
-      "context": "Git tab: status line while a splitter bar between two panes has the keys. Keep the key names as they are on the keyboard.",
-      "en": "←→ move the bar by 16 px · ⇧←→ by 64 px · Home standard width · Tab next area · Esc closes",
-      "de": "←→ Balken um 16 px · ⇧←→ um 64 px · Pos1 Standardbreite · Tab nächster Bereich · Esc schließt"
-    },
-    {
       "key": "git_view.status_commits_keys",
       "context": "Git tab: status line while the commit list has the keys. {head} jumps to the checked-out commit, {wip} to the local changes, {parent} to the parent commit, {copy} copies the SHA; each is the key as written on the keyboard.",
       "en": "↑↓ choose · Enter to the files · {head} HEAD · {wip} local changes · {parent} parent · {copy} copy SHA · Space mark for compare · ⇧↑↓ select range · Tab next area · / filter · Esc closes",
@@ -18326,9 +18380,9 @@
     },
     {
       "key": "repos.remove",
-      "context": "Button, menu entry and command in the Repos tab: takes a repository, whose folder is gone, off the list.",
+      "context": "Button, menu entry and command in the Repos tab: takes a repository, whose folder is gone, off the list. At most 16 characters: the button sits in a narrow column.",
       "en": "Remove from list",
-      "de": "Aus der Liste entfernen"
+      "de": "Aus Liste nehmen"
     },
     {
       "key": "repos.open",
@@ -21173,6 +21227,30 @@
       "context": "Verb after a key in the status bar of the Platz tab: Tab moves on.",
       "en": "next area",
       "de": "nächster Bereich"
+    },
+    {
+      "key": "settings.key_handle_width",
+      "context": "Verb after the key cap with the left and right arrows in the status bar of the Settings tab while the handle between the page list and the page has the keyboard.",
+      "en": "width",
+      "de": "Breite"
+    },
+    {
+      "key": "settings.key_handle_coarse",
+      "context": "Verb after the key cap Shift plus the left and right arrows in the status bar of the Settings tab while the handle between the page list and the page has the keyboard.",
+      "en": "big step",
+      "de": "großer Schritt"
+    },
+    {
+      "key": "settings.key_handle_reset",
+      "context": "Verb after the key cap Home in the status bar of the Settings tab while the handle between the page list and the page has the keyboard: the handle goes back to its default width.",
+      "en": "default width",
+      "de": "Standardbreite"
+    },
+    {
+      "key": "settings.key_handle_back",
+      "context": "Verb after the key cap Escape in the status bar of the Settings tab while the handle between the page list and the page has the keyboard: the keyboard goes back to the list of pages.",
+      "en": "to the list",
+      "de": "zur Liste"
     },
     {
       "key": "space.key_back",
@@ -24158,9 +24236,9 @@
     },
     {
       "key": "rules.form_stage_automatic_note",
-      "context": "Note under the stage choice when the rule runs by itself.",
-      "en": "Hermes files by itself, without asking.",
-      "de": "Hermes legt von selbst ab, ohne zu fragen."
+      "context": "Note under the stage choice when the rule runs by itself. It is about mail only, like the note for With OK.",
+      "en": "Applies to mail: Hermes files by itself, without asking.",
+      "de": "Gilt für Mails: Hermes legt von selbst ab, ohne zu fragen."
     },
     {
       "key": "rules.mail_moves_to",
@@ -24722,9 +24800,9 @@
     },
     {
       "key": "filing_view.mail_hint_sides",
-      "context": "Right end of the function key line of the filing tab for a mailbox, after the key cap Tab: the key switches between the list of mails (source) and the targets.",
-      "en": "Source / targets",
-      "de": "Quelle / Ziele"
+      "context": "Right end of the function key line of the filing tab for a mailbox, after the key cap Tab: the key gives the keyboard to the handle between the list of mails and the targets, so the arrows change the width.",
+      "en": "Handle",
+      "de": "Griff"
     },
     {
       "key": "filing_view.mail_undo_run",

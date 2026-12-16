@@ -126,6 +126,8 @@ pub struct SourceDialog {
     pub replacing_mail: Option<(String, String)>,
     /// The folder of the source this edits; `None` for a new one.
     pub replacing: Option<PathBuf>,
+    /// The source this edits is watched already.
+    pub was_watched: bool,
     /// What is saved for the folder of the source this edits.
     pub own_volume: Option<bool>,
     pub folder: String,
@@ -139,6 +141,8 @@ pub struct SourceDialog {
     pub focus: SourceField,
     pub folder_check: FolderCheck,
     pub saving: bool,
+    /// The plan of the source opens once it is saved.
+    pub plan_after_save: bool,
     /// The targets there were when the dialog of a new target opened over this
     /// one; the one it writes is told by them.
     pub known_targets: Option<Vec<TargetId>>,
@@ -162,6 +166,7 @@ impl SourceDialog {
             mail_folder: String::new(),
             replacing_mail: None,
             replacing: None,
+            was_watched: false,
             own_volume: None,
             folder: folder
                 .map(|path| path.to_string_lossy().into_owned())
@@ -176,6 +181,7 @@ impl SourceDialog {
             focus: SourceField::Folder,
             folder_check: FolderCheck::Looking,
             saving: false,
+            plan_after_save: false,
             known_targets: None,
         };
         if let Some(setting) = existing {
@@ -201,6 +207,7 @@ impl SourceDialog {
         dialog.exclude.clone_from(&source.exclude);
         dialog.targets.clone_from(&source.targets);
         dialog.watch = source.watch;
+        dialog.was_watched = source.watch;
         dialog.focus = SourceField::MailFolder;
         dialog
     }
@@ -266,6 +273,7 @@ impl SourceDialog {
     fn take_over(&mut self, setting: &SourceSetting) {
         let source = &setting.source;
         self.replacing = Some(source.path.clone());
+        self.was_watched = source.watch;
         self.own_volume = source.own_volume;
         self.include = source.include.clone();
         self.exclude = source.exclude.clone();
@@ -274,6 +282,21 @@ impl SourceDialog {
         self.transfer = source.transfer;
         self.no_text = source.no_text;
         self.several = source.several;
+    }
+
+    /// Saving makes ncrs watch a place it did not watch before: what lies there
+    /// already is not filed by itself.
+    pub fn starts_watching(&self) -> bool {
+        let is_same_place = match self.medium {
+            SourceMedium::Folder => match (&self.folder_check, &self.replacing) {
+                (FolderCheck::Found(now), Some(before)) => now == before,
+                (_, before) => before.is_some(),
+            },
+            SourceMedium::Mailbox => self.replacing_mail.as_ref().is_some_and(|(id, folder)| {
+                self.mail_account.as_ref() == Some(id) && self.mail_folder.trim() == folder
+            }),
+        };
+        self.watch && !(self.was_watched && is_same_place)
     }
 
     pub fn move_focus(&mut self, forward: bool, targets: usize) {
@@ -811,5 +834,33 @@ mod tests {
                 SourceField::When,
             ]
         );
+    }
+
+    #[test]
+    fn only_a_place_that_was_not_watched_before_starts_to_be_watched() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let home = ncrs_intake::canonical_path(dir.path()).expect("home");
+        let elsewhere = home.join("elsewhere");
+        std::fs::create_dir(&elsewhere).expect("folder");
+        let (mut filing, _) = filing_with_target(&home.join("target"));
+        let mut saved = SourceDialog::new(SourceDialogKind::Watched, Some(&home), &filing);
+        look(&mut saved, &home);
+        assert!(saved.starts_watching(), "a new source");
+        for was_watched in [false, true] {
+            saved.watch = was_watched;
+            filing.sources = vec![SourceSetting {
+                source: saved.source(&home),
+                paused: None,
+            }];
+            let mut draft = SourceDialog::new(SourceDialogKind::Watched, Some(&home), &filing);
+            look(&mut draft, &home);
+            draft.watch = true;
+            assert_eq!(draft.starts_watching(), !was_watched);
+            draft.folder = elsewhere.to_string_lossy().into_owned();
+            look(&mut draft, &home);
+            assert!(draft.starts_watching(), "another folder");
+            draft.watch = false;
+            assert!(!draft.starts_watching());
+        }
     }
 }

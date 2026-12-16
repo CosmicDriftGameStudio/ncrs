@@ -5,8 +5,7 @@
 use iced::Point;
 use ncrs_core::{Column, PanelSide};
 use ncrs_ui_kit::column_header::{ColumnSpan, HeaderDrag};
-use ncrs_ui_kit::layout::{MAX_COLUMN_WIDTH, MIN_COLUMN_WIDTH};
-use ncrs_ui_kit::theme::spacing;
+use ncrs_ui_kit::splitter::Pane;
 
 use crate::panel_drag::DRAG_THRESHOLD;
 
@@ -28,6 +27,10 @@ pub enum HeaderPhase {
     Resizing {
         start_width: f32,
         width: f32,
+        /// The bounds of the column and which edge follows the pointer.
+        pane: Pane,
+        /// The pointer counted from the panel's edge; `None` until it moved.
+        pointer_x: Option<f32>,
     },
 }
 
@@ -37,19 +40,6 @@ pub struct HeaderPress {
     pub column: Column,
     pub origin: Point,
     pub phase: HeaderPhase,
-}
-
-/// Width of one panel; the same split the app makes of the window.
-pub fn panel_width(window_width: f32) -> f32 {
-    (window_width - spacing::BORDER_WIDTH) / 2.0
-}
-
-/// Where the panel on `side` starts, counted from the left edge of the window.
-pub fn panel_left(side: PanelSide, window_width: f32) -> f32 {
-    match side {
-        PanelSide::Left => 0.0,
-        PanelSide::Right => panel_width(window_width) + spacing::BORDER_WIDTH,
-    }
 }
 
 /// The index among `spans` a title dropped with the pointer at `local_x`
@@ -72,7 +62,13 @@ impl HeaderPress {
         }
     }
 
-    pub fn resizing(side: PanelSide, column: Column, origin: Point, start_width: f32) -> Self {
+    pub fn resizing(
+        side: PanelSide,
+        column: Column,
+        origin: Point,
+        start_width: f32,
+        pane: Pane,
+    ) -> Self {
         Self {
             side,
             column,
@@ -80,14 +76,15 @@ impl HeaderPress {
             phase: HeaderPhase::Resizing {
                 start_width,
                 width: start_width,
+                pane,
+                pointer_x: None,
             },
         }
     }
 
     /// The pointer moved to `position`. `spans` are the shown columns of the
-    /// panel as they lie now.
-    pub fn moved_to(&mut self, position: Point, spans: &[ColumnSpan], window_width: f32) {
-        let left = panel_left(self.side, window_width);
+    /// panel as they lie now; `left` is where the panel starts in the window.
+    pub fn moved_to(&mut self, position: Point, spans: &[ColumnSpan], left: f32) {
         match self.phase {
             HeaderPhase::Pressed => {
                 if self.origin.distance(position) < DRAG_THRESHOLD {
@@ -103,7 +100,7 @@ impl HeaderPress {
                     drop_before: 0,
                     before: None,
                 };
-                self.moved_to(position, spans, window_width);
+                self.moved_to(position, spans, left);
             }
             HeaderPhase::Reordering { grab_offset, .. } => {
                 let local_x = position.x - left;
@@ -115,11 +112,14 @@ impl HeaderPress {
                     before: spans.get(drop_before).map(|span| span.column),
                 };
             }
-            HeaderPhase::Resizing { start_width, .. } => {
+            HeaderPhase::Resizing {
+                start_width, pane, ..
+            } => {
                 self.phase = HeaderPhase::Resizing {
                     start_width,
-                    width: (start_width + position.x - self.origin.x)
-                        .clamp(MIN_COLUMN_WIDTH, MAX_COLUMN_WIDTH),
+                    width: pane.moved(start_width, position.x - self.origin.x),
+                    pane,
+                    pointer_x: Some(position.x - left),
                 };
             }
         }
@@ -138,9 +138,12 @@ impl HeaderPress {
                 ghost_x,
                 drop_before,
             }),
-            HeaderPhase::Resizing { width, .. } => Some(HeaderDrag::Resize {
+            HeaderPhase::Resizing {
+                width, pointer_x, ..
+            } => Some(HeaderDrag::Resize {
                 column: self.column,
                 width,
+                pointer_x,
             }),
         }
     }
@@ -188,6 +191,8 @@ pub fn toggled(columns: &[Column], column: Column) -> Vec<Column> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ncrs_ui_kit::splitter::PaneSide;
+    use ncrs_ui_kit::theme::size;
 
     fn spans() -> Vec<ColumnSpan> {
         let widths = [
@@ -261,11 +266,11 @@ mod tests {
         let spans = spans();
         let mut press =
             HeaderPress::pressed(PanelSide::Left, Column::Size, Point::new(320.0, 10.0));
-        press.moved_to(Point::new(322.0, 10.0), &spans, 1001.0);
+        press.moved_to(Point::new(322.0, 10.0), &spans, 0.0);
         assert_eq!(press.phase, HeaderPhase::Pressed);
         assert_eq!(press.view(), None);
 
-        press.moved_to(Point::new(100.0, 10.0), &spans, 1001.0);
+        press.moved_to(Point::new(100.0, 10.0), &spans, 0.0);
         let HeaderPhase::Reordering {
             grab_offset,
             drop_before,
@@ -283,15 +288,13 @@ mod tests {
     #[test]
     fn the_right_panel_counts_from_its_own_edge() {
         let spans = spans();
-        let window = 1001.0;
-        let left = panel_left(PanelSide::Right, window);
-        assert_eq!(left, 501.0);
+        let left = 501.0;
         let mut press = HeaderPress::pressed(
             PanelSide::Right,
             Column::Size,
             Point::new(left + 320.0, 10.0),
         );
-        press.moved_to(Point::new(left + 450.0, 10.0), &spans, window);
+        press.moved_to(Point::new(left + 450.0, 10.0), &spans, left);
         let Some(HeaderDrag::Reorder { drop_before, .. }) = press.view() else {
             panic!("expected a reorder");
         };
@@ -299,28 +302,62 @@ mod tests {
     }
 
     #[test]
-    fn resizing_follows_the_pointer_within_bounds() {
-        let spans = spans();
+    fn a_grip_at_the_left_edge_grows_the_column_when_the_pointer_goes_left() {
+        let pane = Pane::column(PaneSide::End, 100.0, None, 600.0);
         let mut press = HeaderPress::resizing(
             PanelSide::Left,
             Column::Size,
             Point::new(400.0, 10.0),
             100.0,
+            pane,
         );
-        press.moved_to(Point::new(450.0, 10.0), &spans, 1001.0);
+        press.moved_to(Point::new(350.0, 10.0), &spans(), 0.0);
         assert_eq!(
             press.view(),
             Some(HeaderDrag::Resize {
                 column: Column::Size,
-                width: 150.0
+                width: 150.0,
+                pointer_x: Some(350.0)
             })
         );
-        press.moved_to(Point::new(0.0, 10.0), &spans, 1001.0);
+        press.moved_to(Point::new(-5000.0, 10.0), &spans(), 0.0);
         assert_eq!(
             press.view(),
             Some(HeaderDrag::Resize {
                 column: Column::Size,
-                width: MIN_COLUMN_WIDTH
+                width: 600.0,
+                pointer_x: Some(-5000.0)
+            })
+        );
+    }
+
+    #[test]
+    fn resizing_follows_the_pointer_within_bounds() {
+        let spans = spans();
+        let pane = Pane::column(PaneSide::Start, 100.0, None, 600.0);
+        let mut press = HeaderPress::resizing(
+            PanelSide::Left,
+            Column::Size,
+            Point::new(400.0, 10.0),
+            100.0,
+            pane,
+        );
+        press.moved_to(Point::new(450.0, 10.0), &spans, 0.0);
+        assert_eq!(
+            press.view(),
+            Some(HeaderDrag::Resize {
+                column: Column::Size,
+                width: 150.0,
+                pointer_x: Some(450.0)
+            })
+        );
+        press.moved_to(Point::new(0.0, 10.0), &spans, 0.0);
+        assert_eq!(
+            press.view(),
+            Some(HeaderDrag::Resize {
+                column: Column::Size,
+                width: size::COLUMN_MIN,
+                pointer_x: Some(0.0)
             })
         );
     }

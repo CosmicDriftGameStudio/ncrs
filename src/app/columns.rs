@@ -145,6 +145,11 @@ impl App {
         self.save_columns(columns)
     }
 
+    pub(in crate::app) fn panel_column_width_reset(&mut self, column: Column) -> Task<Message> {
+        let columns = columns_page::without_column_width(&self.columns, column);
+        self.save_columns(columns)
+    }
+
     pub(in crate::app) fn panel_columns_same_in_both(&mut self, same: bool) -> Task<Message> {
         let columns = columns_page::edited(
             &self.columns,

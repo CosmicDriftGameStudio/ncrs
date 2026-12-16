@@ -4,8 +4,11 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_intake::LocationTransfer;
 
+use ncrs_ui_kit::splitter::{key_message, Axis, PaneSide};
+
 use crate::mail::MailMessage;
 use crate::message::Message;
+use crate::panes::Bar;
 use crate::state::State;
 
 /// What the keys read of the state of the tab.
@@ -26,6 +29,8 @@ pub struct KeyFacts {
     pub mail_question: bool,
     /// The mail at the bar has a taken name to answer: the digits choose.
     pub mail_taken: bool,
+    /// The bar between the halves has the keys.
+    pub bar: bool,
 }
 
 pub fn key_facts(state: &State) -> KeyFacts {
@@ -38,6 +43,7 @@ pub fn key_facts(state: &State) -> KeyFacts {
             mail_undo: mail.last_run.is_some() && !mail.is_busy(),
             mail_question: !mail.questions.is_empty(),
             mail_taken: mail.selected_asks_taken() && !mail.is_busy(),
+            bar: state.bar_has_focus,
             ..KeyFacts::default()
         };
     }
@@ -54,6 +60,7 @@ pub fn key_facts(state: &State) -> KeyFacts {
             mail_undo: false,
             mail_question: false,
             mail_taken: false,
+            bar: state.bar_has_focus,
         })
 }
 
@@ -70,11 +77,21 @@ pub fn filing_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<Me
     if facts.renaming {
         return None;
     }
-    if facts.mail_undo && modifiers == Modifiers::COMMAND && key.as_ref() == Key::Character("z") {
-        return Some(Message::Mail(MailMessage::Undo));
+    if matches!(key.as_ref(), Key::Named(Named::Tab))
+        && (modifiers.is_empty() || modifiers == Modifiers::SHIFT)
+        && (facts.bar || !facts.mail_question)
+    {
+        return Some(Message::ToggleBar);
     }
     if facts.mail_question && modifiers.is_empty() && key.as_ref() == Key::Character("a") {
         return Some(Message::Mail(MailMessage::Automatic(true)));
+    }
+    if facts.bar {
+        return key_message(Bar::Between, Axis::Columns, PaneSide::Start, key, modifiers)
+            .map(Message::Split);
+    }
+    if facts.mail_undo && modifiers == Modifiers::COMMAND && key.as_ref() == Key::Character("z") {
+        return Some(Message::Mail(MailMessage::Undo));
     }
     if facts.mail_taken && modifiers.is_empty() {
         if let Some(at) = digit_link(key) {
@@ -126,5 +143,31 @@ fn question_key(key: &Key) -> Option<Message> {
         Key::Named(Named::ArrowDown) => Some(Message::QuestionNext),
         Key::Named(Named::Space) => Some(Message::QuestionToggleMarked),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_question_about_a_rule_is_answered_and_tab_leaves_while_the_bar_has_the_keys() {
+        let facts = KeyFacts {
+            session: true,
+            mail: true,
+            mail_question: true,
+            bar: true,
+            ..KeyFacts::default()
+        };
+        let pressed = |key: Key| filing_key(&key, Modifiers::empty(), facts);
+        assert_eq!(
+            pressed(Key::Character("a".into())),
+            Some(Message::Mail(MailMessage::Automatic(true)))
+        );
+        assert_eq!(pressed(Key::Named(Named::Tab)), Some(Message::ToggleBar));
+        assert!(matches!(
+            pressed(Key::Named(Named::ArrowRight)),
+            Some(Message::Split(_))
+        ));
     }
 }

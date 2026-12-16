@@ -18,7 +18,7 @@ mod ui_tests {
         BranchInfo, ChangeKind, ChangedFile, CommitDetail, GraphRow, Log, LogCommit, RefKind,
         RefLabel, RefsOverview, WorktreeInfo,
     };
-    use ncrs_git_view::{update, view, Ctx, Message, PaneWidths, State, ViewCtx};
+    use ncrs_git_view::{update, view, Ctx, Message, SavedPanes, State, ViewCtx};
     use ncrs_i18n::Language;
     use ncrs_ui_kit::format::DateFormat;
     use ncrs_ui_kit::git_rows::CommitColumns;
@@ -209,7 +209,7 @@ mod ui_tests {
             date_format: DateFormat::Iso,
             window: size,
             columns: CommitColumns::STANDARD,
-            panes: PaneWidths::STANDARD,
+            panes: SavedPanes::NONE,
             home: Path::new("/Users/marc"),
             keys: &ncrs_git_view::GitKeys::default(),
             keymap: &ncrs_config::keymap::Keymap::default(),

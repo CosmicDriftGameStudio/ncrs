@@ -10,9 +10,10 @@ use crate::layout::MENU_WIDTH;
 use crate::palette::{Palette, ThemePreset};
 use crate::popup_menu::{popup_menu_rows_in, MenuRow, PopupEntry};
 use crate::section_head::{section_head, SectionHead};
-use crate::splitter::{splitter, width_label, SplitterMessages};
+use crate::splitter::{handle, size_label, Axis, Pane, PaneSide, SplitMessage, SplitState};
 use crate::theme::git::SplitterLook;
-use crate::theme::{font_size, spacing};
+use crate::theme::{font_size, size, spacing};
+use crate::titled_area::{titled_area, AreaKind};
 
 type Cell<'a> = Element<'a, ()>;
 
@@ -35,18 +36,46 @@ fn pane<'a>(title: &str, width: f32, p: &Palette) -> Cell<'a> {
     .into()
 }
 
+const GALLERY_PANE: Pane = Pane {
+    axis: Axis::Columns,
+    side: PaneSide::Start,
+    min: 100.0,
+    default: 130.0,
+    room: 600.0,
+    taken: 0.0,
+    middle_min: size::MIDDLE_MIN_COLUMNS,
+    saved: None,
+};
+
+/// A bar in the state `look` stands for.
+fn bar_in(look: SplitterLook) -> SplitState<u8> {
+    let mut state = SplitState::default();
+    match look {
+        SplitterLook::Idle => {}
+        SplitterLook::Hovered => drop(state.update(SplitMessage::Hover(1), |_| GALLERY_PANE)),
+        SplitterLook::Dragged => drop(state.update(SplitMessage::Pressed(1), |_| GALLERY_PANE)),
+    }
+    state
+}
+
+fn bar_of<'a>(look: SplitterLook, axis: Axis, has_focus: bool, p: &Palette) -> Cell<'a> {
+    handle(
+        &bar_in(look),
+        1,
+        axis,
+        has_focus,
+        |_| (),
+        Language::English,
+        p,
+    )
+}
+
 fn splitter_state<'a>(label: &str, look: SplitterLook, has_focus: bool, p: &Palette) -> Cell<'a> {
-    let messages = SplitterMessages {
-        press: (),
-        reset: (),
-        hover: (),
-        leave: (),
-    };
-    let bar = splitter(look, has_focus, messages, Language::English, p);
+    let bar = bar_of(look, Axis::Columns, has_focus, p);
     let shown: Cell<'a> = if look == SplitterLook::Dragged {
         stack![
             row![pane("Commits", 130.0, p), bar, pane("Detail", 130.0, p)],
-            container(width_label(420.0, Language::English, p))
+            container(size_label(420.0, Language::English, p))
                 .padding([spacing::M, 0.0])
                 .width(Length::Fill)
                 .align_x(alignment::Horizontal::Center)
@@ -60,6 +89,31 @@ fn splitter_state<'a>(label: &str, look: SplitterLook, has_focus: bool, p: &Pale
     column![kit::dim(label.to_owned(), p), shown]
         .spacing(spacing::XS)
         .into()
+}
+
+fn lying_splitter_state<'a>(
+    label: &str,
+    look: SplitterLook,
+    has_focus: bool,
+    p: &Palette,
+) -> Cell<'a> {
+    let pane = |title: &str| {
+        container(text(title.to_owned()).size(font_size::ROW))
+            .padding(spacing::M)
+            .width(260.0)
+            .height(44.0)
+    };
+    column![
+        kit::dim(label.to_owned(), p),
+        column![
+            pane("Commits"),
+            bar_of(look, Axis::Rows, has_focus, p),
+            pane("Detail")
+        ],
+    ]
+    .spacing(spacing::XS)
+    .width(260.0)
+    .into()
 }
 
 #[test]
@@ -77,6 +131,23 @@ fn the_splitter_looks_the_same() {
     ]
     .padding(spacing::XXL);
     matches_picture("splitter", Size::new(1180.0, 180.0), content.into());
+}
+
+#[test]
+fn the_lying_splitter_looks_the_same() {
+    let p = palette();
+    let content = column![
+        row![
+            lying_splitter_state("ruhig", SplitterLook::Idle, false, &p),
+            lying_splitter_state("Maus darüber", SplitterLook::Hovered, false, &p),
+            lying_splitter_state("ziehen", SplitterLook::Dragged, false, &p),
+            lying_splitter_state("Fokus", SplitterLook::Idle, true, &p),
+        ]
+        .spacing(spacing::XXL),
+        Space::new().height(Length::Fill),
+    ]
+    .padding(spacing::XXL);
+    matches_picture("splitter-rows", Size::new(1180.0, 150.0), content.into());
 }
 
 fn head<'a>(title: &'a str, count: usize, open: bool, has_focus: bool, p: &Palette) -> Cell<'a> {
@@ -209,4 +280,29 @@ fn the_menu_with_a_submenu_looks_the_same() {
     // The last menu is at the right edge: its submenu folds to the left.
     let content: Cell<'_> = stack![at(16.0, false), at(340.0, true), at(1380.0, true)].into();
     matches_picture("submenu", window, content);
+}
+
+fn titled<'a>(kind: AreaKind, title: &str, id: &'static str, p: &Palette) -> Cell<'a> {
+    let rows = column((0..14).map(|number| {
+        let line: Cell<'a> = kit::dim(format!("feat/branch-number-{number}"), p);
+        line
+    }))
+    .spacing(spacing::XS);
+    let area = titled_area(
+        crate::page_text::page_heading(title, p),
+        move |margin| crate::page_scroll::page_scroll_padded(id, rows.into(), margin),
+        kind,
+    );
+    container(area).width(380.0).height(Length::Fill).into()
+}
+
+#[test]
+fn the_titled_area_looks_the_same() {
+    let p = palette();
+    let content = row![
+        titled(AreaKind::Pane, "Pane: 16 px", "gallery-pane", &p),
+        crate::theme::vertical_rule(p.border_inactive),
+        titled(AreaKind::Page, "Page: 24 px", "gallery-page", &p),
+    ];
+    matches_picture("titled-area", Size::new(781.0, 300.0), content.into());
 }

@@ -293,6 +293,13 @@ pub(in crate::app) fn key_bindings_key(
 /// The keys the rows of the tab take; Escape is `InputState`'s, which sees it
 /// also when a text field has captured it.
 fn settings_focus_key(key: &Key, modifiers: Modifiers) -> Option<FocusKey> {
+    if modifiers == Modifiers::SHIFT {
+        return match key.as_ref() {
+            Key::Named(Named::ArrowLeft) => Some(FocusKey::CoarseLeft),
+            Key::Named(Named::ArrowRight) => Some(FocusKey::CoarseRight),
+            _ => None,
+        };
+    }
     if !modifiers.is_empty() {
         return None;
     }
@@ -303,6 +310,7 @@ fn settings_focus_key(key: &Key, modifiers: Modifiers) -> Option<FocusKey> {
         Key::Named(Named::ArrowRight) => Some(FocusKey::Right),
         Key::Named(Named::Enter) => Some(FocusKey::Press),
         Key::Named(Named::Space) => Some(FocusKey::Space),
+        Key::Named(Named::Home) => Some(FocusKey::Home),
         _ => None,
     }
 }
@@ -424,7 +432,7 @@ pub(in crate::app) fn monitor_page_key(
         dialog_open: prompt.monitor_dialog,
         menu_open: prompt.monitor_menu,
         drive_focused: prompt.monitor_drive_focused,
-        drives_listed: prompt.monitor_drives_listed,
+        bar_focused: prompt.monitor_bar_focused,
         context_menu_pressed: bound == Some(KeyAction::ContextMenu.message()),
         bound_untyped: bound.as_ref().is_some_and(is_page_spanning)
             && is_not_typed_by_text_field(key, key_modifiers),

@@ -29,6 +29,15 @@ pub fn update(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     match message {
+        SettingsMessage::Split(bar) => {
+            if let Some(state) = settings.page.as_mut() {
+                let pane = crate::panes::nav_pane(ctx.window_width, ctx.nav_width);
+                if let Some(resized) = state.split.update(bar, |_| pane) {
+                    actions.push(Action::PaneResized(resized));
+                }
+            }
+            Task::none()
+        }
         SettingsMessage::Toggle if settings.page.is_some() => {
             leave_page(settings, ctx, close_settings)
         }
@@ -396,7 +405,9 @@ fn written(
 ) -> Task<Message> {
     match result {
         Ok(config) => {
-            settings.failure = None;
+            if !change.is_view_state() {
+                settings.failure = None;
+            }
             let mut keeping = Task::none();
             if let (SettingChange::MailAccounts(kept), Some(state)) =
                 (&change, settings.page.as_ref())

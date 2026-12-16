@@ -9,8 +9,9 @@ use ncrs_ui_kit::layout::ROW_HEIGHT;
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::kill::{KillFailure, KillTarget};
-use crate::layout::{visible_rows, ROWS_TOP};
+use crate::layout::{rows_top, visible_rows};
 use crate::message::MonitorMessage;
+use crate::panes::{move_focus, takes_the_keys_back, Layout};
 use crate::sampler::{Depth, Sampler};
 use crate::snapshot::{Snapshot, TaskRow};
 use crate::state::{program_folder, Failure, KillDialog, Menu, MenuEntry, SharedSampler, State};
@@ -29,7 +30,12 @@ pub fn tick_every(state: &State) -> Option<Duration> {
 
 pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome {
     use MonitorMessage as M;
-    let visible = visible_rows(ctx.window_size.height);
+    if takes_the_keys_back(&message) {
+        state.bar_focus = None;
+    }
+    let layout = Layout::new(ctx.window_size, ctx.panes);
+    let top_band = layout.top_height(state);
+    let visible = visible_rows(ctx.window_size.height, top_band);
     if matches!(message, M::Move(_) | M::PageMove(_) | M::First | M::Last) {
         state.last_navigation = Some(ctx.now);
     }
@@ -95,6 +101,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         }
         M::SelectRow(pid) => {
             state.menu = None;
+            state.drive_focus = None;
             if let Some(row) = row_of(state, pid) {
                 state.put_cursor_on_row(row);
             }
@@ -175,7 +182,8 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
                     .saturating_sub(state.window.offset(state.order.len(), visible));
                 let at = iced::Point::new(
                     ctx.window_size.width / 3.0,
-                    (ROWS_TOP + ROW_HEIGHT * (row as f32 + 1.0)).min(ctx.window_size.height),
+                    (rows_top(top_band) + ROW_HEIGHT * (row as f32 + 1.0))
+                        .min(ctx.window_size.height),
                 );
                 open_menu(state, task, at, ctx);
             }
@@ -215,13 +223,22 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         M::OpenDrive(folder) => open_drive(state, folder),
         M::AskWhyDiskFull => (Task::none(), Some(Action::AskWhyDiskFull)),
         M::OpenSpace => (Task::none(), Some(Action::AskWhyDiskFull)),
-        M::DriveFocus => {
-            state.drive_focus = match state.drive_focus {
-                Some(_) => None,
-                None if state.drives_to_show().is_empty() => None,
-                None => Some(0),
-            };
+        M::NextStop => {
+            move_focus(state, true);
             none()
+        }
+        M::PreviousStop => {
+            move_focus(state, false);
+            none()
+        }
+        M::Split(moved) => {
+            let resized = state.split.update(moved, |split| layout.pane(split));
+            let rows = visible_rows(ctx.window_size.height, layout.top_height(state));
+            state
+                .window
+                .ensure_visible(state.cursor_index, state.order.len(), rows);
+            keep_command_offset_in_range(state, rows);
+            (Task::none(), resized.map(Action::PaneResized))
         }
         M::DriveMove(by) => {
             let last = state.drives_to_show().len().saturating_sub(1);
@@ -314,6 +331,7 @@ fn close(state: &mut State) -> Outcome {
     state.filter_focused = false;
     state.drive_rows = None;
     state.drive_focus = None;
+    state.bar_focus = None;
     state.release_if_idle();
     (release_focus(), Some(Action::Closed))
 }
@@ -323,6 +341,7 @@ fn escape(state: &mut State) -> Outcome {
     if state.kill_dialog.take().is_some()
         || state.menu.take().is_some()
         || state.drive_focus.take().is_some()
+        || state.bar_focus.take().is_some()
     {
         none()
     } else if state.filter_focused {

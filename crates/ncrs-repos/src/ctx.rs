@@ -10,9 +10,14 @@ use ncrs_i18n::Language;
 use ncrs_ui_kit::palette::Palette;
 
 use crate::keys::ReposKeys;
+use crate::panes::SavedPanes;
+
+/// The window a tab that remembers nothing is in.
+const STANDARD_WINDOW_WIDTH: f32 = 1740.0;
+const STANDARD_WINDOW_HEIGHT: f32 = 1130.0;
 
 /// What `update` reads from the app.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Ctx {
     pub lang: Language,
     /// `[repos]` of the config.
@@ -28,6 +33,12 @@ pub struct Ctx {
     pub sandbox_roots: Option<Vec<PathBuf>>,
     /// The repositories shown in a Git tab right now.
     pub open_roots: Vec<PathBuf>,
+    /// The width of the window, for how wide a column may be dragged.
+    pub window_width: f32,
+    /// The height of the window, for how high the log may be dragged.
+    pub window_height: f32,
+    /// The sizes of the clean-up pane and the log the user dragged to.
+    pub panes: SavedPanes,
 }
 
 impl Ctx {
@@ -42,6 +53,9 @@ impl Ctx {
             actions_available: true,
             sandbox_roots: None,
             open_roots: Vec::new(),
+            window_width: STANDARD_WINDOW_WIDTH,
+            window_height: STANDARD_WINDOW_HEIGHT,
+            panes: SavedPanes::default(),
         }
     }
 }
@@ -69,4 +83,6 @@ pub struct ViewCtx<'a> {
     pub actions_available: bool,
     /// `[repos]` of the config: the column widths.
     pub settings: &'a ReposSettings,
+    /// The sizes of the clean-up pane and the log the user dragged to.
+    pub panes: SavedPanes,
 }

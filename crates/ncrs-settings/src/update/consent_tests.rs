@@ -78,6 +78,8 @@ impl World {
             git_shortcuts: Vec::new(),
             mail_secrets: Arc::new(ncrs_mail::InMemoryMailSecrets::new()),
             services: services(),
+            window_width: 1200.0,
+            nav_width: None,
         };
         let (task, actions) = update(&mut self.settings, Message::Settings(message), &ctx);
         (task.units(), actions)

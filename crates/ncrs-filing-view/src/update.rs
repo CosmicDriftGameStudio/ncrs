@@ -17,7 +17,7 @@ use crate::ctx::Ctx;
 use crate::decide::{decide, Decided};
 use crate::folders::{list_target_folders, read_existing};
 use crate::left::link_of;
-use crate::mail;
+use crate::mail::{self, MailMessage};
 use crate::message::Message;
 use crate::question::Question;
 use crate::run::{carry_answer, carry_out, file_name, problems, Carried, Duplicates, RunProgress};
@@ -63,6 +63,7 @@ pub fn open(state: &mut State, source: SortSource, once: bool, ctx: &Ctx) -> Tas
         return Task::none();
     }
     crate::state::stop(state);
+    state.bar_has_focus = false;
     state.mail = None;
     let mut session = Session::new(source, once);
     // What is known is shown at once; the rest is read after that.
@@ -89,7 +90,55 @@ fn decide_when_idle(session: &mut Session, ctx: &Ctx) -> Task<Message> {
     decide_again(session, false, ctx)
 }
 
+/// Only the keys of the bar and of an open question and what arrives on its own leave the keys
+/// on the bar. Any other message is a click or an action of the page itself, so the keys follow
+/// it; a list of the clicks would miss the next button.
+fn takes_the_keys_back(message: &Message) -> bool {
+    !matches!(
+        message,
+        Message::Split(_)
+            | Message::ToggleBar
+            | Message::Tick
+            | Message::Planned { .. }
+            | Message::RulesChanged
+            | Message::QuestionToggleMarked
+            | Message::QuestionNext
+            | Message::QuestionPrevious
+            | Message::QuestionLeave
+            | Message::FoldersListed(..)
+            | Message::ExistingRead(..)
+            | Message::Carried(..)
+            | Message::Answered(..)
+            | Message::Mail(
+                MailMessage::Planned { .. }
+                    | MailMessage::Ran(..)
+                    | MailMessage::RunUndone(_)
+                    | MailMessage::RereadDone(..)
+                    | MailMessage::SetBlocked(_)
+            )
+    )
+}
+
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
+    if let Message::Split(bar) = message {
+        let pane = crate::panes::left_pane(ctx.window_width, ctx.saved_left);
+        let resized = state.split.update(bar, |_| pane);
+        return (Task::none(), resized.map(Action::PaneResized));
+    }
+    if takes_the_keys_back(&message) {
+        state.bar_has_focus = false;
+    }
+    match message {
+        Message::ToggleBar => {
+            state.bar_has_focus = !state.bar_has_focus;
+            return nothing();
+        }
+        Message::QuestionLeave if state.bar_has_focus && !crate::state::question_is_open(state) => {
+            state.bar_has_focus = false;
+            return nothing();
+        }
+        _ => {}
+    }
     if state.mail.is_some() {
         return mail::update(state, message, ctx);
     }
@@ -744,6 +793,7 @@ fn cancel(state: &mut State) -> Step {
         }
     }
     crate::state::stop(state);
+    state.bar_has_focus = false;
     state.session = None;
     (Task::none(), Some(Action::Close))
 }

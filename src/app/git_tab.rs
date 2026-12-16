@@ -4,8 +4,9 @@
 use crate::app::update::git_repository_of;
 use crate::app::*;
 use crate::messages::{GitFileView, GitTabId};
+use ncrs_config::panes::PaneKey;
 use ncrs_git_view::Action as Ask;
-use ncrs_ui_kit::git_rows::CommitColumns;
+use ncrs_ui_kit::git_rows::{CommitColumn, CommitColumns};
 use std::path::{Path, PathBuf};
 
 impl App {
@@ -18,6 +19,8 @@ impl App {
                 .unwrap_or_default(),
             columns: self.git_columns(),
             panes: self.git_panes(),
+            window_width: self.window_size.width,
+            window_height: self.page_size().height,
             repositories: self.git_known_repositories(),
             pull_default: self.git_pull_default(),
             modifiers: self.modifiers,
@@ -47,10 +50,14 @@ impl App {
             .collect()
     }
 
-    /// The panes the user dragged to; the standard widths where none were.
-    fn git_panes(&self) -> ncrs_git_view::PaneWidths {
-        let settings = &self.git_view_settings;
-        ncrs_git_view::PaneWidths::saved(settings.sidebar_width, settings.detail_width)
+    /// The panes the user dragged to; none where the standard size holds.
+    fn git_panes(&self) -> ncrs_git_view::SavedPanes {
+        ncrs_git_view::SavedPanes {
+            sidebar: self.saved_pane_size(PaneKey::GitSidebar),
+            detail: self.saved_pane_size(PaneKey::GitDetail),
+            unstaged: self.saved_pane_size(PaneKey::GitUnstaged),
+            commit_box: self.saved_pane_size(PaneKey::GitCommitBox),
+        }
     }
 
     /// The commit columns the user dragged to; the standard width where none was.
@@ -79,7 +86,7 @@ impl App {
             lang: self.lang,
             palette: &self.palette,
             date_format: self.columns.date_format,
-            window: self.window_size,
+            window: self.page_size(),
             columns: self.git_columns(),
             panes: self.git_panes(),
             home: &self.home,
@@ -96,7 +103,10 @@ impl App {
             }
             None => Space::new().into(),
         };
-        container(content).width(Length::Fill).height(Length::Fill)
+        container(content)
+            .id(ncrs_ui_kit::row_scroll::PAGE_ID)
+            .width(Length::Fill)
+            .height(Length::Fill)
     }
 
     /// "Open Git view": shows the tab for the repository the cursor or the
@@ -239,13 +249,14 @@ impl App {
                     .with_folded(&folds_key(&root), folded);
                 self.save_git_view(changed)
             }
-            Ask::PanesResized(widths) => {
-                let changed = ncrs_config::git_view::GitViewSettings {
-                    sidebar_width: Some(widths.sidebar),
-                    detail_width: Some(widths.detail),
-                    ..self.git_view_settings.clone()
+            Ask::PaneResized(resized) => {
+                let key = match resized.id {
+                    ncrs_git_view::Split::Sidebar => PaneKey::GitSidebar,
+                    ncrs_git_view::Split::Detail => PaneKey::GitDetail,
+                    ncrs_git_view::Split::Unstaged => PaneKey::GitUnstaged,
+                    ncrs_git_view::Split::CommitBox => PaneKey::GitCommitBox,
                 };
-                self.save_git_view(changed)
+                self.save_pane_size(key, resized.size)
             }
             Ask::OpenRepository(root) => self.open_git_tab_at(root),
             Ask::WorktreesRemoved(folders) => {
@@ -254,31 +265,28 @@ impl App {
                 }
                 Task::none()
             }
-            Ask::ColumnsResized(columns) => {
-                let changed = ncrs_config::git_view::GitViewSettings {
-                    author_width: Some(columns.author),
-                    date_width: Some(columns.date),
-                    sha_width: Some(columns.sha),
-                    ..self.git_view_settings.clone()
-                };
+            Ask::ColumnResized(resized) => {
+                let mut changed = self.git_view_settings.clone();
+                match resized.id {
+                    CommitColumn::Author => changed.author_width = resized.size,
+                    CommitColumn::Date => changed.date_width = resized.size,
+                    CommitColumn::Sha => changed.sha_width = resized.size,
+                }
                 self.save_git_view(changed)
             }
         }
     }
 
-    /// Takes `settings` at once and writes them to the config, one write after
-    /// the other with the other settings.
-    fn save_git_view(&mut self, settings: ncrs_config::git_view::GitViewSettings) -> Task<Message> {
+    /// Takes `settings` at once and writes them to the config.
+    pub(in crate::app) fn save_git_view(
+        &mut self,
+        settings: ncrs_config::git_view::GitViewSettings,
+    ) -> Task<Message> {
         if settings == self.git_view_settings {
             return Task::none();
         }
-        self.git_view_settings = settings.clone();
-        if self.config_path.is_none() {
-            return Task::none();
-        }
-        self.update_settings(ncrs_settings::message::SettingsMessage::Change(
-            ncrs_settings::message::SettingChange::GitView(settings),
-        ))
+        self.git_view_settings = settings;
+        self.write_git_view()
     }
 }
 

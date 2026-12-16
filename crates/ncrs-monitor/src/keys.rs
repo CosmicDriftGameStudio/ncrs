@@ -2,8 +2,10 @@
 
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use ncrs_ui_kit::splitter::{key_message, Axis, PaneSide};
 
 use crate::message::MonitorMessage;
+use crate::panes::Split;
 use crate::state::{State, KILL_OFFERED};
 use crate::tasks::TaskColumn;
 
@@ -27,8 +29,8 @@ pub struct KeyFacts {
     pub bound_untyped: bool,
     /// The drive list has the cursor.
     pub drive_focused: bool,
-    /// The page shows a drive list that Tab can reach.
-    pub drives_listed: bool,
+    /// The handle that has the keys, when one has.
+    pub bar_focused: Option<Split>,
 }
 
 impl KeyFacts {
@@ -40,7 +42,7 @@ impl KeyFacts {
             context_menu_pressed,
             bound_untyped,
             drive_focused: state.drive_focus.is_some(),
-            drives_listed: !state.drives_to_show().is_empty(),
+            bar_focused: state.bar_focus,
         }
     }
 }
@@ -52,6 +54,45 @@ fn is_letter(key: &Key, letter: &str) -> bool {
 /// Cmd+F on a Mac, Ctrl+F elsewhere.
 fn is_find(key: &Key, modifiers: Modifiers) -> bool {
     modifiers == Modifiers::COMMAND && is_letter(key, "f")
+}
+
+fn bar_key(
+    split: Split,
+    key: &Key,
+    modifiers: Modifiers,
+) -> Option<ncrs_ui_kit::splitter::SplitMessage<Split>> {
+    let axis = match split {
+        Split::Side => Axis::Columns,
+        Split::Top => Axis::Rows,
+    };
+    key_message(split, axis, PaneSide::Start, key, modifiers)
+}
+
+/// Tab and the keys of whatever the keys are on besides the tasks: a handle or the drive list.
+fn stop_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorKey> {
+    use MonitorMessage as M;
+    if matches!(key.as_ref(), Key::Named(Named::Tab)) {
+        return Some(MonitorKey::Message(if modifiers == Modifiers::SHIFT {
+            M::PreviousStop
+        } else {
+            M::NextStop
+        }));
+    }
+    if let Some(split) = facts.bar_focused {
+        return bar_key(split, key, modifiers)
+            .map(|moved| MonitorKey::Message(M::Split(moved)))
+            .or_else(|| facts.bound_untyped.then_some(MonitorKey::Bound));
+    }
+    if facts.drive_focused {
+        let on_drives = match key.as_ref() {
+            Key::Named(Named::ArrowUp) => Some(M::DriveMove(-1)),
+            Key::Named(Named::ArrowDown) => Some(M::DriveMove(1)),
+            Key::Named(Named::Enter) => Some(M::DriveOpen),
+            _ => None,
+        };
+        return on_drives.map(MonitorKey::Message);
+    }
+    None
 }
 
 pub fn monitor_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorKey> {
@@ -96,19 +137,8 @@ pub fn monitor_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<M
         return message(M::OpenMenuAtCursor);
     }
     if plain && !facts.filter_focused {
-        if facts.drive_focused {
-            let on_drives = match key.as_ref() {
-                Key::Named(Named::ArrowUp) => Some(M::DriveMove(-1)),
-                Key::Named(Named::ArrowDown) => Some(M::DriveMove(1)),
-                Key::Named(Named::Enter) => Some(M::DriveOpen),
-                Key::Named(Named::Tab) => Some(M::DriveFocus),
-                _ => None,
-            };
-            if on_drives.is_some() {
-                return on_drives.map(MonitorKey::Message);
-            }
-        } else if facts.drives_listed && named(Named::Tab) {
-            return message(M::DriveFocus);
+        if let Some(stop) = stop_key(key, modifiers, facts) {
+            return Some(stop);
         }
     }
     if plain {
@@ -173,28 +203,24 @@ mod tests {
 
     #[test]
     fn tab_moves_the_cursor_to_the_drives_and_enter_opens_one() {
-        let on_tasks = KeyFacts {
-            drives_listed: true,
-            ..KeyFacts::default()
-        };
+        let on_tasks = KeyFacts::default();
         let on_drives = KeyFacts {
             drive_focused: true,
-            drives_listed: true,
             ..KeyFacts::default()
         };
         let tab = Key::Named(Named::Tab);
         let enter = Key::Named(Named::Enter);
         assert!(matches!(
             monitor_key(&tab, Modifiers::empty(), on_tasks),
-            Some(MonitorKey::Message(MonitorMessage::DriveFocus))
+            Some(MonitorKey::Message(MonitorMessage::NextStop))
         ));
         assert!(matches!(
             monitor_key(&enter, Modifiers::empty(), on_drives),
             Some(MonitorKey::Message(MonitorMessage::DriveOpen))
         ));
-        assert!(!matches!(
-            monitor_key(&tab, Modifiers::empty(), KeyFacts::default()),
-            Some(MonitorKey::Message(MonitorMessage::DriveFocus))
+        assert!(matches!(
+            monitor_key(&tab, Modifiers::SHIFT, on_drives),
+            Some(MonitorKey::Message(MonitorMessage::PreviousStop))
         ));
     }
 

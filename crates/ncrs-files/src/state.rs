@@ -16,8 +16,10 @@ use crate::mail_box::MailBox;
 use crate::mail_origin::MailOrigins;
 use crate::panel::PanelState;
 use crate::panel_drag::{self, PanelDrag};
+use crate::panes::Bar;
 use crate::volumes::VolumeMenu;
 use ncrs_ui_kit::column_header::HeaderDrag;
+use ncrs_ui_kit::splitter::SplitState;
 
 /// How long a typed character still belongs to the same prefix.
 const TYPE_AHEAD_WINDOW: Duration = Duration::from_secs(1);
@@ -89,6 +91,8 @@ pub struct Panels {
     /// from that same spot comes from the menu changing under a still
     /// pointer, not from the user, and must not move the highlight.
     pub menu_key_pointer: Option<Point>,
+    /// The bar between the panels: the drag and the pointer on it.
+    pub split: SplitState<Bar>,
 }
 
 impl Panels {
@@ -114,6 +118,7 @@ impl Panels {
             mail_origins: MailOrigins::default(),
             mail_box: None,
             menu_key_pointer: None,
+            split: SplitState::default(),
         }
     }
 

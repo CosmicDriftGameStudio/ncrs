@@ -22,6 +22,7 @@ pub const SYSTEM_TABLE: &str = "system";
 pub const COLUMNS_TABLE: &str = "columns";
 pub const APPEARANCE_TABLE: &str = "appearance";
 pub const GIT_VIEW_TABLE: &str = "git_view";
+pub const PANES_TABLE: &str = "panes";
 pub const AI_TABLES: &[&str] = &[MODULES_TABLE, FILING_TABLE, AI_TABLE];
 
 pub fn theme_preset_setting(preset: ThemePreset) -> Setting {
@@ -265,6 +266,18 @@ pub fn git_view_settings(settings: &GitViewSettings) -> [Setting; 6] {
     ]
 }
 
+/// The whole `[panes]` section; a pane left to its standard size drops its line.
+pub fn pane_settings(sizes: &PaneSizes) -> Vec<Setting> {
+    PaneKey::ALL
+        .into_iter()
+        .map(|pane| Setting {
+            tables: &[PANES_TABLE],
+            key: pane.key(),
+            value: sizes.get(pane).map(|pixels| i64::from(pixels).into()),
+        })
+        .collect()
+}
+
 /// The whole `[appearance]` section; the system's choice drops its line.
 pub fn appearance_settings(appearance: &Appearance) -> [Setting; 2] {
     let font = match &appearance.font {
@@ -379,6 +392,12 @@ pub fn write_git_view(path: &Path, settings: &GitViewSettings) -> Result<Config,
         &git_view_settings(settings),
         home_from_env().as_deref(),
     )
+}
+
+/// Writes the whole `[panes]` section; same guarantees as
+/// [`write_theme_preset`].
+pub fn write_panes(path: &Path, sizes: &PaneSizes) -> Result<Config, FilingWriteError> {
+    write_settings(path, &pane_settings(sizes), home_from_env().as_deref())
 }
 
 /// Writes the whole `[appearance]` section; same guarantees as

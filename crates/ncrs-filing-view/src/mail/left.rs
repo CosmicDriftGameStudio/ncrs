@@ -211,6 +211,7 @@ fn mail_line<'a>(
     session: &'a MailSession,
     row: &'a MailPlanRow,
     ctx: ViewCtx<'_>,
+    left_width: f32,
 ) -> Element<'a, Message> {
     let chosen = session.selected == Some(row.mail);
     let words = row_words(session, row, ctx.lang);
@@ -249,7 +250,7 @@ fn mail_line<'a>(
     let candidates = candidate_words
         .iter()
         .map(|(index, chip, what, note)| {
-            let budget = plan_candidate_chars((ctx.window.width - 1.0) * 0.5, chip);
+            let budget = plan_candidate_chars(left_width, chip);
             let note_chars = note.chars().count();
             let what_cut = plan_what_cut(
                 what,
@@ -430,6 +431,7 @@ fn plan_rows<'a>(
     session: &'a MailSession,
     plan: Vec<&'a MailPlanRow>,
     ctx: ViewCtx<'_>,
+    left_width: f32,
 ) -> Vec<Element<'a, Message>> {
     let bar_in_rest = plan
         .iter()
@@ -440,7 +442,7 @@ fn plan_rows<'a>(
     let mut rows: Vec<Element<'a, Message>> = plan
         .iter()
         .take(shown)
-        .map(|row| mail_line(session, row, ctx))
+        .map(|row| mail_line(session, row, ctx, left_width))
         .collect();
     if folded {
         rows.push(folded_row(
@@ -471,7 +473,7 @@ fn explanation<'a>(ctx: ViewCtx<'_>) -> Element<'a, Message> {
     .into()
 }
 
-pub fn left<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
+pub fn left<'a>(state: &'a State, ctx: ViewCtx<'_>, left_width: f32) -> Element<'a, Message> {
     let Some(session) = state.mail.as_ref() else {
         return column![].into();
     };
@@ -507,7 +509,11 @@ pub fn left<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
                 ctx.palette,
             ));
         } else {
-            rows.extend(waits.into_iter().map(|row| mail_line(session, row, ctx)));
+            rows.extend(
+                waits
+                    .into_iter()
+                    .map(|row| mail_line(session, row, ctx, left_width)),
+            );
         }
     }
     let done = session.filed_mails();
@@ -557,7 +563,7 @@ pub fn left<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
             ),
             ctx.palette,
         ));
-        rows.extend(plan_rows(session, plan, ctx));
+        rows.extend(plan_rows(session, plan, ctx, left_width));
     }
     if rows.is_empty() && session.planned && !session.planning {
         rows.push(plan_side_line(dim_line(

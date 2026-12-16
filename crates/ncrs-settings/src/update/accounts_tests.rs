@@ -90,6 +90,8 @@ impl World {
             git_shortcuts: Vec::new(),
             mail_secrets: secrets,
             services: services(),
+            window_width: 1200.0,
+            nav_width: None,
         };
         let message = Message::Settings(change);
         let _outcome = update(&mut self.settings, message, &ctx);

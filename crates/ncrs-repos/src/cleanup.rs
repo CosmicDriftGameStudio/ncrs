@@ -731,7 +731,11 @@ fn undone(
 
 /// The keys while the pane is open; any other message comes back.
 fn key(state: &mut State, message: Message, ctx: &Ctx) -> Result<Outcome, Message> {
-    if state.cleanup.is_none() || state.clone.is_some() || state.filter_focused {
+    if state.cleanup.is_none()
+        || state.clone.is_some()
+        || state.credential.is_some()
+        || state.filter_focused
+    {
         return Err(message);
     }
     match message {

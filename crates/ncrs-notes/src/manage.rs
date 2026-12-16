@@ -17,6 +17,7 @@ use crate::crypt::is_encrypted_path;
 use crate::ctx::Ctx;
 use crate::keys::KeyMode;
 use crate::message::{Message, Mode};
+use crate::panes::Focus;
 use crate::state::{Seal, State};
 use crate::store::{self, Kind};
 use crate::syncing;
@@ -97,8 +98,11 @@ impl State {
             Some(Dialog::Rename(_)) => KeyMode::Typing,
             Some(Dialog::Delete(_) | Dialog::Move(_)) => KeyMode::Question,
             None if self.menu.is_some() => KeyMode::Menu,
-            None if self.editing() => KeyMode::Editing,
-            None => KeyMode::Tree,
+            None => match self.focus {
+                Focus::Bar(split) => KeyMode::Bar(split),
+                Focus::Tree if self.editing() => KeyMode::Editing,
+                Focus::Tree => KeyMode::Tree,
+            },
         }
     }
 }

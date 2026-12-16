@@ -148,13 +148,13 @@ mod tests {
     #[test]
     fn the_keyboard_anchor_is_below_the_row_in_the_right_panel() {
         let window = Size::new(1200.0, 760.0);
-        let left = cursor_row_anchor(false, 0, ROW_HEIGHT, window, 0.0);
-        let right = cursor_row_anchor(true, 0, ROW_HEIGHT, window, 0.0);
+        let left = cursor_row_anchor(0.0, 0, ROW_HEIGHT, 0.0);
+        let right = cursor_row_anchor((window.width + 1.0) / 2.0, 0, ROW_HEIGHT, 0.0);
         let first_row_top = TITLE_BAR_HEIGHT + COLUMN_HEADER_HEIGHT;
         assert_eq!(left.y, first_row_top + ROW_HEIGHT);
         assert!(right.x > window.width / 2.0);
         assert_eq!(
-            cursor_row_anchor(false, 2, ROW_HEIGHT, window, 0.0).y,
+            cursor_row_anchor(0.0, 2, ROW_HEIGHT, 0.0).y,
             left.y + 2.0 * ROW_HEIGHT
         );
     }
@@ -171,8 +171,8 @@ mod tests {
             search_visible_rows(window, bar, false, false, ROW_HEIGHT),
             search_visible_rows(window, 0.0, false, false, ROW_HEIGHT) - 1
         );
-        let without = cursor_row_anchor(false, 0, ROW_HEIGHT, window, 0.0);
-        let with = cursor_row_anchor(false, 0, ROW_HEIGHT, window, bar);
+        let without = cursor_row_anchor(0.0, 0, ROW_HEIGHT, 0.0);
+        let with = cursor_row_anchor(0.0, 0, ROW_HEIGHT, bar);
         assert_eq!(with.y, without.y + bar);
     }
 

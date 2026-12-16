@@ -6,7 +6,8 @@ use iced::widget::{button, row, text};
 use iced::{alignment, Color, Element};
 use ncrs_i18n::{fill_template, Language, Msg};
 
-use crate::kit::{icon, Icon};
+use crate::format::{estimated_width, fit_end};
+use crate::kit::{icon, tooltip, Icon};
 use crate::palette::Palette;
 use crate::theme::git;
 use crate::theme::{font_size, spacing};
@@ -110,7 +111,43 @@ pub fn standing_chip_inked<'a, M: Clone + 'a>(
     ink: Color,
     on_press: Option<M>,
 ) -> Element<'a, M> {
-    let label = text(standing.text(lang))
+    chip_with_text(standing.text(lang), ink, on_press)
+}
+
+/// The width a chip needs for its whole text.
+pub fn standing_chip_width(standing: &Standing, lang: Language) -> f32 {
+    estimated_width(&standing.text(lang), font_size::SMALL) + 2.0 * spacing::XS
+}
+
+/// [`standing_chip_inked`] no wider than `room`: a text that does not fit is cut with
+/// `…` and shows in full in a tooltip.
+pub fn standing_chip_within<'a, M: Clone + 'a>(
+    standing: &Standing,
+    lang: Language,
+    ink: Color,
+    on_press: Option<M>,
+    room: f32,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let full = standing.text(lang);
+    let shown = fit_end(&full, room - 2.0 * spacing::XS, font_size::SMALL);
+    if shown == full {
+        return chip_with_text(full, ink, on_press);
+    }
+    tooltip(
+        chip_with_text(shown, ink, on_press),
+        full,
+        iced::widget::tooltip::Position::Bottom,
+        palette,
+    )
+}
+
+fn chip_with_text<'a, M: Clone + 'a>(
+    words: String,
+    ink: Color,
+    on_press: Option<M>,
+) -> Element<'a, M> {
+    let label = text(words)
         .size(font_size::SMALL)
         .wrapping(iced::widget::text::Wrapping::None);
     match on_press {

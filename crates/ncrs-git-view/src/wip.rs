@@ -16,7 +16,7 @@ use crate::load;
 use crate::message::Message;
 use crate::state::{Area, State};
 use crate::update::{ensure_detail, quiet, Outcome};
-use crate::view::{BODY_ID, HUNKS_ID, TITLE_ID};
+use crate::view::{chosen_file_in_page, chosen_file_into_view, BODY_ID, HUNKS_ID, TITLE_ID};
 
 pub fn selected(local: &LocalChanges) -> Option<(ChangeSide, usize, &ChangedFile)> {
     let (side, index) = local.selected?;
@@ -132,15 +132,61 @@ pub fn move_selection(state: &mut State, delta: isize) -> Task<Message> {
     let Some(&(side, index)) = all.get(next) else {
         return Task::none();
     };
+    choose(local, side, index);
+    Task::batch([load::actions(state), chosen_file_into_view(side)])
+}
+
+fn choose(local: &mut LocalChanges, side: ChangeSide, index: usize) {
     local.selected = Some((side, index));
     local.diff = None;
     local.preview = None;
     local.focus = focus_of(side);
-    load::actions(state)
+}
+
+/// A right click chooses the file like the arrows do, and answers with its path.
+pub fn choose_for_menu(
+    state: &mut State,
+    side: ChangeSide,
+    index: usize,
+) -> Option<(String, Task<Message>)> {
+    let local = state.actions.local.as_mut()?;
+    let files = match side {
+        ChangeSide::Unstaged => &local.unstaged,
+        ChangeSide::Staged => &local.staged,
+    };
+    let path = files.get(index)?.path.clone();
+    if local.selected == Some((side, index)) {
+        return Some((path, Task::none()));
+    }
+    choose(local, side, index);
+    Some((path, load::actions(state)))
+}
+
+/// Measures the row the open menu of a local change hangs at, scrolled into view.
+pub fn measure_menu_row(state: &State) -> Task<Message> {
+    let local = state.actions.local.as_ref();
+    match local.and_then(|found| found.selected) {
+        Some((side, _)) if state.changes_shown() && file_views::menu_is_open(state) => {
+            chosen_file_into_view(side).chain(chosen_file_in_page(side))
+        }
+        _ => Task::none(),
+    }
 }
 
 /// Tab and Shift+Tab: through the stops of the pane, then on to the next area.
+/// The bars of the pane sit in the ring: below the unstaged list (while both
+/// lists are open) and above the commit box.
 pub fn tab(state: &mut State, forward: bool) -> Task<Message> {
+    if state.changes_shown() && matches!(state.area, Area::UnstagedSplit | Area::CommitBoxSplit) {
+        let target = match (state.area, forward) {
+            (Area::UnstagedSplit, true) => WipFocus::Staged,
+            (Area::UnstagedSplit, false) => WipFocus::Unstaged,
+            (_, true) => WipFocus::Title,
+            (_, false) => WipFocus::Staged,
+        };
+        state.area = Area::Detail;
+        return go_to(state, target);
+    }
     if !(state.area == Area::Detail && state.changes_shown()) {
         state.area = if forward {
             state.area.next()
@@ -168,12 +214,34 @@ pub fn tab(state: &mut State, forward: bool) -> Task<Message> {
         };
         return release_focus();
     }
-    local.focus = if forward {
+    let lists_open = !local.folded.contains(&ChangeSide::Unstaged)
+        && !local.folded.contains(&ChangeSide::Staged);
+    let next_bar = match (local.focus, forward) {
+        (WipFocus::Unstaged, true) | (WipFocus::Staged, false) if lists_open => {
+            Some(Area::UnstagedSplit)
+        }
+        (WipFocus::Staged, true) | (WipFocus::Title, false) => Some(Area::CommitBoxSplit),
+        _ => None,
+    };
+    if let Some(bar) = next_bar {
+        state.area = bar;
+        return release_focus();
+    }
+    let focus = if forward {
         local.focus.next()
     } else {
         local.focus.previous()
     };
-    let focus = local.focus;
+    go_to(state, focus)
+}
+
+/// Puts the Tab ring on `focus`; a file list takes the first file when the
+/// chosen one is on the other side.
+fn go_to(state: &mut State, focus: WipFocus) -> Task<Message> {
+    let Some(local) = state.actions.local.as_mut() else {
+        return Task::none();
+    };
+    local.focus = focus;
     let wanted = match focus {
         WipFocus::Unstaged => Some((ChangeSide::Unstaged, !local.unstaged.is_empty())),
         WipFocus::Staged => Some((ChangeSide::Staged, !local.staged.is_empty())),
@@ -188,7 +256,11 @@ pub fn tab(state: &mut State, forward: bool) -> Task<Message> {
         local.selected = Some((side, 0));
         local.diff = None;
         local.preview = None;
-        return Task::batch([focus_task(focus), load::actions(state)]);
+        return Task::batch([
+            focus_task(focus),
+            load::actions(state),
+            chosen_file_into_view(side),
+        ]);
     }
     focus_task(focus)
 }
@@ -260,6 +332,10 @@ pub fn toggle_push_after(state: &mut State) {
 pub fn escape_step(state: &mut State) -> Option<Task<Message>> {
     if !state.changes_shown() {
         return None;
+    }
+    if matches!(state.area, Area::UnstagedSplit | Area::CommitBoxSplit) {
+        state.area = Area::Detail;
+        return Some(Task::none());
     }
     let local = state.actions.local.as_mut()?;
     if local.focus.is_field() {

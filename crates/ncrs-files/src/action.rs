@@ -11,6 +11,8 @@ use ncrs_fs::BlockDevice;
 /// app runs the actions of one `update` in order, right after it.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
+    /// The bar between the panels got another place (`None`: the middle again); the app saves it.
+    PaneResized(ncrs_ui_kit::splitter::Resized<crate::panes::Bar>),
     /// Reads `path` into `side`; `select` is the entry to put the cursor on.
     Load {
         side: PanelSide,
@@ -132,6 +134,10 @@ pub enum Action {
     ColumnWidth {
         column: Column,
         width: u16,
+    },
+    /// A column was double clicked at its grip: its saved width goes.
+    ColumnWidthReset {
+        column: Column,
     },
     /// The "same columns in both panels" entry of the header menu.
     SameColumnsInBoth(bool),

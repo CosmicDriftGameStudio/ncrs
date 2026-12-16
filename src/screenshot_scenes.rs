@@ -144,6 +144,8 @@ impl Scenes {
     pub fn notes(&self) -> ncrs_notes::State {
         let ctx = ncrs_notes::Ctx {
             lang: self.language,
+            window_width: 1200.0,
+            panes: ncrs_notes::SavedPanes::default(),
         };
         let words = notes_text(self.language);
         let mut state = ncrs_notes::State::new(self.notes.clone());
@@ -359,7 +361,7 @@ pub fn filing_tab(read: usize, done: bool, language: Language) -> FilingState {
     }
     FilingState {
         session: Some(session),
-        mail: None,
+        ..FilingState::default()
     }
 }
 
@@ -477,6 +479,7 @@ pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
         window_size: window,
         pointer: iced::Point::ORIGIN,
         now: std::time::Instant::now(),
+        panes: ncrs_monitor::SavedPanes::default(),
     };
     let mut state = ncrs_monitor::State::default();
     for message in [

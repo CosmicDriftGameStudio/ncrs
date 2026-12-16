@@ -5,13 +5,15 @@
 use ncrs_config::SettingsFeature;
 use ncrs_ui_kit::setting_rows::RowKey;
 
-#[cfg(test)]
 use crate::message::SettingsMessage;
+use crate::panes::Split;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Area {
     #[default]
     Pages,
+    /// The handle between the list of pages and the page.
+    Bar,
     Rows,
 }
 
@@ -60,6 +62,11 @@ pub enum FocusKey {
     Escape,
     /// Backspace: takes a color row back to what it came from; elsewhere it does nothing.
     Back,
+    /// Shift+Left and Shift+Right: only the handle between list and page takes them.
+    CoarseLeft,
+    CoarseRight,
+    /// Home: puts the handle back to its default width.
+    Home,
 }
 
 /// What a key does. Fields not named stay as they are.
@@ -97,11 +104,41 @@ pub fn step<M: Clone>(
     current: SettingsFeature,
     rows: &[RowKey<M>],
 ) -> Option<Step<M>> {
+    let handle_only = matches!(
+        key,
+        FocusKey::CoarseLeft | FocusKey::CoarseRight | FocusKey::Home
+    );
+    if handle_only && focus.area != Area::Bar {
+        return None;
+    }
     match focus.area {
         Area::Pages => step_in_pages(key, listed, current, rows),
+        Area::Bar => (key == FocusKey::Escape).then(|| Step::to(Focus::default())),
         Area::Rows if rows.is_empty() => Some(Step::to(Focus::default())),
         Area::Rows => Some(step_in_rows(focus, key, rows)),
     }
+}
+
+/// What an arrow does on the handle: the same nudge the arrows give any handle.
+pub fn bar_message(key: FocusKey) -> Option<SettingsMessage> {
+    use iced::keyboard::key::Named;
+    use iced::keyboard::Modifiers;
+    let (named, modifiers) = match key {
+        FocusKey::Left => (Named::ArrowLeft, Modifiers::empty()),
+        FocusKey::Right => (Named::ArrowRight, Modifiers::empty()),
+        FocusKey::CoarseLeft => (Named::ArrowLeft, Modifiers::SHIFT),
+        FocusKey::CoarseRight => (Named::ArrowRight, Modifiers::SHIFT),
+        FocusKey::Home => (Named::Home, Modifiers::empty()),
+        _ => return None,
+    };
+    ncrs_ui_kit::splitter::key_message(
+        Split::Nav,
+        ncrs_ui_kit::splitter::Axis::Columns,
+        ncrs_ui_kit::splitter::PaneSide::Start,
+        &iced::keyboard::Key::Named(named),
+        modifiers,
+    )
+    .map(SettingsMessage::Split)
 }
 
 fn step_in_pages<M: Clone>(
@@ -133,7 +170,10 @@ fn step_in_pages<M: Clone>(
         | FocusKey::Press
         | FocusKey::Space
         | FocusKey::Escape
-        | FocusKey::Back => None,
+        | FocusKey::Back
+        | FocusKey::CoarseLeft
+        | FocusKey::CoarseRight
+        | FocusKey::Home => None,
     }
 }
 
@@ -176,7 +216,9 @@ fn step_in_tones<M: Clone>(
             press: Some(cancel.clone()),
             ..Step::to(back_to_color)
         },
-        FocusKey::Back => Step::to(here),
+        FocusKey::Back | FocusKey::CoarseLeft | FocusKey::CoarseRight | FocusKey::Home => {
+            Step::to(here)
+        }
     }
 }
 
@@ -342,7 +384,14 @@ fn step_in_rows<M: Clone>(focus: Focus, key: FocusKey, rows: &[RowKey<M>]) -> St
         },
         // Space was answered above, before this match.
         // The tones and the removable rows took their keys above.
-        (FocusKey::Space | FocusKey::Back, _)
+        (
+            FocusKey::Space
+            | FocusKey::Back
+            | FocusKey::CoarseLeft
+            | FocusKey::CoarseRight
+            | FocusKey::Home,
+            _,
+        )
         | (FocusKey::Press, RowKey::Tones { .. } | RowKey::Removable { .. }) => Step::to(here),
     }
 }
@@ -366,7 +415,13 @@ fn step_in_open_list<M: Clone>(
             press: choices.get(highlighted).cloned(),
             ..Step::to(here)
         },
-        FocusKey::Escape | FocusKey::Left | FocusKey::Right | FocusKey::Back => Step::to(here),
+        FocusKey::Escape
+        | FocusKey::Left
+        | FocusKey::Right
+        | FocusKey::Back
+        | FocusKey::CoarseLeft
+        | FocusKey::CoarseRight
+        | FocusKey::Home => Step::to(here),
     }
 }
 
@@ -406,6 +461,55 @@ mod tests {
 
     fn in_rows(row: usize, key: FocusKey) -> Step<SettingsMessage> {
         step(IN_ROWS(row), key, &PAGES, Look, &rows()).expect("handled")
+    }
+
+    #[test]
+    fn on_the_handle_escape_goes_back_to_the_list_and_the_side_arrows_nudge_it() {
+        let on_bar = Focus {
+            area: Area::Bar,
+            ..Focus::default()
+        };
+        let back = step(on_bar, FocusKey::Escape, &PAGES, Look, &rows()).expect("handled");
+        assert_eq!(back.focus, Focus::default());
+        assert!(step(on_bar, FocusKey::Down, &PAGES, Look, &rows()).is_none());
+        assert!(matches!(
+            bar_message(FocusKey::Right),
+            Some(SettingsMessage::Split(
+                ncrs_ui_kit::splitter::SplitMessage::Nudge(
+                    Split::Nav,
+                    _,
+                    ncrs_ui_kit::splitter::Direction::Wider
+                )
+            ))
+        ));
+        assert!(bar_message(FocusKey::Down).is_none());
+    }
+
+    #[test]
+    fn shift_arrows_and_home_belong_to_the_handle_alone() {
+        use ncrs_ui_kit::splitter::{Direction, SplitMessage, Step as Size};
+        let coarse = |key| match bar_message(key) {
+            Some(SettingsMessage::Split(SplitMessage::Nudge(Split::Nav, size, way))) => {
+                Some((size, way))
+            }
+            _ => None,
+        };
+        assert_eq!(
+            coarse(FocusKey::CoarseRight),
+            Some((Size::Coarse, Direction::Wider))
+        );
+        assert_eq!(
+            coarse(FocusKey::CoarseLeft),
+            Some((Size::Coarse, Direction::Narrower))
+        );
+        assert!(matches!(
+            bar_message(FocusKey::Home),
+            Some(SettingsMessage::Split(SplitMessage::Reset(Split::Nav)))
+        ));
+        for key in [FocusKey::CoarseLeft, FocusKey::CoarseRight, FocusKey::Home] {
+            assert!(step(Focus::default(), key, &PAGES, Look, &rows()).is_none());
+            assert!(step(Focus::in_rows(0), key, &PAGES, Look, &rows()).is_none());
+        }
     }
 
     #[test]

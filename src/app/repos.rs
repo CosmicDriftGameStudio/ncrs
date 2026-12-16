@@ -27,6 +27,16 @@ impl App {
                 .iter()
                 .filter_map(|(_, state)| state.root.clone())
                 .collect(),
+            window_width: self.window_size.width,
+            window_height: self.page_size().height,
+            panes: self.repos_panes(),
+        }
+    }
+
+    fn repos_panes(&self) -> ncrs_repos::SavedPanes {
+        ncrs_repos::SavedPanes {
+            cleanup: self.saved_pane_size(ncrs_config::panes::PaneKey::ReposCleanup),
+            log: self.saved_pane_size(ncrs_config::panes::PaneKey::ReposLog),
         }
     }
 
@@ -38,13 +48,14 @@ impl App {
                     space_key: self.monitor.space.key.as_str(),
                     lang: self.lang,
                     palette: &self.palette,
-                    window: self.window_size,
+                    window: self.page_size(),
                     keys: &self.repos_keys,
                     keymap: &self.keymap,
                     home: Some(&self.home),
                     now: std::time::SystemTime::now(),
                     actions_available: !self.repos_read_only && ncrs_git::write_actions_available(),
                     settings: &self.repos_settings,
+                    panes: self.repos_panes(),
                 };
                 ncrs_repos::view(state, ctx).map(Message::Repos)
             }
@@ -141,6 +152,13 @@ impl App {
                     ..self.repos_settings.clone()
                 };
                 self.save_repos_settings(changed)
+            }
+            Ask::PaneResized(resized) => {
+                let pane = match resized.id {
+                    ncrs_repos::Split::Cleanup => ncrs_config::panes::PaneKey::ReposCleanup,
+                    ncrs_repos::Split::Log => ncrs_config::panes::PaneKey::ReposLog,
+                };
+                self.save_pane_size(pane, resized.size)
             }
             Ask::OpenTerminal(folder) => self.open_terminal_in(&folder),
             Ask::CopyPath(path) => self.copy_path_of(&path),

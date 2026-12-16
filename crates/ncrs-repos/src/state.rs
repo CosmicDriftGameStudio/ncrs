@@ -152,8 +152,12 @@ pub struct State {
     pub cleanup: Option<crate::cleanup::Cleanup>,
     /// How far down the list is scrolled, for placing the menu.
     pub list_scroll: f32,
-    /// The column whose width is being dragged.
-    pub column_drag: Option<crate::resize::ColumnDrag>,
+    /// The edges of the column head: the one dragged and the one under the pointer.
+    pub split: ncrs_ui_kit::splitter::SplitState<ncrs_ui_kit::repo_row::RepoColumn>,
+    /// The bars of the clean-up pane and the log: the one dragged and the one under the pointer.
+    pub panes: ncrs_ui_kit::splitter::SplitState<crate::panes::Split>,
+    /// The bar that has the keys, reached with Tab.
+    pub bar: Option<crate::panes::Split>,
     /// Counts the openings of the clean-up pane.
     pub cleanup_generation: u64,
     /// Branches and worktrees each repository could lose, as of the last read.
@@ -189,9 +193,11 @@ impl State {
             credential: None,
             waiting_credentials: Vec::new(),
             cleanup: None,
+            panes: ncrs_ui_kit::splitter::SplitState::default(),
+            bar: None,
             cleanup_generation: 0,
             list_scroll: 0.0,
-            column_drag: None,
+            split: ncrs_ui_kit::splitter::SplitState::default(),
             cleanable: BTreeMap::new(),
             stop: Arc::new(AtomicBool::new(false)),
         }

@@ -68,6 +68,65 @@ fn what_came_while_the_source_was_not_watched_stays() {
     assert_eq!(filed(&setup.watch_after_reading(&source)), 1);
 }
 
+/// The app is closed and started again: only the index is left.
+fn restart(setup: &Setup) {
+    let closed = setup.access.slot.lock().unwrap().take();
+    drop(closed);
+    *setup.access.slot.lock().unwrap() = Some(
+        Index::open(
+            &setup.root.join("index.db"),
+            &ncrs_index::InMemoryKeyStore::empty(),
+        )
+        .unwrap(),
+    );
+}
+
+#[test]
+fn what_came_while_ncrs_was_closed_is_filed_at_the_next_start() {
+    let setup = Setup::new();
+    setup.rule("t1", "acme", "Acme/{number}");
+    let old = setup.write("Q1/old.txt", "acme Ref A1");
+    let source = setup.source("Q1", &["t1"]);
+    assert_eq!(
+        setup.watch(&source),
+        WatchedReport::BacklogRecorded { files: 1 }
+    );
+
+    setup.write("Q1/meanwhile.txt", "acme Ref A2");
+    restart(&setup);
+
+    assert_eq!(filed(&setup.watch_after_reading(&source)), 1);
+    assert!(setup.path("T1/Acme/A2.txt").exists() && old.exists());
+}
+
+#[test]
+fn a_source_whose_plan_is_open_is_taken_stock_of_but_not_filed_from() {
+    let setup = Setup::new();
+    setup.rule("t1", "acme", "Acme/{number}");
+    let old = setup.write("Q1/old.txt", "acme Ref A1");
+    let source = setup.source("Q1", &["t1"]);
+    let watch_busy = || {
+        run_watched(
+            &setup.access,
+            &source,
+            &WatchedFiles::All,
+            Some(&source.path),
+            "watched",
+            &mut Counting,
+        )
+        .unwrap()
+    };
+    assert_eq!(watch_busy(), WatchedReport::BacklogRecorded { files: 1 });
+
+    let new = setup.write("Q1/new.txt", "acme Ref A2");
+    setup.plan(&source);
+    assert_eq!(watch_busy(), WatchedReport::Skipped(WatchedSkip::Busy));
+    assert!(new.exists());
+
+    assert_eq!(filed(&setup.watch_after_reading(&source)), 1);
+    assert!(old.exists() && !new.exists());
+}
+
 #[test]
 fn an_empty_source_records_that_it_was_empty() {
     let setup = Setup::new();
@@ -123,15 +182,6 @@ fn sources_that_are_not_to_be_filed_from_are_skipped() {
         setup.watch(&setup.source("T1/inside", &["t1"])),
         skipped(WatchedSkip::InsideTarget)
     );
-    let busy = run_watched(
-        &setup.access,
-        &source,
-        &WatchedFiles::All,
-        Some(&source.path),
-        "watched",
-        &mut Counting,
-    );
-    assert_eq!(busy, Ok(skipped(WatchedSkip::Busy)));
     setup.access.sources.push(SourceSetting {
         source: source.clone(),
         paused: Some(PauseReason::UnusablePath("x".to_owned())),
@@ -281,11 +331,7 @@ fn several_targets_ask_once_and_the_answer_survives_a_restart() {
     assert!(path.exists());
 
     // The question lies in the index, not in the job.
-    let db = setup.root.join("index.db");
-    let closed = setup.access.slot.lock().unwrap().take();
-    drop(closed);
-    *setup.access.slot.lock().unwrap() =
-        Some(Index::open(&db, &ncrs_index::InMemoryKeyStore::empty()).unwrap());
+    restart(&setup);
 
     assert_eq!(question_count(&setup.access, &source), Ok(1));
     let questions = open_questions(&setup.access, &source).unwrap();

@@ -13,6 +13,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
+use ncrs_config::config::Filing;
 use ncrs_config::file_list_tags::FileListTags;
 use ncrs_config::palette::Palette;
 use ncrs_filing::filing::{ActivityRuleStage, ActivityUndo, AskedRule, UndoneFiling};
@@ -201,6 +202,7 @@ fn asks_for_automatic(page: &ActivityPage) -> bool {
         page,
         None,
         None,
+        &Filing::default(),
         Path::new("/home"),
         Language::German,
         &Palette::default(),

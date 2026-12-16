@@ -49,7 +49,7 @@ pub fn space_hermes_pane<'a, M: Clone + 'a>(
         ]
         .align_y(alignment::Vertical::Center),
     )
-    .padding([0.0, spacing::XL])
+    .padding([0.0, spacing::PANE_INSET])
     .height(size::COLUMN_HEADER + spacing::XL)
     .align_y(alignment::Vertical::Center)
     .width(Length::Fill);
@@ -75,8 +75,7 @@ pub fn space_hermes_pane<'a, M: Clone + 'a>(
     .width(Length::Fill);
     column![
         header,
-        theme::horizontal_rule(palette.border_inactive),
-        scrollable(container(thread).padding(spacing::XL))
+        scrollable(container(thread).padding(spacing::PANE_INSET))
             .anchor_bottom()
             .height(Length::Fill),
     ]

@@ -179,6 +179,7 @@ mod notes;
 mod ops;
 mod palette;
 mod panels;
+mod panes;
 mod remote;
 mod repos;
 mod search;
@@ -452,6 +453,9 @@ pub struct App {
     columns: ncrs_config::panel_columns::PanelColumns,
     /// The `[git_view]` setting: the commit columns and the folded groups of the Git tabs.
     git_view_settings: ncrs_config::git_view::GitViewSettings,
+    /// What the user dragged the panes of every tab to, from `[panes]`.
+    pane_sizes: ncrs_config::panes::PaneSizes,
+    view_writes: panes::ViewWrites,
     /// How the Git tab pulls and how often it fetches in the background.
     git_settings: ncrs_config::git::GitSettings,
     /// Folders that get a symbol of their own, worked out from the
@@ -608,8 +612,8 @@ pub struct PromptKeyState {
     pub monitor_menu: bool,
     /// The drive list of the System page has the cursor.
     pub monitor_drive_focused: bool,
-    /// The System page shows a drive list that Tab can reach.
-    pub monitor_drives_listed: bool,
+    /// The handle of the System page that has the keys.
+    pub monitor_bar_focused: Option<ncrs_monitor::Split>,
     /// The viewer tab is up: its keys scroll and Escape closes it.
     pub viewer: bool,
     /// The viewer shows Markdown, so Tab switches rendered and source.
@@ -758,7 +762,7 @@ impl Default for PromptKeyState {
             monitor_dialog: false,
             monitor_menu: false,
             monitor_drive_focused: false,
-            monitor_drives_listed: false,
+            monitor_bar_focused: None,
             viewer: false,
             viewer_markdown: false,
             notes: false,

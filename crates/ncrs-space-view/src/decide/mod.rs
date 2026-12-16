@@ -77,24 +77,6 @@ pub enum DecideArea {
     Detail,
 }
 
-impl DecideArea {
-    pub const fn next(self) -> Self {
-        match self {
-            Self::Side => Self::List,
-            Self::List => Self::Detail,
-            Self::Detail => Self::Side,
-        }
-    }
-
-    pub const fn previous(self) -> Self {
-        match self {
-            Self::Side => Self::Detail,
-            Self::List => Self::Side,
-            Self::Detail => Self::List,
-        }
-    }
-}
-
 /// One stop of the keyboard in the list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DecideKey {
@@ -133,9 +115,6 @@ pub enum DecideMessage {
     Last,
     Toggle,
     Enter,
-    /// Tab: the keys go to the next part of the pane.
-    NextArea,
-    PreviousArea,
     RowPressed(PathBuf),
     RowToggled(PathBuf),
     HeadToggled(DecideGroupKind),
@@ -166,6 +145,8 @@ pub struct DecideState {
     pub expanded: HashSet<DecideGroupKind>,
     pub cursor: Option<DecideKey>,
     pub area: DecideArea,
+    /// A bar between the panes has the keys: no area shows its focus frame.
+    pub bar_has_keys: bool,
     /// The row of the overview under the keys.
     pub side_cursor: PathBuf,
     pub empty_after: bool,
@@ -188,6 +169,7 @@ impl DecideState {
             expanded: HashSet::new(),
             cursor: None,
             area: DecideArea::default(),
+            bar_has_keys: false,
             empty_after: false,
             emptying: false,
             trashing: false,
@@ -213,6 +195,11 @@ impl DecideState {
 
     pub const fn area(&self) -> DecideArea {
         self.area
+    }
+
+    /// Whether `area` shows the focus frame: it has the keys and no bar took them.
+    pub fn shows_focus(&self, area: DecideArea) -> bool {
+        self.area == area && !self.bar_has_keys
     }
 
     pub fn side_cursor(&self) -> &std::path::Path {

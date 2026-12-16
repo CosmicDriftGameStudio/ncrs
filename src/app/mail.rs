@@ -177,7 +177,7 @@ impl App {
     pub(in crate::app) fn mail_ctx(&self) -> Option<ncrs_mail_view::Ctx> {
         let source = self.mail_source.clone()?;
         let mut ctx = ncrs_mail_view::Ctx::new(self.lang, source);
-        ctx.window = self.window_size;
+        ctx.window = self.page_size();
         ctx.now = self.wall_clock.now();
         ctx.since = since_of(&self.mail_accounts, ctx.now);
         ctx.plan_sources = self.mail_plan_sources();
@@ -285,7 +285,9 @@ impl App {
         ncrs_mail_view::ViewCtx {
             lang: self.lang,
             palette: &self.palette,
-            window: self.window_size,
+            window: self.page_size(),
+            list_width: self.panel_side_width(self.mail_side),
+            other_width: self.panel_side_width(self.mail_side.other()),
             keys: &self.mail_keys,
             now,
             since: since_of(&self.mail_accounts, now),
@@ -315,6 +317,7 @@ impl App {
                 .height(Length::Fill),
             ncrs_mail_view::status_bar(state, ctx).map(Message::Mail),
         ])
+        .id(ncrs_ui_kit::row_scroll::PAGE_ID)
         .width(Length::Fill)
         .height(Length::Fill)
     }

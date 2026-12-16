@@ -183,6 +183,12 @@ pub fn parse_config(source: &str, path: &Path, home: Option<&Path>) -> Result<Co
     config.columns = resolve_columns(&config.columns_section);
     config.appearance = resolve_appearance(&config.appearance_section);
     config.git_view = resolve_git_view(&config.git_view_section);
+    config.panes = PaneSizes::from_entries(config.panes_section.0.iter().filter_map(
+        |(key, entry)| match entry {
+            PaneEntry::Pixels(pixels) => Some((key.as_str(), *pixels)),
+            PaneEntry::Other(_) => None,
+        },
+    ));
     config.servers =
         resolve_servers(&config.server_sections).map_err(|err| ConfigError::Invalid {
             path: path.to_path_buf(),

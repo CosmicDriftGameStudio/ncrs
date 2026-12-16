@@ -18,9 +18,9 @@ use ncrs_index::{RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 
 const ESCAPE_KEY: &str = "Esc";
 
-/// The width the "Ziele" tree has: the panel is half the window, set in by the padding of the body.
+/// The width the "Ziele" tree has: the panel beside the list, set in by the padding of the body.
 pub(in crate::view) fn goals_width(ctx: ViewCtx<'_>) -> f32 {
-    ctx.window.width / 2.0 - 2.0 * spacing::L
+    ctx.other_width - 2.0 * spacing::PANE_INSET
 }
 
 fn counted(ctx: ViewCtx<'_>, one: Msg, many: Msg, count: usize) -> String {

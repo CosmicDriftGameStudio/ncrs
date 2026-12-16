@@ -8,10 +8,16 @@ use ncrs_intake::LocationTransfer;
 
 use crate::decide::Decided;
 use crate::mail::MailMessage;
+use crate::panes::Bar;
 use crate::run::Carried;
+use ncrs_ui_kit::splitter::SplitMessage;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Message {
+    /// The bar between the halves was pressed, dragged, moved or reset.
+    Split(SplitMessage<Bar>),
+    /// Tab: the keys go to the bar between the halves, or back to the list.
+    ToggleBar,
     /// A redraw while something runs.
     Tick,
     Planned {

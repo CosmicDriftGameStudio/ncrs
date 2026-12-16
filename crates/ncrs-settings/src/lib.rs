@@ -21,6 +21,7 @@ pub mod model_details;
 pub mod model_removal;
 pub mod ocr_models;
 pub mod open_vsx;
+pub mod panes;
 pub mod settings;
 pub mod state;
 pub mod theme_fetch;
@@ -38,6 +39,7 @@ pub use message::{
     AiModelMessage, FavouritesEdit, KeyBindingsMessage, Message, OcrModelsMessage, SettingChange,
     SettingField, SettingsMessage, StoreButton, TerminalChoice, ThemeFetchMessage,
 };
+pub use panes::Split;
 pub use state::Settings;
 pub use update::{
     close_settings, fresh_settings_state, ocr_models_present, open_settings, press_ai_model_button,

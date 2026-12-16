@@ -70,6 +70,20 @@ pub struct GitViewSection {
     pub folded: std::collections::BTreeMap<String, Vec<String>>,
 }
 
+/// The `[panes]` section, unchecked: a size for each pane by its key.
+/// `PaneSizes::from_entries` checks it; a key that is no pane is dropped, so
+/// that a file of a newer version still loads.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct PanesSection(pub std::collections::BTreeMap<String, PaneEntry>);
+
+/// One line of `[panes]`: a number, or whatever else a hand-edit left there.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum PaneEntry {
+    Pixels(i64),
+    Other(serde::de::IgnoredAny),
+}
+
 /// The `[appearance]` section, unchecked.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -329,3 +329,23 @@ fn a_computed_folder_shows_its_size_and_marks_a_partial_one() {
     assert_eq!(entry_size(&folder(computed(1500, false))), "1.5 KB");
     assert_eq!(entry_size(&folder(computed(1500, true))), "1.5 KB+");
 }
+
+#[test]
+fn a_name_too_wide_for_the_room_is_cut_in_its_middle_without_the_folder() {
+    let path = "/Documents/Vaillant/Vaillant-offer-heat-pump-part-0.pdf";
+    let cut = fit_path_or_name_middle(path, 150.0, BODY);
+    assert!(estimated_width(&cut, BODY) <= 150.0, "{cut}");
+    assert!(
+        cut.starts_with("Vaillant") && cut.contains('…') && cut.ends_with("0.pdf"),
+        "{cut}"
+    );
+}
+
+#[test]
+fn a_name_that_fits_keeps_the_cut_of_the_path() {
+    assert_eq!(
+        fit_path_or_name_middle(LONG_PATH, 260.0, BODY),
+        fit_middle(LONG_PATH, 260.0, BODY)
+    );
+    assert_eq!(fit_path_or_name_middle("/a.pdf", 200.0, BODY), "/a.pdf");
+}

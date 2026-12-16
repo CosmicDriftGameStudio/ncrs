@@ -8,10 +8,12 @@ use std::time::Instant;
 use iced::widget::text_editor;
 use ncrs_core::notes_sync::{NotesSyncDirection, NotesSyncWhen};
 use ncrs_ui_kit::markdown_view::{parse_markdown, MarkdownItem};
+use ncrs_ui_kit::splitter::SplitState;
 
 use crate::crypt::{is_encrypted_path, NoteKey};
 use crate::manage::{Dialog, TrashSlot};
 use crate::message::Mode;
+use crate::panes::{Focus, Split};
 use crate::search::{search_where, Hit};
 use crate::store::{Expect, Kind, Ledger, Note, Replaced, Scan};
 use crate::sync::SyncReport;
@@ -90,6 +92,10 @@ pub struct State {
     pub menu_cursor: Option<usize>,
     /// Where deleted notes and folders go.
     pub trash: TrashSlot,
+    /// The bars between the list and the note and between the editor and the preview.
+    pub split: SplitState<Split>,
+    /// Who has the keys: the tree or a bar.
+    pub focus: Focus,
 }
 
 /// What the encryption of notes is applied to.

@@ -53,6 +53,8 @@ pub enum Action {
         path: PathBuf,
     },
     TogglePause,
+    /// The list of pages got another width; `None` brings the standard one back.
+    PaneResized(ncrs_ui_kit::splitter::Resized<crate::panes::Split>),
     /// The file now says this about `change`.
     Apply {
         change: SettingChange,

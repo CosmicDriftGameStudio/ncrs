@@ -3,12 +3,13 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use iced::Task;
+use iced::{Point, Task};
 use ncrs_core::{FileEntry, PanelSide, TransferKind};
 use ncrs_fs::remote::RemotePath;
 use ncrs_fs::{SortColumn, SortKey};
 use ncrs_i18n::Language;
 use ncrs_ui_kit::column_header::{column_spans, ColumnSpan};
+use ncrs_ui_kit::splitter::Pane;
 
 use crate::action::Action;
 use crate::context_menu::HermesAction;
@@ -20,8 +21,10 @@ use crate::message::PanelMessage;
 use crate::name_match::{type_ahead_key, typed_key};
 use crate::panel::PanelState;
 use crate::panel_drag::{self, PanelDrag};
+use crate::panes::{self, Bar};
 use crate::path_field::TypedPathCtx;
 use crate::state::Panels;
+use ncrs_ui_kit::splitter::SplitMessage;
 
 /// Which way Alt+Left / Alt+Right walks a panel's history.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,6 +216,7 @@ pub fn update(
                 panels.panel_mut(side).scroll(delta, rows);
             }
         }
+        PanelMessage::Split(bar) => actions.extend(resize_split(panels, bar, ctx)),
         PanelMessage::SwitchPanel => {
             panels.active = panels.active.other();
         }
@@ -276,9 +280,8 @@ pub fn update(
                 .header_press
                 .as_ref()
                 .is_some_and(|press| panels.panel(press.side).git.shows_column());
-            if let Some(press) = panels.header_press.as_mut() {
-                let spans = header_spans(ctx, press.side, git);
-                press.moved_to(position, &spans, ctx.window_size.width);
+            if panels.header_press.is_some() {
+                move_header_press(panels, position, ctx, git);
             } else if let Some(drag) = panels.drag.as_mut() {
                 drag.moved_to(position);
                 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -310,12 +313,38 @@ pub fn update(
         }
         PanelMessage::HeaderResizePressed { side, column } => {
             panels.header_menu = None;
-            let width = ctx
-                .columns
-                .layout(side, Language::default())
-                .width_of(column);
-            panels.header_press = Some(HeaderPress::resizing(side, column, ctx.pointer, width));
+            let git = panels.panel(side).git.shows_column();
+            let layout = ctx.columns.layout(side, Language::default()).with_git(git);
+            let width = layout.width_of(column);
+            let pane = Pane::column(
+                layout.resize_side_of(column),
+                width,
+                None,
+                layout.max_width_of(
+                    column,
+                    panes::panel_width(
+                        &panels.split,
+                        side,
+                        ctx.window_size.width,
+                        ctx.left_panel_width,
+                    ),
+                    ctx.has_hermes_column,
+                ),
+            );
+            panels.header_press = Some(HeaderPress::resizing(
+                side,
+                column,
+                ctx.pointer,
+                width,
+                pane,
+            ));
             actions.push(Action::DragArmed(true));
+        }
+        PanelMessage::HeaderGripHover { side, column } => {
+            panels.panel_mut(side).grip_hovered = column;
+        }
+        PanelMessage::HeaderResetWidth(column) => {
+            actions.push(Action::ColumnWidthReset { column });
         }
         PanelMessage::HeaderContext(side) => open_header_menu(panels, ctx, side, &mut actions),
         PanelMessage::HeaderMenuToggleColumn(column) => {
@@ -703,12 +732,40 @@ fn arm_panel_drag(
     actions.push(Action::DragArmed(true));
 }
 
+fn move_header_press(panels: &mut Panels, position: Point, ctx: &Ctx<'_>, git: bool) {
+    let Some(side) = panels.header_press.as_ref().map(|press| press.side) else {
+        return;
+    };
+    let spans = header_spans(panels, ctx, side, git);
+    let left = panes::panel_left(
+        &panels.split,
+        side,
+        ctx.window_size.width,
+        ctx.left_panel_width,
+    );
+    if let Some(press) = panels.header_press.as_mut() {
+        press.moved_to(position, &spans, left);
+    }
+}
+
+fn resize_split(panels: &mut Panels, bar: SplitMessage<Bar>, ctx: &Ctx) -> Option<Action> {
+    let saved = ctx.left_panel_width;
+    let width = ctx.window_size.width;
+    let resized = panels.split.update(bar, |_| panes::left_pane(width, saved));
+    resized.map(Action::PaneResized)
+}
+
 /// The shown columns of `side` as they lie in the panel, for hit-testing a
 /// dragged title.
-fn header_spans(ctx: &Ctx<'_>, side: PanelSide, git: bool) -> Vec<ColumnSpan> {
+fn header_spans(panels: &Panels, ctx: &Ctx<'_>, side: PanelSide, git: bool) -> Vec<ColumnSpan> {
     column_spans(
         ctx.columns.layout(side, Language::default()).with_git(git),
-        header_drag::panel_width(ctx.window_size.width),
+        panes::panel_width(
+            &panels.split,
+            side,
+            ctx.window_size.width,
+            ctx.left_panel_width,
+        ),
         ctx.has_hermes_column,
     )
 }
@@ -755,7 +812,9 @@ fn finish_header_press(panels: &mut Panels, ctx: &Ctx<'_>, actions: &mut Vec<Act
                 });
             }
         }
-        HeaderPhase::Resizing { start_width, width } => {
+        HeaderPhase::Resizing {
+            start_width, width, ..
+        } => {
             if (width - start_width).abs() >= 1.0 {
                 actions.push(Action::ColumnWidth {
                     column: press.column,

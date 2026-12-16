@@ -288,6 +288,8 @@ mod mail_ui_tests {
             mail_server: None,
             mail_accounts: Vec::new(),
             explanation_hidden: false,
+            window_width: 1740.0,
+            saved_left: None,
         }
     }
 
@@ -295,6 +297,8 @@ mod mail_ui_tests {
         State {
             session: None,
             mail: Some(session),
+            split: Default::default(),
+            bar_has_focus: false,
         }
     }
 
@@ -310,6 +314,7 @@ mod mail_ui_tests {
             window: WINDOW,
             home: Path::new("/home/anna"),
             explanation_hidden: true,
+            saved_left: None,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {
@@ -339,6 +344,7 @@ mod mail_ui_tests {
             window: WINDOW,
             home: Path::new("/home/anna"),
             explanation_hidden: true,
+            saved_left: None,
         };
         let mut simulator = Simulator::with_size(
             iced::Settings {
@@ -734,5 +740,14 @@ mod mail_ui_tests {
         };
         send(&mut state, MailMessage::SetBlocked(vec![blocked]));
         assert_eq!(mail_of(&state).blocked.len(), 1);
+    }
+
+    #[test]
+    fn a_click_on_a_mail_takes_the_keys_from_the_bar() {
+        let mut state = state_of(session());
+        drop(update(&mut state, Message::ToggleBar, &ctx()));
+        assert!(state.bar_has_focus);
+        send(&mut state, MailMessage::Select(DocumentId::from_number(3)));
+        assert!(!state.bar_has_focus);
     }
 }

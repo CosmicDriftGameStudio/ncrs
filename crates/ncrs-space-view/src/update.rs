@@ -18,6 +18,7 @@ use crate::decide::{self, DecideMessage};
 use crate::delete_flow::{accept, open_confirm, retry, run_finished};
 use crate::menu::{menu_items, next_enabled};
 use crate::message::{DecideTarget, MenuEntry, Message};
+use crate::panes;
 use crate::rows::RowKind;
 use crate::state::{CursorKey, Measuring, MenuState, State};
 use crate::tasks;
@@ -74,6 +75,12 @@ pub fn start_measure(state: &mut State, ctx: &Ctx, before: Option<Arc<Scan>>) ->
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
+    if let Some(handled) = panes::bar_key(state, &message, ctx.window, ctx.panes) {
+        return handled;
+    }
+    if panes::takes_the_keys_back(&message) {
+        state.set_bar(None);
+    }
     if state.decide.is_some() {
         if let Some(handled) = update_decide_keys(state, &message, ctx) {
             return handled;
@@ -333,6 +340,10 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             nothing()
         }
         Message::Decide(inner) => update_decide(state, inner, ctx),
+        Message::Split(bar) => panes::split(state, bar, ctx.window, ctx.panes),
+        Message::NextStop => panes::move_stop(state, true),
+        Message::PreviousStop => panes::move_stop(state, false),
+        Message::BarCoarse(_) => nothing(),
     }
 }
 

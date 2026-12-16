@@ -1,11 +1,11 @@
 //! What the two toolbar rows of a diff share, for a local change and for a commit.
 
 use iced::widget::{container, row};
-use iced::{alignment, Element, Length};
+use iced::{alignment, Element};
 use ncrs_git::ChangeKind;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::kit::{icon_button, key_button, labelled_checkbox, segmented, Check, Icon, Tone};
-use ncrs_ui_kit::page_text::page_line;
+use ncrs_ui_kit::page_text::{ellipsis_line, page_line, CutAt};
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
 use crate::ctx::ViewCtx;
@@ -13,7 +13,7 @@ use crate::message::Message;
 use crate::shortcuts::Shortcut;
 
 /// Below this width of the middle the toolbar drops what the buttons already say.
-pub const TOOLBAR_NARROW: f32 = 1000.0;
+pub const TOOLBAR_NARROW: f32 = 1032.0;
 
 pub fn kind_letter(kind: ChangeKind) -> &'static str {
     match kind {
@@ -27,7 +27,7 @@ pub fn kind_letter(kind: ChangeKind) -> &'static str {
 /// One line of the toolbar: 32 px, no wrapping.
 pub fn bar<'a>(content: Element<'a, Message>) -> Element<'a, Message> {
     container(content)
-        .padding([0.0, spacing::M])
+        .padding([0.0, spacing::PAGE_INSET])
         .height(size::COMPARE_BAR)
         .center_y(size::COMPARE_BAR)
         .clip(true)
@@ -141,9 +141,13 @@ pub fn file_row<'a>(buttons: FileButtons, sides: String, ctx: ViewCtx<'a>) -> El
             Shortcut::Blame,
             buttons.committed.then_some(Message::BlameKey),
         ),
-        container(page_line(sides, font_size::SMALL, palette.dim_text))
-            .width(Length::Fill)
-            .clip(true),
+        ellipsis_line(
+            sides,
+            font_size::SMALL,
+            ncrs_ui_kit::APP_FONT,
+            palette.dim_text,
+            CutAt::End,
+        ),
         button(
             Msg::GitViewOpenEditor,
             Shortcut::OpenEditor,

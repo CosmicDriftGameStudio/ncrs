@@ -1,6 +1,6 @@
 //! The filing tab for a mailbox: the same two halves and bar as for a folder.
 
-use iced::widget::{column, container, row, text};
+use iced::widget::{column, container, text};
 use iced::{Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::activity_rows::{inline_question, InlineQuestion, QuestionTone};
@@ -8,7 +8,7 @@ use ncrs_ui_kit::fkeys_hinted::{view_hinted, SideHint};
 use ncrs_ui_kit::kit::{dim_line, enter_button, error_line, key_button, Tone, ENTER_KEY};
 use ncrs_ui_kit::layout::FUNCTION_KEY_COUNT;
 use ncrs_ui_kit::plan_rows::plan_side_line;
-use ncrs_ui_kit::theme::{self, spacing};
+use ncrs_ui_kit::theme::spacing;
 
 use super::footer::footer;
 use super::left::left;
@@ -99,8 +99,9 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     let Some(session) = state.mail.as_ref() else {
         return text("").into();
     };
+    let left_width = crate::panes::left_width(&state.split, ctx.window.width, ctx.saved_left);
     // The question sits fixed at the foot of the left half, so the tree on the right stays whole.
-    let mut left_half = column![container(left(state, ctx)).height(Length::Fill)];
+    let mut left_half = column![container(left(state, ctx, left_width)).height(Length::Fill)];
     if let Some(asked) = session.questions.first() {
         left_half = left_half.push(
             container(automatic_ask(
@@ -112,16 +113,19 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
             .padding(spacing::M),
         );
     }
-    let halves: Element<'a, Message> = row![
-        container(left_half).width(Length::FillPortion(1)),
-        theme::vertical_rule(ctx.palette.border),
-        container(right(state, ctx)).width(Length::FillPortion(1)),
-    ]
-    .height(Length::Fill)
-    .into();
+    let halves = crate::view::halves_with_bar(
+        &state.split,
+        state.bar_has_focus,
+        container(left_half).width(left_width),
+        container(right(state, ctx)).width(Length::Fill),
+        ctx,
+    );
     let mut page = column![halves];
     for line in trouble(state, ctx) {
         page = page.push(plan_side_line(error_line(line, ctx.palette)));
+    }
+    if state.bar_has_focus {
+        page = page.push(crate::view::bar_status(ctx));
     }
     if let Some(note) = &session.notice {
         page = page.push(plan_side_line(dim_line(note.clone(), ctx.palette)));

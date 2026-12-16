@@ -1,7 +1,7 @@
 //! The banner over the list after a run: what it freed, what it deleted and skipped, how
 //! long it took, and the way on.
 
-use iced::widget::{row, Space};
+use iced::widget::{container, row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
@@ -181,7 +181,11 @@ pub fn banner<'a>(
         Tone::Secondary,
         palette,
     ));
-    banded_head(line, palette)
+    // banded_head insets by a pane's margin; the banner starts on the page edge.
+    banded_head(
+        container(line).padding([0.0, spacing::PAGE_INSET - spacing::XL]),
+        palette,
+    )
 }
 
 /// The banner while the delete runs: what it has freed so far and how many folders are done.
@@ -216,5 +220,9 @@ pub fn running_banner<'a>(running: &'a Running, ctx: ViewCtx<'a>) -> Element<'a,
     ]
     .spacing(spacing::XXL)
     .align_y(alignment::Vertical::Center);
-    banded_head(line, palette)
+    // banded_head insets by a pane's margin; the banner starts on the page edge.
+    banded_head(
+        container(line).padding([0.0, spacing::PAGE_INSET - spacing::XL]),
+        palette,
+    )
 }

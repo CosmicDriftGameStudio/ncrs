@@ -28,4 +28,7 @@ pub enum Action {
     ShowWorktreesChanged(bool),
     /// A column of the list was dragged: remember these widths.
     ColumnsResized(ncrs_config::repos::ReposColumnWidths),
+    /// The clean-up pane or the log was dragged or keyed to another size, or
+    /// reset (`None`): remember it.
+    PaneResized(ncrs_ui_kit::splitter::Resized<crate::panes::Split>),
 }

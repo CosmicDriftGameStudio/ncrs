@@ -10,6 +10,7 @@ pub mod git_view;
 pub mod keymap;
 pub mod palette;
 pub mod panel_columns;
+pub mod panes;
 pub mod repos;
 pub mod settings_page;
 pub mod space;

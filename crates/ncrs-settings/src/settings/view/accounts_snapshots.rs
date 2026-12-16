@@ -194,6 +194,8 @@ host = \"mail.firma.example\"
             repos_scan: ReposScanFacts::default(),
             lang: Language::German,
             palette: &palette,
+            window_width: 1200.0,
+            nav_width: None,
         };
         if dialog {
             let content = crate::dialogs::open_dialog(&view, WINDOW).expect("a dialog is open");
@@ -299,6 +301,8 @@ folders = [\"INBOX\", \"Rechnungen\"]
             repos_scan: ReposScanFacts::default(),
             lang: Language::German,
             palette: &palette,
+            window_width: 1200.0,
+            nav_width: None,
         };
         let content = iced::widget::container(page(Some(SettingsFeature::Servers), &view))
             .max_width(ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH);

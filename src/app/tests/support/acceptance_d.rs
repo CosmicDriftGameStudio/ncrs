@@ -665,7 +665,7 @@ pub(in crate::app) fn monitor_app() -> App {
     });
     app.home = PathBuf::from("/Users/marc");
     app.refresh_space_facts();
-    drop(app.update(Message::Monitor(ncrs_monitor::MonitorMessage::DriveFocus)));
+    drop(app.update(Message::Monitor(ncrs_monitor::MonitorMessage::NextStop)));
     app.shown_tab = ShownTab::Monitor;
     app
 }

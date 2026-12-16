@@ -2,7 +2,7 @@
 //! worktree path, the buttons and the filter.
 
 use iced::widget::{container, row, text, Space};
-use iced::{alignment, Element, Length};
+use iced::{alignment, Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::format::{ellipsize_middle, home_relative, MONOSPACE_EM};
 use ncrs_ui_kit::git_state::{standing_chip, Standing};
@@ -122,7 +122,12 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .push(container(filter).width(size::FIELD_WIDE))
             .spacing(spacing::L),
     )
-    .padding([0.0, spacing::XXL])
+    // The picker button pads its text by M, so its text lands on PAGE_INSET.
+    .padding(Padding {
+        left: spacing::PAGE_INSET - spacing::M,
+        right: spacing::PAGE_INSET,
+        ..Padding::ZERO
+    })
     .height(size::PICKER_HEADER)
     .center_y(size::PICKER_HEADER)
     .into()

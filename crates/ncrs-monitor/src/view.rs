@@ -1,7 +1,7 @@
 //! The System page, and the menu and the dialog that stand over it.
 
 use iced::widget::{column, container, mouse_area, row, Space};
-use iced::{alignment, Element, Length};
+use iced::{alignment, Element, Length, Padding};
 
 use ncrs_config::system_monitor::{DriveColumn, NetworkUnit};
 use ncrs_i18n::{fill_template, Language, Msg};
@@ -9,26 +9,34 @@ use ncrs_ui_kit::data_table::{
     data_table, data_table_with_lines, SortMark, TableCell, TableColumn, TableRow,
 };
 use ncrs_ui_kit::drive_bar_line::{drive_bar_line, DriveBarLine};
-use ncrs_ui_kit::format::size_compact_gb;
+use ncrs_ui_kit::format::{fit_end, size_compact_gb};
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::meter::{
-    level_text_color, meter, meter_level, meter_level_from, Meter, MeterLevel,
+    level_text_color, meter_level, meter_level_from, meter_sized, Meter, MeterLevel,
 };
+use ncrs_ui_kit::page_scroll::page_scroll_floating;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
-use ncrs_ui_kit::page_text::{page_band, page_heading, page_line};
+use ncrs_ui_kit::page_text::{ellipsis_line, page_band, page_heading, page_line, CutAt};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::popup_menu::{popup_layer, popup_menu, PopupEntry, RightPress};
-use ncrs_ui_kit::theme::{self, font_size, spacing};
+use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
+use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::ctx::ViewCtx;
 use crate::kill::{KillFailure, KillRefusal};
 use crate::layout::{
-    visible_rows, PAGE_PADDING, TASKS_HEAD_GAP, TASKS_HEAD_HEIGHT, TOP_BAND_HEIGHT,
+    top_band_content, visible_rows, TopBandContent, PAGE_PADDING, TASKS_HEAD_GAP,
+    TASKS_HEAD_HEIGHT, TOP_GAP,
 };
 use crate::message::MonitorMessage;
+use crate::panes::{Layout, Split, SIDE_WIDE_FROM};
 use crate::snapshot::{DriveRow, HostInfo, Snapshot};
 use crate::state::{Failure, MenuEntry, State};
+use crate::task_columns::{
+    column_width, columns_that_fit, command_room, FILTER_WIDTH, HEAD_WITH_COUNTS_FROM,
+    PATH_READS_FROM,
+};
 use crate::tasks::TaskColumn;
 use crate::units::{
     clock_time, load_text, one_decimal_or_dash, page_size, percent_or_dash, rate_or_dash,
@@ -37,17 +45,7 @@ use crate::units::{
 
 pub const FILTER_ID: &str = "monitor-filter";
 
-/// The side pane keeps 420 px on a narrow window and grows with the window up to what the drive
-/// lines need, so the process area never gets squeezed.
-const SIDE_WIDTH_MIN: f32 = 420.0;
-const SIDE_WIDTH_MAX: f32 = 590.0;
-const SIDE_WIDTH_SHARE: f32 = 0.34;
-
-fn side_width(window: iced::Size) -> f32 {
-    (window.width * SIDE_WIDTH_SHARE).clamp(SIDE_WIDTH_MIN, SIDE_WIDTH_MAX)
-}
-const NUMBER_WIDTH: f32 = 64.0;
-const NAME_WIDTH: f32 = 100.0;
+const SIDE_SCROLL_ID: &str = "monitor-side";
 
 type Page<'a> = Element<'a, MonitorMessage>;
 
@@ -55,8 +53,13 @@ fn label<'a>(content: impl Into<String>, color: iced::Color) -> Page<'a> {
     page_line(content, font_size::BODY, color)
 }
 
+/// The heading of a block, in a line as high as the head of the tasks so the
+/// headings of the side band and of the tasks stand on one line.
 fn heading<'a>(content: &str, palette: &Palette) -> Page<'a> {
-    page_heading(content, palette)
+    container(page_heading(content, palette))
+        .height(TASKS_HEAD_HEIGHT)
+        .align_y(alignment::Vertical::Center)
+        .into()
 }
 
 fn plain_column<M>(title: &str, width: Length, right: bool) -> TableColumn<M> {
@@ -92,12 +95,21 @@ fn host_line<'a>(host: &HostInfo, lang: Language, palette: &Palette) -> Page<'a>
     line.into()
 }
 
-fn meters<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> Page<'a> {
+fn sized_meter<'a>(meter: Meter<'_>, content: TopBandContent, palette: &Palette) -> Page<'a> {
+    meter_sized(meter, content.bar_height, content.detail_line, palette)
+}
+
+fn meters<'a>(
+    snapshot: &Snapshot,
+    content: TopBandContent,
+    lang: Language,
+    palette: &Palette,
+) -> Page<'a> {
     let mut blocks: Vec<Page<'a>> = Vec::new();
     let mut add = |title: Msg, percent: Option<f32>, detail: String| {
         let level = meter_level(percent.unwrap_or(0.0));
         let value = percent_or_dash(percent);
-        blocks.push(meter(
+        blocks.push(sized_meter(
             Meter {
                 title: lang.text(title),
                 value: &value,
@@ -105,6 +117,7 @@ fn meters<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> Page<'a
                 level,
                 detail: &detail,
             },
+            content,
             palette,
         ));
     };
@@ -154,7 +167,7 @@ fn meters<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> Page<'a
         );
         let level = meter_level(percent);
         let value = load_text(load.one, lang);
-        blocks.push(meter(
+        blocks.push(sized_meter(
             Meter {
                 title: lang.text(Msg::MonitorMeterLoad),
                 value: &value,
@@ -162,6 +175,7 @@ fn meters<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> Page<'a
                 level,
                 detail: &detail,
             },
+            content,
             palette,
         ));
     }
@@ -205,6 +219,7 @@ fn network_block<'a>(state: &State, lang: Language, palette: &Palette) -> Option
             heading(lang.text(Msg::MonitorNetwork), palette),
             data_table(&columns, rows, palette)
         ]
+        .spacing(spacing::HEAD_GAP)
         .into(),
     )
 }
@@ -282,7 +297,7 @@ fn drives_block<'a>(
         heading(lang.text(Msg::MonitorDrives), palette),
         data_table_with_lines(&columns, rows, palette)
     ]
-    .spacing(spacing::M);
+    .spacing(spacing::HEAD_GAP);
     let note = fill_template(
         lang.text(Msg::MonitorSpaceNote),
         &[("{percent}", &state.space.warn_from_percent.to_string())],
@@ -372,53 +387,46 @@ fn sensors_block<'a>(snapshot: &Snapshot, lang: Language, palette: &Palette) -> 
             heading(lang.text(Msg::MonitorSensors), palette),
             data_table(&columns, rows, palette)
         ]
+        .spacing(spacing::HEAD_GAP)
         .into(),
     )
 }
 
 /// `count` is the number of tasks in a grouped row, shown in the pid column.
-fn task_cells(
+/// Where the room is short the name stands for the command, whose start is only folders.
+fn task_cell(
     state: &State,
     task: &crate::snapshot::TaskRow,
     count: Option<usize>,
+    column: TaskColumn,
+    short_room: Option<f32>,
     lang: Language,
-) -> Vec<TableCell> {
-    let memory_total = state
-        .snapshot()
-        .and_then(|s| s.memory)
-        .map_or(0, |m| m.total);
-    let memory_percent =
-        (memory_total > 0).then(|| (task.resident as f64 * 100.0 / memory_total as f64) as f32);
-    let command: String = task.command.chars().skip(state.command_offset).collect();
-    vec![
-        TableCell::plain(one_decimal_or_dash(task.cpu, lang)),
-        TableCell::plain(one_decimal_or_dash(memory_percent, lang)),
-        TableCell::plain(page_size(task.resident, lang)),
-        TableCell::plain(count.map_or_else(
+) -> TableCell {
+    TableCell::plain(match column {
+        TaskColumn::Cpu => one_decimal_or_dash(task.cpu, lang),
+        TaskColumn::Memory => {
+            let total = state
+                .snapshot()
+                .and_then(|s| s.memory)
+                .map_or(0, |m| m.total);
+            let percent = (total > 0).then(|| (task.resident as f64 * 100.0 / total as f64) as f32);
+            one_decimal_or_dash(percent, lang)
+        }
+        TaskColumn::Resident => page_size(task.resident, lang),
+        TaskColumn::Pid => count.map_or_else(
             || task.pid.to_string(),
             |members| format!("\u{d7}{members}"),
-        )),
-        TableCell::plain(task.user.clone()),
-        TableCell::plain(clock_time(task.cpu_seconds)),
-        TableCell::plain(
-            task.status
-                .map_or_else(|| DASH.to_owned(), |status| status.letter().to_string()),
         ),
-        TableCell::plain(command),
-    ]
-}
-
-fn task_column_width(column: TaskColumn) -> Length {
-    match column {
-        TaskColumn::Cpu
-        | TaskColumn::Memory
-        | TaskColumn::Resident
-        | TaskColumn::Pid
-        | TaskColumn::Time => Length::Fixed(NUMBER_WIDTH),
-        TaskColumn::User => Length::Fixed(NAME_WIDTH),
-        TaskColumn::Status => Length::Fixed(28.0),
-        TaskColumn::Command => Length::Fill,
-    }
+        TaskColumn::User => task.user.clone(),
+        TaskColumn::Time => clock_time(task.cpu_seconds),
+        TaskColumn::Status => task
+            .status
+            .map_or_else(|| DASH.to_owned(), |status| status.letter().to_string()),
+        TaskColumn::Command => match short_room {
+            Some(room) => fit_end(&task.name, room, font_size::ROW),
+            None => task.command.chars().skip(state.command_offset).collect(),
+        },
+    })
 }
 
 fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
@@ -428,13 +436,17 @@ fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
         window_size,
         ..
     } = ctx;
-    let visible = visible_rows(window_size.height);
+    let layout = Layout::new(window_size, ctx.panes);
+    let visible = visible_rows(window_size.height, layout.top_height(state));
+    let width = layout.tasks_width(state);
+    let shown = columns_that_fit(width, state.column);
+    let short_room = Some(command_room(width, &shown)).filter(|room| *room < PATH_READS_FROM);
     let first = state.window.offset(state.order.len(), visible);
-    let columns: Vec<TableColumn<MonitorMessage>> = TaskColumn::ALL
+    let columns: Vec<TableColumn<MonitorMessage>> = shown
         .iter()
         .map(|&column_kind| TableColumn {
             title: lang.text(column_kind.title()).to_owned(),
-            width: task_column_width(column_kind),
+            width: column_width(column_kind),
             align_right: column_kind.is_right_aligned(),
             sort: if column_kind == state.column {
                 if column_kind.sorts_descending() {
@@ -453,7 +465,10 @@ fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
             let task = state.row_at(row_index)?;
             let count = state.group_at(row_index).map(crate::tasks::Group::count);
             Some(TableRow {
-                cells: task_cells(state, task, count, lang),
+                cells: shown
+                    .iter()
+                    .map(|&column| task_cell(state, task, count, column, short_room, lang))
+                    .collect(),
                 is_cursor: state.drive_focus.is_none() && state.cursor_index == row_index,
                 on_press: Some(MonitorMessage::SelectRow(task.pid)),
                 on_right_press: Some(MonitorMessage::OpenMenu(task.pid)),
@@ -490,14 +505,24 @@ fn tasks_block<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
         MonitorMessage::FilterDone,
         palette,
     ))
-    .width(240.0);
+    .width(if width < HEAD_WITH_COUNTS_FROM {
+        Length::Fill
+    } else {
+        Length::Fixed(FILTER_WIDTH)
+    });
     let mut head = row![heading(lang.text(Msg::MonitorTasks), palette)]
         .spacing(spacing::L)
         .align_y(alignment::Vertical::Center);
-    if let Some(counts) = summary {
-        head = head.push(label(counts, palette.dim_text));
+    if width >= HEAD_WITH_COUNTS_FROM {
+        head = head.push(ellipsis_line(
+            summary.unwrap_or_default(),
+            font_size::BODY,
+            ncrs_ui_kit::APP_FONT,
+            palette.dim_text,
+            CutAt::End,
+        ));
     }
-    head = head.push(Space::new().width(Length::Fill)).push(filter);
+    head = head.push(filter);
     let table = mouse_area(data_table(&columns, rows, palette)).on_scroll(MonitorMessage::Scroll);
     let mut block = column![container(head)
         .height(TASKS_HEAD_HEIGHT)
@@ -548,9 +573,18 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
         }),
     ));
     keys.push(("F1", lang.text(Msg::ShortcutCommands)));
+    let on_handle = fill_template(
+        lang.text(
+            state
+                .bar_focus
+                .map_or(Msg::SplitterStatus, Split::status_text),
+        ),
+        &[("{escape}", lang.text(Msg::SplitterEscapeBack))],
+    );
     let line = match (&failure, &notice) {
         (Some(text), _) => PageStatusLine::Failure(text),
         (None, Some(text)) => PageStatusLine::Notice(text),
+        (None, None) if state.bar_has_focus() => PageStatusLine::Hint(&on_handle),
         (None, None) => PageStatusLine::Keys(&keys),
     };
     page_status_bar(
@@ -587,6 +621,7 @@ fn failure_text(failure: &Failure, lang: Language) -> String {
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, MonitorMessage> {
     let (lang, palette) = (ctx.lang, ctx.palette);
+    let layout = Layout::new(ctx.window_size, ctx.panes);
     let body: Page<'a> = match state.snapshot() {
         None => container(label(lang.text(Msg::MonitorMeasuring), palette.dim_text))
             .padding(PAGE_PADDING)
@@ -594,38 +629,40 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, MonitorMessag
             .height(Length::Fill)
             .into(),
         Some(snapshot) => {
-            let rule = || theme::horizontal_rule(palette.border_inactive);
-            let mut side = column![];
-            for (index, block) in [
+            let side_width = layout.side_width(state);
+            let mut side = column![].spacing(spacing::SECTION_GAP);
+            for block in [
+                // First, so that a long list of interfaces never pushes a full drive out of view.
+                drives_block(state, lang, palette, side_width < SIDE_WIDE_FROM),
                 network_block(state, lang, palette),
-                drives_block(
-                    state,
-                    lang,
-                    palette,
-                    side_width(ctx.window_size) < SIDE_WIDTH_MAX,
-                ),
                 sensors_block(snapshot, lang, palette),
             ]
             .into_iter()
             .flatten()
-            .enumerate()
             {
-                if index > 0 {
-                    side = side.push(rule());
-                }
-                side = side.push(container(block).padding(PAGE_PADDING).width(Length::Fill));
+                side = side.push(container(block).width(Length::Fill));
             }
-            let mut top = column![].spacing(spacing::XL);
-            if let Some(host) = &snapshot.host {
+            let top_height = layout.top_height(state);
+            let content = top_band_content(top_height);
+            let mut top = column![].spacing(TOP_GAP);
+            if let Some(host) = snapshot.host.as_ref().filter(|_| content.host_line) {
                 top = top.push(host_line(host, lang, palette));
             }
-            top = top.push(meters(snapshot, lang, palette));
+            top = top.push(meters(snapshot, content, lang, palette));
             let top_band = page_band(top, PAGE_PADDING, palette)
                 .width(Length::Fill)
-                .height(TOP_BAND_HEIGHT);
-            let side_band = page_band(side, 0.0, palette)
-                .width(side_width(ctx.window_size) + 2.0 * PAGE_PADDING)
-                .height(Length::Fill);
+                .height(top_height);
+            let side_band = page_band(
+                page_scroll_floating(
+                    SIDE_SCROLL_ID,
+                    side.into(),
+                    Padding::new(spacing::PAGE_INSET),
+                ),
+                0.0,
+                palette,
+            )
+            .width(side_width)
+            .height(Length::Fill);
             let tasks = container(tasks_block(state, ctx))
                 .padding(PAGE_PADDING)
                 .width(Length::Fill)
@@ -633,10 +670,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, MonitorMessag
                 .clip(true);
             column![
                 top_band,
-                rule(),
+                handle_between(Split::Top, Axis::Rows, state, ctx),
                 row![
                     side_band,
-                    theme::vertical_rule(palette.border_inactive),
+                    handle_between(Split::Side, Axis::Columns, state, ctx),
                     tasks
                 ]
                 .height(Length::Fill),
@@ -644,11 +681,37 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, MonitorMessag
             .into()
         }
     };
-    column![
+    let page = column![
         container(body).width(Length::Fill).height(Length::Fill),
         status_bar(state, ctx),
     ]
-    .into()
+    .width(Length::Fill)
+    .height(Length::Fill);
+    with_split_layer(
+        page,
+        &state.split,
+        MonitorMessage::Split,
+        None,
+        lang,
+        palette,
+    )
+}
+
+fn handle_between<'a>(
+    split: Split,
+    axis: Axis,
+    state: &State,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, MonitorMessage> {
+    handle(
+        &state.split,
+        split,
+        axis,
+        state.bar_focus == Some(split),
+        MonitorMessage::Split,
+        ctx.lang,
+        ctx.palette,
+    )
 }
 
 fn entry_label(entry: MenuEntry, lang: Language) -> (&'static str, Option<String>) {
