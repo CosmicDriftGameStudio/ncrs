@@ -612,7 +612,8 @@ fn the_rows_fill_the_page_without_a_cut_off_row() {
     let palette = ThemePreset::DEFAULT.palette();
     let row_height = ncrs_ui_kit::layout::ROW_HEIGHT;
     for height in [480.0, 600.0, 760.0, 901.0] {
-        let window = Size::new(1200.0, height);
+        // Wide enough for the whole command, which names the rows below.
+        let window = Size::new(1700.0, height);
         let mut state = open_state(many_tasks(80));
         let _ = update(
             &mut state,

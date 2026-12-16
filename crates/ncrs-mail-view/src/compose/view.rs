@@ -16,9 +16,7 @@ use ncrs_ui_kit::column_header::ColumnLayout;
 use ncrs_ui_kit::compare_cell::CompareCell;
 use ncrs_ui_kit::confirm::ConfirmButton;
 use ncrs_ui_kit::file_row::{file_row, RowExtras, SizeProgress};
-use ncrs_ui_kit::format::{
-    ellipsize_keeping_folder, fit_middle, home_relative, size_compact, MONOSPACE_EM,
-};
+use ncrs_ui_kit::format::{ellipsize_keeping_folder, home_relative, size_compact, MONOSPACE_EM};
 use ncrs_ui_kit::git_mark::GitCell;
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::hermes_state_line::{hermes_state_line, HermesStateLine, StateWord};
@@ -410,8 +408,6 @@ const CROSS_WIDTH: f32 = 30.0;
 
 /// No date and no Hermes column: the name takes the width they would hold.
 const ATTACHMENT_COLUMNS: [Column; 2] = [Column::Icon, Column::Name];
-/// The symbol column, the cell padding and the gap before the size, in pixels.
-const ATTACHMENT_NAME_FRAME: f32 = 48.0;
 
 /// One line per attachment: the file row, what Hermes did with the file, and the cross.
 fn attachment_row<'a>(
@@ -427,12 +423,8 @@ fn attachment_row<'a>(
     } else {
         (4, 1)
     };
-    let size_words = size_compact(file.size, ctx.lang);
-    let name_width = row_width * f32::from(name_share) / f32::from(name_share + detail_share)
-        - ATTACHMENT_NAME_FRAME
-        - size_words.chars().count() as f32 * font_size::SMALL * MONOSPACE_EM;
     let listed = file_row(
-        &entry_of(file, fit_middle(&file.name, name_width, font_size::FILE)),
+        &entry_of(file, file.name.clone()),
         Selection::default(),
         true,
         palette,
@@ -486,7 +478,7 @@ fn attachment_row<'a>(
     };
     let named = row![
         container(listed).width(Length::Fill),
-        dim_small(size_words, palette),
+        dim_small(size_compact(file.size, ctx.lang), palette),
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
