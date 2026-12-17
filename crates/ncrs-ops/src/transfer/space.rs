@@ -63,8 +63,21 @@ impl<'a> SharedScan<'a> {
     }
 }
 
-fn walk_all(sources: &[PathBuf]) -> Scan {
-    scan(sources, &AtomicBool::new(false))
+fn walk_all(sources: &[PathBuf], cancel: &AtomicBool) -> Scan {
+    scan(sources, cancel)
+}
+
+/// What the checks ask of the outside: the free space of a disk, and the flag
+/// that ends their walks when nobody waits for the answer any more.
+pub struct Probe<'a> {
+    free: &'a dyn Fn(&Path) -> io::Result<u64>,
+    cancel: &'a AtomicBool,
+}
+
+impl<'a> Probe<'a> {
+    pub const fn new(free: &'a dyn Fn(&Path) -> io::Result<u64>, cancel: &'a AtomicBool) -> Self {
+        Self { free, cancel }
+    }
 }
 
 /// What a copy of `sources` into `target` still has to find room for.
@@ -76,6 +89,7 @@ fn bytes_needed(
     target: &Path,
     policy: Policy,
     all_bytes: &dyn Fn() -> u64,
+    cancel: &AtomicBool,
 ) -> u64 {
     // A move on one volume renames; it writes nothing.
     let crossing: Vec<PathBuf> = sources
@@ -89,7 +103,7 @@ fn bytes_needed(
     let total = if crossing.len() == sources.len() {
         all_bytes()
     } else {
-        walk_all(&crossing).bytes
+        walk_all(&crossing, cancel).bytes
     };
     // Overwriting a file frees what it held. Only the plain case is counted:
     // a file onto a file.
@@ -142,8 +156,16 @@ pub fn check_space(
     scan_bytes: Option<u64>,
     free: &dyn Fn(&Path) -> io::Result<u64>,
 ) -> Result<(), Refusal> {
-    let all_bytes = || scan_bytes.unwrap_or_else(|| walk_all(sources).bytes);
-    check_space_with(kind, sources, target, policy, &all_bytes, free)
+    let never = AtomicBool::new(false);
+    let all_bytes = || scan_bytes.unwrap_or_else(|| walk_all(sources, &never).bytes);
+    check_space_with(
+        kind,
+        sources,
+        target,
+        policy,
+        &all_bytes,
+        &Probe::new(free, &never),
+    )
 }
 
 /// The disk is asked first: when it cannot be read there is nothing to
@@ -154,15 +176,15 @@ fn check_space_with(
     target: &Path,
     policy: Policy,
     all_bytes: &dyn Fn() -> u64,
-    free: &dyn Fn(&Path) -> io::Result<u64>,
+    probe: &Probe<'_>,
 ) -> Result<(), Refusal> {
     if !is_plain_disk_path(target) || !sources.iter().all(|source| is_plain_disk_path(source)) {
         return Ok(());
     }
-    let Ok(available) = free(target) else {
+    let Ok(available) = (probe.free)(target) else {
         return Ok(());
     };
-    let needed = bytes_needed(kind, sources, target, policy, all_bytes);
+    let needed = bytes_needed(kind, sources, target, policy, all_bytes, probe.cancel);
     if needed > available {
         return Err(Refusal::NoSpace {
             needed,
@@ -181,6 +203,7 @@ pub fn validate_with_space(
     policy: Policy,
     counted: Option<Scan>,
     skip_space: bool,
+    cancel: &AtomicBool,
 ) -> Result<PathBuf, Refusal> {
     validate_with(
         kind,
@@ -189,7 +212,7 @@ pub fn validate_with_space(
         policy,
         counted,
         skip_space,
-        &free_on_disk,
+        &Probe::new(&free_on_disk, cancel),
     )
 }
 
@@ -200,15 +223,15 @@ pub fn validate_with(
     policy: Policy,
     counted: Option<Scan>,
     skip_space: bool,
-    free: &dyn Fn(&Path) -> io::Result<u64>,
+    probe: &Probe<'_>,
 ) -> Result<PathBuf, Refusal> {
     let resolved = super::validate(kind, sources, requested)?;
-    let walk = || walk_all(sources);
+    let walk = || walk_all(sources, probe.cancel);
     let shared = SharedScan::new(counted, &walk);
     check_largest_file(sources, &resolved, &shared, &ncrs_os_probe::largest_file)?;
     if !skip_space {
         let all_bytes = || shared.get().bytes;
-        check_space_with(kind, sources, &resolved, policy, &all_bytes, free)?;
+        check_space_with(kind, sources, &resolved, policy, &all_bytes, probe)?;
     }
     Ok(resolved)
 }
@@ -216,6 +239,8 @@ pub fn validate_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    static NEVER: AtomicBool = AtomicBool::new(false);
 
     fn folders_with_file(bytes: usize) -> (tempfile::TempDir, tempfile::TempDir, PathBuf) {
         let from = tempfile::tempdir().unwrap();
@@ -235,7 +260,7 @@ mod tests {
             Policy::Ask,
             None,
             false,
-            &|_| Ok(10),
+            &Probe::new(&|_| Ok(10), &NEVER),
         );
         assert_eq!(
             result,
@@ -257,7 +282,7 @@ mod tests {
                 Policy::Ask,
                 None,
                 false,
-                free,
+                &Probe::new(free, &NEVER),
             )
         };
         run(&|_| Ok(5000)).unwrap();
@@ -267,7 +292,7 @@ mod tests {
     #[test]
     fn a_file_the_target_cannot_hold_is_refused_before_the_copy() {
         let (_from, to, file) = folders_with_file(1000);
-        let walk = || walk_all(std::slice::from_ref(&file));
+        let walk = || walk_all(std::slice::from_ref(&file), &NEVER);
         let shared = SharedScan::new(None, &walk);
         let check =
             |limit| check_largest_file(std::slice::from_ref(&file), to.path(), &shared, &|_| limit);
@@ -290,7 +315,7 @@ mod tests {
             Policy::Ask,
             None,
             true,
-            &|_| Ok(10),
+            &Probe::new(&|_| Ok(10), &NEVER),
         );
         result.unwrap();
     }
@@ -310,7 +335,7 @@ mod tests {
             Policy::Ask,
             None,
             false,
-            &|_| Ok(0),
+            &Probe::new(&|_| Ok(0), &NEVER),
         );
         result.unwrap();
     }
@@ -327,7 +352,7 @@ mod tests {
                 policy,
                 None,
                 false,
-                &|_| Ok(200),
+                &Probe::new(&|_| Ok(200), &NEVER),
             )
         };
         ask(Policy::Overwrite).unwrap();
@@ -370,8 +395,28 @@ mod tests {
             to.path(),
             Policy::Ask,
             &|| panic!("walked before the free space was known"),
-            &|_| Err(io::Error::other("no answer")),
+            &Probe::new(&|_| Err(io::Error::other("no answer")), &NEVER),
         );
         result.unwrap();
+    }
+
+    #[test]
+    fn a_stopped_check_walks_nothing() {
+        let (_from, to, file) = folders_with_file(1000);
+        let stopped = AtomicBool::new(true);
+        let result = validate_with(
+            TransferKind::Copy,
+            &[file],
+            to.path(),
+            Policy::Ask,
+            None,
+            false,
+            &Probe::new(&|_| Ok(10), &stopped),
+        );
+        assert_eq!(
+            result.map(|_| ()),
+            Ok(()),
+            "nothing was counted, so nothing is too big"
+        );
     }
 }
