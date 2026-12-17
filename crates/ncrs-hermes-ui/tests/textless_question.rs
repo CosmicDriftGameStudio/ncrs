@@ -83,11 +83,11 @@ fn a_yes_to_the_button_question_that_queues_nothing_says_so() {
             ctx,
         )
         .unwrap();
-        let not_processable = ctx.lang.text(Msg::StatusHermesNotProcessable);
+        let none_queued = ctx.lang.text(Msg::StatusHermesTextlessNoneQueued);
         assert!(
-            actions.iter().any(
-                |action| matches!(action, Action::ShowNotice(text) if text == not_processable)
-            ),
+            actions
+                .iter()
+                .any(|action| matches!(action, Action::ShowNotice(text) if text == none_queued)),
             "{actions:?}"
         );
     });

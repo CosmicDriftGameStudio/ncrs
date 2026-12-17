@@ -284,6 +284,11 @@ pub enum OpsMessage {
     QueuedPackChecked {
         result: Result<(), crate::prompt::PromptProblem>,
     },
+    /// For each source of the queued delete at the front, by position, whether it is still the
+    /// one the user confirmed.
+    QueuedDeleteChecked {
+        unchanged: Vec<bool>,
+    },
     /// The pasted picture or text was written to its staging folder.
     PasteStaged {
         request_id: u64,

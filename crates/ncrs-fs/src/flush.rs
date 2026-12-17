@@ -1,21 +1,41 @@
 //! Progress on a slow drive. Linux takes written data into memory and writes
-//! it to the drive later: without this the bar of a copy to a USB stick races
-//! to the end, and the job says "done" while the stick is still being written.
-//! Only removable drives (as the kernel reports them) are paced, by flushing
-//! the file being written; internal drives are never flushed here. On macOS and
-//! Windows nothing is done here.
+//! it to the drive later: without this the bar of a copy to a USB drive races
+//! to the end, and the job says "done" while the drive is still being written.
+//! A drive is paced when the kernel calls it removable (a stick, an SD card) or
+//! when it hangs on the USB bus (a USB hard disk or SSD reports removable=0), also
+//! behind a device mapper layer whose slave is such a drive. The whole drive is
+//! flushed (`syncfs`), because the waiting data counts over all files. Internal
+//! drives are never flushed here. On macOS and Windows nothing is done here.
 
 use std::fs::File;
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::Path;
 
+/// Whether a drive is paced. `removable` is the kernel's file of the drive (a
+/// partition has none of its own and takes the one of its disk). `device_path`
+/// is the resolved sysfs path of the device: a USB drive sits under a `usbN`
+/// component. `slaves_paced` is the answer for each device below a virtual one
+/// (`dm-*`). Anything unknown is left alone: a flush of an internal drive makes
+/// every other program's writes wait too.
 #[cfg(any(target_os = "linux", test))]
-/// A drive is paced when the kernel calls it removable (a USB stick, an SD
-/// card). A partition has no `removable` file of its own, it takes the one
-/// of its disk. Anything unknown is left alone: a flush of an internal
-/// drive makes every other program's writes wait too.
-fn is_removable_from_sysfs(own: Option<&str>, parent_disk: Option<&str>) -> bool {
-    own.or(parent_disk).is_some_and(|text| text.trim() == "1")
+fn is_paced_drive(
+    own: Option<&str>,
+    parent_disk: Option<&str>,
+    device_path: Option<&std::path::Path>,
+    slaves_paced: &[bool],
+) -> bool {
+    let removable = own.or(parent_disk).is_some_and(|text| text.trim() == "1");
+    removable || device_path.is_some_and(is_on_usb_bus) || slaves_paced.iter().any(|paced| *paced)
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn is_on_usb_bus(path: &std::path::Path) -> bool {
+    path.components().any(|part| {
+        part.as_os_str()
+            .to_str()
+            .and_then(|name| name.strip_prefix("usb"))
+            .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
+    })
 }
 
 #[cfg(target_os = "linux")]
@@ -24,6 +44,7 @@ mod drive {
     use std::fs::{File, Metadata};
     use std::io;
     use std::os::unix::fs::MetadataExt as _;
+    use std::path::Path;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::{Mutex, OnceLock};
 
@@ -36,28 +57,50 @@ mod drive {
     /// many small ones fill the memory just like a large one.
     static WAITING: AtomicU64 = AtomicU64::new(0);
 
-    fn read_removable(dev: u64) -> bool {
+    /// How deep a stack of virtual devices (dm on dm) is followed.
+    const SLAVE_DEPTH: usize = 4;
+
+    fn is_paced_sysfs_dir(dir: &Path, depth: usize) -> bool {
+        let read = |relative: &str| std::fs::read_to_string(dir.join(relative)).ok();
+        let resolved = std::fs::canonicalize(dir).ok();
+        let slaves_paced: Vec<bool> = if depth == 0 {
+            Vec::new()
+        } else {
+            std::fs::read_dir(dir.join("slaves"))
+                .map(|entries| {
+                    entries
+                        .filter_map(Result::ok)
+                        .map(|slave| is_paced_sysfs_dir(&slave.path(), depth - 1))
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        super::is_paced_drive(
+            read("removable").as_deref(),
+            read("../removable").as_deref(),
+            resolved.as_deref(),
+            &slaves_paced,
+        )
+    }
+
+    fn read_paced(dev: u64) -> bool {
         let base = format!(
             "/sys/dev/block/{}:{}",
             rustix::fs::major(dev),
             rustix::fs::minor(dev)
         );
-        let read = |relative: &str| std::fs::read_to_string(format!("{base}/{relative}")).ok();
-        super::is_removable_from_sysfs(
-            read("removable").as_deref(),
-            read("../removable").as_deref(),
-        )
+        is_paced_sysfs_dir(Path::new(&base), SLAVE_DEPTH)
     }
 
     /// Asked once per device: sysfs does not change while it is mounted.
-    pub fn is_removable_drive(target: &Metadata) -> bool {
+    pub fn is_paced_drive(target: &Metadata) -> bool {
         static KNOWN: OnceLock<Mutex<HashMap<u64, bool>>> = OnceLock::new();
         let dev = target.dev();
         let mut known = KNOWN
             .get_or_init(Mutex::default)
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *known.entry(dev).or_insert_with(|| read_removable(dev))
+        *known.entry(dev).or_insert_with(|| read_paced(dev))
     }
 
     /// Adds `written` to what waits. `true` once that is enough for a flush.
@@ -70,14 +113,14 @@ mod drive {
     }
 
     pub fn keep_pace(file: &File, written: u64) -> io::Result<()> {
-        if is_due(&WAITING, written) && is_removable_drive(&file.metadata()?) {
-            file.sync_data()?;
+        if is_due(&WAITING, written) && is_paced_drive(&file.metadata()?) {
+            rustix::fs::syncfs(file)?;
         }
         Ok(())
     }
 
     pub fn finish(folder: &File) -> io::Result<()> {
-        if is_removable_drive(&folder.metadata()?) {
+        if is_paced_drive(&folder.metadata()?) {
             WAITING.store(0, Ordering::Relaxed);
             rustix::fs::syncfs(folder)?;
         }
@@ -149,13 +192,58 @@ impl Seek for PacedFile {
 mod tests {
     use super::*;
 
+    use std::path::Path;
+
+    const USB_DISK: &str =
+        "/sys/devices/pci0000:00/0000:00:14.0/usb2/2-1/2-1:1.0/host6/target6:0:0/6:0:0:0/block/sda";
+    const NVME: &str = "/sys/devices/pci0000:00/0000:00:1d.0/0000:3c:00.0/nvme/nvme0/nvme0n1";
+
     #[test]
     fn only_a_removable_disk_or_the_disk_of_a_partition_is_paced() {
-        assert!(is_removable_from_sysfs(Some("1\n"), None));
-        assert!(!is_removable_from_sysfs(Some("0\n"), Some("1\n")));
-        assert!(is_removable_from_sysfs(None, Some("1\n")));
-        assert!(!is_removable_from_sysfs(None, Some("0\n")));
-        assert!(!is_removable_from_sysfs(None, None));
-        assert!(!is_removable_from_sysfs(Some("garbage"), None));
+        assert!(is_paced_drive(Some("1\n"), None, None, &[]));
+        assert!(!is_paced_drive(Some("0\n"), Some("1\n"), None, &[]));
+        assert!(is_paced_drive(None, Some("1\n"), None, &[]));
+        assert!(!is_paced_drive(None, Some("0\n"), None, &[]));
+        assert!(!is_paced_drive(None, None, None, &[]));
+        assert!(!is_paced_drive(Some("garbage"), None, None, &[]));
+    }
+
+    #[test]
+    fn a_usb_disk_that_reports_not_removable_is_paced() {
+        assert!(is_paced_drive(
+            Some("0\n"),
+            None,
+            Some(Path::new(USB_DISK)),
+            &[]
+        ));
+    }
+
+    #[test]
+    fn an_internal_nvme_drive_is_not_paced() {
+        assert!(!is_paced_drive(
+            Some("0\n"),
+            None,
+            Some(Path::new(NVME)),
+            &[]
+        ));
+    }
+
+    #[test]
+    fn only_a_usb_bus_component_counts_not_a_name_that_starts_like_it() {
+        assert!(!is_on_usb_bus(Path::new(
+            "/sys/devices/pci0000:00/usbhid/block/sda"
+        )));
+        assert!(!is_on_usb_bus(Path::new("/sys/devices/usb/block/sda")));
+        assert!(is_on_usb_bus(Path::new(
+            "/sys/devices/pci0000:00/usb1/1-2/block/sda"
+        )));
+    }
+
+    #[test]
+    fn a_mapped_device_is_paced_when_one_slave_is() {
+        let dm = Some(Path::new("/sys/devices/virtual/block/dm-0"));
+        assert!(is_paced_drive(None, None, dm, &[false, true]));
+        assert!(!is_paced_drive(None, None, dm, &[false]));
+        assert!(!is_paced_drive(None, None, dm, &[]));
     }
 }
