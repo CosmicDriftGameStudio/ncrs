@@ -78,6 +78,7 @@ pub fn find(
     path: &Path,
     stamp: FileStamp,
     read: ReadUnknown,
+    now: SystemTime,
 ) -> Result<Found, String> {
     if !text_is_readable(path) {
         let excluded = access.with_index(|index| index.is_excluded(path).map_err(text))?;
@@ -110,7 +111,7 @@ pub fn find(
     let document = match (known, read) {
         (Some(document), _) => document,
         (None, ReadUnknown::No) => return Ok(Found::problem(ReadProblem::Unknown)),
-        (None, ReadUnknown::Yes) => match take_in(access, location, path, stamp)? {
+        (None, ReadUnknown::Yes) => match take_in(access, location, path, stamp, now)? {
             TakenIn::Document(document) => *document,
             TakenIn::Excluded => return Ok(Found::Nothing),
             TakenIn::Problem(problem) => return Ok(Found::problem(problem)),
@@ -142,17 +143,22 @@ enum TakenIn {
     Problem(ReadProblem),
 }
 
+/// A file whose mtime lies after the plan's clock was written while the plan
+/// ran; it is measured against the wall clock as before.
+fn written_just_now(mtime: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(mtime)
+        .or_else(|_| SystemTime::now().duration_since(mtime))
+        .is_ok_and(|age| age < STABLE_AFTER)
+}
+
 fn take_in(
     access: &SortingAccess,
     location: &Location,
     path: &Path,
     stamp: FileStamp,
+    now: SystemTime,
 ) -> Result<TakenIn, String> {
-    let now = SystemTime::now();
-    let written_just_now = now
-        .duration_since(stamp.mtime)
-        .is_ok_and(|age| age < STABLE_AFTER);
-    if written_just_now {
+    if written_just_now(stamp.mtime, now) {
         return Ok(TakenIn::Problem(ReadProblem::StillWriting));
     }
     // A plan sees a file once: what the pipeline learns by looking twice is

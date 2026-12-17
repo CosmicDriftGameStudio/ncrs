@@ -183,6 +183,15 @@ impl Setup {
         plan(&self.access, &request, &ReadProgress::default(), None).unwrap()
     }
 
+    pub fn plan_at(&self, source: &SortSource, now: SystemTime) -> SortPlan {
+        let request = PlanRequest {
+            source: source.clone(),
+            files: PlanFiles::All,
+            read: ReadUnknown::Yes,
+        };
+        plan_at(&self.access, &request, now).unwrap()
+    }
+
     pub fn watch(&self, source: &SortSource) -> WatchedReport {
         run_watched(
             &self.access,

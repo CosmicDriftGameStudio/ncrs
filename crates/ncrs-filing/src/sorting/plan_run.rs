@@ -7,6 +7,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::SystemTime;
 
 use ncrs_fs::search::PathFilter;
 use ncrs_index::{
@@ -171,7 +172,34 @@ pub fn plan(
     progress: &ReadProgress,
     stop: Option<&AtomicBool>,
 ) -> Result<SortPlan, PlanError> {
-    plan_over(access, request, PlanFor::Once, None, progress, stop)
+    plan_over(
+        access,
+        request,
+        PlanFor::Once,
+        None,
+        progress,
+        stop,
+        SystemTime::now(),
+    )
+}
+
+/// `plan` with the clock of the plan given, so a test does not depend on how
+/// long it runs.
+#[cfg(any(test, feature = "test-support"))]
+pub fn plan_at(
+    access: &SortingAccess,
+    request: &PlanRequest,
+    now: SystemTime,
+) -> Result<SortPlan, PlanError> {
+    plan_over(
+        access,
+        request,
+        PlanFor::Once,
+        None,
+        &ReadProgress::default(),
+        None,
+        now,
+    )
 }
 
 /// The plan of a watched source, which nobody looks at before it is run.
@@ -183,6 +211,7 @@ pub fn plan_watched(access: &SortingAccess, request: &PlanRequest) -> Result<Sor
         None,
         &ReadProgress::default(),
         None,
+        SystemTime::now(),
     )
 }
 
@@ -204,7 +233,15 @@ pub fn plan_with_rules(
     stop: Option<&AtomicBool>,
 ) -> Result<SortPlan, PlanError> {
     let replaced = Some((target, rules));
-    plan_over(access, request, PlanFor::Once, replaced, progress, stop)
+    plan_over(
+        access,
+        request,
+        PlanFor::Once,
+        replaced,
+        progress,
+        stop,
+        SystemTime::now(),
+    )
 }
 
 /// The folder of a source as its files are spelled.
@@ -223,6 +260,7 @@ fn plan_over(
     replaced: Option<(&TargetId, Vec<Rule>)>,
     progress: &ReadProgress,
     stop: Option<&AtomicBool>,
+    now: SystemTime,
 ) -> Result<SortPlan, PlanError> {
     let _work = access.index_work.begin();
     let root = source_root(&request.source).map_err(PlanError::Source)?;
@@ -231,7 +269,7 @@ fn plan_over(
     files.retain(|file| filter.admits_file(&root.join(&file.relative)));
     progress.total.store(files.len(), Ordering::Relaxed);
 
-    let decider = Decider::new(access, &root, request, plan_for, replaced)?;
+    let decider = Decider::new(access, &root, request, plan_for, replaced, now)?;
     let rows = in_parallel(&files, access.load, |file| {
         if is_stopped(stop) {
             return Err(PlanError::Stopped);
@@ -325,6 +363,7 @@ struct Decider<'a> {
     kinds: Kinds,
     sender_aliases: SenderAliases,
     in_target: bool,
+    now: SystemTime,
 }
 
 /// What lies at the place a file would go to.
@@ -342,6 +381,7 @@ impl<'a> Decider<'a> {
         request: &'a PlanRequest,
         plan_for: PlanFor,
         replaced: Option<(&TargetId, Vec<Rule>)>,
+        now: SystemTime,
     ) -> Result<Self, PlanError> {
         let targets: Vec<SortTarget> = request
             .source
@@ -392,6 +432,7 @@ impl<'a> Decider<'a> {
             kinds,
             sender_aliases,
             in_target,
+            now,
         })
     }
 
@@ -404,6 +445,7 @@ impl<'a> Decider<'a> {
             &path,
             file.stamp,
             self.request.read,
+            self.now,
         )?;
         let (hash, document, (state, held_by)) = match found {
             Found::Nothing => return Ok(None),
