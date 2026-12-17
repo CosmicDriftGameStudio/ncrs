@@ -142,25 +142,43 @@ pub fn put_back_stayed(
             .map_err(|err| err.to_string()),
     };
     if let Err(detail) = moved {
-        // The file that was replaced goes back, so a failed put-back loses nothing.
-        if let Some(trashed) = replaced {
-            undo_with_trash(index, trashed, &roots, Some(trash), None)?;
+        // The file that was replaced goes back, so a failed put-back loses nothing. Where it
+        // cannot go back, the run keeps it, so the undo of the run still finds it in the trash.
+        let Some(trashed) = replaced else {
+            return Ok(Some(detail));
+        };
+        let back = undo_with_trash(index, trashed, &roots, Some(trash), None);
+        if matches!(&back, Ok(report) if report.left == 0 && report.undone > 0) {
+            return Ok(Some(detail));
         }
-        return Ok(Some(detail));
+        join_replaced_to_run(index, batch, trashed)?;
+        return Ok(Some(format!(
+            "{detail}; the file that was replaced lies in the trash"
+        )));
     }
     if let Some(trashed) = replaced {
         // The undo of the run then takes the replaced file back out of the trash.
-        let run = index
-            .batch_info(batch)?
-            .and_then(|found| found.run)
-            .unwrap_or(batch);
-        index.join_run(trashed, run)?;
+        join_replaced_to_run(index, batch, trashed)?;
     }
     repoint(index, item.document_id, item.duplicate, &item.to, &place)?;
     ask_again_about_filed_document(index, item)?;
     index.set_journal_state(batch, item.seq, JournalState::Undone, None)?;
     mark_undone_when_none_waits(index, batch)?;
     Ok(None)
+}
+
+/// Makes the trash batch of a replaced file a part of the run `batch` belongs to.
+fn join_replaced_to_run(
+    index: &Index,
+    batch: BatchId,
+    trashed: BatchId,
+) -> Result<(), ExecuteError> {
+    let run = index
+        .batch_info(batch)?
+        .and_then(|found| found.run)
+        .unwrap_or(batch);
+    index.join_run(trashed, run)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -188,5 +206,96 @@ mod tests {
             StayReason::Changed
         );
         assert_eq!(StayReason::of_journal(None), StayReason::Other);
+    }
+
+    /// A trash that takes files but never gives one back.
+    struct KeepsEverything<'a>(&'a dyn ncrs_fs::Trash);
+    impl ncrs_fs::Trash for KeepsEverything<'_> {
+        fn trash(&self, path: &Path) -> Result<(), String> {
+            self.0.trash(path)
+        }
+        fn reach(&self) -> ncrs_fs::TrashReach {
+            self.0.reach()
+        }
+        fn list(&self) -> Result<Vec<ncrs_fs::TrashedItem>, String> {
+            self.0.list()
+        }
+        fn restore(&self, _item: &ncrs_fs::TrashedItem) -> Result<(), ncrs_fs::RestoreError> {
+            Err(ncrs_fs::RestoreError::Failed(
+                "the trash is locked".to_owned(),
+            ))
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_replaced_file_that_cannot_come_back_stays_in_the_run_and_the_reason_says_so() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        use ncrs_index::{BatchKind, ContentHash, JournalState, NewJournalItem, Transfer};
+
+        let dir = tempfile::TempDir::new().unwrap();
+        let index = Index::create_plain(&dir.path().join("index.db")).unwrap();
+        let from = dir.path().join("Downloads/Vertrag.pdf");
+        let to = dir.path().join("Documents/Vertrag.pdf");
+        fs::create_dir_all(from.parent().unwrap()).unwrap();
+        fs::create_dir_all(to.parent().unwrap()).unwrap();
+        fs::write(&to, b"filed").unwrap();
+        fs::write(&from, b"newer").unwrap();
+        let batch = index
+            .begin_named_batch(BatchKind::Hermes, "test", Transfer::Move)
+            .unwrap();
+        index
+            .set_batch_source_root(
+                batch,
+                &ncrs_index::SourceRoot {
+                    given: dir.path().to_path_buf(),
+                    resolved: ncrs_intake::canonical_path(dir.path()).unwrap(),
+                },
+            )
+            .unwrap();
+        let seq = index
+            .add_journal_item(
+                batch,
+                &NewJournalItem {
+                    from: from.clone(),
+                    to: to.clone(),
+                    hash: ContentHash([1; 32]),
+                    document_id: None,
+                    duplicate: false,
+                    state: JournalState::Pending,
+                    reason: None,
+                },
+            )
+            .unwrap();
+        index
+            .set_journal_state(batch, seq, JournalState::UndoSkipped, Some("target_exists"))
+            .unwrap();
+        index.finish_batch(batch).unwrap();
+        let folder = dir.path().join("bin");
+        fs::create_dir_all(&folder).unwrap();
+        let real = ncrs_fs::JournaledTrash::new(
+            dir.path().join("trash.toml"),
+            ncrs_fs::FolderBackend(folder),
+        );
+        let trash = KeepsEverything(&real);
+        let item = index.journal_items(batch).unwrap().remove(0);
+        let documents = to.parent().unwrap();
+        fs::set_permissions(documents, fs::Permissions::from_mode(0o555)).unwrap();
+
+        let outcome =
+            put_back_stayed(&index, batch, &item, PutBack::ReplaceExisting, &trash).unwrap();
+
+        fs::set_permissions(documents, fs::Permissions::from_mode(0o755)).unwrap();
+        let detail = outcome.expect("the move out of a read-only folder fails");
+        assert!(detail.contains("lies in the trash"), "{detail}");
+        assert!(!from.exists(), "the replaced file is in the trash");
+        let trashed: Vec<_> = index
+            .batches_of_run(batch)
+            .unwrap()
+            .into_iter()
+            .filter(|part| index.batch_transfer(*part).unwrap() == Some(Transfer::Trash))
+            .collect();
+        assert_eq!(trashed.len(), 1, "the undo of the run can still reach it");
     }
 }

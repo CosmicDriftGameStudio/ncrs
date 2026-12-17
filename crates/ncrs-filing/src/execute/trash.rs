@@ -444,7 +444,7 @@ pub fn restore_own_items(trash: &dyn Trash, wanted: &[PathBuf]) -> Result<usize,
         .count())
 }
 
-/// Whether the entries this run made are out of the trash; a failure leaves them there, so the
+/// Whether the entries this run made, one for every file in `gone`, are out of the trash; a failure leaves them there, so the
 /// caller keeps the undo.
 fn purge_new_entries(trash: &dyn Trash, before: &HashSet<OsString>, gone: &[PathBuf]) -> bool {
     let Ok(listed) = trash.list() else {
@@ -458,7 +458,11 @@ fn purge_new_entries(trash: &dyn Trash, before: &HashSet<OsString>, gone: &[Path
         // Trashed but not listed (another volume's trash): nothing was purged.
         return gone.is_empty();
     }
-    trash.purge(&created).is_ok()
+    // Entries of only some of the files cannot vouch for the rest, which may still lie there.
+    let all_listed = gone
+        .iter()
+        .all(|path| created.iter().any(|entry| entry.original == *path));
+    all_listed && trash.purge(&created).is_ok()
 }
 
 fn newest_listed(

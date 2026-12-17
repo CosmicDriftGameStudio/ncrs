@@ -38,6 +38,9 @@ pub enum ConfirmAgainKind {
 pub struct ConfirmAgain {
     pub paths: Vec<PathBuf>,
     pub kind: ConfirmAgainKind,
+    /// The question came from the button that searches for documents without text, so a yes that
+    /// queues nothing is answered with a notice instead of silence.
+    pub asked_by_button: bool,
 }
 
 /// What only the Hermes pages use: the pages that are up. Each page has a

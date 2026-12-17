@@ -472,7 +472,9 @@ async fn the_button_says_so_when_the_search_cannot_run() {
     drop(app.read_textless_again(crate::app::textless::TextlessSearch::OnRequest));
     assert_eq!(
         app.notice_for_test(),
-        Some("Hermes cannot process this file now")
+        Some(
+            "Documents without text cannot be searched right now: the index or the text recognition is not ready."
+        )
     );
 
     let mut quiet = app_with_data_folder();

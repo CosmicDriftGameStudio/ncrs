@@ -556,6 +556,50 @@ fn empty_after_does_not_claim_entries_the_listing_does_not_show() {
 }
 
 #[test]
+fn empty_after_does_not_claim_a_file_the_listing_leaves_out() {
+    struct ListsOnlyOne<'a>(&'a JournaledTrash<FolderBackend>, PathBuf);
+    impl ncrs_fs::Trash for ListsOnlyOne<'_> {
+        fn trash(&self, path: &Path) -> Result<(), String> {
+            self.0.trash(path)
+        }
+        fn reach(&self) -> ncrs_fs::TrashReach {
+            self.0.reach()
+        }
+        fn list(&self) -> Result<Vec<ncrs_fs::TrashedItem>, String> {
+            let mut listed = self.0.list()?;
+            listed.retain(|entry| entry.original == self.1);
+            Ok(listed)
+        }
+        fn restore(&self, item: &ncrs_fs::TrashedItem) -> Result<(), ncrs_fs::RestoreError> {
+            self.0.restore(item)
+        }
+        fn can_purge(&self) -> bool {
+            true
+        }
+        fn purge(&self, _items: &[ncrs_fs::TrashedItem]) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    let setup = Setup::new();
+    let bin = bin(&setup);
+    let listed = setup.write("downloads/listed.txt", "l");
+    let unlisted = setup.write("downloads/unlisted.txt", "u");
+
+    let run = crate::execute::trash_own_items(
+        None,
+        "Cleared",
+        &setup.root,
+        &[own_item(&listed), own_item(&unlisted)],
+        &ListsOnlyOne(&bin.trash, listed.clone()),
+        true,
+    );
+
+    assert_eq!(run.gone.len(), 2);
+    assert!(!run.purged, "one of the files is still in the trash");
+}
+
+#[test]
 fn a_folder_with_a_changed_file_inside_stays_with_and_without_the_journal() {
     let setup = Setup::new();
     let bin = bin(&setup);

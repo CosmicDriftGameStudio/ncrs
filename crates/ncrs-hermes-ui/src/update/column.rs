@@ -309,4 +309,16 @@ mod tests {
         finish_textless_reading(&mut hermes);
         assert!(hermes.textless_postponed);
     }
+
+    #[test]
+    fn a_reading_that_ends_later_leaves_the_reminder_of_a_newer_question() {
+        let mut hermes = reading_textless();
+        crate::update::hermes_file::ask_to_read_textless(
+            &mut hermes,
+            vec![PathBuf::from("/Scans/b.pdf")],
+        );
+        drop(hermes.reading_again.give_up());
+        finish_textless_reading(&mut hermes);
+        assert!(hermes.textless_postponed, "the question was put off");
+    }
 }

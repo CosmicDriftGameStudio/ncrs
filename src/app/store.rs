@@ -349,8 +349,6 @@ impl App {
 
     /// The answer of "Restore purchase": says so when there was nothing.
     fn purchase_restored(&mut self, answer: Result<Entitlement, String>) -> Task<Message> {
-        // An older fetch still under way must not overwrite this answer.
-        self.store.fetch_generation = self.store.fetch_generation.wrapping_add(1);
         let entitlement = match answer {
             Ok(entitlement) => entitlement,
             Err(error) => {
@@ -361,6 +359,9 @@ impl App {
                 return self.show_notice(text);
             }
         };
+        // An older fetch still under way must not overwrite this answer. A failed restore bumps
+        // nothing, so a fetch under way still lands.
+        self.store.fetch_generation = self.store.fetch_generation.wrapping_add(1);
         self.store.entitlement = entitlement;
         if matches!(entitlement, Entitlement::Full(_)) {
             return Task::none();

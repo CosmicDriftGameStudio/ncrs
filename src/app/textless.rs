@@ -42,7 +42,9 @@ impl App {
             .and_then(ncrs_filing::filing::FilingModule::process_again_finder);
         let Some(finder) = available_finder.filter(|_| models_installed) else {
             if search == TextlessSearch::OnRequest {
-                let text = self.lang.text(ncrs_i18n::Msg::StatusHermesNotProcessable);
+                let text = self
+                    .lang
+                    .text(ncrs_i18n::Msg::StatusHermesTextlessSearchUnavailable);
                 return self.show_notice(text.to_owned());
             }
             return Task::none();

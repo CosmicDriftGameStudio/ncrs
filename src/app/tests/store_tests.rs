@@ -315,9 +315,20 @@ async fn an_answer_of_an_older_fetch_does_not_overwrite_the_newer_one() {
 #[tokio::test]
 async fn a_restore_that_could_not_ask_the_store_says_so_and_keeps_the_state() {
     let (mut app, _folder) = app_with_a_store_that_is_asked();
+    drop(app.start_store());
     drop(app.update_store(StoreMessage::Restored(Err("store: no network".to_owned()))));
     assert_eq!(app.store_entitlement(), Entitlement::Expired);
     let notice = app.notice.clone().unwrap_or_default();
     assert!(notice.contains("no network"), "{notice}");
     assert_ne!(notice, app.lang.text(Msg::StoreRestoreNothing));
+
+    drop(app.update_store(StoreMessage::Fetched(
+        1,
+        Entitlement::Full(FullKind::Purchased),
+    )));
+    assert_eq!(
+        app.store_entitlement(),
+        Entitlement::Full(FullKind::Purchased),
+        "the fetch under way is not discarded by the failed restore"
+    );
 }

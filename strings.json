@@ -14863,6 +14863,12 @@
       "de": "Keine Dokumente ohne Text gefunden."
     },
     {
+      "key": "status.hermes_textless_search_unavailable",
+      "context": "Notice after the button \"Read documents without text\" in the Index settings was pressed while the search cannot run: the index is not open or the text recognition models are not installed yet. Not about a single file. Short sentence.",
+      "en": "Documents without text cannot be searched right now: the index or the text recognition is not ready.",
+      "de": "Dokumente ohne Text lassen sich gerade nicht suchen: Der Index oder die Texterkennung ist noch nicht bereit."
+    },
+    {
       "key": "filing_view.state_looking",
       "context": "Filing tab: a file Hermes is looking at right now. Starts with a half circle as the mark of the state.",
       "en": "◐ reading…",
