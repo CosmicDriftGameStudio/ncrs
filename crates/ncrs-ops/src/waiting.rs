@@ -105,11 +105,27 @@ impl Ops {
                 archive: Some(target),
                 ..
             } => target == archive,
-            Waiting::Transfer(item) => lands_around(&item.target, &item.targets, archive),
+            Waiting::Transfer(item) => lands_around(
+                &item.sources,
+                |index| {
+                    let folder = item.targets.get(index).unwrap_or(&item.target);
+                    (folder.clone(), None)
+                },
+                archive,
+            ),
             Waiting::Delete { archive: None, .. } | Waiting::Extract { .. } => false,
         };
         let transfers = |transfer: &crate::state::Transfer| {
-            lands_around(&transfer.target, &transfer.targets, archive)
+            lands_around(
+                &transfer.sources,
+                |index| {
+                    (
+                        transfer.target_of(index).to_path_buf(),
+                        transfer.name_in_target(index),
+                    )
+                },
+                archive,
+            )
         };
         self.archive_write
             .as_ref()
@@ -130,12 +146,19 @@ impl Ops {
     }
 }
 
-/// Whether a copy into `target` or `targets` may write `archive` or something it lies in: the
-/// folder holds it, or the archive holds the folder.
-fn lands_around(target: &std::path::Path, targets: &[PathBuf], archive: &std::path::Path) -> bool {
-    std::iter::once(target)
-        .chain(targets.iter().map(PathBuf::as_path))
-        .any(|folder| archive.starts_with(folder) || folder.starts_with(archive))
+/// Whether a copy of `sources` may write `archive` or something it lies in: a landing path is the
+/// archive, holds it, or lies inside it. `landing` gives the folder and the own name of a source.
+fn lands_around(
+    sources: &[PathBuf],
+    landing: impl Fn(usize) -> (PathBuf, Option<std::ffi::OsString>),
+    archive: &std::path::Path,
+) -> bool {
+    sources.iter().enumerate().any(|(index, source)| {
+        let (folder, renamed) = landing(index);
+        let name = renamed.or_else(|| source.file_name().map(std::ffi::OsString::from));
+        let landed = name.map_or(folder.clone(), |name| folder.join(name));
+        archive.starts_with(&landed) || landed.starts_with(archive)
+    })
 }
 
 /// Puts `job` at the back and tells the user it waits.

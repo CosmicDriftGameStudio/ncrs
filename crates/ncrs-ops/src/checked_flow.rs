@@ -50,7 +50,7 @@ pub fn check_transfer_dialog(ops: &Ops) -> Outcome {
     let (policy, counted) = (dialog.policy(), dialog.scan());
     // Enter on a shown "not enough space" starts anyway.
     let skip_space = matches!(dialog.refusal(), Some(Refusal::NoSpace { .. }));
-    let cancel = dialog.stop_flag();
+    let cancel = dialog.conflicts_stop_flag();
     let check = off_the_ui_thread(
         move || {
             validate_with_space(

@@ -153,7 +153,9 @@ mod tests {
     #[test]
     fn an_archive_this_app_is_writing_is_not_checked_later() {
         use crate::state::{ArchiveWrite, ArchiveWriteKind};
-        let archive = PathBuf::from("/x/a.zip");
+        let folder = tempfile::tempdir().unwrap();
+        let archive = folder.path().join("a.zip");
+        std::fs::write(&archive, "one").unwrap();
         let mut ops = Ops {
             archive_write: Some(ArchiveWrite {
                 side: PanelSide::Left,
@@ -189,5 +191,9 @@ mod tests {
             }));
         assert!(ops.archive_is_being_written(&archive));
         assert!(!ops.archive_is_being_written(&PathBuf::from("/elsewhere/a.zip")));
+        assert!(
+            !ops.archive_is_being_written(&PathBuf::from("/dest/other.zip")),
+            "a copy into the folder writes only what it copies"
+        );
     }
 }
