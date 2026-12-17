@@ -45,7 +45,10 @@ fn failed_new_mail(draft_folder: Option<&str>) -> ncrs_mail_view::State {
         &mut state,
         Message::Compose(ComposeMessage::SendFinished(SendResult::NotSent {
             failure: SendFailureKind::Unreachable("mail.example".to_owned()),
-            draft_folder: draft_folder.map(str::to_owned),
+            draft: draft_folder.map(|folder| ncrs_mail::DraftRef {
+                folder: folder.to_owned(),
+                message_id: "draft@example.test".to_owned(),
+            }),
         })),
         &ctx,
     );
@@ -110,7 +113,7 @@ fn a_draft_saved_for_older_text_neither_cleans_nor_closes_the_form() {
     send(
         &mut state,
         Message::Compose(ComposeMessage::DraftSaved {
-            result: Ok("Drafts".to_owned()),
+            result: Ok(common::a_draft(1)),
             then_close: true,
             revision: saved_revision,
         }),
@@ -129,7 +132,7 @@ fn a_draft_saved_for_the_current_text_closes_the_form() {
     send(
         &mut state,
         Message::Compose(ComposeMessage::DraftSaved {
-            result: Ok("Drafts".to_owned()),
+            result: Ok(common::a_draft(1)),
             then_close: true,
             revision,
         }),

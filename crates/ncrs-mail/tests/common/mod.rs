@@ -278,6 +278,12 @@ fn answer_to(state: &State, selected: &mut String, tag: &str, command: &str) -> 
     if let Some(rest) = command.strip_prefix("UID FETCH ") {
         return fetch_answer(folder, tag, rest);
     }
+    if ["UID STORE ", "UID COPY ", "UID MOVE ", "UID EXPUNGE "]
+        .iter()
+        .any(|prefix| command.starts_with(prefix))
+    {
+        return format!("{tag} OK done\r\n").into_bytes();
+    }
     format!("{tag} BAD unknown command\r\n").into_bytes()
 }
 

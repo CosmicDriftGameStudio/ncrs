@@ -27,6 +27,12 @@ pub enum Job {
     /// Puts a mail back; the second is where it lies now, `None` for the trash.
     Restore(MailRef, Option<String>),
     Seen(MailRef),
+    /// `Delete` for several mails over one connection per account.
+    DeleteMany(Vec<MailRef>),
+    /// `Move` for several mails over one connection per account.
+    MoveMany(Vec<MailRef>, String),
+    /// `Restore` for several mails over one connection per account.
+    RestoreMany(Vec<MailRef>, Option<String>),
     /// The folders below each target, for the tree of "Ziel wählen…".
     TargetFolders(Vec<(ncrs_index::TargetId, std::path::PathBuf)>),
     /// Proposals for the address typed in the form.
@@ -84,6 +90,18 @@ pub fn run_job(source: &dyn MailSource, job: Job) -> Message {
                 what: Done::Restored,
                 result,
             }
+        }
+        Job::DeleteMany(mails) => {
+            let results = source.delete_many(&mails);
+            finished_many(mails, Done::Deleted, results)
+        }
+        Job::MoveMany(mails, folder) => {
+            let results = source.move_many(&mails, &folder);
+            finished_many(mails, Done::Moved, results)
+        }
+        Job::RestoreMany(mails, now_in) => {
+            let results = source.restore_many(&mails, now_in.as_deref());
+            finished_many(mails, Done::Restored, results)
         }
         Job::Seen(mail) => {
             let result = source.mark_seen(&mail);
@@ -169,6 +187,9 @@ pub(in crate::update) fn failed_message(job: &Job, error: SourceError) -> Messag
         },
         Job::Delete(mail) => finished_with(mail, Done::Deleted, error),
         Job::Move(mail, _) => finished_with(mail, Done::Moved, error),
+        Job::DeleteMany(mails) => failed_many(mails, Done::Deleted, error),
+        Job::MoveMany(mails, _) => failed_many(mails, Done::Moved, error),
+        Job::RestoreMany(mails, _) => failed_many(mails, Done::Restored, error),
         Job::Seen(mail) => finished_with(mail, Done::Seen, error),
         Job::Restore(mail, _) => finished_with(mail, Done::Restored, error),
         Job::TargetFolders(_) => Message::TargetFoldersListed(Vec::new()),
@@ -189,6 +210,37 @@ pub(in crate::update) fn failed_message(job: &Job, error: SourceError) -> Messag
             then_close: *then_close,
             revision: *revision,
         }),
+    }
+}
+
+/// The answers in the order of `mails`; a source that answered fewer leaves the rest interrupted.
+fn finished_many(
+    mails: Vec<MailRef>,
+    what: Done,
+    results: Vec<Result<(), SourceError>>,
+) -> Message {
+    let mut answers = results.into_iter();
+    Message::FinishedMany {
+        what,
+        results: mails
+            .into_iter()
+            .map(|mail| {
+                (
+                    mail,
+                    answers.next().unwrap_or(Err(SourceError::Interrupted)),
+                )
+            })
+            .collect(),
+    }
+}
+
+fn failed_many(mails: &[MailRef], what: Done, error: SourceError) -> Message {
+    Message::FinishedMany {
+        what,
+        results: mails
+            .iter()
+            .map(|mail| (mail.clone(), Err(error.clone())))
+            .collect(),
     }
 }
 

@@ -25,7 +25,7 @@ fn failure_of(error: SourceError) -> SendFailure {
 fn before_the_server(error: SourceError) -> NotSent {
     NotSent {
         failure: failure_of(error),
-        draft_folder: None,
+        draft: None,
     }
 }
 
@@ -81,7 +81,7 @@ pub(in crate::live) fn send(
 pub(in crate::live) fn save_draft(
     source: &LiveSource,
     outgoing: &Outgoing,
-) -> Result<String, SourceError> {
+) -> Result<ncrs_mail::DraftRef, SourceError> {
     let account = source.account(&outgoing.account)?;
     let secret = secret_of(source, account).map_err(|error| source_error(&error, account))?;
     block_on(ncrs_mail::save_draft(

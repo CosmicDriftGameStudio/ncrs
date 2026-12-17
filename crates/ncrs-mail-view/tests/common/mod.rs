@@ -570,7 +570,7 @@ impl MailSource for Fake {
         if let Some(failure) = self.send_failure.lock().unwrap().clone() {
             return Err(ncrs_mail::NotSent {
                 failure,
-                draft_folder: Some("Drafts".to_owned()),
+                draft: Some(a_draft(1)),
             });
         }
         self.sent.lock().unwrap().push(outgoing.clone());
@@ -580,9 +580,13 @@ impl MailSource for Fake {
         })
     }
 
-    fn save_draft(&self, outgoing: &ncrs_mail::Outgoing) -> Result<String, SourceError> {
-        self.drafts.lock().unwrap().push(outgoing.clone());
-        Ok("Drafts".to_owned())
+    fn save_draft(
+        &self,
+        outgoing: &ncrs_mail::Outgoing,
+    ) -> Result<ncrs_mail::DraftRef, SourceError> {
+        let mut drafts = self.drafts.lock().unwrap();
+        drafts.push(outgoing.clone());
+        Ok(a_draft(drafts.len()))
     }
 
     fn address_suggestions(&self, prefix: &str) -> Result<Vec<AddressHint>, SourceError> {
@@ -655,4 +659,12 @@ pub fn go_to(state: &mut State, number: i64, fake: &Arc<Fake>, ctx: &Ctx) {
     let place = index_of(state, number);
     send(state, Message::RowPressed(place), ctx);
     read_current(state, fake, ctx);
+}
+
+/// The draft the server holds after the `number`th save.
+pub fn a_draft(number: usize) -> ncrs_mail::DraftRef {
+    ncrs_mail::DraftRef {
+        folder: "Drafts".to_owned(),
+        message_id: format!("draft-{number}@example.test"),
+    }
 }

@@ -51,7 +51,7 @@ pub enum Message {
     SendFinished(SendResult),
     SaveDraft,
     DraftSaved {
-        result: Result<String, SourceError>,
+        result: Result<ncrs_mail::DraftRef, SourceError>,
         then_close: bool,
         /// The revision of the form the draft was made from.
         revision: u64,

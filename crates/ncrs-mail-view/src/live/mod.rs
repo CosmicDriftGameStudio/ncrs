@@ -204,6 +204,22 @@ impl MailSource for LiveSource {
         actions::restore(self, mail, now_in)
     }
 
+    fn delete_many(&self, mails: &[MailRef]) -> Vec<Result<(), SourceError>> {
+        actions::delete_many(self, mails)
+    }
+
+    fn move_many(&self, mails: &[MailRef], folder: &str) -> Vec<Result<(), SourceError>> {
+        actions::move_many(self, mails, folder)
+    }
+
+    fn restore_many(
+        &self,
+        mails: &[MailRef],
+        now_in: Option<&str>,
+    ) -> Vec<Result<(), SourceError>> {
+        actions::restore_many(self, mails, now_in)
+    }
+
     fn mark_seen(&self, mail: &MailRef) -> Result<(), SourceError> {
         actions::mark_seen(self, mail)
     }
@@ -224,7 +240,10 @@ impl MailSource for LiveSource {
         sending::send(self, outgoing, progress)
     }
 
-    fn save_draft(&self, outgoing: &ncrs_mail::Outgoing) -> Result<String, SourceError> {
+    fn save_draft(
+        &self,
+        outgoing: &ncrs_mail::Outgoing,
+    ) -> Result<ncrs_mail::DraftRef, SourceError> {
         sending::save_draft(self, outgoing)
     }
 

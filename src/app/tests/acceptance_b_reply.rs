@@ -111,7 +111,10 @@ fn save_draft_at_board_time(app: &mut App) {
     compose(
         app,
         ComposeMessage::DraftSaved {
-            result: Ok("Drafts".to_owned()),
+            result: Ok(ncrs_mail::DraftRef {
+                folder: "Drafts".to_owned(),
+                message_id: "draft@example.test".to_owned(),
+            }),
             then_close: false,
             revision,
         },
@@ -325,7 +328,10 @@ fn failed(app: &mut App) {
         app,
         ComposeMessage::SendFinished(SendResult::NotSent {
             failure: SendFailureKind::PasswordRejected,
-            draft_folder: Some("Drafts".to_owned()),
+            draft: Some(ncrs_mail::DraftRef {
+                folder: "Drafts".to_owned(),
+                message_id: "draft@example.test".to_owned(),
+            }),
         }),
     );
 }
@@ -387,7 +393,10 @@ async fn compose_the_head_when_not_sent() {
         &mut app,
         ComposeMessage::SendFinished(SendResult::NotSent {
             failure: SendFailureKind::TooLarge,
-            draft_folder: Some("Drafts".to_owned()),
+            draft: Some(ncrs_mail::DraftRef {
+                folder: "Drafts".to_owned(),
+                message_id: "draft@example.test".to_owned(),
+            }),
         }),
     );
     matches_snapshot(&app, "acceptance_b_compose_not_sent_de");

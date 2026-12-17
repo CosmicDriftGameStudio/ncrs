@@ -284,6 +284,29 @@ pub trait MailSource: Send + Sync + fmt::Debug {
     /// Puts a mail back into `mail.folder` after a move or a delete. The mail lies in `now_in`
     /// now, or in the trash when that is `None`; it is found there by its Message-ID.
     fn restore(&self, mail: &MailRef, now_in: Option<&str>) -> Result<(), SourceError>;
+    /// `delete` for several mails; one answer per mail, in the order of `mails`. A source that can
+    /// handle them over one connection overrides this.
+    fn delete_many(&self, mails: &[MailRef]) -> Vec<Result<(), SourceError>> {
+        mails.iter().map(|mail| self.delete(mail)).collect()
+    }
+    /// `move_to` for several mails, see `delete_many`.
+    fn move_many(&self, mails: &[MailRef], folder: &str) -> Vec<Result<(), SourceError>> {
+        mails
+            .iter()
+            .map(|mail| self.move_to(mail, folder))
+            .collect()
+    }
+    /// `restore` for several mails, see `delete_many`.
+    fn restore_many(
+        &self,
+        mails: &[MailRef],
+        now_in: Option<&str>,
+    ) -> Vec<Result<(), SourceError>> {
+        mails
+            .iter()
+            .map(|mail| self.restore(mail, now_in))
+            .collect()
+    }
     fn mark_seen(&self, mail: &MailRef) -> Result<(), SourceError>;
     /// The rules of the filing that would move these mails, from the plan of their folders. A
     /// mail of a folder that is no filing source has none.
@@ -300,7 +323,10 @@ pub trait MailSource: Send + Sync + fmt::Debug {
         progress: &mut (dyn FnMut(u64, u64) + Send),
     ) -> Result<ncrs_mail::Sent, ncrs_mail::NotSent>;
     /// Puts the mail into the drafts of the account; returns the folder.
-    fn save_draft(&self, outgoing: &ncrs_mail::Outgoing) -> Result<String, SourceError>;
+    fn save_draft(
+        &self,
+        outgoing: &ncrs_mail::Outgoing,
+    ) -> Result<ncrs_mail::DraftRef, SourceError>;
     /// Addresses of earlier mails that start with or contain `prefix`, the most mails first.
     fn address_suggestions(&self, prefix: &str) -> Result<Vec<AddressHint>, SourceError>;
     /// Events of the sync of the whole account, for as long as the stream is polled: one

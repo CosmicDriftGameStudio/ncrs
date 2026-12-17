@@ -4,7 +4,9 @@
 use ncrs_config::config::MailKind;
 use ncrs_filing::sorting::{MailServer, MailServerError};
 use ncrs_index::{DocumentId, Index, MailPlace};
-use ncrs_mail::{find_special_folder, open_session, ImapSession, MailError, SpecialFolder};
+use ncrs_mail::{
+    find_special_folder, open_session, sign_out, ImapSession, MailError, SpecialFolder,
+};
 
 use super::actions::{block_on, secret_of};
 use super::LiveSource;
@@ -100,12 +102,15 @@ impl LiveSource {
                     chosen = found.clone();
                 }
             }
-            let mailbox = session
-                .examine(&chosen.folder)
-                .await
-                .map_err(|error| MailServerError::Failed(error.to_string()))?;
-            is_current(mailbox.uid_validity, &chosen)?;
-            act(&mut session, &chosen).await
+            let outcome = match session.examine(&chosen.folder).await {
+                Ok(mailbox) => match is_current(mailbox.uid_validity, &chosen) {
+                    Ok(()) => act(&mut session, &chosen).await,
+                    Err(error) => Err(error),
+                },
+                Err(error) => Err(MailServerError::Failed(error.to_string())),
+            };
+            sign_out(session).await;
+            outcome
         })
         .map_err(|error| source_failed(&error))?
     }
@@ -134,10 +139,18 @@ impl MailServer for LiveSource {
                 .and_then(|header| header.message_id),
             None => None,
         };
+        let is_gmail = self
+            .account(&place.account)
+            .map_err(|error| source_failed(&error))?
+            .kind
+            == MailKind::Gmail;
         let moved_to = self.on_place(place, async |session, chosen| {
-            ncrs_mail::move_to(session, chosen, to_folder)
-                .await
-                .map_err(|error| server_error(&error))?;
+            let moved = if is_gmail {
+                ncrs_mail::move_leaving_label(session, chosen, &place.folder, to_folder).await
+            } else {
+                ncrs_mail::move_to(session, chosen, to_folder).await
+            };
+            moved.map_err(|error| server_error(&error))?;
             // The mail is moved by now: a failing look-up must not turn that into a failure; the
             // undo then finds the place through the index after the next sync.
             let Some(wanted_id) = message_id.as_deref() else {
