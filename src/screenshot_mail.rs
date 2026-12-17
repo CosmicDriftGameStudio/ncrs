@@ -698,12 +698,18 @@ impl MailSource for DemoMail {
     ) -> Result<ncrs_mail::Sent, ncrs_mail::NotSent> {
         Err(ncrs_mail::NotSent {
             failure: ncrs_mail::SendFailure::AccountMissing,
-            draft_folder: None,
+            draft: None,
         })
     }
 
-    fn save_draft(&self, _outgoing: &ncrs_mail::Outgoing) -> Result<String, SourceError> {
-        Ok("Drafts".to_owned())
+    fn save_draft(
+        &self,
+        _outgoing: &ncrs_mail::Outgoing,
+    ) -> Result<ncrs_mail::DraftRef, SourceError> {
+        Ok(ncrs_mail::DraftRef {
+            folder: "Drafts".to_owned(),
+            message_id: "draft@example.test".to_owned(),
+        })
     }
 
     fn address_suggestions(&self, _prefix: &str) -> Result<Vec<AddressHint>, SourceError> {
