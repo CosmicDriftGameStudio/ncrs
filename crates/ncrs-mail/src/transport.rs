@@ -154,6 +154,10 @@ async fn upgrade(tcp: TcpStream, host: &str) -> Result<Transport, MailError> {
     Ok(Transport::Tls(Box::new(stream)))
 }
 
+#[allow(
+    deprecated,
+    reason = "rustls 0.23.48 deprecates the ring provider for lacking post-quantum key exchange and names no replacement that keeps ring; mail servers do not need it"
+)]
 fn tls_config() -> Result<Arc<ClientConfig>, MailError> {
     let provider = Arc::new(tokio_rustls::rustls::crypto::ring::default_provider());
     let roots = RootCertStore {

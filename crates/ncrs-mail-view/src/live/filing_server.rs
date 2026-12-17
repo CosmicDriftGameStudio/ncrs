@@ -90,25 +90,28 @@ impl LiveSource {
             let mut session = open_session(account, &secret.credential())
                 .await
                 .map_err(|error| server_error(&error))?;
-            let mut chosen = place.clone();
-            if is_gmail {
-                let all_mail = find_special_folder(&mut session, SpecialFolder::AllMail)
-                    .await
-                    .map_err(|error| server_error(&error))?;
-                if let Some(found) = siblings
-                    .iter()
-                    .find(|sibling| Some(&sibling.folder) == all_mail.as_ref())
-                {
-                    chosen = found.clone();
+            let outcome = async {
+                let mut chosen = place.clone();
+                if is_gmail {
+                    let all_mail = find_special_folder(&mut session, SpecialFolder::AllMail)
+                        .await
+                        .map_err(|error| server_error(&error))?;
+                    if let Some(found) = siblings
+                        .iter()
+                        .find(|sibling| Some(&sibling.folder) == all_mail.as_ref())
+                    {
+                        chosen = found.clone();
+                    }
+                }
+                match session.examine(&chosen.folder).await {
+                    Ok(mailbox) => {
+                        is_current(mailbox.uid_validity, &chosen)?;
+                        act(&mut session, &chosen).await
+                    }
+                    Err(error) => Err(MailServerError::Failed(error.to_string())),
                 }
             }
-            let outcome = match session.examine(&chosen.folder).await {
-                Ok(mailbox) => match is_current(mailbox.uid_validity, &chosen) {
-                    Ok(()) => act(&mut session, &chosen).await,
-                    Err(error) => Err(error),
-                },
-                Err(error) => Err(MailServerError::Failed(error.to_string())),
-            };
+            .await;
             sign_out(session).await;
             outcome
         })

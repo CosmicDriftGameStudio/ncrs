@@ -462,7 +462,7 @@ async fn the_button_says_when_nothing_could_be_queued() {
     found_on_request(&mut app, 3);
     assert_eq!(
         app.notice_for_test(),
-        Some("Hermes cannot process this file now")
+        Some("None of the documents without text could be queued for reading.")
     );
 }
 

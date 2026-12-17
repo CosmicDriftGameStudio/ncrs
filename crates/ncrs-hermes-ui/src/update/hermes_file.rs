@@ -171,7 +171,9 @@ fn process_textless_found_on_request(
     let asks = found.len() > TEXTLESS_WITHOUT_QUESTION;
     if !process_textless_found(hermes, found, ctx, actions) && !asks {
         actions.push(Action::ShowNotice(
-            ctx.lang.text(Msg::StatusHermesNotProcessable).to_owned(),
+            ctx.lang
+                .text(Msg::StatusHermesTextlessNoneQueued)
+                .to_owned(),
         ));
     }
     if asks {
@@ -236,7 +238,9 @@ pub fn confirm_process_again(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut V
         ConfirmAgainKind::ReadTextless => {
             if !read_textless(hermes, paths, ctx, actions) && asked_by_button {
                 actions.push(Action::ShowNotice(
-                    ctx.lang.text(Msg::StatusHermesNotProcessable).to_owned(),
+                    ctx.lang
+                        .text(Msg::StatusHermesTextlessNoneQueued)
+                        .to_owned(),
                 ));
             }
         }

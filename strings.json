@@ -14863,6 +14863,12 @@
       "de": "Keine Dokumente ohne Text gefunden."
     },
     {
+      "key": "status.hermes_textless_none_queued",
+      "context": "Notice after the user answered yes to the question whether to read many documents without text, and none of them could be queued (they are excluded, outside the configured folders, or the pipeline is not running). Short sentence.",
+      "en": "None of the documents without text could be queued for reading.",
+      "de": "Keines der Dokumente ohne Text konnte zum Lesen eingereiht werden."
+    },
+    {
       "key": "status.hermes_textless_search_unavailable",
       "context": "Notice after the button \"Read documents without text\" in the Index settings was pressed while the search cannot run: the index is not open or the text recognition models are not installed yet. Not about a single file. Short sentence.",
       "en": "Documents without text cannot be searched right now: the index or the text recognition is not ready.",

@@ -8,6 +8,7 @@
 
 use iced::widget::Column;
 use iced::{Element, Settings, Size};
+use iced_test::selector::Candidate;
 use iced_test::Simulator;
 use ncrs_ui_kit::git_rows::{
     diff_pair, diff_unified_line, DiffSide, DiffTone, LongLines, MAX_WRAPPED_CHARS,
@@ -97,7 +98,10 @@ fn cut_view<'a>(content: &str, palette: &ncrs_ui_kit::palette::Palette) -> Eleme
 #[test]
 fn a_long_line_in_a_cut_diff_stays_on_one_row() {
     let palette = ThemePreset::Cosmic.palette();
-    let content = long_line();
+    // The marker is how the shown text is found: the part of the line that stays visible is cut
+    // with `…` and its length follows the width, so only the start is known.
+    let marker = "QXZMARK ";
+    let content = format!("{marker}{}", long_line());
     let mut simulator = Simulator::with_size(
         Settings::default(),
         Size::new(300.0, 800.0),
@@ -107,19 +111,15 @@ fn a_long_line_in_a_cut_diff_stays_on_one_row() {
         .find(content.clone())
         .expect_err("a cut line is not found whole");
 
-    // The visible part is the line's start, cut with `…`; its length follows the width, so find
-    // the one that is on screen.
-    let shown_height = (1..content.chars().count())
-        .rev()
-        .map(|kept| format!("{}…", content.chars().take(kept).collect::<String>()))
-        .find_map(|prefix| {
-            let mut attempt = Simulator::with_size(
-                Settings::default(),
-                Size::new(300.0, 800.0),
-                cut_view(&content, &palette),
-            );
-            let found = attempt.find(prefix).ok()?;
-            found.visible_bounds().map(|bounds| bounds.height)
+    // If the line wrapped, this text would lay out over several rows and be taller than one.
+    let shown_height = simulator
+        .find(|candidate: Candidate<'_>| match candidate {
+            Candidate::Text {
+                content: shown,
+                bounds,
+                ..
+            } if shown.starts_with(marker) => Some(bounds.height),
+            _ => None,
         })
         .expect("the start of the line is shown, cut with an ellipsis");
     assert!(

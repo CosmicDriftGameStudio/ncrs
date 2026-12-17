@@ -10,7 +10,7 @@ use crate::action::Action;
 use crate::archive_flow::{run_extract_here, run_pack, PackRequest};
 use crate::checked_flow::off_the_ui_thread;
 use crate::ctx::FlowCtx;
-use crate::delete_flow::{actions, idle, start_delete, Outcome};
+use crate::delete_flow::{actions, idle, Outcome};
 use crate::message::OpsMessage;
 use crate::prompt::{PackTargetCheck, PromptProblem};
 use crate::prompt_view::problem_text;
@@ -157,44 +157,8 @@ pub fn start_next_waiting(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
             deletion,
             archive,
             identities,
-        } => start_queued_delete(ops, (deletion, archive, identities), ctx),
+        } => crate::waiting_delete::start_queued_delete(ops, (deletion, archive, identities)),
     }
-}
-
-/// Starts a queued delete with the entries that are still the ones the user
-/// confirmed; the others are left alone and named.
-fn start_queued_delete(
-    ops: &mut Ops,
-    (mut deletion, archive, identities): (Deletion, Option<PathBuf>, Vec<Option<SourceIdentity>>),
-    ctx: &FlowCtx<'_>,
-) -> Outcome {
-    let (kept, changed): (Vec<_>, Vec<_>) =
-        deletion
-            .sources
-            .iter()
-            .enumerate()
-            .partition(|(index, path)| {
-                let confirmed = identities.get(*index).copied().flatten();
-                confirmed.is_none_or(|identity| SourceIdentity::of(path) == Some(identity))
-            });
-    let notice_if_any = (!changed.is_empty()).then(|| {
-        let left_out: Vec<PathBuf> = changed.iter().map(|(_, path)| (*path).clone()).collect();
-        Action::ShowNotice(fill_template(
-            ctx.lang.text(Msg::StatusQueuedDeleteChanged),
-            &[("{names}", &names(&left_out, ctx.lang))],
-        ))
-    });
-    deletion.sources = kept.into_iter().map(|(_, path)| path.clone()).collect();
-    let Some(left_out_notice) = notice_if_any else {
-        return without_clear_status(start_delete(ops, deletion, archive, ctx));
-    };
-    let (task, mut asked) = if deletion.sources.is_empty() {
-        start_next_waiting(ops, ctx)
-    } else {
-        without_clear_status(start_delete(ops, deletion, archive, ctx))
-    };
-    asked.push(left_out_notice);
-    (task, asked)
 }
 
 /// Checks the archive to write once more, off the UI thread: something may
@@ -248,7 +212,7 @@ pub fn queued_pack_checked(
 }
 
 /// A job that starts by itself must not wipe the error of the one before it.
-fn without_clear_status((task, mut asked): Outcome) -> Outcome {
+pub fn without_clear_status((task, mut asked): Outcome) -> Outcome {
     asked.retain(|action| !matches!(action, Action::ClearStatus));
     (task, asked)
 }
@@ -366,6 +330,7 @@ mod tests {
     use crate::row_failure::RowFailure;
     use crate::state::{ArchiveWrite, ArchiveWriteKind};
     use crate::test_support::with_ctx;
+    use crate::waiting_delete::{queued_delete_checked, unchanged_sources};
 
     fn queued_copy(from: &std::path::Path, to: &std::path::Path) -> Waiting {
         Waiting::Transfer(QueuedTransfer {
@@ -635,6 +600,20 @@ mod tests {
         assert!(ops.staged_paste.is_none());
     }
 
+    /// Answers the recheck that `start_next_waiting` left on the blocking pool, as the app would.
+    fn settle_delete_check(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
+        let Some(Waiting::Delete {
+            deletion,
+            identities,
+            ..
+        }) = ops.starting.as_ref()
+        else {
+            panic!("no delete is being started");
+        };
+        let unchanged = unchanged_sources(&deletion.sources, identities);
+        queued_delete_checked(ops, &unchanged, ctx)
+    }
+
     fn queued_delete(sources: Vec<PathBuf>) -> Waiting {
         Waiting::Delete {
             identities: sources
@@ -812,8 +791,8 @@ mod tests {
         assert!(!ops.queue_is_paused());
     }
 
-    #[test]
-    fn a_queued_delete_leaves_out_a_source_replaced_after_confirming() {
+    #[tokio::test]
+    async fn a_queued_delete_leaves_out_a_source_replaced_after_confirming() {
         let folder = tempfile::tempdir().unwrap();
         let replaced = folder.path().join("replaced.txt");
         let same = folder.path().join("same.txt");
@@ -836,7 +815,12 @@ mod tests {
         std::fs::write(&replaced, "something else entirely").unwrap();
         ops.archive_write = None;
 
-        let (_task, asked) = with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx));
+        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+        assert!(
+            ops.deleting.is_none(),
+            "the check runs off the UI thread first"
+        );
+        let (_task, asked) = with_ctx(false, |ctx| settle_delete_check(&mut ops, ctx));
 
         let deleting = ops.deleting.as_ref().expect("the delete started");
         assert_eq!(deleting.sources, vec![same]);
@@ -845,8 +829,8 @@ mod tests {
         ));
     }
 
-    #[test]
-    fn a_queued_delete_of_unchanged_sources_deletes_them_all() {
+    #[tokio::test]
+    async fn a_queued_delete_of_unchanged_sources_deletes_them_all() {
         let folder = tempfile::tempdir().unwrap();
         let first = folder.path().join("a.txt");
         let second = folder.path().join("b.txt");
@@ -856,8 +840,10 @@ mod tests {
         ops.waiting
             .push_back(queued_delete(vec![first.clone(), second.clone()]));
 
-        let (_task, asked) = with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx));
+        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+        let (_task, asked) = with_ctx(false, |ctx| settle_delete_check(&mut ops, ctx));
 
+        assert!(ops.starting.is_none());
         assert_eq!(ops.deleting.unwrap().sources, vec![first, second]);
         assert!(!asked
             .iter()
@@ -875,7 +861,8 @@ mod tests {
             .push_back(queued_copy("/a".as_ref(), "/b".as_ref()));
         std::fs::remove_file(&gone).unwrap();
 
-        let (_task, asked) = with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx));
+        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+        let (_task, asked) = with_ctx(false, |ctx| settle_delete_check(&mut ops, ctx));
 
         assert!(ops.deleting.is_none());
         assert!(ops.waiting.is_empty(), "the next job was taken");
@@ -883,6 +870,14 @@ mod tests {
         assert!(asked
             .iter()
             .any(|action| matches!(action, Action::ShowNotice(text) if text.contains("gone.txt"))));
+    }
+
+    #[tokio::test]
+    async fn a_check_answer_that_no_delete_waits_for_changes_nothing() {
+        let mut ops = Ops::default();
+        let (_task, asked) = with_ctx(false, |ctx| queued_delete_checked(&mut ops, &[true], ctx));
+        assert!(ops.deleting.is_none() && ops.starting.is_none());
+        assert!(asked.is_empty());
     }
 
     #[tokio::test]

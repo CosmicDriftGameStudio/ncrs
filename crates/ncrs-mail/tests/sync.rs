@@ -743,15 +743,15 @@ mod actions_validity {
             .unwrap();
 
         let log = server.take_log();
+        let store = log
+            .iter()
+            .position(|line| line == "UID STORE 3 -X-GM-LABELS (\"Rechnungen\")");
+        let moved = log
+            .iter()
+            .position(|line| line.starts_with("UID COPY 3 ") && line.contains("Archive"));
         assert!(
-            log.iter()
-                .any(|line| line.starts_with("UID COPY 3 ") && line.contains("Archive")),
-            "{log:?}"
-        );
-        assert!(
-            log.iter()
-                .any(|line| line == "UID STORE 3 -X-GM-LABELS (\"Rechnungen\")"),
-            "{log:?}"
+            matches!((store, moved), (Some(first), Some(second)) if first < second),
+            "the label goes off before the mail moves: {log:?}"
         );
     }
 
@@ -764,10 +764,13 @@ mod actions_validity {
             .unwrap();
 
         let log = server.take_log();
+        let store = log
+            .iter()
+            .position(|line| line == "UID STORE 3 -X-GM-LABELS (\\Inbox)");
+        let moved = log.iter().position(|line| line.starts_with("UID COPY 3 "));
         assert!(
-            log.iter()
-                .any(|line| line == "UID STORE 3 -X-GM-LABELS (\\Inbox)"),
-            "{log:?}"
+            matches!((store, moved), (Some(first), Some(second)) if first < second),
+            "the label goes off before the mail moves: {log:?}"
         );
     }
 

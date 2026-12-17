@@ -46,19 +46,16 @@ fn same_volume(source: &Path, target: &Path) -> bool {
 /// one, otherwise the first check that needs it walks and the second reuses it.
 struct SharedScan<'a> {
     found: OnceCell<Scan>,
-    walk: Box<dyn Fn() -> Scan + 'a>,
+    walk: &'a dyn Fn() -> Scan,
 }
 
 impl<'a> SharedScan<'a> {
-    fn new(counted: Option<Scan>, walk: impl Fn() -> Scan + 'a) -> Self {
+    fn new(counted: Option<Scan>, walk: &'a dyn Fn() -> Scan) -> Self {
         let found = OnceCell::new();
         if let Some(scan) = counted {
             let _ = found.set(scan);
         }
-        Self {
-            found,
-            walk: Box::new(walk),
-        }
+        Self { found, walk }
     }
 
     fn get(&self) -> Scan {
@@ -206,7 +203,8 @@ pub fn validate_with(
     free: &dyn Fn(&Path) -> io::Result<u64>,
 ) -> Result<PathBuf, Refusal> {
     let resolved = super::validate(kind, sources, requested)?;
-    let shared = SharedScan::new(counted, || walk_all(sources));
+    let walk = || walk_all(sources);
+    let shared = SharedScan::new(counted, &walk);
     check_largest_file(sources, &resolved, &shared, &ncrs_os_probe::largest_file)?;
     if !skip_space {
         let all_bytes = || shared.get().bytes;
@@ -269,7 +267,8 @@ mod tests {
     #[test]
     fn a_file_the_target_cannot_hold_is_refused_before_the_copy() {
         let (_from, to, file) = folders_with_file(1000);
-        let shared = SharedScan::new(None, || walk_all(std::slice::from_ref(&file)));
+        let walk = || walk_all(std::slice::from_ref(&file));
+        let shared = SharedScan::new(None, &walk);
         let check =
             |limit| check_largest_file(std::slice::from_ref(&file), to.path(), &shared, &|_| limit);
 
@@ -338,14 +337,15 @@ mod tests {
     #[test]
     fn both_checks_share_one_walk() {
         let walks = std::cell::Cell::new(0);
-        let shared = SharedScan::new(None, || {
+        let walk = || {
             walks.set(walks.get() + 1);
             Scan {
                 bytes: 7,
                 largest: 5,
                 ..Scan::default()
             }
-        });
+        };
+        let shared = SharedScan::new(None, &walk);
         assert_eq!(shared.get().largest, 5);
         assert_eq!(shared.get().bytes, 7);
         assert_eq!(walks.get(), 1);
@@ -357,7 +357,7 @@ mod tests {
             bytes: 3,
             ..Scan::default()
         };
-        let shared = SharedScan::new(Some(counted), || panic!("walked although counted"));
+        let shared = SharedScan::new(Some(counted), &|| panic!("walked although counted"));
         assert_eq!(shared.get().bytes, 3);
     }
 
