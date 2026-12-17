@@ -2,12 +2,13 @@
 //! here and starts, in order, when the running one is over.
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
 use ncrs_core::{PanelSide, TransferKind};
 use ncrs_i18n::{fill_template, Language, Msg};
 
 use crate::action::Action;
-use crate::archive_flow::{run_extract_here, run_pack, PackRequest};
+use crate::archive_flow::{run_pack, PackRequest};
 use crate::checked_flow::off_the_ui_thread;
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, idle, Outcome};
@@ -47,6 +48,9 @@ pub enum Waiting {
     Extract {
         archives: Vec<PathBuf>,
         side: PanelSide,
+        /// What each archive was when queued, by position. An archive that is
+        /// another file by the time the job starts is not unpacked.
+        identities: Vec<Option<SourceIdentity>>,
     },
     Delete {
         deletion: Deletion,
@@ -150,9 +154,11 @@ pub fn start_next_waiting(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
     match next {
         Waiting::Transfer(item) => check_before_start(ops, item),
         Waiting::Pack(request) => check_pack_before_start(ops, request),
-        Waiting::Extract { archives, side } => {
-            without_clear_status(run_extract_here(ops, archives, side, ctx))
-        }
+        Waiting::Extract {
+            archives,
+            side,
+            identities,
+        } => crate::waiting_extract::start_queued_extract(ops, (archives, side, identities)),
         Waiting::Delete {
             deletion,
             archive,
@@ -249,6 +255,7 @@ fn check_queued(item: &QueuedTransfer) -> Result<PathBuf, Refusal> {
         item.policy,
         item.facts.scan,
         item.facts.skip_space,
+        &AtomicBool::new(false),
     )
 }
 

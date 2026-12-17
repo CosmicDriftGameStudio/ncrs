@@ -27217,6 +27217,12 @@
       "de": "Nicht gelöscht, seit der Bestätigung verändert: {names}"
     },
     {
+      "key": "status.queued_extract_changed",
+      "context": "Status bar notice when a queued unpack starts: the listed archives were changed or replaced after the user queued the unpack, so they were left out and not unpacked. {names} is the archive name, or the first name and a count of the others.",
+      "en": "Not unpacked, changed since you queued it: {names}",
+      "de": "Nicht entpackt, seit dem Einreihen verändert: {names}"
+    },
+    {
       "key": "status.queued_pack_refused",
       "context": "Status bar error when a queued pack does not start because the check made just before it failed. {name} is the archive name, {reason} says what is wrong, for example that an archive of that name exists now.",
       "en": "{name} was not packed: {reason}",

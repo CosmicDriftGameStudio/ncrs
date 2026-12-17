@@ -21,6 +21,7 @@ use crate::trash_flow::update_trash_flow;
 use crate::view_copy_flow::view_extracted;
 use crate::waiting::{queued_checked, queued_pack_checked};
 use crate::waiting_delete::queued_delete_checked;
+use crate::waiting_extract::queued_extract_checked;
 
 /// Applies `message` and returns the task and the actions the app runs.
 pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome {
@@ -132,6 +133,9 @@ pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome 
         OpsMessage::QueuedPackChecked { result } => queued_pack_checked(ops, result, ctx),
         OpsMessage::QueuedDeleteChecked { unchanged } => {
             queued_delete_checked(ops, &unchanged, ctx)
+        }
+        OpsMessage::QueuedExtractChecked { unchanged } => {
+            queued_extract_checked(ops, &unchanged, ctx)
         }
         OpsMessage::PasteStaged { request_id, result } => paste_staged(ops, request_id, result),
         OpsMessage::TransferDialog(dialog_message) => {

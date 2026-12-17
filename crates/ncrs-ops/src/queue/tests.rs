@@ -10,6 +10,7 @@ fn unpack(name: &str) -> Waiting {
     Waiting::Extract {
         archives: vec![PathBuf::from(name)],
         side: PanelSide::Left,
+        identities: Vec::new(),
     }
 }
 
@@ -106,8 +107,8 @@ fn emptying_the_queue_never_stops_the_running_job() {
     );
 }
 
-#[test]
-fn the_cursor_stays_on_its_job_when_the_queue_moves_on() {
+#[tokio::test]
+async fn the_cursor_stays_on_its_job_when_the_queue_moves_on() {
     let mut ops = queue_of(&["a", "b", "c"]);
     send(&mut ops, QueueMessage::Select(2));
     ops.archive_write = None;
@@ -116,14 +117,14 @@ fn the_cursor_stays_on_its_job_when_the_queue_moves_on() {
     assert_eq!(cursor(&ops), 1, "still on b");
 }
 
-#[test]
-fn a_cursor_on_the_ended_running_job_selects_nothing_when_the_queue_moves_on() {
+#[tokio::test]
+async fn a_cursor_on_the_ended_running_job_selects_nothing_when_the_queue_moves_on() {
     let mut ops = queue_of(&["a", "b"]);
     send(&mut ops, QueueMessage::First);
     ops.archive_write = None;
     drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
     assert_eq!(order(&ops), [Path::new("b")]);
-    assert!(ops.archive_write.is_some(), "the next job runs");
+    assert!(ops.starting.is_some(), "the next job is being checked");
 
     let asked = send(&mut ops, QueueMessage::Remove);
 
@@ -136,8 +137,8 @@ fn a_cursor_on_the_ended_running_job_selects_nothing_when_the_queue_moves_on() {
     assert_eq!(order(&ops), [Path::new("b")], "no waiting job went either");
 }
 
-#[test]
-fn continue_only_works_while_the_queue_is_held() {
+#[tokio::test]
+async fn continue_only_works_while_the_queue_is_held() {
     let mut ops = queue_of(&["a"]);
     ops.archive_write = None;
     assert!(send(&mut ops, QueueMessage::Continue).is_empty());

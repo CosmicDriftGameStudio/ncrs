@@ -5,6 +5,7 @@
 //! through [`update_checked`].
 
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 
 use iced::Task;
 use ncrs_core::TransferKind;
@@ -49,8 +50,13 @@ pub fn check_transfer_dialog(ops: &Ops) -> Outcome {
     let (policy, counted) = (dialog.policy(), dialog.scan());
     // Enter on a shown "not enough space" starts anyway.
     let skip_space = matches!(dialog.refusal(), Some(Refusal::NoSpace { .. }));
+    let cancel = dialog.stop_flag();
     let check = off_the_ui_thread(
-        move || validate_with_space(kind, &sources, &requested, policy, counted, skip_space),
+        move || {
+            validate_with_space(
+                kind, &sources, &requested, policy, counted, skip_space, &cancel,
+            )
+        },
         Err(Refusal::Unreadable),
         move |result| OpsMessage::TransferChecked {
             dialog: id,
@@ -114,6 +120,7 @@ pub fn check_external_copy(paths: Vec<PathBuf>, target: PathBuf) -> Task<OpsMess
                 Policy::Ask,
                 None,
                 false,
+                &AtomicBool::new(false),
             )
         },
         Err(Refusal::Unreadable),

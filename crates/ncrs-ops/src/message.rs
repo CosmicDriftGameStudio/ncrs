@@ -289,6 +289,11 @@ pub enum OpsMessage {
     QueuedDeleteChecked {
         unchanged: Vec<bool>,
     },
+    /// For each archive of the queued unpack at the front, by position, whether it is still the
+    /// one that was queued.
+    QueuedExtractChecked {
+        unchanged: Vec<bool>,
+    },
     /// The pasted picture or text was written to its staging folder.
     PasteStaged {
         request_id: u64,

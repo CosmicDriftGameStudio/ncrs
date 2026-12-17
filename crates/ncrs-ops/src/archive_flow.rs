@@ -16,6 +16,7 @@ use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, busy_notice, idle, with_front, Outcome};
 use crate::message::OpsMessage;
 use crate::row_failure::RowFailure;
+use crate::source_identity::SourceIdentity;
 use crate::state::{ArchiveWrite, ArchiveWriteKind, Deletion, Ops};
 use crate::transfer::pace::Pace;
 use crate::transfer::view::BACKGROUND_FOCUS;
@@ -110,7 +111,16 @@ pub fn start_extract_here(
         return idle();
     }
     if ops.must_queue(ctx) {
-        return enqueue(ops, Waiting::Extract { archives, side }, ctx);
+        let identities = archives
+            .iter()
+            .map(|path| SourceIdentity::of(path))
+            .collect();
+        let job = Waiting::Extract {
+            archives,
+            side,
+            identities,
+        };
+        return enqueue(ops, job, ctx);
     }
     let started = run_extract_here(ops, archives, side, ctx);
     with_archive_mask(ops, started)
