@@ -15,7 +15,7 @@ use crate::message::OpsMessage;
 use crate::queue::view::names;
 use crate::source_identity::SourceIdentity;
 use crate::state::Ops;
-use crate::waiting::{start_next_waiting, without_clear_status, Waiting};
+use crate::waiting::{pause_queue_after_failure, without_clear_status, Waiting};
 use crate::waiting_delete::unchanged_sources;
 
 /// Checks, off the UI thread, which archives of a queued unpack are still the ones that were
@@ -61,17 +61,19 @@ pub fn queued_extract_checked(ops: &mut Ops, unchanged: &[bool], ctx: &FlowCtx<'
         return without_clear_status(run_extract_here(ops, kept, side, ctx));
     }
     let left_out: Vec<PathBuf> = changed.into_iter().map(|(path, _)| path).collect();
-    let notice = Action::ShowNotice(fill_template(
+    let refusal = Action::ShowError(fill_template(
         ctx.lang.text(Msg::StatusQueuedExtractChanged),
         &[("{names}", &names(&left_out, ctx.lang))],
     ));
+    // What waits stays until the user continues: a later job may delete the archive that was
+    // left out.
     let (task, mut asked) = if kept.is_empty() {
-        start_next_waiting(ops, ctx)
+        idle()
     } else {
         without_clear_status(run_extract_here(ops, kept, side, ctx))
     };
-    asked.push(notice);
-    (task, asked)
+    asked.insert(0, refusal);
+    pause_queue_after_failure(ops, ctx.lang, (task, asked))
 }
 
 #[cfg(test)]
@@ -107,13 +109,22 @@ mod tests {
         let unchanged = unchanged_sources(std::slice::from_ref(&archive), identities);
         assert_eq!(unchanged, [false]);
 
+        ops.waiting.push_back(Waiting::Extract {
+            archives: vec![PathBuf::from("later.zip")],
+            side: PanelSide::Left,
+            identities: Vec::new(),
+        });
         let (_, asked) = with_ctx(false, |ctx| {
             queued_extract_checked(&mut ops, &unchanged, ctx)
         });
         assert!(ops.starting.is_none());
+        assert!(
+            ops.queue_paused,
+            "what waits stays until the user continues"
+        );
         assert!(asked
             .iter()
-            .any(|action| matches!(action, Action::ShowNotice(text) if text.contains("old.zip"))));
+            .any(|action| matches!(action, Action::ShowError(text) if text.contains("old.zip"))));
     }
 
     #[test]
@@ -129,5 +140,27 @@ mod tests {
             unchanged_sources(std::slice::from_ref(&archive), identities),
             [true]
         );
+    }
+
+    #[test]
+    fn an_archive_this_app_is_writing_is_not_checked_later() {
+        use crate::state::{ArchiveWrite, ArchiveWriteKind};
+        let archive = PathBuf::from("/x/a.zip");
+        let mut ops = Ops {
+            archive_write: Some(ArchiveWrite {
+                side: PanelSide::Left,
+                archive: archive.clone(),
+                what: ArchiveWriteKind::CopyIn,
+            }),
+            ..Ops::default()
+        };
+        assert!(ops.archive_is_being_written(&archive));
+        with_ctx(false, |ctx| {
+            crate::archive_flow::start_extract_here(&mut ops, vec![archive], PanelSide::Left, ctx)
+        });
+        let Some(Waiting::Extract { identities, .. }) = ops.waiting.front() else {
+            unreachable!()
+        };
+        assert_eq!(identities, &[None]);
     }
 }
