@@ -154,7 +154,7 @@ for image in debian:13 ubuntu:24.04; do
   echo "::group::apt on $image: install $old, upgrade to $new"
   in_container "$image" "$apt_setup"'
     curl -fsSLo /etc/apt/keyrings/ncrs.asc "$BASE/ncrs.asc"
-    echo "deb [signed-by=/etc/apt/keyrings/ncrs.asc] $BASE/deb stable main" > /etc/apt/sources.list.d/ncrs.list
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/ncrs.asc] $BASE/deb stable main" > /etc/apt/sources.list.d/ncrs.list
     apt-get update && apt-get install -y ncrs="$OLD_DEB_VERSION"
     installed_version "$OLD"
     apt-get install -y --only-upgrade ncrs

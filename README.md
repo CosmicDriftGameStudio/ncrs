@@ -51,7 +51,7 @@ On Debian and Ubuntu, add the key and the repository once:
 
 ```bash
 sudo wget -qO /etc/apt/keyrings/ncrs.asc https://packages.cosmicdriftgamestudio.com/ncrs.asc
-echo "deb [signed-by=/etc/apt/keyrings/ncrs.asc] https://packages.cosmicdriftgamestudio.com/deb stable main" \
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/ncrs.asc] https://packages.cosmicdriftgamestudio.com/deb stable main" \
   | sudo tee /etc/apt/sources.list.d/ncrs.list
 sudo apt update && sudo apt install ncrs
 ```
