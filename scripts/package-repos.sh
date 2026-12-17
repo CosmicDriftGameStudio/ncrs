@@ -178,7 +178,7 @@ cat > "$out/index.html" <<HTML
 Key fingerprint: <code>$fpr</code>.</p>
 <h2>Debian, Ubuntu</h2>
 <pre>sudo wget -qO /etc/apt/keyrings/ncrs.asc $base_url/ncrs.asc
-echo "deb [signed-by=/etc/apt/keyrings/ncrs.asc] $base_url/deb stable main" \\
+echo "deb [arch=\$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/ncrs.asc] $base_url/deb stable main" \\
   | sudo tee /etc/apt/sources.list.d/ncrs.list
 sudo apt update &amp;&amp; sudo apt install ncrs</pre>
 <h2>Fedora</h2>
