@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
@@ -162,12 +163,37 @@ pub(in crate::volumes) fn within<T: Send + 'static>(
     receiver.recv_timeout(limit).ok()
 }
 
+/// [`within`], but one run at a time per `running`: while an earlier call of
+/// the same source is still stuck (its thread cannot be killed), a new one
+/// gives nothing at once instead of piling up another thread per menu open.
+pub(in crate::volumes) fn within_once<T: Send + 'static>(
+    running: &'static AtomicBool,
+    limit: Duration,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    if running.swap(true, Ordering::AcqRel) {
+        return None;
+    }
+    within(limit, move || {
+        struct Release(&'static AtomicBool);
+        impl Drop for Release {
+            fn drop(&mut self) {
+                self.0.store(false, Ordering::Release);
+            }
+        }
+        let _release = Release(running);
+        work()
+    })
+}
+
+static GVFS_READ_RUNNING: AtomicBool = AtomicBool::new(false);
+
 /// The folders GNOME mounts network places in, one per place. Only names are
 /// read, nothing is looked at: this is a FUSE directory and can hang, so the
 /// read has a time limit and gives nothing when it is missed.
 pub(in crate::volumes) fn gvfs_volumes(dir: &Path, limit: Duration) -> Vec<Volume> {
     let listed = dir.to_path_buf();
-    let names = within(limit, move || {
+    let names = within_once(&GVFS_READ_RUNNING, limit, move || {
         std::fs::read_dir(listed)
             .map(|entries| {
                 entries
@@ -417,11 +443,12 @@ pub(in crate::volumes) fn failure_text(stderr: &str, stdout: &str) -> String {
 mod system {
     use std::path::{Path, PathBuf};
     use std::process::{Command, Stdio};
+    use std::sync::atomic::AtomicBool;
     use std::time::Duration;
 
     use super::{
         failure_text, gvfs_dir, gvfs_volumes, mount_point_of, mounted_volumes, parse_lsblk,
-        unmounted_volumes, within, BlockRow,
+        unmounted_volumes, within_once, BlockRow,
     };
     use crate::volumes::{home_dir, BlockDevice, Volume};
 
@@ -442,8 +469,10 @@ mod system {
     /// the singular is tried when the plural is refused, and before 2.35 not
     /// `PARTTYPENAME` either: then no partition counts as a system one.
     /// `None` without `lsblk` or when it takes too long.
+    static LSBLK_RUNNING: AtomicBool = AtomicBool::new(false);
+
     fn lsblk_rows(device: Option<PathBuf>) -> Option<Vec<BlockRow>> {
-        within(LSBLK_LIMIT, move || {
+        within_once(&LSBLK_RUNNING, LSBLK_LIMIT, move || {
             [
                 "MOUNTPOINTS,TYPE,PARTTYPENAME",
                 "MOUNTPOINT,TYPE,PARTTYPENAME",
@@ -707,6 +736,33 @@ portal /home/marc/doc fuse.portal rw 0 0
         });
         assert_eq!(answer, None);
         assert_eq!(within(Duration::from_secs(5), || 2), Some(2));
+    }
+
+    #[test]
+    fn a_stuck_probe_blocks_a_second_one_until_it_ends() {
+        static RUNNING: AtomicBool = AtomicBool::new(false);
+        let (release, wait) = mpsc::channel::<()>();
+        let (started, is_started) = mpsc::channel::<()>();
+        let first = within_once(&RUNNING, Duration::from_millis(50), move || {
+            started.send(()).unwrap();
+            let _ = wait.recv();
+            1
+        });
+        assert_eq!(first, None);
+        is_started.recv().unwrap();
+        assert_eq!(within_once(&RUNNING, Duration::from_secs(5), || 2), None);
+
+        release.send(()).unwrap();
+        // The thread resets the flag when it ends.
+        let started_at = std::time::Instant::now();
+        while RUNNING.load(Ordering::Acquire) {
+            assert!(
+                started_at.elapsed() < Duration::from_secs(5),
+                "never released"
+            );
+            std::thread::yield_now();
+        }
+        assert_eq!(within_once(&RUNNING, Duration::from_secs(5), || 3), Some(3));
     }
 
     const LSBLK_OUTPUT: &str = r#"PATH="/dev/nvme0n1" LABEL="" FSTYPE="" MOUNTPOINTS="" TYPE="disk" PARTTYPENAME=""
