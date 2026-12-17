@@ -99,6 +99,12 @@ impl Ops {
     /// Whether a running, checked or waiting job of this app writes to `archive`: its identity then
     /// changes by our own doing, which is no reason to leave a queued unpack out.
     pub fn archive_is_being_written(&self, archive: &std::path::Path) -> bool {
+        // Targets are resolved paths, the archive is as the panel shows it, possibly through a link.
+        self.writes_archive(archive)
+            || std::fs::canonicalize(archive).is_ok_and(|resolved| self.writes_archive(&resolved))
+    }
+
+    fn writes_archive(&self, archive: &std::path::Path) -> bool {
         let touches = |job: &Waiting| match job {
             Waiting::Pack(request) => request.archive == archive,
             Waiting::Delete {
@@ -127,10 +133,13 @@ impl Ops {
                 archive,
             )
         };
-        self.archive_write
-            .as_ref()
-            .is_some_and(|write| write.archive == archive)
-            || self.transfer.as_ref().is_some_and(transfers)
+        self.archive_write.as_ref().is_some_and(|write| {
+            write.archive == archive
+                && !matches!(
+                    write.what,
+                    crate::state::ArchiveWriteKind::ExtractHere { .. }
+                )
+        }) || self.transfer.as_ref().is_some_and(transfers)
             || self
                 .pending_conflict
                 .as_ref()
