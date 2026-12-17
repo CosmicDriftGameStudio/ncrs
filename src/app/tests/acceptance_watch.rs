@@ -57,7 +57,10 @@ async fn watch_a_failed_send_shows_as_the_note_of_the_open_plan() {
     drop(app.update_mail(ncrs_mail_view::Message::Compose(
         ncrs_mail_view::ComposeMessage::SendFinished(ncrs_mail_view::SendResult::NotSent {
             failure: ncrs_mail_view::SendFailureKind::PasswordRejected,
-            draft_folder: Some("Entwürfe".to_owned()),
+            draft: Some(ncrs_mail::DraftRef {
+                folder: "Entwürfe".to_owned(),
+                message_id: "draft@example.test".to_owned(),
+            }),
         }),
     )));
     drop(app.update_mail(ncrs_mail_view::Message::Escape));

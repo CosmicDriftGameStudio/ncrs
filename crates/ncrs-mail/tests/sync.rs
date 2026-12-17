@@ -642,7 +642,8 @@ async fn a_server_that_never_answers_examine_ends_the_run_with_a_timeout() {
 mod actions_validity {
     use ncrs_index::MailPlace;
     use ncrs_mail::{
-        find_place_by_message_id, mark_seen, move_to, open_session_plain, Credential, ImapSession,
+        find_place_by_message_id, mark_seen, move_leaving_label, move_to, open_session_plain,
+        Credential, ImapSession,
     };
 
     use super::{account, fake_mail, FakeFolder, FakeImap, MailKind, WAIT};
@@ -675,6 +676,27 @@ mod actions_validity {
             uidvalidity: validity,
             uid: 3,
         }
+    }
+
+    const ALL_MAIL: &str = "[Gmail]/All Mail";
+
+    fn in_all_mail() -> MailPlace {
+        MailPlace {
+            folder: ALL_MAIL.to_owned(),
+            ..place(7)
+        }
+    }
+
+    async fn gmail_server_and_session() -> (FakeImap, ImapSession) {
+        let (server, session) = server_and_session().await;
+        server.set_folder(
+            ALL_MAIL,
+            FakeFolder {
+                validity: 7,
+                mails: vec![fake_mail(3, b"Subject: x\r\n\r\nbody\r\n")],
+            },
+        );
+        (server, session)
     }
 
     fn changes_a_mail(command: &str) -> bool {
@@ -710,6 +732,43 @@ mod actions_validity {
         let _answer = mark_seen(&mut session, &place(7)).await;
 
         assert!(server.take_log().iter().any(|line| changes_a_mail(line)));
+    }
+
+    #[tokio::test]
+    async fn a_gmail_move_out_of_all_mail_takes_the_label_the_user_acted_in_off() {
+        let (server, mut session) = gmail_server_and_session().await;
+
+        move_leaving_label(&mut session, &in_all_mail(), "Rechnungen", "Archive")
+            .await
+            .unwrap();
+
+        let log = server.take_log();
+        assert!(
+            log.iter()
+                .any(|line| line.starts_with("UID COPY 3 ") && line.contains("Archive")),
+            "{log:?}"
+        );
+        assert!(
+            log.iter()
+                .any(|line| line == "UID STORE 3 -X-GM-LABELS (\"Rechnungen\")"),
+            "{log:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_gmail_move_out_of_the_inbox_label_names_the_inbox_by_its_system_label() {
+        let (server, mut session) = gmail_server_and_session().await;
+
+        move_leaving_label(&mut session, &in_all_mail(), "INBOX", "Archive")
+            .await
+            .unwrap();
+
+        let log = server.take_log();
+        assert!(
+            log.iter()
+                .any(|line| line == "UID STORE 3 -X-GM-LABELS (\\Inbox)"),
+            "{log:?}"
+        );
     }
 
     #[tokio::test]

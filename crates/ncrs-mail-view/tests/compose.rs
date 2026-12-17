@@ -133,6 +133,37 @@ fn a_refused_mail_stays_in_the_form_and_can_be_sent_again() {
 }
 
 #[test]
+fn a_saved_draft_is_what_the_next_save_or_send_of_the_form_replaces() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let _focus = start_files(&mut state, vec![a_file()], &ctx);
+    type_into(
+        &mut state,
+        ComposeMessage::Input(ncrs_mail_view::ComposeField::To, "a@b.example".to_owned()),
+        &ctx,
+    );
+    let revision = state.compose().unwrap().revision;
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::DraftSaved {
+            result: Ok(common::a_draft(1)),
+            then_close: false,
+            revision,
+        }),
+        &ctx,
+    );
+
+    type_into(&mut state, ComposeMessage::Send, &ctx);
+    let outgoing = sending(&state).unwrap();
+    assert_eq!(outgoing.replaces_draft, Some(common::a_draft(1)));
+
+    *fake.send_failure.lock().unwrap() = Some(SendFailure::TooLarge);
+    let finished = run_send(fake.as_ref(), &outgoing, |_, _| {});
+    send(&mut state, finished, &ctx);
+    assert_eq!(state.compose().unwrap().draft, Some(common::a_draft(1)));
+}
+
+#[test]
 fn a_form_without_a_valid_recipient_is_not_sent() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
@@ -161,6 +192,7 @@ fn keeping_the_draft_saves_it_and_closes_the_form() {
         attachments: Vec::new(),
         in_reply_to: None,
         references: Vec::new(),
+        replaces_draft: None,
     };
     let revision = state.compose().unwrap().revision;
     let actions = answer(

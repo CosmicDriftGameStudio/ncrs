@@ -18,7 +18,7 @@ use tokio::net::{TcpListener, TcpStream};
 
 use ncrs_config::config::{MailAccount, MailKind, MailSecurity, MailServer, MailSince};
 use ncrs_mail::{
-    send_plain, test_send_login_plain, Address, Credential, MailError, NotSent, Outgoing,
+    send_plain, test_send_login_plain, Address, Credential, DraftRef, MailError, NotSent, Outgoing,
     SendFailure, Sent,
 };
 
@@ -115,9 +115,13 @@ async fn serve_smtp(stream: TcpStream, mode: SmtpMode, log: Arc<Mutex<SmtpLog>>)
 /// The folder and the raw mail of each APPEND.
 type Appended = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
 
+type Commands = Arc<Mutex<Vec<String>>>;
+
 struct FakeImap {
     address: SocketAddr,
     appended: Appended,
+    /// The commands after the sign-in, as the server read them.
+    commands: Commands,
 }
 
 impl FakeImap {
@@ -126,15 +130,35 @@ impl FakeImap {
         let address = listener.local_addr().unwrap();
         let appended = Arc::new(Mutex::new(Vec::new()));
         let shared = Arc::clone(&appended);
+        let commands: Commands = Arc::new(Mutex::new(Vec::new()));
+        let shared_commands = Arc::clone(&commands);
         tokio::spawn(async move {
             loop {
                 let Ok((stream, _peer)) = listener.accept().await else {
                     return;
                 };
-                tokio::spawn(serve_imap(stream, Arc::clone(&shared)));
+                tokio::spawn(serve_imap(
+                    stream,
+                    Arc::clone(&shared),
+                    Arc::clone(&shared_commands),
+                ));
             }
         });
-        Self { address, appended }
+        Self {
+            address,
+            appended,
+            commands,
+        }
+    }
+
+    fn commands_starting(&self, prefix: &str) -> Vec<String> {
+        self.commands
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|line| line.starts_with(prefix))
+            .cloned()
+            .collect()
     }
 
     fn appended_to(&self, folder: &str) -> Vec<Vec<u8>> {
@@ -152,7 +176,7 @@ impl FakeImap {
     }
 }
 
-async fn serve_imap(stream: TcpStream, appended: Appended) {
+async fn serve_imap(stream: TcpStream, appended: Appended, commands: Commands) {
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read);
     if write.write_all(b"* OK IMAP ready\r\n").await.is_err() {
@@ -165,6 +189,7 @@ async fn serve_imap(stream: TcpStream, appended: Appended) {
         }
         let line = raw_line.trim_end_matches(['\r', '\n']).to_owned();
         let (tag, command) = line.split_once(' ').unwrap();
+        commands.lock().unwrap().push(command.to_owned());
         if command.starts_with("LOGIN") {
             write
                 .write_all(format!("{tag} OK LOGIN completed\r\n").as_bytes())
@@ -193,6 +218,31 @@ async fn serve_imap(stream: TcpStream, appended: Appended) {
             appended.lock().unwrap().push((folder, raw));
             write
                 .write_all(format!("{tag} OK APPEND completed\r\n").as_bytes())
+                .await
+                .unwrap();
+        } else if command.starts_with("CAPABILITY") {
+            write
+                .write_all(
+                    format!("* CAPABILITY IMAP4rev1 UIDPLUS\r\n{tag} OK done\r\n").as_bytes(),
+                )
+                .await
+                .unwrap();
+        } else if command.starts_with("SELECT") {
+            write
+                .write_all(
+                    format!("* 1 EXISTS\r\n* OK [UIDVALIDITY 1] valid\r\n{tag} OK [READ-WRITE] done\r\n")
+                        .as_bytes(),
+                )
+                .await
+                .unwrap();
+        } else if command.starts_with("UID SEARCH") {
+            write
+                .write_all(format!("* SEARCH 5\r\n{tag} OK done\r\n").as_bytes())
+                .await
+                .unwrap();
+        } else if command.starts_with("UID STORE") || command.starts_with("UID EXPUNGE") {
+            write
+                .write_all(format!("{tag} OK done\r\n").as_bytes())
                 .await
                 .unwrap();
         } else if command.starts_with("LOGOUT") {
@@ -256,6 +306,7 @@ fn outgoing(attachment: std::path::PathBuf) -> Outgoing {
             "first@example.org".to_owned(),
             "orig@example.org".to_owned(),
         ],
+        replaces_draft: None,
     }
 }
 
@@ -268,6 +319,10 @@ struct Run {
 }
 
 async fn run(kind: MailKind, mode: SmtpMode) -> Run {
+    run_replacing(kind, mode, None).await
+}
+
+async fn run_replacing(kind: MailKind, mode: SmtpMode, replaces: Option<DraftRef>) -> Run {
     let dir = TempDir::new().unwrap();
     let file = dir.path().join("Rechnung.pdf");
     std::fs::write(&file, b"%PDF-1.4 fake").unwrap();
@@ -279,7 +334,10 @@ async fn run(kind: MailKind, mode: SmtpMode) -> Run {
         imap.address,
         &account(kind),
         &Credential::AppPassword("pw"),
-        &outgoing(file),
+        &Outgoing {
+            replaces_draft: replaces,
+            ..outgoing(file)
+        },
         |done, total| progress.push((done, total)),
     )
     .await;
@@ -340,7 +398,10 @@ async fn a_server_that_finds_the_mail_too_large_leaves_the_draft_behind() {
 
     let not_sent = run.result.unwrap_err();
     assert_eq!(not_sent.failure, SendFailure::TooLarge);
-    assert_eq!(not_sent.draft_folder.as_deref(), Some("Drafts"));
+    assert_eq!(
+        not_sent.draft.map(|draft| draft.folder).as_deref(),
+        Some("Drafts")
+    );
     assert_eq!(run.imap.appended_to("Drafts").len(), 1);
     assert!(run.imap.appended_to("Sent").is_empty());
 }
@@ -358,9 +419,72 @@ async fn a_rejected_password_is_named_and_the_draft_stays() {
 
     let not_sent = run.result.unwrap_err();
     assert_eq!(not_sent.failure, SendFailure::PasswordRejected);
-    assert_eq!(not_sent.draft_folder.as_deref(), Some("Drafts"));
+    assert_eq!(
+        not_sent.draft.map(|draft| draft.folder).as_deref(),
+        Some("Drafts")
+    );
     assert_eq!(run.imap.appended_to("Drafts").len(), 1);
     assert!(run.smtp.log.lock().unwrap().data.is_empty());
+}
+
+fn earlier_draft() -> DraftRef {
+    DraftRef {
+        folder: "Drafts".to_owned(),
+        message_id: "old@example.org".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_failed_send_replaces_the_draft_of_the_earlier_try() {
+    let run = run_replacing(
+        MailKind::Imap,
+        SmtpMode {
+            auth_reply: "535 5.7.8 authentication failed",
+            data_reply: ACCEPTING.data_reply,
+        },
+        Some(earlier_draft()),
+    )
+    .await;
+
+    let not_sent = run.result.unwrap_err();
+    let kept = not_sent.draft.expect("the new draft");
+    assert_ne!(kept.message_id, "old@example.org");
+    assert_eq!(run.imap.appended_to("Drafts").len(), 1);
+    assert_eq!(
+        run.imap.commands_starting("UID SEARCH"),
+        vec!["UID SEARCH HEADER Message-ID \"old@example.org\"".to_owned()]
+    );
+    assert_eq!(
+        run.imap.commands_starting("UID STORE"),
+        vec!["UID STORE 5 +FLAGS (\\Deleted)".to_owned()]
+    );
+}
+
+#[tokio::test]
+async fn a_sent_mail_removes_the_draft_of_the_earlier_try() {
+    let run = run_replacing(MailKind::Imap, ACCEPTING, Some(earlier_draft())).await;
+
+    run.result.unwrap();
+    assert!(run.imap.appended_to("Drafts").is_empty());
+    assert_eq!(
+        run.imap.commands_starting("UID STORE"),
+        vec!["UID STORE 5 +FLAGS (\\Deleted)".to_owned()]
+    );
+}
+
+#[tokio::test]
+async fn a_first_failed_send_deletes_nothing() {
+    let run = run(
+        MailKind::Imap,
+        SmtpMode {
+            auth_reply: "535 5.7.8 authentication failed",
+            data_reply: ACCEPTING.data_reply,
+        },
+    )
+    .await;
+
+    run.result.unwrap_err();
+    assert!(run.imap.commands_starting("UID STORE").is_empty());
 }
 
 #[tokio::test]

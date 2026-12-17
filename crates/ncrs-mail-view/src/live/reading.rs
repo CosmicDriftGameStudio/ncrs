@@ -37,15 +37,22 @@ pub fn folders_of(account: &MailAccount, index: &Index) -> Result<Vec<String>, S
     let saved = index.mail_server_folders(&account.id).map_err(failed)?;
     let mut folders: Vec<String> = Vec::new();
     for wanted in &account.folders {
-        let raw = saved
-            .iter()
-            .find(|(raw, shown)| raw == wanted || shown == wanted)
-            .map_or_else(|| wanted.clone(), |(raw, _shown)| raw.clone());
+        let raw = server_name_of(&saved, wanted);
         if !folders.contains(&raw) {
             folders.push(raw);
         }
     }
     Ok(folders)
+}
+
+/// The server name wins over a shown name: a folder can be called like another folder's shown
+/// name, and the server name is what the index keeps mail under.
+fn server_name_of(saved: &[(String, String)], wanted: &str) -> String {
+    saved
+        .iter()
+        .find(|(raw, _shown)| raw == wanted)
+        .or_else(|| saved.iter().find(|(_raw, shown)| shown == wanted))
+        .map_or_else(|| wanted.to_owned(), |(raw, _shown)| raw.clone())
 }
 
 fn provider_name(kind: MailKind) -> &'static str {
@@ -89,14 +96,22 @@ pub fn list(
     home: &std::path::Path,
     lang: Language,
 ) -> Result<Vec<MailItem>, SourceError> {
+    let counts = index
+        .attachment_counts_in(&account.id, folder)
+        .map_err(failed)?;
     index
         .mails_in(&account.id, folder)
         .map_err(failed)?
         .into_iter()
         .map(|mail| {
             let header = mail.header;
-            let attachments = index.attachments_of(header.id).map_err(failed)?.len();
-            let (status, detail) = filed_line(index, header.id, account, home, lang)?;
+            let attachments = counts.get(&header.id).copied().unwrap_or(0);
+            // Only a mail with attachments can have a filed copy: the others cost no query.
+            let (status, detail) = if attachments == 0 {
+                (None, String::new())
+            } else {
+                filed_line(index, header.id, account, home, lang)?
+            };
             Ok(MailItem {
                 id: header.id,
                 account: account.id.clone(),
@@ -240,4 +255,31 @@ fn filed_line(
         return Ok((state_of(copy.status), line));
     }
     Ok((None, String::new()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::server_name_of;
+
+    fn saved() -> Vec<(String, String)> {
+        vec![
+            ("Archiv".to_owned(), "Alt".to_owned()),
+            ("Neu".to_owned(), "Archiv".to_owned()),
+        ]
+    }
+
+    #[test]
+    fn the_server_name_wins_when_another_folder_is_shown_under_it() {
+        assert_eq!(server_name_of(&saved(), "Archiv"), "Archiv");
+    }
+
+    #[test]
+    fn the_shown_name_is_the_fallback() {
+        assert_eq!(server_name_of(&saved(), "Alt"), "Archiv");
+    }
+
+    #[test]
+    fn an_unknown_name_stays_as_it_is() {
+        assert_eq!(server_name_of(&saved(), "Sonst"), "Sonst");
+    }
 }

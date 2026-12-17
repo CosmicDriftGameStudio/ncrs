@@ -1,6 +1,5 @@
 //! Delete, move and undo of the marked mails.
 
-use iced::Task;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::confirm::ConfirmFocus;
 
@@ -90,11 +89,7 @@ pub(in crate::update) fn accept_delete(state: &mut State, ctx: &Ctx) -> Outcome 
                 mails: Vec::new(),
                 now_in: None,
             });
-            quiet(Task::batch(
-                ask.mails
-                    .into_iter()
-                    .map(|mail| job_task(ctx, Job::Delete(mail))),
-            ))
+            quiet(job_task(ctx, Job::DeleteMany(ask.mails)))
         }
         None => nothing(),
     }
@@ -114,9 +109,7 @@ pub(in crate::update) fn undo(state: &mut State, ctx: &Ctx) -> Outcome {
     let Some(last) = state.undo.take() else {
         return nothing();
     };
-    quiet(Task::batch(last.mails.into_iter().map(|mail| {
-        job_task(ctx, Job::Restore(mail, last.now_in.clone()))
-    })))
+    quiet(job_task(ctx, Job::RestoreMany(last.mails, last.now_in)))
 }
 
 /// A delete or move went through: the mail is part of what ⌘Z takes back, and the notice says so.
@@ -170,11 +163,7 @@ pub(in crate::update) fn move_mails(
         mails: Vec::new(),
         now_in: Some(folder.clone()),
     });
-    quiet(Task::batch(
-        mails
-            .into_iter()
-            .map(|mail| job_task(ctx, Job::Move(mail, folder.clone()))),
-    ))
+    quiet(job_task(ctx, Job::MoveMany(mails, folder)))
 }
 
 /// An entry of the menu over the list was chosen; what it means depends on what the menu asked.

@@ -22,8 +22,9 @@ mod store;
 mod watch;
 
 pub use actions::{
-    append_draft, append_sent, fetch_attachment, find_place_by_message_id, find_uid_by_message_id,
-    mark_seen, move_to, restore, to_trash, trash_folder,
+    append_draft, append_sent, delete_by_message_id, fetch_attachment, find_place_by_message_id,
+    find_uid_by_message_id, mark_seen, move_leaving_label, move_to, replace_draft, restore,
+    to_trash, trash_folder, DraftRef,
 };
 pub use folder::{sync_folder, sync_folder_at, SILENCE};
 #[cfg(feature = "test-support")]

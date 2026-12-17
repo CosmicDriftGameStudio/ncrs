@@ -146,10 +146,16 @@ fn space_marks_mails_and_delete_acts_on_all_marked_mails() {
     assert_eq!(mails.len(), 2);
     send(&mut state, Message::ConfirmSwitchFocus, &ctx);
     send(&mut state, Message::ConfirmAccept, &ctx);
-    for mail in mails {
-        answer(&mut state, Job::Delete(mail), &fake, &ctx);
-    }
-    assert_eq!(fake.calls().len(), 2);
+    answer(&mut state, Job::DeleteMany(mails.clone()), &fake, &ctx);
+    assert_eq!(
+        fake.calls(),
+        mails.into_iter().map(Call::Delete).collect::<Vec<_>>()
+    );
+    assert!(state
+        .undo
+        .as_ref()
+        .is_some_and(|undo| undo.mails.len() == 2));
+    assert!(state.notice().is_some());
     assert!(state.marked().is_empty());
     assert_eq!(state.items().len(), 43);
 }

@@ -8,7 +8,9 @@ use ncrs_config::config::{MailAccount, MailKind};
 
 use crate::connect::Credential;
 use crate::error::MailError;
-use crate::sync::{append_draft, append_sent, sign_out, ImapSession};
+use crate::sync::{
+    append_sent, delete_by_message_id, replace_draft, sign_out, DraftRef, ImapSession,
+};
 
 mod mime;
 mod smtp;
@@ -35,6 +37,9 @@ pub struct Outgoing {
     /// The Message-ID of the mail that is answered.
     pub in_reply_to: Option<String>,
     pub references: Vec<String>,
+    /// The draft an earlier save or failed send of this mail left: a new save replaces it and a
+    /// send removes it.
+    pub replaces_draft: Option<DraftRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,8 +71,9 @@ pub struct Sent {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotSent {
     pub failure: SendFailure,
-    /// Where the draft now lies; `None` when it could not be saved either.
-    pub draft_folder: Option<String>,
+    /// Where the draft now lies; `None` when it could not be saved either and there was none
+    /// before.
+    pub draft: Option<DraftRef>,
 }
 
 /// Where the connections go: the account's servers, or the tests' fake ones.
@@ -134,15 +140,21 @@ pub async fn send(
     send_through(&Servers::Live, config, credential, outgoing, progress).await
 }
 
-/// Saves the mail as a draft in the account's drafts folder; returns that folder.
+/// Saves the mail as a draft in the account's drafts folder, in place of the draft it replaces.
 pub async fn save_draft(
     config: &MailAccount,
     credential: &Credential<'_>,
     outgoing: &Outgoing,
-) -> Result<String, MailError> {
-    let raw = written(config, outgoing).await?;
+) -> Result<DraftRef, MailError> {
+    let written = written(config, outgoing).await?;
     let mut session = Servers::Live.imap(config, credential).await?;
-    let filed = append_draft(&mut session, &raw).await;
+    let filed = replace_draft(
+        &mut session,
+        &written.raw,
+        &written.message_id,
+        outgoing.replaces_draft.as_ref(),
+    )
+    .await;
     sign_out(session).await;
     filed
 }
@@ -203,14 +215,23 @@ pub async fn test_send_login_plain(
     .await
 }
 
+struct Written {
+    raw: Vec<u8>,
+    message_id: String,
+}
+
 /// The message is written where reading attachments from disk may block.
-async fn written(config: &MailAccount, outgoing: &Outgoing) -> Result<Vec<u8>, MailError> {
+async fn written(config: &MailAccount, outgoing: &Outgoing) -> Result<Written, MailError> {
     let account = config.clone();
     let mail = outgoing.clone();
     let now = Utc::now().timestamp();
-    tokio::task::spawn_blocking(move || mime::build(&account, &mail, now))
-        .await
-        .map_err(|error| MailError::Protocol(format!("writing the message failed: {error}")))?
+    tokio::task::spawn_blocking(move || {
+        let message_id = mime::message_id(&account, now)?;
+        let raw = mime::build(&account, &mail, now, &message_id)?;
+        Ok(Written { raw, message_id })
+    })
+    .await
+    .map_err(|error| MailError::Protocol(format!("writing the message failed: {error}")))?
 }
 
 async fn send_through(
@@ -220,23 +241,30 @@ async fn send_through(
     outgoing: &Outgoing,
     mut progress: impl FnMut(u64, u64) + Send,
 ) -> Result<Sent, NotSent> {
-    let raw = written(config, outgoing).await.map_err(|error| NotSent {
+    let written = written(config, outgoing).await.map_err(|error| NotSent {
         failure: SendFailure::Other(error.to_string()),
-        draft_folder: None,
+        draft: outgoing.replaces_draft.clone(),
     })?;
+    let raw = written.raw.as_slice();
     let total = u64::try_from(raw.len()).unwrap_or(u64::MAX);
     progress(0, total);
-    match deliver(servers, config, credential, outgoing, &raw).await {
+    match deliver(servers, config, credential, outgoing, raw).await {
         Ok(()) => {
             progress(total, total);
+            let sent_folder = file_as_sent(servers, config, credential, raw).await;
+            if let Some(draft) = &outgoing.replaces_draft {
+                drop_draft(servers, config, credential, draft).await;
+            }
             Ok(Sent {
                 at: Utc::now().timestamp(),
-                sent_folder: file_as_sent(servers, config, credential, &raw).await,
+                sent_folder,
             })
         }
         Err(failure) => Err(NotSent {
             failure,
-            draft_folder: keep_as_draft(servers, config, credential, &raw).await,
+            draft: keep_as_draft(servers, config, credential, &written, outgoing)
+                .await
+                .or_else(|| outgoing.replaces_draft.clone()),
         }),
     }
 }
@@ -273,10 +301,33 @@ async fn keep_as_draft(
     servers: &Servers,
     config: &MailAccount,
     credential: &Credential<'_>,
-    raw: &[u8],
-) -> Option<String> {
+    written: &Written,
+    outgoing: &Outgoing,
+) -> Option<DraftRef> {
     let mut session = servers.imap(config, credential).await.ok()?;
-    let filed = append_draft(&mut session, raw).await.ok();
+    let filed = replace_draft(
+        &mut session,
+        &written.raw,
+        &written.message_id,
+        outgoing.replaces_draft.as_ref(),
+    )
+    .await
+    .ok();
     sign_out(session).await;
     filed
+}
+
+/// The mail went out, so the draft of an earlier try is no longer wanted; one that cannot be
+/// removed stays, the mail is sent.
+async fn drop_draft(
+    servers: &Servers,
+    config: &MailAccount,
+    credential: &Credential<'_>,
+    draft: &DraftRef,
+) {
+    let Ok(mut session) = servers.imap(config, credential).await else {
+        return;
+    };
+    let _kept = delete_by_message_id(&mut session, &draft.folder, &draft.message_id).await;
+    sign_out(session).await;
 }

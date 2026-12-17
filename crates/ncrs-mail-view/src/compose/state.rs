@@ -60,7 +60,7 @@ pub enum SendResult {
     },
     NotSent {
         failure: SendFailureKind,
-        draft_folder: Option<String>,
+        draft: Option<ncrs_mail::DraftRef>,
     },
 }
 
@@ -180,6 +180,8 @@ pub struct Compose {
     pub ask: Option<Ask>,
     /// The folder the draft was put in by "Als Entwurf".
     pub draft_saved_in: Option<String>,
+    /// The draft on the server that the next save replaces and a send removes.
+    pub draft: Option<ncrs_mail::DraftRef>,
     /// When the draft was made, for the head and the not-sent box.
     pub draft_at: Option<std::time::SystemTime>,
     /// The list of accounts of the "Von" field is open.
@@ -213,6 +215,7 @@ impl Compose {
             phase: Phase::Editing,
             ask: None,
             draft_saved_in: None,
+            draft: None,
             draft_at: None,
             from_open: false,
             shown: Shown::default(),

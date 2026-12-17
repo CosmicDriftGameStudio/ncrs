@@ -497,6 +497,28 @@ fn finished(
     }
 }
 
+/// The answers of one job for several mails, each handled as if it came alone. The follow-up
+/// (reload of the counts and of the mail under the cursor) is the one of the last mail that
+/// went through: it sees the list after all of them, so the others would only repeat it.
+fn finished_many(
+    state: &mut State,
+    what: Done,
+    results: Vec<(MailRef, Result<(), SourceError>)>,
+    ctx: &Ctx,
+) -> Outcome {
+    let mut follow_up = Task::none();
+    let mut actions = Vec::new();
+    for (mail, result) in results {
+        let went_through = result.is_ok();
+        let (task, mut more) = finished(state, &mail, what, result, ctx);
+        if went_through {
+            follow_up = task;
+        }
+        actions.append(&mut more);
+    }
+    (follow_up, actions)
+}
+
 fn reads_account(state: &State, account: &str) -> bool {
     scope_folders(state)
         .iter()
@@ -641,6 +663,7 @@ fn is_background(message: &Message) -> bool {
             | Message::Listed { .. }
             | Message::BodyLoaded { .. }
             | Message::Finished { .. }
+            | Message::FinishedMany { .. }
             | Message::FiledOnce { .. }
             | Message::Saved(_)
             | Message::MeasureRow
@@ -933,5 +956,6 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::Listed { generation, result } => listed(state, generation, result, ctx),
         Message::BodyLoaded { id, result } => body_loaded(state, id, result.map(|body| *body), ctx),
         Message::Finished { mail, what, result } => finished(state, &mail, what, result, ctx),
+        Message::FinishedMany { what, results } => finished_many(state, what, results, ctx),
     }
 }

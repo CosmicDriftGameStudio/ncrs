@@ -79,6 +79,7 @@ pub fn build(compose: &Compose, strict: bool) -> Result<Outgoing, Problem> {
             .collect(),
         in_reply_to: compose.in_reply_to.clone(),
         references: compose.references.clone(),
+        replaces_draft: compose.draft.clone(),
     })
 }
 
@@ -110,7 +111,7 @@ pub fn run_send(
         },
         Err(refused) => SendResult::NotSent {
             failure: kind_of(refused.failure),
-            draft_folder: refused.draft_folder,
+            draft: refused.draft,
         },
     };
     Message::Compose(ComposeMessage::SendFinished(result))

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use ncrs_config::config::{MailAccount, MailKind};
 use ncrs_index::{Index, MailPlace};
 use ncrs_mail::{
-    find_special_folder, open_session, ImapSession, MailError, OAuthClient, SecretKind,
+    find_special_folder, open_session, sign_out, ImapSession, MailError, OAuthClient, SecretKind,
     SpecialFolder,
 };
 use zeroize::Zeroizing;
@@ -69,12 +69,6 @@ pub(in crate::live) fn block_on<T>(work: impl Future<Output = T>) -> Result<T, S
         .map_err(|error| SourceError::Failed(error.to_string()))
 }
 
-/// A signed-in session of the account of `mail` and the place of the mail the server knows.
-struct Target {
-    session: ImapSession,
-    place: MailPlace,
-}
-
 fn place_of(
     index: &Index,
     mail: &MailRef,
@@ -93,7 +87,7 @@ fn place_of(
 
 /// The places of the account the action may use. Outside Gmail the action is done in the
 /// folder the user acted in; a mail that is not there any more must not be acted on in another
-/// folder. A Gmail label place shares its uid with `All Mail`, where `connect` acts.
+/// folder. A Gmail label place shares its uid with `All Mail`, where `chosen_place` acts.
 fn own_places(
     places: Vec<MailPlace>,
     account_id: &str,
@@ -110,37 +104,157 @@ fn own_places(
     Ok(own)
 }
 
-async fn connect(
-    source: &LiveSource,
-    mail: &MailRef,
-    places: Vec<MailPlace>,
-    secret: &Secret,
-) -> Result<Target, MailError> {
-    let account = source
-        .accounts
-        .iter()
-        .find(|account| account.id == mail.account)
-        .ok_or(MailError::NotConfigured)?
-        .clone();
-    let mut session = open_session(&account, &secret.credential()).await?;
-    let mut chosen = places
-        .iter()
-        .find(|place| place.folder == mail.folder)
+/// The place the action is done in: the one in `All Mail` for Gmail, whose uid is the one of
+/// every label place; else the place in the folder the user acted in, else the first.
+fn chosen_place(places: &[MailPlace], folder: &str, all_mail: Option<&str>) -> Option<MailPlace> {
+    all_mail
+        .and_then(|all| places.iter().find(|place| place.folder == all))
+        .or_else(|| places.iter().find(|place| place.folder == folder))
         .or_else(|| places.first())
         .cloned()
-        .ok_or_else(|| MailError::Protocol("the mail has no place".to_owned()))?;
-    if account.kind == MailKind::Gmail {
-        // The uid of a label place is the one in `All Mail`, where the action is done.
-        if let Some(all_mail) = find_special_folder(&mut session, SpecialFolder::AllMail).await? {
-            if let Some(place) = places.iter().find(|place| place.folder == all_mail) {
-                chosen = place.clone();
+}
+
+/// One signed-in session for all mails of an account that an action handles together: the
+/// providers cap the connections of an account, so a batch must not open one per mail.
+struct Batch<'a> {
+    account: &'a MailAccount,
+    index: Index,
+    session: ImapSession,
+    /// `Some` once looked up: the server's `All Mail` folder, `None` inside when it has none.
+    all_mail: Option<Option<String>>,
+    trash: Option<String>,
+}
+
+impl<'a> Batch<'a> {
+    async fn open(
+        source: &LiveSource,
+        account: &'a MailAccount,
+        secret: &Secret,
+    ) -> Result<Batch<'a>, SourceError> {
+        let index = source.index()?;
+        let session = open_session(account, &secret.credential())
+            .await
+            .map_err(|error| source_error(&error, account))?;
+        Ok(Self {
+            account,
+            index,
+            session,
+            all_mail: None,
+            trash: None,
+        })
+    }
+
+    fn failed(&self, error: &MailError) -> SourceError {
+        source_error(error, self.account)
+    }
+
+    async fn all_mail(&mut self) -> Result<Option<String>, MailError> {
+        if self.account.kind != MailKind::Gmail {
+            return Ok(None);
+        }
+        if self.all_mail.is_none() {
+            let found = find_special_folder(&mut self.session, SpecialFolder::AllMail).await?;
+            self.all_mail = Some(found);
+        }
+        Ok(self.all_mail.clone().flatten())
+    }
+
+    async fn trash(&mut self) -> Result<String, SourceError> {
+        if let Some(known) = &self.trash {
+            return Ok(known.clone());
+        }
+        let found = ncrs_mail::trash_folder(&mut self.session)
+            .await
+            .map_err(|error| self.failed(&error))?;
+        self.trash = Some(found.clone());
+        Ok(found)
+    }
+
+    /// The place `mail` is acted on in, from the index.
+    async fn place(&mut self, mail: &MailRef) -> Result<MailPlace, SourceError> {
+        let places = place_of(&self.index, mail, self.account)?;
+        self.choose(&places, mail).await
+    }
+
+    async fn choose(
+        &mut self,
+        places: &[MailPlace],
+        mail: &MailRef,
+    ) -> Result<MailPlace, SourceError> {
+        let all_mail = self.all_mail().await.map_err(|error| self.failed(&error))?;
+        chosen_place(places, &mail.folder, all_mail.as_deref())
+            .ok_or_else(|| SourceError::Failed("the mail has no place".to_owned()))
+    }
+
+    async fn sign_out(self) {
+        sign_out(self.session).await;
+    }
+}
+
+/// The indexes of `mails` per account, in the order the accounts first appear.
+fn by_account(mails: &[MailRef]) -> Vec<(&str, Vec<usize>)> {
+    let mut groups: Vec<(&str, Vec<usize>)> = Vec::new();
+    for (index, mail) in mails.iter().enumerate() {
+        match groups
+            .iter_mut()
+            .find(|(account, _indexes)| *account == mail.account)
+        {
+            Some((_account, indexes)) => indexes.push(index),
+            None => groups.push((mail.account.as_str(), vec![index])),
+        }
+    }
+    groups
+}
+
+/// Runs `act` for every mail, one session per account; the answer says per mail how it went, in
+/// the order of `mails`.
+fn each_on_server(
+    source: &LiveSource,
+    mails: &[MailRef],
+    mut act: impl AsyncFnMut(&mut Batch<'_>, &MailRef) -> Result<(), SourceError>,
+) -> Vec<Result<(), SourceError>> {
+    let mut results: Vec<Result<(), SourceError>> =
+        vec![Err(SourceError::Interrupted); mails.len()];
+    for (account_id, indexes) in by_account(mails) {
+        let outcomes = in_one_session(source, account_id, mails, &indexes, &mut act);
+        for (index, outcome) in indexes.into_iter().zip(outcomes) {
+            if let Some(slot) = results.get_mut(index) {
+                *slot = outcome;
             }
         }
     }
-    Ok(Target {
-        session,
-        place: chosen,
-    })
+    results
+}
+
+fn in_one_session(
+    source: &LiveSource,
+    account_id: &str,
+    mails: &[MailRef],
+    indexes: &[usize],
+    act: &mut impl AsyncFnMut(&mut Batch<'_>, &MailRef) -> Result<(), SourceError>,
+) -> Vec<Result<(), SourceError>> {
+    let all_failed = |error: SourceError| vec![Err(error); indexes.len()];
+    let account = match source.account(account_id) {
+        Ok(account) => account,
+        Err(error) => return all_failed(error),
+    };
+    let secret = match secret_of(source, account) {
+        Ok(secret) => secret,
+        Err(error) => return all_failed(source_error(&error, account)),
+    };
+    let ran = block_on(async {
+        let mut batch = match Batch::open(source, account, &secret).await {
+            Ok(batch) => batch,
+            Err(error) => return all_failed(error),
+        };
+        let mut outcomes = Vec::with_capacity(indexes.len());
+        for mail in indexes.iter().filter_map(|index| mails.get(*index)) {
+            outcomes.push(act(&mut batch, mail).await);
+        }
+        batch.sign_out().await;
+        outcomes
+    });
+    ran.unwrap_or_else(all_failed)
 }
 
 /// Opens the session for `mail` and runs `act` on it; a refused sign-in or a lost connection
@@ -148,31 +262,83 @@ async fn connect(
 fn on_server<T>(
     source: &LiveSource,
     mail: &MailRef,
-    act: impl AsyncFnOnce(&mut Target) -> Result<T, MailError>,
+    act: impl AsyncFnOnce(&mut ImapSession, &MailPlace) -> Result<T, MailError>,
 ) -> Result<T, SourceError> {
     let account = source.account(&mail.account)?;
     let index = source.index()?;
     let places = place_of(&index, mail, account)?;
     let secret = secret_of(source, account).map_err(|error| source_error(&error, account))?;
     block_on(async {
-        let mut target = connect(source, mail, places, &secret).await?;
-        act(&mut target).await
+        let mut batch = Batch::open(source, account, &secret).await?;
+        let outcome = match batch.choose(&places, mail).await {
+            Ok(place) => act(&mut batch.session, &place)
+                .await
+                .map_err(|error| batch.failed(&error)),
+            Err(error) => Err(error),
+        };
+        batch.sign_out().await;
+        outcome
     })?
-    .map_err(|error| source_error(&error, account))
 }
 
 pub fn delete(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> {
-    on_server(source, mail, async |target| {
-        ncrs_mail::to_trash(&mut target.session, &target.place).await
-    })?;
-    forget_place(source, mail)
+    first_of(delete_many(source, std::slice::from_ref(mail)))
+}
+
+pub fn delete_many(source: &LiveSource, mails: &[MailRef]) -> Vec<Result<(), SourceError>> {
+    let served = each_on_server(source, mails, async |batch, mail| {
+        let place = batch.place(mail).await?;
+        let trash = batch.trash().await?;
+        ncrs_mail::move_to(&mut batch.session, &place, &trash)
+            .await
+            .map_err(|error| batch.failed(&error))
+    });
+    forget_served(source, mails, served)
 }
 
 pub fn move_to(source: &LiveSource, mail: &MailRef, folder: &str) -> Result<(), SourceError> {
-    on_server(source, mail, async |target| {
-        ncrs_mail::move_to(&mut target.session, &target.place, folder).await
-    })?;
-    forget_place(source, mail)
+    first_of(move_many(source, std::slice::from_ref(mail), folder))
+}
+
+pub fn move_many(
+    source: &LiveSource,
+    mails: &[MailRef],
+    folder: &str,
+) -> Vec<Result<(), SourceError>> {
+    let served = each_on_server(source, mails, async |batch, mail| {
+        let place = batch.place(mail).await?;
+        let moved = if batch.account.kind == MailKind::Gmail {
+            ncrs_mail::move_leaving_label(&mut batch.session, &place, &mail.folder, folder).await
+        } else {
+            ncrs_mail::move_to(&mut batch.session, &place, folder).await
+        };
+        moved.map_err(|error| batch.failed(&error))
+    });
+    forget_served(source, mails, served)
+}
+
+fn first_of(mut results: Vec<Result<(), SourceError>>) -> Result<(), SourceError> {
+    if results.is_empty() {
+        return Err(SourceError::Interrupted);
+    }
+    results.swap_remove(0)
+}
+
+/// What the server did stays in the index: a mail that left its folder is not shown there until
+/// the next sync says what it found.
+fn forget_served(
+    source: &LiveSource,
+    mails: &[MailRef],
+    served: Vec<Result<(), SourceError>>,
+) -> Vec<Result<(), SourceError>> {
+    mails
+        .iter()
+        .zip(served)
+        .map(|(mail, outcome)| {
+            outcome?;
+            forget_place(source, mail)
+        })
+        .collect()
 }
 
 /// Puts the mail back where `mail` says it was: it is found by its Message-ID in `now_in`, or
@@ -182,28 +348,34 @@ pub fn restore(
     mail: &MailRef,
     now_in: Option<&str>,
 ) -> Result<(), SourceError> {
-    let account = source.account(&mail.account)?;
-    let message_id = source
-        .index()?
-        .mail_header(mail.id)
-        .map_err(|error| SourceError::Failed(error.to_string()))?
-        .and_then(|header| header.message_id)
-        .ok_or(SourceError::NotFound)?;
-    let secret = secret_of(source, account).map_err(|error| source_error(&error, account))?;
-    block_on(async {
-        let mut session = open_session(account, &secret.credential()).await?;
+    first_of(restore_many(source, std::slice::from_ref(mail), now_in))
+}
+
+pub fn restore_many(
+    source: &LiveSource,
+    mails: &[MailRef],
+    now_in: Option<&str>,
+) -> Vec<Result<(), SourceError>> {
+    each_on_server(source, mails, async |batch, mail| {
+        let message_id = batch
+            .index
+            .mail_header(mail.id)
+            .map_err(|error| SourceError::Failed(error.to_string()))?
+            .and_then(|header| header.message_id)
+            .ok_or(SourceError::NotFound)?;
         let from = match now_in {
             Some(folder) => folder.to_owned(),
-            None => ncrs_mail::trash_folder(&mut session).await?,
+            None => batch.trash().await?,
         };
-        ncrs_mail::restore(&mut session, &from, &message_id, &mail.folder).await
-    })?
-    .map_err(|error| source_error(&error, account))
+        ncrs_mail::restore(&mut batch.session, &from, &message_id, &mail.folder)
+            .await
+            .map_err(|error| batch.failed(&error))
+    })
 }
 
 pub fn mark_seen(source: &LiveSource, mail: &MailRef) -> Result<(), SourceError> {
-    on_server(source, mail, async |target| {
-        ncrs_mail::mark_seen(&mut target.session, &target.place).await
+    on_server(source, mail, async |session, place| {
+        ncrs_mail::mark_seen(session, place).await
     })?;
     let index = source.index()?;
     let flags = seen_flags(&index, mail)?;
@@ -318,8 +490,8 @@ pub fn fetch_attachment(
         .find(|attachment| attachment.part == part)
         .map(|attachment| attachment.file_name)
         .ok_or(SourceError::NotFound)?;
-    let bytes = on_server(source, mail, async |target| {
-        ncrs_mail::fetch_attachment(&mut target.session, &target.place, part).await
+    let bytes = on_server(source, mail, async |session, place| {
+        ncrs_mail::fetch_attachment(session, place, part).await
     })?;
     write_free(folder, &name, &bytes).map_err(|error| SourceError::Failed(error.to_string()))
 }
@@ -328,8 +500,8 @@ pub fn fetch_attachment(
 mod tests {
     use ncrs_index::MailPlace;
 
-    use super::{own_places, write_free, write_free_marked};
-    use crate::source::SourceError;
+    use super::{by_account, own_places, write_free, write_free_marked};
+    use crate::source::{MailRef, SourceError};
 
     fn place(account: &str, folder: &str) -> MailPlace {
         MailPlace {
@@ -338,6 +510,24 @@ mod tests {
             uidvalidity: 1,
             uid: 4,
         }
+    }
+
+    fn mail_of(account: &str) -> MailRef {
+        MailRef {
+            id: ncrs_index::DocumentId::from_number(1),
+            account: account.to_owned(),
+            folder: "INBOX".to_owned(),
+        }
+    }
+
+    #[test]
+    fn marked_mails_share_one_session_per_account_in_order() {
+        let mails = [mail_of("a"), mail_of("b"), mail_of("a"), mail_of("a")];
+        assert_eq!(
+            by_account(&mails),
+            vec![("a", vec![0, 2, 3]), ("b", vec![1])]
+        );
+        assert!(by_account(&[]).is_empty());
     }
 
     #[test]

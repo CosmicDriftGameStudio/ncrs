@@ -47,6 +47,38 @@ pub async fn move_to(
     move_selected(session, place.uid, to_folder).await
 }
 
+/// Moves a Gmail mail that was acted on in the label `source_folder`. The uid is the one in
+/// `All Mail`, and a move out of `All Mail` only adds the label of `to_folder`: the label the user
+/// acted in stays, so the mail would come back into that folder with the next label refresh.
+pub async fn move_leaving_label(
+    session: &mut ImapSession,
+    place: &MailPlace,
+    source_folder: &str,
+    to_folder: &str,
+) -> Result<(), MailError> {
+    select_current(session, place).await?;
+    move_selected(session, place.uid, to_folder).await?;
+    if let Some(label) = label_to_drop(&place.folder, source_folder, to_folder) {
+        let change = format!("-X-GM-LABELS ({label})");
+        store_flags(session, place.uid, &change).await?;
+    }
+    Ok(())
+}
+
+/// The `X-GM-LABELS` argument of the label a move has to take off, `None` when there is none:
+/// the mail was acted on in `All Mail` itself, goes to the same folder, or the folder is a
+/// Gmail system folder (`[Gmail]/…`), which is no label to remove.
+fn label_to_drop(all_mail: &str, source_folder: &str, to_folder: &str) -> Option<String> {
+    if source_folder == all_mail || source_folder == to_folder || source_folder.starts_with('[') {
+        return None;
+    }
+    if source_folder.eq_ignore_ascii_case("INBOX") {
+        return Some("\\Inbox".to_owned());
+    }
+    let escaped = source_folder.replace('\\', "\\\\").replace('"', "\\\"");
+    Some(format!("\"{escaped}\""))
+}
+
 /// Moves `uid` out of the folder that is selected.
 async fn move_selected(
     session: &mut ImapSession,
@@ -61,12 +93,25 @@ async fn move_selected(
         return command(SILENCE, session.uid_mv(&uid_text, to_folder)).await;
     }
     command(SILENCE, session.uid_copy(&uid_text, to_folder)).await?;
+    delete_selected(session, uid, has_uid_expunge).await
+}
+
+/// Marks `uid` of the selected folder deleted and, where the server can name the uid, expunges it.
+async fn delete_selected(
+    session: &mut ImapSession,
+    uid: u32,
+    has_uid_expunge: bool,
+) -> Result<(), MailError> {
     store_flags(session, uid, "+FLAGS (\\Deleted)").await?;
     // A plain EXPUNGE would also remove every mail another client flagged as deleted in this
     // folder; without UIDPLUS the original stays flagged until the user's mail program expunges.
     if has_uid_expunge {
         let _gone: Vec<_> = command(SILENCE, async {
-            session.uid_expunge(&uid_text).await?.try_collect().await
+            session
+                .uid_expunge(uid.to_string())
+                .await?
+                .try_collect()
+                .await
         })
         .await?;
     }
@@ -79,6 +124,46 @@ pub async fn to_trash(session: &mut ImapSession, place: &MailPlace) -> Result<()
         .await?
         .ok_or_else(|| MailError::Protocol("the server has no trash folder".to_owned()))?;
     move_to(session, place, &trash).await
+}
+
+/// A draft on the server: found again by the Message-ID the message was written with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DraftRef {
+    pub folder: String,
+    /// Without the angle brackets.
+    pub message_id: String,
+}
+
+/// Saves `raw`, written with `message_id`, as a draft and then removes the draft `replaces` that
+/// an earlier save of the same mail left, so one mail keeps one draft. A draft that cannot be
+/// removed stays; the new one is saved either way.
+pub async fn replace_draft(
+    session: &mut ImapSession,
+    raw: &[u8],
+    message_id: &str,
+    replaces: Option<&DraftRef>,
+) -> Result<DraftRef, MailError> {
+    let folder = append_draft(session, raw).await?;
+    if let Some(old) = replaces {
+        let _kept = delete_by_message_id(session, &old.folder, &old.message_id).await;
+    }
+    Ok(DraftRef {
+        folder,
+        message_id: message_id.to_owned(),
+    })
+}
+
+/// Removes the mail with this Message-ID from `folder`; a mail that is not there is done.
+pub async fn delete_by_message_id(
+    session: &mut ImapSession,
+    folder: &str,
+    message_id: &str,
+) -> Result<(), MailError> {
+    let Some(uid) = find_uid_by_message_id(session, folder, message_id).await? else {
+        return Ok(());
+    };
+    let capabilities = command(SILENCE, session.capabilities()).await?;
+    delete_selected(session, uid, capabilities.has_str("UIDPLUS")).await
 }
 
 /// Saves `raw` (an RFC 822 message) as a draft in the folder the server marks for drafts; returns
@@ -220,4 +305,38 @@ pub async fn trash_folder(session: &mut ImapSession) -> Result<String, MailError
     find_special_folder(session, SpecialFolder::Trash)
         .await?
         .ok_or_else(|| MailError::Protocol("the server has no trash folder".to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::label_to_drop;
+
+    const ALL_MAIL: &str = "[Gmail]/All Mail";
+
+    #[test]
+    fn the_inbox_is_taken_off_by_its_system_label() {
+        assert_eq!(
+            label_to_drop(ALL_MAIL, "INBOX", "Rechnungen"),
+            Some("\\Inbox".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_user_label_is_quoted_and_escaped() {
+        assert_eq!(
+            label_to_drop(ALL_MAIL, "Kunden/Mueller", "INBOX"),
+            Some("\"Kunden/Mueller\"".to_owned())
+        );
+        assert_eq!(
+            label_to_drop(ALL_MAIL, "a\"b\\c", "INBOX"),
+            Some("\"a\\\"b\\\\c\"".to_owned())
+        );
+    }
+
+    #[test]
+    fn nothing_is_taken_off_where_the_mail_stays_or_no_label_exists() {
+        assert_eq!(label_to_drop(ALL_MAIL, ALL_MAIL, "INBOX"), None);
+        assert_eq!(label_to_drop(ALL_MAIL, "Rechnungen", "Rechnungen"), None);
+        assert_eq!(label_to_drop(ALL_MAIL, "[Gmail]/Sent Mail", "INBOX"), None);
+    }
 }

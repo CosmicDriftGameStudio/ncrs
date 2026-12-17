@@ -44,7 +44,7 @@ fn bare_id(id: &str) -> String {
 }
 
 /// A Message-ID that carries the domain of the sender's address.
-fn message_id(account: &MailAccount, now: i64) -> Result<String, MailError> {
+pub(in crate::send) fn message_id(account: &MailAccount, now: i64) -> Result<String, MailError> {
     let mut bytes: [u8; 12] = [0; 12];
     SystemRandom.fill(&mut bytes)?;
     let random: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
@@ -61,6 +61,7 @@ pub(in crate::send) fn build(
     account: &MailAccount,
     outgoing: &Outgoing,
     now: i64,
+    message_id: &str,
 ) -> Result<Vec<u8>, MailError> {
     let mut builder = MessageBuilder::new()
         .from(BuilderAddress::new_address(
@@ -69,7 +70,7 @@ pub(in crate::send) fn build(
         ))
         .subject(outgoing.subject.clone())
         .date(now)
-        .message_id(message_id(account, now)?)
+        .message_id(message_id)
         .text_body(outgoing.text.clone());
     if !outgoing.to.is_empty() {
         builder = builder.to(header_addresses(&outgoing.to));

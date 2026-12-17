@@ -294,10 +294,7 @@ fn finished(state: &mut State, result: SendResult, ctx: &Ctx) -> Outcome {
                 super::outbox::forget(state, &mail);
             }
         }
-        SendResult::NotSent {
-            failure,
-            draft_folder,
-        } => {
+        SendResult::NotSent { failure, draft } => {
             let account = form.account.clone();
             if let Some(error) = source_error_of(&failure) {
                 let after = state.account_state(&account).after(&error, ctx.now);
@@ -305,9 +302,10 @@ fn finished(state: &mut State, result: SendResult, ctx: &Ctx) -> Outcome {
             }
             if let Some(form_again) = state.compose.as_mut() {
                 form_again.draft_at = Some(ctx.now);
+                form_again.draft = draft.clone();
                 form_again.phase = Phase::NotSent {
                     failure,
-                    draft_folder,
+                    draft_folder: draft.map(|kept| kept.folder),
                 };
             }
         }
@@ -335,19 +333,20 @@ fn draft(state: &mut State, ctx: &Ctx, then_close: bool) -> Outcome {
 
 fn draft_saved(
     state: &mut State,
-    result: Result<String, SourceError>,
+    result: Result<ncrs_mail::DraftRef, SourceError>,
     then_close: bool,
     revision: u64,
     ctx: &Ctx,
 ) -> Outcome {
     let account = state.compose.as_ref().map(|form| form.account.clone());
     match result {
-        Ok(folder) => {
+        Ok(draft) => {
             let unchanged = state
                 .compose
                 .as_mut()
                 .map(|form| {
-                    form.draft_saved_in = Some(folder);
+                    form.draft_saved_in = Some(draft.folder.clone());
+                    form.draft = Some(draft);
                     form.draft_at = Some(ctx.now);
                     let unchanged = form.revision == revision;
                     if unchanged {

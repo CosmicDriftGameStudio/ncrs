@@ -476,6 +476,30 @@ impl Index {
         Ok(places)
     }
 
+    /// How many attachments each mail of the folder carries, counted by the database in one
+    /// query; a mail without attachments is not in the map.
+    pub fn attachment_counts_in(
+        &self,
+        account: &str,
+        folder: &str,
+    ) -> Result<HashMap<DocumentId, usize>, IndexError> {
+        let mut statement = self.connection().prepare(
+            "SELECT a.mail_document_id, COUNT(*)
+             FROM mail_attachment a JOIN mail_location l ON l.document_id = a.mail_document_id
+             WHERE l.account = ?1 AND l.folder = ?2
+             GROUP BY a.mail_document_id",
+        )?;
+        let counts = statement
+            .query_map([account, folder], |row| {
+                Ok((
+                    DocumentId::new(row.get(0)?),
+                    usize::try_from(row.get::<_, i64>(1)?).unwrap_or(usize::MAX),
+                ))
+            })?
+            .collect::<Result<HashMap<_, _>, _>>()?;
+        Ok(counts)
+    }
+
     pub fn attachments_of(&self, mail: DocumentId) -> Result<Vec<MailAttachmentInfo>, IndexError> {
         let mut statement = self.connection().prepare(
             "SELECT a.part, a.file_name, a.attachment_document_id, d.file_size

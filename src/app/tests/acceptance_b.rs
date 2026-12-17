@@ -44,7 +44,10 @@ async fn trouble_the_list_of_a_blocked_account() {
         &mut app,
         ncrs_mail_view::ComposeMessage::SendFinished(ncrs_mail_view::SendResult::NotSent {
             failure: ncrs_mail_view::SendFailureKind::PasswordRejected,
-            draft_folder: Some("Drafts".to_owned()),
+            draft: Some(ncrs_mail::DraftRef {
+                folder: "Drafts".to_owned(),
+                message_id: "draft@example.test".to_owned(),
+            }),
         }),
     );
     drop(app.update_mail(MailMessage::Escape));

@@ -157,7 +157,10 @@ impl MailSource for Planning {
         self.inner.send(outgoing, progress)
     }
 
-    fn save_draft(&self, outgoing: &ncrs_mail::Outgoing) -> Result<String, SourceError> {
+    fn save_draft(
+        &self,
+        outgoing: &ncrs_mail::Outgoing,
+    ) -> Result<ncrs_mail::DraftRef, SourceError> {
         self.inner.save_draft(outgoing)
     }
 

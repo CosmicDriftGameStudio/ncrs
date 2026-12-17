@@ -671,3 +671,29 @@ fn set_mail_references_writes_only_where_the_chain_is_null() {
     index.set_mail_references(id, &["a@x".to_owned()]).unwrap();
     assert_eq!(header_of(&index, id).references, Some(Vec::new()));
 }
+
+#[test]
+fn attachments_are_counted_per_mail_of_a_folder_in_one_query() {
+    let (_dir, mut index) = plain_index();
+    let with_two = index.insert_mail(&mail(1, "INBOX", 1)).unwrap().id;
+    let with_one = index.insert_mail(&mail(2, "INBOX", 2)).unwrap().id;
+    let without = index.insert_mail(&mail(3, "INBOX", 3)).unwrap().id;
+    let elsewhere = index.insert_mail(&mail(4, "Archive", 1)).unwrap().id;
+    for (mail_id, part, seed) in [
+        (with_two, "2", 1),
+        (with_two, "3", 2),
+        (with_one, "2", 3),
+        (elsewhere, "2", 4),
+    ] {
+        index
+            .link_attachment(mail_id, part, "a.pdf", &ContentHash([seed; 32]), 10, "")
+            .unwrap();
+    }
+
+    let counts = index.attachment_counts_in("work", "INBOX").unwrap();
+
+    assert_eq!(counts.get(&with_two), Some(&2));
+    assert_eq!(counts.get(&with_one), Some(&1));
+    assert_eq!(counts.get(&without), None);
+    assert_eq!(counts.get(&elsewhere), None);
+}

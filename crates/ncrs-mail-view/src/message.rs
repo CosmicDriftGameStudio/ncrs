@@ -188,6 +188,11 @@ pub enum Message {
         what: Done,
         result: Result<(), SourceError>,
     },
+    /// `Finished` for several mails that one job handled together.
+    FinishedMany {
+        what: Done,
+        results: Vec<(MailRef, Result<(), SourceError>)>,
+    },
     /// The attachments the app fetched into a folder: the files, or why it failed.
     Saved(Result<Vec<std::path::PathBuf>, SourceError>),
 }
