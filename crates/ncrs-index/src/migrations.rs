@@ -194,6 +194,16 @@ mod tests {
         assert_eq!(version(&conn), 2);
     }
 
+    /// The steps that come before `step`, found by its content, so a step inserted earlier cannot
+    /// shift what a test means to apply first.
+    fn steps_before(step: &str) -> &'static [&'static str] {
+        let at = MIGRATIONS
+            .iter()
+            .position(|known| *known == step)
+            .expect("the step is one of MIGRATIONS");
+        &MIGRATIONS[..at]
+    }
+
     #[test]
     fn batches_written_before_named_runs_keep_their_items_and_read_as_moves() {
         let mut conn = Connection::open_in_memory().unwrap();
@@ -233,7 +243,9 @@ mod tests {
     #[test]
     fn reviews_of_documents_filed_before_are_resolved_and_the_others_stay_open() {
         let mut conn = Connection::open_in_memory().unwrap();
-        let (before, _) = MIGRATIONS.split_at(35);
+        let before = steps_before(include_str!(
+            "migrations/036_resolve_reviews_of_filed_documents.sql"
+        ));
         run_migrations(&mut conn, before).unwrap();
         conn.execute_batch(
             "INSERT INTO document (id, hash, path, source, received_at, status)
@@ -244,7 +256,8 @@ mod tests {
         )
         .unwrap();
 
-        let (with_resolved_reviews, _) = MIGRATIONS.split_at(36);
+        let with_resolved_reviews =
+            steps_before(include_str!("migrations/037_targets_and_backlog.sql"));
         run_migrations(&mut conn, with_resolved_reviews).unwrap();
 
         let open: Vec<i64> = conn
@@ -260,7 +273,7 @@ mod tests {
     #[test]
     fn the_sent_by_mail_table_comes_with_the_last_step() {
         let mut conn = Connection::open_in_memory().unwrap();
-        let (before, _) = MIGRATIONS.split_at(41);
+        let before = steps_before(include_str!("migrations/042_sent_by_mail.sql"));
         run_migrations(&mut conn, before).unwrap();
         assert!(!table_exists(&conn, "sent_by_mail"));
 
@@ -273,7 +286,7 @@ mod tests {
     #[test]
     fn a_mail_indexed_before_the_references_step_reads_null() {
         let mut conn = Connection::open_in_memory().unwrap();
-        let (before, _) = MIGRATIONS.split_at(48);
+        let before = steps_before(include_str!("migrations/049_mail_thread_references.sql"));
         run_migrations(&mut conn, before).unwrap();
         conn.execute_batch(
             "INSERT INTO document (id, hash, path, source, received_at, status, origin_kind)

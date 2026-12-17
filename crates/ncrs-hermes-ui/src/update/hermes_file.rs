@@ -116,8 +116,10 @@ pub fn process_textless_found(
 
 /// Puts the question about many documents without text; one that already waits gets the newer
 /// list instead of a second question.
-fn ask_to_read_textless(hermes: &mut Hermes, found: Vec<PathBuf>) {
+pub(in crate::update) fn ask_to_read_textless(hermes: &mut Hermes, found: Vec<PathBuf>) {
     hermes.textless_postponed = true;
+    // A reading that ends later must not clear the reminder of this newer question.
+    hermes.textless_reading = false;
     match hermes
         .confirm_again
         .iter_mut()
@@ -127,6 +129,7 @@ fn ask_to_read_textless(hermes: &mut Hermes, found: Vec<PathBuf>) {
         None => hermes.confirm_again.push_back(ConfirmAgain {
             paths: found,
             kind: ConfirmAgainKind::ReadTextless,
+            asked_by_button: false,
         }),
     }
 }
@@ -171,6 +174,13 @@ fn process_textless_found_on_request(
             ctx.lang.text(Msg::StatusHermesNotProcessable).to_owned(),
         ));
     }
+    if asks {
+        for waiting in &mut hermes.confirm_again {
+            if waiting.kind == ConfirmAgainKind::ReadTextless {
+                waiting.asked_by_button = true;
+            }
+        }
+    }
 }
 
 fn lies_in_a_watched_source(filing: &Filing, path: &Path) -> bool {
@@ -204,6 +214,7 @@ pub fn process_found_again(
         hermes.confirm_again.push_back(ConfirmAgain {
             paths: found,
             kind: ConfirmAgainKind::ProcessAgain,
+            asked_by_button: false,
         });
         return;
     }
@@ -212,13 +223,22 @@ pub fn process_found_again(
 
 /// The answer yes to the question about many files.
 pub fn confirm_process_again(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) {
-    let Some(ConfirmAgain { paths, kind }) = hermes.confirm_again.pop_front() else {
+    let Some(ConfirmAgain {
+        paths,
+        kind,
+        asked_by_button,
+    }) = hermes.confirm_again.pop_front()
+    else {
         return;
     };
     match kind {
         ConfirmAgainKind::ProcessAgain => queue_again(hermes, paths, ctx, actions),
         ConfirmAgainKind::ReadTextless => {
-            read_textless(hermes, paths, ctx, actions);
+            if !read_textless(hermes, paths, ctx, actions) && asked_by_button {
+                actions.push(Action::ShowNotice(
+                    ctx.lang.text(Msg::StatusHermesNotProcessable).to_owned(),
+                ));
+            }
         }
     }
 }
