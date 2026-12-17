@@ -69,7 +69,7 @@ fn lands_around(
     sources.iter().enumerate().any(|(index, source)| {
         let (folder, renamed) = landing(index);
         let name = renamed.or_else(|| source.file_name().map(std::ffi::OsString::from));
-        let landed = name.map_or(folder.clone(), |name| folder.join(name));
+        let landed = name.map_or(folder.clone(), |own_name| folder.join(own_name));
         archive.starts_with(&landed) || landed.starts_with(archive)
     })
 }

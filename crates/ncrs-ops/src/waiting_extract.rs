@@ -52,11 +52,11 @@ pub fn queued_extract_checked(ops: &mut Ops, unchanged: &[bool], ctx: &FlowCtx<'
             return idle();
         }
     };
-    let (kept, changed): (Vec<_>, Vec<_>) = archives
+    let (kept_pairs, changed): (Vec<_>, Vec<_>) = archives
         .into_iter()
         .zip(unchanged)
         .partition(|(_, is_unchanged)| **is_unchanged);
-    let kept: Vec<PathBuf> = kept.into_iter().map(|(path, _)| path).collect();
+    let kept: Vec<PathBuf> = kept_pairs.into_iter().map(|(path, _)| path).collect();
     if changed.is_empty() {
         return without_clear_status(run_extract_here(ops, kept, side, ctx));
     }

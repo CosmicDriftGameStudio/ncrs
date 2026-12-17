@@ -22,6 +22,7 @@ fn app_with_waiting_jobs() -> App {
         app.ops.waiting.push_back(Waiting::Extract {
             archives: vec![PathBuf::from(name)],
             side: PanelSide::Left,
+            identities: Vec::new(),
         });
     }
     app.ops.transfer_mask_visible = false;
