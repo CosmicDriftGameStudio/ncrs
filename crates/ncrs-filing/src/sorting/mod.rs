@@ -36,6 +36,8 @@ pub use mail_suggest_store::{
     adopt_mail_suggestions, dismiss_mail_suggestions, mark_mail_suggestion_taken,
     never_suggest_mail, suggest_mail_again,
 };
+#[cfg(any(test, feature = "test-support"))]
+pub use plan_run::plan_at;
 pub use plan_run::{
     plan, plan_with_rules, PlanError, PlanFiles, PlanRequest, PlanRow, RowPlace, RowState,
     SortCounts, SortPlan, Taken,

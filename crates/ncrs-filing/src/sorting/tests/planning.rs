@@ -19,11 +19,13 @@ fn every_row_is_in_one_pot() {
     setup.write("Q1/taken.txt", "acme Ref A4");
     setup.write("T1/Acme/A4.txt", "something different");
     setup.write("Q1/tool.exe", "acme Ref A5");
-    setup.write_at("Q1/fresh.txt", "acme Ref A6", 0);
+    let fresh = setup.write_at("Q1/fresh.txt", "acme Ref A6", 0);
     setup.write("Q1/.hidden.txt", "acme Ref A7");
     let source = setup.source("Q1", &["t1", "t2"]);
 
-    let plan = setup.plan(&source);
+    let now = fs::metadata(&fresh).unwrap().modified().unwrap() + Duration::from_secs(1);
+
+    let plan = setup.plan_at(&source, now);
 
     let counts = plan.counts();
     assert_eq!(
