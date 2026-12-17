@@ -63,10 +63,6 @@ impl<'a> SharedScan<'a> {
     }
 }
 
-fn walk_all(sources: &[PathBuf], cancel: &AtomicBool) -> Scan {
-    scan(sources, cancel)
-}
-
 /// What the checks ask of the outside: the free space of a disk, and the flag
 /// that ends their walks when nobody waits for the answer any more.
 pub struct Probe<'a> {
@@ -103,7 +99,7 @@ fn bytes_needed(
     let total = if crossing.len() == sources.len() {
         all_bytes()
     } else {
-        walk_all(&crossing, cancel).bytes
+        scan(&crossing, cancel).bytes
     };
     // Overwriting a file frees what it held. Only the plain case is counted:
     // a file onto a file.
@@ -157,7 +153,7 @@ pub fn check_space(
     free: &dyn Fn(&Path) -> io::Result<u64>,
 ) -> Result<(), Refusal> {
     let never = AtomicBool::new(false);
-    let all_bytes = || scan_bytes.unwrap_or_else(|| walk_all(sources, &never).bytes);
+    let all_bytes = || scan_bytes.unwrap_or_else(|| scan(sources, &never).bytes);
     check_space_with(
         kind,
         sources,
@@ -226,7 +222,7 @@ pub fn validate_with(
     probe: &Probe<'_>,
 ) -> Result<PathBuf, Refusal> {
     let resolved = super::validate(kind, sources, requested)?;
-    let walk = || walk_all(sources, probe.cancel);
+    let walk = || scan(sources, probe.cancel);
     let shared = SharedScan::new(counted, &walk);
     check_largest_file(sources, &resolved, &shared, &ncrs_os_probe::largest_file)?;
     if !skip_space {
@@ -292,7 +288,7 @@ mod tests {
     #[test]
     fn a_file_the_target_cannot_hold_is_refused_before_the_copy() {
         let (_from, to, file) = folders_with_file(1000);
-        let walk = || walk_all(std::slice::from_ref(&file), &NEVER);
+        let walk = || scan(std::slice::from_ref(&file), &NEVER);
         let shared = SharedScan::new(None, &walk);
         let check =
             |limit| check_largest_file(std::slice::from_ref(&file), to.path(), &shared, &|_| limit);

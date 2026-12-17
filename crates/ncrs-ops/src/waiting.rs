@@ -96,6 +96,25 @@ impl Ops {
         newly
     }
 
+    /// Whether a running, checked or waiting job of this app writes to `archive`: its identity then
+    /// changes by our own doing, which is no reason to leave a queued unpack out.
+    pub fn archive_is_being_written(&self, archive: &std::path::Path) -> bool {
+        let touches = |job: &Waiting| match job {
+            Waiting::Pack(request) => request.archive == archive,
+            Waiting::Delete {
+                archive: Some(target),
+                ..
+            } => target == archive,
+            Waiting::Transfer(item) => item.target.starts_with(archive),
+            Waiting::Delete { archive: None, .. } | Waiting::Extract { .. } => false,
+        };
+        self.archive_write
+            .as_ref()
+            .is_some_and(|write| write.archive == archive)
+            || self.starting.iter().any(touches)
+            || self.waiting.iter().any(touches)
+    }
+
     /// Whether a job confirmed now goes behind others: something runs, waits
     /// or is being checked for its start.
     pub fn must_queue(&self, ctx: &FlowCtx<'_>) -> bool {

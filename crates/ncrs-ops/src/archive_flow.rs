@@ -113,7 +113,11 @@ pub fn start_extract_here(
     if ops.must_queue(ctx) {
         let identities = archives
             .iter()
-            .map(|path| SourceIdentity::of(path))
+            .map(|path| {
+                (!ops.archive_is_being_written(path))
+                    .then(|| SourceIdentity::of(path))
+                    .flatten()
+            })
             .collect();
         let job = Waiting::Extract {
             archives,
