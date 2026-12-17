@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use ncrs_core::{PanelSide, TransferKind};
-use ncrs_i18n::Msg;
+use ncrs_i18n::{fill_template, Language, Msg};
 
 use crate::action::Action;
 use crate::archive_flow::{run_extract_here, run_pack, PackRequest};
@@ -12,7 +12,10 @@ use crate::checked_flow::off_the_ui_thread;
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, idle, start_delete, Outcome};
 use crate::message::OpsMessage;
+use crate::prompt::{PackTargetCheck, PromptProblem};
+use crate::prompt_view::problem_text;
 use crate::queue::view::names;
+use crate::source_identity::SourceIdentity;
 use crate::state::{Deletion, Ops};
 use crate::transfer::space::validate_with_space;
 use crate::transfer::view::refusal_message;
@@ -49,6 +52,10 @@ pub enum Waiting {
         deletion: Deletion,
         /// The archive the entries are deleted from, resolved when confirmed.
         archive: Option<PathBuf>,
+        /// What each source was when confirmed, by position; empty when the
+        /// sources are not on a local disk. A source that is another one by
+        /// the time the job starts is not deleted.
+        identities: Vec<Option<SourceIdentity>>,
     },
 }
 
@@ -69,6 +76,20 @@ impl Ops {
     pub fn drop_waiting(&mut self) {
         self.waiting.clear();
         self.starting = None;
+        self.queue_paused = false;
+    }
+
+    /// Whether the queue holds jobs that wait for the user to continue.
+    pub fn queue_is_paused(&self) -> bool {
+        self.queue_paused && !self.waiting.is_empty()
+    }
+
+    /// Holds what waits after a job failed or was stopped. Whether this is the
+    /// first time, for the notice.
+    fn pause_queue(&mut self) -> bool {
+        let newly = !self.waiting.is_empty() && !self.queue_paused;
+        self.queue_paused = self.queue_paused || !self.waiting.is_empty();
+        newly
     }
 
     /// Whether a job confirmed now goes behind others: something runs, waits
@@ -80,20 +101,41 @@ impl Ops {
 
 /// Puts `job` at the back and tells the user it waits.
 pub fn enqueue(ops: &mut Ops, job: Waiting, ctx: &FlowCtx<'_>) -> Outcome {
+    if ops.waiting.is_empty() {
+        // A hold from an earlier queue that was emptied since.
+        ops.queue_paused = false;
+    }
     ops.waiting.push_back(job);
     actions(vec![Action::ShowNotice(
         ctx.lang.text(Msg::StatusJobQueued).to_owned(),
     )])
 }
 
+/// A job failed or was stopped: what waits stays until the user continues,
+/// since a later job may delete what the failed one was meant to keep. Adds the
+/// notice that says so to `outcome`.
+pub fn pause_queue_after_failure(ops: &mut Ops, lang: Language, mut outcome: Outcome) -> Outcome {
+    if ops.pause_queue() {
+        outcome.1.push(Action::ShowNotice(
+            lang.text(Msg::StatusQueuePausedAfterError).to_owned(),
+        ));
+    }
+    outcome
+}
+
 /// The one place that moves the queue on: asks the question a transfer is held
 /// at, else starts the next waiting job. Does nothing while a job runs, a
-/// conflict is open or the previous start is still being checked.
+/// conflict is open, the previous start is still being checked or the queue
+/// is held after a failure.
 pub fn start_next_waiting(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
     if ops.held_conflict.is_some() {
         return ask_held_conflict(ops);
     }
+    if ops.waiting.is_empty() {
+        ops.queue_paused = false;
+    }
     if ops.waiting.is_empty()
+        || ops.queue_paused
         || ops.starting.is_some()
         || ops.quit_dialog
         || ops.is_running(ctx)
@@ -107,12 +149,100 @@ pub fn start_next_waiting(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
     ops.queue_moved_on();
     match next {
         Waiting::Transfer(item) => check_before_start(ops, item),
-        Waiting::Pack(request) => without_clear_status(run_pack(ops, request, ctx)),
+        Waiting::Pack(request) => check_pack_before_start(ops, request),
         Waiting::Extract { archives, side } => {
             without_clear_status(run_extract_here(ops, archives, side, ctx))
         }
-        Waiting::Delete { deletion, archive } => {
-            without_clear_status(start_delete(ops, deletion, archive, ctx))
+        Waiting::Delete {
+            deletion,
+            archive,
+            identities,
+        } => start_queued_delete(ops, (deletion, archive, identities), ctx),
+    }
+}
+
+/// Starts a queued delete with the entries that are still the ones the user
+/// confirmed; the others are left alone and named.
+fn start_queued_delete(
+    ops: &mut Ops,
+    (mut deletion, archive, identities): (Deletion, Option<PathBuf>, Vec<Option<SourceIdentity>>),
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
+    let (kept, changed): (Vec<_>, Vec<_>) =
+        deletion
+            .sources
+            .iter()
+            .enumerate()
+            .partition(|(index, path)| {
+                let confirmed = identities.get(*index).copied().flatten();
+                confirmed.is_none_or(|identity| SourceIdentity::of(path) == Some(identity))
+            });
+    let notice_if_any = (!changed.is_empty()).then(|| {
+        let left_out: Vec<PathBuf> = changed.iter().map(|(_, path)| (*path).clone()).collect();
+        Action::ShowNotice(fill_template(
+            ctx.lang.text(Msg::StatusQueuedDeleteChanged),
+            &[("{names}", &names(&left_out, ctx.lang))],
+        ))
+    });
+    deletion.sources = kept.into_iter().map(|(_, path)| path.clone()).collect();
+    let Some(left_out_notice) = notice_if_any else {
+        return without_clear_status(start_delete(ops, deletion, archive, ctx));
+    };
+    let (task, mut asked) = if deletion.sources.is_empty() {
+        start_next_waiting(ops, ctx)
+    } else {
+        without_clear_status(start_delete(ops, deletion, archive, ctx))
+    };
+    asked.push(left_out_notice);
+    (task, asked)
+}
+
+/// Checks the archive to write once more, off the UI thread: something may
+/// have taken its name while the job waited. [`queued_pack_checked`] starts it.
+fn check_pack_before_start(ops: &mut Ops, request: PackRequest) -> Outcome {
+    let check = PackTargetCheck::new(
+        request.archive.clone(),
+        request.sources.clone(),
+        request.skip_space,
+    );
+    ops.starting = Some(Waiting::Pack(request));
+    let task = off_the_ui_thread(
+        move || check.run(),
+        Err(PromptProblem::ArchiveFolderMissing),
+        |result| OpsMessage::QueuedPackChecked { result },
+    );
+    (task, Vec::new())
+}
+
+/// The recheck of the pack at the front is back: start it, or say why not.
+pub fn queued_pack_checked(
+    ops: &mut Ops,
+    result: Result<(), PromptProblem>,
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
+    let request = match ops.starting.take() {
+        Some(Waiting::Pack(request)) => request,
+        other => {
+            ops.starting = other;
+            return idle();
+        }
+    };
+    match result {
+        Ok(()) => without_clear_status(run_pack(ops, request, ctx)),
+        Err(problem) => {
+            let name = request
+                .archive
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let text = fill_template(
+                ctx.lang.text(Msg::StatusQueuedPackRefused),
+                &[
+                    ("{name}", &name),
+                    ("{reason}", &problem_text(problem, ctx.lang)),
+                ],
+            );
+            pause_queue_after_failure(ops, ctx.lang, actions(vec![Action::ShowError(text)]))
         }
     }
 }
@@ -172,7 +302,7 @@ pub fn queued_checked(
         Err(refusal) => return refuse_queued(ops, item, refusal, ctx),
     };
     if let Some(unreachable) = unreachable_server_text(ctx.remote, &target, ctx.lang) {
-        return refused_by_name(&item, &unreachable, ctx);
+        return refused_by_name(ops, &item, &unreachable, ctx);
     }
     without_clear_status(start_checked(
         ops,
@@ -197,7 +327,7 @@ fn refuse_queued(
         && !ops.conflict_is_open()
         && !another_paste_waits;
     if !can_ask {
-        return refused_by_name(&item, &refusal_message(refusal, ctx.lang), ctx);
+        return refused_by_name(ops, &item, &refusal_message(refusal, ctx.lang), ctx);
     }
     if item.staging.is_some() {
         ops.staged_paste = item.staging;
@@ -211,21 +341,29 @@ fn refuse_queued(
         dialog.set_policy(item.policy);
         dialog.refuse(refusal);
     }
-    (opened, Vec::new())
+    pause_queue_after_failure(ops, ctx.lang, (opened, Vec::new()))
 }
 
 /// Several jobs may have waited, so the error says which one did not start.
-fn refused_by_name(item: &QueuedTransfer, reason: &str, ctx: &FlowCtx<'_>) -> Outcome {
-    actions(vec![Action::ShowError(format!(
+fn refused_by_name(
+    ops: &mut Ops,
+    item: &QueuedTransfer,
+    reason: &str,
+    ctx: &FlowCtx<'_>,
+) -> Outcome {
+    let error = actions(vec![Action::ShowError(format!(
         "{} \u{2192} {}: {reason}",
         names(&item.sources, ctx.lang),
         item.target.display()
-    ))])
+    ))]);
+    pause_queue_after_failure(ops, ctx.lang, error)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::archive_flow::archive_written;
+    use crate::row_failure::RowFailure;
     use crate::state::{ArchiveWrite, ArchiveWriteKind};
     use crate::test_support::with_ctx;
 
@@ -335,10 +473,15 @@ mod tests {
         });
 
         assert!(
-            matches!(asked.as_slice(), [Action::ShowError(text)] if text.starts_with("a \u{2192} /b: "))
+            matches!(asked.first(), Some(Action::ShowError(text)) if text.starts_with("a \u{2192} /b: "))
         );
         assert!(ops.starting.is_none());
-        // The next one may start now; the error is not cleared by it.
+        // The queue waits for the user after a job that did not start.
+        assert!(ops.queue_is_paused());
+        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+        assert_eq!(ops.waiting.len(), 1);
+        // Once continued, the next one starts and does not clear the error.
+        ops.queue_paused = false;
         let (_check, next) = with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx));
         assert!(!next
             .iter()
@@ -492,8 +635,23 @@ mod tests {
         assert!(ops.staged_paste.is_none());
     }
 
+    fn queued_delete(sources: Vec<PathBuf>) -> Waiting {
+        Waiting::Delete {
+            identities: sources
+                .iter()
+                .map(|path| SourceIdentity::of(path))
+                .collect(),
+            deletion: Deletion {
+                sources,
+                permanent: true,
+                side: PanelSide::Left,
+            },
+            archive: None,
+        }
+    }
+
     #[test]
-    fn aborting_the_running_job_leaves_the_waiting_ones() {
+    fn aborting_the_running_job_holds_the_waiting_ones_until_continued() {
         let from = tempfile::tempdir().unwrap();
         let to = tempfile::tempdir().unwrap();
         let mut ops = Ops {
@@ -502,12 +660,253 @@ mod tests {
         };
         ops.waiting.push_back(queued_copy(from.path(), to.path()));
 
-        drop(with_ctx(false, |ctx| {
-            crate::abort::abort_running(&mut ops, ctx)
-        }));
+        let (_task, asked) = with_ctx(true, |ctx| crate::abort::abort_running(&mut ops, ctx));
 
         assert!(ops.archive_write.is_none());
         assert_eq!(ops.waiting.len(), 1);
+        assert!(ops.queue_is_paused());
+        assert!(asked
+            .iter()
+            .any(|action| matches!(action, Action::ShowNotice(_))));
+        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+        assert_eq!(ops.waiting.len(), 1, "nothing starts by itself");
+        assert!(ops.starting.is_none());
+    }
+
+    #[test]
+    fn a_waiting_permanent_delete_does_not_start_after_an_aborted_job() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("keep.txt");
+        std::fs::write(&file, "x").unwrap();
+        let mut ops = Ops {
+            archive_write: running_archive_write(),
+            ..Ops::default()
+        };
+        ops.waiting.push_back(queued_delete(vec![file.clone()]));
+
+        drop(with_ctx(true, |ctx| {
+            crate::abort::abort_running(&mut ops, ctx)
+        }));
+        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+
+        assert!(ops.deleting.is_none(), "the delete did not start");
+        assert_eq!(ops.waiting.len(), 1);
+        assert!(file.exists());
+    }
+
+    #[test]
+    fn a_job_that_ends_with_an_error_holds_the_queue() {
+        let mut ops = Ops {
+            archive_write: running_archive_write(),
+            generation: 3,
+            ..Ops::default()
+        };
+        ops.waiting
+            .push_back(queued_delete(vec![PathBuf::from("/x/keep.txt")]));
+
+        drop(with_ctx(false, |ctx| {
+            archive_written(
+                &mut ops,
+                3,
+                Err(RowFailure::Other("disk full".to_owned())),
+                ctx,
+            )
+        }));
+        assert!(ops.queue_is_paused());
+        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+        assert!(ops.deleting.is_none());
+        assert_eq!(ops.waiting.len(), 1);
+    }
+
+    #[test]
+    fn a_failed_delete_row_holds_the_queue() {
+        let mut ops = Ops {
+            deleting: Some(Deletion {
+                sources: vec![PathBuf::from("/x/a")],
+                permanent: true,
+                side: PanelSide::Left,
+            }),
+            ..Ops::default()
+        };
+        ops.waiting
+            .push_back(queued_copy("/a".as_ref(), "/b".as_ref()));
+        let generation = ops.generation;
+
+        drop(with_ctx(false, |ctx| {
+            crate::delete_flow::delete_row_done(
+                &mut ops,
+                Err("read-only".to_owned()),
+                0,
+                generation,
+                ctx,
+            )
+        }));
+
+        assert!(ops.queue_is_paused());
+        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+        assert_eq!(ops.waiting.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_job_that_ends_well_lets_the_next_one_start() {
+        let from = tempfile::tempdir().unwrap();
+        let to = tempfile::tempdir().unwrap();
+        let mut ops = Ops {
+            archive_write: running_archive_write(),
+            generation: 3,
+            ..Ops::default()
+        };
+        ops.waiting.push_back(queued_copy(from.path(), to.path()));
+
+        drop(with_ctx(false, |ctx| {
+            archive_written(
+                &mut ops,
+                3,
+                Ok(ncrs_fs::archive::WriteReport::default()),
+                ctx,
+            )
+        }));
+        assert!(!ops.queue_is_paused());
+        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+        assert!(ops.waiting.is_empty());
+    }
+
+    #[tokio::test]
+    async fn continuing_starts_the_next_job_and_clears_the_hold() {
+        let from = tempfile::tempdir().unwrap();
+        let to = tempfile::tempdir().unwrap();
+        let mut ops = Ops {
+            queue_paused: true,
+            ..Ops::default()
+        };
+        ops.waiting.push_back(queued_copy(from.path(), to.path()));
+        drop(with_ctx(false, |ctx| {
+            crate::queue::update_queue(&mut ops, crate::queue::QueueMessage::Open, ctx)
+        }));
+
+        drop(with_ctx(false, |ctx| {
+            crate::queue::update_queue(&mut ops, crate::queue::QueueMessage::Continue, ctx)
+        }));
+
+        assert!(!ops.queue_paused);
+        assert!(ops.waiting.is_empty());
+        assert!(ops.starting.is_some(), "the next job is being started");
+    }
+
+    #[test]
+    fn the_hold_ends_when_nothing_waits_any_more() {
+        let mut ops = Ops {
+            queue_paused: true,
+            ..Ops::default()
+        };
+        ops.waiting
+            .push_back(queued_copy("/a".as_ref(), "/b".as_ref()));
+        ops.drop_waiting();
+        assert!(!ops.queue_paused);
+
+        // A stale hold of an emptied queue does not catch the next job.
+        ops.queue_paused = true;
+        drop(with_ctx(false, |ctx| {
+            enqueue(&mut ops, queued_copy("/a".as_ref(), "/b".as_ref()), ctx)
+        }));
+        assert!(!ops.queue_is_paused());
+    }
+
+    #[test]
+    fn a_queued_delete_leaves_out_a_source_replaced_after_confirming() {
+        let folder = tempfile::tempdir().unwrap();
+        let replaced = folder.path().join("replaced.txt");
+        let same = folder.path().join("same.txt");
+        std::fs::write(&replaced, "old").unwrap();
+        std::fs::write(&same, "same").unwrap();
+        let mut ops = Ops {
+            archive_write: running_archive_write(),
+            delete_dialog: Some(Deletion {
+                sources: vec![replaced.clone(), same.clone()],
+                permanent: true,
+                side: PanelSide::Left,
+            }),
+            ..Ops::default()
+        };
+        drop(with_ctx(false, |ctx| {
+            crate::delete_flow::confirm_delete(&mut ops, ctx)
+        }));
+        assert_eq!(ops.waiting.len(), 1);
+        std::fs::remove_file(&replaced).unwrap();
+        std::fs::write(&replaced, "something else entirely").unwrap();
+        ops.archive_write = None;
+
+        let (_task, asked) = with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx));
+
+        let deleting = ops.deleting.as_ref().expect("the delete started");
+        assert_eq!(deleting.sources, vec![same]);
+        assert!(asked.iter().any(
+            |action| matches!(action, Action::ShowNotice(text) if text.contains("replaced.txt"))
+        ));
+    }
+
+    #[test]
+    fn a_queued_delete_of_unchanged_sources_deletes_them_all() {
+        let folder = tempfile::tempdir().unwrap();
+        let first = folder.path().join("a.txt");
+        let second = folder.path().join("b.txt");
+        std::fs::write(&first, "a").unwrap();
+        std::fs::write(&second, "b").unwrap();
+        let mut ops = Ops::default();
+        ops.waiting
+            .push_back(queued_delete(vec![first.clone(), second.clone()]));
+
+        let (_task, asked) = with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx));
+
+        assert_eq!(ops.deleting.unwrap().sources, vec![first, second]);
+        assert!(!asked
+            .iter()
+            .any(|action| matches!(action, Action::ShowNotice(_))));
+    }
+
+    #[tokio::test]
+    async fn a_queued_delete_of_only_changed_sources_starts_nothing_and_goes_on() {
+        let folder = tempfile::tempdir().unwrap();
+        let gone = folder.path().join("gone.txt");
+        std::fs::write(&gone, "a").unwrap();
+        let mut ops = Ops::default();
+        ops.waiting.push_back(queued_delete(vec![gone.clone()]));
+        ops.waiting
+            .push_back(queued_copy("/a".as_ref(), "/b".as_ref()));
+        std::fs::remove_file(&gone).unwrap();
+
+        let (_task, asked) = with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx));
+
+        assert!(ops.deleting.is_none());
+        assert!(ops.waiting.is_empty(), "the next job was taken");
+        assert!(ops.starting.is_some());
+        assert!(asked
+            .iter()
+            .any(|action| matches!(action, Action::ShowNotice(text) if text.contains("gone.txt"))));
+    }
+
+    #[tokio::test]
+    async fn a_queued_pack_is_checked_again_before_it_starts() {
+        let folder = tempfile::tempdir().unwrap();
+        let archive = folder.path().join("out.zip");
+        let mut ops = Ops::default();
+        ops.waiting.push_back(Waiting::Pack(PackRequest {
+            archive: archive.clone(),
+            sources: vec![folder.path().join("a.txt")],
+            keep_under: None,
+            target_side: PanelSide::Left,
+            skip_space: false,
+        }));
+        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+        assert!(matches!(ops.starting, Some(Waiting::Pack(_))));
+
+        let (_task, asked) = with_ctx(false, |ctx| {
+            queued_pack_checked(&mut ops, Err(PromptProblem::ArchiveExists), ctx)
+        });
+
+        assert!(ops.starting.is_none());
+        assert!(ops.archive_write.is_none(), "the pack did not start");
+        assert!(matches!(asked.first(), Some(Action::ShowError(text)) if text.contains("out.zip")));
     }
 
     #[test]

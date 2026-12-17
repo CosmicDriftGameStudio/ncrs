@@ -31,6 +31,7 @@ use crate::delete_flow::{actions, idle, Outcome};
 use crate::message::OpsMessage;
 use crate::state::{BatchRun, Ops, RunOutcome, StopFlag};
 use crate::transfer_flow::child_path;
+use crate::waiting::pause_queue_after_failure;
 
 /// What the rename key found: the tagged entries of the active panel.
 #[derive(Debug)]
@@ -503,6 +504,7 @@ fn applied(
         false => vec![Action::FinishJob, Action::ClearJobProgress],
     };
     let count = run.pairs.len().to_string();
+    let mut failed = false;
     match result {
         Ok(()) if run.undo => {
             ops.last_batch.clear();
@@ -519,14 +521,22 @@ fn applied(
             )));
         }
         Err(ApplyFailure::Stopped) => {}
-        Err(failure) => asked.push(Action::ShowError(failure_text(&failure, ctx))),
+        Err(failure) => {
+            failed = true;
+            asked.push(Action::ShowError(failure_text(&failure, ctx)));
+        }
     }
     asked.extend([
         Action::ClearSelection(run.side),
         Action::ReloadPanels,
         Action::RestartSearch,
     ]);
-    actions(asked)
+    let ended = actions(asked);
+    if failed {
+        pause_queue_after_failure(ops, ctx.lang, ended)
+    } else {
+        ended
+    }
 }
 
 /// The job was aborted: the rename stops before its next entry and puts back

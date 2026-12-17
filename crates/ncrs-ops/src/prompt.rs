@@ -350,6 +350,14 @@ pub struct PackTargetCheck {
 }
 
 impl PackTargetCheck {
+    pub fn new(target: PathBuf, sources: Vec<PathBuf>, skip_space: bool) -> Self {
+        Self {
+            target,
+            sources,
+            skip_space,
+        }
+    }
+
     pub fn run(&self) -> Result<(), PromptProblem> {
         self.run_with(&crate::transfer::space::free_on_disk)
     }

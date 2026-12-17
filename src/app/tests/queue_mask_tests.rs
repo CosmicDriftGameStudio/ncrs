@@ -80,8 +80,16 @@ async fn backspace_takes_out_the_waiting_job_and_then_stops_the_running_one() {
     press(&mut app, Key::Named(Named::Delete), Modifiers::default());
     assert!(app.ops.transfer.is_none(), "the copy was stopped");
     assert!(
+        app.ops.queue_is_paused() && app.ops.archive_write.is_none(),
+        "the waiting job stays until the user continues"
+    );
+    assert_eq!(app.ops.waiting.len(), 1);
+
+    press(&mut app, Key::Character("c".into()), Modifiers::default());
+    assert!(!app.ops.queue_is_paused());
+    assert!(
         app.ops.waiting.is_empty() && app.ops.archive_write.is_some(),
-        "the next job took its place"
+        "Continue let the next job take its place"
     );
 }
 

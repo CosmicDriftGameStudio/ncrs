@@ -14,6 +14,7 @@ use crate::ctx::FlowCtx;
 use crate::delete_flow::{idle, Outcome};
 use crate::message::{ConflictChoice, OpsMessage, TrashMessage};
 use crate::state::{Ops, Restoration};
+use crate::waiting::pause_queue_after_failure;
 
 fn actions(actions: Vec<Action>) -> Outcome {
     (Task::none(), actions)
@@ -259,7 +260,12 @@ pub fn end_restore(ops: &mut Ops, ctx: &FlowCtx<'_>, error_set: bool) -> Outcome
         Action::ListTrash,
         Action::RestartSearch,
     ]);
-    actions(asked)
+    let ended = actions(asked);
+    if error_set {
+        pause_queue_after_failure(ops, ctx.lang, ended)
+    } else {
+        ended
+    }
 }
 
 /// The key behind "Restore the last deletion": reads the trash, then puts

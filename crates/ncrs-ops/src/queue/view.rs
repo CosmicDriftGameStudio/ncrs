@@ -39,6 +39,26 @@ const KEYS: &[PageHint] = &[
     },
 ];
 
+/// The keys while the queue is held after a failure: Continue comes first.
+const KEYS_HELD: &[PageHint] = &[
+    PageHint {
+        key: "C",
+        verb: Msg::QueueHintContinue,
+    },
+    PageHint {
+        key: "\u{2191} \u{2193}",
+        verb: Msg::QueueHintSelect,
+    },
+    PageHint {
+        key: "\u{21e7}\u{2191} \u{21e7}\u{2193}",
+        verb: Msg::QueueHintShift,
+    },
+    PageHint {
+        key: "\u{232b}",
+        verb: Msg::QueueHintRemove,
+    },
+];
+
 /// The running job, as the status bar tells it.
 #[derive(Debug, Clone, Copy)]
 pub struct Running<'a> {
@@ -116,9 +136,9 @@ fn waiting_job(waiting: &Waiting, home: &Path, lang: Language) -> Job {
                 .map(|folder| format::home_relative(folder, home))
                 .unwrap_or_default(),
         },
-        Waiting::Delete { deletion, archive } => {
-            deletion_job(deletion, archive.as_deref(), home, lang)
-        }
+        Waiting::Delete {
+            deletion, archive, ..
+        } => deletion_job(deletion, archive.as_deref(), home, lang),
     }
 }
 
@@ -248,6 +268,7 @@ pub fn view<'a>(
         ));
     }
 
+    let paused = ops.queue_is_paused();
     let on_waiting = mask.cursor > 0 && mask.cursor <= count;
     let button = |label: Msg, enabled: bool, message: QueueMessage| {
         kit::button(
@@ -276,20 +297,25 @@ pub fn view<'a>(
             palette,
         )
         .subtitle(subtitle)
-        .under_keys(KEYS)
-        .start_buttons(vec![
-            button(
-                Msg::QueueEarlier,
-                on_waiting && mask.cursor > 1,
-                QueueMessage::Shift(-1),
-            ),
-            button(
-                Msg::QueueLater,
-                on_waiting && mask.cursor < count,
-                QueueMessage::Shift(1),
-            ),
-            button(remove, can_remove, QueueMessage::Remove),
-        ])
+        .under_keys(if paused { KEYS_HELD } else { KEYS })
+        .start_buttons(
+            vec![
+                button(
+                    Msg::QueueEarlier,
+                    on_waiting && mask.cursor > 1,
+                    QueueMessage::Shift(-1),
+                ),
+                button(
+                    Msg::QueueLater,
+                    on_waiting && mask.cursor < count,
+                    QueueMessage::Shift(1),
+                ),
+                button(remove, can_remove, QueueMessage::Remove),
+            ]
+            .into_iter()
+            .chain(paused.then(|| button(Msg::QueueContinue, true, QueueMessage::Continue)))
+            .collect(),
+        )
         .buttons(vec![kit::enter_button(
             lang.text(Msg::DialogClose),
             Some(send(QueueMessage::Close)),

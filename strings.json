@@ -27193,6 +27193,24 @@
       "de": "Eingereiht; startet, wenn der laufende Auftrag fertig ist"
     },
     {
+      "key": "status.queue_paused_after_error",
+      "context": "Status bar notice when a job failed or was stopped while other jobs still wait in line: they do not start by themselves, because a later job may delete files. The user opens the queue and presses Continue.",
+      "en": "The queue stopped because a job failed or was stopped. Open the queue to continue.",
+      "de": "Die Warteschlange hält an, weil ein Auftrag fehlgeschlagen ist oder angehalten wurde. Öffne die Warteschlange, um fortzufahren."
+    },
+    {
+      "key": "status.queued_delete_changed",
+      "context": "Status bar notice when a queued delete starts: the listed files or folders were changed or replaced after the user confirmed the delete, so they were left out and not deleted. {names} is the file name, or the first name and a count of the others.",
+      "en": "Not deleted, changed since you confirmed: {names}",
+      "de": "Nicht gelöscht, seit der Bestätigung verändert: {names}"
+    },
+    {
+      "key": "status.queued_pack_refused",
+      "context": "Status bar error when a queued pack does not start because the check made just before it failed. {name} is the archive name, {reason} says what is wrong, for example that an archive of that name exists now.",
+      "en": "{name} was not packed: {reason}",
+      "de": "{name} wurde nicht gepackt: {reason}"
+    },
+    {
       "key": "transfer.error_no_space",
       "context": "Reason shown in the copy and move dialog, the pack prompt or the status bar before anything is copied. {needed} and {free} are sizes such as 6.4 GB.",
       "en": "Not enough space on the target: {needed} needed, {free} free",
@@ -27319,6 +27337,12 @@
       "de": "Herausnehmen"
     },
     {
+      "key": "queue.continue",
+      "context": "Button of the queue dialog, shown only while the queue is held after a job failed or was stopped: starts the next waiting job and lets the queue run on by itself again.",
+      "en": "Continue",
+      "de": "Fortfahren"
+    },
+    {
       "key": "queue.stop",
       "context": "Button of the queue dialog while the running job is selected: stops it.",
       "en": "Stop",
@@ -27335,6 +27359,12 @@
       "context": "Footer of the queue dialog, after Shift and the arrow keys: changes the order of the waiting jobs.",
       "en": "change order",
       "de": "umsortieren"
+    },
+    {
+      "key": "queue.hint_continue",
+      "context": "Footer of the queue dialog, after the C key, shown only while the queue is held after a failed or stopped job: starts the next waiting job.",
+      "en": "continue the queue",
+      "de": "Warteschlange fortsetzen"
     },
     {
       "key": "queue.hint_remove",

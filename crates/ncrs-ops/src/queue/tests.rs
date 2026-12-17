@@ -117,6 +117,43 @@ fn the_cursor_stays_on_its_job_when_the_queue_moves_on() {
 }
 
 #[test]
+fn a_cursor_on_the_ended_running_job_selects_nothing_when_the_queue_moves_on() {
+    let mut ops = queue_of(&["a", "b"]);
+    send(&mut ops, QueueMessage::First);
+    ops.archive_write = None;
+    drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
+    assert_eq!(order(&ops), [Path::new("b")]);
+    assert!(ops.archive_write.is_some(), "the next job runs");
+
+    let asked = send(&mut ops, QueueMessage::Remove);
+
+    assert!(
+        !asked
+            .iter()
+            .any(|action| matches!(action, Action::AbortJob)),
+        "the job that just started was never selected"
+    );
+    assert_eq!(order(&ops), [Path::new("b")], "no waiting job went either");
+}
+
+#[test]
+fn continue_only_works_while_the_queue_is_held() {
+    let mut ops = queue_of(&["a"]);
+    ops.archive_write = None;
+    assert!(send(&mut ops, QueueMessage::Continue).is_empty());
+    assert_eq!(
+        ops.waiting.len(),
+        1,
+        "a queue that is not held is untouched"
+    );
+
+    ops.queue_paused = true;
+    send(&mut ops, QueueMessage::Continue);
+    assert!(ops.waiting.is_empty());
+    assert!(!ops.queue_paused);
+}
+
+#[test]
 fn closing_the_mask_touches_no_job() {
     let mut ops = queue_of(&["a"]);
     assert!(send(&mut ops, QueueMessage::Close).is_empty());

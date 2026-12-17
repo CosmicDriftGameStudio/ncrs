@@ -279,6 +279,11 @@ pub enum OpsMessage {
     QueuedChecked {
         result: Result<std::path::PathBuf, crate::transfer::Refusal>,
     },
+    /// The archive a queued pack would write was checked once more before it
+    /// starts.
+    QueuedPackChecked {
+        result: Result<(), crate::prompt::PromptProblem>,
+    },
     /// The pasted picture or text was written to its staging folder.
     PasteStaged {
         request_id: u64,
