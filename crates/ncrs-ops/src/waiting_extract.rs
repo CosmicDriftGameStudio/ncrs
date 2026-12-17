@@ -165,9 +165,9 @@ mod tests {
             ..Ops::default()
         };
         assert!(ops.archive_is_being_written(&archive));
-        with_ctx(false, |ctx| {
+        drop(with_ctx(false, |ctx| {
             crate::archive_flow::start_extract_here(&mut ops, vec![archive], PanelSide::Left, ctx)
-        });
+        }));
         let Some(Waiting::Extract { identities, .. }) = ops.waiting.front() else {
             unreachable!()
         };

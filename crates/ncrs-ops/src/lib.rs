@@ -4,6 +4,7 @@
 pub mod abort;
 pub mod action;
 pub mod archive_flow;
+mod archive_writes;
 pub mod batch_rename;
 pub mod checked_flow;
 pub mod clipboard_flow;
