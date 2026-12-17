@@ -2,6 +2,7 @@
 //! writes. Only plain local disks are asked: a server or an archive has no
 //! volume of this computer to read.
 
+use std::cell::OnceCell;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
@@ -41,13 +42,43 @@ fn same_volume(source: &Path, target: &Path) -> bool {
     prefix(source).is_some() && prefix(source) == prefix(target)
 }
 
+/// One walk of the sources for both checks: the dialog's count when there is
+/// one, otherwise the first check that needs it walks and the second reuses it.
+struct SharedScan<'a> {
+    found: OnceCell<Scan>,
+    walk: Box<dyn Fn() -> Scan + 'a>,
+}
+
+impl<'a> SharedScan<'a> {
+    fn new(counted: Option<Scan>, walk: impl Fn() -> Scan + 'a) -> Self {
+        let found = OnceCell::new();
+        if let Some(scan) = counted {
+            let _ = found.set(scan);
+        }
+        Self {
+            found,
+            walk: Box::new(walk),
+        }
+    }
+
+    fn get(&self) -> Scan {
+        *self.found.get_or_init(|| (self.walk)())
+    }
+}
+
+fn walk_all(sources: &[PathBuf]) -> Scan {
+    scan(sources, &AtomicBool::new(false))
+}
+
 /// What a copy of `sources` into `target` still has to find room for.
+/// `all_bytes` is the size of all `sources`, asked only when nothing is
+/// excluded as a rename.
 fn bytes_needed(
     kind: TransferKind,
     sources: &[PathBuf],
     target: &Path,
     policy: Policy,
-    scan_bytes: Option<u64>,
+    all_bytes: &dyn Fn() -> u64,
 ) -> u64 {
     // A move on one volume renames; it writes nothing.
     let crossing: Vec<PathBuf> = sources
@@ -58,9 +89,10 @@ fn bytes_needed(
     if crossing.is_empty() {
         return 0;
     }
-    let total = match scan_bytes {
-        Some(bytes) if crossing.len() == sources.len() => bytes,
-        _ => scan(&crossing, &AtomicBool::new(false)).bytes,
+    let total = if crossing.len() == sources.len() {
+        all_bytes()
+    } else {
+        walk_all(&crossing).bytes
     };
     // Overwriting a file frees what it held. Only the plain case is counted:
     // a file onto a file.
@@ -87,7 +119,7 @@ fn bytes_needed(
 fn check_largest_file(
     sources: &[PathBuf],
     target: &Path,
-    counted: Option<u64>,
+    all: &SharedScan,
     limit: &dyn Fn(&Path) -> Option<u64>,
 ) -> Result<(), Refusal> {
     if !is_plain_disk_path(target) || !sources.iter().all(|source| is_plain_disk_path(source)) {
@@ -96,7 +128,7 @@ fn check_largest_file(
     let Some(largest_allowed) = limit(target) else {
         return Ok(());
     };
-    let largest = counted.unwrap_or_else(|| scan(sources, &AtomicBool::new(false)).largest);
+    let largest = all.get().largest;
     if largest > largest_allowed {
         return Err(Refusal::FileTooLarge { largest });
     }
@@ -113,20 +145,34 @@ pub fn check_space(
     scan_bytes: Option<u64>,
     free: &dyn Fn(&Path) -> io::Result<u64>,
 ) -> Result<(), Refusal> {
+    let all_bytes = || scan_bytes.unwrap_or_else(|| walk_all(sources).bytes);
+    check_space_with(kind, sources, target, policy, &all_bytes, free)
+}
+
+/// The disk is asked first: when it cannot be read there is nothing to
+/// compare with, and the walk through the sources is skipped.
+fn check_space_with(
+    kind: TransferKind,
+    sources: &[PathBuf],
+    target: &Path,
+    policy: Policy,
+    all_bytes: &dyn Fn() -> u64,
+    free: &dyn Fn(&Path) -> io::Result<u64>,
+) -> Result<(), Refusal> {
     if !is_plain_disk_path(target) || !sources.iter().all(|source| is_plain_disk_path(source)) {
         return Ok(());
     }
-    let needed = bytes_needed(kind, sources, target, policy, scan_bytes);
-    if needed == 0 {
+    let Ok(available) = free(target) else {
         return Ok(());
-    }
-    match free(target) {
-        Ok(available) if needed > available => Err(Refusal::NoSpace {
+    };
+    let needed = bytes_needed(kind, sources, target, policy, all_bytes);
+    if needed > available {
+        return Err(Refusal::NoSpace {
             needed,
             free: available,
-        }),
-        _ => Ok(()),
+        });
     }
+    Ok(())
 }
 
 /// [`super::validate`], then what the target's file system and, unless
@@ -160,11 +206,11 @@ pub fn validate_with(
     free: &dyn Fn(&Path) -> io::Result<u64>,
 ) -> Result<PathBuf, Refusal> {
     let resolved = super::validate(kind, sources, requested)?;
-    let largest = counted.map(|scan| scan.largest);
-    check_largest_file(sources, &resolved, largest, &ncrs_os_probe::largest_file)?;
+    let shared = SharedScan::new(counted, || walk_all(sources));
+    check_largest_file(sources, &resolved, &shared, &ncrs_os_probe::largest_file)?;
     if !skip_space {
-        let bytes = counted.map(|scan| scan.bytes);
-        check_space(kind, sources, &resolved, policy, bytes, free)?;
+        let all_bytes = || shared.get().bytes;
+        check_space_with(kind, sources, &resolved, policy, &all_bytes, free)?;
     }
     Ok(resolved)
 }
@@ -223,8 +269,9 @@ mod tests {
     #[test]
     fn a_file_the_target_cannot_hold_is_refused_before_the_copy() {
         let (_from, to, file) = folders_with_file(1000);
+        let shared = SharedScan::new(None, || walk_all(std::slice::from_ref(&file)));
         let check =
-            |limit| check_largest_file(std::slice::from_ref(&file), to.path(), None, &|_| limit);
+            |limit| check_largest_file(std::slice::from_ref(&file), to.path(), &shared, &|_| limit);
 
         assert_eq!(
             check(Some(999)),
@@ -286,5 +333,45 @@ mod tests {
         };
         ask(Policy::Overwrite).unwrap();
         ask(Policy::Ask).unwrap_err();
+    }
+
+    #[test]
+    fn both_checks_share_one_walk() {
+        let walks = std::cell::Cell::new(0);
+        let shared = SharedScan::new(None, || {
+            walks.set(walks.get() + 1);
+            Scan {
+                bytes: 7,
+                largest: 5,
+                ..Scan::default()
+            }
+        });
+        assert_eq!(shared.get().largest, 5);
+        assert_eq!(shared.get().bytes, 7);
+        assert_eq!(walks.get(), 1);
+    }
+
+    #[test]
+    fn a_count_from_the_dialog_is_not_walked_again() {
+        let counted = Scan {
+            bytes: 3,
+            ..Scan::default()
+        };
+        let shared = SharedScan::new(Some(counted), || panic!("walked although counted"));
+        assert_eq!(shared.get().bytes, 3);
+    }
+
+    #[test]
+    fn an_unreadable_disk_is_asked_before_any_walk() {
+        let (_from, to, file) = folders_with_file(10);
+        let result = check_space_with(
+            TransferKind::Copy,
+            &[file],
+            to.path(),
+            Policy::Ask,
+            &|| panic!("walked before the free space was known"),
+            &|_| Err(io::Error::other("no answer")),
+        );
+        result.unwrap();
     }
 }

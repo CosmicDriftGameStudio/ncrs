@@ -1,19 +1,31 @@
 //! Progress on a slow drive. Linux takes written data into memory and writes
 //! it to the drive later: without this the bar of a copy to a USB stick races
 //! to the end, and the job says "done" while the stick is still being written.
-//! On macOS and Windows nothing is done here.
+//! Only removable drives (as the kernel reports them) are paced, by flushing
+//! the file being written; internal drives are never flushed here. On macOS and
+//! Windows nothing is done here.
 
 use std::fs::File;
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::Path;
 
+#[cfg(any(target_os = "linux", test))]
+/// A drive is paced when the kernel calls it removable (a USB stick, an SD
+/// card). A partition has no `removable` file of its own, it takes the one
+/// of its disk. Anything unknown is left alone: a flush of an internal
+/// drive makes every other program's writes wait too.
+fn is_removable_from_sysfs(own: Option<&str>, parent_disk: Option<&str>) -> bool {
+    own.or(parent_disk).is_some_and(|text| text.trim() == "1")
+}
+
 #[cfg(target_os = "linux")]
 mod drive {
+    use std::collections::HashMap;
     use std::fs::{File, Metadata};
     use std::io;
     use std::os::unix::fs::MetadataExt as _;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::OnceLock;
+    use std::sync::{Mutex, OnceLock};
 
     /// So much may wait in memory before the copy waits for the drive. Small
     /// enough for the bar to follow a slow stick, large enough to cost nothing
@@ -24,16 +36,28 @@ mod drive {
     /// many small ones fill the memory just like a large one.
     static WAITING: AtomicU64 = AtomicU64::new(0);
 
-    /// The drive of the home folder is left alone: it is fast, and a flush
-    /// there waits for what every other program has written too.
-    pub fn is_another_drive(target: &Metadata) -> bool {
-        static HOME_DRIVE: OnceLock<Option<u64>> = OnceLock::new();
-        let home = HOME_DRIVE.get_or_init(|| {
-            std::fs::metadata(crate::home_dir())
-                .ok()
-                .map(|meta| meta.dev())
-        });
-        *home != Some(target.dev())
+    fn read_removable(dev: u64) -> bool {
+        let base = format!(
+            "/sys/dev/block/{}:{}",
+            rustix::fs::major(dev),
+            rustix::fs::minor(dev)
+        );
+        let read = |relative: &str| std::fs::read_to_string(format!("{base}/{relative}")).ok();
+        super::is_removable_from_sysfs(
+            read("removable").as_deref(),
+            read("../removable").as_deref(),
+        )
+    }
+
+    /// Asked once per device: sysfs does not change while it is mounted.
+    pub fn is_removable_drive(target: &Metadata) -> bool {
+        static KNOWN: OnceLock<Mutex<HashMap<u64, bool>>> = OnceLock::new();
+        let dev = target.dev();
+        let mut known = KNOWN
+            .get_or_init(Mutex::default)
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *known.entry(dev).or_insert_with(|| read_removable(dev))
     }
 
     /// Adds `written` to what waits. `true` once that is enough for a flush.
@@ -46,14 +70,14 @@ mod drive {
     }
 
     pub fn keep_pace(file: &File, written: u64) -> io::Result<()> {
-        if is_due(&WAITING, written) && is_another_drive(&file.metadata()?) {
-            rustix::fs::syncfs(file)?;
+        if is_due(&WAITING, written) && is_removable_drive(&file.metadata()?) {
+            file.sync_data()?;
         }
         Ok(())
     }
 
     pub fn finish(folder: &File) -> io::Result<()> {
-        if is_another_drive(&folder.metadata()?) {
+        if is_removable_drive(&folder.metadata()?) {
             WAITING.store(0, Ordering::Relaxed);
             rustix::fs::syncfs(folder)?;
         }
@@ -118,5 +142,20 @@ impl Write for PacedFile {
 impl Seek for PacedFile {
     fn seek(&mut self, pos: SeekFrom) -> io::Result<u64> {
         self.0.seek(pos)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_removable_disk_or_the_disk_of_a_partition_is_paced() {
+        assert!(is_removable_from_sysfs(Some("1\n"), None));
+        assert!(!is_removable_from_sysfs(Some("0\n"), Some("1\n")));
+        assert!(is_removable_from_sysfs(None, Some("1\n")));
+        assert!(!is_removable_from_sysfs(None, Some("0\n")));
+        assert!(!is_removable_from_sysfs(None, None));
+        assert!(!is_removable_from_sysfs(Some("garbage"), None));
     }
 }

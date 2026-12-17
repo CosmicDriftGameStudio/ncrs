@@ -14,7 +14,7 @@ publish = false
 # the walk behind ahead/behind, `parallel` makes the status interruptible (the
 # serial fallback computes everything before the first item), `sha1` is the
 # object hash that default-features = false would otherwise leave out.
-gix = { version = "0.90", default-features = false, features = ["sha1", "status", "revision", "parallel", "blame"] }
+gix = { version = "0.91", default-features = false, features = ["sha1", "status", "revision", "parallel", "blame"] }
 # The secret that keeps other local processes off the askpass socket.
 getrandom = "0.4"
 # Resolves a folder without the verbatim `\\?\` prefix on Windows, which git and

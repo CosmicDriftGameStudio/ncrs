@@ -14,4 +14,4 @@ workspace = true
 [dependencies]
 # Names are compared composed: a decomposed umlaut and its composed form are one.
 unicode-normalization = "0.1.26"
-base64 = "0.22"
+base64 = "0.23"

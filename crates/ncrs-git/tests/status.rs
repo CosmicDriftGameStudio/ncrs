@@ -67,7 +67,9 @@ fn commit_files(
         .expect("commit")
         .detach();
     let mut index = repository.index_from_tree(&tree).expect("index");
-    index.write(Default::default()).expect("write index");
+    index
+        .write(Default::default(), Default::default())
+        .expect("write index");
     commit
 }
 

@@ -95,7 +95,9 @@ fn a_worktree_counts_its_changes_and_its_distance_to_main() {
         .expect("tree")
         .id;
     let mut index = linked_repository.index_from_tree(&tree).expect("index");
-    index.write(Default::default()).expect("write index");
+    index
+        .write(Default::default(), Default::default())
+        .expect("write index");
     write_file(linked.path(), "new.txt", "new\n");
 
     let overview = refs(dir.path(), &not_stopped()).expect("refs");
