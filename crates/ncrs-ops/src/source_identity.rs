@@ -20,28 +20,30 @@ impl SourceIdentity {
     /// `None` when the path cannot be read: a path on a server or inside an
     /// archive has no identity here, and a job queued for it is not checked.
     pub fn of(path: &Path) -> Option<Self> {
-        Self::from_metadata(std::fs::symlink_metadata(path).ok()?)
+        std::fs::symlink_metadata(path)
+            .ok()
+            .map(Self::from_metadata)
     }
 
     /// Like [`Self::of`], but for what a link points at: the file an unpack reads.
     pub fn of_target(path: &Path) -> Option<Self> {
-        Self::from_metadata(std::fs::metadata(path).ok()?)
+        std::fs::metadata(path).ok().map(Self::from_metadata)
     }
 
-    fn from_metadata(meta: std::fs::Metadata) -> Option<Self> {
+    fn from_metadata(meta: std::fs::Metadata) -> Self {
         #[cfg(unix)]
         let (device, inode) = {
             use std::os::unix::fs::MetadataExt as _;
             (meta.dev(), meta.ino())
         };
-        Some(Self {
+        Self {
             #[cfg(unix)]
             device,
             #[cfg(unix)]
             inode,
             modified: meta.modified().ok(),
             len: meta.len(),
-        })
+        }
     }
 }
 

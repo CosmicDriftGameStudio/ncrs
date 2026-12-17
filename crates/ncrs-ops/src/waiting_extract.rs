@@ -196,4 +196,74 @@ mod tests {
             "a copy into the folder writes only what it copies"
         );
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_archive_reached_through_a_link_is_found_by_its_real_path() {
+        let folder = tempfile::tempdir().unwrap();
+        let real = folder.path().join("real");
+        std::fs::create_dir(&real).unwrap();
+        let linked = folder.path().join("linked");
+        std::os::unix::fs::symlink(&real, &linked).unwrap();
+        std::fs::write(real.join("a.zip"), "one").unwrap();
+        let mut ops = Ops::default();
+        ops.waiting
+            .push_back(Waiting::Transfer(crate::waiting::QueuedTransfer {
+                kind: ncrs_core::TransferKind::Copy,
+                sources: vec![PathBuf::from("/src/a.zip")],
+                target: real.canonicalize().unwrap(),
+                policy: crate::transfer::Policy::Overwrite,
+                targets: Vec::new(),
+                facts: crate::transfer_flow::TransferFacts::default(),
+                source_side: PanelSide::Left,
+                staging: None,
+            }));
+        assert!(ops.archive_is_being_written(&linked.join("a.zip")));
+    }
+
+    #[test]
+    fn a_running_unpack_does_not_write_its_archive() {
+        use crate::state::{ArchiveWrite, ArchiveWriteKind};
+        let archive = PathBuf::from("/x/a.zip");
+        let ops = Ops {
+            archive_write: Some(ArchiveWrite {
+                side: PanelSide::Left,
+                archive: archive.clone(),
+                what: ArchiveWriteKind::ExtractHere { archives: 1 },
+            }),
+            ..Ops::default()
+        };
+        assert!(!ops.archive_is_being_written(&archive));
+    }
+
+    #[test]
+    fn one_replaced_archive_is_named_while_the_other_unpacks_and_the_queue_is_held() {
+        let folder = tempfile::tempdir().unwrap();
+        let (kept, replaced) = (
+            folder.path().join("kept.zip"),
+            folder.path().join("new.zip"),
+        );
+        std::fs::write(&kept, "one").unwrap();
+        std::fs::write(&replaced, "one").unwrap();
+        let mut ops = queued_with_identity(&[kept.clone(), replaced.clone()]);
+        ops.waiting.push_back(Waiting::Extract {
+            archives: vec![PathBuf::from("later.zip")],
+            side: PanelSide::Left,
+            identities: Vec::new(),
+        });
+        let (_, asked) = with_ctx(false, |ctx| {
+            queued_extract_checked(&mut ops, &[true, false], ctx)
+        });
+        assert_eq!(
+            ops.archive_write.as_ref().map(|write| &write.archive),
+            Some(&kept)
+        );
+        assert!(ops.queue_paused);
+        assert!(asked
+            .iter()
+            .any(|action| matches!(action, Action::ShowError(text) if text.contains("new.zip"))));
+        assert!(!asked
+            .iter()
+            .any(|action| matches!(action, Action::ClearStatus)));
+    }
 }
