@@ -16,7 +16,7 @@ use crate::queue::view::names;
 use crate::source_identity::SourceIdentity;
 use crate::state::Ops;
 use crate::waiting::{pause_queue_after_failure, without_clear_status, Waiting};
-use crate::waiting_delete::unchanged_sources;
+use crate::waiting_delete::unchanged_by;
 
 /// Checks, off the UI thread, which archives of a queued unpack are still the ones that were
 /// queued: reading them can hang on a network mount. [`queued_extract_checked`] starts it.
@@ -33,7 +33,7 @@ pub fn start_queued_extract(
         identities,
     });
     let task = off_the_ui_thread(
-        move || unchanged_sources(&paths, &checked),
+        move || unchanged_by(SourceIdentity::of_target, &paths, &checked),
         none_unchanged,
         |unchanged| OpsMessage::QueuedExtractChecked { unchanged },
     );
@@ -85,7 +85,7 @@ mod tests {
         let mut ops = Ops::default();
         let identities = archives
             .iter()
-            .map(|path| SourceIdentity::of(path))
+            .map(|path| SourceIdentity::of_target(path))
             .collect();
         ops.starting = Some(Waiting::Extract {
             archives: archives.to_vec(),
@@ -106,7 +106,11 @@ mod tests {
         let Waiting::Extract { identities, .. } = ops.starting.as_ref().unwrap() else {
             unreachable!()
         };
-        let unchanged = unchanged_sources(std::slice::from_ref(&archive), identities);
+        let unchanged = unchanged_by(
+            SourceIdentity::of_target,
+            std::slice::from_ref(&archive),
+            identities,
+        );
         assert_eq!(unchanged, [false]);
 
         ops.waiting.push_back(Waiting::Extract {
@@ -137,7 +141,11 @@ mod tests {
             unreachable!()
         };
         assert_eq!(
-            unchanged_sources(std::slice::from_ref(&archive), identities),
+            unchanged_by(
+                SourceIdentity::of_target,
+                std::slice::from_ref(&archive),
+                identities
+            ),
             [true]
         );
     }
@@ -162,5 +170,24 @@ mod tests {
             unreachable!()
         };
         assert_eq!(identities, &[None]);
+    }
+
+    #[test]
+    fn an_archive_a_copy_may_overwrite_is_not_checked_later() {
+        let archive = PathBuf::from("/dest/a.zip");
+        let mut ops = Ops::default();
+        ops.waiting
+            .push_back(Waiting::Transfer(crate::waiting::QueuedTransfer {
+                kind: ncrs_core::TransferKind::Copy,
+                sources: vec![PathBuf::from("/src/a.zip")],
+                target: PathBuf::from("/dest"),
+                policy: crate::transfer::Policy::Overwrite,
+                targets: Vec::new(),
+                facts: crate::transfer_flow::TransferFacts::default(),
+                source_side: PanelSide::Left,
+                staging: None,
+            }));
+        assert!(ops.archive_is_being_written(&archive));
+        assert!(!ops.archive_is_being_written(&PathBuf::from("/elsewhere/a.zip")));
     }
 }

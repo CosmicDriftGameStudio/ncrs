@@ -1,7 +1,7 @@
 //! A queued delete is checked once more before it starts: a source that was replaced since the
 //! user confirmed is left out and named.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use ncrs_i18n::{fill_template, Msg};
 
@@ -40,12 +40,21 @@ pub fn start_queued_delete(
 /// For each source whether it is still what `identities` says; a source without an identity
 /// (on a server, in an archive) is not checked and counts as unchanged.
 pub fn unchanged_sources(sources: &[PathBuf], identities: &[Option<SourceIdentity>]) -> Vec<bool> {
+    unchanged_by(SourceIdentity::of, sources, identities)
+}
+
+/// [`unchanged_sources`] with the way the identity is read given.
+pub fn unchanged_by(
+    read: fn(&Path) -> Option<SourceIdentity>,
+    sources: &[PathBuf],
+    identities: &[Option<SourceIdentity>],
+) -> Vec<bool> {
     sources
         .iter()
         .enumerate()
         .map(|(index, path)| {
             let confirmed = identities.get(index).copied().flatten();
-            confirmed.is_none_or(|identity| SourceIdentity::of(path) == Some(identity))
+            confirmed.is_none_or(|identity| read(path) == Some(identity))
         })
         .collect()
 }

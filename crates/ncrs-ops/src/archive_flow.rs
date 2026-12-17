@@ -115,7 +115,7 @@ pub fn start_extract_here(
             .iter()
             .map(|path| {
                 (!ops.archive_is_being_written(path))
-                    .then(|| SourceIdentity::of(path))
+                    .then(|| SourceIdentity::of_target(path))
                     .flatten()
             })
             .collect();
