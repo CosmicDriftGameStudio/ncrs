@@ -70,6 +70,12 @@ pub struct Probe<'a> {
     cancel: &'a AtomicBool,
 }
 
+impl std::fmt::Debug for Probe<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.debug_struct("Probe").finish_non_exhaustive()
+    }
+}
+
 impl<'a> Probe<'a> {
     pub const fn new(free: &'a dyn Fn(&Path) -> io::Result<u64>, cancel: &'a AtomicBool) -> Self {
         Self { free, cancel }
