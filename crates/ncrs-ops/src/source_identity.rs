@@ -20,7 +20,15 @@ impl SourceIdentity {
     /// `None` when the path cannot be read: a path on a server or inside an
     /// archive has no identity here, and a job queued for it is not checked.
     pub fn of(path: &Path) -> Option<Self> {
-        let meta = std::fs::symlink_metadata(path).ok()?;
+        Self::from_metadata(std::fs::symlink_metadata(path).ok()?)
+    }
+
+    /// Like [`Self::of`], but for what a link points at: the file an unpack reads.
+    pub fn of_target(path: &Path) -> Option<Self> {
+        Self::from_metadata(std::fs::metadata(path).ok()?)
+    }
+
+    fn from_metadata(meta: std::fs::Metadata) -> Option<Self> {
         #[cfg(unix)]
         let (device, inode) = {
             use std::os::unix::fs::MetadataExt as _;
@@ -51,6 +59,21 @@ mod tests {
 
         std::fs::write(&file, "longer content").unwrap();
         assert_ne!(SourceIdentity::of(&file), Some(before));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_a_replaced_file_changes_for_the_target_only() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("real.zip");
+        let link = folder.path().join("link.zip");
+        std::fs::write(&file, "one").unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        let (own, target) = (SourceIdentity::of(&link), SourceIdentity::of_target(&link));
+
+        std::fs::write(&file, "longer content").unwrap();
+        assert_eq!(SourceIdentity::of(&link), own);
+        assert_ne!(SourceIdentity::of_target(&link), target);
     }
 
     #[test]

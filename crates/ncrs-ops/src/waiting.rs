@@ -105,12 +105,20 @@ impl Ops {
                 archive: Some(target),
                 ..
             } => target == archive,
-            Waiting::Transfer(item) => item.target.starts_with(archive),
+            Waiting::Transfer(item) => lands_around(&item.target, &item.targets, archive),
             Waiting::Delete { archive: None, .. } | Waiting::Extract { .. } => false,
+        };
+        let transfers = |transfer: &crate::state::Transfer| {
+            lands_around(&transfer.target, &transfer.targets, archive)
         };
         self.archive_write
             .as_ref()
             .is_some_and(|write| write.archive == archive)
+            || self.transfer.as_ref().is_some_and(transfers)
+            || self
+                .pending_conflict
+                .as_ref()
+                .is_some_and(|pending| transfers(&pending.transfer))
             || self.starting.iter().any(touches)
             || self.waiting.iter().any(touches)
     }
@@ -120,6 +128,14 @@ impl Ops {
     pub fn must_queue(&self, ctx: &FlowCtx<'_>) -> bool {
         self.is_running(ctx) || !self.waiting.is_empty() || self.starting.is_some()
     }
+}
+
+/// Whether a copy into `target` or `targets` may write `archive` or something it lies in: the
+/// folder holds it, or the archive holds the folder.
+fn lands_around(target: &std::path::Path, targets: &[PathBuf], archive: &std::path::Path) -> bool {
+    std::iter::once(target)
+        .chain(targets.iter().map(PathBuf::as_path))
+        .any(|folder| archive.starts_with(folder) || folder.starts_with(archive))
 }
 
 /// Puts `job` at the back and tells the user it waits.
