@@ -17,6 +17,7 @@ use crate::message::OpsMessage;
 use crate::row_failure::RowFailure;
 use crate::state::{Extracting, Ops};
 use crate::transfer_flow::refusal_text;
+use crate::waiting::pause_queue_after_failure;
 
 /// Whether a group of view copies is a server's, told by its key: the root
 /// address of the server.
@@ -206,6 +207,7 @@ pub fn view_extracted(
                 }
             };
             asked.push(Action::ShowError(text));
+            return pause_queue_after_failure(ops, ctx.lang, actions(asked));
         }
     }
     actions(asked)

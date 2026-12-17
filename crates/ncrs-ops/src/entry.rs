@@ -19,7 +19,7 @@ use crate::state::Ops;
 use crate::transfer_flow::{answer_conflict, conflict_overlap, transfer_row_done};
 use crate::trash_flow::update_trash_flow;
 use crate::view_copy_flow::view_extracted;
-use crate::waiting::queued_checked;
+use crate::waiting::{queued_checked, queued_pack_checked};
 
 /// Applies `message` and returns the task and the actions the app runs.
 pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome {
@@ -128,6 +128,7 @@ pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome 
             pack_checked(ops, request_id, result, ctx)
         }
         OpsMessage::QueuedChecked { result } => queued_checked(ops, result, ctx),
+        OpsMessage::QueuedPackChecked { result } => queued_pack_checked(ops, result, ctx),
         OpsMessage::PasteStaged { request_id, result } => paste_staged(ops, request_id, result),
         OpsMessage::TransferDialog(dialog_message) => {
             update_transfer_dialog_flow(ops, dialog_message, ctx)

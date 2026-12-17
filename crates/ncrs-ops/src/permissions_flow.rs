@@ -17,6 +17,7 @@ use crate::delete_flow::{actions, idle, Outcome};
 use crate::message::{OpsMessage, PermissionsMessage};
 use crate::permissions::{CountJob, PermissionTarget, PermissionsDialog};
 use crate::state::Ops;
+use crate::waiting::pause_queue_after_failure;
 
 /// The rights key or the menu entry: ask before anything is changed. Nothing
 /// to act on, or a job or another dialog in the way, means nothing happens.
@@ -211,12 +212,16 @@ pub fn permissions_done(
     ops.permissions_running = false;
     ops.bump_generation();
     let mut asked = vec![Action::FinishJob, Action::ClearJobProgress];
+    let mut failed = true;
     match result {
         Ok(changes) => match changes.failures.first() {
-            None => asked.push(Action::ShowNotice(permissions_changed_text(
-                ctx,
-                changes.changed,
-            ))),
+            None => {
+                failed = false;
+                asked.push(Action::ShowNotice(permissions_changed_text(
+                    ctx,
+                    changes.changed,
+                )));
+            }
             Some(first) => {
                 let count = changes.failures.len();
                 let name = first
@@ -242,7 +247,12 @@ pub fn permissions_done(
         Err(reason) => asked.push(Action::ShowError(reason)),
     }
     asked.extend([Action::ReloadPanels, Action::RestartSearch]);
-    actions(asked)
+    let ended = actions(asked);
+    if failed {
+        pause_queue_after_failure(ops, ctx.lang, ended)
+    } else {
+        ended
+    }
 }
 
 /// Stops the change whose job was aborted. `None` when none runs. Entries

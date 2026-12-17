@@ -8,6 +8,7 @@ use crate::action::Action;
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, idle, Outcome};
 use crate::state::Ops;
+use crate::waiting::start_next_waiting;
 
 pub mod view;
 
@@ -34,6 +35,8 @@ pub enum QueueMessage {
     Shift(isize),
     /// Takes the waiting job out of the queue, or stops the running one.
     Remove,
+    /// Lets the queue run on after a job failed or was stopped.
+    Continue,
     Scrolled(ScrollDelta),
 }
 
@@ -48,11 +51,21 @@ impl Ops {
     }
 
     /// The first waiting job became the running one. The cursor goes along, so
-    /// a key pressed at that moment still means the job it was on.
+    /// a key pressed at that moment still means the job it was on. A cursor on
+    /// the running job, which has just ended, or on nothing stays on nothing:
+    /// the next Remove must not stop a job the user never chose.
     pub fn queue_moved_on(&mut self) {
-        if let Some(mask) = self.queue_mask {
-            self.select_job(mask.cursor.saturating_sub(1));
+        let waiting = self.waiting.len();
+        let Some(cursor) = self.queue_mask.map(|mask| mask.cursor) else {
+            return;
+        };
+        if cursor == 0 || cursor > waiting + 1 {
+            if let Some(mask) = self.queue_mask.as_mut() {
+                mask.cursor = waiting + 1;
+            }
+            return;
         }
+        self.select_job(cursor - 1);
     }
 }
 
@@ -84,7 +97,7 @@ pub fn update_queue(ops: &mut Ops, message: QueueMessage, ctx: &FlowCtx<'_>) -> 
             }
         }
         QueueMessage::Remove => match cursor.checked_sub(1) {
-            Some(place) => {
+            Some(place) if place < ops.waiting.len() => {
                 ops.waiting.remove(place);
                 ops.select_job(cursor);
                 // Emptying the queue must not end on the running job, where the
@@ -92,10 +105,21 @@ pub fn update_queue(ops: &mut Ops, message: QueueMessage, ctx: &FlowCtx<'_>) -> 
                 if let Some(mask) = ops.queue_mask.as_mut() {
                     mask.cursor = mask.cursor.max(1);
                 }
+                if ops.waiting.is_empty() {
+                    ops.queue_paused = false;
+                }
             }
+            // Nothing is selected.
+            Some(_) => {}
             None if ops.is_running(ctx) => return actions(vec![Action::AbortJob]),
             None => {}
         },
+        QueueMessage::Continue => {
+            if ops.queue_is_paused() {
+                ops.queue_paused = false;
+                return start_next_waiting(ops, ctx);
+            }
+        }
         QueueMessage::Scrolled(delta) => {
             if let Some(mask) = ops.queue_mask.as_mut() {
                 let mut place = cursor.saturating_sub(1);

@@ -180,6 +180,9 @@ pub fn queue_key(key: &Key, modifiers: Modifiers) -> Option<QueueMessage> {
         Key::Named(Named::End) => Some(QueueMessage::Last),
         Key::Named(Named::Backspace | Named::Delete) => Some(QueueMessage::Remove),
         Key::Named(Named::Escape | Named::Enter) => Some(QueueMessage::Close),
+        Key::Character(typed) if !shifts && typed.eq_ignore_ascii_case("c") => {
+            Some(QueueMessage::Continue)
+        }
         _ => None,
     }
 }

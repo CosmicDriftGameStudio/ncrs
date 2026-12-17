@@ -11,7 +11,7 @@ use crate::archive_flow::PackRequest;
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{idle, Outcome};
 use crate::message::OpsMessage;
-use crate::prompt::{PromptKind, PromptProblem};
+use crate::prompt::{PromptError, PromptKind, PromptProblem};
 use crate::state::Ops;
 
 impl Ops {
@@ -108,6 +108,10 @@ impl Ops {
             sources: prompt.sources().to_vec(),
             keep_under: prompt.kept_folders_under().map(Path::to_path_buf),
             target_side,
+            skip_space: matches!(
+                prompt.error(),
+                Some(PromptError::Problem(PromptProblem::NoSpace { .. }))
+            ),
         })
     }
 }

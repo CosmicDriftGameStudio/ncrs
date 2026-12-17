@@ -21,7 +21,7 @@ use crate::transfer::pace::Pace;
 use crate::transfer::view::BACKGROUND_FOCUS;
 use crate::transfer::Policy;
 use crate::transfer_flow::refusal_text;
-use crate::waiting::{enqueue, Waiting};
+use crate::waiting::{enqueue, pause_queue_after_failure, Waiting};
 
 /// What the pack prompt holds once its name passed validation, read by the app
 /// from the prompt it closes.
@@ -35,6 +35,8 @@ pub struct PackRequest {
     pub keep_under: Option<PathBuf>,
     /// The panel the prompt belonged to.
     pub target_side: PanelSide,
+    /// The user answered "not enough space" with Enter: pack anyway.
+    pub skip_space: bool,
 }
 
 /// The job behind Alt+F5: one job writes the archive.
@@ -64,6 +66,7 @@ pub fn run_pack(ops: &mut Ops, request: PackRequest, ctx: &FlowCtx<'_>) -> Outco
         sources,
         keep_under,
         target_side,
+        ..
     } = request;
     let name = archive
         .file_name()
@@ -284,6 +287,7 @@ pub fn archive_written(
     };
     ops.bump_generation();
     let mut placed = None;
+    let mut failed = false;
     let notice = match result {
         Ok(report) => {
             placed.clone_from(&report.placed);
@@ -291,6 +295,7 @@ pub fn archive_written(
                 ops.transfer_completed = true;
             }
             if let Some((kind, text)) = report.first_failure.clone() {
+                failed = true;
                 let failure = RowFailure::Io { kind, text };
                 asked.push(Action::ShowError(write_failure_text(
                     ctx.lang, &write, failure,
@@ -299,6 +304,7 @@ pub fn archive_written(
             Some(written_text(ctx.lang, &write, &report))
         }
         Err(failure) => {
+            failed = true;
             asked.push(Action::ShowError(write_failure_text(
                 ctx.lang, &write, failure,
             )));
@@ -309,7 +315,12 @@ pub fn archive_written(
     if let Some(text) = notice {
         asked.push(Action::ShowNotice(text));
     }
-    actions(asked)
+    let ended = actions(asked);
+    if failed {
+        pause_queue_after_failure(ops, ctx.lang, ended)
+    } else {
+        ended
+    }
 }
 
 fn written_text(lang: Language, write: &ArchiveWrite, report: &fs::archive::WriteReport) -> String {

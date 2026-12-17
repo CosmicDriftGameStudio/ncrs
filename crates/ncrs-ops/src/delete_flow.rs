@@ -14,8 +14,9 @@ use crate::archive_flow::start_archive_delete;
 use crate::ctx::FlowCtx;
 use crate::delete::default_focus;
 use crate::message::OpsMessage;
+use crate::source_identity::SourceIdentity;
 use crate::state::{Deletion, Ops};
-use crate::waiting::{enqueue, Waiting};
+use crate::waiting::{enqueue, pause_queue_after_failure, Waiting};
 
 /// What a flow gives back: the work to run and what it asks of the app.
 pub type Outcome = (Task<OpsMessage>, Vec<Action>);
@@ -110,9 +111,19 @@ pub fn confirm_delete(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
     };
     let in_archive = ctx.archive_of(deletion.side).map(Path::to_path_buf);
     if ops.must_queue(ctx) {
+        let identities = if in_archive.is_some() {
+            Vec::new()
+        } else {
+            deletion
+                .sources
+                .iter()
+                .map(|path| SourceIdentity::of(path))
+                .collect()
+        };
         let job = Waiting::Delete {
             deletion,
             archive: in_archive,
+            identities,
         };
         return enqueue(ops, job, ctx);
     }
@@ -163,7 +174,7 @@ pub fn delete_row_done(
             let text = delete_failure(ops, ctx, index, &reason);
             let (task, mut ended) = end_delete(ops, ctx);
             ended.insert(0, Action::ShowError(text));
-            (task, ended)
+            pause_queue_after_failure(ops, ctx.lang, (task, ended))
         }
     };
     rest.insert(0, Action::FinishJob);

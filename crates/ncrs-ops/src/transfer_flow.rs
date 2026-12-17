@@ -30,7 +30,7 @@ use crate::transfer::pace::Pace;
 use crate::transfer::same_names::{overlap, Overlap, OVERLAP_BUDGET};
 use crate::transfer::view::BACKGROUND_FOCUS;
 use crate::transfer::{Policy, Scan};
-use crate::waiting::{enqueue, QueuedTransfer, Waiting};
+use crate::waiting::{enqueue, pause_queue_after_failure, QueuedTransfer, Waiting};
 
 /// `name` in `folder`. A folder on a server is joined as text, because
 /// `Path::join` would put a backslash in on Windows.
@@ -451,21 +451,28 @@ pub fn transfer_row_done(
         }
         // Rows before this one are already done, so the panels are reloaded
         // to show them.
-        Err(RowFailure::Refused(refusal)) => with_front(
-            Action::ShowError(refusal_text(ctx.lang, refusal)),
-            end_transfer(ops, ctx.lang),
-        ),
+        Err(RowFailure::Refused(refusal)) => {
+            let ended = with_front(
+                Action::ShowError(refusal_text(ctx.lang, refusal)),
+                end_transfer(ops, ctx.lang),
+            );
+            pause_queue_after_failure(ops, ctx.lang, ended)
+        }
         Err(RowFailure::UnsafeName(name)) => {
             let text = fill_template(
                 ctx.lang.text(Msg::ErrorRemoteUnsafeName),
                 &[("{name}", &name)],
             );
-            with_front(Action::ShowError(text), end_transfer(ops, ctx.lang))
+            let ended = with_front(Action::ShowError(text), end_transfer(ops, ctx.lang));
+            pause_queue_after_failure(ops, ctx.lang, ended)
         }
-        Err(failure @ (RowFailure::Io { .. } | RowFailure::Other(_))) => with_front(
-            Action::ShowError(failure.reason_text(ctx.lang)),
-            end_transfer(ops, ctx.lang),
-        ),
+        Err(failure @ (RowFailure::Io { .. } | RowFailure::Other(_))) => {
+            let ended = with_front(
+                Action::ShowError(failure.reason_text(ctx.lang)),
+                end_transfer(ops, ctx.lang),
+            );
+            pause_queue_after_failure(ops, ctx.lang, ended)
+        }
     };
     let mut asked = finished;
     asked.extend(rest);
@@ -599,7 +606,8 @@ pub fn answer_conflict(ops: &mut Ops, clicked: ConflictChoice, ctx: &FlowCtx<'_>
     let choice = ops.conflict_answer(clicked);
     // Cancel ends the transfer; the rows already done stay done.
     if choice == ConflictChoice::Cancel {
-        return end_transfer(ops, ctx.lang);
+        let ended = end_transfer(ops, ctx.lang);
+        return pause_queue_after_failure(ops, ctx.lang, ended);
     }
     ops.decisions.record(name, folder, choice.conflict());
     ops.conflict_context = ConflictContext::default();

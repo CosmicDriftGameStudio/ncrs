@@ -315,6 +315,9 @@ pub struct Ops {
     /// The job taken from `waiting` whose target and space are being checked
     /// before it starts.
     pub starting: Option<crate::waiting::Waiting>,
+    /// A job failed or was stopped while others wait: they stay until the user
+    /// continues in the queue mask, since a later one may delete files.
+    pub queue_paused: bool,
     /// The folder a pasted file was just written to, until the copy that
     /// reads it has started or been queued.
     pub staged_paste: Option<tempfile::TempDir>,

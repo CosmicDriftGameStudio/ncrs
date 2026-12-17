@@ -33,6 +33,7 @@ pub mod rename_flow;
 pub mod restore_flow;
 pub mod row_failure;
 pub mod skipped_report;
+pub mod source_identity;
 pub mod state;
 #[cfg(test)]
 mod test_support;

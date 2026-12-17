@@ -171,14 +171,7 @@ pub fn view<'a, Message: Clone + 'a>(
 
     if let Some(error) = state.error() {
         let message: String = match error {
-            PromptError::Problem(PromptProblem::NoSpace { needed, free }) => {
-                let refusal = Refusal::NoSpace {
-                    needed: *needed,
-                    free: *free,
-                };
-                refusal_message(refusal, lang)
-            }
-            PromptError::Problem(problem) => lang.text(problem_message(*problem)).to_owned(),
+            PromptError::Problem(problem) => problem_text(*problem, lang),
             PromptError::Failed(text) => text.clone(),
         };
         body = body.push(kit::error_line(message, palette));
@@ -286,6 +279,16 @@ fn keep_folders_row<'a, Message: Clone + 'a>(
     .spacing(spacing::LINE_GAP)
     .align_y(alignment::Vertical::Center)
     .into()
+}
+
+/// What a problem of the name or target says, in the user's language.
+pub fn problem_text(problem: PromptProblem, lang: Language) -> String {
+    match problem {
+        PromptProblem::NoSpace { needed, free } => {
+            refusal_message(Refusal::NoSpace { needed, free }, lang)
+        }
+        other => lang.text(problem_message(other)).to_owned(),
+    }
 }
 
 fn problem_message(problem: PromptProblem) -> Msg {
