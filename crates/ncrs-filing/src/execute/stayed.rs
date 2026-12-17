@@ -209,7 +209,9 @@ mod tests {
     }
 
     /// A trash that takes files but never gives one back.
+    #[cfg(unix)]
     struct KeepsEverything<'a>(&'a dyn ncrs_fs::Trash);
+    #[cfg(unix)]
     impl ncrs_fs::Trash for KeepsEverything<'_> {
         fn trash(&self, path: &Path) -> Result<(), String> {
             self.0.trash(path)
