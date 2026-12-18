@@ -465,14 +465,23 @@ mod system {
             .unwrap_or_default()
     }
 
+    /// One run at a time each for the drive list and for the query after a
+    /// mount: a list call that is still running must not make the mount look
+    /// failed, and the other way round.
+    static LSBLK_LIST_RUNNING: AtomicBool = AtomicBool::new(false);
+    static LSBLK_DEVICE_RUNNING: AtomicBool = AtomicBool::new(false);
+
     /// `lsblk` without a shell. Older versions do not know `MOUNTPOINTS`, so
     /// the singular is tried when the plural is refused, and before 2.35 not
     /// `PARTTYPENAME` either: then no partition counts as a system one.
     /// `None` without `lsblk` or when it takes too long.
-    static LSBLK_RUNNING: AtomicBool = AtomicBool::new(false);
-
     fn lsblk_rows(device: Option<PathBuf>) -> Option<Vec<BlockRow>> {
-        within_once(&LSBLK_RUNNING, LSBLK_LIMIT, move || {
+        let running = if device.is_some() {
+            &LSBLK_DEVICE_RUNNING
+        } else {
+            &LSBLK_LIST_RUNNING
+        };
+        within_once(running, LSBLK_LIMIT, move || {
             [
                 "MOUNTPOINTS,TYPE,PARTTYPENAME",
                 "MOUNTPOINT,TYPE,PARTTYPENAME",

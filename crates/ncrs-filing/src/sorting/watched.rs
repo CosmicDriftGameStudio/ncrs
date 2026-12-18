@@ -3,7 +3,7 @@
 //! after it was watched when that never happened.
 
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ncrs_fs::transfer::Progress;
 use ncrs_index::{BatchKind, DocumentStatus, FileStamp, Index, ReviewReason, TargetId};
@@ -156,7 +156,22 @@ pub fn watch_with<P: Progress>(
                 .map_err(text)
         })?
     };
-    let new = match new_files(access, source, &root, files, last_run)? {
+    if let Some(started_at) = last_run.and_then(|seconds| u64::try_from(seconds).ok()) {
+        // What came after that run is new, whatever an earlier look recorded.
+        // The stock keeps the time a file had then, so touching an old file
+        // later does not make it new. A time in the future says nothing about
+        // the arrival, so the stock decides.
+        access.with_index(|index| {
+            index
+                .forget_backlog_between(
+                    &source.path,
+                    UNIX_EPOCH + Duration::from_secs(started_at),
+                    SystemTime::now(),
+                )
+                .map_err(text)
+        })?;
+    }
+    let new = match new_files(access, source, &root, files)? {
         Ok(new) => new,
         Err(err) => return Ok(waiting(err)),
     };
@@ -263,7 +278,6 @@ fn new_files(
     source: &SortSource,
     root: &Path,
     files: &WatchedFiles,
-    last_run: Option<i64>,
 ) -> Result<Result<Vec<PathBuf>, ReadError>, String> {
     let wanted = match files {
         WatchedFiles::All => PlanFiles::All,
@@ -273,36 +287,19 @@ fn new_files(
         Ok(found) => found,
         Err(err) => return Ok(Err(err)),
     };
-    let now = SystemTime::now();
     let mut new = Vec::new();
     for file in found {
         let path = root.join(&file.relative);
-        let is_new = came_since(last_run, file.stamp, now)
-            || !access.with_index(|index| {
-                index
-                    .is_backlog(&source.path, &path, file.stamp)
-                    .map_err(text)
-            })?;
+        let is_new = !access.with_index(|index| {
+            index
+                .is_backlog(&source.path, &path, file.stamp)
+                .map_err(text)
+        })?;
         if is_new {
             new.push(path);
         }
     }
     Ok(Ok(new))
-}
-
-/// ponytail: the modification time stands for the arrival. A file that kept an
-/// older one (unpacked, copied with its times) waits in the plan; the creation
-/// time would find more of them, but not every file system has one. A time in
-/// the future says nothing about the arrival, so the stock decides.
-fn came_since(last_run: Option<i64>, stamp: FileStamp, now: SystemTime) -> bool {
-    let Some(started_at) = last_run.and_then(|seconds| u64::try_from(seconds).ok()) else {
-        return false;
-    };
-    stamp.mtime <= now
-        && stamp
-            .mtime
-            .duration_since(UNIX_EPOCH)
-            .is_ok_and(|modified| modified.as_secs() >= started_at)
 }
 
 enum Step {
@@ -350,29 +347,5 @@ fn step(index: &Index, source: &SortSource, row: &PlanRow) -> Result<Step, Strin
             ask(ReviewReason::NoText)
         }
         _ => Ok(Step::Leave),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use super::*;
-
-    #[test]
-    fn only_a_time_between_the_last_run_and_now_counts_as_come_since() {
-        let at = |seconds| UNIX_EPOCH + Duration::from_secs(seconds);
-        let came = |last_run, seconds| {
-            let stamp = FileStamp {
-                size: 1,
-                mtime: at(seconds),
-            };
-            came_since(last_run, stamp, at(200))
-        };
-
-        assert!(came(Some(100), 100) && came(Some(100), 200));
-        assert!(!came(Some(100), 99), "seen by the run");
-        assert!(!came(Some(100), 201), "a time in the future");
-        assert!(!came(None, 150), "never filed");
     }
 }

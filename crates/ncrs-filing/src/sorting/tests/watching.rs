@@ -127,6 +127,76 @@ fn what_came_after_the_last_confirmed_run_is_filed_even_before_watching() {
 }
 
 #[test]
+fn a_file_the_user_deselected_stays_when_only_its_time_is_set_anew() {
+    let setup = Setup::new();
+    setup.rule("t1", "acme", "Acme/{number}");
+    let source = setup.source("Q1", &["t1"]);
+    let deselected = setup.write("Q1/old.txt", "acme Ref A1");
+    let confirmed = setup.write("Q1/confirmed.txt", "acme Ref A2");
+    let mut request = request_of(&source, &setup.plan(&source));
+    request.entries.retain(|entry| entry.path == confirmed);
+    run(&setup.access, &request, &mut Counting).unwrap();
+    setup.index(|index| {
+        index
+            .connection()
+            .execute_batch("UPDATE execution_batch SET started_at = started_at - 300")
+            .unwrap();
+    });
+    let look = || {
+        setup.plan(&source);
+        setup.watch_volume(
+            &source,
+            Volume {
+                is_mounted: |_: &Path| true,
+                is_own: |_: &Path| Some(false),
+            },
+        )
+    };
+    assert_eq!(look(), WatchedReport::BacklogRecorded { files: 1 });
+
+    // A sync client or a restore sets the time anew, nothing else.
+    setup.write_at("Q1/old.txt", "acme Ref A1", 10);
+
+    assert_eq!(filed(&look()), 0);
+    assert!(deselected.exists());
+}
+
+#[test]
+fn a_stock_taken_before_the_last_run_was_known_forgets_what_came_after_it() {
+    let setup = Setup::new();
+    setup.rule("t1", "acme", "Acme/{number}");
+    let source = setup.source("Q1", &["t1"]);
+    let left_behind = setup.write("Q1/old.txt", "acme Ref A1");
+    let confirmed = setup.write("Q1/confirmed.txt", "acme Ref A2");
+    let mut request = request_of(&source, &setup.plan(&source));
+    request.entries.retain(|entry| entry.path == confirmed);
+    run(&setup.access, &request, &mut Counting).unwrap();
+    setup.index(|index| {
+        index
+            .connection()
+            .execute_batch("UPDATE execution_batch SET started_at = started_at - 300")
+            .unwrap();
+    });
+    let since = setup.write_at("Q1/since.txt", "acme Ref A3", 60);
+    let stock = [&left_behind, &since].map(|path| {
+        let metadata = path.metadata().unwrap();
+        let stamp = FileStamp {
+            size: metadata.len(),
+            mtime: metadata.modified().unwrap(),
+        };
+        (path.clone(), stamp)
+    });
+    setup.index_mut(|index| {
+        index
+            .set_source_backlog(&source.path, &stock, Some(false))
+            .unwrap();
+    });
+
+    assert_eq!(filed(&setup.watch_after_reading(&source)), 1);
+    assert!(left_behind.exists() && !since.exists());
+}
+
+#[test]
 fn a_run_that_was_taken_back_is_not_filed_again() {
     let setup = Setup::new();
     setup.rule("t1", "acme", "Acme/{number}");
