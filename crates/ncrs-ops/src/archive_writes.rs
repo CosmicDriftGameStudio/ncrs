@@ -21,14 +21,25 @@ impl Ops {
                 archive: Some(target),
                 ..
             } => target == archive,
-            Waiting::Transfer(item) => lands_around(
-                &item.sources,
-                |index| {
-                    let folder = item.targets.get(index).unwrap_or(&item.target);
-                    (folder.clone(), None)
-                },
-                archive,
-            ),
+            Waiting::Transfer(item) => {
+                // A transfer that has not started yet gets its numbered names only at its start,
+                // from the same function; a sync (own `targets`) keeps its own names.
+                let numbered = item
+                    .targets
+                    .is_empty()
+                    .then(|| ncrs_fs::flat_names::flat_names(&item.sources));
+                lands_around(
+                    &item.sources,
+                    |index| {
+                        let folder = item.targets.get(index).unwrap_or(&item.target);
+                        let name = numbered
+                            .as_ref()
+                            .and_then(|names| names.get(index).cloned().flatten());
+                        (folder.clone(), name)
+                    },
+                    archive,
+                )
+            }
             Waiting::Delete { archive: None, .. } | Waiting::Extract { .. } => false,
         };
         let transfers = |transfer: &crate::state::Transfer| {
