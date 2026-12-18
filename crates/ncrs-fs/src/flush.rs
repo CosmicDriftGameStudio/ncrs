@@ -110,13 +110,13 @@ mod drive {
     }
 
     fn read_paced(file: &File, dev: u64) -> bool {
-        let (major, minor) = (rustix::fs::major(dev), rustix::fs::minor(dev));
+        let (stat_major, stat_minor) = (rustix::fs::major(dev), rustix::fs::minor(dev));
         // Btrfs reports an anonymous device number (major 0) that has no sysfs
         // entry: the block device behind the mount is found through mountinfo.
-        let (major, minor) = if major == 0 {
-            backing_device(file).unwrap_or((major, minor))
+        let (major, minor) = if stat_major == 0 {
+            backing_device(file).unwrap_or((stat_major, stat_minor))
         } else {
-            (major, minor)
+            (stat_major, stat_minor)
         };
         let base = format!("/sys/dev/block/{major}:{minor}");
         is_paced_sysfs_dir(Path::new(&base), SLAVE_DEPTH)
