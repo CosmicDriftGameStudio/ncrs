@@ -38,15 +38,29 @@ fn is_on_usb_bus(path: &std::path::Path) -> bool {
     })
 }
 
+/// The device a mount was made from, for the mount whose `st_dev` is
+/// `major:minor`, read from the text of `/proc/self/mountinfo`. Only an
+/// absolute path counts (`/dev/sdb1`), not a pseudo source like `tmpfs`.
+#[cfg(any(target_os = "linux", test))]
+fn mount_source(mountinfo: &str, major: u32, minor: u32) -> Option<&str> {
+    let wanted = format!("{major}:{minor}");
+    mountinfo.lines().find_map(|line| {
+        let (before, after) = line.split_once(" - ")?;
+        if before.split(' ').nth(2)? != wanted {
+            return None;
+        }
+        let source = after.split(' ').nth(1)?;
+        source.starts_with('/').then_some(source)
+    })
+}
+
 #[cfg(target_os = "linux")]
 mod drive {
-    use std::collections::HashMap;
     use std::fs::{File, Metadata};
     use std::io;
     use std::os::unix::fs::MetadataExt as _;
     use std::path::Path;
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::{Mutex, OnceLock};
 
     /// So much may wait in memory before the copy waits for the drive. Small
     /// enough for the bar to follow a slow stick, large enough to cost nothing
@@ -84,23 +98,29 @@ mod drive {
     }
 
     fn read_paced(dev: u64) -> bool {
-        let base = format!(
-            "/sys/dev/block/{}:{}",
-            rustix::fs::major(dev),
-            rustix::fs::minor(dev)
-        );
+        let (major, minor) = (rustix::fs::major(dev), rustix::fs::minor(dev));
+        // Btrfs reports an anonymous device number (major 0) that has no sysfs
+        // entry: the block device behind the mount is found through mountinfo.
+        let (major, minor) = if major == 0 {
+            backing_device(major, minor).unwrap_or((major, minor))
+        } else {
+            (major, minor)
+        };
+        let base = format!("/sys/dev/block/{major}:{minor}");
         is_paced_sysfs_dir(Path::new(&base), SLAVE_DEPTH)
     }
 
-    /// Asked once per device: sysfs does not change while it is mounted.
+    fn backing_device(major: u32, minor: u32) -> Option<(u32, u32)> {
+        let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+        let source = super::mount_source(&mountinfo, major, minor)?;
+        let rdev = std::fs::metadata(source).ok()?.rdev();
+        Some((rustix::fs::major(rdev), rustix::fs::minor(rdev)))
+    }
+
+    /// Whether the drive under `target` is paced. Asked each time, not cached:
+    /// the kernel hands a device number to the next drive after one is pulled.
     pub fn is_paced_drive(target: &Metadata) -> bool {
-        static KNOWN: OnceLock<Mutex<HashMap<u64, bool>>> = OnceLock::new();
-        let dev = target.dev();
-        let mut known = KNOWN
-            .get_or_init(Mutex::default)
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *known.entry(dev).or_insert_with(|| read_paced(dev))
+        read_paced(target.dev())
     }
 
     /// Adds `written` to what waits. `true` once that is enough for a flush.
@@ -245,5 +265,15 @@ mod tests {
         assert!(is_paced_drive(None, None, dm, &[false, true]));
         assert!(!is_paced_drive(None, None, dm, &[false]));
         assert!(!is_paced_drive(None, None, dm, &[]));
+    }
+
+    #[test]
+    fn a_btrfs_mount_with_an_anonymous_device_number_is_resolved_to_its_device() {
+        let info = "25 1 0:23 /@ / rw,relatime - btrfs /dev/nvme0n1p2 rw,ssd\n\
+                    40 25 0:51 / /media/usb rw,relatime - btrfs /dev/sdb1 rw\n\
+                    41 25 0:52 / /run rw - tmpfs tmpfs rw\n";
+        assert_eq!(mount_source(info, 0, 51), Some("/dev/sdb1"));
+        assert_eq!(mount_source(info, 0, 52), None);
+        assert_eq!(mount_source(info, 0, 99), None);
     }
 }

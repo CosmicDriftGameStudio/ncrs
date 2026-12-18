@@ -690,6 +690,16 @@ fn attachments_are_counted_per_mail_of_a_folder_in_one_query() {
             .unwrap();
     }
 
+    // The same mail twice in one folder.
+    index
+        .connection()
+        .execute(
+            "INSERT INTO mail_location (document_id, account, folder, uidvalidity, uid)
+             VALUES (?1, 'work', 'INBOX', 1, 99)",
+            [with_two.get()],
+        )
+        .unwrap();
+
     let counts = index.attachment_counts_in("work", "INBOX").unwrap();
 
     assert_eq!(counts.get(&with_two), Some(&2));

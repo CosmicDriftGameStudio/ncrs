@@ -485,8 +485,9 @@ impl Index {
     ) -> Result<HashMap<DocumentId, usize>, IndexError> {
         let mut statement = self.connection().prepare(
             "SELECT a.mail_document_id, COUNT(*)
-             FROM mail_attachment a JOIN mail_location l ON l.document_id = a.mail_document_id
-             WHERE l.account = ?1 AND l.folder = ?2
+             FROM mail_attachment a
+             WHERE a.mail_document_id IN (
+                 SELECT document_id FROM mail_location WHERE account = ?1 AND folder = ?2)
              GROUP BY a.mail_document_id",
         )?;
         let counts = statement

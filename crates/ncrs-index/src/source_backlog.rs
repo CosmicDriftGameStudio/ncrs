@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use rusqlite::{params, OptionalExtension as _};
 
@@ -96,6 +97,8 @@ impl Index {
 
     /// When the last run the user confirmed in a plan of this folder started
     /// (Unix seconds). One that was taken back counts: the user saw its files.
+    /// A run opens a batch per target and transfer, each when its first file
+    /// needs it, so a run starts with its earliest batch.
     /// The watcher's own runs do not: what they left may still be waiting to
     /// be read.
     pub fn last_confirmed_run_from(
@@ -104,9 +107,11 @@ impl Index {
         resolved: &Path,
     ) -> Result<Option<i64>, IndexError> {
         let started_at = self.connection().query_row(
-            "SELECT MAX(started_at) FROM execution_batch
-             WHERE kind = ?1 AND transfer <> ?2
-                 AND (source_root = ?3 OR source_resolved = ?4)",
+            "SELECT MAX(run_started_at) FROM (
+                 SELECT MIN(started_at) AS run_started_at FROM execution_batch
+                 WHERE kind = ?1 AND transfer <> ?2
+                     AND (source_root = ?3 OR source_resolved = ?4)
+                 GROUP BY COALESCE(run_id, id))",
             params![
                 BatchKind::Hermes.as_str(),
                 Transfer::Trash.as_str(),
@@ -116,6 +121,26 @@ impl Index {
             |row| row.get(0),
         )?;
         Ok(started_at)
+    }
+
+    /// Takes the files out of the stock of `source` that, as recorded, came
+    /// from `since` to `until`: they came after the run the user confirmed,
+    /// so they are new, also when the stock was taken before that was
+    /// decided. Decided on the recorded time, because a file that is touched
+    /// later keeps the time it had when it was taken stock of.
+    pub fn forget_backlog_between(
+        &self,
+        source: &Path,
+        since: SystemTime,
+        until: SystemTime,
+    ) -> Result<(), IndexError> {
+        let nanos = |mtime| FileStamp { size: 0, mtime }.mtime_nanos();
+        self.connection().execute(
+            "DELETE FROM source_backlog
+             WHERE source = ?1 AND file_mtime >= ?2 AND file_mtime <= ?3",
+            params![utf8(source)?, nanos(since), nanos(until)],
+        )?;
+        Ok(())
     }
 
     pub fn forget_backlog(&self, source: &Path) -> Result<(), IndexError> {
@@ -139,6 +164,7 @@ mod tests {
     use std::time::{Duration, UNIX_EPOCH};
 
     use super::*;
+    use crate::model::BatchId;
     use crate::test_support::encrypted_index;
 
     fn stamp(size: u64, seconds: u64) -> FileStamp {
@@ -184,6 +210,77 @@ mod tests {
         assert!(!index
             .is_backlog(source, in_a_renamed_folder, stamp(11, 100))
             .unwrap());
+    }
+
+    #[test]
+    fn a_run_starts_with_its_first_batch_not_with_its_last() {
+        let (_dir, index) = encrypted_index();
+        let source = Path::new("inbox");
+        let start_of = |batch: BatchId, seconds: i64| {
+            index
+                .connection()
+                .execute(
+                    "UPDATE execution_batch SET started_at = ?2, source_root = 'inbox' WHERE id = ?1",
+                    [batch.get(), seconds],
+                )
+                .unwrap();
+        };
+        let new_batch = || {
+            index
+                .begin_named_batch(BatchKind::Hermes, "run", Transfer::Move)
+                .unwrap()
+        };
+        let (first, second) = (new_batch(), new_batch());
+        index.join_run(first, first).unwrap();
+        index.join_run(second, first).unwrap();
+        start_of(first, 100);
+        start_of(second, 500);
+
+        assert_eq!(
+            index.last_confirmed_run_from(source, source).unwrap(),
+            Some(100)
+        );
+
+        let next_run = new_batch();
+        index.join_run(next_run, next_run).unwrap();
+        start_of(next_run, 300);
+        assert_eq!(
+            index.last_confirmed_run_from(source, source).unwrap(),
+            Some(300)
+        );
+    }
+
+    #[test]
+    fn files_recorded_between_two_times_are_forgotten_and_the_rest_stays() {
+        let (_dir, mut index) = encrypted_index();
+        let source = Path::new("inbox");
+        let [early, since, late, future] =
+            ["a", "b", "c", "d"].map(|name| PathBuf::from(format!("inbox/{name}")));
+        index
+            .set_source_backlog(
+                source,
+                &[
+                    (early.clone(), stamp(1, 99)),
+                    (since.clone(), stamp(1, 100)),
+                    (late.clone(), stamp(1, 150)),
+                    (future.clone(), stamp(1, 900)),
+                ],
+                None,
+            )
+            .unwrap();
+
+        index
+            .forget_backlog_between(
+                source,
+                UNIX_EPOCH + Duration::from_secs(100),
+                UNIX_EPOCH + Duration::from_secs(200),
+            )
+            .unwrap();
+
+        assert!(index.is_backlog(source, &early, stamp(1, 99)).unwrap());
+        assert!(!index.is_backlog(source, &since, stamp(1, 100)).unwrap());
+        assert!(!index.is_backlog(source, &late, stamp(1, 150)).unwrap());
+        assert!(index.is_backlog(source, &future, stamp(1, 900)).unwrap());
     }
 
     #[test]
