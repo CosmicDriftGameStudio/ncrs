@@ -102,6 +102,7 @@ fn typed_form() -> (ncrs_mail_view::State, ncrs_mail_view::Ctx, Arc<Fake>) {
 fn a_draft_saved_for_older_text_neither_cleans_nor_closes_the_form() {
     let (mut state, ctx, _fake) = typed_form();
     let saved_revision = state.compose().unwrap().revision;
+    let form_id = state.compose().unwrap().form_id;
     send(
         &mut state,
         Message::Compose(ComposeMessage::Input(
@@ -116,6 +117,7 @@ fn a_draft_saved_for_older_text_neither_cleans_nor_closes_the_form() {
             result: Ok(common::a_draft(1)),
             then_close: true,
             revision: saved_revision,
+            form_id,
         }),
         &ctx,
     );
@@ -129,17 +131,44 @@ fn a_draft_saved_for_older_text_neither_cleans_nor_closes_the_form() {
 fn a_draft_saved_for_the_current_text_closes_the_form() {
     let (mut state, ctx, _fake) = typed_form();
     let revision = state.compose().unwrap().revision;
+    let form_id = state.compose().unwrap().form_id;
     send(
         &mut state,
         Message::Compose(ComposeMessage::DraftSaved {
             result: Ok(common::a_draft(1)),
             then_close: true,
             revision,
+            form_id,
         }),
         &ctx,
     );
 
     assert!(state.compose().is_none());
+}
+
+#[test]
+fn a_draft_saved_for_a_form_that_is_gone_is_not_taken_by_the_next_form() {
+    let (old_revision, old_form_id) = {
+        let (old_state, _ctx, _fake) = typed_form();
+        let old = old_state.compose().unwrap();
+        (old.revision, old.form_id)
+    };
+    let (mut state, ctx, _fake) = typed_form();
+    assert_ne!(state.compose().unwrap().form_id, old_form_id);
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::DraftSaved {
+            result: Ok(common::a_draft(1)),
+            then_close: true,
+            revision: old_revision,
+            form_id: old_form_id,
+        }),
+        &ctx,
+    );
+
+    let form = state.compose().unwrap();
+    assert_eq!(form.draft, None);
+    assert!(form.dirty);
 }
 
 #[test]

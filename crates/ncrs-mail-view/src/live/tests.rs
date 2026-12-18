@@ -146,6 +146,40 @@ fn a_mail_without_a_place_can_still_be_read() {
 }
 
 #[test]
+fn a_send_that_fails_before_the_server_keeps_the_draft_it_would_replace() {
+    let fixture = fixture();
+    let draft = ncrs_mail::DraftRef {
+        folder: "Drafts".to_owned(),
+        message_id: "draft-1@example.test".to_owned(),
+    };
+    let outgoing = |account: &str| ncrs_mail::Outgoing {
+        account: account.to_owned(),
+        to: Vec::new(),
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        subject: String::new(),
+        text: String::new(),
+        attachments: Vec::new(),
+        in_reply_to: None,
+        references: Vec::new(),
+        replaces_draft: Some(draft.clone()),
+    };
+    let mut progress = |_done: u64, _total: u64| {};
+    // The account is not configured: the failure comes before any server is asked.
+    let unknown = fixture
+        .source
+        .send(&outgoing("nobody"), &mut progress)
+        .unwrap_err();
+    assert_eq!(unknown.draft, Some(draft.clone()));
+    // The account has no saved password.
+    let no_secret = fixture
+        .source
+        .send(&outgoing("privat"), &mut progress)
+        .unwrap_err();
+    assert_eq!(no_secret.draft, Some(draft));
+}
+
+#[test]
 fn an_action_without_a_secret_says_the_password_is_missing() {
     let fixture = fixture();
     let mail = MailRef {

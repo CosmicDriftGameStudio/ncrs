@@ -143,12 +143,14 @@ fn a_saved_draft_is_what_the_next_save_or_send_of_the_form_replaces() {
         &ctx,
     );
     let revision = state.compose().unwrap().revision;
+    let form_id = state.compose().unwrap().form_id;
     send(
         &mut state,
         Message::Compose(ComposeMessage::DraftSaved {
             result: Ok(common::a_draft(1)),
             then_close: false,
             revision,
+            form_id,
         }),
         &ctx,
     );
@@ -195,12 +197,14 @@ fn keeping_the_draft_saves_it_and_closes_the_form() {
         replaces_draft: None,
     };
     let revision = state.compose().unwrap().revision;
+    let form_id = state.compose().unwrap().form_id;
     let actions = answer(
         &mut state,
         Job::Draft {
             outgoing,
             then_close: true,
             revision,
+            form_id,
         },
         &fake,
         &ctx,

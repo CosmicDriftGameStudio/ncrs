@@ -48,6 +48,7 @@ pub enum Job {
         outgoing: ncrs_mail::Outgoing,
         then_close: bool,
         revision: u64,
+        form_id: u64,
     },
 }
 
@@ -136,10 +137,12 @@ pub fn run_job(source: &dyn MailSource, job: Job) -> Message {
             outgoing,
             then_close,
             revision,
+            form_id,
         } => Message::Compose(ComposeMessage::DraftSaved {
             result: source.save_draft(&outgoing),
             then_close,
             revision,
+            form_id,
         }),
     }
 }
@@ -204,11 +207,13 @@ pub(in crate::update) fn failed_message(job: &Job, error: SourceError) -> Messag
         Job::Draft {
             then_close,
             revision,
+            form_id,
             ..
         } => Message::Compose(ComposeMessage::DraftSaved {
             result: Err(error),
             then_close: *then_close,
             revision: *revision,
+            form_id: *form_id,
         }),
     }
 }

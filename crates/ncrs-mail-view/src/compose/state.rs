@@ -1,6 +1,7 @@
 //! What the form remembers.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use iced::widget::text_editor;
 use ncrs_ui_kit::mail_kit::DraftFocus;
@@ -148,6 +149,8 @@ pub struct Shown {
     pub hint_drafts: String,
 }
 
+static NEXT_FORM_ID: AtomicU64 = AtomicU64::new(1);
+
 #[derive(Debug, Clone)]
 pub struct Compose {
     /// The mail an answer belongs to; `None` for files sent by mail.
@@ -176,6 +179,9 @@ pub struct Compose {
     pub dirty: bool,
     /// Counts every edit, so a saved draft can tell whether the form changed while it was on its way.
     pub revision: u64,
+    /// Tells this form from every other one opened in the session, so the answer of a save
+    /// started in a form that is gone is not taken by the next one.
+    pub form_id: u64,
     pub phase: Phase,
     pub ask: Option<Ask>,
     /// The folder the draft was put in by "Als Entwurf".
@@ -212,6 +218,7 @@ impl Compose {
             suggestion_chosen: 0,
             dirty: false,
             revision: 0,
+            form_id: NEXT_FORM_ID.fetch_add(1, Ordering::Relaxed),
             phase: Phase::Editing,
             ask: None,
             draft_saved_in: None,

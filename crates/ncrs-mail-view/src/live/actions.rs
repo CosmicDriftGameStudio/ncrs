@@ -247,14 +247,37 @@ fn in_one_session(
             Ok(batch) => batch,
             Err(error) => return all_failed(error),
         };
-        let mut outcomes = Vec::with_capacity(indexes.len());
-        for mail in indexes.iter().filter_map(|index| mails.get(*index)) {
-            outcomes.push(act(&mut batch, mail).await);
-        }
+        let wanted: Vec<&MailRef> = indexes
+            .iter()
+            .filter_map(|index| mails.get(*index))
+            .collect();
+        let outcomes = act_until_connection_lost(&mut batch, &wanted, act).await;
         batch.sign_out().await;
         outcomes
     });
     ran.unwrap_or_else(all_failed)
+}
+
+/// Runs `act` for each mail in turn. Once the connection is lost, every mail left would wait
+/// out the silence timeout again, so they all get that error at once; an error that belongs to
+/// one mail (gone from the folder, say) lets the rest go on.
+async fn act_until_connection_lost<B>(
+    batch: &mut B,
+    mails: &[&MailRef],
+    act: &mut impl AsyncFnMut(&mut B, &MailRef) -> Result<(), SourceError>,
+) -> Vec<Result<(), SourceError>> {
+    let mut outcomes = Vec::with_capacity(mails.len());
+    for mail in mails {
+        let lost = match outcomes.last() {
+            Some(Err(error @ SourceError::Unreachable { .. })) => Some(error.clone()),
+            _ => None,
+        };
+        outcomes.push(match lost {
+            Some(error) => Err(error),
+            None => act(batch, mail).await,
+        });
+    }
+    outcomes
 }
 
 /// Opens the session for `mail` and runs `act` on it; a refused sign-in or a lost connection
@@ -500,7 +523,9 @@ pub fn fetch_attachment(
 mod tests {
     use ncrs_index::MailPlace;
 
-    use super::{by_account, own_places, write_free, write_free_marked};
+    use super::{
+        act_until_connection_lost, block_on, by_account, own_places, write_free, write_free_marked,
+    };
     use crate::source::{MailRef, SourceError};
 
     fn place(account: &str, folder: &str) -> MailPlace {
@@ -528,6 +553,43 @@ mod tests {
             vec![("a", vec![0, 2, 3]), ("b", vec![1])]
         );
         assert!(by_account(&[]).is_empty());
+    }
+
+    /// Answers for the first mails in order and counts how often the server was asked.
+    fn run_scripted(
+        answers: Vec<Result<(), SourceError>>,
+    ) -> (Vec<Result<(), SourceError>>, usize) {
+        let mails: Vec<MailRef> = answers.iter().map(|_| mail_of("a")).collect();
+        let wanted: Vec<&MailRef> = mails.iter().collect();
+        let mut asked: usize = 0;
+        let mut act = async |count: &mut usize, _mail: &MailRef| {
+            let answer = answers.get(*count).cloned().expect("scripted answer");
+            *count += 1;
+            answer
+        };
+        let outcomes =
+            block_on(act_until_connection_lost(&mut asked, &wanted, &mut act)).expect("runtime");
+        (outcomes, asked)
+    }
+
+    #[test]
+    fn a_lost_connection_answers_the_rest_without_asking_the_server_again() {
+        let lost = SourceError::Unreachable {
+            host: "imap.example.test".to_owned(),
+        };
+        let (outcomes, asked) = run_scripted(vec![Ok(()), Err(lost.clone()), Ok(()), Ok(())]);
+        assert_eq!(
+            outcomes,
+            vec![Ok(()), Err(lost.clone()), Err(lost.clone()), Err(lost)]
+        );
+        assert_eq!(asked, 2);
+    }
+
+    #[test]
+    fn an_error_of_one_mail_lets_the_others_go_on() {
+        let (outcomes, asked) = run_scripted(vec![Err(SourceError::NotFound), Ok(()), Ok(())]);
+        assert_eq!(outcomes, vec![Err(SourceError::NotFound), Ok(()), Ok(())]);
+        assert_eq!(asked, 3);
     }
 
     #[test]
