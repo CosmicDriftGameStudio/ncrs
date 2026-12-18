@@ -75,20 +75,35 @@ impl Index {
 
     /// Whether the file counts as one `source` held before watching: touched
     /// at its path or renamed, with its size as it was. Another size is new.
+    /// What was recorded from `came_after` to `until` came after the run the
+    /// user confirmed, so it is new, also when the stock was taken before that
+    /// was decided. Decided on the recorded time, because a file that is
+    /// touched later keeps the time it had when it was taken stock of. A time
+    /// in the future says nothing about the arrival, so the stock decides.
+    /// The stock itself is left as it is: a later run can decide otherwise.
     pub fn is_backlog(
         &self,
         source: &Path,
         path: &Path,
         stamp: FileStamp,
+        came_after: Option<(SystemTime, SystemTime)>,
     ) -> Result<bool, IndexError> {
+        let nanos = |mtime| FileStamp { size: 0, mtime }.mtime_nanos();
+        let (since, until) = match came_after {
+            Some((since, until)) => (Some(nanos(since)), Some(nanos(until))),
+            None => (None, None),
+        };
         let found = self.connection().query_row(
             "SELECT EXISTS (SELECT 1 FROM source_backlog
-                 WHERE source = ?1 AND file_size = ?3 AND (path = ?2 OR file_mtime = ?4))",
+                 WHERE source = ?1 AND file_size = ?3 AND (path = ?2 OR file_mtime = ?4)
+                     AND NOT (?5 IS NOT NULL AND file_mtime >= ?5 AND file_mtime <= ?6))",
             params![
                 utf8(source)?,
                 utf8(path)?,
                 stamp.size_column(),
-                stamp.mtime_nanos()
+                stamp.mtime_nanos(),
+                since,
+                until
             ],
             |row| row.get(0),
         )?;
@@ -121,26 +136,6 @@ impl Index {
             |row| row.get(0),
         )?;
         Ok(started_at)
-    }
-
-    /// Takes the files out of the stock of `source` that, as recorded, came
-    /// from `since` to `until`: they came after the run the user confirmed,
-    /// so they are new, also when the stock was taken before that was
-    /// decided. Decided on the recorded time, because a file that is touched
-    /// later keeps the time it had when it was taken stock of.
-    pub fn forget_backlog_between(
-        &self,
-        source: &Path,
-        since: SystemTime,
-        until: SystemTime,
-    ) -> Result<(), IndexError> {
-        let nanos = |mtime| FileStamp { size: 0, mtime }.mtime_nanos();
-        self.connection().execute(
-            "DELETE FROM source_backlog
-             WHERE source = ?1 AND file_mtime >= ?2 AND file_mtime <= ?3",
-            params![utf8(source)?, nanos(since), nanos(until)],
-        )?;
-        Ok(())
     }
 
     pub fn forget_backlog(&self, source: &Path) -> Result<(), IndexError> {
@@ -183,10 +178,14 @@ mod tests {
             .set_source_backlog(source, &[(file.clone(), stamp(10, 100))], None)
             .unwrap();
 
-        assert!(index.is_backlog(source, &file, stamp(10, 100)).unwrap());
-        assert!(!index.is_backlog(source, &file, stamp(11, 100)).unwrap());
+        assert!(index
+            .is_backlog(source, &file, stamp(10, 100), None)
+            .unwrap());
         assert!(!index
-            .is_backlog(Path::new("other"), &file, stamp(10, 100))
+            .is_backlog(source, &file, stamp(11, 100), None)
+            .unwrap());
+        assert!(!index
+            .is_backlog(Path::new("other"), &file, stamp(10, 100), None)
             .unwrap());
     }
 
@@ -199,16 +198,18 @@ mod tests {
             .set_source_backlog(source, &[(file.clone(), stamp(10, 100))], None)
             .unwrap();
 
-        assert!(index.is_backlog(source, &file, stamp(10, 101)).unwrap());
+        assert!(index
+            .is_backlog(source, &file, stamp(10, 101), None)
+            .unwrap());
         let in_a_renamed_folder = Path::new("inbox/old/b.pdf");
         assert!(index
-            .is_backlog(source, in_a_renamed_folder, stamp(10, 100))
+            .is_backlog(source, in_a_renamed_folder, stamp(10, 100), None)
             .unwrap());
         assert!(!index
-            .is_backlog(source, in_a_renamed_folder, stamp(10, 101))
+            .is_backlog(source, in_a_renamed_folder, stamp(10, 101), None)
             .unwrap());
         assert!(!index
-            .is_backlog(source, in_a_renamed_folder, stamp(11, 100))
+            .is_backlog(source, in_a_renamed_folder, stamp(11, 100), None)
             .unwrap());
     }
 
@@ -251,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn files_recorded_between_two_times_are_forgotten_and_the_rest_stays() {
+    fn files_recorded_from_the_last_run_on_are_new_and_the_stock_stays() {
         let (_dir, mut index) = encrypted_index();
         let source = Path::new("inbox");
         let [early, since, late, future] =
@@ -268,19 +269,35 @@ mod tests {
                 None,
             )
             .unwrap();
+        let after = Some((
+            UNIX_EPOCH + Duration::from_secs(100),
+            UNIX_EPOCH + Duration::from_secs(200),
+        ));
 
-        index
-            .forget_backlog_between(
-                source,
-                UNIX_EPOCH + Duration::from_secs(100),
-                UNIX_EPOCH + Duration::from_secs(200),
-            )
-            .unwrap();
+        assert!(index
+            .is_backlog(source, &early, stamp(1, 99), after)
+            .unwrap());
+        assert!(!index
+            .is_backlog(source, &since, stamp(1, 100), after)
+            .unwrap());
+        assert!(!index
+            .is_backlog(source, &late, stamp(1, 150), after)
+            .unwrap());
+        assert!(index
+            .is_backlog(source, &future, stamp(1, 900), after)
+            .unwrap());
 
-        assert!(index.is_backlog(source, &early, stamp(1, 99)).unwrap());
-        assert!(!index.is_backlog(source, &since, stamp(1, 100)).unwrap());
-        assert!(!index.is_backlog(source, &late, stamp(1, 150)).unwrap());
-        assert!(index.is_backlog(source, &future, stamp(1, 900)).unwrap());
+        // A later run that is after all of them leaves them in the stock.
+        let later = Some((
+            UNIX_EPOCH + Duration::from_secs(300),
+            UNIX_EPOCH + Duration::from_secs(400),
+        ));
+        assert!(index
+            .is_backlog(source, &late, stamp(1, 150), later)
+            .unwrap());
+        assert!(index
+            .is_backlog(source, &late, stamp(1, 150), None)
+            .unwrap());
     }
 
     #[test]
@@ -304,12 +321,12 @@ mod tests {
             .unwrap();
         assert_eq!(index.source_backlog_volume(inbox).unwrap(), Some(true));
         assert_eq!(index.source_backlog_volume(other).unwrap(), None);
-        assert!(!index.is_backlog(inbox, &b, stamp(2, 2)).unwrap());
-        assert!(index.is_backlog(inbox, &a, stamp(1, 1)).unwrap());
+        assert!(!index.is_backlog(inbox, &b, stamp(2, 2), None).unwrap());
+        assert!(index.is_backlog(inbox, &a, stamp(1, 1), None).unwrap());
 
         index.forget_backlog(inbox).unwrap();
-        assert!(!index.is_backlog(inbox, &a, stamp(1, 1)).unwrap());
-        assert!(index.is_backlog(other, &a, stamp(1, 1)).unwrap());
+        assert!(!index.is_backlog(inbox, &a, stamp(1, 1), None).unwrap());
+        assert!(index.is_backlog(other, &a, stamp(1, 1), None).unwrap());
         assert!(!index.has_source_backlog(inbox).unwrap());
         assert!(index.has_source_backlog(other).unwrap());
     }

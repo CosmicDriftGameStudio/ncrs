@@ -197,6 +197,49 @@ fn a_stock_taken_before_the_last_run_was_known_forgets_what_came_after_it() {
 }
 
 #[test]
+fn a_file_deselected_in_a_later_run_stays_though_an_earlier_look_saw_it_arrive() {
+    let setup = Setup::new();
+    setup.rule("t1", "acme", "Acme/{number}");
+    let source = setup.source("Q1", &["t1"]);
+    let left_behind = setup.write("Q1/old.txt", "acme Ref A1");
+    let confirmed = setup.write("Q1/confirmed.txt", "acme Ref A2");
+    let mut request = request_of(&source, &setup.plan(&source));
+    request.entries.retain(|entry| entry.path == confirmed);
+    run(&setup.access, &request, &mut Counting).unwrap();
+    setup.index(|index| {
+        index
+            .connection()
+            .execute_batch("UPDATE execution_batch SET started_at = started_at - 300")
+            .unwrap();
+    });
+    let arrived = setup.write_at("Q1/arrived.txt", "beta Ref B1", 60);
+    let stock = [&left_behind, &arrived].map(|path| {
+        let metadata = path.metadata().unwrap();
+        let stamp = FileStamp {
+            size: metadata.len(),
+            mtime: metadata.modified().unwrap(),
+        };
+        (path.clone(), stamp)
+    });
+    setup.index_mut(|index| {
+        index
+            .set_source_backlog(&source.path, &stock, Some(false))
+            .unwrap();
+    });
+    // No rule fits the file yet, so the first look leaves it where it is.
+    assert_eq!(filed(&setup.watch_after_reading(&source)), 0);
+
+    setup.rule("t1", "beta", "Beta/{number}");
+    let second = setup.write("Q1/second.txt", "acme Ref A3");
+    let mut second_request = request_of(&source, &setup.plan(&source));
+    second_request.entries.retain(|entry| entry.path == second);
+    run(&setup.access, &second_request, &mut Counting).unwrap();
+
+    assert_eq!(filed(&setup.watch_after_reading(&source)), 0);
+    assert!(arrived.exists());
+}
+
+#[test]
 fn a_run_that_was_taken_back_is_not_filed_again() {
     let setup = Setup::new();
     setup.rule("t1", "acme", "Acme/{number}");

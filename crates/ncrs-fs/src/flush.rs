@@ -38,15 +38,16 @@ fn is_on_usb_bus(path: &std::path::Path) -> bool {
     })
 }
 
-/// The device a mount was made from, for the mount whose `st_dev` is
-/// `major:minor`, read from the text of `/proc/self/mountinfo`. Only an
-/// absolute path counts (`/dev/sdb1`), not a pseudo source like `tmpfs`.
+/// The device a mount was made from, for the mount with `mount_id`, read from
+/// the text of `/proc/self/mountinfo`. Only an absolute path counts
+/// (`/dev/sdb1`), not a pseudo source like `tmpfs`. Found by the mount ID and
+/// not by the `major:minor` field: on btrfs that is the number of the
+/// superblock, while `stat` reports the one of the subvolume.
 #[cfg(any(target_os = "linux", test))]
-fn mount_source(mountinfo: &str, major: u32, minor: u32) -> Option<&str> {
-    let wanted = format!("{major}:{minor}");
+fn mount_source_by_id(mountinfo: &str, mount_id: u64) -> Option<&str> {
     mountinfo.lines().find_map(|line| {
         let (before, after) = line.split_once(" - ")?;
-        if before.split(' ').nth(2)? != wanted {
+        if before.split(' ').next()?.parse::<u64>().ok()? != mount_id {
             return None;
         }
         let source = after.split(' ').nth(1)?;
@@ -54,10 +55,21 @@ fn mount_source(mountinfo: &str, major: u32, minor: u32) -> Option<&str> {
     })
 }
 
+/// The `mnt_id:` line of `/proc/self/fdinfo/<fd>`, for kernels without the
+/// mount ID in `statx`.
+#[cfg(any(target_os = "linux", test))]
+fn mount_id_in_fdinfo(fdinfo: &str) -> Option<u64> {
+    fdinfo
+        .lines()
+        .find_map(|line| line.strip_prefix("mnt_id:"))
+        .and_then(|id| id.trim().parse().ok())
+}
+
 #[cfg(target_os = "linux")]
 mod drive {
-    use std::fs::{File, Metadata};
+    use std::fs::File;
     use std::io;
+    use std::os::fd::AsRawFd as _;
     use std::os::unix::fs::MetadataExt as _;
     use std::path::Path;
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -97,12 +109,12 @@ mod drive {
         )
     }
 
-    fn read_paced(dev: u64) -> bool {
+    fn read_paced(file: &File, dev: u64) -> bool {
         let (major, minor) = (rustix::fs::major(dev), rustix::fs::minor(dev));
         // Btrfs reports an anonymous device number (major 0) that has no sysfs
         // entry: the block device behind the mount is found through mountinfo.
         let (major, minor) = if major == 0 {
-            backing_device(major, minor).unwrap_or((major, minor))
+            backing_device(file).unwrap_or((major, minor))
         } else {
             (major, minor)
         };
@@ -110,17 +122,35 @@ mod drive {
         is_paced_sysfs_dir(Path::new(&base), SLAVE_DEPTH)
     }
 
-    fn backing_device(major: u32, minor: u32) -> Option<(u32, u32)> {
+    fn mount_id_of(file: &File) -> Option<u64> {
+        let found = rustix::fs::statx(
+            file,
+            "",
+            rustix::fs::AtFlags::EMPTY_PATH,
+            rustix::fs::StatxFlags::MNT_ID,
+        )
+        .ok()
+        .filter(|stat| stat.stx_mask & rustix::fs::StatxFlags::MNT_ID.bits() != 0)
+        .map(|stat| stat.stx_mnt_id);
+        found.or_else(|| {
+            let fdinfo =
+                std::fs::read_to_string(format!("/proc/self/fdinfo/{}", file.as_raw_fd())).ok()?;
+            super::mount_id_in_fdinfo(&fdinfo)
+        })
+    }
+
+    fn backing_device(file: &File) -> Option<(u32, u32)> {
+        let mount_id = mount_id_of(file)?;
         let mountinfo = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
-        let source = super::mount_source(&mountinfo, major, minor)?;
+        let source = super::mount_source_by_id(&mountinfo, mount_id)?;
         let rdev = std::fs::metadata(source).ok()?.rdev();
         Some((rustix::fs::major(rdev), rustix::fs::minor(rdev)))
     }
 
-    /// Whether the drive under `target` is paced. Asked each time, not cached:
+    /// Whether the drive under `file` is paced. Asked each time, not cached:
     /// the kernel hands a device number to the next drive after one is pulled.
-    pub fn is_paced_drive(target: &Metadata) -> bool {
-        read_paced(target.dev())
+    pub fn is_paced_drive(file: &File) -> io::Result<bool> {
+        Ok(read_paced(file, file.metadata()?.dev()))
     }
 
     /// Adds `written` to what waits. `true` once that is enough for a flush.
@@ -133,14 +163,14 @@ mod drive {
     }
 
     pub fn keep_pace(file: &File, written: u64) -> io::Result<()> {
-        if is_due(&WAITING, written) && is_paced_drive(&file.metadata()?) {
+        if is_due(&WAITING, written) && is_paced_drive(file)? {
             rustix::fs::syncfs(file)?;
         }
         Ok(())
     }
 
     pub fn finish(folder: &File) -> io::Result<()> {
-        if is_paced_drive(&folder.metadata()?) {
+        if is_paced_drive(folder)? {
             WAITING.store(0, Ordering::Relaxed);
             rustix::fs::syncfs(folder)?;
         }
@@ -268,12 +298,21 @@ mod tests {
     }
 
     #[test]
-    fn a_btrfs_mount_with_an_anonymous_device_number_is_resolved_to_its_device() {
+    fn a_btrfs_mount_is_resolved_by_its_mount_id_not_by_the_device_number() {
+        // The subvolume's st_dev (0:99) is in no line: only the mount ID ties
+        // the handle to the line of its mount.
         let info = "25 1 0:23 /@ / rw,relatime - btrfs /dev/nvme0n1p2 rw,ssd\n\
-                    40 25 0:51 / /media/usb rw,relatime - btrfs /dev/sdb1 rw\n\
+                    40 25 0:51 /@usb /media/usb rw,relatime - btrfs /dev/sdb1 rw\n\
                     41 25 0:52 / /run rw - tmpfs tmpfs rw\n";
-        assert_eq!(mount_source(info, 0, 51), Some("/dev/sdb1"));
-        assert_eq!(mount_source(info, 0, 52), None);
-        assert_eq!(mount_source(info, 0, 99), None);
+        assert_eq!(mount_source_by_id(info, 40), Some("/dev/sdb1"));
+        assert_eq!(mount_source_by_id(info, 41), None);
+        assert_eq!(mount_source_by_id(info, 4), None);
+    }
+
+    #[test]
+    fn the_mount_id_is_read_from_the_fdinfo() {
+        let fdinfo = "pos:\t0\nflags:\t02000000\nmnt_id:\t40\nino:\t5\n";
+        assert_eq!(mount_id_in_fdinfo(fdinfo), Some(40));
+        assert_eq!(mount_id_in_fdinfo("pos:\t0\n"), None);
     }
 }
