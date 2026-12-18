@@ -197,6 +197,29 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_waiting_copy_is_found_under_the_numbered_name_it_will_get() {
+        let mut ops = Ops::default();
+        ops.waiting
+            .push_back(Waiting::Transfer(crate::waiting::QueuedTransfer {
+                kind: ncrs_core::TransferKind::Copy,
+                sources: vec![PathBuf::from("/one/a.zip"), PathBuf::from("/two/a.zip")],
+                target: PathBuf::from("/dest"),
+                policy: crate::transfer::Policy::Overwrite,
+                targets: Vec::new(),
+                facts: crate::transfer_flow::TransferFacts::default(),
+                source_side: PanelSide::Left,
+                staging: None,
+            }));
+        let numbered = ncrs_fs::flat_names::flat_names(&[
+            PathBuf::from("/one/a.zip"),
+            PathBuf::from("/two/a.zip"),
+        ]);
+        let second = numbered[1].clone().unwrap();
+        assert_ne!(second, std::ffi::OsString::from("a.zip"));
+        assert!(ops.archive_is_being_written(&PathBuf::from("/dest").join(second)));
+    }
+
     #[cfg(unix)]
     #[test]
     fn an_archive_reached_through_a_link_is_found_by_its_real_path() {

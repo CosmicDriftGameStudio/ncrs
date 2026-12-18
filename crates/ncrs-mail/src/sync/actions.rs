@@ -72,6 +72,9 @@ pub async fn move_leaving_label(
     Ok(())
 }
 
+/// Prefixes of Gmail's system folders; a user label like `[Team] Invoices` is a normal label.
+const GMAIL_SYSTEM_PREFIXES: [&str; 2] = ["[Gmail]/", "[Google Mail]/"];
+
 /// The `X-GM-LABELS` argument of the label a move has to take off, `None` when there is none:
 /// the mail was acted on in `All Mail` itself, goes to the same folder, the folder is a
 /// Gmail system folder (`[Gmail]/…`), which is no label to remove, or its name holds a control
@@ -79,7 +82,9 @@ pub async fn move_leaving_label(
 fn label_to_drop(all_mail: &str, source_folder: &str, to_folder: &str) -> Option<String> {
     if source_folder == all_mail
         || source_folder == to_folder
-        || source_folder.starts_with('[')
+        || GMAIL_SYSTEM_PREFIXES
+            .iter()
+            .any(|prefix| source_folder.starts_with(prefix))
         || source_folder.chars().any(char::is_control)
     {
         return None;
@@ -350,6 +355,19 @@ mod tests {
             label_to_drop(ALL_MAIL, "a\"b\\c", "INBOX"),
             Some("\"a\\\"b\\\\c\"".to_owned())
         );
+    }
+
+    #[test]
+    fn a_user_label_starting_with_a_bracket_is_still_a_label() {
+        assert_eq!(
+            label_to_drop(ALL_MAIL, "[Team] Rechnungen", "INBOX"),
+            Some("\"[Team] Rechnungen\"".to_owned())
+        );
+        assert_eq!(
+            label_to_drop(ALL_MAIL, "[Imap]/Archiv", "INBOX"),
+            Some("\"[Imap]/Archiv\"".to_owned())
+        );
+        assert_eq!(label_to_drop(ALL_MAIL, "[Google Mail]/Sent", "INBOX"), None);
     }
 
     #[test]
