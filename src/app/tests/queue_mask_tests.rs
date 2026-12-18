@@ -89,8 +89,8 @@ async fn backspace_takes_out_the_waiting_job_and_then_stops_the_running_one() {
     press(&mut app, Key::Character("c".into()), Modifiers::default());
     assert!(!app.ops.queue_is_paused());
     assert!(
-        app.ops.waiting.is_empty() && app.ops.archive_write.is_some(),
-        "Continue let the next job take its place"
+        app.ops.waiting.is_empty() && app.ops.starting.is_some(),
+        "Continue let the next job be checked for its start"
     );
 }
 
