@@ -301,11 +301,17 @@ fn finished(state: &mut State, result: SendResult, ctx: &Ctx) -> Outcome {
                 state.account_states.insert(account, after);
             }
             if let Some(form_again) = state.compose.as_mut() {
-                form_again.draft_at = Some(ctx.now);
+                // The same old reference on an edited form is the older save: it stays
+                // referenced so the next save replaces it, but it does not hold this text.
+                let holds_current_text =
+                    draft.is_some() && (draft != form_again.draft || !form_again.dirty);
+                if holds_current_text {
+                    form_again.draft_at = Some(ctx.now);
+                }
                 form_again.draft = draft.clone();
                 form_again.phase = Phase::NotSent {
                     failure,
-                    draft_folder: draft.map(|kept| kept.folder),
+                    draft_folder: draft.filter(|_| holds_current_text).map(|kept| kept.folder),
                 };
             }
         }

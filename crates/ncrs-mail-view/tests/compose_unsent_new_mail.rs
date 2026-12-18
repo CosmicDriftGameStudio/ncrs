@@ -193,3 +193,67 @@ fn nothing_typed_while_the_mail_is_going_out_changes_the_form() {
     assert_eq!(form.revision, before);
     assert_eq!(form.subject, "");
 }
+
+fn failed_send_with(state: &mut ncrs_mail_view::State, ctx: &ncrs_mail_view::Ctx) {
+    send(state, Message::Compose(ComposeMessage::Send), ctx);
+    send(
+        state,
+        Message::Compose(ComposeMessage::SendFinished(SendResult::NotSent {
+            failure: SendFailureKind::Unreachable("mail.example".to_owned()),
+            draft: Some(common::a_draft(1)),
+        })),
+        ctx,
+    );
+}
+
+#[test]
+fn an_older_saved_draft_after_a_failed_send_does_not_hold_the_text_typed_since() {
+    let (mut state, ctx, _fake) = typed_form();
+    let revision = state.compose().unwrap().revision;
+    let form_id = state.compose().unwrap().form_id;
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::DraftSaved {
+            result: Ok(common::a_draft(1)),
+            then_close: false,
+            revision,
+            form_id,
+        }),
+        &ctx,
+    );
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::Input(
+            ComposeField::Subject,
+            "typed after the save".to_owned(),
+        )),
+        &ctx,
+    );
+    failed_send_with(&mut state, &ctx);
+    send(&mut state, Message::Escape, &ctx);
+
+    let form = state.compose().unwrap();
+    assert!(form.ask.is_some());
+    assert_eq!(form.draft, Some(common::a_draft(1)));
+}
+
+#[test]
+fn a_saved_draft_of_an_unchanged_form_after_a_failed_send_closes_without_asking() {
+    let (mut state, ctx, _fake) = typed_form();
+    let revision = state.compose().unwrap().revision;
+    let form_id = state.compose().unwrap().form_id;
+    send(
+        &mut state,
+        Message::Compose(ComposeMessage::DraftSaved {
+            result: Ok(common::a_draft(1)),
+            then_close: false,
+            revision,
+            form_id,
+        }),
+        &ctx,
+    );
+    failed_send_with(&mut state, &ctx);
+    send(&mut state, Message::Escape, &ctx);
+
+    assert!(state.compose().is_none());
+}

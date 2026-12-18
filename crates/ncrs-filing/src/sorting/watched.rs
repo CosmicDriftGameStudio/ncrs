@@ -156,22 +156,15 @@ pub fn watch_with<P: Progress>(
                 .map_err(text)
         })?
     };
-    if let Some(started_at) = last_run.and_then(|seconds| u64::try_from(seconds).ok()) {
-        // What came after that run is new, whatever an earlier look recorded.
-        // The stock keeps the time a file had then, so touching an old file
-        // later does not make it new. A time in the future says nothing about
-        // the arrival, so the stock decides.
-        access.with_index(|index| {
-            index
-                .forget_backlog_between(
-                    &source.path,
-                    UNIX_EPOCH + Duration::from_secs(started_at),
-                    SystemTime::now(),
-                )
-                .map_err(text)
-        })?;
-    }
-    let new = match new_files(access, source, &root, files)? {
+    let came_after = last_run
+        .and_then(|seconds| u64::try_from(seconds).ok())
+        .map(|started_at| {
+            (
+                UNIX_EPOCH + Duration::from_secs(started_at),
+                SystemTime::now(),
+            )
+        });
+    let new = match new_files(access, source, &root, files, came_after)? {
         Ok(new) => new,
         Err(err) => return Ok(waiting(err)),
     };
@@ -278,6 +271,7 @@ fn new_files(
     source: &SortSource,
     root: &Path,
     files: &WatchedFiles,
+    came_after: Option<(SystemTime, SystemTime)>,
 ) -> Result<Result<Vec<PathBuf>, ReadError>, String> {
     let wanted = match files {
         WatchedFiles::All => PlanFiles::All,
@@ -292,7 +286,7 @@ fn new_files(
         let path = root.join(&file.relative);
         let is_new = !access.with_index(|index| {
             index
-                .is_backlog(&source.path, &path, file.stamp)
+                .is_backlog(&source.path, &path, file.stamp, came_after)
                 .map_err(text)
         })?;
         if is_new {
