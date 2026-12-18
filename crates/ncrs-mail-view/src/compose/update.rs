@@ -325,6 +325,7 @@ fn draft(state: &mut State, ctx: &Ctx, then_close: bool) -> Outcome {
                 outgoing,
                 then_close,
                 revision: form.revision,
+                form_id: form.form_id,
             },
         )),
         Err(_) => nothing(),
@@ -335,9 +336,12 @@ fn draft_saved(
     state: &mut State,
     result: Result<ncrs_mail::DraftRef, SourceError>,
     then_close: bool,
-    revision: u64,
+    (revision, form_id): (u64, u64),
     ctx: &Ctx,
 ) -> Outcome {
+    if state.compose.as_ref().map(|form| form.form_id) != Some(form_id) {
+        return nothing();
+    }
     let account = state.compose.as_ref().map(|form| form.account.clone());
     match result {
         Ok(draft) => {
@@ -596,7 +600,8 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
             result,
             then_close,
             revision,
-        } => draft_saved(state, result, then_close, revision, ctx),
+            form_id,
+        } => draft_saved(state, result, then_close, (revision, form_id), ctx),
         ComposeMessage::AskDiscard => {
             if let Some(form) = state.compose.as_mut() {
                 if !form.is_sending() {

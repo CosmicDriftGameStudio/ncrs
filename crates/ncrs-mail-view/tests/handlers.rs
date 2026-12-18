@@ -15,8 +15,8 @@ mod common;
 use std::sync::Arc;
 
 use ncrs_mail_view::{
-    open_reading, run_job, Action, Failure, Job, MailRef, Message, Pane, PickerPurpose, RowEntry,
-    Scope, SourceError, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
+    open_reading, run_job, Action, Done, Failure, Job, MailRef, Message, Pane, PickerPurpose,
+    RowEntry, Scope, SourceError, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 
 use common::{
@@ -158,6 +158,38 @@ fn space_marks_mails_and_delete_acts_on_all_marked_mails() {
     assert!(state.notice().is_some());
     assert!(state.marked().is_empty());
     assert_eq!(state.items().len(), 43);
+}
+
+#[test]
+fn a_failed_mail_among_deleted_ones_keeps_its_failure_on_screen() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let failed = MailRef {
+        account: PRIVAT.to_owned(),
+        folder: INBOX.to_owned(),
+        id: id(3),
+    };
+    let deleted = MailRef {
+        id: id(4),
+        ..failed.clone()
+    };
+    send(
+        &mut state,
+        Message::FinishedMany {
+            what: Done::Deleted,
+            results: vec![
+                (failed, Err(SourceError::Failed("refused".to_owned()))),
+                (deleted, Ok(())),
+            ],
+        },
+        &ctx,
+    );
+    assert_eq!(
+        state.failure(),
+        Some(&Failure::Source(SourceError::Failed("refused".to_owned())))
+    );
+    assert!(state.items().iter().all(|item| item.id != id(4)));
+    assert!(state.items().iter().any(|item| item.id == id(3)));
 }
 
 #[test]

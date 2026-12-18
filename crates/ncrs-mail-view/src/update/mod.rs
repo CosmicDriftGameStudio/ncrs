@@ -500,6 +500,8 @@ fn finished(
 /// The answers of one job for several mails, each handled as if it came alone. The follow-up
 /// (reload of the counts and of the mail under the cursor) is the one of the last mail that
 /// went through: it sees the list after all of them, so the others would only repeat it.
+/// The failures are handled after the successes: a success clears the failure shown, so one
+/// that came first would be wiped again.
 fn finished_many(
     state: &mut State,
     what: Done,
@@ -508,7 +510,10 @@ fn finished_many(
 ) -> Outcome {
     let mut follow_up = Task::none();
     let mut actions = Vec::new();
-    for (mail, result) in results {
+    let (succeeded, failed): (Vec<_>, Vec<_>) = results
+        .into_iter()
+        .partition(|(_mail, result)| result.is_ok());
+    for (mail, result) in succeeded.into_iter().chain(failed) {
         let went_through = result.is_ok();
         let (task, mut more) = finished(state, &mail, what, result, ctx);
         if went_through {

@@ -55,6 +55,8 @@ pub enum Message {
         then_close: bool,
         /// The revision of the form the draft was made from.
         revision: u64,
+        /// The form the draft was made from; the answer of a closed form is dropped.
+        form_id: u64,
     },
     /// "Verwerfen…": asks, without the offer to keep the draft.
     AskDiscard,

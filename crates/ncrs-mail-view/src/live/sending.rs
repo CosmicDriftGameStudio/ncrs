@@ -22,10 +22,12 @@ fn failure_of(error: SourceError) -> SendFailure {
     }
 }
 
-fn before_the_server(error: SourceError) -> NotSent {
+/// Nothing reached the server, so the draft an earlier save left there is still the one to
+/// replace or remove.
+fn before_the_server(error: SourceError, outgoing: &Outgoing) -> NotSent {
     NotSent {
         failure: failure_of(error),
-        draft: None,
+        draft: outgoing.replaces_draft.clone(),
     }
 }
 
@@ -63,16 +65,16 @@ pub(in crate::live) fn send(
 ) -> Result<Sent, NotSent> {
     let account = source
         .account(&outgoing.account)
-        .map_err(before_the_server)?;
+        .map_err(|error| before_the_server(error, outgoing))?;
     let secret = secret_of(source, account)
-        .map_err(|error| before_the_server(source_error(&error, account)))?;
+        .map_err(|error| before_the_server(source_error(&error, account), outgoing))?;
     let answer = block_on(ncrs_mail::send(
         account,
         &secret.credential(),
         outgoing,
         progress,
     ))
-    .map_err(before_the_server)?;
+    .map_err(|error| before_the_server(error, outgoing))?;
     let sent = answer?;
     record_sent_files(source, outgoing, &sent);
     Ok(sent)
