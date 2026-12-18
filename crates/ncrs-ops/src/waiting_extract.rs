@@ -104,7 +104,7 @@ mod tests {
         std::fs::write(&archive, "a longer replacement").unwrap();
 
         let Waiting::Extract { identities, .. } = ops.starting.as_ref().unwrap() else {
-            unreachable!()
+            panic!("expected a queued unpack")
         };
         let unchanged = unchanged_by(
             SourceIdentity::of_target,
@@ -138,7 +138,7 @@ mod tests {
         std::fs::write(&archive, "one").unwrap();
         let ops = queued_with_identity(std::slice::from_ref(&archive));
         let Some(Waiting::Extract { identities, .. }) = &ops.starting else {
-            unreachable!()
+            panic!("expected a queued unpack")
         };
         assert_eq!(
             unchanged_by(
@@ -169,7 +169,7 @@ mod tests {
             crate::archive_flow::start_extract_here(&mut ops, vec![archive], PanelSide::Left, ctx)
         }));
         let Some(Waiting::Extract { identities, .. }) = ops.waiting.front() else {
-            unreachable!()
+            panic!("expected a queued unpack")
         };
         assert_eq!(identities, &[None]);
     }
