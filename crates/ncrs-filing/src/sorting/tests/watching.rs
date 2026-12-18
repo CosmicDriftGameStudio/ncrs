@@ -192,7 +192,17 @@ fn a_stock_taken_before_the_last_run_was_known_forgets_what_came_after_it() {
             .unwrap();
     });
 
-    assert_eq!(filed(&setup.watch_after_reading(&source)), 1);
+    let look = || {
+        setup.plan(&source);
+        setup.watch_volume(
+            &source,
+            Volume {
+                is_mounted: |_: &Path| true,
+                is_own: |_: &Path| Some(false),
+            },
+        )
+    };
+    assert_eq!(filed(&look()), 1);
     assert!(left_behind.exists() && !since.exists());
 }
 
@@ -226,8 +236,18 @@ fn a_file_deselected_in_a_later_run_stays_though_an_earlier_look_saw_it_arrive()
             .set_source_backlog(&source.path, &stock, Some(false))
             .unwrap();
     });
+    let look = || {
+        setup.plan(&source);
+        setup.watch_volume(
+            &source,
+            Volume {
+                is_mounted: |_: &Path| true,
+                is_own: |_: &Path| Some(false),
+            },
+        )
+    };
     // No rule fits the file yet, so the first look leaves it where it is.
-    assert_eq!(filed(&setup.watch_after_reading(&source)), 0);
+    assert_eq!(filed(&look()), 0);
 
     setup.rule("t1", "beta", "Beta/{number}");
     let second = setup.write("Q1/second.txt", "acme Ref A3");
@@ -235,7 +255,7 @@ fn a_file_deselected_in_a_later_run_stays_though_an_earlier_look_saw_it_arrive()
     second_request.entries.retain(|entry| entry.path == second);
     run(&setup.access, &second_request, &mut Counting).unwrap();
 
-    assert_eq!(filed(&setup.watch_after_reading(&source)), 0);
+    assert_eq!(filed(&look()), 0);
     assert!(arrived.exists());
 }
 
