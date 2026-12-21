@@ -12,7 +12,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_jobs::{Job, JobKind};
 
 use crate::action::{Action, StartProgressJob};
-use crate::archive_writes::is_written_by;
+use crate::archive_writes::{is_written_by, with_real_paths};
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, busy_notice, idle, with_front, Outcome};
 use crate::message::OpsMessage;
@@ -116,10 +116,11 @@ pub fn start_extract_here(
         let writes = ops.paths_being_written();
         let asked = archives.clone();
         let identities = QueuedIdentities::read(move || {
+            let all_writes = with_real_paths(writes);
             asked
                 .iter()
                 .map(|path| {
-                    (!is_written_by(&writes, path))
+                    (!is_written_by(&all_writes, path))
                         .then(|| SourceIdentity::of_target(path))
                         .flatten()
                 })
