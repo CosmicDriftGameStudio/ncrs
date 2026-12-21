@@ -14,7 +14,7 @@ use crate::archive_flow::start_archive_delete;
 use crate::ctx::FlowCtx;
 use crate::delete::default_focus;
 use crate::message::OpsMessage;
-use crate::source_identity::SourceIdentity;
+use crate::source_identity::{QueuedIdentities, SourceIdentity};
 use crate::state::{Deletion, Ops};
 use crate::waiting::{enqueue, pause_queue_after_failure, Waiting};
 
@@ -112,13 +112,15 @@ pub fn confirm_delete(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
     let in_archive = ctx.archive_of(deletion.side).map(Path::to_path_buf);
     if ops.must_queue(ctx) {
         let identities = if in_archive.is_some() {
-            Vec::new()
+            QueuedIdentities::known(Vec::new())
         } else {
-            deletion
-                .sources
-                .iter()
-                .map(|path| SourceIdentity::of(path))
-                .collect()
+            let sources = deletion.sources.clone();
+            QueuedIdentities::read(move || {
+                sources
+                    .iter()
+                    .map(|path| SourceIdentity::of(path))
+                    .collect()
+            })
         };
         let job = Waiting::Delete {
             deletion,

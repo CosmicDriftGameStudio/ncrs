@@ -1,4 +1,5 @@
 use crate::app::*;
+use ncrs_ops::source_identity::QueuedIdentities;
 use ncrs_ops::{QueueMessage, Waiting};
 
 /// A copy that runs and two archives that wait behind it.
@@ -22,7 +23,7 @@ fn app_with_waiting_jobs() -> App {
         app.ops.waiting.push_back(Waiting::Extract {
             archives: vec![PathBuf::from(name)],
             side: PanelSide::Left,
-            identities: Vec::new(),
+            identities: QueuedIdentities::known(Vec::new()),
         });
     }
     app.ops.transfer_mask_visible = false;

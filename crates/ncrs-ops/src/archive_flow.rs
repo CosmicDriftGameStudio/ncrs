@@ -12,11 +12,12 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_jobs::{Job, JobKind};
 
 use crate::action::{Action, StartProgressJob};
+use crate::archive_writes::is_written_by;
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, busy_notice, idle, with_front, Outcome};
 use crate::message::OpsMessage;
 use crate::row_failure::RowFailure;
-use crate::source_identity::SourceIdentity;
+use crate::source_identity::{QueuedIdentities, SourceIdentity};
 use crate::state::{ArchiveWrite, ArchiveWriteKind, Deletion, Ops};
 use crate::transfer::pace::Pace;
 use crate::transfer::view::BACKGROUND_FOCUS;
@@ -111,14 +112,19 @@ pub fn start_extract_here(
         return idle();
     }
     if ops.must_queue(ctx) {
-        let identities = archives
-            .iter()
-            .map(|path| {
-                (!ops.archive_is_being_written(path))
-                    .then(|| SourceIdentity::of_target(path))
-                    .flatten()
-            })
-            .collect();
+        // An archive this app writes changes by our own doing, which is no reason to leave it out.
+        let writes = ops.paths_being_written();
+        let asked = archives.clone();
+        let identities = QueuedIdentities::read(move || {
+            asked
+                .iter()
+                .map(|path| {
+                    (!is_written_by(&writes, path))
+                        .then(|| SourceIdentity::of_target(path))
+                        .flatten()
+                })
+                .collect()
+        });
         let job = Waiting::Extract {
             archives,
             side,
