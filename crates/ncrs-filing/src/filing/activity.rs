@@ -310,6 +310,7 @@ mod tests {
             hash: ContentHash([seed; 32]),
             document_id: None,
             duplicate: false,
+            rule: None,
             state: JournalState::Pending,
             reason: None,
         }

@@ -822,6 +822,7 @@ fn a_move_the_app_died_in_is_settled_before_the_next_run() {
                     hash: document.hash,
                     document_id: Some(document.id),
                     duplicate: false,
+                    rule: None,
                     state: JournalState::Pending,
                     reason: None,
                 },

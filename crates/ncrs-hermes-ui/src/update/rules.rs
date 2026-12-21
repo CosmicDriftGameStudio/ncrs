@@ -118,6 +118,15 @@ fn update_page(
             }
             Task::none()
         }
+        RulesMessage::Counted { generation, result } => {
+            // Without an answer the numbers stay as they were; the next load says why.
+            if let (Some(view), Ok(hits)) = (hermes.rules.as_mut(), result) {
+                if generation == hermes.rules_generation {
+                    view.counted(&hits);
+                }
+            }
+            Task::none()
+        }
         RulesMessage::ToggleAt(index) => {
             let change = hermes
                 .rules
@@ -598,15 +607,23 @@ pub fn reload(hermes: &mut Hermes) -> Task<Message> {
 }
 
 /// A run or an undo changed what the rules have filed: the open page counts again.
-pub fn count_again(hermes: &mut Hermes) -> Task<Message> {
-    if !hermes
+pub fn count_again(hermes: &Hermes) -> Task<Message> {
+    let open_rules = hermes
         .rules
         .as_ref()
-        .is_some_and(RulesPage::can_be_read_again)
-    {
+        .and(hermes.filing.as_ref())
+        .and_then(FilingModule::rules_access);
+    let Some(access) = open_rules else {
         return Task::none();
-    }
-    run_rules_load(hermes)
+    };
+    let generation = hermes.rules_generation;
+    Task::perform(
+        tokio::task::spawn_blocking(move || access.hits()),
+        move |joined| {
+            let result = joined.unwrap_or_else(|join| Err(join.to_string()));
+            Message::Rules(RulesMessage::Counted { generation, result })
+        },
+    )
 }
 
 fn run_rules_load(hermes: &mut Hermes) -> Task<Message> {

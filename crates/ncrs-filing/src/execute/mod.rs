@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 use ncrs_index::{
     BatchId, BatchKind, ContentHash, DocumentId, DocumentStatus, FileStamp, Index, IndexError,
-    JournalItem, JournalState, NewJournalItem, ReviewReason, SourceRoot, Transfer,
+    JournalItem, JournalState, NewJournalItem, ReviewReason, RuleId, SourceRoot, Transfer,
 };
 use ncrs_intake::{has_symlink_ancestor_under, hash_path, stays_below, IntakeError};
 
@@ -49,6 +49,8 @@ pub struct ExecutionItem {
     pub document_id: Option<DocumentId>,
     /// `from` is a copy recorded in `duplicate_path`, not the document's file.
     pub duplicate: bool,
+    /// The rule that named `to`; none for a place the user chose.
+    pub rule: Option<RuleId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,6 +147,7 @@ fn journal_entry(
         hash: item.expected_hash,
         document_id: item.document_id,
         duplicate: item.duplicate,
+        rule: item.rule,
         state,
         reason,
     }

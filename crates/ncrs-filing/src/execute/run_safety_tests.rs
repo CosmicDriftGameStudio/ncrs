@@ -47,6 +47,7 @@ impl Place {
             from,
             document_id: None,
             duplicate: false,
+            rule: None,
         }
     }
 
@@ -326,6 +327,7 @@ mod trash_entries {
             expected_hash: hash,
             document_id: None,
             duplicate: false,
+            rule: None,
         };
         place
             .index

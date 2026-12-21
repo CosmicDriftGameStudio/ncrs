@@ -318,34 +318,44 @@ fn index_with_a_rule_that_filed(db_path: &Path) -> (ncrs_index::Index, ncrs_inde
         })
         .unwrap();
     let batch = index.begin_batch(BatchKind::Hermes).unwrap();
-    let filed_as = Path::new("Invoices/scan.pdf");
     index
         .add_journal_item(
             batch,
             &NewJournalItem {
                 from: "scan.pdf".into(),
-                to: filed_as.into(),
+                to: "Invoices/scan.pdf".into(),
                 hash,
                 document_id: Some(document),
                 duplicate: false,
+                rule: Some(rule),
                 state: JournalState::Moved,
                 reason: None,
             },
         )
         .unwrap();
-    index.set_journal_rule(batch, filed_as, rule).unwrap();
     (index, rule)
+}
+
+/// The filing page as it was read before the run: the one rule has filed nothing yet.
+fn open_page_from_before_the_run(app: &mut App, config: &tempfile::TempDir) -> ncrs_index::RuleId {
+    let (index, rule) = index_with_a_rule_that_filed(&config.path().join("index.db"));
+    let filing = FilingModule::in_phase_over_index(Phase::Ready, index);
+    let mut listed = filing.rules_access().unwrap().load().unwrap();
+    for row in &mut listed.rules {
+        row.hits = 0;
+    }
+    let mut open_page = crate::rules_page::RulesPage::new();
+    open_page.loaded(listed);
+    app.hermes.filing = Some(filing);
+    app.hermes.rules = Some(open_page);
+    rule
 }
 
 #[tokio::test]
 async fn the_open_filing_page_counts_again_what_its_rules_filed_after_a_run() {
     let config = tempfile::tempdir().unwrap();
     let (mut app, source) = with_a_folder_to_file(&config);
-    let (index, rule) = index_with_a_rule_that_filed(&config.path().join("index.db"));
-    app.hermes.filing = Some(FilingModule::in_phase_over_index(Phase::Ready, index));
-    let mut open_page = crate::rules_page::RulesPage::new();
-    open_page.loaded(Default::default());
-    app.hermes.rules = Some(open_page);
+    let rule = open_page_from_before_the_run(&mut app, &config);
 
     let finished = app.run_filing_action(moved_run(&source, 1));
     drive(&mut app, finished).await;
@@ -357,4 +367,19 @@ async fn the_open_filing_page_counts_again_what_its_rules_filed_after_a_run() {
         .map(|listed| (listed.rule.id, listed.hits))
         .collect();
     assert_eq!(counted, [(rule, 1)]);
+}
+
+#[tokio::test]
+async fn counting_after_a_run_leaves_an_open_delete_question_alone() {
+    let config = tempfile::tempdir().unwrap();
+    let (mut app, source) = with_a_folder_to_file(&config);
+    open_page_from_before_the_run(&mut app, &config);
+
+    let finished = app.run_filing_action(moved_run(&source, 1));
+    drop(app.update(Message::Rules(ncrs_hermes_ui::RulesMessage::AskDelete(0))));
+    drive(&mut app, finished).await;
+
+    let page = app.hermes.rules.as_ref().expect("the page stays open");
+    assert!(page.is_confirming_delete());
+    assert_eq!(page.rows()[0].hits, 1, "counted while the question is up");
 }

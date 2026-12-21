@@ -2,7 +2,7 @@
 //! switching, moving and deleting one. It blocks, so `App` runs it on a
 //! blocking thread, never in `update`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -131,6 +131,11 @@ impl RulesAccess {
                 .collect();
             Ok(RulesLoad { rules })
         })
+    }
+
+    /// What each rule has filed; rules without hits are absent.
+    pub fn hits(&self) -> Result<HashMap<RuleId, u64>, String> {
+        self.with_index(|index| index.rule_hits())
     }
 
     pub fn apply(&self, change: RuleChange) -> Result<(), String> {

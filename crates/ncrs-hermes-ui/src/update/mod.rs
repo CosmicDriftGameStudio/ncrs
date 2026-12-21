@@ -304,7 +304,7 @@ pub fn continuous_filed(
 
 /// A run is over: the open page that lists runs reads them again, and what the
 /// rules have filed with them.
-pub fn runs_changed(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
+pub fn runs_changed(hermes: &Hermes, ctx: &Ctx<'_>) -> Task<Message> {
     let history = hermes.sorting.as_ref().map(|_| sorting::load(hermes, ctx));
     let activity = hermes
         .activity

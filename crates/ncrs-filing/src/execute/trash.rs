@@ -54,6 +54,7 @@ fn journal_entry(item: &Planned, state: JournalState, reason: Option<String>) ->
         hash: item.hash,
         document_id: None,
         duplicate: false,
+        rule: None,
         state,
         reason,
     }
