@@ -16,7 +16,7 @@ use crate::message::OpsMessage;
 use crate::prompt::{PackTargetCheck, PromptProblem};
 use crate::prompt_view::problem_text;
 use crate::queue::view::names;
-use crate::source_identity::SourceIdentity;
+use crate::source_identity::QueuedIdentities;
 use crate::state::{Deletion, Ops};
 use crate::transfer::space::validate_with_space;
 use crate::transfer::view::refusal_message;
@@ -50,7 +50,7 @@ pub enum Waiting {
         side: PanelSide,
         /// What each archive was when queued, by position. An archive that is
         /// another file by the time the job starts is not unpacked.
-        identities: Vec<Option<SourceIdentity>>,
+        identities: QueuedIdentities,
     },
     Delete {
         deletion: Deletion,
@@ -59,7 +59,7 @@ pub enum Waiting {
         /// What each source was when confirmed, by position; empty when the
         /// sources are not on a local disk. A source that is another one by
         /// the time the job starts is not deleted.
-        identities: Vec<Option<SourceIdentity>>,
+        identities: QueuedIdentities,
     },
 }
 
@@ -335,9 +335,10 @@ mod tests {
     use super::*;
     use crate::archive_flow::archive_written;
     use crate::row_failure::RowFailure;
+    use crate::source_identity::SourceIdentity;
     use crate::state::{ArchiveWrite, ArchiveWriteKind};
     use crate::test_support::with_ctx;
-    use crate::waiting_delete::{queued_delete_checked, unchanged_sources};
+    use crate::waiting_delete::{once_read, queued_delete_checked, unchanged_sources};
 
     fn queued_copy(from: &std::path::Path, to: &std::path::Path) -> Waiting {
         Waiting::Transfer(QueuedTransfer {
@@ -607,26 +608,38 @@ mod tests {
         assert!(ops.staged_paste.is_none());
     }
 
-    /// Answers the recheck that `start_next_waiting` left on the blocking pool, as the app would.
-    fn settle_delete_check(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
+    /// Starts the queued delete at the front and answers its recheck as the app would.
+    fn start_and_settle_delete(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
         let Some(Waiting::Delete {
             deletion,
             identities,
             ..
-        }) = ops.starting.as_ref()
+        }) = ops.waiting.front_mut()
         else {
-            panic!("no delete is being started");
+            panic!("no delete waits");
         };
-        let unchanged = unchanged_sources(&deletion.sources, identities);
+        let sources = deletion.sources.clone();
+        // The task of the start is not run here, so its first read is taken before.
+        let first_read = std::mem::replace(identities, QueuedIdentities::known(Vec::new()));
+        drop(start_next_waiting(ops, ctx));
+        assert!(
+            ops.deleting.is_none(),
+            "the check runs off the UI thread first"
+        );
+        let unchanged = once_read(first_read, sources.len(), |known| {
+            unchanged_sources(&sources, known)
+        });
         queued_delete_checked(ops, &unchanged, ctx)
     }
 
     fn queued_delete(sources: Vec<PathBuf>) -> Waiting {
         Waiting::Delete {
-            identities: sources
-                .iter()
-                .map(|path| SourceIdentity::of(path))
-                .collect(),
+            identities: QueuedIdentities::known(
+                sources
+                    .iter()
+                    .map(|path| SourceIdentity::of(path))
+                    .collect(),
+            ),
             deletion: Deletion {
                 sources,
                 permanent: true,
@@ -818,16 +831,17 @@ mod tests {
             crate::delete_flow::confirm_delete(&mut ops, ctx)
         }));
         assert_eq!(ops.waiting.len(), 1);
+        let Some(Waiting::Delete { identities, .. }) = ops.waiting.front_mut() else {
+            panic!("the delete waits");
+        };
+        // Let the read finish, so that the file is replaced after it.
+        let pending = std::mem::replace(identities, QueuedIdentities::known(Vec::new()));
+        *identities = QueuedIdentities::known(pending.wait().unwrap());
         std::fs::remove_file(&replaced).unwrap();
         std::fs::write(&replaced, "something else entirely").unwrap();
         ops.archive_write = None;
 
-        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
-        assert!(
-            ops.deleting.is_none(),
-            "the check runs off the UI thread first"
-        );
-        let (_task, asked) = with_ctx(false, |ctx| settle_delete_check(&mut ops, ctx));
+        let (_task, asked) = with_ctx(false, |ctx| start_and_settle_delete(&mut ops, ctx));
 
         let deleting = ops.deleting.as_ref().expect("the delete started");
         assert_eq!(deleting.sources, vec![same]);
@@ -847,8 +861,7 @@ mod tests {
         ops.waiting
             .push_back(queued_delete(vec![first.clone(), second.clone()]));
 
-        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
-        let (_task, asked) = with_ctx(false, |ctx| settle_delete_check(&mut ops, ctx));
+        let (_task, asked) = with_ctx(false, |ctx| start_and_settle_delete(&mut ops, ctx));
 
         assert!(ops.starting.is_none());
         assert_eq!(ops.deleting.unwrap().sources, vec![first, second]);
@@ -868,8 +881,7 @@ mod tests {
             .push_back(queued_copy("/a".as_ref(), "/b".as_ref()));
         std::fs::remove_file(&gone).unwrap();
 
-        drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
-        let (_task, asked) = with_ctx(false, |ctx| settle_delete_check(&mut ops, ctx));
+        let (_task, asked) = with_ctx(false, |ctx| start_and_settle_delete(&mut ops, ctx));
 
         assert!(ops.deleting.is_none());
         assert!(ops.waiting.is_empty(), "the next job was taken");

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use super::*;
+use crate::source_identity::QueuedIdentities;
 use crate::state::{ArchiveWrite, ArchiveWriteKind};
 use crate::test_support::with_ctx;
 use crate::waiting::{start_next_waiting, Waiting};
@@ -10,7 +11,7 @@ fn unpack(name: &str) -> Waiting {
     Waiting::Extract {
         archives: vec![PathBuf::from(name)],
         side: PanelSide::Left,
-        identities: Vec::new(),
+        identities: QueuedIdentities::known(Vec::new()),
     }
 }
 
