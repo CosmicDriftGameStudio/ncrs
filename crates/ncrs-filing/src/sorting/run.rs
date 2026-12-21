@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 
 use ncrs_fs::archive::is_device_name;
 use ncrs_fs::transfer::Progress;
-use ncrs_index::{BatchId, BatchKind, ContentHash, DocumentId, Index, TargetId, Transfer};
+use ncrs_index::{BatchId, BatchKind, ContentHash, DocumentId, Index, RuleId, TargetId, Transfer};
 use ncrs_intake::{
     has_lost_ending, hash_path, is_plain_literal, stays_below, LocationTransfer, SortSource,
 };
 
 use super::access::{text, SortingAccess};
-use super::plan_run::source_root;
+use super::plan_run::{source_root, RowPlace, RowState};
 use super::read_unknown::stamp_at;
 use super::ready::{TargetState, WaitReason};
 use crate::chat_work::remove_emptied_folders;
@@ -40,7 +40,58 @@ pub struct RunEntry {
     pub document: Option<DocumentId>,
     /// Below the folder of each target, with the file name. More than one
     /// place copies: the file itself then stays where it is.
-    pub places: Vec<(TargetId, PathBuf)>,
+    pub places: Vec<RunPlace>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunPlace {
+    pub target: TargetId,
+    pub relative: PathBuf,
+    /// The rule that filed it there; none for a place the user chose.
+    pub rule: Option<RuleId>,
+}
+
+impl RunPlace {
+    /// A place as it is to be filed, for a file the plan has in `state`. It
+    /// stays the rule's as long as target and folder are those the rule named;
+    /// only the file name may differ.
+    pub fn chosen(target: TargetId, relative: PathBuf, state: &RowState) -> Self {
+        let offered = match state {
+            RowState::Place(place) | RowState::NameTaken { place, .. } => {
+                std::slice::from_ref(place)
+            }
+            RowState::Several(places) => places.as_slice(),
+            _ => &[],
+        };
+        let same_target: Vec<&RowPlace> = offered
+            .iter()
+            .filter(|place| place.target == target)
+            .collect();
+        let rule = same_target
+            .iter()
+            .find(|place| place.relative == relative)
+            .or_else(|| {
+                same_target
+                    .iter()
+                    .find(|place| place.relative.parent() == relative.parent())
+            })
+            .map(|place| place.rule);
+        Self {
+            target,
+            relative,
+            rule,
+        }
+    }
+}
+
+impl From<&RowPlace> for RunPlace {
+    fn from(place: &RowPlace) -> Self {
+        Self {
+            target: place.target.clone(),
+            relative: place.relative.clone(),
+            rule: Some(place.rule),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -249,17 +300,17 @@ impl Job<'_> {
     }
 
     fn archive_move(&self, entry: &RunEntry) -> Option<ArchiveMove> {
-        let [(id, relative)] = entry.places.as_slice() else {
+        let [place] = entry.places.as_slice() else {
             return None;
         };
-        let folder = self.access.target(id)?.path;
+        let folder = self.access.target(&place.target)?.path;
         if self.transfer_of(entry) != Transfer::Move || !self.root.starts_with(&folder) {
             return None;
         }
         Some(ArchiveMove {
             from: entry.path.strip_prefix(&folder).ok()?.to_path_buf(),
             root: folder,
-            to: relative.clone(),
+            to: place.relative.clone(),
             hash: entry.hash,
         })
     }
@@ -296,11 +347,11 @@ impl Job<'_> {
         let known = self.known(entry)?;
         let transfer = self.transfer_of(entry);
         let mut places = Vec::with_capacity(entry.places.len());
-        for (target, relative) in &entry.places {
+        for place in &entry.places {
             places.push(PlaceReport {
-                target: target.clone(),
-                relative: relative.clone(),
-                outcome: self.place(entry, target, relative, transfer, known.as_ref())?,
+                target: place.target.clone(),
+                relative: place.relative.clone(),
+                outcome: self.place(entry, place, transfer, known.as_ref())?,
             });
         }
         let report = EntryReport {
@@ -347,11 +398,11 @@ impl Job<'_> {
     fn place(
         &mut self,
         entry: &RunEntry,
-        id: &TargetId,
-        relative: &Path,
+        place: &RunPlace,
         transfer: Transfer,
         known: Option<&Known>,
     ) -> Result<PlaceOutcome, String> {
+        let (id, relative) = (&place.target, place.relative.as_path());
         let is_allowed = self.request.source.targets.contains(id) && is_usable(relative);
         let (Some(target), true) = (self.access.target(id), is_allowed) else {
             return Ok(PlaceOutcome::BadPlace);
@@ -396,7 +447,13 @@ impl Job<'_> {
                     batch
                 }
             };
-            Ok((batch, run_one(index, batch, transfer, &places, &item)))
+            let outcome = run_one(index, batch, transfer, &places, &item).and_then(|done| {
+                if let Some(rule) = place.rule {
+                    index.set_journal_rule(batch, &item.to, rule)?;
+                }
+                Ok(done)
+            });
+            Ok((batch, outcome))
         })?;
         if open.is_none() {
             self.batches.push(Batch {
@@ -433,9 +490,9 @@ fn refused(entry: &RunEntry, outcome: &PlaceOutcome) -> EntryReport {
         places: entry
             .places
             .iter()
-            .map(|(target, relative)| PlaceReport {
-                target: target.clone(),
-                relative: relative.clone(),
+            .map(|place| PlaceReport {
+                target: place.target.clone(),
+                relative: place.relative.clone(),
                 outcome: outcome.clone(),
             })
             .collect(),

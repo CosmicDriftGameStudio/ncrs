@@ -324,7 +324,7 @@ fn a_place_typed_by_hand_that_leaves_the_target_is_refused() {
     let plan = setup.plan(&source);
     for (target, place) in [("t1", "../a.txt"), ("t1", "CON.txt"), ("t2", "Fine/a.txt")] {
         let mut request = request_of(&source, &plan);
-        request.entries[0].places = vec![(id(target), PathBuf::from(place))];
+        request.entries[0].places = vec![typed(target, place)];
         let report = run(&setup.access, &request, &mut Counting).unwrap();
         assert_eq!(
             report.entries[0].places[0].outcome,
@@ -336,7 +336,7 @@ fn a_place_typed_by_hand_that_leaves_the_target_is_refused() {
     assert!(path.exists());
 
     let mut request = request_of(&source, &plan);
-    request.entries[0].places = vec![(id("t1"), Path::new("Mine").join("b.txt"))];
+    request.entries[0].places = vec![typed("t1", Path::new("Mine").join("b.txt"))];
     run(&setup.access, &request, &mut Counting).unwrap();
     assert!(setup.path("T1/Mine/b.txt").exists());
 }

@@ -56,6 +56,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("migrations/048_mail_sync_since.sql"),
     include_str!("migrations/049_mail_thread_references.sql"),
     include_str!("migrations/050_batch_answers_question.sql"),
+    include_str!("migrations/051_execution_item_rule.sql"),
 ];
 
 /// All pending steps run in one transaction together with the bump of
@@ -325,5 +326,26 @@ mod tests {
             })
             .unwrap();
         assert_eq!(answers, 0);
+    }
+
+    #[test]
+    fn an_item_journaled_before_the_rule_step_names_no_rule() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let before = steps_before(include_str!("migrations/051_execution_item_rule.sql"));
+        run_migrations(&mut conn, before).unwrap();
+        conn.execute_batch(
+            "INSERT INTO execution_batch (id, kind, started_at) VALUES (1, 'hermes', 5);
+             INSERT INTO execution_item
+                 (batch_id, seq, from_path, to_path, hash, duplicate, state)
+             VALUES (1, 0, '/a', '/b', zeroblob(32), 0, 'moved');",
+        )
+        .unwrap();
+
+        run_migrations(&mut conn, MIGRATIONS).unwrap();
+
+        let rule: Option<i64> = conn
+            .query_row("SELECT rule_id FROM execution_item", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(rule, None);
     }
 }

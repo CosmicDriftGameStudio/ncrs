@@ -9,7 +9,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use ncrs_filing::chat_work::ReadProgress;
-use ncrs_filing::sorting::{PlanRow, ReadProblem, RowPlace, RowState, RunEntry, WaitReason};
+use ncrs_filing::sorting::{
+    PlanRow, ReadProblem, RowPlace, RowState, RunEntry, RunPlace, WaitReason,
+};
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::{ContentHash, DocumentId, RuleId, TargetId};
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource, SortTarget};
@@ -262,7 +264,11 @@ impl Session {
                     path: row.path.clone(),
                     hash: row.hash?,
                     document: row.document,
-                    places: places.into_owned(),
+                    places: places
+                        .into_owned()
+                        .into_iter()
+                        .map(|(target, relative)| RunPlace::chosen(target, relative, &row.state))
+                        .collect(),
                 })
             })
             .collect()

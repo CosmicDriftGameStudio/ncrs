@@ -200,6 +200,12 @@ impl RulesPage {
         self.form.is_some() || self.confirming_delete
     }
 
+    /// Reading the rules again ends a change that runs and the delete question,
+    /// so neither may be up.
+    pub fn can_be_read_again(&self) -> bool {
+        !self.busy && !self.confirming_delete
+    }
+
     /// The list takes no change while a change runs.
     fn list_is_locked(&self) -> bool {
         self.busy

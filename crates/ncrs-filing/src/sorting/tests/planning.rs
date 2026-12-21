@@ -160,7 +160,7 @@ fn a_target_below_the_source_is_left_out_and_still_filed_into() {
             path: setup.path("Q1/Sorted/old.txt"),
             hash: ncrs_intake::hash_path(&setup.path("Q1/Sorted/old.txt")).unwrap(),
             document: None,
-            places: vec![(id("inner"), PathBuf::from("Acme/A9.txt"))],
+            places: vec![typed("inner", "Acme/A9.txt")],
         }],
         ..request_of(&source, &plan)
     };

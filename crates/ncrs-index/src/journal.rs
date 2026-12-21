@@ -9,7 +9,7 @@ use rusqlite::{params, OptionalExtension as _};
 
 use crate::error::IndexError;
 use crate::index::Index;
-use crate::model::{corrupt, hash_from_column, BatchId, ContentHash, DocumentId};
+use crate::model::{corrupt, hash_from_column, BatchId, ContentHash, DocumentId, RuleId};
 
 /// Paths asked in one query, well below the limit of variables of SQLite.
 const FILED_LOOKUP_CHUNK: usize = 500;
@@ -387,6 +387,23 @@ impl Index {
             ],
         )?;
         Ok(seq)
+    }
+
+    /// Records the rule that gave the newest item going to `to` its place. A
+    /// rule deleted since the plan was made is not recorded.
+    pub fn set_journal_rule(
+        &self,
+        batch: BatchId,
+        to: &Path,
+        rule: RuleId,
+    ) -> Result<(), IndexError> {
+        self.connection().execute(
+            "UPDATE execution_item SET rule_id = (SELECT id FROM rule WHERE id = ?3)
+             WHERE batch_id = ?1 AND seq =
+                 (SELECT max(seq) FROM execution_item WHERE batch_id = ?1 AND to_path = ?2)",
+            params![batch.get(), utf8(to)?, rule.get()],
+        )?;
+        Ok(())
     }
 
     pub fn set_journal_state(

@@ -597,6 +597,18 @@ pub fn reload(hermes: &mut Hermes) -> Task<Message> {
     run_rules_load(hermes)
 }
 
+/// A run or an undo changed what the rules have filed: the open page counts again.
+pub fn count_again(hermes: &mut Hermes) -> Task<Message> {
+    if !hermes
+        .rules
+        .as_ref()
+        .is_some_and(RulesPage::can_be_read_again)
+    {
+        return Task::none();
+    }
+    run_rules_load(hermes)
+}
+
 fn run_rules_load(hermes: &mut Hermes) -> Task<Message> {
     let generation = hermes.rules_generation;
     let Some(access) = rules_access(hermes) else {

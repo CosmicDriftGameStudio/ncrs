@@ -972,3 +972,5 @@ fn the_first_escape_closes_an_open_question_even_after_the_bar_had_the_keys() {
     send(&mut state, Message::QuestionLeave, &ctx);
     assert!(!question_is_open(&state));
 }
+
+mod run_rules;

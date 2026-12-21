@@ -14,7 +14,7 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_index::BatchId;
 use ncrs_ui_kit::focus::release_focus;
 
-use super::{hermes_file, lifecycle};
+use super::{hermes_file, lifecycle, rules};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::documents_facts::run_facts;
@@ -282,7 +282,7 @@ pub fn update(
                 ))),
             }
             actions.push(Action::ReloadPanels);
-            load(hermes, ctx)
+            Task::batch([load(hermes, ctx), rules::count_again(hermes)])
         }
         SortingMessage::Written(result) => written(hermes, *result, ctx, actions),
         SortingMessage::Enter if keyboard_is_on_add_target(hermes) => {
