@@ -208,6 +208,17 @@ try {
     $backendsSrc = Join-Path $srcDir 'backends'
     $manifestPath = Join-Path $BinDir $ManifestName
     $listedNow = @($LibName)
+    # The Visual C++ runtime, for a Windows that lacks it; releases up to 2.0.6
+    # have none. One that another program put into a shared BinDir stays as it is.
+    $listedBefore = if (Test-Path $manifestPath) { @(Get-Content $manifestPath) } else { @() }
+    foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+        $dllSrc = Join-Path $srcDir $dll
+        $dllDst = Join-Path $BinDir $dll
+        if (-not (Test-Path $dllSrc)) { continue }
+        if ((Test-Path $dllDst) -and $listedBefore -notcontains $dll) { continue }
+        Copy-Item $dllSrc $dllDst -Force
+        $listedNow += $dll
+    }
     if (Test-Path $backendsSrc) {
         foreach ($dll in 'llama.dll', 'ggml.dll', 'ggml-base.dll') {
             $dllSrc = Join-Path $srcDir $dll

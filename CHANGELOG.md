@@ -4,6 +4,21 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Windows: ncrs did not start on a Windows without the Microsoft Visual C++
+  runtime. The archives now carry it, and the install script puts it next to
+  `ncrs.exe`.
+- Hermes: after you answered a single question about a watched folder, files
+  that had come before the answer and were not read yet stayed where they were.
+  They are filed by themselves again.
+- Deleting and "Extract here" while another job runs no longer freeze the window
+  on a network drive that does not answer.
+- An archive ncrs itself changes is still unpacked when one panel shows it
+  through a linked folder.
+
 ## [2.0.6] — 2026-12-16
 
 ### Fixed

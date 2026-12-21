@@ -29,6 +29,10 @@
 # and carry the libraries next to the binary and the backends/ folder; the other
 # targets link llama.cpp in and must not get it.
 #
+# Windows archives also carry the Visual C++ runtime, which a fresh Windows does
+# not have. It comes from the folder of the Visual Studio that built the binary,
+# named by VCToolsRedistDir (set in an MSVC environment).
+#
 # <pdfium-dir> is what scripts/fetch-pdfium.sh unpacked. archive and app end
 # with a layout check that lists the result and fails when the binary or the
 # library is missing.
@@ -143,6 +147,22 @@ llama_vulkan_module_for() {
   esac
 }
 
+# The Visual C++ runtime the binary and the llama.cpp libraries import; the CI
+# start test fails when one of them imports another part of it.
+MSVC_RUNTIME="msvcp140.dll vcruntime140.dll vcruntime140_1.dll"
+
+# The folder of the redistributable x64 runtime below $VCToolsRedistDir.
+msvc_runtime_dir() {
+  local redist="${VCToolsRedistDir:-}" found
+  [[ -n "$redist" ]] || { echo "error: VCToolsRedistDir is not set; run in an MSVC environment" >&2; return 1; }
+  redist="${redist//\\//}"
+  for found in "${redist%/}"/x64/Microsoft.VC*.CRT; do
+    [[ -d "$found" ]] && { echo "$found"; return 0; }
+  done
+  echo "error: no x64/Microsoft.VC*.CRT in $redist" >&2
+  return 1
+}
+
 parse_licenses_option() {
   licenses=""
   if [[ "$#" -eq 0 ]]; then
@@ -218,6 +238,14 @@ package_archive() {
       local icon_size
       for icon_size in $ICON_SIZES; do
         expected+=("share/icons/hicolor/${icon_size}x${icon_size}/apps/ncrs.png")
+      done
+      ;;
+    *-windows-*)
+      local runtime_dir runtime_library
+      runtime_dir="$(msvc_runtime_dir)"
+      for runtime_library in $MSVC_RUNTIME; do
+        cp "$runtime_dir/$runtime_library" "$stage/$runtime_library"
+        expected+=("$runtime_library")
       done
       ;;
   esac

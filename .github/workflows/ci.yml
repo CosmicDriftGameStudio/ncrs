@@ -773,6 +773,14 @@ jobs:
             Write-Host "== $file"
             dumpbin /nologo /dependents $file | Select-String '\.dll' | Out-String | Write-Host
           }
+          # A fresh Windows has no Visual C++ runtime, so every part of it that
+          # a shipped file imports must be in the archive.
+          foreach ($file in $shipped) {
+            dumpbin /nologo /dependents $file | Select-String '^\s+((vcruntime|msvcp|vcomp|concrt)\w*\.dll)\s*$' | ForEach-Object {
+              $needed = $_.Matches[0].Groups[1].Value
+              if (-not (Test-Path (Join-Path $dir $needed))) { throw "$file imports $needed, which the archive lacks" }
+            }
+          }
           # Every shipped file that imports vulkan-1.dll must take its imports
           # from System32 only (DependentLoadFlags 0x800, set at build time).
           $vulkanUsers = 0
@@ -803,8 +811,18 @@ jobs:
             }
             Write-Host "loaded $module"
           }
-          $output = (& $exe --check-ai (Join-Path $env:GITHUB_WORKSPACE '.ai-models') 2>&1 | Out-String)
-          $code = $LASTEXITCODE
+          # The runner has the runtime in System32. Out of the way for the start,
+          # so the app runs as on a Windows without it.
+          $runtime = @(Get-ChildItem "$env:SystemRoot\System32\*" -Include 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')
+          if ($runtime.Count -eq 0) { throw 'no Visual C++ runtime in System32, so there is nothing to move away' }
+          try {
+            $runtime | ForEach-Object { Rename-Item $_.FullName "$($_.Name).away" -ErrorAction Stop }
+            $output = (& $exe --check-ai (Join-Path $env:GITHUB_WORKSPACE '.ai-models') 2>&1 | Out-String)
+            $code = $LASTEXITCODE
+          } finally {
+            $runtime | Where-Object { Test-Path "$($_.FullName).away" } |
+              ForEach-Object { Rename-Item "$($_.FullName).away" $_.Name }
+          }
           Write-Host $output
           if ($code -ne 0) { throw "ncrs --check-ai exited with $code" }
           if ($output -notmatch '(?m)^ai compute: CPU\s*$') { throw 'the model did not run on the CPU fallback' }
