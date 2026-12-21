@@ -12,6 +12,12 @@ updates:
       # One PR for the patch line rather than fifteen for one icd bump.
       cargo-minor:
         update-types: [minor, patch]
+    ignore:
+      # zbus 6 has no blocking API, which ncrs-handoff uses, and the keyring's
+      # Secret Service store stays on zbus 5, so both would ship. Remove this
+      # once the keyring moves.
+      - dependency-name: zbus
+        update-types: [version-update:semver-major]
 
   - package-ecosystem: github-actions
     directories:
