@@ -13,7 +13,9 @@ use super::plan_run::{
     filter_of, plan_watched, source_root, PlanFiles, PlanRequest, RowPlace, RowState,
 };
 use super::read_unknown::ReadUnknown;
-use super::run::{close_question, run_as, RunEntry, RunError, RunRequest, RunStart, SortReport};
+use super::run::{
+    close_question, run_as, RunEntry, RunError, RunPlace, RunRequest, RunStart, SortReport,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
@@ -97,6 +99,22 @@ pub fn answer<P: Progress>(
         .with_index(|index| index.document(document).map_err(text))
         .map_err(RunError::Index)?
         .ok_or_else(|| RunError::Index("the document is gone".to_owned()))?;
+    // Only the rule's count hangs on this: a plan that cannot be made leaves
+    // the places without a rule, and the run tells what is wrong.
+    let offer = PlanRequest {
+        source: source.clone(),
+        files: PlanFiles::Listed(vec![found.path.clone()]),
+        read: ReadUnknown::No,
+    };
+    let rows = plan_watched(access, &offer).map_or_else(|_| Vec::new(), |plan| plan.rows);
+    let state = rows
+        .iter()
+        .find(|row| row.path == found.path)
+        .map_or(&RowState::NoRule, |row| &row.state);
+    let run_places = places
+        .into_iter()
+        .map(|(target, relative)| RunPlace::chosen(target, relative, state))
+        .collect();
     let request = RunRequest {
         name: name.to_owned(),
         source: source.clone(),
@@ -104,7 +122,7 @@ pub fn answer<P: Progress>(
             path: found.path,
             hash: found.hash,
             document: Some(document),
-            places,
+            places: run_places,
         }],
         transfer: source.transfer,
     };

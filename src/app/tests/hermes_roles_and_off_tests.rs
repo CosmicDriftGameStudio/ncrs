@@ -282,3 +282,79 @@ async fn the_open_filing_page_reads_its_history_again_after_a_run() {
         "still the history from before the run"
     );
 }
+
+/// An index whose one rule has filed one document.
+fn index_with_a_rule_that_filed(db_path: &Path) -> (ncrs_index::Index, ncrs_index::RuleId) {
+    use ncrs_index::{
+        BatchKind, Condition, ConditionKind, ContentHash, DocumentSource, JournalState,
+        NewDocument, NewJournalItem, RuleConditions, RuleSpec,
+    };
+    let hash = ContentHash([1; 32]);
+    let mut index = ncrs_index::Index::create_plain(db_path).unwrap();
+    let rule = index
+        .create_rule(&RuleSpec {
+            name: None,
+            conditions: RuleConditions::all_of(vec![Condition::new(
+                ConditionKind::Substring,
+                "Invoice",
+            )]),
+            extract_number: None,
+            extract_date: None,
+            extract_amount: None,
+            kind: None,
+            tags: std::collections::BTreeSet::new(),
+            filing_pattern: "Invoices".to_owned(),
+            confirmed: true,
+            enabled: true,
+        })
+        .unwrap();
+    let document = index
+        .insert_document(&NewDocument {
+            hash,
+            path: "scan.pdf".into(),
+            source: DocumentSource::Inbox,
+            received_at: chrono::DateTime::UNIX_EPOCH,
+            stamp: None,
+        })
+        .unwrap();
+    let batch = index.begin_batch(BatchKind::Hermes).unwrap();
+    let filed_as = Path::new("Invoices/scan.pdf");
+    index
+        .add_journal_item(
+            batch,
+            &NewJournalItem {
+                from: "scan.pdf".into(),
+                to: filed_as.into(),
+                hash,
+                document_id: Some(document),
+                duplicate: false,
+                state: JournalState::Moved,
+                reason: None,
+            },
+        )
+        .unwrap();
+    index.set_journal_rule(batch, filed_as, rule).unwrap();
+    (index, rule)
+}
+
+#[tokio::test]
+async fn the_open_filing_page_counts_again_what_its_rules_filed_after_a_run() {
+    let config = tempfile::tempdir().unwrap();
+    let (mut app, source) = with_a_folder_to_file(&config);
+    let (index, rule) = index_with_a_rule_that_filed(&config.path().join("index.db"));
+    app.hermes.filing = Some(FilingModule::in_phase_over_index(Phase::Ready, index));
+    let mut open_page = crate::rules_page::RulesPage::new();
+    open_page.loaded(Default::default());
+    app.hermes.rules = Some(open_page);
+
+    let finished = app.run_filing_action(moved_run(&source, 1));
+    drive(&mut app, finished).await;
+
+    let page = app.hermes.rules.as_ref().expect("the page stays open");
+    let counted: Vec<_> = page
+        .rows()
+        .iter()
+        .map(|listed| (listed.rule.id, listed.hits))
+        .collect();
+    assert_eq!(counted, [(rule, 1)]);
+}

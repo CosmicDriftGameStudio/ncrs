@@ -16,7 +16,7 @@ use super::plan_run::{
 };
 use super::read_unknown::ReadUnknown;
 use super::ready::{is_on_own_volume, source_is_mounted, WaitReason};
-use super::run::{run_as, RunEntry, RunError, RunRequest, RunStart, SortReport};
+use super::run::{run_as, RunEntry, RunError, RunPlace, RunRequest, RunStart, SortReport};
 use crate::execute::reconcile;
 use crate::reading_support::{walk_sorted, ReadError, ReadProgress};
 
@@ -320,10 +320,7 @@ fn step(index: &Index, source: &SortSource, row: &PlanRow) -> Result<Step, Strin
             path: row.path.clone(),
             hash,
             document: Some(id),
-            places: places
-                .iter()
-                .map(|place| (place.target.clone(), place.relative.clone()))
-                .collect(),
+            places: places.iter().map(RunPlace::from).collect(),
         })
     };
     let ask = |reason: ReviewReason| -> Result<Step, String> {

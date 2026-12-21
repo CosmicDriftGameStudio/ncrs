@@ -278,11 +278,19 @@ impl Index {
         Ok(changed > 0)
     }
 
-    /// Documents whose fields a rule has set, per rule; rules without hits are absent.
+    /// Documents a rule filed, per rule: those it has set a field on and those a
+    /// run moved or copied by it and did not take back, also when an undo had to
+    /// leave the file. Rules without hits are absent.
     pub fn rule_hits(&self) -> Result<HashMap<RuleId, u64>, IndexError> {
         let mut statement = self.connection().prepare(
-            "SELECT rule_id, COUNT(DISTINCT document_id) FROM document_field_origin
-             WHERE origin = 'rule' AND rule_id IS NOT NULL GROUP BY rule_id",
+            "SELECT rule_id, COUNT(DISTINCT document_id) FROM (
+                 SELECT rule_id, document_id FROM document_field_origin
+                 WHERE origin = 'rule' AND rule_id IS NOT NULL
+                 UNION ALL
+                 SELECT rule_id, document_id FROM execution_item
+                 WHERE state IN ('moved', 'undo_skipped')
+                     AND rule_id IS NOT NULL AND document_id IS NOT NULL
+             ) GROUP BY rule_id",
         )?;
         let hits = statement
             .query_map([], |row| {
@@ -801,6 +809,53 @@ mod tests {
         assert_eq!(hits.get(&a), Some(&2));
         assert_eq!(hits.get(&b), Some(&1));
         assert_eq!(hits.len(), 2);
+    }
+
+    #[test]
+    fn hits_count_the_documents_a_run_moved_by_a_rule_and_did_not_take_back() {
+        use crate::journal::{BatchKind, JournalState, NewJournalItem};
+        use crate::model::{ContentHash, DocumentFields, DocumentId, FieldOrigin};
+        use crate::test_support::new_document;
+
+        let (_dir, mut index) = encrypted_index();
+        let [a, b, c] = three_rules(&mut index);
+        let moved = index.insert_document(&new_document(1)).unwrap();
+        let undone = index.insert_document(&new_document(2)).unwrap();
+        let skipped = index.insert_document(&new_document(3)).unwrap();
+        let batch = index.begin_batch(BatchKind::Hermes).unwrap();
+        let journal = |document: DocumentId, to: &str, state: JournalState, rule: RuleId| {
+            let item = NewJournalItem {
+                from: "/inbox/file".into(),
+                to: to.into(),
+                hash: ContentHash([1; 32]),
+                document_id: Some(document),
+                duplicate: false,
+                state,
+                reason: None,
+            };
+            index.add_journal_item(batch, &item).unwrap();
+            index
+                .set_journal_rule(batch, std::path::Path::new(to), rule)
+                .unwrap();
+        };
+        journal(moved, "/a/one", JournalState::Moved, a);
+        journal(moved, "/a/two", JournalState::Moved, a);
+        journal(undone, "/a/three", JournalState::Undone, b);
+        journal(skipped, "/a/four", JournalState::Skipped, c);
+        journal(undone, "/a/five", JournalState::UndoSkipped, c);
+        let fields = DocumentFields {
+            sender: Some("Company A".to_owned()),
+            ..DocumentFields::default()
+        };
+        index
+            .set_document_fields(moved, &fields, |_| FieldOrigin::Rule(Some(a)))
+            .unwrap();
+
+        let hits = index.rule_hits().unwrap();
+
+        assert_eq!(hits.get(&a), Some(&1));
+        assert_eq!(hits.get(&b), None, "taken back");
+        assert_eq!(hits.get(&c), Some(&1), "the undo left the file");
     }
 
     #[test]

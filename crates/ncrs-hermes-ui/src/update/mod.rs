@@ -302,14 +302,16 @@ pub fn continuous_filed(
     (runs_changed(hermes, ctx), actions)
 }
 
-/// A run is over: the open page that lists runs reads them again.
-pub fn runs_changed(hermes: &Hermes, ctx: &Ctx<'_>) -> Task<Message> {
+/// A run is over: the open page that lists runs reads them again, and what the
+/// rules have filed with them.
+pub fn runs_changed(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
     let history = hermes.sorting.as_ref().map(|_| sorting::load(hermes, ctx));
     let activity = hermes
         .activity
         .as_ref()
         .and_then(|_| activity::read(hermes));
-    Task::batch(history.into_iter().chain(activity))
+    let counts = rules::count_again(hermes);
+    Task::batch(history.into_iter().chain(activity).chain([counts]))
 }
 
 pub fn update_hermes_column(

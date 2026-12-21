@@ -18,6 +18,11 @@ All notable changes to this project are documented here. The format follows
   on a network drive that does not answer.
 - An archive ncrs itself changes is still unpacked when one panel shows it
   through a linked folder.
+- Hermes: a rule kept saying "0 filed" after a run had filed files by it. It now
+  counts them, and an undo takes them off again. Runs from before this version
+  are not counted, because they did not record their rule.
+- `Esc` in a text field of a Hermes dialog only left the field, and a second one
+  was needed to close the dialog. One is enough now.
 
 ## [2.0.6] — 2026-12-16
 

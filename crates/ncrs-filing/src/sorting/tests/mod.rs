@@ -16,6 +16,7 @@ mod filing;
 mod mail;
 mod mail_suggest;
 mod planning;
+mod rule_hits;
 mod suggest;
 mod watching;
 
@@ -76,10 +77,7 @@ fn request_of(source: &SortSource, plan: &SortPlan) -> RunRequest {
                 path: row.path.clone(),
                 hash: row.hash?,
                 document: row.document,
-                places: places
-                    .iter()
-                    .map(|place| (place.target.clone(), place.relative.clone()))
-                    .collect(),
+                places: places.iter().map(RunPlace::from).collect(),
             })
         })
         .collect();
@@ -88,6 +86,15 @@ fn request_of(source: &SortSource, plan: &SortPlan) -> RunRequest {
         source: source.clone(),
         entries,
         transfer: source.transfer,
+    }
+}
+
+/// A place typed in, which no rule named.
+fn typed(target: &str, relative: impl Into<PathBuf>) -> RunPlace {
+    RunPlace {
+        target: id(target),
+        relative: relative.into(),
+        rule: None,
     }
 }
 
