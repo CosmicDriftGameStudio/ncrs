@@ -55,6 +55,7 @@ pub const MIGRATIONS: &[&str] = &[
     include_str!("migrations/047_mail_learning.sql"),
     include_str!("migrations/048_mail_sync_since.sql"),
     include_str!("migrations/049_mail_thread_references.sql"),
+    include_str!("migrations/050_batch_answers_question.sql"),
 ];
 
 /// All pending steps run in one transaction together with the bump of
@@ -306,5 +307,23 @@ mod tests {
             )
             .unwrap();
         assert_eq!(chain, None);
+    }
+
+    #[test]
+    fn a_batch_recorded_before_the_answer_step_answers_no_question() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let before = steps_before(include_str!("migrations/050_batch_answers_question.sql"));
+        run_migrations(&mut conn, before).unwrap();
+        conn.execute_batch("INSERT INTO execution_batch (kind, started_at) VALUES ('hermes', 5);")
+            .unwrap();
+
+        run_migrations(&mut conn, MIGRATIONS).unwrap();
+
+        let answers: i64 = conn
+            .query_row("SELECT answers_question FROM execution_batch", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(answers, 0);
     }
 }

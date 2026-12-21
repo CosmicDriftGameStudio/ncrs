@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ncrs_fs::transfer::Progress;
-use ncrs_index::{BatchKind, DocumentStatus, FileStamp, Index, ReviewReason, TargetId};
+use ncrs_index::{DocumentStatus, FileStamp, Index, ReviewReason, TargetId};
 use ncrs_intake::{OnNoText, OnSeveralTargets, SortSource};
 
 use super::access::{text, SortingAccess};
@@ -16,7 +16,7 @@ use super::plan_run::{
 };
 use super::read_unknown::ReadUnknown;
 use super::ready::{is_on_own_volume, source_is_mounted, WaitReason};
-use super::run::{run_as, RunEntry, RunError, RunRequest, SortReport};
+use super::run::{run_as, RunEntry, RunError, RunRequest, RunStart, SortReport};
 use crate::execute::reconcile;
 use crate::reading_support::{walk_sorted, ReadError, ReadProgress};
 
@@ -199,7 +199,7 @@ pub fn watch_with<P: Progress>(
         entries,
         transfer: source.transfer,
     };
-    match run_as(access, &run_request, BatchKind::Filing, progress) {
+    match run_as(access, &run_request, RunStart::Watcher, progress) {
         Ok(run) => Ok(WatchedReport::Done { run, asked }),
         Err(RunError::Waiting(targets)) => Ok(WatchedReport::Waiting(targets)),
         Err(RunError::Source(err)) => Ok(waiting(err)),

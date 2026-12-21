@@ -126,14 +126,31 @@ pub fn run<P: Progress>(
     request: &RunRequest,
     progress: &mut P,
 ) -> Result<SortReport, RunError> {
-    run_as(access, request, BatchKind::Hermes, progress)
+    run_as(access, request, RunStart::Plan, progress)
 }
 
-/// `run`, shown in the history as `kind`.
-pub fn run_as<P: Progress>(
+/// What started a run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::sorting) enum RunStart {
+    Plan,
+    Answer,
+    Watcher,
+}
+
+impl RunStart {
+    /// How the history shows the run.
+    fn batch_kind(self) -> BatchKind {
+        match self {
+            Self::Plan | Self::Answer => BatchKind::Hermes,
+            Self::Watcher => BatchKind::Filing,
+        }
+    }
+}
+
+pub(in crate::sorting) fn run_as<P: Progress>(
     access: &SortingAccess,
     request: &RunRequest,
-    kind: BatchKind,
+    start: RunStart,
     progress: &mut P,
 ) -> Result<SortReport, RunError> {
     let _work = access.index_work.begin();
@@ -145,7 +162,7 @@ pub fn run_as<P: Progress>(
     let mut job = Job {
         access,
         request,
-        kind,
+        start,
         root: &root,
         nested: access.targets_below(&root),
         batches: Vec::new(),
@@ -166,7 +183,7 @@ struct Batch {
 struct Job<'a> {
     access: &'a SortingAccess,
     request: &'a RunRequest,
-    kind: BatchKind,
+    start: RunStart,
     root: &'a Path,
     /// Targets below the source: no file comes out of one.
     nested: Vec<PathBuf>,
@@ -369,9 +386,13 @@ impl Job<'_> {
                 Some(batch) => batch,
                 None => {
                     let name = &self.request.name;
+                    let kind = self.start.batch_kind();
                     let batch =
-                        open_run_batch(index, self.kind, name, transfer, &places).map_err(text)?;
+                        open_run_batch(index, kind, name, transfer, &places).map_err(text)?;
                     index.join_run(batch, run.unwrap_or(batch)).map_err(text)?;
+                    if self.start == RunStart::Answer {
+                        index.mark_as_answer(batch).map_err(text)?;
+                    }
                     batch
                 }
             };

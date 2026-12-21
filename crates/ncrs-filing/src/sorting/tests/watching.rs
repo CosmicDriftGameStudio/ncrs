@@ -127,6 +127,75 @@ fn what_came_after_the_last_confirmed_run_is_filed_even_before_watching() {
 }
 
 #[test]
+fn an_answered_question_does_not_make_an_unread_file_old() {
+    let setup = Setup::new();
+    setup.rule("t1", "acme", "Acme/{number}");
+    setup.rule("t1", "zorg", "Zorg/{number}");
+    setup.rule("t2", "zorg", "Both/{number}");
+    let source = setup.source("Q1", &["t1", "t2"]);
+    let left_behind = setup.write("Q1/old.txt", "acme Ref A1");
+    let confirmed = setup.write("Q1/confirmed.txt", "acme Ref A2");
+    let mut request = request_of(&source, &setup.plan(&source));
+    request.entries.retain(|entry| entry.path == confirmed);
+    run(&setup.access, &request, &mut Counting).unwrap();
+    setup.index(|index| {
+        index
+            .connection()
+            .execute_batch("UPDATE execution_batch SET started_at = started_at - 300")
+            .unwrap();
+    });
+    setup.write_at("Q1/ambiguous.txt", "zorg Ref B1", 60);
+    let watch = || {
+        setup.watch_volume(
+            &source,
+            Volume {
+                is_mounted: |_: &Path| true,
+                is_own: |_: &Path| Some(false),
+            },
+        )
+    };
+    let look = || {
+        setup.plan(&source);
+        watch()
+    };
+    assert_eq!(look(), WatchedReport::BacklogRecorded { files: 2 });
+    assert_eq!(asked(&look()), 1);
+
+    let late = setup.write_at("Q1/read_later.txt", "acme Ref A4", 60);
+    let stock = [&left_behind, &late].map(|path| {
+        let metadata = path.metadata().unwrap();
+        let stamp = FileStamp {
+            size: metadata.len(),
+            mtime: metadata.modified().unwrap(),
+        };
+        (path.clone(), stamp)
+    });
+    setup.index_mut(|index| {
+        index
+            .set_source_backlog(&source.path, &stock, Some(false))
+            .unwrap();
+    });
+    let question = open_questions(&setup.access, &source).unwrap().remove(0);
+    let report = answer(
+        &setup.access,
+        &source,
+        question.document,
+        vec![(id("t1"), PathBuf::from("Zorg/B1.txt"))],
+        "answered",
+        &mut Counting,
+    )
+    .unwrap();
+    assert_eq!(report.done(), 1);
+    let batch = report.run.unwrap();
+    let kind = setup.index(|index| index.batch_info(batch).unwrap().unwrap().kind);
+    assert_eq!(kind, BatchKind::Hermes);
+
+    assert_eq!(filed(&look()), 1);
+    assert!(left_behind.exists() && !late.exists());
+    assert!(setup.path("T1/Acme/A4.txt").exists());
+}
+
+#[test]
 fn a_file_the_user_deselected_stays_when_only_its_time_is_set_anew() {
     let setup = Setup::new();
     setup.rule("t1", "acme", "Acme/{number}");
