@@ -425,6 +425,7 @@ impl Job<'_> {
             expected_hash: entry.hash,
             document_id: known.map(|found| found.document),
             duplicate: known.is_some_and(|found| found.duplicate),
+            rule: place.rule,
         };
         let open = self
             .batches
@@ -447,13 +448,7 @@ impl Job<'_> {
                     batch
                 }
             };
-            let outcome = run_one(index, batch, transfer, &places, &item).and_then(|done| {
-                if let Some(rule) = place.rule {
-                    index.set_journal_rule(batch, &item.to, rule)?;
-                }
-                Ok(done)
-            });
-            Ok((batch, outcome))
+            Ok((batch, run_one(index, batch, transfer, &places, &item)))
         })?;
         if open.is_none() {
             self.batches.push(Batch {

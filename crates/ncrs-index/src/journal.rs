@@ -145,6 +145,8 @@ pub struct NewJournalItem {
     pub document_id: Option<DocumentId>,
     /// A copy recorded in `duplicate_path`, not the document's own file.
     pub duplicate: bool,
+    /// The rule that gave the file its place. One deleted since is not recorded.
+    pub rule: Option<RuleId>,
     pub state: JournalState,
     pub reason: Option<String>,
 }
@@ -372,8 +374,9 @@ impl Index {
         )?;
         self.connection().execute(
             "INSERT INTO execution_item
-                 (batch_id, seq, from_path, to_path, hash, document_id, duplicate, state, reason)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 (batch_id, seq, from_path, to_path, hash, document_id, duplicate, state, reason,
+                  rule_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, (SELECT id FROM rule WHERE id = ?10))",
             params![
                 batch.get(),
                 seq,
@@ -383,27 +386,11 @@ impl Index {
                 item.document_id.map(DocumentId::get),
                 item.duplicate,
                 item.state.as_str(),
-                item.reason
+                item.reason,
+                item.rule.map(RuleId::get)
             ],
         )?;
         Ok(seq)
-    }
-
-    /// Records the rule that gave the newest item going to `to` its place. A
-    /// rule deleted since the plan was made is not recorded.
-    pub fn set_journal_rule(
-        &self,
-        batch: BatchId,
-        to: &Path,
-        rule: RuleId,
-    ) -> Result<(), IndexError> {
-        self.connection().execute(
-            "UPDATE execution_item SET rule_id = (SELECT id FROM rule WHERE id = ?3)
-             WHERE batch_id = ?1 AND seq =
-                 (SELECT max(seq) FROM execution_item WHERE batch_id = ?1 AND to_path = ?2)",
-            params![batch.get(), utf8(to)?, rule.get()],
-        )?;
-        Ok(())
     }
 
     pub fn set_journal_state(
@@ -690,6 +677,7 @@ mod tests {
             hash: ContentHash([seed; 32]),
             document_id: None,
             duplicate: false,
+            rule: None,
             state: JournalState::Pending,
             reason: None,
         }

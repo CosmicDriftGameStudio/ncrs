@@ -310,6 +310,7 @@ fn reconcile_takes_a_trashed_item_as_done_and_an_untouched_one_as_interrupted() 
                         expected_hash: item.expected_hash,
                         document_id: None,
                         duplicate: false,
+                        rule: None,
                     },
                     JournalState::Pending,
                     None,

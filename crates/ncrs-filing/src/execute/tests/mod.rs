@@ -51,6 +51,7 @@ impl Setup {
             expected_hash: hash,
             document_id: Some(id),
             duplicate: false,
+            rule: None,
         }
     }
 
@@ -116,6 +117,7 @@ fn a_duplicate_copy_changes_its_duplicate_path_and_the_keeper_stays() {
         expected_hash: keeper.expected_hash,
         document_id: Some(id),
         duplicate: true,
+        rule: None,
     };
 
     let report = setup.run(std::slice::from_ref(&item));
@@ -764,6 +766,7 @@ fn a_new_name_that_differs_only_in_case_renames_the_file_where_the_file_system_d
         from,
         document_id: None,
         duplicate: false,
+        rule: None,
     };
 
     let report = setup.run(std::slice::from_ref(&item));

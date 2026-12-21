@@ -1,6 +1,7 @@
 //! The messages of the Hermes pages. A view sends [`Message`]; the app passes
 //! each variant on as its own message of the same name.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 
 use ncrs_config::file_list_tags::{TagExceptions, TagGroup};
@@ -342,6 +343,11 @@ pub enum RulesMessage {
     Loaded {
         generation: u64,
         result: Result<RulesLoad, String>,
+    },
+    /// What each rule has filed, read again after a run or an undo.
+    Counted {
+        generation: u64,
+        result: Result<HashMap<RuleId, u64>, String>,
     },
     /// A rule of mail was confirmed `oks` times in a row without a change:
     /// asks whether it may run by itself from now on. Questions queue.

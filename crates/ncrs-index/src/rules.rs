@@ -830,13 +830,11 @@ mod tests {
                 hash: ContentHash([1; 32]),
                 document_id: Some(document),
                 duplicate: false,
+                rule: Some(rule),
                 state,
                 reason: None,
             };
             index.add_journal_item(batch, &item).unwrap();
-            index
-                .set_journal_rule(batch, std::path::Path::new(to), rule)
-                .unwrap();
         };
         journal(moved, "/a/one", JournalState::Moved, a);
         journal(moved, "/a/two", JournalState::Moved, a);

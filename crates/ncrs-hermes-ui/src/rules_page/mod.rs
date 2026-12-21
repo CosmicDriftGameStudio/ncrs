@@ -3,7 +3,7 @@
 //! shown as. No widgets and no tasks; the Hermes UI state owns it and changes it from
 //! `update`, the views are `ui::targets` and `ui::rules`.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use ncrs_index::{
@@ -200,12 +200,6 @@ impl RulesPage {
         self.form.is_some() || self.confirming_delete
     }
 
-    /// Reading the rules again ends a change that runs and the delete question,
-    /// so neither may be up.
-    pub fn can_be_read_again(&self) -> bool {
-        !self.busy && !self.confirming_delete
-    }
-
     /// The list takes no change while a change runs.
     fn list_is_locked(&self) -> bool {
         self.busy
@@ -286,6 +280,14 @@ impl RulesPage {
         self.busy = false;
         self.confirming_delete = false;
         self.problem = None;
+    }
+
+    /// New numbers for the rules listed. Nothing else changes: this comes after
+    /// a run in the background, while a question may be up or a change under way.
+    pub fn counted(&mut self, hits: &HashMap<RuleId, u64>) {
+        for row in &mut self.rows {
+            row.hits = hits.get(&row.rule.id).copied().unwrap_or(0);
+        }
     }
 
     pub fn failed(&mut self, detail: String) {

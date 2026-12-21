@@ -74,6 +74,7 @@ fn an_index_put_into_the_slot_has_its_interrupted_move_settled_first() {
                 hash: ncrs_intake::hash_path(&source).unwrap(),
                 document_id: None,
                 duplicate: false,
+                rule: None,
                 state: JournalState::Pending,
                 reason: None,
             },

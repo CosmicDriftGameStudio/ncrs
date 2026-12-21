@@ -95,6 +95,7 @@ mod tests {
                     hash: ContentHash([1; 32]),
                     document_id: None,
                     duplicate: false,
+                    rule: None,
                     state: JournalState::Pending,
                     reason: None,
                 },

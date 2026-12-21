@@ -91,6 +91,7 @@ impl Setup {
                 .fold(self.archive(), |folder, part| folder.join(part)),
             document_id: None,
             duplicate: false,
+            rule: None,
         }
     }
 

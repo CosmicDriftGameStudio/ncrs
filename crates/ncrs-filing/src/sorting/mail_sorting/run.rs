@@ -494,6 +494,7 @@ impl Job<'_> {
             // The staged file goes away: the index must not take it for the
             // place of the document, nor the undo ask for it.
             duplicate: true,
+            rule: None,
         };
         // The undo takes the batches back last to first: after a replacement the new file
         // has a batch of its own that is newer than the one that holds the old file's trash.
