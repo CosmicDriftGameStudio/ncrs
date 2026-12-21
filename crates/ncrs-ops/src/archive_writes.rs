@@ -72,18 +72,23 @@ fn landing_paths(
         .collect()
 }
 
-/// Whether one of `writes` is `archive`, holds it or lies inside it, as the paths are given or
-/// with links resolved. Reads the disk, so it can hang on a network mount.
+/// `writes` as they are given and with links resolved, for `is_written_by`. Reads the disk
+/// once per path, so it can hang on a network mount.
+pub fn with_real_paths(mut writes: Vec<PathBuf>) -> Vec<PathBuf> {
+    let real: Vec<PathBuf> = writes.iter().map(|write| resolved(write)).collect();
+    writes.extend(real);
+    writes
+}
+
+/// Whether one of `writes` (from `with_real_paths`) is `archive`, holds it or lies inside it.
+/// Resolves the links of `archive`, so it can hang on a network mount.
 pub fn is_written_by(writes: &[PathBuf], archive: &Path) -> bool {
     let overlaps =
         |write: &Path, asked: &Path| asked.starts_with(write) || write.starts_with(asked);
-    if writes.iter().any(|write| overlaps(write, archive)) {
-        return true;
-    }
     let real_archive = resolved(archive);
     writes
         .iter()
-        .any(|write| overlaps(&resolved(write), &real_archive))
+        .any(|write| overlaps(write, archive) || overlaps(write, &real_archive))
 }
 
 /// `path` with links resolved; of a path that does not exist yet, those of its folder.
@@ -109,7 +114,7 @@ mod tests {
     use crate::waiting::QueuedTransfer;
 
     fn written(ops: &Ops, archive: &Path) -> bool {
-        is_written_by(&ops.paths_being_written(), archive)
+        is_written_by(&with_real_paths(ops.paths_being_written()), archive)
     }
 
     fn waiting_copy(sources: &[&str], target: PathBuf) -> Ops {
