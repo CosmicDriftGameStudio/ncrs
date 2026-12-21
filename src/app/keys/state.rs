@@ -11,6 +11,11 @@ impl App {
         let search_open = self.search_has_keys() && !self.overlay_is_open();
         let job_running = state.job_running;
         let line_drag = self.line_drag_given_up();
+        let hermes_dialog = if state.top_modal() == Some(Modal::HermesDialog) {
+            state.hermes_dialog
+        } else {
+            HermesDialogKeys::Closed
+        };
         let mut input = self.input.lock();
         input.line_drag = line_drag;
         input.path_editing = state.path_editing;
@@ -28,6 +33,7 @@ impl App {
         input.transfer_dialog = state.transfer_dialog;
         input.permissions_dialog = state.permissions_dialog;
         input.batch_rename_dialog = state.batch_rename_dialog;
+        input.hermes_dialog = hermes_dialog;
         input.settings = self.settings_shown() && !self.blocking_overlay_is_open();
         input.tags_menu_key = input.settings
             && self

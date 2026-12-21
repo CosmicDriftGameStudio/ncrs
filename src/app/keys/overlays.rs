@@ -603,7 +603,7 @@ pub(in crate::app) fn filing_page_key(
 
 /// The dialog of Hermes on top takes every key. Typing, and Enter in a text
 /// field that answers it, never reach here.
-pub(in crate::app) fn hermes_dialog_key(
+pub fn hermes_dialog_key(
     dialog: HermesDialogKeys,
     key: &Key,
     key_modifiers: Modifiers,

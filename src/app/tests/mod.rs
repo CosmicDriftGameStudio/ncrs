@@ -140,6 +140,8 @@ mod about_tests;
 #[cfg(test)]
 mod config_reload_tests;
 #[cfg(test)]
+mod dialog_escape_tests;
+#[cfg(test)]
 mod grant_tests;
 #[cfg(test)]
 mod mail_panels_tests;

@@ -1,6 +1,7 @@
 //! The two input sources the keyboard route cannot see: the Option tap and the
 //! pointer.
 
+use crate::app::{hermes_dialog_key, HermesDialogKeys};
 use crate::messages::GitTabId;
 use crate::messages::MenuMessage;
 use crate::messages::OpsMessage;
@@ -87,6 +88,9 @@ pub struct InputState {
     pub permissions_dialog: bool,
     /// The batch rename dialog is up: Escape closes it, Enter renames.
     pub batch_rename_dialog: bool,
+    /// The dialog of Hermes on top of everything: a captured Escape closes it
+    /// as an uncaptured one does in the key routing.
+    pub hermes_dialog: HermesDialogKeys,
     /// The settings tab is up with nothing on top: Escape closes it, even from
     /// its search field, and an Option tap opens no menu.
     pub settings: bool,
@@ -145,9 +149,21 @@ pub struct InputState {
 impl InputState {
     /// The overlay Escape closes, first match wins: the order is the stacking
     /// order, so an overlay on top closes before the one below it.
-    fn closes_overlay(&self, key: &Key) -> Option<Message> {
+    fn closes_overlay(
+        &self,
+        key: &Key,
+        modifiers: Modifiers,
+        status: event::Status,
+    ) -> Option<Message> {
         if !matches!(key, Key::Named(Named::Escape)) {
             return None;
+        }
+        // Set only while it lies on top. An uncaptured Escape reaches it through
+        // the key routing; answering that here too would close two dialogs.
+        if status == event::Status::Captured {
+            if let Some(close) = hermes_dialog_key(self.hermes_dialog, key, modifiers) {
+                return Some(close);
+            }
         }
         [
             (
@@ -232,7 +248,7 @@ impl InputState {
                 // is a click elsewhere.
                 (status == event::Status::Ignored).then_some(Message::ClickedOutside)
             }
-            event::Event::Keyboard(keyboard::Event::KeyPressed { key, .. }) => {
+            event::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
                 self.alt_tap.key_pressed(key);
                 if matches!(key, Key::Named(Named::Escape)) && self.line_drag.is_some() {
                     return self.line_drag.clone();
@@ -241,7 +257,7 @@ impl InputState {
                 if self.path_editing && leaves_field {
                     return Some(Message::Panel(PanelMessage::PathFieldCancel));
                 }
-                if let Some(close) = self.closes_overlay(key) {
+                if let Some(close) = self.closes_overlay(key, *modifiers, status) {
                     return Some(close);
                 }
                 // The search's text fields capture Escape, so the routing
@@ -274,6 +290,7 @@ impl InputState {
                     && !self.transfer_dialog
                     && !self.permissions_dialog
                     && !self.batch_rename_dialog
+                    && self.hermes_dialog == HermesDialogKeys::Closed
                     && !self.settings;
                 if self.settings {
                     return (tapped && self.tags_menu_key).then_some(Message::OpenTagsRowMenu);
@@ -599,7 +616,7 @@ mod tests {
     #[test]
     fn every_overlay_escape_closes_also_blocks_the_tap() {
         type OpenOverlay = fn(&mut InputState);
-        let overlays: [(&str, OpenOverlay); 16] = [
+        let overlays: [(&str, OpenOverlay); 17] = [
             ("monitor_filter", |input| {
                 input.monitor = true;
                 input.monitor_filter = true;
@@ -615,6 +632,9 @@ mod tests {
             }),
             ("batch_rename_dialog", |input| {
                 input.batch_rename_dialog = true;
+            }),
+            ("hermes_dialog", |input| {
+                input.hermes_dialog = HermesDialogKeys::Source;
             }),
             ("settings", |input| input.settings = true),
             ("notes", |input| input.notes = true),
@@ -648,6 +668,42 @@ mod tests {
                 "the tap opens a menu behind {name}"
             );
         }
+    }
+
+    #[test]
+    fn a_captured_escape_closes_the_hermes_dialog_over_every_page() {
+        let close = Some(Message::from(ncrs_hermes_ui::Message::Sorting(
+            ncrs_hermes_ui::message::SortingMessage::Cancel,
+        )));
+        for settings in [false, true] {
+            let mut input = InputState {
+                hermes_dialog: HermesDialogKeys::Source,
+                settings,
+                ..InputState::default()
+            };
+            assert_eq!(
+                input.handle(
+                    &key_pressed(Key::Named(Named::Escape)),
+                    event::Status::Captured
+                ),
+                close
+            );
+        }
+    }
+
+    #[test]
+    fn an_uncaptured_escape_leaves_the_hermes_dialog_to_the_key_routing() {
+        let mut input = InputState {
+            hermes_dialog: HermesDialogKeys::Source,
+            ..InputState::default()
+        };
+        assert_eq!(
+            input.handle(
+                &key_pressed(Key::Named(Named::Escape)),
+                event::Status::Ignored
+            ),
+            None
+        );
     }
 
     #[test]
