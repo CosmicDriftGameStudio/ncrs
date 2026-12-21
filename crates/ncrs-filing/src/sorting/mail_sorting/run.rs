@@ -28,7 +28,7 @@ use crate::execute::{
 };
 use crate::sorting::access::{text, SortingAccess};
 use crate::sorting::ready::TargetState;
-use crate::sorting::run::{is_usable, PlaceOutcome, RunError};
+use crate::sorting::run::{is_usable, PlaceOutcome, RunError, RunPlace};
 
 /// Runs `request`. Nothing is written while a target waits.
 pub fn run_mail<P: Progress>(
@@ -427,8 +427,8 @@ impl Job<'_> {
         let mut files = 0;
         let mut placed: Vec<PathBuf> = Vec::new();
         for (attachment, from) in &staged {
-            for (target, relative) in &attachment.places {
-                match self.place(target, relative, from, attachment)? {
+            for place in &attachment.places {
+                match self.place(place, from, attachment)? {
                     (PlaceOutcome::Done, at) => {
                         files += 1;
                         placed.extend(at);
@@ -451,11 +451,11 @@ impl Job<'_> {
 
     fn place(
         &mut self,
-        id: &TargetId,
-        relative: &Path,
+        place: &RunPlace,
         from: &Path,
         attachment: &MailRunAttachment,
     ) -> Result<(PlaceOutcome, Option<PathBuf>), String> {
+        let (id, relative) = (&place.target, place.relative.as_path());
         let is_allowed = self.request.source.targets.contains(id) && is_usable(relative);
         let (Some(target), true) = (self.access.target(id), is_allowed) else {
             return Ok((PlaceOutcome::BadPlace, None));
@@ -494,7 +494,7 @@ impl Job<'_> {
             // The staged file goes away: the index must not take it for the
             // place of the document, nor the undo ask for it.
             duplicate: true,
-            rule: None,
+            rule: place.rule,
         };
         // The undo takes the batches back last to first: after a replacement the new file
         // has a batch of its own that is newer than the one that holds the old file's trash.

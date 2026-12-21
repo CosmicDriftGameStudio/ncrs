@@ -14,6 +14,7 @@ use ncrs_fs::transfer::Counting;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_intake::MailSortSource;
 
+use super::rules;
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::mail_watching::MailKey;
@@ -158,8 +159,10 @@ pub fn done(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     let settled = hermes.mail_watching.finish(key, &result);
+    let mut counted = Task::none();
     if let Ok(count) = &result {
         if *count > 0 {
+            counted = rules::count_again(hermes);
             actions.push(Action::RequestHermesCounts);
             actions.push(Action::ShowNotice(filed_notice(ctx.lang, *count)));
         }
@@ -170,9 +173,9 @@ pub fn done(
         }),
     );
     if settled.run_again {
-        return start(hermes, key, ctx);
+        return Task::batch([counted, start(hermes, key, ctx)]);
     }
-    Task::none()
+    counted
 }
 
 fn filed_notice(lang: Language, count: usize) -> String {

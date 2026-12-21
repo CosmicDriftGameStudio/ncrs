@@ -13,7 +13,7 @@ use ncrs_intake::MailSortSource;
 
 use super::plan_run::RowState;
 use super::ready::WaitReason;
-use super::run::PlaceOutcome;
+use super::run::{PlaceOutcome, RunPlace};
 
 mod conflicts;
 mod once;
@@ -133,7 +133,7 @@ pub struct MailRunAttachment {
     /// What the fetched bytes must hold.
     pub hash: ContentHash,
     /// Below the folder of each target, with the file name.
-    pub places: Vec<(TargetId, PathBuf)>,
+    pub places: Vec<RunPlace>,
     /// What to do when another file with other content lies at a place; `None` leaves the
     /// mail alone then.
     pub on_taken: Option<NameAnswer>,

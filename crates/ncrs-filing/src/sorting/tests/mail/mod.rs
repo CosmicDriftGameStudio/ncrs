@@ -14,6 +14,7 @@ use crate::sorting::mail_sorting::{
 mod automatic;
 mod conflict;
 mod filed_by_hand;
+mod rule_hits;
 
 const ACCOUNT: &str = "work";
 
@@ -160,7 +161,7 @@ fn request_of_plan(plan: &MailPlan, only: &[DocumentId], automatic: bool) -> Mai
                         document: attachment.document,
                         part: attachment.part.clone(),
                         hash: attachment.hash,
-                        places: vec![(place.target.clone(), place.relative.clone())],
+                        places: vec![RunPlace::from(place)],
                         on_taken: None,
                     }),
                     _ => None,
@@ -460,7 +461,7 @@ fn a_mail_without_a_rule_is_filed_once_to_a_chosen_target_and_undone() {
                 document: attachment.document,
                 part: attachment.part.clone(),
                 hash: attachment.hash,
-                places: vec![(plan.source.targets[0].clone(), "Once/note.txt".into())],
+                places: vec![typed("t1", "Once/note.txt")],
                 on_taken: None,
             }],
             move_to_folder: Some("Filed".to_owned()),

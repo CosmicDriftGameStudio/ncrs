@@ -22,6 +22,7 @@ use super::{AttachmentRow, MailPlan, MailPlanRow, MailRunAttachment, MailRunEntr
 use crate::sorting::access::{text, SortingAccess};
 use crate::sorting::plan_run::{PlanError, RowPlace, RowState, Taken};
 use crate::sorting::read_unknown::ReadProblem;
+use crate::sorting::run::RunPlace;
 
 /// The folder the attachment names are compared below: the globs of a source
 /// are written for paths.
@@ -112,7 +113,7 @@ pub fn automatic_entries(plan: &MailPlan) -> Vec<MailRunEntry> {
                         document: attachment.document,
                         part: attachment.part.clone(),
                         hash: attachment.hash,
-                        places: vec![(place.target.clone(), place.relative.clone())],
+                        places: vec![RunPlace::from(place)],
                         on_taken: None,
                     }),
                     RowState::AlreadyThere { .. } => {}
