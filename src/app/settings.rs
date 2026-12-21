@@ -339,8 +339,8 @@ impl App {
         let Some(state) = self.settings.page.as_ref() else {
             return Task::none();
         };
-        // An open question takes Escape before the focus does, wherever the focus stands.
-        if key == FocusKey::Escape && state.dialog_is_open() {
+        // A dialog over the page takes Escape before the focus does, wherever the focus stands.
+        if key == FocusKey::Escape && self.page_dialog_is_open() {
             return self.update(Message::Settings(SettingsMessage::Close));
         }
         // A broken config.toml puts the keyboard on "Open config.toml" until a row is entered.
