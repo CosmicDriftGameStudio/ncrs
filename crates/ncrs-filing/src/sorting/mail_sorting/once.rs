@@ -14,6 +14,7 @@ use super::{
 };
 use crate::sorting::access::SortingAccess;
 use crate::sorting::plan_run::RowState;
+use crate::sorting::run::RunPlace;
 
 /// Why a mail was not filed by hand.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,7 +70,11 @@ pub fn file_mail_once(
             document: attachment.document,
             part: attachment.part.clone(),
             hash: attachment.hash,
-            places: vec![(target.clone(), placed)],
+            places: vec![RunPlace {
+                target: target.clone(),
+                relative: placed,
+                rule: None,
+            }],
             // A file of the target that holds the name already stays; the attachment lies beside it.
             on_taken: Some(NameAnswer::Suffix),
         });

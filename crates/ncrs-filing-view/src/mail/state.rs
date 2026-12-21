@@ -9,7 +9,7 @@ use std::time::SystemTime;
 
 use ncrs_filing::sorting::{
     AttachmentRow, MailPlanRow, MailRunAttachment, MailRunEntry, NameAnswer, RowPlace, RowState,
-    Taken, WaitReason,
+    RunPlace, Taken, WaitReason,
 };
 use ncrs_i18n::Language;
 use ncrs_index::{BatchId, DocumentId, RuleId, RuleStage, TargetId};
@@ -460,7 +460,12 @@ impl MailSession {
                             document: attachment.document,
                             part: attachment.part.clone(),
                             hash: attachment.hash,
-                            places,
+                            places: places
+                                .into_iter()
+                                .map(|(target, relative)| {
+                                    RunPlace::chosen(target, relative, &attachment.state)
+                                })
+                                .collect(),
                             on_taken: match self.changes.get(&row.mail) {
                                 Some(Change::OnTaken(answer)) => Some(*answer),
                                 _ => None,

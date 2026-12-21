@@ -18,7 +18,7 @@ fn request_with_answer(
                 document: attachment.document,
                 part: attachment.part.clone(),
                 hash: attachment.hash,
-                places: vec![(place.target.clone(), place.relative.clone())],
+                places: vec![RunPlace::from(place)],
                 on_taken: answer,
             }),
             _ => None,

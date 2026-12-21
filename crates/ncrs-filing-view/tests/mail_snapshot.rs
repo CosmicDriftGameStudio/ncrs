@@ -471,7 +471,7 @@ mod mail_ui_tests {
         assert_eq!(entries.len(), before + 1);
         let entry = entries.iter().find(|entry| entry.mail == several).unwrap();
         assert!(entry.changed);
-        assert_eq!(entry.attachments[0].places[0].0, id("t3"));
+        assert_eq!(entry.attachments[0].places[0].target, id("t3"));
     }
 
     #[test]
