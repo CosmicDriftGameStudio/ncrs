@@ -13,7 +13,7 @@ use super::plan_run::{
     filter_of, plan_watched, source_root, PlanFiles, PlanRequest, RowPlace, RowState,
 };
 use super::read_unknown::ReadUnknown;
-use super::run::{close_question, run, RunEntry, RunError, RunRequest, SortReport};
+use super::run::{close_question, run_as, RunEntry, RunError, RunRequest, RunStart, SortReport};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
@@ -108,7 +108,7 @@ pub fn answer<P: Progress>(
         }],
         transfer: source.transfer,
     };
-    run(access, &request, progress)
+    run_as(access, &request, RunStart::Answer, progress)
 }
 
 struct Asked {

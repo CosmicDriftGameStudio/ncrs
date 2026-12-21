@@ -115,7 +115,7 @@ impl Index {
     /// A run opens a batch per target and transfer, each when its first file
     /// needs it, so a run starts with its earliest batch.
     /// The watcher's own runs do not: what they left may still be waiting to
-    /// be read.
+    /// be read. An answer to a single question does not count either.
     pub fn last_confirmed_run_from(
         &self,
         source: &Path,
@@ -124,7 +124,7 @@ impl Index {
         let started_at = self.connection().query_row(
             "SELECT MAX(run_started_at) FROM (
                  SELECT MIN(started_at) AS run_started_at FROM execution_batch
-                 WHERE kind = ?1 AND transfer <> ?2
+                 WHERE kind = ?1 AND transfer <> ?2 AND answers_question = 0
                      AND (source_root = ?3 OR source_resolved = ?4)
                  GROUP BY COALESCE(run_id, id))",
             params![
@@ -248,6 +248,38 @@ mod tests {
         assert_eq!(
             index.last_confirmed_run_from(source, source).unwrap(),
             Some(300)
+        );
+    }
+
+    #[test]
+    fn an_answer_does_not_move_the_last_confirmed_run() {
+        let (_dir, index) = encrypted_index();
+        let source = Path::new("inbox");
+        let run_at = |seconds: i64| {
+            let batch = index
+                .begin_named_batch(BatchKind::Hermes, "run", Transfer::Move)
+                .unwrap();
+            index.join_run(batch, batch).unwrap();
+            index
+                .connection()
+                .execute(
+                    "UPDATE execution_batch SET started_at = ?2, source_root = 'inbox' WHERE id = ?1",
+                    [batch.get(), seconds],
+                )
+                .unwrap();
+            batch
+        };
+        run_at(100);
+        index.mark_as_answer(run_at(300)).unwrap();
+        assert_eq!(
+            index.last_confirmed_run_from(source, source).unwrap(),
+            Some(100)
+        );
+
+        run_at(500);
+        assert_eq!(
+            index.last_confirmed_run_from(source, source).unwrap(),
+            Some(500)
         );
     }
 

@@ -334,6 +334,15 @@ impl Index {
         Ok(())
     }
 
+    /// Records that `batch` files the answer to a question about one document.
+    pub fn mark_as_answer(&self, batch: BatchId) -> Result<(), IndexError> {
+        self.connection().execute(
+            "UPDATE execution_batch SET answers_question = 1 WHERE id = ?1",
+            [batch.get()],
+        )?;
+        Ok(())
+    }
+
     /// The batches of a run in the order they were begun. A batch that is a run
     /// of its own has none here.
     pub fn batches_of_run(&self, run: BatchId) -> Result<Vec<BatchId>, IndexError> {
