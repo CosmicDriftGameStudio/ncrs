@@ -172,8 +172,8 @@ impl<K: Ord + Clone> ListModel<K> {
         else {
             return None;
         };
-        let mark = self.marks.get(&stop.key);
-        let said = mark.filter(|mark| !mark.on || mark.by_hand || !by_hand);
+        let counts = |mark: &&Mark| !mark.on || mark.by_hand || !by_hand;
+        let said = self.marks.get(&stop.key).filter(counts);
         Some(said.map_or(start, |mark| mark.on))
     }
 
