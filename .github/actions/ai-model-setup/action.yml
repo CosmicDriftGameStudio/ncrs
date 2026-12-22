@@ -27,32 +27,11 @@ runs:
       shell: bash
       run: '[ ! -d target/debug ] || find target/debug -maxdepth 2 -name "lib*.so*" -xtype l -delete'
 
-    # The cache key is the pinned checksum of the model, read from the fetch
-    # script, so a new pin means a new download; the script checks size and
-    # checksum on a hit as well. The folder sits outside target/ because
-    # rust-cache prunes and saves that. The `targets` job of ci.yml restores
-    # this cache.
-    - name: Read the model pin
-      id: pin
-      shell: bash
-      run: echo "sha=$(sed -n 's/^SHA256="\(.*\)"$/\1/p' scripts/fetch-ai-model.sh)" >> "$GITHUB_OUTPUT"
-
-    # Only main saves: a copy saved by a pull request serves no other pull
-    # request, and its 2.5 GB push the build caches out of the 10 GB budget.
-    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      id: model-cache
-      with:
-        path: .ai-models
-        key: ai-model-${{ steps.pin.outputs.sha }}
-
+    # Downloaded in every job, not cached: the model alone would take a quarter
+    # of the repository's 10 GB cache budget and push the build caches out. The
+    # script checks size and checksum.
     - name: Fetch the AI model
       shell: bash
       run: |
         bash scripts/fetch-ai-model.sh .ai-models
         echo "NCRS_AI_MODELS_DIR=$GITHUB_WORKSPACE/.ai-models" >> "$GITHUB_ENV"
-
-    - if: github.ref == 'refs/heads/main' && steps.model-cache.outputs.cache-hit != 'true'
-      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: .ai-models
-        key: ai-model-${{ steps.pin.outputs.sha }}

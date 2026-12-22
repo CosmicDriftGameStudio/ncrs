@@ -184,6 +184,7 @@ jobs:
       RUST_BACKTRACE: 1
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: 0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -196,8 +197,7 @@ jobs:
       - name: Install the Vulkan SDK
         uses: jakoch/install-vulkan-sdk-action@188c1d3f81ee2c59e9b082f97b4baed622accd96 # v1.8.0
         with:
-          # Fixed: the cached llama.cpp build links against the folder of this
-          # version and fails with LNK1181 once another one is installed.
+          # Fixed, the same version as in ci.yml.
           vulkan_version: 1.4.363.1
           install_runtime: false
           cache: true
@@ -216,13 +216,8 @@ jobs:
         shell: bash
         run: echo "CMAKE_GENERATOR=Ninja" >> "$GITHUB_ENV"
 
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          shared-key: ai-model-windows
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      # Windows does not cache the model: the cache budget of the repository
-      # cannot hold 2.7 GB per operating system.
+      # No build cache: this job blocks nothing, and the 10 GB cache budget of
+      # the repository goes to the builds that do.
       - name: Fetch the AI model
         shell: bash
         run: |
