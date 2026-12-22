@@ -3,6 +3,7 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
+use ncrs_ui_kit::page::keys::{page_key, KeyMode, PageKey};
 use ncrs_ui_kit::splitter::key_message;
 
 use crate::git_keys::GitKeys;
@@ -19,6 +20,8 @@ pub struct KeyContext {
     /// A diff, a history or a blame lies over the commit list.
     pub list_covered: bool,
     pub dialog_open: bool,
+    /// The dialog is a question: its buttons take Tab and the sides.
+    pub question_open: bool,
     /// The clean-up dialog is open: it has its own keys.
     pub cleanup_open: bool,
     pub picker_open: bool,
@@ -49,6 +52,19 @@ pub fn git_view_key(
     context: KeyContext,
     menu_pressed: bool,
 ) -> Option<Message> {
+    if context.question_open {
+        // Escape is left out: the app already sends it.
+        return page_key(
+            KeyMode::Question,
+            key,
+            modifiers,
+            false,
+            || None,
+            |found| found,
+        )
+        .filter(|found| *found != PageKey::Escape)
+        .map(Message::QuestionKey);
+    }
     if context.cleanup_open {
         return cleanup_key(key, modifiers);
     }

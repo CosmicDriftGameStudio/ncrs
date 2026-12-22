@@ -172,7 +172,7 @@ async fn discarding_a_file_can_be_undone() {
     send(&mut state, Message::DiscardFile(0)).await;
     assert_eq!(
         state.actions.dialog,
-        Some(Dialog::Ask(Question::DiscardFile {
+        Some(Dialog::ask(Question::DiscardFile {
             path: "a.txt".to_owned()
         }))
     );
@@ -232,7 +232,7 @@ async fn an_unmerged_branch_is_deleted_after_the_second_question() {
     send(&mut state, Message::MenuPressed(MenuAction::Delete)).await;
     assert!(matches!(
         state.actions.dialog,
-        Some(Dialog::Ask(Question::DeleteBranch { .. }))
+        Some(Dialog::Ask(Question::DeleteBranch { .. }, _))
     ));
     send(&mut state, Message::ConfirmDialog).await;
     assert_eq!(
@@ -392,7 +392,7 @@ async fn dropping_a_stash_and_deleting_on_the_remote_ask_and_cannot_be_undone() 
     let stash = state.actions.stash_ids[0].clone();
     send(&mut state, Message::OpenMenu(MenuTarget::Stash(stash))).await;
     send(&mut state, Message::MenuPressed(MenuAction::StashDrop)).await;
-    let Some(Dialog::Ask(question)) = state.actions.dialog.clone() else {
+    let Some(Dialog::Ask(question, _)) = state.actions.dialog.clone() else {
         panic!("no question: {:?}", state.actions.dialog);
     };
     assert!(matches!(question, Question::DropStash { .. }));
@@ -418,7 +418,7 @@ async fn dropping_a_stash_and_deleting_on_the_remote_ask_and_cannot_be_undone() 
     let shown_tip = sh(dir.path(), &["rev-parse", "origin/topic"]);
     assert_eq!(
         state.actions.dialog,
-        Some(Dialog::Ask(Question::DeleteOnRemote {
+        Some(Dialog::ask(Question::DeleteOnRemote {
             remote: "origin".to_owned(),
             branch: "topic".to_owned(),
             tip: Some(shown_tip.trim().to_owned()),
@@ -817,12 +817,15 @@ async fn a_hard_reset_asks_with_the_counts_and_enter_cancels() {
     let before = head(dir.path());
     let mut state = opened(dir.path()).await;
     run(&mut state, "second", CommitAction::Reset(ResetMode::Hard)).await;
-    let Some(Dialog::Ask(Question::ResetHard {
-        branch,
-        commits,
-        changed_files,
-        ..
-    })) = state.actions.dialog.clone()
+    let Some(Dialog::Ask(
+        Question::ResetHard {
+            branch,
+            commits,
+            changed_files,
+            ..
+        },
+        _,
+    )) = state.actions.dialog.clone()
     else {
         panic!("no question: {:?}", state.actions.dialog);
     };
@@ -996,3 +999,6 @@ async fn a_stash_menu_acts_on_nothing_once_its_stash_is_gone() {
     send(&mut state, Message::MenuPressed(MenuAction::StashDrop)).await;
     assert_eq!(state.actions.dialog, None);
 }
+
+#[path = "handlers_tests/questions.rs"]
+mod questions;

@@ -5,8 +5,10 @@
 use iced::widget::text_editor;
 use ncrs_git::askpass::AskRequest;
 use ncrs_git::{ChangedFile, FileDiff, ForcePushPlan, UndoRecord};
+use ncrs_ui_kit::kit::Tone;
+use ncrs_ui_kit::page::question::Question as Buttons;
 
-use crate::cleanup::CleanupDialog;
+use crate::cleanup::{CleanupDialog, Phase};
 use crate::credentials::CredentialAsk;
 use crate::image_preview::ImagePreview;
 use crate::job::Job;
@@ -271,11 +273,6 @@ impl Question {
         }
     }
 
-    /// Enter presses the cancel button, not the one that does the harm.
-    pub fn enter_is_safe(&self) -> bool {
-        matches!(self, Self::ResetHard { .. } | Self::ForcePush { .. })
-    }
-
     pub fn job(&self) -> Job {
         match self {
             Self::ResetHard { sha, .. } => Job::Reset {
@@ -323,6 +320,40 @@ impl Question {
     }
 }
 
+impl Dialog {
+    pub fn ask(question: Question) -> Self {
+        // A hard reset can be undone, but not what it throws out of the working tree.
+        let starts_on_cancel =
+            !question.can_be_undone() || matches!(question, Question::ResetHard { .. });
+        let buttons = if starts_on_cancel {
+            Buttons::new(Tone::Danger)
+        } else {
+            Buttons::undoable()
+        };
+        Self::Ask(question, buttons)
+    }
+
+    /// The buttons of the question that is up, whichever dialog asked it.
+    pub fn buttons_mut(&mut self) -> Option<&mut Buttons> {
+        match self {
+            Self::Ask(_, buttons) => Some(buttons),
+            Self::Cleanup(dialog) => match &mut dialog.phase {
+                Phase::Asking(asking) => Some(&mut asking.buttons),
+                Phase::Fetching | Phase::Ready | Phase::Deleting | Phase::Done => None,
+            },
+            Self::Rename(_) | Self::Tag(_) | Self::Credential(_) => None,
+        }
+    }
+
+    pub fn is_question(&self) -> bool {
+        match self {
+            Self::Ask(..) => true,
+            Self::Cleanup(dialog) => matches!(dialog.phase, Phase::Asking(_)),
+            Self::Rename(_) | Self::Tag(_) | Self::Credential(_) => false,
+        }
+    }
+}
+
 /// The dialog for a new name of a branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenameBranch {
@@ -342,7 +373,8 @@ pub struct TagDraft {
 /// A dialog over the tab, besides the one for a new branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Dialog {
-    Ask(Question),
+    /// Made by [`Dialog::ask`], which picks the button that starts with the keys.
+    Ask(Question, Buttons),
     Rename(RenameBranch),
     Tag(TagDraft),
     /// Git asked for a user name, a password or a yes or no.

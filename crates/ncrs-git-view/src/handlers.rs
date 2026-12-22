@@ -162,6 +162,8 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             quiet(Task::none())
         }
         Message::CreateBranch => create_branch(state),
+        // First: cancel_credential takes whatever dialog is up.
+        Message::CloseDialog if cleanup::close_question(state) => quiet(Task::none()),
         Message::CloseDialog if sync_handlers::cancel_credential(state) => quiet(Task::none()),
         Message::CloseDialog => {
             state.actions.new_branch = None;
@@ -176,7 +178,7 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             }
             quiet(Task::none())
         }
-        Message::ConfirmDialog => confirm_dialog(state),
+        Message::ConfirmDialog => confirm_dialog(state, ctx.lang),
         Message::MergeAbort => start(state, Job::AbortIntegration),
         Message::MergeContinue => start(state, Job::ContinueIntegration),
         Message::SelectConflict(index) => {
@@ -536,26 +538,26 @@ fn menu_pressed(state: &mut State, action: MenuAction) -> Outcome {
 pub fn ask(state: &mut State, question: Option<Question>) -> Outcome {
     if state.actions.busy.is_none() && state.actions.unavailable.is_none() {
         if let Some(asked) = question {
-            state.actions.dialog = Some(Dialog::Ask(asked));
+            state.actions.dialog = Some(Dialog::ask(asked));
         }
     }
     quiet(Task::none())
 }
 
 /// The answer of a dialog: a question runs its job, a new name renames.
-fn confirm_dialog(state: &mut State) -> Outcome {
+fn confirm_dialog(state: &mut State, lang: Language) -> Outcome {
     // The job that asked is the busy one: the answer must get through.
     if matches!(state.actions.dialog, Some(Dialog::Credential(_))) {
         return sync_handlers::credential_enter(state);
     }
     if matches!(state.actions.dialog, Some(Dialog::Cleanup(_))) {
-        return cleanup::update(state, cleanup::CleanupMessage::Confirm);
+        return cleanup::confirmed(state, lang);
     }
     if state.actions.busy.is_some() {
         return quiet(Task::none());
     }
     let job = match state.actions.dialog.take() {
-        Some(Dialog::Ask(question)) => question.job(),
+        Some(Dialog::Ask(question, _)) => question.job(),
         Some(Dialog::Rename(rename)) => {
             let to = rename.name.trim().to_owned();
             if to.is_empty() || to == rename.from {

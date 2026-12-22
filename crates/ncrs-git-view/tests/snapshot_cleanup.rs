@@ -30,7 +30,7 @@ mod ui_tests {
         MergeInProgress, NewBranch, Notice, OpenMenu, Question, RenameBranch, StashEntry, SyncBar,
         Unavailable,
     };
-    use ncrs_git_view::cleanup::{CleanupDialog, Phase, Pick};
+    use ncrs_git_view::cleanup::{Asking, CleanupDialog, Phase, Pick};
     use ncrs_git_view::picker::Picker;
     use ncrs_git_view::state::{Area, Detail, Fold, Section, Subject};
     use ncrs_git_view::{
@@ -39,6 +39,8 @@ mod ui_tests {
     use ncrs_i18n::Language;
     use ncrs_ui_kit::format::DateFormat;
     use ncrs_ui_kit::git_rows::CommitColumns;
+    use ncrs_ui_kit::kit::Tone;
+    use ncrs_ui_kit::page::question::Question as Buttons;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
@@ -121,6 +123,17 @@ mod ui_tests {
     fn cleanup_dialog_picture() {
         let state = with_dialog(dialog(Phase::Ready));
         picture(&state, "tests/snapshots/git-cleanup-dialog-cosmic");
+    }
+
+    #[test]
+    fn cleanup_question_picture() {
+        let mut shown = dialog(Phase::Asking(Asking {
+            buttons: Buttons::new(Tone::Danger),
+            confirm: "4 löschen".to_owned(),
+        }));
+        shown.delete_remote = true;
+        let state = with_dialog(shown);
+        picture(&state, "tests/snapshots/git-cleanup-ask-cosmic");
     }
 
     #[test]
