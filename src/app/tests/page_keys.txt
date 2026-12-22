@@ -1,0 +1,1980 @@
+What comes out of every key, per page. Written by page_keys_tests.rs, not by hand.
+A key is one no text field took; "captured" is one a text field took, listed only where it does something.
+"2 MESSAGES": two readers answer the same key press.
+
+== panels
+AddFavourite <- Cmd+d
+CommandLine(Focus) <- Shift+F2
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+CopyFilesToClipboard <- Cmd+c, Cmd+Shift+c
+CreateDirPrompt <- F7, Shift+F7
+CreateFilePrompt <- Shift+F4
+Delete { permanent: false } <- F8
+Delete { permanent: true } <- Shift+F8
+Files(ContextMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GoToPath <- Cmd+g
+HermesFile(ProcessAgain) <- Cmd+Shift+h
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+NoteOnFile <- Cmd+Shift+n
+OpenExternal(Edit) <- F4
+OpenExternal(View) <- F3, Shift+F3
+OpenGitFile(Blame) <- Cmd+i, Cmd+Shift+i
+OpenGitFile(History) <- Cmd+y, Cmd+Shift+y
+OpenGitView <- Cmd+Shift+g
+OpenRepos <- Cmd+Shift+k
+OpenSearch <- Cmd+Shift+f
+Ops(Trash(RestoreLast)) <- Cmd+z, Cmd+Shift+z
+Panel(ActivatePanel(Left)) <- Left, Shift+Left
+Panel(ActivatePanel(Right)) <- Right, Shift+Right
+Panel(GoUp) <- Backspace, Shift+Backspace
+Panel(HistoryBack) <- Alt+Left
+Panel(HistoryForward) <- Alt+Right
+Panel(MoveSelection(-1)) <- Up
+Panel(MoveSelection(1)) <- Down
+Panel(OpenSelected) <- Enter, Shift+Enter
+Panel(PageDown) <- PageDown, Shift+PageDown, Cmd+Down
+Panel(PageUp) <- PageUp, Shift+PageUp, Cmd+Up
+Panel(RenameStart) <- Shift+F6
+Panel(SelectFirst) <- Home, Shift+Home
+Panel(SelectLast) <- End, Shift+End
+Panel(SwitchPanel) <- Tab, Shift+Tab
+Panel(TagAll) <- *, Cmd+a
+Panel(TagMove(-1)) <- Shift+Up
+Panel(TagMove(1)) <- Shift+Down
+Panel(ToggleTag) <- Space, Shift+Space
+Panel(TypeAhead("/")) <- /
+Panel(TypeAhead("1")) <- 1
+Panel(TypeAhead("a")) <- a
+Panel(TypeAhead("r")) <- r
+Panel(TypeAhead("x")) <- x
+Paste <- Cmd+v, Cmd+Shift+v
+QuickOpen(Open) <- Cmd+p
+Quit <- F10, Cmd+q, Cmd+Shift+q
+SendByMail <- Cmd+Shift+m
+SwitchLanguage <- F9, Shift+F9
+Transfer(Copy) <- F5, Shift+F5
+Transfer(Move) <- F6
+nothing <- Escape, Shift+Escape, Delete, Shift+Delete, F2, F11, Shift+F11, Alt+Up, Alt+Down, Cmd+Left, Cmd+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, Cmd+b, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+h, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+n, Cmd+o, Cmd+Shift+o, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x
+text field has the keys <- false
+
+== panels, path field
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Panel(PathFieldCancel) <- Tab, Shift+Tab, Escape, Shift+Escape, Cmd+Tab, Alt+Tab
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Panel(PathFieldCancel) <- Tab, Shift+Tab, Escape, Shift+Escape, Cmd+Tab, Alt+Tab
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F1, Shift+F1, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+Shift+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== panels, command line
+2 MESSAGES: CommandLine(Leave) AND CommandLine(Leave) <- Escape, Shift+Escape
+CommandLine(HistoryNext) <- Down
+CommandLine(HistoryPrevious) <- Up
+CommandLine(Leave) <- Shift+F2
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: CommandLine(Leave) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F1, Shift+F1, F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+Shift+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== search
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+Delete { permanent: false } <- F8
+Delete { permanent: true } <- Shift+F8
+Mac menu enables <- quit, switch_panel, next_tab, previous_tab, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, view, edit, copy, move, delete, delete_permanently, search, command_palette, system_monitor, search_case, search_whole_word, search_regex, search_more_filters, open_hits_left, open_hits_right
+Monitor(Toggle) <- F12, Shift+F12
+OpenExternal(Edit) <- F4, Shift+F4
+OpenExternal(View) <- F3, Shift+F3
+OpenSearch <- Cmd+Shift+f
+Quit <- F10, Shift+F10, Cmd+q, Cmd+Shift+q
+Search(Activate) <- Enter, Shift+Enter
+Search(AppendToQuery("/")) <- /
+Search(AppendToQuery("1")) <- 1
+Search(AppendToQuery("a")) <- a
+Search(AppendToQuery("r")) <- r
+Search(AppendToQuery("x")) <- x
+Search(Close) <- Escape, Shift+Escape
+Search(First) <- Home, Shift+Home
+Search(Last) <- End, Shift+End
+Search(Move(-1)) <- Up
+Search(Move(1)) <- Down
+Search(OriginStep(-1)) <- Left
+Search(OriginStep(1)) <- Right
+Search(Page(-1)) <- PageUp, Shift+PageUp
+Search(Page(1)) <- PageDown, Shift+PageDown
+Search(TagAll) <- *, Cmd+a, Cmd+Shift+a
+Search(TagMove(-1)) <- Shift+Up
+Search(TagMove(1)) <- Shift+Down
+Search(ToggleTag) <- Space, Shift+Space
+SwitchLanguage <- F9, Shift+F9
+Transfer(Copy) <- F5, Shift+F5
+Transfer(Move) <- F6, Shift+F6
+captured: Search(Close) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Left, Shift+Right, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F7, Shift+F7, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== trash
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+Files(ContextMenuKey) <- Option tap
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Ops(Trash(Close)) <- Escape, Shift+Escape
+Ops(Trash(First)) <- Home, Shift+Home
+Ops(Trash(Last)) <- End, Shift+End
+Ops(Trash(Move(-1))) <- Up
+Ops(Trash(Move(1))) <- Down
+Ops(Trash(Page(-1))) <- PageUp, Shift+PageUp
+Ops(Trash(Page(1))) <- PageDown, Shift+PageDown
+Ops(Trash(Restore)) <- Enter, Shift+Enter
+Ops(Trash(RestoreLast)) <- Cmd+z, Cmd+Shift+z
+Ops(Trash(TagAll)) <- *, Cmd+a
+Ops(Trash(TagMove(-1))) <- Shift+Up
+Ops(Trash(TagMove(1))) <- Shift+Down
+Ops(Trash(ToggleTag)) <- Space, Shift+Space
+Panel(SwitchPanel) <- Tab, Shift+Tab
+Quit <- F10, Cmd+q, Cmd+Shift+q
+nothing <- Left, Shift+Left, Right, Shift+Right, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, 1, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y
+text field has the keys <- false
+
+== settings, look
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Settings(FocusKey(Back)) <- Backspace
+Settings(FocusKey(CoarseLeft)) <- Shift+Left
+Settings(FocusKey(CoarseRight)) <- Shift+Right
+Settings(FocusKey(Down)) <- Down
+Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+Settings(FocusKey(Home)) <- Home
+Settings(FocusKey(Left)) <- Left
+Settings(FocusKey(Press)) <- Enter
+Settings(FocusKey(Right)) <- Right
+Settings(FocusKey(Space)) <- Space
+Settings(FocusKey(Up)) <- Up
+Settings(SpaceListKey(Add)) <- Cmd+n
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== settings, index
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Settings(FocusKey(Back)) <- Backspace
+Settings(FocusKey(CoarseLeft)) <- Shift+Left
+Settings(FocusKey(CoarseRight)) <- Shift+Right
+Settings(FocusKey(Down)) <- Down
+Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+Settings(FocusKey(Home)) <- Home
+Settings(FocusKey(Left)) <- Left
+Settings(FocusKey(Press)) <- Enter
+Settings(FocusKey(Right)) <- Right
+Settings(FocusKey(Space)) <- Space
+Settings(FocusKey(Up)) <- Up
+Settings(SpaceListKey(Add)) <- Cmd+n
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== settings, tags
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+OpenTagsRowMenu <- Option tap
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Settings(FocusKey(CoarseLeft)) <- Shift+Left
+Settings(FocusKey(CoarseRight)) <- Shift+Right
+Settings(FocusKey(Down)) <- Down
+Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+Settings(FocusKey(Home)) <- Home
+Settings(FocusKey(Left)) <- Left
+Settings(FocusKey(Press)) <- Enter
+Settings(FocusKey(Right)) <- Right
+Settings(FocusKey(Space)) <- Space
+Settings(FocusKey(Up)) <- Up
+Settings(SpaceListKey(Add)) <- Cmd+n
+Settings(SpaceListKey(Remove)) <- Backspace
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+nothing <- Shift+Up, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== settings, tags, row menu
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Settings(FocusKey(CoarseLeft)) <- Shift+Left
+Settings(FocusKey(CoarseRight)) <- Shift+Right
+Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+Settings(FocusKey(Home)) <- Home
+Settings(FocusKey(Left)) <- Left
+Settings(FocusKey(Right)) <- Right
+Settings(SpaceListKey(Add)) <- Cmd+n
+Settings(SpaceListKey(Remove)) <- Backspace
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+Tags(RowMenuPick(None)) <- Enter, Space
+Tags(RowMenuStep(-1)) <- Up
+Tags(RowMenuStep(1)) <- Down
+captured: Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== settings, activity
+Activity(FocusFilter) <- /
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Settings(FocusKey(CoarseLeft)) <- Shift+Left
+Settings(FocusKey(CoarseRight)) <- Shift+Right
+Settings(FocusKey(Down)) <- Down
+Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+Settings(FocusKey(Home)) <- Home
+Settings(FocusKey(Left)) <- Left
+Settings(FocusKey(Press)) <- Enter
+Settings(FocusKey(Right)) <- Right
+Settings(FocusKey(Space)) <- Space
+Settings(FocusKey(Up)) <- Up
+Settings(SpaceListKey(Add)) <- Cmd+n
+Settings(SpaceListKey(Remove)) <- Backspace
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== settings, read errors
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(CursorKey(CopyReason)) <- Cmd+c
+FilingStatus(CursorKey(ProcessAgain)) <- r
+FilingStatus(OpenAllGroups) <- Shift+Right
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Settings(FocusKey(CoarseLeft)) <- Shift+Left
+Settings(FocusKey(Down)) <- Down
+Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+Settings(FocusKey(Home)) <- Home
+Settings(FocusKey(Left)) <- Left
+Settings(FocusKey(Press)) <- Enter
+Settings(FocusKey(Right)) <- Right
+Settings(FocusKey(Space)) <- Space
+Settings(FocusKey(Up)) <- Up
+Settings(SpaceListKey(Add)) <- Cmd+n
+Settings(SpaceListKey(Remove)) <- Backspace
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, x, /, *, 1, Cmd+a, Cmd+b, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== settings, reports
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Settings(FocusKey(CoarseLeft)) <- Shift+Left
+Settings(FocusKey(CoarseRight)) <- Shift+Right
+Settings(FocusKey(Down)) <- Down
+Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+Settings(FocusKey(Home)) <- Home
+Settings(FocusKey(Left)) <- Left
+Settings(FocusKey(Press)) <- Enter
+Settings(FocusKey(Right)) <- Right
+Settings(FocusKey(Space)) <- Space
+Settings(FocusKey(Up)) <- Up
+Settings(SpaceListKey(Add)) <- Cmd+n
+Settings(SpaceListKey(Remove)) <- Backspace
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== settings, reports, a report is edited
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+SavedQueries(EnterKey) <- Enter, Shift+Enter
+SavedQueries(Save) <- Cmd+Enter
+SavedQueries(SpaceKey) <- Space, Shift+Space
+SavedQueries(StepHit(-1)) <- Up, Shift+Up
+SavedQueries(StepHit(1)) <- Down, Shift+Down
+Settings(FocusKey(CoarseLeft)) <- Shift+Left
+Settings(FocusKey(CoarseRight)) <- Shift+Right
+Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+Settings(FocusKey(Home)) <- Home
+Settings(FocusKey(Left)) <- Left
+Settings(FocusKey(Right)) <- Right
+Settings(SpaceListKey(Add)) <- Cmd+n
+Settings(SpaceListKey(Remove)) <- Backspace
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Settings(FocusKey(Escape)) <- Escape, Shift+Escape
+nothing <- Option tap, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== monitor, list
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Escape) <- Escape, Shift+Escape
+Monitor(First) <- Home, Shift+Home
+Monitor(FocusFilter) <- Cmd+f
+Monitor(Last) <- End, Shift+End
+Monitor(MenuKey) <- Option tap
+Monitor(Move(-1)) <- Up, Shift+Up
+Monitor(Move(1)) <- Down, Shift+Down
+Monitor(OpenMenuAtCursor) <- ContextMenu, Shift+ContextMenu, Shift+F10
+Monitor(PageMove(-1)) <- PageUp, Shift+PageUp
+Monitor(PageMove(1)) <- PageDown, Shift+PageDown
+Monitor(ShiftCommands(-1)) <- Left, Shift+Left
+Monitor(ShiftCommands(1)) <- Right, Shift+Right
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+nothing <- Enter, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== monitor, filter
+2 MESSAGES: Monitor(Escape) AND Monitor(Escape) <- Escape, Shift+Escape
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(FilterDone) <- Enter, Shift+Enter
+Monitor(First) <- Home, Shift+Home
+Monitor(FocusFilter) <- Cmd+f
+Monitor(Last) <- End, Shift+End
+Monitor(Move(-1)) <- Up, Shift+Up
+Monitor(Move(1)) <- Down, Shift+Down
+Monitor(OpenMenuAtCursor) <- ContextMenu, Shift+ContextMenu, Shift+F10
+Monitor(PageMove(-1)) <- PageUp, Shift+PageUp
+Monitor(PageMove(1)) <- PageDown, Shift+PageDown
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Monitor(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Left, Shift+Left, Right, Shift+Right, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== monitor, row menu
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Escape) <- Escape, Shift+Escape
+Monitor(MenuActivate) <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+Monitor(MenuClose) <- ContextMenu, Shift+ContextMenu, Shift+F10
+Monitor(MenuKey) <- Option tap
+Monitor(MenuMove(-1)) <- Up, Shift+Up, Cmd+Up, Alt+Up
+Monitor(MenuMove(1)) <- Down, Shift+Down, Cmd+Down, Alt+Down
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+nothing <- Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== monitor, end-task question
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(DialogEnter) <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+Monitor(Escape) <- Escape, Shift+Escape
+Monitor(KillFocus) <- Left, Shift+Left, Right, Shift+Right, Tab, Shift+Tab, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab
+Monitor(MenuKey) <- Option tap
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+nothing <- Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== monitor, drives
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(DriveMove(-1)) <- Up, Shift+Up
+Monitor(DriveMove(1)) <- Down, Shift+Down
+Monitor(DriveOpen) <- Enter, Shift+Enter
+Monitor(Escape) <- Escape, Shift+Escape
+Monitor(First) <- Home, Shift+Home
+Monitor(FocusFilter) <- Cmd+f
+Monitor(Last) <- End, Shift+End
+Monitor(MenuKey) <- Option tap
+Monitor(OpenMenuAtCursor) <- ContextMenu, Shift+ContextMenu, Shift+F10
+Monitor(PageMove(-1)) <- PageUp, Shift+PageUp
+Monitor(PageMove(1)) <- PageDown, Shift+PageDown
+Monitor(ShiftCommands(-1)) <- Left, Shift+Left
+Monitor(ShiftCommands(1)) <- Right, Shift+Right
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+nothing <- Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== monitor, bar
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Escape) <- Escape, Shift+Escape
+Monitor(First) <- Shift+Home
+Monitor(FocusFilter) <- Cmd+f
+Monitor(Last) <- End, Shift+End
+Monitor(MenuKey) <- Option tap
+Monitor(Move(-1)) <- Up, Shift+Up
+Monitor(Move(1)) <- Down, Shift+Down
+Monitor(OpenMenuAtCursor) <- ContextMenu, Shift+ContextMenu, Shift+F10
+Monitor(PageMove(-1)) <- PageUp, Shift+PageUp
+Monitor(PageMove(1)) <- PageDown, Shift+PageDown
+Monitor(Split(Nudge(Side, Coarse, Narrower))) <- Shift+Left
+Monitor(Split(Nudge(Side, Coarse, Wider))) <- Shift+Right
+Monitor(Split(Nudge(Side, Fine, Narrower))) <- Left
+Monitor(Split(Nudge(Side, Fine, Wider))) <- Right
+Monitor(Split(Reset(Side))) <- Home
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+nothing <- Enter, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== viewer, plain
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Viewer(Close) <- Escape
+Viewer(Edit) <- F4
+Viewer(Scroll(End)) <- End
+Viewer(Scroll(Lines(-1))) <- Up
+Viewer(Scroll(Lines(1))) <- Down
+Viewer(Scroll(Pages(-1))) <- PageUp
+Viewer(Scroll(Pages(1))) <- PageDown
+Viewer(Scroll(Top)) <- Home
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Shift+Escape, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== viewer, Markdown
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Viewer(Close) <- Escape
+Viewer(Edit) <- F4
+Viewer(Scroll(End)) <- End
+Viewer(Scroll(Lines(-1))) <- Up
+Viewer(Scroll(Lines(1))) <- Down
+Viewer(Scroll(Pages(-1))) <- PageUp
+Viewer(Scroll(Pages(1))) <- PageDown
+Viewer(Scroll(Top)) <- Home
+Viewer(ToggleMode) <- Tab
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Shift+Tab, Shift+Escape, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== notes, tree
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+Notes(Delete) <- Backspace, Delete, F8
+Notes(Down) <- Down
+Notes(Enter) <- Enter
+Notes(Escape) <- Escape, Shift+Escape
+Notes(FocusSearch) <- /, Cmd+f
+Notes(Left) <- Left
+Notes(MoveTo) <- F6
+Notes(NewFolder) <- F7
+Notes(NewNote) <- Cmd+n
+Notes(NextStop) <- Tab
+Notes(OpenMenuKey) <- Option tap, ContextMenu, Shift+F10
+Notes(PreviousStop) <- Shift+Tab
+Notes(Rename) <- Shift+F6
+Notes(Right) <- Right
+Notes(SetMode(Edit)) <- F4
+Notes(ToggleLock) <- Cmd+l
+Notes(Up) <- Up
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Notes(Escape) <- Escape, Shift+Escape
+nothing <- Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Shift+Backspace, Shift+Delete, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, Shift+F7, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== notes, editor
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+Notes(Escape) <- Escape, Shift+Escape
+Notes(FocusSearch) <- Cmd+f
+Notes(NewFolder) <- F7
+Notes(NewNote) <- Cmd+n
+Notes(PreviousStop) <- Shift+Tab
+Notes(ToggleLock) <- Cmd+l
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Notes(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== notes, delete question
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+Notes(DialogToggleFocus) <- Left, Right, Tab
+Notes(Down) <- Down
+Notes(Enter) <- Enter
+Notes(Escape) <- Escape, Shift+Escape
+Notes(Up) <- Up
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Notes(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== notes, renaming
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+Notes(Escape) <- Escape, Shift+Escape
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Notes(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== notes, row menu
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+Notes(Down) <- Down
+Notes(Enter) <- Enter
+Notes(Escape) <- Escape, Shift+Escape
+Notes(Up) <- Up
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Notes(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== notes, search
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+Notes(Delete) <- Backspace, Delete, F8
+Notes(Down) <- Down
+Notes(Enter) <- Enter
+Notes(Escape) <- Escape, Shift+Escape
+Notes(FocusSearch) <- /, Cmd+f
+Notes(Left) <- Left
+Notes(MoveTo) <- F6
+Notes(NewFolder) <- F7
+Notes(NewNote) <- Cmd+n
+Notes(NextStop) <- Tab
+Notes(OpenMenuKey) <- ContextMenu, Shift+F10
+Notes(PreviousStop) <- Shift+Tab
+Notes(Rename) <- Shift+F6
+Notes(Right) <- Right
+Notes(SetMode(Edit)) <- F4
+Notes(ToggleLock) <- Cmd+l
+Notes(Up) <- Up
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Notes(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Shift+Backspace, Shift+Delete, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, Shift+F7, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== notes, bar
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Monitor(Toggle) <- F12, Shift+F12
+Notes(Escape) <- Escape, Shift+Escape
+Notes(NextStop) <- Tab
+Notes(PreviousStop) <- Shift+Tab
+Notes(Split(Nudge(Sidebar, Coarse, Narrower))) <- Shift+Left
+Notes(Split(Nudge(Sidebar, Coarse, Wider))) <- Shift+Right
+Notes(Split(Nudge(Sidebar, Fine, Narrower))) <- Left
+Notes(Split(Nudge(Sidebar, Fine, Wider))) <- Right
+Notes(Split(Reset(Sidebar))) <- Home
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Notes(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== Git, commits
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Down) <- Down
+GitView(GitTabId(0), Enter) <- Enter
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Extend(-1)) <- Shift+Up
+GitView(GitTabId(0), Extend(1)) <- Shift+Down
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), FocusFilter) <- /
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), Left) <- Left
+GitView(GitTabId(0), MarkCommit) <- Space
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Right) <- Right
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+GitView(GitTabId(0), Up) <- Up
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Git, sidebar
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Down) <- Down
+GitView(GitTabId(0), Enter) <- Enter
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Extend(-1)) <- Shift+Up
+GitView(GitTabId(0), Extend(1)) <- Shift+Down
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), FocusFilter) <- /
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), Left) <- Left
+GitView(GitTabId(0), MarkBranch) <- Space
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Right) <- Right
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+GitView(GitTabId(0), Up) <- Up
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Git, sidebar bar
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), FocusFilter) <- /
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Split(Nudge(Sidebar, Coarse, Narrower))) <- Shift+Left
+GitView(GitTabId(0), Split(Nudge(Sidebar, Coarse, Wider))) <- Shift+Right
+GitView(GitTabId(0), Split(Nudge(Sidebar, Fine, Narrower))) <- Left
+GitView(GitTabId(0), Split(Nudge(Sidebar, Fine, Wider))) <- Right
+GitView(GitTabId(0), Split(Reset(Sidebar))) <- Home
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Git, detail bar
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), FocusFilter) <- /
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Split(Nudge(Detail, Coarse, Narrower))) <- Shift+Right
+GitView(GitTabId(0), Split(Nudge(Detail, Coarse, Wider))) <- Shift+Left
+GitView(GitTabId(0), Split(Nudge(Detail, Fine, Narrower))) <- Right
+GitView(GitTabId(0), Split(Nudge(Detail, Fine, Wider))) <- Left
+GitView(GitTabId(0), Split(Reset(Detail))) <- Home
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Git, detail
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Down) <- Down
+GitView(GitTabId(0), Enter) <- Enter
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), FocusFilter) <- /
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), Left) <- Left
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), NextFile) <- Cmd+Down
+GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), PreviousFile) <- Cmd+Up
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Right) <- Right
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), ToggleStageSelected) <- Space
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+GitView(GitTabId(0), Up) <- Up
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Alt+Up, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Git, bar between unstaged and staged
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), FocusFilter) <- /
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Split(Nudge(Unstaged, Coarse, Narrower))) <- Shift+Up
+GitView(GitTabId(0), Split(Nudge(Unstaged, Coarse, Wider))) <- Shift+Down
+GitView(GitTabId(0), Split(Nudge(Unstaged, Fine, Narrower))) <- Up
+GitView(GitTabId(0), Split(Nudge(Unstaged, Fine, Wider))) <- Down
+GitView(GitTabId(0), Split(Reset(Unstaged))) <- Home
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Git, bar above the commit box
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), FocusFilter) <- /
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Split(Nudge(CommitBox, Coarse, Narrower))) <- Shift+Down
+GitView(GitTabId(0), Split(Nudge(CommitBox, Coarse, Wider))) <- Shift+Up
+GitView(GitTabId(0), Split(Nudge(CommitBox, Fine, Narrower))) <- Down
+GitView(GitTabId(0), Split(Nudge(CommitBox, Fine, Wider))) <- Up
+GitView(GitTabId(0), Split(Reset(CommitBox))) <- Home
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Git, commit title field
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Down) <- Down
+GitView(GitTabId(0), Enter) <- Enter
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), FocusFilter) <- /
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), Left) <- Left
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), NextFile) <- Cmd+Down
+GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), PreviousFile) <- Cmd+Up
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Right) <- Right
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), ToggleStageSelected) <- Space
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+GitView(GitTabId(0), Up) <- Up
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Alt+Up, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Git, diff
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Down) <- Down
+GitView(GitTabId(0), Enter) <- Enter
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), FocusFilter) <- /
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), Left) <- Left
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), NextFile) <- Cmd+Down
+GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), PreviousFile) <- Cmd+Up
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Right) <- Right
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+GitView(GitTabId(0), Up) <- Up
+GitView(GitTabId(0), ViewFile) <- F3
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Alt+Up, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Git, filter
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Git, branch picker
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), Down) <- Down
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), PickerEnterWithStash) <- Cmd+Enter
+GitView(GitTabId(0), PickerNewBranch) <- Cmd+Shift+t
+GitView(GitTabId(0), PickerSubmit) <- Enter
+GitView(GitTabId(0), Up) <- Up
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Git, tag dialog
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), Enter) <- Enter
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Git, clean-up
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), Cleanup(Confirm)) <- Enter
+GitView(GitTabId(0), Cleanup(Down)) <- Down
+GitView(GitTabId(0), Cleanup(Fold(false))) <- Left
+GitView(GitTabId(0), Cleanup(Fold(true))) <- Right
+GitView(GitTabId(0), Cleanup(Space)) <- Space
+GitView(GitTabId(0), Cleanup(Tab(false))) <- Tab
+GitView(GitTabId(0), Cleanup(Tab(true))) <- Shift+Tab
+GitView(GitTabId(0), Cleanup(Up)) <- Up
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Git, Pull menu
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Down) <- Down
+GitView(GitTabId(0), Enter) <- Enter
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Extend(-1)) <- Shift+Up
+GitView(GitTabId(0), Extend(1)) <- Shift+Down
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), Left) <- Left
+GitView(GitTabId(0), MarkCommit) <- Space
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), OpenMenuKey) <- ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Right) <- Right
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), SyncMenuLetter('*')) <- *
+GitView(GitTabId(0), SyncMenuLetter('/')) <- /
+GitView(GitTabId(0), SyncMenuLetter('1')) <- 1
+GitView(GitTabId(0), SyncMenuLetter('a')) <- a
+GitView(GitTabId(0), SyncMenuLetter('r')) <- r
+GitView(GitTabId(0), SyncMenuLetter('x')) <- x
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+GitView(GitTabId(0), Up) <- Up
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Git, commit menu
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), BlameKey) <- Cmd+i
+GitView(GitTabId(0), Commit) <- Cmd+Enter
+GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
+GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
+GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
+GitView(GitTabId(0), CopySha) <- Cmd+c
+GitView(GitTabId(0), Down) <- Down
+GitView(GitTabId(0), Enter) <- Enter
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), Extend(-1)) <- Shift+Up
+GitView(GitTabId(0), Extend(1)) <- Shift+Down
+GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
+GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
+GitView(GitTabId(0), FocusFilter) <- /
+GitView(GitTabId(0), GoToParent) <- Backspace
+GitView(GitTabId(0), HistoryKey) <- Cmd+y
+GitView(GitTabId(0), Left) <- Left
+GitView(GitTabId(0), MarkCommit) <- Space
+GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
+GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
+GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
+GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
+GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
+GitView(GitTabId(0), NextArea) <- Tab
+GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
+GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
+GitView(GitTabId(0), PreviousArea) <- Shift+Tab
+GitView(GitTabId(0), Pull) <- Cmd+Shift+l
+GitView(GitTabId(0), Push) <- Cmd+Shift+u
+GitView(GitTabId(0), Right) <- Right
+GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
+GitView(GitTabId(0), Stash) <- Cmd+Shift+s
+GitView(GitTabId(0), Undo) <- Cmd+Shift+y
+GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
+GitView(GitTabId(0), Up) <- Up
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+nothing <- Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+text field has the keys <- false
+
+== Repos, list
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Repos(Bulk(Both)) <- Cmd+Shift+j
+Repos(Bulk(Fetch)) <- Cmd+Shift+e
+Repos(Bulk(PullFastForward)) <- Cmd+Shift+l
+Repos(Bulk(Push)) <- Cmd+Shift+u
+Repos(Bulk(SwitchToDefault)) <- Cmd+Shift+o
+Repos(Cleanup(Undo)) <- Cmd+Shift+y
+Repos(Down) <- Down
+Repos(Enter) <- Enter
+Repos(Escape) <- Escape, Shift+Escape
+Repos(ExtendDown) <- Shift+Down
+Repos(ExtendLeft) <- Shift+Left
+Repos(ExtendRight) <- Shift+Right
+Repos(ExtendUp) <- Shift+Up
+Repos(First) <- Home
+Repos(FocusFilter) <- /
+Repos(Last) <- End
+Repos(Left) <- Left
+Repos(Mark) <- Space
+Repos(MarkAll) <- Cmd+a
+Repos(OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+Repos(PageDown) <- PageDown
+Repos(PageUp) <- PageUp
+Repos(RemoveAtCursor) <- Delete
+Repos(RetryFailed) <- Cmd+r
+Repos(Right) <- Right
+Repos(ToggleFavouriteAtCursor) <- *
+Repos(Up) <- Up
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Repos(Escape) <- Escape, Shift+Escape
+nothing <- Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Repos, filter
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Repos(Down) <- Down
+Repos(Escape) <- Escape, Shift+Escape
+Repos(FilterSubmitted) <- Enter
+Repos(Up) <- Up
+captured: Repos(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== Repos, row menu
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Repos(Escape) <- Escape, Shift+Escape
+Repos(MenuDown) <- Down
+Repos(MenuEnter) <- Enter, Space
+Repos(MenuUp) <- Up
+captured: Repos(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Repos, clone dialog
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Repos(Down) <- Down
+Repos(Escape) <- Escape, Shift+Escape
+Repos(FilterSubmitted) <- Enter
+Repos(Up) <- Up
+captured: Repos(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== Repos, login dialog
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Repos(Bulk(Both)) <- Cmd+Shift+j
+Repos(Bulk(Fetch)) <- Cmd+Shift+e
+Repos(Bulk(PullFastForward)) <- Cmd+Shift+l
+Repos(Bulk(Push)) <- Cmd+Shift+u
+Repos(Bulk(SwitchToDefault)) <- Cmd+Shift+o
+Repos(Cleanup(Undo)) <- Cmd+Shift+y
+Repos(Down) <- Down
+Repos(Enter) <- Enter
+Repos(Escape) <- Escape, Shift+Escape
+Repos(ExtendDown) <- Shift+Down
+Repos(ExtendLeft) <- Shift+Left
+Repos(ExtendRight) <- Shift+Right
+Repos(ExtendUp) <- Shift+Up
+Repos(First) <- Home
+Repos(FocusFilter) <- /
+Repos(Last) <- End
+Repos(Left) <- Left
+Repos(Mark) <- Space
+Repos(MarkAll) <- Cmd+a
+Repos(OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+Repos(PageDown) <- PageDown
+Repos(PageUp) <- PageUp
+Repos(RemoveAtCursor) <- Delete
+Repos(RetryFailed) <- Cmd+r
+Repos(Right) <- Right
+Repos(ToggleFavouriteAtCursor) <- *
+Repos(Up) <- Up
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Repos(Escape) <- Escape, Shift+Escape
+nothing <- Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Repos, clean-up pane
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Repos(Bulk(Both)) <- Cmd+Shift+j
+Repos(Bulk(Fetch)) <- Cmd+Shift+e
+Repos(Bulk(PullFastForward)) <- Cmd+Shift+l
+Repos(Bulk(Push)) <- Cmd+Shift+u
+Repos(Bulk(SwitchToDefault)) <- Cmd+Shift+o
+Repos(Cleanup(Undo)) <- Cmd+Shift+y
+Repos(Down) <- Down
+Repos(Enter) <- Enter
+Repos(Escape) <- Escape, Shift+Escape
+Repos(ExtendDown) <- Shift+Down
+Repos(ExtendLeft) <- Shift+Left
+Repos(ExtendRight) <- Shift+Right
+Repos(ExtendUp) <- Shift+Up
+Repos(First) <- Home
+Repos(FocusFilter) <- /
+Repos(Last) <- End
+Repos(Left) <- Left
+Repos(Mark) <- Space
+Repos(MarkAll) <- Cmd+a
+Repos(OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+Repos(PageDown) <- PageDown
+Repos(PageUp) <- PageUp
+Repos(RemoveAtCursor) <- Delete
+Repos(RetryFailed) <- Cmd+r
+Repos(Right) <- Right
+Repos(ToggleFavouriteAtCursor) <- *
+Repos(Up) <- Up
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Repos(Escape) <- Escape, Shift+Escape
+nothing <- Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Repos, bar
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Repos(Bulk(Both)) <- Cmd+Shift+j
+Repos(Bulk(Fetch)) <- Cmd+Shift+e
+Repos(Bulk(PullFastForward)) <- Cmd+Shift+l
+Repos(Bulk(Push)) <- Cmd+Shift+u
+Repos(Bulk(SwitchToDefault)) <- Cmd+Shift+o
+Repos(Cleanup(Undo)) <- Cmd+Shift+y
+Repos(Down) <- Down
+Repos(Enter) <- Enter
+Repos(Escape) <- Escape, Shift+Escape
+Repos(ExtendDown) <- Shift+Down
+Repos(ExtendLeft) <- Shift+Left
+Repos(ExtendRight) <- Shift+Right
+Repos(ExtendUp) <- Shift+Up
+Repos(First) <- Home
+Repos(FocusFilter) <- /
+Repos(Last) <- End
+Repos(Left) <- Left
+Repos(Mark) <- Space
+Repos(MarkAll) <- Cmd+a
+Repos(OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+Repos(PageDown) <- PageDown
+Repos(PageUp) <- PageUp
+Repos(RemoveAtCursor) <- Delete
+Repos(RetryFailed) <- Cmd+r
+Repos(Right) <- Right
+Repos(ToggleFavouriteAtCursor) <- *
+Repos(Up) <- Up
+TabInPage { backward: false } <- Tab
+TabInPage { backward: true } <- Shift+Tab
+captured: Repos(Escape) <- Escape, Shift+Escape
+nothing <- Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Space, list
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Space(BarCoarse(ArrowDown)) <- Shift+Down
+Space(BarCoarse(ArrowLeft)) <- Shift+Left
+Space(BarCoarse(ArrowRight)) <- Shift+Right
+Space(BarCoarse(ArrowUp)) <- Shift+Up
+Space(Decide(ToggleEmptyTrash)) <- Cmd+e
+Space(Decide(Undo)) <- Cmd+z
+Space(DeleteOnlyThis) <- F8
+Space(DeleteSafe) <- Cmd+Enter
+Space(Down) <- Down
+Space(Enter) <- Enter
+Space(Escape) <- Escape, Shift+Escape
+Space(First) <- Home
+Space(FocusFilter) <- /
+Space(Last) <- End
+Space(Left) <- Left
+Space(NextStop) <- Tab
+Space(OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+Space(PageDown) <- PageDown
+Space(PageUp) <- PageUp
+Space(PreviousStop) <- Shift+Tab
+Space(Rescan) <- Cmd+r
+Space(Retry) <- Cmd+Shift+r
+Space(Right) <- Right
+Space(ShowInPanelAtCursor) <- Cmd+o
+Space(Toggle) <- Space
+Space(Up) <- Up
+captured: Space(Escape) <- Escape, Shift+Escape
+nothing <- Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+Shift+o, Cmd+p, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+Shift+z
+text field has the keys <- false
+
+== Space, filter
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Space(Down) <- Down
+Space(Escape) <- Escape, Shift+Escape
+Space(FilterSubmitted) <- Enter
+Space(Up) <- Up
+captured: Space(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== Space, row menu
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Space(Escape) <- Escape, Shift+Escape
+Space(MenuDown) <- Down
+Space(MenuEnter) <- Enter, Space
+Space(MenuUp) <- Up
+captured: Space(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Space, delete question
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Space(ConfirmAccept) <- Cmd+Enter
+Space(ConfirmEnter) <- Enter
+Space(ConfirmSwitchFocus) <- Left, Right, Tab
+Space(ConfirmWithWorktreesToggled) <- Space
+Space(Escape) <- Escape, Shift+Escape
+captured: Space(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Space, decide pane
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Space(BarCoarse(ArrowDown)) <- Shift+Down
+Space(BarCoarse(ArrowLeft)) <- Shift+Left
+Space(BarCoarse(ArrowRight)) <- Shift+Right
+Space(BarCoarse(ArrowUp)) <- Shift+Up
+Space(Decide(ToggleEmptyTrash)) <- Cmd+e
+Space(Decide(Undo)) <- Cmd+z
+Space(DeleteOnlyThis) <- F8
+Space(DeleteSafe) <- Cmd+Enter
+Space(Down) <- Down
+Space(Enter) <- Enter
+Space(Escape) <- Escape, Shift+Escape
+Space(First) <- Home
+Space(FocusFilter) <- /
+Space(Last) <- End
+Space(Left) <- Left
+Space(NextStop) <- Tab
+Space(OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+Space(PageDown) <- PageDown
+Space(PageUp) <- PageUp
+Space(PreviousStop) <- Shift+Tab
+Space(Rescan) <- Cmd+r
+Space(Retry) <- Cmd+Shift+r
+Space(Right) <- Right
+Space(ShowInPanelAtCursor) <- Cmd+o
+Space(Toggle) <- Space
+Space(Up) <- Up
+captured: Space(Escape) <- Escape, Shift+Escape
+nothing <- Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+Shift+o, Cmd+p, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+Shift+z
+text field has the keys <- false
+
+== mail, list
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Mail(Delete) <- F8
+Mail(Down) <- Down
+Mail(Enter) <- Enter
+Mail(Escape) <- Escape, Shift+Escape
+Mail(First) <- Home
+Mail(Last) <- End
+Mail(Move) <- F6
+Mail(NextMail) <- Alt+Down
+Mail(OpenBig) <- F3
+Mail(OpenMenuKey) <- Option tap
+Mail(PageDown) <- PageDown
+Mail(PageUp) <- PageUp
+Mail(PreviousMail) <- Alt+Up
+Mail(Reply) <- Cmd+r
+Mail(ReplyAll) <- Cmd+Shift+r
+Mail(SaveAttachments) <- F5
+Mail(SwitchPane) <- Tab
+Mail(ToggleMark) <- Space
+Mail(Undo) <- Cmd+z
+Mail(Up) <- Up
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Mail(Escape) <- Escape, Shift+Escape
+nothing <- Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, Shift+F3, F4, Shift+F4, Shift+F5, Shift+F6, F7, Shift+F7, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Cmd+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+Shift+z
+text field has the keys <- false
+
+== mail, delete question
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Mail(ConfirmEnter) <- Enter
+Mail(ConfirmSwitchFocus) <- Left, Right, Tab
+Mail(Escape) <- Escape, Shift+Escape
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Mail(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== mail, folder choice
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Mail(Escape) <- Escape, Shift+Escape
+Mail(MenuChoice(1)) <- 1
+Mail(MenuDown) <- Down
+Mail(MenuEnter) <- Enter
+Mail(MenuSide(-1)) <- Left
+Mail(MenuSide(1)) <- Right, Tab
+Mail(MenuSpace) <- Space
+Mail(MenuUp) <- Up
+Mail(ToggleTree) <- Alt+Left
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Mail(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== mail, row menu
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Mail(Escape) <- Escape, Shift+Escape
+Mail(MenuChoice(1)) <- 1
+Mail(MenuDown) <- Down
+Mail(MenuEnter) <- Enter
+Mail(MenuSide(-1)) <- Left
+Mail(MenuSide(1)) <- Right, Tab
+Mail(MenuSpace) <- Space
+Mail(MenuUp) <- Up
+Mail(ToggleTree) <- Alt+Left
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Mail(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== mail, compose
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit
+Mail(Compose(NextField)) <- Tab
+Mail(Compose(Send)) <- Cmd+Enter
+Mail(Escape) <- Escape, Shift+Escape
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Mail(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== mail, compose, draft question
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit
+Mail(ComposeEnterAsk) <- Enter
+Mail(ComposeSwitchAsk) <- Left, Right, Tab
+Mail(Escape) <- Escape, Shift+Escape
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Mail(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== mail, compose, address proposals
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit
+Mail(Compose(NextField)) <- Tab
+Mail(Compose(Send)) <- Cmd+Enter
+Mail(Compose(SuggestionDown)) <- Down
+Mail(Compose(SuggestionUp)) <- Up
+Mail(Escape) <- Escape, Shift+Escape
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Mail(Escape) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== mail, reading page
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings
+Mail(Delete) <- F8
+Mail(Down) <- Down
+Mail(Enter) <- Enter
+Mail(Escape) <- Escape, Shift+Escape
+Mail(First) <- Home
+Mail(Last) <- End
+Mail(Move) <- F6
+Mail(NextMail) <- Alt+Down
+Mail(OpenBig) <- F3
+Mail(OpenMenuKey) <- Option tap
+Mail(PageDown) <- PageDown
+Mail(PageUp) <- PageUp
+Mail(PreviousMail) <- Alt+Up
+Mail(Reply) <- Cmd+r
+Mail(ReplyAll) <- Cmd+Shift+r
+Mail(SaveAttachments) <- F5
+Mail(SwitchPane) <- Tab
+Mail(ToggleMark) <- Space
+Mail(Undo) <- Cmd+z
+Mail(Up) <- Up
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: Mail(Escape) <- Escape, Shift+Escape
+nothing <- Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, Shift+F3, F4, Shift+F4, Shift+F5, Shift+F6, F7, Shift+F7, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Cmd+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+Shift+z
+text field has the keys <- false
+
+== filing, list
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+FilingView(File(Copy)) <- Shift+Enter
+FilingView(File(Move)) <- Enter
+FilingView(LinkNext) <- Right
+FilingView(LinkPrevious) <- Left
+FilingView(PickFolder) <- F6
+FilingView(SelectNext) <- Down
+FilingView(SelectPrevious) <- Up
+FilingView(StartRename) <- F2
+FilingView(Stay) <- F8
+FilingView(ToggleBar) <- Tab, Shift+Tab
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+ShowTab(Panels) <- Escape, Shift+Escape
+captured: ShowTab(Panels) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, Shift+F6, F7, Shift+F7, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== filing, open question
+2 MESSAGES: FilingView(QuestionLeave) AND FilingView(QuestionLeave) <- Escape
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+FilingView(QuestionConfirm) <- Enter
+FilingView(QuestionLeave) <- Shift+Escape
+FilingView(QuestionNext) <- Down
+FilingView(QuestionPrevious) <- Up
+FilingView(QuestionToggleMarked) <- Space
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: FilingView(QuestionLeave) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== filing, renaming
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+FilingView(RenameCancel) <- Escape, Shift+Escape
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: FilingView(RenameCancel) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== filing, bar
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+FilingView(QuestionLeave) <- Escape, Shift+Escape
+FilingView(Split(Nudge(Between, Coarse, Narrower))) <- Shift+Left
+FilingView(Split(Nudge(Between, Coarse, Wider))) <- Shift+Right
+FilingView(Split(Nudge(Between, Fine, Narrower))) <- Left
+FilingView(Split(Nudge(Between, Fine, Wider))) <- Right
+FilingView(Split(Reset(Between))) <- Home
+FilingView(ToggleBar) <- Tab, Shift+Tab
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: FilingView(QuestionLeave) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== filing, mails
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+FilingView(File(Copy)) <- Shift+Enter
+FilingView(File(Move)) <- Enter
+FilingView(LinkNext) <- Right
+FilingView(LinkPrevious) <- Left
+FilingView(Mail(ShowSelected)) <- F3
+FilingView(PickFolder) <- F6
+FilingView(SelectNext) <- Down
+FilingView(SelectPrevious) <- Up
+FilingView(Stay) <- F8
+FilingView(ToggleBar) <- Tab, Shift+Tab
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, go_up, open, switch_panel, next_tab, previous_tab, activate_left_panel, activate_right_panel, switch_language, toggle_tag, tag_down, tag_up, tag_all, clear_tags, abort_job, show_progress, show_queue, transfer_next_policy, transfer_toggle_lists, copy_path, copy_name, copy_files, paste, view, edit, open_terminal, copy, move, rename, delete, delete_permanently, trash, restore_last_deletion, undo_rename, compare_folders, open_trash_in_finder, mkdir, new_file, pack, extract_here, permissions, drive_menu_left, drive_menu_right, history_back, history_forward, add_favourite, remove_favourite, favourites, open_favourite_1, open_favourite_2, open_favourite_3, open_favourite_4, open_favourite_5, open_favourite_6, open_favourite_7, open_favourite_8, open_favourite_9, tag_by_pattern, untag_by_pattern, go_to_path, sort_by_name, sort_by_modified, sort_by_size, compute_folder_sizes, context_menu, cursor_up, cursor_down, page_up, page_down, first, last, search, quick_open, command_line, command_palette, filing_status, rules, hermes_process_again, hermes_file_once, watch_source, add_target, hermes_exclude, hermes_inspect, saved_queries, notes, note_on_file, send_by_mail, git_view, git_file_history, git_file_blame, repos, space, mail, search_documents, fetch_theme, settings, system_monitor, key_bindings, about, download_ocr_models, download_ai_model, grant_folder_access, open_privacy_settings, connect_server, disconnect_server, file_list_tags_toggle, file_list_tags_choose
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+ShowTab(Panels) <- Escape, Shift+Escape
+captured: ShowTab(Panels) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, Shift+F3, F4, Shift+F4, F5, Shift+F5, Shift+F6, F7, Shift+F7, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
