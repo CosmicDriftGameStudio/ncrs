@@ -99,7 +99,10 @@ async fn a_tap_of_option_opens_the_menu_of_the_row_as_in_the_panels() {
 #[test]
 fn a_held_arrow_repeats_in_the_repo_list_without_the_page_listing_it() {
     let state = PromptKeyState {
-        repos: true,
+        page: Some(KeyPage::Repos {
+            text: false,
+            menu: false,
+        }),
         ..PromptKeyState::default()
     };
     let held = |key: Named, modifiers: Modifiers| {

@@ -74,7 +74,7 @@ fn presses() -> Vec<Press> {
         let name = match &key {
             Key::Named(named) => format!("{named:?}").replace("Arrow", ""),
             Key::Character(character) => character.to_string(),
-            Key::Unidentified => unreachable!(),
+            Key::Unidentified => "Unidentified".to_owned(),
         };
         all.push(Press {
             label: format!("{prefix}{name}"),

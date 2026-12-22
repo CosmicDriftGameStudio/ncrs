@@ -34,50 +34,8 @@ impl App {
         input.permissions_dialog = state.permissions_dialog;
         input.batch_rename_dialog = state.batch_rename_dialog;
         input.hermes_dialog = hermes_dialog;
-        input.settings = self.settings_shown() && !self.blocking_overlay_is_open();
-        input.tags_menu_key = input.settings
-            && self
-                .settings
-                .page
-                .as_ref()
-                .is_some_and(|page| page.feature == ncrs_config::SettingsFeature::Tags)
-            && self
-                .hermes
-                .tags
-                .as_ref()
-                .is_some_and(|page| !page.dialog_is_open() && page.row_menu().is_none());
-        input.monitor = state.monitor;
-        input.viewer = state.viewer;
-        input.notes = self.notes_shown() && !self.blocking_overlay_is_open();
-        input.notes_menu_key = input.notes
-            && self.notes.key_mode() == ncrs_notes::KeyMode::Tree
-            && !self.notes.searching();
-        input.filing = self.filing_shown() && !self.blocking_overlay_is_open();
-        input.filing_renaming = input.filing && state.filing_keys.renaming;
-        // Escape leaves the bar through the same message that leaves a question.
-        input.filing_question =
-            input.filing && (state.filing_keys.question || state.filing_keys.bar);
-        input.repos = self.repos_shown() && !self.blocking_overlay_is_open();
-        input.mail = self.mail_shown() && !self.blocking_overlay_is_open();
-        input.space = self.space_shown() && !self.blocking_overlay_is_open();
-        input.git = self
-            .shown_git_tab()
-            .filter(|_| !self.blocking_overlay_is_open());
-        input.repos_menu_key = input.repos && !state.repos_text && !state.repos_menu;
-        input.mail_menu_key = input.mail
-            && !state.mail_confirm
-            && !state.mail_move
-            && !state.mail_compose
-            && !state.mail_menu;
-        input.space_menu_key =
-            input.space && !state.space_filter && !state.space_menu && !state.space_confirm;
-        input.git_menu_key = input.git.is_some() && state.git_context.takes_menu_key();
-        input.monitor_filter = self.monitor_shown()
-            && self.monitor.filter_has_focus()
-            && !self.blocking_overlay_is_open();
-        input.monitor_menu = self.monitor_shown()
-            && !self.monitor.filter_has_focus()
-            && !self.blocking_overlay_is_open();
+        input.page = state.page;
+        input.page_covered = self.blocking_overlay_is_open();
         drop(input);
         // `get` rather than `get_or_init`: the cell is created by the
         // subscription, and `update` must not create it — a cell nothing reads
@@ -168,34 +126,6 @@ impl App {
             .is_some_and(ContextMenu::submenu_is_open);
         let confirm_again = !self.hermes.confirm_again.is_empty();
         let hermes_dialog = self.hermes_dialog_keys();
-        let activity_open = self.settings_shown()
-            && self.hermes.open_page() == Some(HermesPage::Activity)
-            && self.hermes.activity.is_some();
-        let read_errors_open =
-            self.settings_shown() && self.hermes.open_page() == Some(HermesPage::Inspection);
-        let saved_query_edit = self.settings_shown()
-            && self
-                .hermes
-                .saved_queries
-                .as_ref()
-                .is_some_and(ncrs_hermes_ui::saved_queries::SavedQueries::edit_is_open);
-        let activity_page = self.settings_shown()
-            && self.hermes.open_page() == Some(HermesPage::Activity)
-            && ncrs_hermes_ui::enter_has_work(&self.hermes);
-        let tags_menu = self.settings_shown()
-            && self
-                .hermes
-                .tags
-                .as_ref()
-                .is_some_and(|page| page.row_menu().is_some());
-        let appearance_page = self.settings_shown()
-            && self.settings.page.as_ref().is_some_and(|page| {
-                matches!(
-                    page.feature,
-                    crate::messages::SettingsFeature::Look
-                        | crate::messages::SettingsFeature::Index
-                )
-            });
         let path_editing =
             self.panels.path_field.is_some() || self.panels.renaming_side().is_some();
         let command_line = self.command_line.is_focused();
@@ -224,53 +154,6 @@ impl App {
         let trial_dialog = self.store.locked_dialog().is_some();
         let connect_dialog = self.remote_ui.dialog.is_some();
         let compare_dialog = self.compare.dialog_is_open();
-        let settings = self.settings_shown();
-        let monitor = self.monitor_shown();
-        let monitor_filter = monitor && self.monitor.filter_has_focus();
-        let monitor_dialog = monitor && self.monitor.dialog_is_open();
-        let monitor_menu = monitor && self.monitor.menu_is_open();
-        let monitor_drive_focused = monitor && self.monitor.drive_list_has_focus();
-        let monitor_bar_focused = self.monitor.bar_focus.filter(|_| monitor);
-        let viewer = self.viewer_shown();
-        let viewer_markdown = viewer && self.viewer.shows_markdown();
-        let notes = self.notes_shown();
-        let notes_keys = if notes {
-            self.notes.key_mode()
-        } else {
-            ncrs_notes::KeyMode::Tree
-        };
-        let filing = self.filing_shown();
-        let filing_keys = ncrs_filing_view::key_facts(&self.filing_view);
-        let repos = self.repos_shown();
-        let repos_text = repos && self.repos.as_ref().is_some_and(|state| state.takes_text());
-        let repos_menu = repos && self.repos.as_ref().is_some_and(|state| state.menu_open());
-        let mail = self.mail_shown();
-        let mail_state = self.mail.as_ref().filter(|_| mail);
-        let mail_confirm = mail_state.is_some_and(|state| state.confirm().is_some());
-        let mail_move = mail_state
-            .is_some_and(|state| state.move_picker().is_some() || state.filing().is_some());
-        let mail_menu = mail_state.is_some_and(|state| state.row_menu().is_some());
-        let mail_form = mail_state.and_then(|state| state.compose());
-        let mail_compose = mail_form.is_some();
-        let mail_draft_ask = mail_form.is_some_and(|form| form.ask.is_some());
-        let mail_suggestions = mail_form.is_some_and(|form| !form.suggestions.is_empty());
-        let space = self.space_shown();
-        let space_filter = space
-            && self
-                .space
-                .as_ref()
-                .is_some_and(|state| state.filter_focused());
-        let space_menu = space && self.space.as_ref().is_some_and(|state| state.menu_open());
-        let space_confirm = space
-            && self
-                .space
-                .as_ref()
-                .is_some_and(|state| state.confirm().is_some());
-        let git = self.shown_git_tab();
-        let git_state = git.and_then(|id| self.git_tabs.get(id));
-        let git_context = git_state
-            .map(|state| state.key_context())
-            .unwrap_or_default();
         let transfer_dialog = self.ops.transfer_dialog.is_some();
         let transfer_progress = self.ops.progress_mask_is_open();
         let permissions_dialog = self.ops.permissions_dialog.is_some();
@@ -303,12 +186,6 @@ impl App {
             context_submenu,
             confirm_again,
             hermes_dialog,
-            activity_page,
-            saved_query_edit,
-            activity_open,
-            read_errors_open,
-            tags_menu,
-            appearance_page,
             path_editing,
             command_line,
             search,
@@ -328,35 +205,7 @@ impl App {
             trial_dialog,
             connect_dialog,
             compare_dialog,
-            settings,
-            monitor,
-            monitor_filter,
-            monitor_dialog,
-            monitor_menu,
-            monitor_drive_focused,
-            monitor_bar_focused,
-            viewer,
-            viewer_markdown,
-            notes,
-            notes_keys,
-            filing,
-            filing_keys,
-            git,
-            repos,
-            repos_text,
-            repos_menu,
-            mail,
-            mail_confirm,
-            mail_move,
-            mail_menu,
-            mail_compose,
-            mail_draft_ask,
-            mail_suggestions,
-            space,
-            space_filter,
-            space_menu,
-            space_confirm,
-            git_context,
+            page: self.key_page(),
             // A conflict is asked while no prompt is open — the prompt is
             // gone by then, the transfer is what is running. Without this
             // the dialog's keys would fall through to the panels.

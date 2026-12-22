@@ -187,7 +187,7 @@ impl MailKeys {
 }
 
 /// What has the keyboard besides the list.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct KeyMode {
     pub confirm_open: bool,
     pub move_open: bool,
