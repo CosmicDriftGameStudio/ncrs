@@ -206,7 +206,7 @@ jobs:
 
       - name: Install the Vulkan SDK (Windows)
         if: runner.os == 'Windows'
-        uses: jakoch/install-vulkan-sdk-action@188c1d3f81ee2c59e9b082f97b4baed622accd96 # v1.8.0
+        uses: jakoch/install-vulkan-sdk-action@2fddc8e30ac96e96c2a86a01d12f1174ac00a204 # v1.8.0
         with:
           # Fixed: the cached llama.cpp build links against the folder of this
           # version and fails with LNK1181 once another one is installed.
@@ -554,7 +554,7 @@ jobs:
 
       - name: Install the Vulkan SDK (Windows)
         if: matrix.target == 'x86_64-pc-windows-msvc'
-        uses: jakoch/install-vulkan-sdk-action@188c1d3f81ee2c59e9b082f97b4baed622accd96 # v1.8.0
+        uses: jakoch/install-vulkan-sdk-action@2fddc8e30ac96e96c2a86a01d12f1174ac00a204 # v1.8.0
         with:
           # Fixed: the cached llama.cpp build links against the folder of this
           # version and fails with LNK1181 once another one is installed.
