@@ -28,7 +28,7 @@ else
 fi
 size_of() { wc -c < "$1" | tr -d ' '; }
 
-# A cached copy (CI cache hit) is kept when it is the right file.
+# A copy already in the folder is kept when it is the right file.
 if [[ -f "$dest/$NAME" ]] && [[ "$(size_of "$dest/$NAME")" = "$SIZE" ]] \
   && [[ "$(sha256 "$dest/$NAME")" = "$SHA256" ]]; then
   echo "$NAME is already in $dest"
@@ -40,9 +40,11 @@ trap 'rm -rf "$work"' EXIT
 
 mkdir -p "$dest"
 # Hugging Face answers 429 when several CI jobs ask at once; curl waits as long as
-# its Retry-After says, else doubles the pause.
+# its Retry-After says, else doubles the pause. --retry-all-errors: a connection
+# that breaks in the middle of the transfer is not transient to curl, and no
+# cached copy stands in for a failed download any more.
 curl --proto '=https' --fail --silent --show-error --location \
-  --retry 6 --retry-max-time 600 \
+  --retry 6 --retry-all-errors --retry-max-time 600 \
   --max-filesize "$SIZE" \
   --output "$work/$NAME" \
   "$URL"

@@ -24,10 +24,10 @@ permissions:
 
 jobs:
   # Decides which of the expensive jobs run. The release does not build: it
-  # takes over what `targets` built on the push to main for the tagged commit.
-  # So `targets` (and with it linux-packages and aur) always runs on main, and
-  # on a pull request only when something that goes into the build or the
-  # packages changed. `check` always runs.
+  # takes over what `targets-linux` and `targets-desktop` built on the push to
+  # main for the tagged commit. So they (and with them linux-packages and aur)
+  # always run on main, and on a pull request only when something that goes
+  # into the build or the packages changed. `check` always runs.
   #
   # `full` decides whether macOS and Windows run in full. On main they always
   # do, the release needs them. A pull request runs Linux, plus macOS for the
@@ -133,7 +133,7 @@ jobs:
   # The release generates THIRD_PARTY_LICENSES.html from about.toml. A
   # dependency under a license about.toml does not accept would only fail
   # at the release tag; here it fails on the pull request that adds it. The
-  # file also goes into the archives and packages `targets` lays out, and the
+  # file also goes into the archives and packages the build jobs lay out, and the
   # release signs it into the apps. Once is enough: about.toml covers all
   # release targets.
   licenses:
@@ -178,8 +178,8 @@ jobs:
         os: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest","macos-latest"]') }}
     # Line tables are enough for backtraces and keep target/ (and the cache)
     # much smaller than full debug info. Set here and not workflow-wide: the
-    # variables are part of the rust-cache key, and `targets` must keep the
-    # key of the `targets` build.
+    # variables are part of the rust-cache key, and the build jobs must keep
+    # their key.
     env:
       # macOS on a pull request without `full`: only the tests, for the pixel
       # verdict of the snapshots, and the snapshot guard.
@@ -243,6 +243,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
+          # The macOS entry holds target/sandbox too. rust-cache does not save
+          # again on an exact key hit, so the key names the folder.
+          key: ${{ runner.os == 'macOS' && 'sandbox-folder' || '' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       # A new runner image moves the MSVC compiler, but llama.cpp's cached CMake
@@ -370,10 +373,13 @@ jobs:
         run: cargo test --workspace --no-fail-fast
 
       # Below 13 the StoreKit bridge links Swift Concurrency through @rpath and
-      # the test binaries would not start.
+      # the test binaries would not start. Its own target folder: the C
+      # dependencies rebuild whenever the deployment target changes, so sharing
+      # one would compile them again on every run.
       - name: Tests, App Store build (macOS)
         if: runner.os == 'macOS' && env.PIXELS_ONLY != 'true'
         env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/target/sandbox
           MACOSX_DEPLOYMENT_TARGET: "13.0"
           TZ: Europe/Berlin
           NCRS_SNAPSHOT_MISMATCHES: ${{ github.workspace }}/snapshot-mismatches
@@ -390,10 +396,12 @@ jobs:
           retention-days: 3
 
       # The two tests that use the real operating system credential store are
-      # ignored by default; these runners have one.
+      # ignored by default; these runners have one. `--workspace` as in the
+      # Tests step: with `-p` the features resolve differently and OpenSSL is
+      # compiled a second time.
       - name: Key store tests (macOS and Windows)
         if: runner.os != 'Linux' && env.PIXELS_ONLY != 'true'
-        run: cargo test -p ncrs-index key_store -- --ignored
+        run: cargo test --workspace key_store -- --ignored
 
       # The picture generators are left out of the normal test build; this
       # keeps them compiling.
@@ -459,7 +467,10 @@ jobs:
         include:
           - os: ubuntu-latest
             release: true
+    # No build cache: these jobs stay well below the time of the builds they
+    # run beside, and the 10 GB cache budget goes to those.
     env:
+      CARGO_INCREMENTAL: 0
       RUST_BACKTRACE: 1
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_PROFILE_TEST_DEBUG: line-tables-only
@@ -471,10 +482,6 @@ jobs:
       - name: Install Rust
         run: |
           rustup toolchain install --profile minimal
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Tests
         if: ${{ !matrix.release }}
@@ -488,38 +495,39 @@ jobs:
           TZ: Europe/Berlin
         run: cargo test --release -p ncrs-fs -p ncrs-filing
 
-  # The release builds nothing: it signs and publishes what this job built on
-  # the push to main for the tagged commit. ncrs-index compiles SQLCipher and
-  # OpenSSL from C source for each of the five targets, so a missing compiler,
-  # header or linker should fail on the pull request, not at the release tag.
-  # The artifacts are laid out exactly as the release needs them; nothing is
-  # signed or published here.
+  # The release builds nothing: it signs and publishes what these two jobs
+  # built on the push to main for the tagged commit. ncrs-index compiles
+  # SQLCipher and OpenSSL from C source for each of the five targets, so a
+  # missing compiler, header or linker should fail on the pull request, not at
+  # the release tag. The artifacts are laid out exactly as the release needs
+  # them; nothing is signed or published here.
+  #
+  # Linux is a job of its own so the package checks do not wait for macOS and
+  # Windows. Both jobs run the same steps.
   #
   # Do not test release.yml itself with workflow_dispatch or a probe tag: that
   # publishes the assets again and breaks the Homebrew cask.
-  targets:
+  targets-linux:
     needs: [changes, licenses]
     if: needs.changes.outputs.build == 'true'
-    name: build ${{ matrix.target }}
+    name: &build-name build ${{ matrix.target }}
     # The build image's glibc is the oldest one the binary runs on; 24.04
     # keeps it at 2.39, `ubuntu-latest` would raise it. `macos-latest` is
-    # arm64; Intel has its own label. Not a matrix `include`: that would add
-    # back the targets a pull request leaves out.
-    runs-on: ${{ fromJSON('{"x86_64-unknown-linux-gnu":"ubuntu-24.04","aarch64-unknown-linux-gnu":"ubuntu-24.04","x86_64-apple-darwin":"macos-15-intel","aarch64-apple-darwin":"macos-latest","x86_64-pc-windows-msvc":"windows-latest"}')[matrix.target] }}
+    # arm64; Intel has its own label.
+    runs-on: &build-runner ${{ fromJSON('{"x86_64-unknown-linux-gnu":"ubuntu-24.04","aarch64-unknown-linux-gnu":"ubuntu-24.04","x86_64-apple-darwin":"macos-15-intel","aarch64-apple-darwin":"macos-latest","x86_64-pc-windows-msvc":"windows-latest"}')[matrix.target] }}
     # Only a push run builds what is shipped. The release tag does not exist
     # yet at that point, so the build is told; without it every binary would
     # carry a commit hash after its version and read as a development build.
     # For the whole job: build.rs reruns when the variable changes, so a later
     # cargo call without it (the llama runtime lookup in Package) would build
     # ncrs a second time.
-    env:
+    env: &build-env
       NCRS_RELEASE_BUILD: ${{ github.event_name == 'push' && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:
-        # A pull request without `full` builds the Linux targets only.
-        target: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["x86_64-unknown-linux-gnu","aarch64-unknown-linux-gnu","x86_64-apple-darwin","aarch64-apple-darwin","x86_64-pc-windows-msvc"]' || '["x86_64-unknown-linux-gnu","aarch64-unknown-linux-gnu"]') }}
-    steps:
+        target: ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+    steps: &build-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -596,10 +604,11 @@ jobs:
       # every dependency on every run. The target folder is given relative to
       # the checkout (D:\a\ncrs\ncrs -> D:\t). The Windows shared key has a
       # suffix so the cache starts fresh: the old key matched, so it was never
-      # saved again.
+      # saved again. The macOS keys name the sandbox folder (target/sandbox) for
+      # the same reason: an entry without it would match and never be replaced.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
-          shared-key: target-${{ matrix.target }}${{ matrix.target == 'x86_64-pc-windows-msvc' && '-short-folder' || '' }}
+          shared-key: target-${{ matrix.target }}${{ matrix.target == 'x86_64-pc-windows-msvc' && '-short-folder' || '' }}${{ runner.os == 'macOS' && '-sandbox-folder' || '' }}
           workspaces: ${{ matrix.target == 'x86_64-pc-windows-msvc' && '. -> ../../../t' || '.' }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -625,7 +634,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          for cache in target/*/build/llama-cpp-sys-2-*/out/build/CMakeCache.txt target/*/*/build/llama-cpp-sys-2-*/out/build/CMakeCache.txt; do
+          for cache in target/*/build/llama-cpp-sys-2-*/out/build/CMakeCache.txt target/*/*/build/llama-cpp-sys-2-*/out/build/CMakeCache.txt target/*/*/*/build/llama-cpp-sys-2-*/out/build/CMakeCache.txt; do
             [ -f "$cache" ] || continue
             if ! grep -q '^CMAKE_DISABLE_FIND_PACKAGE_OpenSSL:[A-Z]*=ON$' "$cache"; then
               echo "removing $(dirname "$cache"): OpenSSL lookup was not off"
@@ -713,20 +722,6 @@ jobs:
           esac
           scripts/package.sh archive ${{ matrix.target }} "$binary" target/pdfium . \
             --licenses THIRD_PARTY_LICENSES.html "${llama[@]}"
-
-      - name: Read the model pin
-        id: model-pin
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        shell: bash
-        run: echo "sha=$(sed -n 's/^SHA256="\(.*\)"$/\1/p' scripts/fetch-ai-model.sh)" >> "$GITHUB_OUTPUT"
-
-      # Only restores, never saves: the ai-model workflow owns the cache. On a
-      # miss the script below downloads the model.
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: matrix.target == 'x86_64-unknown-linux-gnu'
-        with:
-          path: .ai-models
-          key: ai-model-${{ steps.model-pin.outputs.sha }}
 
       - name: Fetch the AI model for the start test
         if: matrix.target == 'x86_64-unknown-linux-gnu' || matrix.target == 'x86_64-pc-windows-msvc'
@@ -849,17 +844,18 @@ jobs:
           esac
           scripts/package.sh app ncrs-${{ matrix.target }} "$version" "$min_macos" target/package-app
 
-      # After Package, because it overwrites target/<target>/release/ncrs. A bare
-      # file in its own artifact, so the release does not publish it: it packs
-      # and signs it into the sandboxed app.
+      # A bare file in its own artifact, so the release does not publish it: it
+      # packs and signs it into the sandboxed app. Its own target folder: the C
+      # dependencies rebuild whenever the deployment target changes, so sharing
+      # one would compile them twice in every run.
       - name: Build the sandboxed binary
         if: runner.os == 'macOS'
         shell: bash
         run: |
           # StoreKit 2 (the trial and the purchase) needs macOS 13.
-          MACOSX_DEPLOYMENT_TARGET=13.0 cargo build --locked --release --features gpu-with-fallback,sandbox --target ${{ matrix.target }}
+          CARGO_TARGET_DIR=target/sandbox MACOSX_DEPLOYMENT_TARGET=13.0 cargo build --locked --release --features gpu-with-fallback,sandbox --target ${{ matrix.target }}
           mkdir -p sandbox-binary
-          cp target/${{ matrix.target }}/release/ncrs sandbox-binary/ncrs
+          cp target/sandbox/${{ matrix.target }}/release/ncrs sandbox-binary/ncrs
 
       # Ad hoc signature, because a pull request has no signing identity; the
       # release signs the same layout with the Developer ID.
@@ -915,12 +911,25 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'push' && 90 || 1 }}
 
-  # Installs the packages the targets job built on a clean Debian-family and a
+  # A pull request without `full` builds the Linux targets only.
+  targets-desktop:
+    needs: [changes, licenses]
+    if: needs.changes.outputs.build == 'true' && needs.changes.outputs.full == 'true'
+    name: *build-name
+    runs-on: *build-runner
+    env: *build-env
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ["x86_64-apple-darwin", "aarch64-apple-darwin", "x86_64-pc-windows-msvc"]
+    steps: *build-steps
+
+  # Installs the packages the Linux build job made on a clean Debian-family and a
   # clean Fedora image, each on its own CPU architecture, and starts the
   # binary. This is what catches a missing dependency or a wrong path, which
   # the build itself cannot.
   linux-packages:
-    needs: targets
+    needs: targets-linux
     name: install ${{ matrix.target }} on ${{ matrix.image }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -994,7 +1003,7 @@ jobs:
   # This is the test of the release job's repository step, which has no
   # container test of its own and needs no release here.
   package-repos:
-    needs: targets
+    needs: targets-linux
     name: signed apt and dnf repositories
     runs-on: ubuntu-24.04
     steps:
@@ -1050,10 +1059,10 @@ jobs:
         run: scripts/check-package-repos.sh "$RUNNER_TEMP/package-repos" packages "$VERSION" "$PREVIOUS_VERSION"
 
   # Builds the AUR package (packaging/aur) with makepkg from the archive the
-  # targets job made and installs it on a clean Arch image. Only x86_64: the
+  # Linux build job made and installs it on a clean Arch image. Only x86_64: the
   # image has no aarch64 variant, but the aarch64 checksum is rendered too.
   aur:
-    needs: targets
+    needs: targets-linux
     name: AUR package
     runs-on: ubuntu-24.04
     steps:
@@ -1225,7 +1234,7 @@ jobs:
   ci-ok:
     name: ci-ok
     if: always()
-    needs: [changes, commit-texts, licenses, check, platform-tests, targets, linux-packages, package-repos, aur, homebrew, winget]
+    needs: [changes, commit-texts, licenses, check, platform-tests, targets-linux, targets-desktop, linux-packages, package-repos, aur, homebrew, winget]
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed or were skipped
