@@ -19959,8 +19959,8 @@
     {
       "key": "git_view.status_cleanup",
       "context": "Git tab, hint line while the clean-up dialog is open.",
-      "en": "↑↓ choose · Space tick · ←→ shut/open what stays · Tab remote branches · Enter delete · Esc close",
-      "de": "↑↓ wählen · Leertaste Haken · ←→ Bleibt zu/auf · Tab Remote-Branches · Enter löscht · Esc schließt"
+      "en": "↑↓ choose · Space tick · ←→ shut/open what stays · Tab remote branches · Enter asks first · Esc close",
+      "de": "↑↓ wählen · Leertaste Haken · ←→ Bleibt zu/auf · Tab Remote-Branches · Enter fragt nach · Esc schließt"
     },
     {
       "key": "git_view.branch_merged",

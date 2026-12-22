@@ -29,6 +29,7 @@ pub struct ConfirmButton<'a> {
 
 pub struct Confirm<'a, M> {
     pub title: String,
+    /// Empty where the list says it all.
     pub body: String,
     /// The consequence in a line of its own, in bold, under the body.
     pub note: Option<String>,
@@ -153,7 +154,10 @@ pub fn confirm_dialog<'a, M: Clone + 'a>(
     confirm: Confirm<'a, M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut content = column![kit::paragraph(confirm.body, palette)].spacing(spacing::LINE_GAP);
+    let mut content = column![].spacing(spacing::LINE_GAP);
+    if !confirm.body.is_empty() {
+        content = content.push(kit::paragraph(confirm.body, palette));
+    }
     if let Some(note) = confirm.note {
         content = content.push(kit::paragraph_with_bold(
             String::new(),
