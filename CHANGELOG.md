@@ -22,7 +22,8 @@ All notable changes to this project are documented here. The format follows
   counts them, and an undo takes them off again. Runs from before this version
   are not counted, because they did not record their rule.
 - `Esc` in a text field of a Hermes dialog only left the field, and a second one
-  was needed to close the dialog. One is enough now.
+  was needed to close the dialog. One is enough now. A rule with changes you
+  typed still stays open until you save or cancel it.
 
 ## [2.0.6] — 2026-12-16
 
