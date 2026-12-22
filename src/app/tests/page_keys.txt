@@ -1978,3 +1978,255 @@ ShowTab(Panels) <- Escape, Shift+Escape
 captured: ShowTab(Panels) <- Escape, Shift+Escape
 nothing <- Option tap, Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, Shift+F3, F4, Shift+F4, F5, Shift+F5, Shift+F6, F7, Shift+F7, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
+
+== command palette over the panels
+2 MESSAGES: CommandPalette(Close) AND CommandPalette(Close) <- Escape, Shift+Escape
+CommandPalette(Move(-1)) <- Up
+CommandPalette(Move(1)) <- Down
+CommandPalette(Run) <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+Mac menu enables <- quit
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: CommandPalette(Close) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== command palette over Repos
+2 MESSAGES: CommandPalette(Close) AND CommandPalette(Close) <- Escape, Shift+Escape
+CommandPalette(Move(-1)) <- Up
+CommandPalette(Move(1)) <- Down
+CommandPalette(Run) <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+Mac menu enables <- quit
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: CommandPalette(Close) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== command palette over the monitor
+2 MESSAGES: CommandPalette(Close) AND CommandPalette(Close) <- Escape, Shift+Escape
+CommandPalette(Move(-1)) <- Up
+CommandPalette(Move(1)) <- Down
+CommandPalette(Run) <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+Mac menu enables <- quit
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: CommandPalette(Close) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== command palette over Git
+2 MESSAGES: CommandPalette(Close) AND CommandPalette(Close) <- Escape, Shift+Escape
+CommandPalette(Move(-1)) <- Up
+CommandPalette(Move(1)) <- Down
+CommandPalette(Run) <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+Mac menu enables <- quit
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: CommandPalette(Close) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== command palette over the settings
+2 MESSAGES: CommandPalette(Close) AND CommandPalette(Close) <- Escape, Shift+Escape
+CommandPalette(Move(-1)) <- Up
+CommandPalette(Move(1)) <- Down
+CommandPalette(Run) <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+Mac menu enables <- quit
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: CommandPalette(Close) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
+
+== quick open
+Mac menu enables <- quit
+QuickOpen(Close) <- Escape, Shift+Escape
+QuickOpen(Move(-1)) <- Up
+QuickOpen(Move(1)) <- Down
+Quit <- F10, Cmd+q, Cmd+Shift+q
+captured: QuickOpen(Close) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F1, Shift+F1, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+Shift+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== delete question
+DialogActivate <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+DialogFocus(-1) <- Left, Shift+Left, Shift+Tab, Cmd+Left, Alt+Left
+DialogFocus(1) <- Right, Shift+Right, Tab, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab
+Files(ContextMenuKey) <- Option tap
+Mac menu enables <- quit
+Ops(DeleteCancel) <- Escape, Shift+Escape
+nothing <- Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F1, Shift+F1, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F10, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+Shift+p, Cmd+q, Cmd+Shift+q, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== delete for good question
+DialogActivate <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+DialogFocus(-1) <- Left, Shift+Left, Shift+Tab, Cmd+Left, Alt+Left
+DialogFocus(1) <- Right, Shift+Right, Tab, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab
+Files(ContextMenuKey) <- Option tap
+Mac menu enables <- quit
+Ops(DeleteCancel) <- Escape, Shift+Escape
+Ops(DeleteConfirm) <- Shift+F8
+nothing <- Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F1, Shift+F1, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, F9, Shift+F9, F10, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+Shift+p, Cmd+q, Cmd+Shift+q, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== context menu of a file
+Files(ContextMenuActivate) <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+Files(ContextMenuClose) <- Escape, Shift+Escape
+Files(ContextMenuCloseSub) <- Left, Shift+Left, Cmd+Left, Alt+Left
+Files(ContextMenuFirst) <- Home, Shift+Home
+Files(ContextMenuKey) <- Option tap
+Files(ContextMenuLast) <- End, Shift+End
+Files(ContextMenuMove(-1)) <- Up, Shift+Up, Cmd+Up, Alt+Up
+Files(ContextMenuMove(1)) <- Down, Shift+Down, Cmd+Down, Alt+Down
+Files(ContextMenuOpenSub) <- Right, Shift+Right, Cmd+Right, Alt+Right
+Mac menu enables <- quit
+nothing <- PageUp, Shift+PageUp, PageDown, Shift+PageDown, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F1, Shift+F1, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F10, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+Shift+p, Cmd+q, Cmd+Shift+q, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== key bindings
+KeyBindings(Close) <- Escape, Shift+Escape
+KeyBindings(Move(-1)) <- Up
+KeyBindings(Move(-16)) <- PageUp
+KeyBindings(Move(1)) <- Down
+KeyBindings(Move(16)) <- PageDown
+KeyBindings(MoveKey(-1)) <- Left
+KeyBindings(MoveKey(1)) <- Right
+KeyBindings(Record) <- Enter
+KeyBindings(RemoveKey) <- Backspace, Delete
+KeyBindings(Reset) <- Shift+Backspace, Shift+Delete
+KeyBindings(SearchByKey(Binding { key: Character("a"), modifiers: Modifiers(LOGO) })) <- Cmd+a
+KeyBindings(SearchByKey(Binding { key: Character("a"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+a
+KeyBindings(SearchByKey(Binding { key: Character("b"), modifiers: Modifiers(LOGO) })) <- Cmd+b
+KeyBindings(SearchByKey(Binding { key: Character("b"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+b
+KeyBindings(SearchByKey(Binding { key: Character("c"), modifiers: Modifiers(LOGO) })) <- Cmd+c
+KeyBindings(SearchByKey(Binding { key: Character("c"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+c
+KeyBindings(SearchByKey(Binding { key: Character("d"), modifiers: Modifiers(LOGO) })) <- Cmd+d
+KeyBindings(SearchByKey(Binding { key: Character("d"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+d
+KeyBindings(SearchByKey(Binding { key: Character("e"), modifiers: Modifiers(LOGO) })) <- Cmd+e
+KeyBindings(SearchByKey(Binding { key: Character("e"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+e
+KeyBindings(SearchByKey(Binding { key: Character("f"), modifiers: Modifiers(LOGO) })) <- Cmd+f
+KeyBindings(SearchByKey(Binding { key: Character("f"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+f
+KeyBindings(SearchByKey(Binding { key: Character("g"), modifiers: Modifiers(LOGO) })) <- Cmd+g
+KeyBindings(SearchByKey(Binding { key: Character("g"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+g
+KeyBindings(SearchByKey(Binding { key: Character("h"), modifiers: Modifiers(LOGO) })) <- Cmd+h
+KeyBindings(SearchByKey(Binding { key: Character("h"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+h
+KeyBindings(SearchByKey(Binding { key: Character("i"), modifiers: Modifiers(LOGO) })) <- Cmd+i
+KeyBindings(SearchByKey(Binding { key: Character("i"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+i
+KeyBindings(SearchByKey(Binding { key: Character("j"), modifiers: Modifiers(LOGO) })) <- Cmd+j
+KeyBindings(SearchByKey(Binding { key: Character("j"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+j
+KeyBindings(SearchByKey(Binding { key: Character("k"), modifiers: Modifiers(LOGO) })) <- Cmd+k
+KeyBindings(SearchByKey(Binding { key: Character("k"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+k
+KeyBindings(SearchByKey(Binding { key: Character("l"), modifiers: Modifiers(LOGO) })) <- Cmd+l
+KeyBindings(SearchByKey(Binding { key: Character("l"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+l
+KeyBindings(SearchByKey(Binding { key: Character("m"), modifiers: Modifiers(LOGO) })) <- Cmd+m
+KeyBindings(SearchByKey(Binding { key: Character("m"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+m
+KeyBindings(SearchByKey(Binding { key: Character("n"), modifiers: Modifiers(LOGO) })) <- Cmd+n
+KeyBindings(SearchByKey(Binding { key: Character("n"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+n
+KeyBindings(SearchByKey(Binding { key: Character("o"), modifiers: Modifiers(LOGO) })) <- Cmd+o
+KeyBindings(SearchByKey(Binding { key: Character("o"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+o
+KeyBindings(SearchByKey(Binding { key: Character("p"), modifiers: Modifiers(LOGO) })) <- Cmd+p
+KeyBindings(SearchByKey(Binding { key: Character("p"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+p
+KeyBindings(SearchByKey(Binding { key: Character("q"), modifiers: Modifiers(LOGO) })) <- Cmd+q
+KeyBindings(SearchByKey(Binding { key: Character("q"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+q
+KeyBindings(SearchByKey(Binding { key: Character("r"), modifiers: Modifiers(LOGO) })) <- Cmd+r
+KeyBindings(SearchByKey(Binding { key: Character("r"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+r
+KeyBindings(SearchByKey(Binding { key: Character("s"), modifiers: Modifiers(LOGO) })) <- Cmd+s
+KeyBindings(SearchByKey(Binding { key: Character("s"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+s
+KeyBindings(SearchByKey(Binding { key: Character("t"), modifiers: Modifiers(LOGO) })) <- Cmd+t
+KeyBindings(SearchByKey(Binding { key: Character("t"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+t
+KeyBindings(SearchByKey(Binding { key: Character("u"), modifiers: Modifiers(LOGO) })) <- Cmd+u
+KeyBindings(SearchByKey(Binding { key: Character("u"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+u
+KeyBindings(SearchByKey(Binding { key: Character("v"), modifiers: Modifiers(LOGO) })) <- Cmd+v
+KeyBindings(SearchByKey(Binding { key: Character("v"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+v
+KeyBindings(SearchByKey(Binding { key: Character("w"), modifiers: Modifiers(LOGO) })) <- Cmd+w
+KeyBindings(SearchByKey(Binding { key: Character("w"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+w
+KeyBindings(SearchByKey(Binding { key: Character("x"), modifiers: Modifiers(LOGO) })) <- Cmd+x
+KeyBindings(SearchByKey(Binding { key: Character("x"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+x
+KeyBindings(SearchByKey(Binding { key: Character("y"), modifiers: Modifiers(LOGO) })) <- Cmd+y
+KeyBindings(SearchByKey(Binding { key: Character("y"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+y
+KeyBindings(SearchByKey(Binding { key: Character("z"), modifiers: Modifiers(LOGO) })) <- Cmd+z
+KeyBindings(SearchByKey(Binding { key: Character("z"), modifiers: Modifiers(SHIFT | LOGO) })) <- Cmd+Shift+z
+KeyBindings(SearchByKey(Binding { key: Named(ArrowDown), modifiers: Modifiers(ALT) })) <- Alt+Down
+KeyBindings(SearchByKey(Binding { key: Named(ArrowDown), modifiers: Modifiers(LOGO) })) <- Cmd+Down
+KeyBindings(SearchByKey(Binding { key: Named(ArrowDown), modifiers: Modifiers(SHIFT) })) <- Shift+Down
+KeyBindings(SearchByKey(Binding { key: Named(ArrowLeft), modifiers: Modifiers(ALT) })) <- Alt+Left
+KeyBindings(SearchByKey(Binding { key: Named(ArrowLeft), modifiers: Modifiers(LOGO) })) <- Cmd+Left
+KeyBindings(SearchByKey(Binding { key: Named(ArrowLeft), modifiers: Modifiers(SHIFT) })) <- Shift+Left
+KeyBindings(SearchByKey(Binding { key: Named(ArrowRight), modifiers: Modifiers(ALT) })) <- Alt+Right
+KeyBindings(SearchByKey(Binding { key: Named(ArrowRight), modifiers: Modifiers(LOGO) })) <- Cmd+Right
+KeyBindings(SearchByKey(Binding { key: Named(ArrowRight), modifiers: Modifiers(SHIFT) })) <- Shift+Right
+KeyBindings(SearchByKey(Binding { key: Named(ArrowUp), modifiers: Modifiers(ALT) })) <- Alt+Up
+KeyBindings(SearchByKey(Binding { key: Named(ArrowUp), modifiers: Modifiers(LOGO) })) <- Cmd+Up
+KeyBindings(SearchByKey(Binding { key: Named(ArrowUp), modifiers: Modifiers(SHIFT) })) <- Shift+Up
+KeyBindings(SearchByKey(Binding { key: Named(ContextMenu), modifiers: Modifiers(0x0) })) <- ContextMenu
+KeyBindings(SearchByKey(Binding { key: Named(ContextMenu), modifiers: Modifiers(SHIFT) })) <- Shift+ContextMenu
+KeyBindings(SearchByKey(Binding { key: Named(End), modifiers: Modifiers(0x0) })) <- End
+KeyBindings(SearchByKey(Binding { key: Named(End), modifiers: Modifiers(SHIFT) })) <- Shift+End
+KeyBindings(SearchByKey(Binding { key: Named(Enter), modifiers: Modifiers(ALT) })) <- Alt+Enter
+KeyBindings(SearchByKey(Binding { key: Named(Enter), modifiers: Modifiers(LOGO) })) <- Cmd+Enter
+KeyBindings(SearchByKey(Binding { key: Named(Enter), modifiers: Modifiers(SHIFT) })) <- Shift+Enter
+KeyBindings(SearchByKey(Binding { key: Named(F1), modifiers: Modifiers(0x0) })) <- F1
+KeyBindings(SearchByKey(Binding { key: Named(F1), modifiers: Modifiers(SHIFT) })) <- Shift+F1
+KeyBindings(SearchByKey(Binding { key: Named(F10), modifiers: Modifiers(0x0) })) <- F10
+KeyBindings(SearchByKey(Binding { key: Named(F10), modifiers: Modifiers(SHIFT) })) <- Shift+F10
+KeyBindings(SearchByKey(Binding { key: Named(F11), modifiers: Modifiers(0x0) })) <- F11
+KeyBindings(SearchByKey(Binding { key: Named(F11), modifiers: Modifiers(SHIFT) })) <- Shift+F11
+KeyBindings(SearchByKey(Binding { key: Named(F12), modifiers: Modifiers(0x0) })) <- F12
+KeyBindings(SearchByKey(Binding { key: Named(F12), modifiers: Modifiers(SHIFT) })) <- Shift+F12
+KeyBindings(SearchByKey(Binding { key: Named(F2), modifiers: Modifiers(0x0) })) <- F2
+KeyBindings(SearchByKey(Binding { key: Named(F2), modifiers: Modifiers(SHIFT) })) <- Shift+F2
+KeyBindings(SearchByKey(Binding { key: Named(F3), modifiers: Modifiers(0x0) })) <- F3
+KeyBindings(SearchByKey(Binding { key: Named(F3), modifiers: Modifiers(SHIFT) })) <- Shift+F3
+KeyBindings(SearchByKey(Binding { key: Named(F4), modifiers: Modifiers(0x0) })) <- F4
+KeyBindings(SearchByKey(Binding { key: Named(F4), modifiers: Modifiers(SHIFT) })) <- Shift+F4
+KeyBindings(SearchByKey(Binding { key: Named(F5), modifiers: Modifiers(0x0) })) <- F5
+KeyBindings(SearchByKey(Binding { key: Named(F5), modifiers: Modifiers(SHIFT) })) <- Shift+F5
+KeyBindings(SearchByKey(Binding { key: Named(F6), modifiers: Modifiers(0x0) })) <- F6
+KeyBindings(SearchByKey(Binding { key: Named(F6), modifiers: Modifiers(SHIFT) })) <- Shift+F6
+KeyBindings(SearchByKey(Binding { key: Named(F7), modifiers: Modifiers(0x0) })) <- F7
+KeyBindings(SearchByKey(Binding { key: Named(F7), modifiers: Modifiers(SHIFT) })) <- Shift+F7
+KeyBindings(SearchByKey(Binding { key: Named(F8), modifiers: Modifiers(0x0) })) <- F8
+KeyBindings(SearchByKey(Binding { key: Named(F8), modifiers: Modifiers(SHIFT) })) <- Shift+F8
+KeyBindings(SearchByKey(Binding { key: Named(F9), modifiers: Modifiers(0x0) })) <- F9
+KeyBindings(SearchByKey(Binding { key: Named(F9), modifiers: Modifiers(SHIFT) })) <- Shift+F9
+KeyBindings(SearchByKey(Binding { key: Named(Home), modifiers: Modifiers(0x0) })) <- Home
+KeyBindings(SearchByKey(Binding { key: Named(Home), modifiers: Modifiers(SHIFT) })) <- Shift+Home
+KeyBindings(SearchByKey(Binding { key: Named(PageDown), modifiers: Modifiers(SHIFT) })) <- Shift+PageDown
+KeyBindings(SearchByKey(Binding { key: Named(PageUp), modifiers: Modifiers(SHIFT) })) <- Shift+PageUp
+KeyBindings(SearchByKey(Binding { key: Named(Space), modifiers: Modifiers(0x0) })) <- Space
+KeyBindings(SearchByKey(Binding { key: Named(Space), modifiers: Modifiers(SHIFT) })) <- Shift+Space
+KeyBindings(SearchByKey(Binding { key: Named(Tab), modifiers: Modifiers(0x0) })) <- Tab
+KeyBindings(SearchByKey(Binding { key: Named(Tab), modifiers: Modifiers(ALT) })) <- Alt+Tab
+KeyBindings(SearchByKey(Binding { key: Named(Tab), modifiers: Modifiers(LOGO) })) <- Cmd+Tab
+KeyBindings(SearchByKey(Binding { key: Named(Tab), modifiers: Modifiers(SHIFT) })) <- Shift+Tab
+KeyBindings(Typed("*")) <- *
+KeyBindings(Typed("/")) <- /
+KeyBindings(Typed("1")) <- 1
+KeyBindings(Typed("a")) <- a
+KeyBindings(Typed("r")) <- r
+KeyBindings(Typed("x")) <- x
+Mac menu enables <- quit
+captured: KeyBindings(Close) <- Escape, Shift+Escape
+nothing <- Option tap
+text field has the keys <- false
+
+== about card over the panels
+About(Close) <- Escape, Shift+Escape
+DialogActivate <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+DialogFocus(-1) <- Left, Shift+Left, Shift+Tab, Cmd+Left, Alt+Left
+DialogFocus(1) <- Right, Shift+Right, Tab, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab
+Files(ContextMenuKey) <- Option tap
+Mac menu enables <- quit
+nothing <- Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F1, Shift+F1, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F10, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+Shift+p, Cmd+q, Cmd+Shift+q, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== about card over Repos
+About(Close) <- Escape, Shift+Escape
+DialogActivate <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+DialogFocus(-1) <- Left, Shift+Left, Shift+Tab, Cmd+Left, Alt+Left
+DialogFocus(1) <- Right, Shift+Right, Tab, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab
+Files(ContextMenuKey) <- Option tap
+Mac menu enables <- quit
+nothing <- Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F1, Shift+F1, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F10, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+Shift+p, Cmd+q, Cmd+Shift+q, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false

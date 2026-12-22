@@ -24,7 +24,7 @@ use crate::app::tests::support::acceptance_b::trouble_source;
 use crate::app::tests::support::acceptance_d::{confirm_app, decide_app, monitor_app, platz_app};
 use crate::app::tests::support::shots::feed;
 use crate::app::*;
-use crate::messages::{SavedQueriesMessage, SettingsFeature};
+use crate::messages::{MenuMessage, SavedQueriesMessage, SettingsFeature};
 
 pub(in crate::app::tests::page_keys_tests) const PAGES: &[(&str, fn() -> App)] = &[
     ("panels", App::with_fixed_panels),
@@ -115,7 +115,61 @@ pub(in crate::app::tests::page_keys_tests) const PAGES: &[(&str, fn() -> App)] =
     ("filing, renaming", filing_renaming),
     ("filing, bar", filing_bar),
     ("filing, mails", filing_mails),
+    ("command palette over the panels", || {
+        palette_over(App::with_fixed_panels())
+    }),
+    ("command palette over Repos", || palette_over(repos())),
+    ("command palette over the monitor", || {
+        palette_over(monitor())
+    }),
+    ("command palette over Git", || {
+        palette_over(git_area(Area::Commits))
+    }),
+    ("command palette over the settings", || {
+        palette_over(settings(SettingsFeature::Look))
+    }),
+    ("quick open", || {
+        over_panels(Message::QuickOpen(QuickOpenMessage::Open))
+    }),
+    ("delete question", || {
+        over_panels(Message::Delete { permanent: false })
+    }),
+    ("delete for good question", || {
+        over_panels(Message::Delete { permanent: true })
+    }),
+    ("context menu of a file", || {
+        let app = over_panels(Message::Files(MenuMessage::ContextMenuKey));
+        assert!(app.panels.context_menu.is_some());
+        app
+    }),
+    ("key bindings", || {
+        over_panels(Message::KeyBindings(KeyBindingsMessage::Open))
+    }),
+    ("about card over the panels", || {
+        about_over(App::with_fixed_panels())
+    }),
+    ("about card over Repos", || about_over(repos())),
 ];
+
+fn over(mut app: App, message: Message) -> App {
+    send(&mut app, message);
+    assert!(app.overlay_is_open());
+    app
+}
+
+fn over_panels(message: Message) -> App {
+    let mut app = App::with_fixed_panels();
+    send(&mut app, KeyAction::CursorDown.message());
+    over(app, message)
+}
+
+fn palette_over(app: App) -> App {
+    over(app, Message::CommandPalette(CommandPaletteMessage::Toggle))
+}
+
+fn about_over(app: App) -> App {
+    over(app, KeyAction::About.message())
+}
 
 fn send(app: &mut App, message: Message) {
     drop(app.update(message));
