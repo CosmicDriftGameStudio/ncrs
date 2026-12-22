@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.7] — 2026-12-22
 
 ### Fixed
 
@@ -22,7 +22,8 @@ All notable changes to this project are documented here. The format follows
   counts them, and an undo takes them off again. Runs from before this version
   are not counted, because they did not record their rule.
 - `Esc` in a text field of a Hermes dialog only left the field, and a second one
-  was needed to close the dialog. One is enough now.
+  was needed to close the dialog. One is enough now. A rule with changes you
+  typed still stays open until you save or cancel it.
 
 ## [2.0.6] — 2026-12-16
 
