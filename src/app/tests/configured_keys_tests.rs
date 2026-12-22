@@ -704,7 +704,7 @@ fn alt_cmd_1_to_3_sort_by_name_size_modified_as_the_system_delivers_them() {
 #[test]
 fn command_z_in_the_mail_tab_undoes_in_the_mail_view_not_in_the_panels() {
     let state = PromptKeyState {
-        mail: true,
+        page: Some(KeyPage::Mail(ncrs_mail_view::KeyMode::default())),
         ..PromptKeyState::default()
     };
     assert_eq!(

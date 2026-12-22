@@ -115,7 +115,7 @@ pub enum AppKey {
 }
 
 /// What has the keyboard besides the list.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct KeyMode {
     pub filter_focused: bool,
     pub menu_open: bool,

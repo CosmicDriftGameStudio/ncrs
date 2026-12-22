@@ -26,7 +26,9 @@ use crate::app::tests::support::shots::feed;
 use crate::app::*;
 use crate::messages::{MenuMessage, SavedQueriesMessage, SettingsFeature};
 
-pub(in crate::app::tests::page_keys_tests) const PAGES: &[(&str, fn() -> App)] = &[
+type NamedPage = (&'static str, fn() -> App);
+
+pub(in crate::app::tests::page_keys_tests) const PAGES: &[NamedPage] = &[
     ("panels", App::with_fixed_panels),
     ("panels, path field", path_field),
     ("panels, command line", command_line),
@@ -416,15 +418,15 @@ fn git_state() -> ncrs_git_view::State {
         message: "first".to_owned(),
         files: vec![changed_file("a.rs")],
     };
-    let (generation, _) = state.loads.log.begin();
-    let logged = GitMessage::LogLoaded(generation, Box::new(Ok(log)));
+    let (log_generation, _) = state.loads.log.begin();
+    let logged = GitMessage::LogLoaded(log_generation, Box::new(Ok(log)));
     drop(ncrs_git_view::update(&mut state, logged, &ctx));
-    let (generation, _) = state.loads.refs.begin();
-    let referenced = GitMessage::RefsLoaded(generation, Box::new(Ok(refs)));
+    let (refs_generation, _) = state.loads.refs.begin();
+    let referenced = GitMessage::RefsLoaded(refs_generation, Box::new(Ok(refs)));
     drop(ncrs_git_view::update(&mut state, referenced, &ctx));
     state.commit_cursor = 1;
-    let (generation, _) = state.loads.detail.begin();
-    let detailed = GitMessage::DetailLoaded(generation, Box::new(Ok(detail)));
+    let (detail_generation, _) = state.loads.detail.begin();
+    let detailed = GitMessage::DetailLoaded(detail_generation, Box::new(Ok(detail)));
     drop(ncrs_git_view::update(&mut state, detailed, &ctx));
     state.actions.local = Some(LocalChanges {
         unstaged: vec![changed_file("a.rs")],

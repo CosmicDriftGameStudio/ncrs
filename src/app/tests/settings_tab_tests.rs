@@ -453,13 +453,11 @@ fn the_published_key_state_follows_a_page_brought_to_the_front() {
     drop(app.subscription());
     open(&mut app);
     drop(app.update(Message::Monitor(MonitorMessage::Toggle)));
-    assert!(published(&app).monitor);
+    assert!(matches!(published(&app).page, Some(KeyPage::Monitor(_))));
     // The settings page is open behind the monitor: toggling it shows it.
     open(&mut app);
     assert_eq!(app.shown_tab, ShownTab::Settings);
-    let state = published(&app);
-    assert!(state.settings);
-    assert!(!state.monitor);
+    assert!(matches!(published(&app).page, Some(KeyPage::Settings(_))));
 }
 
 #[test]
