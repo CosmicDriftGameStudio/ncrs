@@ -424,6 +424,11 @@ impl State {
             in_diff: self.diff_has_keys(),
             list_covered: self.list_is_covered(),
             dialog_open: self.actions.dialog_open(),
+            question_open: self
+                .actions
+                .dialog
+                .as_ref()
+                .is_some_and(crate::actions::Dialog::is_question),
             cleanup_open: matches!(
                 self.actions.dialog,
                 Some(crate::actions::Dialog::Cleanup(_))

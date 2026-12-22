@@ -97,7 +97,7 @@ pub fn force_push(state: &mut State) -> Outcome {
 }
 
 pub fn ask_force_push(state: &mut State, plan: ForcePushPlan) -> Outcome {
-    state.actions.dialog = Some(Dialog::Ask(Question::ForcePush { plan }));
+    state.actions.dialog = Some(Dialog::ask(Question::ForcePush { plan }));
     quiet(Task::none())
 }
 

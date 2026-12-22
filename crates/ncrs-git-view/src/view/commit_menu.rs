@@ -7,6 +7,7 @@ use ncrs_git::ResetMode;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::frame::{DialogSize, Frame};
 use ncrs_ui_kit::kit::{button, dim, enter_button, error_line, paragraph, text_field, Tone};
+use ncrs_ui_kit::page::question::Question as Buttons;
 use ncrs_ui_kit::popup_menu::{MenuRow, PopupEntry};
 use ncrs_ui_kit::theme::{size, spacing};
 
@@ -17,7 +18,7 @@ use crate::message::Message;
 use crate::shortcuts::Shortcut;
 use crate::state::State;
 
-use super::overlay::MENU_WIDTH;
+use super::overlay::{asking, Asked, MENU_WIDTH};
 
 pub const TAG_ID: &str = "git-tag-name";
 
@@ -141,8 +142,12 @@ pub fn anchor(state: &State, row: usize, ctx: ViewCtx<'_>) -> Point {
     )
 }
 
-/// The question before a hard reset: Enter presses Cancel, the red button needs a click.
-pub fn reset_dialog<'a>(question: &'a Question, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+/// The question before a hard reset.
+pub fn reset_dialog<'a>(
+    question: &'a Question,
+    buttons: Buttons,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
     let Question::ResetHard {
         branch,
         sha,
@@ -163,33 +168,21 @@ pub fn reset_dialog<'a>(question: &'a Question, ctx: ViewCtx<'a>) -> Element<'a,
             ("{files}", &changed_files.to_string()),
         ],
     );
-    Frame::new(
-        fill_template(
-            lang.text(Msg::GitViewAskResetHardTitle),
-            &[("{branch}", branch)],
-        ),
-        paragraph(text, ctx.palette),
-        DialogSize::Medium,
-        ctx.window,
-        lang,
-        ctx.palette,
+    asking(
+        Asked {
+            title: fill_template(
+                lang.text(Msg::GitViewAskResetHardTitle),
+                &[("{branch}", branch)],
+            ),
+            body: text,
+            list: None,
+            confirm: lang.text(Msg::GitViewAskResetHardButton),
+            note: None,
+            tone: Tone::Danger,
+        },
+        buttons,
+        ctx,
     )
-    .buttons(vec![
-        enter_button(
-            lang.text(Msg::GitViewDialogCancel),
-            Some(Message::CloseDialog),
-            Tone::Secondary,
-            ctx.palette,
-        ),
-        button(
-            lang.text(Msg::GitViewAskResetHardButton),
-            Some(Message::ConfirmDialog),
-            Tone::Danger,
-            ctx.palette,
-        ),
-    ])
-    .on_close(Message::CloseDialog)
-    .into_element()
 }
 
 pub fn tag_dialog<'a>(draft: &'a TagDraft, ctx: ViewCtx<'a>) -> Element<'a, Message> {

@@ -13,9 +13,11 @@ use ncrs_ui_kit::kit::{button, dim, enter_button, error_line, labelled_checkbox,
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
 use ncrs_ui_kit::theme::spacing;
 
-use crate::cleanup::{CleanupDialog, CleanupMessage, Line, Phase, Pick};
+use crate::cleanup::{Asking, CleanupDialog, CleanupMessage, Line, Phase, Pick};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
+
+use super::overlay::{asking, Asked};
 
 /// The height of the list inside the dialog; the rest of it is fixed text.
 const LIST_HEIGHT: f32 = 320.0;
@@ -113,7 +115,7 @@ fn item_row<'a>(
     let Some(offered_branch) = branch else {
         return column![].into();
     };
-    let ready = dialog.phase == Phase::Ready;
+    let ready = dialog.shows_choice();
     check_row(
         CheckRow {
             check: if dialog.ticked.contains(&pick) {
@@ -167,7 +169,8 @@ fn remote_line<'a>(dialog: &CleanupDialog, on_it: bool, ctx: ViewCtx<'a>) -> Ele
             } else {
                 Check::Off
             },
-            (dialog.phase == Phase::Ready)
+            dialog
+                .shows_choice()
                 .then_some(Message::Cleanup(CleanupMessage::ToggleRemote)),
             Some(&label),
             ctx.palette,
@@ -218,6 +221,94 @@ fn kept_section<'a>(dialog: &CleanupDialog, ctx: ViewCtx<'a>) -> Option<Element<
     Some(section.into())
 }
 
+/// How many of one thing, in words.
+fn counted(count: usize, one: Msg, many: Msg, lang: Language) -> String {
+    if count == 1 {
+        lang.text(one).to_owned()
+    } else {
+        fill_template(lang.text(many), &[("{count}", &count.to_string())])
+    }
+}
+
+/// The question before the deletion: what goes, and in bold what undo does not bring back.
+pub fn cleanup_question<'a>(
+    dialog: &CleanupDialog,
+    asked: &'a Asking,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
+    let lang = ctx.lang;
+    let plan = dialog.plan();
+    let branches = (!plan.branches.is_empty()).then(|| {
+        counted(
+            plan.branches.len(),
+            Msg::CleanupAskBranchOne,
+            Msg::CleanupAskBranches,
+            lang,
+        )
+    });
+    let worktrees = (!plan.worktrees.is_empty()).then(|| {
+        counted(
+            plan.worktrees.len(),
+            Msg::CleanupAskWorktreeOne,
+            Msg::CleanupAskWorktrees,
+            lang,
+        )
+    });
+    let what = match (branches, worktrees) {
+        (Some(one), Some(other)) => fill_template(
+            lang.text(Msg::CleanupAskBoth),
+            &[("{branches}", &one), ("{worktrees}", &other)],
+        ),
+        (one, other) => one.or(other).unwrap_or_default(),
+    };
+    let body = format!(
+        "{} {}",
+        fill_template(lang.text(Msg::CleanupAskBody), &[("{what}", &what)]),
+        lang.text(Msg::ReposCleanupUndoHint)
+    );
+    // A worktree takes its branch along, on the server too.
+    let on_server = if plan.delete_remote {
+        plan.worktrees
+            .iter()
+            .map(|worktree| &worktree.branch)
+            .chain(&plan.branches)
+            .filter(|branch| branch.remote_tip.is_some())
+            .count()
+    } else {
+        0
+    };
+    let mut lasting = Vec::new();
+    if !plan.worktrees.is_empty() {
+        lasting.push(counted(
+            plan.worktrees.len(),
+            Msg::CleanupAskNoteWorktree,
+            Msg::CleanupAskNoteWorktrees,
+            lang,
+        ));
+    }
+    if on_server > 0 {
+        lasting.push(counted(
+            on_server,
+            Msg::CleanupAskNoteRemoteOne,
+            Msg::CleanupAskNoteRemote,
+            lang,
+        ));
+    }
+    let chosen = dialog.ticked.len().to_string();
+    asking(
+        Asked {
+            title: fill_template(lang.text(Msg::CleanupAskTitle), &[("{count}", &chosen)]),
+            body,
+            note: (!lasting.is_empty()).then(|| lasting.join(" ")),
+            list: None,
+            confirm: &asked.confirm,
+            tone: Tone::Danger,
+        },
+        asked.buttons,
+        ctx,
+    )
+}
+
 pub fn cleanup_dialog<'a>(
     dialog: &'a CleanupDialog,
     name: &str,
@@ -233,10 +324,10 @@ pub fn cleanup_dialog<'a>(
             lang.text(Msg::ReposCleanupDeleted),
             &[("{count}", &dialog.deleted_count().to_string())],
         ),
-        Phase::Ready if dialog.list.cleanable_count() == 0 => {
+        Phase::Ready | Phase::Asking(_) if dialog.list.cleanable_count() == 0 => {
             lang.text(Msg::GitViewCleanupNothing).to_owned()
         }
-        Phase::Ready => fill_template(
+        Phase::Ready | Phase::Asking(_) => fill_template(
             lang.text(Msg::GitViewCleanupSummary),
             &[
                 ("{branches}", &dialog.list.branches.len().to_string()),
@@ -279,7 +370,7 @@ pub fn cleanup_dialog<'a>(
             Tone::Primary,
             palette,
         )],
-        phase => vec![
+        _ => vec![
             button(
                 lang.text(Msg::GitViewDialogCancel),
                 Some(Message::CloseDialog),
@@ -291,7 +382,7 @@ pub fn cleanup_dialog<'a>(
                     lang.text(Msg::GitViewCleanupConfirm),
                     &[("{count}", &chosen.to_string())],
                 ),
-                (phase == Phase::Ready && chosen > 0)
+                (dialog.shows_choice() && chosen > 0)
                     .then_some(Message::Cleanup(CleanupMessage::Confirm)),
                 Tone::Danger,
                 palette,

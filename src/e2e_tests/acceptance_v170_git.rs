@@ -402,7 +402,7 @@ fn one_hunk_is_staged_a_file_is_discarded_and_undo_brings_it_back() {
     flow.send(View::DiscardFile(readme));
     assert_eq!(
         flow.dialog(),
-        Some(&Dialog::Ask(Question::DiscardFile {
+        Some(&Dialog::ask(Question::DiscardFile {
             path: "README.md".to_owned()
         }))
     );
@@ -548,7 +548,7 @@ fn a_branch_is_made_renamed_checked_out_and_deleted_after_a_warning() {
     flow.press(Key::Named(Named::Backspace), Modifiers::COMMAND);
     assert_eq!(
         flow.dialog(),
-        Some(&Dialog::Ask(Question::DeleteBranch {
+        Some(&Dialog::ask(Question::DeleteBranch {
             name: "feature/hilfe-seite".to_owned()
         }))
     );
@@ -858,9 +858,10 @@ fn the_stash_is_pushed_applied_and_dropped_after_a_question() {
     flow.press(Key::Named(Named::Backspace), Modifiers::COMMAND);
     assert!(matches!(
         flow.dialog(),
-        Some(Dialog::Ask(Question::DropStash { .. }))
+        Some(Dialog::Ask(Question::DropStash { .. }, _))
     ));
     flow.shoot("14-stash-verwerfen-nachfrage");
+    flow.press(Key::Named(Named::Tab), Modifiers::empty());
     flow.press(Key::Named(Named::Enter), Modifiers::empty());
     assert_eq!(flow.git(&["stash", "list"]), "");
     assert_eq!(flow.dialog(), None);

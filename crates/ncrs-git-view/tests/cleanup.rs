@@ -167,6 +167,7 @@ fn confirming_starts_the_deletion_but_never_with_nothing_ticked() {
         Message::Cleanup(CleanupMessage::Confirm),
         &ctx(),
     );
+    let _ = update(&mut state, Message::ConfirmDialog, &ctx());
     assert_eq!(dialog(&state).phase, Phase::Deleting);
     assert_eq!(state.actions.busy, Some(Operation::Branch));
 }
@@ -200,6 +201,7 @@ fn a_finished_deletion_reports_each_row_and_hands_the_folders_to_the_app() {
         Message::Cleanup(CleanupMessage::Confirm),
         &ctx(),
     );
+    let _ = update(&mut state, Message::ConfirmDialog, &ctx());
     let plan = dialog(&state).plan();
     let report = CleanupReport {
         rows: vec![
@@ -304,4 +306,47 @@ fn the_clean_up_key_is_alt_command_a_and_can_be_rebound() {
     let chord = Shortcut::CleanUp.default_chord(Modifiers::COMMAND).unwrap();
     assert_eq!(chord.0, Modifiers::COMMAND | Modifiers::ALT);
     assert_eq!(chord.1, Key::Character("a".into()));
+}
+
+/// A press as the app hands it to the tab; Escape comes from the app itself.
+fn press(state: &mut State, named: Named) {
+    let found = if named == Named::Escape {
+        Some(Message::Escape)
+    } else {
+        git_view_key(
+            &GitKeys::default(),
+            &Key::Named(named),
+            Modifiers::empty(),
+            state.key_context(),
+            false,
+        )
+    };
+    if let Some(message) = found {
+        let _ = update(state, message, &ctx());
+    }
+}
+
+#[test]
+fn enter_alone_deletes_nothing_and_tab_then_enter_deletes() {
+    let mut state = tab();
+    open_and_scan(&mut state);
+    let ticked = dialog(&state).ticked.clone();
+
+    press(&mut state, Named::Enter);
+    assert!(matches!(dialog(&state).phase, Phase::Asking(_)));
+    press(&mut state, Named::Enter);
+    assert_eq!(dialog(&state).phase, Phase::Ready);
+    assert_eq!(state.actions.busy, None);
+
+    press(&mut state, Named::Enter);
+    press(&mut state, Named::Escape);
+    assert_eq!(dialog(&state).phase, Phase::Ready);
+    assert_eq!(dialog(&state).ticked, ticked);
+    assert_eq!(state.actions.busy, None);
+
+    press(&mut state, Named::Enter);
+    press(&mut state, Named::Tab);
+    press(&mut state, Named::Enter);
+    assert_eq!(dialog(&state).phase, Phase::Deleting);
+    assert_eq!(state.actions.busy, Some(Operation::Branch));
 }

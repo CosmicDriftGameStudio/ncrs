@@ -260,7 +260,7 @@ fn marked_branches_are_asked_for_together_and_the_checked_out_one_is_named_as_sk
     send(&mut state, Message::MenuPressed(MenuAction::Delete));
     assert_eq!(
         state.actions.dialog,
-        Some(Dialog::Ask(Question::DeleteBranches {
+        Some(Dialog::ask(Question::DeleteBranches {
             names: vec!["a".to_owned(), "b".to_owned()],
             skipped: vec!["main".to_owned()],
         }))
@@ -360,7 +360,7 @@ fn without_marks_the_delete_asks_about_the_one_branch() {
     send(&mut state, Message::MenuPressed(MenuAction::Delete));
     assert_eq!(
         state.actions.dialog,
-        Some(Dialog::Ask(Question::DeleteBranch {
+        Some(Dialog::ask(Question::DeleteBranch {
             name: "a".to_owned()
         }))
     );

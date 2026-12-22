@@ -398,12 +398,15 @@ pub fn ignore_selected(state: &mut State) -> Outcome {
 }
 
 pub fn choose_ignore(state: &mut State, choice: IgnoreChoice) {
-    if let Some(Dialog::Ask(Question::Ignore {
-        folder,
-        extension,
-        chosen,
-        ..
-    })) = state.actions.dialog.as_mut()
+    if let Some(Dialog::Ask(
+        Question::Ignore {
+            folder,
+            extension,
+            chosen,
+            ..
+        },
+        _,
+    )) = state.actions.dialog.as_mut()
     {
         let offered = match choice {
             IgnoreChoice::File => true,
