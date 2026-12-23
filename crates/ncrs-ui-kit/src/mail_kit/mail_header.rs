@@ -30,13 +30,7 @@ pub struct MailHeader<'a, M> {
     pub attachments: Vec<Element<'a, M>>,
 }
 
-impl<M> std::fmt::Debug for MailHeader<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MailHeader")
-            .field("subject", &self.subject)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(MailHeader<'a, M>, subject);
 
 pub fn mail_header<'a, M: Clone + 'a>(
     header: MailHeader<'a, M>,

@@ -122,13 +122,13 @@ fn a_lease_is_lost_when_the_remote_moved_after_the_plan_even_after_a_fetch() {
 }
 
 #[test]
-fn commit_and_push_pushes_what_it_committed() {
+fn a_push_after_the_commit_pushes_what_it_committed() {
     let (origin, repo) = with_origin();
     git_cli::write(repo.path(), "n.txt", "n\n");
     repo.sh(&["add", "n.txt"]);
-    let done = repo.git.commit_and_push(&message("add n"), false).unwrap();
-    assert!(done.undo.is_some());
-    assert_eq!(done.push, Ok(()));
+    let undo = repo.git.commit(&message("add n")).unwrap();
+    assert!(undo.is_some());
+    assert_eq!(repo.git.push(), Ok(()));
     assert_eq!(origin_head(&origin), repo.sh(&["rev-parse", "HEAD"]));
 }
 
@@ -141,10 +141,10 @@ fn a_rejected_push_after_the_commit_keeps_the_commit() {
     repo.git.fetch(None).unwrap();
     git_cli::write(repo.path(), "n.txt", "n\n");
     repo.sh(&["add", "n.txt"]);
-    let done = repo.git.commit_and_push(&message("add n"), false).unwrap();
-    assert!(matches!(done.push, Err(ActionError::Rejected { .. })));
+    let undo = repo.git.commit(&message("add n")).unwrap();
+    assert!(matches!(repo.git.push(), Err(ActionError::Rejected { .. })));
     assert_eq!(repo.sh(&["log", "-1", "--format=%s"]), "add n");
-    assert!(done.undo.is_some());
+    assert!(undo.is_some());
 }
 
 #[test]

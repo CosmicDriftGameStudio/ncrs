@@ -5,11 +5,12 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{params, Row};
 
 use crate::error::IndexError;
 use crate::index::Index;
-use crate::model::{corrupt, hash_from_column, BatchId, ContentHash, DocumentId, RuleId};
+use crate::model::{BatchId, ContentHash, DocumentId, RuleId};
+use crate::rows::{first_column, path_column, Rows as _};
 
 /// Paths asked in one query, well below the limit of variables of SQLite.
 const FILED_LOOKUP_CHUNK: usize = 500;
@@ -19,58 +20,24 @@ fn utf8(path: &Path) -> Result<&str, IndexError> {
         .ok_or_else(|| IndexError::NonUtf8Path(path.to_path_buf()))
 }
 
-/// What started a batch of moves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BatchKind {
-    Reorganisation,
-    Filing,
-    /// A run the user started with OK in a plan.
-    Hermes,
-}
-
-impl BatchKind {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Reorganisation => "reorganisation",
-            Self::Filing => "filing",
-            Self::Hermes => "hermes",
-        }
-    }
-
-    fn parse(value: &str) -> Result<Self, IndexError> {
-        match value {
-            "reorganisation" => Ok(Self::Reorganisation),
-            "filing" => Ok(Self::Filing),
-            "hermes" => Ok(Self::Hermes),
-            other => Err(corrupt("execution_batch.kind", other)),
-        }
+stored_word! {
+    /// What started a batch of moves.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum BatchKind in "execution_batch.kind" {
+        Reorganisation => "reorganisation",
+        Filing => "filing",
+        /// A run the user started with OK in a plan.
+        Hermes => "hermes",
     }
 }
 
-/// What a batch does with its files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Transfer {
-    Move,
-    Copy,
-    Trash,
-}
-
-impl Transfer {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Move => "move",
-            Self::Copy => "copy",
-            Self::Trash => "trash",
-        }
-    }
-
-    fn parse(value: &str) -> Result<Self, IndexError> {
-        match value {
-            "move" => Ok(Self::Move),
-            "copy" => Ok(Self::Copy),
-            "trash" => Ok(Self::Trash),
-            other => Err(corrupt("execution_batch.transfer", other)),
-        }
+stored_word! {
+    /// What a batch does with its files.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Transfer in "execution_batch.transfer" {
+        Move => "move",
+        Copy => "copy",
+        Trash => "trash",
     }
 }
 
@@ -100,39 +67,18 @@ pub struct SourceRoot {
     pub resolved: PathBuf,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum JournalState {
-    /// Written before the move starts. Still this after a crash.
-    Pending,
-    Moved,
-    /// Not moved, with the reason.
-    Skipped,
-    /// Moved back by an undo.
-    Undone,
-    /// A moved item the undo left where it is, with the reason.
-    UndoSkipped,
-}
-
-impl JournalState {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Pending => "pending",
-            Self::Moved => "moved",
-            Self::Skipped => "skipped",
-            Self::Undone => "undone",
-            Self::UndoSkipped => "undo_skipped",
-        }
-    }
-
-    fn parse(value: &str) -> Result<Self, IndexError> {
-        match value {
-            "pending" => Ok(Self::Pending),
-            "moved" => Ok(Self::Moved),
-            "skipped" => Ok(Self::Skipped),
-            "undone" => Ok(Self::Undone),
-            "undo_skipped" => Ok(Self::UndoSkipped),
-            other => Err(corrupt("execution_item.state", other)),
-        }
+stored_word! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum JournalState in "execution_item.state" {
+        /// Written before the move starts. Still this after a crash.
+        Pending => "pending",
+        Moved => "moved",
+        /// Not moved, with the reason.
+        Skipped => "skipped",
+        /// Moved back by an undo.
+        Undone => "undone",
+        /// A moved item the undo left where it is, with the reason.
+        UndoSkipped => "undo_skipped",
     }
 }
 
@@ -163,45 +109,42 @@ pub struct JournalItem {
     pub reason: Option<String>,
 }
 
-type Row = (
-    u32,
-    String,
-    String,
-    Vec<u8>,
-    Option<i64>,
-    bool,
-    String,
-    Option<String>,
-);
-
-fn item_of(row: Row) -> Result<JournalItem, IndexError> {
-    let (seq, from, to, hash, document_id, duplicate, state, reason) = row;
-    Ok(JournalItem {
-        seq,
-        from: PathBuf::from(from),
-        to: PathBuf::from(to),
-        hash: hash_from_column(&hash)?,
-        document_id: document_id.map(DocumentId::new),
-        duplicate,
-        state: JournalState::parse(&state)?,
-        reason,
-    })
-}
-
 const ITEM_COLUMNS: &str =
     "seq, from_path, to_path, hash, document_id, duplicate, state, reason FROM execution_item";
 
-fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Row> {
-    Ok((
-        row.get(0)?,
-        row.get(1)?,
-        row.get(2)?,
-        row.get(3)?,
-        row.get(4)?,
-        row.get(5)?,
-        row.get(6)?,
-        row.get(7)?,
-    ))
+fn read_item(row: &Row<'_>) -> rusqlite::Result<JournalItem> {
+    Ok(JournalItem {
+        seq: row.get("seq")?,
+        from: path_column(row, "from_path")?,
+        to: path_column(row, "to_path")?,
+        hash: row.get("hash")?,
+        document_id: row.get("document_id")?,
+        duplicate: row.get("duplicate")?,
+        state: row.get("state")?,
+        reason: row.get("reason")?,
+    })
+}
+
+fn read_batch(row: &Row<'_>) -> rusqlite::Result<BatchInfo> {
+    let root = |written: &str, canonical: &str| {
+        let given: Option<String> = row.get(written)?;
+        let resolved: Option<String> = row.get(canonical)?;
+        Ok::<_, rusqlite::Error>(given.zip(resolved).map(|(named, found)| SourceRoot {
+            given: PathBuf::from(named),
+            resolved: PathBuf::from(found),
+        }))
+    };
+    Ok(BatchInfo {
+        kind: row.get("kind")?,
+        name: row.get("name")?,
+        transfer: row.get("transfer")?,
+        started_at: row.get("started_at")?,
+        finished_at: row.get("finished_at")?,
+        undone_at: row.get("undone_at")?,
+        source_root: root("source_root", "source_resolved")?,
+        target_root: root("target_root", "target_resolved")?,
+        run: row.get("run_id")?,
+    })
 }
 
 impl Index {
@@ -227,77 +170,20 @@ impl Index {
         self.connection().execute(
             "INSERT INTO execution_batch (kind, started_at, name, transfer)
              VALUES (?1, ?2, ?3, ?4)",
-            params![
-                kind.as_str(),
-                Utc::now().timestamp(),
-                name,
-                transfer.as_str()
-            ],
+            params![kind, Utc::now().timestamp(), name, transfer],
         )?;
         Ok(BatchId::new(self.connection().last_insert_rowid()))
     }
 
     pub fn batch_info(&self, batch: BatchId) -> Result<Option<BatchInfo>, IndexError> {
-        let found = self
-            .connection()
-            .query_row(
-                "SELECT kind, name, transfer, started_at, finished_at, undone_at,
+        self.connection().first(
+            "SELECT kind, name, transfer, started_at, finished_at, undone_at,
                         source_root, source_resolved, target_root, target_resolved,
                         run_id
                  FROM execution_batch WHERE id = ?1",
-                [batch.get()],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, i64>(3)?,
-                        row.get::<_, Option<i64>>(4)?,
-                        row.get::<_, Option<i64>>(5)?,
-                        row.get::<_, Option<String>>(6)?,
-                        row.get::<_, Option<String>>(7)?,
-                        row.get::<_, Option<String>>(8)?,
-                        row.get::<_, Option<String>>(9)?,
-                        row.get::<_, Option<i64>>(10)?,
-                    ))
-                },
-            )
-            .optional()?;
-        found
-            .map(
-                |(
-                    kind,
-                    name,
-                    transfer,
-                    started_at,
-                    finished_at,
-                    undone_at,
-                    source_root,
-                    source_resolved,
-                    target_root,
-                    target_resolved,
-                    run,
-                )| {
-                    let root_of = |written: Option<String>, canonical: Option<String>| {
-                        written.zip(canonical).map(|(given, resolved)| SourceRoot {
-                            given: PathBuf::from(given),
-                            resolved: PathBuf::from(resolved),
-                        })
-                    };
-                    Ok(BatchInfo {
-                        kind: BatchKind::parse(&kind)?,
-                        name,
-                        transfer: Transfer::parse(&transfer)?,
-                        started_at,
-                        finished_at,
-                        undone_at,
-                        source_root: root_of(source_root, source_resolved),
-                        target_root: root_of(target_root, target_resolved),
-                        run: run.map(BatchId::new),
-                    })
-                },
-            )
-            .transpose()
+            [batch],
+            read_batch,
+        )
     }
 
     /// Records the folder the run takes its files from.
@@ -348,13 +234,11 @@ impl Index {
     /// The batches of a run in the order they were begun. A batch that is a run
     /// of its own has none here.
     pub fn batches_of_run(&self, run: BatchId) -> Result<Vec<BatchId>, IndexError> {
-        let mut statement = self
-            .connection()
-            .prepare("SELECT id FROM execution_batch WHERE run_id = ?1 ORDER BY id")?;
-        let ids = statement
-            .query_map([run.get()], |row| row.get::<_, i64>(0))?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(ids.into_iter().map(BatchId::new).collect())
+        self.connection().list(
+            "SELECT id FROM execution_batch WHERE run_id = ?1 ORDER BY id",
+            [run],
+            first_column,
+        )
     }
 
     pub fn batch_transfer(&self, batch: BatchId) -> Result<Option<Transfer>, IndexError> {
@@ -383,11 +267,11 @@ impl Index {
                 utf8(&item.from)?,
                 utf8(&item.to)?,
                 item.hash.0.as_slice(),
-                item.document_id.map(DocumentId::get),
+                item.document_id,
                 item.duplicate,
-                item.state.as_str(),
+                item.state,
                 item.reason,
-                item.rule.map(RuleId::get)
+                item.rule
             ],
         )?;
         Ok(seq)
@@ -403,7 +287,7 @@ impl Index {
         self.connection().execute(
             "UPDATE execution_item SET state = ?3, reason = ?4
              WHERE batch_id = ?1 AND seq = ?2",
-            params![batch.get(), seq, state.as_str(), reason],
+            params![batch.get(), seq, state, reason],
         )?;
         Ok(())
     }
@@ -449,13 +333,11 @@ impl Index {
 
     /// In the order the items were added.
     pub fn journal_items(&self, batch: BatchId) -> Result<Vec<JournalItem>, IndexError> {
-        let mut statement = self.connection().prepare(&format!(
-            "SELECT {ITEM_COLUMNS} WHERE batch_id = ?1 ORDER BY seq"
-        ))?;
-        let rows = statement
-            .query_map([batch.get()], read_row)?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter().map(item_of).collect()
+        self.connection().list(
+            &format!("SELECT {ITEM_COLUMNS} WHERE batch_id = ?1 ORDER BY seq"),
+            [batch],
+            read_item,
+        )
     }
 
     /// Which of `paths` a run of filing or reorganising moved a file to and
@@ -468,31 +350,26 @@ impl Index {
                 continue;
             }
             let marks = vec!["?"; texts.len()].join(",");
-            let mut statement = self.connection().prepare(&format!(
-                "SELECT DISTINCT to_path FROM execution_item
+            let found: Vec<String> = self.connection().list(
+                &format!(
+                    "SELECT DISTINCT to_path FROM execution_item
                  WHERE state = 'moved' AND to_path IN ({marks})"
-            ))?;
-            let rows = statement
-                .query_map(rusqlite::params_from_iter(texts), |row| {
-                    row.get::<_, String>(0)
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            filed.extend(rows.into_iter().map(PathBuf::from));
+                ),
+                rusqlite::params_from_iter(texts),
+                first_column,
+            )?;
+            filed.extend(found.into_iter().map(PathBuf::from));
         }
         Ok(filed)
     }
 
     /// Sorted by path.
     pub fn created_dirs(&self, batch: BatchId) -> Result<Vec<PathBuf>, IndexError> {
-        let mut statement = self
-            .connection()
-            .prepare("SELECT path FROM execution_created_dir WHERE batch_id = ?1 ORDER BY path")?;
-        let paths = statement
-            .query_map([batch.get()], |row| {
-                row.get::<_, String>(0).map(PathBuf::from)
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(paths)
+        self.connection().list(
+            "SELECT path FROM execution_created_dir WHERE batch_id = ?1 ORDER BY path",
+            [batch],
+            |row| path_column(row, "path"),
+        )
     }
 
     /// The latest batch of this kind that was not undone and moved something.
@@ -507,21 +384,16 @@ impl Index {
         kind: BatchKind,
         limit: usize,
     ) -> Result<Vec<BatchId>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT id FROM execution_batch b
              WHERE kind = ?1 AND undone_at IS NULL
                  AND EXISTS (SELECT 1 FROM execution_item i
                              WHERE i.batch_id = b.id
                                  AND i.state IN ('moved', 'undo_skipped'))
              ORDER BY id DESC LIMIT ?2",
-        )?;
-        let found = statement
-            .query_map(
-                params![kind.as_str(), i64::try_from(limit).unwrap_or(i64::MAX)],
-                |row| row.get::<_, i64>(0),
-            )?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(found.into_iter().map(BatchId::new).collect())
+            params![kind, i64::try_from(limit).unwrap_or(i64::MAX)],
+            first_column,
+        )
     }
 
     /// The latest batches that moved something, newest first, with their
@@ -530,19 +402,16 @@ impl Index {
         &self,
         limit: usize,
     ) -> Result<Vec<(BatchInfo, Vec<JournalItem>)>, IndexError> {
-        let mut statement = self.connection().prepare(
+        let ids: Vec<BatchId> = self.connection().list(
             "SELECT id FROM execution_batch b
              WHERE EXISTS (SELECT 1 FROM execution_item i
                            WHERE i.batch_id = b.id AND i.state = 'moved')
              ORDER BY id DESC LIMIT ?1",
+            [i64::try_from(limit).unwrap_or(i64::MAX)],
+            first_column,
         )?;
-        let ids = statement
-            .query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
-                row.get::<_, i64>(0)
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
         let mut batches = Vec::new();
-        for id in ids.into_iter().map(BatchId::new) {
+        for id in ids {
             let Some(info) = self.batch_info(id)? else {
                 continue;
             };
@@ -563,21 +432,18 @@ impl Index {
         &self,
         limit: usize,
     ) -> Result<Vec<(BatchId, BatchInfo, Vec<JournalItem>)>, IndexError> {
-        let mut statement = self.connection().prepare(
+        let ids: Vec<BatchId> = self.connection().list(
             "SELECT id FROM execution_batch b
              WHERE EXISTS (SELECT 1 FROM execution_item i
                            WHERE i.batch_id = b.id
                              AND i.state IN ('moved', 'undone', 'undo_skipped'))
                 OR EXISTS (SELECT 1 FROM mail_move m WHERE m.batch_id = b.id)
              ORDER BY id DESC LIMIT ?1",
+            [i64::try_from(limit).unwrap_or(i64::MAX)],
+            first_column,
         )?;
-        let ids = statement
-            .query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
-                row.get::<_, i64>(0)
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
         let mut batches = Vec::new();
-        for id in ids.into_iter().map(BatchId::new) {
+        for id in ids {
             let Some(info) = self.batch_info(id)? else {
                 continue;
             };
@@ -598,7 +464,7 @@ impl Index {
 
     /// When the oldest run that moved something happened (Unix seconds); `None` while there is none.
     pub fn oldest_activity_at(&self) -> Result<Option<i64>, IndexError> {
-        let oldest: Option<i64> = self.connection().query_row(
+        let oldest: Option<BatchId> = self.connection().query_row(
             "SELECT MIN(id) FROM execution_batch b
              WHERE EXISTS (SELECT 1 FROM execution_item i
                            WHERE i.batch_id = b.id
@@ -611,20 +477,16 @@ impl Index {
             return Ok(None);
         };
         Ok(self
-            .batch_info(BatchId::new(id))?
+            .batch_info(id)?
             .map(|info| info.finished_at.unwrap_or(info.started_at)))
     }
 
     pub fn batch_kind(&self, batch: BatchId) -> Result<Option<BatchKind>, IndexError> {
-        let found: Option<String> = self
-            .connection()
-            .query_row(
-                "SELECT kind FROM execution_batch WHERE id = ?1",
-                [batch.get()],
-                |row| row.get(0),
-            )
-            .optional()?;
-        found.as_deref().map(BatchKind::parse).transpose()
+        self.connection().first(
+            "SELECT kind FROM execution_batch WHERE id = ?1",
+            [batch],
+            first_column,
+        )
     }
 
     /// Whether a `pending` item takes `path`, or a file below it, as its
@@ -638,30 +500,12 @@ impl Index {
 
     /// Items an interrupted run left `pending`, by batch and position.
     pub fn pending_journal_items(&self) -> Result<Vec<(BatchId, JournalItem)>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT batch_id, seq, from_path, to_path, hash, document_id, duplicate, state, reason
              FROM execution_item WHERE state = 'pending' ORDER BY batch_id, seq",
-        )?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    (
-                        row.get(1)?,
-                        row.get(2)?,
-                        row.get(3)?,
-                        row.get(4)?,
-                        row.get(5)?,
-                        row.get(6)?,
-                        row.get(7)?,
-                        row.get(8)?,
-                    ),
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(|(batch, row)| Ok((BatchId::new(batch), item_of(row)?)))
-            .collect()
+            [],
+            |row| Ok::<_, rusqlite::Error>((row.get("batch_id")?, read_item(row)?)),
+        )
     }
 }
 

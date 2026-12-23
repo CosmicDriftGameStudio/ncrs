@@ -14,19 +14,21 @@ use ncrs_index::KindCatalog;
 use ncrs_ui_kit::format::{shown_path, target_number};
 use ncrs_ui_kit::setting_rows;
 use ncrs_ui_kit::theme::spacing;
+use ncrs_ui_kit::ui::Ui;
 
 use crate::activity_page::ActivityPage;
 use crate::hermes_overview::{ModuleState, OverviewFacts, Protection};
 use crate::hermes_status::HermesStatus;
 use crate::message::{FilingStatusMessage, HermesPage, Message};
 use crate::rules_page::RulesPage;
+use crate::saved_queries;
 use crate::state::Hermes;
 use crate::ui::{
     activity as activity_ui, automatic_ask as automatic_ask_ui, confirm_again as confirm_again_ui,
     filing_status as filing_status_ui, index_setup as index_setup_ui,
-    mail_suggest as mail_suggest_ui, rules as rules_ui, saved_queries as saved_queries_ui,
-    sorting as sorting_ui, source_dialog as source_dialog_ui, suggest as suggest_ui,
-    tags as tags_ui, target_dialog as target_dialog_ui,
+    mail_suggest as mail_suggest_ui, rules as rules_ui, sorting as sorting_ui,
+    source_dialog as source_dialog_ui, suggest as suggest_ui, tags as tags_ui,
+    target_dialog as target_dialog_ui,
 };
 
 /// What drawing the Hermes pages reads from the app.
@@ -46,6 +48,15 @@ pub struct ViewCtx<'a> {
     pub ocr_models_present: bool,
     /// The system reads scans itself, so the text recognition that is downloaded is a second one.
     pub system_reads_scans: bool,
+}
+
+impl<'a> ViewCtx<'a> {
+    pub fn ui(&self) -> Ui<'a> {
+        Ui {
+            lang: self.lang,
+            palette: self.palette,
+        }
+    }
 }
 
 /// The text of the badge in the status bar, whether it is red, and what a
@@ -358,10 +369,12 @@ fn page_groups<'a>(
                 palette,
             )
         }),
-        HermesPage::SavedQueries => hermes
-            .saved_queries
-            .as_ref()
-            .map(|state| saved_queries_ui::groups(state, lang, palette)),
+        HermesPage::SavedQueries => hermes.saved_queries.as_ref().map(|state| {
+            let groups = saved_queries::groups(state, ctx.ui()).into_iter();
+            groups
+                .map(|group| group.map(Message::SavedQueries))
+                .collect()
+        }),
         HermesPage::Tags => hermes
             .tags
             .as_ref()
@@ -447,7 +460,8 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
         hermes
             .saved_queries
             .as_ref()
-            .and_then(|state| saved_queries_ui::dialog(state, ctx.home, window, lang, palette)),
+            .and_then(|state| saved_queries::dialog(state, ctx))
+            .map(|dialog| dialog.map(Message::SavedQueries)),
         hermes
             .tags
             .as_ref()

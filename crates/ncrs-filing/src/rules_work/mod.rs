@@ -7,13 +7,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ncrs_index::{
-    ContentHash, Index, IndexError, Rule, RuleId, RuleMail, RuleOrigin, RuleSpec, RuleStage,
-    TargetId,
+    Index, IndexError, Rule, RuleId, RuleMail, RuleOrigin, RuleSpec, RuleStage, TargetId,
 };
 
 use ncrs_core::INDEX_NOT_OPEN;
-
-use crate::chat_work::Snapshots;
 
 /// What to write to the index.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -76,22 +73,18 @@ pub struct RuleTry {
     pub spec: RuleSpec,
 }
 
-/// A document sorting renames or moves within its target.
+/// A file sorting renames or moves within its target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArchiveMove {
-    /// The target the document lies in.
-    pub root: PathBuf,
-    /// Relative to `root`.
     pub from: PathBuf,
-    /// Relative to `root`.
     pub to: PathBuf,
-    pub hash: ContentHash,
+    /// Another file is at `to`: the move can only run after that one left.
+    pub is_held: bool,
 }
 
 #[derive(Clone)]
 pub struct RulesAccess {
     slot: IndexSlot,
-    snapshots: Snapshots,
 }
 
 impl std::fmt::Debug for RulesAccess {
@@ -102,17 +95,7 @@ impl std::fmt::Debug for RulesAccess {
 
 impl RulesAccess {
     pub fn new(slot: IndexSlot) -> Self {
-        Self {
-            slot,
-            snapshots: Snapshots::default(),
-        }
-    }
-
-    /// Writes through this handle drop what the chat handles sharing these
-    /// snapshots would still show while the index is busy.
-    #[must_use]
-    pub(crate) fn with_snapshots(self, snapshots: Snapshots) -> Self {
-        Self { snapshots, ..self }
+        Self { slot }
     }
 
     pub fn load(&self) -> Result<RulesLoad, String> {
@@ -139,22 +122,18 @@ impl RulesAccess {
     }
 
     pub fn apply(&self, change: RuleChange) -> Result<(), String> {
-        let applied = self.with_index(|index| match change {
+        self.with_index(|index| match change {
             RuleChange::SetEnabled { id, enabled } => {
                 index.set_rule_enabled(id, enabled).map(|_| ())
             }
             RuleChange::Move { id, to_index } => index.move_rule(id, to_index),
             RuleChange::Delete { id } => index.delete_rule(id).map(|_| ()),
-        });
-        self.snapshots.forget();
-        applied
+        })
     }
 
     /// Deletes every rule of a removed target; how many went.
     pub fn delete_rules_of(&self, target: &TargetId) -> Result<usize, String> {
-        let deleted = self.with_index(|index| index.delete_rules_of(target));
-        self.snapshots.forget();
-        deleted
+        self.with_index(|index| index.delete_rules_of(target))
     }
 
     /// Index refusals, such as a regex that does not compile, come back as
@@ -183,7 +162,6 @@ impl RulesAccess {
                 Ok(Some(id))
             }
         });
-        self.snapshots.forget();
         let saved = written?;
         saved.ok_or_else(|| NO_SUCH_SUGGESTION.to_owned())
     }
@@ -201,15 +179,11 @@ impl RulesAccess {
 
     /// `None` or an empty name leaves the mail where it is.
     pub fn set_rule_mail_move_to(&self, id: RuleId, folder: Option<&str>) -> Result<(), String> {
-        let written = self.with_index(|index| index.set_rule_mail_move_to(id, folder));
-        self.snapshots.forget();
-        written
+        self.with_index(|index| index.set_rule_mail_move_to(id, folder))
     }
 
     pub fn set_rule_stage(&self, id: RuleId, stage: RuleStage) -> Result<(), String> {
-        let written = self.with_index(|index| index.set_rule_stage(id, stage));
-        self.snapshots.forget();
-        written
+        self.with_index(|index| index.set_rule_stage(id, stage))
     }
 
     /// What a rule made from the document starts with; `None` when the index
@@ -250,45 +224,31 @@ pub struct DocumentForRule {
     pub text: Option<String>,
 }
 
-/// The stored rules with the candidate in the place of `replaces`, or appended
-/// when there is nothing to replace; and the id the candidate has there.
-pub fn with_candidate(
-    stored: &[Rule],
-    replaces: Option<RuleId>,
-    spec: RuleSpec,
-) -> (Vec<Rule>, RuleId) {
-    let replaced = replaces.filter(|id| stored.iter().any(|rule| rule.id == *id));
-    if let Some(id) = replaced {
-        let rules = stored
-            .iter()
-            .map(|rule| {
-                if rule.id == id {
-                    Rule {
-                        spec: spec.clone(),
-                        ..rule.clone()
-                    }
-                } else {
-                    rule.clone()
-                }
-            })
-            .collect();
-        return (rules, id);
+/// Puts the rule that is tried in the place of the one it replaces, or behind
+/// all when there is none, as a confirmed rule; the id it has there.
+pub fn with_candidate(rules: &mut Vec<Rule>, target: &TargetId, tried: &RuleTry) -> RuleId {
+    let spec = RuleSpec {
+        confirmed: true,
+        enabled: true,
+        ..tried.spec.clone()
+    };
+    if let Some(rule) = rules
+        .iter_mut()
+        .find(|rule| Some(rule.id) == tried.replaces)
+    {
+        rule.spec = spec;
+        return rule.id;
     }
-    let id = RuleId::unused_in(stored);
-    let position = stored
-        .iter()
-        .map(|rule| rule.position)
-        .max()
-        .map_or(1, |last| last.saturating_add(1));
-    let mut rules = stored.to_vec();
+    let id = RuleId::unused_in(rules);
+    let last = rules.iter().map(|rule| rule.position).max();
     rules.push(Rule {
         id,
-        position,
+        position: last.map_or(1, |position| position.saturating_add(1)),
         origin: RuleOrigin::Hand,
-        target: TargetId::main(),
+        target: target.clone(),
         spec,
     });
-    (rules, id)
+    id
 }
 
 #[cfg(test)]
@@ -297,31 +257,25 @@ mod tests;
 mod sort_try;
 pub use sort_try::{try_in_target, SortTry, SortTryRow, SortTryState, MAX_SORT_TRY_ROWS};
 
-/// The moves in the order they can run, and how many cannot run at all: a
-/// name that two documents want goes to the first, and a swap or a circle of
-/// renames has no first step. A move whose target is the source of another
-/// move waits for that one.
-pub fn order_moves(mut moves: Vec<ArchiveMove>) -> (Vec<ArchiveMove>, usize) {
-    moves.sort_by(|left, right| (&left.root, &left.from).cmp(&(&right.root, &right.from)));
-    let mut wanted: HashSet<(PathBuf, PathBuf)> = HashSet::new();
-    let total = moves.len();
-    moves.retain(|found| wanted.insert((found.root.clone(), found.to.clone())));
-    let mut blocked = total - moves.len();
-    let mut ordered = Vec::with_capacity(moves.len());
-    while !moves.is_empty() {
-        let leaving: HashSet<(PathBuf, PathBuf)> = moves
-            .iter()
-            .map(|found| (found.root.clone(), found.from.clone()))
-            .collect();
-        let (ready, waiting): (Vec<_>, Vec<_>) = moves
-            .into_iter()
-            .partition(|found| !leaving.contains(&(found.root.clone(), found.to.clone())));
+/// The moves that can run, in their order. A name that two files want goes to
+/// the first, and a swap or a circle of renames has no first step. A move
+/// whose target is the source of another move waits for that one.
+pub fn order_moves(mut moves: Vec<ArchiveMove>) -> Vec<ArchiveMove> {
+    moves.sort_by(|left, right| left.from.cmp(&right.from));
+    let mut wanted: HashSet<PathBuf> = HashSet::new();
+    moves.retain(|found| wanted.insert(found.to.clone()));
+    let mut ordered: Vec<ArchiveMove> = Vec::with_capacity(moves.len());
+    let mut gone: HashSet<PathBuf> = HashSet::new();
+    loop {
+        let leaving: HashSet<PathBuf> = moves.iter().map(|found| found.from.clone()).collect();
+        let (ready, waiting): (Vec<_>, Vec<_>) = moves.into_iter().partition(|found| {
+            !leaving.contains(&found.to) && (!found.is_held || gone.contains(&found.to))
+        });
         if ready.is_empty() {
-            blocked += waiting.len();
-            break;
+            return ordered;
         }
+        gone.extend(ready.iter().map(|found| found.from.clone()));
         ordered.extend(ready);
         moves = waiting;
     }
-    (ordered, blocked)
 }

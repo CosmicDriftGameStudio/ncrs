@@ -8,18 +8,16 @@ use ncrs_config::file_list_tags::{TagExceptions, TagGroup};
 use ncrs_core::PanelSide;
 use ncrs_filing::filing::ActivityBatch;
 use ncrs_filing::filing::FilingMessage;
-use ncrs_filing::query_work::{ExportSummary, QueryHit};
 use ncrs_filing::rules_work::{DocumentForRule, RulesLoad, SortTry};
 use ncrs_filing::tags_work::{TagsFailure, TagsLoaded};
-use ncrs_index::{
-    HermesCounts, IncludeOutcome, RuleId, RuleMail, RuleStage, SavedQuery, SavedQueryId,
-};
+use ncrs_index::{HermesCounts, IncludeOutcome, RuleId, RuleMail, RuleStage};
 use ncrs_pipeline::Load;
 
 use crate::condition_editor::ConditionEdit;
 use crate::filing_status::SourceQuestions;
 use crate::hermes_column::{ColumnReading, ColumnStage};
 use crate::read_errors::ReadErrorGroup;
+pub use crate::saved_queries::Message as SavedQueriesMessage;
 pub use crate::sorting_page::SortingMessage;
 pub use crate::suggest::SuggestMessage;
 pub use crate::target_dialog::TargetsMessage;
@@ -175,78 +173,6 @@ pub enum HermesPage {
     Tags,
     Inspection,
     Activity,
-}
-
-/// Everything the saved queries page sends.
-#[derive(Debug, Clone, PartialEq)]
-pub enum SavedQueriesMessage {
-    /// The work of the generation is done, with the saved queries. Dropped
-    /// when the page was closed or opened again meanwhile.
-    Loaded {
-        generation: u64,
-        result: Result<Vec<SavedQuery>, String>,
-    },
-    /// The hits of every saved query, for the list.
-    Counted {
-        generation: u64,
-        result: Result<Vec<(SavedQueryId, usize)>, String>,
-    },
-    /// "Ändern" on the report at this position: the dialog opens.
-    Edit(usize),
-    /// "+ Report": the dialog of a new report opens.
-    New,
-    /// An entry of the template list of the new report (0: none).
-    Template(usize),
-    /// The search opens on the criteria of the report, to change that one.
-    EditInSearch,
-    NameChanged(String),
-    /// Enter in the name field or the button: saves the name and criteria.
-    Save,
-    Saved {
-        generation: u64,
-        result: Result<SavedQueryId, String>,
-    },
-    /// "Entfernen" on the report at this position: the question opens.
-    AskDelete(usize),
-    /// Closes the dialog that is up; a search that is not saved is dropped.
-    CancelStep,
-    ConfirmDelete,
-    Deleted {
-        generation: u64,
-        result: Result<SavedQueryId, String>,
-    },
-    /// Asks the index for the hits of the selected report.
-    Ran {
-        generation: u64,
-        serial: u64,
-        result: Result<Vec<QueryHit>, String>,
-    },
-    /// The box that takes the missing hits out of the index with the save.
-    ToggleRemoveMissing,
-    /// ↑ and ↓ in the dialog: the cursor of the listed hits moves this far.
-    StepHit(isize),
-    /// ⇥ and ⇧⇥ in the dialog: the keys go to the next (previous) part of it.
-    StepFocus {
-        back: bool,
-    },
-    /// ⏎ in the dialog: acts on the part the keys are on.
-    EnterKey,
-    /// ␣ in the dialog: acts on the part the keys are on.
-    SpaceKey,
-    /// "Ordner zeigen" on a missing hit.
-    ShowFolderOf(PathBuf),
-    /// "Exportieren" on the report at this position: it runs, then the
-    /// dialog asks where to and shows what would be copied.
-    StartExport(usize),
-    /// Opens the system folder dialog for the target folder.
-    PickFolder,
-    FolderPicked(Option<PathBuf>),
-    /// Enter in the export step: copies.
-    Export,
-    Exported {
-        generation: u64,
-        result: Result<ExportSummary, String>,
-    },
 }
 
 /// Everything the tags page sends.

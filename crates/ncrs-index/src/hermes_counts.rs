@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::params;
 
 use crate::error::IndexError;
 use crate::hermes_column::{is_excluded_sql, EXCLUDED_FOLDERS_CTE};
 use crate::index::Index;
 use crate::model::{DocumentId, DocumentSource, DocumentStatus, HermesCounts, StatusCounts};
+use crate::rows::{first_column, path_column, Rows as _};
 
 impl Index {
     /// Whether text was ever stored for the document, an empty one included.
@@ -22,28 +23,27 @@ impl Index {
     /// text stored (or only an empty one), in path order.
     pub fn documents_without_text(&self) -> Result<Vec<PathBuf>, IndexError> {
         let excluded = is_excluded_sql("d.path");
-        let mut statement = self.connection().prepare(&format!(
-            "{EXCLUDED_FOLDERS_CTE} SELECT d.path FROM document d
+        self.connection().list(
+            &format!(
+                "{EXCLUDED_FOLDERS_CTE} SELECT d.path FROM document d
              WHERE d.has_text = 0 AND d.missing_since IS NULL AND d.origin_kind = 'file'
                AND NOT {excluded}
              ORDER BY d.path"
-        ))?;
-        let paths = statement
-            .query_map([], |row| row.get::<_, String>(0).map(PathBuf::from))?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(paths)
+            ),
+            [],
+            |row| path_column(row, "path"),
+        )
     }
 
     /// The version of the field detection that last read the document; 0 when
     /// none has.
     pub fn fields_read_version(&self, id: DocumentId) -> Result<u32, IndexError> {
         self.connection()
-            .query_row(
+            .first(
                 "SELECT fields_read_version FROM document WHERE id = ?1",
                 [id.get()],
-                |row| row.get(0),
-            )
-            .optional()?
+                first_column,
+            )?
             .ok_or(IndexError::DocumentNotFound(id))
     }
 
@@ -67,12 +67,11 @@ impl Index {
     /// where 1 is the state from before versions.
     pub fn ai_read_version(&self, id: DocumentId) -> Result<u32, IndexError> {
         self.connection()
-            .query_row(
+            .first(
                 "SELECT ai_asked FROM document WHERE id = ?1",
                 [id.get()],
-                |row| row.get(0),
-            )
-            .optional()?
+                first_column,
+            )?
             .ok_or(IndexError::DocumentNotFound(id))
     }
 

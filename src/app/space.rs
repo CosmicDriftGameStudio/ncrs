@@ -200,11 +200,7 @@ impl App {
         }
         let delete = self.last_own_delete;
         let trash = Arc::clone(&self.trash);
-        let access = self
-            .hermes
-            .filing
-            .as_ref()
-            .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
+        let access = self.hermes.sorting_access(&self.trash);
         let changed_reason = self.lang.text(Msg::SpaceDecideChanged).to_owned();
         let run_name = self.lang.text(Msg::SpaceDecideTrashRunName).to_owned();
         Task::perform(
@@ -326,12 +322,9 @@ impl App {
         let delete = self.last_own_delete;
         let trash = Arc::clone(&self.trash);
         let runs = std::mem::take(&mut self.last_own_runs);
-        let access = self
-            .hermes
-            .filing
-            .as_ref()
-            .filter(|_| runs.iter().any(|run| run.batch.is_some()))
-            .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
+        let access = (runs.iter().any(|run| run.batch.is_some()))
+            .then(|| self.hermes.sorting_access(&self.trash))
+            .flatten();
         let untouched = runs.clone();
         Task::perform(
             async move {
@@ -408,22 +401,6 @@ impl App {
             .filter(|drive| self.home.starts_with(&drive.mount))
             .max_by_key(|drive| drive.mount.components().count())
             .map_or_else(|| "/".to_owned(), |drive| drive.name.clone())
-    }
-
-    pub(in crate::app) fn apply_space_keys(&mut self, overrides: &ncrs_config::keymap::TabKeys) {
-        match crate::space_keys::resolve(overrides, &self.keymap, cfg!(target_os = "macos")) {
-            Ok(keys) => self.space_keys = Arc::new(keys),
-            Err(problem) => {
-                self.space_keys = Arc::default();
-                self.report(ConfigProblem::Invalid(
-                    ncrs_config::config::ConfigError::Invalid {
-                        path: self.config_path.clone().unwrap_or_default(),
-                        line: problem.line,
-                        reason: problem.reason,
-                    },
-                ));
-            }
-        }
     }
 
     /// What the System page needs of the Platz settings: the threshold, the home folder

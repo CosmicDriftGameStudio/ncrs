@@ -27,12 +27,11 @@ mod user_input;
 
 pub use api_key::{api_key_account, load_api_key, store_api_key, KeyLookup, KeychainKey};
 pub use chat::{
-    chat_grammar, chat_user_message, draft_grammar, draft_user_message, folder_notes_message,
-    mail_condition_grammar, mail_condition_user_message, parse_chat_reply, parse_draft,
-    parse_folder_notes, parse_mail_condition, propose_name_spec, search_json, ChatIntent,
-    ChatModel, ChatQuestion, ChatTurn, DraftRequest, FolderFacts, MailConditionRequest, MailSample,
-    NameBlock, NameSpec, Order, QuestionKind, Schedule, SearchQuery, SpaceAsk, Transfer,
-    CHAT_SYSTEM_PROMPT, DRAFT_SYSTEM_PROMPT, EVERY_AREA, FOLDER_NOTES_PROMPT,
+    chat_grammar, chat_user_message, draft_grammar, draft_user_message, mail_condition_grammar,
+    mail_condition_user_message, parse_chat_reply, parse_draft, parse_mail_condition,
+    propose_name_spec, search_json, ChatIntent, ChatModel, ChatQuestion, ChatTurn, DraftRequest,
+    MailConditionRequest, MailSample, NameBlock, NameSpec, Order, QuestionKind, Schedule,
+    SearchQuery, SpaceAsk, Transfer, CHAT_SYSTEM_PROMPT, DRAFT_SYSTEM_PROMPT, EVERY_AREA,
     MAIL_CONDITION_SYSTEM_PROMPT, MAX_CONDITION_WORD_CHARS, MAX_DRAFT_CHARS, NAME_SEPARATORS,
 };
 pub use consent::{
@@ -59,9 +58,8 @@ pub use model_file::{
 pub use prompt::{first_chars, MAX_SENTENCE_CHARS};
 pub use rules::{
     annotated_paths, condition_meaning, file_names_share_structure, folder_depth, parse_generate,
-    parse_levels, parse_revision, pattern_mismatches, prefix_text, repair_note, repair_note_for,
-    revise_question, ContextDocument, Level, Levels, Mismatch, Part, Revision, RuleRequest,
-    END_OF_TURN,
+    parse_levels, pattern_mismatches, prefix_text, repair_note, repair_note_for, ContextDocument,
+    Level, Levels, Mismatch, Part, RuleRequest, END_OF_TURN,
 };
 pub use status::{Compute, LocalModelStatus};
 #[cfg(any(test, feature = "testing"))]

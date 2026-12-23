@@ -12,7 +12,7 @@ use crate::message::{ConnectField, Message};
 use ncrs_fs::remote::Secret;
 use ncrs_i18n::fill_template;
 use ncrs_i18n::{Language, Msg};
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame, KeyHints};
 use ncrs_ui_kit::kit::{self, dim, error_line, paragraph, Check, Tone};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::spacing;
@@ -219,25 +219,17 @@ fn form<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::DialogCancel),
-            Some(cancel.clone()),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
+    .ask(
+        Msg::DialogCancel,
+        cancel,
+        (
             lang.text(Msg::RemoteConnect),
             (!locked).then_some(Message::Submit),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(cancel)
-    .hints(KeyHints {
-        enter: true,
-        tab: true,
-    })
+        EnterKey::Cap,
+    )
+    .hints(KeyHints { tab: true })
     .into_element()
 }
 
@@ -331,10 +323,7 @@ fn host_key<'a>(
         ),
     ])
     .on_close(cancel)
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
+    .hints(KeyHints { tab: false })
     .into_element()
 }
 
@@ -413,25 +402,16 @@ fn passphrase<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::DialogCancel),
-            Some(cancel.clone()),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
+    .ask(
+        Msg::DialogCancel,
+        cancel,
+        (
             lang.text(Msg::RemotePassphraseUnlock),
             Some(Message::Unlock),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(cancel)
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    })
+        EnterKey::Cap,
+    )
     .into_element()
 }
 

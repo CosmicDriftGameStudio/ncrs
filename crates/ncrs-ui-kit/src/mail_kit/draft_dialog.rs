@@ -18,6 +18,7 @@ pub enum DraftFocus {
     Cancel,
 }
 
+#[derive(Debug)]
 pub struct DraftDialog<M> {
     pub title: String,
     pub body: String,
@@ -32,14 +33,6 @@ pub struct DraftDialog<M> {
     pub window: Size,
     pub lang: Language,
     pub hint: Option<String>,
-}
-
-impl<M> std::fmt::Debug for DraftDialog<M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DraftDialog")
-            .field("title", &self.title)
-            .finish_non_exhaustive()
-    }
 }
 
 pub fn draft_dialog<'a, M: Clone + 'a>(
@@ -84,10 +77,7 @@ pub fn draft_dialog<'a, M: Clone + 'a>(
     )
     .buttons(buttons)
     .on_close(dialog.on_cancel)
-    .hints(KeyHints {
-        enter: false,
-        tab: true,
-    });
+    .hints(KeyHints { tab: true });
     if let Some(hint) = dialog.hint {
         frame = frame.footer_note(hint);
     }

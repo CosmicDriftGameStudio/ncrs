@@ -8,14 +8,13 @@ use ncrs_index::{DocumentFields, Kinds, RuleSpec};
 
 use super::*;
 use crate::chat::{
-    chat_user_message, draft_user_message, folder_notes_message, mail_condition_user_message,
-    parse_chat_reply, parse_draft, parse_folder_notes, parse_mail_condition, ChatIntent, ChatModel,
-    ChatTurn, DraftRequest, FolderFacts, MailConditionRequest, CHAT_SYSTEM_PROMPT,
-    DRAFT_SYSTEM_PROMPT, FOLDER_NOTES_PROMPT, MAIL_CONDITION_SYSTEM_PROMPT,
+    chat_user_message, draft_user_message, mail_condition_user_message, parse_chat_reply,
+    parse_draft, parse_mail_condition, ChatIntent, ChatModel, ChatTurn, DraftRequest,
+    MailConditionRequest, CHAT_SYSTEM_PROMPT, DRAFT_SYSTEM_PROMPT, MAIL_CONDITION_SYSTEM_PROMPT,
 };
 use crate::rules::{
-    annotated_paths, parse_generate, parse_levels, parse_revision, prefix_text, repair_note_for,
-    revise_question, ContextDocument, Levels, Mismatch, Revision, RuleRequest, RECOGNIZE_QUESTION,
+    annotated_paths, parse_generate, parse_levels, prefix_text, repair_note_for, ContextDocument,
+    Levels, Mismatch, RuleRequest, RECOGNIZE_QUESTION,
 };
 use crate::status::{Compute, LocalModelStatus};
 
@@ -173,27 +172,6 @@ impl ChatModel for OpenAiCompatible {
             folder_depth,
             &format!("{RECOGNIZE_QUESTION}\n{note}"),
         )
-    }
-
-    fn revise_levels(
-        &self,
-        files: &[(String, DocumentFields)],
-        kinds: &Kinds,
-        previous: &Levels,
-        sentence: &str,
-    ) -> Result<Revision, AiError> {
-        let prefix = prefix_text(&documents_of(files), kinds);
-        let request = RuleRequest::revise(&prefix, &revise_question(previous, sentence));
-        parse_revision(&self.answer_rule_request(&request)?)
-    }
-
-    fn describe_folders(&self, folders: &[FolderFacts]) -> Result<Vec<String>, AiError> {
-        let raw = self.ask_for_json(
-            FOLDER_NOTES_PROMPT,
-            &folder_notes_message(folders),
-            &[ConsentPurpose::Folders],
-        )?;
-        parse_folder_notes(&raw, folders.len())
     }
 
     fn draft_mail(&self, request: &DraftRequest) -> Result<String, AiError> {

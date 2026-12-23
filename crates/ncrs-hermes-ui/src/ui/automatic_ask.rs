@@ -7,7 +7,7 @@ use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::UNCHANGED_OKS_FOR_AUTOMATIC;
 use ncrs_ui_kit::activity_rows::{inline_question, InlineQuestion, QuestionTone};
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::kit::{self, Tone};
 
 use crate::automatic_ask::AutomaticAsk;
@@ -49,25 +49,16 @@ pub fn question<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::RulesAutomaticAskLater),
-            Some(answer(false)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
+    .ask(
+        Msg::RulesAutomaticAskLater,
+        answer(false),
+        (
             lang.text(Msg::RulesAutomaticAskYes),
             Some(answer(true)),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(answer(false))
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
+        EnterKey::None,
+    )
     .into_element()
 }
 

@@ -5,7 +5,7 @@ use iced::{alignment, Element, Length, Size};
 
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::frame::{content_chars, DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::frame::{content_chars, DialogSize, EnterKey, Frame};
 
 use ncrs_ui_kit::kit::{self, Check, Columns, ListView, Tone};
 use ncrs_ui_kit::palette::Palette;
@@ -368,27 +368,18 @@ pub fn view<'a>(
     let folder = format::ellipsize_middle(&dialog.folder.display().to_string(), folder_room);
     Frame::new(title, body, DialogSize::Large, window, lang, palette)
         .subtitle(folder)
-        .buttons(vec![
-            kit::button(
-                lang.text(Msg::DialogCancel),
-                Some(send(BatchRenameMessage::Cancel)),
-                Tone::Secondary,
-                palette,
-            ),
-            kit::enter_button(
+        .ask(
+            Msg::DialogCancel,
+            send(BatchRenameMessage::Cancel),
+            (
                 lang.text(Msg::BatchRenameConfirm),
                 dialog
                     .preview
                     .can_apply()
                     .then(|| send(BatchRenameMessage::Confirm)),
                 Tone::Primary,
-                palette,
             ),
-        ])
-        .on_close(send(BatchRenameMessage::Cancel))
-        .hints(KeyHints {
-            enter: true,
-            tab: false,
-        })
+            EnterKey::Cap,
+        )
         .into_element()
 }

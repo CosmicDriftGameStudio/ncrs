@@ -11,7 +11,7 @@ use ncrs_ui_kit::data_table::{data_table, SortMark, TableCell, TableColumn, Tabl
 use ncrs_ui_kit::day_bars::{day_bars, round_axis, BarPart, DayBars, LegendEntry};
 use ncrs_ui_kit::format::{iso_day_short_in, weekday_day_short_in, with_decimal_mark};
 use ncrs_ui_kit::kit::Figure;
-use ncrs_ui_kit::setting_rows::{simple_row, Group};
+use ncrs_ui_kit::setting_rows::simple_row;
 use ncrs_ui_kit::theme::spacing;
 
 /// The parts the axis of the chart is divided into, about.
@@ -115,11 +115,7 @@ fn overview<'a>(summary: &UsageSummary, view: &SettingsView<'a>) -> Element<'a, 
         lang,
     );
     let period = ncrs_ui_kit::setting_rows::sections(
-        vec![Group {
-            intro: None,
-            title: String::new(),
-            rows: vec![period_row],
-        }],
+        vec![untitled(vec![period_row])],
         |_| true,
         None,
         palette,

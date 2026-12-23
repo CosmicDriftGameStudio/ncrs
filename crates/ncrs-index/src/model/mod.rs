@@ -1,3 +1,5 @@
+use crate::rows::unreadable;
+use rusqlite::types::{FromSql, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
 use std::collections::BTreeSet;
 use std::fmt;
 use std::path::PathBuf;
@@ -25,6 +27,18 @@ macro_rules! id_newtype {
 
             pub(crate) fn get(self) -> i64 {
                 self.0
+            }
+        }
+
+        impl ToSql for $name {
+            fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+                Ok(self.0.into())
+            }
+        }
+
+        impl FromSql for $name {
+            fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+                i64::column_result(value).map(Self)
             }
         }
 
@@ -65,9 +79,23 @@ impl DocumentId {
 }
 id_newtype!(SavedQueryId);
 
+impl SavedQueryId {
+    /// A saved query named by its number, for pictures and tests that have no
+    /// index.
+    pub fn from_number(number: i64) -> Self {
+        Self::new(number)
+    }
+}
+
 /// SHA-256 of the file content. The index stores it; hashing is not its job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ContentHash(pub [u8; 32]);
+
+impl FromSql for ContentHash {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        hash_from_column(value.as_blob()?).map_err(unreadable)
+    }
+}
 
 pub fn corrupt(column: &'static str, value: &str) -> IndexError {
     IndexError::CorruptValue {
@@ -76,92 +104,35 @@ pub fn corrupt(column: &'static str, value: &str) -> IndexError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DocumentSource {
-    Inbox,
-    /// Indexed where it lies; the scan never moves or changes it.
-    Archive,
-}
-
-impl DocumentSource {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Inbox => "inbox",
-            Self::Archive => "archive",
-        }
-    }
-
-    pub(crate) fn parse(value: &str) -> Result<Self, IndexError> {
-        match value {
-            "inbox" => Ok(Self::Inbox),
-            "archive" => Ok(Self::Archive),
-            other => Err(corrupt("document.source", other)),
-        }
+stored_word! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum DocumentSource in "document.source" {
+        Inbox => "inbox",
+        /// Indexed where it lies; the scan never moves or changes it.
+        Archive => "archive",
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum DocumentStatus {
-    New,
-    /// The rules found a place for it; the filing job has not moved it yet.
-    Planned,
-    InReview,
-    Filed,
-}
-
-impl DocumentStatus {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::New => "new",
-            Self::Planned => "planned",
-            Self::InReview => "in_review",
-            Self::Filed => "filed",
-        }
-    }
-
-    pub(crate) fn parse(value: &str) -> Result<Self, IndexError> {
-        match value {
-            "new" => Ok(Self::New),
-            "planned" => Ok(Self::Planned),
-            "in_review" => Ok(Self::InReview),
-            "filed" => Ok(Self::Filed),
-            other => Err(corrupt("document.status", other)),
-        }
+stored_word! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum DocumentStatus in "document.status" {
+        New => "new",
+        /// The rules found a place for it; the filing job has not moved it yet.
+        Planned => "planned",
+        InReview => "in_review",
+        Filed => "filed",
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Field {
-    Sender,
-    Recipient,
-    Kind,
-    Date,
-    Number,
-    Amount,
-}
-
-impl Field {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Sender => "sender",
-            Self::Recipient => "recipient",
-            Self::Kind => "kind",
-            Self::Date => "date",
-            Self::Number => "number",
-            Self::Amount => "amount",
-        }
-    }
-
-    pub(crate) fn parse(value: &str) -> Result<Self, IndexError> {
-        match value {
-            "sender" => Ok(Self::Sender),
-            "recipient" => Ok(Self::Recipient),
-            "kind" => Ok(Self::Kind),
-            "date" => Ok(Self::Date),
-            "number" => Ok(Self::Number),
-            "amount" => Ok(Self::Amount),
-            other => Err(corrupt("review_entry.field", other)),
-        }
+stored_word! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Field in "review_entry.field" {
+        Sender => "sender",
+        Recipient => "recipient",
+        Kind => "kind",
+        Date => "date",
+        Number => "number",
+        Amount => "amount",
     }
 }
 
@@ -519,27 +490,12 @@ impl Condition {
     }
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum Combinator {
-    #[default]
-    AllOf,
-    AnyOf,
-}
-
-impl Combinator {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::AllOf => "all",
-            Self::AnyOf => "any",
-        }
-    }
-
-    pub(crate) fn parse(value: &str) -> Result<Self, IndexError> {
-        match value {
-            "all" => Ok(Self::AllOf),
-            "any" => Ok(Self::AnyOf),
-            other => Err(corrupt("rule.combinator", other)),
-        }
+stored_word! {
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+    pub enum Combinator in "rule.combinator" {
+        #[default]
+        AllOf => "all",
+        AnyOf => "any",
     }
 }
 
@@ -623,33 +579,14 @@ pub struct RuleSpec {
     pub enabled: bool,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum RuleOrigin {
-    #[default]
-    Hand,
-    Suggestion,
-    Filing,
-    Chat,
-}
-
-impl RuleOrigin {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Hand => "hand",
-            Self::Suggestion => "suggestion",
-            Self::Filing => "filing",
-            Self::Chat => "chat",
-        }
-    }
-
-    pub(crate) fn parse(value: &str) -> Result<Self, IndexError> {
-        match value {
-            "hand" => Ok(Self::Hand),
-            "suggestion" => Ok(Self::Suggestion),
-            "filing" => Ok(Self::Filing),
-            "chat" => Ok(Self::Chat),
-            other => Err(corrupt("rule.origin", other)),
-        }
+stored_word! {
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+    pub enum RuleOrigin in "rule.origin" {
+        #[default]
+        Hand => "hand",
+        Suggestion => "suggestion",
+        Filing => "filing",
+        Chat => "chat",
     }
 }
 

@@ -19,8 +19,7 @@ use crate::contract::{Extraction, ExtractionRequest, Provider};
 use crate::error::AiError;
 use crate::model_file::ModelPin;
 use crate::rules::{
-    annotated_paths, repair_note_for, revise_question, ContextDocument, Levels, Mismatch, Revision,
-    RECOGNIZE_QUESTION,
+    annotated_paths, repair_note_for, ContextDocument, Levels, Mismatch, RECOGNIZE_QUESTION,
 };
 use crate::status::LocalModelStatus;
 
@@ -303,19 +302,6 @@ impl ChatModel for LazyLocalModel {
             folder_depth,
             format!("{RECOGNIZE_QUESTION}\n{note}"),
         )
-    }
-
-    fn revise_levels(
-        &self,
-        files: &[(String, DocumentFields)],
-        kinds: &Kinds,
-        previous: &Levels,
-        sentence: &str,
-    ) -> Result<Revision, AiError> {
-        let question = revise_question(previous, sentence);
-        self.ask_rules(&Self::documents_of(files), kinds, move |session| {
-            session.revise(&question)
-        })
     }
 
     fn draft_mail(&self, request: &DraftRequest) -> Result<String, AiError> {

@@ -159,9 +159,6 @@ pub fn dialog<'a>(
         ),
     ])
     .on_close(send(IndexSetupMessage::Close))
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    })
+    .hints(KeyHints { tab: false })
     .into_element()
 }

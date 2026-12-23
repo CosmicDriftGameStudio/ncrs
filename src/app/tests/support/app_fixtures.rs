@@ -80,6 +80,7 @@ impl App {
             state_path: None,
             session_scheduled: SessionState::default(),
             session_save_generation: 0,
+            delays: Delays::NONE,
             session_writes: Arc::default(),
             input: Arc::default(),
             list_volumes: Arc::new(fs::list_volumes),

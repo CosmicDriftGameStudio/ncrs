@@ -542,27 +542,9 @@ fn refuse_onto_itself(source: &Path, target_dir: &Path, target: &Path) -> io::Re
     Ok(())
 }
 
-/// As `run`, but reports progress so the status bar moves while the copy runs.
-/// This is the path the app takes; `run` is for a caller that only wants the
-/// work done.
-pub fn run_reporting(
-    source: &Path,
-    target_dir: &Path,
-    kind: ncrs_core::TransferKind,
-    conflict: OnConflict,
-    sender: &mpsc::UnboundedSender<Tick>,
-) -> io::Result<usize> {
-    run_with(
-        source,
-        target_dir,
-        kind,
-        conflict,
-        &mut Reporting::new(sender),
-    )
-}
-
-/// As `run_reporting`, with the caller's own `Progress`, so it can read what
-/// the run left out ([`Reporting::take_skipped`]) afterwards.
+/// As `run`, but reports to `progress`, so the status bar moves while the copy runs.
+/// The caller keeps it and can read what the run left out ([`Reporting::take_skipped`])
+/// afterwards.
 pub fn run_with<P: Progress>(
     source: &Path,
     target_dir: &Path,
@@ -579,19 +561,8 @@ pub fn run_with<P: Progress>(
     }
 }
 
-/// As `run_reporting`, but the source lands at exactly `target`, under another
-/// name than its own. Only for sources and targets on this computer's disk.
-pub fn run_reporting_as(
-    source: &Path,
-    target: &Path,
-    kind: ncrs_core::TransferKind,
-    conflict: OnConflict,
-    sender: &mpsc::UnboundedSender<Tick>,
-) -> io::Result<usize> {
-    run_as_with(source, target, kind, conflict, &mut Reporting::new(sender))
-}
-
-/// As `run_reporting_as`, with the caller's own `Progress`.
+/// As `run_with`, but the source lands at exactly `target`, under another name than
+/// its own. Only for sources and targets on this computer's disk.
 pub fn run_as_with<P: Progress>(
     source: &Path,
     target: &Path,

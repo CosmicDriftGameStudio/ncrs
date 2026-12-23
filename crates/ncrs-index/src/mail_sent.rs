@@ -9,6 +9,7 @@ use rusqlite::params;
 use crate::error::IndexError;
 use crate::index::Index;
 use crate::model::DocumentId;
+use crate::rows::Rows as _;
 
 /// One address the form offers, summed over the senders of the indexed mails.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,22 +66,11 @@ impl Index {
         &self,
         document: DocumentId,
     ) -> Result<Option<(String, i64, Option<String>)>, IndexError> {
-        let found = self.connection().query_row(
+        self.connection().first(
             "SELECT recipient, sent_at, account FROM sent_by_mail WHERE document_id = ?1",
             [document.get()],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, i64>(1)?,
-                    row.get::<_, Option<String>>(2)?,
-                ))
-            },
-        );
-        match found {
-            Ok(entry) => Ok(Some(entry)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(error) => Err(error.into()),
-        }
+            |row| Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
     }
 
     /// The senders of indexed mails whose name or address contains `prefix`
@@ -94,14 +84,11 @@ impl Index {
         if wanted.is_empty() || limit == 0 {
             return Ok(Vec::new());
         }
-        let mut statement = self
-            .connection()
-            .prepare("SELECT sender, count(*) FROM mail_header GROUP BY sender")?;
-        let senders = statement
-            .query_map([], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
+        let senders: Vec<(String, i64)> = self.connection().list(
+            "SELECT sender, count(*) FROM mail_header GROUP BY sender",
+            [],
+            |row| Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?)),
+        )?;
         let mut by_address: HashMap<String, AddressSuggestion> = HashMap::new();
         for (sender, count) in senders {
             let Some((name, address)) = split_sender(&sender) else {

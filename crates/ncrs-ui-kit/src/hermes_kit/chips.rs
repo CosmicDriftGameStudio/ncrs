@@ -3,7 +3,7 @@ use iced::widget::text::LineHeight;
 use iced::widget::{button, container, opaque, pick_list, stack, Row, Space};
 use iced::{alignment, Background, Border, Color, Element, Length, Pixels};
 
-use crate::menu_button::Entry;
+use super::buttons::Entry;
 use crate::palette::Palette;
 use crate::theme::{self, DISABLED_OPACITY};
 

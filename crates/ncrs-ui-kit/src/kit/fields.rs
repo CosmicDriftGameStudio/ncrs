@@ -191,6 +191,16 @@ pub enum Check {
     Mixed,
 }
 
+impl From<bool> for Check {
+    fn from(is_on: bool) -> Self {
+        if is_on {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
 /// The empty box of something that cannot be chosen, drawn dim.
 pub fn checkbox_unavailable<'a, M: Clone + 'a>(palette: &Palette) -> Element<'a, M> {
     widget_checkbox(false)
@@ -371,19 +381,8 @@ pub fn text_area_hinted<'a, M: Clone + 'a>(
     )
 }
 
-/// [`text_area`] where ⌘↵ (Ctrl+Enter elsewhere) sends `on_send` instead of making a new line.
-/// Without `on_action` the area takes no typing: it is shown disabled.
-pub fn text_area_sending<'a, M: Clone + 'a>(
-    content: &'a text_editor::Content,
-    id: &'static str,
-    on_action: Option<impl Fn(text_editor::Action) -> M + 'a>,
-    on_send: M,
-    palette: &Palette,
-) -> Element<'a, M> {
-    text_area_built(content, id, "", on_action, Some(on_send), true, palette)
-}
-
-/// [`text_area_sending`] without its own frame, for a frame the caller draws around more than the area.
+/// A text area where ⌘↵ (Ctrl+Enter elsewhere) sends `on_send` instead of making a new line. Without
+/// `on_action` it takes no typing. It has no frame: the caller draws one around more than the area.
 pub fn text_area_sending_open<'a, M: Clone + 'a>(
     content: &'a text_editor::Content,
     id: &'static str,

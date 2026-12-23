@@ -7,10 +7,10 @@ use ncrs_git::PullStrategy;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::{banner, BannerTone};
 use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton, ConfirmFocus};
-use ncrs_ui_kit::frame::{DialogSize, Frame};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::kit::{
-    button, dim, enter_button, error_line, labelled_checkbox, paragraph, radio_choice, scrim,
-    text_field, Check, Tone, ENTER_KEY,
+    button, dim, error_line, labelled_checkbox, paragraph, radio_choice, scrim, text_field, Check,
+    Tone, ENTER_KEY,
 };
 use ncrs_ui_kit::page::question::Question as Buttons;
 use ncrs_ui_kit::popup_menu::{
@@ -362,21 +362,16 @@ fn new_branch_dialog<'a>(draft: &'a NewBranch, ctx: ViewCtx<'a>) -> Element<'a, 
         lang,
         palette,
     )
-    .buttons(vec![
-        button(
-            lang.text(Msg::GitViewDialogCancel),
-            Some(Message::CloseDialog),
-            Tone::Secondary,
-            palette,
-        ),
-        enter_button(
+    .ask(
+        Msg::GitViewDialogCancel,
+        Message::CloseDialog,
+        (
             lang.text(Msg::GitViewNewBranchCreate),
             draft.problem.is_none().then_some(Message::CreateBranch),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(Message::CloseDialog)
+        EnterKey::Cap,
+    )
     .into_element()
 }
 
@@ -626,21 +621,16 @@ fn rename_dialog<'a>(rename: &'a RenameBranch, ctx: ViewCtx<'a>) -> Element<'a, 
         lang,
         palette,
     )
-    .buttons(vec![
-        button(
-            lang.text(Msg::GitViewDialogCancel),
-            Some(Message::CloseDialog),
-            Tone::Secondary,
-            palette,
-        ),
-        enter_button(
+    .ask(
+        Msg::GitViewDialogCancel,
+        Message::CloseDialog,
+        (
             lang.text(Msg::GitViewRenameButton),
             changed.then_some(Message::ConfirmDialog),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(Message::CloseDialog)
+        EnterKey::Cap,
+    )
     .into_element()
 }
 

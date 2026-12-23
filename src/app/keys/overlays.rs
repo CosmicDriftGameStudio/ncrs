@@ -90,33 +90,37 @@ pub(in crate::app) fn conflict_key(
     scope: KeyScope,
 ) -> Option<Message> {
     let bound = || ops_bound(&prompt.keymap, &key, key_modifiers, scope);
-    ncrs_ops::keys::conflict_key(&key, key_modifiers, bound).map(|pressed| match pressed {
-        ConflictKey::Answer(choice) => {
-            Message::from(ncrs_ops::OpsMessage::TransferConflict(choice))
-        }
-        ConflictKey::ToggleAll => Message::from(ncrs_ops::OpsMessage::ToggleConflictAll),
-        ConflictKey::ToggleLists => Message::Ops(OpsMessage::ToggleLists),
-        ConflictKey::Dialog(dialog) => dialog_message(dialog),
-    })
+    ncrs_ops::keys::conflict_key(&key, key_modifiers, bound).map(overlay_message)
+}
+
+fn overlay_message(pressed: OverlayKey) -> Message {
+    match pressed {
+        OverlayKey::Ops(message) => Message::Ops(message),
+        OverlayKey::Button(button) => dialog_message(button),
+        OverlayKey::Quit => Message::Quit,
+    }
 }
 
 /// What a press is bound to, as far as the copy, conflict and progress overlays
 /// care. The keys of their own are panel keys: a search toggle on the same chord
 /// must not take them while a search is open.
-fn ops_bound(keymap: &Keymap, key: &Key, key_modifiers: Modifiers, scope: KeyScope) -> OpsBound {
-    let classify = |message| match message {
-        Some(Message::Quit) => OpsBound::Quit,
-        Some(Message::Ops(OpsMessage::AbortJob)) => OpsBound::AbortJob,
-        Some(Message::Ops(OpsMessage::ToggleLists)) => OpsBound::ToggleLists,
-        Some(Message::Ops(OpsMessage::TransferDialog(TransferDialogMessage::NextPolicy))) => {
-            OpsBound::NextPolicy
+fn ops_bound(
+    keymap: &Keymap,
+    key: &Key,
+    key_modifiers: Modifiers,
+    scope: KeyScope,
+) -> Option<OverlayKey> {
+    [scope, KeyScope::Panel].into_iter().find_map(|asked| {
+        match bound_message(keymap, key, key_modifiers, asked)? {
+            Message::Quit => Some(OverlayKey::Quit),
+            Message::Ops(
+                message @ (OpsMessage::AbortJob
+                | OpsMessage::ToggleLists
+                | OpsMessage::TransferDialog(TransferDialogMessage::NextPolicy)),
+            ) => Some(OverlayKey::Ops(message)),
+            _ => None,
         }
-        _ => OpsBound::Other,
-    };
-    match classify(bound_message(keymap, key, key_modifiers, scope)) {
-        OpsBound::Other => classify(bound_message(keymap, key, key_modifiers, KeyScope::Panel)),
-        found => found,
-    }
+    })
 }
 
 /// The copy dialog's own keys, resolved as the key routing does it, for the
@@ -150,13 +154,7 @@ pub(in crate::app) fn transfer_overlay_key(
         is_not_typed_by_text_field(key, key_modifiers),
         bound,
     )
-    .map(|pressed| match pressed {
-        TransferOverlayKey::Dialog(message) => Message::Ops(OpsMessage::TransferDialog(message)),
-        TransferOverlayKey::Button(button) => dialog_message(button),
-        TransferOverlayKey::ToggleLists => Message::Ops(OpsMessage::ToggleLists),
-        TransferOverlayKey::AbortJob => Message::Ops(OpsMessage::AbortJob),
-        TransferOverlayKey::Quit => Message::Quit,
-    })
+    .map(overlay_message)
 }
 
 /// The keys of the list of waiting jobs. Of the bindings only quitting and the

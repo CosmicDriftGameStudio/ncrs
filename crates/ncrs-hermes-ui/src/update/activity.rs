@@ -20,6 +20,7 @@ use crate::activity_page::{ActivityPage, FileFacts, PutBackAsk, Reveal};
 use crate::ctx::Ctx;
 use crate::message::{ActivityMessage, HermesPage, Message, RulesMessage};
 use crate::state::Hermes;
+use crate::update::blocking;
 
 /// Enter on the activity page has something to do: a question is up. Otherwise the key stays with
 /// the row that has the cursor.
@@ -69,32 +70,19 @@ pub(in crate::update) fn read(hermes: &Hermes) -> Option<Task<Message>> {
         .as_ref()
         .and_then(FilingModule::activity_reader)?;
     Some(Task::batch([
-        Task::perform(
-            tokio::task::spawn_blocking(move || oldest_reader.read_oldest_run_at()),
-            move |joined| {
-                Message::Activity(ActivityMessage::OldestRunLoaded {
-                    generation,
-                    result: joined.unwrap_or_else(|err| Err(err.to_string())),
-                })
+        blocking(
+            move || oldest_reader.read_oldest_run_at(),
+            move |result| {
+                Message::Activity(ActivityMessage::OldestRunLoaded { generation, result })
             },
         ),
-        Task::perform(
-            tokio::task::spawn_blocking(move || reader.read(limit)),
-            move |joined| {
-                Message::Activity(ActivityMessage::Loaded {
-                    generation,
-                    result: joined.unwrap_or_else(|err| Err(err.to_string())),
-                })
-            },
+        blocking(
+            move || reader.read(limit),
+            move |result| Message::Activity(ActivityMessage::Loaded { generation, result }),
         ),
-        Task::perform(
-            tokio::task::spawn_blocking(move || stages_reader.read_rule_stages()),
-            move |joined| {
-                Message::Activity(ActivityMessage::StagesLoaded {
-                    generation,
-                    result: joined.unwrap_or_else(|err| Err(err.to_string())),
-                })
-            },
+        blocking(
+            move || stages_reader.read_rule_stages(),
+            move |result| Message::Activity(ActivityMessage::StagesLoaded { generation, result }),
         ),
     ]))
 }
@@ -334,6 +322,7 @@ pub fn update(
 }
 
 fn confirm_undo(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
+    let opened = hermes.sorting_access(&ctx.trash.0);
     let Some(page) = hermes.activity.as_mut() else {
         return Task::none();
     };
@@ -350,11 +339,7 @@ fn confirm_undo(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -
         ));
         return Task::none();
     }
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(std::sync::Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = opened else {
         page.cancel_undo();
         actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
         return Task::none();
@@ -443,13 +428,9 @@ fn set_rule_with_ok(
         actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || access.set_rule_stage(rule, RuleStage::WithOk)),
-        |joined| {
-            Message::Activity(ActivityMessage::RuleStageSet(
-                joined.unwrap_or_else(|join| Err(join.to_string())),
-            ))
-        },
+    blocking(
+        move || access.set_rule_stage(rule, RuleStage::WithOk),
+        |joined| Message::Activity(ActivityMessage::RuleStageSet(joined)),
     )
 }
 
@@ -485,25 +466,16 @@ fn settle(
     run: ncrs_index::BatchId,
     what: Settle,
 ) -> Task<Message> {
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(std::sync::Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
         actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
         return Task::none();
     };
     let generation = hermes.activity_generation;
-    Task::perform(
-        tokio::task::spawn_blocking(move || match what {
+    blocking(
+        move || match what {
             Settle::One(path, decision) => decide_stayed(&access, run, &path, decision),
             Settle::All => keep_all_stayed(&access, run).map(|_| None),
-        }),
-        move |joined| {
-            Message::Activity(ActivityMessage::StayDecided {
-                generation,
-                result: joined.unwrap_or_else(|err| Err(err.to_string())),
-            })
         },
+        move |result| Message::Activity(ActivityMessage::StayDecided { generation, result }),
     )
 }

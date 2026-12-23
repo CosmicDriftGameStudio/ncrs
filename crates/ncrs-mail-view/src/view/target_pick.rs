@@ -5,7 +5,7 @@ use iced::widget::{column, row, Column};
 use iced::Element;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::format::shown_path;
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::kit::{self, checkbox, Check, Tone};
 use ncrs_ui_kit::theme::spacing;
 use ncrs_ui_kit::tree_list::{tree_row, TreeRow};
@@ -200,14 +200,10 @@ pub fn dialog<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message
         palette,
     )
     .subtitle(pick.subject.clone())
-    .buttons(vec![
-        kit::button(
-            ctx.lang.text(Msg::MailViewTargetLeave),
-            Some(Message::CloseMenu),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
+    .ask(
+        Msg::MailViewTargetLeave,
+        Message::CloseMenu,
+        (
             ctx.lang.text(if pick.move_after {
                 Msg::MailViewTargetFileAndMove
             } else {
@@ -215,13 +211,8 @@ pub fn dialog<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message
             }),
             Some(Message::MenuEnter),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(Message::CloseMenu)
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    })
+        EnterKey::Cap,
+    )
     .into_element()
 }

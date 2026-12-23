@@ -245,14 +245,16 @@ impl App {
     /// The report page after the search handed its criteria over.
     fn hand_search_to_reports(
         &mut self,
-        unsaved: Option<Draft>,
+        unsaved: Option<QuerySpec>,
         report: Option<SavedQueryId>,
     ) -> Task<Message> {
         let closed = self.close_search();
+        // A page that is already up is not loaded again, so it is dropped.
+        self.hermes.saved_queries = None;
         let opened = self.open_saved_queries();
         if let Some(view) = self.hermes.saved_queries.as_mut() {
-            if let Some(draft) = unsaved {
-                view.prefill(draft);
+            if let Some(spec) = unsaved {
+                view.prefill(String::new(), spec);
             }
             if let Some(id) = report {
                 view.select_when_loaded(id);
@@ -319,11 +321,7 @@ impl App {
             ncrs_search::Action::SetUpIndex => self.open_index_setup(),
             ncrs_search::Action::ShowMail(id) => Task::done(Message::ShowMail(id)),
             ncrs_search::Action::HandToReports { unsaved, report } => {
-                let draft = unsaved.map(|spec| Draft {
-                    name: String::new(),
-                    spec,
-                });
-                self.hand_search_to_reports(draft, report)
+                self.hand_search_to_reports(unsaved, report)
             }
         }
     }

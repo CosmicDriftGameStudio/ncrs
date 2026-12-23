@@ -3,11 +3,12 @@
 //! mails to another folder, which taking the run back reverses.
 
 use chrono::Utc;
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::params;
 
 use crate::error::IndexError;
 use crate::index::Index;
-use crate::model::{hash_from_column, BatchId, ContentHash, DocumentId, MailPlace, RuleId};
+use crate::model::{BatchId, ContentHash, DocumentId, MailPlace, RuleId};
+use crate::rows::{first_column, Rows as _};
 
 /// A move to record; the place after it is known when the server told it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,15 +50,11 @@ impl Index {
         &self,
         attachment: DocumentId,
     ) -> Result<Option<ContentHash>, IndexError> {
-        let bytes: Option<Vec<u8>> = self
-            .connection()
-            .query_row(
-                "SELECT hash FROM document WHERE id = ?1 AND origin_kind = 'attachment'",
-                [attachment.get()],
-                |row| row.get(0),
-            )
-            .optional()?;
-        bytes.as_deref().map(hash_from_column).transpose()
+        self.connection().first(
+            "SELECT hash FROM document WHERE id = ?1 AND origin_kind = 'attachment'",
+            [attachment.get()],
+            first_column::<ContentHash>,
+        )
     }
 
     /// Marks the batch as one of a mail run and whether that ran by itself.
@@ -72,14 +69,11 @@ impl Index {
 
     /// `None` for a batch that is no part of a mail run.
     pub fn mail_run_is_automatic(&self, batch: BatchId) -> Result<Option<bool>, IndexError> {
-        Ok(self
-            .connection()
-            .query_row(
-                "SELECT automatic FROM mail_run WHERE batch_id = ?1",
-                [batch.get()],
-                |row| row.get(0),
-            )
-            .optional()?)
+        self.connection().first(
+            "SELECT automatic FROM mail_run WHERE batch_id = ?1",
+            [batch.get()],
+            first_column,
+        )
     }
 
     /// How many mails runs that ran by themselves moved since `since` (Unix seconds), not counting
@@ -116,33 +110,24 @@ impl Index {
     /// The rules recorded for the run that began with `batch`; a rule removed
     /// since is not among them.
     pub fn mail_run_rules(&self, batch: BatchId) -> Result<Vec<RuleId>, IndexError> {
-        let mut statement = self
-            .connection()
-            .prepare("SELECT rule_id FROM mail_run_rule WHERE batch_id = ?1 ORDER BY rule_id")?;
-        let rules = statement
-            .query_map([batch.get()], |row| row.get::<_, i64>(0))?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rules.into_iter().map(RuleId::new).collect())
+        self.connection().list(
+            "SELECT rule_id FROM mail_run_rule WHERE batch_id = ?1 ORDER BY rule_id",
+            [batch.get()],
+            first_column::<RuleId>,
+        )
     }
 
     /// The mails the runs of `rule` moved, counted per account; the account with the most is
     /// the account of the rule.
     pub fn rule_mail_tally(&self, rule: RuleId) -> Result<RuleMailTally, IndexError> {
-        let mut statement = self.connection().prepare(
+        let per_account: Vec<(String, i64, i64)> = self.connection().list(
             "SELECT m.account, COUNT(*), COALESCE(SUM(m.moved_back_at IS NOT NULL), 0)
              FROM mail_move m JOIN mail_run_rule r ON r.batch_id = m.batch_id
              WHERE r.rule_id = ?1
              GROUP BY m.account ORDER BY COUNT(*) DESC, m.account",
+            [rule.get()],
+            |row| Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?, row.get(2)?)),
         )?;
-        let per_account = statement
-            .query_map([rule.get()], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, i64>(1)?,
-                    row.get::<_, i64>(2)?,
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
         let count = |number: i64| u64::try_from(number).unwrap_or(0);
         Ok(RuleMailTally {
             account: per_account.first().map(|(account, _, _)| account.clone()),
@@ -174,13 +159,12 @@ impl Index {
 
     /// The moves of the run that began with `batch`, in the order they were made.
     pub fn mail_moves_of(&self, batch: BatchId) -> Result<Vec<MailMove>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT id, mail_document_id, account, from_folder, to_folder,
                     to_uidvalidity, to_uid, moved_back_at
              FROM mail_move WHERE batch_id = ?1 ORDER BY id",
-        )?;
-        let moves = statement
-            .query_map([batch.get()], |row| {
+            [batch.get()],
+            |row| {
                 let account: String = row.get(2)?;
                 let to_folder: String = row.get(4)?;
                 let uidvalidity: Option<u32> = row.get(5)?;
@@ -191,18 +175,17 @@ impl Index {
                     uidvalidity: validity,
                     uid: number,
                 });
-                Ok(MailMove {
+                Ok::<_, rusqlite::Error>(MailMove {
                     id: row.get(0)?,
-                    mail: DocumentId::new(row.get(1)?),
+                    mail: row.get(1)?,
                     account,
                     from_folder: row.get(3)?,
                     to_folder,
                     to,
                     is_undone: row.get::<_, Option<i64>>(7)?.is_some(),
                 })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(moves)
+            },
+        )
     }
 
     pub fn mark_mail_move_undone(&self, id: i64) -> Result<(), IndexError> {

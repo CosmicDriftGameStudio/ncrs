@@ -301,10 +301,7 @@ pub fn put_back_dialog<'a, M: Clone + 'a>(
         ),
     ])
     .on_close(dialog.on_cancel)
-    .hints(KeyHints {
-        enter: true,
-        tab: true,
-    })
+    .hints(KeyHints { tab: true })
     .into_element()
 }
 

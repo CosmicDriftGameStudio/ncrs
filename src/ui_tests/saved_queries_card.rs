@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use super::*;
 use crate::messages::{SavedQueriesMessage, SettingsMessage};
 use crate::saved_queries::fixtures::{hit, loaded_list, THIS_YEAR};
-use crate::saved_queries::{Draft, SavedQueries};
+use crate::saved_queries::SavedQueries;
 
 fn queries_message(message: SavedQueriesMessage) -> Message {
     Message::SavedQueries(message)
@@ -50,8 +50,8 @@ fn at_export() -> SavedQueries {
 /// The reports with the hits each one finds today.
 fn listing() -> SavedQueries {
     let mut list = loaded_list();
-    let ids: Vec<_> = list.rows().iter().map(|query| query.id).collect();
-    list.counted(ids.into_iter().zip([12, 3]).collect());
+    let ids: Vec<_> = list.rows.iter().map(|query| query.id).collect();
+    list.hit_counts.extend(ids.into_iter().zip([12, 3]));
     list
 }
 
@@ -205,8 +205,8 @@ fn escape_closes_the_dialog_first_and_then_the_settings() {
     let mut app = App::with_saved_queries(at_export());
     let _ = app.update(Message::Settings(SettingsMessage::Close));
     let page = app.saved_queries_for_test().unwrap();
-    assert!(page.export_step().is_none());
-    assert!(page.results().is_some());
+    assert!(page.dialog().is_none());
+    assert!(page.shown.hits.is_some());
     assert!(app.open_hermes_page().is_some());
 
     let _ = app.update(Message::Settings(SettingsMessage::Close));
@@ -276,14 +276,14 @@ fn unsaved_list() -> SavedQueries {
 
 fn unsaved_list_named(name: &str) -> SavedQueries {
     let mut list = SavedQueries::new(THIS_YEAR);
-    list.prefill(Draft {
-        name: name.to_owned(),
-        spec: ncrs_index::QuerySpec {
+    list.prefill(
+        name.to_owned(),
+        ncrs_index::QuerySpec {
             year: Some(THIS_YEAR),
             full_text: Some("telekom".to_owned()),
             ..ncrs_index::QuerySpec::default()
         },
-    });
+    );
     list.loaded(crate::saved_queries::fixtures::stored_queries());
     let (serial, _) = list.begin_run().expect("a spec");
     list.ran(serial, vec![hit("invoice-1.pdf", false)]);
@@ -401,7 +401,7 @@ fn marking_hits_narrows_what_the_save_takes_out() {
     let mut list = editing_with_missing_files();
     list.toggle_remove_missing();
     list.toggle_mark();
-    assert_eq!(list.counted_gone_len(), 1);
+    assert_eq!(list.counted_gone().len(), 1);
     assert_eq!(list.begin_save().expect("a request").forget.len(), 1);
 }
 
@@ -412,19 +412,19 @@ fn the_cursor_shows_the_folder_of_a_gone_file_and_never_marks_an_absent_drive() 
     list.step_hit_cursor(3);
     assert!(list.folder_to_show().is_none());
     list.toggle_mark();
-    assert!(!list.has_marks());
-    assert_eq!(list.counted_gone_len(), 3);
+    assert!(list.shown.marked.is_empty());
+    assert_eq!(list.counted_gone().len(), 3);
 }
 
 #[test]
 fn tab_walks_from_the_name_over_the_hits_to_the_tick_box_and_round() {
     use crate::saved_queries::EditFocus;
     let mut list = editing_with_missing_files();
-    assert_eq!(list.edit_focus(), EditFocus::Hits);
+    assert_eq!(list.shown.focus, EditFocus::Hits);
     list.step_edit_focus(false);
-    assert_eq!(list.edit_focus(), EditFocus::Check);
+    assert_eq!(list.shown.focus, EditFocus::Check);
     list.step_edit_focus(false);
-    assert_eq!(list.edit_focus(), EditFocus::Name);
+    assert_eq!(list.shown.focus, EditFocus::Name);
     list.step_edit_focus(true);
-    assert_eq!(list.edit_focus(), EditFocus::Check);
+    assert_eq!(list.shown.focus, EditFocus::Check);
 }

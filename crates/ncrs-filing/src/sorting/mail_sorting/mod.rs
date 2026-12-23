@@ -2,33 +2,31 @@
 //! what would go where (`plan_mail`, from the index only), carrying it out
 //! (`run_mail`, which fetches each attachment from the server and may move the
 //! mail afterwards) and taking a run back (`undo_mail_run`). Where an
-//! attachment belongs is decided by `ncrs_intake::decide_mail`, as for a file.
+//! attachment belongs is decided by `ncrs_intake::decide`, as for a file.
 
 use std::fmt;
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
-use ncrs_index::{ContentHash, DocumentId, MailFacts, MailPlace, RuleId, RuleMail, TargetId};
+use ncrs_index::{
+    BatchId, ContentHash, DocumentId, MailFacts, MailPlace, RuleId, RuleMail, TargetId,
+};
 use ncrs_intake::MailSortSource;
 
-use super::plan_run::RowState;
 use super::ready::WaitReason;
 use super::run::{PlaceOutcome, RunPlace};
+use super::RowState;
 
 mod conflicts;
 mod once;
 mod plan;
-mod planned_file;
-mod reread;
 mod run;
 mod try_rule;
 
 pub use conflicts::{attachments_per_rule, rules_on_the_same_mail};
-pub use once::{file_mail_once, FileOnceError};
-pub use plan::{automatic_entries, plan_mail, plan_mail_with, MailCandidate};
-pub use planned_file::{planned_files, PlannedFile};
-pub use reread::reread_mail;
-pub use run::{run_mail, undo_mail_item, undo_mail_run};
+pub use once::file_mail_once;
+pub use plan::{automatic_entries, plan_mail, planned_files, PlannedFile};
+pub use run::{reread_mail, run_mail, undo_mail_run};
 pub use try_rule::{try_mail_rule, MailTry, TriedMail};
 
 /// What the live connection of the app does for the filing; the filing itself
@@ -139,6 +137,19 @@ pub struct MailRunAttachment {
     pub on_taken: Option<NameAnswer>,
 }
 
+impl MailRunAttachment {
+    /// The attachment as planned, filed to one place; one that is taken stops the mail.
+    pub fn new(planned: &AttachmentRow, place: RunPlace) -> Self {
+        Self {
+            document: planned.document,
+            part: planned.part.clone(),
+            hash: planned.hash,
+            places: vec![place],
+            on_taken: None,
+        }
+    }
+}
+
 /// The user's answer to a name that another file has taken.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NameAnswer {
@@ -175,7 +186,7 @@ pub enum MailOutcome {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MailRunReport {
     /// Any batch of the run, for `undo_mail_run`; `None` when nothing was begun.
-    pub run: Option<ncrs_index::BatchId>,
+    pub run: Option<BatchId>,
     /// In the order of the request.
     pub entries: Vec<(DocumentId, MailOutcome)>,
     /// The rules that now ran with this many OKs in a row without a change and

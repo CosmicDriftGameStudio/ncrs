@@ -31,16 +31,12 @@ mod ui_tests {
     use ncrs_hermes_ui::ui::activity::Entry;
     use ncrs_hermes_ui::{dialogs, page_content, Hermes, HermesPage, Message, ViewCtx};
     use ncrs_i18n::Language;
-    use ncrs_index::{
-        BatchId, BatchKind, Condition, ConditionKind, DocumentId, Index, RuleConditions, RuleId,
-        RuleMail, RuleSpec, RuleStage,
-    };
+    use ncrs_index::{BatchId, BatchKind, DocumentId, RuleId, RuleMail, RuleStage};
     use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource};
     use ncrs_pipeline::{RunnerState, Snapshot};
     use ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH;
     use ncrs_ui_kit::setting_rows::RowFocus;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
-    use std::collections::BTreeSet;
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
     const HOME: &str = "/home/anna";
@@ -72,32 +68,12 @@ mod ui_tests {
         "Vodafone",
     ];
 
-    /// The `n`th id (from 1) an index hands out.
-    fn rule_id(n: i64) -> RuleId {
-        let dir = tempfile::TempDir::new().unwrap();
-        let mut index = Index::create_plain(&dir.path().join("index.db")).unwrap();
-        let spec = RuleSpec {
-            name: Some("probe".to_owned()),
-            conditions: RuleConditions::all_of(vec![Condition::new(ConditionKind::Word, "probe")]),
-            extract_number: None,
-            extract_date: None,
-            extract_amount: None,
-            kind: None,
-            tags: BTreeSet::new(),
-            filing_pattern: "{year}/{sender}".to_owned(),
-            confirmed: true,
-            enabled: true,
-        };
-        let mut last = None;
-        for _ in 0..n {
-            last = Some(index.create_rule(&spec).unwrap());
-        }
-        last.unwrap()
-    }
-
     fn rule_of_run(run: i64) -> (RuleId, String) {
         let at = (run + 3).rem_euclid(5);
-        (rule_id(at + 1), RULE_NAMES[at as usize].to_owned())
+        (
+            RuleId::from_number(at + 1),
+            RULE_NAMES[at as usize].to_owned(),
+        )
     }
 
     fn file(name: &str) -> PathBuf {
@@ -201,7 +177,7 @@ mod ui_tests {
                      oks: u32,
                      filed_mails: u64,
                      taken_back: u64| {
-            let rule = rule_id(rule_number);
+            let rule = RuleId::from_number(rule_number);
             ActivityRuleStage {
                 rule,
                 name: name.to_owned(),
@@ -394,23 +370,27 @@ mod ui_tests {
     fn the_question_whether_a_rule_may_run_by_itself_picture() {
         let mut hermes = page(|page| page.switch_view(ActivityView::Rules));
         hermes.automatic.push(AutomaticAsk {
-            rule: rule_id(2),
+            rule: RuleId::from_number(2),
             oks: 3,
         });
-        picture(&hermes, "activity-automatic-ask", Entry::Rule(rule_id(2)));
+        picture(
+            &hermes,
+            "activity-automatic-ask",
+            Entry::Rule(RuleId::from_number(2)),
+        );
     }
 
     #[test]
     fn the_question_before_a_rule_was_confirmed_often_enough_picture() {
         let mut hermes = page(|page| page.switch_view(ActivityView::Rules));
         hermes.automatic.push(AutomaticAsk {
-            rule: rule_id(3),
+            rule: RuleId::from_number(3),
             oks: 1,
         });
         picture(
             &hermes,
             "activity-automatic-ask-early",
-            Entry::Rule(rule_id(3)),
+            Entry::Rule(RuleId::from_number(3)),
         );
     }
 
@@ -426,7 +406,7 @@ mod ui_tests {
                     stayed: Vec::new(),
                     undone_mails: Vec::new(),
                     ask_rules: vec![AskedRule {
-                        rule: rule_id(4),
+                        rule: RuleId::from_number(4),
                         name: "Telekom".to_owned(),
                         filed: Some(UndoneFiling {
                             at: NOW - 86_400,

@@ -2,14 +2,14 @@
 //! attachments it would file, named as the real move names them. Nothing is fetched or moved.
 
 use chrono::NaiveDate;
-use ncrs_index::{RuleId, RuleSpec};
+use ncrs_index::{RuleSpec, TargetId};
 use ncrs_intake::MailSortSource;
 
-use super::plan::{plan_mail_with, MailCandidate};
-use super::planned_file::{planned_files, PlannedFile};
-use super::MailPlanRow;
+use super::plan::{plan_mail_with, planned_files, written_place, PlannedFile};
+use crate::rules_work::RuleTry;
 use crate::sorting::access::SortingAccess;
-use crate::sorting::plan_run::{PlanError, RowState};
+use crate::sorting::error::SortError;
+use crate::sorting::RowState;
 
 /// A mail the rule takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,75 +38,56 @@ impl MailTry {
     }
 }
 
-/// Plans the sources of `account` that file into the target of `candidate` with the candidate in
-/// the rules, and with `before` in its place for the count of what the rule took until now.
+/// Plans the sources of `account` that file into `target` with the rule among those of the
+/// target, and with `before` in its place for the count of what the rule took until now.
 pub fn try_mail_rule(
     access: &SortingAccess,
     sources: &[MailSortSource],
     account: &str,
-    candidate: &MailCandidate,
+    target: &TargetId,
+    rule: &RuleTry,
     before: &RuleSpec,
-) -> Result<MailTry, String> {
-    let before_candidate = MailCandidate {
-        spec: before.clone(),
-        ..candidate.clone()
-    };
-    let mut tried = MailTry::default();
-    for source in sources
-        .iter()
-        .filter(|source| source.account == account && source.targets.contains(&candidate.target))
-    {
-        let (plan, id) = plan_mail_with(access, source, Some(candidate)).map_err(plan_error)?;
-        let Some(rule_id) = id else {
-            continue;
-        };
-        for row in plan.rows.iter().filter(|row| row.rule == Some(rule_id)) {
-            let files = planned_files(access, &only_rule(row, rule_id));
-            tried.lying += usize::from(all_lie_there(&files));
-            tried.mails.push(TriedMail {
-                subject: row.facts.subject.clone(),
-                sent_at: row.sent_at.map(|sent| sent.date_naive()),
-                files,
-            });
-        }
-        let (before_plan, before_id) =
-            plan_mail_with(access, source, Some(&before_candidate)).map_err(plan_error)?;
-        for row in before_plan
-            .rows
+) -> Result<MailTry, SortError> {
+    let taken_by = |tried: &RuleTry| {
+        let mut taken = Vec::new();
+        for source in sources
             .iter()
-            .filter(|row| before_id.is_some() && row.rule == before_id)
+            .filter(|source| source.account == account && source.targets.contains(target))
         {
-            tried.before += 1;
-            if let Some(before_rule) = before_id {
-                let files = planned_files(access, &only_rule(row, before_rule));
-                tried.before_lying += usize::from(all_lie_there(&files));
+            let (plan, id) = plan_mail_with(access, source, Some((target, tried)))?;
+            for row in plan.rows {
+                if id.is_none() || row.rule != id {
+                    continue;
+                }
+                let by_rule = row.attachments.iter().filter(|found| {
+                    matches!(found.state, RowState::AlreadyThere { .. })
+                        || written_place(&found.state).map(|place| place.rule) == id
+                });
+                taken.push(TriedMail {
+                    files: planned_files(access, by_rule),
+                    subject: row.facts.subject,
+                    sent_at: row.sent_at.map(|sent| sent.date_naive()),
+                });
             }
         }
-    }
-    tried
-        .mails
-        .sort_by_key(|mail| std::cmp::Reverse(mail.sent_at));
-    Ok(tried)
-}
-
-fn all_lie_there(files: &[PlannedFile]) -> bool {
-    !files.is_empty() && files.iter().all(|file| file.already_there)
-}
-
-fn only_rule(row: &MailPlanRow, rule: RuleId) -> MailPlanRow {
-    let mut kept = row.clone();
-    kept.attachments
-        .retain(|attachment| match &attachment.state {
-            RowState::Place(place) | RowState::NameTaken { place, .. } => place.rule == rule,
-            RowState::AlreadyThere { .. } => true,
-            _ => false,
-        });
-    kept
-}
-
-fn plan_error(error: PlanError) -> String {
-    match error {
-        PlanError::Index(text) | PlanError::Filter(text) => text,
-        other => other.to_string(),
-    }
+        Ok::<_, SortError>(taken)
+    };
+    let lying = |mails: &[TriedMail]| {
+        let lies_there = |mail: &&TriedMail| {
+            !mail.files.is_empty() && mail.files.iter().all(|file| file.already_there)
+        };
+        mails.iter().filter(lies_there).count()
+    };
+    let mut mails = taken_by(rule)?;
+    mails.sort_by_key(|mail| std::cmp::Reverse(mail.sent_at));
+    let mails_before = taken_by(&RuleTry {
+        replaces: rule.replaces,
+        spec: before.clone(),
+    })?;
+    Ok(MailTry {
+        lying: lying(&mails),
+        mails,
+        before: mails_before.len(),
+        before_lying: lying(&mails_before),
+    })
 }

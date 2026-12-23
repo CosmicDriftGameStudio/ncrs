@@ -143,8 +143,12 @@ fn the_page_learns_how_fast_ncrs_itself_copies() {
     let now = std::time::Instant::now();
     let mut pace = Pace::start(now - std::time::Duration::from_secs(5));
     pace.observe(500_000_000, now);
-    app.ops.transfer_pace = Some(pace);
+    app.ops.meter.pace = pace;
+    app.ops.transfer = Some(ncrs_ops::Transfer::default());
     assert_eq!(app.monitor_ctx().own_copy_rate, Some(100_000_000));
+    // The meter keeps its last speed, but nothing is copied any more.
+    app.ops.transfer = None;
+    assert_eq!(app.monitor_ctx().own_copy_rate, None);
 }
 
 #[test]

@@ -2,12 +2,10 @@
 //! changed, the rows of a plan that a rule in the "automatic" stage takes are
 //! filed without waiting for the user's OK.
 
-use std::sync::Arc;
-
 use iced::Task;
 use ncrs_config::config::MailAccount;
 use ncrs_filing::sorting::{
-    automatic_entries, plan_mail, run_mail, MailOutcome, MailRunRequest, MailServer, RunError,
+    automatic_entries, plan_mail, run_mail, MailOutcome, MailRunRequest, MailServer, SortError,
     SortingAccess,
 };
 use ncrs_fs::transfer::Counting;
@@ -20,6 +18,7 @@ use crate::ctx::Ctx;
 use crate::mail_watching::MailKey;
 use crate::message::Message;
 use crate::state::Hermes;
+use crate::update::blocking;
 
 /// The mails of `folder` of the account `account` changed: files what the
 /// watched, not paused mail sources of that folder take by themselves. A source
@@ -57,11 +56,7 @@ fn start(hermes: &mut Hermes, key: &MailKey, ctx: &Ctx<'_>) -> Task<Message> {
     if sources.is_empty() {
         return Task::none();
     }
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
         return Task::none();
     };
     if !hermes.mail_watching.begin(key) {
@@ -72,14 +67,12 @@ fn start(hermes: &mut Hermes, key: &MailKey, ctx: &Ctx<'_>) -> Task<Message> {
         &[("{folder}", &key.1)],
     );
     let done_key = key.clone();
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
-            file_automatically(&access, server.as_ref(), &sources, &name)
-        }),
+    blocking(
+        move || file_automatically(&access, server.as_ref(), &sources, &name),
         move |joined| Message::MailAutomaticDone {
             account: done_key.0.clone(),
             folder: done_key.1.clone(),
-            result: joined.unwrap_or_else(|join| Err(join.to_string())),
+            result: joined,
         },
     )
 }
@@ -126,7 +119,7 @@ fn file_source(
     let report = match run_mail(access, server, &request, &mut Counting) {
         Ok(report) => report,
         // The next change finds out when the targets are back.
-        Err(RunError::Waiting(_)) => return Ok(0),
+        Err(SortError::Waiting(_)) => return Ok(0),
         Err(err) => return Err(err.to_string()),
     };
     let is_filed = |outcome: &MailOutcome| matches!(outcome, MailOutcome::Filed { .. });

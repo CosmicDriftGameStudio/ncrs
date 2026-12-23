@@ -23,13 +23,7 @@ pub struct ActionRow<'a, M> {
     pub on_press: M,
 }
 
-impl<M> std::fmt::Debug for ActionRow<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ActionRow")
-            .field("label", &self.label)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(ActionRow<'a, M>, label);
 
 /// Room of the lead letter.
 const LEAD_WIDTH: f32 = 14.0;

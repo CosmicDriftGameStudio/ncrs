@@ -1,18 +1,19 @@
 use std::collections::{BTreeSet, HashMap};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::Arc;
 
 use rusqlite::types::Value;
-use rusqlite::{params, params_from_iter, Connection, OptionalExtension as _};
+use rusqlite::{params, params_from_iter, Connection, Row};
 
 use crate::error::IndexError;
 use crate::index::Index;
 use crate::model::{
-    corrupt, currency_from_column, date_from_column, hash_from_column, timestamp_from_column,
-    Amount, ContentHash, Document, DocumentFields, DocumentId, DocumentSource, DocumentStatus,
-    Field, FieldOrigin, FieldOrigins, FileStamp, NewDocument,
+    corrupt, currency_from_column, date_from_column, timestamp_from_column, Amount, ContentHash,
+    Document, DocumentFields, DocumentId, DocumentStatus, Field, FieldOrigin, FieldOrigins,
+    FileStamp, NewDocument,
 };
 use crate::names::{name_id, optional_kind_id, optional_name_id, NameTable};
+use crate::rows::{first_column, path_column, Rows as _};
 
 pub const DOCUMENT_COLUMNS: &str = "SELECT d.id, d.hash, d.path, d.source, d.received_at, d.status,
         s.name, k.name, d.document_date, d.document_number,
@@ -21,83 +22,39 @@ pub const DOCUMENT_COLUMNS: &str = "SELECT d.id, d.hash, d.path, d.source, d.rec
     LEFT JOIN sender s ON s.id = d.sender_id
     LEFT JOIN document_kind k ON k.id = d.kind_id";
 
-/// A row as stored, before its text columns are parsed into the model types.
-pub struct DocumentRow {
-    id: i64,
-    hash: Vec<u8>,
-    path: String,
-    source: String,
-    received_at: i64,
-    status: String,
-    sender: Option<String>,
-    kind: Option<String>,
-    date: Option<String>,
-    number: Option<String>,
-    amount_minor: Option<i64>,
-    currency: Option<String>,
-    file_size: Option<i64>,
-    file_mtime: Option<i64>,
-    missing_since: Option<i64>,
-    recipient: Option<String>,
-}
-
-impl DocumentRow {
-    pub fn id(&self) -> i64 {
-        self.id
-    }
-
-    pub fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
-            id: row.get(0)?,
-            hash: row.get(1)?,
-            path: row.get(2)?,
-            source: row.get(3)?,
-            received_at: row.get(4)?,
-            status: row.get(5)?,
+/// A row of `DOCUMENT_COLUMNS`. The manual tags are not part of it
+/// (`fields.tags` is empty).
+pub fn read_document(row: &Row<'_>) -> Result<Document, IndexError> {
+    let amount = match (row.get(10)?, row.get::<_, Option<String>>(11)?) {
+        (Some(minor_units), Some(currency)) => Some(Amount {
+            minor_units,
+            currency: currency_from_column(&currency)?,
+        }),
+        _ => None,
+    };
+    let date: Option<String> = row.get(8)?;
+    Ok(Document {
+        id: row.get(0)?,
+        hash: row.get(1)?,
+        path: path_column(row, "path")?,
+        source: row.get(3)?,
+        received_at: timestamp_from_column("document.received_at", row.get(4)?)?,
+        status: row.get(5)?,
+        fields: DocumentFields {
             sender: row.get(6)?,
-            kind: row.get(7)?,
-            date: row.get(8)?,
-            number: row.get(9)?,
-            amount_minor: row.get(10)?,
-            currency: row.get(11)?,
-            file_size: row.get(12)?,
-            file_mtime: row.get(13)?,
-            missing_since: row.get(14)?,
             recipient: row.get(15)?,
-        })
-    }
-
-    pub fn into_document(self, tags: BTreeSet<String>) -> Result<Document, IndexError> {
-        let amount = match (self.amount_minor, self.currency) {
-            (Some(minor_units), Some(currency)) => Some(Amount {
-                minor_units,
-                currency: currency_from_column(&currency)?,
-            }),
-            _ => None,
-        };
-        Ok(Document {
-            id: DocumentId::new(self.id),
-            hash: hash_from_column(&self.hash)?,
-            path: PathBuf::from(self.path),
-            source: DocumentSource::parse(&self.source)?,
-            received_at: timestamp_from_column("document.received_at", self.received_at)?,
-            status: DocumentStatus::parse(&self.status)?,
-            fields: DocumentFields {
-                sender: self.sender,
-                recipient: self.recipient,
-                kind: self.kind,
-                date: self.date.as_deref().map(date_from_column).transpose()?,
-                number: self.number,
-                amount,
-                tags,
-            },
-            stamp: FileStamp::from_columns(self.file_size, self.file_mtime)?,
-            missing_since: self
-                .missing_since
-                .map(|seconds| timestamp_from_column("document.missing_since", seconds))
-                .transpose()?,
-        })
-    }
+            kind: row.get(7)?,
+            date: date.as_deref().map(date_from_column).transpose()?,
+            number: row.get(9)?,
+            amount,
+            tags: BTreeSet::new(),
+        },
+        stamp: FileStamp::from_columns(row.get(12)?, row.get(13)?)?,
+        missing_since: row
+            .get::<_, Option<i64>>(14)?
+            .map(|seconds| timestamp_from_column("document.missing_since", seconds))
+            .transpose()?,
+    })
 }
 
 impl Index {
@@ -176,14 +133,13 @@ impl Index {
         let kinds = Arc::clone(self.kinds());
         let tx = self.conn_mut().transaction()?;
         let stored = tx
-            .query_row(
+            .first(
                 "SELECT sender_id, kind_id, document_date, document_number,
                      amount_minor, currency, recipient
                  FROM document WHERE id = ?1",
                 [id.get()],
                 StoredFields::read,
-            )
-            .optional()?
+            )?
             .ok_or(IndexError::DocumentNotFound(id))?;
         let sender_id = optional_name_id(&tx, NameTable::Sender, fields.sender.as_deref())?;
         let kind_id = optional_kind_id(&tx, &kinds, fields.kind.as_deref())?;
@@ -258,32 +214,22 @@ impl Index {
 
     /// Fields without a stored origin read as `FieldOrigin::Unknown`.
     pub fn field_origins(&self, id: DocumentId) -> Result<FieldOrigins, IndexError> {
-        let mut statement = self.connection().prepare(
+        let stored = self.connection().list(
             "SELECT field, origin, rule_id, confidence
              FROM document_field_origin
              WHERE document_id = ?1",
+            [id.get()],
+            |row| {
+                let field_name: String = row.get(0)?;
+                let field = Field::ALL
+                    .into_iter()
+                    .find(|candidate| candidate.as_str() == field_name)
+                    .ok_or_else(|| corrupt("document_field_origin.field", &field_name))?;
+                let kind: String = row.get(1)?;
+                let origin = FieldOrigin::from_columns(&kind, row.get(2)?, row.get(3)?)?;
+                Ok::<_, IndexError>((field, origin))
+            },
         )?;
-        let rows = statement
-            .query_map([id.get()], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Option<i64>>(2)?,
-                    row.get::<_, Option<i64>>(3)?,
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut stored = HashMap::new();
-        for (field_name, origin, rule_id, confidence) in rows {
-            let field = Field::ALL
-                .into_iter()
-                .find(|candidate| candidate.as_str() == field_name)
-                .ok_or_else(|| corrupt("document_field_origin.field", &field_name))?;
-            stored.insert(
-                field,
-                FieldOrigin::from_columns(&origin, rule_id, confidence)?,
-            );
-        }
         Ok(FieldOrigins::new(stored))
     }
 
@@ -312,14 +258,12 @@ impl Index {
         &self,
         status: DocumentStatus,
     ) -> Result<Vec<DocumentId>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT id FROM document WHERE status = ?1 AND origin_kind = 'file' AND missing_since IS NULL
              ORDER BY id",
-        )?;
-        let ids = statement
-            .query_map([status.as_str()], |row| row.get(0).map(DocumentId::new))?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(ids)
+            [status],
+            first_column::<DocumentId>,
+        )
     }
 
     /// Best match first, documents whose file is gone left out. The input is
@@ -343,19 +287,15 @@ impl Index {
         if query.is_empty() {
             return Ok(Vec::new());
         }
-        let mut statement = self.connection().prepare(
+        let limit_rows = i64::try_from(limit).unwrap_or(i64::MAX);
+        self.connection().list(
             "SELECT document_text.rowid FROM document_text
              JOIN document d ON d.id = document_text.rowid
              WHERE document_text MATCH ?1 AND d.missing_since IS NULL AND d.origin_kind = 'file'
              ORDER BY rank LIMIT ?2",
-        )?;
-        let limit_rows = i64::try_from(limit).unwrap_or(i64::MAX);
-        let ids = statement
-            .query_map(params![query, limit_rows], |row| {
-                row.get(0).map(DocumentId::new)
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(ids)
+            params![query, limit_rows],
+            first_column::<DocumentId>,
+        )
     }
 
     /// A short piece of the text of each document around where `words` match,
@@ -402,15 +342,11 @@ impl Index {
 
     /// The full text `set_document_text` stored; `None` when there is none.
     pub fn document_text(&self, id: DocumentId) -> Result<Option<String>, IndexError> {
-        let found = self
-            .connection()
-            .query_row(
-                "SELECT body FROM document_text WHERE rowid = ?1",
-                [id.get()],
-                |row| row.get(0),
-            )
-            .optional()?;
-        Ok(found)
+        self.connection().first(
+            "SELECT body FROM document_text WHERE rowid = ?1",
+            [id.get()],
+            first_column::<String>,
+        )
     }
 
     fn load_document(
@@ -418,26 +354,20 @@ impl Index {
         sql: &str,
         key: impl rusqlite::ToSql,
     ) -> Result<Option<Document>, IndexError> {
-        let Some(row) = self
-            .connection()
-            .query_row(sql, [key], DocumentRow::read)
-            .optional()?
-        else {
+        let Some(mut document) = self.connection().first(sql, [key], read_document)? else {
             return Ok(None);
         };
-        let tags = self.document_tags(row.id)?;
-        row.into_document(tags).map(Some)
+        document.fields.tags = self.document_tags(document.id.get())?;
+        Ok(Some(document))
     }
 
     pub fn document_tags(&self, id: i64) -> Result<BTreeSet<String>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT t.name FROM document_tag dt JOIN tag t ON t.id = dt.tag_id
              WHERE dt.document_id = ?1 AND dt.automatic = 0",
-        )?;
-        let tags = statement
-            .query_map([id], |row| row.get(0))?
-            .collect::<Result<BTreeSet<String>, _>>()?;
-        Ok(tags)
+            [id],
+            first_column::<String>,
+        )
     }
 }
 
@@ -513,17 +443,10 @@ pub fn write_document_text(
 }
 
 pub fn require_document(conn: &Connection, id: DocumentId) -> Result<(), IndexError> {
-    let exists = conn
-        .query_row("SELECT 1 FROM document WHERE id = ?1", [id.get()], |_| {
-            Ok(())
-        })
-        .optional()?
-        .is_some();
-    if exists {
-        Ok(())
-    } else {
-        Err(IndexError::DocumentNotFound(id))
-    }
+    conn.first("SELECT 1 FROM document WHERE id = ?1", [id.get()], |_| {
+        Ok::<_, rusqlite::Error>(())
+    })?
+    .ok_or(IndexError::DocumentNotFound(id))
 }
 
 /// Control characters as marks: extracted text practically never holds them,

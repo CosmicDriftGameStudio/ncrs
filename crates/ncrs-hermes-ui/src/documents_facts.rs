@@ -245,16 +245,7 @@ mod tests {
         );
         let unplugged = dir.path().join("unplugged");
         index_document(&mut index, 5, unplugged.join("old.pdf"), Some("Tax"), true);
-        let bin = dir.path().join("bin");
-        std::fs::create_dir_all(&bin).expect("bin");
-        let access = ChatAccess::new(
-            Arc::new(std::sync::Mutex::new(Some(index))),
-            Arc::new(ncrs_intake::TextChain::new().with_source(ncrs_intake::PlainText)),
-            Arc::new(ncrs_fs::JournaledTrash::new(
-                dir.path().join("trash.toml"),
-                ncrs_fs::FolderBackend(bin),
-            )),
-        );
+        let access = ChatAccess::new(Arc::new(std::sync::Mutex::new(Some(index))));
         let locations = [
             filing_location(archive, LocationMode::Archive),
             filing_location(inbox, LocationMode::Inbox),

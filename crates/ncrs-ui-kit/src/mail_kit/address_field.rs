@@ -1,10 +1,9 @@
-//! The input for recipients with the list of proposals below it.
+//! The list of proposals below an address input.
 
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, text, Space};
 use iced::{alignment, Element, Length};
 
-use crate::kit;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
 
@@ -13,66 +12,6 @@ pub struct Suggestion<'a> {
     pub name: &'a str,
     /// What is known of the address, like how many mails there are.
     pub detail: &'a str,
-}
-
-pub struct AddressField<'a, M> {
-    pub label: &'a str,
-    pub placeholder: &'a str,
-    pub value: &'a str,
-    pub id: iced::widget::Id,
-    pub suggestions: Vec<Suggestion<'a>>,
-    /// The proposal the arrow keys stand on.
-    pub chosen: Option<usize>,
-    /// `None`: the field takes no typing and is shown disabled.
-    pub on_input: Option<Box<dyn Fn(String) -> M + 'a>>,
-    pub on_submit: M,
-    pub on_pick: Box<dyn Fn(usize) -> M + 'a>,
-}
-
-impl<M> std::fmt::Debug for AddressField<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("AddressField")
-            .field("label", &self.label)
-            .field("value", &self.value)
-            .finish_non_exhaustive()
-    }
-}
-
-fn label_cell<'a, M: 'a>(content: Element<'a, M>) -> Element<'a, M> {
-    container(content).width(size::FORM_LABEL).into()
-}
-
-pub fn address_field<'a, M: Clone + 'a>(
-    field: AddressField<'a, M>,
-    palette: &Palette,
-) -> Element<'a, M> {
-    let input = row![
-        label_cell(
-            text(field.label.to_owned())
-                .size(font_size::BODY)
-                .color(palette.dim_text)
-                .wrapping(Wrapping::None)
-                .into()
-        ),
-        kit::text_field(
-            field.placeholder,
-            field.value,
-            field.id,
-            field.on_input,
-            field.on_submit,
-            palette,
-        ),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
-    let mut block = column![input];
-    if !field.suggestions.is_empty() {
-        block = block.push(row![
-            Space::new().width(size::FORM_LABEL + spacing::M),
-            proposals_list(&field.suggestions, field.chosen, &*field.on_pick, palette),
-        ]);
-    }
-    block.spacing(spacing::XS).into()
 }
 
 /// The proposals below an address input: one row each, the chosen one marked.

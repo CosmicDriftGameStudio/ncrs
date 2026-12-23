@@ -35,17 +35,10 @@ fn send(message: FilingStatusMessage) -> Message {
 }
 
 /// The groups of the list and, for each keyed row in order, the file it stands on.
+#[derive(Debug)]
 pub struct Board<'a> {
     pub groups: Vec<Group<'a, Message>>,
     pub entries: Vec<Option<ReadErrorFile>>,
-}
-
-impl std::fmt::Debug for Board<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Board")
-            .field("entries", &self.entries)
-            .finish_non_exhaustive()
-    }
 }
 
 /// What the page shows of the app besides the status.

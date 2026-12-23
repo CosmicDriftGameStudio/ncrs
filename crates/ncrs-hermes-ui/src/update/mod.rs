@@ -10,7 +10,6 @@ mod lifecycle;
 mod mail_runs;
 mod overview;
 mod rules;
-mod saved_queries;
 mod sorting;
 mod status;
 mod suggest;
@@ -29,11 +28,11 @@ use crate::activity_page::ActivityPage;
 use crate::ctx::Ctx;
 use crate::message::{
     ActivityMessage, HermesColumnMessage, HermesFileMessage, HermesOverviewMessage, HermesPage,
-    Message, RulesMessage, SavedQueriesMessage, SortingMessage, TagsMessage, TargetsMessage,
+    Message, RulesMessage, SortingMessage, TagsMessage, TargetsMessage,
 };
 use crate::rule_form::RuleForm;
 use crate::rules_page::RulesPage;
-use crate::saved_queries::SavedQueries;
+use crate::saved_queries::{self, SavedQueries};
 use crate::source_dialog::SourceDialogKind;
 use crate::state::Hermes;
 use crate::tags_page::TagsPage;
@@ -55,6 +54,22 @@ pub use self::suggest::{
 pub use self::targets::open_dialog_then_suggest as open_target_dialog;
 
 pub type Outcome = (Task<Message>, Vec<Action>);
+
+/// Runs `work` off the UI thread; that it broke off is an error like its own.
+pub fn blocking<T, E, M>(
+    work: impl FnOnce() -> Result<T, E> + Send + 'static,
+    answer: impl FnOnce(Result<T, String>) -> M + Send + 'static,
+) -> Task<M>
+where
+    T: Send + 'static,
+    E: Send + 'static,
+    M: Send + 'static,
+    String: From<E>,
+{
+    Task::perform(tokio::task::spawn_blocking(work), |joined| {
+        answer(joined.map_or_else(|join| Err(join.to_string()), |done| Ok(done?)))
+    })
+}
 
 /// The settings show `page`: what the other Hermes pages held is dropped and
 /// the data of this one is read.
@@ -108,7 +123,7 @@ pub fn dialog_is_open(hermes: &Hermes) -> bool {
         || hermes
             .saved_queries
             .as_ref()
-            .is_some_and(SavedQueries::dialog_is_open)
+            .is_some_and(|page| page.dialog().is_some())
 }
 
 /// Closing the dialog that is up would throw away typed input.
@@ -165,11 +180,10 @@ pub fn close_dialog(hermes: &mut Hermes) -> Option<Task<Message>> {
     if dialog_holds_unsaved_input(hermes) {
         return Some(Task::none());
     }
-    let closed = Task::batch([
-        rules::close_dialog(hermes),
-        tags::close_dialog(hermes),
-        saved_queries::close_dialog(hermes),
-    ]);
+    let closed = Task::batch([rules::close_dialog(hermes), tags::close_dialog(hermes)]);
+    if let Some(page) = hermes.saved_queries.as_mut() {
+        page.cancel_step();
+    }
     suggest::after_rules(hermes);
     Some(closed)
 }
@@ -186,7 +200,7 @@ pub fn update(hermes: &mut Hermes, message: Message, ctx: &Ctx<'_>) -> Option<Ou
         Message::Sorting(inner) => update_sorting(hermes, inner, ctx),
         Message::Targets(inner) => update_targets(hermes, inner, ctx),
         Message::Suggest(inner) => suggest::update(hermes, inner, ctx),
-        Message::SavedQueries(inner) => update_saved_queries(hermes, inner, ctx),
+        Message::SavedQueries(inner) => saved_queries::update(hermes, inner, ctx),
         Message::Tags(inner) => update_tags(hermes, inner, ctx),
         Message::Activity(inner) => update_activity(hermes, inner, ctx),
         Message::ContinuousFiled(result) => continuous_filed(hermes, result, ctx),
@@ -261,16 +275,6 @@ fn update_targets(hermes: &mut Hermes, message: TargetsMessage, ctx: &Ctx<'_>) -
 pub fn update_sorting(hermes: &mut Hermes, message: SortingMessage, ctx: &Ctx<'_>) -> Outcome {
     let mut actions = Vec::new();
     let task = sorting::update(hermes, message, ctx, &mut actions);
-    (task, actions)
-}
-
-pub fn update_saved_queries(
-    hermes: &mut Hermes,
-    message: SavedQueriesMessage,
-    ctx: &Ctx<'_>,
-) -> Outcome {
-    let mut actions = Vec::new();
-    let task = saved_queries::update(hermes, message, ctx, &mut actions);
     (task, actions)
 }
 

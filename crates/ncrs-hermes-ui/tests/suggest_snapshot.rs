@@ -19,7 +19,7 @@ mod ui_tests {
     use iced::{Element, Size};
     use iced_test::Simulator;
     use ncrs_config::palette::Palette;
-    use ncrs_filing::sorting::{ModelNote, RuleForFile, SuggestError, Suggested, Suggestions};
+    use ncrs_filing::sorting::{ModelNote, RuleForFile, SortError, Suggested, Suggestions};
     use ncrs_hermes_ui::suggest::{Found, Suggest, SuggestFor};
     use ncrs_hermes_ui::ui::suggest::{dialog, TargetLabel};
     use ncrs_hermes_ui::Message;
@@ -281,7 +281,7 @@ mod ui_tests {
             },
             0,
         );
-        state.failed(SuggestError::NoPattern);
+        state.failed(SortError::NoPattern);
         picture("suggest-file-none", &state, &label(), Language::German);
     }
 

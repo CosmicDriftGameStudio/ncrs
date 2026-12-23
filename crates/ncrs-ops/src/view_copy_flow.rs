@@ -16,7 +16,6 @@ use crate::delete_flow::{actions, idle, Outcome};
 use crate::message::OpsMessage;
 use crate::row_failure::RowFailure;
 use crate::state::{Extracting, Ops};
-use crate::transfer_flow::refusal_text;
 use crate::waiting::pause_queue_after_failure;
 
 /// Whether a group of view copies is a server's, told by its key: the root
@@ -67,7 +66,7 @@ pub fn start_view_copy(
         || ops.deleting.is_some()
         || ops.delete_dialog.is_some()
         || ctx.transfer_dialog_open
-        || ops.conflict_is_open()
+        || ops.conflict.is_some()
     {
         let text = ctx.lang.text(Msg::StatusArchiveViewBusy).to_owned();
         return actions(vec![Action::ShowNotice(text)]);
@@ -185,11 +184,9 @@ pub fn view_extracted(
                 copies.forget_slot(&slot);
             }
             let text = match failure {
-                RowFailure::Refused(refusal) => refusal_text(ctx.lang, refusal),
-                RowFailure::UnsafeName(name) => fill_template(
-                    ctx.lang.text(Msg::ErrorRemoteUnsafeName),
-                    &[("{name}", &name)],
-                ),
+                refused @ (RowFailure::Refused(_) | RowFailure::UnsafeName(_)) => {
+                    refused.reason_text(ctx.lang)
+                }
                 other
                 @ (RowFailure::Conflict(_) | RowFailure::Io { .. } | RowFailure::Other(_)) => {
                     let name = finished

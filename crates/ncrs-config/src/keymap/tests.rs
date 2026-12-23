@@ -639,3 +639,19 @@ fn on_linux_the_drive_menu_and_pack_show_a_free_key_before_the_alt_key() {
         assert_eq!(bindings_of(platform, KeyAction::Pack), [alt(Named::F5)]);
     }
 }
+
+#[test]
+fn every_row_reads_on_every_platform() {
+    for &action in KeyAction::ALL {
+        for text in action.default_keys() {
+            for platform in KeyPlatform::ALL {
+                assert_eq!(
+                    parse_chord_on(text, platform.is_mac()).err(),
+                    None,
+                    "{}",
+                    action.name()
+                );
+            }
+        }
+    }
+}

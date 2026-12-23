@@ -158,11 +158,7 @@ pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     );
     let mut warning_rows = vec![warn_row(view)];
     warning_rows.extend(drive_rows(&current, view));
-    let mut groups = vec![Group {
-        intro: None,
-        title: lang.text(Msg::SettingsSpaceWarningGroup).to_owned(),
-        rows: warning_rows,
-    }];
+    let mut groups = vec![view.group(Msg::SettingsSpaceWarningGroup, warning_rows)];
     let mut safe_rows = vec![SettingRow {
         layout: RowLayout::CardHead,
         ..SettingRow::text(
@@ -232,10 +228,9 @@ pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         let show_worktrees = changed(&current, |next| {
             next.show_worktrees = !current.show_worktrees
         });
-        groups.push(Group {
-            intro: None,
-            title: lang.text(Msg::SettingsSpaceWorktreesGroup).to_owned(),
-            rows: vec![
+        groups.push(view.group(
+            Msg::SettingsSpaceWorktreesGroup,
+            vec![
                 SettingRow {
                     layout: RowLayout::Card,
                     ..SettingRow::text(
@@ -263,12 +258,11 @@ pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                     )
                 },
             ],
-        });
+        ));
     }
-    groups.push(Group {
-        intro: None,
-        title: lang.text(Msg::SettingsSpaceMeasureGroup).to_owned(),
-        rows: vec![depth_row(&current, view), {
+    groups.push(view.group(
+        Msg::SettingsSpaceMeasureGroup,
+        vec![depth_row(&current, view), {
             let other_drives = changed(&current, |next| next.other_drives = !current.other_drives);
             SettingRow {
                 layout: RowLayout::Card,
@@ -285,13 +279,9 @@ pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                 .keyed(RowKey::Press(change(other_drives)))
             }
         }],
-    });
+    ));
     if view.state.sandboxed {
-        groups.push(Group {
-            intro: None,
-            title: String::new(),
-            rows: vec![store_note_row(view)],
-        });
+        groups.push(untitled(vec![store_note_row(view)]));
     }
     groups
 }

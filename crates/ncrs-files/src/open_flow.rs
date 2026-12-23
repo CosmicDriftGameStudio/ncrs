@@ -21,13 +21,7 @@ pub struct OpenCtx<'a> {
     pub edit_key: Option<String>,
 }
 
-impl std::fmt::Debug for OpenCtx<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OpenCtx")
-            .field("lang", &self.lang)
-            .finish_non_exhaustive()
-    }
-}
+ncrs_ui_kit::opaque_debug!(OpenCtx<'a>, lang);
 
 /// F3 / F4: the row under the cursor, or the search hit, goes to the program
 /// for `kind`; a file on a server or in an archive is fetched or unpacked

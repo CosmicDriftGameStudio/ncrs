@@ -8,14 +8,14 @@ use ncrs_fs::transfer::Progress;
 use ncrs_index::{DocumentId, ReviewReason, TargetId};
 use ncrs_intake::SortSource;
 
-use super::access::{text, SortingAccess};
-use super::plan_run::{
-    filter_of, plan_watched, source_root, PlanFiles, PlanRequest, RowPlace, RowState,
-};
+use super::access::SortingAccess;
+use super::decider::places_of;
+use super::error::SortError;
+use super::plan_run::{filter_of, plan_as, source_root, PlanFiles, PlanRequest, WATCHED};
 use super::read_unknown::ReadUnknown;
-use super::run::{
-    close_question, run_as, RunEntry, RunError, RunPlace, RunRequest, RunStart, SortReport,
-};
+use super::run::{close_question, run_as, RunEntry, RunPlace, RunRequest, SortReport};
+use super::run_log::RunStart;
+use super::{RowPlace, RowState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Question {
@@ -36,7 +36,7 @@ pub enum QuestionKind {
 pub fn open_questions(
     access: &SortingAccess,
     source: &SortSource,
-) -> Result<Vec<Question>, String> {
+) -> Result<Vec<Question>, SortError> {
     let open = asked(access, source)?;
     let several: Vec<PathBuf> = open
         .iter()
@@ -51,15 +51,11 @@ pub fn open_questions(
             files: PlanFiles::Listed(several),
             read: ReadUnknown::No,
         };
-        plan_watched(access, &request).map_err(text)?.rows
+        plan_as(access, &request, WATCHED)?.0.rows
     };
-    let places_of = |path: &Path| match rows.iter().find(|row| row.path == path) {
-        Some(row) => match &row.state {
-            RowState::Several(places) => places.clone(),
-            RowState::Place(place) => vec![place.clone()],
-            _ => Vec::new(),
-        },
-        None => Vec::new(),
+    let places_at = |path: &Path| {
+        let found_row = rows.iter().find(|row| row.path == path);
+        found_row.map_or_else(Vec::new, |row| places_of(&row.state).to_vec())
     };
     Ok(open
         .into_iter()
@@ -67,7 +63,7 @@ pub fn open_questions(
             kind: if found.reason == ReviewReason::NoText {
                 QuestionKind::NoText
             } else {
-                QuestionKind::SeveralTargets(places_of(&found.path))
+                QuestionKind::SeveralTargets(places_at(&found.path))
             },
             document: found.document,
             path: found.path,
@@ -76,12 +72,12 @@ pub fn open_questions(
 }
 
 /// How many `open_questions` there are; decides nothing anew.
-pub fn question_count(access: &SortingAccess, source: &SortSource) -> Result<usize, String> {
+pub fn question_count(access: &SortingAccess, source: &SortSource) -> Result<usize, SortError> {
     Ok(asked(access, source)?.len())
 }
 
 /// The file stays where it is and is not asked about again.
-pub fn leave(access: &SortingAccess, document: DocumentId) -> Result<(), String> {
+pub fn leave(access: &SortingAccess, document: DocumentId) -> Result<(), SortError> {
     access.with_index(|index| close_question(index, document))
 }
 
@@ -94,11 +90,10 @@ pub fn answer<P: Progress>(
     places: Vec<(TargetId, PathBuf)>,
     name: &str,
     progress: &mut P,
-) -> Result<SortReport, RunError> {
+) -> Result<SortReport, SortError> {
     let found = access
-        .with_index(|index| index.document(document).map_err(text))
-        .map_err(RunError::Index)?
-        .ok_or_else(|| RunError::Index("the document is gone".to_owned()))?;
+        .with_index(|index| Ok(index.document(document)?))?
+        .ok_or_else(|| SortError::Failed("the document is gone".to_owned()))?;
     // Only the rule's count hangs on this: a plan that cannot be made leaves
     // the places without a rule, and the run tells what is wrong.
     let offer = PlanRequest {
@@ -106,7 +101,7 @@ pub fn answer<P: Progress>(
         files: PlanFiles::Listed(vec![found.path.clone()]),
         read: ReadUnknown::No,
     };
-    let rows = plan_watched(access, &offer).map_or_else(|_| Vec::new(), |plan| plan.rows);
+    let rows = plan_as(access, &offer, WATCHED).map_or_else(|_| Vec::new(), |(plan, _)| plan.rows);
     let state = rows
         .iter()
         .find(|row| row.path == found.path)
@@ -135,7 +130,7 @@ struct Asked {
     reason: ReviewReason,
 }
 
-fn asked(access: &SortingAccess, source: &SortSource) -> Result<Vec<Asked>, String> {
+fn asked(access: &SortingAccess, source: &SortSource) -> Result<Vec<Asked>, SortError> {
     let Ok(root) = source_root(source) else {
         return Ok(Vec::new());
     };
@@ -143,14 +138,14 @@ fn asked(access: &SortingAccess, source: &SortSource) -> Result<Vec<Asked>, Stri
     let nested = access.targets_below(&root);
     let mut open = access.with_index(|index| {
         let mut open = Vec::new();
-        for entry in index.open_reviews().map_err(text)? {
+        for entry in index.open_reviews()? {
             if !matches!(
                 entry.reason,
                 ReviewReason::NoText | ReviewReason::SeveralTargets
             ) {
                 continue;
             }
-            if let Some(document) = index.document(entry.document_id).map_err(text)? {
+            if let Some(document) = index.document(entry.document_id)? {
                 open.push(Asked {
                     document: document.id,
                     path: document.path,

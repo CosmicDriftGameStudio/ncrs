@@ -2,7 +2,6 @@
 //! dates and sizes are written.
 
 use iced::widget::Row;
-use iced::Element;
 
 use super::*;
 use crate::message::ColumnsEdit;
@@ -21,20 +20,15 @@ pub fn columns_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let columns = view.state.panel_columns();
     let side = view.state.edited_columns_side();
     vec![
-        Group {
-            intro: None,
-            title: String::new(),
-            rows: vec![panels_row(&columns, side, view)],
-        },
+        untitled(vec![panels_row(&columns, side, view)]),
         Group {
             intro: Some(lang.text(Msg::SettingsRowColumnsListNote).to_owned()),
             title: lang.text(Msg::SettingsRowColumnsList).to_owned(),
             rows: list_rows(&columns, side, view),
         },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsColumnsFormats).to_owned(),
-            rows: vec![
+        view.group(
+            Msg::SettingsColumnsFormats,
+            vec![
                 format_row(
                     (Msg::SettingsRowDateFormat, Msg::SettingsRowDateFormatNote),
                     DateFormat::ALL.map(|format| (date_label(format), format)),
@@ -50,7 +44,7 @@ pub fn columns_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                     view,
                 ),
             ],
-        },
+        ),
     ]
 }
 
@@ -174,25 +168,21 @@ fn format_row<'a, F: Copy + PartialEq>(
     make: fn(F) -> ColumnsEdit,
     view: &SettingsView<'a>,
 ) -> SettingRow<'a> {
-    let lang = view.lang;
-    let options: Vec<(&str, Message)> = formats
-        .iter()
-        .map(|&(name, format)| (lang.text(name), edit(make(format))))
-        .collect();
-    let chosen = formats
-        .iter()
-        .position(|&(_, format)| format == current)
-        .unwrap_or_default();
-    let control: Element<'a, Message> = kit::segmented(&options, chosen, true, view.palette);
-    let mut row = simple_row(label, Some(note), control, lang);
+    let mut row = listed(view.choice_row(
+        label,
+        Some(note),
+        &formats.map(|(_, format)| format),
+        current,
+        |format| {
+            formats
+                .iter()
+                .find(|&&(_, listed)| listed == format)
+                .map_or_else(String::new, |&(name, _)| view.own(name))
+        },
+        |format| edit(make(format)),
+    ));
     row.control_width = Some(SETTINGS_WIDE_CONTROL_WIDTH);
-    row.keyed_maybe(choice_key(
-        formats
-            .iter()
-            .map(|&(_, format)| edit(make(format)))
-            .collect(),
-        chosen,
-    ))
+    row
 }
 
 fn date_label(format: DateFormat) -> Msg {

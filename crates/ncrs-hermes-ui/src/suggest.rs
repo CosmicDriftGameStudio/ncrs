@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use ncrs_filing::sorting::{
-    MailSuggestion, MailSuggestions, RuleForFile, SuggestError, Suggested, Suggestions,
+    MailSuggestion, MailSuggestions, RuleForFile, SortError, Suggested, Suggestions,
 };
 use ncrs_index::TargetId;
 use ncrs_intake::SortSource;
@@ -53,7 +53,7 @@ pub enum Found {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SuggestPhase {
     Running,
-    Failed(SuggestError),
+    Failed(SortError),
     Done,
 }
 
@@ -227,7 +227,7 @@ impl Suggest {
         self.phase = SuggestPhase::Done;
     }
 
-    pub fn failed(&mut self, error: SuggestError) {
+    pub fn failed(&mut self, error: SortError) {
         self.phase = SuggestPhase::Failed(error);
     }
 
@@ -379,7 +379,7 @@ impl Evidence {
 pub enum SuggestMessage {
     Loaded {
         generation: u64,
-        result: Result<Box<Found>, SuggestError>,
+        result: Result<Box<Found>, SortError>,
     },
     Toggle(usize),
     /// A click on a row of the mail dialog: the cursor goes there.

@@ -14,15 +14,14 @@ use ncrs_intake::{
     FILE_NAME_PLACEHOLDERS, FILING_PLACEHOLDERS,
 };
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints, PageHint};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, ChipKind, MenuItem, GAP_S, GAP_XS};
 use ncrs_ui_kit::kit::{self, ErrorBlock, PatternField, Tone};
+use ncrs_ui_kit::ui::Ui;
 
 use super::block_hint::{block_hint, blocks_legend};
-use super::condition_editor::{
-    add_condition_link, combinator_choice, condition_editor_rows, ConditionHost,
-};
 use super::{mail_confirm, rule_try};
+use crate::condition_editor::{add_condition_link, combinator_choice, condition_editor_rows};
 use crate::message::{Message, RuleFormMessage, RulesMessage};
 use crate::rule_form::{chip_text, RuleForm, RuleFormTarget, TryStatus};
 use crate::rules_page::{conditions_text, rule_title, RulesPage};
@@ -130,25 +129,16 @@ fn delete_dialog<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::RulesCancel),
-            Some(send(RulesMessage::CancelDelete)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
+    .ask(
+        Msg::RulesCancel,
+        send(RulesMessage::CancelDelete),
+        (
             lang.text(Msg::RulesDeleteConfirm),
             Some(send(RulesMessage::ConfirmDelete)),
             Tone::Danger,
-            palette,
         ),
-    ])
-    .on_close(send(RulesMessage::CancelDelete))
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
+        EnterKey::None,
+    )
     .into_element()
 }
 
@@ -242,10 +232,7 @@ fn form_dialog<'a>(
                 .collect(),
         )
         .on_close(send_form(RuleFormMessage::Cancel))
-        .hints(KeyHints {
-            enter: false,
-            tab: false,
-        })
+        .hints(KeyHints { tab: false })
         .into_element()
 }
 
@@ -270,12 +257,7 @@ fn form_rows<'a>(
 ) -> Vec<Element<'a, Message>> {
     let problems = form.problems();
     let save = send_form(RuleFormMessage::Save);
-    let host = ConditionHost {
-        wrap: |edit| send_form(RuleFormMessage::Condition(edit)),
-        on_submit: &save,
-        lang,
-        palette,
-    };
+    let ui = Ui { lang, palette };
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     if let Some(detail) = &form.failure {
         rows.push(page_kit::error_line(problem_text(detail, lang), palette));
@@ -300,11 +282,11 @@ fn form_rows<'a>(
     ));
     if form.conditions.rows.len() > 1 {
         rows.push(full_width(
-            combinator_choice(form.conditions.combinator, &host),
+            combinator_choice(form.conditions.combinator, ui),
             None,
         ));
     }
-    let condition_rows = condition_editor_rows(&form.conditions, &host);
+    let condition_rows = condition_editor_rows(&form.conditions, ui);
     let last = condition_rows.len().saturating_sub(1);
     for (position, (problem, control)) in condition_rows.into_iter().enumerate() {
         let missing = (position == last && problems.no_condition)
@@ -323,7 +305,7 @@ fn form_rows<'a>(
         ));
     }
     rows.push(full_width(
-        add_condition_link(&form.conditions, &host),
+        add_condition_link(&form.conditions, ui),
         Some(page_kit::hint(lang.text(Msg::ConditionEditorHelp), palette)),
     ));
 
@@ -514,25 +496,16 @@ fn automatic_dialog<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::RulesCancel),
-            Some(send_form(RuleFormMessage::CancelAutomatic)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
+    .ask(
+        Msg::RulesCancel,
+        send_form(RuleFormMessage::CancelAutomatic),
+        (
             lang.text(Msg::RulesAutomaticConfirmAnyway),
             Some(send_form(RuleFormMessage::ConfirmAutomatic)),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(send_form(RuleFormMessage::CancelAutomatic))
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
+        EnterKey::None,
+    )
     .into_element()
 }
 

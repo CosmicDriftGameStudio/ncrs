@@ -7,7 +7,7 @@ use iced::{alignment, Element, Size};
 use ncrs_config::config::Filing;
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame, KeyHints};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, GAP_S};
 use ncrs_ui_kit::kit::{self, Tone};
 
@@ -85,27 +85,19 @@ pub fn view<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::DialogCancel),
-            Some(send(TargetsMessage::Cancel)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
+    .ask(
+        Msg::DialogCancel,
+        send(TargetsMessage::Cancel),
+        (
             lang.text(Msg::SavedQueriesSave),
             dialog
                 .can_save(filing, home)
                 .then(|| send(TargetsMessage::Save)),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(send(TargetsMessage::Cancel))
-    .hints(KeyHints {
-        enter: true,
-        tab: true,
-    })
+        EnterKey::None,
+    )
+    .hints(KeyHints { tab: true })
     .into_element()
 }
 
@@ -157,25 +149,16 @@ fn source_removal_question<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::DialogCancel),
-            Some(send(TargetsMessage::CancelQuestion)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
+    .ask(
+        Msg::DialogCancel,
+        send(TargetsMessage::CancelQuestion),
+        (
             lang.text(Msg::SortingRemoveSource),
             Some(send(TargetsMessage::ConfirmRemove)),
             Tone::Danger,
-            palette,
         ),
-    ])
-    .on_close(send(TargetsMessage::CancelQuestion))
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    })
+        EnterKey::Cap,
+    )
     .into_element()
 }
 
@@ -220,10 +203,7 @@ fn confirm_question<'a>(
         ),
     ])
     .on_close(send(TargetsMessage::CancelQuestion))
-    .hints(KeyHints {
-        enter: true,
-        tab: true,
-    })
+    .hints(KeyHints { tab: true })
     .into_element()
 }
 
@@ -256,24 +236,15 @@ fn removal_question<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::DialogCancel),
-            Some(send(TargetsMessage::CancelQuestion)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
+    .ask(
+        Msg::DialogCancel,
+        send(TargetsMessage::CancelQuestion),
+        (
             lang.text(Msg::SortingRemove),
             (!asked.busy).then(|| send(TargetsMessage::ConfirmRemove)),
             Tone::Danger,
-            palette,
         ),
-    ])
-    .on_close(send(TargetsMessage::CancelQuestion))
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    })
+        EnterKey::Cap,
+    )
     .into_element()
 }

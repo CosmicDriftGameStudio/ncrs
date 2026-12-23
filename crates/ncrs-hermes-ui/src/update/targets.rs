@@ -162,10 +162,7 @@ pub fn load_states(hermes: &Hermes, ctx: &Ctx<'_>) -> Task<Message> {
         .iter()
         .map(|setting| setting.target.id.clone())
         .collect();
-    let access = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(std::sync::Arc::clone(&ctx.trash.0)));
+    let access = hermes.sorting_access(&ctx.trash.0);
     let Some(sorting_access) = access else {
         return Task::none();
     };
@@ -204,10 +201,7 @@ fn check_confirm(
     let Some(setting) = hermes.filing_config.targets.get(index) else {
         return Task::none();
     };
-    let access = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(std::sync::Arc::clone(&ctx.trash.0)));
+    let access = hermes.sorting_access(&ctx.trash.0);
     let Some(sorting_access) = access else {
         actions.push(Action::ShowError(ncrs_core::INDEX_NOT_OPEN.to_owned()));
         return Task::none();

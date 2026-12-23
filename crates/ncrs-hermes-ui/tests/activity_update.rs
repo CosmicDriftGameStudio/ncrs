@@ -10,7 +10,6 @@
     reason = "test code: a failing assertion is the signal; an integration test file: the tests are the file"
 )]
 
-use std::collections::BTreeSet;
 use std::path::Path;
 
 use ncrs_config::config::Filing;
@@ -22,27 +21,11 @@ use ncrs_hermes_ui::message::{ActivityMessage, RulesMessage};
 use ncrs_hermes_ui::ui::activity::groups;
 use ncrs_hermes_ui::{update_activity, Action, Bin, Ctx, Hermes, Message};
 use ncrs_i18n::Language;
-use ncrs_index::{
-    Condition, ConditionKind, Index, Kinds, RuleConditions, RuleId, RuleMail, RuleSpec, RuleStage,
-};
+use ncrs_index::{Kinds, RuleId, RuleMail, RuleStage};
 use ncrs_ui_kit::setting_rows::RowKey;
 
 fn rule_id() -> RuleId {
-    let dir = tempfile::TempDir::new().unwrap();
-    let mut index = Index::create_plain(&dir.path().join("index.db")).unwrap();
-    let spec = RuleSpec {
-        name: Some("probe".to_owned()),
-        conditions: RuleConditions::all_of(vec![Condition::new(ConditionKind::Word, "probe")]),
-        extract_number: None,
-        extract_date: None,
-        extract_amount: None,
-        kind: None,
-        tags: BTreeSet::new(),
-        filing_pattern: "{year}/{sender}".to_owned(),
-        confirmed: true,
-        enabled: true,
-    };
-    index.create_rule(&spec).unwrap()
+    RuleId::from_number(1)
 }
 
 fn with_ctx<R>(step: impl FnOnce(&Ctx<'_>) -> R) -> R {

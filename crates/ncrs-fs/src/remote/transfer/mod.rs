@@ -23,7 +23,6 @@ use russh_sftp::client::fs::Metadata;
 use russh_sftp::protocol::OpenFlags;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::runtime::Handle;
-use tokio::sync::mpsc;
 use tokio::time::timeout;
 
 use super::list::is_plain_name;
@@ -33,7 +32,7 @@ use crate::archive::{restrict_to_owner, safe_components};
 use crate::origin_mark::{mark_downloaded, report_refused_mark};
 use crate::transfer::{
     count_items, resolve_conflict, sweep_partials, transfer, Counting, Move, OnConflict, Progress,
-    Reporting, SkipKind, Skipped, Tick,
+    SkipKind, Skipped,
 };
 use ncrs_core::TransferKind;
 
@@ -400,22 +399,9 @@ fn fetch_for_view<P: Progress>(
 }
 
 /// What a transfer between `from` and `to` does when a server is on either
-/// side, reporting progress as `fs::transfer::run_reporting` does. `None` when
-/// both are paths on this computer: the caller does it then. A move across a
-/// server is not offered, and neither is a copy from one server to another.
-pub fn run_reporting(
-    pool: &Pool,
-    from: &Path,
-    to: &Path,
-    kind: TransferKind,
-    conflict: OnConflict,
-    sender: &mpsc::UnboundedSender<Tick>,
-) -> Option<io::Result<usize>> {
-    run_with(pool, from, to, kind, conflict, &mut Reporting::new(sender))
-}
-
-/// As `run_reporting`, with the caller's own `Progress`, so it can read what
-/// the run left out afterwards.
+/// side. `None` when both are paths on this computer: the caller does it then.
+/// A move across a server is not offered, and neither is a copy from one server
+/// to another. The caller keeps `progress` and can read what the run left out.
 pub fn run_with<P: Progress>(
     pool: &Pool,
     from: &Path,

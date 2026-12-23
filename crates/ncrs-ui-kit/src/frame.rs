@@ -11,7 +11,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, responsive, row, scrollable, text, Space};
 use iced::{alignment, Element, Length, Padding, Size};
 
-use super::kit;
+use super::kit::{self, Tone};
 use super::theme::{self, font_size, size, spacing};
 use crate::palette::Palette;
 use ncrs_i18n::{Language, Msg};
@@ -152,11 +152,17 @@ pub fn content_chars(size: DialogSize, window: Size, reserved: f32) -> usize {
 /// Which keys the footer names. Esc is named whenever the frame can be closed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct KeyHints {
-    /// Enter presses the primary button, which then carries the Enter cap
-    /// (`kit::enter_button`); without it `kit::button`.
-    pub enter: bool,
     /// Tab moves the focus between more than one element.
     pub tab: bool,
+}
+
+/// How the answer of [`Frame::ask`] takes the Enter key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnterKey {
+    /// A plain button.
+    None,
+    /// Enter presses the button, which carries the Enter cap.
+    Cap,
 }
 
 /// A key of the page the footer names, with its verb.
@@ -196,13 +202,7 @@ pub struct Frame<'a, M> {
     palette: Palette,
 }
 
-impl<M> std::fmt::Debug for Frame<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Frame")
-            .field("title", &self.title)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(Frame<'a, M>, title);
 
 impl<'a, M: Clone + 'a> Frame<'a, M> {
     pub fn new(
@@ -292,6 +292,29 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
     pub fn buttons(mut self, buttons: Vec<Element<'a, M>>) -> Self {
         self.buttons = buttons;
         self
+    }
+
+    /// A question: `cancel` and one answer. Esc and the cross send what Cancel sends.
+    pub fn ask(
+        self,
+        cancel: Msg,
+        on_cancel: M,
+        (answer, on_answer, tone): (&str, Option<M>, Tone),
+        enter: EnterKey,
+    ) -> Self {
+        let cancel_button = kit::button(
+            self.lang.text(cancel),
+            Some(on_cancel.clone()),
+            Tone::Secondary,
+            &self.palette,
+        );
+        let answer_button = if enter == EnterKey::None {
+            kit::button(answer, on_answer, tone, &self.palette)
+        } else {
+            kit::enter_button(answer, on_answer, tone, &self.palette)
+        };
+        self.buttons(vec![cancel_button, answer_button])
+            .on_close(on_cancel)
     }
 
     /// The look of the confirm boards: a header band that names Esc, buttons in the content.
@@ -760,10 +783,7 @@ mod tests {
 
     #[test]
     fn the_hints_name_only_the_keys_that_work() {
-        let both = KeyHints {
-            enter: true,
-            tab: true,
-        };
+        let both = KeyHints { tab: true };
         assert_eq!(names(both, true), ["Esc", "Tab"]);
         assert_eq!(names(KeyHints::default(), true), ["Esc"]);
         assert!(names(KeyHints::default(), false).is_empty());
@@ -771,10 +791,7 @@ mod tests {
 
     #[test]
     fn the_hints_give_each_key_its_own_verb() {
-        let both = KeyHints {
-            enter: true,
-            tab: true,
-        };
+        let both = KeyHints { tab: true };
         let verbs: Vec<&str> = key_hints(both, &[], true, false, false)
             .into_iter()
             .map(|(_, verb)| Language::English.text(verb))

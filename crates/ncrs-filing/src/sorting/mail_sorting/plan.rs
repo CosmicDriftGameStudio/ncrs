@@ -1,78 +1,52 @@
 //! What a run over a mail source would do. Nothing is fetched or moved here:
 //! the index holds the headers, the text and the hash of every attachment.
 
-use std::cmp::Ordering;
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use ncrs_fs::search::PathFilter;
 use ncrs_index::{
-    ContentHash, DocumentFields, DocumentId, FieldOrigins, Index, KindCatalog, Kinds, MailFacts,
-    MailInFolder, ReviewReason, Rule, RuleId, RuleMail, RuleSpec, RuleStage, SenderAliases,
-    TargetId,
+    ContentHash, DocumentFields, DocumentId, FieldOrigins, Index, MailFacts, MailInFolder,
+    ReviewReason, Rule, RuleId, RuleMail, RuleStage,
 };
-use ncrs_intake::{
-    decide_mail, detect_fields, hash_path, Decision, LocationTransfer, MailSortSource, OnNoText,
-    OnSeveralTargets, OwnNames, PlanInput, Planning, SortSource, SortTarget, Subject, TargetRules,
-    TextState, Words,
-};
+use ncrs_intake::{detect_fields, MailSortSource, PlanInput, Planning, Subject};
 
 use super::{AttachmentRow, MailPlan, MailPlanRow, MailRunAttachment, MailRunEntry};
-use crate::sorting::access::{text, SortingAccess};
-use crate::sorting::plan_run::{PlanError, RowPlace, RowState, Taken};
-use crate::sorting::read_unknown::ReadProblem;
+use crate::sorting::access::SortingAccess;
+use crate::sorting::decider::{Candidate, Decider};
+use crate::sorting::error::SortError;
 use crate::sorting::run::RunPlace;
+use crate::sorting::{ReadProblem, RowPlace, RowState};
 
 /// The folder the attachment names are compared below: the globs of a source
 /// are written for paths.
 const NAMES_ROOT: &str = "attachments";
 
-pub fn plan_mail(access: &SortingAccess, source: &MailSortSource) -> Result<MailPlan, PlanError> {
+pub fn plan_mail(access: &SortingAccess, source: &MailSortSource) -> Result<MailPlan, SortError> {
     plan_mail_with(access, source, None).map(|(plan, _)| plan)
 }
 
-/// A rule that is not stored: planned in the place of `replaces`, or appended to the rules of
-/// `target`, enabled and confirmed.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MailCandidate {
-    pub target: TargetId,
-    pub replaces: Option<RuleId>,
-    pub spec: RuleSpec,
-}
-
-/// [`plan_mail`] with a candidate rule among the stored ones; the id it has in the plan, when
-/// the source files into its target.
+/// [`plan_mail`] with a rule that is not stored; the id it has in the plan,
+/// when the source files into its target.
 pub fn plan_mail_with(
     access: &SortingAccess,
     source: &MailSortSource,
-    candidate: Option<&MailCandidate>,
-) -> Result<(MailPlan, Option<RuleId>), PlanError> {
+    candidate: Option<Candidate<'_>>,
+) -> Result<(MailPlan, Option<RuleId>), SortError> {
     let _work = access.index_work.begin();
-    let filter = PathFilter::new(
-        PathBuf::from(NAMES_ROOT),
-        &source.include,
-        &source.exclude,
-        false,
-    )
-    .map_err(|err| PlanError::Filter(text(err)))?;
-    let mut decider = Decider::new(access, source)?;
-    let candidate_id = candidate.and_then(|tried| decider.put_candidate(tried));
-    let mails = access
-        .with_index(|index| {
-            let mut found = index
-                .mails_in(&source.account, &source.folder)
-                .map_err(text)?;
-            found.retain(|mail| mail.header.gone_since.is_none());
-            found.sort_by(newest_first);
-            Ok(found)
-        })
-        .map_err(PlanError::Index)?;
-    let mut rows = Vec::with_capacity(mails.len());
-    for mail in mails {
-        rows.push(decider.row(mail, &filter).map_err(PlanError::Index)?);
-    }
-    decider.settle_names(&mut rows);
+    let root = PathBuf::from(NAMES_ROOT);
+    let filter = PathFilter::new(root, &source.include, &source.exclude, false)?;
+    let (decider, candidate_id) =
+        Decider::new(access, (PathBuf::new(), false), &source.targets, candidate)?;
+    let mut mails =
+        access.with_index(|index| Ok(index.mails_in(&source.account, &source.folder)?))?;
+    mails.retain(|mail| mail.header.gone_since.is_none());
+    mails.sort_by_key(|mail| std::cmp::Reverse((mail.header.sent_at, mail.place.uid)));
+    let mut rows = mails
+        .into_iter()
+        .map(|mail| row_of(access, source, &decider, &filter, mail))
+        .collect::<Result<Vec<_>, _>>()?;
+    let attachments = rows.iter_mut().flat_map(|row| &mut row.attachments);
+    decider.settle_names(attachments.map(|found| (&mut found.state, Some(found.hash))));
     let plan = MailPlan {
         source: source.clone(),
         waiting: access.waiting(&source.targets),
@@ -81,458 +55,225 @@ pub fn plan_mail_with(
     Ok((plan, candidate_id))
 }
 
-fn has_flag(flags: &str, flag: &str) -> bool {
-    flags.split_whitespace().any(|set| set == flag)
-}
-
-fn newest_first(left: &MailInFolder, right: &MailInFolder) -> Ordering {
-    right
-        .header
-        .sent_at
-        .cmp(&left.header.sent_at)
-        .then(right.place.uid.cmp(&left.place.uid))
-}
-
 /// The rows the user need not look at: the rule runs by itself, and every
 /// attachment is filed to one place (or is there already), or the mail has none
 /// and the rule only moves it. What is uncertain stays for the plan.
 pub fn automatic_entries(plan: &MailPlan) -> Vec<MailRunEntry> {
-    plan.rows
-        .iter()
-        .filter_map(|row| {
-            let rule = row.rule?;
-            if row.rule_mail.stage != RuleStage::Automatic {
-                return None;
-            }
-            let mut attachments = Vec::new();
-            for attachment in &row.attachments {
-                match &attachment.state {
-                    // The stage checked above is the stage of this rule only.
-                    RowState::Place(place) if place.rule != rule => return None,
-                    RowState::Place(place) => attachments.push(MailRunAttachment {
-                        document: attachment.document,
-                        part: attachment.part.clone(),
-                        hash: attachment.hash,
-                        places: vec![RunPlace::from(place)],
-                        on_taken: None,
-                    }),
-                    RowState::AlreadyThere { .. } => {}
-                    _ => return None,
+    let entry_of = |row: &MailPlanRow| {
+        let rule = row.rule?;
+        if row.rule_mail.stage != RuleStage::Automatic {
+            return None;
+        }
+        let mut attachments = Vec::new();
+        for attachment in &row.attachments {
+            match &attachment.state {
+                // The stage checked above is the stage of this rule only.
+                RowState::Place(place) if place.rule == rule => {
+                    attachments.push(MailRunAttachment::new(attachment, RunPlace::from(place)));
                 }
+                RowState::AlreadyThere { .. } => {}
+                _ => return None,
             }
-            let moves = row.rule_mail.move_to_folder.is_some();
-            if attachments.is_empty() && !moves {
-                return None;
-            }
-            Some(MailRunEntry {
-                mail: row.mail,
-                place: row.place.clone(),
-                rule: Some(rule),
-                changed: false,
-                attachments,
-                move_to_folder: row.rule_mail.move_to_folder.clone(),
-            })
+        }
+        let move_to_folder = row.rule_mail.move_to_folder.clone();
+        (!attachments.is_empty() || move_to_folder.is_some()).then(|| MailRunEntry {
+            mail: row.mail,
+            place: row.place.clone(),
+            rule: Some(rule),
+            changed: false,
+            attachments,
+            move_to_folder,
         })
-        .collect()
+    };
+    plan.rows.iter().filter_map(entry_of).collect()
 }
 
-/// What the index knows about one attachment of a mail.
+/// The place below its target that a move writes the attachment to.
+pub(in crate::sorting::mail_sorting) fn written_place(state: &RowState) -> Option<&RowPlace> {
+    match state {
+        RowState::Place(place) | RowState::NameTaken { place, .. } => Some(place),
+        _ => None,
+    }
+}
+
+/// A file a move of the mail would write, or finds in the target already.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlannedFile {
+    /// On disk, with the target folder in front.
+    pub file: PathBuf,
+    /// The same bytes lie there already; nothing is written.
+    pub already_there: bool,
+    /// The target the file lies in: its name and its folder.
+    pub target_name: String,
+    pub target_folder: PathBuf,
+}
+
+/// The files the move of a mail writes by its plan, in the order of its attachments.
+pub fn planned_files<'r>(
+    access: &SortingAccess,
+    attachments: impl IntoIterator<Item = &'r AttachmentRow>,
+) -> Vec<PlannedFile> {
+    let planned = |attachment: &AttachmentRow| {
+        let (target, there) = match &attachment.state {
+            RowState::AlreadyThere { target, path } => (access.target(target)?, Some(path)),
+            state => (access.target(&written_place(state)?.target)?, None),
+        };
+        Some(PlannedFile {
+            file: match there {
+                Some(path) => path.clone(),
+                None => target
+                    .path
+                    .join(&written_place(&attachment.state)?.relative),
+            },
+            already_there: there.is_some(),
+            target_name: target.name,
+            target_folder: target.path,
+        })
+    };
+    attachments.into_iter().filter_map(planned).collect()
+}
+
+fn row_of(
+    access: &SortingAccess,
+    source: &MailSortSource,
+    decider: &Decider,
+    filter: &PathFilter,
+    mail: MailInFolder,
+) -> Result<MailPlanRow, SortError> {
+    let MailInFolder { header, place } = mail;
+    let (mail_text, materials) = access.with_index(|index| {
+        let text = index.document_text(header.id)?.unwrap_or_default();
+        Ok((text, load_material(index, header.id)?))
+    })?;
+    let facts = MailFacts {
+        account: source.account.clone(),
+        folder: source.folder.clone(),
+        from: header.sender,
+        subject: header.subject,
+        attachment_name: None,
+    };
+    let attachments: Vec<AttachmentRow> = materials
+        .into_iter()
+        .filter(|material| admits(filter, &material.row.file_name))
+        .map(|material| decided(access, decider, &facts, material))
+        .collect();
+    let rule_of_text = |(_, rules): &(_, Vec<Rule>)| {
+        let input = PlanInput {
+            text: &mail_text,
+            fields: &DocumentFields::default(),
+            path: None,
+            location: None,
+            mail: Some(&facts),
+            sender_aliases: &decider.words.sender_aliases,
+            manual_fields: &[],
+            kinds: &decider.words.kinds,
+        };
+        match ncrs_intake::plan(rules, &input) {
+            Planning::Plan(filing) => Some(filing.rule),
+            Planning::Review {
+                reason: ReviewReason::UnconfirmedRule | ReviewReason::NoMatchingRule,
+                ..
+            } => None,
+            Planning::Review { rule, .. } => rule,
+        }
+    };
+    let rule = attachments
+        .iter()
+        .find_map(|row| match &row.state {
+            RowState::Place(planned) => Some(planned.rule),
+            _ => None,
+        })
+        .or_else(|| decider.targets.iter().find_map(rule_of_text));
+    let rule_mail = match rule {
+        Some(id) => access.with_index(|index| Ok(index.rule_mail(id)?))?,
+        None => RuleMail::default(),
+    };
+    let has_flag = |flag| header.flags.split_whitespace().any(|set| set == flag);
+    Ok(MailPlanRow {
+        mail: header.id,
+        place,
+        facts,
+        sent_at: header.sent_at,
+        unread: !has_flag("\\Seen"),
+        answered: has_flag("\\Answered"),
+        rule,
+        rule_mail,
+        attachments,
+    })
+}
+
+/// An attachment that is not decided yet, and what the index knows about it.
 struct Material {
-    document: DocumentId,
-    part: String,
-    file_name: String,
-    hash: Option<ContentHash>,
+    row: AttachmentRow,
     text: Option<String>,
     origins: FieldOrigins,
     /// Where the same bytes lie already.
     known_at: Vec<PathBuf>,
 }
 
-struct Decider<'a> {
-    access: &'a SortingAccess,
-    source: &'a MailSortSource,
-    /// What `decide_mail` takes of a source: only its targets count.
-    decided_source: SortSource,
-    targets: Vec<SortTarget>,
-    /// One list per target.
-    rules: Vec<Vec<Rule>>,
-    kinds: Kinds,
-    catalog: Arc<KindCatalog>,
-    sender_aliases: SenderAliases,
+fn load_material(index: &Index, mail: DocumentId) -> Result<Vec<Material>, SortError> {
+    let mut materials = Vec::new();
+    for info in index.attachments_of(mail)? {
+        let hash = index.attachment_hash(info.document)?;
+        let mut known_at = index.duplicate_paths(info.document)?;
+        if let Some(file) = match &hash {
+            Some(found) => index.document_by_hash(found)?,
+            None => None,
+        } {
+            known_at.extend(index.duplicate_paths(file.id)?);
+            known_at.push(file.path);
+        }
+        known_at.retain(|place| place.exists());
+        materials.push(Material {
+            // Without a hash the attachment was never read, whatever text there is.
+            text: match hash {
+                Some(_) => index.document_text(info.document)?,
+                None => None,
+            },
+            origins: index.field_origins(info.document)?,
+            known_at,
+            row: AttachmentRow {
+                document: info.document,
+                part: info.part,
+                file_name: info.file_name,
+                hash: hash.unwrap_or(ContentHash([0; 32])),
+                state: RowState::NotRead(ReadProblem::Unknown),
+            },
+        });
+    }
+    Ok(materials)
 }
 
-impl<'a> Decider<'a> {
-    fn new(access: &'a SortingAccess, source: &'a MailSortSource) -> Result<Self, PlanError> {
-        let targets: Vec<SortTarget> = source
-            .targets
-            .iter()
-            .filter_map(|id| access.target(id))
-            .collect();
-        let (rules, kinds, catalog, sender_aliases) = access
-            .with_index(|index| {
-                let rules = targets
-                    .iter()
-                    .map(|target| index.rules_of(&target.id).map_err(text))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let aliases = index.confirmed_sender_aliases().map_err(text)?;
-                Ok((
-                    rules,
-                    access.kinds(index),
-                    Arc::clone(index.kinds()),
-                    aliases,
-                ))
-            })
-            .map_err(PlanError::Index)?;
-        Ok(Self {
-            access,
-            source,
-            decided_source: SortSource {
-                path: PathBuf::new(),
-                include: String::new(),
-                exclude: String::new(),
-                targets: source.targets.clone(),
-                watch: source.watch,
-                transfer: LocationTransfer::Copy,
-                no_text: OnNoText::Ask,
-                several: OnSeveralTargets::Ask,
-                own_volume: None,
-            },
-            targets,
-            rules,
-            kinds,
-            catalog,
-            sender_aliases,
-        })
-    }
-
-    fn put_candidate(&mut self, candidate: &MailCandidate) -> Option<RuleId> {
-        let at = self
-            .targets
-            .iter()
-            .position(|target| target.id == candidate.target)?;
-        let stored = self.rules.get_mut(at)?;
-        let spec = RuleSpec {
-            confirmed: true,
-            enabled: true,
-            ..candidate.spec.clone()
-        };
-        let (mut rules, id) = crate::rules_work::with_candidate(stored, candidate.replaces, spec);
-        for rule in &mut rules {
-            if rule.id == id {
-                rule.target = candidate.target.clone();
-            }
-        }
-        *stored = rules;
-        Some(id)
-    }
-
-    fn row(&self, mail: MailInFolder, filter: &PathFilter) -> Result<MailPlanRow, String> {
-        let (mail_text, materials) = self
-            .access
-            .with_index(|index| load_material(index, mail.header.id))?;
-        let facts = MailFacts {
-            account: self.source.account.clone(),
-            folder: self.source.folder.clone(),
-            from: mail.header.sender.clone(),
-            subject: mail.header.subject.clone(),
-            attachment_name: None,
-        };
-        let attachments: Vec<AttachmentRow> = materials
-            .into_iter()
-            .filter(|material| admits(filter, &material.file_name))
-            .map(|material| self.attachment(&facts, material))
-            .collect();
-        let rule = match attachments.iter().find_map(|row| match &row.state {
-            RowState::Place(place) => Some(place.rule),
-            _ => None,
-        }) {
-            Some(found) => Some(found),
-            None => self.rule_of_text(&facts, mail_text.as_deref().unwrap_or_default()),
-        };
-        let rule_mail = match rule {
-            Some(id) => self
-                .access
-                .with_index(|index| index.rule_mail(id).map_err(text))?,
-            None => RuleMail::default(),
-        };
-        Ok(MailPlanRow {
-            mail: mail.header.id,
-            place: mail.place,
-            facts,
-            sent_at: mail.header.sent_at,
-            unread: !has_flag(&mail.header.flags, "\\Seen"),
-            answered: has_flag(&mail.header.flags, "\\Answered"),
-            rule,
-            rule_mail,
-            attachments,
-        })
-    }
-
-    fn attachment(&self, mail: &MailFacts, material: Material) -> AttachmentRow {
-        let Some(hash) = material.hash else {
-            return AttachmentRow {
-                document: material.document,
-                part: material.part,
-                file_name: material.file_name,
-                hash: ContentHash([0; 32]),
-                state: RowState::NotRead(ReadProblem::Unknown),
-            };
-        };
-        let state = self.state(mail, &material, hash);
-        AttachmentRow {
-            document: material.document,
-            part: material.part,
-            file_name: material.file_name,
-            hash,
-            state,
-        }
-    }
-
-    fn state(&self, mail: &MailFacts, material: &Material, hash: ContentHash) -> RowState {
-        let Some(body) = material.text.as_deref() else {
-            return RowState::NotRead(ReadProblem::Unknown);
-        };
-        let facts = MailFacts {
-            attachment_name: Some(material.file_name.clone()),
-            ..mail.clone()
-        };
-        let detected = detect_fields(
-            body,
-            &DocumentFields::default(),
-            &self.sender_aliases,
-            &OwnNames {
-                names: &self.access.own.names,
-                ibans: &self.access.own.ibans,
-                tax_ids: &self.access.own.tax_ids,
-            },
-            &self.catalog,
-        );
-        let fields = detected.fill(&DocumentFields::default());
-        let name = Path::new(&material.file_name);
-        let manual = material.origins.manual_fields();
-        let subject = Subject {
-            relative: name,
-            extension: name.extension().and_then(std::ffi::OsStr::to_str),
-            text: if body.trim().is_empty() {
-                TextState::Empty
-            } else {
-                TextState::Text(body)
-            },
-            fields: &fields,
-            origins: &material.origins,
-            manual: &manual,
-            known_at: &material.known_at,
-        };
-        let target_rules: Vec<TargetRules<'_>> = self
-            .targets
-            .iter()
-            .zip(&self.rules)
-            .map(|(target, rules)| TargetRules { target, rules })
-            .collect();
-        let words = Words {
-            kinds: &self.kinds,
-            sender_aliases: &self.sender_aliases,
-        };
-        match decide_mail(
-            &subject,
-            &self.decided_source,
-            &target_rules,
-            &words,
-            &facts,
-        ) {
-            Decision::File(place) => self.placed(place, hash),
-            Decision::Several(places) => self.several(places, hash),
-            Decision::NoRule => RowState::NoRule,
-            Decision::NoText => RowState::NoText,
-            Decision::NotRead => RowState::NotRead(ReadProblem::Unknown),
-            Decision::MissingValue {
-                target,
-                rule,
-                field,
-            } => RowState::MissingValue {
-                target,
-                rule,
-                field,
-            },
-            Decision::BadName { target, rule } => RowState::BadName { target, rule },
-            Decision::AlreadyThere { target, path } => RowState::AlreadyThere { target, path },
-        }
-    }
-
-    /// The rule the text of the mail itself matches; it has no place on disk.
-    fn rule_of_text(&self, facts: &MailFacts, body: &str) -> Option<RuleId> {
-        let fields = DocumentFields::default();
-        let input = PlanInput {
-            text: body,
-            fields: &fields,
-            path: None,
-            mail: Some(facts),
-            location: None,
-            sender_aliases: &self.sender_aliases,
-            manual_fields: &[],
-            kinds: &self.kinds,
-        };
-        self.rules
-            .iter()
-            .find_map(|rules| match ncrs_intake::plan(rules, &input) {
-                Planning::Plan(filing) => Some(filing.rule),
-                Planning::Review {
-                    reason: ReviewReason::UnconfirmedRule | ReviewReason::NoMatchingRule,
-                    ..
-                } => None,
-                Planning::Review { rule, .. } => rule,
-            })
-    }
-
-    fn placed(&self, place: RowPlace, hash: ContentHash) -> RowState {
-        let Some(to) = self.absolute(&place) else {
-            return RowState::NoRule;
-        };
-        match spot(&to, hash) {
-            Spot::Free => RowState::Place(place),
-            Spot::Same => RowState::AlreadyThere {
-                target: place.target,
-                path: to,
-            },
-            Spot::Other => RowState::NameTaken {
-                place,
-                by: Taken::OnDisk,
-            },
-        }
-    }
-
-    /// One taken place leaves the whole attachment to the user, as a run would
-    /// only half file it.
-    fn several(&self, places: Vec<RowPlace>, hash: ContentHash) -> RowState {
-        let mut there = None;
-        let mut open = Vec::new();
-        for place in places {
-            let Some(to) = self.absolute(&place) else {
-                continue;
-            };
-            match spot(&to, hash) {
-                Spot::Free => open.push(place),
-                Spot::Same => there = Some((place.target, to)),
-                Spot::Other => {
-                    return RowState::NameTaken {
-                        place,
-                        by: Taken::OnDisk,
-                    }
-                }
-            }
-        }
-        match (open.len(), there) {
-            (0, Some((target, path))) => RowState::AlreadyThere { target, path },
-            (0, None) => RowState::NoRule,
-            (1, _) => open.pop().map_or(RowState::NoRule, RowState::Place),
-            _ => RowState::Several(open),
-        }
-    }
-
-    fn absolute(&self, place: &RowPlace) -> Option<PathBuf> {
-        let target = self
-            .targets
-            .iter()
-            .find(|target| target.id == place.target)?;
-        Some(target.path.join(&place.relative))
-    }
-
-    /// The first attachment in the plan, newest mail first, gets a name two
-    /// want; the same bytes under the same name are filed once.
-    fn settle_names(&self, rows: &mut [MailPlanRow]) {
-        let mut taken: HashMap<String, ContentHash> = HashMap::new();
-        for attachment in rows.iter_mut().flat_map(|row| row.attachments.iter_mut()) {
-            let places: Vec<RowPlace> = match &attachment.state {
-                RowState::Place(place) => vec![place.clone()],
-                RowState::Several(places) => places.clone(),
-                _ => continue,
-            };
-            let keyed: Vec<(RowPlace, String, PathBuf)> = places
-                .into_iter()
-                .filter_map(|place| {
-                    let to = self.absolute(&place)?;
-                    let key = to.to_string_lossy().to_lowercase();
-                    Some((place, key, to))
-                })
-                .collect();
-            let clash = keyed
-                .iter()
-                .find(|(_, key, _)| taken.contains_key(key))
-                .map(|(place, key, to)| (place.clone(), taken.get(key).copied(), to.clone()));
-            match clash {
-                Some((place, Some(held), to)) if held == attachment.hash => {
-                    attachment.state = RowState::AlreadyThere {
-                        target: place.target,
-                        path: to,
-                    };
-                }
-                Some((place, _, _)) => {
-                    attachment.state = RowState::NameTaken {
-                        place,
-                        by: Taken::InPlan,
-                    };
-                }
-                None => {
-                    for (_, key, _) in keyed {
-                        taken.insert(key, attachment.hash);
-                    }
-                }
-            }
-        }
-    }
+fn decided(
+    access: &SortingAccess,
+    decider: &Decider,
+    mail: &MailFacts,
+    material: Material,
+) -> AttachmentRow {
+    let Material { mut row, .. } = material;
+    let Some(body) = material.text.as_deref() else {
+        return row;
+    };
+    let facts = MailFacts {
+        attachment_name: Some(row.file_name.clone()),
+        ..mail.clone()
+    };
+    let (none, words) = (DocumentFields::default(), &decider.words);
+    let (aliases, catalog) = (&words.sender_aliases, &words.kinds.catalog);
+    let fields = detect_fields(body, &none, aliases, &access.own_names(), catalog).fill(&none);
+    let subject = Subject {
+        relative: Path::new(&row.file_name),
+        text: Some(body),
+        fields: &fields,
+        origins: &material.origins,
+        known_at: &material.known_at,
+        mail: Some(&facts),
+    };
+    (row.state, _) = decider.state(&subject, None, row.hash);
+    row
 }
 
 fn admits(filter: &PathFilter, file_name: &str) -> bool {
     let name = file_name.replace(['/', '\\'], "_");
     filter.admits_file(&Path::new(NAMES_ROOT).join(name))
-}
-
-fn load_material(
-    index: &Index,
-    mail: DocumentId,
-) -> Result<(Option<String>, Vec<Material>), String> {
-    let mail_text = index.document_text(mail).map_err(text)?;
-    let mut materials = Vec::new();
-    for info in index.attachments_of(mail).map_err(text)? {
-        let hash = index.attachment_hash(info.document).map_err(text)?;
-        let mut known_at = index.duplicate_paths(info.document).map_err(text)?;
-        if let Some(file) = match &hash {
-            Some(found) => index.document_by_hash(found).map_err(text)?,
-            None => None,
-        } {
-            known_at.extend(index.duplicate_paths(file.id).map_err(text)?);
-            known_at.push(file.path);
-        }
-        known_at.retain(|place| place.exists());
-        materials.push(Material {
-            document: info.document,
-            part: info.part,
-            file_name: info.file_name,
-            hash,
-            text: index.document_text(info.document).map_err(text)?,
-            origins: index.field_origins(info.document).map_err(text)?,
-            known_at,
-        });
-    }
-    Ok((mail_text, materials))
-}
-
-/// What lies at the place an attachment would go to.
-enum Spot {
-    Free,
-    /// A file with the same content.
-    Same,
-    Other,
-}
-
-fn spot(to: &Path, hash: ContentHash) -> Spot {
-    match std::fs::symlink_metadata(to) {
-        // Anything else than "not there" cannot be told free.
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Spot::Free,
-        Err(_) => Spot::Other,
-        Ok(_) => match hash_path(to) {
-            Ok(there) if there == hash => Spot::Same,
-            _ => Spot::Other,
-        },
-    }
 }

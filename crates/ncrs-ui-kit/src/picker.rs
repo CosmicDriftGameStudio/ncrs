@@ -37,13 +37,7 @@ const ENTER_HINT: [PageHint; 1] = [PageHint {
     verb: Msg::PickerHintChoose,
 }];
 
-impl<M> std::fmt::Debug for Content<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Content")
-            .field("title", &self.title)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(Content<'a, M>, title);
 
 /// The frame around the field and the rows.
 pub fn frame<'a, M: Clone + 'a>(

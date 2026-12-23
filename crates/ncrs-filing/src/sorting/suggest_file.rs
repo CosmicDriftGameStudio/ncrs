@@ -1,20 +1,21 @@
 //! One rule for one file no rule takes: the condition rests on what the file
 //! shows and the pattern on what the target does with documents like it.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use ncrs_ai::{ChatModel, ContextDocument};
-use ncrs_index::{Condition, ConditionKind, RuleConditions, TargetId};
-use ncrs_intake::{canonical_path, Decision, SortSource};
+use ncrs_ai::{AiError, ChatModel, ContextDocument};
+use ncrs_index::{ConditionKind, RuleConditions, RuleSpec, TargetId};
+use ncrs_intake::{canonical_path, SortSource};
 
 use super::access::SortingAccess;
-use super::suggest::{ModelNote, RuleForFile, SuggestError, Suggested};
+use super::error::SortError;
+use super::suggest::{Asked, RuleForFile, Suggested};
 use super::suggest_material::{
-    candidate, load, sender_is_firm, slashed, word_condition, Doc, Material, WordIndex,
+    candidate, condition, go_on, load, sender_is_firm, slashed, Doc, Home, Material, WordIndex,
 };
 use super::suggest_scheme::first_new;
-use crate::reading_support::is_stopped;
+use super::RowState;
 
 /// The documents of the target the model sees.
 const CONTEXT_DOCUMENTS: usize = 12;
@@ -29,95 +30,68 @@ pub fn suggest_rule_for(
     source: &SortSource,
     path: &Path,
     stop: Option<&AtomicBool>,
-) -> Result<RuleForFile, SuggestError> {
-    let target = source
-        .targets
-        .iter()
+) -> Result<RuleForFile, SortError> {
+    let mut targets = source.targets.iter();
+    let target = targets
         .find(|id| access.target(id).is_some())
-        .cloned()
-        .ok_or(SuggestError::NoSource)?;
-    let Some(material) = load(access, &target, stop)? else {
-        return Err(SuggestError::Stopped);
-    };
+        .ok_or(SortError::NoSource)?;
+    let material = load(access, target, stop)?;
     let spelled = spelled_path(path);
-    let at = material
-        .docs
-        .iter()
-        .position(|doc| doc.path == spelled || doc.path == path)
-        .ok_or(SuggestError::NotKnown)?;
-    let doc = material.docs.get(at).ok_or(SuggestError::NotKnown)?;
+    let mut docs = material.docs.iter().enumerate();
+    let (at, doc) = docs
+        .find(|(_, doc)| doc.path == spelled || doc.path == path)
+        .ok_or(SortError::NotKnown)?;
     if doc.text.trim().is_empty() {
-        return Err(SuggestError::NoText);
+        return Err(SortError::NoText);
     }
-    let words = WordIndex::of(&material.docs);
-    let conditions = conditions_for(&material, &words, at, doc);
+    let conditions = conditions_for(&material, at, doc);
 
-    let mut note = ModelNote::NotAvailable;
-    let mut patterns = Vec::new();
-    if let Some(asked) = model {
-        match model_pattern(asked, &material, doc) {
-            Ok(pattern) => {
-                note = ModelNote::Used;
-                patterns.extend(pattern);
-            }
-            Err(error) => note = ModelNote::Failed(error),
-        }
-    }
+    let mut asked = Asked::new(model);
+    let mut patterns = Vec::from_iter(asked.ask(|chat| model_pattern(chat, &material, doc)));
     patterns.extend(fallback_patterns(&material, doc));
 
     for pattern in &patterns {
-        for condition in &conditions {
-            if is_stopped(stop) {
-                return Err(SuggestError::Stopped);
-            }
-            if let Some(found) = try_rule(access, &material, &target, doc, condition, pattern)? {
+        for tried_conditions in &conditions {
+            go_on(stop)?;
+            if let Some((rule, also)) =
+                try_rule(access, &material, target, doc, tried_conditions, pattern)?
+            {
                 return Ok(RuleForFile {
-                    target,
-                    rule: found.0,
+                    target: target.clone(),
+                    rule,
                     fields: doc.fields.clone(),
-                    also: found.1,
-                    model: note,
+                    also,
+                    model: asked.note,
                 });
             }
         }
     }
-    Err(SuggestError::NoPattern)
+    Err(SortError::NoPattern)
 }
 
 /// The path the way the index spells it: the folder resolved, the name kept.
-fn spelled_path(path: &Path) -> std::path::PathBuf {
-    match (path.parent(), path.file_name()) {
-        (Some(parent), Some(name)) => canonical_path(parent)
-            .map(|folder| folder.join(name))
-            .unwrap_or_else(|_| path.to_path_buf()),
+fn spelled_path(path: &Path) -> PathBuf {
+    let resolved = path.parent().and_then(|parent| canonical_path(parent).ok());
+    match (resolved, path.file_name()) {
+        (Some(folder), Some(name)) => folder.join(name),
         _ => path.to_path_buf(),
     }
 }
 
 /// The conditions to try, best first: the sender when no model read it, then
 /// the words of the file the other documents have least.
-fn conditions_for(
-    material: &Material,
-    words: &WordIndex,
-    at: usize,
-    doc: &Doc,
-) -> Vec<RuleConditions> {
-    let mut list = Vec::new();
-    if let (true, Some(sender)) = (sender_is_firm(doc), doc.fields.sender.as_deref()) {
-        list.push(RuleConditions::all_of(vec![Condition::new(
-            ConditionKind::Sender,
-            sender,
-        )]));
-    }
+fn conditions_for(material: &Material, at: usize, doc: &Doc) -> Vec<RuleConditions> {
+    let named = doc.fields.sender.as_deref();
+    let sender = named.filter(|_| sender_is_firm(doc));
     let others: Vec<usize> = (0..material.docs.len())
         .filter(|&other| other != at)
         .collect();
-    list.extend(
-        words
-            .words_of_group(&[at], &others)
-            .iter()
-            .map(|word| word_condition(word)),
-    );
+    let rare_words = WordIndex::of(&material.docs).words_of_group(&[at], &others);
+    let words = rare_words
+        .iter()
+        .map(|word| condition(ConditionKind::Word, word));
+    let mut list = Vec::from_iter(sender.map(|name| condition(ConditionKind::Sender, name)));
+    list.extend(words);
     list
 }
 
@@ -132,7 +106,7 @@ fn fallback_patterns(material: &Material, doc: &Doc) -> Vec<String> {
     let sibling = material
         .docs
         .iter()
-        .filter(|other| other.home == super::suggest_material::Home::Target)
+        .filter(|other| other.home == Home::Target)
         .find(|other| same_sender(other) || same_kind(other));
     if let Some(folder) = sibling.and_then(|other| other.relative.components().next()) {
         if let Some(name) = folder.as_os_str().to_str() {
@@ -158,25 +132,21 @@ fn model_pattern(
     model: &dyn ChatModel,
     material: &Material,
     doc: &Doc,
-) -> Result<Option<String>, String> {
-    let description = description_of(doc);
+) -> Result<Option<String>, AiError> {
     let context: Vec<ContextDocument> = material
         .docs
         .iter()
-        .filter(|other| other.home == super::suggest_material::Home::Target)
+        .filter(|other| other.home == Home::Target)
         .take(CONTEXT_DOCUMENTS)
-        .map(|other| ContextDocument {
-            fields: other.fields.clone(),
-            folder: other
-                .relative
-                .parent()
-                .map(slashed)
-                .filter(|folder| !folder.is_empty()),
+        .map(|other| {
+            let folder = other.relative.parent().map(slashed);
+            ContextDocument {
+                fields: other.fields.clone(),
+                folder: folder.filter(|path| !path.is_empty()),
+            }
         })
         .collect();
-    let spec = model
-        .generate_rule(&description, &context, &material.kinds)
-        .map_err(|error| error.to_string())?;
+    let spec = model.generate_rule(&description_of(doc), &context, &material.words.kinds)?;
     Ok(Some(spec.filing_pattern).filter(|pattern| !pattern.trim().is_empty()))
 }
 
@@ -200,48 +170,41 @@ fn try_rule(
     doc: &Doc,
     conditions: &RuleConditions,
     pattern: &str,
-) -> Result<Option<(Suggested, Vec<std::path::PathBuf>)>, SuggestError> {
-    let name = doc
-        .fields
-        .sender
-        .clone()
-        .or_else(|| doc.fields.kind.clone())
-        .or_else(|| {
-            doc.path
-                .file_stem()
-                .map(|stem| stem.to_string_lossy().into_owned())
-        })
-        .unwrap_or_default();
+) -> Result<Option<(Suggested, Vec<PathBuf>)>, SortError> {
+    let fields = &doc.fields;
+    let name = match fields.sender.as_ref().or(fields.kind.as_ref()) {
+        Some(name) => name.clone(),
+        None => {
+            let stem = doc.path.file_stem().unwrap_or_default();
+            stem.to_string_lossy().into_owned()
+        }
+    };
     let rule = candidate(target, &name, conditions.clone(), pattern);
     let rules = std::slice::from_ref(&rule);
-    let Decision::File(place) = material.decide(doc, rules) else {
+    let RowState::Place(place) = material.decide(doc, rules, None) else {
         return Ok(None);
     };
-    let mut also = Vec::new();
-    let mut filed: usize = 1;
-    for other in &material.docs {
-        if other.hash == doc.hash {
-            continue;
-        }
-        if matches!(material.decide(other, rules), Decision::File(_)) {
-            filed += 1;
-            if !material.is_covered(other) {
-                also.push(other.path.clone());
-            }
-        }
-    }
+    let filed: Vec<&Doc> = material
+        .docs
+        .iter()
+        .filter(|other| other.hash != doc.hash)
+        .filter(|other| matches!(material.decide(other, rules, None), RowState::Place(_)))
+        .collect();
+    let also: Vec<PathBuf> = filed
+        .iter()
+        .filter(|other| !material.is_covered(other))
+        .map(|other| other.path.clone())
+        .collect();
     let suggested = Suggested {
         name,
-        spec: ncrs_index::RuleSpec {
+        spec: RuleSpec {
             confirmed: false,
             ..rule.spec
         },
         example: Some(slashed(&place.relative)),
-        files: filed,
+        files: filed.len() + 1,
         group_documents: 1,
-        elsewhere: u32::try_from(filed - 1 - also.len()).unwrap_or(0),
+        elsewhere: u32::try_from(filed.len() - also.len()).unwrap_or(0),
     };
-    Ok(first_new(access, target, vec![(suggested, Vec::new())], 0)
-        .map_err(SuggestError::Index)?
-        .map(|(not_dismissed, _)| (not_dismissed, also)))
+    first_new(access, target, vec![(suggested, also)], 0)
 }

@@ -1,15 +1,16 @@
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-use rusqlite::{params, Connection, OptionalExtension as _};
+use rusqlite::{params, Connection, Row};
 
 use crate::condition_store::{read_conditions, replace_conditions, require_compilable_regexes};
 use crate::error::IndexError;
 use crate::index::Index;
 use crate::model::{
-    corrupt, Combinator, Condition, Rule, RuleConditions, RuleId, RuleOrigin, RuleSpec, TargetId,
+    corrupt, Condition, Rule, RuleConditions, RuleId, RuleOrigin, RuleSpec, TargetId,
 };
 use crate::names::{name_id, optional_kind_id, NameTable};
+use crate::rows::{first_column, Rows as _};
 
 const RULE_COLUMNS: &str = "SELECT r.id, r.combinator,
         r.extract_number, r.extract_date, r.extract_amount, k.name,
@@ -17,65 +18,30 @@ const RULE_COLUMNS: &str = "SELECT r.id, r.combinator,
     FROM rule r
     LEFT JOIN document_kind k ON k.id = r.kind_id";
 
-struct RuleRow {
-    id: i64,
-    combinator: String,
-    extract_number: Option<String>,
-    extract_date: Option<String>,
-    extract_amount: Option<String>,
-    kind: Option<String>,
-    filing_pattern: String,
-    confirmed: bool,
-    enabled: bool,
-    position: i64,
-    origin: String,
-    name: Option<String>,
-    target: String,
-}
-
-impl RuleRow {
-    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
-            id: row.get(0)?,
-            combinator: row.get(1)?,
+/// Without conditions and tags, which `Index::complete_rule` adds.
+fn read_rule(row: &Row<'_>) -> Result<Rule, IndexError> {
+    let target: String = row.get(12)?;
+    Ok(Rule {
+        id: row.get(0)?,
+        position: row.get(9)?,
+        origin: row.get(10)?,
+        target: TargetId::new(&target).ok_or_else(|| corrupt("rule.target", &target))?,
+        spec: RuleSpec {
+            name: row.get(11)?,
+            conditions: RuleConditions {
+                combinator: row.get(1)?,
+                list: Vec::new(),
+            },
             extract_number: row.get(2)?,
             extract_date: row.get(3)?,
             extract_amount: row.get(4)?,
             kind: row.get(5)?,
+            tags: BTreeSet::new(),
             filing_pattern: row.get(6)?,
             confirmed: row.get(7)?,
             enabled: row.get(8)?,
-            position: row.get(9)?,
-            origin: row.get(10)?,
-            name: row.get(11)?,
-            target: row.get(12)?,
-        })
-    }
-
-    fn into_rule(self, list: Vec<Condition>, tags: BTreeSet<String>) -> Result<Rule, IndexError> {
-        Ok(Rule {
-            id: RuleId::new(self.id),
-            position: self.position,
-            origin: RuleOrigin::parse(&self.origin)?,
-            target: TargetId::new(&self.target)
-                .ok_or_else(|| corrupt("rule.target", &self.target))?,
-            spec: RuleSpec {
-                name: self.name,
-                conditions: RuleConditions {
-                    combinator: Combinator::parse(&self.combinator)?,
-                    list,
-                },
-                extract_number: self.extract_number,
-                extract_date: self.extract_date,
-                extract_amount: self.extract_amount,
-                kind: self.kind,
-                tags,
-                filing_pattern: self.filing_pattern,
-                confirmed: self.confirmed,
-                enabled: self.enabled,
-            },
-        })
-    }
+        },
+    })
 }
 
 fn require_condition(spec: &RuleSpec) -> Result<(), IndexError> {
@@ -126,7 +92,7 @@ impl Index {
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
                  (SELECT COALESCE(MAX(position), 0) + 1 FROM rule))",
             params![
-                spec.conditions.combinator.as_str(),
+                spec.conditions.combinator,
                 spec.extract_number,
                 spec.extract_date,
                 spec.extract_amount,
@@ -134,7 +100,7 @@ impl Index {
                 spec.filing_pattern,
                 spec.confirmed,
                 spec.enabled,
-                origin.as_str(),
+                origin,
                 spec.name
                     .as_deref()
                     .map(str::trim)
@@ -150,20 +116,12 @@ impl Index {
     }
 
     pub fn rule(&self, id: RuleId) -> Result<Option<Rule>, IndexError> {
-        let Some(row) = self
-            .connection()
-            .query_row(
-                &format!("{RULE_COLUMNS} WHERE r.id = ?1"),
-                [id.get()],
-                RuleRow::read,
-            )
-            .optional()?
-        else {
-            return Ok(None);
-        };
-        let list = self.rule_conditions(row.id)?;
-        let tags = self.rule_tags(row.id)?;
-        row.into_rule(list, tags).map(Some)
+        let rule = self.connection().first(
+            &format!("{RULE_COLUMNS} WHERE r.id = ?1"),
+            [id.get()],
+            read_rule,
+        )?;
+        rule.map(|bare| self.complete_rule(bare)).transpose()
     }
 
     /// Of all targets, in evaluation order: by position, then id.
@@ -181,19 +139,21 @@ impl Index {
         filter: &str,
         values: impl rusqlite::Params,
     ) -> Result<Vec<Rule>, IndexError> {
-        let mut statement = self.connection().prepare(&format!(
-            "{RULE_COLUMNS} {filter} ORDER BY r.position, r.id"
-        ))?;
-        let rows = statement
-            .query_map(values, RuleRow::read)?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(|row| {
-                let list = self.rule_conditions(row.id)?;
-                let tags = self.rule_tags(row.id)?;
-                row.into_rule(list, tags)
-            })
+        let rules: Vec<Rule> = self.connection().list(
+            &format!("{RULE_COLUMNS} {filter} ORDER BY r.position, r.id"),
+            values,
+            read_rule,
+        )?;
+        rules
+            .into_iter()
+            .map(|rule| self.complete_rule(rule))
             .collect()
+    }
+
+    fn complete_rule(&self, mut rule: Rule) -> Result<Rule, IndexError> {
+        rule.spec.conditions.list = read_conditions(self.connection(), rule.id.get())?;
+        rule.spec.tags = self.rule_tags(rule.id)?;
+        Ok(rule)
     }
 
     pub fn update_rule(&mut self, id: RuleId, spec: &RuleSpec) -> Result<(), IndexError> {
@@ -208,7 +168,7 @@ impl Index {
              WHERE id = ?1",
             params![
                 id.get(),
-                spec.conditions.combinator.as_str(),
+                spec.conditions.combinator,
                 spec.extract_number,
                 spec.extract_date,
                 spec.extract_amount,
@@ -240,20 +200,19 @@ impl Index {
     /// the order of the other targets does not change.
     pub fn move_rule(&mut self, id: RuleId, to_index: usize) -> Result<(), IndexError> {
         let tx = self.conn_mut().transaction()?;
-        let target: String = tx
-            .query_row("SELECT target FROM rule WHERE id = ?1", [id.get()], |row| {
-                row.get(0)
-            })
-            .optional()?
+        let target = tx
+            .first(
+                "SELECT target FROM rule WHERE id = ?1",
+                [id.get()],
+                first_column::<String>,
+            )?
             .ok_or(IndexError::RuleNotFound(id))?;
-        let (mut ids, slots): (Vec<i64>, Vec<i64>) = tx
-            .prepare("SELECT id, position FROM rule WHERE target = ?1 ORDER BY position, id")?
-            .query_map([&target], |row| {
-                Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?))
-            })?
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .unzip();
+        let ordered: Vec<(i64, i64)> = tx.list(
+            "SELECT id, position FROM rule WHERE target = ?1 ORDER BY position, id",
+            [&target],
+            |row| Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?)),
+        )?;
+        let (mut ids, slots): (Vec<i64>, Vec<i64>) = ordered.into_iter().unzip();
         let Some(from) = ids.iter().position(|&existing| existing == id.get()) else {
             return Err(IndexError::RuleNotFound(id));
         };
@@ -282,7 +241,7 @@ impl Index {
     /// run moved or copied by it and did not take back, also when an undo had to
     /// leave the file. Rules without hits are absent.
     pub fn rule_hits(&self) -> Result<HashMap<RuleId, u64>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT rule_id, COUNT(DISTINCT document_id) FROM (
                  SELECT rule_id, document_id FROM document_field_origin
                  WHERE origin = 'rule' AND rule_id IS NOT NULL
@@ -291,16 +250,12 @@ impl Index {
                  WHERE state IN ('moved', 'undo_skipped')
                      AND rule_id IS NOT NULL AND document_id IS NOT NULL
              ) GROUP BY rule_id",
-        )?;
-        let hits = statement
-            .query_map([], |row| {
-                Ok((
-                    RuleId::new(row.get::<_, i64>(0)?),
-                    u64::try_from(row.get::<_, i64>(1)?).unwrap_or(u64::MAX),
-                ))
-            })?
-            .collect::<Result<HashMap<_, _>, _>>()?;
-        Ok(hits)
+            [],
+            |row| {
+                let hits = u64::try_from(row.get::<_, i64>(1)?).unwrap_or(u64::MAX);
+                Ok::<_, rusqlite::Error>((row.get(0)?, hits))
+            },
+        )
     }
 
     /// Whether a rule was there to delete.
@@ -316,11 +271,12 @@ impl Index {
     /// there already.
     pub fn set_rule_target(&mut self, id: RuleId, target: &TargetId) -> Result<(), IndexError> {
         let tx = self.conn_mut().transaction()?;
-        let current: String = tx
-            .query_row("SELECT target FROM rule WHERE id = ?1", [id.get()], |row| {
-                row.get(0)
-            })
-            .optional()?
+        let current = tx
+            .first(
+                "SELECT target FROM rule WHERE id = ?1",
+                [id.get()],
+                first_column::<String>,
+            )?
             .ok_or(IndexError::RuleNotFound(id))?;
         if current != target.as_str() {
             tx.execute(
@@ -342,19 +298,13 @@ impl Index {
         Ok(deleted)
     }
 
-    fn rule_conditions(&self, id: i64) -> Result<Vec<Condition>, IndexError> {
-        read_conditions(self.connection(), id)
-    }
-
-    fn rule_tags(&self, id: i64) -> Result<BTreeSet<String>, IndexError> {
-        let mut statement = self.connection().prepare(
+    fn rule_tags(&self, id: RuleId) -> Result<BTreeSet<String>, IndexError> {
+        self.connection().list(
             "SELECT t.name FROM rule_tag rt JOIN tag t ON t.id = rt.tag_id
              WHERE rt.rule_id = ?1",
-        )?;
-        let tags = statement
-            .query_map([id], |row| row.get(0))?
-            .collect::<Result<BTreeSet<String>, _>>()?;
-        Ok(tags)
+            [id.get()],
+            first_column::<String>,
+        )
     }
 }
 

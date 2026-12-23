@@ -10,9 +10,7 @@ use crate::git_state::RunOutcome;
 use crate::info_card::{card_note, card_text, dot_line, info_card, key_row};
 use crate::kit::Check;
 use crate::palette::{Palette, ThemePreset};
-use crate::size_row::{
-    size_row_ext, size_row_header, CheckTone, SizeRow, SizeRowExt, SizeRowHeader,
-};
+use crate::size_row::{size_row_ext, CheckTone, SizeRow, SizeRowExt};
 use crate::theme;
 
 type Cell<'a> = Element<'a, ()>;
@@ -92,17 +90,6 @@ fn the_size_row_has_check_chip_gone_look_and_button() {
         on_press: None,
         on_toggle: None,
     };
-    let header: Cell<'_> = size_row_header(
-        SizeRowHeader {
-            bar: "SIZE".to_owned(),
-            name: "FOLDER".to_owned(),
-            reason: "WHAT IT IS".to_owned(),
-            check: Some("CHECK".to_owned()),
-            size: "USED".to_owned(),
-            action_column: true,
-        },
-        &p,
-    );
     let checked = size_row_ext(
         plain("Rust build ncrs-1", 0.9),
         SizeRowExt {
@@ -140,6 +127,6 @@ fn the_size_row_has_check_chip_gone_look_and_button() {
     matches_picture(
         "platz-size-row-ext",
         Size::new(1100.0, 220.0),
-        column![header, checked, gone, skipped].into(),
+        column![checked, gone, skipped].into(),
     );
 }

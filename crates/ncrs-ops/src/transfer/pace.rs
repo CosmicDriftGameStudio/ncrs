@@ -3,6 +3,8 @@
 
 use std::time::{Duration, Instant};
 
+use ncrs_fs::transfer::Tick;
+
 /// Nothing is said about speed before the transfer has run this long.
 const WARM_UP: Duration = Duration::from_secs(2);
 
@@ -22,6 +24,39 @@ pub struct Pace {
     last_bytes: u64,
     /// Bytes per second, smoothed.
     rate: Option<f64>,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Self::start(Instant::now())
+    }
+}
+
+/// How far the running job has got: a transfer in all its rows, or the write of
+/// an archive.
+#[derive(Debug, Default)]
+pub struct Meter {
+    /// The latest tick of the row that runs.
+    pub tick: Tick,
+    pub pace: Pace,
+    /// Bytes of the rows that are done.
+    pub bytes_before: u64,
+}
+
+impl Meter {
+    /// How many bytes are written, in all rows.
+    pub fn bytes_done(&self) -> u64 {
+        self.bytes_before + self.tick.bytes_done
+    }
+
+    pub fn note(&mut self, tick: &Tick, now: Instant) {
+        self.tick = tick.clone();
+        self.pace.observe(self.bytes_done(), now);
+    }
+
+    pub fn row_is_done(&mut self) {
+        self.bytes_before += std::mem::take(&mut self.tick.bytes_done);
+    }
 }
 
 impl Pace {

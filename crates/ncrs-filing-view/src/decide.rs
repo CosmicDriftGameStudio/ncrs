@@ -8,14 +8,15 @@ use std::sync::Arc;
 use iced::Task;
 use ncrs_filing::chat_work::ReadProgress;
 use ncrs_filing::sorting::{
-    open_questions, plan, PlanError, PlanFiles, PlanRequest, Question, QuestionKind, ReadUnknown,
-    RowState, SortingAccess, TargetState, WaitReason,
+    open_questions, plan, PlanFiles, PlanRequest, Question, QuestionKind, ReadUnknown, RowState,
+    SortError, SortingAccess, TargetState, WaitReason,
 };
-use ncrs_i18n::{Language, Msg};
+use ncrs_i18n::Language;
 use ncrs_index::{RuleId, TargetId};
 use ncrs_intake::{canonical_path, SortSource, SortTarget};
 
 use crate::message::Message;
+use crate::run::error_text;
 use crate::state::{Row, Session};
 
 /// One plan, or the open questions of a watched source as rows.
@@ -50,7 +51,7 @@ pub fn decide(
             tokio::task::spawn_blocking(move || {
                 if once {
                     decide_once(&access, &source, read, &progress, &stop)
-                        .map_err(|err| plan_error_text(lang, &err))
+                        .map_err(|err| error_text(lang, &access, &err))
                 } else {
                     decide_questions(&access, &source)
                 }
@@ -87,7 +88,7 @@ pub fn decide_once(
     read: bool,
     progress: &ReadProgress,
     stop: &AtomicBool,
-) -> Result<Decided, PlanError> {
+) -> Result<Decided, SortError> {
     let request = PlanRequest {
         source: source.clone(),
         files: PlanFiles::All,
@@ -99,7 +100,7 @@ pub fn decide_once(
     };
     let plan = plan(access, &request, progress, Some(stop))?;
     let rows = plan.rows.into_iter().map(Row::from).collect();
-    decided(access, rows, plan.waiting).map_err(PlanError::Index)
+    decided(access, rows, plan.waiting).map_err(SortError::Failed)
 }
 
 pub fn decide_questions(access: &SortingAccess, source: &SortSource) -> Result<Decided, String> {
@@ -135,13 +136,5 @@ fn question_row(root: &Path, question: Question) -> Row {
             QuestionKind::SeveralTargets(places) if places.is_empty() => RowState::NoRule,
             QuestionKind::SeveralTargets(places) => RowState::Several(places),
         },
-    }
-}
-
-pub fn plan_error_text(lang: Language, err: &PlanError) -> String {
-    match err {
-        PlanError::Source(_) => lang.text(Msg::FilingViewErrorSource).to_owned(),
-        PlanError::Filter(reason) | PlanError::Index(reason) => reason.clone(),
-        PlanError::Stopped => String::new(),
     }
 }

@@ -476,9 +476,6 @@ fn the_project_of_a_build_folder_is_named() {
 }
 
 #[test]
-fn every_catalog_kind_says_what_makes_it_again() {
-    assert_eq!(CatalogId::CargoTarget.regenerated_by(), "cargo build");
-    assert_eq!(CatalogId::CargoTargetHome.regenerated_by(), "cargo build");
-    assert_eq!(CatalogId::Yarn.regenerated_by(), "yarn install");
+fn the_stale_node_modules_have_a_name_of_their_own() {
     assert_eq!(CatalogId::NodeModulesStale.name(), "node-modules-stale");
 }

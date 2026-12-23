@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 
 use crate::error::IndexError;
 use crate::index::Index;
+use crate::rows::{first_column, Rows as _};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailAccountStats {
@@ -84,44 +85,39 @@ impl Index {
 
     /// The folders last saved for `account`, each as the server's name and the name to show.
     pub fn mail_server_folders(&self, account: &str) -> Result<Vec<(String, String)>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT name, label FROM mail_server_folder WHERE account = ?1 ORDER BY name",
-        )?;
-        let folders = statement
-            .query_map([account], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(folders)
+            [account],
+            |row| Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?)),
+        )
     }
 
     fn mail_folder_stats(&self, account: &str) -> Result<Vec<MailFolderStat>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT f.name, f.label, (
                  SELECT COUNT(DISTINCT l.document_id) FROM mail_location l
                  JOIN mail_header h ON h.document_id = l.document_id
                  WHERE l.account = f.account AND l.folder = f.name AND h.gone_since IS NULL)
              FROM mail_server_folder f WHERE f.account = ?1 ORDER BY f.label COLLATE NOCASE",
-        )?;
-        let folders = statement
-            .query_map([account], |row| {
-                Ok(MailFolderStat {
+            [account],
+            |row| {
+                Ok::<_, rusqlite::Error>(MailFolderStat {
                     name: row.get(0)?,
                     label: row.get(1)?,
                     mails: non_negative(row.get::<_, i64>(2)?),
                 })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(folders)
+            },
+        )
     }
 
     /// One entry per account the index holds mail or a sync state of, by account name.
     pub fn mail_account_stats(&self) -> Result<Vec<MailAccountStats>, IndexError> {
-        let mut statement = self.connection().prepare(
+        let accounts: Vec<String> = self.connection().list(
             "SELECT account FROM mail_header UNION SELECT account FROM mail_sync_state
              ORDER BY account",
+            [],
+            first_column,
         )?;
-        let accounts = statement
-            .query_map([], |row| row.get::<_, String>(0))?
-            .collect::<Result<Vec<_>, _>>()?;
         let mut stats = Vec::new();
         for account_id in accounts {
             let account = account_id.as_str();

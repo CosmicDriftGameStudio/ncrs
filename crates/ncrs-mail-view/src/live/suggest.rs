@@ -37,7 +37,7 @@ pub fn suggest(
             else {
                 continue;
             };
-            let files = planned_files(access, &row);
+            let files = planned_files(access, &row.attachments);
             suggestions.push(FilingSuggestion {
                 mail: row.mail,
                 rule,

@@ -6,10 +6,10 @@ use iced::widget::{container, stack, Column, Row, Space};
 use iced::{alignment, Color, Element, Length, Size};
 use ncrs_config::palette::Palette;
 use ncrs_filing::sorting::{
-    MailDecided, MailExample, MailMisfit, MailSuggestion, MailSuggestions, MisfitReason,
+    MailExample, MailMisfit, MailSuggestion, MailSuggestions, MisfitReason,
 };
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{Combinator, ConditionKind, KindCatalog, TargetId};
+use ncrs_index::{Combinator, ConditionKind, KindCatalog, MailSuggestionRecord, TargetId};
 use ncrs_ui_kit::color_chip::color_chip;
 use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, GAP_M, GAP_S, GAP_XS};
@@ -135,10 +135,7 @@ pub fn dialog<'a>(
     let main = frame
         .buttons(buttons)
         .on_close(send(SuggestMessage::Close))
-        .hints(KeyHints {
-            enter: true,
-            tab: false,
-        })
+        .hints(KeyHints { tab: false })
         .page_hints(if state.mail_tab == MailTab::New {
             NEW_TAB_HINTS
         } else {
@@ -591,7 +588,7 @@ fn why<'a>(
 /// One taken rule: name, account chip and the day it was taken.
 fn taken_entry<'a>(
     state: &Suggest,
-    decided: &MailDecided,
+    decided: &MailSuggestionRecord,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
@@ -618,7 +615,7 @@ fn taken_entry<'a>(
 fn taken_list<'a>(
     mut body: Column<'a, Message>,
     state: &Suggest,
-    taken: &[MailDecided],
+    taken: &[MailSuggestionRecord],
     lang: Language,
     palette: &Palette,
 ) -> Column<'a, Message> {
@@ -638,7 +635,7 @@ fn taken_list<'a>(
 fn dismissed_entry<'a>(
     state: &Suggest,
     at: usize,
-    decided: &MailDecided,
+    decided: &MailSuggestionRecord,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
@@ -680,7 +677,7 @@ fn dismissed_entry<'a>(
 fn dismissed_list<'a>(
     mut body: Column<'a, Message>,
     state: &Suggest,
-    dismissed: &[MailDecided],
+    dismissed: &[MailSuggestionRecord],
     lang: Language,
     palette: &Palette,
 ) -> Column<'a, Message> {

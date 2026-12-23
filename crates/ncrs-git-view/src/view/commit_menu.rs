@@ -5,8 +5,8 @@ use iced::widget::column;
 use iced::{Element, Point};
 use ncrs_git::ResetMode;
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::frame::{DialogSize, Frame};
-use ncrs_ui_kit::kit::{button, dim, enter_button, error_line, paragraph, text_field, Tone};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
+use ncrs_ui_kit::kit::{dim, error_line, paragraph, text_field, Tone};
 use ncrs_ui_kit::page::question::Question as Buttons;
 use ncrs_ui_kit::popup_menu::{MenuRow, PopupEntry};
 use ncrs_ui_kit::theme::{size, spacing};
@@ -220,20 +220,15 @@ pub fn tag_dialog<'a>(draft: &'a TagDraft, ctx: ViewCtx<'a>) -> Element<'a, Mess
         lang,
         palette,
     )
-    .buttons(vec![
-        button(
-            lang.text(Msg::GitViewDialogCancel),
-            Some(Message::CloseDialog),
-            Tone::Secondary,
-            palette,
-        ),
-        enter_button(
+    .ask(
+        Msg::GitViewDialogCancel,
+        Message::CloseDialog,
+        (
             lang.text(Msg::GitViewTagCreate),
             ready.then_some(Message::CreateTag),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(Message::CloseDialog)
+        EnterKey::Cap,
+    )
     .into_element()
 }

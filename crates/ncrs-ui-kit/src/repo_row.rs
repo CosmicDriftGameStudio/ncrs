@@ -139,13 +139,7 @@ pub struct RepoRow<'a, M> {
     pub actions: Option<Element<'a, M>>,
 }
 
-impl<M> std::fmt::Debug for RepoRow<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RepoRow")
-            .field("name", &self.name)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(RepoRow<'a, M>, name);
 
 /// The chips of the standing column: behind, ahead, or up to date when neither.
 /// A count of zero draws nothing.
@@ -236,21 +230,11 @@ fn text_room(width: f32) -> f32 {
 }
 
 /// The column head. `on_toggle_all` is the click on the checkbox over the rows.
-pub fn repo_header<'a, M: Clone + 'a>(
-    columns: RepoColumns,
-    lang: Language,
-    palette: &Palette,
-    all: Check,
-    on_toggle_all: Option<M>,
-) -> Element<'a, M> {
-    repo_header_titled(columns, lang, palette, all, on_toggle_all, None, None)
-}
-
-/// [`repo_header`] with a title over the last column, which holds what the
-/// caller puts in `RepoRow::actions`. With `grips` the edge of each column
-/// that can be dragged is a line with a strip over it: the name at its right
-/// edge, the columns after the location at their left edge, the sides the
-/// location takes what they give.
+/// `actions_title` stands over the last column, which holds what the caller puts
+/// in `RepoRow::actions`. With `grips` the edge of each column that can be
+/// dragged is a line with a strip over it: the name at its right edge, the
+/// columns after the location at their left edge, the sides the location takes
+/// what they give.
 pub fn repo_header_titled<'a, M: Clone + 'a>(
     columns: RepoColumns,
     lang: Language,

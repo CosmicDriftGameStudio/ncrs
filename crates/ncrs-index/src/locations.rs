@@ -1,14 +1,15 @@
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Utc};
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::params;
 
-use crate::documents::{require_document, DocumentRow, DOCUMENT_COLUMNS};
+use crate::documents::{read_document, require_document, DOCUMENT_COLUMNS};
 use crate::error::IndexError;
 use crate::hermes_column::SubtreeRange;
 use crate::index::Index;
 use crate::model::{timestamp_from_column, ContentHash, Document, DocumentId, FileStamp};
+use crate::rows::{first_column, path_column, Rows as _};
 
 fn utf8(path: &Path) -> Result<&str, IndexError> {
     path.to_str()
@@ -84,16 +85,12 @@ impl Index {
         missing_before: i64,
     ) -> Result<usize, IndexError> {
         let (from, until) = SubtreeRange::of(directory)?.into_bounds();
-        let candidates: Vec<(i64, String)> = {
-            let mut statement = self.connection().prepare(
-                "SELECT id, path FROM document
+        let candidates: Vec<(i64, String)> = self.connection().list(
+            "SELECT id, path FROM document
                  WHERE missing_since < ?1 AND path >= ?2 AND path < ?3",
-            )?;
-            let rows = statement.query_map(params![missing_before, from, until], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })?;
-            rows.collect::<Result<_, _>>()?
-        };
+            params![missing_before, from, until],
+            |row| Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?)),
+        )?;
         let mut purged = 0;
         for (id, path) in candidates {
             if Path::new(&path).starts_with(directory) {
@@ -114,15 +111,11 @@ impl Index {
             .to_str()
             .ok_or_else(|| IndexError::NonUtf8Path(path.to_path_buf()))?;
         let (from, until) = SubtreeRange::of(path)?.into_bounds();
-        let candidates: Vec<(i64, String)> = {
-            let mut statement = self.connection().prepare(
-                "SELECT id, path FROM document WHERE path = ?1 OR (path >= ?2 AND path < ?3)",
-            )?;
-            let rows = statement.query_map(params![text, from, until], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })?;
-            rows.collect::<Result<_, _>>()?
-        };
+        let candidates: Vec<(i64, String)> = self.connection().list(
+            "SELECT id, path FROM document WHERE path = ?1 OR (path >= ?2 AND path < ?3)",
+            params![text, from, until],
+            |row| Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?)),
+        )?;
         let mut forgotten = 0;
         for (id, stored) in candidates {
             if Path::new(&stored).starts_with(path) {
@@ -141,18 +134,12 @@ impl Index {
         directory: &Path,
     ) -> Result<Vec<(DocumentId, PathBuf)>, IndexError> {
         let (from, until) = SubtreeRange::of(directory)?.into_bounds();
-        let mut statement = self.connection().prepare(
+        let mut found: Vec<(DocumentId, PathBuf)> = self.connection().list(
             "SELECT id, path FROM document
              WHERE missing_since IS NULL AND path >= ?1 AND path < ?2",
+            params![from, until],
+            |row| Ok::<_, rusqlite::Error>((row.get(0)?, path_column(row, "path")?)),
         )?;
-        let mut found = statement
-            .query_map(params![from, until], |row| {
-                Ok((
-                    DocumentId::new(row.get(0)?),
-                    PathBuf::from(row.get::<_, String>(1)?),
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
         found.retain(|(_, path)| path.starts_with(directory));
         found.sort_by(|left, right| left.1.cmp(&right.1));
         Ok(found)
@@ -162,14 +149,11 @@ impl Index {
     /// included, compared by path components.
     pub fn known_paths_under(&self, directory: &Path) -> Result<Vec<PathBuf>, IndexError> {
         let (from, until) = SubtreeRange::of(directory)?.into_bounds();
-        let mut statement = self
-            .connection()
-            .prepare("SELECT path FROM document WHERE path >= ?1 AND path < ?2")?;
-        let mut found = statement
-            .query_map(params![from, until], |row| {
-                Ok(PathBuf::from(row.get::<_, String>(0)?))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut found: Vec<PathBuf> = self.connection().list(
+            "SELECT path FROM document WHERE path >= ?1 AND path < ?2",
+            params![from, until],
+            |row| path_column(row, "path"),
+        )?;
         found.retain(|path| path.starts_with(directory));
         Ok(found)
     }
@@ -178,15 +162,13 @@ impl Index {
     /// query. The manual tags are not loaded (`fields.tags` is empty).
     pub fn documents_beneath(&self, directory: &Path) -> Result<Vec<Document>, IndexError> {
         let (from, until) = SubtreeRange::of(directory)?.into_bounds();
-        let mut statement = self.connection().prepare(&format!(
-            "{DOCUMENT_COLUMNS} WHERE d.missing_since IS NULL AND d.path >= ?1 AND d.path < ?2"
-        ))?;
-        let rows = statement
-            .query_map([from, until], DocumentRow::read)?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(|row| row.into_document(BTreeSet::new()))
-            .collect()
+        self.connection().list(
+            &format!(
+                "{DOCUMENT_COLUMNS} WHERE d.missing_since IS NULL AND d.path >= ?1 AND d.path < ?2"
+            ),
+            [from, until],
+            read_document,
+        )
     }
 
     /// How many documents below `directory` have a text, and how many of them
@@ -214,16 +196,12 @@ impl Index {
         directory: &Path,
     ) -> Result<HashMap<PathBuf, String>, IndexError> {
         let (from, until) = SubtreeRange::of(directory)?.into_bounds();
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT d.path, t.body FROM document d JOIN document_text t ON t.rowid = d.id
              WHERE d.missing_since IS NULL AND d.path >= ?1 AND d.path < ?2",
-        )?;
-        let texts = statement
-            .query_map([from, until], |row| {
-                Ok((PathBuf::from(row.get::<_, String>(0)?), row.get(1)?))
-            })?
-            .collect::<Result<HashMap<_, _>, _>>()?;
-        Ok(texts)
+            [from, until],
+            |row| Ok::<_, rusqlite::Error>((path_column(row, "path")?, row.get(1)?)),
+        )
     }
 
     /// The file at the document's path changed in place. The hash is replaced
@@ -238,15 +216,13 @@ impl Index {
     ) -> Result<(), IndexError> {
         let tx = self.conn_mut().transaction()?;
         require_document(&tx, id)?;
-        let holder_id: Option<i64> = tx
-            .query_row(
-                "SELECT id FROM document WHERE hash = ?1 AND id != ?2 AND origin_kind = 'file'",
-                params![hash.0.as_slice(), id.get()],
-                |row| row.get(0),
-            )
-            .optional()?;
+        let holder_id = tx.first(
+            "SELECT id FROM document WHERE hash = ?1 AND id != ?2 AND origin_kind = 'file'",
+            params![hash.0.as_slice(), id.get()],
+            first_column::<DocumentId>,
+        )?;
         if let Some(holder) = holder_id {
-            return Err(IndexError::DuplicateHash(DocumentId::new(holder)));
+            return Err(IndexError::DuplicateHash(holder));
         }
         tx.execute(
             "UPDATE document SET hash = ?2, file_size = ?3, file_mtime = ?4 WHERE id = ?1",
@@ -321,14 +297,11 @@ impl Index {
     /// Whether the recorded copy lies in an archive location; `None` when the
     /// path is no recorded copy or its place was not recorded.
     pub fn duplicate_path_in_archive(&self, path: &Path) -> Result<Option<bool>, IndexError> {
-        let flag: Option<Option<bool>> = self
-            .connection()
-            .query_row(
-                "SELECT in_archive FROM duplicate_path WHERE path = ?1",
-                [utf8(path)?],
-                |row| row.get(0),
-            )
-            .optional()?;
+        let flag = self.connection().first(
+            "SELECT in_archive FROM duplicate_path WHERE path = ?1",
+            [utf8(path)?],
+            first_column::<Option<bool>>,
+        )?;
         Ok(flag.flatten())
     }
 
@@ -336,28 +309,23 @@ impl Index {
         &self,
         path: &Path,
     ) -> Result<Option<(DocumentId, Option<FileStamp>)>, IndexError> {
-        let row: Option<(i64, Option<i64>, Option<i64>)> = self
-            .connection()
-            .query_row(
-                "SELECT document_id, file_size, file_mtime FROM duplicate_path WHERE path = ?1",
-                [utf8(path)?],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .optional()?;
-        row.map(|(id, size, mtime)| {
-            Ok((DocumentId::new(id), FileStamp::from_columns(size, mtime)?))
-        })
-        .transpose()
+        self.connection().first(
+            "SELECT document_id, file_size, file_mtime FROM duplicate_path WHERE path = ?1",
+            [utf8(path)?],
+            |row| {
+                let stamp = FileStamp::from_columns(row.get(1)?, row.get(2)?)?;
+                Ok::<_, IndexError>((row.get(0)?, stamp))
+            },
+        )
     }
 
     /// Sorted.
     pub fn duplicate_paths(&self, id: DocumentId) -> Result<Vec<PathBuf>, IndexError> {
-        let mut statement = self
-            .connection()
-            .prepare("SELECT path FROM duplicate_path WHERE document_id = ?1")?;
-        let mut paths = statement
-            .query_map([id.get()], |row| row.get::<_, String>(0).map(PathBuf::from))?
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut paths: Vec<PathBuf> = self.connection().list(
+            "SELECT path FROM duplicate_path WHERE document_id = ?1",
+            [id.get()],
+            |row| path_column(row, "path"),
+        )?;
         paths.sort();
         Ok(paths)
     }
@@ -368,23 +336,14 @@ impl Index {
         &self,
         id: DocumentId,
     ) -> Result<Vec<(PathBuf, DateTime<Utc>)>, IndexError> {
-        let mut statement = self
-            .connection()
-            .prepare("SELECT path, seen_at FROM duplicate_path WHERE document_id = ?1")?;
-        let rows = statement
-            .query_map([id.get()], |row| {
-                Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut copies = rows
-            .into_iter()
-            .map(|(path, seen_at)| {
-                Ok((
-                    PathBuf::from(path),
-                    timestamp_from_column("duplicate_path.seen_at", seen_at)?,
-                ))
-            })
-            .collect::<Result<Vec<_>, IndexError>>()?;
+        let mut copies: Vec<(PathBuf, DateTime<Utc>)> = self.connection().list(
+            "SELECT path, seen_at FROM duplicate_path WHERE document_id = ?1",
+            [id.get()],
+            |row| {
+                let seen_at = timestamp_from_column("duplicate_path.seen_at", row.get(1)?)?;
+                Ok::<_, IndexError>((path_column(row, "path")?, seen_at))
+            },
+        )?;
         copies.sort();
         Ok(copies)
     }
@@ -393,14 +352,11 @@ impl Index {
     /// `/a/b` does not contain `/a/bc/x`. Sorted.
     pub fn duplicate_paths_under(&self, directory: &Path) -> Result<Vec<PathBuf>, IndexError> {
         let (from, until) = SubtreeRange::of(directory)?.into_bounds();
-        let mut statement = self
-            .connection()
-            .prepare("SELECT path FROM duplicate_path WHERE path >= ?1 AND path < ?2")?;
-        let mut paths = statement
-            .query_map(params![from, until], |row| {
-                row.get::<_, String>(0).map(PathBuf::from)
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut paths: Vec<PathBuf> = self.connection().list(
+            "SELECT path FROM duplicate_path WHERE path >= ?1 AND path < ?2",
+            params![from, until],
+            |row| path_column(row, "path"),
+        )?;
         paths.retain(|path| path.starts_with(directory));
         paths.sort();
         Ok(paths)

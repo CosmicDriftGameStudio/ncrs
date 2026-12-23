@@ -214,6 +214,7 @@ fn head_title<'a, M: 'a>(title: &str, hint: &str, ink: Color, dim: Color) -> Ele
     container(cell).width(Length::Fill).clip(true).into()
 }
 
+#[derive(Debug)]
 pub struct GroupHead<M> {
     pub title: String,
     /// What the group means, dim after the title.
@@ -333,6 +334,7 @@ pub fn group_head<'a, M: Clone + 'a>(head: GroupHead<M>, palette: &Palette) -> E
     .into()
 }
 
+#[derive(Debug)]
 pub struct FileRow<M> {
     /// `None` for a row that cannot be ticked.
     pub check: Option<Check>,
@@ -560,6 +562,7 @@ pub enum SideLook {
     Dim,
 }
 
+#[derive(Debug)]
 pub struct SideRow<M> {
     pub name: String,
     pub size_text: String,
@@ -639,30 +642,6 @@ pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Eleme
     match item.on_press {
         Some(message) => mouse_area(framed).on_press(message).into(),
         None => framed.into(),
-    }
-}
-
-impl<M> std::fmt::Debug for GroupHead<M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("GroupHead")
-            .field("title", &self.title)
-            .finish_non_exhaustive()
-    }
-}
-
-impl<M> std::fmt::Debug for FileRow<M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("FileRow")
-            .field("name", &self.name)
-            .finish_non_exhaustive()
-    }
-}
-
-impl<M> std::fmt::Debug for SideRow<M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SideRow")
-            .field("name", &self.name)
-            .finish_non_exhaustive()
     }
 }
 

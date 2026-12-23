@@ -6,11 +6,12 @@ use std::sync::{Arc, Mutex, PoisonError};
 use ncrs_config::config::{SourceSetting, TargetSetting};
 use ncrs_core::INDEX_NOT_OPEN;
 use ncrs_index::{BatchId, Index, Kinds, RuleId, TargetId};
-use ncrs_intake::{canonical_path, PlainText, SortTarget, TextChain};
+use ncrs_intake::{canonical_path, OwnNames, PlainText, SortTarget, TextChain, Words};
 use ncrs_pipeline::{Load, OwnDetails};
 
+use super::error::SortError;
 use super::ready::{all_gone_below, state_of, TargetState, WaitReason};
-use crate::chat_work::{runs_of_index, undo_run, RecentRun, Snapshots, UndoReport};
+use crate::chat_work::{runs_of_index, undo_run, RecentRun, UndoReport};
 use crate::execute::{
     trash_can_restore, trash_own_items, trash_run, OwnTrashItem, OwnTrashRun, TrashItem,
     TrashReport,
@@ -27,7 +28,6 @@ pub struct SortingAccess {
     pub own: OwnDetails,
     pub load: Load,
     pub trash: Arc<dyn ncrs_fs::Trash>,
-    pub snapshots: Snapshots,
     pub index_work: IndexWork,
 }
 
@@ -44,11 +44,14 @@ impl SortingAccess {
     /// Takes back all batches of the run `batch` belongs to.
     pub fn undo(&self, batch: BatchId) -> Result<UndoReport, String> {
         let _work = self.index_work.begin();
-        self.with_index(|index| undo_run(index, self.trash.as_ref(), batch))
+        let undone = self.with_index(|index| {
+            undo_run(index, self.trash.as_ref(), batch).map_err(SortError::Failed)
+        });
+        Ok(undone?)
     }
 
     pub fn recent_runs(&self, limit: usize) -> Result<Vec<RecentRun>, String> {
-        self.with_index(|index| runs_of_index(index, limit))
+        Ok(self.with_index(|index| runs_of_index(index, limit).map_err(SortError::Failed))?)
     }
 
     /// The configured targets in their order (the first one is T1), their paths
@@ -62,7 +65,7 @@ impl SortingAccess {
 
     /// What a rule is called in a plan: its name, or its pattern without one.
     pub fn rule_names(&self) -> Result<HashMap<RuleId, String>, String> {
-        let rules = self.with_index(|index| index.rules().map_err(text))?;
+        let rules = self.with_index(|index| Ok(index.rules()?))?;
         Ok(rules
             .into_iter()
             .map(|rule| {
@@ -109,9 +112,8 @@ impl SortingAccess {
         items: &[TrashItem],
     ) -> Result<TrashReport, String> {
         let _work = self.index_work.begin();
-        self.with_index_mut(|index| {
-            trash_run(index, name, root, items, self.trash.as_ref()).map_err(text)
-        })
+        let trash = self.trash.as_ref();
+        Ok(self.with_index(|index| Ok(trash_run(index, name, root, items, trash)?))?)
     }
 
     /// Reads text files only, so a test of another crate needs no engine.
@@ -130,7 +132,6 @@ impl SortingAccess {
             own: OwnDetails::default(),
             load: Load::default(),
             trash,
-            snapshots: Snapshots::default(),
             index_work: IndexWork::default(),
         }
     }
@@ -148,7 +149,7 @@ impl SortingAccess {
     /// How many documents the index knows below `folder`, those it misses
     /// included, while none of them is there; 0 when one is. Blocking.
     pub fn all_gone_below(&self, folder: &Path) -> Result<usize, String> {
-        all_gone_below(self, folder)
+        Ok(all_gone_below(self, folder)?)
     }
 
     /// The targets out of `ids` that cannot be filed into.
@@ -196,27 +197,33 @@ impl SortingAccess {
     }
 
     pub(super) fn kinds(&self, index: &Index) -> Kinds {
-        let read_in = self.snapshots.generation();
-        let kinds = Kinds::new(Arc::clone(index.kinds()), self.own.kind_language);
-        self.snapshots.remember_kinds(read_in, &kinds);
-        kinds
+        Kinds::new(Arc::clone(index.kinds()), self.own.kind_language)
+    }
+
+    /// What the conditions and patterns of the rules are read with.
+    pub(super) fn words(&self, index: &Index) -> Result<Words, SortError> {
+        Ok(Words {
+            kinds: self.kinds(index),
+            sender_aliases: index.confirmed_sender_aliases()?,
+        })
+    }
+
+    pub(super) fn own_names(&self) -> OwnNames<'_> {
+        OwnNames {
+            names: &self.own.names,
+            ibans: &self.own.ibans,
+            tax_ids: &self.own.tax_ids,
+        }
     }
 
     pub(super) fn with_index<T>(
         &self,
-        work: impl FnOnce(&Index) -> Result<T, String>,
-    ) -> Result<T, String> {
-        let guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-        let index = guard.as_ref().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
-        work(index)
-    }
-
-    pub(super) fn with_index_mut<T>(
-        &self,
-        work: impl FnOnce(&mut Index) -> Result<T, String>,
-    ) -> Result<T, String> {
+        work: impl FnOnce(&mut Index) -> Result<T, SortError>,
+    ) -> Result<T, SortError> {
         let mut guard = self.slot.lock().unwrap_or_else(PoisonError::into_inner);
-        let index = guard.as_mut().ok_or_else(|| INDEX_NOT_OPEN.to_owned())?;
+        let index = guard
+            .as_mut()
+            .ok_or_else(|| SortError::Failed(INDEX_NOT_OPEN.to_owned()))?;
         work(index)
     }
 }
@@ -226,9 +233,4 @@ fn resolved(target: &SortTarget) -> SortTarget {
         path: canonical_path(&target.path).unwrap_or_else(|_| target.path.clone()),
         ..target.clone()
     }
-}
-
-/// For `map_err`.
-pub fn text<E: fmt::Display>(err: E) -> String {
-    err.to_string()
 }

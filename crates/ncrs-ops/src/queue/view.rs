@@ -17,6 +17,7 @@ use ncrs_ui_kit::theme::spacing;
 use super::{QueueMessage, VISIBLE_ROWS};
 use crate::message::OpsMessage;
 use crate::state::{ArchiveWriteKind, Deletion, Ops};
+use crate::transfer::Transfer;
 use crate::waiting::Waiting;
 
 const SIZE: DialogSize = DialogSize::ConfirmList;
@@ -94,10 +95,14 @@ pub fn names(paths: &[PathBuf], lang: Language) -> String {
     }
 }
 
-fn transfer_action(kind: TransferKind) -> Msg {
-    match kind {
-        TransferKind::Copy => Msg::TransferTitleCopy,
-        TransferKind::Move => Msg::TransferTitleMove,
+fn transfer_job(transfer: &Transfer, home: &Path, lang: Language) -> Job {
+    Job {
+        name: names(&transfer.sources, lang),
+        action: lang.text(match transfer.kind {
+            TransferKind::Copy => Msg::TransferTitleCopy,
+            TransferKind::Move => Msg::TransferTitleMove,
+        }),
+        target: format::home_relative(&transfer.target, home),
     }
 }
 
@@ -117,11 +122,7 @@ fn deletion_job(deletion: &Deletion, archive: Option<&Path>, home: &Path, lang: 
 
 fn waiting_job(waiting: &Waiting, home: &Path, lang: Language) -> Job {
     match waiting {
-        Waiting::Transfer(item) => Job {
-            name: names(&item.sources, lang),
-            action: lang.text(transfer_action(item.kind)),
-            target: format::home_relative(&item.target, home),
-        },
+        Waiting::Transfer(transfer) => transfer_job(transfer, home, lang),
         Waiting::Pack(request) => Job {
             name: names(&request.sources, lang),
             action: lang.text(Msg::QueuePack),
@@ -146,11 +147,7 @@ fn waiting_job(waiting: &Waiting, home: &Path, lang: Language) -> Job {
 /// wait, which the status bar names.
 fn running_job(ops: &Ops, home: &Path, lang: Language) -> Option<Job> {
     if let Some(transfer) = ops.transfer.as_ref() {
-        return Some(Job {
-            name: names(&transfer.sources, lang),
-            action: lang.text(transfer_action(transfer.kind)),
-            target: format::home_relative(&transfer.target, home),
-        });
+        return Some(transfer_job(transfer, home, lang));
     }
     if let Some(write) = ops.archive_write.as_ref() {
         let action = match &write.what {

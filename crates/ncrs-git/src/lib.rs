@@ -50,7 +50,7 @@ pub use cleanup::{
 };
 pub use cli::{write_actions_available, Git, GitCli, WRITE_ACTIONS_ENABLED};
 pub use clone::clone;
-pub use commit::{CommitAndPush, CommitMessage};
+pub use commit::CommitMessage;
 pub use compare::{compare_diff, compare_files, EMPTY_TREE};
 pub use conflict::{parse_blocks, preview_lines, ConflictBlock, ConflictChoice, PreviewLine};
 pub use containing::branches_containing;

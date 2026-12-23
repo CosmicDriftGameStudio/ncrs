@@ -332,7 +332,7 @@ impl App {
             // A tick from the copy on the blocking thread. The only thing the
             // status bar needs, and nothing more.
             Message::JobProgress(tick) => {
-                self.ops.note_tick(&tick, std::time::Instant::now());
+                self.ops.meter.note(&tick, std::time::Instant::now());
                 self.job_progress = Some(tick);
                 Task::none()
             }

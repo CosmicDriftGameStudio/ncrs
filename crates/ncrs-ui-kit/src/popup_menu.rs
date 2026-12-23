@@ -260,11 +260,6 @@ fn entry_item<'a, M: Clone + 'a>(
     )
 }
 
-/// The height of a menu with `entries` entries and `separators` separators.
-pub fn popup_rows_height(entries: usize, separators: usize) -> f32 {
-    popup_menu_height(entries) + separators as f32 * MENU_SEPARATOR_HEIGHT
-}
-
 fn row_height<M>(line: &MenuRow<M>) -> f32 {
     match line {
         MenuRow::Separator => MENU_SEPARATOR_HEIGHT,
@@ -447,7 +442,10 @@ mod tests {
             MenuRow::Separator,
             MenuRow::Danger(entry()),
         ];
-        assert_eq!(menu_rows_height(&rows), popup_rows_height(2, 1));
+        assert_eq!(
+            menu_rows_height(&rows),
+            popup_menu_height(2) + MENU_SEPARATOR_HEIGHT
+        );
     }
 }
 

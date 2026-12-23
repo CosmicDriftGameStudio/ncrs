@@ -51,7 +51,7 @@ use crate::keymap::{KeyActionMessage as _, KeymapMessages as _};
 use crate::menu::Availability;
 use crate::messages::{
     AboutMessage, AiModelMessage, ClipboardKind, CommandLineMessage, CommandPaletteMessage,
-    CompareMessage, ConflictChoice, FilingStatusMessage, GitTabId, GrantMessage, HermesFileMessage,
+    CompareMessage, FilingStatusMessage, GitTabId, GrantMessage, HermesFileMessage,
     HermesOverviewMessage, HermesPage, HitListMessage, KeyBindingsMessage, MenuMessage, Message,
     OcrModelsMessage, OpsMessage, PanelSide, QuickOpenMessage, RemoteMessage, SavedQueriesMessage,
     SearchMessage, SettingChange, SettingsMessage, ShownTab, ThemeFetchMessage, TitleBarMessage,
@@ -65,7 +65,6 @@ use crate::ocr_models::{download_models, DownloadError};
 use crate::open_vsx::{self, ExtensionId, FetchError, FetchedExtension};
 use crate::palette::{Palette, ThemePreset};
 use crate::quick_open::{self, QuickOpen, QuickOpenAction, QuickOpenCtx};
-use crate::saved_queries::Draft;
 #[cfg(test)]
 use crate::saved_queries::SavedQueries;
 #[cfg(test)]
@@ -79,10 +78,10 @@ use crate::tags_page::TagsPage;
 use crate::theme_fetch::{Fetched, Stage, ThemeFetch};
 use crate::theme_fetch::{Installed, Pick};
 #[cfg(test)]
+use crate::transfer_dialog;
+#[cfg(test)]
 use crate::transfer_dialog::TransferDialog;
 use crate::transfer_dialog::TransferDialogMessage;
-#[cfg(test)]
-use crate::transfer_dialog::{self, Policy};
 #[cfg(test)]
 use crate::trash_view::TrashView;
 use crate::ui::about as about_ui;
@@ -119,9 +118,7 @@ use ncrs_files::{PanelMessage, Panels};
 use ncrs_hermes_ui::SavedFilingApplies;
 pub use ncrs_i18n::fill_template;
 use ncrs_index::{KeyStore, KeyringKeyStore, KindSkip, Kinds, QuerySpec, SavedQueryId};
-use ncrs_ops::keys::{
-    Bound as OpsBound, ConflictKey, DialogKey, TransferOverlayKey, TrashBound, TrashKey,
-};
+use ncrs_ops::keys::{DialogKey, OverlayKey, TrashBound, TrashKey};
 use ncrs_ops::prompt_view::PromptMessages;
 use ncrs_ops::PanelRows;
 #[cfg(test)]
@@ -131,7 +128,7 @@ pub use ncrs_ops::Transfer;
 #[cfg(test)]
 use ncrs_ops::{restore_one, Restoration};
 #[cfg(test)]
-use ncrs_ops::{Deletion, Extracting, PendingConflict};
+use ncrs_ops::{Deletion, Extracting};
 use ncrs_palette::command_list::{
     self, view as command_palette_ui, CommandPalette, CommandPaletteAction, CommandPaletteCtx,
     GitCommandEntry, HermesCommands, RECENT_LIMIT,
@@ -213,6 +210,38 @@ use self::update::archive_refusal;
 use self::update::refusal_for;
 #[cfg(test)]
 use self::update::remote_refusal;
+
+/// What the app waits for on its own. Apps built for tests use [`Delays::NONE`].
+#[derive(Debug, Clone, Copy)]
+struct Delays {
+    /// How long a confirmation stays in the status bar.
+    notice: std::time::Duration,
+    /// The quiet time after the last change before the session is written, so a
+    /// resize drag or a quick walk through folders writes once.
+    session_save: std::time::Duration,
+    /// Whether the system reports changes in the folders of the panels. The end-to-end tests
+    /// restart every subscription after each message, and macOS takes its time for a watch.
+    folder_watch: bool,
+}
+
+impl Default for Delays {
+    fn default() -> Self {
+        Self {
+            notice: std::time::Duration::from_secs(3),
+            session_save: std::time::Duration::from_secs(2),
+            folder_watch: true,
+        }
+    }
+}
+
+#[cfg(test)]
+impl Delays {
+    const NONE: Self = Self {
+        notice: std::time::Duration::ZERO,
+        session_save: std::time::Duration::ZERO,
+        folder_watch: false,
+    };
+}
 
 /// The routing state, shared with the keyboard subscription.
 ///
@@ -389,6 +418,7 @@ pub struct App {
     session_scheduled: SessionState,
     /// Identifies the newest scheduled write; an older timer finds it moved on.
     session_save_generation: u64,
+    delays: Delays,
     /// Shared with the background writes so none lands after the one at quit.
     session_writes: Arc<WriteOrder>,
     /// The pointer and the Option tap, fed by the raw event subscription.

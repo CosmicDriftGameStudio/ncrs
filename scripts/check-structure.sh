@@ -15,7 +15,6 @@ src/ui_tests/mod.rs
 src/e2e_tests/mod.rs
 crates/ncrs-index/src/index/mod.rs
 crates/ncrs-index/src/documents/mod.rs
-crates/ncrs-filing/src/chat_work/tests/mod.rs
 crates/ncrs-pipeline/src/runner/mod.rs
 crates/ncrs-intake/src/filing_plan/tests/mod.rs
 crates/ncrs-index/src/model/mod.rs

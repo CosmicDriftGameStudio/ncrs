@@ -3,6 +3,7 @@
 
 use iced::widget::{column, container, row, Space};
 use iced::{alignment, Element, Length};
+use ncrs_config::keymap::chord_label;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
 use ncrs_ui_kit::format::{shown_path, size_compact_gb};
@@ -21,6 +22,12 @@ use crate::state::State;
 
 /// The bar of the drive in the head.
 const DRIVE_BAR_WIDTH: f32 = 420.0;
+
+/// The last key of the action: the second of one that ships with a key for the pane.
+fn pane_key_label(ctx: ViewCtx<'_>, shortcut: Shortcut) -> String {
+    let last = ctx.keys.chords(shortcut).last();
+    last.map_or_else(String::new, |(held, key)| chord_label(*held, key))
+}
 
 fn part<'a>(label: &str, value: String, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     column![
@@ -163,7 +170,7 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
             ),
             kit::key_button(
                 ctx.lang.text(Msg::SpaceShowInPanel),
-                &ctx.keys.label_in_decide(Shortcut::ShowInPanel),
+                &pane_key_label(ctx, Shortcut::ShowInPanel),
                 Some(Message::ShowInPanelAtCursor),
                 Tone::Secondary,
                 palette,

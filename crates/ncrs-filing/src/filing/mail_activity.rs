@@ -4,7 +4,7 @@
 use ncrs_index::{BatchId, DocumentId, RuleId, RuleStage};
 
 use super::*;
-use crate::sorting::{undo_mail_item, undo_mail_run, MailServer, SortingAccess};
+use crate::sorting::{undo_mail_run, MailServer, SortingAccess};
 
 /// What taking a run back came to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,7 +68,7 @@ pub fn undo_activity_run(
     };
     let (files, mails_moved_back, mails_left) = match mail_server {
         Some(server) => {
-            let report = undo_mail_run(access, server, run)?;
+            let report = undo_mail_run(access, server, run, None)?;
             (report.files, report.mails_moved_back, report.mails_left)
         }
         None => (access.undo(run)?, 0, Vec::new()),
@@ -204,7 +204,7 @@ pub fn undo_activity_mail(
     run: BatchId,
     mail: DocumentId,
 ) -> Result<ActivityUndo, String> {
-    let report = undo_mail_item(access, server, run, mail)?;
+    let report = undo_mail_run(access, server, run, Some(mail))?;
     let undone_mails = mail_header_of(access, mail)?.into_iter().collect();
     Ok(ActivityUndo {
         undone: report.files.undone,

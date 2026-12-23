@@ -7,7 +7,8 @@ use std::path::{Path, PathBuf};
 
 use ncrs_intake::{SortSource, SortTarget};
 
-use super::access::{text, SortingAccess};
+use super::access::SortingAccess;
+use super::error::SortError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetState {
@@ -113,17 +114,16 @@ fn differs_from_system(
 fn holds_known_file(access: &SortingAccess, folder: &Path) -> bool {
     let canonical_folder =
         ncrs_intake::canonical_path(folder).unwrap_or_else(|_| folder.to_path_buf());
-    let known = access.with_index(|index| index.documents_under(&canonical_folder).map_err(text));
+    let known = access.with_index(|index| Ok(index.documents_under(&canonical_folder)?));
     known.is_ok_and(|documents| documents.iter().any(|(_, path)| path.is_file()))
 }
 
 /// How many documents the index knows below `folder` while none of them is
 /// there; 0 when one is. An empty mount point looks like that. Asks the disk.
-pub fn all_gone_below(access: &SortingAccess, folder: &Path) -> Result<usize, String> {
+pub fn all_gone_below(access: &SortingAccess, folder: &Path) -> Result<usize, SortError> {
     let canonical_folder =
         ncrs_intake::canonical_path(folder).unwrap_or_else(|_| folder.to_path_buf());
-    let known =
-        access.with_index(|index| index.known_paths_under(&canonical_folder).map_err(text))?;
+    let known = access.with_index(|index| Ok(index.known_paths_under(&canonical_folder)?))?;
     let one_is_there = known.iter().any(|path| path.is_file());
     Ok(if one_is_there { 0 } else { known.len() })
 }

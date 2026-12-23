@@ -1,17 +1,25 @@
-//! The state of a list of conditions being edited: the rule form and the tax
-//! contexts of the Hermes settings share it. No widgets; the view is
-//! `ui::condition_editor`.
+//! A list of conditions being edited: the state, and its rows in the rule form and the mail
+//! rule dialog. A row is the kind, has / has not, the value and a cross; the host lays the rows
+//! out in its own row type.
 
+use iced::widget::row;
+use iced::{alignment, Element, Length};
+use ncrs_i18n::Msg;
 use ncrs_index::{Combinator, Condition, ConditionKind, RuleConditions};
+use ncrs_intake::{condition_problem, regex_fault, RegexCause};
+use ncrs_ui_kit::hermes_kit as page_kit;
+use ncrs_ui_kit::kit::{self, condition_kind_name, ErrorBlock, ErrorMark, Tone};
+use ncrs_ui_kit::theme::spacing;
+use ncrs_ui_kit::ui::Ui;
+
+use crate::message::{Message, RuleFormMessage, RulesMessage};
 
 pub use ncrs_intake::ConditionProblem;
 
-/// The value fields need fixed ids, so the list has a cap.
 pub const MAX_CONDITION_ROWS: usize = 12;
 
-/// The kinds a new row of the rule form offers. A stored kind the list does
-/// not hold (sender, recipient, text part, regular expression) stays in the
-/// dropdown of its row.
+/// The kinds a new row offers. A stored kind the list does not hold (sender, recipient, text
+/// part, regular expression) stays in the dropdown of its row.
 pub const NEW_CONDITION_KINDS: [ConditionKind; 11] = [
     ConditionKind::Tag,
     ConditionKind::Word,
@@ -26,15 +34,17 @@ pub const NEW_CONDITION_KINDS: [ConditionKind; 11] = [
     ConditionKind::MailFolder,
 ];
 
+/// The room of the kind dropdown in a row, in pixels.
+const KIND_WIDTH: f32 = 200.0;
+
+/// The room of the has / has not dropdown in a row, in pixels.
+const NEGATION_WIDTH: f32 = 104.0;
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConditionEditor {
     pub combinator: Combinator,
     /// Edited in place: kind, value and negation.
     pub rows: Vec<Condition>,
-    /// What the kind dropdown offers.
-    pub kinds: &'static [ConditionKind],
-    /// Whether the "not" checkbox is offered.
-    pub negation: bool,
     /// Set by the first save attempt: a blank value is no problem before.
     pub show_empty_problems: bool,
 }
@@ -49,17 +59,17 @@ pub enum ConditionEdit {
     Combinator(Combinator),
 }
 
+impl From<ConditionEdit> for Message {
+    fn from(edit: ConditionEdit) -> Self {
+        Self::Rules(RulesMessage::Form(RuleFormMessage::Condition(edit)))
+    }
+}
+
 impl ConditionEditor {
-    pub fn new(
-        conditions: RuleConditions,
-        kinds: &'static [ConditionKind],
-        negation: bool,
-    ) -> Self {
+    pub fn new(conditions: RuleConditions) -> Self {
         Self {
             combinator: conditions.combinator,
             rows: conditions.list,
-            kinds,
-            negation,
             show_empty_problems: false,
         }
     }
@@ -67,40 +77,23 @@ impl ConditionEditor {
     /// Out-of-range positions are ignored, and so is an `Add` at the cap.
     pub fn apply(&mut self, edit: ConditionEdit) {
         match edit {
-            ConditionEdit::Kind(position, kind) => {
-                if let Some(row) = self.rows.get_mut(position) {
-                    row.kind = kind;
-                }
+            ConditionEdit::Kind(at, kind) => self.change(at, |row| row.kind = kind),
+            ConditionEdit::Value(at, value) => self.change(at, |row| row.value = value),
+            ConditionEdit::Negated(at, negated) => self.change(at, |row| row.negated = negated),
+            ConditionEdit::Remove(at) if at < self.rows.len() => drop(self.rows.remove(at)),
+            ConditionEdit::Add if self.can_add() => {
+                let [kind, ..] = NEW_CONDITION_KINDS;
+                self.rows.push(Condition::new(kind, ""));
             }
-            ConditionEdit::Value(position, value) => {
-                if let Some(row) = self.rows.get_mut(position) {
-                    row.value = value;
-                }
-            }
-            ConditionEdit::Negated(position, negated) => {
-                if let Some(row) = self.rows.get_mut(position) {
-                    row.negated = negated;
-                }
-            }
-            ConditionEdit::Remove(position) => {
-                if position < self.rows.len() {
-                    self.rows.remove(position);
-                }
-            }
-            ConditionEdit::Add => {
-                if self.rows.len() < MAX_CONDITION_ROWS {
-                    self.rows.push(Condition::new(self.default_kind(), ""));
-                }
-            }
+            ConditionEdit::Remove(_) | ConditionEdit::Add => {}
             ConditionEdit::Combinator(combinator) => self.combinator = combinator,
         }
     }
 
-    fn default_kind(&self) -> ConditionKind {
-        self.kinds
-            .first()
-            .copied()
-            .unwrap_or(ConditionKind::Substring)
+    fn change(&mut self, at: usize, change: impl FnOnce(&mut Condition)) {
+        if let Some(row) = self.rows.get_mut(at) {
+            change(row);
+        }
     }
 
     pub fn can_add(&self) -> bool {
@@ -110,64 +103,175 @@ impl ConditionEditor {
     /// The kinds the dropdown of the row at `position` offers: the editor's
     /// own plus the row's kind, so a stored condition keeps it.
     pub fn kind_choices(&self, position: usize) -> Vec<ConditionKind> {
-        let mut choices = self.kinds.to_vec();
-        if let Some(row) = self.rows.get(position) {
-            if !choices.contains(&row.kind) {
-                choices.push(row.kind);
-            }
-        }
-        choices
+        let row_kind = self.rows.get(position).map(|row| row.kind);
+        let stored = row_kind.filter(|kind| !NEW_CONDITION_KINDS.contains(kind));
+        NEW_CONDITION_KINDS.into_iter().chain(stored).collect()
     }
 
-    /// One entry per row.
+    /// One entry per row. The empty value is reported only once a save was tried.
     pub fn problems(&self) -> Vec<Option<ConditionProblem>> {
-        self.rows
-            .iter()
-            .map(|row| row_problem(row, self.show_empty_problems))
-            .collect()
-    }
-
-    pub fn mark_save_attempt(&mut self) {
-        self.show_empty_problems = true;
-    }
-
-    /// Every row has a value and a regex compiles; unless `allow_empty_list`
-    /// there is at least one row.
-    pub fn is_valid(&self, allow_empty_list: bool) -> bool {
-        (allow_empty_list || !self.rows.is_empty())
-            && self.rows.iter().all(|row| row_problem(row, true).is_none())
+        let counts = |found: &ConditionProblem| {
+            self.show_empty_problems || *found != ConditionProblem::Empty
+        };
+        let found = self.rows.iter().map(condition_problem);
+        found.map(|problem| problem.filter(counts)).collect()
     }
 
     /// The conditions as stored: values trimmed.
     pub fn conditions(&self) -> RuleConditions {
+        let trimmed = self.rows.iter().map(|row| Condition {
+            value: row.value.trim().to_owned(),
+            ..row.clone()
+        });
         RuleConditions {
             combinator: self.combinator,
-            list: self
-                .rows
-                .iter()
-                .map(|row| Condition {
-                    value: row.value.trim().to_owned(),
-                    ..row.clone()
-                })
-                .collect(),
+            list: trimmed.collect(),
         }
     }
 }
 
-/// The empty value is reported only once a save was tried.
-fn row_problem(row: &Condition, report_empty: bool) -> Option<ConditionProblem> {
-    ncrs_intake::condition_problem(row)
-        .filter(|problem| report_empty || *problem != ConditionProblem::Empty)
+pub fn value_field_id(row: usize) -> String {
+    format!("condition-value-{row}")
+}
+
+/// What is wrong with each row, and its control.
+pub fn condition_editor_rows<'a>(
+    editor: &ConditionEditor,
+    ui: Ui<'_>,
+) -> Vec<(Option<ErrorBlock<Message>>, Element<'a, Message>)> {
+    let rows = editor.rows.iter().zip(editor.problems()).enumerate();
+    rows.map(|(at, (condition, problem))| {
+        let kinds = editor.kind_choices(at);
+        (
+            problem.map(|found| problem_block(at, condition, &found, ui)),
+            condition_row(at, condition, &kinds, ui),
+        )
+    })
+    .collect()
+}
+
+/// The button under the rows that adds a condition.
+pub fn add_condition_link<'a>(editor: &ConditionEditor, ui: Ui<'_>) -> Element<'a, Message> {
+    let add = editor.can_add().then(|| ConditionEdit::Add.into());
+    ui.button(Msg::ConditionEditorAdd, add, Tone::Secondary)
+}
+
+pub fn combinator_choice<'a>(chosen: Combinator, ui: Ui<'_>) -> Element<'a, Message> {
+    let choices = [
+        (Msg::ConditionEditorCombinatorAll, Combinator::AllOf),
+        (Msg::ConditionEditorCombinatorAny, Combinator::AnyOf),
+    ];
+    ui.segmented(&choices, chosen, |combinator| {
+        ConditionEdit::Combinator(combinator).into()
+    })
+}
+
+fn condition_row<'a>(
+    at: usize,
+    condition: &Condition,
+    kinds: &[ConditionKind],
+    ui: Ui<'_>,
+) -> Element<'a, Message> {
+    let named = kinds.iter().map(|&kind| (condition_kind_name(kind), kind));
+    let choices: Vec<_> = named.collect();
+    let kind = ui.dropdown(KIND_WIDTH, &choices, condition.kind, |kind| {
+        ConditionEdit::Kind(at, kind).into()
+    });
+    let has = [
+        (Msg::ConditionEditorHas, false),
+        (Msg::ConditionEditorHasNot, true),
+    ];
+    let negation = ui.dropdown(NEGATION_WIDTH, &has, condition.negated, |negated| {
+        ConditionEdit::Negated(at, negated).into()
+    });
+    let field = if condition.kind == ConditionKind::Regex {
+        kit::mono_text_field
+    } else {
+        kit::text_field
+    };
+    let value = field(
+        "",
+        &condition.value,
+        value_field_id(at),
+        Some(move |typed| ConditionEdit::Value(at, typed).into()),
+        Message::Rules(RulesMessage::Form(RuleFormMessage::Save)),
+        ui.palette,
+    );
+    let remove = page_kit::icon_button("×", ConditionEdit::Remove(at).into(), ui.palette);
+    row![kind, negation, value, remove]
+        .width(Length::Fill)
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center)
+        .into()
+}
+
+fn problem_block(
+    at: usize,
+    condition: &Condition,
+    problem: &ConditionProblem,
+    ui: Ui<'_>,
+) -> ErrorBlock<Message> {
+    let plain = |text| ErrorBlock::plain(ui.lang.text(text));
+    match problem {
+        ConditionProblem::Empty => plain(Msg::ConditionEditorProblemEmpty),
+        ConditionProblem::InvalidIban => plain(Msg::ConditionEditorProblemIban),
+        ConditionProblem::InvalidRegex(_) => regex_block(at, &condition.value, ui)
+            .unwrap_or_else(|| plain(Msg::ConditionEditorProblemRegex)),
+    }
+}
+
+/// A regular expression that does not compile: the cause in words, the place under the field
+/// and the ways out with what they make of the value. `None` where the cause has no words.
+fn regex_block(at: usize, value: &str, ui: Ui<'_>) -> Option<ErrorBlock<Message>> {
+    let fault = regex_fault(value)?;
+    let cause_message = match fault.cause {
+        RegexCause::UnclosedGroup => Msg::ConditionEditorRegexUnclosedGroup,
+        RegexCause::UnopenedGroup => Msg::ConditionEditorRegexUnopenedGroup,
+        RegexCause::UnclosedClass => Msg::ConditionEditorRegexUnclosedClass,
+        RegexCause::NothingToRepeat => Msg::ConditionEditorRegexNothingToRepeat,
+        RegexCause::Other => return None,
+    };
+    let lang = ui.lang;
+    let mut fixes = Vec::new();
+    let mut preview = Vec::new();
+    // The value with the brackets it lacks, when that makes it compile.
+    let repaired = (1..=3)
+        .map(|missing| format!("{}{}", value.trim_end(), ")".repeat(missing)))
+        .find(|closed| regex_fault(closed).is_none());
+    if let Some(closed) = repaired.filter(|_| fault.cause == RegexCause::UnclosedGroup) {
+        let text = Msg::ConditionEditorRegexCloseGroupPreview;
+        preview.push(lang.fill(text, &[("value", &closed)]));
+        let close = lang.text(Msg::ConditionEditorRegexCloseGroup).to_owned();
+        fixes.push((close, ConditionEdit::Value(at, closed).into()));
+    }
+    let as_text = ConditionKind::Substring;
+    let kind = lang.text(condition_kind_name(as_text));
+    preview.push(lang.fill(
+        Msg::ConditionEditorRegexAsTextPreview,
+        &[("kind", &kind), ("value", &value.trim())],
+    ));
+    fixes.push((
+        lang.text(Msg::ConditionEditorRegexAsText).to_owned(),
+        ConditionEdit::Kind(at, as_text).into(),
+    ));
+    let cause = lang.fill(cause_message, &[("at", &(fault.column + 1))]);
+    Some(ErrorBlock {
+        text: lang.fill(Msg::ConditionEditorProblemRegexCause, &[("cause", &cause)]),
+        fixes,
+        preview: Some(preview.join(" ")),
+        mark: Some(ErrorMark {
+            indent: KIND_WIDTH + NEGATION_WIDTH + 2.0 * spacing::M,
+            column: fault.column,
+        }),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    const TWO_KINDS: &[ConditionKind] = &[ConditionKind::Word, ConditionKind::Sender];
-
     fn editor_of(rows: Vec<Condition>) -> ConditionEditor {
-        ConditionEditor::new(RuleConditions::all_of(rows), TWO_KINDS, true)
+        ConditionEditor::new(RuleConditions::all_of(rows))
     }
 
     #[test]
@@ -200,7 +304,7 @@ mod tests {
         editor.apply(ConditionEdit::Add);
         editor.apply(ConditionEdit::Remove(0));
 
-        assert_eq!(editor.rows, vec![Condition::new(ConditionKind::Word, "")]);
+        assert_eq!(editor.rows, vec![Condition::new(ConditionKind::Tag, "")]);
     }
 
     #[test]
@@ -223,7 +327,7 @@ mod tests {
         ]);
         assert_eq!(editor.problems(), vec![None, None]);
 
-        editor.mark_save_attempt();
+        editor.show_empty_problems = true;
 
         assert_eq!(editor.problems(), vec![Some(ConditionProblem::Empty), None]);
     }
@@ -246,7 +350,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_iban_is_a_problem_and_blocks_validity() {
+    fn a_wrong_iban_is_a_problem() {
         let editor = editor_of(vec![
             Condition::new(ConditionKind::Iban, "DE89 3704 0044 0532 0130 01"),
             Condition::new(ConditionKind::Iban, "DE89 3704 0044 0532 0130 00"),
@@ -257,23 +361,6 @@ mod tests {
             editor.problems(),
             vec![Some(ConditionProblem::InvalidIban), None, None]
         );
-        assert!(!editor.is_valid(false));
-    }
-
-    #[test]
-    fn validity_needs_values_good_regexes_and_a_row_unless_the_list_may_be_empty() {
-        let empty = editor_of(Vec::new());
-        assert!(empty.is_valid(true));
-        assert!(!empty.is_valid(false));
-
-        let blank = editor_of(vec![Condition::new(ConditionKind::Word, " ")]);
-        assert!(!blank.is_valid(true));
-
-        let broken = editor_of(vec![Condition::new(ConditionKind::Regex, "[")]);
-        assert!(!broken.is_valid(false));
-
-        let fine = editor_of(vec![Condition::new(ConditionKind::Word, "rent")]);
-        assert!(fine.is_valid(false));
     }
 
     #[test]
@@ -291,17 +378,13 @@ mod tests {
     fn a_stored_kind_the_editor_does_not_offer_stays_in_its_dropdown() {
         let editor = editor_of(vec![
             Condition::new(ConditionKind::Word, "rent"),
-            Condition::new(ConditionKind::Folder, "Inbox"),
+            Condition::new(ConditionKind::Sender, "Telekom"),
         ]);
 
-        assert_eq!(editor.kind_choices(0), TWO_KINDS);
+        assert_eq!(editor.kind_choices(0), NEW_CONDITION_KINDS);
         assert_eq!(
             editor.kind_choices(1),
-            [
-                ConditionKind::Word,
-                ConditionKind::Sender,
-                ConditionKind::Folder
-            ]
+            [&NEW_CONDITION_KINDS[..], &[ConditionKind::Sender]].concat()
         );
     }
 }

@@ -12,7 +12,7 @@ mod common;
 use std::sync::atomic::AtomicBool;
 
 use common::{entry_for, write, Fake};
-use ncrs_space::{append_log, delete_safe, CatalogId, Group, Skip, UnknownUse};
+use ncrs_space::{append_log, delete_chosen, CatalogId, Group, InUsePolicy, Skip, UnknownUse};
 use tempfile::TempDir;
 
 fn stop() -> AtomicBool {
@@ -27,10 +27,11 @@ fn a_safe_folder_is_deleted_for_good_and_its_bytes_are_logged() {
     let entry = entry_for(&folder, CatalogId::Bun);
     let mut seen = 0;
 
-    let log = delete_safe(
+    let log = delete_chosen(
         &[entry],
         &Fake::quiet(),
         UnknownUse::Skip,
+        InUsePolicy::Respect,
         &[],
         &stop(),
         |_| seen += 1,
@@ -63,10 +64,11 @@ fn a_folder_that_changed_since_the_scan_stays() {
     let entry = entry_for(&folder, CatalogId::Bun);
     write(&folder.join("a"), 500);
 
-    let log = delete_safe(
+    let log = delete_chosen(
         &[entry],
         &Fake::quiet(),
         UnknownUse::Skip,
+        InUsePolicy::Respect,
         &[],
         &stop(),
         |_| {},
@@ -88,10 +90,11 @@ fn a_symlink_entry_is_never_followed() {
     let mut entry = entry_for(outside.path(), CatalogId::Bun);
     entry.path = link.clone();
 
-    let log = delete_safe(
+    let log = delete_chosen(
         &[entry],
         &Fake::quiet(),
         UnknownUse::Skip,
+        InUsePolicy::Respect,
         &[],
         &stop(),
         |_| {},
@@ -109,10 +112,11 @@ fn a_running_tool_keeps_its_folder() {
     write(&folder.join("a"), 100);
     let entry = entry_for(&folder, CatalogId::CargoTarget);
 
-    let log = delete_safe(
+    let log = delete_chosen(
         &[entry],
         &Fake::running("rustc"),
         UnknownUse::Skip,
+        InUsePolicy::Respect,
         &[],
         &stop(),
         |_| {},
@@ -130,10 +134,11 @@ fn only_entries_of_the_safe_group_are_touched() {
     let mut entry = entry_for(&folder, CatalogId::OwnRegenerable);
     entry.group = Group::Decide;
 
-    let log = delete_safe(
+    let log = delete_chosen(
         &[entry],
         &Fake::quiet(),
         UnknownUse::Skip,
+        InUsePolicy::Respect,
         &[],
         &stop(),
         |_| {},
@@ -150,10 +155,11 @@ fn a_raised_stop_flag_ends_the_run_between_entries() {
     write(&folder.join("a"), 100);
     let entry = entry_for(&folder, CatalogId::Bun);
 
-    let log = delete_safe(
+    let log = delete_chosen(
         &[entry],
         &Fake::quiet(),
         UnknownUse::Skip,
+        InUsePolicy::Respect,
         &[],
         &AtomicBool::new(true),
         |_| {},
@@ -172,10 +178,11 @@ fn a_freed_row_records_the_last_use_and_that_the_check_answered() {
     let used = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
     entry.facts.last_used = Some(used);
 
-    let log = delete_safe(
+    let log = delete_chosen(
         &[entry],
         &Fake::quiet(),
         UnknownUse::Skip,
+        InUsePolicy::Respect,
         &[],
         &stop(),
         |_| {},
@@ -196,10 +203,11 @@ fn a_row_let_through_after_the_confirm_says_the_check_did_not_answer() {
         ..Fake::quiet()
     };
 
-    let log = delete_safe(
+    let log = delete_chosen(
         &[entry],
         &blind,
         UnknownUse::AllowAfterConfirm,
+        InUsePolicy::Respect,
         &[],
         &stop(),
         |_| {},
@@ -221,10 +229,11 @@ fn a_written_log_is_read_back_with_its_runs_rows_and_reasons() {
     freed.facts.last_used =
         Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000));
     let kept = entry_for(&kept_folder, CatalogId::Bun);
-    let log = delete_safe(
+    let log = delete_chosen(
         &[freed, kept],
         &ChromeThenFree(std::sync::atomic::AtomicBool::new(false)),
         UnknownUse::Skip,
+        InUsePolicy::Respect,
         &[],
         &stop(),
         |_| {},
@@ -372,10 +381,11 @@ fn a_parent_swapped_for_a_link_into_a_protected_folder_since_the_scan_keeps_the_
     std::fs::rename(home.path().join("mid"), &protected).unwrap();
     std::os::unix::fs::symlink(&protected, home.path().join("mid")).unwrap();
 
-    let log = delete_safe(
+    let log = delete_chosen(
         &[entry],
         &Fake::quiet(),
         UnknownUse::Skip,
+        InUsePolicy::Respect,
         std::slice::from_ref(&protected),
         &stop(),
         |_| {},

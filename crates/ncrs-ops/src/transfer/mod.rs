@@ -12,6 +12,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
+use iced::Task;
+use ncrs_core::{PanelSide, TransferKind};
+use ncrs_fs::archive;
+use ncrs_fs::remote::{self, RemotePath};
+use ncrs_fs::transfer::{OnConflict, Skipped};
+
 pub mod pace;
 pub mod same_names;
 pub mod same_view;
@@ -20,10 +26,14 @@ pub mod view;
 
 pub use crate::message::TransferDialogMessage;
 
-use ncrs_core::TransferKind;
-use ncrs_fs::archive;
-use ncrs_fs::remote::{self, RemotePath};
-use ncrs_fs::transfer::OnConflict;
+use crate::background::background;
+use crate::ctx::FlowCtx;
+use crate::decisions::Decisions;
+use crate::delete_flow::{idle, Outcome};
+use crate::message::OpsMessage;
+use crate::state::Ops;
+use crate::transfer_flow::child_path;
+use same_names::{Facts, SameName};
 
 /// Up to this many entries the dialog names them all; above it, numbers.
 pub const NAMES_DIRECTLY: usize = 20;
@@ -34,68 +44,6 @@ pub const FIRST_NAMES: usize = 3;
 /// The expanded list shows this many names at most: a text widget per name
 /// makes a list of ten thousand unusable, and the scrollable would not help.
 pub const LISTED_NAMES: usize = 300;
-
-/// What to do when the target already has a name.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum Policy {
-    /// Ask per file; the answer dialog offers "for all".
-    #[default]
-    Ask,
-    Overwrite,
-    /// Merge folders, and replace only the files whose source is newer.
-    OverwriteIfNewer,
-    Skip,
-    /// Number the new entry beside the old one.
-    KeepBoth,
-}
-
-impl Policy {
-    pub const ALL: [Self; 5] = [
-        Self::Ask,
-        Self::Overwrite,
-        Self::OverwriteIfNewer,
-        Self::Skip,
-        Self::KeepBoth,
-    ];
-
-    /// The next one in the order of [`Self::ALL`], the last one back to the first.
-    pub fn next(self) -> Self {
-        let at = Self::ALL
-            .iter()
-            .position(|policy| *policy == self)
-            .unwrap_or_default();
-        Self::ALL.get(at + 1).copied().unwrap_or(Self::Ask)
-    }
-
-    /// Whether a server or an archive as target can carry the policy out. They
-    /// know only asking, overwriting and skipping.
-    pub const fn works_everywhere(self) -> bool {
-        !matches!(self, Self::OverwriteIfNewer | Self::KeepBoth)
-    }
-
-    /// What the filesystem layer does with the first row. `Ask` lets it fail
-    /// on a taken name, which is what opens the question.
-    pub const fn on_conflict(self) -> OnConflict {
-        match self {
-            Self::Ask => OnConflict::Fail,
-            Self::Overwrite => OnConflict::Overwrite,
-            Self::OverwriteIfNewer => OnConflict::OverwriteIfNewer,
-            Self::Skip => OnConflict::Skip,
-            Self::KeepBoth => OnConflict::KeepBoth,
-        }
-    }
-
-    /// The answer that holds for every later row, if the user already gave it.
-    pub const fn standing_rule(self) -> Option<OnConflict> {
-        match self {
-            Self::Ask => None,
-            Self::Overwrite => Some(OnConflict::Overwrite),
-            Self::OverwriteIfNewer => Some(OnConflict::OverwriteIfNewer),
-            Self::Skip => Some(OnConflict::Skip),
-            Self::KeepBoth => Some(OnConflict::KeepBoth),
-        }
-    }
-}
 
 /// What a walk through the selection counted. Links are never followed: one
 /// counts as a file of the size of the link itself.
@@ -161,33 +109,30 @@ pub fn scan(sources: &[PathBuf], cancel: &AtomicBool) -> Scan {
     found
 }
 
-/// How many top-level names of `sources` the folder `target` already has.
-/// Looked up without following links, so a dangling link counts as taken:
-/// the copy would run into it too. A folder inside an archive is read from the
-/// archive's index.
-pub fn count_conflicts(sources: &[PathBuf], target: &Path, cancel: &AtomicBool) -> usize {
-    // The names the transfer will really give: sources from several folders
-    // that share a name get numbered ones.
-    let names = ncrs_fs::flat_names::flat_names(sources)
-        .into_iter()
-        .take_while(|_| !cancel.load(Ordering::Relaxed))
-        .flatten();
-    if let Some(location) = archive::locate_in_archive(target) {
-        let Ok(listing) = archive::list(&location) else {
-            return 0;
-        };
-        let taken: HashSet<&OsStr> = listing
-            .entries
-            .iter()
-            .map(|entry| entry.name.as_os_str())
-            .collect();
-        return names
-            .filter(|name| taken.contains(name.as_os_str()))
-            .count();
-    }
-    names
-        .filter(|name| std::fs::symlink_metadata(target.join(name)).is_ok())
+/// How many top-level names of `sources` the folder at `location` inside an
+/// archive already has, from the archive's index.
+fn count_in_archive(sources: &[PathBuf], location: &archive::ArchiveLocation) -> usize {
+    let listed = archive::list(location).map_or_else(|_| Vec::new(), |listing| listing.entries);
+    let taken: HashSet<&OsStr> = listed.iter().map(|entry| entry.name.as_os_str()).collect();
+    ncrs_fs::flat_names::flat_names(sources)
+        .iter()
+        .flatten()
+        .filter(|name| taken.contains(name.as_os_str()))
         .count()
+}
+
+/// How many top-level names of `sources` the folder `target` already has, and,
+/// for a folder on disk, which ones with what each side holds.
+pub fn find_taken(
+    sources: &[PathBuf],
+    target: &Path,
+    cancel: &AtomicBool,
+) -> (usize, Vec<SameName>) {
+    if let Some(location) = archive::locate_in_archive(target) {
+        return (count_in_archive(sources, &location), Vec::new());
+    }
+    let found = same_names::find_same_names(sources, target, cancel);
+    (found.len(), found)
 }
 
 /// Why a target is refused before anything is queued.
@@ -357,131 +302,157 @@ fn lies_in_archive(source: &Path) -> bool {
     std::fs::symlink_metadata(source).is_err() && archive::locate_in_archive(source).is_some()
 }
 
-/// The open confirmation. The selection is resolved once, when the key is
-/// pressed: by the time the user confirms, the cursor may have moved.
-#[derive(Debug)]
-pub struct TransferDialog {
-    id: u64,
-    kind: TransferKind,
-    sources: Vec<PathBuf>,
-    /// What a relative target is relative to: the other panel's folder.
-    base: PathBuf,
-    /// The home folder on the server of `base`, for a `~` typed in the target.
-    remote_home: Option<String>,
-    target: String,
-    policy: Policy,
-    scan: Option<Scan>,
-    conflicts: Option<usize>,
-    /// The names the target has, with both sides, once they are known.
-    same_names: Vec<same_names::SameName>,
-    /// What the sources of the listed names are, read when the list opens.
-    source_facts: Vec<Option<same_names::Facts>>,
-    edit: u64,
-    list_open: bool,
-    refusal: Option<Refusal>,
-    /// Set when the dialog goes away, which stops the scan and the count.
-    stop_background: Arc<AtomicBool>,
-    /// Set when the target is typed again, which stops the count for the
-    /// text before.
-    stop_conflicts: Arc<AtomicBool>,
-    /// Sources that share a name, with the name each gets in the target.
-    numbered: Vec<(PathBuf, OsString)>,
-    /// The folder of the hit list the sources come from, if they do.
-    hit_scope: Option<PathBuf>,
+/// A copy or move, from the dialog that asks for it over the queue to its last
+/// row. The selection is resolved once, when the key is pressed: by the time
+/// the user confirms or answers a question, the cursor may have moved.
+#[derive(Debug, Clone, Default)]
+pub struct Transfer {
+    pub kind: TransferKind,
+    pub sources: Vec<PathBuf>,
+    pub target: PathBuf,
+    /// The name each source gets in the target, by position. Differs from its
+    /// own only where sources from several folders share a name.
+    pub names: Vec<Option<OsString>>,
+    /// The folder each source goes into, by position; empty when all go into
+    /// `target`. Set by a sync, whose files belong in different folders.
+    pub targets: Vec<PathBuf>,
+    /// What happens to a name the target has. `Fail` stops there, which is what
+    /// opens the question; an answer "for all" takes its place.
+    pub on_conflict: OnConflict,
+    /// How many names the target had of the selection when it was confirmed.
+    pub same_names: usize,
+    /// What the dialog counted for the whole selection, if it did.
+    pub scan: Option<Scan>,
+    /// "Start anyway" was chosen after "not enough space".
+    pub skip_space: bool,
+    /// The panel the sources came from.
+    pub side: PanelSide,
+    /// The folder a pasted file was written to; it lives as long as the copy.
+    pub staging: Option<Arc<tempfile::TempDir>>,
+    /// How many rows (top-level entries) are done, which is also the place of
+    /// the one that runs or asks.
+    pub rows_done: usize,
+    /// What the rows left out, for the report at the end.
+    pub skipped: Vec<Skipped>,
+    pub decisions: Decisions,
 }
 
-impl Drop for TransferDialog {
-    fn drop(&mut self) {
-        self.stop_background.store(true, Ordering::Relaxed);
-        self.stop_conflicts.store(true, Ordering::Relaxed);
-    }
-}
-
-impl TransferDialog {
-    pub fn new(id: u64, kind: TransferKind, sources: Vec<PathBuf>, base: PathBuf) -> Self {
-        let target = base.display().to_string();
+impl Transfer {
+    pub fn new(kind: TransferKind, sources: Vec<PathBuf>, target: PathBuf) -> Self {
         Self {
-            numbered: ncrs_fs::flat_names::members_of_shared_names(&sources),
-            hit_scope: None,
-            remote_home: None,
-            id,
             kind,
+            names: ncrs_fs::flat_names::flat_names(&sources),
             sources,
-            base,
             target,
-            policy: Policy::default(),
-            scan: None,
-            conflicts: None,
-            same_names: Vec::new(),
-            source_facts: Vec::new(),
-            edit: 0,
-            list_open: false,
-            refusal: None,
-            stop_background: Arc::new(AtomicBool::new(false)),
-            stop_conflicts: Arc::new(AtomicBool::new(false)),
+            ..Self::default()
         }
     }
 
-    /// Tells the dialog the sources are the rows of a hit list that ran in
-    /// `scope`, so the hint names their folders relative to it.
-    pub fn with_hit_scope(mut self, scope: Option<PathBuf>) -> Self {
-        self.hit_scope = scope;
-        self
+    /// The folder the source at `index` is put into.
+    pub fn target_of(&self, index: usize) -> &Path {
+        self.targets.get(index).unwrap_or(&self.target)
     }
 
-    pub fn numbered(&self) -> &[(PathBuf, OsString)] {
-        &self.numbered
+    /// The name the source at `index` gets in the target, when it is not its own.
+    pub fn name_in_target(&self, index: usize) -> Option<&OsStr> {
+        let own = self.sources.get(index)?.file_name();
+        let name = self.names.get(index)?.as_deref();
+        name.filter(|_| name != own)
     }
 
-    pub fn hit_scope(&self) -> Option<&Path> {
-        self.hit_scope.as_deref()
+    /// Where the source at `index` lands.
+    pub fn landing(&self, index: usize) -> PathBuf {
+        let own = || self.sources.get(index)?.file_name();
+        let name = self.name_in_target(index).or_else(own);
+        child_path(self.target_of(index), name.unwrap_or_default())
     }
+}
 
-    /// Tells the dialog where `~` leads when the target is on a server.
-    pub fn with_remote_home(mut self, home: Option<String>) -> Self {
-        self.remote_home = home;
-        self
+/// Stops the background work it was handed to when it is dropped or replaced;
+/// an answer that is still on its way is ignored then.
+#[derive(Debug, Default)]
+pub struct StopOnDrop(Arc<AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::Relaxed);
+    }
+}
+
+impl StopOnDrop {
+    /// Runs `work` off the UI thread and goes on with `then`.
+    pub fn run<T: Send + 'static>(
+        &self,
+        label: &'static str,
+        work: impl FnOnce(&AtomicBool) -> T + Send + 'static,
+        then: impl FnOnce(&mut Ops, Option<T>, &FlowCtx<'_>) -> Outcome + Send + 'static,
+    ) -> Task<OpsMessage> {
+        let (polled, stopped) = (Arc::clone(&self.0), Arc::clone(&self.0));
+        background(
+            label,
+            move || work(&polled),
+            move |ops, done, ctx| {
+                if stopped.load(Ordering::Relaxed) {
+                    return idle();
+                }
+                then(ops, done.ok(), ctx)
+            },
+        )
+    }
+}
+
+/// The open confirmation.
+#[derive(Debug, Default)]
+pub struct TransferDialog {
+    /// What Enter starts; its `target` is what a relative path is relative to,
+    /// the other panel's folder.
+    pub job: Transfer,
+    pub typed: String,
+    /// The home folder on the server of the target, for a `~` typed there.
+    pub remote_home: Option<String>,
+    /// The folder of the hit list the sources come from, if they do.
+    pub hit_scope: Option<PathBuf>,
+    /// How many names the target has, and which, once they are known.
+    pub taken: Option<usize>,
+    pub same_names: Vec<SameName>,
+    /// What the sources of the listed names are, read when the list opens.
+    pub source_facts: Vec<Option<Facts>>,
+    pub list_open: bool,
+    pub refusal: Option<Refusal>,
+    /// Sources that share a name, with the name each gets in the target.
+    pub numbered: Vec<(PathBuf, OsString)>,
+    pub scanning: StopOnDrop,
+    /// What was asked about the target as it is typed.
+    pub checking: StopOnDrop,
+}
+
+impl TransferDialog {
+    pub fn new(job: Transfer) -> Self {
+        Self {
+            numbered: ncrs_fs::flat_names::members_of_shared_names(&job.sources),
+            typed: job.target.display().to_string(),
+            job,
+            ..Self::default()
+        }
     }
 
     /// Some of what is to be copied is on a server, so nothing was counted.
     pub fn counts_unknown(&self) -> bool {
-        self.sources
-            .iter()
-            .any(|source| RemotePath::parse(source).is_some())
+        let is_remote = |source: &PathBuf| RemotePath::parse(source).is_some();
+        self.job.sources.iter().any(is_remote)
     }
 
     /// Some of what is to be copied is on a server, or the target is.
     pub fn involves_server(&self) -> bool {
         self.counts_unknown()
-            || looks_like_address(&self.target)
+            || looks_like_address(&self.typed)
             || RemotePath::parse(&self.target_path()).is_some()
-    }
-
-    pub const fn id(&self) -> u64 {
-        self.id
-    }
-
-    pub const fn kind(&self) -> TransferKind {
-        self.kind
-    }
-
-    pub fn set_kind(&mut self, kind: TransferKind) {
-        self.kind = kind;
-        self.forget_no_space();
-    }
-
-    pub fn sources(&self) -> &[PathBuf] {
-        &self.sources
-    }
-
-    pub fn target_text(&self) -> &str {
-        &self.target
     }
 
     /// The typed target as a path: a relative one means "below the other
     /// panel's folder".
     pub fn target_path(&self) -> PathBuf {
-        let typed = self.target.trim();
+        let typed = self.typed.trim();
         // An address typed in full is the target, whatever the other panel shows.
         if looks_like_address(typed) {
             return remote::parse_url(typed)
@@ -490,132 +461,50 @@ impl TransferDialog {
                 .map_or_else(|| PathBuf::from(typed), |place| place.to_path_buf());
         }
         // Over a server's folder the text is read on the server, as text.
-        if let Some(place) = RemotePath::parse(&self.base) {
+        if let Some(place) = RemotePath::parse(&self.job.target) {
             let home = self.remote_home.as_deref().unwrap_or("/");
             return place.resolve_typed(typed, home).to_path_buf();
         }
-        self.base.join(typed)
+        self.job.target.join(typed)
     }
 
-    pub const fn policy(&self) -> Policy {
-        self.policy
-    }
-
-    pub fn set_policy(&mut self, policy: Policy) {
-        self.policy = policy;
-        self.forget_no_space();
+    pub const fn lacks_space(&self) -> bool {
+        matches!(self.refusal, Some(Refusal::NoSpace { .. }))
     }
 
     /// The overwrite credit depends on the policy, and a move on one drive needs
     /// no space at all, so a "not enough space" found before is asked again.
-    fn forget_no_space(&mut self) {
-        if matches!(self.refusal, Some(Refusal::NoSpace { .. })) {
-            self.refusal = None;
-        }
-    }
-
-    pub const fn scan(&self) -> Option<Scan> {
-        self.scan
-    }
-
-    pub fn set_scan(&mut self, scan: Option<Scan>) {
-        self.scan = scan;
-    }
-
-    pub const fn conflicts(&self) -> Option<usize> {
-        self.conflicts
-    }
-
-    pub const fn edit(&self) -> u64 {
-        self.edit
-    }
-
-    pub fn set_conflicts(&mut self, edit: u64, count: usize) {
-        if edit == self.edit {
-            self.conflicts = Some(count);
-        }
-    }
-
-    pub const fn list_open(&self) -> bool {
-        self.list_open
+    pub fn change(&mut self, kind: TransferKind, on_conflict: OnConflict) {
+        (self.job.kind, self.job.on_conflict) = (kind, on_conflict);
+        self.refusal = self.refusal.filter(|_| !self.lacks_space());
     }
 
     pub fn toggle_list(&mut self) {
         self.list_open = !self.list_open;
         if self.list_open && self.source_facts.is_empty() {
-            self.source_facts = self
-                .sources
-                .iter()
-                .take(LISTED_NAMES)
-                .map(|source| same_names::Facts::of(source))
-                .collect();
+            let listed = self.job.sources.iter().take(LISTED_NAMES);
+            self.source_facts = listed.map(|source| Facts::of(source)).collect();
         }
-    }
-
-    /// The names the target has already, with what each side holds.
-    pub fn same_names(&self) -> &[same_names::SameName] {
-        &self.same_names
-    }
-
-    /// What the source of the listed name at `index` is; empty until the list was opened.
-    pub fn source_facts(&self, index: usize) -> Option<same_names::Facts> {
-        self.source_facts.get(index).copied().flatten()
-    }
-
-    pub fn set_same_names(&mut self, edit: u64, names: Vec<same_names::SameName>) {
-        if edit == self.edit {
-            self.conflicts = Some(names.len());
-            self.same_names = names;
-        }
-    }
-
-    /// The next policy, for the key that turns through them.
-    pub fn next_policy(&mut self) {
-        self.policy = self.policy.next();
-        self.forget_no_space();
-    }
-
-    pub const fn refusal(&self) -> Option<Refusal> {
-        self.refusal
-    }
-
-    pub fn refuse(&mut self, refusal: Refusal) {
-        self.refusal = Some(refusal);
     }
 
     /// Typing changes the target: what was counted for the old text and the
     /// refusal of the old text no longer hold.
     pub fn type_target(&mut self, text: String) {
-        self.target = text;
-        self.stop_conflicts.store(true, Ordering::Relaxed);
-        self.stop_conflicts = Arc::new(AtomicBool::new(false));
-        self.edit = self.edit.wrapping_add(1);
-        self.conflicts = None;
+        self.typed = text;
+        self.checking = StopOnDrop::default();
+        self.taken = None;
         self.same_names.clear();
         self.refusal = None;
     }
 
-    /// The flag the background work polls.
-    pub fn stop_flag(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.stop_background)
-    }
-
-    /// The flag the count of conflicts for the current target text polls.
-    pub fn conflicts_stop_flag(&self) -> Arc<AtomicBool> {
-        Arc::clone(&self.stop_conflicts)
-    }
-
-    /// Whether the names are listed one by one rather than summed up.
-    pub fn names_directly(&self) -> bool {
-        self.sources.len() <= NAMES_DIRECTLY
-    }
-
     /// The top-level names, as they are shown.
     pub fn names(&self) -> impl Iterator<Item = String> + '_ {
-        self.sources
+        let names = self
+            .job
+            .sources
             .iter()
-            .filter_map(|source| source.file_name())
-            .map(|name| name.to_string_lossy().into_owned())
+            .filter_map(|source| source.file_name());
+        names.map(|name| name.to_string_lossy().into_owned())
     }
 }
 

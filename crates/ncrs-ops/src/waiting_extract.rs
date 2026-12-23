@@ -8,10 +8,9 @@ use ncrs_i18n::{fill_template, Msg};
 
 use crate::action::Action;
 use crate::archive_flow::run_extract_here;
-use crate::checked_flow::off_the_ui_thread;
+use crate::background::background;
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{idle, Outcome};
-use crate::message::OpsMessage;
 use crate::queue::view::names;
 use crate::source_identity::{QueuedIdentities, SourceIdentity};
 use crate::state::Ops;
@@ -31,14 +30,16 @@ pub fn start_queued_extract(
         side,
         identities: QueuedIdentities::known(Vec::new()),
     });
-    let task = off_the_ui_thread(
+    let task = background(
+        "queued unpack",
         move || {
             once_read(identities, paths.len(), |known| {
                 unchanged_by(SourceIdentity::of_target, &paths, known)
             })
         },
-        none_unchanged,
-        |unchanged| OpsMessage::QueuedExtractChecked { unchanged },
+        move |state, unchanged, ctx| {
+            queued_extract_checked(state, &unchanged.unwrap_or(none_unchanged), ctx)
+        },
     );
     (task, Vec::new())
 }

@@ -76,7 +76,7 @@ async fn confirming_starts_the_transfer_with_the_chosen_policy() {
     let (mut app, _, to) = dialog_app(root.path());
     let _open = app.update(Message::Transfer(TransferKind::Copy));
     let _policy = app.update(dialog_message(TransferDialogMessage::SetPolicy(
-        Policy::Overwrite,
+        fs::transfer::OnConflict::Overwrite,
     )));
     app.settle_checks_for_test(dialog_message(TransferDialogMessage::Confirm))
         .await;
@@ -84,7 +84,7 @@ async fn confirming_starts_the_transfer_with_the_chosen_policy() {
     let transfer = app.ops.transfer.as_ref().expect("nothing started");
     assert_eq!(transfer.target, std::fs::canonicalize(&to).unwrap());
     assert_eq!(
-        app.ops.conflict_rule,
+        app.standing_rule(),
         Some(fs::transfer::OnConflict::Overwrite)
     );
 }
@@ -97,7 +97,7 @@ async fn asking_leaves_no_standing_answer() {
     app.settle_checks_for_test(dialog_message(TransferDialogMessage::Confirm))
         .await;
     assert!(app.ops.transfer.is_some());
-    assert_eq!(app.ops.conflict_rule, None);
+    assert_eq!(app.standing_rule(), None);
 }
 
 #[tokio::test]
@@ -113,7 +113,7 @@ async fn a_target_inside_the_selection_is_refused_in_the_dialog() {
         .await;
     assert!(app.ops.transfer.is_none());
     let dialog = app.ops.transfer_dialog.as_ref().expect("dialog closed");
-    assert!(dialog.refusal().is_some());
+    assert!(dialog.refusal.is_some());
 }
 
 #[tokio::test]
@@ -129,7 +129,7 @@ async fn tab_switches_between_copy_and_move_and_escape_closes() {
     assert_eq!(tab, Some(dialog_message(TransferDialogMessage::ToggleKind)));
     let _toggled = app.update(tab.unwrap());
     assert_eq!(
-        app.ops.transfer_dialog.as_ref().unwrap().kind(),
+        app.ops.transfer_dialog.as_ref().unwrap().job.kind,
         TransferKind::Move
     );
 
@@ -151,10 +151,10 @@ async fn f5_during_a_transfer_in_the_background_queues_another_copy() {
     let _open = app.update(Message::Transfer(TransferKind::Copy));
     app.settle_checks_for_test(dialog_message(TransferDialogMessage::Confirm))
         .await;
-    let _hidden = app.update(dialog_message(TransferDialogMessage::Background));
+    let _hidden = app.update(Message::Ops(OpsMessage::ShowProgress(false)));
     assert!(!app.ops.progress_mask_is_open());
-    let running = app.ops.transfer.clone();
-    assert!(running.is_some());
+    assert!(app.ops.transfer.is_some());
+    let running = format!("{:?}", app.ops.transfer);
 
     let _again = app.update(Message::Transfer(TransferKind::Copy));
     assert!(
@@ -164,10 +164,10 @@ async fn f5_during_a_transfer_in_the_background_queues_another_copy() {
     app.settle_checks_for_test(dialog_message(TransferDialogMessage::Confirm))
         .await;
     assert!(app.ops.transfer_dialog.is_none());
-    assert_eq!(app.ops.transfer, running);
+    assert_eq!(format!("{:?}", app.ops.transfer), running);
     assert_eq!(app.ops.waiting.len(), 1);
 
-    let _shown = app.update(dialog_message(TransferDialogMessage::ShowProgress));
+    let _shown = app.update(Message::Ops(OpsMessage::ShowProgress(true)));
     assert!(app.ops.progress_mask_is_open());
 }
 
@@ -255,6 +255,6 @@ async fn the_menu_is_blocked_while_the_progress_mask_is_up() {
         .await;
     assert!(app.ops.progress_mask_is_open());
     assert_eq!(app.menu_state().availability, Availability::Blocked);
-    let _hidden = app.update(dialog_message(TransferDialogMessage::Background));
+    let _hidden = app.update(Message::Ops(OpsMessage::ShowProgress(false)));
     assert_ne!(app.menu_state().availability, Availability::Blocked);
 }

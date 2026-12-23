@@ -157,15 +157,6 @@ pub fn check_line<'a, M: 'a>(content: Element<'a, M>, palette: &Palette) -> Elem
     .into()
 }
 
-/// A dim note that stays right behind the text before it instead of taking the width.
-pub fn inline_note<'a, M: 'a>(content: impl Into<String>, palette: &Palette) -> Element<'a, M> {
-    text(content.into())
-        .size(font_size::SMALL)
-        .color(palette.dim_text)
-        .wrapping(Wrapping::None)
-        .into()
-}
-
 /// Running text of a card with a dim note that flows on right behind it, wrapping with it.
 pub fn text_with_note<'a, M: 'a>(
     content: impl Into<String>,

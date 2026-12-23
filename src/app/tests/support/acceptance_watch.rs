@@ -1,15 +1,14 @@
 //! The board "Watch": the mail plan of all inboxes with its eight mails, the targets as a tree,
 //! the account that is locked out, and the rule that asks to run by itself.
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 use ncrs_filing::sorting::{AttachmentRow, MailPlanRow, RowPlace, RowState, Taken};
 use ncrs_filing_view::{BlockedAccount, MailSession};
 use ncrs_index::{
-    Condition, ConditionKind, ContentHash, DocumentFields, DocumentId, Index, MailFacts, MailPlace,
-    RuleConditions, RuleId, RuleMail, RuleOrigin, RuleSpec, RuleStage, TargetId,
+    ContentHash, DocumentFields, DocumentId, MailFacts, MailPlace, RuleId, RuleMail, RuleStage,
+    TargetId,
 };
 use ncrs_intake::{MailSortSource, SortTarget};
 
@@ -45,29 +44,9 @@ fn target(number: usize) -> TargetId {
 }
 
 fn rule_ids() -> Vec<RuleId> {
-    let dir = tempfile::tempdir().unwrap();
-    let mut index = Index::create_plain(&dir.path().join("index.db")).unwrap();
-    (0..RULE_NAMES.len())
-        .map(|at| {
-            let spec = RuleSpec {
-                name: Some(format!("rule {at}")),
-                conditions: RuleConditions::all_of(vec![Condition::new(
-                    ConditionKind::Substring,
-                    format!("rule {at}"),
-                )]),
-                extract_number: None,
-                extract_date: None,
-                extract_amount: None,
-                kind: None,
-                tags: BTreeSet::new(),
-                filing_pattern: "x".to_owned(),
-                confirmed: true,
-                enabled: true,
-            };
-            index
-                .create_rule_in(&spec, RuleOrigin::default(), &target(1))
-                .unwrap()
-        })
+    (1..)
+        .map(RuleId::from_number)
+        .take(RULE_NAMES.len())
         .collect()
 }
 

@@ -7,11 +7,10 @@ use std::rc::Rc;
 
 use iced::keyboard::key::{Named, Physical};
 use iced::keyboard::{Key, Modifiers};
+use ncrs_fs::transfer::OnConflict;
 
 use crate::batch_rename::state::BatchRenameMessage;
-use crate::message::{
-    ConflictChoice, OpsMessage, PermissionsMessage, TransferDialogMessage, TrashMessage,
-};
+use crate::message::{OpsMessage, PermissionsMessage, TransferDialogMessage, TrashMessage};
 use crate::queue::QueueMessage;
 
 /// What the copy, conflict and progress views show of the keys, as they are
@@ -65,12 +64,13 @@ pub fn dialog_focus_key(key: &Key, modifiers: Modifiers) -> Option<DialogKey> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ConflictKey {
-    Answer(ConflictChoice),
-    ToggleAll,
-    ToggleLists,
-    Dialog(DialogKey),
+/// What a key does while a copy asks, waits for its confirmation or runs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum OverlayKey {
+    Ops(OpsMessage),
+    /// Focus or press a button of the dialog.
+    Button(DialogKey),
+    Quit,
 }
 
 /// Keys while a copy asks what to do with a file that exists. `bound` is
@@ -79,48 +79,27 @@ pub enum ConflictKey {
 pub fn conflict_key(
     key: &Key,
     modifiers: Modifiers,
-    bound: impl FnOnce() -> Bound,
-) -> Option<ConflictKey> {
+    bound: impl FnOnce() -> Option<OverlayKey>,
+) -> Option<OverlayKey> {
+    let answer = |answer| Some(OverlayKey::Ops(OpsMessage::TransferConflict(answer)));
     match key.as_ref() {
         // Escape means "no" to a question, and "keep" is the no that does
         // not lose data. Cancelling the whole transfer is on the key that
         // already aborts a job (Ctrl+C on a Mac unless rebound).
-        Key::Named(Named::Escape) => Some(ConflictKey::Answer(ConflictChoice::ThisKeep)),
+        Key::Named(Named::Escape) => answer(Some(OnConflict::Skip)),
         // Space ticks "for all files", as it ticks a checkbox elsewhere.
-        Key::Named(Named::Space) => Some(ConflictKey::ToggleAll),
+        Key::Named(Named::Space) => Some(OverlayKey::Ops(OpsMessage::ToggleConflictAll)),
         // The fixed dialog keys before the configured one, so a rebound
         // abort key cannot take Enter or an arrow. The key that aborts a
         // job then cancels the whole operation.
         _ => dialog_focus_key(key, modifiers)
-            .map(ConflictKey::Dialog)
-            .or_else(|| match bound() {
-                Bound::AbortJob => Some(ConflictKey::Answer(ConflictChoice::Cancel)),
-                Bound::ToggleLists => Some(ConflictKey::ToggleLists),
-                Bound::Quit | Bound::NextPolicy | Bound::Other => None,
+            .map(OverlayKey::Button)
+            .or_else(|| match bound()? {
+                OverlayKey::Ops(OpsMessage::AbortJob) => answer(None),
+                lists @ OverlayKey::Ops(OpsMessage::ToggleLists) => Some(lists),
+                _ => None,
             }),
     }
-}
-
-/// What a press is bound to, as far as the transfer overlays care.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Bound {
-    Quit,
-    AbortJob,
-    /// The key that turns through the answers for a name the target has.
-    NextPolicy,
-    /// The key that opens or folds the list of the overlay.
-    ToggleLists,
-    Other,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum TransferOverlayKey {
-    Dialog(TransferDialogMessage),
-    ToggleLists,
-    /// Focus or press a button of the progress mask.
-    Button(DialogKey),
-    AbortJob,
-    Quit,
 }
 
 /// Keys while the transfer dialog or the progress mask is up. `bound` is asked
@@ -129,39 +108,34 @@ pub fn transfer_overlay_key(
     dialog_open: bool,
     key: &Key,
     not_typed_by_text_field: bool,
-    bound: impl FnOnce() -> Bound,
-) -> Option<TransferOverlayKey> {
+    bound: impl FnOnce() -> Option<OverlayKey>,
+) -> Option<OverlayKey> {
+    let next_policy = OverlayKey::Ops(OpsMessage::TransferDialog(
+        TransferDialogMessage::NextPolicy,
+    ));
+    let abort = OverlayKey::Ops(OpsMessage::AbortJob);
     if dialog_open {
-        let dialog = |message| Some(TransferOverlayKey::Dialog(message));
-        return match key.as_ref() {
-            Key::Named(Named::Escape) => dialog(TransferDialogMessage::Cancel),
-            Key::Named(Named::Enter) => dialog(TransferDialogMessage::Confirm),
-            Key::Named(Named::Tab) => dialog(TransferDialogMessage::ToggleKind),
-            _ => match bound() {
-                Bound::Quit if not_typed_by_text_field => Some(TransferOverlayKey::Quit),
-                Bound::NextPolicy => dialog(TransferDialogMessage::NextPolicy),
-                Bound::ToggleLists => Some(TransferOverlayKey::ToggleLists),
-                _ => None,
-            },
+        let message = match key.as_ref() {
+            Key::Named(Named::Escape) => TransferDialogMessage::Cancel,
+            Key::Named(Named::Enter) => TransferDialogMessage::Confirm,
+            Key::Named(Named::Tab) => TransferDialogMessage::ToggleKind,
+            _ => {
+                return bound().filter(|found| {
+                    *found != abort && (*found != OverlayKey::Quit || not_typed_by_text_field)
+                })
+            }
         };
+        return Some(OverlayKey::Ops(OpsMessage::TransferDialog(message)));
     }
     // The progress mask has no field. Escape stops the job, as it does with the
     // mask closed; Enter presses the focused button, which starts on sending it
     // to the background; the panel keys do nothing behind it.
-    match key.as_ref() {
-        Key::Named(Named::Escape) => Some(TransferOverlayKey::AbortJob),
-        Key::Named(Named::Enter) => Some(TransferOverlayKey::Button(DialogKey::Activate)),
-        Key::Named(Named::Tab | Named::ArrowRight) => {
-            Some(TransferOverlayKey::Button(DialogKey::Focus(1)))
-        }
-        Key::Named(Named::ArrowLeft) => Some(TransferOverlayKey::Button(DialogKey::Focus(-1))),
-        _ => match bound() {
-            Bound::Quit => Some(TransferOverlayKey::Quit),
-            Bound::AbortJob => Some(TransferOverlayKey::AbortJob),
-            Bound::ToggleLists => Some(TransferOverlayKey::ToggleLists),
-            Bound::NextPolicy | Bound::Other => None,
-        },
+    if key.as_ref() == Key::Named(Named::Escape) {
+        return Some(abort);
     }
+    dialog_focus_key(key, Modifiers::empty())
+        .map(OverlayKey::Button)
+        .or_else(|| bound().filter(|found| *found != next_policy))
 }
 
 /// Keys while the queue is up: the arrows select, with Shift they change the
@@ -278,16 +252,16 @@ mod progress_mask_tests {
     #[test]
     fn enter_presses_the_focused_button_of_the_progress_mask_and_escape_stops_the_job() {
         assert_eq!(
-            transfer_overlay_key(false, &Key::Named(Named::Enter), true, || Bound::Other),
-            Some(TransferOverlayKey::Button(DialogKey::Activate))
+            transfer_overlay_key(false, &Key::Named(Named::Enter), true, || None),
+            Some(OverlayKey::Button(DialogKey::Activate))
         );
         assert_eq!(
-            transfer_overlay_key(false, &Key::Named(Named::Tab), true, || Bound::Other),
-            Some(TransferOverlayKey::Button(DialogKey::Focus(1)))
+            transfer_overlay_key(false, &Key::Named(Named::Tab), true, || None),
+            Some(OverlayKey::Button(DialogKey::Focus(1)))
         );
         assert_eq!(
-            transfer_overlay_key(false, &Key::Named(Named::Escape), true, || Bound::Other),
-            Some(TransferOverlayKey::AbortJob)
+            transfer_overlay_key(false, &Key::Named(Named::Escape), true, || None),
+            Some(OverlayKey::Ops(OpsMessage::AbortJob))
         );
     }
 }

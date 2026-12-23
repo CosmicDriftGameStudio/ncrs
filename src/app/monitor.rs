@@ -15,8 +15,8 @@ impl App {
             lang: self.lang,
             own_copy_rate: self
                 .ops
-                .transfer_pace
-                .and_then(|pace| pace.bytes_per_second()),
+                .running_progress()
+                .and_then(|running| running.meter.pace.bytes_per_second()),
         }
     }
 

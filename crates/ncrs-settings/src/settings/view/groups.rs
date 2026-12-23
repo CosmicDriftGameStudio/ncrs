@@ -19,23 +19,17 @@ use ncrs_ui_kit::palette::ColorRole;
 
 /// The switch for the tags after the file names.
 pub fn file_tags_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
-    let lang = view.lang;
     let current = view.state.file_list_tags();
     let switched = FileListTags {
         show: !current.show,
         ..current.clone()
     };
-    let show_row = simple_row(
+    let show_row = listed(view.switch_row(
         Msg::SettingsRowFileTagsShow,
         Some(Msg::SettingsRowFileTagsShowNote),
-        switch(
-            current.show,
-            SettingChange::FileListTags(switched.clone()),
-            view,
-        ),
-        lang,
-    )
-    .keyed(RowKey::Press(change(SettingChange::FileListTags(switched))));
+        current.show,
+        change(SettingChange::FileListTags(switched)),
+    ));
     vec![show_row]
 }
 
@@ -283,19 +277,14 @@ pub fn terminal_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
 }
 
 pub fn programs_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
-    let plain = |rows| Group {
-        intro: None,
-        title: String::new(),
-        rows,
-    };
     let mut groups = vec![
-        plain(vec![program_row(OpenKind::View, view)]),
+        untitled(vec![program_row(OpenKind::View, view)]),
         by_type_group(view),
-        plain(vec![program_row(OpenKind::Edit, view), terminal_row(view)]),
+        untitled(vec![program_row(OpenKind::Edit, view), terminal_row(view)]),
     ];
     let opener_rows = folder_opener_rows(view);
     if !opener_rows.is_empty() {
-        groups.push(plain(opener_rows));
+        groups.push(untitled(opener_rows));
     } else if cfg!(target_os = "macos") {
         groups.push(Group {
             intro: Some(
@@ -315,7 +304,6 @@ pub fn programs_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
 /// Linux).
 fn folder_opener_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
     use ncrs_handoff::integration::{available, Switch};
-    let lang = view.lang;
     available()
         .iter()
         .map(|&switch| {
@@ -331,12 +319,7 @@ fn folder_opener_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
             };
             let on = view.state.integration.is_on(switch);
             let toggle = SettingsMessage::Integrate { switch, on: !on };
-            SettingRow::text(
-                lang.text(label).to_owned(),
-                Some(lang.text(note).to_owned()),
-                ncrs_ui_kit::setting_rows::switch(on, toggle.clone(), lang, view.palette),
-            )
-            .keyed(RowKey::Press(toggle))
+            view.switch_row(label, Some(note), on, toggle)
         })
         .collect()
 }
@@ -352,54 +335,40 @@ pub fn keys_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             &[("{count}", &view.keys_changed.to_string())],
         )
     };
-    vec![Group {
-        intro: None,
-        title: String::new(),
-        rows: vec![SettingRow {
-            control_width: Some(SETTINGS_WIDE_CONTROL_WIDTH),
-            ..simple_row(
-                Msg::SettingsRowKeys,
-                Some(Msg::SettingsRowKeysNote),
-                with_button(
-                    status_text(state, palette.dim_text),
-                    lang.text(Msg::SettingsKeysEdit),
-                    SettingsMessage::OpenKeyBindings,
-                    palette,
-                ),
-                lang,
-            )
-        }
-        .keyed(RowKey::Press(SettingsMessage::OpenKeyBindings))],
-    }]
+    vec![untitled(vec![SettingRow {
+        control_width: Some(SETTINGS_WIDE_CONTROL_WIDTH),
+        ..simple_row(
+            Msg::SettingsRowKeys,
+            Some(Msg::SettingsRowKeysNote),
+            with_button(
+                status_text(state, palette.dim_text),
+                lang.text(Msg::SettingsKeysEdit),
+                SettingsMessage::OpenKeyBindings,
+                palette,
+            ),
+            lang,
+        )
+    }
+    .keyed(RowKey::Press(SettingsMessage::OpenKeyBindings))])]
 }
 
 pub fn servers_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let lang = view.lang;
     let palette = view.palette;
-    let add = |label: Msg, button: Msg| SettingRow {
-        key: Some(RowKey::Press(SettingsMessage::OpenServerAdd)),
-        control_width: None,
-        in_command_list: true,
-        ..SettingRow::text(
-            lang.text(label).to_owned(),
+    let add = |label: Msg, button: Msg| {
+        listed(view.action_row(
+            view.own(label),
             None,
-            kit::button(
-                lang.text(button),
-                Some(SettingsMessage::OpenServerAdd),
-                Tone::Secondary,
-                palette,
-            ),
-        )
+            lang.text(button),
+            Tone::Secondary,
+            SettingsMessage::OpenServerAdd,
+        ))
     };
     if view.servers.is_empty() {
-        return vec![Group {
-            intro: None,
-            title: String::new(),
-            rows: vec![add(
-                Msg::SettingsServersEmpty,
-                Msg::SettingsServersAddButton,
-            )],
-        }];
+        return vec![untitled(vec![add(
+            Msg::SettingsServersEmpty,
+            Msg::SettingsServersAddButton,
+        )])];
     }
     let mut rows: Vec<SettingRow<'a>> = view
         .servers
@@ -443,59 +412,30 @@ pub fn servers_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         })
         .collect();
     rows.push(add(Msg::SettingsServersAdd, Msg::SettingsServersAddButton));
-    vec![Group {
-        intro: None,
-        title: String::new(),
-        rows,
-    }]
+    vec![untitled(rows)]
 }
 
 pub fn language_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let lang = view.lang;
     let futurama = lang.shows_futurama_names();
-    let options: Vec<(&str, Message)> = [Language::English, Language::German]
-        .into_iter()
-        .map(|language| {
-            (
-                language.name(),
-                change(SettingChange::Language(language.with_futurama(futurama))),
-            )
-        })
-        .collect();
-    let chosen = [Language::English, Language::German]
-        .iter()
-        .position(|&language| language == lang.base())
-        .unwrap_or_default();
-    let language_key = choice_key(
-        options.iter().map(|(_, message)| message.clone()).collect(),
-        chosen,
-    );
-    vec![Group {
-        intro: None,
-        title: String::new(),
-        rows: vec![
-            simple_row(
-                Msg::SettingsRowLanguage,
-                Some(Msg::SettingsRowLanguageNote),
-                kit::segmented(&options, chosen, true, view.palette),
-                lang,
-            )
-            .keyed_maybe(language_key),
-            simple_row(
-                Msg::SettingsRowFuturamaNames,
-                Some(Msg::SettingsRowFuturamaNamesNote),
-                switch(
-                    futurama,
-                    SettingChange::Language(lang.base().with_futurama(!futurama)),
-                    view,
-                ),
-                lang,
-            )
-            .keyed(RowKey::Press(change(SettingChange::Language(
+    vec![untitled(vec![
+        listed(view.choice_row(
+            Msg::SettingsRowLanguage,
+            Some(Msg::SettingsRowLanguageNote),
+            &[Language::English, Language::German],
+            lang.base(),
+            |language| language.name().to_owned(),
+            |language| change(SettingChange::Language(language.with_futurama(futurama))),
+        )),
+        listed(view.switch_row(
+            Msg::SettingsRowFuturamaNames,
+            Some(Msg::SettingsRowFuturamaNamesNote),
+            futurama,
+            change(SettingChange::Language(
                 lang.base().with_futurama(!futurama),
-            )))),
-        ],
-    }]
+            )),
+        )),
+    ])]
 }
 
 /// The protection of the index: its state and the buttons that change it. The
@@ -602,9 +542,5 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
             .with_buttons(enabled_of(true), |marked| build(true, marked)),
         );
     }
-    Some(Group {
-        intro: None,
-        title: String::new(),
-        rows,
-    })
+    Some(untitled(rows))
 }

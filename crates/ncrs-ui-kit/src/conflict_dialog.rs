@@ -419,9 +419,6 @@ pub fn conflict_dialog<'a, M: Clone + 'a>(
     // Esc answers "keep", the no that loses no data; the cross does the same.
     .on_close(dialog.on_keep)
     .escape_verb(Msg::DialogHintEscapeKeep)
-    .hints(KeyHints {
-        enter: true,
-        tab: true,
-    })
+    .hints(KeyHints { tab: true })
     .into_element()
 }

@@ -49,9 +49,7 @@ impl KeyActionMessage for KeyAction {
             Self::TagAll => Message::Panel(PanelMessage::TagAll),
             Self::ClearTags => Message::Panel(PanelMessage::ClearTags),
             Self::AbortJob => Message::Ops(OpsMessage::AbortJob),
-            Self::ShowProgress => Message::Ops(OpsMessage::TransferDialog(
-                TransferDialogMessage::ShowProgress,
-            )),
+            Self::ShowProgress => Message::Ops(OpsMessage::ShowProgress(true)),
             Self::ShowQueue => Message::Ops(OpsMessage::Queue(ncrs_ops::QueueMessage::Open)),
             Self::TransferNextPolicy => Message::Ops(OpsMessage::TransferDialog(
                 TransferDialogMessage::NextPolicy,
@@ -252,7 +250,7 @@ mod tests {
 
     #[test]
     fn no_git_view_shortcut_is_taken_by_the_app_keymap() {
-        use crate::git_keys::clashes;
+        use crate::tab_keys::clashes;
         use ncrs_git_view::GitKeys;
         // The keys depend on the platform; both sets are checked here, not
         // only the one this binary was built for.
@@ -267,7 +265,7 @@ mod tests {
 
     #[test]
     fn no_repos_shortcut_is_taken_by_the_app_keymap() {
-        use crate::repos_keys::clashes;
+        use crate::tab_keys::clashes;
         use ncrs_repos::ReposKeys;
         for platform in KeyPlatform::ALL {
             let taken = clashes(
@@ -282,7 +280,7 @@ mod tests {
     fn a_repos_key_set_in_the_config_is_checked_against_the_app_keymap() {
         let (_dir, path) = written("[keys.repos]\nfetch = \"primary+shift+n\"\n");
         let config = config::load(&path).unwrap();
-        let clash = crate::repos_keys::resolve(
+        let clash = crate::tab_keys::resolve::<ncrs_repos::Shortcut>(
             &config.repos_keys,
             &config.keymap,
             cfg!(target_os = "macos"),
@@ -295,13 +293,16 @@ mod tests {
     fn a_git_key_set_in_the_config_is_checked_against_the_app_keymap() {
         let (_dir, path) = written("[keys.git]\nfetch = \"primary+shift+c\"\n");
         let config = config::load(&path).unwrap();
-        let clash =
-            crate::git_keys::resolve(&config.git_keys, &config.keymap, cfg!(target_os = "macos"));
+        let clash = crate::tab_keys::resolve::<ncrs_git_view::shortcuts::Shortcut>(
+            &config.git_keys,
+            &config.keymap,
+            cfg!(target_os = "macos"),
+        );
         // Ctrl+Shift+C is copy_name elsewhere, free on a Mac.
         assert_eq!(clash.is_err(), !cfg!(target_os = "macos"), "{clash:?}");
         let (_second_dir, second_path) = written("[keys.git]\nfetch = \"primary+alt+shift+k\"\n");
         let second_config = config::load(&second_path).unwrap();
-        let keys = crate::git_keys::resolve(
+        let keys = crate::tab_keys::resolve::<ncrs_git_view::shortcuts::Shortcut>(
             &second_config.git_keys,
             &second_config.keymap,
             cfg!(target_os = "macos"),
@@ -317,11 +318,42 @@ mod tests {
     }
 
     #[test]
+    fn a_mail_key_is_checked_against_the_app_keymap_only_when_the_config_sets_it() {
+        use ncrs_mail_view::Shortcut;
+        let resolved = |text: &str| {
+            let (_dir, path) = written(text);
+            let config = config::load(&path).unwrap();
+            crate::tab_keys::resolve::<Shortcut>(
+                &config.mail_keys,
+                &config.keymap,
+                cfg!(target_os = "macos"),
+            )
+        };
+
+        assert_eq!(
+            resolved("").unwrap(),
+            ncrs_config::keymap::ShortcutKeys::default()
+        );
+        let keys = resolved("[keys.mail]\nreply = \"primary+alt+shift+k\"\n").unwrap();
+        let held = Modifiers::COMMAND | Modifiers::ALT | Modifiers::SHIFT;
+        assert_eq!(
+            keys.pressed(&Key::Character("k".into()), held),
+            Some(Shortcut::Reply)
+        );
+        let problem = resolved("[keys.mail]\nreply = \"f10\"\n").unwrap_err();
+        assert_eq!(problem.line, Some(2), "{problem:?}");
+    }
+
+    #[test]
     fn an_unknown_git_action_is_reported_at_its_line() {
         let (_dir, path) = written("[keys.git]\n\nteleport = \"f9\"\n");
         let config = config::load(&path).unwrap();
-        let problem =
-            crate::git_keys::resolve(&config.git_keys, &config.keymap, false).unwrap_err();
+        let problem = crate::tab_keys::resolve::<ncrs_git_view::shortcuts::Shortcut>(
+            &config.git_keys,
+            &config.keymap,
+            false,
+        )
+        .unwrap_err();
         assert_eq!(problem.line, Some(3));
         assert!(problem.reason.contains("teleport"));
     }

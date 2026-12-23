@@ -293,13 +293,15 @@ impl App {
 }
 
 impl App {
-    /// Takes the keys of `[keys.git]`. Keys that do not fit leave the
-    /// built-in ones and say why in the status line.
-    pub(in crate::app) fn apply_git_keys(&mut self, overrides: &ncrs_config::keymap::TabKeys) {
-        match crate::git_keys::resolve(overrides, &self.keymap, cfg!(target_os = "macos")) {
-            Ok(keys) => self.git_keys = Arc::new(keys),
+    /// The keys of `[keys.<tab>]`. Keys that do not fit leave the built-in
+    /// ones and say why in the status line.
+    pub(in crate::app) fn apply_tab_keys<S: ncrs_config::keymap::TabShortcut>(
+        &mut self,
+        overrides: &ncrs_config::keymap::TabKeys,
+    ) -> Arc<ncrs_config::keymap::ShortcutKeys<S>> {
+        match crate::tab_keys::resolve(overrides, &self.keymap, cfg!(target_os = "macos")) {
+            Ok(keys) => Arc::new(keys),
             Err(problem) => {
-                self.git_keys = Arc::default();
                 self.report(ConfigProblem::Invalid(
                     ncrs_config::config::ConfigError::Invalid {
                         path: self.config_path.clone().unwrap_or_default(),
@@ -307,6 +309,7 @@ impl App {
                         reason: problem.reason,
                     },
                 ));
+                Arc::default()
             }
         }
     }

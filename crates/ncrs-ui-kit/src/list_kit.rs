@@ -11,18 +11,8 @@ use crate::theme::{self, font_size, size};
 /// Horizontal room inside a segment, either side of the label.
 const SEGMENT_PADDING_X: f32 = 10.0;
 
-/// A group of options of which one is selected; an option without a message
-/// is not available and shows dimmed.
-pub fn segmented_some_unavailable<'a, M: Clone + 'a>(
-    options: &[(&str, Option<M>)],
-    selected: usize,
-    palette: &Palette,
-) -> Element<'a, M> {
-    segmented_with_lock(options, selected, None, palette)
-}
-
-/// As [`segmented_some_unavailable`], with a lock before the label of the segment `locked`: that
-/// option is held back for a reason the row names.
+/// Segments, one `selected`; an option without a message is not available and drawn faint. The
+/// segment `locked` has a lock before its label: it is held back for a reason the row names.
 pub fn segmented_with_lock<'a, M: Clone + 'a>(
     options: &[(&str, Option<M>)],
     selected: usize,

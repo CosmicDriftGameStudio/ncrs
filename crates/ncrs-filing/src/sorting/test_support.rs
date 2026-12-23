@@ -51,6 +51,10 @@ impl Setup {
         let dir = tempfile::tempdir().unwrap();
         let root = canonical_path(dir.path()).unwrap();
         let index = Index::create_plain(&root.join("index.db")).unwrap();
+        index
+            .connection()
+            .execute_batch("PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY")
+            .unwrap();
         let bin = root.join("bin");
         fs::create_dir_all(&bin).unwrap();
         let mut setup = Self {
@@ -65,7 +69,6 @@ impl Setup {
                     root.join("trash.toml"),
                     FolderBackend(bin),
                 )),
-                snapshots: Default::default(),
                 index_work: Default::default(),
             },
             root,
@@ -154,7 +157,7 @@ impl Setup {
     }
 
     pub fn index_mut<T>(&self, work: impl FnOnce(&mut Index) -> T) -> T {
-        self.access.with_index_mut(|index| Ok(work(index))).unwrap()
+        self.access.with_index(|index| Ok(work(index))).unwrap()
     }
 
     pub fn document(&self, path: &Path) -> Document {
@@ -189,7 +192,11 @@ impl Setup {
             files: PlanFiles::All,
             read: ReadUnknown::Yes,
         };
-        plan_at(&self.access, &request, now).unwrap()
+        let how = PlanHow {
+            now: Some(now),
+            ..PlanHow::default()
+        };
+        plan_as(&self.access, &request, how).unwrap().0
     }
 
     pub fn watch(&self, source: &SortSource) -> WatchedReport {

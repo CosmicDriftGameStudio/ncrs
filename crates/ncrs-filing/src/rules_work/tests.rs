@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
 use ncrs_index::{
-    Condition, ConditionKind, ContentHash, RuleConditions, RuleEvidence, RuleOrigin, RuleSpec,
-    RuleSuggestion, TargetId,
+    Condition, ConditionKind, RuleConditions, RuleEvidence, RuleOrigin, RuleSpec, RuleSuggestion,
+    TargetId,
 };
 use tempfile::TempDir;
 
@@ -315,16 +315,15 @@ fn without_an_index_the_work_fails_with_a_plain_message() {
 
 fn archive_move(from: &str, to: &str) -> ArchiveMove {
     ArchiveMove {
-        root: PathBuf::from("/archive"),
         from: PathBuf::from(from),
         to: PathBuf::from(to),
-        hash: ContentHash([0; 32]),
+        is_held: false,
     }
 }
 
 #[test]
 fn a_chain_of_moves_runs_from_its_end_and_the_name_two_want_goes_to_the_first() {
-    let (ordered, blocked) = order_moves(vec![
+    let ordered = order_moves(vec![
         archive_move("a.pdf", "b.pdf"),
         archive_move("b.pdf", "c.pdf"),
         archive_move("x.pdf", "c.pdf"),
@@ -335,19 +334,19 @@ fn a_chain_of_moves_runs_from_its_end_and_the_name_two_want_goes_to_the_first() 
         .map(|found| (found.from.to_str().unwrap(), found.to.to_str().unwrap()))
         .collect();
     assert_eq!(steps, vec![("b.pdf", "c.pdf"), ("a.pdf", "b.pdf")]);
-    assert_eq!(blocked, 1);
+    assert_eq!(3 - ordered.len(), 1);
 }
 
 #[test]
 fn a_swap_of_two_names_cannot_run_and_is_counted() {
-    let (ordered, blocked) = order_moves(vec![
+    let ordered = order_moves(vec![
         archive_move("a.pdf", "b.pdf"),
         archive_move("b.pdf", "a.pdf"),
         archive_move("c.pdf", "d.pdf"),
     ]);
 
     assert_eq!(ordered, vec![archive_move("c.pdf", "d.pdf")]);
-    assert_eq!(blocked, 2);
+    assert_eq!(3 - ordered.len(), 2);
 }
 
 #[test]

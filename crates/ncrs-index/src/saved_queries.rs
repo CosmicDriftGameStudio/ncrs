@@ -6,12 +6,13 @@ use chrono::{NaiveDate, Utc};
 use rusqlite::types::Value;
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension as _};
 
-use crate::documents::{match_query, DocumentRow, DOCUMENT_COLUMNS};
+use crate::documents::{match_query, read_document, DOCUMENT_COLUMNS};
 use crate::error::IndexError;
 use crate::hermes_column::SubtreeRange;
 use crate::index::Index;
 use crate::model::{tag_name, Document, Origin, QuerySpec, SavedQuery, SavedQueryId};
 use crate::names::{name_id, NameTable};
+use crate::rows::{first_column, Rows as _};
 
 /// The words of a full-text criterion, or `None` when it is blank: a blank
 /// criterion asks for nothing, it does not match nothing.
@@ -171,38 +172,26 @@ impl Index {
 
     /// Ordered by name.
     pub fn saved_queries(&self) -> Result<Vec<SavedQuery>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT q.id, q.name, q.year, q.kind, q.full_text, q.sender FROM saved_query q
              ORDER BY q.name COLLATE NOCASE, q.name",
-        )?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, Option<i32>>(2)?,
-                    row.get::<_, Option<String>>(3)?,
-                    row.get::<_, Option<String>>(4)?,
-                    row.get::<_, Option<String>>(5)?,
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(|(id, name, year, kind, full_text, sender)| {
-                Ok(SavedQuery {
-                    id: SavedQueryId::new(id),
-                    name,
+            [],
+            |row| {
+                let id: SavedQueryId = row.get(0)?;
+                Ok::<_, IndexError>(SavedQuery {
+                    id,
+                    name: row.get(1)?,
                     spec: QuerySpec {
-                        year,
-                        sender,
-                        kind,
+                        year: row.get(2)?,
+                        sender: row.get(5)?,
+                        kind: row.get(3)?,
                         tags: self.saved_query_tags(id)?,
-                        full_text,
+                        full_text: row.get(4)?,
                         origin: Origin::Files,
                     },
                 })
-            })
-            .collect()
+            },
+        )
     }
 
     /// The documents that fit every criterion, by document date (those
@@ -259,17 +248,17 @@ impl Index {
             sql.push_str(" LIMIT ?");
         }
 
-        let mut statement = self.connection().prepare(&sql)?;
-        let rows = statement
-            .query_map(params_from_iter(values), DocumentRow::read)?
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut tags_by_document = self.own_tags_of(rows.iter().map(DocumentRow::id))?;
-        rows.into_iter()
-            .map(|row| {
-                let tags = tags_by_document.remove(&row.id()).unwrap_or_default();
-                row.into_document(tags)
-            })
-            .collect()
+        let mut documents: Vec<Document> =
+            self.connection()
+                .list(&sql, params_from_iter(values), read_document)?;
+        let mut tags_by_document =
+            self.own_tags_of(documents.iter().map(|document| document.id.get()))?;
+        for document in &mut documents {
+            document.fields.tags = tags_by_document
+                .remove(&document.id.get())
+                .unwrap_or_default();
+        }
+        Ok(documents)
     }
 
     /// The tags the user set, for many documents in a few statements instead of
@@ -392,15 +381,13 @@ impl Index {
         Ok(Some((conditions, values)))
     }
 
-    fn saved_query_tags(&self, id: i64) -> Result<BTreeSet<String>, IndexError> {
-        let mut statement = self.connection().prepare(
+    fn saved_query_tags(&self, id: SavedQueryId) -> Result<BTreeSet<String>, IndexError> {
+        self.connection().list(
             "SELECT t.name FROM saved_query_tag qt JOIN tag t ON t.id = qt.tag_id
              WHERE qt.saved_query_id = ?1",
-        )?;
-        let tags = statement
-            .query_map([id], |row| row.get(0))?
-            .collect::<Result<BTreeSet<String>, _>>()?;
-        Ok(tags)
+            [id.get()],
+            first_column::<String>,
+        )
     }
 }
 

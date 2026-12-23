@@ -5,8 +5,8 @@ use iced::{Element, Size};
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format::grouped;
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
-use ncrs_ui_kit::kit::{self, paragraph, Tone};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
+use ncrs_ui_kit::kit::{paragraph, Tone};
 use ncrs_ui_kit::theme::spacing;
 
 use crate::message::{HermesFileMessage, Message};
@@ -40,24 +40,15 @@ pub fn dialog<'a>(
     let body = column![paragraph(lang.text(note), palette)].spacing(spacing::LINE_GAP);
     let cancel = Message::HermesFile(HermesFileMessage::CancelProcessAgain);
     Frame::new(&title, body, DialogSize::Medium, window, lang, palette)
-        .buttons(vec![
-            kit::button(
-                lang.text(no),
-                Some(cancel.clone()),
-                Tone::Secondary,
-                palette,
-            ),
-            kit::enter_button(
+        .ask(
+            no,
+            cancel,
+            (
                 lang.text(yes),
                 Some(Message::HermesFile(HermesFileMessage::ConfirmProcessAgain)),
                 Tone::Primary,
-                palette,
             ),
-        ])
-        .on_close(cancel)
-        .hints(KeyHints {
-            enter: true,
-            tab: false,
-        })
+            EnterKey::Cap,
+        )
         .into_element()
 }

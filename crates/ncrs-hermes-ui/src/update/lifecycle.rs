@@ -21,6 +21,7 @@ use crate::ctx::Ctx;
 use crate::message::{FilingStatusMessage, Message, TagsMessage};
 use crate::state::Hermes;
 use crate::ui::filing as filing_ui;
+use crate::update::blocking;
 
 /// When a saved filing list takes effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -198,10 +199,7 @@ fn switch_watching(hermes: &mut Hermes, filing: &Filing, ctx: &Ctx<'_>) -> Task<
     let switched_off = hermes
         .watching
         .switch(&sources(&hermes.filing_config), &sources(filing));
-    let access = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)));
+    let access = hermes.sorting_access(&ctx.trash.0);
     let (false, Some(sorting_access)) = (switched_off.is_empty(), access) else {
         return Task::none();
     };
@@ -219,13 +217,9 @@ fn forget_removed_locations(hermes: &Hermes, filing: &Filing) -> Task<Message> {
     let (false, Some(access)) = (removed.is_empty(), path_access) else {
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || access.forget_locations(&removed)),
-        |joined| {
-            Message::FilingStatus(FilingStatusMessage::LocationsForgotten(
-                joined.unwrap_or_else(|err| Err(err.to_string())),
-            ))
-        },
+    blocking(
+        move || access.forget_locations(&removed),
+        |joined| Message::FilingStatus(FilingStatusMessage::LocationsForgotten(joined)),
     )
 }
 
@@ -410,12 +404,9 @@ pub fn update_filing(
         .map(run_filing_work)
         .collect();
     tasks.extend(exceptions_access.map(|access| {
-        Task::perform(
-            tokio::task::spawn_blocking(move || access.exceptions()),
-            |joined| {
-                let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-                Message::Tags(TagsMessage::ExceptionsRead(result))
-            },
+        blocking(
+            move || access.exceptions(),
+            |result| Message::Tags(TagsMessage::ExceptionsRead(result)),
         )
     }));
     tasks.extend(field.map(operation::focus));

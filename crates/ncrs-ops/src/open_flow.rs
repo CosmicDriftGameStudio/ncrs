@@ -3,24 +3,20 @@
 
 use std::path::{Path, PathBuf};
 
-use iced::Task;
 use ncrs_core::{FileEntry, PanelSide, TransferKind};
 use ncrs_fs::remote::RemotePath;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::focus::release_focus;
 
-use crate::action::{Action, TransferAction};
-use crate::checked_flow::{
-    check_external_copy, check_pack_target, check_transfer_dialog, stage_paste,
-};
+use crate::action::Action;
+use crate::checked_flow::{check_external_copy, check_pack_target, stage_paste};
 use crate::clipboard_paste::PastedContent;
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, idle, Outcome};
-use crate::message::{OpsMessage, TransferDialogMessage};
 use crate::prompt::{Prompt, PromptKind};
 use crate::state::Ops;
 use crate::transfer::view::BACKGROUND_FOCUS;
-use crate::transfer_open::conflicts_task;
+use crate::transfer::{Transfer, TransferDialog};
 
 /// What a panel shows, as far as the questions need it.
 #[derive(Debug, Clone)]
@@ -103,63 +99,13 @@ pub fn open_transfer_dialog(
             .session(place.server())
             .map(|session| session.home().to_owned())
     });
-    let hit_scope = facts
-        .source
-        .hit_list
-        .as_ref()
-        .map(|list| list.scope.to_path_buf());
-    let opened = ops
-        .show_transfer_dialog(kind, facts.sources, base, (remote_home, hit_scope))
-        .map(OpsMessage::TransferDialog);
+    let hit_scope = facts.source.hit_list.map(|list| list.scope.to_path_buf());
+    let opened = ops.show_transfer_dialog(TransferDialog {
+        remote_home,
+        hit_scope,
+        ..TransferDialog::new(Transfer::new(kind, facts.sources, base))
+    });
     (opened, vec![Action::ClearStatus])
-}
-
-/// A message of the copy and move dialog.
-pub fn update_transfer_dialog_flow(
-    ops: &mut Ops,
-    message: TransferDialogMessage,
-    ctx: &FlowCtx<'_>,
-) -> Outcome {
-    let cancelled = ops
-        .transfer_dialog
-        .as_ref()
-        .filter(|_| matches!(message, TransferDialogMessage::Cancel))
-        .map(|dialog| dialog.sources().to_vec());
-    let Some(action) = crate::update::update_transfer_dialog(&mut ops.transfer_dialog, message)
-    else {
-        return idle();
-    };
-    match action {
-        TransferAction::CountConflicts => {
-            let counting = ops
-                .transfer_dialog
-                .as_ref()
-                .map_or_else(Task::none, |dialog| {
-                    conflicts_task(dialog).map(OpsMessage::TransferDialog)
-                });
-            (counting, Vec::new())
-        }
-        TransferAction::Closed => {
-            // What was pasted may be private and nothing will read it any more.
-            drop(ops.take_staging_of(&cancelled.unwrap_or_default()));
-            (release_focus(), Vec::new())
-        }
-        TransferAction::Confirm => confirm_transfer(ops, ctx),
-        TransferAction::HideProgress => {
-            ops.transfer_mask_visible = false;
-            idle()
-        }
-        TransferAction::ShowProgress => {
-            ops.transfer_mask_visible = ops.transfer.is_some() || ops.archive_write.is_some();
-            actions(vec![Action::FocusDialogButton(BACKGROUND_FOCUS)])
-        }
-    }
-}
-
-/// Enter in the confirmation: checks the target on the blocking pool; the
-/// answer refuses it, with the reason in the dialog, or starts the transfer.
-pub fn confirm_transfer(ops: &mut Ops, _ctx: &FlowCtx<'_>) -> Outcome {
-    check_transfer_dialog(ops)
 }
 
 /// Copies files that come from outside the panels (dropped from another
@@ -176,7 +122,7 @@ pub fn copy_external_files(
         let text = ctx.lang.text(Msg::StatusHitListNotAFolder).to_owned();
         return actions(vec![Action::ShowError(text)]);
     }
-    if ops.transfer_into_panel_is_blocked(ops.transfer_dialog.is_some()) {
+    if ops.transfer_into_panel_is_blocked() {
         let text = ctx.lang.text(Msg::StatusDropBusy).to_owned();
         return actions(vec![Action::ShowNotice(text)]);
     }
@@ -218,7 +164,7 @@ fn ask_for_pasted_file_name(
     let Some(kind) = pasted.kind() else {
         return idle();
     };
-    if ops.transfer_into_panel_is_blocked(ops.transfer_dialog.is_some()) {
+    if ops.transfer_into_panel_is_blocked() {
         let text = ctx.lang.text(Msg::StatusPasteBusy).to_owned();
         return actions(vec![Action::ShowNotice(text)]);
     }
@@ -280,7 +226,7 @@ fn submit_go_to_path(ops: &mut Ops) -> Outcome {
 /// start.
 pub fn open_pack_prompt(ops: &mut Ops, facts: SelectionFacts<'_>, ctx: &FlowCtx<'_>) -> Outcome {
     if ops.prompt.is_some()
-        || ops.conflict_is_open()
+        || ops.conflict.is_some()
         || ops.delete_dialog.is_some()
         || ops.transfer_dialog.is_some()
     {

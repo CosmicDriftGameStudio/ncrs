@@ -13,13 +13,7 @@ pub fn full_version_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             }
             _ => lang.text(caption).to_owned(),
         };
-        simple_row(
-            label,
-            None,
-            ncrs_ui_kit::kit::button(&button_caption, Some(message.clone()), tone, view.palette),
-            lang,
-        )
-        .keyed(RowKey::Press(message))
+        listed(view.action_row(view.own(label), None, &button_caption, tone, message))
     };
 
     let mut rows = vec![simple_row(

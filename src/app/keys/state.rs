@@ -219,7 +219,7 @@ impl App {
             // A conflict is asked while no prompt is open — the prompt is
             // gone by then, the transfer is what is running. Without this
             // the dialog's keys would fall through to the panels.
-            conflict_open: self.ops.conflict_is_open(),
+            conflict_open: self.ops.conflict.is_some(),
             transfer_dialog,
             transfer_progress,
             queue_mask: self.ops.queue_mask.is_some(),

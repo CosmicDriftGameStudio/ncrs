@@ -80,10 +80,7 @@ pub fn view<'a>(
     )
     .buttons(vec![cancel, confirm])
     .on_close(send(PermissionsMessage::Cancel))
-    .hints(KeyHints {
-        enter: !dialog.is_recursive(),
-        tab: true,
-    })
+    .hints(KeyHints { tab: true })
     .into_element()
 }
 

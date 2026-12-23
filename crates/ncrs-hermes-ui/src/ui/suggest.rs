@@ -15,7 +15,7 @@ use ncrs_ui_kit::kit::{self, Check, Tone};
 use crate::message::{Message, SuggestMessage};
 use crate::rules_page::conditions_short;
 use crate::suggest::{Found, Suggest, SuggestFor, SuggestPhase};
-use ncrs_filing::sorting::SuggestError;
+use ncrs_filing::sorting::SortError;
 
 fn send(message: SuggestMessage) -> Message {
     Message::Suggest(message)
@@ -100,23 +100,18 @@ pub fn dialog<'a>(
     frame
         .buttons(frame_buttons)
         .on_close(send(SuggestMessage::Close))
-        .hints(KeyHints {
-            enter: true,
-            tab: false,
-        })
+        .hints(KeyHints { tab: false })
         .into_element()
 }
 
 /// A file no rule fits is no failure; anything else says why nothing was proposed.
 pub(in crate::ui) fn failure_line<'a>(
-    error: &SuggestError,
+    error: &SortError,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
     match error {
-        SuggestError::NoPattern => {
-            page_kit::hint(lang.text(Msg::SortingSuggestNoneForFile), palette)
-        }
+        SortError::NoPattern => page_kit::hint(lang.text(Msg::SortingSuggestNoneForFile), palette),
         other => page_kit::error_line(
             fill_template(
                 lang.text(Msg::SortingSuggestFailed),
@@ -567,7 +562,7 @@ mod tests {
                 lang,
                 &palette,
             ));
-            state.failed(ncrs_filing::sorting::SuggestError::Index(
+            state.failed(ncrs_filing::sorting::SortError::Failed(
                 "index missing".to_owned(),
             ));
             drop(dialog(

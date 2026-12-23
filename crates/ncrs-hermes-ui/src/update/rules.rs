@@ -9,7 +9,7 @@ use ncrs_filing::filing::FilingModule;
 use ncrs_filing::rules_work::{
     try_in_target, DocumentForRule, RuleChange, RuleTry, RulesAccess, SortTry,
 };
-use ncrs_filing::sorting::{try_mail_rule, MailCandidate};
+use ncrs_filing::sorting::try_mail_rule;
 use ncrs_i18n::Msg;
 use ncrs_index::{DocumentId, RuleId, RuleStage, TargetId};
 use ncrs_intake::{MailSortSource, SortSource};
@@ -24,7 +24,7 @@ use crate::rule_form::{
 };
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
-use crate::ui::condition_editor::CONDITION_VALUE_FIELD_IDS;
+use crate::update::blocking;
 
 /// The analysis starts with the view; the list appears when it is done.
 pub fn update(
@@ -83,14 +83,9 @@ fn update_page(
                 actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
                 return Task::none();
             };
-            Task::perform(
-                tokio::task::spawn_blocking(move || {
-                    access.set_rule_stage(ask.rule, RuleStage::Automatic)
-                }),
-                |joined| {
-                    let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-                    Message::Rules(RulesMessage::AutomaticSet(result))
-                },
+            blocking(
+                move || access.set_rule_stage(ask.rule, RuleStage::Automatic),
+                |result| Message::Rules(RulesMessage::AutomaticSet(result)),
             )
         }
         RulesMessage::AutomaticSet(result) => match result {
@@ -305,13 +300,9 @@ pub fn open_rule_form(
         document,
         hermes.filing.as_ref().and_then(FilingModule::rules_access),
     ) {
-        (Some(id), Some(access)) => Task::perform(
-            tokio::task::spawn_blocking(move || access.document_for_rule(id)),
-            |joined| {
-                Message::Rules(RulesMessage::DocumentLoaded(
-                    joined.unwrap_or_else(|join| Err(join.to_string())),
-                ))
-            },
+        (Some(id), Some(access)) => blocking(
+            move || access.document_for_rule(id),
+            |joined| Message::Rules(RulesMessage::DocumentLoaded(joined)),
         ),
         _ => Task::none(),
     };
@@ -373,10 +364,7 @@ fn run_rule_try(hermes: &mut Hermes, generation: u64, ctx: &Ctx<'_>) -> Task<Mes
         return run_mail_try(hermes, generation, ctx, target, rule, proposal);
     }
     let source = trial_source(hermes, &target);
-    let access = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)));
+    let access = hermes.sorting_access(&ctx.trash.0);
     let immediate = match (&source, &access) {
         (None, _) => Some(Ok(SortTry::default())),
         (_, None) => Some(Err(INDEX_NOT_OPEN.to_owned())),
@@ -391,14 +379,9 @@ fn run_rule_try(hermes: &mut Hermes, generation: u64, ctx: &Ctx<'_>) -> Task<Mes
     let (Some(tried_source), Some(sorting_access)) = (source, access) else {
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
-            try_in_target(&sorting_access, &tried_source, &target, rule)
-        }),
-        move |joined| {
-            let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-            Message::Rules(RulesMessage::Tried { generation, result })
-        },
+    blocking(
+        move || try_in_target(&sorting_access, &tried_source, &target, rule),
+        move |result| Message::Rules(RulesMessage::Tried { generation, result }),
     )
 }
 
@@ -411,11 +394,7 @@ fn run_mail_try(
     rule: RuleTry,
     proposal: MailProposal,
 ) -> Task<Message> {
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
         if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
             form.mail_try_answered(generation, Err(INDEX_NOT_OPEN.to_owned()));
         }
@@ -427,25 +406,19 @@ fn run_mail_try(
         .iter()
         .map(|setting| setting.source.clone())
         .collect();
-    let candidate = MailCandidate {
-        target,
-        replaces: rule.replaces,
-        spec: rule.spec,
-    };
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
+    blocking(
+        move || {
             try_mail_rule(
                 &access,
                 &sources,
                 &proposal.account,
-                &candidate,
+                &target,
+                &rule,
                 &proposal.before,
             )
-        }),
-        move |joined| {
-            let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-            Message::Rules(RulesMessage::MailTried { generation, result })
+            .map_err(String::from)
         },
+        move |result| Message::Rules(RulesMessage::MailTried { generation, result }),
     )
 }
 
@@ -509,9 +482,7 @@ fn update_rule_form(
                 .and_then(RuleForm::next_red_spot);
             match red_spot {
                 Some(RedSpot::Condition(row)) => {
-                    if let Some(id) = CONDITION_VALUE_FIELD_IDS.get(row) {
-                        return operation::focus(*id);
-                    }
+                    return operation::focus(crate::condition_editor::value_field_id(row));
                 }
                 Some(RedSpot::Pattern) => {
                     return operation::focus(crate::ui::rules::PATTERN_FIELD_ID);
@@ -617,12 +588,9 @@ pub fn count_again(hermes: &Hermes) -> Task<Message> {
         return Task::none();
     };
     let generation = hermes.rules_generation;
-    Task::perform(
-        tokio::task::spawn_blocking(move || access.hits()),
-        move |joined| {
-            let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-            Message::Rules(RulesMessage::Counted { generation, result })
-        },
+    blocking(
+        move || access.hits(),
+        move |result| Message::Rules(RulesMessage::Counted { generation, result }),
     )
 }
 
@@ -633,19 +601,13 @@ fn run_rules_load(hermes: &mut Hermes) -> Task<Message> {
     };
     let mails_access = access.clone();
     Task::batch([
-        Task::perform(
-            tokio::task::spawn_blocking(move || mails_access.rule_mails()),
-            move |joined| {
-                let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-                Message::Rules(RulesMessage::MailsLoaded { generation, result })
-            },
+        blocking(
+            move || mails_access.rule_mails(),
+            move |result| Message::Rules(RulesMessage::MailsLoaded { generation, result }),
         ),
-        Task::perform(
-            tokio::task::spawn_blocking(move || access.load()),
-            move |joined| {
-                let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-                Message::Rules(RulesMessage::Loaded { generation, result })
-            },
+        blocking(
+            move || access.load(),
+            move |result| Message::Rules(RulesMessage::Loaded { generation, result }),
         ),
     ])
 }
@@ -678,10 +640,9 @@ fn run_rule_save(
         }
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || save_with_mail(&access, save, mail)),
-        move |joined| {
-            let result = joined.unwrap_or_else(|join| Err(join.to_string()));
+    blocking(
+        move || save_with_mail(&access, save, mail),
+        move |result| {
             Message::Rules(RulesMessage::Form(RuleFormMessage::Saved {
                 generation,
                 result,
@@ -698,11 +659,8 @@ fn run_rule_change(hermes: &mut Hermes, requested: Option<RuleChange>) -> Task<M
     let Some(access) = rules_access(hermes) else {
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || access.apply(change)),
-        move |joined| {
-            let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-            Message::Rules(RulesMessage::Changed { generation, result })
-        },
+    blocking(
+        move || access.apply(change),
+        move |result| Message::Rules(RulesMessage::Changed { generation, result }),
     )
 }

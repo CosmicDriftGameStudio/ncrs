@@ -1,8 +1,9 @@
 use rusqlite::{params, Connection};
 
 use crate::error::IndexError;
-use crate::model::{Condition, ConditionKind};
+use crate::model::{parse_condition_kind, Condition, ConditionKind};
 use crate::regex_limits::compile_bounded_regex;
+use crate::rows::Rows as _;
 
 pub fn require_compilable_regexes(list: &[Condition]) -> Result<(), IndexError> {
     for (position, condition) in list.iter().enumerate() {
@@ -42,25 +43,16 @@ pub fn replace_conditions(
 }
 
 pub fn read_conditions(conn: &Connection, id: i64) -> Result<Vec<Condition>, IndexError> {
-    let mut statement = conn.prepare(
+    conn.list(
         "SELECT kind, value, negated FROM rule_condition WHERE rule_id = ?1 ORDER BY position",
-    )?;
-    let rows = statement
-        .query_map([id], |row| {
-            Ok((
-                row.get::<_, String>(0)?,
-                row.get::<_, String>(1)?,
-                row.get::<_, bool>(2)?,
-            ))
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    rows.into_iter()
-        .map(|(kind, value, negated)| {
-            Ok(Condition {
-                kind: crate::model::parse_condition_kind(&kind)?,
-                value,
-                negated,
+        [id],
+        |row| {
+            let kind: String = row.get(0)?;
+            Ok::<_, IndexError>(Condition {
+                kind: parse_condition_kind(&kind)?,
+                value: row.get(1)?,
+                negated: row.get(2)?,
             })
-        })
-        .collect()
+        },
+    )
 }

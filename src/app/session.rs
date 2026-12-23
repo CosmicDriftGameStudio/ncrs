@@ -1,9 +1,5 @@
 use crate::app::*;
 
-/// How long the state waits after the last change before it is written. A
-/// resize drag or a quick walk through folders writes once.
-const SESSION_SAVE_DELAY: std::time::Duration = std::time::Duration::from_secs(2);
-
 /// Writes the session state. No error reaches the UI: the state is a
 /// convenience, and a failed write must not interrupt the user.
 pub(in crate::app) fn write_session_state(
@@ -127,10 +123,10 @@ impl App {
         self.session_scheduled = snapshot;
         self.session_save_generation = self.session_save_generation.wrapping_add(1);
         let generation = self.session_save_generation;
-        Task::perform(
-            async { tokio::time::sleep(SESSION_SAVE_DELAY).await },
-            move |()| Message::SaveSessionState(generation),
-        )
+        let delay = self.delays.session_save;
+        Task::perform(async move { tokio::time::sleep(delay).await }, move |()| {
+            Message::SaveSessionState(generation)
+        })
     }
 
     /// The write a timer is entitled to: only the newest generation, and only

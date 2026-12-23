@@ -58,13 +58,7 @@ pub struct Confirm<'a, M> {
     pub hint: Option<String>,
 }
 
-impl<M> std::fmt::Debug for Confirm<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Confirm")
-            .field("title", &self.title)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(Confirm<'a, M>, title);
 
 pub fn dialog_button<'a, M: Clone + 'a>(
     button: ConfirmButton,
@@ -108,63 +102,28 @@ pub fn confirm_dialog_banded<'a, M: Clone + 'a>(
     confirm: Confirm<'a, M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut content = column![kit::paragraph(confirm.body, palette)].spacing(spacing::M);
-    if let Some(note) = confirm.note {
-        content = content.push(kit::paragraph_with_bold(
-            String::new(),
-            note,
-            String::new(),
-            palette,
-        ));
-    }
-    if let Some(list) = confirm.list {
-        content = content.push(list);
-    }
-    let cancel = focus_ring(
-        dialog_button(
-            confirm.cancel,
-            confirm.on_cancel.clone(),
-            Tone::Secondary,
-            palette,
-        ),
-        confirm.focus == ConfirmFocus::Cancel,
-        palette,
-    );
-    let accept = focus_ring(
-        dialog_button(confirm.confirm, confirm.on_confirm, confirm.tone, palette),
-        confirm.focus == ConfirmFocus::Confirm,
-        palette,
-    );
-    let mut bottom = column![row![cancel, accept].spacing(spacing::M)]
-        .spacing(spacing::XS)
-        .align_x(iced::Alignment::End);
-    if let Some(hint) = confirm.hint {
-        bottom = bottom.push(kit::dim_line(hint, palette));
-    }
-    content = content.push(
-        container(bottom)
-            .width(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Right),
-    );
-    Frame::new(
-        confirm.title,
-        content,
-        confirm.size,
-        confirm.window,
-        confirm.lang,
-        palette,
-    )
-    .banded()
-    .on_close(confirm.on_cancel)
-    .into_element()
+    framed(confirm, true, palette)
 }
 
 pub fn confirm_dialog<'a, M: Clone + 'a>(
     confirm: Confirm<'a, M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut content = column![].spacing(spacing::LINE_GAP);
-    if !confirm.body.is_empty() {
+    framed(confirm, false, palette)
+}
+
+fn framed<'a, M: Clone + 'a>(
+    confirm: Confirm<'a, M>,
+    banded: bool,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let mut content = column![].spacing(if banded {
+        spacing::M
+    } else {
+        spacing::LINE_GAP
+    });
+    // The banded form keeps the room of an empty body.
+    if banded || !confirm.body.is_empty() {
         content = content.push(kit::paragraph(confirm.body, palette));
     }
     if let Some(note) = confirm.note {
@@ -193,7 +152,22 @@ pub fn confirm_dialog<'a, M: Clone + 'a>(
         confirm.focus == ConfirmFocus::Confirm,
         palette,
     );
-    let mut frame = Frame::new(
+    let mut buttons = vec![cancel, accept];
+    let mut hint = confirm.hint;
+    if banded {
+        let mut bottom = column![row(std::mem::take(&mut buttons)).spacing(spacing::M)]
+            .spacing(spacing::XS)
+            .align_x(iced::Alignment::End);
+        if let Some(line) = hint.take() {
+            bottom = bottom.push(kit::dim_line(line, palette));
+        }
+        content = content.push(
+            container(bottom)
+                .width(Length::Fill)
+                .align_x(iced::alignment::Horizontal::Right),
+        );
+    }
+    let dialog = Frame::new(
         confirm.title,
         content,
         confirm.size,
@@ -201,14 +175,13 @@ pub fn confirm_dialog<'a, M: Clone + 'a>(
         confirm.lang,
         palette,
     )
-    .buttons(vec![cancel, accept])
-    .on_close(confirm.on_cancel)
-    .hints(KeyHints {
-        enter: false,
-        tab: true,
-    });
-    if let Some(hint) = confirm.hint {
-        frame = frame.footer_note(hint);
+    .on_close(confirm.on_cancel);
+    if banded {
+        return dialog.banded().into_element();
+    }
+    let mut frame = dialog.buttons(buttons).hints(KeyHints { tab: true });
+    if let Some(line) = hint {
+        frame = frame.footer_note(line);
     }
     frame.into_element()
 }

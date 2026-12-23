@@ -16,7 +16,6 @@ use crate::delete_flow::{actions, Outcome};
 use crate::message::OpsMessage;
 use crate::row_failure::RowFailure;
 use crate::state::Ops;
-use crate::transfer_flow::refusal_text;
 
 /// What APFS, ext4 and NTFS take for one name, in bytes and UTF-16 units.
 const MAX_NAME_LENGTH: usize = 255;
@@ -174,11 +173,9 @@ pub fn rename_done(
             from.to_path_buf(),
             ctx.lang.text(Msg::ErrorRenameTaken).to_owned(),
         ),
-        Err(RowFailure::Refused(refusal)) => failed(refusal_text(ctx.lang, refusal)),
-        Err(RowFailure::UnsafeName(name)) => failed(fill_template(
-            ctx.lang.text(Msg::ErrorRemoteUnsafeName),
-            &[("{name}", &name)],
-        )),
+        Err(refused @ (RowFailure::Refused(_) | RowFailure::UnsafeName(_))) => {
+            failed(refused.reason_text(ctx.lang))
+        }
         Err(failure @ (RowFailure::Io { .. } | RowFailure::Other(_))) => failed(fill_template(
             ctx.lang.text(Msg::ErrorRenameFailed),
             &[

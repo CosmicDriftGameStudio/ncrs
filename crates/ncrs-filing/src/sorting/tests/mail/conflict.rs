@@ -122,7 +122,7 @@ fn the_replace_answer_trashes_the_old_file_and_the_undo_puts_it_back() {
         "Ref A1 new"
     );
 
-    let undone = undo_mail_run(&setup.access, &server, report.run.unwrap()).unwrap();
+    let undone = undo_mail_run(&setup.access, &server, report.run.unwrap(), None).unwrap();
 
     assert_eq!(undone.files.left, 0);
     assert_eq!(
@@ -141,7 +141,7 @@ fn undoing_one_replaced_mail_puts_its_old_file_back_too() {
         &request_with_answer(&plan, mail, Some(NameAnswer::Replace)),
     );
 
-    let undone = undo_mail_item(&setup.access, &server, report.run.unwrap(), mail).unwrap();
+    let undone = undo_mail_run(&setup.access, &server, report.run.unwrap(), Some(mail)).unwrap();
 
     assert_eq!(undone.files.left, 0);
     assert_eq!(

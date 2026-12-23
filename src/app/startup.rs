@@ -185,7 +185,9 @@ impl App {
     /// and nothing remembered from an earlier run.
     #[cfg(test)]
     pub fn with_environment(environment: Environment) -> (Self, Task<Message>) {
-        Self::restored(environment, SessionState::default())
+        let (mut app, loading) = Self::restored(environment, SessionState::default());
+        app.delays = Delays::NONE;
+        (app, loading)
     }
 
     /// Starts where `saved` left off: its folders (or their nearest existing
@@ -349,12 +351,12 @@ impl App {
                 self.git_settings = config.git;
                 self.start_appearance(config.appearance);
                 self.keymap = config.keymap;
-                self.apply_git_keys(&config.git_keys);
+                self.git_keys = self.apply_tab_keys(&config.git_keys);
                 self.repos_settings = config.repos;
-                self.apply_repos_keys(&config.repos_keys);
+                self.repos_keys = self.apply_tab_keys(&config.repos_keys);
                 self.space_settings = config.space;
-                self.apply_space_keys(&config.space_keys);
-                self.apply_mail_keys(&config.mail_keys);
+                self.space_keys = self.apply_tab_keys(&config.space_keys);
+                self.mail_keys = self.apply_tab_keys(&config.mail_keys);
                 self.mail_accounts = config.mail_accounts;
                 self.mail_images_always = config.mail_section.images_always;
                 self.filing_explanation_hidden = config.filing_explanation_hidden.unwrap_or(false);
@@ -414,7 +416,7 @@ impl App {
         self.kinds = self.kinds.in_language(lang.kind_language());
         let kinds = self.kinds.clone();
         if let Some(view) = &mut self.hermes.saved_queries {
-            view.set_kinds(kinds.clone());
+            view.kinds = kinds.clone();
         }
         if let Some(page) = &mut self.hermes.tags {
             page.set_kinds(kinds);
@@ -547,7 +549,9 @@ impl App {
     #[cfg(test)]
     pub fn starting_in(start: PathBuf, home: PathBuf) -> (Self, Task<Message>) {
         let right = home.clone();
-        Self::starting_at(start, right, home, [None, None])
+        let (mut app, loading) = Self::starting_at(start, right, home, [None, None]);
+        app.delays = Delays::NONE;
+        (app, loading)
     }
 
     /// `starting_in` with the right panel's folder of its own; `home` stays
@@ -626,6 +630,7 @@ impl App {
             state_path: None,
             session_scheduled: SessionState::default(),
             session_save_generation: 0,
+            delays: Delays::default(),
             session_writes: Arc::default(),
             input: Arc::default(),
             list_volumes: Arc::new(fs::list_volumes),
