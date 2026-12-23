@@ -1,5 +1,7 @@
 use std::fmt;
+use std::path::PathBuf;
 
+use crate::undo::UndoRecord;
 use crate::GitError;
 
 /// Why a write action did not happen.
@@ -47,6 +49,33 @@ pub enum ActionError {
     },
     /// The undo would overwrite or lose something newer.
     UndoNotSafe(String),
+    /// A discard would have to delete a folder: nothing was discarded.
+    DiscardFolder {
+        path: String,
+    },
+    /// A discard failed; what it had already discarded is back.
+    DiscardRolledBack {
+        cause: Box<ActionError>,
+    },
+    /// A discard failed and not everything came back: `undo` tries `files`
+    /// again, `conflicts` are no longer marked as such. `kept_in` holds the
+    /// copies, where there are any.
+    DiscardNotRestored {
+        cause: Box<ActionError>,
+        files: Vec<String>,
+        conflicts: Vec<String>,
+        kept_in: Option<PathBuf>,
+        undo: Option<Box<UndoRecord>>,
+    },
+    /// Stash and switch failed to switch; the changes are back.
+    SwitchRolledBack {
+        cause: Box<ActionError>,
+    },
+    /// Stash and switch failed and the changes are still in the stash named `stash`.
+    StashKept {
+        cause: Box<ActionError>,
+        stash: String,
+    },
     Io(String),
     Read(GitError),
     Other {
@@ -84,6 +113,27 @@ impl fmt::Display for ActionError {
             Self::LeaseRejected => f.write_str("the remote branch changed since it was last seen"),
             Self::UnresolvedConflicts { count } => write!(f, "{count} conflict(s) unresolved"),
             Self::UndoNotSafe(reason) => write!(f, "undo not safe: {reason}"),
+            Self::DiscardFolder { path } => write!(f, "{path} is a folder: nothing was discarded"),
+            Self::DiscardRolledBack { cause } | Self::SwitchRolledBack { cause } => {
+                fmt::Display::fmt(cause, f)
+            }
+            Self::DiscardNotRestored {
+                cause,
+                files,
+                conflicts,
+                kept_in,
+                ..
+            } => {
+                let lost = [files.as_slice(), conflicts.as_slice()].concat();
+                write!(f, "{cause}; not restored: {}", lost.join(", "))?;
+                match kept_in {
+                    Some(folder) => write!(f, "; copies are in {}", folder.display()),
+                    None => Ok(()),
+                }
+            }
+            Self::StashKept { cause, stash } => {
+                write!(f, "{cause}; the changes are in the stash \"{stash}\"")
+            }
             Self::Io(cause) => write!(f, "io: {cause}"),
             Self::Read(cause) => cause.fmt(f),
             Self::Other { git_output } => write!(f, "git: {git_output}"),

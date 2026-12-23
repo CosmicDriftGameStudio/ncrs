@@ -18,6 +18,24 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- "Go to path", the other name and pattern prompts and the connect dialog close
+  with one `Esc`, also while you are typing in them.
+- A shortcut with `⌘` (`Ctrl` on Windows and Linux) no longer types its letter
+  into a text field.
+- While a dialog of a report is open, shortcuts no longer act behind it.
+- Space tab: undo brings back everything a delete moved to the trash, also from
+  several folders.
+- Space tab: files moved to the trash are no longer reported as deleted and freed
+  when the trash was not emptied.
+- Space tab: "All safe ones deleted" shows only when every safe folder is gone.
+- Space tab: without a license nothing is deleted for good either.
+- Space tab: `⌘Z` in the list brings the files back from the trash.
+- Space tab: a removed worktree whose branch Git kept says so.
+- Git tab: when discarding fails halfway, the changes already discarded come back.
+  If one cannot be restored, the notice names it and "Undo" tries again.
+- Git tab: when "stash and switch" cannot switch, your changes come back, or the
+  notice says that they are in the stash.
+- Git tab: undoing the deletion of a branch brings back its upstream too.
 - `/` and `*` work on keyboards that type them with Shift, such as the German
   one.
 - macOS: `F3`, `F5`, `⌘V` and other keys of the menu bar no longer act on the file

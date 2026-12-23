@@ -25,6 +25,7 @@ use crate::ctx::Ctx;
 use crate::job::{Done, Finished, Job};
 use crate::load;
 use crate::message::Message;
+use crate::notice::notice_of;
 use crate::snapshot::{self, IntegrationSnapshot, Snapshot};
 use crate::state::{Area, State};
 use crate::sync_handlers;
@@ -246,6 +247,9 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             if let Some(
                 Notice::AuthFailed { details_open, .. }
                 | Notice::NetworkFailed { details_open, .. }
+                | Notice::DiscardRolledBack { details_open, .. }
+                | Notice::SwitchRolledBack { details_open, .. }
+                | Notice::StashKept { details_open, .. }
                 | Notice::Other { details_open, .. },
             ) = state.actions.notice.as_mut()
             {
@@ -934,6 +938,11 @@ pub fn report(state: &mut State, ctx: &Ctx, job: Job, error: ActionError) {
     match &error {
         ActionError::GitNotFound => return switch_off(state, Unavailable::GitMissing),
         ActionError::DisabledInSandbox => return switch_off(state, Unavailable::Sandbox),
+        ActionError::DiscardNotRestored {
+            undo: Some(undo), ..
+        } => {
+            state.actions.undo = Some((**undo).clone());
+        }
         ActionError::InvalidName { name } => {
             if let Some(draft) = state.actions.new_branch.as_mut() {
                 draft.problem = Some(fill_template(
@@ -958,42 +967,4 @@ pub fn report(state: &mut State, ctx: &Ctx, job: Job, error: ActionError) {
         state.actions.retry = Some(job);
     }
     state.actions.notice = Some(notice_of(state, error));
-}
-
-fn notice_of(state: &State, error: ActionError) -> Notice {
-    match error {
-        ActionError::Rejected { behind } => Notice::PushRejected {
-            branch: current_branch(state),
-            behind,
-        },
-        ActionError::AuthFailed { remote, git_output } => Notice::AuthFailed {
-            remote,
-            output: git_output,
-            details_open: false,
-        },
-        ActionError::NetworkFailed { git_output } => Notice::NetworkFailed {
-            output: git_output,
-            details_open: false,
-        },
-        ActionError::BranchNotMerged { branch } => Notice::BranchNotMerged { branch },
-        ActionError::NothingToCommit => Notice::NothingToCommit,
-        ActionError::NeedsPullStrategy { .. } | ActionError::NotFastForward { .. } => {
-            Notice::NeedsPullStrategy
-        }
-        ActionError::LeaseRejected => Notice::LeaseRejected,
-        ActionError::UnresolvedConflicts { count } => Notice::UnresolvedConflicts { count },
-        ActionError::UndoNotSafe(_) => Notice::UndoNotSafe,
-        ActionError::InvalidName { name } => Notice::InvalidName { name },
-        ActionError::Other { git_output } => Notice::Other {
-            output: git_output,
-            details_open: false,
-        },
-        ActionError::GitNotFound
-        | ActionError::DisabledInSandbox
-        | ActionError::Io(_)
-        | ActionError::Read(_) => Notice::Other {
-            output: error.to_string(),
-            details_open: false,
-        },
-    }
 }

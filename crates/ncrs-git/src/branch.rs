@@ -63,7 +63,12 @@ impl Git {
     /// Deletes a local branch. Not merged and not `force`: `BranchNotMerged`.
     pub fn delete_branch(&self, name: &str, force: bool) -> Result<UndoRecord, ActionError> {
         plain_ref(name)?;
-        let sha = self.text(&["rev-parse", "--verify", &format!("refs/heads/{name}")])?;
+        let full_name = format!("refs/heads/{name}");
+        let sha = self.text(&["rev-parse", "--verify", &full_name])?;
+        // Deleting the branch removes its config, so this is read first.
+        let upstream = self
+            .try_text(&["for-each-ref", "--format=%(upstream)", &full_name])
+            .and_then(|tracked| tracked.strip_prefix("refs/remotes/").map(str::to_owned));
         let output = self.run(
             &["branch", if force { "-D" } else { "-d" }, "--", name],
             None,
@@ -83,10 +88,11 @@ impl Git {
                 name: name.to_string(),
             },
             description: format!("Delete branch {name}"),
-            action: UndoAction::RecreateBranch {
+            action: UndoAction::RecreateBranches(vec![RecreatedBranch {
                 name: name.to_string(),
                 sha,
-            },
+                upstream,
+            }]),
         })
     }
 
@@ -100,28 +106,16 @@ impl Git {
         earlier: Option<&UndoRecord>,
     ) -> DeletedBranches {
         let mut gone: Vec<RecreatedBranch> = Vec::new();
-        if let Some(record) = earlier {
-            match &record.action {
-                UndoAction::RecreateBranches(before) => gone.extend(before.iter().cloned()),
-                UndoAction::RecreateBranch { name, sha } => gone.push(RecreatedBranch {
-                    name: name.clone(),
-                    sha: sha.clone(),
-                    upstream: None,
-                }),
-                _ => {}
-            }
+        if let Some(UndoAction::RecreateBranches(before)) = earlier.map(|record| &record.action) {
+            gone.extend(before.iter().cloned());
         }
         let mut unmerged = Vec::new();
         let mut failure = None;
         for name in names {
             match self.delete_branch(name, force) {
                 Ok(record) => {
-                    if let UndoAction::RecreateBranch { name: deleted, sha } = record.action {
-                        gone.push(RecreatedBranch {
-                            name: deleted,
-                            sha,
-                            upstream: None,
-                        });
+                    if let UndoAction::RecreateBranches(deleted) = record.action {
+                        gone.extend(deleted);
                     }
                 }
                 Err(ActionError::BranchNotMerged { branch }) => unmerged.push(branch),

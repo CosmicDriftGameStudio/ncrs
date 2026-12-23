@@ -58,11 +58,7 @@ pub enum UndoAction {
     RestoreFiles {
         saved: Vec<SavedFile>,
     },
-    RecreateBranch {
-        name: String,
-        sha: String,
-    },
-    /// Branches deleted together by the clean up, with the upstream they tracked.
+    /// Deleted branches, one or several, with the upstream they tracked.
     RecreateBranches(Vec<RecreatedBranch>),
     DeleteTag {
         name: String,
@@ -289,18 +285,6 @@ impl Git {
                 saved,
                 *hard,
             ),
-            UndoAction::RecreateBranch { name, sha } => {
-                if self
-                    .try_text(&["rev-parse", "--verify", "-q", &format!("refs/heads/{name}")])
-                    .is_some()
-                {
-                    return Err(ActionError::UndoNotSafe(format!(
-                        "branch {name} exists again"
-                    )));
-                }
-                self.ok(&["branch", name, sha])?;
-                Ok(())
-            }
         }
     }
 
@@ -463,6 +447,39 @@ impl Git {
         Ok(())
     }
 
+    /// Brings back every file that no longer is as it was saved, going on where
+    /// one fails; returns those that did not come back.
+    pub(crate) fn restore_where_changed(&self, saved: Vec<SavedFile>) -> Vec<SavedFile> {
+        saved
+            .into_iter()
+            .filter(|file| !self.is_as_saved(file) && !self.restore_one(file))
+            .collect()
+    }
+
+    fn restore_one(&self, file: &SavedFile) -> bool {
+        let parent = Path::new(&file.path).parent().and_then(Path::to_str);
+        parent.is_none_or(|folder| refuse_symlinks(self.root(), folder).is_ok())
+            && self.apply_saved(std::slice::from_ref(file)).is_ok()
+            && self.is_as_saved(file)
+    }
+
+    fn is_as_saved(&self, file: &SavedFile) -> bool {
+        let target = self.root().join(&file.path);
+        if let Some(link) = &file.link {
+            return fs::read_link(&target).is_ok_and(|now| now == *link);
+        }
+        let found = fs::symlink_metadata(&target).ok();
+        match &file.backup {
+            Some(backup) => found.is_some_and(|now| {
+                now.is_file()
+                    && fs::metadata(backup)
+                        .is_ok_and(|kept| kept.permissions() == now.permissions())
+                    && hash_of_file(&target) == hash_of_file(backup)
+            }),
+            None => !found.is_some_and(|now| now.is_file() || now.is_symlink()),
+        }
+    }
+
     fn apply_saved(&self, saved: &[SavedFile]) -> Result<(), ActionError> {
         for file in saved {
             let target = self.root().join(&file.path);
@@ -483,7 +500,9 @@ impl Git {
                     fs::copy(backup, &target).map_err(io_error)?;
                 }
                 None => {
-                    if target.is_file() {
+                    let is_there = fs::symlink_metadata(&target)
+                        .is_ok_and(|found| found.is_file() || found.is_symlink());
+                    if is_there {
                         fs::remove_file(&target).map_err(io_error)?;
                     }
                 }
