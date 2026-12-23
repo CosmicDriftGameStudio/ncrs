@@ -286,12 +286,12 @@ impl State {
         self.key_mode().takes_text()
     }
 
-    /// The area or the bar the keys go to while no dialog, field or menu has them.
     /// `area` shows its cursor: it has the keys, or gets them back from a bar.
     pub fn is_area(&self, area: Area) -> bool {
         self.focus.area(&tab_stops(self)) == area
     }
 
+    /// Whether the keys go to `area` itself; not while a bar has them.
     pub fn has_keys(&self, area: Area) -> bool {
         self.focus.has_keys(area, &tab_stops(self))
     }
