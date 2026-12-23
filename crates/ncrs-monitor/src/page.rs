@@ -104,7 +104,7 @@ pub struct Looking {
     pub kind: ListKind,
     pub sort: SortKey,
     /// Program whose tree shows all children.
-    pub opened: Option<ProgramKey>,
+    pub opened: HashSet<ProgramKey>,
     /// The groups of the tree that are open; `None` until it is decided which one starts open.
     pub unfolded: Option<HashSet<ProgramKey>>,
 }

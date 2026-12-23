@@ -44,6 +44,8 @@ pub enum MonitorMessage {
     ToggleDetail,
     /// Opens or closes a group of the tree; `None` for the one the cursor is in.
     ToggleGroup(Option<ProgramKey>),
+    /// Shows or folds the processes of a group beyond the first ones.
+    ToggleRest(ProgramKey),
     SelectRow(RowKey),
 
     FilterChanged(String),

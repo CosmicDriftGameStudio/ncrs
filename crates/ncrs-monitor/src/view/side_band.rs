@@ -19,7 +19,6 @@ use crate::head_data::{DriveLine, Graph};
 use crate::message::MonitorMessage;
 use crate::page::SortKey;
 use crate::state::State;
-use crate::verdict::VerdictPart;
 
 /// Narrower than this, the extra figures go and drives name one direction.
 const NARROW_BELOW: f32 = 480.0;
@@ -100,14 +99,18 @@ impl<'a> Side<'a> {
             bold_line(head.memory_value.as_str(), font_size::FIGURE, palette.text),
             self.dim(&head.memory_of),
         ];
-        // Without the pressure graph its statement moves up here, also in a narrow column.
+        // Without the pressure graph its statement and the swapped amount move up here.
         let statement = (self.short && head.pressure.is_some()).then(|| self.statement_text());
         let narrow_keeps = statement.is_some() || head.memory_peak.is_some();
         let extra = statement
             .map(str::to_owned)
             .into_iter()
             .chain(head.memory_peak.clone())
-            .chain(head.swapped.clone().filter(|_| !self.narrow))
+            .chain(
+                head.swapped
+                    .clone()
+                    .filter(|_| !self.narrow && (self.short || head.pressure.is_none())),
+            )
             .collect();
         self.head_of(Msg::MonitorMemory, figures, extra, narrow_keeps)
     }
@@ -134,6 +137,8 @@ impl<'a> Side<'a> {
             self.dim(self.ctx.lang.text(Msg::MonitorPressure)),
             bold_line(value, font_size::BODY, self.ctx.palette.text),
             self.statement(),
+            Space::new().width(Length::Fill),
+            self.dim(self.state.head.swapped.as_deref().unwrap_or_default()),
         ]
         .spacing(spacing::M)
         .height(HEAD_HEIGHT)
@@ -359,19 +364,11 @@ pub fn store_body<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
     if let Some(drives) = left.drives() {
         disk_and_drives = disk_and_drives.push(drives);
     }
-    // With the button at the top, the reason stands right behind it.
-    if !state
-        .head
-        .verdict
-        .parts
-        .contains(&VerdictPart::OpenActivityMonitor)
-    {
-        disk_and_drives = disk_and_drives.push(page_line(
-            ctx.lang.text(Msg::MonitorNoProgramsInStore),
-            font_size::BODY,
-            ctx.palette.dim_text,
-        ));
-    }
+    disk_and_drives = disk_and_drives.push(page_line(
+        ctx.lang.text(Msg::MonitorNoProgramsInStore),
+        font_size::BODY,
+        ctx.palette.dim_text,
+    ));
     row![
         surface(memory_and_network.into(), half, ctx),
         surface(disk_and_drives.into(), half, ctx),

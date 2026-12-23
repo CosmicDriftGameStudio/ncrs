@@ -333,7 +333,7 @@ fn curve<'a>(
     let cursor = looking.at.map(|at| Cursor {
         at: at.saturating_sub(window.from) as f32
             / window.to.saturating_sub(window.from).max(1) as f32,
-        text: String::new(),
+        text: wording::clock(at, looking.span != Span::Day),
     });
     let graph = history_graph(
         HistoryGraph {
@@ -367,10 +367,19 @@ fn curve<'a>(
         .into()
 }
 
+/// A title over a curve; on the longer spans the value behind it says that it is the current one.
+fn curve_title(title: Msg, looking: &Looking, lang: Language) -> String {
+    let said = lang.text(title);
+    match (looking.at, looking.span) {
+        (None, Span::Hour | Span::Day) => format!("{said} {}", lang.text(Msg::MonitorNow)),
+        _ => said.to_owned(),
+    }
+}
+
 fn cpu_curve<'a>(detail: &Detail, state: &State, lang: Language, palette: &Palette) -> Page<'a> {
     let head = row![
         page_line(
-            lang.text(Msg::MonitorMeterCpu),
+            curve_title(Msg::MonitorMeterCpu, &state.looking, lang),
             font_size::BODY,
             palette.dim_text
         ),
@@ -403,7 +412,7 @@ fn memory_curve<'a>(detail: &Detail, state: &State, lang: Language, palette: &Pa
     };
     let head = row![
         page_line(
-            lang.text(Msg::MonitorMemory),
+            curve_title(Msg::MonitorMemory, &state.looking, lang),
             font_size::BODY,
             palette.dim_text
         ),

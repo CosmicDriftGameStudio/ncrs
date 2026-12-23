@@ -34,7 +34,7 @@ const UNLISTED_SHOWN_FROM: u32 = 5;
 const UNLISTED_WRITTEN_FROM: u64 = 10 * MEGABYTE;
 const SHOWN_CHILDREN: usize = 5;
 /// A trail is as high as its own highest value, from these on.
-const CPU_TRAIL_LEAST_TOP: f32 = 10.0;
+const CPU_TRAIL_LEAST_TOP: f32 = 25.0;
 const MEGABYTE: u64 = 1_000_000;
 /// Smaller changes of memory count as none.
 const GROWTH_FROM: i64 = 50 * MEGABYTE as i64;

@@ -158,6 +158,29 @@ fn the_tree_starts_with_the_marked_group_open_and_keeps_what_was_toggled() {
 }
 
 #[test]
+fn a_click_and_the_space_bar_show_the_rest_of_a_group_and_fold_it_again() {
+    let mut state = page();
+    send(&mut state, MonitorMessage::SetKind(ListKind::Tree));
+    let folded = state.list.rows.len();
+    let (at, program) = state
+        .list
+        .rows
+        .iter()
+        .enumerate()
+        .find_map(|(at, row)| match &row.key {
+            RowKey::More(program) => Some((at, program.clone())),
+            _ => None,
+        })
+        .expect("a group with a rest");
+    send(&mut state, MonitorMessage::ToggleRest(program.clone()));
+    assert!(state.list.rows.len() > folded);
+    assert_eq!(state.selected, Some(RowKey::More(program)));
+    assert_eq!(state.cursor_index, at);
+    send(&mut state, MonitorMessage::ToggleGroup(None));
+    assert_eq!(state.list.rows.len(), folded);
+}
+
+#[test]
 fn another_order_view_or_filter_starts_at_the_top() {
     for message in [
         MonitorMessage::SortBy(SortKey::Memory),

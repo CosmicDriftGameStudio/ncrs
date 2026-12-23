@@ -179,9 +179,12 @@ fn the_tree_sums_the_rest_and_opens_it() {
     assert_eq!(more.key, RowKey::More(user_program("cargo build")));
     assert_eq!(more.count, 3);
     assert_eq!(more.depth, Depth::Child { last: true });
-    tree.opened = Some(user_program("cargo build"));
+    tree.opened.insert(user_program("cargo build"));
     let open = ListData::collect(&recording, &tree, "", NOW, Language::German);
-    assert_eq!(open.rows.len(), 9);
+    assert_eq!(open.rows.len(), 10);
+    let rest = &open.rows[6];
+    assert_eq!((rest.open, rest.count), (Some(true), 3));
+    assert_eq!(open.rows[1].pid, open.rows[0].pid);
 }
 
 #[test]

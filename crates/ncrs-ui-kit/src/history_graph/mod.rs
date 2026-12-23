@@ -729,8 +729,19 @@ impl<M> OverlayProgram<'_, M> {
             } else {
                 x
             };
-            let under_cursor =
-                cursor_x.is_some_and(|cursor| (center - cursor).abs() < CURSOR_CLEARANCE);
+            // The start of the axis stays until the time of the cursor really reaches it.
+            let under_cursor = self
+                .cursor
+                .as_ref()
+                .zip(cursor_x)
+                .is_some_and(|(marked, at)| {
+                    if flush_left {
+                        at - text_width(&marked.text, char_width) / 2.0 - char_width
+                            < x + text_width(&tick.text, char_width)
+                    } else {
+                        (center - at).abs() < CURSOR_CLEARANCE
+                    }
+                });
             let touches_last = !flush_right
                 && x + text_width(&tick.text, char_width) / 2.0 + char_width > flush_from;
             if under_cursor

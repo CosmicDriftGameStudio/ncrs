@@ -136,10 +136,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             sort_by(state, sort, ctx)
         }
         M::ToggleDetail => match &state.selected {
-            Some(RowKey::More(program)) => {
-                state.looking.opened = Some(program.clone());
-                looked(state, ctx)
-            }
+            Some(RowKey::More(program)) => toggle_rest(state, program.clone(), ctx),
             _ => {
                 state.detail_open = !state.detail_open;
                 keep_cursor_in_view(state, ctx);
@@ -148,6 +145,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             }
         },
         M::ToggleGroup(key) => toggle_group(state, key, ctx),
+        M::ToggleRest(program) => toggle_rest(state, program, ctx),
         M::ClickedAway => (check_filter_focus(), None),
         M::FilterFocusChecked(focused) => {
             state.filter_focused = focused;
@@ -317,9 +315,18 @@ fn looked(state: &mut State, ctx: &Ctx) -> Outcome {
 
 fn show_kind(state: &mut State, kind: ListKind, ctx: &Ctx) -> Outcome {
     state.looking.kind = kind;
-    state.looking.opened = None;
+    state.looking.opened.clear();
     state.looking.unfolded = None;
     state.restart_list();
+    looked(state, ctx)
+}
+
+/// The cursor stays on the row that stands for the rest of a group.
+fn toggle_rest(state: &mut State, program: ProgramKey, ctx: &Ctx) -> Outcome {
+    select(state, &RowKey::More(program.clone()));
+    if !state.looking.opened.remove(&program) {
+        state.looking.opened.insert(program);
+    }
     looked(state, ctx)
 }
 
@@ -327,6 +334,9 @@ fn show_kind(state: &mut State, kind: ListKind, ctx: &Ctx) -> Outcome {
 fn toggle_group(state: &mut State, key: Option<ProgramKey>, ctx: &Ctx) -> Outcome {
     if !state.looking.is_tree() || !state.filter.trim().is_empty() {
         return none();
+    }
+    if let (None, Some(RowKey::More(program))) = (&key, &state.selected) {
+        return toggle_rest(state, program.clone(), ctx);
     }
     let leading = key.or_else(|| {
         state

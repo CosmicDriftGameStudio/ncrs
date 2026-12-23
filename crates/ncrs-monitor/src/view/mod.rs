@@ -37,7 +37,7 @@ type Page<'a> = Element<'a, MonitorMessage>;
 /// The mode field at the left of the status bar and the room around it.
 const MODE_ROOM: f32 = 100.0;
 const RIGHT_ROOM: f32 = 80.0;
-const WARNING_ROOM: f32 = 220.0;
+const WARNING_ROOM: f32 = 290.0;
 /// Box, gaps and padding of one key hint beside its two texts.
 const HINT_CHROME: f32 = 32.0;
 
@@ -131,10 +131,16 @@ fn hints(state: &State, lang: Language) -> Vec<(&str, &'static str)> {
             keys.push(("Esc", lang.text(Msg::MonitorBackToNow)));
         }
         keys.push(("← →", lang.text(Msg::MonitorHintKeyBackInTime)));
+        // Hints go from the end: ending and sorting by memory outlast the rest.
+        if !SANDBOXED {
+            if state.looking.at.is_none() {
+                keys.push(("K", lang.text(Msg::MonitorHintKeyEnd)));
+            }
+            keys.push(("M", lang.text(Msg::MonitorHintKeyMemory)));
+        }
         keys.push(("P", lang.text(Msg::MonitorHintKeyPreviousPeak)));
         keys.push(("+ −", lang.text(Msg::MonitorHintKeySpan)));
         if !SANDBOXED {
-            keys.push(("M", lang.text(Msg::MonitorHintKeyMemory)));
             keys.push(("D", lang.text(Msg::MonitorHintKeyDisk)));
             keys.push(("G", lang.text(Msg::MonitorHintKeyKind)));
             if state.looking.is_tree() {
@@ -142,9 +148,6 @@ fn hints(state: &State, lang: Language) -> Vec<(&str, &'static str)> {
                     lang.text(Msg::MonitorKeySpaceBar),
                     lang.text(Msg::MonitorHintKeyFold),
                 ));
-            }
-            if state.looking.at.is_none() {
-                keys.push(("K", lang.text(Msg::MonitorHintKeyEnd)));
             }
         }
     }

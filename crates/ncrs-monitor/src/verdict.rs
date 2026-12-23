@@ -147,16 +147,6 @@ fn transfer(used: &DriveUse, reads: Msg, writes: Msg, lang: Language) -> Verdict
     VerdictPart::Text(filled(msg, "{rate}", &rate, lang))
 }
 
-/// The App Store shows no programs: the button to what does, and why right behind it.
-fn push_activity_monitor(parts: &mut Vec<VerdictPart>, sandboxed: bool, lang: Language) {
-    parts.push(VerdictPart::OpenActivityMonitor);
-    if sandboxed {
-        parts.push(VerdictPart::Note(
-            lang.text(Msg::MonitorNoProgramsInStore).to_owned(),
-        ));
-    }
-}
-
 fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
     let mut parts = Vec::new();
     let mut named = None;
@@ -175,7 +165,7 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
                     lang,
                 )));
             }
-            None if sandboxed => push_activity_monitor(&mut parts, sandboxed, lang),
+            None if sandboxed => parts.push(VerdictPart::OpenActivityMonitor),
             None => {}
         }
         Some(lang.text(Msg::MonitorVerdictMemory).to_owned())
@@ -194,7 +184,11 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
         };
         parts.push(VerdictPart::Text(lang.text(advice).to_owned()));
         if program.is_none() {
-            push_activity_monitor(&mut parts, sandboxed, lang);
+            parts.push(VerdictPart::OpenActivityMonitor);
+        }
+        if sandboxed {
+            let culprit = lang.text(Msg::MonitorCulpritUnderCpu).to_owned();
+            parts.push(VerdictPart::Text(culprit));
         }
         let time = wording::duration(busy_for, lang);
         // The App Store sentence is longer by its button; the factor would push its end off the line.

@@ -209,14 +209,21 @@ pub fn flatten(
         if row.open == Some(false) {
             children.clear();
         }
+        let leader = row.pid;
         rows.push(row);
-        children.sort_by(|a, b| compare(a, b, sort));
-        let cut =
-            tree && needle.is_empty() && looking.opened != key && children.len() > SHOWN_CHILDREN;
-        let more = key
-            .filter(|_| cut)
-            .map(|hidden| more_row(hidden, &children.split_off(SHOWN_CHILDREN)));
-        children.extend(more);
+        // The process that started the program leads its group, whatever the order.
+        children
+            .sort_by(|a, b| ((b.pid == leader).cmp(&(a.pid == leader))).then(compare(a, b, sort)));
+        if let Some(long) =
+            key.filter(|_| tree && needle.is_empty() && children.len() > SHOWN_CHILDREN)
+        {
+            let rest = children.split_off(SHOWN_CHILDREN);
+            let open = looking.opened.contains(&long);
+            children.push(more_row(long, &rest, open));
+            if open {
+                children.extend(rest);
+            }
+        }
         let count = children.len();
         for (position, mut child) in children.into_iter().enumerate() {
             child.depth = Depth::Child {
@@ -232,21 +239,25 @@ pub fn flatten(
     rows
 }
 
-fn more_row(key: ProgramKey, hidden: &[ListRow]) -> ListRow {
-    let sum = |value: fn(&ListRow) -> Option<u64>| Some(hidden.iter().filter_map(value).sum());
+fn more_row(key: ProgramKey, rest: &[ListRow], open: bool) -> ListRow {
+    let sum = |value: fn(&ListRow) -> Option<u64>| Some(rest.iter().filter_map(value).sum());
+    // Nothing measured stays nothing, not zero.
+    let measured = |value: fn(&ListRow) -> Option<u64>| {
+        rest.iter().filter_map(value).reduce(u64::saturating_add)
+    };
     ListRow {
         key: RowKey::More(key),
         depth: Depth::Program,
-        open: None,
+        open: Some(open),
         name: String::new(),
-        count: hidden.len() as u32,
+        count: rest.len() as u32,
         about: About::default(),
         own: false,
         zombie: false,
-        cpu: Some(hidden.iter().filter_map(|row| row.cpu).sum()),
+        cpu: Some(rest.iter().filter_map(|row| row.cpu).sum()),
         memory: sum(|row| row.memory),
-        read: sum(|row| row.read),
-        written: sum(|row| row.written),
+        read: measured(|row| row.read),
+        written: measured(|row| row.written),
         growth: Growth::Unchanged,
         since: None,
         pid: 0,

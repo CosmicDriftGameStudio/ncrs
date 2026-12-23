@@ -22850,9 +22850,9 @@
     },
     {
       "key": "monitor.zombies_restart",
-      "context": "Follows monitor.zombies_left and a comma below the list: that it is usually harmless, and as its own sentence what helps",
-      "en": "mostly harmless. Restarting the program clears them away.",
-      "de": "meist harmlos. Ein Neustart des Programms räumt sie weg."
+      "context": "Follows monitor.zombies_left and a comma below the list: that it is usually harmless, and as its own sentence when they go",
+      "en": "usually harmless. They go when the program ends.",
+      "de": "meist harmlos. Sie verschwinden, wenn das Programm endet."
     },
     {
       "key": "monitor.growth_since",
@@ -23459,6 +23459,12 @@
       "context": "In the App Store version, where the list of programs is missing: under the drives, or at the top right after the button to Activity Monitor",
       "en": "App Store apps may not see other programs.",
       "de": "App-Store-Apps dürfen andere Programme nicht sehen."
+    },
+    {
+      "key": "monitor.culprit_under_cpu",
+      "context": "In the App Store version, at the top right after the button to Activity Monitor, when the processor is busy: where to look in Activity Monitor. CPU is the name of its first tab",
+      "en": "It lists the culprit under CPU.",
+      "de": "Dort steht der Verursacher unter CPU."
     },
     {
       "key": "monitor.record_history",

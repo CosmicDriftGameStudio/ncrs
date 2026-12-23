@@ -248,6 +248,24 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
         })
         .collect();
     let note_room = note_width(room.width, &shown);
+    // Without the second column the word for a part of the system stands behind its name.
+    let system_room = shown
+        .iter()
+        .find(|(field, _)| *field == Field::Name)
+        .filter(|_| !shown.iter().any(|(field, _)| *field == Field::Note))
+        .map(|&(_, taken)| {
+            let sign = if looking.is_tree() {
+                tree_list::LABEL_LEAD
+            } else {
+                0.0
+            };
+            let spare = if name_fills {
+                note_room - FILL_LEAST
+            } else {
+                0.0
+            };
+            taken - sign + spare
+        });
     let visible = visible_rows(room.height);
     let first = state.window.offset(list.rows.len(), visible);
     let filtered = !state.filter.trim().is_empty();
@@ -255,10 +273,17 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
     let row_of = |item: &ListRow| TableRow {
         cells: shown
             .iter()
-            .map(|&(field, _)| cell(item, field, looking, note_room, list.now, lang, palette))
+            .map(|&(field, _)| match field {
+                Field::Name => name_cell(item, system_room, lang),
+                _ => cell(item, field, looking, note_room, list.now, lang, palette),
+            })
             .collect(),
         is_cursor: !state.drive_list_has_focus() && state.selected.as_ref() == Some(&item.key),
-        on_press: Some(MonitorMessage::SelectRow(item.key.clone())),
+        // The row for the rest of a group has nothing to select it for.
+        on_press: Some(match &item.key {
+            RowKey::More(key) => MonitorMessage::ToggleRest(key.clone()),
+            key => MonitorMessage::SelectRow(key.clone()),
+        }),
         on_right_press: Some(MonitorMessage::OpenMenu(item.key.clone())),
     };
     let rows = if looking.is_tree() {
@@ -270,6 +295,7 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
                         RowKey::Program(key) if !filtered => {
                             Some(MonitorMessage::ToggleGroup(Some(key.clone())))
                         }
+                        RowKey::More(key) => Some(MonitorMessage::ToggleRest(key.clone())),
                         _ => None,
                     },
                 });
@@ -577,7 +603,11 @@ fn faint_number(text: &str, palette: &Palette) -> TableCell {
     }
 }
 
-fn name_cell(item: &ListRow, lang: Language) -> TableCell {
+fn name_cell(item: &ListRow, system_room: Option<f32>, lang: Language) -> TableCell {
+    let branch = match item.depth {
+        Depth::Child { last: false } => "├",
+        _ => "└",
+    };
     if let RowKey::More(_) = item.key {
         let msg = if item.count == 1 {
             Msg::MonitorMoreOne
@@ -585,17 +615,35 @@ fn name_cell(item: &ListRow, lang: Language) -> TableCell {
             Msg::MonitorMoreMany
         };
         let text = fill_template(lang.text(msg), &[("{count}", &item.count.to_string())]);
-        return TableCell::cut(format!("└ {text}"));
+        return TableCell::cut(format!("{branch} {text}"));
     }
-    match item.depth {
-        Depth::Child { last } => {
-            let branch = if last { "└" } else { "├" };
-            TableCell::cut(format!("{branch} {}", shown_name(&item.name)))
+    let name = shown_name(&item.name);
+    if item.depth != Depth::Program {
+        return TableCell::cut(format!("{branch} {name}"));
+    }
+    let mut note = if item.count > 1 {
+        format!("×{}", item.count)
+    } else {
+        String::new()
+    };
+    if let Some(room) = system_room.filter(|_| item.about.is_system) {
+        let system = lang.text(Msg::MonitorSystemNote);
+        let longer = if note.is_empty() {
+            system.to_owned()
+        } else {
+            format!("{note} \u{b7} {system}")
+        };
+        let taken = estimated_width(&name, font_size::ROW)
+            + estimated_width(&longer, font_size::ROW)
+            + spacing::XS;
+        if taken <= room {
+            note = longer;
         }
-        Depth::Program if item.count > 1 => {
-            TableCell::plain(shown_name(&item.name)).with_note(format!("×{}", item.count))
-        }
-        Depth::Program => TableCell::cut(shown_name(&item.name)),
+    }
+    if note.is_empty() {
+        TableCell::cut(name)
+    } else {
+        TableCell::plain(name).with_note(note)
     }
 }
 
@@ -612,10 +660,13 @@ fn cell(
     let amount = |value: Option<u64>| match value {
         Some(known) if sums => number(wording::memory(known, lang), palette),
         Some(known) => number(wording::rate(known, false, lang), palette),
-        None => TableCell::plain(String::new()),
+        // A column of sums says nothing beside the processes of a program.
+        None if sums && item.depth != Depth::Program => TableCell::plain(String::new()),
+        None => faint_number(DASH, palette),
     };
     match field {
-        Field::Name => name_cell(item, lang),
+        // Drawn by the list, which knows the room the name has.
+        Field::Name => name_cell(item, None, lang),
         Field::Process => {
             let note = note(item, None, lang);
             if note.is_empty() {
