@@ -253,14 +253,14 @@ mod ui_tests {
                     last_line: "fatal: unable to access the remote".to_owned(),
                 },
             };
-            fixture.send(done(Done::StepDone(
+            fixture.step_done(
                 path,
-                Box::new(Executed {
+                Executed {
                     outcome,
                     ran: Vec::new(),
                     after: None,
-                }),
-            )));
+                },
+            );
         }
         assert!(matches_picture(
             &fixture.state,
@@ -276,14 +276,14 @@ mod ui_tests {
 
         fixture.tick("ncrs");
         fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
-        fixture.send(done(Done::StepDone(
+        fixture.step_done(
             repo("ncrs"),
-            Box::new(Executed {
+            Executed {
                 outcome: Outcome::AlreadyCurrent,
                 ran: Vec::new(),
                 after: None,
-            }),
-        )));
+            },
+        );
         assert!(!shows_text(&fixture.state, "4242"));
 
         fixture.send(ui(Ui::CloseResult));
@@ -365,14 +365,14 @@ mod ui_tests {
             .first()
             .cloned()
             .unwrap();
-        fixture.send(done(Done::StepDone(
+        fixture.step_done(
             first,
-            Box::new(Executed {
+            Executed {
                 outcome: Outcome::Updated { behind: 2 },
                 ran: Vec::new(),
                 after: None,
-            }),
-        )));
+            },
+        );
         assert!(matches_picture(
             &fixture.state,
             "tests/snapshots/repos-run-progress"
@@ -577,14 +577,14 @@ mod ui_tests {
         fixture.send(ui(Ui::Bulk(BulkAction::Both)));
         let targets = fixture.state.run().unwrap().targets().to_vec();
         for path in targets {
-            fixture.send(done(Done::StepDone(
+            fixture.step_done(
                 path,
-                Box::new(Executed {
+                Executed {
                     outcome: Outcome::AlreadyCurrent,
                     ran: Vec::new(),
                     after: None,
-                }),
-            )));
+                },
+            );
         }
         let panes = SavedPanes {
             log: Some(300),

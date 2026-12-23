@@ -10,9 +10,9 @@
 
 mod common;
 
-use common::{done, fixture, read, repo, shown, summary, ui, with_worktree, Fixture};
+use common::{fixture, read, repo, shown, summary, ui, with_worktree, Fixture};
 use ncrs_config::repos::ReposSettings;
-use ncrs_repos::{Action, BulkAction, Done, Outcome, RepoStop, Ui};
+use ncrs_repos::{Action, BulkAction, Outcome, RepoStop, Ui};
 use ncrs_ui_kit::page::list_page::PageMessage;
 
 const NAMES: [&str; 4] = ["alpha", "bravo", "charlie", "delta"];
@@ -37,14 +37,14 @@ fn a_run_on_one_row_leaves_the_list_as_it_is_and_the_result_lies_at_the_row() {
     assert_eq!(shown(&fixture.state), before);
     assert_eq!(fixture.state.groups().len(), groups_before);
 
-    fixture.send(done(Done::StepDone(
+    fixture.step_done(
         repo("charlie"),
-        Box::new(ncrs_repos::Executed {
+        ncrs_repos::Executed {
             outcome: Outcome::AlreadyCurrent,
             ran: Vec::new(),
             after: None,
-        }),
-    )));
+        },
+    );
     assert_eq!(shown(&fixture.state), before);
     let run = fixture.state.run().unwrap();
     assert_eq!(run.result(&repo("charlie")), Some(&Outcome::AlreadyCurrent));

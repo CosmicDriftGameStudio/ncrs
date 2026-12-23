@@ -27,14 +27,14 @@ fn behind_fixture(favourites: usize) -> Fixture {
 }
 
 fn finish(fixture: &mut Fixture, name: &str, outcome: Outcome) {
-    fixture.send(done(Done::StepDone(
+    fixture.step_done(
         repo(name),
-        Box::new(ncrs_repos::Executed {
+        ncrs_repos::Executed {
             outcome,
             ran: Vec::new(),
             after: None,
-        }),
-    )));
+        },
+    );
 }
 
 /// The place of the fetch entry in the menu of a row.
@@ -215,6 +215,33 @@ fn a_result_of_the_run_of_a_closed_tab_does_not_count() {
     let run = fixture.state.run().unwrap();
     assert_eq!((run.running(), run.done()), (1, 0));
     assert_eq!(run.result(&repo("bravo")), None);
+
+    let executed = ncrs_repos::Executed {
+        outcome: Outcome::AlreadyCurrent,
+        ran: Vec::new(),
+        after: Some(read(summary(0, 0, 0))),
+    };
+    let closed_tab = fixture.state.job + 1;
+    let step = Done::StepDone(closed_tab, repo("alpha"), Box::new(executed));
+    fixture.send(done(step));
+    let still = fixture.state.run().unwrap();
+    assert_eq!((still.running(), still.done()), (1, 0));
+    assert_eq!(still.result(&repo("alpha")), Some(&Outcome::Running));
+    let known = fixture.state.readings[&repo("alpha")].summary().unwrap();
+    assert_eq!(known.behind, 0, "what it read counts");
+}
+
+#[test]
+fn the_others_come_back_when_the_last_problem_leaves_the_list() {
+    let mut fixture = behind_fixture(2);
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+    let last_line = "fatal".to_owned();
+    finish(&mut fixture, "alpha", Outcome::Failed { last_line });
+    finish(&mut fixture, "bravo", Outcome::AlreadyCurrent);
+    fixture.send(ui(Ui::OnlyProblemsToggled));
+    assert_eq!(fixture.state.open_groups().len(), 1);
+    fixture.send(ui(Ui::RowRemoved(repo("alpha"))));
+    assert!(!fixture.state.open_groups().is_empty());
 }
 
 #[test]
@@ -236,7 +263,11 @@ fn the_git_tab_hears_of_a_repository_that_was_read_again() {
         after: Some(read(summary(0, 0, 0))),
     };
     let tab = &mut *fixture;
-    let step = done(Done::StepDone(repo("alpha"), Box::new(executed)));
+    let step = done(Done::StepDone(
+        tab.state.job,
+        repo("alpha"),
+        Box::new(executed),
+    ));
     let (_, actions) = update(&mut tab.state, step, &tab.ctx);
     assert_eq!(actions, [Action::RepoChanged(repo("alpha"))]);
 }

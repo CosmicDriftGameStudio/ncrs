@@ -350,31 +350,40 @@ async fn no_command_reaches_the_file_hidden_by_the_trash() {
     let mut app = App::with_fixed_trash();
     let rows = &app.panels.left.entries;
     app.panels.left.selected = rows.iter().position(|row| !row.is_dir).unwrap();
-    let said = |shown: &App| (shown.notice.clone(), shown.job_error.clone());
-    let before = said(&app);
-    let hidden = app.commands_the_panel_refuses();
-    for action in [
-        KeyAction::CopyPath,
-        KeyAction::SendByMail,
-        KeyAction::View,
-        KeyAction::Edit,
-        KeyAction::NoteOnFile,
-        KeyAction::Rename,
-        KeyAction::HermesFileOnce,
-    ] {
-        assert!(hidden.contains(&action), "{action:?} is not offered");
-        drop(app.update(action.message()));
-        assert_eq!(said(&app), before, "{action:?}");
+    let seen = |shown: &App| {
+        let panel = &shown.panels.left;
+        (
+            (shown.notice.clone(), shown.job_error.clone()),
+            (panel.path.clone(), panel.selected),
+            panel.selection.any_tagged(),
+            shown.panels.context_menu.is_some(),
+            (shown.overlay_is_open(), shown.shown_tab),
+        )
+    };
+    let before = seen(&app);
+    let refused = app.commands_the_panel_refuses();
+    for command in ncrs_config::commands::all() {
+        let action = command.action;
+        if !action.allowed_over_trash() {
+            assert!(refused.contains(&action), "{action:?} is offered");
+        }
+    }
+    for action in KeyAction::ALL {
+        if !action.allowed_over_trash() {
+            drop(app.update(action.message()));
+            assert_eq!(seen(&app), before, "{action:?}");
+        }
     }
 
     drop(app.update(Message::CopyToClipboard(ClipboardKind::Directory)));
-    assert_ne!(said(&app), before, "the status bar still names the folder");
+    assert_ne!(seen(&app), before, "the status bar still names the folder");
     app.notice = None;
-    assert_eq!(said(&app), before);
+    assert_eq!(seen(&app), before);
 
     app.ops.trash_view = None;
-    let offered = app.commands_the_panel_refuses();
-    assert!(!offered.contains(&KeyAction::CopyPath));
+    assert!(!app
+        .commands_the_panel_refuses()
+        .contains(&KeyAction::CopyPath));
     drop(app.update(KeyAction::CopyPath.message()));
-    assert_ne!(said(&app), before, "the same row, now in sight");
+    assert_ne!(seen(&app), before, "the same row, now in sight");
 }

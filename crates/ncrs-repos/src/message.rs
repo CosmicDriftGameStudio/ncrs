@@ -102,7 +102,8 @@ pub enum Done {
     Tick,
     /// The tab came into view: reads every repo again when the last read is old.
     Shown,
-    StepDone(PathBuf, Box<Executed>),
+    /// With the job number of the tab that started it.
+    StepDone(u64, PathBuf, Box<Executed>),
     CredentialAsked(AskRequest),
     CloneDone(Result<PathBuf, String>),
     Cleanup(CleanupDone),

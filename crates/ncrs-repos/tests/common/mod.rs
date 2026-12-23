@@ -18,8 +18,8 @@ use iced::keyboard::{Key, Modifiers};
 use ncrs_git::{RepoSummary, WorktreeSummary};
 use ncrs_i18n::Language;
 use ncrs_repos::{
-    open, repos_key, tab_stops, update, Action, AppKey, Ctx, Done, GroupKey, Message, Origin,
-    Reading, RepoStop, Split, State, Store, Ui,
+    open, repos_key, tab_stops, update, Action, AppKey, Ctx, Done, Executed, GroupKey, Message,
+    Origin, Reading, RepoStop, Split, State, Store, Ui,
 };
 use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::page::test_support::Rig;
@@ -64,6 +64,14 @@ type Tab = Rig<State, Ctx, Message, Action>;
 pub struct Fixture {
     pub dir: tempfile::TempDir,
     pub rig: Tab,
+}
+
+impl Fixture {
+    /// A repository of the run of this tab ended.
+    pub fn step_done(&mut self, path: PathBuf, executed: Executed) {
+        let job = self.state.job;
+        self.send(done(Done::StepDone(job, path, Box::new(executed))));
+    }
 }
 
 impl Deref for Fixture {

@@ -94,13 +94,15 @@ fn log_line(log: &mut Log, ctx: &Ctx, path: &Path, command: &str, outcome: &Outc
 }
 
 /// One repository ended: its result, its log lines and, when it was read
-/// again, its new state. The caller pumps the queue. A repository this run did not start belongs to
-/// the run of a tab that was closed meanwhile: only its new state counts.
-pub fn finish(state: &mut State, ctx: &Ctx, path: PathBuf, executed: Executed) {
+/// again, its new state. The caller pumps the queue. Another `job` is the run of a tab that was closed
+/// meanwhile: only the new state counts.
+pub fn finish(state: &mut State, ctx: &Ctx, job: u64, path: PathBuf, executed: Executed) {
     if let Some(after) = executed.after.filter(|_| state.store.contains(&path)) {
         state.readings.insert(path.clone(), after);
     }
-    let started_here = |run: &&mut Run| run.results.get(&path) == Some(&Outcome::Running);
+    let is_ours = job == state.job;
+    let started_here =
+        |run: &&mut Run| is_ours && run.results.get(&path) == Some(&Outcome::Running);
     let Some(run) = state.run.as_mut().filter(started_here) else {
         return;
     };

@@ -922,7 +922,7 @@ fn question_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
     match buttons.key(key) {
         Answer::Yes => handlers::act(state, Message::ConfirmDialog, ctx),
         Answer::No => handlers::act(state, Message::CloseDialog, ctx),
-        Answer::Box | Answer::Open => quiet(Task::none()),
+        Answer::Open => quiet(Task::none()),
     }
 }
 

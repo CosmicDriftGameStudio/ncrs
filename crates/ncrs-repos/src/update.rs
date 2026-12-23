@@ -166,6 +166,12 @@ fn forget(state: &mut State, path: &Path) {
     state.read_queue.retain(|queued| queued != path);
     let gone = RepoStop::Row(path.to_path_buf());
     state.page.list_mut().retain(|marked| *marked != gone);
+    // The last problem left the list: without its filter the others come back.
+    if state.open_groups().is_empty() {
+        if let Some(run) = state.run.as_mut() {
+            run.only_problems = false;
+        }
+    }
 }
 
 fn open_tab(path: &Path, state: &State) -> Vec<Action> {
@@ -562,9 +568,9 @@ fn done(state: &mut State, message: Done, ctx: &Ctx) -> Outcome {
         Done::Tick => refresh(state, ctx),
         Done::Shown if is_stale(state, ctx) => refresh(state, ctx),
         Done::Learn(_) | Done::Shown => Task::none(),
-        Done::StepDone(path, executed) => {
+        Done::StepDone(job, path, executed) => {
             let has_new_state = executed.after.is_some();
-            run::finish(state, ctx, path.clone(), *executed);
+            run::finish(state, ctx, job, path.clone(), *executed);
             let next = run::pump(state, ctx);
             if !has_new_state {
                 return quiet(next);

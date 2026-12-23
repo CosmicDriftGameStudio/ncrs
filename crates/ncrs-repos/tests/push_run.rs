@@ -27,14 +27,14 @@ fn ahead_fixture() -> Fixture {
 }
 
 fn pushed(fixture: &mut Fixture, name: &str) {
-    fixture.send(done(Done::StepDone(
+    fixture.step_done(
         repo(name),
-        Box::new(Executed {
+        Executed {
             outcome: Outcome::Pushed { ahead: 2 },
             ran: Vec::new(),
             after: None,
-        }),
-    )));
+        },
+    );
 }
 
 #[test]
@@ -62,16 +62,16 @@ fn a_failed_push_is_retried_one_at_a_time_too() {
     let mut fixture = ahead_fixture();
     fixture.send(ui(Ui::Bulk(BulkAction::Push)));
     for name in NAMES {
-        fixture.send(done(Done::StepDone(
+        fixture.step_done(
             repo(name),
-            Box::new(Executed {
+            Executed {
                 outcome: Outcome::Failed {
                     last_line: "! [rejected]".to_owned(),
                 },
                 ran: Vec::new(),
                 after: None,
-            }),
-        )));
+            },
+        );
     }
     fixture.send(ui(Ui::RetryFailed));
     let run = fixture.state.run().unwrap();

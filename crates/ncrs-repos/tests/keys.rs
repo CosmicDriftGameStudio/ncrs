@@ -42,14 +42,14 @@ fn at(fixture: &Fixture) -> RepoStop {
 }
 
 fn finish_the_run(fixture: &mut Fixture, name: &str) {
-    fixture.send(done(Done::StepDone(
+    fixture.step_done(
         repo(name),
-        Box::new(Executed {
+        Executed {
             outcome: Outcome::AlreadyCurrent,
             ran: Vec::new(),
             after: None,
-        }),
-    )));
+        },
+    );
 }
 
 fn ask_login(fixture: &mut Fixture, prompt: &str, kind: PromptKind) {
