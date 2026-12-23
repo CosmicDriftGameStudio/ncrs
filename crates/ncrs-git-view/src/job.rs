@@ -308,15 +308,9 @@ impl Job {
                 message,
                 branch,
                 remote,
-            } => {
-                git.stash_push(message, true)?;
-                if *remote {
-                    git.checkout_remote_branch(branch)
-                } else {
-                    git.checkout(branch)
-                }
-                .map(|()| Done::Plain)
-            }
+            } => git
+                .stash_and_checkout(message, branch, *remote)
+                .map(|()| Done::Plain),
             Self::DeleteBranch { name, force } => git
                 .delete_branch(name, *force)
                 .map(|record| Done::Undoable(Some(record))),

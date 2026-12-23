@@ -17191,6 +17191,84 @@
       "de": "Seitdem hat sich etwas geändert, und Rückgängig würde neuere Arbeit verlieren."
     },
     {
+      "key": "git_view.discard_folder",
+      "context": "Git tab: headline of the notice when a discard was refused because it would have had to delete a folder.",
+      "en": "Nothing was discarded",
+      "de": "Nichts verworfen"
+    },
+    {
+      "key": "git_view.discard_folder_text",
+      "context": "Git tab: explanation of the refused discard. {path} is a folder with a git repository of its own inside the working copy.",
+      "en": "“{path}” is a folder with its own repository, which is not deleted here. Move or delete it yourself, or discard the other files one by one.",
+      "de": "„{path}“ ist ein Ordner mit eigenem Repository, der hier nicht gelöscht wird. Verschiebe oder lösche ihn selbst oder verwirf die anderen Dateien einzeln."
+    },
+    {
+      "key": "git_view.discard_rolled_back",
+      "context": "Git tab: headline of the notice when a discard failed and every change was put back.",
+      "en": "Nothing was discarded",
+      "de": "Nichts verworfen"
+    },
+    {
+      "key": "git_view.discard_rolled_back_text",
+      "context": "Git tab: explanation of a failed discard after which every change is back; the Details button shows the error.",
+      "en": "Discarding failed. All your changes are back.",
+      "de": "Das Verwerfen ist fehlgeschlagen. Alle deine Änderungen sind wieder da."
+    },
+    {
+      "key": "git_view.discard_not_restored",
+      "context": "Git tab: headline of the notice when a discard failed and not every file could be put back.",
+      "en": "Some changes did not come back",
+      "de": "Nicht alle Änderungen sind zurück"
+    },
+    {
+      "key": "git_view.discard_not_restored_text",
+      "context": "Git tab: first sentence of a discard that failed halfway; more sentences follow it.",
+      "en": "Discarding failed, and not everything could be put back.",
+      "de": "Das Verwerfen ist fehlgeschlagen, und nicht alles ließ sich zurückholen."
+    },
+    {
+      "key": "git_view.discard_not_restored_files",
+      "context": "Git tab: follows the failed discard. {files} are the file names; the undo button is in the toolbar.",
+      "en": "Not restored: {files}. “Undo” in the toolbar tries again.",
+      "de": "Nicht zurückgeholt: {files}. „Rückgängig“ in der Werkzeugleiste versucht es noch einmal."
+    },
+    {
+      "key": "git_view.discard_not_restored_conflicts",
+      "context": "Git tab: follows the failed discard. {files} are files that had a merge conflict which git no longer marks.",
+      "en": "No longer marked as conflicts, check them before you commit: {files}.",
+      "de": "Nicht mehr als Konflikt markiert, prüfe sie vor dem Commit: {files}."
+    },
+    {
+      "key": "git_view.discard_not_restored_copies",
+      "context": "Git tab: follows the failed discard, only when saved copies exist. {folder} is where they lie.",
+      "en": "The saved copies are in {folder}",
+      "de": "Die gesicherten Kopien liegen in {folder}"
+    },
+    {
+      "key": "git_view.switch_rolled_back",
+      "context": "Git tab: headline of the notice when “stash and switch” could not switch the branch.",
+      "en": "Branch not switched",
+      "de": "Branch nicht gewechselt"
+    },
+    {
+      "key": "git_view.switch_rolled_back_text",
+      "context": "Git tab: explanation of a failed “stash and switch” after which the changes are back in place; the Details button shows the error.",
+      "en": "Switching failed. Your changes are back.",
+      "de": "Das Wechseln ist fehlgeschlagen. Deine Änderungen sind wieder da."
+    },
+    {
+      "key": "git_view.switch_stash_kept",
+      "context": "Git tab: headline of the notice when “stash and switch” failed and the changes stayed on the stash.",
+      "en": "Your changes are in the stash",
+      "de": "Deine Änderungen liegen im Stash"
+    },
+    {
+      "key": "git_view.switch_stash_kept_text",
+      "context": "Git tab: explanation of a failed “stash and switch”. {stash} is the name of the stash entry; STASHES and “Apply and delete” are the heading and menu item of the left list.",
+      "en": "Something failed while switching. Your changes are not lost: they are in “{stash}” under STASHES on the left. “Apply and delete” in its menu brings them back.",
+      "de": "Beim Wechseln ist etwas fehlgeschlagen. Deine Änderungen sind nicht verloren: Sie liegen in „{stash}“ links unter STASHES. „Anwenden und löschen“ im Menü des Eintrags holt sie zurück."
+    },
+    {
       "key": "git_view.invalid_name",
       "context": "Git tab: headline of the notice when git does not take a branch name.",
       "en": "Name not allowed",
@@ -21271,6 +21349,18 @@
       "de": "{count} Worktrees entfernt · {size} frei gemacht"
     },
     {
+      "key": "space.result_worktrees_branch_kept_one",
+      "context": "Note on the line of removed worktrees in the result of the Platz tab: the folder of one of them is gone, but Git did not delete its branch.",
+      "en": "1 branch stayed, Git did not delete it",
+      "de": "1 Branch blieb, Git hat ihn nicht gelöscht"
+    },
+    {
+      "key": "space.result_worktrees_branch_kept",
+      "context": "Note on the line of removed worktrees in the result of the Platz tab: the folders are gone, but Git did not delete {count} of their branches.",
+      "en": "{count} branches stayed, Git did not delete them",
+      "de": "{count} Branches blieben, Git hat sie nicht gelöscht"
+    },
+    {
       "key": "space.log_title",
       "context": "Heading of the folded log on the result of the Platz tab. Noun. Shown in capitals.",
       "en": "Log",
@@ -21299,6 +21389,12 @@
       "context": "Log line of a folder that was deleted, with the day it was last used but no named check. {date} is that day.",
       "en": "deleted · last used {date}",
       "de": "gelöscht · zuletzt benutzt {date}"
+    },
+    {
+      "key": "space.log_deleted_branch_kept",
+      "context": "Log line of a removed Git worktree whose branch Git did not delete.",
+      "en": "folder removed · branch kept",
+      "de": "Ordner entfernt · Branch geblieben"
     },
     {
       "key": "space.log_check_no_build",

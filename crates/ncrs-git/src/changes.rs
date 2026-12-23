@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::fs;
+use std::path::PathBuf;
 
 use crate::cli::Git;
 use crate::detail::{ChangeKind, ChangedFile};
@@ -54,6 +55,10 @@ fn is_path_inside_working_copy(path: &str) -> bool {
             _ => false,
         })
 }
+
+/// A conflict a discard is about to resolve: its place among the targets, its
+/// path and its index stages as `ls-files -u -z` lists them.
+type Conflict<'a> = (usize, &'a str, Vec<u8>);
 
 /// How a path goes back to HEAD when its working-copy changes are discarded.
 #[derive(Clone, Copy)]
@@ -302,27 +307,116 @@ impl Git {
         &self,
         targets: &[(String, DiscardTarget)],
     ) -> Result<UndoRecord, ActionError> {
+        self.refuse_folders(targets)?;
         let paths: Vec<String> = targets.iter().map(|(path, _)| path.clone()).collect();
         let mut saved = self.save_files(&paths)?;
-        for (path, target) in targets {
-            match target {
-                DiscardTarget::Untracked => self.remove_untracked(path)?,
-                DiscardTarget::Tracked => {
-                    self.ok(&["checkout", "--", path])?;
-                }
-                DiscardTarget::Unmerged => {
-                    self.ok(&["reset", "-q", "--", path])?;
-                    if self.blob(&format!("HEAD:{path}")).is_some() {
-                        self.ok(&["checkout", "--", path])?;
-                    } else if fs::symlink_metadata(self.root().join(path)).is_ok() {
-                        // Already gone: the earlier discards must still be recorded.
-                        self.remove_untracked(path)?;
-                    }
-                }
+        let mut conflicts: Vec<Conflict> = Vec::new();
+        for (number, (path, target)) in targets.iter().enumerate() {
+            if matches!(target, DiscardTarget::Unmerged) {
+                conflicts.push((number, path, self.conflict_stages(path)?));
+            }
+        }
+        for (done, (path, target)) in targets.iter().enumerate() {
+            if let Err(cause) = self.discard_one(path, *target) {
+                saved.truncate(done + 1);
+                conflicts.retain(|(number, _, _)| *number <= done);
+                return Err(self.roll_back(saved, &conflicts, cause));
             }
         }
         self.mark_discarded(&mut saved);
         Ok(discard_record(saved))
+    }
+
+    /// A nested repository shows as one untracked folder, which cannot be saved
+    /// or deleted: found before anything else is gone.
+    fn refuse_folders(&self, targets: &[(String, DiscardTarget)]) -> Result<(), ActionError> {
+        let folder = targets.iter().find(|(path, target)| {
+            !matches!(target, DiscardTarget::Tracked)
+                && fs::symlink_metadata(self.root().join(path)).is_ok_and(|found| found.is_dir())
+        });
+        match folder {
+            Some((path, _)) => Err(ActionError::DiscardFolder { path: path.clone() }),
+            None => Ok(()),
+        }
+    }
+
+    fn discard_one(&self, path: &str, target: DiscardTarget) -> Result<(), ActionError> {
+        match target {
+            DiscardTarget::Untracked => self.remove_untracked(path)?,
+            DiscardTarget::Tracked => {
+                self.ok(&["checkout", "--", path])?;
+            }
+            DiscardTarget::Unmerged => {
+                self.ok(&["reset", "-q", "--", path])?;
+                if self.blob(&format!("HEAD:{path}")).is_some() {
+                    self.ok(&["checkout", "--", path])?;
+                } else if fs::symlink_metadata(self.root().join(path)).is_ok() {
+                    // Already gone: the earlier discards must still be recorded.
+                    self.remove_untracked(path)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn conflict_stages(&self, path: &str) -> Result<Vec<u8>, ActionError> {
+        let literal = format!(":(literal){path}");
+        Ok(self.ok(&["ls-files", "-u", "-z", "--", &literal])?.stdout)
+    }
+
+    /// Marks the path as in conflict again; `false` when the index does not take it.
+    fn restore_conflict(&self, path: &str, stages: &[u8]) -> bool {
+        let is_as_before = || {
+            self.conflict_stages(path)
+                .is_ok_and(|current| current == stages)
+        };
+        if is_as_before() {
+            return true;
+        }
+        // Each line is "<mode> <object> <stage>\t<path>", the form `--index-info` reads.
+        let Some(object) = stages.split(|byte| *byte == b' ').nth(1) else {
+            return false;
+        };
+        // Mode 0 removes the resolved entry, which would hide the stages.
+        let mut input = format!("0 {}\t{path}\0", "0".repeat(object.len())).into_bytes();
+        input.extend_from_slice(stages);
+        self.ok_with_input(&["update-index", "-z", "--index-info"], Some(&input))
+            .is_ok()
+            && is_as_before()
+    }
+
+    /// Puts back what a discard that stopped had already taken. What does not
+    /// come back is named in the error, the files with an undo of their own.
+    fn roll_back(
+        &self,
+        touched: Vec<SavedFile>,
+        conflicts: &[Conflict],
+        cause: ActionError,
+    ) -> ActionError {
+        let mut lost = self.restore_where_changed(touched);
+        let unmarked: Vec<String> = conflicts
+            .iter()
+            .filter(|(_, path, stages)| !self.restore_conflict(path, stages))
+            .map(|(_, path, _)| (*path).to_owned())
+            .collect();
+        if lost.is_empty() && unmarked.is_empty() {
+            return ActionError::DiscardRolledBack {
+                cause: Box::new(cause),
+            };
+        }
+        self.mark_discarded(&mut lost);
+        let kept_in = lost
+            .iter()
+            .find_map(|file| file.backup.as_deref()?.parent().map(PathBuf::from));
+        let files = lost.iter().map(|file| file.path.clone()).collect();
+        let undo = (!lost.is_empty()).then(|| Box::new(discard_record(lost)));
+        ActionError::DiscardNotRestored {
+            cause: Box::new(cause),
+            files,
+            conflicts: unmarked,
+            kept_in,
+            undo,
+        }
     }
 
     fn remove_untracked(&self, path: &str) -> Result<(), ActionError> {

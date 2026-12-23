@@ -124,6 +124,36 @@ fn the_stash_stays_open_through_a_refresh_and_closes_when_it_is_gone() {
 }
 
 #[test]
+fn a_discard_that_could_not_be_put_back_leaves_its_undo_in_the_toolbar() {
+    let mut state = with_stash();
+    state.actions.busy = Some(Operation::Discard);
+    let undo = ncrs_git::UndoRecord {
+        summary: ncrs_git::UndoSummary::Discard { files: 1 },
+        description: "Discard 1 file(s)".to_owned(),
+        action: ncrs_git::UndoAction::RestoreFiles { saved: Vec::new() },
+    };
+    send(
+        &mut state,
+        Message::JobDone(Box::new(Finished {
+            root: std::path::PathBuf::from("/repo"),
+            job: Job::DiscardAll,
+            result: Err(ncrs_git::ActionError::DiscardNotRestored {
+                cause: Box::new(ncrs_git::ActionError::Io("denied".to_owned())),
+                files: vec!["a.txt".to_owned()],
+                conflicts: Vec::new(),
+                kept_in: None,
+                undo: Some(Box::new(undo.clone())),
+            }),
+        })),
+    );
+    assert_eq!(state.actions.undo, Some(undo));
+    assert!(matches!(
+        state.actions.notice,
+        Some(Notice::DiscardNotRestored { .. })
+    ));
+}
+
+#[test]
 fn a_stash_applied_with_conflicts_shows_a_notice() {
     let mut state = with_stash();
     state.actions.busy = Some(Operation::Stash);

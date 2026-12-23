@@ -20,6 +20,7 @@ pub mod keys;
 mod load;
 pub mod message;
 mod navigate;
+mod notice;
 pub mod panes;
 pub mod picker;
 mod range_select;

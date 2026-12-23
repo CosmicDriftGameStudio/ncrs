@@ -488,6 +488,35 @@ pub enum Notice {
     InvalidName {
         name: String,
     },
+    /// A discard that would have had to delete a folder did nothing.
+    DiscardFolder {
+        path: String,
+    },
+    /// A discard failed and everything is back.
+    DiscardRolledBack {
+        output: String,
+        details_open: bool,
+    },
+    /// A discard failed and not everything is back.
+    DiscardNotRestored {
+        /// The undo tries these again.
+        files: Vec<String>,
+        /// No longer marked as in conflict.
+        conflicts: Vec<String>,
+        /// Where the copies are, when there are any.
+        kept_in: Option<String>,
+    },
+    /// Stash and switch did not switch; the changes are back.
+    SwitchRolledBack {
+        output: String,
+        details_open: bool,
+    },
+    /// The changes of a failed stash and switch are still on the stash.
+    StashKept {
+        stash: String,
+        output: String,
+        details_open: bool,
+    },
     /// Anything else git reported.
     Other {
         output: String,
