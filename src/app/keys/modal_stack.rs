@@ -55,6 +55,9 @@ pub enum HermesDialogKeys {
     Rule,
     /// A question of the activity page.
     Activity,
+    /// A report that is edited, exported or about to be deleted. Only the
+    /// dialog that edits it has keys besides Escape.
+    Report { editing: bool },
     /// The dialog that sets up the index, which lies over every other.
     IndexSetup,
 }

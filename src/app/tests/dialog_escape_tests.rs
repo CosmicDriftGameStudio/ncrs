@@ -96,3 +96,103 @@ fn one_escape_closes_the_rule_dialog_over_the_settings_with_the_focus_in_the_row
     assert!(app.settings_shown(), "the settings closed with the dialog");
     assert_eq!(app.settings.page.as_ref().unwrap().focus, focus);
 }
+
+#[test]
+fn one_escape_in_its_field_closes_the_go_to_path_prompt() {
+    let mut app = App::with_fixed_panels();
+    let parent = std::path::PathBuf::from("/tmp");
+    app.ops.prompt = Some(ncrs_ops::prompt::Prompt::go_to_path(parent).on_side(PanelSide::Left));
+
+    press_escape_in_a_field(&mut app);
+
+    assert!(app.ops.prompt.is_none());
+}
+
+#[test]
+fn one_escape_in_its_field_closes_the_connect_dialog() {
+    let server = ServerId::new("marc", "example.org", 22);
+    let dialog = ncrs_remote::dialog::ConnectDialog::for_server(1, &server, None);
+    let mut app = App::with_connect_dialog(dialog);
+
+    press_escape_in_a_field(&mut app);
+
+    assert!(app.remote_ui.dialog.is_none());
+}
+
+#[tokio::test]
+async fn an_open_report_keeps_the_keys_and_one_escape_closes_it() {
+    let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
+    drop(app.update(Message::SavedQueries(SavedQueriesMessage::Edit(0))));
+    app.publish_key_state();
+    let shortcut_list = crate::app::keys::route_key(
+        &app.prompt_key_state(),
+        Key::Character("k".into()),
+        Modifiers::COMMAND,
+    );
+
+    assert!(app.dialog_is_open());
+    assert_eq!(shortcut_list, None);
+
+    press_escape_in_a_field(&mut app);
+
+    assert!(!app.hermes.saved_queries.as_ref().unwrap().edit_is_open());
+    assert!(app.settings_shown(), "the settings closed with the dialog");
+}
+
+#[tokio::test]
+async fn one_escape_closes_an_empty_new_report_and_keeps_a_named_one() {
+    let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
+    drop(app.update(Message::SavedQueries(SavedQueriesMessage::New)));
+    assert!(app.dialog_is_open());
+
+    press_escape_in_a_field(&mut app);
+
+    assert!(!app.hermes.saved_queries.as_ref().unwrap().edit_is_open());
+    assert!(app.settings_shown(), "the settings closed with the dialog");
+
+    drop(app.update(Message::SavedQueries(SavedQueriesMessage::New)));
+    if let Some(list) = app.hermes.saved_queries.as_mut() {
+        list.set_name("Invoices".to_owned());
+    }
+    press_escape_in_a_field(&mut app);
+
+    assert!(app.hermes.saved_queries.as_ref().unwrap().edit_is_open());
+}
+
+#[tokio::test]
+async fn quitting_reaches_past_the_dialog_of_a_report() {
+    let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
+    drop(app.update(Message::SavedQueries(SavedQueriesMessage::Edit(0))));
+
+    assert_eq!(
+        crate::app::keys::route_key(
+            &app.prompt_key_state(),
+            Key::Named(Named::F10),
+            Modifiers::empty(),
+        ),
+        Some(Message::Quit)
+    );
+}
+
+#[tokio::test]
+async fn the_question_before_a_report_is_deleted_takes_only_escape() {
+    let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
+    drop(app.update(Message::SavedQueries(SavedQueriesMessage::AskDelete(0))));
+    assert!(app
+        .hermes
+        .saved_queries
+        .as_ref()
+        .unwrap()
+        .is_confirming_delete());
+    let press = |key, modifiers| {
+        crate::app::keys::route_key(&app.prompt_key_state(), Key::Named(key), modifiers)
+    };
+
+    assert_eq!(press(Named::Enter, Modifiers::COMMAND), None);
+    assert_eq!(press(Named::Enter, Modifiers::empty()), None);
+    assert_eq!(press(Named::Space, Modifiers::empty()), None);
+    assert_eq!(
+        press(Named::Escape, Modifiers::empty()),
+        Some(Message::Settings(SettingsMessage::Close))
+    );
+}

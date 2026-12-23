@@ -208,7 +208,7 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             &[("{escape}", ctx.lang.text(Msg::SplitterEscapeBack))],
         )
     });
-    let line = match (state.failure(), bar_hint.as_deref()) {
+    let line = match (state.failure().or(ctx.failure), bar_hint.as_deref()) {
         (Some(failure), _) => PageStatusLine::Failure(failure),
         (None, Some(hint)) => PageStatusLine::Hint(hint),
         (None, None) => PageStatusLine::Keys(&labelled),

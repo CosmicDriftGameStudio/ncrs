@@ -411,3 +411,24 @@ fn tab_in_the_target_dialog_walks_its_fields() {
         Some(Message::TabInPage { backward: false })
     ));
 }
+
+#[test]
+fn a_shortcut_types_no_letter_into_the_prompt() {
+    let app = with_prompt();
+    let typed = |character: &str, modifiers| {
+        crate::app::keys::route_press(
+            &app.prompt_key_state(),
+            Key::Character(character.into()),
+            iced::keyboard::key::Physical::Unidentified(
+                iced::keyboard::key::NativeCode::Unidentified,
+            ),
+            modifiers,
+            false,
+        )
+    };
+    let input = |name: &str| Some(Message::Ops(OpsMessage::PromptInput(name.to_owned())));
+
+    assert_eq!(typed("k", Modifiers::COMMAND | Modifiers::SHIFT), None);
+    assert_eq!(typed("k", Modifiers::empty()), input("k"));
+    assert_eq!(typed("@", Modifiers::CTRL | Modifiers::ALT), input("@"));
+}

@@ -121,12 +121,15 @@ pub fn update(state: &mut DecideState, message: DecideMessage, ctx: &Ctx) -> Out
             if items.is_empty() || state.trashing {
                 return quiet(Task::none());
             }
+            // Before `trashing`: a refusal gets no answer that would reset it.
+            if !ctx.changes_allowed {
+                return (Task::none(), vec![Action::RefusedLocked]);
+            }
             state.trashing = true;
-            state.emptying = state.empty_after && ctx.trash_can_purge;
             let action = Action::TrashOwn {
                 root: state.folder.clone(),
                 items,
-                empty_after: state.emptying,
+                empty_after: state.empty_after && ctx.trash_can_purge,
             };
             (Task::none(), vec![action])
         }
@@ -143,13 +146,13 @@ pub fn update(state: &mut DecideState, message: DecideMessage, ctx: &Ctx) -> Out
             }
             quiet(Task::none())
         }
-        DecideMessage::Trashed(paths) => {
+        DecideMessage::Trashed { paths, emptied } => {
             state.trashing = false;
             let bytes = remove_items(state, &paths);
             state.notice = Some(DecideNotice::Trashed {
                 count: paths.len(),
                 bytes,
-                emptied: state.emptying,
+                emptied,
             });
             quiet(Task::none())
         }

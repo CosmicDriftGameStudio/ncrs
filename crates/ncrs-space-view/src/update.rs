@@ -70,6 +70,7 @@ pub fn start_measure(state: &mut State, ctx: &Ctx, before: Option<Arc<Scan>>) ->
         found: Vec::new(),
         before,
     });
+    state.measure_unfinished = true;
     state.failure = None;
     tasks::measure(state.scan_run, tasks::request_of(ctx), stop)
 }
@@ -334,10 +335,6 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             toggle_at_cursor(state);
             nothing()
         }
-        Message::Decide(DecideMessage::Trashed(paths)) if state.decide.is_none() => {
-            state.remove_entries(&paths, &ctx.home, ctx.store_build);
-            nothing()
-        }
         Message::Decide(inner) => update_decide(state, inner, ctx),
         Message::Split(bar) => panes::split(state, bar, ctx.window, ctx.panes),
         Message::NextStop => panes::move_stop(state, true),
@@ -374,10 +371,28 @@ fn update_decide(state: &mut State, message: DecideMessage, ctx: &Ctx) -> Outcom
     if let Some(handled) = decide::side_update(state, &message, ctx) {
         return handled;
     }
-    match state.decide.as_mut() {
-        Some(pane) => decide::update(pane, message, ctx),
-        None => nothing(),
+    match &message {
+        DecideMessage::Trashed { paths, .. } => {
+            state.remove_entries(paths, &ctx.home, ctx.store_build);
+        }
+        DecideMessage::Undone(_) => state.restored_unshown = true,
+        _ => {}
     }
+    let undone = matches!(message, DecideMessage::Undone(_));
+    let (task, actions) = match state.decide.as_mut() {
+        Some(pane) => decide::update(pane, message, ctx),
+        // The list and a result have no pane, yet the undo key and its answer are theirs too.
+        None if ctx.can_undo_trash && matches!(message, DecideMessage::Undo) => {
+            (Task::none(), vec![Action::UndoTrash])
+        }
+        None => nothing(),
+    };
+    if !undone || state.running().is_some() {
+        return (task, actions);
+    }
+    let before = state.scan_without_deleted().or_else(|| state.scan.clone());
+    let measure = start_measure(state, ctx, before);
+    (Task::batch([task, measure]), actions)
 }
 
 fn move_cursor(state: &mut State, step: isize) -> Outcome {
@@ -608,7 +623,12 @@ fn scanned(state: &mut State, ctx: &Ctx, run: u64, scan: Option<Arc<ncrs_space::
         .and_then(|measuring| measuring.before);
     match scan {
         Some(measured) => {
-            state.take_scan(Arc::clone(&measured), &ctx.home, ctx.store_build);
+            state.measure_unfinished = false;
+            if std::mem::take(&mut state.restored_unshown) {
+                state.take_scan_under_result(Arc::clone(&measured), &ctx.home, ctx.store_build);
+            } else {
+                state.take_scan(Arc::clone(&measured), &ctx.home, ctx.store_build);
+            }
             let (task, mut actions) = match state.pending_decide.take() {
                 Some(target) => open_target(state, target, ctx),
                 None => nothing(),

@@ -42,6 +42,8 @@ pub struct Running {
     pub kind: ConfirmKind,
     pub done: usize,
     pub total: usize,
+    /// The list the run was chosen from came from a measure that had ended.
+    pub measured_whole: bool,
     pub free_before: u64,
     /// The folders the run has finished so far, in the order it works through them.
     pub rows: Vec<LogRow>,
@@ -136,6 +138,8 @@ pub struct ResultState {
     pub unknown: UnknownUse,
     pub free_before: u64,
     pub free_after: Option<u64>,
+    /// Every row of the safe group went, not only the ticked ones.
+    pub all_safe_gone: bool,
     /// This run as the log file has it, with the time of every row, once read.
     pub log_run: Option<LoggedRun>,
 }
@@ -232,6 +236,10 @@ pub struct State {
     /// A measure that ended while the result was up: the rows follow when it closes, so
     /// the deleted ones stay in the list as the run left them.
     pub pending_scan: Option<Arc<Scan>>,
+    /// No measure has ended since the last one began: the list may lack folders.
+    pub measure_unfinished: bool,
+    /// Files came back from the trash: the next measure shows also under a result.
+    pub restored_unshown: bool,
     /// A folder to open in the decide pane as soon as the running measure ends.
     pub pending_decide: Option<DecideTarget>,
     /// The bars: the one dragged and the one under the pointer.
@@ -693,6 +701,36 @@ impl State {
             self.pending_scan = Some(scan);
             return;
         }
+        self.show_scan(scan, home, store_build);
+    }
+
+    /// Lists the measure under the result, with the folders the run deleted kept as it left them.
+    pub(crate) fn take_scan_under_result(
+        &mut self,
+        measured: Arc<Scan>,
+        home: &Path,
+        store_build: bool,
+    ) {
+        let (Some(result), Some(shown)) = (&self.result, &self.scan) else {
+            self.take_scan(measured, home, store_build);
+            return;
+        };
+        let mut merged = (*measured).clone();
+        let deleted = shown.entries.iter().filter(|entry| {
+            matches!(
+                result.logged(&entry.path),
+                Some(LogRow { outcome: Ok(_), .. })
+            ) && !measured.entries.iter().any(|now| now.path == entry.path)
+        });
+        merged.entries.extend(deleted.cloned());
+        merged
+            .entries
+            .sort_by_key(|entry| std::cmp::Reverse(entry.size.bytes));
+        self.pending_scan = Some(measured);
+        self.show_scan(Arc::new(merged), home, store_build);
+    }
+
+    fn show_scan(&mut self, scan: Arc<Scan>, home: &Path, store_build: bool) {
         self.rows = rows_of(&scan, home, store_build);
         self.scan = Some(scan);
         let rows = &self.rows;

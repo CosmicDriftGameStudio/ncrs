@@ -435,14 +435,18 @@ fn unjournaled_own_run(root: &Path, items: &[OwnTrashItem], trash: &dyn Trash) -
     run
 }
 
-/// Puts back the newest trash entry of each place in `wanted`; how many came back.
-pub fn restore_own_items(trash: &dyn Trash, wanted: &[PathBuf]) -> Result<usize, String> {
+/// Puts back the newest trash entry of each place in `wanted`; the places that stayed empty.
+pub fn restore_own_items(trash: &dyn Trash, wanted: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
     let listed = trash.list()?;
+    let is_back = |original: &PathBuf| {
+        newest_listed(&listed, |entry| entry.original == *original)
+            .is_some_and(|entry| trash.restore(entry).is_ok())
+    };
     Ok(wanted
         .iter()
-        .filter_map(|original| newest_listed(&listed, |entry| entry.original == *original))
-        .filter(|entry| trash.restore(entry).is_ok())
-        .count())
+        .filter(|original| !is_back(original))
+        .cloned()
+        .collect())
 }
 
 /// Whether the entries this run made, one for every file in `gone`, are out of the trash; a failure leaves them there, so the

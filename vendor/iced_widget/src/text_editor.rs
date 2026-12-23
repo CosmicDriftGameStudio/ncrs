@@ -1218,7 +1218,9 @@ impl<Message> Binding<Message> {
             }
             keyboard::Key::Named(key::Named::Escape) => Some(Self::Unfocus),
             _ => {
-                if let Some(text) = text {
+                if let Some(text) =
+                    text.filter(|_| !crate::text_input::is_shortcut(modifiers))
+                {
                     let c = text.chars().find(|c| !c.is_control())?;
 
                     Some(Self::Insert(c))

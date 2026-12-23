@@ -1016,7 +1016,9 @@ where
                         _ => {}
                     }
 
-                    if let Some(text) = text {
+                    if let Some(text) =
+                        text.as_ref().filter(|_| !is_shortcut(modifiers))
+                    {
                         let Some(on_input) = &self.on_input else {
                             return;
                         };
@@ -1458,6 +1460,16 @@ pub enum Side {
     Left,
     /// The right side of a [`TextInput`].
     Right,
+}
+
+/// Whether a key press with these modifiers is a shortcut and types nothing.
+/// AltGr is Ctrl+Alt on Windows and Linux and does type.
+pub(crate) fn is_shortcut(modifiers: keyboard::Modifiers) -> bool {
+    if cfg!(target_os = "macos") {
+        modifiers.logo()
+    } else {
+        modifiers.control() && !modifiers.alt()
+    }
 }
 
 /// The state of a [`TextInput`].

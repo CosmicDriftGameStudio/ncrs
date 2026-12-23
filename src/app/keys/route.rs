@@ -45,7 +45,12 @@ fn modal_key(
         Modal::HeaderMenu => ncrs_files::keys::header_menu_key(&key).map(Message::Panel),
         Modal::VolumeMenu => ncrs_files::keys::volume_menu_key(&key).map(volume_menu_message),
         Modal::ConfirmAgain => ncrs_hermes_ui::keys::confirm_again_key(&key).map(Message::from),
-        Modal::HermesDialog => hermes_dialog_key(prompt.hermes_dialog, &key, key_modifiers),
+        Modal::HermesDialog => hermes_dialog_key(prompt.hermes_dialog, &key, key_modifiers)
+            .or_else(|| {
+                matches!(prompt.hermes_dialog, HermesDialogKeys::Report { .. })
+                    .then(|| quit_past_dialog(prompt, &key, key_modifiers, scope))
+                    .flatten()
+            }),
         Modal::FavouriteMenu => {
             ncrs_files::favourites_bar::menu_key(&key).map(Message::FavouritesBar)
         }
@@ -152,7 +157,7 @@ fn modal_key(
             // The list of commands and the other pages' keys reach past the box.
             _ => bound_message(&prompt.keymap, &key, key_modifiers, scope).filter(is_page_spanning),
         },
-        Modal::Prompt => prompt_key(prompt, &key),
+        Modal::Prompt => prompt_key(prompt, &key, key_modifiers),
     }
 }
 
@@ -498,7 +503,7 @@ pub fn route_key(prompt: &PromptKeyState, key: Key, modifiers: Modifiers) -> Opt
 }
 
 /// The create-directory prompt takes every key: it types the name.
-fn prompt_key(prompt: &PromptKeyState, key: &Key) -> Option<Message> {
+fn prompt_key(prompt: &PromptKeyState, key: &Key, modifiers: Modifiers) -> Option<Message> {
     if prompt.busy {
         return None;
     }
@@ -513,12 +518,12 @@ fn prompt_key(prompt: &PromptKeyState, key: &Key) -> Option<Message> {
         }
         // No filtering: a directory name may contain anything but a path
         // separator, and `Prompt::validate` reports the rest.
-        Key::Character(c) => {
+        Key::Character(c) if !is_not_typed_by_text_field(key, modifiers) => {
             name.push_str(c);
             Some(Message::Ops(OpsMessage::PromptInput(name)))
         }
         // iced delivers the space bar as a named key, not as a character.
-        Key::Named(Named::Space) => {
+        Key::Named(Named::Space) if !is_not_typed_by_text_field(key, modifiers) => {
             name.push(' ');
             Some(Message::Ops(OpsMessage::PromptInput(name)))
         }

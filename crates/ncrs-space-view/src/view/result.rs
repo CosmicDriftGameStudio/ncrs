@@ -21,9 +21,9 @@ use crate::texts::{fill_count, fill_size, measure_step_text, time_left, took_tex
 
 fn title(done: &ResultState, ctx: ViewCtx<'_>) -> &'static str {
     ctx.lang.text(match done.kind {
-        ConfirmKind::Safe => Msg::SpaceResultTitleSafe,
+        ConfirmKind::Safe if done.all_safe_gone => Msg::SpaceResultTitleSafe,
         ConfirmKind::Worktrees => Msg::SpaceResultTitleWorktrees,
-        ConfirmKind::One => Msg::SpaceResultTitleOne,
+        ConfirmKind::Safe | ConfirmKind::One => Msg::SpaceResultTitleOne,
     })
 }
 

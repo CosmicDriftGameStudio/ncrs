@@ -204,6 +204,9 @@ pub fn accept(state: &mut State, ctx: &Ctx) -> Outcome {
     let Some(confirm) = state.confirm.take() else {
         return nothing();
     };
+    if !ctx.changes_allowed {
+        return (Task::none(), vec![Action::RefusedLocked]);
+    }
     let plan = confirm.plan();
     let kind = confirm.kind;
     let total = plan.run_total();
@@ -226,6 +229,7 @@ pub fn accept(state: &mut State, ctx: &Ctx) -> Outcome {
         kind,
         done: 0,
         total,
+        measured_whole: !state.measure_unfinished,
         free_before,
         rows: Vec::new(),
     });
@@ -247,14 +251,25 @@ pub fn run_finished(state: &mut State, ctx: &Ctx, finished: Finished) -> Outcome
         return nothing();
     };
     state.failure = finished.log_error;
-    state.result = Some(ResultState {
+    let mut result = ResultState {
         log: finished.log,
         unknown: running.plan.unknown,
         free_before: running.free_before,
         free_after: finished.free_after,
         kind: running.kind,
+        all_safe_gone: false,
         log_run: None,
-    });
+    };
+    result.all_safe_gone = running.measured_whole
+        && state.group_rows(Group::Safe).next().is_some()
+        && state.group_rows(Group::Safe).all(|row| {
+            row.members.iter().all(|folder| {
+                result
+                    .logged(folder)
+                    .is_some_and(|logged| logged.outcome.is_ok())
+            })
+        });
+    state.result = Some(result);
     let before = state.scan_without_deleted();
     let again = start_measure(state, ctx, before);
     (

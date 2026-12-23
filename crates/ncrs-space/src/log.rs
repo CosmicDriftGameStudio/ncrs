@@ -24,6 +24,8 @@ pub struct RunLog {
     pub started: SystemTime,
     pub finished: SystemTime,
     pub rows: Vec<LogRow>,
+    /// Worktrees whose folder went while git kept their branch.
+    pub branch_kept: Vec<PathBuf>,
 }
 
 impl RunLog {
@@ -32,6 +34,7 @@ impl RunLog {
             started,
             finished: started,
             rows: Vec::new(),
+            branch_kept: Vec::new(),
         }
     }
 

@@ -1,10 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::path::{Path, PathBuf};
 
 use crate::cli::Git;
 use crate::detail::{ChangeKind, ChangedFile};
 use crate::diff::line_counts;
-use crate::undo::{SavedFile, UndoAction, UndoRecord, UndoSummary};
+use crate::undo::{found_inside, holds_only, SavedFile, UndoAction, UndoRecord, UndoSummary};
 use crate::working_file::read_working_file;
 use crate::ActionError;
 
@@ -54,6 +55,10 @@ fn is_path_inside_working_copy(path: &str) -> bool {
             _ => false,
         })
 }
+
+/// A conflict a discard is about to resolve: its place among the targets, its
+/// path and its index stages as `ls-files -u -z` lists them.
+type Conflict<'a> = (usize, &'a str, Vec<u8>);
 
 /// How a path goes back to HEAD when its working-copy changes are discarded.
 #[derive(Clone, Copy)]
@@ -276,15 +281,22 @@ impl Git {
             .map_or(DiscardTarget::Tracked, |entry| {
                 DiscardTarget::of(entry, loose_conflicts)
             });
-        self.discard_paths(&[(path.to_string(), target)])
+        self.discard_paths(vec![(path.to_string(), target)])
     }
 
     /// Discards every working-copy change and deletes the untracked files.
     pub fn discard_all(&self) -> Result<UndoRecord, ActionError> {
         let loose_conflicts = self.integration_in_progress().is_none();
+        let submodules = self.submodule_paths()?;
+        // A submodule with changes of its own is not shown as changed, so it is not discarded.
+        let is_submodule_folder = |path: &str| {
+            submodules.contains(path)
+                && found_inside(self.root(), path).is_some_and(|found| found.is_dir())
+        };
         let targets: Vec<(String, DiscardTarget)> = self
             .porcelain()?
             .into_iter()
+            .filter(|entry| entry.is_unmerged() || !is_submodule_folder(&entry.path))
             .filter(|entry| {
                 entry.is_untracked()
                     || entry.has_unstaged_change()
@@ -295,37 +307,177 @@ impl Git {
                 (entry.path, target)
             })
             .collect();
-        self.discard_paths(&targets)
+        self.discard_paths(targets)
     }
 
     fn discard_paths(
         &self,
-        targets: &[(String, DiscardTarget)],
+        mut targets: Vec<(String, DiscardTarget)>,
     ) -> Result<UndoRecord, ActionError> {
+        // Untracked first: a link, file or folder of new files that stands where a
+        // tracked one belongs has to go before git writes there.
+        targets.sort_by_key(|(_, target)| !matches!(target, DiscardTarget::Untracked));
+        self.refuse_folders(&targets)?;
         let paths: Vec<String> = targets.iter().map(|(path, _)| path.clone()).collect();
         let mut saved = self.save_files(&paths)?;
-        for (path, target) in targets {
-            match target {
-                DiscardTarget::Untracked => self.remove_untracked(path)?,
-                DiscardTarget::Tracked => {
-                    self.ok(&["checkout", "--", path])?;
-                }
-                DiscardTarget::Unmerged => {
-                    self.ok(&["reset", "-q", "--", path])?;
-                    if self.blob(&format!("HEAD:{path}")).is_some() {
-                        self.ok(&["checkout", "--", path])?;
-                    } else if fs::symlink_metadata(self.root().join(path)).is_ok() {
-                        // Already gone: the earlier discards must still be recorded.
-                        self.remove_untracked(path)?;
-                    }
-                }
+        let mut conflicts: Vec<Conflict> = Vec::new();
+        for (number, (path, target)) in targets.iter().enumerate() {
+            if matches!(target, DiscardTarget::Unmerged) {
+                conflicts.push((number, path, self.conflict_stages(path)?));
+            }
+        }
+        for (done, (path, target)) in targets.iter().enumerate() {
+            if let Err(cause) = self.discard_one(path, *target) {
+                conflicts.retain(|(number, _, _)| *number <= done);
+                return Err(self.roll_back(saved, &conflicts, cause));
             }
         }
         self.mark_discarded(&mut saved);
         Ok(discard_record(saved))
     }
 
-    fn remove_untracked(&self, path: &str) -> Result<(), ActionError> {
+    /// Refuses, before anything is gone, a discard that would delete what it cannot save.
+    fn refuse_folders(&self, targets: &[(String, DiscardTarget)]) -> Result<(), ActionError> {
+        let is_folder =
+            |path: &str| found_inside(self.root(), path).is_some_and(|found| found.is_dir());
+        // A nested repository shows as one untracked folder.
+        let nested = targets
+            .iter()
+            .find(|(path, target)| !matches!(target, DiscardTarget::Tracked) && is_folder(path));
+        if let Some((path, _)) = nested {
+            return Err(ActionError::DiscardFolder { path: path.clone() });
+        }
+        let removed_first: HashSet<&str> = targets
+            .iter()
+            .filter(|(_, target)| matches!(target, DiscardTarget::Untracked))
+            .map(|(path, _)| path.as_str())
+            .collect();
+        let mut submodules = None;
+        for (path, target) in targets {
+            if matches!(target, DiscardTarget::Untracked) {
+                continue;
+            }
+            // git takes away a link or file that stands where it needs a folder.
+            let in_the_way = Path::new(path)
+                .ancestors()
+                .skip(1)
+                .filter_map(Path::to_str)
+                .filter(|above| !above.is_empty() && !removed_first.contains(above))
+                .find(|above| {
+                    found_inside(self.root(), above).is_some_and(|found| !found.is_dir())
+                });
+            if let Some(above) = in_the_way {
+                return Err(ActionError::DiscardWouldLose {
+                    path: above.to_string(),
+                });
+            }
+            // And a folder, with all it holds, where it needs a file.
+            if is_folder(path) && !holds_only(self.root(), path, &removed_first) {
+                if submodules.is_none() {
+                    submodules = Some(self.submodule_paths()?);
+                }
+                if !submodules.iter().any(|known| known.contains(path)) {
+                    return Err(ActionError::DiscardWouldLose { path: path.clone() });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn submodule_paths(&self) -> Result<HashSet<String>, ActionError> {
+        let listing = self.ok(&["ls-files", "-s", "-z"])?;
+        Ok(String::from_utf8_lossy(&listing.stdout)
+            .split('\0')
+            .filter(|entry| entry.starts_with("160000 "))
+            .filter_map(|entry| entry.split_once('\t'))
+            .map(|(_, path)| path.to_string())
+            .collect())
+    }
+
+    fn discard_one(&self, path: &str, target: DiscardTarget) -> Result<(), ActionError> {
+        match target {
+            DiscardTarget::Untracked => self.remove_untracked(path)?,
+            DiscardTarget::Tracked => self.checkout_from_index(path)?,
+            DiscardTarget::Unmerged => {
+                self.ok(&["reset", "-q", "--", path])?;
+                if self.blob(&format!("HEAD:{path}")).is_some() {
+                    self.checkout_from_index(path)?;
+                } else if fs::symlink_metadata(self.root().join(path)).is_ok() {
+                    // Already gone: the earlier discards must still be recorded.
+                    self.remove_untracked(path)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// With `submodule.recurse` set, git would otherwise reset the files inside a submodule.
+    fn checkout_from_index(&self, path: &str) -> Result<(), ActionError> {
+        self.ok(&["checkout", "--no-recurse-submodules", "--", path])?;
+        Ok(())
+    }
+
+    fn conflict_stages(&self, path: &str) -> Result<Vec<u8>, ActionError> {
+        let literal = format!(":(literal){path}");
+        Ok(self.ok(&["ls-files", "-u", "-z", "--", &literal])?.stdout)
+    }
+
+    /// Marks the path as in conflict again; `false` when the index does not take it.
+    fn restore_conflict(&self, path: &str, stages: &[u8]) -> bool {
+        let is_as_before = || {
+            self.conflict_stages(path)
+                .is_ok_and(|current| current == stages)
+        };
+        if is_as_before() {
+            return true;
+        }
+        // Each line is "<mode> <object> <stage>\t<path>", the form `--index-info` reads.
+        let Some(object) = stages.split(|byte| *byte == b' ').nth(1) else {
+            return false;
+        };
+        // Mode 0 removes the resolved entry, which would hide the stages.
+        let mut input = format!("0 {}\t{path}\0", "0".repeat(object.len())).into_bytes();
+        input.extend_from_slice(stages);
+        self.ok_with_input(&["update-index", "-z", "--index-info"], Some(&input))
+            .is_ok()
+            && is_as_before()
+    }
+
+    /// Puts back what a discard that stopped had already taken. What does not
+    /// come back is named in the error, the files with an undo of their own.
+    fn roll_back(
+        &self,
+        touched: Vec<SavedFile>,
+        conflicts: &[Conflict],
+        cause: ActionError,
+    ) -> ActionError {
+        let mut lost = self.restore_where_changed(touched);
+        let unmarked: Vec<String> = conflicts
+            .iter()
+            .filter(|(_, path, stages)| !self.restore_conflict(path, stages))
+            .map(|(_, path, _)| (*path).to_owned())
+            .collect();
+        if lost.is_empty() && unmarked.is_empty() {
+            return ActionError::DiscardRolledBack {
+                cause: Box::new(cause),
+            };
+        }
+        self.mark_discarded(&mut lost);
+        let kept_in = lost
+            .iter()
+            .find_map(|file| file.backup.as_deref()?.parent().map(PathBuf::from));
+        let files = lost.iter().map(|file| file.path.clone()).collect();
+        let undo = (!lost.is_empty()).then(|| Box::new(discard_record(lost)));
+        ActionError::DiscardNotRestored {
+            cause: Box::new(cause),
+            files,
+            conflicts: unmarked,
+            kept_in,
+            undo,
+        }
+    }
+
+    pub(crate) fn remove_untracked(&self, path: &str) -> Result<(), ActionError> {
         let target = self.root().join(path);
         fs::remove_file(&target).map_err(|cause| ActionError::Io(cause.to_string()))?;
         let mut folder = target.parent();

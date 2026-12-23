@@ -49,6 +49,66 @@ impl Git {
             .filter(|entry| Some(&entry.sha) != before.as_ref()))
     }
 
+    /// Stashes the local changes, untracked files included, and switches to
+    /// `branch`. A switch that fails puts them back, or says that they are stashed.
+    pub fn stash_and_checkout(
+        &self,
+        message: &str,
+        branch: &str,
+        remote: bool,
+    ) -> Result<(), ActionError> {
+        let before = (self.current_branch(), self.head_sha());
+        let newest = |git: &Self| Ok::<_, ActionError>(git.stashes()?.into_iter().next());
+        let kept_before = newest(self)?.map(|entry| entry.sha);
+        let stashed = match self.stash_push(message, true) {
+            Ok(stashed) => stashed,
+            Err(cause) => {
+                // git saves first and cleans up after: a file it cannot delete
+                // fails the command when the others are already gone.
+                let made = newest(self)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|entry| Some(entry.sha) != kept_before);
+                return Err(if made {
+                    ActionError::StashKept {
+                        cause: Box::new(cause),
+                        stash: message.to_owned(),
+                    }
+                } else {
+                    cause
+                });
+            }
+        };
+        let switched = if remote {
+            self.checkout_remote_branch(branch)
+        } else {
+            self.checkout(branch)
+        };
+        let Err(cause) = switched else {
+            return Ok(());
+        };
+        let Some(entry) = stashed else {
+            return Err(cause);
+        };
+        let why = Box::new(cause);
+        // A failing hook reports an error after git has switched: the changes
+        // belong to the branch they were made on, so they stay in the stash.
+        let stayed = (self.current_branch(), self.head_sha()) == before;
+        if stayed
+            && self
+                .ok(&["stash", "apply", "--index", "--quiet", &entry.sha])
+                .is_ok()
+        {
+            // A drop that fails only leaves a second copy in the stash list.
+            let _ = self.stash_drop(&entry.sha);
+            return Err(ActionError::SwitchRolledBack { cause: why });
+        }
+        Err(ActionError::StashKept {
+            cause: why,
+            stash: message.to_owned(),
+        })
+    }
+
     /// Applies the stash and keeps it. Conflicts come back as an outcome and the stash stays.
     pub fn stash_apply(&self, sha: &str) -> Result<IntegrateOutcome, ActionError> {
         self.stash_position(sha)?;

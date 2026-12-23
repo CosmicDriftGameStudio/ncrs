@@ -14,9 +14,9 @@ mod common;
 
 use std::sync::atomic::Ordering;
 
-use common::{ctx, entry, log_of, now, path, send, small_scan, tab, GB};
+use common::{ctx, entry, log_of, now, path, scan_of, send, small_scan, tab, worktree, GB};
 use ncrs_space::{CatalogId, EntryKind, Group, InUsePolicy, LogRow, Skip, VolumeSpace};
-use ncrs_space_view::{Action, ConfirmKind, Finished, Message, RunStatus, State};
+use ncrs_space_view::{Action, ConfirmKind, DecideMessage, Finished, Message, RunStatus, State};
 
 const CARGO: &str = "/Users/marc/.cargo-target";
 const YARN: &str = "/Users/marc/.yarn/cache";
@@ -248,7 +248,10 @@ fn own_files_can_be_ticked_in_a_result_and_go_to_the_trash_after_the_question() 
 
     send(
         &mut state,
-        Message::Decide(ncrs_space_view::DecideMessage::Trashed(vec![path(MOVIES)])),
+        Message::Decide(ncrs_space_view::DecideMessage::Trashed {
+            paths: vec![path(MOVIES)],
+            emptied: false,
+        }),
         &app,
     );
     assert!(state.rows().iter().all(|row| row.path != path(MOVIES)));
@@ -355,4 +358,238 @@ fn a_new_measure_after_a_delete_starts_without_the_rows_of_the_old_result() {
         &app,
     );
     assert_eq!(state.rows().len(), 1, "only what the new measure found");
+}
+
+#[test]
+fn a_run_that_left_a_safe_folder_does_not_say_all_safe_ones_went() {
+    let app = ctx();
+    let tree = "/Users/marc/code/ncrs/.wt/old-a";
+    let only_worktrees = scan_of(vec![worktree(tree, "feat/old-a", 11 * GB)], true);
+    for (scan, rows, all_gone) in [
+        (small_scan(), vec![done(CARGO, 40 * GB)], false),
+        (
+            small_scan(),
+            vec![done(CARGO, 40 * GB), done(YARN, 6 * GB)],
+            true,
+        ),
+        (only_worktrees, vec![done(tree, 11 * GB)], false),
+    ] {
+        let (mut state, _) = tab(scan, &app);
+        send(&mut state, Message::DeleteSafe, &app);
+        send(&mut state, Message::ConfirmAccept, &app);
+        finish(&mut state, rows, 118 * GB);
+        assert_eq!(state.result().unwrap().all_safe_gone, all_gone);
+    }
+}
+
+#[test]
+fn an_undo_without_a_decide_pane_keeps_the_rows_while_it_measures_again() {
+    let app = ctx();
+    let (mut state, _) = tab(small_scan(), &app);
+    let shown = state.rows().len();
+
+    send(&mut state, Message::Decide(DecideMessage::Undone(1)), &app);
+    let run = state.scan_run();
+    send(
+        &mut state,
+        Message::ScanFound {
+            run,
+            entry: Box::new(entry(
+                YARN,
+                Group::Safe,
+                EntryKind::Catalog(CatalogId::Yarn),
+                6 * GB,
+            )),
+        },
+        &app,
+    );
+
+    assert!(state.is_measuring());
+    assert_eq!(state.rows().len(), shown);
+}
+
+#[test]
+fn a_delete_without_a_license_removes_nothing_and_asks_the_app_for_its_notice() {
+    let mut app = ctx();
+    app.changes_allowed = false;
+    let (mut state, _) = tab(small_scan(), &app);
+    send(&mut state, Message::DeleteSafe, &app);
+
+    let actions = send(&mut state, Message::ConfirmAccept, &app);
+
+    assert_eq!(actions, [Action::RefusedLocked]);
+    assert!(state.running().is_none());
+}
+
+#[test]
+fn the_undo_key_takes_the_trash_run_back_without_a_decide_pane() {
+    let mut ctx = ctx();
+    let (mut state, _) = tab(small_scan(), &ctx);
+    assert!(send(&mut state, Message::Decide(DecideMessage::Undo), &ctx).is_empty());
+    ctx.can_undo_trash = true;
+    assert_eq!(
+        send(&mut state, Message::Decide(DecideMessage::Undo), &ctx),
+        [Action::UndoTrash]
+    );
+}
+
+#[test]
+fn free_now_is_the_free_space_after_the_run_while_the_measure_runs() {
+    let app = ctx();
+    let (mut state, _) = tab(small_scan(), &app);
+    send(&mut state, Message::DeleteSafe, &app);
+    send(&mut state, Message::ConfirmAccept, &app);
+    finish(&mut state, vec![done(CARGO, 40 * GB)], 118 * GB);
+    assert!(state.is_measuring());
+    assert_eq!(state.volume_now().unwrap().available, 118 * GB);
+}
+
+fn measured_again(state: &mut State, scan: std::sync::Arc<ncrs_space::Scan>) {
+    let run = state.scan_run();
+    send(
+        state,
+        Message::Scanned {
+            run,
+            scan: Some(scan),
+        },
+        &ctx(),
+    );
+}
+
+#[test]
+fn an_undo_under_a_result_lists_the_restored_folder_beside_the_deleted_ones() {
+    let app = ctx();
+    let (mut state, _) = tab(small_scan(), &app);
+    send(&mut state, Message::DeleteSafe, &app);
+    send(&mut state, Message::ConfirmAccept, &app);
+    finish(&mut state, vec![done(CARGO, 40 * GB)], 118 * GB);
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::Trashed {
+            paths: vec![path(MOVIES)],
+            emptied: false,
+        }),
+        &app,
+    );
+
+    send(&mut state, Message::Decide(DecideMessage::Undone(1)), &app);
+    let mut measured = (*small_scan()).clone();
+    measured.entries.retain(|entry| entry.path != path(CARGO));
+    measured_again(&mut state, std::sync::Arc::new(measured));
+
+    assert!(state.result().is_some());
+    assert!(state.rows().iter().any(|row| row.path == path(MOVIES)));
+    assert!(state.rows().iter().any(|row| row.path == path(CARGO)));
+    send(&mut state, Message::CloseResult, &app);
+    assert!(state.rows().iter().all(|row| row.path != path(CARGO)));
+}
+
+const SETUP: &str = "/Users/marc/Downloads/Setup.dmg";
+
+fn open_downloads() -> State {
+    let app = ctx();
+    let (mut state, _) = tab(small_scan(), &app);
+    send(
+        &mut state,
+        Message::OpenDecide(ncrs_space_view::DecideTarget::Downloads),
+        &app,
+    );
+    assert!(state.decide().is_some(), "the pane is open");
+    state
+}
+
+#[test]
+fn what_the_pane_trashes_leaves_the_list_behind_it() {
+    let app = ctx();
+    let mut state = open_downloads();
+
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::Trashed {
+            paths: vec![path(SETUP)],
+            emptied: false,
+        }),
+        &app,
+    );
+    send(&mut state, Message::Escape, &app);
+
+    let entries = &state.scan().unwrap().entries;
+    assert!(entries.iter().all(|entry| entry.path != path(SETUP)));
+}
+
+#[test]
+fn an_undo_in_the_pane_measures_the_list_behind_it_again() {
+    let app = ctx();
+    let mut state = open_downloads();
+
+    send(&mut state, Message::Decide(DecideMessage::Undone(1)), &app);
+
+    assert!(state.is_measuring());
+}
+
+#[test]
+fn a_refused_trash_in_the_pane_leaves_the_button_usable() {
+    let mut app = ctx();
+    let mut state = open_downloads();
+    let groups = ncrs_space::decide::DownloadGroups {
+        rest: vec![ncrs_space::decide::DownloadItem {
+            path: path(SETUP),
+            size: 3 * GB,
+            modified: None,
+            touched: None,
+            is_folder: false,
+            last_opened: None,
+            open_count: None,
+        }],
+        ..Default::default()
+    };
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::Loaded {
+            folder: path("/Users/marc/Downloads"),
+            groups: Box::new(groups),
+        }),
+        &app,
+    );
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::GroupToggled(
+            ncrs_space_view::DecideGroupKind::Rest,
+        )),
+        &app,
+    );
+    app.changes_allowed = false;
+
+    let actions = send(&mut state, Message::Decide(DecideMessage::Trash), &app);
+
+    assert_eq!(actions, [Action::RefusedLocked]);
+    assert!(!state.decide().unwrap().is_trashing());
+}
+
+#[test]
+fn a_delete_that_stopped_the_measure_does_not_say_all_safe_ones_went() {
+    let app = ctx();
+    let (mut state, _) = tab(small_scan(), &app);
+    send(&mut state, Message::Rescan, &app);
+    let run = state.scan_run();
+    for found in &small_scan().entries {
+        send(
+            &mut state,
+            Message::ScanFound {
+                run,
+                entry: Box::new(found.clone()),
+            },
+            &app,
+        );
+    }
+
+    send(&mut state, Message::DeleteSafe, &app);
+    send(&mut state, Message::ConfirmAccept, &app);
+    finish(
+        &mut state,
+        vec![done(CARGO, 40 * GB), done(YARN, 6 * GB)],
+        118 * GB,
+    );
+
+    assert!(!state.result().unwrap().all_safe_gone);
 }

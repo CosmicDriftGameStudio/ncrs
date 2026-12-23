@@ -279,3 +279,278 @@ fn a_new_or_deleted_file_shows_its_whole_text_but_refuses_hunk_actions() {
         .unwrap();
     assert_eq!((deleted.added, deleted.removed), (0, 3));
 }
+
+#[test]
+fn discard_all_refuses_a_nested_repository_before_it_discards_anything() {
+    let repo = repo();
+    write(repo.path(), "a.txt", "changed\n");
+    write(repo.path(), "nested/inside.txt", "x\n");
+    repo.sh(&["init", "-q", "nested"]);
+
+    assert_eq!(
+        repo.git.discard_all(),
+        Err(ActionError::DiscardFolder {
+            path: "nested/".to_owned()
+        })
+    );
+    assert_eq!(read(repo.path(), "a.txt"), "changed\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_discard_that_fails_halfway_puts_back_what_it_had_discarded() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let repo = repo();
+    write(repo.path(), "a.txt", "changed\n");
+    write(repo.path(), "locked/new.txt", "new\n");
+    let locked = repo.path().join("locked");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let result = repo.git.discard_all();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert!(
+        matches!(result, Err(ActionError::DiscardRolledBack { .. })),
+        "{result:?}"
+    );
+    assert_eq!(read(repo.path(), "a.txt"), "changed\n");
+    assert_eq!(read(repo.path(), "locked/new.txt"), "new\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_discard_that_cannot_be_put_back_keeps_its_undo() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let repo = repo();
+    write(repo.path(), "a.txt", "changed\n");
+    let hook = repo.path().join(".git/hooks/post-checkout");
+    write(
+        repo.path(),
+        ".git/hooks/post-checkout",
+        "#!/bin/sh\nchmod a-w a.txt\nexit 1\n",
+    );
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+    let result = repo.git.discard_file("a.txt");
+    let file = repo.path().join("a.txt");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+    let Err(ActionError::DiscardNotRestored {
+        files,
+        kept_in,
+        undo,
+        ..
+    }) = result
+    else {
+        panic!("{result:?}");
+    };
+    assert_eq!(files, ["a.txt"]);
+    assert!(kept_in.expect("a copy was saved").is_dir());
+    repo.git.undo(&undo.expect("an undo")).unwrap();
+    assert_eq!(read(repo.path(), "a.txt"), "changed\n");
+}
+
+/// A file the discard cannot delete, listed after the tracked ones.
+#[cfg(unix)]
+fn discard_all_that_fails_at_a_locked_file(
+    root: &std::path::Path,
+    git: &ncrs_git::Git,
+) -> ActionError {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    write(root, "locked/new.txt", "new\n");
+    let locked = root.join("locked");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+    let result = git.discard_all();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+    result.unwrap_err()
+}
+
+#[cfg(unix)]
+#[test]
+fn a_discard_that_fails_marks_the_conflict_again() {
+    let repo = repo();
+    write(repo.path(), "a.txt", "stashed\n");
+    repo.sh(&["stash", "push", "-q"]);
+    repo.commit_file("a.txt", "committed\n", "second");
+    // Stops on the conflict, so it does not report success.
+    std::process::Command::new("git")
+        .arg("-C")
+        .arg(repo.path())
+        .args(["stash", "apply", "-q"])
+        .output()
+        .unwrap();
+    let conflicted = read(repo.path(), "a.txt");
+    let stages = repo.sh(&["ls-files", "-u"]);
+    assert!(!stages.is_empty());
+
+    let result = discard_all_that_fails_at_a_locked_file(repo.path(), &repo.git);
+
+    assert!(
+        matches!(result, ActionError::DiscardRolledBack { .. }),
+        "{result}"
+    );
+    assert_eq!(repo.sh(&["ls-files", "-u"]), stages);
+    assert!(repo.sh(&["status", "--porcelain"]).starts_with("UU a.txt"));
+    assert_eq!(read(repo.path(), "a.txt"), conflicted);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_discard_that_fails_takes_a_deleted_link_away_again() {
+    let repo = repo();
+    let link = repo.path().join("link");
+    std::os::unix::fs::symlink("a.txt", &link).unwrap();
+    repo.sh(&["add", "--", "link"]);
+    repo.sh(&["commit", "-q", "-m", "link"]);
+    std::fs::remove_file(&link).unwrap();
+
+    let result = discard_all_that_fails_at_a_locked_file(repo.path(), &repo.git);
+
+    assert!(
+        matches!(result, ActionError::DiscardRolledBack { .. }),
+        "{result}"
+    );
+    assert!(!link.is_symlink());
+}
+
+#[test]
+fn discarding_a_file_replaced_by_a_folder_brings_the_file_back_and_undo_the_folder() {
+    let repo = repo();
+    std::fs::remove_file(repo.path().join("a.txt")).unwrap();
+    write(repo.path(), "a.txt/x", "x\n");
+    write(repo.path(), "a.txt/y", "y\n");
+
+    let record = repo.git.discard_all().unwrap();
+    assert!(repo.path().join("a.txt").is_file());
+
+    repo.git.undo(&record).unwrap();
+    assert_eq!(read(repo.path(), "a.txt/x"), "x\n");
+    assert_eq!(read(repo.path(), "a.txt/y"), "y\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_discard_that_fails_after_a_folder_of_new_files_keeps_every_one_of_them() {
+    let repo = repo();
+    std::fs::remove_file(repo.path().join("a.txt")).unwrap();
+    write(repo.path(), "a.txt/x", "x\n");
+    write(repo.path(), "a.txt/y", "y\n");
+
+    let result = discard_all_that_fails_at_a_locked_file(repo.path(), &repo.git);
+
+    assert!(
+        matches!(result, ActionError::DiscardRolledBack { .. }),
+        "{result}"
+    );
+    assert_eq!(read(repo.path(), "a.txt/x"), "x\n");
+    assert_eq!(read(repo.path(), "a.txt/y"), "y\n");
+}
+
+#[test]
+fn a_discard_refuses_to_delete_a_folder_that_holds_more_than_its_targets() {
+    let repo = repo();
+    std::fs::remove_file(repo.path().join("a.txt")).unwrap();
+    write(repo.path(), "a.txt/x", "x\n");
+    let refused = Err(ActionError::DiscardWouldLose {
+        path: "a.txt".to_owned(),
+    });
+
+    assert_eq!(repo.git.discard_file("a.txt"), refused);
+    assert_eq!(read(repo.path(), "a.txt/x"), "x\n");
+
+    write(repo.path(), ".git/info/exclude", "*.o\n");
+    write(repo.path(), "a.txt/k.o", "object\n");
+    assert_eq!(repo.git.discard_all(), refused);
+    assert_eq!(read(repo.path(), "a.txt/k.o"), "object\n");
+    assert_eq!(read(repo.path(), "a.txt/x"), "x\n");
+}
+
+#[test]
+fn discarding_one_file_does_not_delete_the_file_that_took_its_folders_place() {
+    let repo = repo();
+    repo.commit_file("d/x", "content\n", "folder");
+    std::fs::remove_dir_all(repo.path().join("d")).unwrap();
+    write(repo.path(), "d", "unsaved\n");
+
+    assert_eq!(
+        repo.git.discard_file("d/x"),
+        Err(ActionError::DiscardWouldLose {
+            path: "d".to_owned()
+        })
+    );
+    assert_eq!(read(repo.path(), "d"), "unsaved\n");
+}
+
+#[test]
+fn discarding_a_folder_replaced_by_a_file_can_be_undone() {
+    let repo = repo();
+    repo.commit_file("d/x", "content\n", "folder");
+    std::fs::remove_dir_all(repo.path().join("d")).unwrap();
+    write(repo.path(), "d", "a file now\n");
+
+    let record = repo.git.discard_all().unwrap();
+    assert_eq!(read(repo.path(), "d/x"), "content\n");
+
+    repo.git.undo(&record).unwrap();
+    assert_eq!(read(repo.path(), "d"), "a file now\n");
+}
+
+#[test]
+fn an_undo_that_would_hit_new_files_in_a_restored_folder_changes_nothing() {
+    let repo = repo();
+    repo.commit_file("d/x", "content\n", "folder");
+    std::fs::remove_dir_all(repo.path().join("d")).unwrap();
+    write(repo.path(), "d", "a file now\n");
+    let record = repo.git.discard_all().unwrap();
+    write(repo.path(), "d/later", "later\n");
+
+    let result = repo.git.undo(&record);
+
+    assert!(
+        matches!(result, Err(ActionError::UndoNotSafe(_))),
+        "{result:?}"
+    );
+    assert_eq!(read(repo.path(), "d/x"), "content\n");
+    assert_eq!(read(repo.path(), "d/later"), "later\n");
+}
+
+fn repo_with_a_changed_submodule() -> (git_cli::Repo, git_cli::Repo) {
+    let library = repo();
+    let outer = repo();
+    outer.sh(&[
+        "-c",
+        "protocol.file.allow=always",
+        "submodule",
+        "add",
+        "-q",
+        library.path().to_str().unwrap(),
+        "sub",
+    ]);
+    outer.sh(&["commit", "-q", "-m", "submodule"]);
+    outer.sh(&["config", "submodule.recurse", "true"]);
+    write(outer.path(), "sub/a.txt", "unsaved\n");
+    (outer, library)
+}
+
+#[test]
+fn discard_all_leaves_a_submodule_and_its_changes_alone() {
+    let (repo, _library) = repo_with_a_changed_submodule();
+    write(repo.path(), "a.txt", "changed\n");
+
+    let record = repo.git.discard_all().unwrap();
+
+    assert_eq!(read(repo.path(), "sub/a.txt"), "unsaved\n");
+    assert_eq!(record.summary, UndoSummary::Discard { files: 1 });
+}
+
+#[test]
+fn discarding_a_submodule_by_name_does_not_reach_into_it() {
+    let (repo, _library) = repo_with_a_changed_submodule();
+
+    repo.git.discard_file("sub").unwrap();
+
+    assert_eq!(read(repo.path(), "sub/a.txt"), "unsaved\n");
+}

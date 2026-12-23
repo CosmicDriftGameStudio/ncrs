@@ -131,6 +131,7 @@ pub fn delete(
                     );
                     log.finished = removed.finished;
                     log.rows.extend(removed.rows);
+                    log.branch_kept.extend(removed.branch_kept);
                 }
                 let log_error = log_dir
                     .as_deref()

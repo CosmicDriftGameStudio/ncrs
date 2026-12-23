@@ -546,17 +546,14 @@ impl App {
                 Task::none()
             }
             Message::SpaceTrashed {
+                delete,
                 paths,
                 failed,
                 batch,
                 batch_error,
                 emptied,
-            } => self.space_trashed(paths, failed, batch, batch_error, emptied),
-            Message::SpaceTrashFailed(reason) => {
-                self.set_status_error(&reason);
-                Task::none()
-            }
-            Message::SpaceUndone { undone, left } => self.space_undone(undone, left),
+            } => self.space_trashed(delete, paths, failed, batch, batch_error, emptied),
+            Message::SpaceUndone { delete, outcome } => self.space_undone(delete, outcome),
             Message::GitView(id, git_message) => self.update_git_tab(id, git_message),
             Message::GitAsked(request) => self.route_git_request(request),
             Message::GitFetchDue => self.fetch_git_tabs_in_background(),

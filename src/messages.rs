@@ -32,6 +32,26 @@ pub use ncrs_settings::{
     ThemeFetchMessage,
 };
 
+/// What one trash run of a delete in the Platz tab moved away.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpaceTrashRun {
+    pub paths: Vec<std::path::PathBuf>,
+    /// Its place in the history, when the index was open.
+    pub batch: Option<ncrs_index::BatchId>,
+}
+
+/// How the undo of a delete in the Platz tab went.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SpaceUndo {
+    /// How many files came back, and how many stayed.
+    pub undone: usize,
+    pub left: usize,
+    /// The runs with something still in the trash: they can be tried again.
+    pub open: Vec<SpaceTrashRun>,
+    /// Why a run could not be undone at all.
+    pub failure: Option<String>,
+}
+
 /// PartialEq so bindings can be compared; Eq is not derivable because
 /// WindowResized carries floats.
 #[derive(Debug, Clone, PartialEq)]
@@ -220,14 +240,14 @@ pub enum Message {
     SpaceHintDue,
     /// The drive of the home folder was measured for the hint of the status bar.
     SpaceHintMeasured(Option<ncrs_os_probe::VolumeSpace>),
-    /// Putting the files of the Platz tab in the trash, or bringing them back, failed.
-    SpaceTrashFailed(String),
-    /// The undo of the last own-trash run came back: how many files returned and how many stayed.
+    /// The undo of an own-trash delete came back.
     SpaceUndone {
-        undone: usize,
-        left: usize,
+        delete: u64,
+        outcome: SpaceUndo,
     },
+    /// One trash run of a delete came back; a delete has one for each folder.
     SpaceTrashed {
+        delete: u64,
         paths: Vec<std::path::PathBuf>,
         failed: Option<(usize, String)>,
         batch: Option<ncrs_index::BatchId>,

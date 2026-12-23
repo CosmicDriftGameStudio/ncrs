@@ -29,6 +29,7 @@ use crate::ctx::ViewCtx;
 use crate::file_views::{self, FileAction};
 use crate::git_keys::GitKeys;
 use crate::message::Message;
+use crate::notice::not_restored_text;
 use crate::shortcuts::Shortcut;
 use crate::state::State;
 use crate::update::menu_target_of;
@@ -819,6 +820,80 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             fill_template(lang.text(Msg::GitViewInvalidNameText), &[("{name}", name)]),
             None,
             Vec::new(),
+        ),
+        Notice::DiscardFolder { path } => (
+            lang.text(Msg::GitViewDiscardFolder).to_owned(),
+            fill_template(
+                lang.text(Msg::GitViewDiscardFolderText),
+                &[("{path}", path)],
+            ),
+            None,
+            Vec::new(),
+        ),
+        Notice::DiscardWouldLose { path } => (
+            lang.text(Msg::GitViewDiscardFolder).to_owned(),
+            fill_template(
+                lang.text(Msg::GitViewDiscardWouldLoseText),
+                &[("{path}", path)],
+            ),
+            None,
+            Vec::new(),
+        ),
+        Notice::DiscardRolledBack {
+            output,
+            details_open,
+        } => (
+            lang.text(Msg::GitViewDiscardRolledBack).to_owned(),
+            lang.text(Msg::GitViewDiscardRolledBackText).to_owned(),
+            details_open.then(|| output.clone()),
+            vec![button(
+                lang.text(Msg::GitViewNoticeDetails),
+                Some(Message::ToggleNoticeDetails),
+                Tone::Secondary,
+                palette,
+            )],
+        ),
+        Notice::DiscardNotRestored {
+            files,
+            conflicts,
+            kept_in,
+        } => (
+            lang.text(Msg::GitViewDiscardNotRestored).to_owned(),
+            not_restored_text(lang, files, conflicts, kept_in.as_deref()),
+            None,
+            Vec::new(),
+        ),
+        Notice::SwitchRolledBack {
+            output,
+            details_open,
+        } => (
+            lang.text(Msg::GitViewSwitchRolledBack).to_owned(),
+            lang.text(Msg::GitViewSwitchRolledBackText).to_owned(),
+            details_open.then(|| output.clone()),
+            vec![button(
+                lang.text(Msg::GitViewNoticeDetails),
+                Some(Message::ToggleNoticeDetails),
+                Tone::Secondary,
+                palette,
+            )],
+        ),
+        Notice::StashKept {
+            stash,
+            output,
+            details_open,
+        } => (
+            lang.text(Msg::GitViewSwitchStashKept).to_owned(),
+            fill_template(
+                lang.text(Msg::GitViewSwitchStashKeptText),
+                &[("{stash}", stash)],
+            ),
+            details_open.then(|| output.clone()),
+            vec![button(
+                lang.text(Msg::GitViewNoticeDetails),
+                Some(Message::ToggleNoticeDetails),
+                Tone::Secondary,
+                palette,
+            )],
         ),
         Notice::Other {
             output,

@@ -98,6 +98,7 @@ fn worktrees_deleted_in_the_space_tab(opened_again: bool) {
     let log = ncrs_space::RunLog {
         started: std::time::SystemTime::UNIX_EPOCH,
         finished: std::time::SystemTime::UNIX_EPOCH,
+        branch_kept: Vec::new(),
         rows: vec![
             row(&gone, Ok(1)),
             row(&kept, Err(ncrs_space::Skip::Changed)),

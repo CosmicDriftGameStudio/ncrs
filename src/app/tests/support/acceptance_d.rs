@@ -183,6 +183,7 @@ pub(in crate::app) fn result_app() -> App {
     let log = Arc::new(RunLog {
         started: board_now(),
         finished: board_now() + Duration::from_secs(64),
+        branch_kept: Vec::new(),
         rows,
     });
     let finished = ncrs_space_view::Finished {

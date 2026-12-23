@@ -608,7 +608,10 @@ fn the_trash_gets_the_chosen_files_and_undo_asks_the_app_to_put_them_back() {
     assert!(send(&mut state, Message::Decide(DecideMessage::Undo), &ctx).is_empty());
     send(
         &mut state,
-        Message::Decide(DecideMessage::Trashed(vec![items[0].path.clone()])),
+        Message::Decide(DecideMessage::Trashed {
+            paths: vec![items[0].path.clone()],
+            emptied: false,
+        }),
         &ctx,
     );
     let pane = state.decide().unwrap();
@@ -824,19 +827,13 @@ fn a_second_trash_press_waits_for_the_answer_of_the_first() {
     assert!(send(&mut state, Message::Decide(DecideMessage::Trash), &ctx).is_empty());
     send(
         &mut state,
-        Message::Decide(DecideMessage::Trashed(Vec::new())),
+        Message::Decide(DecideMessage::Trashed {
+            paths: Vec::new(),
+            emptied: false,
+        }),
         &ctx,
     );
     assert!(!state.decide().unwrap().is_trashing());
-}
-
-#[test]
-fn free_now_is_the_free_space_after_the_run_while_the_measure_runs() {
-    let ctx = ctx();
-    let (mut state, _) = tab(small_scan(), &ctx);
-    finished_run(&mut state, &ctx);
-    assert!(state.is_measuring());
-    assert_eq!(state.volume_now().unwrap().available, 118 * GB);
 }
 
 #[test]
@@ -961,15 +958,37 @@ fn the_decide_footer_counts_the_groups_that_have_something_chosen() {
 }
 
 #[test]
-fn the_free_space_after_the_cleanup_counts_what_the_delete_button_takes() {
-    let app = ctx();
-    let (mut state, _) = tab(common::board_scan(true), &app);
-    let free = state.scan().unwrap().volume.available;
-    let safe = state.open_ticked_bytes(Group::Safe);
-    let worktrees = state.open_ticked_bytes(Group::Worktrees);
-    assert!(safe > 0);
-    assert!(worktrees > 0);
-    assert_eq!(state.free_after_chosen(), Some(free + safe + worktrees));
-    send(&mut state, Message::HeadTicked(Group::Safe), &app);
-    assert_eq!(state.free_after_chosen(), Some(free + worktrees));
+fn files_the_trash_still_holds_are_not_reported_as_freed() {
+    let mut ctx = ctx();
+    ctx.trash_can_purge = true;
+    let (mut state, _) = tab(small_scan(), &ctx);
+    open_downloads(&mut state, &ctx);
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::Loaded {
+            folder: path(&format!("{HOME}/Downloads")),
+            groups: Box::new(downloads()),
+        }),
+        &ctx,
+    );
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::ToggleEmptyTrash),
+        &ctx,
+    );
+    send(&mut state, Message::Decide(DecideMessage::Trash), &ctx);
+
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::Trashed {
+            paths: Vec::new(),
+            emptied: false,
+        }),
+        &ctx,
+    );
+
+    assert!(matches!(
+        state.decide().unwrap().notice,
+        Some(ncrs_space_view::DecideNotice::Trashed { emptied: false, .. })
+    ));
 }

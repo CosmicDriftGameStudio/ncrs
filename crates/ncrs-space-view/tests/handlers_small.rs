@@ -120,3 +120,17 @@ fn a_new_measure_starts_with_an_empty_list_and_nothing_to_delete_until_it_finds_
     send(&mut state, Message::DeleteSafe, &app);
     assert!(state.confirm().is_none());
 }
+
+#[test]
+fn the_free_space_after_the_cleanup_counts_what_the_delete_button_takes() {
+    let app = ctx();
+    let (mut state, _) = tab(common::board_scan(true), &app);
+    let free = state.scan().unwrap().volume.available;
+    let safe = state.open_ticked_bytes(Group::Safe);
+    let worktrees = state.open_ticked_bytes(Group::Worktrees);
+    assert!(safe > 0);
+    assert!(worktrees > 0);
+    assert_eq!(state.free_after_chosen(), Some(free + safe + worktrees));
+    send(&mut state, Message::HeadTicked(Group::Safe), &app);
+    assert_eq!(state.free_after_chosen(), Some(free + worktrees));
+}
