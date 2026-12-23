@@ -425,7 +425,6 @@ fn buttons<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             ("{repos}", &repos.to_string()),
         ],
     );
-    let can_undo = cleanup.phase == Phase::Done && !cleanup.undos.is_empty();
     let mut line = row![]
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
@@ -445,7 +444,9 @@ fn buttons<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 ctx.lang.text(Msg::ReposCleanupUndo),
                 ctx.keys.label(Shortcut::UndoCleanup)
             ),
-            can_undo.then_some(Message::Ui(Ui::Cleanup(CleanupMessage::Undo))),
+            cleanup
+                .can_undo()
+                .then_some(Message::Ui(Ui::Cleanup(CleanupMessage::Undo))),
             Tone::Secondary,
             ctx.palette,
         ));

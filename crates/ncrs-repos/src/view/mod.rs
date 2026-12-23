@@ -68,8 +68,11 @@ fn escape_hint(state: &State) -> Option<Msg> {
     }
     match &state.cleanup {
         Some(cleanup) if cleanup.phase == Phase::Deleting => None,
-        None if state.run().is_some() => Some(Msg::SpaceKeyCloseResult),
-        Some(_) | None => Some(Msg::SplitterEscapeCloses),
+        Some(_) => Some(Msg::SplitterEscapeCloses),
+        None => match state.run() {
+            Some(run) => run.is_finished().then_some(Msg::SpaceKeyCloseResult),
+            None => Some(Msg::SplitterEscapeCloses),
+        },
     }
 }
 
@@ -85,6 +88,8 @@ fn area_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
         .filter(|_| tab_stops(state).len() > 1);
     let escape =
         escape_hint(state).and_then(|does| fixed(ctx.lang.text(Msg::SpaceKeyNameEscape), does));
+    let undo =
+        own(Shortcut::UndoCleanup, Msg::ReposKeyUndoCleanup).filter(|_| state.can_undo_cleanup());
     let pane = state
         .cleanup
         .as_ref()
@@ -99,10 +104,11 @@ fn area_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
             fixed(sides, Msg::ReposKeyFold),
             next_area,
             fixed("\u{21b5}", Msg::ReposKeyAskDelete).filter(|_| deletes),
+            undo,
             escape,
         ]
     } else if state.groups().is_empty() {
-        vec![search, next_area, escape]
+        vec![search, undo, next_area, escape]
     } else {
         vec![
             choose,
@@ -112,6 +118,7 @@ fn area_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
             own(Shortcut::Favourite, Msg::ReposKeyFavourite),
             search,
             fixed(menu_key_label(), Msg::ReposKeyMenu),
+            undo,
             next_area,
             escape,
         ]
@@ -126,10 +133,7 @@ fn area_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
 fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let bar = state.focus.bar(&tab_stops(state)).map(|(_, axis, _)| axis);
     let over_the_list = keys_over_the_list(state.key_mode(), bar, ctx.lang);
-    let is_list_alone = over_the_list.is_none() && state.cleanup.is_none();
-    let running = state
-        .run()
-        .filter(|run| is_list_alone && !run.is_finished());
+    let running = state.run().filter(|run| !run.is_finished());
     let progress = running.map(|run| {
         fill_template(
             ctx.lang.text(Msg::ReposRunProgress),
@@ -145,12 +149,10 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .iter()
         .map(|(key, does)| (key.as_str(), ctx.lang.text(*does)))
         .collect();
-    let line = match (state.failure(), progress.as_deref()) {
-        (Some(failure), _) => PageStatusLine::Failure(failure),
-        (None, Some(done)) => PageStatusLine::Hint(done),
-        (None, None) => PageStatusLine::Keys(&keys),
-    };
-    let right = state
+    let line = state
+        .failure()
+        .map_or(PageStatusLine::Keys(&keys), PageStatusLine::Failure);
+    let chosen = state
         .cleanup
         .as_ref()
         .filter(|cleanup| cleanup.phase == Phase::Ready)
@@ -168,7 +170,7 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         PageStatusBar {
             mode: ctx.lang.text(Msg::ReposMode),
             line,
-            right: right.as_deref(),
+            right: progress.or(chosen).as_deref(),
         },
         DiskWarning::of(ctx.disk_warning, ctx.lang, Message::Ui(Ui::AskWhyDiskFull))
             .map(|warning| warning.with_key(ctx.space_key)),

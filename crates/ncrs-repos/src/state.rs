@@ -161,6 +161,8 @@ pub struct State {
     /// Questions that came while another one was shown.
     pub waiting_credentials: Vec<ncrs_git::askpass::AskRequest>,
     pub cleanup: Option<crate::cleanup::Cleanup>,
+    /// The last closed clean-up that undo can still take back.
+    pub undoable: Option<crate::cleanup::Cleanup>,
     /// The edges of the column head: the one dragged and the one under the pointer.
     pub split: ncrs_ui_kit::splitter::SplitState<ncrs_ui_kit::repo_row::RepoColumn>,
     /// The bars of the clean-up pane and the log: the one dragged and the one under the pointer.
@@ -196,12 +198,26 @@ impl State {
             credential: None,
             waiting_credentials: Vec::new(),
             cleanup: None,
+            undoable: None,
             panes: ncrs_ui_kit::splitter::SplitState::default(),
             focus: TabStops::new(Area::List),
             cleanup_generation: 0,
             split: ncrs_ui_kit::splitter::SplitState::default(),
             cleanable: BTreeMap::new(),
             stop: Arc::new(AtomicBool::new(false)),
+        }
+    }
+
+    /// A bulk action runs or the clone dialog is up.
+    pub fn is_busy(&self) -> bool {
+        self.clone.is_some() || self.run.as_ref().is_some_and(|run| !run.is_finished())
+    }
+
+    /// Whether undo has a clean-up to take back: that of the open pane, else the last closed one.
+    pub fn can_undo_cleanup(&self) -> bool {
+        match &self.cleanup {
+            Some(open) => open.can_undo(),
+            None => !self.is_busy() && self.undoable.is_some(),
         }
     }
 

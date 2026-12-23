@@ -13,7 +13,7 @@ mod common;
 use common::{bar, done, fixture, repo, ui, Fixture};
 use ncrs_git::{
     ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupRow,
-    CleanupTarget, KeepReason, Kept,
+    CleanupTarget, KeepReason, Kept, UndoAction, UndoRecord, UndoSummary,
 };
 use ncrs_repos::{CleanupDone, CleanupMessage, Done, Line, Phase, RepoState, Scan, Split, Ui};
 
@@ -240,6 +240,37 @@ fn a_result_of_an_earlier_opening_is_dropped() {
     assert_eq!(pane.phase, Phase::Reading);
     assert!(pane.reports.is_empty());
     assert!(pane.scan(&repo("alpha")).is_none());
+}
+
+#[test]
+fn undo_takes_a_deletion_back_after_its_pane_was_closed() {
+    let mut fixture = ready();
+    fixture.press("enter tab enter");
+    let generation = fixture.state.cleanup_generation;
+    for name in NAMES {
+        fixture.send(done(Done::Cleanup(CleanupDone::Deleted(
+            generation,
+            repo(name),
+            Box::new(Ok(CleanupReport {
+                undo: Some(UndoRecord {
+                    summary: UndoSummary::CleanUp { branches: 1 },
+                    description: String::new(),
+                    action: UndoAction::RecreateBranches(Vec::new()),
+                }),
+                ..done_report(&["one"])
+            })),
+        ))));
+    }
+    fixture.press("esc");
+    assert!(fixture.state.cleanup.is_none());
+    assert!(fixture.state.can_undo_cleanup());
+
+    fixture.send(ui(Ui::Cleanup(CleanupMessage::Undo)));
+    assert_eq!(pane(&fixture).undos.len(), NAMES.len());
+    fixture.press("esc");
+    let undone = NAMES.map(|name| (repo(name), Ok(()))).to_vec();
+    fixture.send(done(Done::Cleanup(CleanupDone::Undone(generation, undone))));
+    assert!(!fixture.state.can_undo_cleanup());
 }
 
 #[test]

@@ -209,6 +209,10 @@ impl Cleanup {
         cleanup
     }
 
+    pub fn can_undo(&self) -> bool {
+        self.phase == Phase::Done && !self.undos.is_empty()
+    }
+
     fn start_on_first_head(&mut self) {
         if let Some(head) = self.stops().first() {
             self.page.list_mut().move_to(head.key.clone());
@@ -452,8 +456,7 @@ fn limit(ctx: &Ctx) -> usize {
 }
 
 pub fn open(state: &mut State, (scope, mut targets): (Scope, Vec<PathBuf>), ctx: &Ctx) -> Outcome {
-    let busy = state.run.as_ref().is_some_and(|run| !run.is_finished());
-    if !ctx.actions_available || busy || state.cleanup.is_some() || state.clone.is_some() {
+    if !ctx.actions_available || state.is_busy() || state.cleanup.is_some() {
         return quiet(Task::none());
     }
     targets.sort_by_cached_key(|path| (name_of(path).to_lowercase(), path.clone()));
@@ -624,13 +627,14 @@ fn deleted(
     )
 }
 
-fn undo(state: &State) -> Outcome {
-    let Some(cleanup) = state.cleanup.as_ref() else {
+/// Takes the deletion back; a closed pane opens again and shows what came of it.
+fn undo(state: &mut State) -> Outcome {
+    if state.can_undo_cleanup() && state.cleanup.is_none() {
+        state.cleanup = state.undoable.take();
+    }
+    let Some(cleanup) = state.cleanup.as_ref().filter(|open| open.can_undo()) else {
         return quiet(Task::none());
     };
-    if cleanup.phase != Phase::Done || cleanup.undos.is_empty() {
-        return quiet(Task::none());
-    }
     quiet(cleanup_tasks::undo(
         cleanup.generation,
         cleanup.undos.clone(),
@@ -643,10 +647,10 @@ fn undone(
     generation: u64,
     results: Vec<(PathBuf, Result<(), String>)>,
 ) -> Outcome {
-    let Some(cleanup) = state
-        .cleanup
-        .as_mut()
-        .filter(|cleanup| cleanup.generation == generation && cleanup.phase == Phase::Done)
+    let Some(cleanup) = [state.cleanup.as_mut(), state.undoable.as_mut()]
+        .into_iter()
+        .flatten()
+        .find(|cleanup| cleanup.generation == generation && cleanup.phase == Phase::Done)
     else {
         return quiet(Task::none());
     };
@@ -670,6 +674,7 @@ fn undone(
         }
     }
     cleanup.undone = Some(outcome);
+    state.undoable = state.undoable.take().filter(Cleanup::can_undo);
     for path in touched {
         enqueue_read(state, path);
     }
@@ -746,13 +751,15 @@ pub fn pane(state: &mut State, message: PageMessage<Line>) -> Task<Message> {
     task.map(Message::Pane)
 }
 
-/// Closes the pane; `false` when none is open. One that deletes stays.
+/// Closes the pane; `false` when none is open. One that deletes stays, and what undo can take back
+/// is kept.
 pub fn close(state: &mut State) -> bool {
     let Some(cleanup) = &state.cleanup else {
         return false;
     };
     if cleanup.phase != Phase::Deleting {
-        state.cleanup = None;
+        let closed = state.cleanup.take().filter(Cleanup::can_undo);
+        state.undoable = closed.or_else(|| state.undoable.take());
         state.focus.go_to(Area::List);
     }
     true

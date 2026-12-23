@@ -28,6 +28,8 @@ All notable changes to this project are documented here. The format follows
   commit message.
 - "Delete" in the function bar does nothing while the trash hides the file pane.
 - Git clean-up: the number of server branches includes those of worktrees.
+- Repos clean-up: undo brings deleted branches back after you closed the result,
+  as the page says. Closing it used to lose them.
 
 ## [2.0.7] — 2026-12-22
 
