@@ -37,11 +37,11 @@ pub fn run_mail<P: Progress>(
     let (source, automatic) = (&request.source, request.automatic);
     let start = RunStart::Mail { automatic };
     let mut log = RunLog::new(access, &request.name, start, &source.targets)?;
-    let mut present =
+    let mut listed =
         access.with_index(|index| Ok(index.mails_in(&source.account, &source.folder)?))?;
     // A mail the server no longer has is not there either.
-    present.retain(|mail| mail.header.gone_since.is_none());
-    let present: HashSet<(DocumentId, MailPlace)> = present
+    listed.retain(|mail| mail.header.gone_since.is_none());
+    let present: HashSet<(DocumentId, MailPlace)> = listed
         .into_iter()
         .map(|mail| (mail.header.id, mail.place))
         .collect();
@@ -53,10 +53,10 @@ pub fn run_mail<P: Progress>(
             let cancelled = PlaceOutcome::Skipped(SkipReason::Cancelled);
             (entry.mail, MailOutcome::Incomplete(cancelled))
         },
-        |log, entry| {
+        |run_log, entry| {
             let is_there = present.contains(&(entry.mail, entry.place.clone()));
             let outcome = if is_there {
-                file_mail(log, server, &mut staging, entry)?
+                file_mail(run_log, server, &mut staging, entry)?
             } else {
                 MailOutcome::MovedAway
             };
@@ -73,8 +73,8 @@ pub fn run_mail<P: Progress>(
     }
     let run = log.run();
     let ask_automatic = access.with_index(|index| {
-        if let Some(run) = run {
-            index.record_mail_run_rules(run, &rules)?;
+        if let Some(run_id) = run {
+            index.record_mail_run_rules(run_id, &rules)?;
         }
         if automatic {
             return Ok(Vec::new());
@@ -146,15 +146,15 @@ fn file_mail(
         }
     }
     // The files are filed; a mail the server does not move stays.
-    let move_to = entry.move_to_folder.as_ref();
-    let move_to = move_to.filter(|folder| **folder != entry.place.folder);
+    let named_folder = entry.move_to_folder.as_ref();
+    let move_to = named_folder.filter(|folder| **folder != entry.place.folder);
     if let Some(folder) = move_to {
         let to = match server.move_mail(&entry.place, folder) {
             Ok(place) => place,
             Err(err) => return Ok(MailOutcome::MoveFailed(err.to_string())),
         };
         let batch = log.run_or_empty()?;
-        log.access.with_index(|index| {
+        log.access().with_index(|index| {
             mail_went(index, entry.mail, &entry.place, to.as_ref())?;
             Ok(index.record_mail_move(&NewMailMove {
                 batch,
@@ -231,8 +231,8 @@ fn trash_old(
     old: &Path,
 ) -> Result<Option<SkipReason>, SortError> {
     log.run_or_empty()?;
-    log.access.with_index(|index| {
-        let trashed = trash_replaced(index, log.name, root, old, log.access.trash.as_ref())?;
+    log.access().with_index(|index| {
+        let trashed = trash_replaced(index, log.name(), root, old, log.access().trash.as_ref())?;
         log.join(index, trashed.batch)?;
         Ok(trashed.refused)
     })
@@ -264,8 +264,8 @@ pub fn undo_mail_run(
 ) -> Result<MailUndoReport, String> {
     let _work = access.index_work.begin();
     let (files, moves) = access.with_index(|index| {
-        let run = index.batch_info(batch)?.and_then(|info| info.run);
-        let run = run.unwrap_or(batch);
+        let of_batch = index.batch_info(batch)?.and_then(|info| info.run);
+        let run = of_batch.unwrap_or(batch);
         let written = match only {
             Some(mail) => files_of_mail(index, run, mail)?,
             None => Vec::new(),

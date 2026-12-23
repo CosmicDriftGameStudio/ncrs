@@ -54,8 +54,8 @@ pub fn open_questions(
         plan_as(access, &request, WATCHED)?.0.rows
     };
     let places_at = |path: &Path| {
-        let row = rows.iter().find(|row| row.path == path);
-        row.map_or_else(Vec::new, |row| places_of(&row.state).to_vec())
+        let found_row = rows.iter().find(|row| row.path == path);
+        found_row.map_or_else(Vec::new, |row| places_of(&row.state).to_vec())
     };
     Ok(open
         .into_iter()

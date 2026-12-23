@@ -243,7 +243,7 @@ pub fn with_candidate(rules: &mut Vec<Rule>, target: &TargetId, tried: &RuleTry)
     let last = rules.iter().map(|rule| rule.position).max();
     rules.push(Rule {
         id,
-        position: last.map_or(1, |last| last.saturating_add(1)),
+        position: last.map_or(1, |position| position.saturating_add(1)),
         origin: RuleOrigin::Hand,
         target: target.clone(),
         spec,

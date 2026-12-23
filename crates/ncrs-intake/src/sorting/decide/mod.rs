@@ -153,8 +153,8 @@ pub fn decide<'t>(
             continue;
         }
         match fill(subject, target, rule, &fill_input) {
-            Ok(place) => places.push(place),
-            Err(unfilled) => return unfilled,
+            RowState::Place(place) => places.push(place),
+            unfilled => return unfilled,
         }
     }
     match places.len() {
@@ -202,7 +202,7 @@ fn fill(
     target: &SortTarget,
     rule: &Rule,
     input: &PlanInput<'_>,
-) -> Result<Place, RowState> {
+) -> RowState {
     let mut fields = filled_fields(&rule.spec, input);
     let stem = subject.relative.file_stem().and_then(|stem| stem.to_str());
     let mut model_fields = model_fields(subject, &fields);
@@ -232,20 +232,23 @@ fn fill(
         subject.relative.extension().and_then(|ext| ext.to_str()),
         stem,
     );
-    let (target, rule) = (target.id.clone(), rule.id);
+    let (target_id, rule_id) = (target.id.clone(), rule.id);
     match rendered {
-        Ok(relative) => Ok(Place {
-            target,
-            rule,
+        Ok(relative) => RowState::Place(Place {
+            target: target_id,
+            rule: rule_id,
             relative,
             fields,
         }),
-        Err(Unrenderable::MissingValue(field)) => Err(RowState::MissingValue {
-            target,
-            rule,
+        Err(Unrenderable::MissingValue(field)) => RowState::MissingValue {
+            target: target_id,
+            rule: rule_id,
             field,
-        }),
-        Err(Unrenderable::BadName) => Err(RowState::BadName { target, rule }),
+        },
+        Err(Unrenderable::BadName) => RowState::BadName {
+            target: target_id,
+            rule: rule_id,
+        },
     }
 }
 

@@ -157,7 +157,7 @@ pub(in crate::sorting) fn run_as<P: Progress>(
             let cancelled = PlaceOutcome::Skipped(SkipReason::Cancelled);
             (*at, refused(entry, &cancelled))
         },
-        |log, (at, entry)| {
+        |run_log, (at, entry)| {
             // No file comes out of a target below the source.
             let is_outside = !entry.path.strip_prefix(&root).is_ok_and(stays_below)
                 || nested.iter().any(|folder| entry.path.starts_with(folder));
@@ -168,7 +168,7 @@ pub(in crate::sorting) fn run_as<P: Progress>(
             };
             let report = match unusable {
                 Some(reason) => refused(entry, &PlaceOutcome::Skipped(reason)),
-                None => file_entry(log, &root, entry, transfer_of(request, entry))?,
+                None => file_entry(run_log, &root, entry, transfer_of(request, entry))?,
             };
             Ok((*at, report))
         },
@@ -239,7 +239,7 @@ fn file_entry(
     entry: &RunEntry,
     transfer: Transfer,
 ) -> Result<EntryReport, SortError> {
-    let known = log.access.with_index(|index| known(index, entry))?;
+    let known = log.access().with_index(|index| known(index, entry))?;
     let mut places = Vec::with_capacity(entry.places.len());
     for place in &entry.places {
         let outcome = match log.target_of(place) {
@@ -268,7 +268,7 @@ fn file_entry(
         places,
     };
     if let (Some((document, false)), true) = (known, report.is_done()) {
-        log.access
+        log.access()
             .with_index(|index| close_question(index, document))?;
     }
     Ok(report)
@@ -281,11 +281,11 @@ fn known(index: &Index, entry: &RunEntry) -> Result<Option<(DocumentId, bool)>, 
         Some(id) => index.document(id)?,
         None => None,
     };
-    let document = match given {
+    let matching = match given {
         Some(found) if found.hash == entry.hash => Some(found),
         _ => index.document_by_hash(&entry.hash)?,
     };
-    let Some(document) = document else {
+    let Some(document) = matching else {
         return Ok(None);
     };
     let mut is_duplicate = document.path != entry.path;

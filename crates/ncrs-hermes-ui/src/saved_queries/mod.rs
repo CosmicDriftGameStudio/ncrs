@@ -132,7 +132,7 @@ pub struct Shown {
     /// Files that are gone, marked with ␣; saving takes out only these when any are marked.
     pub marked: BTreeSet<PathBuf>,
     /// The listed hit the cursor is on, or past the end of the list.
-    hit_cursor: usize,
+    pub hit_cursor: usize,
     pub focus: EditFocus,
 }
 
@@ -142,21 +142,21 @@ pub struct SavedQueries {
     pub hit_counts: HashMap<SavedQueryId, usize>,
     pub kinds: Kinds,
     /// The year the templates count back from.
-    this_year: i32,
+    pub this_year: i32,
     /// The list is loading or the work is running; the view takes no new task.
     pub busy: bool,
     /// The report shown; the list may not have it yet.
-    selected: Option<SavedQueryId>,
+    pub selected: Option<SavedQueryId>,
     /// The criteria of a new report, or of a search handed over to be saved as one.
     pub unsaved: Option<QuerySpec>,
     /// What is typed in the name field.
     pub name: String,
     /// The entry of the template list chosen for a new report; 0 is none.
     pub template_choice: usize,
-    dialog: Option<Dialog>,
+    pub dialog: Option<Dialog>,
     pub shown: Shown,
     /// Which run the hits are waiting for; an older answer is dropped.
-    run_serial: u64,
+    pub run_serial: u64,
 }
 
 /// The ready-made reports a new one starts from, by name; the first is none.
@@ -349,8 +349,8 @@ impl SavedQueries {
         let Some((name, spec)) = found.filter(|_| self.unsaved.is_some()) else {
             return;
         };
-        let name = if choice == 0 { "" } else { lang.text(name) };
-        self.prefill(name.to_owned(), spec);
+        let shown_name = if choice == 0 { "" } else { lang.text(name) };
+        self.prefill(shown_name.to_owned(), spec);
         self.template_choice = choice;
         self.shown.problem = None;
     }
@@ -583,8 +583,8 @@ pub fn update(hermes: &mut Hermes, message: Message, ctx: &Ctx<'_>) -> Outcome {
     let mut actions = Vec::new();
     let asker = Asker::of(hermes);
     let page = hermes.saved_queries.as_mut();
-    let task = page.and_then(|page| react(page, message, &asker, ctx, &mut actions));
-    let task = task.unwrap_or_else(Task::none);
+    let reaction = page.and_then(|open| react(open, message, &asker, ctx, &mut actions));
+    let task = reaction.unwrap_or_else(Task::none);
     (task.map(PageMessage::SavedQueries), actions)
 }
 
@@ -655,8 +655,8 @@ fn react(
             }
         }
         Message::FolderPicked(picked) => {
-            if let (Some(Dialog::Export(folder)), Some(picked)) = (&mut page.dialog, picked) {
-                *folder = picked;
+            if let (Some(Dialog::Export(folder)), Some(chosen)) = (&mut page.dialog, picked) {
+                *folder = chosen;
             }
         }
         Message::Export => {

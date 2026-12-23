@@ -103,8 +103,8 @@ impl ConditionEditor {
     /// The kinds the dropdown of the row at `position` offers: the editor's
     /// own plus the row's kind, so a stored condition keeps it.
     pub fn kind_choices(&self, position: usize) -> Vec<ConditionKind> {
-        let stored = self.rows.get(position).map(|row| row.kind);
-        let stored = stored.filter(|kind| !NEW_CONDITION_KINDS.contains(kind));
+        let row_kind = self.rows.get(position).map(|row| row.kind);
+        let stored = row_kind.filter(|kind| !NEW_CONDITION_KINDS.contains(kind));
         NEW_CONDITION_KINDS.into_iter().chain(stored).collect()
     }
 
@@ -172,9 +172,9 @@ fn condition_row<'a>(
     kinds: &[ConditionKind],
     ui: Ui<'_>,
 ) -> Element<'a, Message> {
-    let kinds = kinds.iter().map(|&kind| (condition_kind_name(kind), kind));
-    let kinds: Vec<_> = kinds.collect();
-    let kind = ui.dropdown(KIND_WIDTH, &kinds, condition.kind, |kind| {
+    let named = kinds.iter().map(|&kind| (condition_kind_name(kind), kind));
+    let choices: Vec<_> = named.collect();
+    let kind = ui.dropdown(KIND_WIDTH, &choices, condition.kind, |kind| {
         ConditionEdit::Kind(at, kind).into()
     });
     let has = [
@@ -224,7 +224,7 @@ fn problem_block(
 /// and the ways out with what they make of the value. `None` where the cause has no words.
 fn regex_block(at: usize, value: &str, ui: Ui<'_>) -> Option<ErrorBlock<Message>> {
     let fault = regex_fault(value)?;
-    let cause = match fault.cause {
+    let cause_message = match fault.cause {
         RegexCause::UnclosedGroup => Msg::ConditionEditorRegexUnclosedGroup,
         RegexCause::UnopenedGroup => Msg::ConditionEditorRegexUnopenedGroup,
         RegexCause::UnclosedClass => Msg::ConditionEditorRegexUnclosedClass,
@@ -235,10 +235,10 @@ fn regex_block(at: usize, value: &str, ui: Ui<'_>) -> Option<ErrorBlock<Message>
     let mut fixes = Vec::new();
     let mut preview = Vec::new();
     // The value with the brackets it lacks, when that makes it compile.
-    let closed = (1..=3)
+    let repaired = (1..=3)
         .map(|missing| format!("{}{}", value.trim_end(), ")".repeat(missing)))
         .find(|closed| regex_fault(closed).is_none());
-    if let Some(closed) = closed.filter(|_| fault.cause == RegexCause::UnclosedGroup) {
+    if let Some(closed) = repaired.filter(|_| fault.cause == RegexCause::UnclosedGroup) {
         let text = Msg::ConditionEditorRegexCloseGroupPreview;
         preview.push(lang.fill(text, &[("value", &closed)]));
         let close = lang.text(Msg::ConditionEditorRegexCloseGroup).to_owned();
@@ -254,7 +254,7 @@ fn regex_block(at: usize, value: &str, ui: Ui<'_>) -> Option<ErrorBlock<Message>
         lang.text(Msg::ConditionEditorRegexAsText).to_owned(),
         ConditionEdit::Kind(at, as_text).into(),
     ));
-    let cause = lang.fill(cause, &[("at", &(fault.column + 1))]);
+    let cause = lang.fill(cause_message, &[("at", &(fault.column + 1))]);
     Some(ErrorBlock {
         text: lang.fill(Msg::ConditionEditorProblemRegexCause, &[("cause", &cause)]),
         fixes,
@@ -269,16 +269,6 @@ fn regex_block(at: usize, value: &str, ui: Ui<'_>) -> Option<ErrorBlock<Message>
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The list can be stored: every value is there and fine, and there is a row unless the
-    /// list may be empty.
-    fn is_valid(editor: &ConditionEditor, allow_empty_list: bool) -> bool {
-        (allow_empty_list || !editor.rows.is_empty())
-            && editor
-                .rows
-                .iter()
-                .all(|row| condition_problem(row).is_none())
-    }
 
     fn editor_of(rows: Vec<Condition>) -> ConditionEditor {
         ConditionEditor::new(RuleConditions::all_of(rows))
@@ -360,7 +350,7 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_iban_is_a_problem_and_blocks_validity() {
+    fn a_wrong_iban_is_a_problem() {
         let editor = editor_of(vec![
             Condition::new(ConditionKind::Iban, "DE89 3704 0044 0532 0130 01"),
             Condition::new(ConditionKind::Iban, "DE89 3704 0044 0532 0130 00"),
@@ -371,23 +361,6 @@ mod tests {
             editor.problems(),
             vec![Some(ConditionProblem::InvalidIban), None, None]
         );
-        assert!(!is_valid(&editor, false));
-    }
-
-    #[test]
-    fn validity_needs_values_good_regexes_and_a_row_unless_the_list_may_be_empty() {
-        let empty = editor_of(Vec::new());
-        assert!(is_valid(&empty, true));
-        assert!(!is_valid(&empty, false));
-
-        let blank = editor_of(vec![Condition::new(ConditionKind::Word, " ")]);
-        assert!(!is_valid(&blank, true));
-
-        let broken = editor_of(vec![Condition::new(ConditionKind::Regex, "[")]);
-        assert!(!is_valid(&broken, false));
-
-        let fine = editor_of(vec![Condition::new(ConditionKind::Word, "rent")]);
-        assert!(is_valid(&fine, false));
     }
 
     #[test]

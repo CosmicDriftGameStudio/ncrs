@@ -72,7 +72,7 @@ pub fn run_watching(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action
                         &mut progress,
                     ))
                 },
-                |joined| Message::ContinuousFiled(joined),
+                Message::ContinuousFiled,
             )
         }),
     }));

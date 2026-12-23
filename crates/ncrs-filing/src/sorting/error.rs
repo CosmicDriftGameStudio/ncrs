@@ -29,7 +29,9 @@ pub enum SortError {
 impl fmt::Display for SortError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
-            Self::Source(err) => return write!(f, "the source cannot be read: {err:?}"),
+            Self::Source(err) => {
+                return f.write_str(&format!("the source cannot be read: {err:?}"));
+            }
             Self::Waiting(targets) => {
                 let names: Vec<String> = targets
                     .iter()
