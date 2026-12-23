@@ -16,6 +16,7 @@ use sysinfo::{
 };
 
 use crate::drives::{disk_of, is_system_volume, DriveDepth, DriveProbe};
+use crate::programs::is_system_program;
 use crate::snapshot::{
     CpuInfo, DriveBusy, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskRow, Usage,
 };
@@ -48,9 +49,6 @@ struct Counters {
     written: u64,
 }
 
-/// By id, start time and the path the process claims.
-type ClaimedPrograms = HashMap<(u32, u64, PathBuf), Option<PathBuf>>;
-
 #[derive(Debug, Clone, Copy)]
 struct LastLook {
     at: Instant,
@@ -64,8 +62,6 @@ pub struct Sampler {
     processes: System,
     counters: HashMap<(u32, u64), Counters>,
     figures: HashMap<u32, ProcessFigures>,
-    /// The kernel's answer for programs that claim to lie in a system folder.
-    claimed_programs: ClaimedPrograms,
     looks: u32,
     processes_looked_at: Option<LastLook>,
     /// The boot time `processes` counts start times from.
@@ -93,7 +89,6 @@ impl Sampler {
             processes,
             counters: HashMap::new(),
             figures: HashMap::new(),
-            claimed_programs: HashMap::new(),
             looks: 0,
             processes_looked_at: None,
             booted: System::boot_time().ok(),
@@ -262,7 +257,6 @@ impl Sampler {
             look.at.saturating_duration_since(last.at)
         });
         let mut counters = HashMap::with_capacity(self.processes.processes().len());
-        let mut claimed_programs = ClaimedPrograms::new();
         let mut tasks: Vec<TaskRow> = self
             .processes
             .processes()
@@ -329,17 +323,12 @@ impl Sampler {
                         command
                     },
                     program: process.exe().and_then(|claimed| {
-                        if !(cfg!(target_os = "macos") && claims_a_system_folder(claimed)) {
-                            return Some(claimed.to_path_buf());
+                        // Asked anew at each look: a process can turn into another one.
+                        if cfg!(target_os = "macos") && is_system_program(claimed) {
+                            ncrs_os_probe::program_path(key.0)
+                        } else {
+                            Some(claimed.to_path_buf())
                         }
-                        let asked = (key.0, key.1, claimed.to_path_buf());
-                        let told = self
-                            .claimed_programs
-                            .get(&asked)
-                            .cloned()
-                            .unwrap_or_else(|| ncrs_os_probe::program_path(key.0));
-                        claimed_programs.insert(asked, told.clone());
-                        told
                     }),
                     parent: used_so_far
                         .parent
@@ -361,7 +350,6 @@ impl Sampler {
                 .map(|left| ended_task(left, idle)),
         );
         self.counters = counters;
-        self.claimed_programs = claimed_programs;
         self.figures = figures.unwrap_or_default();
         tasks
     }
@@ -384,13 +372,6 @@ impl Sampler {
             .filter(|pid| !now.contains_key(&pid.as_u32()));
         started.chain(ended).collect()
     }
-}
-
-fn claims_a_system_folder(path: &Path) -> bool {
-    let text = path.to_string_lossy().to_ascii_lowercase();
-    ["/system/", "/usr/", "/sbin/", "/library/apple/"]
-        .iter()
-        .any(|folder| text.starts_with(folder))
 }
 
 fn told_figures(process: &sysinfo::Process) -> ProcessFigures {

@@ -376,6 +376,12 @@ fn is_run_by_the_system(task: &TaskRow) -> bool {
     }
 }
 
+/// Whether the list takes a program at this path for a part of the system.
+pub fn is_system_program(path: &Path) -> bool {
+    is_in_system_folder(path, system_root())
+        || is_macos_system_path(path, cfg!(target_os = "macos"))
+}
+
 fn is_macos_system_path(path: &Path, macos: bool) -> bool {
     if leads_back_out(path) {
         return false;
