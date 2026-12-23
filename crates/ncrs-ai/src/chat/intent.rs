@@ -9,7 +9,7 @@ use super::mail_condition::MailConditionRequest;
 use super::mail_draft::DraftRequest;
 use super::turn::{ChatTurn, SearchQuery};
 use crate::error::AiError;
-use crate::rules::{ContextDocument, Levels, Mismatch, Revision};
+use crate::rules::{ContextDocument, Levels, Mismatch};
 use crate::status::LocalModelStatus;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,16 +114,6 @@ impl SpaceAsk {
     }
 }
 
-/// What is known of a folder when the model is asked to say something about
-/// it: no content, only where it is, how big and when it changed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FolderFacts {
-    pub path: String,
-    pub size_bytes: u64,
-    /// A calendar date as the caller shows it; `None` when unknown.
-    pub modified: Option<String>,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChatIntent {
     TidyFolder {
@@ -207,21 +197,6 @@ pub trait ChatModel: Send + Sync + fmt::Debug {
         previous: &Levels,
         misfits: &[Mismatch],
     ) -> Result<Levels, AiError>;
-    /// The levels after the user's `sentence` about them: `previous` and the
-    /// sentence go in, the changed levels come out.
-    fn revise_levels(
-        &self,
-        files: &[(String, DocumentFields)],
-        kinds: &Kinds,
-        previous: &Levels,
-        sentence: &str,
-    ) -> Result<Revision, AiError>;
-    /// One short sentence for each folder, in the order given, from its path,
-    /// size and date only. The model only explains; what may be deleted is
-    /// decided by code. A model that cannot do it says so with an error.
-    fn describe_folders(&self, _folders: &[FolderFacts]) -> Result<Vec<String>, AiError> {
-        Err(AiError::Model("this model does not describe folders"))
-    }
     /// The text of a mail for the wish in `request`. The person reads and
     /// edits it before it is sent. A model that cannot do it says so with an
     /// error.

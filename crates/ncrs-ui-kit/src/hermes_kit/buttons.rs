@@ -1,10 +1,8 @@
 //! Buttons, menus and dropdowns.
 use iced::widget::text::Wrapping;
 use iced::widget::{button, container, pick_list, text, Row};
-use iced::{alignment, Background, Border, Element, Length, Padding, Size, Theme};
+use iced::{alignment, Background, Border, Element, Length, Theme};
 
-use crate::format;
-use crate::menu_button::{Entry, MenuButton};
 use crate::palette::Palette;
 use crate::theme;
 
@@ -161,14 +159,24 @@ impl<M> MenuItem<M> {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuLook {
-    /// The `…` button of 28 x 28.
-    Icon,
-    /// The "+ add …" button at the end of a row of pieces.
-    PieceAdd,
-    /// A button of the page header that shows its caption and opens the list.
-    Button,
+/// One row of the list and what picking it sends.
+#[derive(Debug, Clone)]
+pub struct Entry<M> {
+    pub label: String,
+    pub position: usize,
+    pub message: M,
+}
+
+impl<M> PartialEq for Entry<M> {
+    fn eq(&self, other: &Self) -> bool {
+        self.position == other.position
+    }
+}
+
+impl<M> std::fmt::Display for Entry<M> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.label)
+    }
 }
 
 /// The text of a menu row: the label, and the key behind it.
@@ -193,84 +201,15 @@ pub(in crate::hermes_kit) fn entries<M: Clone>(items: &[MenuItem<M>]) -> Vec<Ent
 
 pub(in crate::hermes_kit) fn pick_style(
     palette: &Palette,
-    look: MenuLook,
 ) -> impl Fn(&Theme, pick_list::Status) -> pick_list::Style {
     let base = theme::dropdown_field(palette);
     let colors = *palette;
     move |theme, status| {
         let mut style = base(theme, status);
         style.background = Background::Color(colors.background);
-        match look {
-            MenuLook::Icon => style.text_color = colors.text,
-            MenuLook::Button => {
-                style.text_color = colors.text;
-                style.placeholder_color = colors.text;
-            }
-            MenuLook::PieceAdd => {
-                style.placeholder_color = colors.text;
-                if !matches!(status, pick_list::Status::Active) {
-                    style.border = theme::focus_border(&colors);
-                }
-            }
-        }
+        style.text_color = colors.text;
         style
     }
-}
-
-fn text_width(text: &str) -> f32 {
-    format::estimated_width(text, TEXT_BODY)
-}
-
-/// A button that opens a list of entries below it. Picking one sends its
-/// message; the button itself keeps showing `caption`.
-pub fn menu_button<'a, M: Clone + 'a>(
-    caption: &str,
-    items: &[MenuItem<M>],
-    look: MenuLook,
-    palette: &Palette,
-) -> Element<'a, M> {
-    let choices = entries(items);
-    let widest = choices
-        .iter()
-        .map(|choice| format::estimated_width(&choice.label, TEXT_BODY))
-        .chain([format::estimated_width(caption, TEXT_BODY)])
-        .fold(0.0, f32::max);
-    let monospace_widest = choices
-        .iter()
-        .map(|choice| choice.label.as_str())
-        .chain([caption])
-        .map(text_width)
-        .fold(widest, f32::max);
-    let caption_width = format::estimated_width(caption, TEXT_BODY);
-    let (look_width, pad_x, pad_y) = match look {
-        MenuLook::Icon => (CONTROL_HEIGHT, ICON_PAD_X, CONTROL_PAD_Y),
-        MenuLook::PieceAdd => (
-            monospace_widest + 2.0 * MENU_PAD_X,
-            MENU_PAD_X,
-            PIECE_PAD_Y + 2.0,
-        ),
-        MenuLook::Button => (caption_width + 2.0 * MENU_PAD_X, MENU_PAD_X, CONTROL_PAD_Y),
-    };
-    let shown = if look == MenuLook::Icon {
-        ELLIPSIS
-    } else {
-        caption
-    };
-    let height = BODY_LINE + 2.0 * pad_y;
-    let width = match look {
-        MenuLook::Icon => look_width,
-        _ => look_width.max(CONTROL_HEIGHT),
-    };
-    MenuButton::new(
-        choices,
-        shown.to_owned(),
-        Size::new(width, height),
-        Padding::from([pad_y, pad_x]),
-        TEXT_BODY,
-        pick_style(palette, look),
-        theme::dropdown_menu(palette),
-    )
-    .into()
 }
 
 #[cfg(test)]

@@ -194,40 +194,6 @@ pub fn form_block<'a, M: Clone + 'a>(
     .into()
 }
 
-/// The dialog with several fields: a login that is more than one question,
-/// like the account of a mailbox. The caller builds the lines (see
-/// [`form_line`]) and the buttons; the frame is the one of the single question.
-pub struct CredentialForm<'a, M> {
-    pub title: String,
-    pub lines: Vec<Element<'a, M>>,
-    pub buttons: Vec<Element<'a, M>>,
-    pub cancel: M,
-}
-
-impl<M> std::fmt::Debug for CredentialForm<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CredentialForm")
-            .field("title", &self.title)
-            .finish_non_exhaustive()
-    }
-}
-
-impl<'a, M: Clone + 'a> CredentialForm<'a, M> {
-    pub fn view(self, window: Size, lang: Language, palette: &Palette) -> Element<'a, M> {
-        Frame::new(
-            self.title,
-            column(self.lines).spacing(spacing::XS),
-            DialogSize::Medium,
-            window,
-            lang,
-            palette,
-        )
-        .buttons(self.buttons)
-        .on_close(self.cancel)
-        .into_element()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

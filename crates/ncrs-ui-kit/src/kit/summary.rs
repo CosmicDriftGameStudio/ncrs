@@ -51,23 +51,13 @@ fn figure_cells_noted<'a, M: Clone + 'a>(
     Row::with_children(cells)
 }
 
-/// [`figure_row`] with a short dim line under the number of the figures that have one.
+/// The numbers of [`count_summary`] alone, in the same outlined box and without
+/// the button, with a short dim line under the number of the figures that have one.
 pub fn figure_row_noted<'a, M: Clone + 'a>(
     figures: &[(&str, Figure, Option<String>)],
     palette: &Palette,
 ) -> Element<'a, M> {
     container(figure_cells_noted(figures, palette))
-        .style(theme::outlined(palette))
-        .into()
-}
-
-/// The numbers of [`count_summary`] alone, in the same outlined box and without
-/// the button.
-pub fn figure_row<'a, M: Clone + 'a>(
-    figures: &[(&str, Figure)],
-    palette: &Palette,
-) -> Element<'a, M> {
-    container(figure_cells(figures, palette))
         .style(theme::outlined(palette))
         .into()
 }

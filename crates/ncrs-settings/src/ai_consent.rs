@@ -202,7 +202,6 @@ mod tests {
         ".generate_rule(",
         ".recognize_levels(",
         ".recognize_levels_again(",
-        ".revise_levels(",
         "propose_name_spec(",
         ".propose_mail_condition(",
     ];

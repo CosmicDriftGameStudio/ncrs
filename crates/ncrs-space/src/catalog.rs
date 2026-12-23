@@ -104,27 +104,6 @@ impl CatalogId {
     }
 }
 
-impl CatalogId {
-    /// The command that makes the folder again, as shown after a delete ("Neu erzeugt durch ...").
-    pub fn regenerated_by(self) -> &'static str {
-        match self {
-            Self::CargoTarget | Self::CargoTargetHome => "cargo build",
-            Self::Sccache => "cargo build",
-            Self::CargoRegistryCache => "cargo fetch",
-            Self::Yarn | Self::NodeModulesStale => "yarn install",
-            Self::Npm => "npm install",
-            Self::Bun => "bun install",
-            Self::Pnpm => "pnpm install",
-            Self::Pip => "pip install",
-            Self::Homebrew => "brew install",
-            Self::DerivedData => "xcodebuild",
-            Self::UnavailableSimulators => "xcrun simctl",
-            Self::Gradle => "gradle build",
-            Self::AppCache(_) | Self::WinTempOld | Self::OwnRegenerable => "",
-        }
-    }
-}
-
 /// One catalog folder that exists on this machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {

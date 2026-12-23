@@ -379,7 +379,7 @@ impl App {
         match self.hermes.filing.as_ref() {
             None if filing.enabled || self.hermes.is_restarting() => DocumentsAccess::Starting,
             None => DocumentsAccess::Nothing,
-            Some(module) => match module.chat_access(Arc::clone(&self.trash)) {
+            Some(module) => match module.chat_access() {
                 Some(access) => DocumentsAccess::Ready(Box::new(access)),
                 None if self.hermes.is_restarting() || module.is_starting() => {
                     DocumentsAccess::Starting

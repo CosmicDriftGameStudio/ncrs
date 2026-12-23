@@ -26,12 +26,12 @@ async fn a_copy_reports_its_progress() {
     fs::create_dir_all(&dst).unwrap();
 
     let (tx, mut rx) = mpsc::unbounded_channel();
-    run_reporting(
+    run_with(
         &src,
         &dst,
         ncrs_core::TransferKind::Copy,
         OnConflict::Fail,
-        &tx,
+        &mut Reporting::new(&tx),
     )
     .unwrap();
 
@@ -56,12 +56,12 @@ async fn the_last_tick_is_the_finished_one() {
     fs::create_dir_all(&dst).unwrap();
 
     let (tx, mut rx) = mpsc::unbounded_channel();
-    run_reporting(
+    run_with(
         &src,
         &dst,
         ncrs_core::TransferKind::Copy,
         OnConflict::Fail,
-        &tx,
+        &mut Reporting::new(&tx),
     )
     .unwrap();
 
@@ -88,12 +88,12 @@ async fn the_byte_ticks_of_one_file_know_its_count() {
     fs::create_dir_all(&dst).unwrap();
 
     let (tx, mut rx) = mpsc::unbounded_channel();
-    run_reporting(
+    run_with(
         &src,
         &dst,
         ncrs_core::TransferKind::Copy,
         OnConflict::Fail,
-        &tx,
+        &mut Reporting::new(&tx),
     )
     .unwrap();
 
@@ -149,12 +149,12 @@ async fn a_closed_channel_stops_the_copy() {
     let (tx, rx) = mpsc::unbounded_channel();
     drop(rx);
 
-    let err = run_reporting(
+    let err = run_with(
         &src,
         &dst,
         ncrs_core::TransferKind::Copy,
         OnConflict::Fail,
-        &tx,
+        &mut Reporting::new(&tx),
     )
     .unwrap_err();
     assert!(err.to_string().contains("app is gone"), "got {err}");
@@ -193,12 +193,12 @@ async fn a_source_inside_an_archive_is_copied_out_with_progress() {
     let source = archive.join("in").join("doc.txt");
 
     let (tx, mut rx) = mpsc::unbounded_channel();
-    let done = run_reporting(
+    let done = run_with(
         &source,
         &dst,
         ncrs_core::TransferKind::Copy,
         OnConflict::Fail,
-        &tx,
+        &mut Reporting::new(&tx),
     )
     .unwrap();
 
@@ -244,12 +244,12 @@ async fn a_closed_channel_stops_a_copy_out_of_an_archive() {
     let (tx, rx) = mpsc::unbounded_channel();
     drop(rx);
 
-    let err = run_reporting(
+    let err = run_with(
         &archive.join("in"),
         &dst,
         ncrs_core::TransferKind::Copy,
         OnConflict::Fail,
-        &tx,
+        &mut Reporting::new(&tx),
     )
     .unwrap_err();
 

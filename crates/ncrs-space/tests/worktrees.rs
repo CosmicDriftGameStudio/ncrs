@@ -13,13 +13,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::time::Duration;
 
 use common::Fake;
 use std::collections::HashSet;
 
 use ncrs_space::{
-    merged_worktrees, remove_worktrees, scan_worktrees, scan_worktrees_reporting, worktree_roots,
-    KeptWhy, Skip, UnknownUse,
+    judge_worktrees, remove_worktrees_reporting, worktree_roots, InUsePolicy, KeptWhy,
+    KeptWorktree, MeasuredWorktree, ProcessSource, RunLog, Skip, UnknownUse, WorktreeSpace,
 };
 use tempfile::TempDir;
 
@@ -70,6 +71,60 @@ fn merged() -> (TempDir, PathBuf, PathBuf) {
 
 fn stop() -> Arc<AtomicBool> {
     Arc::new(AtomicBool::new(false))
+}
+
+struct Scanned {
+    merged: Vec<WorktreeSpace>,
+    kept: Vec<KeptWorktree>,
+}
+
+/// Judges and then measures, as the space scan does.
+fn scan_reporting_worktrees(
+    repos: &[PathBuf],
+    stop: &Arc<AtomicBool>,
+    report_every: Duration,
+    on_running: &mut impl FnMut(u64),
+) -> Scanned {
+    let mut counted = 0;
+    let mut found = Scanned {
+        merged: Vec::new(),
+        kept: Vec::new(),
+    };
+    for judged in judge_worktrees(repos, stop) {
+        let measured = judged
+            .measure(stop, report_every, counted, &|_| None, on_running)
+            .unwrap();
+        counted += measured.bytes();
+        match measured {
+            MeasuredWorktree::Merged(worktree) => found.merged.push(worktree),
+            MeasuredWorktree::Kept(kept) => found.kept.push(kept),
+        }
+    }
+    found
+}
+
+fn scan_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> Scanned {
+    scan_reporting_worktrees(repos, stop, Duration::MAX, &mut |_| {})
+}
+
+fn merged_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> Vec<WorktreeSpace> {
+    scan_worktrees(repos, stop).merged
+}
+
+fn remove_worktrees(
+    worktrees: &[WorktreeSpace],
+    probes: &dyn ProcessSource,
+    unknown: UnknownUse,
+    stop: &Arc<AtomicBool>,
+) -> RunLog {
+    remove_worktrees_reporting(
+        worktrees,
+        probes,
+        unknown,
+        InUsePolicy::Respect,
+        stop,
+        |_| {},
+    )
 }
 
 #[test]
@@ -308,10 +363,10 @@ fn measuring_the_worktrees_reports_growing_bytes() {
     std::fs::write(linked.join("big.bin"), vec![b'x'; 64 * 1024]).unwrap();
     let mut reported: Vec<u64> = Vec::new();
 
-    let found = scan_worktrees_reporting(
+    let found = scan_reporting_worktrees(
         std::slice::from_ref(&repo),
         &stop(),
-        std::time::Duration::ZERO,
+        Duration::ZERO,
         &mut |bytes| reported.push(bytes),
     );
 

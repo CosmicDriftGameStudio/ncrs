@@ -177,15 +177,6 @@ mod tests {
         ) -> Result<crate::rules::Levels, AiError> {
             Err(AiError::Model("bare"))
         }
-        fn revise_levels(
-            &self,
-            _files: &[(String, ncrs_index::DocumentFields)],
-            _kinds: &ncrs_index::Kinds,
-            _previous: &crate::rules::Levels,
-            _sentence: &str,
-        ) -> Result<crate::rules::Revision, AiError> {
-            Err(AiError::Model("bare"))
-        }
         fn status(&self) -> crate::status::LocalModelStatus {
             crate::status::LocalModelStatus::NotDownloaded
         }

@@ -220,19 +220,6 @@ pub fn ref_label(palette: &Palette, look: RefLook) -> impl Fn(&Theme) -> contain
     }
 }
 
-/// The row of the work in progress above the commits: a ring in cyan.
-pub fn wip_ring() -> impl Fn(&Theme) -> container::Style {
-    move |_theme| container::Style {
-        text_color: Some(cyan()),
-        border: Border {
-            color: cyan(),
-            width: spacing::BORDER_WIDTH,
-            radius: radius::CORNER.into(),
-        },
-        ..container::Style::default()
-    }
-}
-
 /// The bar of a run's result under the header of the repository list.
 pub fn result_banner(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
     let colors = *palette;

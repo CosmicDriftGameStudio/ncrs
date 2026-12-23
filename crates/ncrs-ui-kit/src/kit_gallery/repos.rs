@@ -11,7 +11,7 @@ use crate::git_state::{outcome_mark, RunOutcome};
 use crate::kit::{self, Check, Tone};
 use crate::palette::{Palette, ThemePreset};
 use crate::repo_row::{
-    path_tail, repo_changes, repo_header, repo_row, repo_standing, result_banner, BranchTag,
+    path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, result_banner, BranchTag,
     RepoColumns, RepoRow, RunSummary,
 };
 use crate::snapshot_support::ReferenceSnapshot as _;
@@ -237,7 +237,7 @@ fn list<'a>(lang: Language, palette: &Palette) -> Cell<'a> {
         ));
     }
     column![
-        repo_header(columns, lang, palette, Check::Mixed, None),
+        repo_header_titled(columns, lang, palette, Check::Mixed, None, None, None),
         rows
     ]
     .into()

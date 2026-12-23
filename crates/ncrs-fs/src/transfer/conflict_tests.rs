@@ -151,12 +151,12 @@ fn a_report_carries_bytes_name_and_what_was_left_out() {
     fs::write(src.join("sub/big.bin"), vec![7; 3000]).unwrap();
 
     let (tx, mut rx) = mpsc::unbounded_channel();
-    run_reporting(
+    run_with(
         &src,
         &dst,
         ncrs_core::TransferKind::Copy,
         OnConflict::Fail,
-        &tx,
+        &mut Reporting::new(&tx),
     )
     .unwrap();
 

@@ -173,7 +173,7 @@ pub struct FilingModule {
     /// The document kinds the config asks for; every index of this module
     /// gets them as soon as it is open.
     kinds: Arc<KindCatalog>,
-    /// Built when the chat first needs it; the models are only loaded when a
+    /// Built when sorting first needs it; the models are only loaded when a
     /// scan has to be read.
     chat_text_chain: Arc<OnceLock<Arc<TextChain>>>,
     /// The chain the pipeline reads with, kept so closing the app can clear
@@ -181,11 +181,8 @@ pub struct FilingModule {
     pipeline_text_chain: Mutex<Option<Arc<TextChain>>>,
     /// What the last settling of an interrupted run could not do.
     settle_problem: SettleNote,
-    /// The chat and the filing tab count their work here.
+    /// The filing tab counts its work here.
     index_work: crate::index_work::IndexWork,
-    /// The rules and kinds the UI shows while a run holds the index; every
-    /// write through a handle of this module drops them.
-    snapshots: crate::chat_work::Snapshots,
     /// The plain file was confirmed and what a crash left is being settled;
     /// the module is ready when that is done.
     settling: bool,

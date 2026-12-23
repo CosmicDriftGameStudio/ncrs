@@ -1,45 +1,36 @@
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
-use chrono::NaiveDate;
 use ncrs_fs::{FolderBackend, JournaledTrash};
-use ncrs_index::{BatchKind, ContentHash, DocumentFields, Index, Transfer};
-use ncrs_intake::{hash_path, PdfUnavailable, PlainText, PlanFile, TextError};
+use ncrs_index::{BatchId, BatchKind, Index, Transfer};
+use ncrs_intake::hash_path;
 use tempfile::TempDir;
 
 use super::*;
 use crate::execute::test_runs::execute_run;
 use crate::execute::{trash_run, ExecutionItem, RunPlaces, TrashItem};
 
-mod diagnosis;
-mod reading;
+#[cfg(feature = "local-ai")]
+mod ai_fields;
 mod recent_runs;
 mod runs;
-mod snapshots;
 
 struct Setup {
     dir: TempDir,
     access: ChatAccess,
+    trash: JournaledTrash<FolderBackend>,
 }
 
 impl Setup {
     fn new() -> Self {
-        Self::with_chain(TextChain::new().with_source(PlainText))
-    }
-
-    fn with_chain(chain: TextChain) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let index = Index::create_plain(&dir.path().join("index.db")).unwrap();
         let bin = dir.path().join("bin");
         fs::create_dir_all(&bin).unwrap();
         let trash = JournaledTrash::new(dir.path().join("trash.toml"), FolderBackend(bin));
-        let access = ChatAccess::new(
-            Arc::new(Mutex::new(Some(index))),
-            Arc::new(chain),
-            Arc::new(trash),
-        );
-        Self { dir, access }
+        let access = ChatAccess::new(Arc::new(Mutex::new(Some(index))));
+        Self { dir, access, trash }
     }
 
     fn write(&self, relative: &str, content: &str) -> PathBuf {
@@ -51,24 +42,6 @@ impl Setup {
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, content).unwrap();
         path
-    }
-
-    fn read(&self, folder: &Path) -> Result<Arc<FolderReading>, ReadError> {
-        self.read_with_progress(folder, Arc::default())
-    }
-
-    fn read_with_progress(
-        &self,
-        folder: &Path,
-        progress: Arc<ReadProgress>,
-    ) -> Result<Arc<FolderReading>, ReadError> {
-        match self.access.run(ChatWork::Read {
-            folder: folder.to_path_buf(),
-            progress,
-        }) {
-            ChatResult::Read(result) => result,
-            other => Err(ReadError::Io(format!("{other:?}"))),
-        }
     }
 
     /// Carries files of `inbox` to their places below `archive`, as one run.
@@ -139,7 +112,7 @@ impl Setup {
         let report = self
             .access
             .with_index(|index| {
-                trash_run(index, "Duplicates", &root, &[item], &*self.access.trash)
+                trash_run(index, "Duplicates", &root, &[item], &self.trash)
                     .map_err(|err| err.to_string())
             })
             .unwrap();
@@ -153,10 +126,10 @@ impl Setup {
     }
 
     fn last_run(&self) -> Option<RunSummary> {
-        match self.access.run(ChatWork::LastRun) {
-            ChatResult::LastRun(result) => result.unwrap(),
-            other => panic!("{other:?}"),
-        }
+        self.recent_runs(1)
+            .into_iter()
+            .next()
+            .map(|run| run.summary)
     }
 
     fn recent_runs(&self, limit: usize) -> Vec<RecentRun> {
@@ -167,13 +140,9 @@ impl Setup {
 
     /// Puts a run back and says how many files came back.
     fn undo(&self, batch: BatchId) -> usize {
-        match self.access.run(ChatWork::Undo { batch }) {
-            ChatResult::Undone(result) => result.unwrap().undone,
-            other => panic!("{other:?}"),
-        }
+        self.access
+            .with_index(|index| undo_run(index, &self.trash, batch))
+            .unwrap()
+            .undone
     }
-}
-
-fn date(year: i32, month: u32, day: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(year, month, day).unwrap()
 }
