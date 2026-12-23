@@ -292,8 +292,13 @@ fn confirm(state: &mut State) -> Outcome {
 
 /// The confirm button of the question deletes; without a question it is the dialog's own button.
 pub fn confirmed(state: &mut State) -> Outcome {
+    // Without a job nothing would ever end the deleting: the question stays open.
+    let can_delete = state.takes_a_job();
     match state.actions.dialog.as_mut() {
         Some(Dialog::Cleanup(dialog)) if matches!(dialog.phase, Phase::Asking(_)) => {
+            if !can_delete {
+                return quiet(Task::none());
+            }
             let plan = dialog.plan();
             dialog.phase = Phase::Deleting;
             handlers::start(state, Job::CleanUp(plan))

@@ -265,7 +265,7 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
 /// Starts `job` unless another one runs or there are no actions.
 pub fn start(state: &mut State, job: Job) -> Outcome {
     state.actions.sync_menu = None;
-    if state.actions.busy.is_some() || state.actions.unavailable.is_some() {
+    if !state.takes_a_job() {
         return quiet(Task::none());
     }
     let Some(root) = state.root.clone() else {

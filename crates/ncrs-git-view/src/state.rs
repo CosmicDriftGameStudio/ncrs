@@ -358,6 +358,12 @@ pub struct State {
 }
 
 impl State {
+    /// Whether a job started now would run.
+    pub const fn takes_a_job(&self) -> bool {
+        let actions = &self.actions;
+        actions.busy.is_none() && actions.unavailable.is_none() && self.root.is_some()
+    }
+
     pub fn is_open(&self) -> bool {
         self.root.is_some()
     }

@@ -314,6 +314,9 @@ mod ui_tests {
         full.press("enter");
         assert!(shows_text(&full.state, "search"));
         assert!(!shows_text(&full.state, "favorite on/off"));
+        assert!(shows_text(&full.state, "back"));
+        full.send(ui(Ui::Cleanup(CleanupMessage::Open)));
+        assert!(!shows_text(&full.state, "back"), "Escape closes the pane");
         let job = full.state.job;
         full.send(done(Done::CredentialAsked(AskRequest {
             id: 1,
