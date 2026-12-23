@@ -75,6 +75,8 @@ pub const SUMMARY_HEAD: f32 = 76.0;
 pub const FACT_LABEL: f32 = 90.0;
 /// A row of a list with ticks (Git clean-up, Repos clean-up).
 pub const CHECK_ROW: f32 = 28.0;
+/// A row of a check list with a second line, such as the folder of a worktree.
+pub const CHECK_ROW_TWO_LINES: f32 = 44.0;
 /// The width of the bar that shows how big a row is against the biggest one.
 pub const SIZE_BAR_WIDTH: f32 = 120.0;
 /// A row of a list of sizes: name and folder on two lines.

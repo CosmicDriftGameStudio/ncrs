@@ -629,12 +629,13 @@ fn place_of_cursor(state: &State) -> Option<usize> {
 
 /// Whether the person did something in the list, the pane or the bars.
 const fn is_a_press(message: &Message) -> bool {
-    matches!(
-        message,
-        Message::Ui(_)
-            | Message::Page(PageMessage::Key(_) | PageMessage::Pressed(_) | PageMessage::Typed(_))
-            | Message::Pane(PageMessage::Key(_) | PageMessage::Pressed(_))
-    )
+    match message {
+        Message::Ui(_) | Message::Page(PageMessage::Key(_) | PageMessage::Typed(_)) => true,
+        Message::Pane(PageMessage::Key(_)) => true,
+        Message::Page(pointed) => pointed.goes_to_the_list(),
+        Message::Pane(pointed) => pointed.goes_to_the_list(),
+        _ => false,
+    }
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {

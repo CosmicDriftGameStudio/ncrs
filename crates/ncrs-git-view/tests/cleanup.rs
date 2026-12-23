@@ -356,6 +356,13 @@ fn enter_alone_deletes_nothing_and_tab_then_enter_deletes() {
 
     press(&mut state, Named::Enter);
     press(&mut state, Named::Tab);
+    state.actions.busy = Some(Operation::Fetch);
+    press(&mut state, Named::Enter);
+    assert!(
+        matches!(dialog(&state).phase, Phase::Asking(_)),
+        "another job runs, so nothing would delete"
+    );
+    state.actions.busy = None;
     press(&mut state, Named::Enter);
     assert_eq!(dialog(&state).phase, Phase::Deleting);
     assert_eq!(state.actions.busy, Some(Operation::Branch));

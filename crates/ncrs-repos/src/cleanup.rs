@@ -196,7 +196,8 @@ impl Cleanup {
             queue,
             running: 0,
             phase,
-            page: ListPage::new(CLEANUP_LIST_ID, size::CHECK_ROW),
+            // The higher of its rows, so that a page never skips one.
+            page: ListPage::new(CLEANUP_LIST_ID, size::CHECK_ROW_TWO_LINES),
             question: None,
             keep_open: false,
             delete_remote: false,

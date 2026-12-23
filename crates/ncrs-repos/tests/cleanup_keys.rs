@@ -20,6 +20,7 @@ use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::kit::Check;
 use ncrs_ui_kit::page::keys::KeyMode;
 use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::theme::size;
 
 const NAMES: [&str; 2] = ["alpha", "bravo"];
 
@@ -236,6 +237,38 @@ fn the_mouse_in_the_pane_takes_the_keys_from_the_filter() {
     fixture.send(ui(Ui::Cleanup(CleanupMessage::Ask)));
     fixture.press("esc");
     assert_eq!(fixture.state.key_mode(), KeyMode::List);
+}
+
+#[test]
+fn a_page_in_the_pane_skips_no_row_with_a_second_line() {
+    let mut fixture = ready();
+    let height = 3.0 * size::CHECK_ROW_TWO_LINES;
+    let sized = PageMessage::Sized(iced::Size::new(400.0, height));
+    fixture.send(Message::Pane(sized));
+    let before = pane(&fixture)
+        .stops()
+        .iter()
+        .position(|stop| stop.key == cursor(&fixture));
+    fixture.press("pagedown");
+    let after = pane(&fixture)
+        .stops()
+        .iter()
+        .position(|stop| stop.key == cursor(&fixture));
+    assert_eq!(after.unwrap() - before.unwrap(), 2);
+}
+
+#[test]
+fn a_notice_goes_with_the_next_click() {
+    let mut fixture = ready();
+    let first = cursor(&fixture);
+    for click in [
+        PageMessage::Ticked(first.clone()),
+        PageMessage::Folded(first),
+    ] {
+        fixture.state.notice = Some("not a repository".to_owned());
+        fixture.send(Message::Pane(click));
+        assert_eq!(fixture.state.notice, None);
+    }
 }
 
 #[test]

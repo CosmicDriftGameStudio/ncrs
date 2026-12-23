@@ -18,8 +18,6 @@ use crate::theme::git::{self, faint};
 use crate::theme::{self, font_size, size, spacing};
 use crate::APP_FONT_BOLD;
 
-/// A row with a second line (the folder of a worktree).
-const TWO_LINES: f32 = 44.0;
 /// The cell of the tick; a row that stays leaves it empty so the names line up.
 const TICK_CELL: f32 = 28.0;
 /// The cell of the branch symbol.
@@ -210,7 +208,7 @@ pub fn check_row<'a, M: Clone + 'a>(item: CheckRow<M>, palette: &Palette) -> Ele
     let mut height = size::CHECK_ROW;
     if let Some(content) = second {
         lines = lines.push(row![Space::new().width(GLYPH_CELL), content]);
-        height = TWO_LINES;
+        height = size::CHECK_ROW_TWO_LINES;
     }
     // The row is at least `height` high; a long failure makes it higher.
     let cells = row![

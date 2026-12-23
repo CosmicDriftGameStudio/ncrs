@@ -65,16 +65,13 @@ fn question<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>>
 
 /// What Escape does while the list or the clean-up pane has the keys.
 fn escape_hint(state: &State) -> Option<Msg> {
-    if !state.filter().is_empty() {
-        return Some(Msg::SpaceKeyBack);
-    }
-    match &state.cleanup {
-        Some(cleanup) if cleanup.phase == Phase::Deleting => None,
-        Some(_) => Some(Msg::SplitterEscapeCloses),
-        None => match state.run() {
-            Some(run) => run.is_finished().then_some(Msg::SpaceKeyCloseResult),
-            None => Some(Msg::SplitterEscapeCloses),
-        },
+    match (&state.cleanup, state.run()) {
+        (Some(cleanup), _) if cleanup.phase == Phase::Deleting => None,
+        (Some(_), _) => Some(Msg::SplitterEscapeCloses),
+        (None, Some(run)) if run.is_finished() => Some(Msg::SpaceKeyCloseResult),
+        _ if !state.filter().is_empty() => Some(Msg::SpaceKeyBack),
+        (None, Some(_)) => None,
+        (None, None) => Some(Msg::SplitterEscapeCloses),
     }
 }
 
