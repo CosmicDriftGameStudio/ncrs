@@ -722,7 +722,7 @@ fn outcome_glyph<'a, M: 'a>(outcome: RunOutcome, bare: bool, ink: Color) -> Elem
     }
     let glyph = match outcome {
         RunOutcome::Running => "\u{2026}",
-        RunOutcome::Updated | RunOutcome::AlreadyCurrent => "\u{2713}",
+        RunOutcome::Updated | RunOutcome::Behind | RunOutcome::AlreadyCurrent => "\u{2713}",
         RunOutcome::Skipped => "",
         RunOutcome::Failed => "\u{2717}",
     };

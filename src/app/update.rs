@@ -15,6 +15,35 @@ fn is_not_offered_in_hit_list(message: &Message) -> bool {
     )
 }
 
+/// What acts on the row under the cursor or the marked ones. The trash hides them while it has the
+/// keys, and nobody means a file they do not see.
+pub(in crate::app) const fn acts_on_the_rows(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::OpenExternal(_)
+            | Message::CopyToClipboard(ClipboardKind::Path | ClipboardKind::Name)
+            | Message::CopyFilesToClipboard
+            | Message::Transfer(_)
+            | Message::Delete { .. }
+            | Message::PackPrompt
+            | Message::ExtractHere
+            | Message::PermissionsPrompt
+            | Message::TagPatternPrompt { .. }
+            | Message::NoteOnFile
+            | Message::SendByMail
+            | Message::OpenGitFile(_)
+            | Message::Panel(PanelMessage::RenameStart | PanelMessage::ShowPackageContents)
+            | Message::HermesFile(
+                HermesFileMessage::ProcessAgain
+                    | HermesFileMessage::FileOnce
+                    | HermesFileMessage::WatchSource
+                    | HermesFileMessage::AddTarget
+                    | HermesFileMessage::ToggleExclusion
+                    | HermesFileMessage::ShowInInspection,
+            )
+    )
+}
+
 /// What a panel inside an archive refuses: everything that would change or
 /// hand over the files in it except deleting and copying into it (both
 /// rewrite the archive), anything that takes the panel's path or selection
@@ -273,7 +302,7 @@ impl App {
         task
     }
 
-    fn leave_bar_fields(&mut self) {
+    pub(in crate::app) fn leave_bar_fields(&mut self) {
         self.panels.set_path_field(None);
         self.panels.end_rename();
         self.command_line.leave();
@@ -659,6 +688,9 @@ impl App {
                 GitFileView::Blame => ncrs_git_view::Message::BlameKey,
             };
             return self.update_git_tab(id, file);
+        }
+        if self.trash_has_keys() && acts_on_the_rows(&message) {
+            return Task::none();
         }
         let panel = self.panel(self.source_side());
         if panel.is_hit_list() && is_not_offered_in_hit_list(&message) {

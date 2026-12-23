@@ -210,9 +210,9 @@ pub use self::startup::*;
 use self::subscription::receiver_stream;
 #[cfg(test)]
 use self::update::archive_refusal;
-use self::update::refusal_for;
 #[cfg(test)]
 use self::update::remote_refusal;
+use self::update::{acts_on_the_rows, refusal_for};
 
 /// The routing state, shared with the keyboard subscription.
 ///

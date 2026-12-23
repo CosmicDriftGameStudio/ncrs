@@ -85,7 +85,9 @@ impl App {
                 if matches!(action, KeyAction::GitFileHistory | KeyAction::GitFileBlame) {
                     return !has_git_file;
                 }
-                refusal_for(panel, &action.message()).is_some()
+                let message = action.message();
+                refusal_for(panel, &message).is_some()
+                    || (self.trash_has_keys() && acts_on_the_rows(&message))
                     || (*action == KeyAction::UndoRename && !self.ops.can_undo_rename())
             })
             .collect()

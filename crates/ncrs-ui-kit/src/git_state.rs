@@ -168,15 +168,18 @@ fn chip_with_text<'a, M: Clone + 'a>(
 pub enum RunOutcome {
     Running,
     Updated,
+    /// Fetched, and there is more on the remote than here.
+    Behind,
     AlreadyCurrent,
     Skipped,
     Failed,
 }
 
 impl RunOutcome {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Running,
         Self::Updated,
+        Self::Behind,
         Self::AlreadyCurrent,
         Self::Skipped,
         Self::Failed,
@@ -186,6 +189,7 @@ impl RunOutcome {
         match self {
             Self::Running => Msg::GitOutcomeRunning,
             Self::Updated => Msg::GitOutcomeUpdated,
+            Self::Behind => Msg::GitOutcomeBehind,
             Self::AlreadyCurrent => Msg::GitOutcomeAlreadyCurrent,
             Self::Skipped => Msg::GitOutcomeSkipped,
             Self::Failed => Msg::GitOutcomeFailed,
@@ -197,7 +201,7 @@ impl RunOutcome {
     pub const fn icon(self) -> Icon {
         match self {
             Self::Running => Icon::Loader,
-            Self::Updated | Self::AlreadyCurrent => Icon::CircleCheck,
+            Self::Updated | Self::Behind | Self::AlreadyCurrent => Icon::CircleCheck,
             Self::Skipped => Icon::CirclePause,
             Self::Failed => Icon::CircleX,
         }
@@ -208,7 +212,7 @@ impl RunOutcome {
             Self::Running => git::cyan(),
             Self::Updated => palette.success,
             Self::AlreadyCurrent => palette.dim_text,
-            Self::Skipped => git::orange(),
+            Self::Behind | Self::Skipped => git::orange(),
             Self::Failed => palette.error,
         }
     }

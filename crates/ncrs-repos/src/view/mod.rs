@@ -162,7 +162,8 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         )
     });
     // Nothing takes a key while a clone runs: there is no way to stop it yet.
-    let is_cloning = state.clone_draft().is_some_and(|draft| draft.running);
+    let is_cloning =
+        state.credential.is_none() && state.clone_draft().is_some_and(|draft| draft.running);
     let hints = if is_cloning {
         Vec::new()
     } else {

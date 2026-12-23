@@ -30,6 +30,7 @@ mod ui_tests {
         Ui, ViewCtx,
     };
     use ncrs_ui_kit::page::list_page::PageMessage;
+    use ncrs_ui_kit::page::test_support::WINDOW;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
     use ncrs_ui_kit::theme::{size, spacing};
@@ -38,7 +39,6 @@ mod ui_tests {
         done, fixture, now, read, repo, summary, ui, with_worktree, Fixture, HOME,
     };
 
-    const WINDOW: Size = Size::new(1740.0, 1130.0);
     const FIRST_ROW_TOP: f32 =
         size::HEADER + spacing::HEAD_GAP + size::HEADER + size::COLUMN_HEADER + size::SECTION_HEAD;
     const NAMES: [&str; 60] = [
@@ -326,6 +326,27 @@ mod ui_tests {
         })));
         assert!(shows_text(&full.state, "cancels"));
         assert!(!shows_text(&full.state, "next button"));
+    }
+
+    #[test]
+    fn a_question_over_a_running_clone_names_its_keys() {
+        let mut fixture = crowded();
+        fixture.send(ui(Ui::CloneOpen));
+        fixture.send(ui(Ui::CloneUrlChanged(
+            "git@example.com:a/b.git".to_owned(),
+        )));
+        fixture.send(ui(Ui::CloneTargetPicked(std::env::temp_dir())));
+        fixture.send(ui(Ui::CloneRun));
+        assert!(fixture.state.clone_draft().unwrap().running);
+        assert!(!shows_text(&fixture.state, "cancels"));
+        let job = fixture.state.job;
+        fixture.send(done(Done::CredentialAsked(AskRequest {
+            id: 1,
+            job,
+            prompt: "Trust this server?".to_owned(),
+            kind: PromptKind::Confirm,
+        })));
+        assert!(shows_text(&fixture.state, "cancels"));
     }
 
     #[test]

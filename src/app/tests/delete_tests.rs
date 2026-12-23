@@ -346,19 +346,35 @@ async fn deleting_with_the_trash_open_does_not_touch_the_panel_behind_it() {
 }
 
 #[tokio::test]
-async fn the_file_hidden_by_the_trash_is_neither_copied_nor_mailed() {
+async fn no_command_reaches_the_file_hidden_by_the_trash() {
     let mut app = App::with_fixed_trash();
     let rows = &app.panels.left.entries;
     app.panels.left.selected = rows.iter().position(|row| !row.is_dir).unwrap();
-    let notice = app.notice.clone();
-    drop(app.update(Message::CopyToClipboard(ClipboardKind::Path)));
-    assert_eq!(app.notice, notice);
-    drop(app.send_by_mail());
-    assert_eq!(app.job_error, None);
+    let said = |shown: &App| (shown.notice.clone(), shown.job_error.clone());
+    let before = said(&app);
+    let hidden = app.commands_the_panel_refuses();
+    for action in [
+        KeyAction::CopyPath,
+        KeyAction::SendByMail,
+        KeyAction::View,
+        KeyAction::Edit,
+        KeyAction::NoteOnFile,
+        KeyAction::Rename,
+        KeyAction::HermesFileOnce,
+    ] {
+        assert!(hidden.contains(&action), "{action:?} is not offered");
+        drop(app.update(action.message()));
+        assert_eq!(said(&app), before, "{action:?}");
+    }
+
+    drop(app.update(Message::CopyToClipboard(ClipboardKind::Directory)));
+    assert_ne!(said(&app), before, "the status bar still names the folder");
+    app.notice = None;
+    assert_eq!(said(&app), before);
 
     app.ops.trash_view = None;
-    drop(app.update(Message::CopyToClipboard(ClipboardKind::Path)));
-    assert_ne!(app.notice, notice, "the same row, now in sight");
-    drop(app.send_by_mail());
-    assert!(app.job_error.is_some(), "no index to mail from");
+    let offered = app.commands_the_panel_refuses();
+    assert!(!offered.contains(&KeyAction::CopyPath));
+    drop(app.update(KeyAction::CopyPath.message()));
+    assert_ne!(said(&app), before, "the same row, now in sight");
 }

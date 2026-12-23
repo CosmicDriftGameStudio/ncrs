@@ -535,8 +535,8 @@ impl App {
         if panel.is_virtual() {
             return Task::none();
         }
-        let files: Vec<PathBuf> = self
-            .action_rows()
+        let files: Vec<PathBuf> = panel
+            .action_entries()
             .into_iter()
             .filter(|entry| !entry.is_dir && !entry.is_parent)
             .map(|entry| panel.path.join(&entry.name))
@@ -564,8 +564,8 @@ impl App {
         if panel.is_virtual() {
             return Task::none();
         }
-        let files: Vec<PathBuf> = self
-            .action_rows()
+        let files: Vec<PathBuf> = panel
+            .action_entries()
             .into_iter()
             .filter(|entry| !entry.is_dir && !entry.is_parent)
             .map(|entry| panel.path.join(&entry.name))
