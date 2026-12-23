@@ -1,18 +1,28 @@
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use ncrs_ui_kit::git_state::RunOutcome;
-use ncrs_ui_kit::marked_list::MarkedList;
+use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::list_model::Stop;
+use ncrs_ui_kit::page::list_page::ListPage;
+use ncrs_ui_kit::page::tab_stops::TabStops;
 use ncrs_ui_kit::repo_row::RunSummary;
+use ncrs_ui_kit::theme::size;
 
 use crate::bulk::{BulkAction, Outcome};
+use crate::credential::Credential;
 use crate::log::Log;
-use crate::rows::{self, Group, GroupKey, Row, RowKind, Shape};
+use crate::message::Message;
+use crate::panes::{tab_stops, Area, Split};
+use crate::rows::{self, Group, GroupKey, RepoStop, Row, RowKind, Shape};
 use crate::store::Store;
 use crate::summary::Reading;
+
+/// The id of the scrollable around the list.
+pub const LIST_ID: &str = "repos-list";
 
 /// What a bulk action applies to (G17): the marked repos, else the favourites,
 /// else the repository of one row.
@@ -113,20 +123,21 @@ impl Run {
     }
 }
 
+fn repo_stop(path: &Path) -> Stop<RepoStop> {
+    Stop::row(RepoStop::Row(path.to_path_buf()), 1, Some(false))
+}
+
 /// The tab.
 #[derive(Debug)]
 pub struct State {
     pub store: Store,
     pub file: Option<PathBuf>,
     pub readings: BTreeMap<PathBuf, Reading>,
-    pub marks: MarkedList<PathBuf>,
-    pub filter: String,
-    pub filter_focused: bool,
+    /// The cursor, the marks, the folded groups, the filter and the menu of the list.
+    pub page: ListPage<RepoStop, Message>,
     pub only_needing_action: bool,
     /// The worktrees of a repository stand under it; remembered in `[repos]`.
     pub show_worktrees: bool,
-    pub folded: BTreeSet<GroupKey>,
-    pub hovered: Option<PathBuf>,
     pub open_roots: Vec<PathBuf>,
     /// The flag of the scan that runs; none when none does.
     pub scanning: Option<Arc<AtomicBool>>,
@@ -137,27 +148,21 @@ pub struct State {
     /// When the reading of every repository was last started.
     pub refreshed_at: Option<SystemTime>,
     pub run: Option<Run>,
-    /// The menu is open for this row; for the bar when `None` inside.
-    pub menu: Option<PathBuf>,
-    /// The entry of the open menu the keys are on.
-    pub menu_cursor: usize,
     pub failure: Option<String>,
     pub clone: Option<crate::clone::CloneDraft>,
     /// The job number of this tab: the login questions of its pushes come back with it.
     pub job: u64,
     /// The login question git asks, shown as a dialog.
-    pub credential: Option<crate::credential::Credential>,
+    pub credential: Option<Credential>,
     /// Questions that came while another one was shown.
     pub waiting_credentials: Vec<ncrs_git::askpass::AskRequest>,
     pub cleanup: Option<crate::cleanup::Cleanup>,
-    /// How far down the list is scrolled, for placing the menu.
-    pub list_scroll: f32,
     /// The edges of the column head: the one dragged and the one under the pointer.
     pub split: ncrs_ui_kit::splitter::SplitState<ncrs_ui_kit::repo_row::RepoColumn>,
     /// The bars of the clean-up pane and the log: the one dragged and the one under the pointer.
     pub panes: ncrs_ui_kit::splitter::SplitState<crate::panes::Split>,
-    /// The bar that has the keys, reached with Tab.
-    pub bar: Option<crate::panes::Split>,
+    /// What has the keys: the list, the clean-up pane or a bar.
+    pub focus: TabStops<Area, Split>,
     /// Counts the openings of the clean-up pane.
     pub cleanup_generation: u64,
     /// Branches and worktrees each repository could lose, as of the last read.
@@ -171,13 +176,9 @@ impl State {
             store,
             file,
             readings: BTreeMap::new(),
-            marks: MarkedList::new(),
-            filter: String::new(),
-            filter_focused: false,
+            page: ListPage::new(LIST_ID, size::REPO_ROW),
             only_needing_action: false,
             show_worktrees: true,
-            folded: BTreeSet::new(),
-            hovered: None,
             open_roots: Vec::new(),
             scanning: None,
             scan_again: false,
@@ -185,8 +186,6 @@ impl State {
             reads_running: 0,
             refreshed_at: None,
             run: None,
-            menu: None,
-            menu_cursor: 0,
             failure: None,
             clone: None,
             job: ncrs_git::askpass::next_job(),
@@ -194,9 +193,8 @@ impl State {
             waiting_credentials: Vec::new(),
             cleanup: None,
             panes: ncrs_ui_kit::splitter::SplitState::default(),
-            bar: None,
+            focus: TabStops::new(Area::List),
             cleanup_generation: 0,
-            list_scroll: 0.0,
             split: ncrs_ui_kit::splitter::SplitState::default(),
             cleanable: BTreeMap::new(),
             stop: Arc::new(AtomicBool::new(false)),
@@ -216,11 +214,11 @@ impl State {
     }
 
     pub fn filter(&self) -> &str {
-        &self.filter
+        self.page.filter()
     }
 
-    pub const fn filter_focused(&self) -> bool {
-        self.filter_focused
+    pub fn filter_focused(&self) -> bool {
+        self.page.mode() == KeyMode::Field
     }
 
     pub const fn only_needing_action(&self) -> bool {
@@ -239,18 +237,38 @@ impl State {
         self.failure.as_deref()
     }
 
-    pub const fn menu_open(&self) -> bool {
-        self.menu.is_some()
+    pub fn menu_open(&self) -> bool {
+        self.page.mode() == KeyMode::Menu
     }
 
-    pub fn hovered(&self) -> Option<&Path> {
-        self.hovered.as_deref()
+    /// What the keys mean right now.
+    pub fn key_mode(&self) -> KeyMode {
+        let asks_to_delete = self
+            .cleanup
+            .as_ref()
+            .is_some_and(|cleanup| cleanup.question.is_some());
+        match &self.credential {
+            Some(login) if login.is_yes_or_no() => KeyMode::Question,
+            Some(_) => KeyMode::Text,
+            None if asks_to_delete => KeyMode::Question,
+            None if self.clone.is_some() => KeyMode::Text,
+            None => self.page.mode(),
+        }
     }
 
-    /// Whether the tab holds the keys of its own: the filter or the clone
-    /// dialog has the keyboard.
-    pub const fn takes_text(&self) -> bool {
-        self.clone.is_some() || self.filter_focused
+    /// Whether a field of the tab has the keyboard.
+    pub fn takes_text(&self) -> bool {
+        self.key_mode().takes_text()
+    }
+
+    /// The area or the bar the keys go to while no dialog, field or menu has them.
+    /// `area` shows its cursor: it has the keys, or gets them back from a bar.
+    pub fn is_area(&self, area: Area) -> bool {
+        self.focus.area(&tab_stops(self)) == area
+    }
+
+    pub fn has_keys(&self, area: Area) -> bool {
+        self.focus.has_keys(area, &tab_stops(self))
     }
 
     pub const fn clone_draft(&self) -> Option<&crate::clone::CloneDraft> {
@@ -258,19 +276,33 @@ impl State {
     }
 
     pub fn is_folded(&self, key: &GroupKey) -> bool {
-        self.folded.contains(key)
+        !self
+            .page
+            .list()
+            .is_open(&RepoStop::Group(key.clone()), true)
     }
 
     /// The groups as shown. A run does not change them; only after "only
     /// problems" were chosen are just the repos that went wrong left.
     pub fn groups(&self) -> Vec<Group> {
+        let mut groups = self.open_groups();
+        for group in &mut groups {
+            if self.is_folded(&group.key) {
+                group.open = false;
+                group.rows.clear();
+            }
+        }
+        groups
+    }
+
+    /// The same groups with every one of them open.
+    pub fn open_groups(&self) -> Vec<Group> {
         let shape = Shape {
             readings: &self.readings,
             open_roots: &self.open_roots,
-            filter: &self.filter,
+            filter: self.page.filter(),
             only_needing_action: self.only_needing_action,
             show_worktrees: self.show_worktrees,
-            folded: &self.folded,
         };
         let mut groups = rows::build(&self.store, &shape);
         if let Some(run) = self.run.as_ref().filter(|run| run.only_problems) {
@@ -291,26 +323,31 @@ impl State {
         groups
     }
 
-    /// Every row the cursor can stand on, top to bottom.
-    pub fn visible(&self) -> Vec<PathBuf> {
-        rows::visible_paths(&self.groups())
+    /// Where the keyboard stops now, top to bottom.
+    pub fn stops(&self) -> Vec<Stop<RepoStop>> {
+        rows::stops(&self.groups())
     }
 
+    /// The repository or the worktree under the cursor; none on the head of a group.
     pub fn cursor(&self) -> Option<PathBuf> {
-        self.marks.cursor(&self.visible()).cloned()
+        let stops = self.stops();
+        match &self.page.list().cursor(&stops)?.key {
+            RepoStop::Row(path) => Some(path.clone()),
+            RepoStop::Group(_) => None,
+        }
     }
 
     pub fn is_marked(&self, path: &Path) -> bool {
-        self.marks.is_marked(&path.to_path_buf())
+        self.page.list().is_on(&repo_stop(path)) == Some(true)
     }
 
-    /// The marked repositories, worktrees left out, in path order.
+    /// The marked repositories, worktrees left out, in path order; also those the filter or a
+    /// folded group hides.
     pub fn marked_repos(&self) -> Vec<PathBuf> {
-        self.marks
-            .marked()
-            .filter(|path| self.store.contains(path))
-            .cloned()
-            .collect()
+        let entries = self.store.repos.iter().map(|entry| entry.path.clone());
+        let mut marked: Vec<PathBuf> = entries.filter(|path| self.is_marked(path)).collect();
+        marked.sort();
+        marked
     }
 
     /// What a bulk action would run on: the marked repos, else the favourites,
@@ -352,7 +389,7 @@ impl State {
     }
 
     pub fn row(&self, path: &Path) -> Option<Row> {
-        self.groups()
+        self.open_groups()
             .into_iter()
             .flat_map(|group| group.rows)
             .find(|row| row.path == path)

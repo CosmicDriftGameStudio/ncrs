@@ -10,17 +10,18 @@
 
 mod common;
 
-use common::{fixture, read, summary, Fixture};
+use common::{bar, done, fixture, read, summary, ui, Fixture};
+use iced::keyboard::key::Named;
 use iced::Point;
 use ncrs_git::askpass::{AskRequest, PromptKind};
-use ncrs_repos::{Action, BulkAction, CleanupMessage, Message, Split};
+use ncrs_repos::{Action, BulkAction, CleanupMessage, Done, Message, Split, Ui};
 use ncrs_ui_kit::splitter::{Resized, SplitMessage};
 
 const NAMES: [&str; 3] = ["alpha", "bravo", "charlie"];
 
 fn with_cleanup() -> Fixture {
     let mut fixture = fixture(&NAMES, 2);
-    fixture.send(Message::Cleanup(CleanupMessage::Open));
+    fixture.send(ui(Ui::Cleanup(CleanupMessage::Open)));
     fixture
 }
 
@@ -29,7 +30,7 @@ fn with_run() -> Fixture {
     for name in NAMES {
         fixture.reading(name, read(summary(2, 0, 0)));
     }
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     fixture
 }
 
@@ -120,42 +121,43 @@ fn the_log_is_never_lower_than_its_line() {
 #[test]
 fn tab_reaches_the_bar_and_the_arrows_move_it() {
     let mut fixture = with_cleanup();
-    fixture.send(Message::SwitchFocus);
-    fixture.send(Message::SwitchFocus);
-    assert_eq!(fixture.state.bar, Some(Split::Cleanup));
-    let reported = resized(fixture.send(Message::Left));
+    fixture.press("tab");
+    fixture.press("tab");
+    assert_eq!(bar(&fixture.state), Some(Split::Cleanup));
+    let reported = resized(fixture.press("left"));
     assert_eq!(reported.size, Some(576));
     fixture.ctx.panes.cleanup = reported.size;
-    let reset = resized(fixture.send(Message::First));
+    let reset = resized(fixture.press("home"));
     assert_eq!(reset.size, None);
-    fixture.send(Message::Escape);
-    assert_eq!(fixture.state.bar, None);
+    fixture.press("esc");
+    assert_eq!(bar(&fixture.state), None);
 }
 
 #[test]
 fn shift_left_on_the_bar_takes_the_coarse_step() {
     let mut fixture = with_cleanup();
-    fixture.send(Message::SwitchFocus);
-    fixture.send(Message::SwitchFocus);
-    let reported = resized(fixture.send(Message::ExtendLeft));
+    fixture.press("tab");
+    fixture.press("tab");
+    let reported = resized(fixture.press("shift+left"));
     assert_eq!(reported.size, Some(624));
 }
 
 fn ask_login(fixture: &mut Fixture) {
-    fixture.send(Message::CredentialAsked(AskRequest {
+    let job = fixture.state.job;
+    fixture.send(done(Done::CredentialAsked(AskRequest {
         id: 1,
-        job: fixture.state.job,
+        job,
         prompt: "Username for 'https://example.invalid': ".to_owned(),
         kind: PromptKind::Text,
-    }));
+    })));
 }
 
 #[test]
 fn escape_closes_the_login_dialog_before_a_bar_with_the_keys_reacts() {
     let mut fixture = with_run();
-    fixture.state.bar = Some(Split::Log);
+    fixture.press("tab");
     ask_login(&mut fixture);
-    fixture.send(Message::Escape);
+    fixture.press("esc");
     assert!(fixture.state.credential.is_none());
 }
 
@@ -163,18 +165,18 @@ fn escape_closes_the_login_dialog_before_a_bar_with_the_keys_reacts() {
 fn tab_behind_the_login_dialog_gives_no_bar_the_keys() {
     let mut fixture = with_run();
     ask_login(&mut fixture);
-    fixture.send(Message::SwitchFocus);
-    assert_eq!(fixture.state.bar, None);
+    assert!(fixture.leaves_to_the_field(Named::Tab));
+    assert_eq!(bar(&fixture.state), None);
 }
 
 #[test]
 fn a_click_on_a_row_takes_the_keys_from_the_bar() {
     let mut fixture = with_run();
-    fixture.state.bar = Some(Split::Log);
-    fixture.send(Message::RowPressed(common::repo("alpha")));
-    assert_eq!(fixture.state.bar, None);
+    fixture.press("tab");
+    fixture.click("bravo");
+    assert_eq!(bar(&fixture.state), None);
     let before = fixture.state.cursor();
-    let actions = fixture.send(Message::Down);
+    let actions = fixture.press("down");
     assert_ne!(fixture.state.cursor(), before);
     assert!(actions.is_empty(), "the bar did not move: {actions:?}");
 }
@@ -182,27 +184,31 @@ fn a_click_on_a_row_takes_the_keys_from_the_bar() {
 #[test]
 fn a_button_of_the_action_bar_takes_the_keys_and_a_finished_step_does_not() {
     let mut fixture = with_run();
-    fixture.state.bar = Some(Split::Log);
-    fixture.send(Message::Tick);
-    assert_eq!(fixture.state.bar, Some(Split::Log));
-    fixture.send(Message::Bulk(BulkAction::Fetch));
-    assert_eq!(fixture.state.bar, None);
+    fixture.press("tab");
+    fixture.send(done(Done::Tick));
+    assert_eq!(bar(&fixture.state), Some(Split::Log));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+    assert_eq!(bar(&fixture.state), None);
 }
 
 #[test]
 fn list_keys_do_nothing_while_a_bar_has_the_keys() {
     let mut fixture = with_run();
-    fixture.state.bar = Some(Split::Log);
+    fixture.press("tab");
     let cursor = fixture.state.cursor();
     for key in [
-        Message::Enter,
-        Message::Mark,
-        Message::PageDown,
-        Message::Last,
+        "enter",
+        "space",
+        "pagedown",
+        "end",
+        "cmd+a",
+        "*",
+        "cmd+alt+f",
+        "menu",
     ] {
-        let actions = fixture.send(key);
-        assert!(actions.is_empty(), "{actions:?}");
+        let actions = fixture.press(key);
+        assert!(actions.is_empty(), "{key}: {actions:?}");
     }
     assert_eq!(fixture.state.cursor(), cursor);
-    assert_eq!(fixture.state.bar, Some(Split::Log));
+    assert_eq!(bar(&fixture.state), Some(Split::Log));
 }

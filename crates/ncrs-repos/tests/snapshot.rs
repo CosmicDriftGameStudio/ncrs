@@ -16,7 +16,7 @@ mod ui_tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use iced::Size;
+    use iced::{Point, Rectangle, Size};
     use iced_test::Simulator;
     use ncrs_git::{
         ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupRow,
@@ -24,15 +24,22 @@ mod ui_tests {
     };
     use ncrs_i18n::Language;
     use ncrs_repos::{
-        view, BulkAction, CleanupMessage, Executed, GroupKey, Message, Offer, Outcome, Pick,
-        Reading, ReposKeys, SavedPanes, Scan, SkipReason, Split, State, ViewCtx,
+        view, BulkAction, CleanupDone, CleanupMessage, Done, Executed, GroupKey, Line, Message,
+        Offer, Outcome, Pick, Reading, RepoStop, ReposKeys, SavedPanes, Scan, SkipReason, State,
+        Ui, ViewCtx,
     };
+    use ncrs_ui_kit::page::list_page::PageMessage;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
+    use ncrs_ui_kit::theme::{size, spacing};
 
-    use crate::common::{fixture, now, read, repo, summary, with_worktree, Fixture, HOME};
+    use crate::common::{
+        done, fixture, now, read, repo, summary, ui, with_worktree, Fixture, HOME,
+    };
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
+    const FIRST_ROW_TOP: f32 =
+        size::HEADER + spacing::HEAD_GAP + size::HEADER + size::COLUMN_HEADER + size::SECTION_HEAD;
     const NAMES: [&str; 60] = [
         "ncrs",
         "ncrs-web",
@@ -139,7 +146,6 @@ mod ui_tests {
             palette: &palette,
             window: WINDOW,
             keys: &keys,
-            keymap: &ncrs_config::keymap::Keymap::default(),
             home: Some(Path::new(HOME)),
             now: now(),
             actions_available: true,
@@ -193,7 +199,13 @@ mod ui_tests {
     #[test]
     fn repos_menu_opened_from_the_keyboard() {
         let mut fixture = crowded();
-        fixture.send(Message::OpenMenuKey);
+        fixture.press("menu");
+        // The place the page measures once it is on the screen.
+        let row = Rectangle::new(
+            Point::new(24.0, FIRST_ROW_TOP),
+            Size::new(1692.0, size::REPO_ROW),
+        );
+        fixture.page(PageMessage::MenuMeasured(Some(row)));
         assert!(matches_picture(
             &fixture.state,
             "tests/snapshots/repos-menu"
@@ -204,9 +216,10 @@ mod ui_tests {
     fn repos_list_marked_with_a_folded_group() {
         let mut fixture = crowded();
         for name in ["kumiko", "solon", "infra", "dotfiles"] {
-            fixture.send(Message::RowToggled(repo(name)));
+            fixture.tick(name);
         }
-        fixture.send(Message::GroupToggled(GroupKey::Favourites));
+        fixture.page(PageMessage::Folded(RepoStop::Group(GroupKey::Favourites)));
+        fixture.click("dotfiles");
         assert!(matches_picture(
             &fixture.state,
             "tests/snapshots/repos-list-marked"
@@ -217,9 +230,9 @@ mod ui_tests {
     fn repos_run_result() {
         let mut fixture = crowded();
         for name in NAMES.iter().take(22) {
-            fixture.send(Message::RowToggled(repo(name)));
+            fixture.tick(name);
         }
-        fixture.send(Message::Bulk(BulkAction::Both));
+        fixture.send(ui(Ui::Bulk(BulkAction::Both)));
         let targets = fixture.state.run().unwrap().targets().to_vec();
         for (index, path) in targets.into_iter().enumerate() {
             let outcome = match index % 6 {
@@ -238,14 +251,14 @@ mod ui_tests {
                     last_line: "fatal: unable to access the remote".to_owned(),
                 },
             };
-            fixture.send(Message::StepDone(
+            fixture.send(done(Done::StepDone(
                 path,
                 Box::new(Executed {
                     outcome,
                     ran: Vec::new(),
                     after: None,
                 }),
-            ));
+            )));
         }
         assert!(matches_picture(
             &fixture.state,
@@ -256,31 +269,31 @@ mod ui_tests {
     #[test]
     fn a_row_outside_the_run_shows_no_cleanable_number_while_a_result_is_open() {
         let mut fixture = crowded();
-        fixture.send(Message::CleanableRead(repo("ncrs-web"), Some(4242)));
+        fixture.send(done(Done::CleanableRead(repo("ncrs-web"), Some(4242))));
         assert!(shows_text(&fixture.state, "4242"));
 
-        fixture.send(Message::RowToggled(repo("ncrs")));
-        fixture.send(Message::Bulk(BulkAction::Fetch));
-        fixture.send(Message::StepDone(
+        fixture.tick("ncrs");
+        fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+        fixture.send(done(Done::StepDone(
             repo("ncrs"),
             Box::new(Executed {
                 outcome: Outcome::AlreadyCurrent,
                 ran: Vec::new(),
                 after: None,
             }),
-        ));
+        )));
         assert!(!shows_text(&fixture.state, "4242"));
 
-        fixture.send(Message::CloseResult);
+        fixture.send(ui(Ui::CloseResult));
         assert!(shows_text(&fixture.state, "4242"));
     }
 
     #[test]
     fn a_handle_with_the_keys_names_the_keys_that_move_it() {
         let mut fixture = crowded();
-        fixture.send(Message::RowToggled(repo("ncrs")));
-        fixture.send(Message::Bulk(BulkAction::Fetch));
-        fixture.state.bar = Some(Split::Log);
+        fixture.tick("ncrs");
+        fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+        fixture.press("tab");
         assert!(shows_text(
             &fixture.state,
             "↑↓ move the handle by 16 px · ⇧↑↓ by 64 px · Home standard size · Tab next area · Esc back to the list"
@@ -292,9 +305,9 @@ mod ui_tests {
         let mut fixture = crowded();
         fixture.ctx.settings.concurrency = 4;
         for name in NAMES.iter().take(12) {
-            fixture.send(Message::RowToggled(repo(name)));
+            fixture.tick(name);
         }
-        fixture.send(Message::Bulk(BulkAction::Fetch));
+        fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
         let first = fixture
             .state
             .run()
@@ -303,14 +316,14 @@ mod ui_tests {
             .first()
             .cloned()
             .unwrap();
-        fixture.send(Message::StepDone(
+        fixture.send(done(Done::StepDone(
             first,
             Box::new(Executed {
                 outcome: Outcome::Updated { behind: 2 },
                 ran: Vec::new(),
                 after: None,
             }),
-        ));
+        )));
         assert!(matches_picture(
             &fixture.state,
             "tests/snapshots/repos-run-progress"
@@ -371,9 +384,9 @@ mod ui_tests {
     fn cleanup_fixture() -> Fixture {
         let mut fixture = crowded();
         for name in CLEANED {
-            fixture.send(Message::RowToggled(repo(name)));
+            fixture.tick(name);
         }
-        fixture.send(Message::Cleanup(CleanupMessage::Open));
+        fixture.send(ui(Ui::Cleanup(CleanupMessage::Open)));
         fixture
     }
 
@@ -385,32 +398,43 @@ mod ui_tests {
     fn answer_reads(fixture: &mut Fixture, up_to: usize) {
         let generation = fixture.state.cleanup_generation;
         for (index, path) in pane_order(fixture).into_iter().enumerate().take(up_to) {
-            fixture.send(Message::Cleanup(CleanupMessage::Scanned(
+            fixture.send(Message::Done(Done::Cleanup(CleanupDone::Scanned(
                 generation,
                 path,
                 Box::new(Ok(offered(index))),
-            )));
+            ))));
         }
+    }
+
+    #[test]
+    fn enter_in_the_pane_shows_the_question_with_its_numbers() {
+        let mut fixture = cleanup_fixture();
+        answer_reads(&mut fixture, 6);
+        fixture.press("enter");
+        assert!(shows_text(&fixture.state, "Delete 48 in 6 repos?"));
+        fixture.press("esc");
+        assert!(!shows_text(&fixture.state, "Delete 48 in 6 repos?"));
     }
 
     #[test]
     fn repos_cleanup_ready_with_mixed_ticks() {
         let mut fixture = cleanup_fixture();
         answer_reads(&mut fixture, 6);
-        fixture.send(Message::Cleanup(CleanupMessage::ToggleGroup(repo(
-            "kumiko",
-        ))));
+        let tick = |line| Message::Pane(PageMessage::Ticked(line));
+        fixture.send(tick(Line::Group(repo("kumiko"))));
         let solon = pane_order(&fixture)
             .iter()
             .position(|path| *path == repo("solon"))
             .unwrap();
         for index in [1, 3] {
-            fixture.send(Message::Cleanup(CleanupMessage::Toggle(Pick {
+            fixture.send(tick(Line::Item(Pick {
                 repo: repo("solon"),
                 offer: Offer::Branch(format!("feature/step-{solon}-{index}")),
             })));
         }
-        fixture.send(Message::Cleanup(CleanupMessage::ToggleRemote));
+        let first = Line::Group(repo("blog"));
+        fixture.send(Message::Pane(PageMessage::Pressed(first)));
+        fixture.send(ui(Ui::Cleanup(CleanupMessage::ToggleRemote)));
         assert!(matches_picture(
             &fixture.state,
             "tests/snapshots/repos-cleanup-ready"
@@ -436,19 +460,19 @@ mod ui_tests {
     fn repos_log_dragged_high_shows_the_latest_lines() {
         let mut fixture = crowded();
         for name in NAMES.iter().take(10) {
-            fixture.send(Message::RowToggled(repo(name)));
+            fixture.tick(name);
         }
-        fixture.send(Message::Bulk(BulkAction::Both));
+        fixture.send(ui(Ui::Bulk(BulkAction::Both)));
         let targets = fixture.state.run().unwrap().targets().to_vec();
         for path in targets {
-            fixture.send(Message::StepDone(
+            fixture.send(done(Done::StepDone(
                 path,
                 Box::new(Executed {
                     outcome: Outcome::AlreadyCurrent,
                     ran: Vec::new(),
                     after: None,
                 }),
-            ));
+            )));
         }
         let panes = SavedPanes {
             log: Some(300),
@@ -475,7 +499,7 @@ mod ui_tests {
     fn repos_cleanup_result_with_one_error() {
         let mut fixture = cleanup_fixture();
         answer_reads(&mut fixture, 6);
-        fixture.send(Message::Enter);
+        fixture.press("enter tab enter");
         let generation = fixture.state.cleanup_generation;
         for (index, path) in pane_order(&fixture).into_iter().enumerate() {
             let rows = offered(index)
@@ -494,11 +518,11 @@ mod ui_tests {
                     },
                 })
                 .collect();
-            fixture.send(Message::Cleanup(CleanupMessage::Deleted(
+            fixture.send(Message::Done(Done::Cleanup(CleanupDone::Deleted(
                 generation,
                 path,
                 Box::new(Ok(CleanupReport { rows, undo: None })),
-            )));
+            ))));
         }
         assert!(matches_picture(
             &fixture.state,

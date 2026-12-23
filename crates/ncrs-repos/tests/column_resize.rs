@@ -121,7 +121,6 @@ mod running {
         let palette: &'static ncrs_ui_kit::palette::Palette =
             Box::leak(Box::new(ThemePreset::Cosmic.palette()));
         let keys: &'static ReposKeys = Box::leak(Box::new(ReposKeys::defaults_for(true)));
-        let keymap: &'static ncrs_config::keymap::Keymap = Box::leak(Box::default());
         let settings: &'static ReposSettings = Box::leak(Box::new(settings()));
         view(
             state,
@@ -132,7 +131,6 @@ mod running {
                 palette,
                 window: WINDOW,
                 keys,
-                keymap,
                 home: None,
                 now: common::now(),
                 actions_available: true,
@@ -160,7 +158,7 @@ mod running {
     async fn a_double_click_on_a_column_edge_resets_it_though_the_view_is_built_again_after_each_message(
     ) {
         let fixture = fixture(&["alpha", "beta"], 0);
-        let mut running = Running::new(fixture.state, WINDOW, the_view, the_update)
+        let mut running = Running::new(fixture.rig.state, WINDOW, the_view, the_update)
             .await
             .expect("the tiny-skia renderer");
         let hovered = |view: &Running| {

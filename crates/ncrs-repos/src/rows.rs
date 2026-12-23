@@ -1,8 +1,10 @@
 //! The list the tab shows: the repositories in their groups, each with the
 //! worktrees below it. Pure: the same inputs give the same rows.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+use ncrs_ui_kit::page::list_model::Stop;
 
 use crate::store::{Origin, Store};
 use crate::summary::Reading;
@@ -46,6 +48,31 @@ pub struct Group {
     pub rows: Vec<Row>,
 }
 
+/// Where the keyboard stops in the list.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RepoStop {
+    Group(GroupKey),
+    Row(PathBuf),
+}
+
+impl Row {
+    pub fn stop(&self) -> Stop<RepoStop> {
+        let has_box = (self.kind == RowKind::Repo).then_some(false);
+        Stop::row(RepoStop::Row(self.path.clone()), 1, has_box)
+    }
+}
+
+/// Every head and every row of the open groups, top to bottom.
+pub fn stops(groups: &[Group]) -> Vec<Stop<RepoStop>> {
+    let mut stops = Vec::new();
+    for group in groups {
+        let head = RepoStop::Group(group.key.clone());
+        stops.push(Stop::head(head, 0, group.open));
+        stops.extend(group.rows.iter().map(Row::stop));
+    }
+    stops
+}
+
 /// What shapes the list besides the repositories themselves.
 #[derive(Debug, Clone, Copy)]
 pub struct Shape<'a> {
@@ -55,7 +82,6 @@ pub struct Shape<'a> {
     pub only_needing_action: bool,
     /// The worktrees of a repository stand under it.
     pub show_worktrees: bool,
-    pub folded: &'a BTreeSet<GroupKey>,
 }
 
 /// The name of a repository: its folder.
@@ -110,7 +136,7 @@ fn matches_filter(path: &Path, filter: &str) -> bool {
         || path.to_string_lossy().to_lowercase().contains(&wanted)
 }
 
-/// Builds the groups, without the empty ones.
+/// Builds the groups, every one open, without the empty ones.
 pub fn build(store: &Store, shape: &Shape<'_>) -> Vec<Group> {
     let mut by_group: BTreeMap<GroupKey, Vec<&Path>> = BTreeMap::new();
     for entry in &store.repos {
@@ -139,22 +165,15 @@ pub fn build(store: &Store, shape: &Shape<'_>) -> Vec<Group> {
             if key != GroupKey::Favourites {
                 paths.sort_by_cached_key(|path| (name_of(path).to_lowercase(), path.to_path_buf()));
             }
-            let open = !shape.folded.contains(&key);
             let count = paths.len();
-            let rows = if open {
-                paths
-                    .into_iter()
-                    .flat_map(|path| {
-                        repo_with_worktrees(path, shape.readings, shape.show_worktrees)
-                    })
-                    .collect()
-            } else {
-                Vec::new()
-            };
+            let rows = paths
+                .into_iter()
+                .flat_map(|path| repo_with_worktrees(path, shape.readings, shape.show_worktrees))
+                .collect();
             Group {
                 key,
                 count,
-                open,
+                open: true,
                 rows,
             }
         })
@@ -190,14 +209,6 @@ fn repo_with_worktrees(
     rows
 }
 
-/// Every row of every open group, top to bottom: what the cursor walks over.
-pub fn visible_paths(groups: &[Group]) -> Vec<PathBuf> {
-    groups
-        .iter()
-        .flat_map(|group| group.rows.iter().map(|row| row.path.clone()))
-        .collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -222,19 +233,19 @@ mod tests {
         Reading::Read(Box::new(summary))
     }
 
-    fn shape<'a>(
-        readings: &'a BTreeMap<PathBuf, Reading>,
-        open_roots: &'a [PathBuf],
-        folded: &'a BTreeSet<GroupKey>,
-    ) -> Shape<'a> {
+    fn shape<'a>(readings: &'a BTreeMap<PathBuf, Reading>, open_roots: &'a [PathBuf]) -> Shape<'a> {
         Shape {
             readings,
             open_roots,
             filter: "",
             only_needing_action: false,
             show_worktrees: true,
-            folded,
         }
+    }
+
+    fn visible_paths(groups: &[Group]) -> Vec<PathBuf> {
+        let rows = groups.iter().flat_map(|group| &group.rows);
+        rows.map(|row| row.path.clone()).collect()
     }
 
     #[test]
@@ -249,8 +260,7 @@ mod tests {
         let mut readings = BTreeMap::new();
         readings.insert(PathBuf::from("/gone"), Reading::Gone);
         let open = [PathBuf::from("/code/open")];
-        let folded = BTreeSet::new();
-        let groups = build(&store, &shape(&readings, &open, &folded));
+        let groups = build(&store, &shape(&readings, &open));
         let keys: Vec<_> = groups.iter().map(|group| group.key.clone()).collect();
         assert_eq!(
             keys,
@@ -277,8 +287,7 @@ mod tests {
             ("/c/Gamma", Origin::Manual, None, false),
         ]);
         let readings = BTreeMap::new();
-        let folded = BTreeSet::new();
-        let groups = build(&store, &shape(&readings, &[], &folded));
+        let groups = build(&store, &shape(&readings, &[]));
         let names: Vec<_> = groups
             .iter()
             .flat_map(|group| group.rows.iter().map(|row| name_of(&row.path)))
@@ -294,8 +303,7 @@ mod tests {
             ("/c/mike", Origin::Manual, None, true),
         ]);
         let readings = BTreeMap::new();
-        let folded = BTreeSet::new();
-        let groups = build(&store, &shape(&readings, &[], &folded));
+        let groups = build(&store, &shape(&readings, &[]));
         let names: Vec<_> = groups
             .iter()
             .flat_map(|group| group.rows.iter().map(|row| name_of(&row.path)))
@@ -327,8 +335,7 @@ mod tests {
                 ..RepoSummary::default()
             }),
         );
-        let folded = BTreeSet::new();
-        let groups = build(&store, &shape(&readings, &[], &folded));
+        let groups = build(&store, &shape(&readings, &[]));
         let rows = &groups.first().unwrap().rows;
         assert_eq!(rows.len(), 2);
         assert_eq!(rows.first().unwrap().kind, RowKind::Repo);
@@ -344,8 +351,7 @@ mod tests {
             ("/work/api", Origin::Manual, None, false),
         ]);
         let readings = BTreeMap::new();
-        let folded = BTreeSet::new();
-        let mut asked = shape(&readings, &[], &folded);
+        let mut asked = shape(&readings, &[]);
         asked.filter = "NCR";
         assert_eq!(
             visible_paths(&build(&store, &asked)),
@@ -375,23 +381,12 @@ mod tests {
             }),
         );
         readings.insert(PathBuf::from("/a/gone"), Reading::Gone);
-        let folded = BTreeSet::new();
-        let mut asked = shape(&readings, &[], &folded);
+        let mut asked = shape(&readings, &[]);
         asked.only_needing_action = true;
         let paths = visible_paths(&build(&store, &asked));
         assert_eq!(
             paths,
             [PathBuf::from("/a/gone"), PathBuf::from("/a/behind")]
         );
-    }
-
-    #[test]
-    fn a_folded_group_keeps_its_count_and_loses_its_rows() {
-        let store = store_of(&[("/a/x", Origin::Manual, None, false)]);
-        let readings = BTreeMap::new();
-        let folded = BTreeSet::from([GroupKey::Added]);
-        let groups = build(&store, &shape(&readings, &[], &folded));
-        let group = groups.first().unwrap();
-        assert_eq!((group.count, group.open, group.rows.len()), (1, false, 0));
     }
 }

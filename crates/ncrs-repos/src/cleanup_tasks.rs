@@ -14,8 +14,8 @@ use ncrs_git::{
 };
 
 use crate::bulk::error_line;
-use crate::cleanup::{CleanupMessage, Scan};
-use crate::message::Message;
+use crate::cleanup::{CleanupDone, Scan};
+use crate::message::{Done, Message};
 
 /// The fetch of one repository in a clean-up scan must not hold the whole scan
 /// longer than this.
@@ -40,7 +40,7 @@ pub fn cleanable(path: PathBuf, stop: Arc<AtomicBool>) -> Task<Message> {
             .flatten();
             (path, count)
         },
-        |(root, count)| Message::CleanableRead(root, count),
+        |(root, count)| Message::Done(Done::CleanableRead(root, count)),
     )
 }
 
@@ -70,7 +70,11 @@ pub fn scan(generation: u64, path: PathBuf, stop: Arc<AtomicBool>) -> Task<Messa
             (path, result)
         },
         move |(root, result)| {
-            Message::Cleanup(CleanupMessage::Scanned(generation, root, Box::new(result)))
+            Message::Done(Done::Cleanup(CleanupDone::Scanned(
+                generation,
+                root,
+                Box::new(result),
+            )))
         },
     )
 }
@@ -143,7 +147,11 @@ pub fn delete(generation: u64, path: PathBuf, plan: CleanupPlan) -> Task<Message
             (path, result)
         },
         move |(root, result)| {
-            Message::Cleanup(CleanupMessage::Deleted(generation, root, Box::new(result)))
+            Message::Done(Done::Cleanup(CleanupDone::Deleted(
+                generation,
+                root,
+                Box::new(result),
+            )))
         },
     )
 }
@@ -165,7 +173,7 @@ pub fn undo(generation: u64, records: Vec<(PathBuf, UndoRecord)>) -> Task<Messag
             .await
             .unwrap_or_default()
         },
-        move |results| Message::Cleanup(CleanupMessage::Undone(generation, results)),
+        move |results| Message::Done(Done::Cleanup(CleanupDone::Undone(generation, results))),
     )
 }
 
