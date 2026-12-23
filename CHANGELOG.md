@@ -35,6 +35,8 @@ All notable changes to this project are documented here. The format follows
 - Git clean-up: the dialog stays open while it deletes, so the result is not lost.
   A server that does not answer ends the wait after five minutes.
 - Git tab: while a question is open, the status bar names the keys of the question.
+- Repos tab: "Retry failed" rests while the clean-up is open, so nothing pulls into
+  a repository that is just being cleaned up.
 - Repos tab: the folder of a deleted worktree leaves the list and does not come
   back as "not reachable".
 - Repos tab: a fetch says how far a branch is behind and no longer claims the

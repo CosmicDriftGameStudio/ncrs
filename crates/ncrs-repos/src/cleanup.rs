@@ -795,6 +795,7 @@ pub fn update(state: &mut State, message: CleanupMessage, ctx: &Ctx) -> Outcome 
         CleanupMessage::Ask => {
             if let Some(cleanup) = state.cleanup.as_mut() {
                 ask(cleanup);
+                return quiet(state.page.shut().map(Message::Page));
             }
         }
     }

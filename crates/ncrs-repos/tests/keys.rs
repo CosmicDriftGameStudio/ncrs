@@ -81,10 +81,10 @@ fn escape_takes_one_layer_for_each_press_and_closes_the_tab_last() {
         (false, "al")
     );
     assert!(fixture.press("esc").is_empty());
-    assert_eq!(fixture.state.filter(), "");
-    assert!(fixture.state.run().is_some());
-    assert!(fixture.press("esc").is_empty());
     assert!(fixture.state.run().is_none());
+    assert_eq!(fixture.state.filter(), "al");
+    assert!(fixture.press("esc").is_empty());
+    assert_eq!(fixture.state.filter(), "");
     assert_eq!(fixture.press("esc"), [Action::Closed]);
 }
 
@@ -101,15 +101,15 @@ fn tab_out_of_the_filter_goes_to_the_next_area() {
 }
 
 #[test]
-fn escape_closes_the_clean_up_pane_after_the_filter_and_before_the_tab() {
+fn escape_closes_the_clean_up_pane_before_the_filter_and_the_tab() {
     let mut fixture = fixture(&NAMES, 1);
     fixture.page(PageMessage::Typed("al".to_owned()));
     fixture.send(ui(Ui::Cleanup(CleanupMessage::Open)));
     assert!(fixture.press("esc").is_empty());
-    assert_eq!(fixture.state.filter(), "");
-    assert!(fixture.state.cleanup.is_some());
-    assert!(fixture.press("esc").is_empty());
     assert!(fixture.state.cleanup.is_none());
+    assert_eq!(fixture.state.filter(), "al");
+    assert!(fixture.press("esc").is_empty());
+    assert_eq!(fixture.state.filter(), "");
     assert_eq!(fixture.press("esc"), [Action::Closed]);
 }
 

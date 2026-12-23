@@ -265,16 +265,13 @@ fn scanned(state: &mut State, result: &ScanResult, ctx: &Ctx) -> Task<Message> {
 /// Escape with no dialog, menu or field open: one layer for each press. A run and a clean-up that
 /// are going stay, and the tab with them.
 fn escape(state: &mut State) -> Vec<Action> {
-    if !state.page.leaves(false) || cleanup::close(state) {
-        return Vec::new();
-    }
-    match state.run.as_ref().map(crate::state::Run::is_finished) {
-        Some(true) => {
-            state.run = None;
-            Vec::new()
-        }
-        Some(false) => Vec::new(),
-        None => vec![Action::Closed],
+    let closed_a_layer =
+        cleanup::close(state) || state.run.take_if(|run| run.is_finished()).is_some();
+    // A run that is going keeps the tab open.
+    if state.page.leaves(closed_a_layer) && state.run.is_none() {
+        vec![Action::Closed]
+    } else {
+        Vec::new()
     }
 }
 
@@ -482,7 +479,7 @@ fn ui(state: &mut State, incoming: Ui, ctx: &Ctx) -> Outcome {
     let mut task = Task::none();
     match message {
         Ui::AtCursor(_) | Ui::Bulk(_) | Ui::BulkOn(..) if state.credential.is_some() => {}
-        Ui::Bulk(_) | Ui::BulkOn(..) if state.cleanup.is_some() => {}
+        Ui::Bulk(_) | Ui::BulkOn(..) | Ui::RetryFailed if state.cleanup.is_some() => {}
         Ui::AtCursor(shortcut) => actions = at_cursor(state, shortcut, ctx),
         Ui::FavouriteClicked(path) => toggle_favourite(state, &path, ctx),
         Ui::RowRemoved(path) => remove(state, &path, ctx),
@@ -591,10 +588,13 @@ fn routed(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::Page(incoming) => list(state, incoming, ctx),
         Message::Pane(incoming) => {
-            if incoming.goes_to_the_list() {
+            let left_the_filter = if incoming.goes_to_the_list() {
                 state.focus.go_to(Area::Cleanup);
-            }
-            quiet(cleanup::pane(state, incoming))
+                state.page.shut().map(Message::Page)
+            } else {
+                Task::none()
+            };
+            quiet(left_the_filter.chain(cleanup::pane(state, incoming)))
         }
         Message::Split(incoming) => column_split(state, incoming, ctx),
         Message::PaneSplit(incoming) => pane_split(state, incoming, ctx),

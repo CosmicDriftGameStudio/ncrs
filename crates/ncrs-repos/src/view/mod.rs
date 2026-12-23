@@ -21,6 +21,7 @@ use ncrs_ui_kit::splitter::{handle, with_split_layer};
 use ncrs_ui_kit::theme::spacing;
 
 use crate::cleanup::{CleanupMessage, Phase};
+use crate::credential::Credential;
 use crate::ctx::ViewCtx;
 use crate::message::{Message, Ui};
 use crate::panes::{tab_stops, Area, Layout, Split};
@@ -143,7 +144,15 @@ fn area_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
 
 fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let bar = state.focus.bar(&tab_stops(state)).map(|(_, axis, _)| axis);
-    let over_the_list = keys_over_the_list(state.key_mode(), bar, ctx.lang);
+    let refuses = |login: &Credential| login.is_yes_or_no();
+    let over_the_list = if state.credential.as_ref().is_some_and(refuses) {
+        // Whether to trust a server is answered with the mouse; the keys only refuse.
+        let escape = ctx.lang.text(Msg::SpaceKeyNameEscape);
+        let keys = ["\u{21b5}", escape].map(|key| (key.to_owned(), Msg::SpaceKeyCancel));
+        Some(keys.to_vec())
+    } else {
+        keys_over_the_list(state.key_mode(), bar, ctx.lang)
+    };
     let running = state.run().filter(|run| !run.is_finished());
     let progress = running.map(|run| {
         fill_template(

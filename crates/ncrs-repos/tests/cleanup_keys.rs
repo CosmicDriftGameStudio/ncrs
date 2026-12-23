@@ -225,6 +225,20 @@ fn find_in_the_pane_goes_to_the_filter_of_the_list() {
 }
 
 #[test]
+fn the_mouse_in_the_pane_takes_the_keys_from_the_filter() {
+    let mut fixture = ready();
+    fixture.press("/");
+    let first = cursor(&fixture);
+    fixture.send(Message::Pane(PageMessage::Pressed(first)));
+    assert_eq!(fixture.state.key_mode(), KeyMode::List);
+    assert!(fixture.state.has_keys(Area::Cleanup));
+    fixture.press("/");
+    fixture.send(ui(Ui::Cleanup(CleanupMessage::Ask)));
+    fixture.press("esc");
+    assert_eq!(fixture.state.key_mode(), KeyMode::List);
+}
+
+#[test]
 fn a_shortcut_for_the_row_of_the_list_rests_while_the_pane_has_the_keys() {
     let mut fixture = ready();
     assert!(fixture.press("* cmd+alt+f").is_empty());
