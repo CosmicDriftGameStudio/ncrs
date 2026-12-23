@@ -22645,8 +22645,8 @@
       "de": "gestern {clock}"
     },
     {
-      "key": "monitor.cpu_mean_and_peak",
-      "context": "Tooltip of the CPU graph over an hour or a day, after the word CPU: average and highest use in that stretch of time, both in percent",
+      "key": "monitor.mean_and_peak",
+      "context": "Tooltip of a graph over an hour or a day: the average and the highest value in that stretch of time, each already with its unit (percent, bytes, rate or degrees)",
       "en": "average {mean}, peak {peak}",
       "de": "im Schnitt {mean}, Spitze {peak}"
     },
@@ -22961,6 +22961,12 @@
       "context": "In place of a value: the program is no longer running",
       "en": "ended",
       "de": "beendet"
+    },
+    {
+      "key": "monitor.system_note",
+      "context": "Faint text beside a program in the list of the System monitor that belongs to the operating system and has no further explanation",
+      "en": "System",
+      "de": "System"
     },
     {
       "key": "monitor.system_part",

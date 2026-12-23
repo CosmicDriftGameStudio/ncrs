@@ -162,9 +162,10 @@ impl<'a> Process<'a> {
             return note != ServiceNote::Explorer;
         }
         let program = self.task.program.as_deref();
-        if program
-            .is_some_and(|path| is_macos_system_path(path) || is_windows_core(path, self.task))
-        {
+        if program.is_some_and(|path| {
+            is_macos_system_path(path, cfg!(target_os = "macos"))
+                || is_windows_core(path, self.task)
+        }) {
             return true;
         }
         // macOS tells no path for many processes of other accounts.
@@ -310,7 +311,14 @@ fn is_in_system_folder(path: &Path, system_root: &str) -> bool {
         .and_then(|rest| rest.strip_prefix('/'))
     {
         // Every user may write there.
-        return !below.starts_with("temp/");
+        return ![
+            "temp/",
+            "tasks/",
+            "tracing/",
+            "system32/spool/drivers/color/",
+        ]
+        .iter()
+        .any(|open| below.starts_with(open));
     }
     root.split_once(':').is_some_and(|(drive, _)| {
         text.strip_prefix(drive)
@@ -348,10 +356,13 @@ fn is_run_by_the_system(task: &TaskRow) -> bool {
     }
 }
 
-fn is_macos_system_path(path: &Path) -> bool {
-    if ["/usr/libexec", "/usr/sbin", "/sbin"]
-        .iter()
-        .any(|folder| path.starts_with(folder))
+fn is_macos_system_path(path: &Path, macos: bool) -> bool {
+    // Only macOS keeps these to itself: elsewhere they hold the helpers that a
+    // user's own programs start.
+    if macos
+        && ["/usr/libexec", "/usr/sbin", "/sbin"]
+            .iter()
+            .any(|folder| path.starts_with(folder))
     {
         return true;
     }
@@ -626,18 +637,16 @@ fn leader_of(from: usize, processes: &[Process<'_>], by_pid: &HashMap<u32, usize
     chain.last().copied().unwrap_or(from)
 }
 
-fn shared_folders(
-    members: &[usize],
-    processes: &[Process<'_>],
+/// The folders of `works_in`, the most used first; the first entry is the
+/// leading process.
+pub fn shared_folders<'a>(
+    works_in: impl Iterator<Item = Option<&'a Path>>,
     home: Option<&Path>,
 ) -> Vec<PathBuf> {
     // Whether the leading process works there, then the count.
     let mut counts: HashMap<&Path, (bool, usize)> = HashMap::new();
-    for (rank, &member) in members.iter().enumerate() {
-        let Some(folder) = processes
-            .get(member)
-            .and_then(|process| process.task.folder.as_deref())
-        else {
+    for (rank, works_here) in works_in.enumerate() {
+        let Some(folder) = works_here else {
             continue;
         };
         let in_bundle = folder
@@ -794,7 +803,12 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
             let children = frequent_child(&name, &members, &processes, &by_pid, &program_of, index);
             let facts = ProgramFacts {
                 detail,
-                folders: shared_folders(&members, &processes, home),
+                folders: shared_folders(
+                    members
+                        .iter()
+                        .map(|&member| processes.get(member)?.task.folder.as_deref()),
+                    home,
+                ),
                 children,
                 service: leader.service.map(|(_, note)| note),
                 is_system,

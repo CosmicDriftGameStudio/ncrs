@@ -1,10 +1,10 @@
 //! The load of the system held against the number of cores: what waits for one.
 
-use crate::page::Span;
 use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_ui_kit::format::shown_name;
 use ncrs_ui_kit::history_graph::{Below, Heat, PeakName};
 
-use super::{busiest, column_middle, cpu_of, percent_scale, share_of, trimmed, Graph, Sheet};
+use super::{busiest, cpu_of, percent_scale, share_of, trimmed, Graph, Sheet};
 use crate::history::Metric;
 use crate::units::percent_or_dash;
 
@@ -124,26 +124,14 @@ impl Sheet<'_> {
             .cores
             .map(|cores| (cores, self.series(&frame, Metric::Waiting(cores), 0.0)));
         let mut graph = self.graph(&frame, up.clone(), |column, at| {
-            // The column is as high as its peak; over a long span the mean says more.
-            let peak = percent_or_dash(Some(Self::column_peak(&up, column)));
-            let value = if self.looking.span == Span::TenMinutes {
-                peak
-            } else {
-                fill_template(
-                    self.lang.text(Msg::MonitorCpuMeanAndPeak),
-                    &[
-                        ("{mean}", &percent_or_dash(Some(Self::mean(&up, column)))),
-                        ("{peak}", &peak),
-                    ],
-                )
-            };
+            let value = self.worded(&up, column, |value| percent_or_dash(Some(value)));
             let mut text = match busiest(&programs.at(at), cpu_of) {
-                Some((facts, _)) => format!("CPU {value}, {}", facts.name),
+                Some((facts, _)) => format!("CPU {value}, {}", shown_name(&facts.name)),
                 None => format!("CPU {value}"),
             };
-            let queued = waiting
-                .as_ref()
-                .and_then(|(_, series)| waiting_words(Self::mean(series, column), self.lang));
+            let queued = waiting.as_ref().and_then(|(_, series)| {
+                waiting_words(Self::column_peak(series, column), self.lang)
+            });
             if let Some(words) = queued {
                 text = format!("{text}, {words}");
             }
@@ -167,15 +155,10 @@ impl Sheet<'_> {
         });
         graph.scale = Some(percent_scale());
         graph.ticks = self.ticks(frame.window, frame.width);
-        graph.busy = (0..frame.count)
-            .map(|column| {
-                // The window ends past the present so that it moves by whole columns.
-                let at = column_middle(frame.window, frame.count, column).min(self.now);
-                self.busy
-                    .iter()
-                    .any(|span| (span.from..=span.to).contains(&at))
-            })
-            .collect();
+        graph.busy = self
+            .recording
+            .history
+            .busy_columns(frame.window, frame.count, &self.busy);
         graph.names = self
             .busy
             .iter()
@@ -186,7 +169,7 @@ impl Sheet<'_> {
                 Some(PeakName {
                     from: share_of(frame.window, span.from),
                     to: share_of(frame.window, span.to),
-                    text: facts.name.clone(),
+                    text: shown_name(&facts.name),
                 })
             })
             .collect();

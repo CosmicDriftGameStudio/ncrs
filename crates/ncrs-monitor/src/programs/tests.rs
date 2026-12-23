@@ -424,7 +424,20 @@ fn only_the_windows_folder_of_this_computer_is_the_systems() {
     ));
     assert!(inside("D:\\Program Files\\Windows Defender\\MsMpEng.exe"));
     assert!(!inside("D:\\Windows\\Temp\\svchost.exe"));
+    assert!(!inside("D:\\Windows\\Tasks\\svchost.exe"));
+    assert!(!inside("D:\\Windows\\Tracing\\svchost.exe"));
+    assert!(!inside(
+        "D:\\Windows\\System32\\spool\\drivers\\color\\svchost.exe"
+    ));
     assert!(!inside("C:\\Windows\\System32\\svchost.exe"));
     assert!(!inside("C:\\Program Files\\Windows Defender\\MsMpEng.exe"));
     assert!(!inside("D:\\Windowsold\\svchost.exe"));
+}
+
+#[test]
+fn only_macos_keeps_the_helper_folders_to_itself() {
+    for path in ["/usr/libexec/gvfsd", "/usr/sbin/tcpdump", "/sbin/agetty"] {
+        assert!(is_macos_system_path(Path::new(path), true), "{path}");
+        assert!(!is_macos_system_path(Path::new(path), false), "{path}");
+    }
 }

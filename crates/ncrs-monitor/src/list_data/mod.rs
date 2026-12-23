@@ -14,7 +14,8 @@ use crate::ending::{EndRequest, EndTarget};
 use crate::page::{ListKind, Looking, RowKey, SortKey};
 use crate::program_history::{Growth, Totals, UseMetric};
 use crate::programs::{
-    is_system_task, process_label, Program, ProgramFacts, ProgramKey, ProgramUse, ServiceNote,
+    is_system_task, process_label, shared_folders, Program, ProgramFacts, ProgramKey, ProgramUse,
+    ServiceNote,
 };
 use crate::recorder::Recording;
 use crate::snapshot::{TaskRow, TaskStatus};
@@ -404,14 +405,11 @@ impl<'a> Index<'a> {
                 program_of.insert(at, program);
             }
         }
-        let parent_of = |pid: &u32| {
-            let &at = by_pid.get(pid)?;
+        let listed = |pid| {
+            let &at = by_pid.get(&pid)?;
             tasks.get(at)?.parent
         };
-        let own_ancestors = std::iter::successors(parent_of(&own_pid), parent_of)
-            .take(MAX_ANCESTORS)
-            .filter(|&pid| pid != own_pid)
-            .collect();
+        let own_ancestors = ancestors(own_pid, listed, ncrs_os_probe::parent_pid);
         Self {
             own_ancestors,
             tasks,
@@ -442,9 +440,12 @@ impl<'a> Index<'a> {
         };
         // Parts of the system and processes of others are never signalled,
         // so the question does not count them.
-        let targets: Vec<EndTarget> = self
+        let ended: Vec<&TaskRow> = self
             .members(program)
             .filter(|task| !self.is_other_user(&task.user) && !is_system_task(task))
+            .collect();
+        let targets: Vec<EndTarget> = ended
+            .iter()
             .map(|task| EndTarget {
                 pid: task.pid,
                 start_time: task.start_time,
@@ -459,7 +460,8 @@ impl<'a> Index<'a> {
             Endable::Yes(EndRequest {
                 name: program.facts.name.clone(),
                 since: program.facts.start_time,
-                folders: program.facts.folders.clone(),
+                // The question names the home folder too, the list does not.
+                folders: shared_folders(ended.iter().map(|task| task.folder.as_deref()), None),
                 takes_ncrs_along: self.takes_ncrs_along(&targets),
                 targets,
             })
@@ -498,6 +500,20 @@ impl<'a> Index<'a> {
     fn is_other_user(&self, user: &str) -> bool {
         self.own_user.is_some_and(|own| own != user)
     }
+}
+
+/// The processes `own` was started from. `asked` fills the gaps of the list:
+/// it is called for this one chain only.
+fn ancestors(
+    own: u32,
+    listed: impl Fn(u32) -> Option<u32>,
+    asked: impl Fn(u32) -> Option<u32>,
+) -> HashSet<u32> {
+    let parent_of = |pid: &u32| listed(*pid).or_else(|| asked(*pid));
+    std::iter::successors(parent_of(&own), parent_of)
+        .take(MAX_ANCESTORS)
+        .filter(|&pid| pid != own)
+        .collect()
 }
 
 fn about_of(facts: &ProgramFacts) -> About {

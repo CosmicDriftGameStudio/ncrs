@@ -385,7 +385,12 @@ fn note(item: &ListRow, lang: Language) -> String {
             &[("{what}", lang.text(service.text()))],
         )),
         Some(service) => parts.push(lang.text(service.text()).to_owned()),
-        None => parts.extend(about.detail.clone()),
+        None => {
+            if about.is_system {
+                parts.push(lang.text(Msg::MonitorSystemNote).to_owned());
+            }
+            parts.extend(about.detail.clone());
+        }
     }
     parts.extend(about.zombies_left.map(|left| zombies_text(left, lang)));
     if let Some((first, rest)) = about.folders.split_first() {

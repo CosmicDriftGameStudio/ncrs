@@ -33,11 +33,20 @@ mod usage;
 mod volume;
 
 pub use machine::{core_kinds, memory_pressure, CoreKinds, Pressure};
+#[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+pub use platform::parent_pid;
 #[cfg(windows)]
 pub use platform::volume_serial_of;
 pub use processes::running_processes;
 pub use usage::{file_usage, FileUsage};
 pub use volume::{largest_file, volume_space};
+
+/// Only macOS keeps the parent of another account's process from the list of
+/// processes, and the App Store build may not ask.
+#[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
+pub fn parent_pid(_pid: u32) -> Option<u32> {
+    None
+}
 
 /// A process, by id and executable name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -158,6 +167,15 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         FolderUse::Free
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+    #[test]
+    fn the_own_parent_is_the_one_the_standard_library_tells() {
+        assert_eq!(
+            parent_pid(std::process::id()),
+            Some(std::os::unix::process::parent_id())
+        );
     }
 
     #[test]

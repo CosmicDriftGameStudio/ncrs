@@ -79,7 +79,7 @@ fn a_name_stands_over_the_load_it_caused() {
         }
     });
     let facts = ProgramFacts {
-        name: "cargo build".to_owned(),
+        name: "cargo\u{202e} build".to_owned(),
         detail: None,
         folders: Vec::new(),
         children: None,
@@ -104,7 +104,7 @@ fn a_name_stands_over_the_load_it_caused() {
     assert_eq!(names.len(), 1);
     assert!(names
         .iter()
-        .all(|name| name.text == "cargo build" && name.from > 0.4 && name.to > 0.99));
+        .all(|name| !name.text.contains('\u{202e}') && name.from > 0.4 && name.to > 0.99));
 }
 
 #[test]

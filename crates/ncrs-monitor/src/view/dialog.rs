@@ -1,6 +1,6 @@
 //! The question before a program is ended.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use iced::widget::column;
 use iced::Element;
@@ -39,10 +39,14 @@ const SIZE: DialogSize = if cfg!(target_os = "macos") {
 /// `~/code/ncrs` for a folder below the home folder.
 fn short_folder(folder: &Path) -> String {
     let below_home = std::env::home_dir().and_then(|home| {
-        folder
-            .strip_prefix(home)
-            .ok()
-            .map(|rest| Path::new("~").join(rest))
+        folder.strip_prefix(home).ok().map(|rest| {
+            // Joining nothing would leave a slash behind the tilde.
+            if rest.as_os_str().is_empty() {
+                PathBuf::from("~")
+            } else {
+                Path::new("~").join(rest)
+            }
+        })
     });
     below_home
         .as_deref()
@@ -165,6 +169,10 @@ pub fn dialog_view<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::list_data::{Endable, ListData};
+    use crate::page::Looking;
+    use crate::recorder::Recording;
+    use crate::snapshot::{Snapshot, TaskRow};
 
     #[test]
     fn a_name_cannot_break_or_turn_around_the_title() {
@@ -174,5 +182,38 @@ mod tests {
             "{shown}"
         );
         assert!(shown.contains("<U+202E>"), "{shown}");
+    }
+
+    #[test]
+    fn the_question_counts_the_home_folder_among_the_folders() {
+        let home = std::env::home_dir().unwrap();
+        let tasks = (0..5)
+            .map(|at| TaskRow {
+                pid: 100 + at,
+                start_time: u64::from(at),
+                name: "zsh".into(),
+                user: "anna".into(),
+                program: Some("/bin/zsh".into()),
+                folder: Some(if at < 4 { home.clone() } else { home.join("a") }),
+                ..TaskRow::default()
+            })
+            .collect();
+        let snapshot = Snapshot {
+            tasks,
+            ..Snapshot::default()
+        };
+        let recording = Recording::of(snapshot, Vec::new(), 100);
+        let list = ListData::collect(&recording, &Looking::default(), "", 100, Language::German);
+        let request = list.rows.iter().find_map(|row| match &row.end {
+            Endable::Yes(request) => Some(request.clone()),
+            _ => None,
+        });
+        let dialog = EndDialog {
+            request: request.unwrap(),
+            focus: EndFocus::Cancel,
+            asked_at: 100,
+        };
+        let sentence = facts(&dialog, Language::German);
+        assert!(sentence.contains(" in ~ und 1 weiteren."), "{sentence}");
     }
 }

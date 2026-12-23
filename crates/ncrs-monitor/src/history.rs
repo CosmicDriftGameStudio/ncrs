@@ -243,16 +243,33 @@ impl History {
     }
 
     pub fn columns(&self, metric: Metric, window: Window, count: usize) -> Vec<Option<Column>> {
+        column_series(self.points(metric, window), window, count, GAP_SECONDS)
+    }
+
+    /// Per column of the CPU graph whether its highest moment lies in one of
+    /// `spans`; a height that is also reached outside them does not count.
+    pub fn busy_columns(&self, window: Window, count: usize, spans: &[Window]) -> Vec<bool> {
+        let outside = self.points(Metric::Cpu, window).map(|(at, value)| {
+            let busy = spans.iter().any(|span| (span.from..=span.to).contains(&at));
+            // Lower than any measured value: it takes no part in the peak.
+            (at, if busy { -1.0 } else { value })
+        });
+        self.columns(Metric::Cpu, window, count)
+            .into_iter()
+            .zip(column_series(outside, window, count, GAP_SECONDS))
+            .map(|columns| matches!(columns, (Some(all), Some(rest)) if rest.peak < all.peak))
+            .collect()
+    }
+
+    fn points(&self, metric: Metric, window: Window) -> impl Iterator<Item = (u64, f32)> + '_ {
         let from = self
             .samples
             .partition_point(|sample| sample.at().saturating_add(GAP_SECONDS) < window.from);
-        let points = self
-            .samples
+        self.samples
             .iter()
             .skip(from)
             .map(|sample| sample.sample())
-            .filter_map(|sample| Some((sample.at, sample.value(metric)?)));
-        column_series(points, window, count, GAP_SECONDS)
+            .filter_map(move |sample| Some((sample.at, sample.value(metric)?)))
     }
 
     pub fn peak(&self, metric: Metric, window: Window) -> Option<(u64, f32)> {
@@ -515,5 +532,24 @@ mod tests {
             history.busy_spans(Window { from: 0, to: 200 }),
             [Window { from: 54, to: 124 }]
         );
+    }
+
+    #[test]
+    fn a_column_is_busy_when_its_highest_moment_is() {
+        // A build from 300 to 500 and a short spike at 800.
+        let history = filled((0..1000).step_by(2), |at| match at {
+            300..500 => 90.0,
+            800 => 99.0,
+            _ => 10.0,
+        });
+        let window = Window { from: 0, to: 1000 };
+        let spans = history.busy_spans(window);
+        let busy = history.busy_columns(window, 10, &spans);
+        assert_eq!(
+            busy,
+            [false, false, false, true, true, false, false, false, false, false]
+        );
+        // Columns of 500 s: the first peaks in the build, the second in the short spike.
+        assert_eq!(history.busy_columns(window, 2, &spans), [true, false]);
     }
 }

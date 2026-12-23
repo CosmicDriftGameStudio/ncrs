@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use ncrs_i18n::Language;
 
-use super::{shape_trail, Depth, Endable, ListData, ListRow};
+use super::{ancestors, shape_trail, Depth, Endable, ListData, ListRow};
 use crate::page::{ListKind, Looking, RowKey, SortKey, Span};
 use crate::program_history::UseMetric;
 use crate::programs::{Program, ProgramFacts, ProgramUse, ServiceNote};
@@ -394,7 +394,7 @@ fn the_question_counts_only_what_will_be_ended_and_knows_every_folder() {
         leader,
         helper,
         task(12, 10, "/opt/tool", "anna"),
-        task(13, 10, "/usr/sbin/tcpdump", "anna"),
+        task(13, 10, "/System/Library/CoreServices/tcpdump", "anna"),
         task(14, 10, "/opt/other", "ben"),
         task(15, 1, "/bin/zsh", "anna"),
         ncrs,
@@ -410,4 +410,17 @@ fn the_question_counts_only_what_will_be_ended_and_knows_every_folder() {
         panic!("{:?}", list.rows);
     };
     assert!(shell.takes_ncrs_along, "ncrs was started from this shell");
+}
+
+#[test]
+fn the_chain_goes_on_past_a_login_whose_parent_the_list_does_not_tell() {
+    // Terminal 10, login 11, zsh 12, ncrs 13.
+    let listed = |pid: u32| match pid {
+        13 => Some(12),
+        12 => Some(11),
+        10 => Some(1),
+        _ => None,
+    };
+    let chain = ancestors(13, listed, |pid| (pid == 11).then_some(10));
+    assert_eq!(chain, [12, 11, 10, 1].into_iter().collect());
 }

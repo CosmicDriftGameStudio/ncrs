@@ -363,7 +363,8 @@ mod tests {
     fn is_allowed_identical(msg: Msg) -> bool {
         matches!(
             msg,
-            Msg::ColumnName
+            Msg::MonitorSystemNote
+                | Msg::ColumnName
                 // Units and abbreviations that are the same in German.
                 | Msg::MonitorSpanTenMinutes
                 | Msg::MonitorSpanHour

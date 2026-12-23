@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_ui_kit::format::shown_name;
 use ncrs_ui_kit::format::with_decimal_mark;
 use ncrs_ui_kit::history_graph::{
     columns_in, Below, Cursor, GapLabel, PeakName, Scale, Series, Tick, SCALE_GUTTER,
@@ -412,22 +413,27 @@ impl Sheet<'_> {
         }
     }
 
-    fn mean(series: &Series, column: usize) -> f32 {
-        series
+    /// What the pointer says about a column: the value it is as high as, over a long span
+    /// after the mean of its stretch.
+    fn worded(&self, series: &Series, column: usize, word: impl Fn(f32) -> String) -> String {
+        let found = series
             .columns
             .get(column)
             .copied()
             .flatten()
-            .map_or(0.0, |found| found.mean)
+            .unwrap_or_default();
+        if self.looking.span == Span::TenMinutes {
+            return word(found.peak);
+        }
+        fill_template(
+            self.lang.text(Msg::MonitorMeanAndPeak),
+            &[("{mean}", &word(found.mean)), ("{peak}", &word(found.peak))],
+        )
     }
 
     fn column_peak(series: &Series, column: usize) -> f32 {
-        series
-            .columns
-            .get(column)
-            .copied()
-            .flatten()
-            .map_or(0.0, |found| found.peak)
+        let found = series.columns.get(column).copied().flatten();
+        found.map_or(0.0, |one| one.peak)
     }
 
     fn peak(&self, metric: Metric) -> Option<(u64, f32)> {
@@ -457,8 +463,8 @@ impl Sheet<'_> {
             &[("{total}", &wording::bytes(total, self.lang))],
         );
         let mut graph = self.graph(&frame, up.clone(), |column, _| {
-            let used = Self::mean(&up, column) as u64;
-            format!("{} {of}", wording::bytes(used, self.lang))
+            let used = self.worded(&up, column, |value| wording::bytes(value as u64, self.lang));
+            format!("{used} {of}")
         });
         let half = wording::bytes(total.div_euclid(2), self.lang);
         graph.scale = Some(Scale {
@@ -479,7 +485,8 @@ impl Sheet<'_> {
         let up = self.series(&frame, Metric::Pressure, 100.0);
         let title = self.lang.text(Msg::MonitorPressure);
         let mut graph = self.graph(&frame, up.clone(), |column, _| {
-            format!("{title} {}", percent_or_dash(Some(Self::mean(&up, column))))
+            let value = self.worded(&up, column, |value| percent_or_dash(Some(value)));
+            format!("{title} {value}")
         });
         graph.scale = Some(Scale {
             top: "100 %".to_owned(),
@@ -503,8 +510,8 @@ impl Sheet<'_> {
         let mut graph = self.graph(&frame, up.clone(), |column, _| {
             format!(
                 "\u{2193} {}  \u{2191} {}",
-                rate(Self::mean(&up, column)),
-                rate(Self::mean(&down, column))
+                self.worded(&up, column, rate),
+                self.worded(&down, column, rate)
             )
         });
         graph.down = Some(down);
@@ -525,8 +532,8 @@ impl Sheet<'_> {
             fill_template(
                 self.lang.text(Msg::MonitorDriveBoth),
                 &[
-                    ("{read}", &rate(Self::mean(&up, column))),
-                    ("{written}", &rate(Self::mean(&down, column))),
+                    ("{read}", &self.worded(&up, column, rate)),
+                    ("{written}", &self.worded(&down, column, rate)),
                 ],
             )
         });
@@ -554,7 +561,7 @@ impl Sheet<'_> {
             column.mean = (column.mean - floor).max(0.0);
             column.peak = (column.peak - floor).max(0.0);
         }
-        Some(self.graph(&frame, up, |column, _| word(Self::mean(&raw, column))))
+        Some(self.graph(&frame, up, |column, _| self.worded(&raw, column, &word)))
     }
 
     fn memory_short_at(&self, at: u64) -> bool {
@@ -586,7 +593,7 @@ impl Sheet<'_> {
     fn cpu_culprit(&self, at: u64) -> Option<Culprit> {
         let (facts, usage) = busiest(&self.recording.programs.at(at), cpu_of)?;
         Some(Culprit {
-            name: facts.name.clone(),
+            name: shown_name(&facts.name),
             is_system: facts.is_system,
             cpu: usage.cpu,
         })
@@ -598,7 +605,7 @@ impl Sheet<'_> {
         let (read, written) = program.map_or(total, |(_, usage)| (usage.read, usage.written));
         DriveUse {
             drive,
-            program: program.map(|(facts, _)| facts.name.clone()),
+            program: program.map(|(facts, _)| shown_name(&facts.name)),
             read,
             written,
         }
@@ -608,7 +615,7 @@ impl Sheet<'_> {
         let programs = self.recording.programs.at(self.now);
         let memory_short = sample.pressure_raised.then(|| {
             busiest(&programs, |usage| usage.memory)
-                .map(|(holder, usage)| (holder.name.clone(), usage.memory))
+                .map(|(holder, usage)| (shown_name(&holder.name), usage.memory))
         });
         let busy_for = self
             .busy

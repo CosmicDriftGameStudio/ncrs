@@ -4,6 +4,7 @@
 
 use std::ffi::{c_int, c_void};
 use std::fs;
+use std::mem::offset_of;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
@@ -65,6 +66,25 @@ fn path_from(buffer: &[u8], offset: usize) -> Option<PathBuf> {
     let length = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
     let text = raw.get(..length).filter(|text| !text.is_empty())?;
     Some(PathBuf::from(std::ffi::OsStr::from_bytes(text)))
+}
+
+/// The parent of one process, also of another account's, whose full record
+/// cannot be read (`login` between a terminal and its shell).
+pub fn parent_pid(pid: u32) -> Option<u32> {
+    let mut buffer = [u8::MIN; size_of::<libc::proc_bsdshortinfo>()];
+    let asked = c_int::try_from(pid).ok()?;
+    let got = pid_info(asked, libc::PROC_PIDT_SHORTBSDINFO, &mut buffer)?;
+    if got < buffer.len() {
+        return None;
+    }
+    let at = offset_of!(libc::proc_bsdshortinfo, pbsi_ppid);
+    let raw = buffer.get(at..at + size_of::<u32>())?;
+    // Every Mac stores the lowest byte first.
+    let parent = raw
+        .iter()
+        .rev()
+        .fold(0, |number, &byte| (number << 8) | u32::from(byte));
+    (parent > 0).then_some(parent)
 }
 
 fn all_pids() -> Vec<c_int> {
