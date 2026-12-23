@@ -51,6 +51,10 @@ impl Setup {
         let dir = tempfile::tempdir().unwrap();
         let root = canonical_path(dir.path()).unwrap();
         let index = Index::create_plain(&root.join("index.db")).unwrap();
+        index
+            .connection()
+            .execute_batch("PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY")
+            .unwrap();
         let bin = root.join("bin");
         fs::create_dir_all(&bin).unwrap();
         let mut setup = Self {

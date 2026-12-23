@@ -27,13 +27,9 @@ ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net"] }
 
-# The index the fixtures take their ids from lives in a temporary folder; only the
-# `test-support` feature brings it in.
-tempfile = { version = "3.27", optional = true }
-
 [features]
 # The fixtures of the tests of the app: the lists and pages the view tests start from.
-test-support = ["dep:tempfile", "ncrs-filing/test-support"]
+test-support = ["ncrs-filing/test-support"]
 
 [dev-dependencies]
 tempfile = "3.27"

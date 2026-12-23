@@ -65,6 +65,14 @@ impl DocumentId {
 }
 id_newtype!(SavedQueryId);
 
+impl SavedQueryId {
+    /// A saved query named by its number, for pictures and tests that have no
+    /// index.
+    pub fn from_number(number: i64) -> Self {
+        Self::new(number)
+    }
+}
+
 /// SHA-256 of the file content. The index stores it; hashing is not its job.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ContentHash(pub [u8; 32]);

@@ -1,8 +1,5 @@
 use crate::app::*;
 
-/// How long a confirmation stays in the status bar.
-const NOTICE_DURATION: std::time::Duration = std::time::Duration::from_secs(3);
-
 /// What a click on the "access blocked" error sends. Only macOS has a privacy
 /// settings page to open, and only there does the message exist. In the
 /// sandbox the click asks for access to the blocked folder instead, since Full
@@ -135,16 +132,16 @@ impl App {
         self.ops.open_prompt(prompt, side)
     }
 
-    /// Shows `text` in the status bar for [`NOTICE_DURATION`]. The timer carries
+    /// Shows `text` in the status bar for [`Delays::notice`]. The timer carries
     /// the generation, so it cannot clear a notice that came after it.
     pub(in crate::app) fn show_notice(&mut self, text: String) -> Task<Message> {
         self.notice_generation = self.notice_generation.wrapping_add(1);
         self.notice = Some(text);
         let generation = self.notice_generation;
-        Task::perform(
-            async { tokio::time::sleep(NOTICE_DURATION).await },
-            move |()| Message::NoticeExpired(generation),
-        )
+        let delay = self.delays.notice;
+        Task::perform(async move { tokio::time::sleep(delay).await }, move |()| {
+            Message::NoticeExpired(generation)
+        })
     }
 
     pub(in crate::app) fn dialog_button_count(&self) -> usize {

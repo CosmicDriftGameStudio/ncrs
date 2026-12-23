@@ -35,8 +35,8 @@ mod ui_tests {
     use ncrs_hermes_ui::{dialogs, page_content, Hermes, HermesPage, Message, ViewCtx};
     use ncrs_i18n::Language;
     use ncrs_index::{
-        Condition, ConditionKind, Index, Rule, RuleConditions, RuleId, RuleMail, RuleOrigin,
-        RuleSpec, RuleStage, TargetId,
+        Condition, ConditionKind, Rule, RuleConditions, RuleId, RuleMail, RuleOrigin, RuleSpec,
+        RuleStage, TargetId,
     };
     use ncrs_intake::{
         LocationTransfer, MailSortSource, OnNoText, OnSeveralTargets, SortSource, SortTarget,
@@ -153,12 +153,7 @@ mod ui_tests {
     }
 
     fn rule_ids(count: usize) -> Vec<RuleId> {
-        let dir = tempfile::TempDir::new().unwrap();
-        let mut index = Index::create_plain(&dir.path().join("index.db")).unwrap();
-        let spec = rule_spec("probe", vec![Condition::new(ConditionKind::Word, "probe")]);
-        std::iter::repeat_with(|| index.create_rule(&spec).unwrap())
-            .take(count)
-            .collect()
+        (1..).map(RuleId::from_number).take(count).collect()
     }
 
     fn rule_spec(name: &str, conditions: Vec<Condition>) -> RuleSpec {

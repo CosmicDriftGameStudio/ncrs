@@ -661,6 +661,12 @@ impl App {
         self
     }
 
+    /// Timers fire at once and no folder is watched, so a test only waits for work.
+    pub fn without_delays(mut self) -> Self {
+        self.delays = Delays::NONE;
+        self
+    }
+
     /// Replaces the folder picker, so a protocol run answers it without a dialog.
     pub fn with_folder_picker(mut self, pick: fn(&Path) -> Task<Option<PathBuf>>) -> Self {
         self.pick_folder = pick;

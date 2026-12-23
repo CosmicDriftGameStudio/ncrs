@@ -15,7 +15,7 @@ pub(in crate::app) fn board_index() -> (tempfile::TempDir, Index) {
     let mut index = Index::create_plain(&folder.path().join("index.db")).expect("an index");
     index
         .connection()
-        .execute_batch("PRAGMA synchronous = OFF")
+        .execute_batch("PRAGMA synchronous = OFF; PRAGMA journal_mode = MEMORY")
         .expect("a pragma");
     let transaction = index
         .connection()

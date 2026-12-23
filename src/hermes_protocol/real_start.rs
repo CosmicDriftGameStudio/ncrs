@@ -42,6 +42,12 @@ pub fn boot_with(
     if !text.contains("hermes") && !text.contains("filing") {
         std::fs::write(&config, format!("{text}\n[hermes]\nenabled = false\n")).unwrap();
     }
+    // The gentle default runs in the background class, which macOS starves while
+    // the other tests keep every core busy.
+    if text.contains("[modules.filing]\n") && !text.contains("load =") {
+        let brisk = "[modules.filing]\nload = \"balanced\"\n";
+        std::fs::write(&config, text.replacen("[modules.filing]\n", brisk, 1)).unwrap();
+    }
     let trash: Arc<dyn crate::fs::Trash> = Arc::new(crate::fs::JournaledTrash::new(
         data.join("journal.toml"),
         crate::fs::FolderBackend(trash_folder),
@@ -65,7 +71,8 @@ pub fn boot_with(
             let (app, task) = App::restored(environment, saved.clone());
             (
                 app.with_trash(Arc::clone(&trash))
-                    .with_folder_picker(picker),
+                    .with_folder_picker(picker)
+                    .without_delays(),
                 task,
             )
         },

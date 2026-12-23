@@ -871,6 +871,7 @@ mod dump {
 #[cfg(test)]
 mod unused_strings {
     use super::gen::{ALL, ALL_FUTURAMA_NAMES};
+    use std::collections::HashSet;
     use std::fs;
     use std::path::Path;
 
@@ -890,14 +891,18 @@ mod unused_strings {
         }
     }
 
-    /// True when `source` names `needle` and not a longer name that starts with it.
-    fn names(source: &str, needle: &str) -> bool {
-        source.match_indices(needle).any(|(at, _)| {
-            source[at + needle.len()..]
-                .chars()
-                .next()
-                .is_none_or(|next| !next.is_alphanumeric() && next != '_')
-        })
+    /// The whole identifiers that follow `path` anywhere in `source`.
+    fn named_after<'a>(source: &'a str, path: &str) -> HashSet<&'a str> {
+        source
+            .match_indices(path)
+            .map(|(at, _)| {
+                let rest = &source[at + path.len()..];
+                let end = rest
+                    .find(|next: char| !next.is_alphanumeric() && next != '_')
+                    .unwrap_or(rest.len());
+                &rest[..end]
+            })
+            .collect()
     }
 
     #[test]
@@ -907,15 +912,17 @@ mod unused_strings {
         for dir in ["src", "tests", "crates"] {
             collect_sources(&workspace.join(dir), &mut source);
         }
+        let messages = named_after(&source, "Msg::");
+        let futurama_names = named_after(&source, "FuturamaName::");
         let mut unused: Vec<String> = ALL
             .iter()
-            .filter(|msg| !names(&source, &format!("Msg::{msg:?}")))
+            .filter(|msg| !messages.contains(format!("{msg:?}").as_str()))
             .map(|msg| msg.key().to_owned())
             .collect();
         unused.extend(
             ALL_FUTURAMA_NAMES
                 .iter()
-                .filter(|name| !names(&source, &format!("FuturamaName::{name:?}")))
+                .filter(|name| !futurama_names.contains(format!("{name:?}").as_str()))
                 .map(|name| name.key().to_owned()),
         );
         assert!(
