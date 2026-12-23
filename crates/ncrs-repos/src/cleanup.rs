@@ -413,7 +413,7 @@ impl Cleanup {
         match self.reports.get(&item.pick.repo)? {
             Ok(report) => report
                 .result_of(&item.name, item.folder.as_deref(), item.remote.as_deref())
-                .map(|result| result.map(crate::bulk::error_line)),
+                .map(|result| result.map(ncrs_git::ActionError::line)),
             Err(reason) => Some(CleanupResult::Failed(reason.clone())),
         }
     }
@@ -647,8 +647,8 @@ fn undone(
                     }
                 }
                 cleanup.undos.retain(|(root, _)| *root != path);
-                // The branches are back, so nothing is missing on the server either. A worktree
-                // folder is not, and what failed has failed.
+                // The branches are back here; what went on the server or as a folder is not, which the
+                // question before the deletion said.
                 if let Some(Ok(report)) = cleanup.reports.get_mut(&path) {
                     report.rows.retain(|row| match &row.target {
                         CleanupTarget::Worktree(_) => true,

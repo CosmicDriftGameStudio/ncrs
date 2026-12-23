@@ -99,13 +99,31 @@ impl App {
     ) -> Task<Message> {
         let ctx = self.space_ctx();
         let Some(state) = self.space.as_mut() else {
-            return Task::none();
+            // The tab was closed while it deleted: what went is gone all the same.
+            return match message {
+                ncrs_space_view::Message::RunFinished(finished) => {
+                    self.worktrees_deleted(&finished.log)
+                }
+                _ => Task::none(),
+            };
         };
         let (task, actions) = ncrs_space_view::update(state, message, &ctx);
         let asked = actions
             .into_iter()
             .map(|action| self.run_space_action(action));
         Task::batch(std::iter::once(task.map(Message::Space)).chain(asked))
+    }
+
+    /// Most rows of a run are caches; only a folder the app knows as a repository is of interest.
+    fn worktrees_deleted(&mut self, log: &ncrs_space::RunLog) -> Task<Message> {
+        let listed = self.space_repos();
+        let gone = log.rows.iter().filter(|row| row.outcome.is_ok());
+        let known: Vec<PathBuf> = gone
+            .map(|row| &row.path)
+            .filter(|path| listed.contains(path) || self.git_tabs.id_of(path).is_some())
+            .cloned()
+            .collect();
+        Task::batch(known.into_iter().map(|path| self.worktree_removed(path)))
     }
 
     pub(in crate::app) fn run_space_action(&mut self, action: Ask) -> Task<Message> {
@@ -129,9 +147,7 @@ impl App {
             }
             Ask::RunDone(log) => {
                 self.space_progress = None;
-                let gone = log.rows.iter().filter(|row| row.outcome.is_ok());
-                let tasks = gone.map(|row| self.worktree_removed(row.path.clone()));
-                Task::batch(tasks.collect::<Vec<_>>())
+                self.worktrees_deleted(&log)
             }
             Ask::ClearJobProgress => {
                 self.space_progress = None;

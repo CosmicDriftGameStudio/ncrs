@@ -93,6 +93,43 @@ impl fmt::Display for ActionError {
 
 impl std::error::Error for ActionError {}
 
+impl ActionError {
+    /// The one line that says why, for a row or a log.
+    pub fn line(&self) -> String {
+        match self {
+            Self::AuthFailed { git_output, .. }
+            | Self::NetworkFailed { git_output }
+            | Self::NotFastForward { git_output }
+            | Self::Other { git_output } => telling_line(git_output),
+            other => telling_line(&other.to_string()),
+        }
+    }
+}
+
+/// The first `error:` or `fatal:` line of git's output, else its last line: after an error git adds
+/// hints and "Aborting". Of a refused push git itself only says that it failed, the server says why.
+fn telling_line(output: &str) -> String {
+    let lines = || {
+        output
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty())
+    };
+    let from_server = || {
+        let said = lines().filter_map(|line| line.strip_prefix("remote:"));
+        let reason = said.map(str::trim).rfind(|line| !line.is_empty())?;
+        Some(reason.strip_prefix("error:").unwrap_or(reason).trim())
+    };
+    let refusal = lines().find(|line| line.contains("[remote rejected]"));
+    let is_error = |line: &&str| line.starts_with("error:") || line.starts_with("fatal:");
+    refusal
+        .map(|line| from_server().unwrap_or(line))
+        .or_else(|| lines().find(is_error))
+        .or_else(|| lines().next_back())
+        .unwrap_or_default()
+        .to_owned()
+}
+
 const AUTH_MARKERS: &[&str] = &[
     "Authentication failed",
     "could not read Username",
@@ -199,6 +236,25 @@ mod tests {
             classify_sync_failure(output, "origin"),
             ActionError::AuthFailed { remote, .. } if remote == "origin"
         ));
+    }
+
+    #[test]
+    fn one_line_of_the_output_says_why() {
+        assert_eq!(telling_line("a\n b \n\n"), "b");
+        assert_eq!(telling_line(""), "");
+        assert_eq!(telling_line("error: no\nhint: x\nAborting"), "error: no");
+        let refused = " ! [remote rejected] old (deletion prohibited)";
+        let failed = "error: failed to push some refs to 'git://host/r.git'";
+        let with_reason =
+            format!("remote: error: denying ref deletion for refs/heads/old\n{refused}\n{failed}");
+        assert_eq!(
+            telling_line(&with_reason),
+            "denying ref deletion for refs/heads/old"
+        );
+        assert_eq!(
+            telling_line(&format!("{refused}\n{failed}")),
+            refused.trim()
+        );
     }
 
     #[test]

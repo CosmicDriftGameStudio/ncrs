@@ -224,19 +224,6 @@ pub struct Executed {
     pub after: Option<Reading>,
 }
 
-/// What the log shows of git's output, trimmed: its first `error:` or `fatal:`
-/// line, else its last line. After an error git adds hints and "Aborting".
-pub fn last_line(output: &str) -> String {
-    let mut lines = output.lines().map(str::trim);
-    let said = |line: &&str| line.starts_with("error:") || line.starts_with("fatal:");
-    lines
-        .clone()
-        .find(said)
-        .or_else(|| lines.rfind(|line| !line.is_empty()))
-        .unwrap_or_default()
-        .to_owned()
-}
-
 /// Sorts what git said into the result a row shows.
 pub fn outcome_of_error(error: &ActionError) -> Outcome {
     match error {
@@ -246,24 +233,9 @@ pub fn outcome_of_error(error: &ActionError) -> Outcome {
         ActionError::NotFastForward { .. } | ActionError::Rejected { .. } => {
             Outcome::Skipped(SkipReason::Diverged { ahead: 0 })
         }
-        ActionError::NetworkFailed { git_output } | ActionError::Other { git_output } => {
-            Outcome::Failed {
-                last_line: last_line(git_output),
-            }
-        }
         other => Outcome::Failed {
-            last_line: last_line(&other.to_string()),
+            last_line: other.line(),
         },
-    }
-}
-
-pub fn error_line(error: &ActionError) -> String {
-    match error {
-        ActionError::AuthFailed { git_output, .. }
-        | ActionError::NetworkFailed { git_output }
-        | ActionError::NotFastForward { git_output }
-        | ActionError::Other { git_output } => last_line(git_output),
-        other => last_line(&other.to_string()),
     }
 }
 
@@ -295,7 +267,7 @@ pub fn execute(
     let git = match Git::open_unattended(path) {
         Ok(git) => git,
         Err(error) => {
-            let line = error_line(&error);
+            let line = error.line();
             return finish(
                 outcome_of_error(&error),
                 vec![Ran {
@@ -333,7 +305,7 @@ pub fn execute(
             Err(error) => {
                 ran.push(Ran {
                     command: "git checkout <default>".to_owned(),
-                    result: error_line(&error),
+                    result: error.line(),
                 });
                 return finish(outcome_of_error(&error), ran);
             }
@@ -348,7 +320,7 @@ pub fn execute(
             Err(error) => {
                 ran.push(Ran {
                     command: "git fetch --prune --all".to_owned(),
-                    result: error_line(&error),
+                    result: error.line(),
                 });
                 return Executed {
                     after: switched.is_some().then(|| summary::read(path, stop)),
@@ -430,7 +402,7 @@ fn pull(git: &Git, behind: u32, switched: Option<(String, String)>, ran: &mut Ve
         Err(error) => {
             ran.push(Ran {
                 command,
-                result: error_line(&error),
+                result: error.line(),
             });
             outcome_of_error(&error)
         }
@@ -829,11 +801,5 @@ mod tests {
         assert!(!Outcome::Skipped(SkipReason::Worktree).is_problem());
         assert!(!Outcome::Updated { behind: 1 }.is_problem());
         assert!(!Outcome::AlreadyCurrent.is_problem());
-    }
-
-    #[test]
-    fn the_last_line_skips_blank_ones() {
-        assert_eq!(last_line("a\n b \n\n"), "b");
-        assert_eq!(last_line(""), "");
     }
 }

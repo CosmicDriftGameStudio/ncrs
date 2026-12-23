@@ -28,6 +28,8 @@ use ncrs_config::keymap::KeyAction;
 use ncrs_git::{DiffRow, FileDiff, RowKind};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::git_rows::{DiffSide, DiffTone};
+use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::status_keys::{keys_over_the_list, KeyHint};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::splitter::{handle, with_split_layer};
@@ -97,10 +99,20 @@ pub fn tab_title(state: &State, lang: Language) -> Option<String> {
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let hint = hint_line(state, ctx);
+    let over_the_page = keys_over_the_page(state, ctx.lang);
+    let keys: Option<Vec<(&str, &str)>> = over_the_page.as_ref().map(|hints| {
+        let shown = hints.iter();
+        shown
+            .map(|(key, does)| (key.as_str(), ctx.lang.text(*does)))
+            .collect()
+    });
+    let calm = keys
+        .as_deref()
+        .map_or(PageStatusLine::Hint(&hint), PageStatusLine::Keys);
     let line = state
         .problem
         .as_deref()
-        .map_or(PageStatusLine::Hint(&hint), PageStatusLine::Failure);
+        .map_or(calm, PageStatusLine::Failure);
     let loaded = state.log.as_ref().map(|log| {
         let commits = fill_template(
             ctx.lang.text(Msg::GitViewStatusLoaded),
@@ -358,6 +370,19 @@ pub(in crate::view) fn splitter_between<'a>(
         ctx.lang,
         ctx.palette,
     )
+}
+
+/// The keys of a question; none at all while a clean-up deletes.
+fn keys_over_the_page(state: &State, lang: Language) -> Option<Vec<KeyHint>> {
+    if crate::cleanup::is_deleting(state) {
+        return Some(Vec::new());
+    }
+    let asks = state
+        .actions
+        .dialog
+        .as_ref()
+        .is_some_and(Dialog::is_question);
+    keys_over_the_list(KeyMode::Question, None, lang).filter(|_| asks)
 }
 
 /// The keys of the focus; with the actions on, the keys of the actions too.
