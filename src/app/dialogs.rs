@@ -372,6 +372,15 @@ impl App {
             .is_some_and(|page| page.dialog_is_open())
         {
             HermesDialogKeys::Activity
+        } else if let Some(queries) = self
+            .hermes
+            .saved_queries
+            .as_ref()
+            .filter(|queries| queries.dialog_is_open())
+        {
+            HermesDialogKeys::Report {
+                editing: queries.edit_is_open(),
+            }
         } else if self.hermes.target_removal.is_some() {
             HermesDialogKeys::TargetRemoval
         } else if self.hermes.target_dialog.is_some() {

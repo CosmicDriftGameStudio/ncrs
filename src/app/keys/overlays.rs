@@ -354,11 +354,6 @@ pub(in crate::app) fn settings_key(
     if matches!(key.as_ref(), Key::Named(Named::Escape)) {
         return None;
     }
-    if facts.saved_query_edit {
-        if let Some(message) = ncrs_hermes_ui::keys::saved_query_edit_key(key, key_modifiers) {
-            return Some(message.into());
-        }
-    }
     if facts.tags_menu && key_modifiers.is_empty() {
         if let Some(message) = ncrs_hermes_ui::keys::tags_row_menu_key(key) {
             return Some(Message::from(message));
@@ -635,6 +630,13 @@ pub fn hermes_dialog_key(
             }
         }
         HermesDialogKeys::Activity => None,
+        HermesDialogKeys::Report { .. } if is_escape => {
+            Some(Message::Settings(SettingsMessage::Close))
+        }
+        HermesDialogKeys::Report { editing: true } => {
+            ncrs_hermes_ui::keys::saved_query_edit_key(key, key_modifiers).map(Message::from)
+        }
+        HermesDialogKeys::Report { editing: false } => None,
         // Closes the dialog on top, and keeps one that holds typed input.
         HermesDialogKeys::Rule => is_escape.then_some(Message::Settings(SettingsMessage::Close)),
     }

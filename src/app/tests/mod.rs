@@ -154,6 +154,8 @@ mod remote_panel_tests;
 mod repos_tests;
 #[cfg(test)]
 mod settings_folders_tests;
+#[cfg(test)]
+mod shortcut_typing_tests;
 mod space_tests;
 mod store_tests;
 #[cfg(test)]

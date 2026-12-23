@@ -10,7 +10,7 @@ use iced::{event, mouse, window, Point};
 use crate::messages::PanelMessage;
 use crate::messages::{
     CommandLineMessage, CommandPaletteMessage, KeyBindingsMessage, Message, PermissionsMessage,
-    QuickOpenMessage, SearchMessage, ThemeFetchMessage,
+    QuickOpenMessage, RemoteMessage, SearchMessage, ThemeFetchMessage,
 };
 use crate::transfer_dialog::TransferDialogMessage;
 
@@ -88,6 +88,9 @@ pub struct InputState {
     pub permissions_dialog: bool,
     /// The batch rename dialog is up: Escape closes it, Enter renames.
     pub batch_rename_dialog: bool,
+    /// A name or pattern prompt that is not busy, such as "Go to path".
+    pub prompt: bool,
+    pub connect_dialog: bool,
     /// The dialog of Hermes on top of everything: a captured Escape closes it
     /// as an uncaptured one does in the key routing.
     pub hermes_dialog: HermesDialogKeys,
@@ -142,6 +145,8 @@ impl InputState {
             return page_escape;
         }
         [
+            (self.prompt, Message::Ops(OpsMessage::PromptCancel)),
+            (self.connect_dialog, Message::Remote(RemoteMessage::Cancel)),
             (
                 self.command_line,
                 Message::CommandLine(CommandLineMessage::Leave),
@@ -204,6 +209,8 @@ impl InputState {
             || self.transfer_dialog
             || self.permissions_dialog
             || self.batch_rename_dialog
+            || self.prompt
+            || self.connect_dialog
             || self.hermes_dialog != HermesDialogKeys::Closed;
         if something_else_has_the_keys {
             return None;
@@ -599,7 +606,7 @@ mod tests {
     #[test]
     fn every_overlay_escape_closes_also_blocks_the_tap() {
         type OpenOverlay = fn(&mut InputState);
-        let overlays: [(&str, OpenOverlay); 17] = [
+        let overlays: [(&str, OpenOverlay); 19] = [
             ("monitor_filter", |input| {
                 input.page = Some(KeyPage::Monitor(MonitorKeyFacts {
                     filter: true,
@@ -618,6 +625,8 @@ mod tests {
             ("batch_rename_dialog", |input| {
                 input.batch_rename_dialog = true;
             }),
+            ("prompt", |input| input.prompt = true),
+            ("connect_dialog", |input| input.connect_dialog = true),
             ("hermes_dialog", |input| {
                 input.hermes_dialog = HermesDialogKeys::Source;
             }),

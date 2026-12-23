@@ -36,8 +36,6 @@ pub struct SettingsKeyFacts {
     pub activity_waits: bool,
     /// The activity page is on show: "/" filters it and Tab switches its view.
     pub activity_open: bool,
-    /// The dialog of a report is up: it has keys of its own for the hits.
-    pub saved_query_edit: bool,
     /// The read errors page is on show: R reads the file under the cursor again, ⌘C copies its
     /// message and Shift+Right opens every group.
     pub read_errors_open: bool,
@@ -136,11 +134,6 @@ impl App {
         SettingsKeyFacts {
             activity_waits: on_activity && ncrs_hermes_ui::enter_has_work(&self.hermes),
             activity_open: on_activity && self.hermes.activity.is_some(),
-            saved_query_edit: self
-                .hermes
-                .saved_queries
-                .as_ref()
-                .is_some_and(ncrs_hermes_ui::saved_queries::SavedQueries::edit_is_open),
             read_errors_open: hermes_page == Some(HermesPage::Inspection),
             tags_menu: tags.is_some_and(|page| page.row_menu().is_some()),
             backspace_resets_row: feature == SettingsFeature::Look

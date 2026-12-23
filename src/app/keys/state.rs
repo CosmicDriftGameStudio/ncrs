@@ -38,6 +38,8 @@ impl App {
         input.transfer_dialog = on_top(Modal::TransferDialog);
         input.permissions_dialog = on_top(Modal::Permissions);
         input.batch_rename_dialog = on_top(Modal::BatchRename);
+        input.prompt = on_top(Modal::Prompt) && !state.busy;
+        input.connect_dialog = on_top(Modal::Connect);
         input.hermes_dialog = if on_top(Modal::HermesDialog) {
             state.hermes_dialog
         } else {
