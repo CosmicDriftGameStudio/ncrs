@@ -60,6 +60,8 @@ pub struct ProgramFacts {
     /// Of the leading process, as is `start_time`.
     pub pid: u32,
     pub start_time: u64,
+    /// The oldest start time any member tells; 0 where none does.
+    pub known_since: u64,
 }
 
 impl ProgramFacts {
@@ -120,6 +122,14 @@ impl<'a> Process<'a> {
             bundle,
             service,
         }
+    }
+
+    /// Only starts another program, which is what the user sees running.
+    fn is_wrapper(&self) -> bool {
+        matches!(
+            self.name,
+            "lockf" | "env" | "nice" | "nohup" | "timeout" | "sudo" | "xargs" | "caffeinate"
+        )
     }
 
     fn is_zombie(&self) -> bool {
@@ -634,7 +644,56 @@ fn leader_of(from: usize, processes: &[Process<'_>], by_pid: &HashMap<u32, usize
         chain.push(above);
         current = parent;
     }
-    chain.last().copied().unwrap_or(from)
+    chain
+        .iter()
+        .rev()
+        .copied()
+        .find(|&one| !processes.get(one).is_some_and(Process::is_wrapper))
+        .unwrap_or(from)
+}
+
+/// Whether `from` is `launchd_sim` or was started below it: what runs on a
+/// simulated device counts to the Simulator, wherever its file lies.
+fn runs_on_a_simulator(
+    from: usize,
+    processes: &[Process<'_>],
+    by_pid: &HashMap<u32, usize>,
+) -> bool {
+    std::iter::successors(processes.get(from), |process| {
+        let above = process.task.parent.and_then(|pid| by_pid.get(&pid))?;
+        processes.get(*above)
+    })
+    .take(MAX_ANCESTORS)
+    .any(|process| process.name == "launchd_sim")
+}
+
+/// For each process the one that names it: a wrapper stands for the first
+/// program it started, everything else for itself.
+fn stand_ins(processes: &[Process<'_>], by_pid: &HashMap<u32, usize>) -> Vec<usize> {
+    let mut started: HashMap<usize, usize> = HashMap::new();
+    for (position, process) in processes.iter().enumerate() {
+        if process.is_zombie() {
+            continue;
+        }
+        if let Some(&above) = process.task.parent.and_then(|pid| by_pid.get(&pid)) {
+            started.entry(above).or_insert(position);
+        }
+    }
+    (0..processes.len())
+        .map(|position| {
+            let mut current = position;
+            for _ in 0..MAX_ANCESTORS {
+                if !processes.get(current).is_some_and(Process::is_wrapper) {
+                    return current;
+                }
+                let Some(&below) = started.get(&current) else {
+                    break;
+                };
+                current = below;
+            }
+            position
+        })
+        .collect()
 }
 
 /// The folders of `works_in`, the most used first; the first entry is the
@@ -702,12 +761,24 @@ pub fn group_programs(tasks: &[TaskRow], cores: usize) -> Vec<Program> {
 }
 
 fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<Program> {
-    let processes: Vec<Process<'_>> = tasks.iter().map(Process::new).collect();
+    let mut processes: Vec<Process<'_>> = tasks.iter().map(Process::new).collect();
     let by_pid: HashMap<u32, usize> = tasks
         .iter()
         .enumerate()
         .map(|(position, task)| (task.pid, position))
         .collect();
+    let simulated: Vec<bool> = (0..processes.len())
+        .map(|position| runs_on_a_simulator(position, &processes, &by_pid))
+        .collect();
+    for (process, _) in processes
+        .iter_mut()
+        .zip(simulated)
+        .filter(|(_, is_simulated)| *is_simulated)
+    {
+        process.bundle = Some(SIMULATOR.to_owned());
+        process.service = None;
+    }
+    let stand_in = stand_ins(&processes, &by_pid);
 
     let mut index_of_key: HashMap<ProgramKey, usize> = HashMap::new();
     let mut groups: Vec<(ProgramKey, Vec<usize>)> = Vec::new();
@@ -717,7 +788,8 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
             program_of.push(NO_PROGRAM);
             continue;
         }
-        let leader = leader_of(position, &processes, &by_pid);
+        let named = stand_in.get(position).copied().unwrap_or(position);
+        let leader = leader_of(named, &processes, &by_pid);
         let key = processes.get(leader).map_or_else(
             || ProgramKey {
                 name: String::new(),
@@ -757,18 +829,22 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
         .into_iter()
         .enumerate()
         .filter_map(|(index, (ProgramKey { name, is_system }, mut members))| {
+            let is_wrapper = |one: usize| processes.get(one).is_some_and(Process::is_wrapper);
             let age = |one: usize| {
                 processes
                     .get(one)
                     .map(|process| (process.task.start_time, process.task.pid))
             };
+            // A wrapper does not lead, so what it runs is the first below it.
             let is_leading = |one: usize| {
-                processes
+                let above = processes
                     .get(one)
                     .and_then(|process| process.task.parent)
-                    .and_then(|pid| by_pid.get(&pid))
-                    .and_then(|&above| program_of.get(above))
-                    != Some(&index)
+                    .and_then(|pid| by_pid.get(&pid));
+                !is_wrapper(one)
+                    && above.is_none_or(|&parent| {
+                        is_wrapper(parent) || program_of.get(parent) != Some(&index)
+                    })
             };
             let leading: Vec<usize> = members
                 .iter()
@@ -817,6 +893,13 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
                 program: leader.task.program.clone(),
                 pid: leader.task.pid,
                 start_time: leader.task.start_time,
+                known_since: members
+                    .iter()
+                    .filter_map(|&one| processes.get(one))
+                    .map(|process| process.task.start_time)
+                    .filter(|&start| start > 0)
+                    .min()
+                    .unwrap_or_default(),
                 name,
             };
             Some(Program {

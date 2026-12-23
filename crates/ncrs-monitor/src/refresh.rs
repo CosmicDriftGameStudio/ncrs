@@ -160,6 +160,8 @@ impl State {
             let facts = HeadFacts {
                 own_copy_rate: ctx.own_copy_rate,
                 drive_warn_from: self.space.warn_from_percent,
+                warn_drives: self.space.warn_drives.clone(),
+                home: self.space.home.clone(),
                 bits: self.settings.network_unit == NetworkUnit::Bits,
                 show_system_volumes: self.settings.system_volumes == Visibility::Show,
                 sandboxed: SANDBOXED,

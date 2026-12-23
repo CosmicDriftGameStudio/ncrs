@@ -289,10 +289,18 @@ fn a_drive_is_in_warning_from_the_threshold_of_the_settings() {
     let calm = state.head.drives.get(1).map(|drive| drive.level);
     state.set_space_facts(SpaceFacts {
         warn_from_percent: 60,
+        warn_drives: Some(vec!["T7 Fotos".to_owned()]),
         ..SpaceFacts::default()
     });
     state.show_recording(recorded(), &ctx());
     assert_ne!(state.head.drives.get(1).map(|drive| drive.level), calm);
+
+    let mut recording = recorded();
+    if let Some(image) = recording.drives.get_mut(1) {
+        image.read_only = true;
+    }
+    state.show_recording(recording, &ctx());
+    assert_eq!(state.head.drives.get(1).map(|drive| drive.level), calm);
 }
 
 #[test]

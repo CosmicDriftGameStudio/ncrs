@@ -1,3 +1,5 @@
+use ncrs_ui_kit::history_graph::fits_gutter;
+
 use super::*;
 use crate::snapshot::{CpuInfo, Snapshot};
 
@@ -47,6 +49,25 @@ fn a_scale_ends_at_the_next_round_number() {
 }
 
 #[test]
+fn every_text_of_a_scale_fits_beside_the_columns() {
+    for lang in [DE, Language::English] {
+        let memory = |bytes| wording::memory(bytes, lang);
+        let labels = [
+            lang.text(Msg::MonitorWaiting).to_owned(),
+            memory(48 << 30),
+            memory(512 << 30),
+            memory(1_000 << 20),
+            rate_scale(500_000_000, 'B', lang).top,
+            rate_scale(2_000_000_000, 'b', lang).top,
+            "100 %".to_owned(),
+        ];
+        for label in labels {
+            assert!(fits_gutter(&label), "{label} is cut off");
+        }
+    }
+}
+
+#[test]
 fn ticks_stand_at_full_local_times_and_end_with_now() {
     let recording = Recording::default();
     for (span, first) in [
@@ -90,6 +111,7 @@ fn a_name_stands_over_the_load_it_caused() {
         program: None,
         pid: 1,
         start_time: 0,
+        known_since: 0,
     };
     for at in (NOW - 600..=NOW).step_by(10) {
         let usage = ProgramUse {

@@ -33,10 +33,10 @@ mod usage;
 mod volume;
 
 pub use machine::{core_kinds, memory_pressure, CoreKinds, Pressure};
-#[cfg(all(target_os = "macos", not(feature = "sandbox")))]
-pub use platform::parent_pid;
 #[cfg(windows)]
 pub use platform::volume_serial_of;
+#[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+pub use platform::{parent_pid, unreaped};
 pub use processes::running_processes;
 pub use usage::{file_usage, FileUsage};
 pub use volume::{largest_file, volume_space};
@@ -46,6 +46,21 @@ pub use volume::{largest_file, volume_space};
 #[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
 pub fn parent_pid(_pid: u32) -> Option<u32> {
     None
+}
+
+/// Only macOS leaves ended processes out of the list it can be asked for, and
+/// the App Store build may not ask.
+#[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
+pub fn unreaped(_known: &std::collections::HashSet<u32>) -> Vec<Unreaped> {
+    Vec::new()
+}
+
+/// An ended process its parent has not collected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreaped {
+    pub pid: u32,
+    pub parent: u32,
+    pub name: String,
 }
 
 /// A process, by id and executable name.
@@ -176,6 +191,31 @@ mod tests {
             parent_pid(std::process::id()),
             Some(std::os::unix::process::parent_id())
         );
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+    #[test]
+    fn an_ended_child_is_listed_until_it_is_collected() {
+        let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+        let listed = || {
+            unreaped(&std::collections::HashSet::new())
+                .into_iter()
+                .find(|left| left.pid == child.id())
+        };
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let left = loop {
+            if let Some(left) = listed() {
+                break left;
+            }
+            assert!(Instant::now() < deadline, "the ended child never showed up");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(left.parent, std::process::id());
+        assert_eq!(left.name, "true");
+        child.wait().unwrap();
+        assert!(unreaped(&std::collections::HashSet::new())
+            .iter()
+            .all(|other| other.pid != child.id()));
     }
 
     #[test]

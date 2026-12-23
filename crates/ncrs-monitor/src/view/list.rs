@@ -1,6 +1,8 @@
 //! The program list: heading, switch and filter over a table whose columns
 //! follow the width.
 
+use std::path::Path;
+
 use iced::widget::{column, container, mouse_area, row, Space};
 use iced::{alignment, Color, Length, Size};
 
@@ -22,6 +24,7 @@ use crate::message::MonitorMessage;
 use crate::page::{ListKind, Looking, RowKey, SortKey, Span};
 use crate::program_history::Growth;
 use crate::state::State;
+use crate::units::DASH;
 use crate::wording;
 
 pub const FILTER_ID: &str = "monitor-filter";
@@ -280,13 +283,26 @@ fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> 
     let hint: Page<'a> = if narrow {
         Space::new().width(Length::Fill).into()
     } else {
-        ellipsis_line(
-            hint(looking, list, lang),
-            font_size::BODY,
-            ncrs_ui_kit::APP_FONT,
-            palette.dim_text,
-            CutAt::End,
-        )
+        let line = |content, font_size| {
+            ellipsis_line(
+                content,
+                font_size,
+                ncrs_ui_kit::APP_FONT,
+                palette.dim_text,
+                CutAt::End,
+            )
+        };
+        // Both together do not fit on one line beside the switch and the
+        // field, and a cut sentence says nothing.
+        match hint(looking, list, lang) {
+            (first, Some(second)) => column![
+                line(first, font_size::SMALL),
+                line(second, font_size::SMALL)
+            ]
+            .width(Length::Fill)
+            .into(),
+            (first, None) => line(first, font_size::BODY),
+        }
     };
     row![
         page_heading(lang.text(Msg::MonitorKindPrograms), palette),
@@ -299,7 +315,8 @@ fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> 
     .into()
 }
 
-fn hint(looking: &Looking, list: &ListData, lang: Language) -> String {
+/// What stands beside the switch, and what the list leaves out, if anything.
+fn hint(looking: &Looking, list: &ListData, lang: Language) -> (String, Option<String>) {
     let msg = if looking.at.is_some() {
         if looking.kind == ListKind::Programs {
             Msg::MonitorListPast
@@ -315,15 +332,25 @@ fn hint(looking: &Looking, list: &ListData, lang: Language) -> String {
             Msg::MonitorListHour
         }
     } else {
-        return fill_template(
+        let counts = fill_template(
             lang.text(Msg::MonitorListCounts),
             &[
                 ("{processes}", &list.processes.to_string()),
                 ("{programs}", &list.programs.to_string()),
             ],
         );
+        let Some(percent) = list.unlisted else {
+            return (counts, None);
+        };
+        let msg = if cfg!(target_os = "macos") {
+            Msg::MonitorUnlistedCpu
+        } else {
+            Msg::MonitorUnlistedCpuElsewhere
+        };
+        let unlisted = fill_template(lang.text(msg), &[("{percent}", &format!("{percent} %"))]);
+        return (counts, Some(unlisted));
     };
-    lang.text(msg).to_owned()
+    (lang.text(msg).to_owned(), None)
 }
 
 fn title(field: Field, looking: &Looking, width: f32, lang: Language) -> String {
@@ -393,15 +420,20 @@ fn note(item: &ListRow, lang: Language) -> String {
         }
     }
     parts.extend(about.zombies_left.map(|left| zombies_text(left, lang)));
-    if let Some((first, rest)) = about.folders.split_first() {
-        let home = std::env::home_dir().unwrap_or_default();
+    let home = std::env::home_dir().unwrap_or_default();
+    let mut telling = about
+        .folders
+        .iter()
+        .filter(|folder| !about.is_system && says_something(folder, &home));
+    if let Some(first) = telling.next() {
+        let rest = telling.count();
         let folder = home_relative(first, &home);
-        parts.push(if rest.is_empty() {
+        parts.push(if rest == 0 {
             fill_template(lang.text(Msg::MonitorInFolder), &[("{folder}", &folder)])
         } else {
             fill_template(
                 lang.text(Msg::MonitorInFoldersMore),
-                &[("{folders}", &folder), ("{count}", &rest.len().to_string())],
+                &[("{folders}", &folder), ("{count}", &rest.to_string())],
             )
         });
     }
@@ -410,6 +442,14 @@ fn note(item: &ListRow, lang: Language) -> String {
     }
     parts.extend(about.program.clone());
     shown_name(&parts.join(" · "))
+}
+
+/// Folders the system gives a program say nothing about what it works on.
+fn says_something(folder: &Path, home: &Path) -> bool {
+    !folder.starts_with(home.join("Library"))
+        && !["/System", "/private/tmp", "/private/var", "/tmp"]
+            .iter()
+            .any(|dull| folder.starts_with(dull))
 }
 
 /// A value that is nothing is drawn faint.
@@ -468,7 +508,7 @@ fn cell(
 ) -> TableCell {
     let sums = looking.shows_totals();
     let amount = |value: Option<u64>| match value {
-        Some(known) if sums => number(wording::bytes(known, lang), palette),
+        Some(known) if sums => number(wording::memory(known, lang), palette),
         Some(known) => number(wording::rate(known, false, lang), palette),
         None => TableCell::plain(String::new()),
     };
@@ -490,6 +530,7 @@ fn cell(
             Growth::New => faint_number(lang.text(Msg::MonitorGrewNew), palette),
             Growth::By(by) => number(wording::growth(by, lang), palette),
             Growth::Unchanged => number("0".to_owned(), palette),
+            Growth::Unknown => faint_number(DASH, palette),
         },
         Field::Cpu => item.cpu.map_or_else(
             || TableCell::plain(String::new()),
@@ -497,7 +538,7 @@ fn cell(
         ),
         Field::Memory => item.memory.map_or_else(
             || faint_number(lang.text(Msg::MonitorEnded), palette),
-            |memory| number(wording::bytes(memory, lang), palette),
+            |memory| number(wording::memory(memory, lang), palette),
         ),
         Field::Read => amount(item.read),
         Field::Written => amount(item.written),

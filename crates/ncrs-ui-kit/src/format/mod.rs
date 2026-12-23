@@ -13,8 +13,8 @@ pub use ncrs_index_types::{amount_digits, amount_text, MINOR_UNITS_PER_UNIT};
 
 mod short;
 pub use short::{
-    size_compact, size_compact_gb, stamp_as_of, stamp_dated_of, stamp_inline_of, stamp_short,
-    stamp_short_of,
+    size_compact, size_compact_binary, size_compact_gb, stamp_as_of, stamp_dated_of,
+    stamp_inline_of, stamp_short, stamp_short_of,
 };
 mod weekday;
 pub use weekday::{day_with_weekday, stamp_with_weekday, weekday_day_short_in};

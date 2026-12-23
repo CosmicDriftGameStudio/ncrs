@@ -15,8 +15,8 @@ fn offered(sandboxed: bool) -> impl Iterator<Item = (Msg, &'static str, MonitorM
         (Msg::MonitorCommandBack, "\u{2190}", M::LookBack(-1)),
         (Msg::MonitorCommandForward, "\u{2192}", M::LookBack(1)),
         (Msg::MonitorCommandPeak, "P", M::PreviousPeak),
-        (Msg::MonitorCommandCloser, "+", M::CloserSpan),
-        (Msg::MonitorCommandWider, "\u{2212}", M::WiderSpan),
+        (Msg::MonitorCommandCloser, "\u{2212}", M::CloserSpan),
+        (Msg::MonitorCommandWider, "+", M::WiderSpan),
     ];
     let programs = [
         (Msg::MonitorCommandCpu, "C", M::SortBy(SortKey::Cpu)),

@@ -441,3 +441,37 @@ fn only_macos_keeps_the_helper_folders_to_itself() {
         assert!(!is_macos_system_path(Path::new(path), false), "{path}");
     }
 }
+
+#[test]
+fn a_wrapper_gives_its_name_to_what_it_runs() {
+    let mut tasks = terminal_with_shell();
+    tasks.push(row(20, 12, "/usr/bin/lockf", "lockf /tmp/lock cargo test"));
+    tasks.push(row(21, 20, "/opt/cargo", "cargo test"));
+    tasks.push(row(22, 21, "/opt/rustc", "rustc"));
+    let programs = grouped(&tasks);
+    let cargo = named(&programs, "cargo test");
+    assert_eq!(cargo.facts.pid, 21);
+    assert_eq!(cargo.usage.processes, 3);
+
+    tasks.truncate(4);
+    named(&grouped(&tasks), "lockf");
+}
+
+#[test]
+fn what_runs_below_a_simulated_device_is_the_simulator() {
+    let programs = grouped(&[
+        row(30, 1, "launchd_sim", "launchd_sim"),
+        row(31, 30, "/Users/anna/device/Some.app/Some", "Some"),
+        row(32, 31, "/usr/libexec/logd", "logd"),
+    ]);
+    assert_eq!(programs.len(), 1, "{programs:#?}");
+    assert_eq!(named(&programs, SIMULATOR).usage.processes, 3);
+}
+
+#[test]
+fn a_start_that_is_not_told_does_not_date_the_group() {
+    let mut unknown = row(10, 1, "/opt/cargo", "cargo build");
+    unknown.start_time = 0;
+    let programs = grouped(&[unknown, row(11, 10, "/opt/rustc", "rustc")]);
+    assert_eq!(programs[0].facts.known_since, 11);
+}

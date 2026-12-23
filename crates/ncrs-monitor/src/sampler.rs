@@ -236,7 +236,7 @@ impl Sampler {
             look.at.saturating_duration_since(last.at)
         });
         let mut counters = HashMap::with_capacity(self.processes.processes().len());
-        let tasks: Vec<TaskRow> = self
+        let mut tasks: Vec<TaskRow> = self
             .processes
             .processes()
             .values()
@@ -300,6 +300,14 @@ impl Sampler {
                 }
             })
             .collect();
+        let listed: HashSet<u32> = tasks.iter().map(|task| task.pid).collect();
+        // No CPU use before the second measurement, as for every other row.
+        let idle = tasks.iter().any(|task| task.cpu.is_some()).then_some(0.0);
+        tasks.extend(
+            ncrs_os_probe::unreaped(&listed)
+                .into_iter()
+                .map(|left| ended_task(left, idle)),
+        );
         self.counters = counters;
         let counts = cfg!(not(windows)).then(|| TaskCounts {
             total: tasks.len(),
@@ -429,7 +437,8 @@ impl DriveProbe for SystemDrives {
             #[cfg(not(target_os = "macos"))]
             let device = disk.name().to_string_lossy().into_owned();
             rows.push(DriveRow {
-                name: disk.mount_point().display().to_string(),
+                name: volume_name(disk),
+                read_only: disk.is_read_only(),
                 mount: disk.mount_point().to_path_buf(),
                 is_system_volume: is_system_volume(disk.mount_point(), &file_system),
                 file_system,
@@ -443,6 +452,48 @@ impl DriveProbe for SystemDrives {
             });
         }
         rows
+    }
+}
+
+/// The name the Finder gives the volume.
+#[cfg(target_os = "macos")]
+fn volume_name(disk: &sysinfo::Disk) -> String {
+    let name = disk.name().to_string_lossy();
+    if name.is_empty() {
+        disk.mount_point().display().to_string()
+    } else {
+        name.into_owned()
+    }
+}
+
+/// Elsewhere the system names the device, so the folder it is mounted on has
+/// to do.
+#[cfg(not(target_os = "macos"))]
+fn volume_name(disk: &sysinfo::Disk) -> String {
+    let mount = disk.mount_point();
+    match mount.file_name() {
+        Some(name) => name.to_string_lossy().into_owned(),
+        None => mount.display().to_string(),
+    }
+}
+
+/// Nothing is left of an ended process but whose it is.
+fn ended_task(left: ncrs_os_probe::Unreaped, cpu: Option<f32>) -> TaskRow {
+    TaskRow {
+        pid: left.pid,
+        start_time: 0,
+        user: String::new(),
+        cpu,
+        resident: 0,
+        cpu_seconds: 0,
+        status: Some(TaskStatus::Zombie),
+        command: left.name.clone(),
+        program: None,
+        parent: Some(left.parent),
+        folder: None,
+        read_per_second: None,
+        written_per_second: None,
+        name: left.name,
     }
 }
 
@@ -460,7 +511,8 @@ mod tests {
         let (tasks, _) = sampler.tasks();
         assert!(basics.cpu.percent.is_some());
         assert_eq!(basics.cpu.per_core.len(), basics.cpu.cores);
-        assert!(tasks.iter().all(|task| task.cpu.is_some()));
+        let without: Vec<_> = tasks.iter().filter(|task| task.cpu.is_none()).collect();
+        assert!(without.is_empty(), "{without:?}");
         assert!(basics.memory.total > 0);
         assert_eq!(basics.memory.free, basics.memory.total - basics.memory.used);
         // The App Store sandbox lists no processes, not even the own one.

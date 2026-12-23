@@ -224,6 +224,7 @@ pub fn drive(name: &str, mount: &str, total: u64, free: u64) -> DriveRow {
         read_per_second: Some(0),
         written_per_second: Some(0),
         is_system_volume: false,
+        read_only: false,
         device: name.to_owned(),
     }
 }
@@ -445,6 +446,7 @@ fn opened_on(recording: Recording, window: Size) -> State {
         warn_from_percent: 90,
         home: Some(home()),
         key: "\u{2325}\u{2318}P".to_owned(),
+        warn_drives: None,
     });
     let _ = update(&mut state, MonitorMessage::Toggle, &ctx(window));
     state.show_recording(recording, &ctx(window));

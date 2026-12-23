@@ -22855,6 +22855,18 @@
       "de": "{processes} Prozesse in {programs} Programmen"
     },
     {
+      "key": "monitor.unlisted_cpu",
+      "context": "Beside the number of processes, macOS only: share of the processor used by system processes the system gives no details of. Placeholder is like 21 %.",
+      "en": "another {percent} in system processes macOS does not break down",
+      "de": "weitere {percent} bei Systemprozessen, die macOS nicht aufschlüsselt"
+    },
+    {
+      "key": "monitor.unlisted_cpu_elsewhere",
+      "context": "Beside the number of processes on Linux and Windows: share of the processor no listed process accounts for. Placeholder is like 21 %.",
+      "en": "another {percent} not accounted for by any process",
+      "de": "weitere {percent} ohne zugehörigen Prozess"
+    },
+    {
       "key": "monitor.list_hour",
       "context": "Beside the list heading when the figures are sums over the last hour",
       "en": "Use in the last hour, without very small programs",

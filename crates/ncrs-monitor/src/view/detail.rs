@@ -142,6 +142,8 @@ fn actions<'a>(detail: &Detail, lang: Language, palette: &Palette) -> Page<'a> {
 /// `running since 14:25 · 14 processes · user anna`.
 fn about(detail: &Detail, now: u64, lang: Language) -> Vec<String> {
     let life = match detail.life {
+        // Unknown, as for some processes of the system.
+        Life::Running { since: 0 } | Life::Runs { since: 0, .. } => String::new(),
         Life::Running { since } => fill_template(
             lang.text(Msg::MonitorDetailSince),
             &[("{since}", &wording::since(since, now, lang))],
@@ -168,6 +170,7 @@ fn about(detail: &Detail, now: u64, lang: Language) -> Vec<String> {
         )
     };
     let mut parts = vec![life, processes];
+    parts.retain(|part| !part.is_empty());
     if let Some(user) = &detail.user {
         parts.push(fill_template(
             lang.text(Msg::MonitorDetailUser),
@@ -221,7 +224,7 @@ fn sums(detail: &Detail, looking: &Looking, lang: Language) -> String {
         ),
     };
     let amount = |bytes: u64| {
-        let text = wording::bytes(bytes, lang);
+        let text = wording::memory(bytes, lang);
         if text == "0" {
             lang.text(Msg::MonitorDetailNothing).to_owned()
         } else {
@@ -364,11 +367,11 @@ fn cpu_curve<'a>(detail: &Detail, state: &State, lang: Language, palette: &Palet
 fn memory_curve<'a>(detail: &Detail, state: &State, lang: Language, palette: &Palette) -> Page<'a> {
     let value = detail.memory_now.map_or_else(
         || lang.text(Msg::MonitorEnded).to_owned(),
-        |memory| wording::bytes(memory, lang),
+        |memory| wording::memory(memory, lang),
     );
     let growth = match detail.growth {
         Growth::By(by) => wording::growth(by, lang),
-        Growth::New | Growth::Unchanged => String::new(),
+        Growth::New | Growth::Unchanged | Growth::Unknown => String::new(),
     };
     let head = row![
         page_line(
@@ -384,7 +387,7 @@ fn memory_curve<'a>(detail: &Detail, state: &State, lang: Language, palette: &Pa
         head.into(),
         &detail.memory,
         detail.memory_max,
-        wording::bytes(detail.memory_max as u64, lang),
+        wording::memory(detail.memory_max as u64, lang),
         state,
         palette,
     )

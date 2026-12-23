@@ -145,7 +145,7 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
     let lead = if let Some(largest) = &seen.memory_short {
         match largest {
             Some((name, size)) => {
-                let held = wording::bytes(*size, lang);
+                let held = wording::memory(*size, lang);
                 parts.push(VerdictPart::Strong(name.clone()));
                 parts.push(VerdictPart::Text(filled(
                     Msg::MonitorVerdictMemoryBy,

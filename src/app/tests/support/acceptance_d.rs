@@ -453,6 +453,7 @@ fn drive(
         read_per_second: Some(read),
         written_per_second: Some(written),
         is_system_volume: false,
+        read_only: false,
         device: name.to_owned(),
     }
 }

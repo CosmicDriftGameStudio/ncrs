@@ -64,6 +64,7 @@ fn recording(fakes: &[Fake]) -> Recording {
                 program: None,
                 pid: leader,
                 start_time: program.start,
+                known_since: program.start,
             },
             usage: ProgramUse {
                 cpu: program.cpu,
@@ -181,7 +182,7 @@ fn growth_puts_growing_first_then_new_then_unchanged() {
         fake("large", 0.0, 9_000 * MB),
         fake("node", 0.0, 100 * MB),
         Fake {
-            start: NOW - 60,
+            start: NOW - 1,
             ..fake("fresh", 0.0, 6_000 * MB)
         },
     ]);

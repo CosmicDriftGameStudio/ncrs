@@ -2,13 +2,14 @@
 //! plain bytes or the `libc` structs; the kernel fills them and the path is read
 //! from the known offset. Processes of other users refuse and are skipped.
 
+use std::collections::HashSet;
 use std::ffi::{c_int, c_void};
 use std::fs;
 use std::mem::offset_of;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
-use crate::{FolderUse, Holder, UnknownWhy};
+use crate::{FolderUse, Holder, UnknownWhy, Unreaped};
 
 /// `PROC_PIDFDVNODEPATHINFO`, which `libc` does not define.
 const PROC_PIDFDVNODEPATHINFO: c_int = 2;
@@ -71,20 +72,59 @@ fn path_from(buffer: &[u8], offset: usize) -> Option<PathBuf> {
 /// The parent of one process, also of another account's, whose full record
 /// cannot be read (`login` between a terminal and its shell).
 pub fn parent_pid(pid: u32) -> Option<u32> {
+    let buffer = short_info(c_int::try_from(pid).ok()?, 0)?;
+    let parent = number_at(&buffer, offset_of!(libc::proc_bsdshortinfo, pbsi_ppid))?;
+    (parent > 0).then_some(parent)
+}
+
+/// The processes outside `known` that have ended and wait for their parent to
+/// collect them. The full record of such a process cannot be read any more.
+pub fn unreaped(known: &HashSet<u32>) -> Vec<Unreaped> {
+    all_pids()
+        .into_iter()
+        .filter_map(|listed| {
+            let pid = u32::try_from(listed)
+                .ok()
+                .filter(|pid| !known.contains(pid))?;
+            // With 1 the kernel also answers for a process that has ended.
+            let buffer = short_info(listed, 1)?;
+            let status = number_at(&buffer, offset_of!(libc::proc_bsdshortinfo, pbsi_status))?;
+            if status != libc::SZOMB {
+                return None;
+            }
+            let start = offset_of!(libc::proc_bsdshortinfo, pbsi_comm);
+            let name: Vec<u8> = buffer
+                .iter()
+                .skip(start)
+                .take(libc::MAXCOMLEN)
+                .copied()
+                .take_while(|&byte| byte != 0)
+                .collect();
+            Some(Unreaped {
+                pid,
+                parent: number_at(&buffer, offset_of!(libc::proc_bsdshortinfo, pbsi_ppid))?,
+                name: String::from_utf8_lossy(&name).into_owned(),
+            })
+        })
+        .collect()
+}
+
+type ShortInfo = [u8; size_of::<libc::proc_bsdshortinfo>()];
+
+fn short_info(pid: c_int, arg: u64) -> Option<ShortInfo> {
     let mut buffer = [u8::MIN; size_of::<libc::proc_bsdshortinfo>()];
-    let asked = c_int::try_from(pid).ok()?;
-    let got = pid_info(asked, libc::PROC_PIDT_SHORTBSDINFO, &mut buffer)?;
-    if got < buffer.len() {
-        return None;
-    }
-    let at = offset_of!(libc::proc_bsdshortinfo, pbsi_ppid);
+    let got = pid_info_with(pid, libc::PROC_PIDT_SHORTBSDINFO, arg, &mut buffer)?;
+    (got >= buffer.len()).then_some(buffer)
+}
+
+fn number_at(buffer: &[u8], at: usize) -> Option<u32> {
     let raw = buffer.get(at..at + size_of::<u32>())?;
     // Every Mac stores the lowest byte first.
-    let parent = raw
-        .iter()
-        .rev()
-        .fold(0, |number, &byte| (number << 8) | u32::from(byte));
-    (parent > 0).then_some(parent)
+    Some(
+        raw.iter()
+            .rev()
+            .fold(0, |number, &byte| (number << 8) | u32::from(byte)),
+    )
 }
 
 fn all_pids() -> Vec<c_int> {
@@ -92,16 +132,11 @@ fn all_pids() -> Vec<c_int> {
     if wanted <= 0 {
         return Vec::new();
     }
-    // Room for processes that start between the two calls.
-    let capacity = usize::try_from(wanted)
-        .unwrap_or(0)
-        .div_euclid(size_of::<c_int>())
-        + 64;
+    // Both calls answer with a number of processes, not of bytes. Room for
+    // those that start in between.
+    let capacity = usize::try_from(wanted).unwrap_or(0) + 64;
     let mut pids: Vec<c_int> = vec![0; capacity];
-    let bytes = list_all_pids(Some(&mut pids));
-    let count = usize::try_from(bytes)
-        .unwrap_or(0)
-        .div_euclid(size_of::<c_int>());
+    let count = usize::try_from(list_all_pids(Some(&mut pids))).unwrap_or(0);
     pids.truncate(count);
     pids.retain(|pid| *pid > 0);
     pids
@@ -162,13 +197,17 @@ fn open_files_of(pid: c_int) -> Vec<PathBuf> {
     paths
 }
 
-#[allow(unsafe_code)]
 fn pid_info(pid: c_int, flavor: c_int, buffer: &mut [u8]) -> Option<usize> {
+    pid_info_with(pid, flavor, 0, buffer)
+}
+
+#[allow(unsafe_code)]
+fn pid_info_with(pid: c_int, flavor: c_int, arg: u64, buffer: &mut [u8]) -> Option<usize> {
     let size = c_int::try_from(buffer.len()).ok()?;
     // SAFETY: `buffer` is `size` writable bytes that outlive the call; the
     // kernel writes at most `size` bytes and reports failure as a value <= 0.
     let got =
-        unsafe { libc::proc_pidinfo(pid, flavor, 0, buffer.as_mut_ptr().cast::<c_void>(), size) };
+        unsafe { libc::proc_pidinfo(pid, flavor, arg, buffer.as_mut_ptr().cast::<c_void>(), size) };
     usize::try_from(got).ok().filter(|&written| written > 0)
 }
 

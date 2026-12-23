@@ -56,6 +56,9 @@ pub struct Recording {
     pub latest: Option<Snapshot>,
     /// The programs of `latest.tasks`; their `members` are positions in it.
     pub grouped: Vec<Program>,
+    /// Percent of the processor no listed program accounts for, smoothed so
+    /// that it does not flicker.
+    pub unlisted_cpu: Option<f32>,
     pub drives: Vec<DriveRow>,
     /// Counts every measurement.
     pub round: u64,
@@ -276,6 +279,13 @@ impl Recording {
             latest.tasks = rows;
             self.grouped = grouped;
             latest.counts = counts;
+            if let Some(total) = basics.cpu.percent {
+                let now = total - listed_cpu(&self.grouped);
+                self.unlisted_cpu = Some(
+                    self.unlisted_cpu
+                        .map_or(now, |before| before + (now - before) * UNLISTED_STEP),
+                );
+            }
         }
         if let (true, Some(cpu)) = (keep, basics.cpu.percent) {
             let sum = |rate: fn(&NetworkRow) -> Option<u64>| traffic_of(&basics.networks, rate);
@@ -316,6 +326,13 @@ impl Recording {
     }
 }
 
+/// How much of a new reading the smoothed figure takes over.
+const UNLISTED_STEP: f32 = 0.2;
+
+fn listed_cpu(programs: &[Program]) -> f32 {
+    programs.iter().map(|program| program.usage.cpu).sum()
+}
+
 impl Recording {
     /// One finished measurement of `at`, for tests and pictures.
     pub fn of(snapshot: Snapshot, drives: Vec<DriveRow>, at: u64) -> Self {
@@ -343,6 +360,9 @@ impl Recording {
         recording
             .programs
             .push(at, u32::try_from(ROUND_SECONDS).unwrap_or(1), round);
+        recording.unlisted_cpu = cpu
+            .and_then(|seen| seen.percent)
+            .map(|total| total - listed_cpu(&grouped));
         recording.grouped = grouped;
         recording.latest = Some(snapshot);
         recording.drives = drives;

@@ -5,6 +5,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format::{clock_minutes, clock_seconds, local_time, with_decimal_mark};
 
+use ncrs_ui_kit::format::size_compact_binary;
+
 use crate::units::{one_decimal_or_dash, page_size};
 
 const NOTHING: &str = "0";
@@ -113,6 +115,15 @@ pub fn bytes(amount: u64, lang: Language) -> String {
     }
 }
 
+/// [`bytes`] for memory, which is counted in steps of 1024.
+pub fn memory(amount: u64, lang: Language) -> String {
+    if amount < PER_MEGABYTE {
+        NOTHING.to_owned()
+    } else {
+        size_compact_binary(amount, lang)
+    }
+}
+
 /// `227 MB/s`, `0,2 MB/s`; below 0.1 MB/s `0`. With `bits` the same in bits.
 pub fn rate(per_second: u64, bits: bool, lang: Language) -> String {
     let shown = if bits {
@@ -136,14 +147,14 @@ pub fn rate(per_second: u64, bits: bool, lang: Language) -> String {
     }
 }
 
-/// `+400 MB`, `−1,2 GB`; a change below 50 MB is `0`.
+/// A change of memory: `+400 MB`, `−1,2 GB`; below 50 MB `0`.
 pub fn growth(by: i64, lang: Language) -> String {
     let amount = by.unsigned_abs();
     if amount < SHOWN_GROWTH_FROM {
         return NOTHING.to_owned();
     }
     let sign = if by < 0 { MINUS } else { '+' };
-    format!("{sign}{}", page_size(amount, lang))
+    format!("{sign}{}", size_compact_binary(amount, lang))
 }
 
 /// `40 s`, `6 min`, `2 h`.
@@ -238,10 +249,10 @@ mod tests {
 
     #[test]
     fn growth_has_a_sign_and_ignores_small_changes() {
-        assert_eq!(growth(400_000_000, DE), "+400 MB");
-        assert_eq!(growth(400_000_000, EN), "+400 MB");
-        assert_eq!(growth(-1_200_000_000, DE), "\u{2212}1,2 GB");
-        assert_eq!(growth(-1_200_000_000, EN), "\u{2212}1.2 GB");
+        assert_eq!(growth(400 << 20, DE), "+400 MB");
+        assert_eq!(growth(400 << 20, EN), "+400 MB");
+        assert_eq!(growth(-1_288_490_189, DE), "\u{2212}1,2 GB");
+        assert_eq!(growth(-1_288_490_189, EN), "\u{2212}1.2 GB");
         assert_eq!(growth(49_999_999, DE), "0");
         assert_eq!(growth(-49_999_999, EN), "0");
     }

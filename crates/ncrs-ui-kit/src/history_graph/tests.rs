@@ -8,7 +8,7 @@ fn column(mean: f32, peak: f32) -> Option<Column> {
 fn plot() -> Plot {
     Plot {
         left: SCALE_GUTTER,
-        right: 80.0,
+        right: SCALE_GUTTER + 40.0,
         top: 0.0,
         height: 40.0,
         upward: true,
@@ -33,7 +33,7 @@ fn a_tiny_value_shows_one_step_and_nothing_shows_none() {
 #[test]
 fn a_click_is_a_share_of_the_plot_right_of_the_scale() {
     assert_eq!(fraction_at(10.0, 240.0, SCALE_GUTTER), 0.0);
-    assert_eq!(fraction_at(140.0, 240.0, SCALE_GUTTER), 0.5);
+    assert_eq!(fraction_at(148.0, 240.0, SCALE_GUTTER), 0.5);
     assert_eq!(fraction_at(900.0, 240.0, SCALE_GUTTER), 1.0);
     assert_eq!(fraction_at(10.0, 30.0, SCALE_GUTTER), 0.0);
 }
@@ -50,7 +50,7 @@ fn columns_stand_flush_right_and_those_left_of_the_scale_are_dropped() {
     let columns = vec![column(100.0, 100.0); 12];
     let batches = column_rects(&columns, &[], 100.0, plot());
     assert_eq!(batches.calm.len(), 10);
-    assert_eq!(batches.calm.last().map(|rect| rect.x), Some(76.0));
+    assert_eq!(batches.calm.last().map(|rect| rect.x), Some(92.0));
 }
 
 #[test]

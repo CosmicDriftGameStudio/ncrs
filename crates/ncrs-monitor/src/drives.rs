@@ -236,6 +236,7 @@ mod tests {
             read_per_second: Some(read),
             written_per_second: Some(2 * read),
             is_system_volume: false,
+            read_only: false,
             device: device.to_owned(),
         }
     }

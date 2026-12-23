@@ -63,6 +63,8 @@ pub enum Growth {
     #[default]
     Unchanged,
     New,
+    /// Started in the window, but before there is a reading of it.
+    Unknown,
     By(i64),
 }
 
@@ -202,7 +204,7 @@ struct Sum<'a> {
     first_memory: u64,
     last_memory: u64,
     last_round: u64,
-    earliest_start: u64,
+    earliest_start: Option<u64>,
     starts: HashSet<u64>,
     still_runs: bool,
 }
@@ -397,7 +399,7 @@ impl ProgramHistory {
                     first_memory: usage.memory,
                     last_memory: usage.memory,
                     last_round: round.at,
-                    earliest_start: facts.start_time,
+                    earliest_start: None,
                     starts: HashSet::new(),
                     still_runs: false,
                 });
@@ -409,15 +411,28 @@ impl ProgramHistory {
                     .saturating_add(usage.written.saturating_mul(covered));
                 sum.last_memory = usage.memory;
                 sum.last_round = round.at;
-                sum.earliest_start = sum.earliest_start.min(facts.start_time);
+                sum.earliest_start = [sum.earliest_start, Some(facts.known_since)]
+                    .into_iter()
+                    .flatten()
+                    .filter(|&start| start > 0)
+                    .min();
                 sum.starts.insert(facts.start_time);
                 sum.still_runs |= self.running.contains(&(facts.pid, facts.start_time));
             }
         }
+        let recorded_from = self.rounds.front().map_or(u64::MAX, |round| {
+            round.at.saturating_sub(u64::from(round.covered_seconds))
+        });
         sums.into_values()
             .map(|sum| {
-                let growth = if sum.earliest_start >= window.from {
-                    Growth::New
+                let started_within = sum.earliest_start.filter(|&start| start >= window.from);
+                let growth = if let Some(start) = started_within {
+                    // Before the recording began, nobody saw it at its start.
+                    if start >= recorded_from {
+                        Growth::New
+                    } else {
+                        Growth::Unknown
+                    }
                 } else {
                     match sum.last_memory as i64 - sum.first_memory as i64 {
                         0 => Growth::Unchanged,
@@ -629,6 +644,7 @@ mod tests {
             program: None,
             pid,
             start_time,
+            known_since: start_time,
         }
     }
 

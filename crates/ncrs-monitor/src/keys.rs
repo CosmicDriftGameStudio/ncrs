@@ -91,8 +91,8 @@ fn own_key(key: &Key, modifiers: Modifiers) -> Option<MonitorMessage> {
     let plain = (modifiers - Modifiers::SHIFT).is_empty();
     match key.as_ref() {
         // "=" is where "+" sits unshifted on a US keyboard.
-        Key::Character("+" | "=") if plain => return Some(M::CloserSpan),
-        Key::Character("-") if plain => return Some(M::WiderSpan),
+        Key::Character("+" | "=") if plain => return Some(M::WiderSpan),
+        Key::Character("-") if plain => return Some(M::CloserSpan),
         _ => {}
     }
     if modifiers == Modifiers::COMMAND && is_letter(key, "c") {
@@ -182,8 +182,8 @@ mod tests {
             ("g", M::NextKind),
             ("k", M::AskEnd),
             ("o", M::GoToSelectedFolder),
-            ("+", M::CloserSpan),
-            ("-", M::WiderSpan),
+            ("+", M::WiderSpan),
+            ("-", M::CloserSpan),
         ] {
             assert_eq!(
                 on_list(&character(letter), Modifiers::empty()),

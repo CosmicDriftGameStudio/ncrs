@@ -28,7 +28,7 @@ use crate::theme::{font_size, git, size, spacing};
 pub const COLUMN_STEP: f32 = 4.0;
 const COLUMN_WIDTH: f32 = 3.0;
 /// The room of the scale texts left of the columns.
-pub const SCALE_GUTTER: f32 = 40.0;
+pub const SCALE_GUTTER: f32 = 56.0;
 
 /// The height of one step of a column; its last pixel is the gap to the next one.
 pub const LEVEL_STEP: f32 = 4.0;
@@ -50,6 +50,13 @@ const GAP_LABEL_DROP: f32 = 10.0;
 const SCALE_TEXT_GAP: f32 = 7.0;
 const AXIS_TEXT_TOP: f32 = 3.0;
 const TOOLTIP_OFFSET: f32 = 10.0;
+
+/// Whether a text of the scale fits left of the columns. A longer one loses its
+/// first letters in the window, which the renderer of the picture tests does
+/// not show.
+pub fn fits_gutter(text: &str) -> bool {
+    text.chars().count() as f32 * font_size::SMALL * CHAR_SHARE <= SCALE_GUTTER - SCALE_TEXT_GAP
+}
 
 /// One column of a graph: what was measured in its stretch of time.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

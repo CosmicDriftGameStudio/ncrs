@@ -75,10 +75,13 @@ impl HeadRoom {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct HeadFacts {
     pub own_copy_rate: Option<u64>,
     pub drive_warn_from: u8,
+    /// The drives the Space settings warn about; `None`: the one of `home`.
+    pub warn_drives: Option<Vec<String>>,
+    pub home: Option<PathBuf>,
     pub bits: bool,
     pub show_system_volumes: bool,
     pub sandboxed: bool,
@@ -173,14 +176,6 @@ struct Frame {
     count: usize,
     width: f32,
     gaps: Vec<GapLabel>,
-}
-
-fn drive_name(drive: &DriveRow) -> String {
-    if drive.name.is_empty() {
-        drive.mount.display().to_string()
-    } else {
-        drive.name.clone()
-    }
 }
 
 fn share_of(window: Window, at: u64) -> f32 {
@@ -460,15 +455,17 @@ impl Sheet<'_> {
         let up = self.series(&frame, Metric::Memory, total as f32);
         let of = fill_template(
             self.lang.text(Msg::MonitorMemoryUsedOf),
-            &[("{total}", &wording::bytes(total, self.lang))],
+            &[("{total}", &wording::memory(total, self.lang))],
         );
         let mut graph = self.graph(&frame, up.clone(), |column, _| {
-            let used = self.worded(&up, column, |value| wording::bytes(value as u64, self.lang));
+            let used = self.worded(&up, column, |value| {
+                wording::memory(value as u64, self.lang)
+            });
             format!("{used} {of}")
         });
-        let half = wording::bytes(total.div_euclid(2), self.lang);
+        let half = wording::memory(total.div_euclid(2), self.lang);
         graph.scale = Some(Scale {
-            top: wording::bytes(total, self.lang),
+            top: wording::memory(total, self.lang),
             middle: half
                 .split_whitespace()
                 .next()
@@ -611,126 +608,6 @@ impl Sheet<'_> {
         }
     }
 
-    fn now_seen(&self, sample: &Sample, facts: &HeadFacts, drives: &[&DriveRow]) -> NowSeen {
-        let programs = self.recording.programs.at(self.now);
-        let memory_short = sample.pressure_raised.then(|| {
-            busiest(&programs, |usage| usage.memory)
-                .map(|(holder, usage)| (shown_name(&holder.name), usage.memory))
-        });
-        let busy_for = self
-            .busy
-            .last()
-            .filter(|span| span.to.saturating_add(RUNNING_SLACK_SECONDS) >= sample.at)
-            .map(|span| self.now.saturating_sub(span.from));
-        let rate_of = |drive: &DriveRow| {
-            drive
-                .read_per_second
-                .unwrap_or_default()
-                .saturating_add(drive.written_per_second.unwrap_or_default())
-        };
-        let drive_busy = self.busy_disk(self.now).and_then(|total| {
-            let drive = drives.iter().max_by_key(|drive| rate_of(drive))?;
-            Some(self.drive_use(self.now, drive_name(drive), total))
-        });
-        let full_drive = drives
-            .iter()
-            .filter(|drive| drive.used_percent() >= f32::from(facts.drive_warn_from))
-            .max_by(|a, b| a.used_percent().total_cmp(&b.used_percent()))
-            .map(|drive| FullDrive {
-                name: drive_name(drive),
-                free: drive.available,
-            });
-        NowSeen {
-            overbooked: sample
-                .load
-                .zip(self.cores)
-                .and_then(|([one, ..], cores)| load::overbooked(one, cores)),
-            memory_short,
-            busy_for,
-            cpu: sample.cpu,
-            cpu_program: self.cpu_culprit(self.now),
-            drive_busy,
-            own_copy_rate: facts.own_copy_rate,
-            full_drive,
-        }
-    }
-
-    fn past_seen(&self, at: u64) -> PastSeen {
-        let history = &self.recording.history;
-        let Some(sample) = history.at(at) else {
-            return if history.oldest().is_none_or(|oldest| at < oldest) {
-                PastSeen::NotRecorded
-            } else {
-                PastSeen::Asleep
-            };
-        };
-        PastSeen::Measured {
-            cpu: sample.cpu,
-            busy: self
-                .busy
-                .iter()
-                .any(|span| (span.from..=span.to).contains(&at)),
-            cpu_program: self.cpu_culprit(at),
-            drive_busy: self.busy_disk(at).map(|total| {
-                let disk = self.lang.text(Msg::MonitorDisk).to_owned();
-                self.drive_use(at, disk, total)
-            }),
-            memory_short: self.memory_short_at(at),
-        }
-    }
-
-    fn drive_line(&self, drive: &DriveRow, facts: &HeadFacts) -> DriveLine {
-        let percent = drive.used_percent();
-        let read = drive.read_per_second.unwrap_or_default();
-        let written = drive.written_per_second.unwrap_or_default();
-        let rate = |per_second| wording::rate(per_second, false, self.lang);
-        let (read_text, written_text) = (rate(read), rate(written));
-        let idle = read_text == "0" && written_text == "0";
-        let (transfer, transfer_short) = if self.looking.at.is_some() {
-            (String::new(), String::new())
-        } else if idle {
-            let text = self.lang.text(Msg::MonitorDriveIdle).to_owned();
-            (text.clone(), text)
-        } else {
-            // One unit for both is said once, so the line fits the column.
-            let read_value = match (read_text.rsplit_once(' '), written_text.rsplit_once(' ')) {
-                (Some((value, unit)), Some((_, other))) if unit == other => value,
-                _ => read_text.as_str(),
-            };
-            let both = fill_template(
-                self.lang.text(Msg::MonitorDriveBoth),
-                &[("{read}", read_value), ("{written}", &written_text)],
-            );
-            let (msg, value) = if read >= written {
-                (Msg::MonitorDiskReads, &read_text)
-            } else {
-                (Msg::MonitorDiskWrites, &written_text)
-            };
-            (
-                both,
-                fill_template(self.lang.text(msg), &[("{rate}", value)]),
-            )
-        };
-        DriveLine {
-            name: drive_name(drive),
-            mount: drive.mount.clone(),
-            fraction: percent / 100.0,
-            level: meter_level_from(percent, f32::from(facts.drive_warn_from)),
-            percent: fill_template(
-                self.lang.text(Msg::MonitorSpacePercent),
-                &[("{percent}", &format!("{percent:.0}"))],
-            ),
-            free: format!(
-                "{} {}",
-                wording::bytes(drive.available, self.lang),
-                self.lang.text(Msg::MonitorDriveFree).to_lowercase()
-            ),
-            transfer,
-            transfer_short,
-            idle,
-        }
-    }
-
     fn fill_host(&self, data: &mut HeadData, latest: &Snapshot) {
         let lang = self.lang;
         let mut facts = Vec::new();
@@ -829,16 +706,16 @@ impl HeadData {
             memory: sheet.memory_graph(room.side, total),
             memory_value: sample.map_or_else(
                 || percent_or_dash(None),
-                |seen| wording::bytes(seen.memory, lang),
+                |seen| wording::memory(seen.memory, lang),
             ),
             memory_of: fill_template(
                 lang.text(Msg::MonitorMemoryUsedOf),
-                &[("{total}", &wording::bytes(total, lang))],
+                &[("{total}", &wording::memory(total, lang))],
             ),
             swapped: sample.filter(|seen| seen.swap > 0).map(|seen| {
                 fill_template(
                     lang.text(Msg::MonitorSwapped),
-                    &[("{size}", &wording::bytes(seen.swap, lang))],
+                    &[("{size}", &wording::memory(seen.swap, lang))],
                 )
             }),
             pressure: sample.and_then(|seen| {
@@ -854,7 +731,7 @@ impl HeadData {
             written: rate(sample.map(|seen| seen.written), false),
             drives: drives
                 .iter()
-                .map(|drive| sheet.drive_line(drive, facts))
+                .map(|drive| sheet.drive_line(drive, facts, &drives))
                 .collect(),
             load: sample
                 .and_then(|seen| seen.load)
@@ -955,6 +832,7 @@ impl HeadData {
 
 mod extras;
 mod load;
+mod seen;
 pub use extras::WalkClock;
 
 #[cfg(test)]

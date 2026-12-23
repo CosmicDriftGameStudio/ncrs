@@ -92,6 +92,8 @@ pub struct DriveRow {
     pub read_per_second: Option<u64>,
     pub written_per_second: Option<u64>,
     pub is_system_volume: bool,
+    /// A disk image or a locked volume: it is as full as it was made.
+    pub read_only: bool,
     pub device: String,
 }
 

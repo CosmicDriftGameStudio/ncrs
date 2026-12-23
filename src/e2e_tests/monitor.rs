@@ -292,6 +292,45 @@ fn escape_with_the_filter_in_use_clears_it_then_closes() {
     assert!(!session.app.monitor_for_test().is_open());
 }
 
+/// Keys once stopped arriving after this order in the running app.
+#[test]
+fn f12_still_opens_the_page_after_filtering_and_looking_back() {
+    let (_dir, mut session) = open_page("monitor-keys-after");
+    let find = |running: &mut Session<_>| {
+        running.press_in_widgets(Key::Character("f".into()), Modifiers::COMMAND);
+    };
+    find(&mut session);
+    session.type_into_widgets("cogno");
+    session.press_in_widgets(Key::Named(Named::Escape), Modifiers::default());
+    for key in ["c", "p"] {
+        session.press(Key::Character(key.into()));
+    }
+    for _ in 0..3 {
+        if session.app.monitor_for_test().is_open() {
+            session.press(Key::Named(Named::Escape));
+        }
+    }
+    assert!(!session.app.monitor_for_test().is_open());
+    find(&mut session);
+    session.type_into_widgets("text");
+    f12(&mut session);
+    assert!(
+        session.app.monitor_for_test().is_open(),
+        "after the sequence"
+    );
+
+    // Closed while the filter field still has the keys.
+    find(&mut session);
+    session.type_into_widgets("x");
+    session.press_in_widgets(Key::Named(Named::F12), Modifiers::default());
+    assert!(
+        !session.app.monitor_for_test().is_open(),
+        "with the filter in use"
+    );
+    session.press_in_widgets(Key::Named(Named::F12), Modifiers::default());
+    assert!(session.app.monitor_for_test().is_open(), "again after it");
+}
+
 #[test]
 fn escape_over_the_command_list_closes_only_the_command_list() {
     let (_dir, mut session) = open_page("monitor-palette");

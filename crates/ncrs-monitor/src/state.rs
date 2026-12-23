@@ -56,6 +56,8 @@ pub struct SpaceFacts {
     /// A drive is drawn as full from this used share on.
     pub warn_from_percent: u8,
     /// The drive that holds it offers "Free up space…".
+    /// See `SpaceSettings::warn_drives`.
+    pub warn_drives: Option<Vec<String>>,
     pub home: Option<PathBuf>,
     /// The chord that opens the Platz tab, as shown on the button; empty when unbound.
     pub key: String,
@@ -65,6 +67,7 @@ impl Default for SpaceFacts {
     fn default() -> Self {
         Self {
             warn_from_percent: ncrs_config::space::DEFAULT_WARN_FROM_PERCENT,
+            warn_drives: None,
             home: None,
             key: String::new(),
         }
