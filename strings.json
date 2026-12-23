@@ -22688,9 +22688,15 @@
     },
     {
       "key": "monitor.load_short",
-      "context": "Above a low CPU graph: the 1 minute load and how many times the number of cores it is",
-      "en": "Load {one}, {n}×",
-      "de": "Last {one}, {n}-fach"
+      "context": "Above a low CPU graph on an overbooked computer: the 1 minute load, followed by monitor.load_times",
+      "en": "Load {one}, ",
+      "de": "Last {one}, "
+    },
+    {
+      "key": "monitor.load_times",
+      "context": "Follows monitor.load_short: how many times the number of cores the load is, shown in a warning color",
+      "en": "{n}×",
+      "de": "{n}-fach"
     },
     {
       "key": "monitor.load_waiting",
@@ -22775,7 +22781,6 @@
       "context": "Tooltip of the temperature graph, on a line above the time and the degrees",
       "en": "hottest sensor:",
       "de": "heißester Messfühler:"
-    } sparsame · {fast} schnelle"
     },
     {
       "key": "monitor.graphics",
@@ -23180,6 +23185,18 @@
       "de": "{name} beenden"
     },
     {
+      "key": "monitor.end_left_one",
+      "context": "In that question: one process of the program belongs to the system or another user and is not ended",
+      "en": "1 process keeps running, it is not yours.",
+      "de": "1 Prozess läuft weiter, er gehört nicht dir."
+    },
+    {
+      "key": "monitor.end_left_many",
+      "context": "In that question: {count} processes of the program belong to the system or another user and are not ended",
+      "en": "{count} processes keep running, they are not yours.",
+      "de": "{count} Prozesse laufen weiter, sie gehören nicht dir."
+    },
+    {
       "key": "monitor.end_takes_ncrs",
       "context": "In the question before a program is ended: ncrs was started from that program, for instance a terminal",
       "en": "ncrs was started from this program, so ending it may close ncrs as well.",
@@ -23220,6 +23237,18 @@
       "context": "Button in that question: breaks the program off at once",
       "en": "End at once",
       "de": "Sofort beenden"
+    },
+    {
+      "key": "monitor.notice_killed_own_one",
+      "context": "Status bar notice: the one process of the user was ended, others of the program {name} go on",
+      "en": "{name}: your 1 process was ended",
+      "de": "{name}: dein Prozess wurde beendet"
+    },
+    {
+      "key": "monitor.notice_killed_own",
+      "context": "Status bar notice: the {count} processes of the user were ended, others of the program {name} go on",
+      "en": "{name}: your {count} processes were ended",
+      "de": "{name}: deine {count} Prozesse wurden beendet"
     },
     {
       "key": "monitor.notice_asked",

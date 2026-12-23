@@ -911,4 +911,74 @@ mod unused_strings {
             "strings.json keys no code refers to, delete them: {unused:?}"
         );
     }
+
+    /// build.rs reads strings.json line by line and lets a broken line pass;
+    /// every other reader of the file does not.
+    #[test]
+    fn strings_json_is_valid_json_as_a_whole() {
+        let file =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../strings.json"))
+                .expect("strings.json");
+        let mut rest = file.trim();
+        assert!(value(&mut rest), "broken near: {:.80}", rest);
+        assert_eq!(rest.trim(), "");
+    }
+
+    /// Objects, arrays, strings and whole numbers, which is all the file
+    /// holds; serde_json is not in the lock.
+    fn value(rest: &mut &str) -> bool {
+        match next(rest) {
+            Some('"') => string(rest),
+            Some('{') => items(rest, '}', |item| {
+                next(item) == Some('"') && string(item) && next(item) == Some(':') && value(item)
+            }),
+            Some('[') => items(rest, ']', value),
+            Some(digit) if digit.is_ascii_digit() => {
+                *rest = rest.trim_start_matches(|more: char| more.is_ascii_digit());
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn next(rest: &mut &str) -> Option<char> {
+        let mut chars = rest.trim_start().chars();
+        let found = chars.next();
+        *rest = chars.as_str();
+        found
+    }
+
+    fn string(rest: &mut &str) -> bool {
+        let mut chars = rest.chars();
+        while let Some(found) = chars.next() {
+            match found {
+                '"' => {
+                    *rest = chars.as_str();
+                    return true;
+                }
+                '\\' => {
+                    chars.next();
+                }
+                control if control.is_control() => return false,
+                _ => {}
+            }
+        }
+        false
+    }
+
+    fn items(rest: &mut &str, end: char, item: fn(&mut &str) -> bool) -> bool {
+        if let Some(empty) = rest.trim_start().strip_prefix(end) {
+            *rest = empty;
+            return true;
+        }
+        loop {
+            if !item(rest) {
+                return false;
+            }
+            match next(rest) {
+                Some(',') => {}
+                found => return found == Some(end),
+            }
+        }
+    }
 }

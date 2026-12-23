@@ -34,6 +34,8 @@ pub struct LoadText {
     pub queued: Option<(Heat, f32)>,
     /// For a graph too low for the strip of what waits.
     pub short: String,
+    /// What follows `short` on an overbooked computer, in the color of what waits.
+    pub times: Option<String>,
     /// The 5 and 15 minute means; none while looking back.
     pub means: Option<String>,
 }
@@ -86,13 +88,20 @@ pub fn load_text(load: [f32; 3], cores: u16, past: bool, lang: Language) -> Load
     let [one, five, fifteen] = load;
     let shown = load_value(one, lang);
     let waiting = waiting_words(one - f32::from(cores), lang);
-    let short = match overbooked(one, cores) {
-        Some(times) => fill_template(
-            lang.text(Msg::MonitorLoadShort),
-            &[("{one}", &shown), ("{n}", &times.to_string())],
-        ),
-        None => fill_template(lang.text(Msg::MonitorLoadAlone), &[("{one}", &shown)]),
-    };
+    let times = overbooked(one, cores).map(|times| {
+        fill_template(
+            lang.text(Msg::MonitorLoadTimes),
+            &[("{n}", &times.to_string())],
+        )
+    });
+    let short = fill_template(
+        lang.text(if times.is_some() {
+            Msg::MonitorLoadShort
+        } else {
+            Msg::MonitorLoadAlone
+        }),
+        &[("{one}", &shown)],
+    );
     LoadText {
         full: fill_template(
             lang.text(Msg::MonitorLoad),
@@ -103,6 +112,7 @@ pub fn load_text(load: [f32; 3], cores: u16, past: bool, lang: Language) -> Load
             .then(|| (heat_of(cores), one - f32::from(cores))),
         waiting: waiting.unwrap_or_else(|| lang.text(Msg::MonitorLoadNone).to_owned()),
         short,
+        times,
         means: (!past).then(|| {
             fill_template(
                 lang.text(Msg::MonitorLoadMeans),
@@ -194,7 +204,10 @@ mod tests {
             ),
             ("etwa 56 warten", Some(56.0))
         );
-        assert_eq!(busy.short, "Last 68, 6-fach");
+        assert_eq!(
+            (busy.short.as_str(), busy.times.as_deref()),
+            ("Last 68, ", Some("6-fach"))
+        );
         assert_eq!(
             busy.means.as_deref(),
             Some("Mittel 5 min 59 \u{b7} 15 min 29")

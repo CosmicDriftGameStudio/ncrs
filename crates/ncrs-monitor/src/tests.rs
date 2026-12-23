@@ -284,6 +284,16 @@ fn a_system_volume_is_listed_only_when_asked_for() {
 }
 
 #[test]
+fn a_drive_name_cannot_turn_its_row_around() {
+    let mut recording = recorded();
+    recording.drives = vec![drive("T7\u{202e}gpj", "/Volumes/T7", 1 << 40, 1 << 39)];
+    let mut state = page();
+    state.show_recording(recording, &ctx());
+    let name = state.head.drives.first().map(|drive| drive.name.as_str());
+    assert!(name.is_some_and(|shown| shown.starts_with("T7") && !shown.contains('\u{202e}')));
+}
+
+#[test]
 fn a_drive_is_in_warning_from_the_threshold_of_the_settings() {
     let mut state = page();
     let calm = state.head.drives.get(1).map(|drive| drive.level);

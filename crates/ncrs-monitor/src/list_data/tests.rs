@@ -461,6 +461,10 @@ fn a_group_with_processes_of_the_own_user_ends_those_alone_whoever_is_oldest() {
         [20, 30],
         "the leading one first, root's left alone"
     );
+    assert_eq!(
+        request.left_running, 1,
+        "the question says that one goes on"
+    );
     assert_eq!(request.since, 20);
     let sim = recording
         .grouped

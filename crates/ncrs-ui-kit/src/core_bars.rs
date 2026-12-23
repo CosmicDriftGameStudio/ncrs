@@ -57,23 +57,26 @@ impl Layout {
             .floor()
             .max(0.0)
             * LEVEL_STEP;
+        // On whole pixels, not on the grid of the boxes: rounded to cells the gaps would jump.
+        let step = pitch * COLUMN_STEP;
+        let width = wide * COLUMN_STEP - 1.0;
+        let inset = ((step - width) / 2.0).max(0.0);
         let columns = (0..count)
             .map(|core| {
                 let place = (core % per_row) as f32;
-                let cell = (place * pitch + ((pitch - wide) / 2.0).max(0.0)).round();
+                let x = (place * step + inset)
+                    .round()
+                    .min(cells * COLUMN_STEP - width);
                 let row = core.div_euclid(per_row) as f32;
                 Rectangle::new(
-                    Point::new(
-                        SCALE_GUTTER + cell.min(cells - wide) * COLUMN_STEP,
-                        row * (height + size::CORE_ROW_GAP),
-                    ),
-                    Size::new(wide * COLUMN_STEP - 1.0, height),
+                    Point::new(SCALE_GUTTER + x, row * (height + size::CORE_ROW_GAP)),
+                    Size::new(width, height),
                 )
             })
             .collect();
         Self {
             columns,
-            pitch: pitch * COLUMN_STEP,
+            pitch: step,
             per_row,
             numbered,
         }
@@ -306,7 +309,11 @@ mod tests {
             .windows(2)
             .filter_map(|pair| Some(pair.last()?.x - pair.first()?.x))
             .collect();
-        assert!(steps.iter().all(|step| (24.0..=28.0).contains(step)));
+        let narrowest = steps.iter().copied().fold(f32::INFINITY, f32::min);
+        assert!(
+            steps.iter().all(|step| step - narrowest <= 1.0),
+            "{steps:?}"
+        );
     }
 
     #[test]

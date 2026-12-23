@@ -46,8 +46,16 @@ pub enum Failure {
 /// What the status bar says about the last wish to end a program.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notice {
-    Ended { name: String, how: Ended },
-    Refused { name: String, why: Endable },
+    Ended {
+        name: String,
+        how: Ended,
+        /// How many were ended, where others of the program go on.
+        part: Option<usize>,
+    },
+    Refused {
+        name: String,
+        why: Endable,
+    },
 }
 
 /// What the drive rows take from the Platz settings and the app.

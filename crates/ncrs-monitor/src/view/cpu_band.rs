@@ -99,15 +99,19 @@ fn heading<'a>(state: &'a State, ctx: ViewCtx<'a>, tall: bool) -> Page<'a> {
     .align_y(Vertical::Center);
     let reading = head.load.as_ref();
     let parts = match reading {
-        Some(load) if tall => vec![
-            (load.full.clone(), None),
-            (
-                load.waiting.clone(),
-                load.queued
-                    .map(|(heat, waiting)| heat.color(waiting, palette)),
-            ),
-        ],
-        Some(load) => vec![(load.short.clone(), None)],
+        Some(load) => {
+            let heat = load
+                .queued
+                .map(|(heat, waiting)| heat.color(waiting, palette));
+            if tall {
+                vec![(load.full.clone(), None), (load.waiting.clone(), heat)]
+            } else {
+                let times = load.times.clone().map(|times| (times, heat));
+                std::iter::once((load.short.clone(), None))
+                    .chain(times)
+                    .collect()
+            }
+        }
         None => Vec::new(),
     };
     let headed = line.push(figure_line(
@@ -120,15 +124,21 @@ fn heading<'a>(state: &'a State, ctx: ViewCtx<'a>, tall: bool) -> Page<'a> {
     container(headed).width(Length::Fill).clip(true).into()
 }
 
-fn strip<'a>(title: Msg, data: &'a (String, Graph), ctx: ViewCtx<'a>) -> Page<'a> {
+/// `tip` explains the figure above the graph; the graph has its own text under the pointer.
+fn strip<'a>(title: Msg, data: &'a (String, Graph), tip: &'a str, ctx: ViewCtx<'a>) -> Page<'a> {
     let (value, plot) = data;
     let palette = ctx.palette;
+    let mut label: Page<'a> = row![
+        page_line(ctx.lang.text(title), font_size::BODY, palette.dim_text),
+        bold_line(value.as_str(), font_size::BODY, palette.text),
+    ]
+    .spacing(spacing::XS)
+    .into();
+    if !tip.is_empty() {
+        label = kit::tooltip(label, tip, tooltip::Position::Bottom, palette);
+    }
     column![
-        row![
-            page_line(ctx.lang.text(title), font_size::BODY, palette.dim_text),
-            bold_line(value.as_str(), font_size::BODY, palette.text),
-        ]
-        .spacing(spacing::XS),
+        label,
         container(graph(plot, palette.status_bar, None, false, palette)).height(STRIP_HEIGHT),
     ]
     .spacing(spacing::XS)
@@ -142,7 +152,10 @@ fn cores<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
         page_heading(lang.text(Msg::MonitorCores), palette),
         Space::new().width(Length::Fill),
         page_line(head.cores_time.as_str(), font_size::BODY, palette.dim_text),
-    ];
+        // As tall as the line of the CPU head, so both headings stand on one line.
+        bold_line("", font_size::FIGURE, palette.text),
+    ]
+    .align_y(Vertical::Center);
     let scale = Scale {
         top: "100 %".to_owned(),
         middle: String::new(),
@@ -163,22 +176,10 @@ fn cores<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
     .spacing(spacing::M);
     let mut strips = row![].spacing(spacing::SECTION_GAP);
     if let Some(graphics) = &head.graphics {
-        strips = strips.push(strip(Msg::MonitorGraphics, graphics, ctx));
+        strips = strips.push(strip(Msg::MonitorGraphics, graphics, "", ctx));
     }
     if let Some(hottest) = &head.hottest {
-        let spot = strip(Msg::MonitorHottest, hottest, ctx);
-        strips = strips.push(if head.sensors_tip.is_empty() {
-            spot
-        } else {
-            container(kit::tooltip(
-                spot,
-                head.sensors_tip.as_str(),
-                tooltip::Position::Bottom,
-                palette,
-            ))
-            .width(Length::FillPortion(1))
-            .into()
-        });
+        strips = strips.push(strip(Msg::MonitorHottest, hottest, &head.sensors_tip, ctx));
     }
     if head.graphics.is_some() || head.hottest.is_some() {
         block = block.push(strips);

@@ -185,8 +185,8 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             }
             none()
         }
-        M::Ended { name, result } => {
-            report_end(state, name, result);
+        M::Ended { name, part, result } => {
+            report_end(state, name, part, result);
             if let Some(recorder) = &state.recorder {
                 recorder.measure_now();
             }
@@ -545,21 +545,28 @@ fn confirm_end(state: &mut State, force: EndForce) -> Outcome {
         return none();
     };
     let name = dialog.request.name.clone();
+    let part = (dialog.request.left_running > 0).then_some(dialog.request.targets.len());
     let task = Task::perform(
         async move { tokio::task::spawn_blocking(move || ending::end(&dialog.request, force)).await },
         move |joined| MonitorMessage::Ended {
             name: name.clone(),
+            part,
             result: joined.unwrap_or(Err(EndFailure::Changed)),
         },
     );
     (task, None)
 }
 
-fn report_end(state: &mut State, name: String, result: Result<ending::Ended, EndFailure>) {
+fn report_end(
+    state: &mut State,
+    name: String,
+    part: Option<usize>,
+    result: Result<ending::Ended, EndFailure>,
+) {
     state.failure = None;
     state.notice = None;
     match result {
-        Ok(how) => state.notice = Some(Notice::Ended { name, how }),
+        Ok(how) => state.notice = Some(Notice::Ended { name, how, part }),
         Err(failure) => state.failure = Some(Failure::End { name, failure }),
     }
 }

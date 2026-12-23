@@ -63,6 +63,8 @@ pub enum MonitorMessage {
     DialogFocus(bool),
     Ended {
         name: String,
+        /// See `Notice::Ended`.
+        part: Option<usize>,
         result: Result<Ended, EndFailure>,
     },
 

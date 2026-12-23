@@ -62,14 +62,14 @@ impl Sheet<'_> {
         };
         let drive_busy = self.busy_disk(self.now).and_then(|total| {
             let drive = drives.iter().max_by_key(|drive| rate_of(drive))?;
-            Some(self.drive_use(self.now, drive_name(drive), total))
+            Some(self.drive_use(self.now, shown_name(&drive_name(drive)), total))
         });
         let full_drive = drives
             .iter()
             .filter(|drive| facts.nearly_full(drive, drives))
             .max_by(|a, b| a.used_percent().total_cmp(&b.used_percent()))
             .map(|drive| FullDrive {
-                name: drive_name(drive),
+                name: shown_name(&drive_name(drive)),
                 free: drive.available,
             });
         NowSeen {
@@ -149,7 +149,7 @@ impl Sheet<'_> {
             )
         };
         DriveLine {
-            name: drive_name(drive),
+            name: shown_name(&drive_name(drive)),
             mount: drive.mount.clone(),
             fraction: percent / 100.0,
             level: meter_level_from(

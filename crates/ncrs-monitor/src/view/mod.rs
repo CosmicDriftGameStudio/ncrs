@@ -190,11 +190,17 @@ fn failure_text(problem: &Failure, lang: Language) -> String {
 
 /// What the last attempt to end a program came to.
 fn notice_line(notice: &Notice, lang: Language) -> Option<(bool, String)> {
+    let mut count = 0;
     let (done, msg, name) = match notice {
-        Notice::Ended { name, how } => {
-            let msg = match how {
-                Ended::Asked => Msg::MonitorNoticeAsked,
-                Ended::Gone => Msg::MonitorNoticeKilled,
+        Notice::Ended { name, how, part } => {
+            let msg = match (how, *part) {
+                (Ended::Asked, _) => Msg::MonitorNoticeAsked,
+                (Ended::Gone, None) => Msg::MonitorNoticeKilled,
+                (Ended::Gone, Some(1)) => Msg::MonitorNoticeKilledOwnOne,
+                (Ended::Gone, Some(ended)) => {
+                    count = ended;
+                    Msg::MonitorNoticeKilledOwn
+                }
             };
             (true, msg, name)
         }
@@ -211,7 +217,13 @@ fn notice_line(notice: &Notice, lang: Language) -> Option<(bool, String)> {
     };
     Some((
         done,
-        fill_template(lang.text(msg), &[("{name}", &shown_name(name))]),
+        fill_template(
+            lang.text(msg),
+            &[
+                ("{count}", &count.to_string()),
+                ("{name}", &shown_name(name)),
+            ],
+        ),
     ))
 }
 
@@ -304,5 +316,26 @@ mod tests {
         let keys = vec![("P", "peak"), ("K", "end"), ("F1", "commands")];
         assert_eq!(fitting(keys.clone(), 2000.0), keys);
         assert_eq!(fitting(keys, 10.0), vec![("F1", "commands")]);
+    }
+
+    #[test]
+    fn an_end_that_leaves_processes_running_names_only_the_own_ones() {
+        let line = |part| {
+            let ended = Notice::Ended {
+                name: "Sim".to_owned(),
+                how: Ended::Gone,
+                part,
+            };
+            notice_line(&ended, Language::German).map(|(_, text)| text)
+        };
+        assert_eq!(line(None).as_deref(), Some("Sim wurde beendet"));
+        assert_eq!(
+            line(Some(1)).as_deref(),
+            Some("Sim: dein Prozess wurde beendet")
+        );
+        assert_eq!(
+            line(Some(3)).as_deref(),
+            Some("Sim: deine 3 Prozesse wurden beendet")
+        );
     }
 }

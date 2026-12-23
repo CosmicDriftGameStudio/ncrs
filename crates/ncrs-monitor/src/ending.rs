@@ -34,6 +34,8 @@ pub struct EndRequest {
     pub folders: Vec<PathBuf>,
     /// One of the targets started ncrs, so ncrs may go with it.
     pub takes_ncrs_along: bool,
+    /// Processes of the program that are not among the targets, so they go on.
+    pub left_running: usize,
     /// The leading process first. Only what [`plan`] takes: the question names their number.
     pub targets: Vec<EndTarget>,
 }
@@ -294,6 +296,7 @@ mod tests {
             since: 1000,
             folders: Vec::new(),
             takes_ncrs_along: false,
+            left_running: 0,
             targets: pids
                 .iter()
                 .map(|&pid| EndTarget {
@@ -454,6 +457,7 @@ mod tests {
             since: start_time,
             folders: Vec::new(),
             takes_ncrs_along: false,
+            left_running: 0,
             targets: vec![EndTarget {
                 pid,
                 start_time,

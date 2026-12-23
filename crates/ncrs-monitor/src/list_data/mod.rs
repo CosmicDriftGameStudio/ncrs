@@ -482,6 +482,7 @@ impl<'a> Index<'a> {
                 // The question names the home folder too, the list does not.
                 folders: shared_folders(ended.iter().map(|task| task.folder.as_deref()), None),
                 takes_ncrs_along: self.takes_ncrs_along(&targets),
+                left_running: self.members(program).count() - targets.len(),
                 targets,
             })
         }
@@ -511,6 +512,7 @@ impl<'a> Index<'a> {
                 since: task.start_time,
                 folders: task.folder.clone().into_iter().collect(),
                 takes_ncrs_along: self.takes_ncrs_along(&targets),
+                left_running: 0,
                 targets,
             })
         }

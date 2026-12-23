@@ -112,6 +112,18 @@ pub fn dialog_view<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mo
         )
     };
     let mut content = column![kit::paragraph(facts(dialog, lang), palette)].spacing(spacing::M);
+    let left = dialog.request.left_running;
+    if left > 0 {
+        let msg = if left > 1 {
+            Msg::MonitorEndLeftMany
+        } else {
+            Msg::MonitorEndLeftOne
+        };
+        content = content.push(kit::paragraph(
+            fill_template(lang.text(msg), &[("{count}", &left.to_string())]),
+            palette,
+        ));
+    }
     if dialog.request.takes_ncrs_along {
         content = content.push(kit::paragraph(
             lang.text(Msg::MonitorEndTakesNcrs).to_owned(),
