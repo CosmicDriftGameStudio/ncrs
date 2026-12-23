@@ -8,29 +8,9 @@ use crate::log::{LogRow, RunLog};
 use crate::scan::{Entry, EntryKind, Group};
 
 /// Blocking. Checks each entry again right before it goes, then deletes it for good.
-/// Only entries of the safe group are touched; `stop` is read between entries. An entry that
-/// touches a `never_touch` folder now is skipped, whatever it did when it was scanned.
-pub fn delete_safe(
-    entries: &[Entry],
-    probes: &dyn ProcessSource,
-    unknown: UnknownUse,
-    never_touch: &[PathBuf],
-    stop: &AtomicBool,
-    on_row: impl FnMut(&LogRow),
-) -> RunLog {
-    delete_chosen(
-        entries,
-        probes,
-        unknown,
-        InUsePolicy::Respect,
-        never_touch,
-        stop,
-        on_row,
-    )
-}
-
-/// [`delete_safe`] that also takes the entries of the in-use group, which the user chose to
-/// delete anyway when `in_use` is [`InUsePolicy::Override`]; with `Respect` they are skipped.
+/// Takes the safe group, and the in-use group when `in_use` is [`InUsePolicy::Override`];
+/// with `Respect` those are skipped. `stop` is read between entries. An entry that touches a
+/// `never_touch` folder now is skipped, whatever it did when it was scanned.
 pub fn delete_chosen(
     entries: &[Entry],
     probes: &dyn ProcessSource,

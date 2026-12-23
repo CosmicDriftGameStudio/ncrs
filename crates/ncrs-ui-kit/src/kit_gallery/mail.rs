@@ -1,6 +1,5 @@
 //! The building blocks of the mail screens: the mail list, the head of a
-//! mail, the segment choice, the address field, the stage dots, the evidence
-//! bar and the head of a sending form.
+//! mail, the segment choice and the stage dots.
 
 use iced::widget::{column, row, Column};
 use iced::{Element, Size};
@@ -12,9 +11,8 @@ use crate::file_row::RowClick;
 use crate::hermes_state::HermesFileState;
 use crate::kit::{self, Tone};
 use crate::mail_kit::{
-    address_field, evidence_bar, mail_header, mail_row, segment_choice, send_progress_header,
-    stage_dots, AddressField, EvidenceLevel, MailFact, MailHeader, MailMarks, MailRow,
-    MailRowState, SegmentChoice, SegmentOption, SendPhase, SendProgress, Suggestion,
+    mail_header, mail_row, segment_choice, stage_dots, MailFact, MailHeader, MailMarks, MailRow,
+    MailRowState, SegmentChoice, SegmentOption,
 };
 use crate::palette::{Palette, ThemePreset};
 use crate::theme::spacing;
@@ -142,7 +140,7 @@ fn the_head_of_a_mail_looks_the_same() {
 }
 
 #[test]
-fn the_segment_choice_and_the_address_field_look_the_same() {
+fn the_segment_choice_looks_the_same() {
     let p = palette();
     let origin = segment_choice(
         SegmentChoice {
@@ -196,45 +194,14 @@ fn the_segment_choice_and_the_address_field_look_the_same() {
         },
         &p,
     );
-    let to = address_field(
-        AddressField {
-            label: "An",
-            placeholder: "Empfänger",
-            value: "Steuer",
-            id: iced::widget::Id::new("mail-gallery-to"),
-            suggestions: vec![
-                Suggestion {
-                    name: "Steuerbüro Lange <kanzlei@lange-steuer.example>",
-                    detail: "14 Mails",
-                },
-                Suggestion {
-                    name: "Steuerberater Öztürk <info@oeztuerk.example>",
-                    detail: "3 Mails",
-                },
-                Suggestion {
-                    name: "Steuer-ID Service <noreply@bzst.example>",
-                    detail: "1 Mail",
-                },
-            ],
-            chosen: Some(0),
-            on_input: Some(Box::new(|_| ())),
-            on_submit: (),
-            on_pick: Box::new(|_| ()),
-        },
-        &p,
-    );
-    let content = column![origin, focused, to]
+    let content = column![origin, focused]
         .spacing(spacing::XL)
         .padding(spacing::XXL);
-    matches_picture(
-        "mail-choice-address",
-        Size::new(900.0, 300.0),
-        content.into(),
-    );
+    matches_picture("mail-choice", Size::new(900.0, 300.0), content.into());
 }
 
 #[test]
-fn the_stages_the_evidence_and_the_sending_head_look_the_same() {
+fn the_stage_dots_look_the_same() {
     let p = palette();
     let stages = column![
         stage_dots(0, 3, "Vorschlag", &p),
@@ -242,60 +209,8 @@ fn the_stages_the_evidence_and_the_sending_head_look_the_same() {
         stage_dots(3, 3, "automatisch", &p),
     ]
     .spacing(spacing::M);
-    let evidence = column![
-        evidence_bar(48, 50, EvidenceLevel::Sure, "48 von 50 · 96 %", &p),
-        evidence_bar(31, 40, EvidenceLevel::Check, "31 von 40 · 78 %", &p),
-        evidence_bar(4, 12, EvidenceLevel::Unsure, "4 von 12 · 33 %", &p),
-    ]
-    .spacing(spacing::M);
-    let sending = |phase,
-                   title,
-                   detail: Option<&'static str>,
-                   actions: Vec<Cell<'static>>|
-     -> Cell<'static> {
-        send_progress_header(
-            SendProgress {
-                phase,
-                title,
-                detail,
-                actions,
-            },
-            &p,
-        )
-    };
-    let heads = column![
-        sending(
-            SendPhase::Sending {
-                fraction: 0.48,
-                angle: 0.0
-            },
-            "Wird gesendet · 412 von 861 KB",
-            None,
-            vec![],
-        ),
-        sending(
-            SendPhase::Sent,
-            "Gesendet 14:20",
-            Some("an Steuerbüro Lange · 3 Anhänge"),
-            vec![kit::button(
-                "Gesendete Mail öffnen",
-                Some(()),
-                Tone::Secondary,
-                &p
-            )],
-        ),
-        sending(
-            SendPhase::Failed,
-            "Nicht gesendet: Anhang zu groß",
-            Some("Der Entwurf bleibt in Privat › Entwürfe"),
-            vec![kit::button("Erneut senden", Some(()), Tone::Primary, &p)],
-        ),
-    ]
-    .spacing(spacing::M);
-    let content = column![row![stages, evidence].spacing(spacing::XXL), heads,]
-        .spacing(spacing::XXL)
-        .padding(spacing::XXL);
-    matches_picture("mail-stages-send", Size::new(900.0, 400.0), content.into());
+    let content = column![stages].padding(spacing::XXL);
+    matches_picture("mail-stages", Size::new(900.0, 400.0), content.into());
 }
 
 #[test]

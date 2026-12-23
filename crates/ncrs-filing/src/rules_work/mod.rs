@@ -13,8 +13,6 @@ use ncrs_index::{
 
 use ncrs_core::INDEX_NOT_OPEN;
 
-use crate::chat_work::Snapshots;
-
 /// What to write to the index.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleSave {
@@ -91,7 +89,6 @@ pub struct ArchiveMove {
 #[derive(Clone)]
 pub struct RulesAccess {
     slot: IndexSlot,
-    snapshots: Snapshots,
 }
 
 impl std::fmt::Debug for RulesAccess {
@@ -102,17 +99,7 @@ impl std::fmt::Debug for RulesAccess {
 
 impl RulesAccess {
     pub fn new(slot: IndexSlot) -> Self {
-        Self {
-            slot,
-            snapshots: Snapshots::default(),
-        }
-    }
-
-    /// Writes through this handle drop what the chat handles sharing these
-    /// snapshots would still show while the index is busy.
-    #[must_use]
-    pub(crate) fn with_snapshots(self, snapshots: Snapshots) -> Self {
-        Self { snapshots, ..self }
+        Self { slot }
     }
 
     pub fn load(&self) -> Result<RulesLoad, String> {
@@ -139,22 +126,18 @@ impl RulesAccess {
     }
 
     pub fn apply(&self, change: RuleChange) -> Result<(), String> {
-        let applied = self.with_index(|index| match change {
+        self.with_index(|index| match change {
             RuleChange::SetEnabled { id, enabled } => {
                 index.set_rule_enabled(id, enabled).map(|_| ())
             }
             RuleChange::Move { id, to_index } => index.move_rule(id, to_index),
             RuleChange::Delete { id } => index.delete_rule(id).map(|_| ()),
-        });
-        self.snapshots.forget();
-        applied
+        })
     }
 
     /// Deletes every rule of a removed target; how many went.
     pub fn delete_rules_of(&self, target: &TargetId) -> Result<usize, String> {
-        let deleted = self.with_index(|index| index.delete_rules_of(target));
-        self.snapshots.forget();
-        deleted
+        self.with_index(|index| index.delete_rules_of(target))
     }
 
     /// Index refusals, such as a regex that does not compile, come back as
@@ -183,7 +166,6 @@ impl RulesAccess {
                 Ok(Some(id))
             }
         });
-        self.snapshots.forget();
         let saved = written?;
         saved.ok_or_else(|| NO_SUCH_SUGGESTION.to_owned())
     }
@@ -201,15 +183,11 @@ impl RulesAccess {
 
     /// `None` or an empty name leaves the mail where it is.
     pub fn set_rule_mail_move_to(&self, id: RuleId, folder: Option<&str>) -> Result<(), String> {
-        let written = self.with_index(|index| index.set_rule_mail_move_to(id, folder));
-        self.snapshots.forget();
-        written
+        self.with_index(|index| index.set_rule_mail_move_to(id, folder))
     }
 
     pub fn set_rule_stage(&self, id: RuleId, stage: RuleStage) -> Result<(), String> {
-        let written = self.with_index(|index| index.set_rule_stage(id, stage));
-        self.snapshots.forget();
-        written
+        self.with_index(|index| index.set_rule_stage(id, stage))
     }
 
     /// What a rule made from the document starts with; `None` when the index

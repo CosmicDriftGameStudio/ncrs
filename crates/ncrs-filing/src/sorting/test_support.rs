@@ -65,7 +65,6 @@ impl Setup {
                     root.join("trash.toml"),
                     FolderBackend(bin),
                 )),
-                snapshots: Default::default(),
                 index_work: Default::default(),
             },
             root,

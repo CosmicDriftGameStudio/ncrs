@@ -2,15 +2,13 @@
 //! label over the bold value, and the list that opens below it.
 //!
 //! The closed picker is a button; its list floats below it (`list_below`).
-//! The caller holds the text of the search field and which row is
-//! highlighted, filters with [`filter_rows`] and shows a window of the rows
-//! with [`window_rows`].
+//! The caller holds the text of the search field and which row is highlighted,
+//! and hands over the rows to show.
 
 use iced::widget::{button, column, container, row, text, Column, Row};
 use iced::{alignment, Element, Length};
 
 use crate::kit::key_cap;
-use crate::open_list::{window_start, OPEN_LIST_ROWS};
 use crate::palette::Palette;
 use crate::theme::git::{self, PickerLook};
 use crate::theme::{self, font_size, size, spacing};
@@ -108,34 +106,6 @@ pub enum PickerLine<M> {
     Rule,
 }
 
-/// The rows whose label contains `query`, ignoring case; the highlight goes
-/// to the row at `highlighted` among them, or the last one when the filter
-/// left fewer. The mark of the current value stays where it was.
-pub fn filter_rows<M>(
-    rows: Vec<PickerRow<M>>,
-    query: &str,
-    highlighted: usize,
-) -> Vec<PickerRow<M>> {
-    let needle = query.trim().to_lowercase();
-    let mut kept: Vec<PickerRow<M>> = rows
-        .into_iter()
-        .filter(|row| needle.is_empty() || row.label.to_lowercase().contains(&needle))
-        .collect();
-    let at = highlighted.min(kept.len().saturating_sub(1));
-    for (index, row) in kept.iter_mut().enumerate() {
-        row.highlighted = index == at;
-    }
-    kept
-}
-
-/// At most [`OPEN_LIST_ROWS`] of `rows`, as near the highlighted one as the
-/// ends allow.
-pub fn window_rows<M>(rows: Vec<PickerRow<M>>) -> Vec<PickerRow<M>> {
-    let at = rows.iter().position(|row| row.highlighted).unwrap_or(0);
-    let start = window_start(rows.len(), at);
-    rows.into_iter().skip(start).take(OPEN_LIST_ROWS).collect()
-}
-
 fn picker_row<'a, M: Clone + 'a>(row_data: PickerRow<M>, palette: &Palette) -> Element<'a, M> {
     let highlighted = row_data.highlighted;
     let dim = palette.dim_text;
@@ -231,85 +201,4 @@ fn rule<'a, M: 'a>(palette: &Palette) -> Element<'a, M> {
     container(theme::horizontal_rule(palette.border_inactive))
         .padding([spacing::XS, 0.0])
         .into()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn row(label: &str, current: bool) -> PickerRow<()> {
-        PickerRow {
-            mark: if current {
-                PickerMark::Current
-            } else {
-                PickerMark::None
-            },
-            label: label.to_owned(),
-            trail: None,
-            key: None,
-            current,
-            highlighted: false,
-            on_press: (),
-        }
-    }
-
-    fn labels(rows: &[PickerRow<()>]) -> Vec<&str> {
-        rows.iter().map(|row| row.label.as_str()).collect()
-    }
-
-    #[test]
-    fn the_filter_matches_a_part_of_the_label_whatever_the_case() {
-        let rows = vec![
-            row("main", true),
-            row("release/1.7.1", false),
-            row("origin/MAIN", false),
-        ];
-        let kept = filter_rows(rows, "  Main", 0);
-        assert_eq!(labels(&kept), ["main", "origin/MAIN"]);
-    }
-
-    #[test]
-    fn an_empty_query_keeps_every_row() {
-        let rows = vec![row("a", false), row("b", false)];
-        assert_eq!(filter_rows(rows, "", 0).len(), 2);
-    }
-
-    #[test]
-    fn the_highlight_stays_inside_the_filtered_rows() {
-        let rows = vec![
-            row("alpha", false),
-            row("beta", false),
-            row("gamma", false),
-            row("beta2", false),
-        ];
-        let kept = filter_rows(rows, "beta", 3);
-        assert_eq!(labels(&kept), ["beta", "beta2"]);
-        assert_eq!(
-            kept.iter().map(|row| row.highlighted).collect::<Vec<_>>(),
-            [false, true]
-        );
-    }
-
-    #[test]
-    fn the_current_value_keeps_its_tick_after_filtering() {
-        let rows = vec![row("main", true), row("feat/a", false)];
-        let kept = filter_rows(rows, "ma", 0);
-        assert_eq!(kept.len(), 1);
-        assert_eq!(kept.first().map(|row| row.mark), Some(PickerMark::Current));
-    }
-
-    #[test]
-    fn nothing_matching_leaves_no_row_and_no_highlight() {
-        let rows = vec![row("main", true)];
-        assert!(filter_rows(rows, "zzz", 0).is_empty());
-    }
-
-    #[test]
-    fn the_window_follows_the_highlighted_row() {
-        let rows: Vec<PickerRow<()>> = (0..30).map(|n| row(&n.to_string(), false)).collect();
-        let kept = filter_rows(rows, "", 20);
-        let shown = window_rows(kept);
-        assert_eq!(shown.len(), OPEN_LIST_ROWS);
-        assert!(shown.iter().any(|row| row.highlighted));
-    }
 }

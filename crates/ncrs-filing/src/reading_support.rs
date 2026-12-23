@@ -1,5 +1,4 @@
-//! Walking a folder and spreading work over threads, for the chat and for
-//! sorting.
+//! Walking a folder and spreading work over threads, for sorting.
 
 use std::fs;
 use std::io;
@@ -244,6 +243,50 @@ mod tests {
             walk_error(folder, Path::new("sub"), &denied),
             Err(ReadError::Io(_))
         ));
+    }
+
+    fn write(root: &Path, relative: &str) {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "x").unwrap();
+    }
+
+    #[test]
+    fn walking_counts_the_files_and_skips_hidden_files_and_links() {
+        let dir = tempfile::tempdir().unwrap();
+        for file in ["sub/b.txt", "a.txt", ".hidden.txt", ".cache/c.txt"] {
+            write(dir.path(), file);
+        }
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(dir.path().join("a.txt"), dir.path().join("link.txt")).unwrap();
+        let progress = ReadProgress::default();
+
+        let walked = walk_sorted(dir.path(), &[], &progress).unwrap();
+
+        let paths: Vec<&Path> = walked.iter().map(|file| file.relative.as_path()).collect();
+        assert_eq!(paths, [Path::new("a.txt"), Path::new("sub/b.txt")]);
+        assert_eq!(progress.found(), 2);
+    }
+
+    #[test]
+    fn walking_a_file_or_a_missing_folder_or_too_many_files_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "one.txt");
+        let refused = |folder: &Path| walk_sorted(folder, &[], &ReadProgress::default()).err();
+        assert_eq!(
+            refused(&dir.path().join("one.txt")),
+            Some(ReadError::NotADirectory)
+        );
+        assert_eq!(refused(&dir.path().join("missing")), Some(ReadError::Gone));
+        let big = dir.path().join("big");
+        fs::create_dir_all(&big).unwrap();
+        for number in 0..=FILE_LIMIT {
+            fs::write(big.join(format!("{number}.txt")), "").unwrap();
+        }
+        assert_eq!(
+            refused(&big),
+            Some(ReadError::TooMany { limit: FILE_LIMIT })
+        );
     }
 
     #[test]

@@ -10,7 +10,7 @@ use ncrs_intake::{canonical_path, PlainText, SortTarget, TextChain};
 use ncrs_pipeline::{Load, OwnDetails};
 
 use super::ready::{all_gone_below, state_of, TargetState, WaitReason};
-use crate::chat_work::{runs_of_index, undo_run, RecentRun, Snapshots, UndoReport};
+use crate::chat_work::{runs_of_index, undo_run, RecentRun, UndoReport};
 use crate::execute::{
     trash_can_restore, trash_own_items, trash_run, OwnTrashItem, OwnTrashRun, TrashItem,
     TrashReport,
@@ -27,7 +27,6 @@ pub struct SortingAccess {
     pub own: OwnDetails,
     pub load: Load,
     pub trash: Arc<dyn ncrs_fs::Trash>,
-    pub snapshots: Snapshots,
     pub index_work: IndexWork,
 }
 
@@ -130,7 +129,6 @@ impl SortingAccess {
             own: OwnDetails::default(),
             load: Load::default(),
             trash,
-            snapshots: Snapshots::default(),
             index_work: IndexWork::default(),
         }
     }
@@ -196,10 +194,7 @@ impl SortingAccess {
     }
 
     pub(super) fn kinds(&self, index: &Index) -> Kinds {
-        let read_in = self.snapshots.generation();
-        let kinds = Kinds::new(Arc::clone(index.kinds()), self.own.kind_language);
-        self.snapshots.remember_kinds(read_in, &kinds);
-        kinds
+        Kinds::new(Arc::clone(index.kinds()), self.own.kind_language)
     }
 
     pub(super) fn with_index<T>(

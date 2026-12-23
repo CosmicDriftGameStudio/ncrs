@@ -9,12 +9,12 @@ use super::matches_picture;
 use crate::blame_rows::{blame_row, BlameRow};
 use crate::commit_graph::{graph_cell, GraphCell};
 use crate::git_lines::{
-    mark_head, summarize_refs, wip_row, worktree_line, WipRow, WorktreeLine, WorktreeState,
+    summarize_refs, wip_row, worktree_line, WipRow, WorktreeLine, WorktreeState,
 };
 use crate::git_rows::{commit_row, ref_chip, CommitColumns, CommitRow, RefChipKind, ShownColumns};
 use crate::git_state::{outcome_mark, standing_chip, RunOutcome, Standing};
 use crate::header_picker::{
-    filter_rows, header_picker, picker_list, picker_separator, PickerLine, PickerMark, PickerRow,
+    header_picker, picker_list, picker_separator, PickerLine, PickerMark, PickerRow,
 };
 use crate::kit;
 use crate::palette::{Palette, ThemePreset};
@@ -98,7 +98,8 @@ fn the_open_picker_list_looks_the_same() {
         branch("origin/release/1.7.1", None, false, false),
     ];
     let all: Vec<PickerRow<()>> = local.into_iter().chain(remote).collect();
-    let shown = filter_rows(all, "", 6);
+    let mut shown = all;
+    shown[6].highlighted = true;
     let (local_rows, remote_rows) = shown.split_at(4);
     let new_branch = PickerRow {
         mark: PickerMark::Action,
@@ -164,11 +165,6 @@ fn the_ref_labels_look_the_same() {
         ("main", RefChipKind::Head),
         ("origin/main", RefChipKind::Remote),
     ]);
-    let marked: Vec<(String, RefChipKind)> = mark_head(
-        vec![("feat/a".to_owned(), RefChipKind::Branch)],
-        Some("feat/a"),
-    );
-    assert_eq!(marked.first().map(|chip| chip.1), Some(RefChipKind::Head));
     let columns = CommitColumns::STANDARD;
     let commit = |head: bool, message: &str, kind: RefChipKind, label: &str| -> Cell<'_> {
         commit_row(

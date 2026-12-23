@@ -324,23 +324,6 @@ fn is_local(kind: RefChipKind) -> bool {
     matches!(kind, RefChipKind::Head | RefChipKind::Branch)
 }
 
-/// The local branch named `head` becomes the head chip.
-pub fn mark_head(
-    chips: Vec<(String, RefChipKind)>,
-    head: Option<&str>,
-) -> Vec<(String, RefChipKind)> {
-    chips
-        .into_iter()
-        .map(|(label, kind)| {
-            if kind == RefChipKind::Branch && head == Some(label.as_str()) {
-                (label, RefChipKind::Head)
-            } else {
-                (label, kind)
-            }
-        })
-        .collect()
-}
-
 /// A local branch and its remote on the same commit are one label,
 /// "main · origin": the remote chip is dropped and its remote named after the
 /// branch. A remote branch without a local one stays as it is, after the others.
@@ -461,17 +444,11 @@ mod tests {
 
     #[test]
     fn the_head_keeps_its_kind_when_it_takes_the_remote_in() {
-        let marked = mark_head(
-            chips(&[
-                ("main", RefChipKind::Branch),
-                ("origin/main", RefChipKind::Remote),
-            ]),
-            Some("main"),
-        );
-        assert_eq!(
-            summarize_refs(marked),
-            chips(&[("main \u{b7} origin", RefChipKind::Head)])
-        );
+        let shown = summarize_refs(chips(&[
+            ("main", RefChipKind::Head),
+            ("origin/main", RefChipKind::Remote),
+        ]));
+        assert_eq!(shown, chips(&[("main \u{b7} origin", RefChipKind::Head)]));
     }
 
     #[test]
@@ -501,22 +478,6 @@ mod tests {
         assert_eq!(
             shown,
             chips(&[("main \u{b7} origin, upstream", RefChipKind::Branch)])
-        );
-    }
-
-    #[test]
-    fn only_the_checked_out_branch_becomes_the_head() {
-        let marked = mark_head(
-            chips(&[("main", RefChipKind::Branch), ("dev", RefChipKind::Branch)]),
-            Some("dev"),
-        );
-        assert_eq!(
-            marked,
-            chips(&[("main", RefChipKind::Branch), ("dev", RefChipKind::Head)])
-        );
-        assert_eq!(
-            mark_head(chips(&[("main", RefChipKind::Branch)]), None),
-            chips(&[("main", RefChipKind::Branch)])
         );
     }
 

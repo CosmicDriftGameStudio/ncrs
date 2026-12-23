@@ -30,20 +30,12 @@ impl FilingModule {
         )
     }
 
-    /// The handle of the Hermes chat: it reads folders and files into any
-    /// folder, so the module being `Ready` is enough.
-    pub fn chat_access(&self, trash: Arc<dyn ncrs_fs::Trash>) -> Option<ChatAccess> {
+    /// The handle of the Hermes column: the module being `Ready` is enough.
+    pub fn chat_access(&self) -> Option<ChatAccess> {
         if !matches!(self.phase, Phase::Ready) {
             return None;
         }
-        let chain = chat_text_chain(&self.chat_text_chain, &self.db_path);
-        Some(
-            ChatAccess::new(Arc::clone(&self.index), Arc::clone(chain), trash)
-                .with_own(self.own.clone())
-                .with_load(self.load)
-                .with_snapshots(self.snapshots.clone())
-                .with_index_work(self.index_work.clone()),
-        )
+        Some(ChatAccess::new(Arc::clone(&self.index)))
     }
 
     /// The handle of sorting, with the sources and targets as saved last; one
@@ -60,7 +52,6 @@ impl FilingModule {
             own: self.own.clone(),
             load: self.load,
             trash,
-            snapshots: self.snapshots.clone(),
             index_work: self.index_work.clone(),
         })
     }
@@ -70,9 +61,6 @@ impl FilingModule {
     pub fn set_kinds(&mut self, kinds: Arc<KindCatalog>) {
         self.kinds = kinds;
         self.give_kinds_to_index();
-        // After the index has them: a read that began before still shows the old kinds, and a
-        // read that begins later gets the new ones.
-        self.snapshots.forget();
     }
 
     /// Skipped while a pipeline or a run holds the index; the next call
@@ -92,7 +80,6 @@ impl FilingModule {
     /// keeps the one it started with.
     pub fn set_kind_language(&mut self, kind_language: KindLanguage) {
         self.own.kind_language = kind_language;
-        self.snapshots.forget();
     }
 
     /// Excluding and including paths only changes the index, so the module
@@ -116,9 +103,7 @@ impl FilingModule {
     /// The rules page reads and changes the index only, so the module being
     /// `Ready` is enough.
     pub fn rules_access(&self) -> Option<RulesAccess> {
-        matches!(self.phase, Phase::Ready).then(|| {
-            RulesAccess::new(Arc::clone(&self.index)).with_snapshots(self.snapshots.clone())
-        })
+        matches!(self.phase, Phase::Ready).then(|| RulesAccess::new(Arc::clone(&self.index)))
     }
 
     /// Takes the saved sources and targets, so the next job works as saved.
@@ -185,7 +170,7 @@ impl FilingModule {
     }
 }
 
-/// The chain the chat reads files with. Loading the PDF library is slow the
+/// The chain sorting reads files with. Loading the PDF library is slow the
 /// first time, so a started module builds it on a thread of its own.
 fn chat_text_chain<'a>(cell: &'a OnceLock<Arc<TextChain>>, db_path: &Path) -> &'a Arc<TextChain> {
     cell.get_or_init(|| {

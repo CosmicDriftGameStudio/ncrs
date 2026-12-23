@@ -99,12 +99,6 @@ pub fn stamp_dated_of(time: Option<SystemTime>, now: SystemTime, lang: Language)
     super::short_date(at, current, lang)
 }
 
-/// `Stand 13:58`: what a list shows is as of that clock time.
-pub fn stamp_as_of(at: DateTime<Local>, lang: Language) -> String {
-    let clock = at.format("%H:%M").to_string();
-    fill_template(lang.text(Msg::FormatStampAsOf), &[("{time}", &clock)])
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -149,9 +143,5 @@ mod tests {
         assert_eq!(written(local(2026, 11, 27, 14, 2)), "Heute 14:02");
         assert_eq!(written(local(2026, 11, 26, 9, 12)), "Gestern 09:12");
         assert_eq!(written(local(2026, 11, 25, 18, 40)), "25.11. 18:40");
-        assert_eq!(
-            stamp_as_of(local(2026, 11, 27, 13, 58), Language::German),
-            "Stand 13:58"
-        );
     }
 }

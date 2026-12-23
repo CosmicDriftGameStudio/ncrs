@@ -2,7 +2,7 @@
 //! a run with its two lines, and the question that opens under a row instead of a dialog.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, rich_text, row, span, text, Space};
+use iced::widget::{column, container, row, text, Space};
 use iced::{alignment, Border, Element, Length};
 
 use crate::file_row::state_glyph;
@@ -374,59 +374,6 @@ pub fn summary_row<'a, M: Clone + 'a>(
     }
 }
 
-/// What the last undo came to: a yellow warning, or the green done mark when nothing is left, with
-/// a dim line under it, and the buttons.
-#[derive(Debug)]
-pub struct NoticeRow<M> {
-    pub text: String,
-    /// Everything went back: the done mark instead of the warning.
-    pub settled: bool,
-    pub detail: Option<String>,
-    pub buttons: Vec<RowButton<M>>,
-}
-
-pub fn notice_row<'a, M: Clone + 'a>(notice: NoticeRow<M>, palette: &Palette) -> SettingRow<'a, M> {
-    let presses = pressable(&notice.buttons);
-    let label = notice.text.clone();
-    let build = |marked: Option<usize>| {
-        let colors = on_cursor(palette, marked.is_some());
-        let first = row![
-            if notice.settled {
-                kit::icon(Icon::CircleCheck, colors.success)
-            } else {
-                kit::icon(
-                    Icon::TriangleAlert,
-                    if marked.is_some() {
-                        colors.text
-                    } else {
-                        theme::hermes_state_color(palette, HermesFileState::Inquiry)
-                    },
-                )
-            },
-            text(notice.text.clone())
-                .size(font_size::BODY)
-                .color(colors.text)
-                .width(Length::Fill)
-                .wrapping(Wrapping::Word),
-            button_row(None, &notice.buttons, marked, palette),
-        ]
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center);
-        let mut cells = column![first].spacing(spacing::XS);
-        if let Some(detail) = &notice.detail {
-            cells = cells
-                .push(container(line(detail.clone(), colors.dim_text)).padding([0.0, spacing::XL]));
-        }
-        cells.into()
-    };
-    SettingRow {
-        layout: RowLayout::Bare,
-        list_indent: Some(0.0),
-        ..SettingRow::text(label, notice.detail.clone(), build(None))
-    }
-    .with_buttons(presses, build)
-}
-
 /// A row that is only `content`, for a question that opens between the rows of a list.
 pub fn question_row<'a, M: Clone + 'a>(content: Element<'a, M>) -> SettingRow<'a, M> {
     SettingRow {
@@ -434,75 +381,4 @@ pub fn question_row<'a, M: Clone + 'a>(content: Element<'a, M>) -> SettingRow<'a
         list_indent: Some(0.0),
         ..SettingRow::text(String::new(), None, content)
     }
-}
-
-/// The title of a page in bold with the sentence that says what the page shows under it.
-pub fn page_title_row<'a, M: Clone + 'a>(
-    title: String,
-    subtitle: String,
-    palette: &Palette,
-) -> SettingRow<'a, M> {
-    let content: Element<'a, M> = column![
-        text(title.clone())
-            .size(font_size::HEADER)
-            .font(crate::APP_FONT_BOLD)
-            .color(palette.text)
-            .wrapping(Wrapping::None),
-        line(subtitle, palette.dim_text),
-    ]
-    .spacing(spacing::XS)
-    .into();
-    SettingRow {
-        layout: RowLayout::Bare,
-        list_indent: Some(0.0),
-        ..SettingRow::text(title, None, content)
-    }
-}
-
-/// A word in the error colour, underlined, that opens what the trouble is about.
-pub fn error_link<'a, M: Clone + 'a>(
-    label: String,
-    on_press: M,
-    palette: &Palette,
-) -> Element<'a, M> {
-    let ink = palette.error;
-    let shown: Element<'a, M> = rich_text([span::<(), _>(label).color(ink).underline(true)])
-        .size(font_size::BODY)
-        .wrapping(Wrapping::None)
-        .into();
-    button(shown)
-        .padding(0)
-        .on_press(on_press)
-        .style(theme::named_link_button(palette))
-        .into()
-}
-
-/// "Postfächer: Abgleich 14:19 · …" with the accounts in trouble as red links and the buttons
-/// at the right.
-pub fn trouble_row<'a, M: Clone + 'a>(
-    lead: String,
-    troubles: Vec<(String, M)>,
-    buttons: Vec<RowButton<M>>,
-    palette: &Palette,
-) -> SettingRow<'a, M> {
-    let presses = pressable(&buttons);
-    let label = lead.clone();
-    let build = |marked: Option<usize>| {
-        let mut cells = row![line(lead.clone(), palette.text)]
-            .spacing(spacing::M)
-            .align_y(alignment::Vertical::Center);
-        for (word, on_press) in &troubles {
-            cells = cells.push(error_link(word.clone(), on_press.clone(), palette));
-        }
-        cells
-            .push(Space::new().width(Length::Fill))
-            .push(button_row(None, &buttons, marked, palette))
-            .into()
-    };
-    SettingRow {
-        layout: RowLayout::Bare,
-        list_indent: Some(0.0),
-        ..SettingRow::text(label, None, build(None))
-    }
-    .with_buttons(presses, build)
 }

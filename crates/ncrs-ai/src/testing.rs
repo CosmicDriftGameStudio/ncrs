@@ -7,12 +7,11 @@ use std::collections::VecDeque;
 use ncrs_index::{DocumentFields, Kinds, RuleSpec};
 
 use crate::chat::{
-    parse_chat_reply, ChatIntent, ChatModel, ChatTurn, DraftRequest, FolderFacts,
-    MailConditionRequest,
+    parse_chat_reply, ChatIntent, ChatModel, ChatTurn, DraftRequest, MailConditionRequest,
 };
 use crate::contract::{parse_reply, Extraction, ExtractionRequest, Provider};
 use crate::error::AiError;
-use crate::rules::{ContextDocument, Levels, Mismatch, Revision};
+use crate::rules::{ContextDocument, Levels, Mismatch};
 use crate::status::LocalModelStatus;
 
 /// Answers with a canned raw reply, which goes through the same parser as the
@@ -86,10 +85,6 @@ pub struct ScriptedChatModel {
     described: Mutex<Vec<String>>,
     recognized: Mutex<Vec<Vec<(String, DocumentFields)>>>,
     depths: Mutex<Vec<Option<usize>>>,
-    revised: Mutex<Vec<(Levels, String)>>,
-    revisions: Mutex<VecDeque<Result<Revision, AiError>>>,
-    notes: Mutex<VecDeque<Result<Vec<String>, AiError>>>,
-    noted: Mutex<Vec<Vec<FolderFacts>>>,
     drafts: Mutex<VecDeque<Result<String, AiError>>>,
     drafted: Mutex<Vec<DraftRequest>>,
     conditions: Mutex<VecDeque<Result<Option<String>, AiError>>>,
@@ -116,10 +111,6 @@ impl ScriptedChatModel {
             described: Mutex::new(Vec::new()),
             recognized: Mutex::new(Vec::new()),
             depths: Mutex::new(Vec::new()),
-            revised: Mutex::new(Vec::new()),
-            revisions: Mutex::new(VecDeque::new()),
-            notes: Mutex::new(VecDeque::new()),
-            noted: Mutex::new(Vec::new()),
             drafts: Mutex::new(VecDeque::new()),
             drafted: Mutex::new(Vec::new()),
             conditions: Mutex::new(VecDeque::new()),
@@ -143,15 +134,6 @@ impl ScriptedChatModel {
             .clone()
     }
 
-    /// The levels and the sentence each `revise_levels` was asked, in order;
-    /// it answers from `push_revision`.
-    pub fn revised(&self) -> Vec<(Levels, String)> {
-        self.revised
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-
     /// The next answer of `generate_rule`.
     pub fn push_rule(&self, rule: Result<RuleSpec, AiError>) {
         self.rules
@@ -168,14 +150,6 @@ impl ScriptedChatModel {
             .push_back(levels);
     }
 
-    /// The next answer of `revise_levels`.
-    pub fn push_revision(&self, revision: Result<Revision, AiError>) {
-        self.revisions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push_back(revision);
-    }
-
     /// The next answer of `propose_mail_condition`.
     pub fn push_condition(&self, word: Result<Option<String>, AiError>) {
         self.conditions
@@ -187,22 +161,6 @@ impl ScriptedChatModel {
     /// What each `propose_mail_condition` was asked, in order.
     pub fn condition_asked(&self) -> Vec<MailConditionRequest> {
         self.condition_asked
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
-    }
-
-    /// The next answer of `describe_folders`.
-    pub fn push_notes(&self, notes: Result<Vec<String>, AiError>) {
-        self.notes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push_back(notes);
-    }
-
-    /// The folders each `describe_folders` was asked about, in order.
-    pub fn noted(&self) -> Vec<Vec<FolderFacts>> {
-        self.noted
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
@@ -322,36 +280,6 @@ impl ChatModel for ScriptedChatModel {
         _misfits: &[Mismatch],
     ) -> Result<Levels, AiError> {
         self.recognize_levels(files, kinds, folder_depth)
-    }
-
-    fn revise_levels(
-        &self,
-        _files: &[(String, DocumentFields)],
-        _kinds: &Kinds,
-        previous: &Levels,
-        sentence: &str,
-    ) -> Result<Revision, AiError> {
-        self.revised
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push((previous.clone(), sentence.to_owned()));
-        self.revisions
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .pop_front()
-            .unwrap_or(Err(AiError::Model("no scripted revision")))
-    }
-
-    fn describe_folders(&self, folders: &[FolderFacts]) -> Result<Vec<String>, AiError> {
-        self.noted
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(folders.to_vec());
-        self.notes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .pop_front()
-            .unwrap_or(Err(AiError::Model("no scripted notes")))
     }
 
     fn propose_mail_condition(

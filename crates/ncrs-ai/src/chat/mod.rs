@@ -6,7 +6,6 @@
 
 #[cfg(test)]
 mod eval;
-mod folder_notes;
 mod grammar;
 mod intent;
 #[cfg(all(test, feature = "llama"))]
@@ -24,11 +23,10 @@ mod turn;
 #[cfg(test)]
 mod tests;
 
-pub use folder_notes::{folder_notes_message, parse_folder_notes, FOLDER_NOTES_PROMPT};
 pub use grammar::chat_grammar;
 pub use intent::{
-    ChatIntent, ChatModel, FolderFacts, NameBlock, NameSpec, Order, QuestionKind, Schedule,
-    SpaceAsk, Transfer, EVERY_AREA, NAME_SEPARATORS,
+    ChatIntent, ChatModel, NameBlock, NameSpec, Order, QuestionKind, Schedule, SpaceAsk, Transfer,
+    EVERY_AREA, NAME_SEPARATORS,
 };
 pub use mail_condition::{
     mail_condition_grammar, mail_condition_user_message, parse_mail_condition,

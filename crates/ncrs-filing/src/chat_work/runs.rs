@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 use ncrs_index::{BatchId, BatchKind, Index, JournalItem, JournalState, Transfer};
 use ncrs_intake::stays_below;
 
-use super::ChatAccess;
 use crate::execute::{self, UndoReport};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,15 +137,6 @@ fn undoable(index: &Index, limit: usize) -> Result<Vec<BatchId>, String> {
     Ok(runs)
 }
 
-pub fn last_run(access: &ChatAccess) -> Result<Option<RunSummary>, String> {
-    access.with_index(|index| {
-        let Some(batch) = undoable(index, 1)?.into_iter().next() else {
-            return Ok(None);
-        };
-        Ok(recent_run(index, batch)?.map(|run| run.summary))
-    })
-}
-
 /// The runs that can still be put back, newest first.
 pub fn runs_of_index(index: &Index, limit: usize) -> Result<Vec<RecentRun>, String> {
     let mut runs = Vec::new();
@@ -255,10 +245,6 @@ fn example_folders(target: &Path, done: &[JournalItem]) -> Vec<PathBuf> {
         }
     }
     folders
-}
-
-pub fn undo(access: &ChatAccess, batch: BatchId) -> Result<UndoReport, String> {
-    access.with_index(|index| undo_run(index, &*access.trash, batch))
 }
 
 /// Takes back all batches of the run, the last one first. A batch that cannot

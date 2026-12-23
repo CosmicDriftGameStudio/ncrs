@@ -27,25 +27,13 @@ pub struct MeasuredTree {
     pub below: Vec<(PathBuf, FolderSize)>,
 }
 
-/// [`measure_folder`] that also keeps the size of the folders it walked
-/// through, so entering one shows its size without another walk. A hard link
-/// is counted in the folder the walk met it in first.
-pub fn measure_folder_tree(root: &Path, cancel: &AtomicBool) -> Option<MeasuredTree> {
-    measure_tree_on(
-        root,
-        cancel,
-        device_of,
-        |_| {},
-        Duration::MAX,
-        Keep::default(),
-    )
-}
-
 /// How often a running walk reports what it has counted so far.
 pub const RUNNING_REPORT_INTERVAL: Duration = Duration::from_millis(100);
 
-/// [`measure_folder_tree`] that also calls `on_running` with the bytes counted
-/// so far, at most every `report_every`. The bytes only grow and the last
+/// [`measure_folder`] that also keeps the size of the folders it walked
+/// through, so entering one shows its size without another walk. A hard link
+/// is counted in the folder the walk met it in first.
+/// Calls `on_running` with the bytes counted so far, at most every `report_every`. The bytes only grow and the last
 /// value is at most the final total (hard links and skipped folders are not
 /// in it).
 pub fn measure_folder_tree_reporting(
@@ -414,7 +402,13 @@ mod tests {
         write(&root.path().join("tree/one/b.txt"), 20);
         write(&root.path().join("tree/one/two/c.txt"), 5);
 
-        let tree = measure_folder_tree(&root.path().join("tree"), &running()).unwrap();
+        let tree = measure_folder_tree_reporting(
+            &root.path().join("tree"),
+            &running(),
+            Duration::MAX,
+            |_| {},
+        )
+        .unwrap();
 
         let size = |bytes| FolderSize {
             bytes,

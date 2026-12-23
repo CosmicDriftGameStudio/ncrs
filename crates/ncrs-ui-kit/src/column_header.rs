@@ -709,14 +709,6 @@ pub fn column_menu<'a, M: Clone + 'a>(
     )
 }
 
-/// The column titles of a list that cannot be sorted or changed.
-pub fn plain_column_header<'a, M: Clone + 'a>(
-    palette: &Palette,
-    layout: ColumnLayout<'a>,
-) -> Element<'a, M> {
-    column_header(palette, layout, None, TrailingColumn::None, None, None)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

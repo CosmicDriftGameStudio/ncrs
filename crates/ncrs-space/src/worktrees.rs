@@ -71,13 +71,6 @@ pub struct KeptWorktree {
     pub why: KeptWhy,
 }
 
-/// Every linked worktree of the repositories: the merged ones and the ones that stay.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct WorktreeScan {
-    pub merged: Vec<WorktreeSpace>,
-    pub kept: Vec<KeptWorktree>,
-}
-
 /// How many worktrees, and how much space they take.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WorktreeCount {
@@ -166,27 +159,6 @@ fn new_root(path: &Path) -> WorktreeRoot {
         kept: WorktreeCount::default(),
         kept_list: Vec::new(),
     }
-}
-
-/// Blocking. Reads only what is known locally, no fetch. A repository that cannot be read is left out.
-pub fn merged_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> Vec<WorktreeSpace> {
-    collect(repos, stop, false, Duration::MAX, &mut |_| {}).merged
-}
-
-/// [`merged_worktrees`] and the worktrees that stay, measured, with their reasons.
-pub fn scan_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> WorktreeScan {
-    scan_worktrees_reporting(repos, stop, Duration::MAX, &mut |_| {})
-}
-
-/// [`scan_worktrees`] that calls `on_running` with the bytes of all worktrees counted so far,
-/// at most every `report_every`. The bytes only grow.
-pub fn scan_worktrees_reporting(
-    repos: &[PathBuf],
-    stop: &Arc<AtomicBool>,
-    report_every: Duration,
-    on_running: &mut impl FnMut(u64),
-) -> WorktreeScan {
-    collect(repos, stop, true, report_every, on_running)
 }
 
 /// A linked worktree git has judged but nobody has measured yet.
@@ -311,32 +283,6 @@ pub fn judge_worktrees(repos: &[PathBuf], stop: &Arc<AtomicBool>) -> Vec<JudgedW
     judged
 }
 
-fn collect(
-    repos: &[PathBuf],
-    stop: &Arc<AtomicBool>,
-    with_kept: bool,
-    report_every: Duration,
-    on_running: &mut impl FnMut(u64),
-) -> WorktreeScan {
-    let mut counted: u64 = 0;
-    let mut found = WorktreeScan::default();
-    for judged in judge_worktrees(repos, stop) {
-        if !with_kept && !judged.can_go() {
-            continue;
-        }
-        let Some(measured) = judged.measure(stop, report_every, counted, &|_| None, on_running)
-        else {
-            return found;
-        };
-        counted = counted.saturating_add(measured.bytes());
-        match measured {
-            MeasuredWorktree::Merged(worktree) => found.merged.push(worktree),
-            MeasuredWorktree::Kept(kept) => found.kept.push(kept),
-        }
-    }
-    found
-}
-
 fn modified_of(path: &Path) -> Option<SystemTime> {
     std::fs::symlink_metadata(path)
         .and_then(|metadata| metadata.modified())
@@ -344,25 +290,9 @@ fn modified_of(path: &Path) -> Option<SystemTime> {
 }
 
 /// Blocking. Checks each worktree again, then removes it through git. Git refuses a
-/// worktree that has changes, and the branch is judged merged again right before.
-pub fn remove_worktrees(
-    worktrees: &[WorktreeSpace],
-    probes: &dyn ProcessSource,
-    unknown: UnknownUse,
-    stop: &Arc<AtomicBool>,
-) -> RunLog {
-    remove_worktrees_reporting(
-        worktrees,
-        probes,
-        unknown,
-        InUsePolicy::Respect,
-        stop,
-        |_| {},
-    )
-}
-
-/// [`remove_worktrees`] that hands over each row as soon as the worktree is done, and that
-/// can leave the in-use check out for worktrees the user chose to remove anyway.
+/// worktree that has changes, and the branch is judged merged again right before. Each row
+/// is handed over as soon as the worktree is done; `in_use` can leave the in-use check out
+/// for worktrees the user chose to remove anyway.
 pub fn remove_worktrees_reporting(
     worktrees: &[WorktreeSpace],
     probes: &dyn ProcessSource,

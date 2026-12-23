@@ -394,7 +394,7 @@ fn sized_dropdown<'a, M: Clone + 'a>(
         .padding(padding)
         .text_size(text_size)
         .text_line_height(LineHeight::Absolute(Pixels(line_height)))
-        .style(pick_style(palette, MenuLook::Icon))
+        .style(pick_style(palette))
         .menu_style(theme::dropdown_menu(palette))
         .into()
 }

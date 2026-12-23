@@ -199,26 +199,6 @@ fn key_row<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, M
     container(line).padding([0.0, spacing::L]).into()
 }
 
-/// A dim line of hints above the status bar of a page.
-pub fn hint_bar<'a, M: 'a>(hint: &str, palette: &Palette) -> Element<'a, M> {
-    container(column![
-        theme::horizontal_rule(palette.border_inactive),
-        container(
-            text(hint.to_owned())
-                .size(font_size::SMALL)
-                .color(palette.dim_text)
-                .wrapping(Wrapping::None),
-        )
-        .padding([0.0, spacing::L])
-        .height(Length::Fill)
-        .align_y(alignment::Vertical::Center),
-    ])
-    .height(size::STATUS_BAR)
-    .width(Length::Fill)
-    .style(theme::statusbar(palette))
-    .into()
-}
-
 /// The field at the left end of a bar that names the page.
 pub fn mode_field<'a, M: 'a>(mode: &str, palette: &Palette) -> Element<'a, M> {
     container(

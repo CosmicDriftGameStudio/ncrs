@@ -102,8 +102,6 @@ pub const LOG_TIME_WIDTH: f32 = 90.0;
 pub const LOG_PANEL_HEIGHT: f32 = 192.0;
 /// The column of the key caps in a key list.
 pub const KEY_COLUMN: f32 = 90.0;
-/// The Hermes chat docked at the right of the Platz tab.
-pub const HERMES_DOCK: f32 = 420.0;
 /// A row of a mail list: sender and subject, and below them what Hermes did with the mail.
 pub const MAIL_ROW: f32 = 44.0;
 /// The column of the mail marks (new, answered, attachments) in front of the sender.
@@ -114,8 +112,6 @@ pub const MAIL_SENDER_COLUMN: f32 = 200.0;
 pub const MAIL_ACCOUNT_COLUMN: f32 = 76.0;
 /// The date column of a mail list.
 pub const MAIL_DATE_COLUMN: f32 = 96.0;
-/// The bar that shows how many of the checked mails a rule fits.
-pub const EVIDENCE_BAR: f32 = 120.0;
 /// The mark column of a table of agreements (a tick or an empty circle).
 pub const MATRIX_MARK: f32 = 22.0;
 /// The label column of a table of agreements: about 28 characters.
