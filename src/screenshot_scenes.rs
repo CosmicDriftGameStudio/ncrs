@@ -27,7 +27,7 @@ use ncrs_index::{
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, Place, SortSource, SortTarget};
 use ncrs_monitor::{
     CpuInfo, DriveRow, HostInfo, LoadInfo, MonitorMessage, NetworkRow, SensorRow, Snapshot,
-    TaskCounts, TaskRow, TaskStatus, Usage,
+    TaskRow, TaskStatus, Usage,
 };
 use ncrs_notes::store::scan;
 use ncrs_notes::tree::RowKey;
@@ -474,12 +474,6 @@ pub fn monitor(window: iced::Size, language: Language) -> ncrs_monitor::State {
             },
         ],
         tasks,
-        counts: Some(TaskCounts {
-            total,
-            running: 3,
-            sleeping: total - 3,
-            other: 0,
-        }),
         ..Snapshot::default()
     };
     let ctx = ncrs_monitor::Ctx {

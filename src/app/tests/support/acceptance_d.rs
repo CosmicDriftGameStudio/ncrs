@@ -560,7 +560,7 @@ const PROCESSES: [Process; 34] = [
 
 fn board_snapshot() -> ncrs_monitor::Snapshot {
     use ncrs_monitor::{
-        CpuInfo, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskCounts, TaskRow, TaskStatus, Usage,
+        CpuInfo, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskRow, TaskStatus, Usage,
     };
     let tasks = PROCESSES
         .iter()
@@ -635,12 +635,6 @@ fn board_snapshot() -> ncrs_monitor::Snapshot {
             },
         ],
         tasks,
-        counts: Some(TaskCounts {
-            total: 612,
-            running: 4,
-            sleeping: 598,
-            other: 10,
-        }),
         ..ncrs_monitor::Snapshot::default()
     }
 }
