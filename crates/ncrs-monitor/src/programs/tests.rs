@@ -364,3 +364,67 @@ fn an_ended_process_counts_for_the_program_that_left_it() {
         .iter()
         .all(|program| program.facts.name != "<defunct>"));
 }
+
+fn key(program: &Program) -> (&str, bool) {
+    (program.facts.name.as_str(), program.facts.is_system)
+}
+
+#[test]
+fn the_real_logd_and_one_in_tmp_are_two_programs() {
+    let mut real = row(10, 1, "/usr/libexec/logd", "logd");
+    real.user = "root".into();
+    let programs = grouped(&[real, row(11, 1, "/tmp/logd", "/tmp/logd")]);
+    let mut keys: Vec<_> = programs.iter().map(key).collect();
+    keys.sort_unstable();
+    assert_eq!(keys, [("logd", false), ("logd", true)]);
+}
+
+#[test]
+fn photos_and_its_service_stay_apart_in_either_order_of_age() {
+    let app = "/System/Applications/Photos.app/Contents/MacOS/Photos";
+    let service =
+        "/System/Library/PrivateFrameworks/PhotoLibraryServices.framework/Versions/A/Support/photolibraryd";
+    for (app_pid, service_pid) in [(10, 11), (11, 10)] {
+        let programs = grouped(&[
+            row(app_pid, 1, app, app),
+            row(service_pid, 1, service, service),
+        ]);
+        let mut keys: Vec<_> = programs
+            .iter()
+            .map(|program| (key(program), program.members.len()))
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(keys, [(("Photos", false), 1), (("Photos", true), 1)]);
+    }
+}
+
+#[test]
+fn on_linux_a_name_alone_does_not_make_a_service() {
+    let mut script = row(10, 1, "/usr/bin/python3", "systemd-x script.py");
+    script.name = "systemd-x".into();
+    assert_eq!(service_of(&script, "systemd-x", true), None);
+    let journal = row(
+        11,
+        1,
+        "/usr/lib/systemd/systemd-journald",
+        "systemd-journald",
+    );
+    assert!(service_of(&journal, "systemd-journal", true).is_some());
+    let mut unseen = row(12, 1, "systemd-logind", "systemd-logind");
+    unseen.user = "root".into();
+    assert!(service_of(&unseen, "systemd-logind", true).is_some());
+}
+
+#[test]
+fn only_the_windows_folder_of_this_computer_is_the_systems() {
+    let inside = |path: &str| is_in_system_folder(Path::new(path), "D:\\Windows");
+    assert!(inside("D:\\Windows\\System32\\svchost.exe"));
+    assert!(inside(
+        "D:\\ProgramData\\Microsoft\\Windows Defender\\Platform\\MsMpEng.exe"
+    ));
+    assert!(inside("D:\\Program Files\\Windows Defender\\MsMpEng.exe"));
+    assert!(!inside("D:\\Windows\\Temp\\svchost.exe"));
+    assert!(!inside("C:\\Windows\\System32\\svchost.exe"));
+    assert!(!inside("C:\\Program Files\\Windows Defender\\MsMpEng.exe"));
+    assert!(!inside("D:\\Windowsold\\svchost.exe"));
+}

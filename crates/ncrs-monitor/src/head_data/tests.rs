@@ -86,7 +86,7 @@ fn a_name_stands_over_the_load_it_caused() {
         service: None,
         is_system: false,
         user: String::new(),
-        command: String::new(),
+        command: "".into(),
         program: None,
         pid: 1,
         start_time: 0,
@@ -212,4 +212,39 @@ fn a_load_that_moves_hangs_columns_of_different_depth() {
         .collect();
     assert_eq!(depths.first(), Some(&18.0));
     assert_eq!(depths.last(), Some(&48.0));
+}
+
+#[test]
+fn a_long_span_names_mean_and_peak_under_the_pointer() {
+    let mut recording = Recording {
+        latest: loaded_snapshot(),
+        ..Recording::default()
+    };
+    for (ago, cpu) in [(4, 12.0), (2, 12.0), (0, 99.0)] {
+        let sample = Sample {
+            at: NOW - ago,
+            cpu,
+            ..Sample::default()
+        };
+        recording.history.push(sample, &[]);
+    }
+    let tip = |span| {
+        let data = collected(&recording, span, NOW);
+        data.cpu
+            .hover
+            .into_iter()
+            .rev()
+            .find(|tip| tip.contains('%'))
+            .expect("a measured column")
+    };
+    let short = tip(Span::TenMinutes);
+    assert!(
+        short.contains("CPU 99") && !short.contains("Schnitt"),
+        "{short}"
+    );
+    let long = tip(Span::Day);
+    assert!(
+        long.contains("im Schnitt 41") && long.contains("Spitze 99"),
+        "{long}"
+    );
 }

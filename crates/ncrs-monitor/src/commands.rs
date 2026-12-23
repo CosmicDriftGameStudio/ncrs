@@ -6,6 +6,7 @@ use crate::keys::{COPY_KEY, FIND_KEY};
 use crate::layout::SANDBOXED;
 use crate::message::MonitorMessage;
 use crate::page::SortKey;
+use ncrs_ui_kit::page::keys::PageKey;
 
 /// The App Store build shows no programs: only the keys for time are left to it.
 fn offered(sandboxed: bool) -> impl Iterator<Item = (Msg, &'static str, MonitorMessage)> {
@@ -29,7 +30,11 @@ fn offered(sandboxed: bool) -> impl Iterator<Item = (Msg, &'static str, MonitorM
         (Msg::MonitorCommandCopy, COPY_KEY, M::CopySelectedCommand),
         (Msg::MonitorCommandEnd, "K", M::AskEnd),
         (Msg::MonitorCommandFilter, FIND_KEY, M::FocusFilter),
-        (Msg::MonitorCommandNextArea, "Tab", M::NextStop),
+        (
+            Msg::MonitorCommandNextArea,
+            "Tab",
+            M::Page(PageKey::NextStop { back: false }),
+        ),
     ];
     time.into_iter()
         .chain(programs.into_iter().filter(move |_| !sandboxed))

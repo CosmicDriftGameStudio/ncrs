@@ -7,6 +7,7 @@ use iced::Element;
 
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::confirm::focus_ring;
+use ncrs_ui_kit::format::shown_name;
 use ncrs_ui_kit::frame::{DialogSize, Frame};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::theme::spacing;
@@ -54,11 +55,16 @@ fn short_folder(folder: &Path) -> String {
 fn facts(dialog: &EndDialog, lang: Language) -> String {
     let request = &dialog.request;
     let mut running = since(request.since, dialog.asked_at, lang);
-    if let Some(folder) = &request.folder {
-        let place = fill_template(
-            lang.text(Msg::MonitorInFolder),
-            &[("{folder}", &short_folder(folder))],
-        );
+    if let Some((first, rest)) = request.folders.split_first() {
+        let folder = shown_name(&short_folder(first));
+        let place = if rest.is_empty() {
+            fill_template(lang.text(Msg::MonitorInFolder), &[("{folder}", &folder)])
+        } else {
+            fill_template(
+                lang.text(Msg::MonitorInFoldersMore),
+                &[("{folders}", &folder), ("{count}", &rest.len().to_string())],
+            )
+        };
         running = format!("{running} {place}");
     }
     let count = request.targets.len();
@@ -78,6 +84,13 @@ fn facts(dialog: &EndDialog, lang: Language) -> String {
     }
 }
 
+fn title(name: &str, lang: Language) -> String {
+    fill_template(
+        lang.text(Msg::MonitorEndTitle),
+        &[("{name}", &shown_name(name))],
+    )
+}
+
 pub fn dialog_view<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, MonitorMessage>> {
     let dialog = state.end_dialog.as_ref()?;
     let ViewCtx {
@@ -95,6 +108,12 @@ pub fn dialog_view<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mo
         )
     };
     let mut content = column![kit::paragraph(facts(dialog, lang), palette)].spacing(spacing::M);
+    if dialog.request.takes_ncrs_along {
+        content = content.push(kit::paragraph(
+            lang.text(Msg::MonitorEndTakesNcrs).to_owned(),
+            palette,
+        ));
+    }
     if ASK_OFFERED {
         content = content.push(explained(Msg::MonitorEndAsk, Msg::MonitorEndAskNote));
     }
@@ -132,10 +151,7 @@ pub fn dialog_view<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mo
             EndFocus::Ask,
         ));
     }
-    let title = fill_template(
-        lang.text(Msg::MonitorEndTitle),
-        &[("{name}", &dialog.request.name)],
-    );
+    let title = title(&dialog.request.name, lang);
     Some(
         Frame::new(title, content, SIZE, window_size, lang, palette)
             .buttons(buttons)
@@ -144,4 +160,19 @@ pub fn dialog_view<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mo
             .on_close(MonitorMessage::CancelEnd)
             .into_element(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_cannot_break_or_turn_around_the_title() {
+        let shown = title("a\n\u{202E}b", Language::English);
+        assert!(
+            !shown.contains('\n') && !shown.contains('\u{202E}'),
+            "{shown}"
+        );
+        assert!(shown.contains("<U+202E>"), "{shown}");
+    }
 }

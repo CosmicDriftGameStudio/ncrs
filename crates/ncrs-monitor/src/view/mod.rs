@@ -6,6 +6,8 @@ use iced::{alignment, Element, Length};
 
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format::estimated_width;
+use ncrs_ui_kit::format::shown_name;
+use ncrs_ui_kit::page::status_keys::keys_over_the_list;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{popup_layer, popup_menu, PopupEntry, RightPress};
 use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
@@ -108,7 +110,7 @@ fn handle_between<'a>(
         &state.split,
         split,
         axis,
-        state.bar_focus == Some(split),
+        state.bar_focus() == Some(split),
         MonitorMessage::Split,
         ctx.lang,
         ctx.palette,
@@ -118,7 +120,7 @@ fn handle_between<'a>(
 /// The key hints in their order, the command list last.
 fn hints(state: &State, lang: Language) -> Vec<(&str, &'static str)> {
     let mut keys: Vec<(&str, &'static str)> = Vec::new();
-    if state.drive_focus.is_some() {
+    if state.drive_list_has_focus() {
         keys.push(("\u{2191}\u{2193}", lang.text(Msg::MonitorHintKeyDrive)));
         keys.push(("Enter", lang.text(Msg::MonitorHintKeyOpen)));
         if !state.space.key.is_empty() {
@@ -177,7 +179,10 @@ fn failure_text(problem: &Failure, lang: Language) -> String {
             };
             fill_template(
                 lang.text(msg),
-                &[("{name}", name), ("{count}", &count.to_string())],
+                &[
+                    ("{name}", &shown_name(name)),
+                    ("{count}", &count.to_string()),
+                ],
             )
         }
     }
@@ -204,7 +209,10 @@ fn notice_line(notice: &Notice, lang: Language) -> Option<(bool, String)> {
             (false, msg, name)
         }
     };
-    Some((done, fill_template(lang.text(msg), &[("{name}", name)])))
+    Some((
+        done,
+        fill_template(lang.text(msg), &[("{name}", &shown_name(name))]),
+    ))
 }
 
 fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
@@ -222,22 +230,24 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
         &[("{seconds}", &state.refresh_every().as_secs().to_string())],
     );
     let warning_room = ctx.disk_warning.map_or(0.0, |_| WARNING_ROOM);
-    let keys = fitting(
-        hints(state, lang),
+    let bar = state.bar_focus().map(Split::axis);
+    let over_the_list = keys_over_the_list(state.key_mode(), bar, lang);
+    let keys = match &over_the_list {
+        Some(named) => named
+            .iter()
+            .map(|(key, does)| (key.as_str(), lang.text(*does)))
+            .collect(),
+        None => hints(state, lang),
+    };
+    let fitting_keys = fitting(
+        keys,
         ctx.window_size.width - MODE_ROOM - RIGHT_ROOM - warning_room,
     );
-    let on_handle = state.bar_focus.map(|split| {
-        fill_template(
-            lang.text(split.status_text()),
-            &[("{escape}", lang.text(Msg::SplitterEscapeBack))],
-        )
-    });
-    let line = match (&failure, &notice, &on_handle) {
-        (Some(text), _, _) => PageStatusLine::Failure(text),
-        (None, Some((true, text)), _) => PageStatusLine::Notice(text),
-        (None, Some((false, text)), _) => PageStatusLine::Hint(text),
-        (None, None, Some(text)) => PageStatusLine::Hint(text),
-        (None, None, None) => PageStatusLine::Keys(&keys),
+    let line = match (&failure, &notice) {
+        (Some(text), _) => PageStatusLine::Failure(text),
+        (None, Some((true, text))) => PageStatusLine::Notice(text),
+        (None, Some((false, text))) => PageStatusLine::Hint(text),
+        (None, None) => PageStatusLine::Keys(&fitting_keys),
     };
     page_status_bar(
         PageStatusBar {

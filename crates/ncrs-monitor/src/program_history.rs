@@ -7,13 +7,15 @@ use std::sync::Arc;
 use ncrs_ui_kit::history_graph::Column;
 
 use crate::history::{column_series, packed_kib, Window, KEPT_SECONDS};
-use crate::programs::{ProgramFacts, ProgramUse};
+use crate::programs::{ProgramFacts, ProgramKey, ProgramUse};
 use crate::snapshot::TaskRow;
 
 const ROUND_SECONDS: u64 = 10;
 /// Three rounds apart, nothing was measured in between.
 const GAP_SECONDS: u64 = 3 * ROUND_SECONDS;
 const KEPT_PER_METRIC: usize = 10;
+/// Command lines can be megabytes long, and a day holds many of them.
+const KEPT_COMMAND_BYTES: usize = 4 * 1024;
 
 const TRAIL_POINTS: usize = 360;
 const TRAIL_GROWTH_END: usize = 256;
@@ -111,16 +113,34 @@ struct FactsTable {
     slots: Vec<Option<(Arc<ProgramFacts>, u32)>>,
     ids: HashMap<Arc<ProgramFacts>, u32>,
     free: Vec<u32>,
+    /// Apart from the descriptions: a folder or a child count that changes
+    /// must not store the command line again. Counted per description.
+    commands: HashMap<Arc<str>, u32>,
+}
+
+fn kept_part(command: &str) -> &str {
+    let mut end = command.len().min(KEPT_COMMAND_BYTES);
+    while !command.is_char_boundary(end) {
+        end -= 1;
+    }
+    command.get(..end).unwrap_or_default()
 }
 
 impl FactsTable {
-    fn hold(&mut self, facts: ProgramFacts) -> u32 {
+    fn hold(&mut self, mut facts: ProgramFacts) -> u32 {
+        let kept = kept_part(&facts.command);
+        facts.command = match self.commands.get_key_value(kept) {
+            Some((stored, _)) => Arc::clone(stored),
+            None => kept.into(),
+        };
         if let Some(&id) = self.ids.get(&facts) {
             if let Some(Some((_, uses))) = self.slots.get_mut(id as usize) {
                 *uses = uses.saturating_add(1);
             }
             return id;
         }
+        let uses = self.commands.entry(Arc::clone(&facts.command)).or_default();
+        *uses = uses.saturating_add(1);
         let shared = Arc::new(facts);
         let slot = Some((Arc::clone(&shared), 1));
         let id = match self.free.pop() {
@@ -149,6 +169,12 @@ impl FactsTable {
         *uses = uses.saturating_sub(1);
         if *uses == 0 {
             self.ids.remove(facts);
+            if let Some(held) = self.commands.get_mut(&facts.command) {
+                *held = held.saturating_sub(1);
+                if *held == 0 {
+                    self.commands.remove(&facts.command);
+                }
+            }
             *slot = None;
             self.free.push(id);
         }
@@ -262,21 +288,21 @@ impl ProgramHistory {
 
     pub fn columns(
         &self,
-        name: &str,
+        key: &ProgramKey,
         metric: UseMetric,
         window: Window,
         count: usize,
     ) -> Vec<Option<Column>> {
-        self.columns_of(&[name], metric, window, count)
+        self.columns_of(&[key], metric, window, count)
             .pop()
             .unwrap_or_default()
     }
 
     /// The columns of several programs from one pass over the rounds, in the
-    /// order of `names`.
+    /// order of `keys`.
     pub fn columns_of(
         &self,
-        names: &[&str],
+        keys: &[&ProgramKey],
         metric: UseMetric,
         window: Window,
         count: usize,
@@ -286,7 +312,9 @@ impl ProgramHistory {
             .ids
             .iter()
             .filter_map(|(facts, &id)| {
-                let position = names.iter().position(|name| *name == facts.name)?;
+                let position = keys
+                    .iter()
+                    .position(|key| key.name == facts.name && key.is_system == facts.is_system)?;
                 Some((id, position))
             })
             .collect();
@@ -299,7 +327,7 @@ impl ProgramHistory {
             .partition_point(|round| round.at <= window.to)
             .saturating_add(1)
             .min(self.rounds.len());
-        let mut points: Vec<Vec<(u64, f32)>> = vec![Vec::new(); names.len()];
+        let mut points: Vec<Vec<(u64, f32)>> = vec![Vec::new(); keys.len()];
         for round in self.rounds.range(first.min(end)..end) {
             for series in &mut points {
                 series.push((round.at, 0.0));
@@ -331,20 +359,22 @@ impl ProgramHistory {
         self.totals_where(window, |_| true)
     }
 
-    pub fn totals_of(&self, name: &str, window: Window) -> Option<Totals> {
-        self.totals_where(window, |kept| kept == name)
-            .pop()
-            .map(|(_, totals)| totals)
+    pub fn totals_of(&self, key: &ProgramKey, window: Window) -> Option<Totals> {
+        self.totals_where(window, |kept| {
+            kept.name == key.name && kept.is_system == key.is_system
+        })
+        .pop()
+        .map(|(_, totals)| totals)
     }
 
     fn totals_where(
         &self,
         window: Window,
-        wanted: impl Fn(&str) -> bool,
+        wanted: impl Fn(&ProgramFacts) -> bool,
     ) -> Vec<(&ProgramFacts, Totals)> {
         let mut awake_seconds: u64 = 0;
         let mut last_round = 0;
-        let mut sums: HashMap<&str, Sum<'_>> = HashMap::new();
+        let mut sums: HashMap<(&str, bool), Sum<'_>> = HashMap::new();
         for round in self
             .rounds
             .iter()
@@ -354,15 +384,12 @@ impl ProgramHistory {
             awake_seconds = awake_seconds.saturating_add(covered);
             last_round = round.at;
             for kept in round.programs.iter() {
-                let Some(facts) = self
-                    .facts
-                    .get(kept.facts)
-                    .filter(|facts| wanted(&facts.name))
-                else {
+                let Some(facts) = self.facts.get(kept.facts).filter(|facts| wanted(facts)) else {
                     continue;
                 };
                 let usage = kept.usage();
-                let sum = sums.entry(facts.name.as_str()).or_insert_with(|| Sum {
+                let key = (facts.name.as_str(), facts.is_system);
+                let sum = sums.entry(key).or_insert_with(|| Sum {
                     facts,
                     cpu_seconds: 0.0,
                     read: 0,
@@ -598,7 +625,7 @@ mod tests {
             service: None,
             is_system: false,
             user: "marc".to_owned(),
-            command: name.to_owned(),
+            command: name.into(),
             program: None,
             pid,
             start_time,
@@ -686,7 +713,8 @@ mod tests {
             from: 1_000,
             to: 1_010,
         };
-        let columns = history.columns_of(&["b", "gone", "a"], UseMetric::Cpu, window, 1);
+        let asked = ["b", "gone", "a"].map(|name| facts(name, 0, 0).key());
+        let columns = history.columns_of(&asked.each_ref(), UseMetric::Cpu, window, 1);
         let means: Vec<Option<f32>> = columns
             .iter()
             .map(|series| series[0].map(|column| column.mean))
@@ -745,6 +773,22 @@ mod tests {
         assert!(trails.trails.values().all(|trail| trail.len() == 360));
         let bytes = trails.kept_bytes();
         assert!(bytes <= 10_000_000, "{bytes} bytes");
+    }
+
+    #[test]
+    fn a_new_folder_does_not_store_the_command_line_again() {
+        let mut history = ProgramHistory::default();
+        let mut long = facts("a", 1, 1);
+        long.command = "\u{e4}".repeat(3 * KEPT_COMMAND_BYTES).into();
+        let mut moved = long.clone();
+        moved.folders = vec!["/work".into()];
+        history.push(10, 10, vec![(long, usage(1.0, 1, 0))]);
+        history.push(20, 10, vec![(moved, usage(1.0, 1, 0))]);
+        let first = Arc::clone(&history.at(10)[0].0.command);
+        assert!(Arc::ptr_eq(&first, &history.at(20)[0].0.command));
+        assert_eq!(first.len(), KEPT_COMMAND_BYTES);
+        history.push(20 + KEPT_SECONDS, 10, Vec::new());
+        assert!(history.facts.commands.is_empty());
     }
 
     #[test]

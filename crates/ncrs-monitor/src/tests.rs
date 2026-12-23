@@ -207,6 +207,17 @@ fn a_folder_that_is_not_absolute_is_no_folder_to_go_to() {
 }
 
 #[test]
+fn arrows_go_back_in_time_and_shift_takes_the_long_step() {
+    let mut state = page();
+    let looked_at = |on: &State| on.looking().at;
+    press(&mut state, Named::ArrowLeft, Modifiers::empty());
+    let one = looked_at(&state);
+    press(&mut state, Named::ArrowLeft, Modifiers::SHIFT);
+    assert!(one.is_some());
+    assert!(looked_at(&state) < one);
+}
+
+#[test]
 fn escape_closes_one_layer_at_a_time() {
     let mut state = page();
     send(&mut state, MonitorMessage::LookBack(-5));
@@ -215,7 +226,8 @@ fn escape_closes_one_layer_at_a_time() {
         MonitorMessage::FilterChanged("cargo".to_owned()),
     );
     assert_eq!(state.list.rows.len(), 1);
-    state.drive_focus = Some(0);
+    press(&mut state, Named::Tab, Modifiers::empty());
+    assert!(state.drive_list_has_focus());
     let key = key_of(&state, "cargo build");
     state.menu = Some(crate::state::Menu {
         key,
@@ -347,7 +359,7 @@ fn a_handle_stays_in_its_bounds_and_a_double_click_sets_it_back() {
 #[test]
 fn tab_walks_over_the_drives_and_every_handle_and_arrows_move_the_handle() {
     let mut state = page();
-    let stops = |on: &State| (on.drive_focus.is_some(), on.bar_focus);
+    let stops = |on: &State| (on.drive_list_has_focus(), on.bar_focus());
     for expected in [
         (true, None),
         (false, Some(Split::Side)),
@@ -368,17 +380,27 @@ fn tab_walks_over_the_drives_and_every_handle_and_arrows_move_the_handle() {
         }))
     ));
     press(&mut state, Named::Escape, Modifiers::empty());
-    assert_eq!(state.bar_focus, None);
+    assert_eq!(state.bar_focus(), None);
     assert!(state.is_open());
 }
 
 #[test]
 fn a_click_takes_the_keys_from_a_handle_and_a_tick_does_not() {
     let mut state = page();
-    state.bar_focus = Some(Split::Top);
+    while state.bar_focus() != Some(Split::Top) {
+        press(&mut state, Named::Tab, Modifiers::empty());
+    }
     send(&mut state, MonitorMessage::Tick);
-    assert_eq!(state.bar_focus, Some(Split::Top));
+    assert_eq!(state.bar_focus(), Some(Split::Top));
     let key = key_of(&state, "cargo build");
     send(&mut state, MonitorMessage::SelectRow(key));
-    assert_eq!(state.bar_focus, None);
+    assert_eq!(state.bar_focus(), None);
+}
+
+#[test]
+fn a_copied_command_line_cannot_run_by_itself() {
+    assert_eq!(
+        crate::update::one_line("echo a\nrm -rf x\r\u{1b}[2J\u{2028}end"),
+        "echo a rm -rf x  [2J end"
+    );
 }

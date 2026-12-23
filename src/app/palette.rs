@@ -13,6 +13,21 @@ impl App {
         })
     }
 
+    /// What heads the commands of [`Self::command_palette_git_commands`].
+    pub(in crate::app) fn command_palette_page_title(&self) -> Msg {
+        if self.monitor_shown() {
+            Msg::MonitorTitle
+        } else if self.mail_shown() {
+            Msg::ActionMail
+        } else if self.space_shown() {
+            Msg::SpaceTabTitle
+        } else if self.repos_shown() {
+            Msg::ReposTitle
+        } else {
+            Msg::GitViewPaletteGroup
+        }
+    }
+
     /// The Git actions, while a Git tab is shown that offers them.
     pub(in crate::app) fn command_palette_git_commands(&self) -> Vec<GitCommandEntry> {
         if self.monitor_shown() {
@@ -163,6 +178,7 @@ impl App {
             } else {
                 Vec::new()
             },
+            page_title: self.command_palette_page_title(),
             settings_targets,
         };
         let (inner, action) = command_list::update(&mut self.command_palette, message, &ctx);

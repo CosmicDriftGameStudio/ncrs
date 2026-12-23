@@ -2,6 +2,7 @@ use iced::Size;
 use ncrs_config::keymap::{KeyAction, KeyScope, Keymap};
 use ncrs_config::SettingsTarget;
 use ncrs_i18n::Language;
+use ncrs_i18n::Msg;
 
 use super::GitCommandEntry;
 
@@ -56,6 +57,8 @@ pub struct CommandPaletteCtx<'a> {
     pub unavailable: Vec<KeyAction>,
     /// The commands of the Git tab: empty unless one is shown with write actions.
     pub git_commands: Vec<GitCommandEntry>,
+    /// What heads them: the title of their page.
+    pub page_title: Msg,
     /// The settings pages and settings a query can find. Read only when the
     /// list opens.
     pub settings_targets: Vec<SettingsTarget>,

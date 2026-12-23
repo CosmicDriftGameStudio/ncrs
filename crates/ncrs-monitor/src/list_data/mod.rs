@@ -2,7 +2,7 @@
 //! recording. The views only format it.
 
 use std::cmp::{Ordering, Reverse};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +13,9 @@ use ncrs_ui_kit::history_graph::Column;
 use crate::ending::{EndRequest, EndTarget};
 use crate::page::{ListKind, Looking, RowKey, SortKey};
 use crate::program_history::{Growth, Totals, UseMetric};
-use crate::programs::{process_label, Program, ProgramFacts, ProgramUse, ServiceNote};
+use crate::programs::{
+    is_system_task, process_label, Program, ProgramFacts, ProgramKey, ProgramUse, ServiceNote,
+};
 use crate::recorder::Recording;
 use crate::snapshot::{TaskRow, TaskStatus};
 
@@ -202,14 +204,16 @@ impl ListData {
         }
         let window = looking.use_window(now);
         let metric = trail_metric(looking.sort);
-        let names: Vec<&str> = rows
+        let keys: Vec<&ProgramKey> = rows
             .iter()
-            .filter(|row| matches!(row.key, RowKey::Program(_)))
-            .map(|row| row.name.as_str())
+            .filter_map(|row| match &row.key {
+                RowKey::Program(key) => Some(key),
+                _ => None,
+            })
             .collect();
         let mut programs = recording
             .programs
-            .columns_of(&names, metric, window, columns)
+            .columns_of(&keys, metric, window, columns)
             .into_iter();
         for row in rows {
             let series = match &row.key {
@@ -257,22 +261,22 @@ fn detail(
     let mut runs = 1;
     let mut growth = Growth::Unchanged;
     let (cpu_now, memory_now, cpu_mean, read, written, cpu, memory) = match &row.key {
-        RowKey::Program(name) => {
-            let totals = recording.programs.totals_of(name, window);
+        RowKey::Program(key) => {
+            let totals = recording.programs.totals_of(key, window);
             if let Some(sums) = &totals {
                 runs = sums.runs;
                 growth = sums.growth;
             }
             let live = index
-                .by_name
-                .get(name.as_str())
+                .by_key
+                .get(&(key.name.as_str(), key.is_system))
                 .and_then(|&at| recording.grouped.get(at));
             let cpu_now = if looking.at.is_some() {
                 row.cpu.unwrap_or_default()
             } else {
                 live.map_or(0.0, |program| program.usage.cpu)
             };
-            let series = |metric| recording.programs.columns(name, metric, shown, columns);
+            let series = |metric| recording.programs.columns(key, metric, shown, columns);
             (
                 cpu_now,
                 // The list's figure: one program never shows two sizes.
@@ -353,7 +357,9 @@ struct Index<'a> {
     by_pid: HashMap<u32, usize>,
     /// Position of each task's program in `grouped`.
     program_of: HashMap<usize, usize>,
-    by_name: HashMap<&'a str, usize>,
+    by_key: HashMap<(&'a str, bool), usize>,
+    /// The processes ncrs was started from.
+    own_ancestors: HashSet<u32>,
     by_leader: HashMap<(u32, u64), usize>,
 }
 
@@ -375,10 +381,13 @@ impl<'a> Index<'a> {
             .and_then(|&at| tasks.get(at))
             .map(|task| task.user.as_str());
         let mut program_of = HashMap::new();
-        let mut by_name = HashMap::new();
+        let mut by_key = HashMap::new();
         let mut by_leader = HashMap::new();
         for (position, program) in recording.grouped.iter().enumerate() {
-            by_name.insert(program.facts.name.as_str(), position);
+            by_key.insert(
+                (program.facts.name.as_str(), program.facts.is_system),
+                position,
+            );
             by_leader.insert((program.facts.pid, program.facts.start_time), position);
             program_of.extend(program.members.iter().map(|&member| (member, position)));
         }
@@ -395,14 +404,23 @@ impl<'a> Index<'a> {
                 program_of.insert(at, program);
             }
         }
+        let parent_of = |pid: &u32| {
+            let &at = by_pid.get(pid)?;
+            tasks.get(at)?.parent
+        };
+        let own_ancestors = std::iter::successors(parent_of(&own_pid), parent_of)
+            .take(MAX_ANCESTORS)
+            .filter(|&pid| pid != own_pid)
+            .collect();
         Self {
+            own_ancestors,
             tasks,
             cores,
             own_pid,
             own_user,
             by_pid,
             program_of,
-            by_name,
+            by_key,
             by_leader,
         }
     }
@@ -422,15 +440,18 @@ impl<'a> Index<'a> {
         let Some(program) = live else {
             return Endable::Ended;
         };
+        // Parts of the system and processes of others are never signalled,
+        // so the question does not count them.
         let targets: Vec<EndTarget> = self
             .members(program)
+            .filter(|task| !self.is_other_user(&task.user) && !is_system_task(task))
             .map(|task| EndTarget {
                 pid: task.pid,
                 start_time: task.start_time,
-                is_system: program.facts.is_system,
+                is_system: false,
             })
             .collect();
-        if targets.iter().any(|target| target.pid == self.own_pid) {
+        if self.members(program).any(|task| task.pid == self.own_pid) {
             Endable::Own
         } else if self.is_other_user(&program.facts.user) {
             Endable::OtherUser
@@ -438,10 +459,17 @@ impl<'a> Index<'a> {
             Endable::Yes(EndRequest {
                 name: program.facts.name.clone(),
                 since: program.facts.start_time,
-                folder: program.facts.folders.first().cloned(),
+                folders: program.facts.folders.clone(),
+                takes_ncrs_along: self.takes_ncrs_along(&targets),
                 targets,
             })
         }
+    }
+
+    fn takes_ncrs_along(&self, targets: &[EndTarget]) -> bool {
+        targets
+            .iter()
+            .any(|target| self.own_ancestors.contains(&target.pid))
     }
 
     fn end_process(&self, task: &TaskRow, is_system: bool) -> Endable {
@@ -452,15 +480,17 @@ impl<'a> Index<'a> {
         } else if self.is_other_user(&task.user) {
             Endable::OtherUser
         } else {
+            let targets = vec![EndTarget {
+                pid: task.pid,
+                start_time: task.start_time,
+                is_system,
+            }];
             Endable::Yes(EndRequest {
                 name: task.name.clone(),
                 since: task.start_time,
-                folder: task.folder.clone(),
-                targets: vec![EndTarget {
-                    pid: task.pid,
-                    start_time: task.start_time,
-                    is_system,
-                }],
+                folders: task.folder.clone().into_iter().collect(),
+                takes_ncrs_along: self.takes_ncrs_along(&targets),
+                targets,
             })
         }
     }
@@ -485,7 +515,7 @@ fn about_of(facts: &ProgramFacts) -> About {
 /// A row of a program with the values of one round.
 fn program_row(facts: &ProgramFacts, usage: ProgramUse, end: Endable) -> ListRow {
     ListRow {
-        key: RowKey::Program(facts.name.clone()),
+        key: RowKey::Program(facts.key()),
         depth: Depth::Program,
         name: facts.name.clone(),
         count: usage.processes,
@@ -503,7 +533,7 @@ fn program_row(facts: &ProgramFacts, usage: ProgramUse, end: Endable) -> ListRow
         cpu_seconds: 0,
         end,
         folder: facts.folders.first().cloned(),
-        command: facts.command.clone(),
+        command: facts.command.to_string(),
         trail: Vec::new(),
         trail_max: 0.0,
     }
@@ -511,7 +541,7 @@ fn program_row(facts: &ProgramFacts, usage: ProgramUse, end: Endable) -> ListRow
 
 fn process_row(index: &Index<'_>, task: &TaskRow, program: Option<&Program>) -> ListRow {
     let facts = program.map(|known| &known.facts);
-    let is_system = facts.is_some_and(|known| known.is_system);
+    let is_system = is_system_task(task);
     let leads = facts.is_some_and(|known| known.pid == task.pid);
     ListRow {
         key: RowKey::Process {
@@ -637,14 +667,20 @@ fn program_groups<'a>(
     } else {
         Vec::new()
     };
-    let growth: HashMap<&str, Growth> = totals
+    let growth: HashMap<(&str, bool), Growth> = totals
         .iter()
-        .map(|(of, total)| (of.name.as_str(), total.growth))
+        .map(|(of, total)| ((of.name.as_str(), of.is_system), total.growth))
         .collect();
-    let live = |name: &str| recording.grouped.get(*index.by_name.get(name)?);
+    let live = |facts: &ProgramFacts| {
+        let key = (facts.name.as_str(), facts.is_system);
+        recording.grouped.get(*index.by_key.get(&key)?)
+    };
     let tree = looking.kind == ListKind::Tree && looking.at.is_none();
     let group = |facts: &ProgramFacts, mut row: ListRow, members: Option<&'a Program>| {
-        row.growth = growth.get(row.name.as_str()).copied().unwrap_or_default();
+        row.growth = growth
+            .get(&(facts.name.as_str(), facts.is_system))
+            .copied()
+            .unwrap_or_default();
         row.own = members
             .is_some_and(|program| index.members(program).any(|task| task.pid == index.own_pid));
         // The number is not recorded, so looking back says nothing about it.
@@ -677,7 +713,11 @@ fn program_groups<'a>(
                     .by_leader
                     .get(&(facts.pid, facts.start_time))
                     .and_then(|&position| recording.grouped.get(position));
-                let row = program_row(facts, usage, index.end_program(facts, running));
+                let mut row = program_row(facts, usage, index.end_program(facts, running));
+                // The history keeps only the start of a long command line.
+                if let Some(program) = running {
+                    row.command = program.facts.command.to_string();
+                }
                 group(facts, row, None)
             })
             .collect()
@@ -686,7 +726,7 @@ fn program_groups<'a>(
             .iter()
             .filter_map(|(facts, sums_of)| {
                 // The history keeps the facts of a program that has ended.
-                let program = live(&facts.name).filter(|_| sums_of.memory.is_some());
+                let program = live(facts).filter(|_| sums_of.memory.is_some());
                 let usage = ProgramUse {
                     cpu: sums_of.cpu_mean,
                     memory: 0,
@@ -696,6 +736,9 @@ fn program_groups<'a>(
                 };
                 let mut row = program_row(facts, usage, index.end_program(facts, program));
                 row.memory = sums_of.memory;
+                if let Some(running) = program {
+                    row.command = running.facts.command.to_string();
+                }
                 group(facts, row, program)
             })
             .collect()
@@ -721,15 +764,18 @@ fn flatten(
 ) -> Vec<ListRow> {
     let mut rows = Vec::new();
     for Group { row, mut children } in groups {
-        let name = row.name.clone();
+        let key = match &row.key {
+            RowKey::Program(key) => Some(key.clone()),
+            _ => None,
+        };
         let sums = looking.shows_totals();
         rows.push(row);
         children.sort_by(|a, b| compare(a, b, sort));
-        let cut = tree
-            && needle.is_empty()
-            && looking.opened.as_deref() != Some(name.as_str())
-            && children.len() > SHOWN_CHILDREN;
-        let more = cut.then(|| more_row(name, &children.split_off(SHOWN_CHILDREN)));
+        let cut =
+            tree && needle.is_empty() && looking.opened != key && children.len() > SHOWN_CHILDREN;
+        let more = key
+            .filter(|_| cut)
+            .map(|hidden| more_row(hidden, &children.split_off(SHOWN_CHILDREN)));
         children.extend(more);
         let count = children.len();
         for (position, mut child) in children.into_iter().enumerate() {
@@ -746,10 +792,10 @@ fn flatten(
     rows
 }
 
-fn more_row(name: String, hidden: &[ListRow]) -> ListRow {
+fn more_row(key: ProgramKey, hidden: &[ListRow]) -> ListRow {
     let sum = |value: fn(&ListRow) -> Option<u64>| Some(hidden.iter().filter_map(value).sum());
     ListRow {
-        key: RowKey::More(name),
+        key: RowKey::More(key),
         depth: Depth::Program,
         name: String::new(),
         count: hidden.len() as u32,

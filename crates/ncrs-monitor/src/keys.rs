@@ -2,12 +2,11 @@
 
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
-use ncrs_ui_kit::splitter::{key_message, Axis, PaneSide};
+use ncrs_ui_kit::page::keys::{page_key, KeyMode};
 
-use crate::ending::{EndForce, ASK_OFFERED};
+use crate::ending::EndForce;
 use crate::message::MonitorMessage;
 use crate::page::SortKey;
-use crate::panes::Split;
 use crate::state::State;
 
 #[derive(Debug, Clone)]
@@ -28,10 +27,6 @@ pub struct KeyFacts {
     pub context_menu_pressed: bool,
     /// The press is bound to something and is not a key a text field types.
     pub bound_untyped: bool,
-    /// The drive list has the cursor.
-    pub drive_focused: bool,
-    /// The handle that has the keys, when one has.
-    pub bar_focused: Option<Split>,
 }
 
 impl KeyFacts {
@@ -42,8 +37,19 @@ impl KeyFacts {
             menu_open: state.menu.is_some(),
             context_menu_pressed,
             bound_untyped,
-            drive_focused: state.drive_focus.is_some(),
-            bar_focused: state.bar_focus,
+        }
+    }
+
+    /// What has the keyboard of the page.
+    pub const fn mode(self) -> KeyMode {
+        if self.dialog_open {
+            KeyMode::Question
+        } else if self.menu_open {
+            KeyMode::Menu
+        } else if self.filter_focused {
+            KeyMode::Field
+        } else {
+            KeyMode::List
         }
     }
 }
@@ -52,101 +58,19 @@ fn is_letter(key: &Key, letter: &str) -> bool {
     matches!(key.as_ref(), Key::Character(typed) if typed.eq_ignore_ascii_case(letter))
 }
 
-/// Cmd+F on a Mac, Ctrl+F elsewhere.
-fn is_find(key: &Key, modifiers: Modifiers) -> bool {
-    modifiers == Modifiers::COMMAND && is_letter(key, "f")
-}
-
-fn bar_key(
-    split: Split,
-    key: &Key,
-    modifiers: Modifiers,
-) -> Option<ncrs_ui_kit::splitter::SplitMessage<Split>> {
-    let axis = match split {
-        Split::Side => Axis::Columns,
-        Split::Top | Split::Detail => Axis::Rows,
-    };
-    let side = match split {
-        Split::Side | Split::Top => PaneSide::Start,
-        Split::Detail => PaneSide::End,
-    };
-    key_message(split, axis, side, key, modifiers)
-}
-
-/// Tab and the keys of whatever the keys are on besides the list: a handle or the drive list.
-fn stop_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorKey> {
+/// Ending without the question of the dialog's buttons. A held key never gets here: the app
+/// repeats movement keys only.
+fn force_key(key: &Key, modifiers: Modifiers) -> Option<MonitorMessage> {
     use MonitorMessage as M;
-    if matches!(key.as_ref(), Key::Named(Named::Tab)) {
-        return Some(MonitorKey::Message(if modifiers == Modifiers::SHIFT {
-            M::PreviousStop
-        } else {
-            M::NextStop
-        }));
+    if !matches!(key.as_ref(), Key::Named(Named::Enter)) {
+        return None;
     }
-    if let Some(split) = facts.bar_focused {
-        return bar_key(split, key, modifiers)
-            .map(|moved| MonitorKey::Message(M::Split(moved)))
-            .or_else(|| facts.bound_untyped.then_some(MonitorKey::Bound));
-    }
-    if facts.drive_focused {
-        let on_drives = match key.as_ref() {
-            Key::Named(Named::ArrowUp) => Some(M::DriveMove(-1)),
-            Key::Named(Named::ArrowDown) => Some(M::DriveMove(1)),
-            Key::Named(Named::Enter) => Some(M::DriveOpen),
-            _ => None,
-        };
-        return on_drives.map(MonitorKey::Message);
-    }
-    None
-}
-
-/// A held key never gets here: the app repeats movement keys only.
-fn dialog_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorKey> {
-    use MonitorMessage as M;
-    let message = match key.as_ref() {
-        Key::Named(Named::Enter) if modifiers.is_empty() => Some(M::DialogEnter),
-        Key::Named(Named::Enter) if modifiers == Modifiers::COMMAND => {
-            ASK_OFFERED.then_some(M::ConfirmEnd(EndForce::Ask))
-        }
-        Key::Named(Named::Enter) if modifiers == Modifiers::COMMAND | Modifiers::SHIFT => {
-            Some(M::ConfirmEnd(EndForce::Force))
-        }
-        Key::Named(Named::Tab) => Some(M::DialogFocus(modifiers != Modifiers::SHIFT)),
-        Key::Named(Named::ArrowRight) => Some(M::DialogFocus(true)),
-        Key::Named(Named::ArrowLeft) => Some(M::DialogFocus(false)),
-        _ => None,
-    };
-    message
-        .map(MonitorKey::Message)
-        .or_else(|| facts.bound_untyped.then_some(MonitorKey::Bound))
-}
-
-fn menu_key(key: &Key, facts: KeyFacts) -> Option<MonitorKey> {
-    use MonitorMessage as M;
-    let message = match key.as_ref() {
-        _ if facts.context_menu_pressed => Some(M::MenuClose),
-        Key::Named(Named::ArrowUp) => Some(M::MenuMove(-1)),
-        Key::Named(Named::ArrowDown) => Some(M::MenuMove(1)),
-        Key::Named(Named::Enter) => Some(M::MenuActivate),
-        _ => None,
-    };
-    message
-        .map(MonitorKey::Message)
-        .or_else(|| facts.bound_untyped.then_some(MonitorKey::Bound))
-}
-
-fn cursor_key(key: &Key, facts: KeyFacts) -> Option<MonitorMessage> {
-    use MonitorMessage as M;
-    match key.as_ref() {
-        Key::Named(Named::ArrowUp) => Some(M::Move(-1)),
-        Key::Named(Named::ArrowDown) => Some(M::Move(1)),
-        Key::Named(Named::PageUp) => Some(M::PageMove(-1)),
-        Key::Named(Named::PageDown) => Some(M::PageMove(1)),
-        Key::Named(Named::Home) => Some(M::First),
-        Key::Named(Named::End) => Some(M::Last),
-        Key::Named(Named::Enter) if facts.filter_focused => Some(M::FilterDone),
-        Key::Named(Named::Enter) => Some(M::ToggleDetail),
-        _ => None,
+    if modifiers == Modifiers::COMMAND {
+        // Ignored by the update where asking is not offered.
+        Some(M::ConfirmEnd(EndForce::Ask))
+    } else {
+        (modifiers == Modifiers::COMMAND | Modifiers::SHIFT)
+            .then_some(M::ConfirmEnd(EndForce::Force))
     }
 }
 
@@ -161,21 +85,11 @@ pub const FIND_KEY: &str = if cfg!(target_os = "macos") {
     "Ctrl+F"
 };
 
-/// How far Shift+arrow goes back, in single steps.
-const LONG_STEP: isize = 10;
-
-/// The keys that are text while the filter field has the focus.
-fn page_key(key: &Key, modifiers: Modifiers) -> Option<MonitorMessage> {
+/// The page's own shortcuts: they count while the list or a handle has the keys.
+fn own_key(key: &Key, modifiers: Modifiers) -> Option<MonitorMessage> {
     use MonitorMessage as M;
     let plain = (modifiers - Modifiers::SHIFT).is_empty();
-    let step = if modifiers == Modifiers::SHIFT {
-        LONG_STEP
-    } else {
-        1
-    };
     match key.as_ref() {
-        Key::Named(Named::ArrowLeft) if plain => return Some(M::LookBack(-step)),
-        Key::Named(Named::ArrowRight) if plain => return Some(M::LookBack(step)),
         // "=" is where "+" sits unshifted on a US keyboard.
         Key::Character("+" | "=") if plain => return Some(M::CloserSpan),
         Key::Character("-") if plain => return Some(M::WiderSpan),
@@ -204,46 +118,32 @@ fn page_key(key: &Key, modifiers: Modifiers) -> Option<MonitorMessage> {
 
 pub fn monitor_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorKey> {
     use MonitorMessage as M;
-    let message = |message| Some(MonitorKey::Message(message));
-    let plain = (modifiers - Modifiers::SHIFT).is_empty();
-
-    if matches!(key.as_ref(), Key::Named(Named::Escape)) {
-        return message(M::Escape);
-    }
-    if facts.dialog_open {
-        return dialog_key(key, modifiers, facts);
-    }
-    if facts.menu_open {
-        return menu_key(key, facts);
-    }
-    if is_find(key, modifiers) {
-        return message(M::FocusFilter);
-    }
-    if facts.context_menu_pressed {
-        return message(M::OpenMenuAtCursor);
-    }
-    if plain && !facts.filter_focused {
-        if let Some(stop) = stop_key(key, modifiers, facts) {
-            return Some(stop);
-        }
-    }
-    if plain {
-        if let Some(moved) = cursor_key(key, facts) {
-            return message(moved);
-        }
-    }
-    // A field that has the focus types the letters itself; what reaches here
-    // from it is not text.
-    if !facts.filter_focused {
-        if let Some(pressed) = page_key(key, modifiers) {
-            return message(pressed);
-        }
-    }
-    facts.bound_untyped.then_some(MonitorKey::Bound)
+    let mode = facts.mode();
+    let message = if matches!(key.as_ref(), Key::Named(Named::Escape)) {
+        Some(M::Escape)
+    } else {
+        force_key(key, modifiers)
+            .filter(|_| mode == KeyMode::Question)
+            .or_else(|| {
+                page_key(
+                    mode,
+                    key,
+                    modifiers,
+                    facts.context_menu_pressed,
+                    || own_key(key, modifiers),
+                    M::Page,
+                )
+            })
+    };
+    message
+        .map(MonitorKey::Message)
+        .or_else(|| facts.bound_untyped.then_some(MonitorKey::Bound))
 }
 
 #[cfg(test)]
 mod tests {
+    use ncrs_ui_kit::page::keys::{PageKey, Step};
+
     use super::*;
 
     fn character(letter: &str) -> Key {
@@ -267,30 +167,7 @@ mod tests {
         menu_open: false,
         context_menu_pressed: false,
         bound_untyped: false,
-        drive_focused: false,
-        bar_focused: None,
     };
-
-    #[test]
-    fn tab_moves_the_cursor_to_the_drives_and_enter_opens_one() {
-        let on_drives = KeyFacts {
-            drive_focused: true,
-            ..KeyFacts::default()
-        };
-        let tab = Key::Named(Named::Tab);
-        assert_eq!(
-            on_list(&tab, Modifiers::empty()),
-            Some(MonitorMessage::NextStop)
-        );
-        assert_eq!(
-            pressed(&Key::Named(Named::Enter), Modifiers::empty(), on_drives),
-            Some(MonitorMessage::DriveOpen)
-        );
-        assert_eq!(
-            pressed(&tab, Modifiers::SHIFT, on_drives),
-            Some(MonitorMessage::PreviousStop)
-        );
-    }
 
     #[test]
     fn each_letter_sorts_or_acts_while_the_list_has_the_keys() {
@@ -322,19 +199,6 @@ mod tests {
     }
 
     #[test]
-    fn arrows_go_back_in_time_and_shift_takes_the_long_step() {
-        let left = Key::Named(Named::ArrowLeft);
-        assert_eq!(
-            on_list(&left, Modifiers::empty()),
-            Some(MonitorMessage::LookBack(-1))
-        );
-        assert_eq!(
-            on_list(&Key::Named(Named::ArrowRight), Modifiers::SHIFT),
-            Some(MonitorMessage::LookBack(LONG_STEP))
-        );
-    }
-
-    #[test]
     fn letters_are_only_text_while_the_filter_field_has_the_focus() {
         let facts = KeyFacts {
             filter_focused: true,
@@ -349,11 +213,11 @@ mod tests {
         );
         assert_eq!(
             pressed(&Key::Named(Named::ArrowDown), Modifiers::empty(), facts),
-            Some(MonitorMessage::Move(1))
+            Some(MonitorMessage::Page(PageKey::Move(Step::Down)))
         );
         assert_eq!(
             pressed(&Key::Named(Named::Enter), Modifiers::empty(), facts),
-            Some(MonitorMessage::FilterDone)
+            Some(MonitorMessage::Page(PageKey::Enter))
         );
     }
 
@@ -361,7 +225,7 @@ mod tests {
     fn find_focuses_the_filter() {
         assert_eq!(
             on_list(&character("f"), Modifiers::COMMAND),
-            Some(MonitorMessage::FocusFilter)
+            Some(MonitorMessage::Page(PageKey::Find))
         );
     }
 
@@ -393,14 +257,18 @@ mod tests {
         for letter in ["k", "c"] {
             assert_eq!(pressed(&character(letter), none, DIALOG), None);
         }
-        assert_eq!(pressed(&Key::Named(Named::ArrowDown), none, DIALOG), None);
+        assert_eq!(
+            pressed(&Key::Named(Named::ArrowDown), none, DIALOG),
+            None,
+            "a question has no cursor"
+        );
         assert_eq!(
             pressed(&enter, none, DIALOG),
-            Some(MonitorMessage::DialogEnter)
+            Some(MonitorMessage::Page(PageKey::Enter))
         );
         assert_eq!(
             pressed(&enter, Modifiers::COMMAND, DIALOG),
-            ASK_OFFERED.then_some(MonitorMessage::ConfirmEnd(EndForce::Ask))
+            Some(MonitorMessage::ConfirmEnd(EndForce::Ask))
         );
         assert_eq!(
             pressed(&enter, Modifiers::COMMAND | Modifiers::SHIFT, DIALOG),

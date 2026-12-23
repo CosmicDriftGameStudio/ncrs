@@ -151,6 +151,10 @@ fn the_page_learns_how_fast_ncrs_itself_copies() {
 fn the_command_list_offers_the_keys_of_the_page() {
     let mut app = App::with_fixed_panels();
     drop(app.update(toggle()));
+    assert_eq!(
+        app.command_palette_page_title(),
+        ncrs_i18n::Msg::MonitorTitle
+    );
     let labels: Vec<String> = app
         .command_palette_git_commands()
         .into_iter()

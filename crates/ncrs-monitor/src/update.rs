@@ -4,6 +4,8 @@ use iced::widget::operation;
 use iced::{Point, Task};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::layout::ROW_HEIGHT;
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
+use ncrs_ui_kit::page::tab_stops::BarKey;
 
 use crate::action::Action;
 use crate::ctx::Ctx;
@@ -13,7 +15,7 @@ use crate::layout::{Areas, SANDBOXED};
 use crate::list_data::{Endable, ListData};
 use crate::message::MonitorMessage;
 use crate::page::{ListKind, RowKey, SortKey};
-use crate::panes::{move_focus, takes_the_keys_back, Layout};
+use crate::panes::{tab_stops, takes_the_keys_back, Area, Layout};
 use crate::recorder::Recorder;
 use crate::refresh::{refresh, Why};
 use crate::state::{folder_to_go_to, looking_for, Failure, Menu, MenuEntry, Notice, State};
@@ -38,7 +40,7 @@ pub fn tick_every(state: &State) -> Option<Duration> {
 pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome {
     use MonitorMessage as M;
     if takes_the_keys_back(&message) {
-        state.bar_focus = None;
+        state.focus.leave_bar();
     }
     let areas = Areas::of(state, ctx.window_size, ctx.panes);
     let visible = areas.visible_rows();
@@ -74,7 +76,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         }
         M::SelectRow(key) => {
             state.menu = None;
-            state.drive_focus = None;
+            state.focus.go_to(Area::List);
             select(state, &key);
             refresh(state, ctx, Why::Rows);
             (check_filter_focus(), None)
@@ -248,14 +250,10 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         }
         M::OpenDrive(folder) => open_drive(state, folder),
         M::AskWhyDiskFull | M::OpenSpace => (Task::none(), Some(Action::AskWhyDiskFull)),
-        M::NextStop => {
-            move_focus(state, true, areas.detail_pane().is_some());
-            none()
-        }
-        M::PreviousStop => {
-            move_focus(state, false, areas.detail_pane().is_some());
-            none()
-        }
+        M::Page(key) => match page_message(state, key, ctx) {
+            Some(meant) => update(state, meant, ctx),
+            None => none(),
+        },
         M::Split(moved) => {
             let layout = Layout::new(ctx.window_size, ctx.panes);
             let resized = state.split.update(moved, |split| layout.pane(split));
@@ -265,14 +263,14 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         }
         M::DriveMove(by) => {
             let last = state.head.drives.len().saturating_sub(1);
-            if let Some(at) = state.drive_focus.as_mut() {
-                *at = at.saturating_add_signed(by).min(last);
+            if state.drive_list_has_focus() {
+                state.drive_at = state.drive_at.saturating_add_signed(by).min(last);
             }
             none()
         }
         M::DriveOpen => {
             let folder = state
-                .drive_focus
+                .drive_focus()
                 .and_then(|at| state.head.drives.get(at))
                 .map(|drive| drive.mount.clone());
             match folder {
@@ -395,8 +393,7 @@ fn close(state: &mut State) -> Outcome {
     state.filter_focused = false;
     state.head = HeadData::default();
     state.list = ListData::default();
-    state.drive_focus = None;
-    state.bar_focus = None;
+    state.focus.go_to(Area::List);
     state.awaiting_since = None;
     state.pace_recorder();
     state.forget_if_idle();
@@ -406,11 +403,13 @@ fn close(state: &mut State) -> Outcome {
 /// Esc closes one layer: the dialog, the menu, the drive list or handle, the
 /// filter, the look back, the page.
 fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
-    if state.end_dialog.take().is_some()
-        || state.menu.take().is_some()
-        || state.drive_focus.take().is_some()
-        || state.bar_focus.take().is_some()
-    {
+    if state.end_dialog.take().is_some() || state.menu.take().is_some() {
+        none()
+    } else if state.bar_has_focus() {
+        state.focus.leave_bar();
+        none()
+    } else if state.drive_list_has_focus() {
+        state.focus.go_to(Area::List);
         none()
     } else if state.filter_focused || !state.filter.is_empty() {
         state.filter_focused = false;
@@ -423,6 +422,93 @@ fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
         none()
     } else {
         close(state)
+    }
+}
+
+/// How far Shift+arrow goes back, in single steps.
+const LONG_STEP: isize = 10;
+
+/// What a key of the shared pages means here: a dialog and the menu first, then the handles,
+/// then the drive list, else the list of programs.
+fn page_message(state: &mut State, key: PageKey, ctx: &Ctx) -> Option<MonitorMessage> {
+    use MonitorMessage as M;
+    match state.key_mode() {
+        KeyMode::Question => return dialog_message(key),
+        KeyMode::Menu => return menu_message(state, key),
+        KeyMode::Field if matches!(key, PageKey::NextStop { .. }) => {
+            state.filter_focused = false;
+        }
+        KeyMode::List | KeyMode::Field | KeyMode::Text => {}
+    }
+    let has_detail = Areas::of(state, ctx.window_size, ctx.panes)
+        .detail_pane()
+        .is_some();
+    let had_drives = state.drive_list_has_focus();
+    let taken = state.focus.key(key, &tab_stops(state, has_detail));
+    if !had_drives && state.drive_list_has_focus() {
+        state.drive_at = 0;
+    }
+    match taken {
+        BarKey::Split(moved) => return Some(M::Split(moved)),
+        BarKey::Done => {
+            return matches!(key, PageKey::NextStop { .. }).then_some(M::FilterFocusChecked(false))
+        }
+        BarKey::NotMine => {}
+    }
+    if state.drive_list_has_focus() {
+        match key {
+            PageKey::Move(Step::Up) => return Some(M::DriveMove(-1)),
+            PageKey::Move(Step::Down) => return Some(M::DriveMove(1)),
+            PageKey::Enter => return Some(M::DriveOpen),
+            _ => {}
+        }
+    }
+    match key {
+        PageKey::Move(step) | PageKey::Extend(step) => Some(match step {
+            Step::Up => M::Move(-1),
+            Step::Down => M::Move(1),
+            Step::PageUp => M::PageMove(-1),
+            Step::PageDown => M::PageMove(1),
+            Step::First => M::First,
+            Step::Last => M::Last,
+        }),
+        PageKey::Side { right, coarse } => {
+            let steps = if coarse { LONG_STEP } else { 1 };
+            Some(M::LookBack(if right { steps } else { -steps }))
+        }
+        PageKey::Enter if state.filter_focused => Some(M::FilterDone),
+        PageKey::Enter => Some(M::ToggleDetail),
+        PageKey::Escape => Some(M::Escape),
+        PageKey::Find => Some(M::FocusFilter),
+        PageKey::Menu => Some(M::OpenMenuAtCursor),
+        PageKey::Space | PageKey::MarkAll | PageKey::NextStop { .. } => None,
+    }
+}
+
+fn dialog_message(key: PageKey) -> Option<MonitorMessage> {
+    use MonitorMessage as M;
+    match key {
+        PageKey::Side { right, .. } => Some(M::DialogFocus(right)),
+        PageKey::NextStop { back } => Some(M::DialogFocus(!back)),
+        PageKey::Enter => Some(M::DialogEnter),
+        PageKey::Escape => Some(M::Escape),
+        _ => None,
+    }
+}
+
+fn menu_message(state: &State, key: PageKey) -> Option<MonitorMessage> {
+    use MonitorMessage as M;
+    let at = state.menu.as_ref().map_or(0, |menu| menu.selected) as isize;
+    let end = state.menu_entries().len().saturating_sub(1) as isize;
+    match key {
+        PageKey::Move(Step::Up) => Some(M::MenuMove(-1)),
+        PageKey::Move(Step::Down) => Some(M::MenuMove(1)),
+        PageKey::Move(Step::First) => Some(M::MenuMove(-at)),
+        PageKey::Move(Step::Last) => Some(M::MenuMove(end - at)),
+        PageKey::Enter => Some(M::MenuActivate),
+        PageKey::Escape => Some(M::Escape),
+        PageKey::Menu => Some(M::MenuClose),
+        _ => None,
     }
 }
 
@@ -488,9 +574,17 @@ fn go_to_folder(state: &mut State) -> Outcome {
 fn copy_command(state: &State) -> Outcome {
     let command = state
         .selected_row()
-        .map(|row| row.command.clone())
+        .map(|row| one_line(&row.command))
         .filter(|command| !command.is_empty());
     (Task::none(), command.map(Action::CopyToClipboard))
+}
+
+/// A pasted command line must not run by itself, and must not steer the terminal.
+pub fn one_line(command: &str) -> String {
+    command.replace(
+        |glyph: char| glyph.is_control() || matches!(glyph, '\u{2028}' | '\u{2029}'),
+        " ",
+    )
 }
 
 fn open_menu(state: &mut State, key: RowKey, at: Point, ctx: &Ctx) {

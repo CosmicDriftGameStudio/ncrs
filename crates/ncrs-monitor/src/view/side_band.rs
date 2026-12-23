@@ -215,7 +215,7 @@ impl<'a> Side<'a> {
                 transfer,
                 transfer_short,
                 idle: drive.idle,
-                on_cursor: self.state.drive_focus == Some(position),
+                on_cursor: self.state.drive_focus() == Some(position),
                 bar: self.drive_bar,
                 on_press: MonitorMessage::OpenDrive(drive.mount.clone()),
             },

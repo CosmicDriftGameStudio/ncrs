@@ -262,7 +262,8 @@ fn monitor_stop(reached: fn(&ncrs_monitor::State) -> bool) -> App {
         if reached(&app.monitor) {
             return app;
         }
-        send(&mut app, Message::Monitor(MonitorMessage::NextStop));
+        let tab = PageKey::NextStop { back: false };
+        send(&mut app, Message::Monitor(MonitorMessage::Page(tab)));
     }
     panic!("no stop of the monitor is the wanted one");
 }
@@ -292,7 +293,7 @@ fn monitor_menu() -> App {
 }
 
 fn monitor_kill() -> App {
-    let app = monitor_after(MonitorMessage::AskKill);
+    let app = monitor_after(MonitorMessage::AskEnd);
     assert!(app.monitor.dialog_is_open());
     app
 }

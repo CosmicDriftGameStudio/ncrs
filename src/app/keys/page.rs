@@ -58,10 +58,6 @@ pub struct MonitorKeyFacts {
     /// The question before a task is ended is up.
     pub dialog: bool,
     pub menu: bool,
-    /// The drive list has the cursor.
-    pub drives: bool,
-    /// The bar between two areas that has the keys.
-    pub bar: Option<ncrs_monitor::Split>,
 }
 
 impl App {
@@ -84,8 +80,6 @@ impl App {
                     filter: self.monitor.filter_has_focus(),
                     dialog: self.monitor.dialog_is_open(),
                     menu: self.monitor.menu_is_open(),
-                    drives: self.monitor.drive_list_has_focus(),
-                    bar: self.monitor.bar_focus,
                 })
             }),
             ShownTab::Viewer => self.viewer.is_open().then(|| KeyPage::Viewer {

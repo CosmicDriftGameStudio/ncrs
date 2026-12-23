@@ -421,6 +421,15 @@ impl Sheet<'_> {
             .map_or(0.0, |found| found.mean)
     }
 
+    fn column_peak(series: &Series, column: usize) -> f32 {
+        series
+            .columns
+            .get(column)
+            .copied()
+            .flatten()
+            .map_or(0.0, |found| found.peak)
+    }
+
     fn peak(&self, metric: Metric) -> Option<(u64, f32)> {
         self.recording
             .history

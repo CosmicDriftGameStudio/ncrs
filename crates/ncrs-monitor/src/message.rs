@@ -1,6 +1,7 @@
 use std::path::PathBuf;
 
 use iced::mouse::ScrollDelta;
+use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::splitter::SplitMessage;
 
 use crate::ending::{EndFailure, EndForce, Ended};
@@ -81,10 +82,8 @@ pub enum MonitorMessage {
     MenuClose,
 
     OpenDrive(PathBuf),
-    /// Tab: the keys go on to the drive list, the handles and back to the list.
-    NextStop,
-    /// Shift+Tab: the same way back.
-    PreviousStop,
+    /// A key that means the same on every page: what it does depends on what has the keys.
+    Page(PageKey),
     /// A handle was pressed, dragged, double clicked or moved with a key.
     Split(SplitMessage<Split>),
     DriveMove(isize),

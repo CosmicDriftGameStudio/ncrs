@@ -1,5 +1,5 @@
-//! The history of one value over time: dense columns colored by height, the mean solid and the
-//! way up to the peak faint, with names over the spikes, times below and a cursor. A second series
+//! The history of one value over time: dense columns colored by height, each as high as the peak
+//! of its stretch, with names over the spikes, times below and a cursor. A second series
 //! hangs mirrored under a shared zero line.
 //!
 //! Two canvases lie on each other: the lower one holds everything that only changes with the data
@@ -222,9 +222,7 @@ struct Plot {
 #[derive(Debug, Default)]
 struct Batches {
     calm: Vec<Rectangle>,
-    calm_faint: Vec<Rectangle>,
     busy: Vec<Rectangle>,
-    busy_faint: Vec<Rectangle>,
 }
 
 fn column_rects(columns: &[Option<Column>], busy: &[bool], max: f32, plot: Plot) -> Batches {
@@ -246,33 +244,26 @@ fn column_rects_by(
         if x < plot.left {
             continue;
         }
-        let mean = level_of(measured.mean, max, plot.height);
-        let peak = level_of(measured.peak, max, plot.height);
-        let rect = |from: f32, to: f32| {
-            let y = if plot.upward {
-                plot.top + plot.height - to
-            } else {
-                plot.top + from
-            };
-            Rectangle::new(Point::new(x, y), Size::new(COLUMN_WIDTH, to - from))
-        };
-        let is_busy = busy.get(index).copied().unwrap_or(false);
-        let (solid, faint) = if is_busy {
-            (&mut batches.busy, &mut batches.busy_faint)
-        } else {
-            (&mut batches.calm, &mut batches.calm_faint)
-        };
-        if mean > 0.0 {
-            solid.push(rect(0.0, mean));
+        let height = level_of(measured.peak, max, plot.height);
+        if height <= 0.0 {
+            continue;
         }
-        if peak > mean {
-            faint.push(rect(mean, peak));
+        let y = if plot.upward {
+            plot.top + plot.height - height
+        } else {
+            plot.top
+        };
+        let rect = Rectangle::new(Point::new(x, y), Size::new(COLUMN_WIDTH, height));
+        if busy.get(index).copied().unwrap_or(false) {
+            batches.busy.push(rect);
+        } else {
+            batches.calm.push(rect);
         }
     }
     batches
 }
 
-/// The columns of boxes of a plot, and the steps of each that the mean of a series fills.
+/// The columns of boxes of a plot, and the steps of each that a series fills.
 fn filled_boxes(
     columns: &[Option<Column>],
     max: f32,
@@ -283,7 +274,7 @@ fn filled_boxes(
         (cell + columns.len())
             .checked_sub(cells)
             .and_then(|index| columns.get(index).copied().flatten())
-            .map_or(0, |column| steps_in(level(column.mean, max, plot.height)))
+            .map_or(0, |column| steps_in(level(column.peak, max, plot.height)))
     };
     (cells, filled)
 }
@@ -298,7 +289,7 @@ fn box_rect(cells: usize, plot: Plot, (cell, step): (usize, usize)) -> Rectangle
     Rectangle::new(Point::new(x, y), Size::new(COLUMN_WIDTH, LEVEL_STEP))
 }
 
-/// The boxes of `word` that the means of an upward plot fill.
+/// The boxes of `word` that the columns of an upward plot fill.
 fn hidden_rects(
     word: &HiddenWord,
     columns: &[Option<Column>],
@@ -429,8 +420,6 @@ impl BaseData {
         let span = (rows.bottom(), top);
         let calm = graph::ramp(&self.palette, false);
         let busy = graph::ramp(&self.palette, true);
-        fill_ramp(frame, &batches.calm_faint, &calm, span, graph::PEAK_ALPHA);
-        fill_ramp(frame, &batches.busy_faint, &busy, span, graph::PEAK_ALPHA);
         fill_ramp(frame, &batches.calm, &calm, span, 1.0);
         fill_ramp(frame, &batches.busy, &busy, span, 1.0);
         self.draw_hidden(frame, plot, self.up.max, height, graph::HIDDEN_ALPHA);
@@ -470,10 +459,6 @@ impl BaseData {
                 upward,
             };
             let batches = column_rects(&series.columns, &[], per_pixel * height, plot);
-            frame.fill(
-                &path_of(&batches.calm_faint),
-                color.scale_alpha(graph::PEAK_ALPHA),
-            );
             frame.fill(&path_of(&batches.calm), color);
             if upward {
                 let max = per_pixel * height;

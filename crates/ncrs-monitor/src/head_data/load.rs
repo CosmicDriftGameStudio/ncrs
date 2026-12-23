@@ -1,5 +1,6 @@
 //! The load of the system held against the number of cores: what waits for one.
 
+use crate::page::Span;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::history_graph::{Below, Heat, PeakName};
 
@@ -123,7 +124,19 @@ impl Sheet<'_> {
             .cores
             .map(|cores| (cores, self.series(&frame, Metric::Waiting(cores), 0.0)));
         let mut graph = self.graph(&frame, up.clone(), |column, at| {
-            let value = percent_or_dash(Some(Self::mean(&up, column)));
+            // The column is as high as its peak; over a long span the mean says more.
+            let peak = percent_or_dash(Some(Self::column_peak(&up, column)));
+            let value = if self.looking.span == Span::TenMinutes {
+                peak
+            } else {
+                fill_template(
+                    self.lang.text(Msg::MonitorCpuMeanAndPeak),
+                    &[
+                        ("{mean}", &percent_or_dash(Some(Self::mean(&up, column)))),
+                        ("{peak}", &peak),
+                    ],
+                )
+            };
             let mut text = match busiest(&programs.at(at), cpu_of) {
                 Some((facts, _)) => format!("CPU {value}, {}", facts.name),
                 None => format!("CPU {value}"),

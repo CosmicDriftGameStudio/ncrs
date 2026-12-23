@@ -64,7 +64,7 @@ fn open(command_palette: &mut Option<CommandPalette>, ctx: &CommandPaletteCtx<'_
         palette = palette.without_command(action);
     }
     if !ctx.git_commands.is_empty() {
-        palette = palette.with_git_commands(ctx.git_commands.clone());
+        palette = palette.with_page_commands(ctx.page_title, ctx.git_commands.clone());
     }
     palette = palette.with_settings(ctx.settings_targets.clone());
     palette.set_visible_rows(visible_rows(ctx.window));

@@ -5,7 +5,7 @@ use iced::widget::{column, container, row, Space};
 use iced::{alignment, Length, Size};
 
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::format::home_relative;
+use ncrs_ui_kit::format::{home_relative, shown_name};
 use ncrs_ui_kit::history_graph::{
     self, history_graph, Column, Cursor, HistoryGraph, Scale, Series,
 };
@@ -80,9 +80,9 @@ pub fn detail_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<
 fn one_line<'a>(detail: &'a Detail, ctx: ViewCtx<'a>) -> Page<'a> {
     let ViewCtx { lang, palette, .. } = ctx;
     let mut line = row![
-        bold_line(detail.name.clone(), font_size::ROW, palette.text),
+        bold_line(shown_name(&detail.name), font_size::ROW, palette.text),
         ellipsis_line(
-            detail.command.clone(),
+            shown_name(&detail.command),
             font_size::BODY,
             ncrs_ui_kit::APP_FONT,
             palette.dim_text,
@@ -171,7 +171,7 @@ fn about(detail: &Detail, now: u64, lang: Language) -> Vec<String> {
     if let Some(user) = &detail.user {
         parts.push(fill_template(
             lang.text(Msg::MonitorDetailUser),
-            &[("{user}", user)],
+            &[("{user}", &shown_name(user))],
         ));
     }
     parts
@@ -184,7 +184,7 @@ fn place(detail: &Detail, lang: Language) -> String {
         let home = std::env::home_dir().unwrap_or_default();
         parts.push(fill_template(
             lang.text(Msg::MonitorDetailFolder),
-            &[("{folder}", &home_relative(folder, &home))],
+            &[("{folder}", &shown_name(&home_relative(folder, &home)))],
         ));
     }
     if detail.life == Life::System {
@@ -193,9 +193,12 @@ fn place(detail: &Detail, lang: Language) -> String {
         let by = match app {
             Some(within) => fill_template(
                 lang.text(Msg::MonitorStartedByIn),
-                &[("{parent}", parent), ("{app}", within)],
+                &[
+                    ("{parent}", &shown_name(parent)),
+                    ("{app}", &shown_name(within)),
+                ],
             ),
-            None => parent.clone(),
+            None => shown_name(parent),
         };
         parts.push(fill_template(
             lang.text(Msg::MonitorDetailStartedBy),
@@ -256,12 +259,12 @@ fn facts<'a>(
     };
     let mut lines = column![
         row![
-            bold_line(detail.name.clone(), font_size::TITLE, palette.text),
+            bold_line(shown_name(&detail.name), font_size::TITLE, palette.text),
             parts_line(about(detail, now, lang), font_size::BODY, palette.dim_text),
         ]
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center),
-        line(detail.command.clone(), palette.text),
+        line(shown_name(&detail.command), palette.text),
         line(place(detail, lang), palette.dim_text),
     ]
     .spacing(spacing::XS);

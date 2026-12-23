@@ -50,6 +50,17 @@ struct LastLook {
     unix_seconds: u64,
 }
 
+/// More than a slow round or a clock being set right little by little.
+const CLOCK_JUMP_SECONDS: u64 = 5;
+
+/// Whether the wall clock moved apart from the running one between two looks.
+fn clock_jumped(last: LastLook, now: LastLook) -> bool {
+    let passed = now.at.saturating_duration_since(last.at).as_secs();
+    now.unix_seconds
+        .abs_diff(last.unix_seconds.saturating_add(passed))
+        > CLOCK_JUMP_SECONDS
+}
+
 pub struct Sampler {
     system: System,
     // Apart from `system`: on Linux a look at the processes also reads the
@@ -198,6 +209,22 @@ impl Sampler {
     }
 
     pub fn tasks(&mut self) -> (Vec<TaskRow>, Option<TaskCounts>) {
+        let look = LastLook {
+            at: Instant::now(),
+            unix_seconds: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs()),
+        };
+        let mut previous = self.processes_looked_at.replace(look);
+        // Linux counts start times from a boot time read once per `System`.
+        // After a clock jump they no longer match what `ending` reads afresh.
+        if cfg!(target_os = "linux") && previous.is_some_and(|last| clock_jumped(last, look)) {
+            if let Ok(fresh) = System::new() {
+                self.processes = fresh;
+                self.counters.clear();
+                previous = None;
+            }
+        }
         self.processes.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
@@ -211,13 +238,6 @@ impl Sampler {
                 .with_cmd(UpdateKind::OnlyIfNotSet)
                 .with_exe(UpdateKind::OnlyIfNotSet),
         );
-        let look = LastLook {
-            at: Instant::now(),
-            unix_seconds: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |since| since.as_secs()),
-        };
-        let previous = self.processes_looked_at.replace(look);
         let elapsed: Duration = previous.map_or(Duration::ZERO, |last| {
             look.at.saturating_duration_since(last.at)
         });
@@ -435,6 +455,22 @@ impl DriveProbe for SystemDrives {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_clock_that_is_set_is_a_jump_and_a_long_round_is_not() {
+        let at = Instant::now();
+        let first = LastLook {
+            at,
+            unix_seconds: 1_000,
+        };
+        let later = |seconds: u64, unix_seconds: u64| LastLook {
+            at: at + Duration::from_secs(seconds),
+            unix_seconds,
+        };
+        assert!(!clock_jumped(first, later(60, 1_061)));
+        assert!(clock_jumped(first, later(2, 4_600)));
+        assert!(clock_jumped(first, later(2, 100)));
+    }
 
     #[test]
     fn the_second_measurement_has_cpu_use_and_the_first_has_none() {

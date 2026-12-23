@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::drives::{disk_rate, DriveDepth, DriveMeasurer, DriveProbe};
 use crate::history::{History, Sample};
 use crate::program_history::{ProcessTrails, ProgramHistory};
-use crate::programs::{group_programs, Program, ProgramFacts, ProgramUse};
+use crate::programs::{group_programs, Program, ProgramFacts, ProgramKey, ProgramUse};
 use crate::sampler::{Basics, Sampler};
 use crate::snapshot::{DiskRate, DriveRow, NetworkRow, SensorRow, Snapshot, TaskCounts, TaskRow};
 use crate::status::is_loopback;
@@ -186,7 +186,7 @@ struct Summed {
 #[derive(Debug, Default)]
 struct ProgramRound {
     measurements: u32,
-    programs: HashMap<String, Summed>,
+    programs: HashMap<ProgramKey, Summed>,
 }
 
 impl ProgramRound {
@@ -195,7 +195,7 @@ impl ProgramRound {
         for program in programs {
             let summed = self
                 .programs
-                .entry(program.facts.name.clone())
+                .entry(program.facts.key())
                 .or_insert_with(|| Summed {
                     facts: program.facts.clone(),
                     usage: ProgramUse::default(),

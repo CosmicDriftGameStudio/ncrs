@@ -664,7 +664,11 @@ pub(in crate::app) fn monitor_app() -> App {
     });
     app.home = PathBuf::from("/Users/marc");
     app.refresh_space_facts();
-    drop(app.update(Message::Monitor(ncrs_monitor::MonitorMessage::NextStop)));
+    drop(
+        app.update(Message::Monitor(ncrs_monitor::MonitorMessage::Page(
+            ncrs_ui_kit::page::keys::PageKey::NextStop { back: false },
+        ))),
+    );
     app.shown_tab = ShownTab::Monitor;
     app
 }

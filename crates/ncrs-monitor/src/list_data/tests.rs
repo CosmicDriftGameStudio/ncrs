@@ -1,3 +1,4 @@
+use crate::programs::ProgramKey;
 use std::path::PathBuf;
 
 use ncrs_i18n::Language;
@@ -59,7 +60,7 @@ fn recording(fakes: &[Fake]) -> Recording {
                 service: None,
                 is_system: false,
                 user: "anna".to_owned(),
-                command: program.name.to_owned(),
+                command: program.name.into(),
                 program: None,
                 pid: leader,
                 start_time: program.start,
@@ -118,6 +119,13 @@ fn cargo() -> Fake {
     }
 }
 
+fn user_program(name: &str) -> ProgramKey {
+    ProgramKey {
+        name: name.to_owned(),
+        is_system: false,
+    }
+}
+
 #[test]
 fn programs_sort_by_processor_and_processes_list_every_task() {
     let recording = recording(&[fake("mail", 1.0, 90 * MB), cargo()]);
@@ -146,10 +154,10 @@ fn the_tree_sums_the_rest_and_opens_it() {
     let list = ListData::collect(&recording, &tree, "", NOW, Language::German);
     assert_eq!(list.rows.len(), 7);
     let more = list.rows.last().unwrap();
-    assert_eq!(more.key, RowKey::More("cargo build".to_owned()));
+    assert_eq!(more.key, RowKey::More(user_program("cargo build")));
     assert_eq!(more.count, 3);
     assert_eq!(more.depth, Depth::Child { last: true });
-    tree.opened = Some("cargo build".to_owned());
+    tree.opened = Some(user_program("cargo build"));
     let open = ListData::collect(&recording, &tree, "", NOW, Language::German);
     assert_eq!(open.rows.len(), 9);
 }
@@ -325,4 +333,81 @@ fn an_ended_process_cannot_be_ended() {
     assert_eq!(ended.len(), 1);
     assert_eq!(ended[0].end, Endable::Ended);
     assert_eq!(ended[0].about.program.as_deref(), Some("cogno"));
+}
+
+fn task(pid: u32, parent: u32, path: &str, user: &str) -> TaskRow {
+    TaskRow {
+        pid,
+        parent: Some(parent),
+        start_time: u64::from(pid),
+        name: path.rsplit('/').next().unwrap().to_owned(),
+        user: user.to_owned(),
+        command: path.to_owned(),
+        program: Some(PathBuf::from(path)),
+        ..TaskRow::default()
+    }
+}
+
+fn listed(tasks: Vec<TaskRow>) -> ListData {
+    let snapshot = Snapshot {
+        tasks,
+        ..Snapshot::default()
+    };
+    let recording = Recording::of(snapshot, Vec::new(), NOW);
+    ListData::collect(&recording, &Looking::default(), "", NOW, Language::German)
+}
+
+#[test]
+fn ending_an_app_never_takes_the_service_of_the_same_name() {
+    let app = "/System/Applications/Photos.app/Contents/MacOS/Photos";
+    let service = "/System/Library/PrivateFrameworks/PhotoLibraryServices.framework/photolibraryd";
+    for (app_pid, service_pid) in [(10, 11), (11, 10)] {
+        let list = listed(vec![
+            task(app_pid, 1, app, "anna"),
+            task(service_pid, 1, service, "anna"),
+        ]);
+        let ends: Vec<_> = list
+            .rows
+            .iter()
+            .map(|row| (row.about.is_system, row.end.clone()))
+            .collect();
+        assert!(ends.contains(&(true, Endable::System)), "{ends:?}");
+        assert!(
+            ends.iter()
+                .any(|(_, end)| matches!(end, Endable::Yes(request)
+                if request.targets.iter().map(|target| target.pid).eq([app_pid]))),
+            "{ends:?}"
+        );
+    }
+}
+
+#[test]
+fn the_question_counts_only_what_will_be_ended_and_knows_every_folder() {
+    let own = std::process::id();
+    let mut leader = task(10, 1, "/opt/build", "anna");
+    leader.folder = Some("/work/a".into());
+    let mut helper = task(11, 10, "/opt/helper", "anna");
+    helper.folder = Some("/work/b".into());
+    let mut ncrs = task(own, 1, "/opt/ncrs", "anna");
+    ncrs.parent = Some(15);
+    let list = listed(vec![
+        leader,
+        helper,
+        task(12, 10, "/opt/tool", "anna"),
+        task(13, 10, "/usr/sbin/tcpdump", "anna"),
+        task(14, 10, "/opt/other", "ben"),
+        task(15, 1, "/bin/zsh", "anna"),
+        ncrs,
+    ]);
+    let Endable::Yes(request) = &row(&list, "build").end else {
+        panic!("{:?}", list.rows);
+    };
+    let pids: Vec<u32> = request.targets.iter().map(|target| target.pid).collect();
+    assert_eq!(pids, [10, 11, 12]);
+    assert_eq!(request.folders.len(), 2);
+    assert!(!request.takes_ncrs_along);
+    let Endable::Yes(shell) = &row(&list, "zsh").end else {
+        panic!("{:?}", list.rows);
+    };
+    assert!(shell.takes_ncrs_along, "ncrs was started from this shell");
 }

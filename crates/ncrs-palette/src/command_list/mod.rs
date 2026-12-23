@@ -52,17 +52,17 @@ pub struct GitCommandEntry {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum PaletteGroup {
     Command(CommandGroup),
-    /// Only while a Git tab is shown.
-    Git,
+    /// The commands of the page that is shown, headed by its title.
+    Page,
     /// After every command group, so a command wins a tie.
     Settings,
 }
 
 impl PaletteGroup {
-    fn label(self) -> Msg {
+    fn label(self, page_title: Msg) -> Msg {
         match self {
             Self::Command(group) => group.label(),
-            Self::Git => Msg::GitViewPaletteGroup,
+            Self::Page => page_title,
             Self::Settings => Msg::ActionSettings,
         }
     }
@@ -70,7 +70,7 @@ impl PaletteGroup {
     fn theme_name(self) -> Option<FuturamaName> {
         match self {
             Self::Command(group) => group.theme_name(),
-            Self::Git | Self::Settings => None,
+            Self::Page | Self::Settings => None,
         }
     }
 }
@@ -144,6 +144,7 @@ pub struct CommandPalette {
     top: usize,
     /// Rows in view; follows the size of the window.
     visible_rows: usize,
+    page_title: Msg,
 }
 
 impl CommandPalette {
@@ -159,6 +160,7 @@ impl CommandPalette {
             cursor: 0,
             top: 0,
             visible_rows: MIN_VISIBLE_ROWS,
+            page_title: Msg::GitViewPaletteGroup,
         };
         palette.rank();
         palette
@@ -192,15 +194,16 @@ impl CommandPalette {
         self
     }
 
-    /// Adds the commands of the Git tab, in a group of their own.
-    pub fn with_git_commands(mut self, commands: Vec<GitCommandEntry>) -> Self {
+    /// Adds the commands of the page that is shown, in a group of their own.
+    pub fn with_page_commands(mut self, title: Msg, commands: Vec<GitCommandEntry>) -> Self {
+        self.page_title = title;
         self.entries.extend(
             commands
                 .into_iter()
                 .enumerate()
                 .map(|(place, command)| Entry {
                     target: Target::Git(place),
-                    group: PaletteGroup::Git,
+                    group: PaletteGroup::Page,
                     label: command.label,
                     theme_name: None,
                     shortcut: command.shortcut,
@@ -365,7 +368,7 @@ impl CommandPalette {
         let order: Vec<usize> = CommandGroup::ALL
             .iter()
             .map(|&group| PaletteGroup::Command(group))
-            .chain([PaletteGroup::Git])
+            .chain([PaletteGroup::Page])
             .flat_map(|group| {
                 let mut ids: Vec<usize> = (0..self.entries.len())
                     .filter(|&entry| self.entries.get(entry).is_some_and(|e| e.group == group))
@@ -447,7 +450,7 @@ impl CommandPalette {
             if group != Some(candidate.group) {
                 group = Some(candidate.group);
                 rows.push(Row::Header(Header {
-                    label: self.lang.text(candidate.group.label()),
+                    label: self.lang.text(candidate.group.label(self.page_title)),
                     theme_name: candidate
                         .group
                         .theme_name()

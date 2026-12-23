@@ -30,8 +30,11 @@ pub struct EndTarget {
 pub struct EndRequest {
     pub name: String,
     pub since: u64,
-    pub folder: Option<PathBuf>,
-    /// The leading process first.
+    /// Where the processes work, the leading one's folder first.
+    pub folders: Vec<PathBuf>,
+    /// One of the targets started ncrs, so ncrs may go with it.
+    pub takes_ncrs_along: bool,
+    /// The leading process first. Only what [`plan`] takes: the question names their number.
     pub targets: Vec<EndTarget>,
 }
 
@@ -289,7 +292,8 @@ mod tests {
         EndRequest {
             name: "cargo build".into(),
             since: 1000,
-            folder: None,
+            folders: Vec::new(),
+            takes_ncrs_along: false,
             targets: pids
                 .iter()
                 .map(|&pid| EndTarget {
@@ -448,7 +452,8 @@ mod tests {
         let asked = EndRequest {
             name: "sleep".into(),
             since: start_time,
-            folder: None,
+            folders: Vec::new(),
+            takes_ncrs_along: false,
             targets: vec![EndTarget {
                 pid,
                 start_time,

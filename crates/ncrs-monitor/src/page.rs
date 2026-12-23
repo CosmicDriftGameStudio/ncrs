@@ -1,5 +1,6 @@
 //! What the monitor page looks at: how far back, which list, which row.
 
+use crate::programs::ProgramKey;
 use ncrs_i18n::Msg;
 
 use crate::history::Window;
@@ -88,9 +89,9 @@ pub enum SortKey {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum RowKey {
-    Program(String),
+    Program(ProgramKey),
     Process { pid: u32, start_time: u64 },
-    More(String),
+    More(ProgramKey),
 }
 
 /// What the page looks at. `at` is None while it follows the present.
@@ -101,7 +102,7 @@ pub struct Looking {
     pub kind: ListKind,
     pub sort: SortKey,
     /// Program whose tree shows all children.
-    pub opened: Option<String>,
+    pub opened: Option<ProgramKey>,
 }
 
 impl Looking {

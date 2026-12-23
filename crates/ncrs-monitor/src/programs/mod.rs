@@ -6,6 +6,7 @@ mod services;
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, LazyLock};
 
 pub use services::ServiceNote;
 
@@ -31,9 +32,17 @@ pub fn group_key(name: &str) -> &str {
     trimmed
 }
 
+/// What tells programs apart: a part of the system and a program of the user
+/// may carry the same name, and must never be ended or counted as one.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProgramKey {
+    pub name: String,
+    pub is_system: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProgramFacts {
-    /// Both the key and what is shown.
+    /// What is shown; with `is_system` the key.
     pub name: String,
     /// The script or sub-command.
     pub detail: Option<String>,
@@ -46,11 +55,20 @@ pub struct ProgramFacts {
     /// Belongs to the system and is not ended.
     pub is_system: bool,
     pub user: String,
-    pub command: String,
+    pub command: Arc<str>,
     pub program: Option<PathBuf>,
     /// Of the leading process, as is `start_time`.
     pub pid: u32,
     pub start_time: u64,
+}
+
+impl ProgramFacts {
+    pub fn key(&self) -> ProgramKey {
+        ProgramKey {
+            name: self.name.clone(),
+            is_system: self.is_system,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -95,9 +113,7 @@ impl<'a> Process<'a> {
             };
         }
         let bundle = program.and_then(outermost_bundle);
-        // Any program can call itself logd: a service is only what lies where
-        // the system keeps its own.
-        let service = services::lookup(name).filter(|_| is_run_by_the_system(task));
+        let service = service_of(task, name, cfg!(target_os = "linux"));
         Self {
             task,
             name,
@@ -156,6 +172,22 @@ impl<'a> Process<'a> {
             && is_unix_system_account(&self.task.user)
             && (program.is_none() || cfg!(target_os = "linux"))
     }
+}
+
+/// Whether this process by itself belongs to the system, whatever program it counts to.
+pub fn is_system_task(task: &TaskRow) -> bool {
+    Process::new(task).is_system()
+}
+
+/// Any program can call itself logd: a service is only what lies where the
+/// system keeps its own. On Linux a process sets its name itself, so there the
+/// file that runs is looked up, and the name only where no file is told.
+fn service_of(task: &TaskRow, name: &str, linux: bool) -> Option<(&'static str, ServiceNote)> {
+    let looked_up = match task.program.as_deref().filter(|_| linux) {
+        Some(path) => path.file_name().and_then(|file| file.to_str())?,
+        None => name,
+    };
+    services::lookup(looked_up).filter(|_| is_run_by_the_system(task))
 }
 
 fn plain_name(name: &str) -> &str {
@@ -255,7 +287,7 @@ fn outermost_bundle(program: &Path) -> Option<String> {
 }
 
 /// Where only the system, or an administrator, can put a program.
-fn is_in_system_folder(path: &Path) -> bool {
+fn is_in_system_folder(path: &Path, system_root: &str) -> bool {
     let is_unix_folder = [
         "/System",
         "/usr",
@@ -271,23 +303,41 @@ fn is_in_system_folder(path: &Path) -> bool {
         return !path.starts_with("/usr/local");
     }
     let text = windows_text(path);
-    text.split_once(":/").is_some_and(|(drive, folders)| {
-        drive.len() == 1
-            && [
-                "windows/",
-                "program files/windows defender/",
-                "programdata/microsoft/windows defender/",
-            ]
-            .iter()
-            .any(|folder| folders.starts_with(folder))
+    let root_text = windows_text(Path::new(system_root));
+    let root = root_text.trim_end_matches('/');
+    if let Some(below) = text
+        .strip_prefix(root)
+        .and_then(|rest| rest.strip_prefix('/'))
+    {
+        // Every user may write there.
+        return !below.starts_with("temp/");
+    }
+    root.split_once(':').is_some_and(|(drive, _)| {
+        text.strip_prefix(drive)
+            .and_then(|rest| rest.strip_prefix(":/"))
+            .is_some_and(|folders| {
+                [
+                    "program files/windows defender/",
+                    "programdata/microsoft/windows defender/",
+                ]
+                .iter()
+                .any(|folder| folders.starts_with(folder))
+            })
     })
+}
+
+/// `%SystemRoot%`, as Windows tells it.
+fn system_root() -> &'static str {
+    static ROOT: LazyLock<String> =
+        LazyLock::new(|| std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_owned()));
+    &ROOT
 }
 
 /// The systems tell no path for many processes of other accounts, so there the
 /// account has to be one of the system's.
 fn is_run_by_the_system(task: &TaskRow) -> bool {
     match task.program.as_deref() {
-        Some(path) => is_in_system_folder(path),
+        Some(path) => is_in_system_folder(path, system_root()),
         None => {
             is_unix_system_account(&task.user)
                 || is_windows_system_account(&task.user)
@@ -317,7 +367,8 @@ fn windows_text(path: &Path) -> String {
 }
 
 fn is_windows_core(path: &Path, task: &TaskRow) -> bool {
-    windows_text(path).contains(":/windows/system32/") && is_windows_system_account(&task.user)
+    let core = format!("{}/system32/", windows_text(Path::new(system_root())));
+    windows_text(path).starts_with(&core) && is_windows_system_account(&task.user)
 }
 
 fn is_windows_system_account(user: &str) -> bool {
@@ -649,8 +700,8 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
         .map(|(position, task)| (task.pid, position))
         .collect();
 
-    let mut index_of_name: HashMap<String, usize> = HashMap::new();
-    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut index_of_key: HashMap<ProgramKey, usize> = HashMap::new();
+    let mut groups: Vec<(ProgramKey, Vec<usize>)> = Vec::new();
     let mut program_of: Vec<usize> = Vec::with_capacity(processes.len());
     for position in 0..processes.len() {
         if processes.get(position).is_some_and(Process::is_zombie) {
@@ -658,12 +709,18 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
             continue;
         }
         let leader = leader_of(position, &processes, &by_pid);
-        let name = processes
-            .get(leader)
-            .map(Process::program_name)
-            .unwrap_or_default();
-        let group = *index_of_name.entry(name).or_insert_with_key(|new_name| {
-            groups.push((new_name.clone(), Vec::new()));
+        let key = processes.get(leader).map_or_else(
+            || ProgramKey {
+                name: String::new(),
+                is_system: false,
+            },
+            |process| ProgramKey {
+                name: process.program_name(),
+                is_system: process.is_system(),
+            },
+        );
+        let group = *index_of_key.entry(key).or_insert_with_key(|new_key| {
+            groups.push((new_key.clone(), Vec::new()));
             groups.len() - 1
         });
         if let Some((_, members)) = groups.get_mut(group) {
@@ -690,7 +747,7 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
     groups
         .into_iter()
         .enumerate()
-        .filter_map(|(index, (name, mut members))| {
+        .filter_map(|(index, (ProgramKey { name, is_system }, mut members))| {
             let age = |one: usize| {
                 processes
                     .get(one)
@@ -740,9 +797,9 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
                 folders: shared_folders(&members, &processes, home),
                 children,
                 service: leader.service.map(|(_, note)| note),
-                is_system: leader.is_system(),
+                is_system,
                 user: leader.task.user.clone(),
-                command: leader.task.command.clone(),
+                command: leader.task.command.as_str().into(),
                 program: leader.task.program.clone(),
                 pid: leader.task.pid,
                 start_time: leader.task.start_time,

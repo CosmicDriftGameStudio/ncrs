@@ -54,18 +54,19 @@ fn columns_stand_flush_right_and_those_left_of_the_scale_are_dropped() {
 }
 
 #[test]
-fn mean_is_solid_the_way_to_the_peak_is_faint_and_busy_is_apart() {
+fn a_column_is_as_high_as_its_peak_and_busy_is_apart() {
     let columns = [column(50.0, 100.0), column(50.0, 50.0)];
     let batches = column_rects(&columns, &[true, false], 100.0, plot());
-    assert_eq!((batches.busy.len(), batches.busy_faint.len()), (1, 1));
-    assert_eq!((batches.calm.len(), batches.calm_faint.len()), (1, 0));
+    let heights = |rects: &[Rectangle]| -> Vec<f32> { rects.iter().map(|r| r.height).collect() };
+    assert_eq!(heights(&batches.busy), [40.0]);
+    assert_eq!(heights(&batches.calm), [20.0]);
 }
 
 #[test]
 fn no_input_and_only_gaps_draw_no_column() {
     for columns in [Vec::new(), vec![None; 5]] {
         let batches = column_rects(&columns, &[], 100.0, plot());
-        assert!(batches.calm.is_empty() && batches.calm_faint.is_empty());
+        assert!(batches.calm.is_empty() && batches.busy.is_empty());
     }
 }
 

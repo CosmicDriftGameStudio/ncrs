@@ -2,6 +2,7 @@
 //! and above the detail. And the stops Tab walks through.
 
 use iced::Size;
+use ncrs_ui_kit::page::tab_stops::TabStop;
 use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide};
 use ncrs_ui_kit::theme::{size, spacing};
 
@@ -17,11 +18,17 @@ pub enum Split {
 }
 
 impl Split {
-    /// The hint of the status bar while the handle has the keys: only the arrows that move it.
-    pub const fn status_text(self) -> ncrs_i18n::Msg {
+    pub const fn axis(self) -> Axis {
         match self {
-            Self::Side => ncrs_i18n::Msg::SplitterStatus,
-            Self::Top | Self::Detail => ncrs_i18n::Msg::SplitterStatusRows,
+            Self::Side => Axis::Columns,
+            Self::Top | Self::Detail => Axis::Rows,
+        }
+    }
+
+    const fn side(self) -> PaneSide {
+        match self {
+            Self::Side | Self::Top => PaneSide::Start,
+            Self::Detail => PaneSide::End,
         }
     }
 }
@@ -59,8 +66,8 @@ impl Layout {
         let under_verdict = body_height(self.window.height) - VERDICT_HEIGHT;
         match split {
             Split::Side => Pane {
-                axis: Axis::Columns,
-                side: PaneSide::Start,
+                axis: split.axis(),
+                side: split.side(),
                 min: size::MIDDLE_MIN_COLUMNS,
                 default: (self.window.width * SIDE_DEFAULT / DESIGN_WINDOW.width)
                     .clamp(SIDE_DEFAULT_LEAST, SIDE_DEFAULT)
@@ -71,8 +78,8 @@ impl Layout {
                 saved: self.saved.side,
             },
             Split::Top => Pane {
-                axis: Axis::Rows,
-                side: PaneSide::Start,
+                axis: split.axis(),
+                side: split.side(),
                 min: size::MIDDLE_MIN_ROWS,
                 default: (self.window.height * TOP_DEFAULT / DESIGN_WINDOW.height)
                     .clamp(TOP_DEFAULT_LEAST, TOP_DEFAULT)
@@ -83,8 +90,8 @@ impl Layout {
                 saved: self.saved.top,
             },
             Split::Detail => Pane {
-                axis: Axis::Rows,
-                side: PaneSide::End,
+                axis: split.axis(),
+                side: split.side(),
                 min: size::MIDDLE_MIN_ROWS,
                 default: DETAIL_DEFAULT,
                 room: under_verdict
@@ -99,43 +106,27 @@ impl Layout {
     }
 }
 
-/// Where the keys are: the list, the drive list or one of the handles.
+/// What takes keys besides the handles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stop {
+pub enum Area {
     List,
     Drives,
-    Handle(Split),
 }
 
-/// Tab and Shift+Tab: the next stop among the list, the drives (when the page
-/// lists any) and the handles; the detail has one only while it is more than a line.
-pub fn move_focus(state: &mut State, forwards: bool, detail_has_handle: bool) {
-    let mut stops = vec![Stop::List];
-    if state.drives_are_listed() {
-        stops.push(Stop::Drives);
-    }
-    stops.extend([Stop::Handle(Split::Side), Stop::Handle(Split::Top)]);
-    if detail_has_handle {
-        stops.push(Stop::Handle(Split::Detail));
-    }
-    let now = match (state.bar_focus, state.drive_focus) {
-        (Some(split), _) => Stop::Handle(split),
-        (None, Some(_)) => Stop::Drives,
-        (None, None) => Stop::List,
-    };
-    let at = stops.iter().position(|stop| *stop == now).unwrap_or(0);
-    let next = if forwards {
-        (at + 1) % stops.len()
-    } else {
-        (at + stops.len() - 1) % stops.len()
-    };
-    state.bar_focus = None;
-    state.drive_focus = None;
-    match stops.get(next).copied().unwrap_or(Stop::List) {
-        Stop::List => {}
-        Stop::Drives => state.drive_focus = Some(0),
-        Stop::Handle(split) => state.bar_focus = Some(split),
-    }
+/// The stops of Tab: the list, the drives (when the page lists any) and the handles; the detail
+/// has one only while it is more than a line.
+pub fn tab_stops(state: &State, detail_has_handle: bool) -> Vec<TabStop<Area, Split>> {
+    let bar = |split: Split| TabStop::Bar(split, split.axis(), split.side());
+    let stops = [
+        Some(TabStop::Area(Area::List)),
+        state
+            .drives_are_listed()
+            .then_some(TabStop::Area(Area::Drives)),
+        Some(bar(Split::Side)),
+        Some(bar(Split::Top)),
+        detail_has_handle.then_some(bar(Split::Detail)),
+    ];
+    stops.into_iter().flatten().collect()
 }
 
 /// Only the keys of the page, the keys that move a handle and what arrives on its own leave the
@@ -152,8 +143,7 @@ pub const fn takes_the_keys_back(message: &MonitorMessage) -> bool {
             | M::LookBack(_)
             | M::Scroll(_)
             | M::Escape
-            | M::NextStop
-            | M::PreviousStop
+            | M::Page(_)
             | M::Split(_)
             | M::DriveMove(_)
             | M::DriveOpen

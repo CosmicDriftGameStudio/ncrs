@@ -6,7 +6,7 @@ use iced::{alignment, Color, Length, Size};
 
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::data_table::{data_table, SortMark, TableCell, TableColumn, TableRow};
-use ncrs_ui_kit::format::home_relative;
+use ncrs_ui_kit::format::{home_relative, shown_name};
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::layout::ROW_HEIGHT;
 use ncrs_ui_kit::mini_history;
@@ -222,7 +222,7 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
                 .iter()
                 .map(|&(field, _)| cell(item, field, looking, list.now, lang, palette))
                 .collect(),
-            is_cursor: state.drive_focus.is_none() && state.selected.as_ref() == Some(&item.key),
+            is_cursor: !state.drive_list_has_focus() && state.selected.as_ref() == Some(&item.key),
             on_press: Some(MonitorMessage::SelectRow(item.key.clone())),
             on_right_press: Some(MonitorMessage::OpenMenu(item.key.clone())),
         })
@@ -404,7 +404,7 @@ fn note(item: &ListRow, lang: Language) -> String {
         parts.push(format!("{count} × {name}"));
     }
     parts.extend(about.program.clone());
-    parts.join(" · ")
+    shown_name(&parts.join(" · "))
 }
 
 /// A value that is nothing is drawn faint.
@@ -444,12 +444,12 @@ fn name_cell(item: &ListRow, lang: Language) -> TableCell {
     match item.depth {
         Depth::Child { last } => {
             let branch = if last { "└" } else { "├" };
-            TableCell::cut(format!("{branch} {}", item.name))
+            TableCell::cut(format!("{branch} {}", shown_name(&item.name)))
         }
         Depth::Program if item.count > 1 => {
-            TableCell::plain(item.name.clone()).with_note(format!("×{}", item.count))
+            TableCell::plain(shown_name(&item.name)).with_note(format!("×{}", item.count))
         }
-        Depth::Program => TableCell::cut(item.name.clone()),
+        Depth::Program => TableCell::cut(shown_name(&item.name)),
     }
 }
 
@@ -472,9 +472,9 @@ fn cell(
         Field::Process => {
             let note = note(item, lang);
             if note.is_empty() {
-                TableCell::cut(item.name.clone())
+                TableCell::cut(shown_name(&item.name))
             } else {
-                TableCell::plain(item.name.clone()).with_note(note)
+                TableCell::plain(shown_name(&item.name)).with_note(note)
             }
         }
         Field::Note if item.depth == Depth::Program => faint(note(item, lang), palette),

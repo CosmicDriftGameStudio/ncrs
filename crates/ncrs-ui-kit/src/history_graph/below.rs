@@ -105,10 +105,6 @@ impl BaseData {
                     .filter_map(|rect| rect.intersection(&row))
                     .collect()
             };
-            frame.fill(
-                &path_of(&cut(&batches.calm_faint)),
-                ink.scale_alpha(graph::PEAK_ALPHA),
-            );
             frame.fill(&path_of(&cut(&batches.calm)), ink);
             index += 1.0;
         }

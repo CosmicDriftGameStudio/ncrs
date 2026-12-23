@@ -20,8 +20,6 @@ const BASELINE_SHARE: f32 = 0.9;
 /// Below this ratio the lilac is lost on the cursor fill and the cursor ink is taken instead.
 const ROW_CONTRAST: f32 = 2.0;
 
-/// How strongly the part between the mean and the peak of a column shows.
-pub const PEAK_ALPHA: f32 = 0.4;
 /// How much of the ground lies on a box of a hidden word, on a ramp and on a single color.
 pub const HIDDEN_ALPHA: f32 = 0.3;
 pub const HIDDEN_FLAT_ALPHA: f32 = 0.24;

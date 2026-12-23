@@ -6,14 +6,17 @@ use iced::Point;
 use ncrs_config::system_monitor::{RecordHistory, SystemSettings, TaskSort};
 use ncrs_ui_kit::history_graph::Column;
 use ncrs_ui_kit::list_window::ListWindow;
+use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::tab_stops::TabStops;
 use ncrs_ui_kit::splitter::SplitState;
 
 use crate::ending::{EndDialog, EndFailure, Ended};
 use crate::head_data::{HeadData, WalkClock};
+use crate::keys::KeyFacts;
 use crate::layout::SANDBOXED;
 use crate::list_data::{Endable, ListData, ListRow};
 use crate::page::{ListKind, Looking, RowKey, SortKey};
-use crate::panes::Split;
+use crate::panes::{tab_stops, Area, Split};
 use crate::recorder::{Pace, Recorder};
 use crate::sampler::SystemDrives;
 use crate::snapshot::{DriveRow, Snapshot};
@@ -123,9 +126,9 @@ pub struct State {
     pub failure: Option<Failure>,
     pub notice: Option<Notice>,
     /// The drive under the cursor while the drive list has it.
-    pub drive_focus: Option<usize>,
+    pub drive_at: usize,
     /// The handle that has the keys (reached with Tab).
-    pub bar_focus: Option<Split>,
+    pub focus: TabStops<Area, Split>,
     pub split: SplitState<Split>,
 }
 
@@ -161,8 +164,8 @@ impl Default for State {
             end_dialog: None,
             failure: None,
             notice: None,
-            drive_focus: None,
-            bar_focus: None,
+            drive_at: 0,
+            focus: TabStops::new(Area::List),
             split: SplitState::default(),
         }
     }
@@ -221,12 +224,31 @@ impl State {
         !self.head.drives.is_empty()
     }
 
+    /// The drive under the cursor, while the drive list has the keys.
+    pub fn drive_focus(&self) -> Option<usize> {
+        self.focus
+            .has_keys(Area::Drives, &tab_stops(self, true))
+            .then_some(self.drive_at)
+    }
+
+    /// The handle that has the keys, when one has.
+    pub fn bar_focus(&self) -> Option<Split> {
+        self.focus
+            .bar(&tab_stops(self, true))
+            .map(|(split, ..)| split)
+    }
+
     pub fn drive_list_has_focus(&self) -> bool {
-        self.drive_focus.is_some()
+        self.drive_focus().is_some()
     }
 
     pub fn bar_has_focus(&self) -> bool {
-        self.bar_focus.is_some()
+        self.bar_focus().is_some()
+    }
+
+    /// What has the keyboard of the page.
+    pub fn key_mode(&self) -> KeyMode {
+        KeyFacts::of(self, false, false).mode()
     }
 
     pub fn menu_is_open(&self) -> bool {

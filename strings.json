@@ -22645,6 +22645,12 @@
       "de": "gestern {clock}"
     },
     {
+      "key": "monitor.cpu_mean_and_peak",
+      "context": "Tooltip of the CPU graph over an hour or a day, after the word CPU: average and highest use in that stretch of time, both in percent",
+      "en": "average {mean}, peak {peak}",
+      "de": "im Schnitt {mean}, Spitze {peak}"
+    },
+    {
       "key": "monitor.cpu_facts",
       "context": "Dim text beside the CPU heading: processor name and number of cores",
       "en": "{brand}, {cores} cores",
@@ -23129,6 +23135,12 @@
       "context": "Title of the question before a program is ended",
       "en": "End {name}",
       "de": "{name} beenden"
+    },
+    {
+      "key": "monitor.end_takes_ncrs",
+      "context": "In the question before a program is ended: ncrs was started from that program, for instance a terminal",
+      "en": "ncrs was started from this program, so ending it may close ncrs as well.",
+      "de": "ncrs wurde aus diesem Programm gestartet und wird dadurch möglicherweise mit beendet."
     },
     {
       "key": "monitor.end_facts",
