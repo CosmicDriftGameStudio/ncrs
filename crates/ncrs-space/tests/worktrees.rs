@@ -375,3 +375,17 @@ fn the_catalog_is_reported_before_the_worktrees_and_the_reports_are_the_result()
     reported.sort_by_key(|entry| entry.path.clone());
     assert_eq!(reported, result);
 }
+
+#[test]
+fn a_removed_worktree_whose_branch_git_keeps_is_reported() {
+    let (_dir, repo, linked) = merged();
+    let found = merged_worktrees(std::slice::from_ref(&repo), &stop());
+    // A held ref lock makes git refuse the branch delete but not the folder removal.
+    std::fs::write(repo.join(".git/refs/heads/feat.lock"), "").unwrap();
+
+    let log = remove_worktrees(&found, &Fake::quiet(), UnknownUse::Skip, &stop_flag(false));
+
+    assert!(!linked.exists());
+    assert_eq!(log.rows[0].outcome, Ok(found[0].size.bytes));
+    assert_eq!(log.branch_kept, std::slice::from_ref(&linked));
+}

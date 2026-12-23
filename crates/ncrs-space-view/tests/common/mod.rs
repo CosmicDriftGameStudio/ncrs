@@ -217,6 +217,7 @@ pub fn log_of(rows: Vec<ncrs_space::LogRow>) -> Arc<RunLog> {
         started: now(),
         finished: now() + Duration::from_secs(3),
         rows,
+        branch_kept: Vec::new(),
     })
 }
 

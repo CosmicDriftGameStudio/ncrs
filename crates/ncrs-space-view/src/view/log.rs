@@ -84,6 +84,13 @@ fn check_words(state: &State, line: &Line, ctx: ViewCtx<'_>) -> Option<String> {
 fn result_words(state: &State, line: &Line, ctx: ViewCtx<'_>) -> String {
     match &line.outcome {
         Err(skip) => skip_text(skip, ctx.lang),
+        Ok(_)
+            if state
+                .result()
+                .is_some_and(|done| done.log.branch_kept.contains(&line.path)) =>
+        {
+            ctx.lang.text(Msg::SpaceLogDeletedBranchKept).to_owned()
+        }
         Ok(_) if line.use_checked && line.last_used.is_some() => {
             let date = ncrs_ui_kit::format::day_in(line.last_used, ctx.lang);
             match check_words(state, line, ctx) {

@@ -509,6 +509,18 @@ fn group_view<'a>(
     Some(body.into())
 }
 
+/// Says on the line of the removed worktrees how many branches Git did not delete.
+fn branch_kept_note(state: &State, ctx: ViewCtx<'_>) -> String {
+    match state.result().map_or(0, |done| done.log.branch_kept.len()) {
+        0 => String::new(),
+        1 => ctx
+            .lang
+            .text(Msg::SpaceResultWorktreesBranchKeptOne)
+            .to_owned(),
+        kept => fill_count(Msg::SpaceResultWorktreesBranchKept, kept, ctx.lang),
+    }
+}
+
 /// After a run the worktrees are two lines: those removed or still there, and those that stay.
 fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let removed: Vec<&DisplayRow> = state
@@ -575,7 +587,7 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
                 ],
             ),
             folder.clone(),
-            String::new(),
+            branch_kept_note(state, ctx),
             bytes_of(&removed),
             true,
             None,

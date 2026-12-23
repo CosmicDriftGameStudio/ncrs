@@ -33,6 +33,8 @@ pub struct Ctx {
     pub trash_can_purge: bool,
     /// The app holds a run of its own trash that Undo can bring back.
     pub can_undo_trash: bool,
+    /// The license allows changing files; a delete asks the app for its notice otherwise.
+    pub changes_allowed: bool,
     pub window: Size,
     /// The sizes the user dragged the panes to.
     pub panes: SavedPanes,
@@ -54,6 +56,7 @@ impl Ctx {
             log_dir: None,
             trash_can_purge: false,
             can_undo_trash: false,
+            changes_allowed: true,
             window: Size::new(1740.0, 1130.0),
             panes: SavedPanes::default(),
             now: SystemTime::UNIX_EPOCH,

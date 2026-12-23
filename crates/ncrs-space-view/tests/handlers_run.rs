@@ -14,9 +14,9 @@ mod common;
 
 use std::sync::atomic::Ordering;
 
-use common::{ctx, entry, log_of, now, path, send, small_scan, tab, GB};
+use common::{ctx, entry, log_of, now, path, scan_of, send, small_scan, tab, worktree, GB};
 use ncrs_space::{CatalogId, EntryKind, Group, InUsePolicy, LogRow, Skip, VolumeSpace};
-use ncrs_space_view::{Action, ConfirmKind, Finished, Message, RunStatus, State};
+use ncrs_space_view::{Action, ConfirmKind, DecideMessage, Finished, Message, RunStatus, State};
 
 const CARGO: &str = "/Users/marc/.cargo-target";
 const YARN: &str = "/Users/marc/.yarn/cache";
@@ -248,7 +248,10 @@ fn own_files_can_be_ticked_in_a_result_and_go_to_the_trash_after_the_question() 
 
     send(
         &mut state,
-        Message::Decide(ncrs_space_view::DecideMessage::Trashed(vec![path(MOVIES)])),
+        Message::Decide(ncrs_space_view::DecideMessage::Trashed {
+            paths: vec![path(MOVIES)],
+            emptied: false,
+        }),
         &app,
     );
     assert!(state.rows().iter().all(|row| row.path != path(MOVIES)));
@@ -355,4 +358,88 @@ fn a_new_measure_after_a_delete_starts_without_the_rows_of_the_old_result() {
         &app,
     );
     assert_eq!(state.rows().len(), 1, "only what the new measure found");
+}
+
+#[test]
+fn a_run_that_left_a_safe_folder_does_not_say_all_safe_ones_went() {
+    let app = ctx();
+    let tree = "/Users/marc/code/ncrs/.wt/old-a";
+    let only_worktrees = scan_of(vec![worktree(tree, "feat/old-a", 11 * GB)], true);
+    for (scan, rows, all_gone) in [
+        (small_scan(), vec![done(CARGO, 40 * GB)], false),
+        (
+            small_scan(),
+            vec![done(CARGO, 40 * GB), done(YARN, 6 * GB)],
+            true,
+        ),
+        (only_worktrees, vec![done(tree, 11 * GB)], false),
+    ] {
+        let (mut state, _) = tab(scan, &app);
+        send(&mut state, Message::DeleteSafe, &app);
+        send(&mut state, Message::ConfirmAccept, &app);
+        finish(&mut state, rows, 118 * GB);
+        assert_eq!(state.result().unwrap().all_safe_gone, all_gone);
+    }
+}
+
+#[test]
+fn an_undo_without_a_decide_pane_keeps_the_rows_while_it_measures_again() {
+    let app = ctx();
+    let (mut state, _) = tab(small_scan(), &app);
+    let shown = state.rows().len();
+
+    send(&mut state, Message::Decide(DecideMessage::Undone(1)), &app);
+    let run = state.scan_run();
+    send(
+        &mut state,
+        Message::ScanFound {
+            run,
+            entry: Box::new(entry(
+                YARN,
+                Group::Safe,
+                EntryKind::Catalog(CatalogId::Yarn),
+                6 * GB,
+            )),
+        },
+        &app,
+    );
+
+    assert!(state.is_measuring());
+    assert_eq!(state.rows().len(), shown);
+}
+
+#[test]
+fn a_delete_without_a_license_removes_nothing_and_asks_the_app_for_its_notice() {
+    let mut app = ctx();
+    app.changes_allowed = false;
+    let (mut state, _) = tab(small_scan(), &app);
+    send(&mut state, Message::DeleteSafe, &app);
+
+    let actions = send(&mut state, Message::ConfirmAccept, &app);
+
+    assert_eq!(actions, [Action::RefusedLocked]);
+    assert!(state.running().is_none());
+}
+
+#[test]
+fn the_undo_key_takes_the_trash_run_back_without_a_decide_pane() {
+    let mut ctx = ctx();
+    let (mut state, _) = tab(small_scan(), &ctx);
+    assert!(send(&mut state, Message::Decide(DecideMessage::Undo), &ctx).is_empty());
+    ctx.can_undo_trash = true;
+    assert_eq!(
+        send(&mut state, Message::Decide(DecideMessage::Undo), &ctx),
+        [Action::UndoTrash]
+    );
+}
+
+#[test]
+fn free_now_is_the_free_space_after_the_run_while_the_measure_runs() {
+    let app = ctx();
+    let (mut state, _) = tab(small_scan(), &app);
+    send(&mut state, Message::DeleteSafe, &app);
+    send(&mut state, Message::ConfirmAccept, &app);
+    finish(&mut state, vec![done(CARGO, 40 * GB)], 118 * GB);
+    assert!(state.is_measuring());
+    assert_eq!(state.volume_now().unwrap().available, 118 * GB);
 }

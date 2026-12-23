@@ -36,6 +36,7 @@ impl App {
             log_dir: self.space_log_dir(),
             trash_can_purge: self.trash.can_purge(),
             can_undo_trash: self.can_undo_trash(),
+            changes_allowed: self.changes_allowed(),
             window: self.page_size(),
             panes: self.space_panes(),
             now: self.wall_clock.now(),
@@ -159,6 +160,7 @@ impl App {
                 empty_after,
             } => self.trash_own_files(root, items, empty_after),
             Ask::UndoTrash => self.undo_own_trash(),
+            Ask::RefusedLocked => self.refuse_locked_change(),
             Ask::Closed => {
                 self.close_space();
                 Task::none()
@@ -175,6 +177,8 @@ impl App {
         if !self.changes_allowed() {
             return self.refuse_locked_change();
         }
+        self.last_own_trash.clear();
+        self.last_own_batch.clear();
         let trash = Arc::clone(&self.trash);
         let access = self
             .hermes
@@ -261,30 +265,28 @@ impl App {
         if let Some(text) = shown {
             self.set_status_error(&text);
         }
-        if paths.is_empty() || emptied {
-            self.last_own_trash.clear();
-            self.last_own_batch = None;
-        } else {
-            self.last_own_trash.clone_from(&paths);
-            self.last_own_batch = batch;
+        // One delete answers once for each folder; `trash_own_files` cleared both lists.
+        if !emptied && !paths.is_empty() {
+            self.last_own_trash.extend_from_slice(&paths);
+            self.last_own_batch.extend(batch);
         }
         self.update_space(ncrs_space_view::Message::Decide(
-            ncrs_space_view::DecideMessage::Trashed(paths),
+            ncrs_space_view::DecideMessage::Trashed { paths, emptied },
         ))
     }
 
-    /// The Platz tab is shown with a decide pane: there the undo key takes back the
-    /// pane's trash run, not the last deletion of the file panels.
+    /// The Platz tab is shown with a decide pane or holds a trash run: there the undo command
+    /// is the tab's, not the last deletion of the file panels.
     pub(in crate::app) fn space_decide_open(&self) -> bool {
         self.space_shown()
             && self
                 .space
                 .as_ref()
-                .is_some_and(|state| state.decide().is_some())
+                .is_some_and(|state| state.decide().is_some() || self.can_undo_trash())
     }
 
     fn can_undo_trash(&self) -> bool {
-        !self.last_own_trash.is_empty() || self.last_own_batch.is_some()
+        !self.last_own_trash.is_empty() || !self.last_own_batch.is_empty()
     }
 
     pub(in crate::app) fn undo_own_trash(&mut self) -> Task<Message> {
@@ -294,18 +296,31 @@ impl App {
         let trash = Arc::clone(&self.trash);
         let wanted = std::mem::take(&mut self.last_own_trash);
         let expected = wanted.len();
-        let journaled = self.last_own_batch.take().zip(
-            self.hermes
-                .filing
-                .as_ref()
-                .and_then(|module| module.sorting_access(Arc::clone(&self.trash))),
-        );
+        let batches = std::mem::take(&mut self.last_own_batch);
+        let access = self
+            .hermes
+            .filing
+            .as_ref()
+            .filter(|_| !batches.is_empty())
+            .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || match journaled {
-                    Some((batch, access)) => access
-                        .undo(batch)
-                        .map(|report| (report.undone, report.left)),
+                tokio::task::spawn_blocking(move || match access {
+                    Some(sorting) => {
+                        let (mut undone, mut left, mut failure) = (0, 0, None);
+                        for batch in batches {
+                            match sorting.undo(batch) {
+                                Ok(report) => {
+                                    undone += report.undone;
+                                    left += report.left;
+                                }
+                                Err(reason) => {
+                                    failure.get_or_insert(reason);
+                                }
+                            }
+                        }
+                        failure.map_or(Ok((undone, left)), Err)
+                    }
                     None => ncrs_filing::execute::restore_own_items(trash.as_ref(), &wanted)
                         .map(|back| (back, wanted.len().saturating_sub(back))),
                 })

@@ -334,7 +334,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             toggle_at_cursor(state);
             nothing()
         }
-        Message::Decide(DecideMessage::Trashed(paths)) if state.decide.is_none() => {
+        Message::Decide(DecideMessage::Trashed { paths, .. }) if state.decide.is_none() => {
             state.remove_entries(&paths, &ctx.home, ctx.store_build);
             nothing()
         }
@@ -376,7 +376,15 @@ fn update_decide(state: &mut State, message: DecideMessage, ctx: &Ctx) -> Outcom
     }
     match state.decide.as_mut() {
         Some(pane) => decide::update(pane, message, ctx),
-        None => nothing(),
+        // The list and a result have no pane, yet the undo key and its answer are theirs too.
+        None => match message {
+            DecideMessage::Undo if ctx.can_undo_trash => (Task::none(), vec![Action::UndoTrash]),
+            DecideMessage::Undone(_) if state.running().is_none() => {
+                let before = state.scan_without_deleted().or_else(|| state.scan.clone());
+                (start_measure(state, ctx, before), Vec::new())
+            }
+            _ => nothing(),
+        },
     }
 }
 
