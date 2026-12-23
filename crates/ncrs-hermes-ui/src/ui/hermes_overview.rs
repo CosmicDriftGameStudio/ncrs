@@ -224,9 +224,6 @@ pub fn start_over_dialog<'a>(
         ),
     ])
     .on_close(cancel)
-    .hints(KeyHints {
-        enter: false,
-        tab: true,
-    })
+    .hints(KeyHints { tab: true })
     .into_element()
 }

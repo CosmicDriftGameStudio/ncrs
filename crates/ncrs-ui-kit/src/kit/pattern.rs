@@ -58,13 +58,7 @@ pub fn token_row<'a, M: Clone + 'a>(
         .fold(line, |so_far, token| so_far.push(token))
 }
 
-impl<M> std::fmt::Debug for PatternField<'_, '_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PatternField")
-            .field("id", &self.id)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(PatternField<'a, 't, M>, id);
 
 pub struct PatternField<'a, 't, M> {
     pub value: &'a str,

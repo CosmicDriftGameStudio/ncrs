@@ -392,10 +392,7 @@ fn finish<'a>(
     titled_frame
         .buttons(buttons)
         .on_close(send(SortingMessage::Cancel))
-        .hints(KeyHints {
-            enter: true,
-            tab: true,
-        })
+        .hints(KeyHints { tab: true })
         .into_element()
 }
 

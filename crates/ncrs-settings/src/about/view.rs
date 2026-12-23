@@ -77,9 +77,6 @@ pub fn view<'a>(
         ),
     ])
     .on_close(AboutMessage::Close)
-    .hints(KeyHints {
-        enter: false,
-        tab: true,
-    })
+    .hints(KeyHints { tab: true })
     .into_element()
 }

@@ -31,13 +31,7 @@ pub struct TypedPathCtx<'a> {
     pub session_home: &'a dyn Fn(&ServerId) -> Option<String>,
 }
 
-impl std::fmt::Debug for TypedPathCtx<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TypedPathCtx")
-            .field("home", &self.home)
-            .finish_non_exhaustive()
-    }
-}
+ncrs_ui_kit::opaque_debug!(TypedPathCtx<'a>, home);
 
 impl Panels {
     /// Sets what the path field shows, or ends the editing with `None`. Any

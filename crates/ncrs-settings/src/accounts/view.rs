@@ -10,7 +10,7 @@ use ncrs_mail::MailError;
 use ncrs_ui_kit::connect_rows::{error_outlined, labelled_above};
 use ncrs_ui_kit::credential_dialog::{form_block, form_line};
 use ncrs_ui_kit::format::{grouped, size_compact};
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame, KeyHints};
 use ncrs_ui_kit::kit::{
     self, dim, enter_button, error_line, labelled_checkbox, paragraph, secret_field, text_field,
     Check, Tone,
@@ -219,7 +219,6 @@ pub fn card_dialog<'a>(
     )
     .on_close(send(AccountsMessage::Close))
     .hints(KeyHints {
-        enter: true,
         tab: card.kind == MailKind::Imap,
     });
     let mut footer_buttons = buttons(card, lang, palette);
@@ -591,25 +590,16 @@ pub fn leave_folders_dialog<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::DialogCancel),
-            Some(send(AccountsMessage::CancelRemove)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
+    .ask(
+        Msg::DialogCancel,
+        send(AccountsMessage::CancelRemove),
+        (
             lang.text(Msg::SettingsAccountsLeaveFoldersConfirm),
             Some(send(AccountsMessage::ConfirmLeaveFolders)),
             Tone::Danger,
-            palette,
         ),
-    ])
-    .on_close(send(AccountsMessage::CancelRemove))
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
+        EnterKey::None,
+    )
     .into_element()
 }
 
@@ -639,24 +629,15 @@ pub fn remove_dialog<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::DialogCancel),
-            Some(send(AccountsMessage::CancelRemove)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
+    .ask(
+        Msg::DialogCancel,
+        send(AccountsMessage::CancelRemove),
+        (
             lang.text(Msg::SettingsServersRemove),
             Some(send(AccountsMessage::ConfirmRemove)),
             Tone::Danger,
-            palette,
         ),
-    ])
-    .on_close(send(AccountsMessage::CancelRemove))
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
+        EnterKey::None,
+    )
     .into_element()
 }

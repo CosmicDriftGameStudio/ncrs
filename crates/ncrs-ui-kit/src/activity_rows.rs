@@ -234,13 +234,7 @@ pub struct InlineQuestion<'a, M> {
     pub buttons: Vec<Element<'a, M>>,
 }
 
-impl<M> std::fmt::Debug for InlineQuestion<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("InlineQuestion")
-            .field("title", &self.title)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(InlineQuestion<'a, M>, title);
 
 pub fn inline_question<'a, M: Clone + 'a>(
     question: InlineQuestion<'a, M>,

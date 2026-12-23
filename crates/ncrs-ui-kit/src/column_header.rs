@@ -352,11 +352,7 @@ pub struct HeaderEvents<'a, M> {
     pub on_context: M,
 }
 
-impl<M> std::fmt::Debug for HeaderEvents<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HeaderEvents").finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(HeaderEvents<'a, M>);
 
 /// The column titles. With `events` they can be pressed, dragged to another
 /// place and resized at their right edge; the sorted one carries an arrow for

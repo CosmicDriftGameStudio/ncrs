@@ -88,18 +88,11 @@ impl<'a> Item<'a> {
 }
 
 /// The groups of the list and the entries of its keyed rows, in the order of the rows.
+#[derive(Debug)]
 pub struct Board<'a> {
     pub groups: Vec<Group<'a, Message>>,
     /// One per keyed row, so the row the cursor is on finds its entry by its number.
     pub entries: Vec<Option<Entry>>,
-}
-
-impl std::fmt::Debug for Board<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Board")
-            .field("entries", &self.entries)
-            .finish_non_exhaustive()
-    }
 }
 
 impl<'a> Board<'a> {

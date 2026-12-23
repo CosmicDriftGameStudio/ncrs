@@ -36,11 +36,7 @@ pub struct PromptMessages<'a, Message> {
     pub on_format: Box<dyn Fn(ArchiveFormat) -> Message + 'a>,
 }
 
-impl<Message> std::fmt::Debug for PromptMessages<'_, Message> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("PromptMessages").finish_non_exhaustive()
-    }
-}
+ncrs_ui_kit::opaque_debug!(PromptMessages<'a, Message>);
 
 pub fn view<'a, Message: Clone + 'a>(
     state: &'a Prompt,
@@ -184,10 +180,7 @@ pub fn view<'a, Message: Clone + 'a>(
     };
     let mut framed = Frame::new(title, body, size, window, lang, palette)
         .buttons(vec![cancel_button, confirm_button])
-        .hints(KeyHints {
-            enter: true,
-            tab: false,
-        });
+        .hints(KeyHints { tab: false });
     if hits.is_some() {
         framed = framed.subtitle(subtitle_of_hits(state, lang));
     } else if state.kind() == PromptKind::Pack {

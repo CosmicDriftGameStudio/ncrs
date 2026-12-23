@@ -77,11 +77,7 @@ pub struct ColumnGrips<'g, Id, M> {
     pub lang: Language,
 }
 
-impl<Id, M> std::fmt::Debug for ColumnGrips<'_, Id, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ColumnGrips").finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(ColumnGrips<'g, Id, M>);
 
 /// A grip for a list whose drag a [`SplitState`] keeps: `id` is the column.
 pub fn split_column_grip<'a, Id: Copy + Eq + 'a, M: Clone + 'a>(

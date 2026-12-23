@@ -5,8 +5,8 @@ use iced::widget::{column, Column};
 use iced::Element;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
-use ncrs_ui_kit::kit::{self, scrim, text_field, Tone};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
+use ncrs_ui_kit::kit::{scrim, text_field, Tone};
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::theme::{font_size, spacing};
 use ncrs_ui_kit::tree_list::{tree_row, TreeRow};
@@ -70,25 +70,16 @@ fn rename<'a>(ask: &'a RenameAsk, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ctx.lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            ctx.lang.text(Msg::DialogCancel),
-            Some(Message::DialogCancel),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
+    .ask(
+        Msg::DialogCancel,
+        Message::DialogCancel,
+        (
             ctx.lang.text(Msg::ActionRename),
             Some(Message::RenameSubmit),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(Message::DialogCancel)
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    })
+        EnterKey::Cap,
+    )
     .into_element()
 }
 
@@ -192,24 +183,15 @@ fn move_to<'a>(state: &State, ask: &MoveAsk, ctx: ViewCtx<'a>) -> Element<'a, Me
         palette,
     )
     .subtitle(name_of(state, &ask.target))
-    .buttons(vec![
-        kit::button(
-            ctx.lang.text(Msg::DialogCancel),
-            Some(Message::DialogCancel),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
+    .ask(
+        Msg::DialogCancel,
+        Message::DialogCancel,
+        (
             ctx.lang.text(Msg::NotesMoveConfirm),
             Some(Message::Enter),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(Message::DialogCancel)
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    })
+        EnterKey::Cap,
+    )
     .into_element()
 }

@@ -92,10 +92,7 @@ pub fn view<'a>(
             ),
         ])
         .on_close(OpsMessage::OpenFileCancel)
-        .hints(KeyHints {
-            enter: true,
-            tab: true,
-        })
+        .hints(KeyHints { tab: true })
         .tab_between_buttons()
         .into_element()
 }

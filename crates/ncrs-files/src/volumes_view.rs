@@ -223,11 +223,7 @@ pub struct MenuMessages<'a, Message> {
     pub on_close: Message,
 }
 
-impl<Message> std::fmt::Debug for MenuMessages<'_, Message> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MenuMessages").finish_non_exhaustive()
-    }
-}
+ncrs_ui_kit::opaque_debug!(MenuMessages<'a, Message>);
 
 fn home_shortened(path: &str, home: &Path) -> String {
     format::home_relative(Path::new(path), home)
@@ -395,10 +391,7 @@ pub fn view<'a, Message: Clone + 'a>(
     .title_theme(lang.futurama_name(theme_name))
     .on_close(on_close)
     // Enter goes to the highlighted row, which the content defines.
-    .hints(KeyHints {
-        enter: true,
-        ..KeyHints::default()
-    })
+    .hints(KeyHints::default())
     .page_hints(if on_favourite {
         FAVOURITE_HINTS
     } else if on_connected_server {

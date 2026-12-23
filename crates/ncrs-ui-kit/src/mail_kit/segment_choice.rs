@@ -16,6 +16,7 @@ pub struct SegmentOption<'a, M> {
     pub on_press: M,
 }
 
+#[derive(Debug)]
 pub struct SegmentChoice<'a, M> {
     pub title: &'a str,
     pub options: Vec<SegmentOption<'a, M>>,
@@ -23,15 +24,6 @@ pub struct SegmentChoice<'a, M> {
     pub key_hint: Option<&'a str>,
     /// The keys are on the choice.
     pub focused: bool,
-}
-
-impl<M> std::fmt::Debug for SegmentChoice<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SegmentChoice")
-            .field("title", &self.title)
-            .field("selected", &self.selected)
-            .finish_non_exhaustive()
-    }
 }
 
 pub fn segment_choice<'a, M: Clone + 'a>(

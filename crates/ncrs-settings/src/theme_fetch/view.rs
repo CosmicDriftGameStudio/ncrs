@@ -85,10 +85,7 @@ pub fn view<'a>(
     )
     .buttons(footer_buttons(card, lang, palette))
     .on_close(ThemeFetchMessage::Close)
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    })
+    .hints(KeyHints { tab: false })
     .into_element()
 }
 

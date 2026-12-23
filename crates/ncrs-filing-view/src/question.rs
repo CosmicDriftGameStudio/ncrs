@@ -127,10 +127,7 @@ pub fn question_dialog<'a>(question: &'a Question, ctx: ViewCtx<'_>) -> Element<
     )
     .buttons(buttons(question, ctx))
     .on_close(Message::QuestionLeave)
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    });
+    .hints(KeyHints { tab: false });
     match question.places.len() {
         0 | 1 => {}
         2 => frame = frame.subtitle(lang.text(Msg::SortingQuestionMatches)),

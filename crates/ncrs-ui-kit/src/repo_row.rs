@@ -139,13 +139,7 @@ pub struct RepoRow<'a, M> {
     pub actions: Option<Element<'a, M>>,
 }
 
-impl<M> std::fmt::Debug for RepoRow<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RepoRow")
-            .field("name", &self.name)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(RepoRow<'a, M>, name);
 
 /// The chips of the standing column: behind, ahead, or up to date when neither.
 /// A count of zero draws nothing.

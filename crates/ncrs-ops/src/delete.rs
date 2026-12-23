@@ -141,10 +141,7 @@ pub fn view<'a>(
         ])
         .on_close(OpsMessage::DeleteCancel)
         // The permanent dialog starts on Cancel, so Enter does not confirm.
-        .hints(KeyHints {
-            enter: !permanent,
-            tab: true,
-        })
+        .hints(KeyHints { tab: true })
         .tab_between_buttons()
         .into_element()
 }

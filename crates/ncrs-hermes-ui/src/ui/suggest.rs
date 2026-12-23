@@ -100,10 +100,7 @@ pub fn dialog<'a>(
     frame
         .buttons(frame_buttons)
         .on_close(send(SuggestMessage::Close))
-        .hints(KeyHints {
-            enter: true,
-            tab: false,
-        })
+        .hints(KeyHints { tab: false })
         .into_element()
 }
 

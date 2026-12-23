@@ -89,11 +89,7 @@ pub struct HitRow<'a, M> {
     pub on_context: Option<M>,
 }
 
-impl<M> std::fmt::Debug for HitRow<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HitRow").finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(HitRow<'a, M>);
 
 pub fn hit_row<'a, M: Clone + 'a>(
     hit: HitRow<'a, M>,
@@ -178,11 +174,7 @@ pub struct RowExtras<'a, M> {
     pub size_progress: SizeProgress,
 }
 
-impl<M> std::fmt::Debug for RowExtras<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RowExtras").finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(RowExtras<'a, M>);
 
 /// One file row: the name, size and date, clickable as a whole.
 ///
@@ -450,6 +442,7 @@ const NOT_COUNTED: &str = "…";
 
 /// What the Hermes column shows for one row. Built from lookups only, so
 /// drawing a row never reads the index.
+#[derive(Debug)]
 pub struct HermesCell<'a, M> {
     content: HermesContent,
     role: Option<FolderRole>,
@@ -464,12 +457,6 @@ pub struct HermesCell<'a, M> {
     /// Whether the trailing status cell is drawn; without it its room goes to the name.
     status_column: bool,
     _message: std::marker::PhantomData<&'a M>,
-}
-
-impl<M> std::fmt::Debug for HermesCell<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HermesCell").finish_non_exhaustive()
-    }
 }
 
 #[derive(Debug)]

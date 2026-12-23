@@ -26,13 +26,7 @@ pub struct MailStateBox<'a, 'f, M> {
     pub rule_when: &'f str,
 }
 
-impl<M> std::fmt::Debug for MailStateBox<'_, '_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MailStateBox")
-            .field("word", &self.word)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(MailStateBox<'a, 'f, M>, word);
 
 /// A bordered box: icon, state word and what was done, then where the mail went and what Hermes
 /// recognised in it.

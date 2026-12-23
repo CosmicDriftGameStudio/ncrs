@@ -136,21 +136,9 @@ impl<'a, M: Clone + 'a> Group<'a, M> {
     }
 }
 
-impl<M> std::fmt::Debug for SettingRow<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SettingRow")
-            .field("label", &self.label)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(SettingRow<'a, M>, label);
 
-impl<M> std::fmt::Debug for Group<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Group")
-            .field("title", &self.title)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(Group<'a, M>, title);
 
 /// A row for the command list: `label` and `note` are `Msg`s.
 pub fn simple_row<'a, M: Clone + 'a>(

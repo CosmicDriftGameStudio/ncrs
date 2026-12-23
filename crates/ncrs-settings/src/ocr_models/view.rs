@@ -148,10 +148,7 @@ pub fn view<'a>(
         ),
     ])
     // Enter presses the focused button, which starts on Cancel.
-    .hints(KeyHints {
-        enter: false,
-        tab: true,
-    });
+    .hints(KeyHints { tab: true });
     // While the download runs Esc and the cross would do nothing.
     if card.is_downloading() {
         frame.into_element()
@@ -261,10 +258,7 @@ fn installed_view<'a>(
     ])
     .on_close(OcrModelsMessage::Close)
     .page_hints(details_key_hint(card.details_are_open()))
-    .hints(KeyHints {
-        enter: false,
-        tab: true,
-    })
+    .hints(KeyHints { tab: true })
     .into_element()
 }
 
@@ -298,10 +292,7 @@ fn single_button_card<'a>(
         palette,
     )])
     .on_close(OcrModelsMessage::Close)
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
+    .hints(KeyHints { tab: false })
     .into_element()
 }
 

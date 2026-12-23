@@ -31,8 +31,6 @@ struct Card<'a> {
     title: &'a str,
     body: Column<'a, Message>,
     buttons: Vec<Element<'a, Message>>,
-    /// A text field of the card takes Enter and submits it.
-    enter_submits: bool,
 }
 
 /// The card for the module's current phase, or nothing when it has none.
@@ -80,10 +78,7 @@ pub fn view<'a>(
     };
     let mut framed = Frame::new(card.title, card.body, SIZE, window, lang, palette)
         .buttons(card.buttons)
-        .hints(KeyHints {
-            enter: card.enter_submits,
-            tab: false,
-        });
+        .hints(KeyHints { tab: false });
     // The cross and Esc leave the card the way "Not now" does; they are absent
     // where that is refused.
     if module.card_can_be_dismissed() {
@@ -185,7 +180,6 @@ fn show_recovery_key<'a>(
                 palette,
             ),
         ],
-        enter_submits: true,
     }
 }
 
@@ -264,7 +258,6 @@ fn ask_recovery_key<'a>(
                 palette,
             ),
         ],
-        enter_submits: true,
     }
 }
 
@@ -290,7 +283,6 @@ fn plain_file_warning<'a>(lang: Language, palette: &Palette) -> Card<'a> {
                 palette,
             ),
         ],
-        enter_submits: false,
     }
 }
 
@@ -312,7 +304,6 @@ fn failed<'a>(line: String, lang: Language, palette: &Palette) -> Card<'a> {
             true,
             palette,
         )],
-        enter_submits: false,
     }
 }
 
