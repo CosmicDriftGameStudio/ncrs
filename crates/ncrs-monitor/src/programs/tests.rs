@@ -310,12 +310,13 @@ fn a_name_alone_makes_no_system_service() {
         task.program = program.map(PathBuf::from);
         grouped(&[task]).remove(0).facts
     };
-    let windows = |path: &str, user: &str| {
+    let windows_task = |path: &str, user: &str| {
         let mut task = row(10, 1, "svchost.exe", path);
         task.user = user.into();
         task.program = Some(PathBuf::from(path));
-        grouped(&[task]).remove(0).facts
+        task
     };
+    let windows = |path: &str, user: &str| grouped(&[windows_task(path, user)]).remove(0).facts;
 
     for facts in [
         of("/tmp/logd", "anna", Some("/tmp/logd")),
@@ -332,11 +333,14 @@ fn a_name_alone_makes_no_system_service() {
         of("/usr/libexec/logd", "root", Some("/usr/libexec/logd")),
         of("logd", "root", None),
         of("WindowServer", "_windowserver", None),
-        windows("C:\\Windows\\System32\\svchost.exe", "anna"),
-        windows("C:\\Windows\\System32\\svchost.exe", "SYSTEM"),
     ] {
         assert!(facts.is_system, "{facts:?}");
         assert!(facts.service.is_some(), "{facts:?}");
+    }
+    // Linux takes the file name of the path, and finds none in one with backslashes.
+    for user in ["anna", "SYSTEM"] {
+        let task = windows_task("C:\\Windows\\System32\\svchost.exe", user);
+        assert!(service_of(&task, "svchost", false).is_some(), "{user}");
     }
 }
 

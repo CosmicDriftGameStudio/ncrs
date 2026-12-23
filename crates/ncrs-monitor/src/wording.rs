@@ -21,6 +21,19 @@ fn system_time(at: u64) -> Option<SystemTime> {
     UNIX_EPOCH.checked_add(Duration::from_secs(at))
 }
 
+/// The moment at which the clock here shows what the one in Berlin shows at `winter`.
+/// Windows goes by the zone of the computer, whatever `TZ` says.
+#[cfg(test)]
+pub fn as_in_berlin(winter: u64) -> u64 {
+    const BERLIN_WINTER: i64 = 3600;
+    let here = system_time(winter)
+        .and_then(local_time)
+        .map_or(BERLIN_WINTER, |time| {
+            i64::from(time.offset().local_minus_utc())
+        });
+    winter.saturating_add_signed(BERLIN_WINTER - here)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Day {
     Today,
@@ -175,7 +188,7 @@ mod tests {
 
     const DE: Language = Language::German;
     const EN: Language = Language::English;
-    // Berlin local time, see `.cargo/config.toml`.
+    // As the clock in Berlin shows them.
     const NOW: u64 = 1_798_032_260; // 2026-12-23 14:24:20
     const YESTERDAY: u64 = 1_797_954_480; // 2026-12-22 16:48
     const BEFORE_MIDNIGHT: u64 = 1_797_978_600; // 2026-12-22 23:30
@@ -184,28 +197,36 @@ mod tests {
 
     #[test]
     fn a_clock_is_local_time() {
-        assert_eq!(clock(NOW, false), "14:24");
-        assert_eq!(clock(NOW, true), "14:24:20");
+        let now = as_in_berlin(NOW);
+        assert_eq!(clock(now, false), "14:24");
+        assert_eq!(clock(now, true), "14:24:20");
     }
 
     #[test]
     fn a_moment_names_the_day_once_it_is_not_today() {
-        assert_eq!(moment(NOW, NOW, false, DE), "14:24");
-        assert_eq!(moment(NOW, NOW, true, EN), "14:24:20");
-        assert_eq!(moment(YESTERDAY, NOW, false, DE), "gestern 16:48");
-        assert_eq!(moment(YESTERDAY, NOW, false, EN), "yesterday 16:48");
-        assert_eq!(moment(EARLIER, NOW, false, DE), "20.12. 10:00");
-        assert_eq!(moment(EARLIER, NOW, false, EN), "Dec 20 10:00");
+        let now = as_in_berlin(NOW);
+        let yesterday = as_in_berlin(YESTERDAY);
+        let earlier = as_in_berlin(EARLIER);
+        assert_eq!(moment(now, now, false, DE), "14:24");
+        assert_eq!(moment(now, now, true, EN), "14:24:20");
+        assert_eq!(moment(yesterday, now, false, DE), "gestern 16:48");
+        assert_eq!(moment(yesterday, now, false, EN), "yesterday 16:48");
+        assert_eq!(moment(earlier, now, false, DE), "20.12. 10:00");
+        assert_eq!(moment(earlier, now, false, EN), "Dec 20 10:00");
     }
 
     #[test]
     fn since_goes_by_the_calendar_day_not_by_24_hours() {
-        assert_eq!(since(AFTER_MIDNIGHT, NOW, DE), "00:30");
-        assert_eq!(since(AFTER_MIDNIGHT, NOW, EN), "00:30");
-        assert_eq!(since(BEFORE_MIDNIGHT, AFTER_MIDNIGHT, DE), "gestern");
-        assert_eq!(since(BEFORE_MIDNIGHT, AFTER_MIDNIGHT, EN), "yesterday");
-        assert_eq!(since(EARLIER, NOW, DE), "20.12.");
-        assert_eq!(since(EARLIER, NOW, EN), "Dec 20");
+        let now = as_in_berlin(NOW);
+        let earlier = as_in_berlin(EARLIER);
+        let after_midnight = as_in_berlin(AFTER_MIDNIGHT);
+        let before_midnight = as_in_berlin(BEFORE_MIDNIGHT);
+        assert_eq!(since(after_midnight, now, DE), "00:30");
+        assert_eq!(since(after_midnight, now, EN), "00:30");
+        assert_eq!(since(before_midnight, after_midnight, DE), "gestern");
+        assert_eq!(since(before_midnight, after_midnight, EN), "yesterday");
+        assert_eq!(since(earlier, now, DE), "20.12.");
+        assert_eq!(since(earlier, now, EN), "Dec 20");
     }
 
     #[test]

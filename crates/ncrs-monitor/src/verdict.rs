@@ -562,6 +562,7 @@ mod tests {
 
     #[test]
     fn the_past_says_what_was_and_that_the_figures_are_old() {
+        let now = crate::wording::as_in_berlin(NOW);
         for lang in LANGUAGES {
             let drive_busy = everything().drive_busy;
             let measured = |busy, used, memory_short| PastSeen::Measured {
@@ -580,8 +581,8 @@ mod tests {
                 PastSeen::NotRecorded,
             ] {
                 let input = VerdictInput::Past {
-                    at: NOW - 420,
-                    now: NOW,
+                    at: now - 420,
+                    now,
                     with_seconds: true,
                     seen: seen.clone(),
                 };

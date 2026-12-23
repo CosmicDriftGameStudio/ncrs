@@ -2,9 +2,10 @@ use ncrs_ui_kit::history_graph::fits_gutter;
 
 use super::*;
 use crate::snapshot::{CpuInfo, Snapshot};
+use crate::wording::as_in_berlin;
 
 const DE: Language = Language::German;
-// 2026-12-23 14:24:20 in Berlin, the zone of `.cargo/config.toml`.
+// 2026-12-23 14:24:20 in Berlin.
 const NOW: u64 = 1_798_032_260;
 const ROOM: HeadRoom = HeadRoom {
     cpu: SCALE_GUTTER + 1200.0,
@@ -89,13 +90,14 @@ fn every_text_of_a_scale_fits_beside_the_columns() {
 
 #[test]
 fn ticks_stand_at_full_local_times_and_end_with_now() {
+    let now = as_in_berlin(NOW);
     let recording = Recording::default();
     for (span, first) in [
         (Span::TenMinutes, "14:15"),
         (Span::Hour, "13:30"),
         (Span::Day, "15:00"),
     ] {
-        let ticks = collected(&recording, span, NOW).cpu.ticks;
+        let ticks = collected(&recording, span, now).cpu.ticks;
         assert_eq!(ticks.first().map(|tick| tick.text.as_str()), Some(first));
         assert_eq!(ticks.last().map(|tick| tick.at), Some(1.0));
     }
@@ -149,14 +151,15 @@ fn a_hole_is_sleep_and_the_time_before_the_recording_stays_empty() {
 
 #[test]
 fn the_temperature_says_under_the_pointer_what_it_is() {
+    let now = as_in_berlin(NOW);
     let mut recording = Recording::default();
     let sample = Sample {
-        at: NOW,
+        at: now,
         hottest: Some(76.0),
         ..Sample::default()
     };
     recording.history.push(sample, &[]);
-    let data = collected(&recording, Span::TenMinutes, NOW);
+    let data = collected(&recording, Span::TenMinutes, now);
     // Without graphics, the temperature fills the width of both strips.
     assert!(data.graphics.is_none());
     let hover = data
