@@ -19,11 +19,12 @@ use ncrs_ui_kit::splitter::SplitMessage;
 use crate::action::Action;
 use crate::bulk::BulkAction;
 use crate::cleanup;
+use crate::cleanup_tasks;
 use crate::ctx::Ctx;
 use crate::menu::menu_items;
 use crate::message::{AtCursor, Done, Message, Ui};
 use crate::panes::{tab_stops, Area, Layout, Split};
-use crate::rows::{is_hidden_worktree, GroupKey, RepoStop, Row, RowKind};
+use crate::rows::{self, is_hidden_worktree, GroupKey, RepoStop, Row, RowKind};
 use crate::run;
 use crate::scan::{ScanRequest, ScanResult};
 use crate::state::{Scope, State};
@@ -338,7 +339,12 @@ fn list(state: &mut State, message: PageMessage<RepoStop>, ctx: &Ctx) -> Outcome
         state.focus.go_to(Area::List);
     }
     let is_box_of_the_list = message == PageMessage::AllTicked;
-    let stops = state.stops();
+    // The box takes the rows of the folded groups along, as the box of a group does.
+    let stops = if is_box_of_the_list {
+        rows::stops(&state.open_groups())
+    } else {
+        state.stops()
+    };
     let (task, asked) = state.page.update(message, &stops);
     if is_box_of_the_list {
         drop_hidden_marks(state, &stops);
@@ -447,13 +453,12 @@ fn toggle_worktrees(state: &mut State, ctx: &Ctx) -> Outcome {
 
 fn repo_picked(state: &mut State, folder: &Path, ctx: &Ctx) -> Task<Message> {
     let Some(root) = ncrs_git::repository_root_of(folder) else {
-        state.failure = Some(fill_template(
+        state.notice = Some(fill_template(
             ctx.lang.text(Msg::ReposNotARepo),
             &[("{folder}", &folder.to_string_lossy())],
         ));
         return Task::none();
     };
-    state.failure = None;
     learn(state, root, Origin::Manual, ctx)
 }
 
@@ -516,12 +521,7 @@ fn ui(state: &mut State, incoming: Ui, ctx: &Ctx) -> Outcome {
         Ui::ShowInGitTab(path) => actions = open_tab(&path, state),
         Ui::ShowDetails(path) => {
             if let Some(run) = state.run.as_mut() {
-                run.details = Some(path);
-            }
-        }
-        Ui::ClearDetails => {
-            if let Some(run) = state.run.as_mut() {
-                run.details = None;
+                run.details = (run.details.as_ref() != Some(&path)).then_some(path);
             }
         }
         Ui::AskWhyDiskFull => actions.push(Action::AskWhyDiskFull),
@@ -544,6 +544,10 @@ fn done(state: &mut State, message: Done, ctx: &Ctx) -> Outcome {
         Done::Learn(root) if ctx.settings.learn_from_panel => {
             learn(state, root, Origin::Learned, ctx)
         }
+        Done::WorktreeRemoved(folder) => {
+            remove(state, &folder, ctx);
+            Task::none()
+        }
         Done::SummaryRead(path, reading) => {
             state.reads_running = state.reads_running.saturating_sub(1);
             if state.store.contains(&path) {
@@ -562,8 +566,17 @@ fn done(state: &mut State, message: Done, ctx: &Ctx) -> Outcome {
         Done::Shown if is_stale(state, ctx) => refresh(state, ctx),
         Done::Learn(_) | Done::Shown => Task::none(),
         Done::StepDone(path, executed) => {
-            run::finish(state, ctx, path, *executed);
-            run::pump(state, ctx)
+            let has_new_state = executed.after.is_some();
+            run::finish(state, ctx, path.clone(), *executed);
+            let next = run::pump(state, ctx);
+            if !has_new_state {
+                return quiet(next);
+            }
+            let counted = cleanup_tasks::cleanable(path.clone(), Arc::clone(&state.stop));
+            return (
+                Task::batch([next, counted]),
+                vec![Action::RepoChanged(path)],
+            );
         }
         Done::CredentialAsked(request) => crate::credential::asked(state, request),
         Done::CloneDone(result) => crate::clone::done(state, result, ctx),
@@ -599,11 +612,47 @@ fn routed(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     }
 }
 
+/// Whether `message` can bring the rows into another order or change which are shown, by the
+/// person's own doing: a background read must not move the view.
+const fn may_move_rows(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::Ui(_) | Message::Page(PageMessage::Typed(_) | PageMessage::Key(PageKey::Escape))
+    )
+}
+
+fn place_of_cursor(state: &State) -> Option<usize> {
+    let stops = state.stops();
+    let cursor = state.page.list().cursor(&stops)?;
+    stops.iter().position(|stop| stop.key == cursor.key)
+}
+
+/// Whether the person did something in the list, the pane or the bars.
+const fn is_a_press(message: &Message) -> bool {
+    matches!(
+        message,
+        Message::Ui(_)
+            | Message::Page(PageMessage::Key(_) | PageMessage::Pressed(_) | PageMessage::Typed(_))
+            | Message::Pane(PageMessage::Key(_) | PageMessage::Pressed(_))
+    )
+}
+
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     state.open_roots.clone_from(&ctx.open_roots);
-    let outcome = routed(state, message, ctx);
+    if is_a_press(&message) {
+        state.notice = None;
+    }
+    let place = may_move_rows(&message).then(|| place_of_cursor(state));
+    let (task, actions) = routed(state, message, ctx);
     let stops = state.stops();
     state.page.settle(&stops);
+    let has_moved = place.is_some_and(|before| before != place_of_cursor(state));
+    let scrolled = if has_moved {
+        state.page.into_view().map(Message::Page)
+    } else {
+        Task::none()
+    };
+    let outcome = (Task::batch([task, scrolled]), actions);
     if let Some(cleanup) = state.cleanup.as_mut() {
         let lines = cleanup.stops();
         cleanup.page.settle(&lines);

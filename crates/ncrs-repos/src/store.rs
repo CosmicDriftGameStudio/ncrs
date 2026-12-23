@@ -135,6 +135,15 @@ impl Store {
         }
     }
 
+    /// The other way round, for a worktree folder that was deleted while the tab is closed.
+    pub fn forget_in(file: &Path, folder: &Path) {
+        if let Ok(mut store) = Self::read(file) {
+            if store.remove(folder) {
+                let _ = store.write(file);
+            }
+        }
+    }
+
     pub fn paths(&self) -> Vec<PathBuf> {
         self.repos.iter().map(|entry| entry.path.clone()).collect()
     }

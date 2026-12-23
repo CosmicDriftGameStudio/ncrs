@@ -89,7 +89,17 @@ impl App {
         self.follow_opened_pages(was_open);
     }
 
-    /// The tab came to the front or the window did: an old state is read again.
+    /// Back from another tab, a Git tab say, where the repositories may have changed: they are read
+    /// again. A tab that was just opened has done so.
+    pub(in crate::app) fn repos_came_to_the_front(&mut self, was_open: bool) -> Task<Message> {
+        if was_open && self.repos_shown() {
+            self.update_repos(ReposMessage::Done(Done::Tick))
+        } else {
+            Task::none()
+        }
+    }
+
+    /// The window came to the front: an old state is read again.
     pub(in crate::app) fn repos_came_into_view(&mut self) -> Task<Message> {
         if self.repos_shown() {
             self.update_repos(ReposMessage::Done(Done::Shown))
@@ -154,10 +164,7 @@ impl App {
             }
             Ask::OpenTerminal(folder) => self.open_terminal_in(&folder),
             Ask::CopyPath(path) => self.copy_path_of(&path),
-            Ask::WorktreeRemoved(folder) => {
-                self.worktree_removed(&folder);
-                Task::none()
-            }
+            Ask::WorktreeRemoved(folder) => self.worktree_removed(folder),
             Ask::RepoChanged(root) => {
                 let Some(id) = self.git_tabs.id_of(&root) else {
                     return Task::none();
@@ -190,18 +197,26 @@ impl App {
         ))
     }
 
-    /// A worktree folder is gone: the Git tab that showed it goes too.
-    pub(in crate::app) fn worktree_removed(&mut self, folder: &std::path::Path) {
+    /// A worktree folder is gone: the Git tab that showed it goes too, and so does its line in the
+    /// list of repositories.
+    pub(in crate::app) fn worktree_removed(&mut self, folder: PathBuf) -> Task<Message> {
         let was_open = self.open_pages();
         if let Some(state) = self
             .git_tabs
-            .id_of(folder)
+            .id_of(&folder)
             .and_then(|id| self.git_tabs.get_mut(id))
         {
             state.close();
         }
         self.git_tabs.drop_closed();
         self.follow_opened_pages(was_open);
+        if self.repos.is_some() {
+            return self.update_repos(ReposMessage::Done(Done::WorktreeRemoved(folder)));
+        }
+        if let Some(file) = self.repos_file() {
+            Store::forget_in(&file, &folder);
+        }
+        Task::none()
     }
 
     /// The search of the Settings → Git page: reads the folders again.
@@ -293,6 +308,15 @@ mod tests {
         drop(app.update(Message::ShowTab(ShownTab::Panels)));
         assert!(!refreshes(&mut app, tick()));
         assert!(refreshes(&mut app, Message::ShowTab(ShownTab::Repos)));
+    }
+
+    #[tokio::test]
+    async fn back_from_another_tab_the_list_is_read_again_however_new_it_is() {
+        let mut app = app_with_repos();
+        let opened = app.repos.as_ref().unwrap().refreshed_at;
+        drop(app.update(Message::ShowTab(ShownTab::Panels)));
+        drop(app.update(Message::ShowTab(ShownTab::Repos)));
+        assert_ne!(app.repos.as_ref().unwrap().refreshed_at, opened);
     }
 
     #[tokio::test]

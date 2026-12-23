@@ -221,16 +221,16 @@ fn group_view<'a>(
 }
 
 fn all_checked(state: &State) -> Check {
-    let marked = state.marked_repos().len();
-    let repos = state
-        .groups()
-        .iter()
-        .map(|group| group.count)
-        .sum::<usize>();
-    match marked {
-        0 => Check::Off,
-        count if count >= repos => Check::On,
-        _ => Check::Mixed,
+    let groups = state.open_groups();
+    let shown = groups.iter().flat_map(|group| &group.rows);
+    let marks: Vec<bool> = shown
+        .filter(|row| row.kind == RowKind::Repo)
+        .map(|row| state.is_marked(&row.path))
+        .collect();
+    match (marks.contains(&true), marks.contains(&false)) {
+        (false, _) => Check::Off,
+        (true, false) => Check::On,
+        (true, true) => Check::Mixed,
     }
 }
 

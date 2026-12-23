@@ -26,6 +26,7 @@ use crate::message::{Message, Ui};
 use crate::panes::{tab_stops, Area, Layout, Split};
 use crate::shortcuts::Shortcut;
 use crate::state::State;
+use crate::summary::Reading;
 
 /// The title of the tab.
 pub fn tab_title(ctx: ViewCtx<'_>) -> String {
@@ -95,27 +96,37 @@ fn area_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
         .as_ref()
         .filter(|_| state.has_keys(Area::Cleanup));
     let hints = if let Some(cleanup) = pane {
-        let is_ready = cleanup.phase == Phase::Ready;
+        let has_lines = !cleanup.stops().is_empty();
+        let is_ready = has_lines && cleanup.phase == Phase::Ready;
         let deletes = is_ready && cleanup.ticked().0 > 0;
         vec![
-            choose,
+            choose.filter(|_| has_lines),
             fixed(space, Msg::SpaceKeyToggle).filter(|_| is_ready),
-            own(Shortcut::SelectAll, Msg::ReposKeyAll).filter(|_| is_ready),
-            fixed(sides, Msg::ReposKeyFold),
-            next_area,
             fixed("\u{21b5}", Msg::ReposKeyAskDelete).filter(|_| deletes),
+            own(Shortcut::SelectAll, Msg::ReposKeyAll).filter(|_| is_ready),
+            fixed(sides, Msg::ReposKeyFold).filter(|_| has_lines),
+            next_area,
             undo,
             escape,
         ]
     } else if state.groups().is_empty() {
         vec![search, undo, next_area, escape]
     } else {
+        let row = state.cursor();
+        let is_worktree = row
+            .as_deref()
+            .is_some_and(|path| state.is_worktree_row(path));
+        let reading = row.as_deref().and_then(|path| state.reading(path));
+        let is_unreachable = reading.is_some_and(Reading::is_unreachable);
+        let remove = own(Shortcut::Remove, Msg::ReposRemove).filter(|_| is_unreachable);
+        let favourite = own(Shortcut::Favourite, Msg::ReposKeyFavourite);
         vec![
             choose,
-            fixed(space, Msg::SpaceKeyToggle),
+            fixed(space, Msg::SpaceKeyToggle).filter(|_| !is_worktree),
             fixed(sides, Msg::SpaceKeyFold),
-            fixed("\u{21b5}", Msg::MonitorHintKeyOpen),
-            own(Shortcut::Favourite, Msg::ReposKeyFavourite),
+            fixed("\u{21b5}", Msg::MonitorHintKeyOpen).filter(|_| !is_unreachable),
+            remove,
+            favourite.filter(|_| row.is_some() && !is_worktree),
             search,
             fixed(menu_key_label(), Msg::ReposKeyMenu),
             undo,
@@ -144,7 +155,13 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             ],
         )
     });
-    let hints = over_the_list.unwrap_or_else(|| area_keys(state, ctx));
+    // Nothing takes a key while a clone runs: there is no way to stop it yet.
+    let is_cloning = state.clone_draft().is_some_and(|draft| draft.running);
+    let hints = if is_cloning {
+        Vec::new()
+    } else {
+        over_the_list.unwrap_or_else(|| area_keys(state, ctx))
+    };
     let keys: Vec<(&str, &str)> = hints
         .iter()
         .map(|(key, does)| (key.as_str(), ctx.lang.text(*does)))

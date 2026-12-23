@@ -211,7 +211,7 @@ fn label<'a, M: 'a>(content: String, ink: Color) -> Element<'a, M> {
 }
 
 /// A label cut with `…` to `room`, with the whole text in a tooltip where it was cut.
-fn cut_label<'a, M: 'a>(
+pub fn cut_label<'a, M: 'a>(
     full: String,
     room: f32,
     font: f32,
@@ -359,10 +359,11 @@ pub fn repo_row<'a, M: Clone + 'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let fade = |ink: Color| if item.unreachable { faint(ink) } else { ink };
     let on_fill = git::filled_row_ink(palette, item.cursor, item.checked);
-    let text_ink = fade(on_fill.unwrap_or(palette.text));
-    let dim_ink = fade(on_fill.unwrap_or(palette.dim_text));
+    // On a filled row a faint ink cannot be read; there the word "unreachable" has to do.
+    let on_ground = |ink: Color| if item.unreachable { faint(ink) } else { ink };
+    let text_ink = on_fill.unwrap_or_else(|| on_ground(palette.text));
+    let dim_ink = on_fill.unwrap_or_else(|| on_ground(palette.dim_text));
     let fixed = |width: f32, content: Element<'a, M>| cell(Length::Fixed(width), content);
     let nothing = || Space::new().into();
 

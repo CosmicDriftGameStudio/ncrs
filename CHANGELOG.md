@@ -30,6 +30,20 @@ All notable changes to this project are documented here. The format follows
 - Git clean-up: the number of server branches includes those of worktrees.
 - Repos clean-up: undo brings deleted branches back after you closed the result,
   as the page says. Closing it used to lose them.
+- Clean-up of branches: a branch that could not be deleted on the server is
+  reported as still being there, with the reason. It used to say "deleted".
+- Git clean-up: the dialog stays open while it deletes, so the result is not lost.
+- Repos tab: the folder of a deleted worktree leaves the list and does not come
+  back as "not reachable".
+- Repos tab: a fetch says how far a branch is behind and no longer claims the
+  commits were taken over, and an action started right after the tab opened waits
+  for the repositories to be read and does not report them as failed.
+- Repos tab: back from a Git tab the list shows what you did there, and an open
+  Git tab shows what an action in the Repos tab did.
+- Repos tab: the numbers in the head, the box over the list and "Only problems"
+  with "Retry failed" count and show the right repositories.
+- Lists scroll with the cursor at once. After `End`, `Page Down` and similar keys
+  the list used to follow only with the next key.
 
 ## [2.0.7] — 2026-12-22
 

@@ -12,8 +12,10 @@ mod common;
 
 use common::{done, fixture, found_here, read, repo, shown, summary, ui, ROOT};
 use ncrs_repos::{
-    open, Action, AtCursor, Done, GroupKey, Origin, Reading, ScanResult, Store, Ui, REFRESH_EVERY,
+    open, update, Action, AtCursor, Done, GroupKey, Message, Origin, Reading, ScanResult, Store,
+    Ui, REFRESH_EVERY,
 };
+use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::page::list_page::PageMessage;
 use std::path::PathBuf;
 
@@ -47,6 +49,68 @@ fn the_filter_narrows_the_list_by_name() {
     let mut fixture = fixture(&NAMES, 0);
     fixture.page(PageMessage::Typed("rav".to_owned()));
     assert_eq!(names_in(&fixture.state), ["bravo"]);
+}
+
+#[test]
+fn the_cursor_is_scrolled_to_when_escape_brings_the_whole_list_back() {
+    let mut fixture = fixture(&NAMES, 0);
+    fixture.page(PageMessage::Typed("ech".to_owned()));
+    fixture.press("enter");
+    fixture.click("echo");
+    let escape = Message::Page(PageMessage::Key(PageKey::Escape));
+    let tab = &mut *fixture;
+    let (task, asked) = update(&mut tab.state, escape, &tab.ctx);
+    assert_eq!((tab.state.filter(), asked.len()), ("", 0));
+    assert_eq!(task.units(), 1);
+}
+
+#[test]
+fn the_folder_of_a_worktree_is_no_repository_of_its_own_and_leaves_with_it() {
+    let mut fixture = fixture(&NAMES, 0);
+    let mut linked = summary(0, 0, 4);
+    linked.main_worktree = Some(repo("alpha"));
+    fixture.reading("bravo", read(linked));
+    assert_eq!(fixture.state.counts(), (4, 0, 0));
+    fixture.reading("bravo", Reading::Gone);
+    assert_eq!(fixture.state.counts().0, 5);
+    fixture.send(done(Done::WorktreeRemoved(repo("bravo"))));
+    assert_eq!(fixture.state.counts().0, 4);
+    let file = fixture.ctx.file.clone().unwrap();
+    assert!(!Store::read(&file).unwrap().contains(&repo("bravo")));
+}
+
+#[test]
+fn a_worktree_below_its_repository_is_no_target_and_no_favourite() {
+    let mut fixture = fixture(&NAMES, 0);
+    fixture.press("cmd+a");
+    fixture.send(ui(Ui::FavouriteClicked(repo("bravo"))));
+    let mut linked = summary(0, 0, 0);
+    linked.main_worktree = Some(repo("alpha"));
+    fixture.reading("bravo", read(linked));
+    assert!(!fixture.state.marked_repos().contains(&repo("bravo")));
+    fixture.page(PageMessage::AllTicked);
+    assert!(fixture.state.marked_repos().is_empty());
+    assert_ne!(fixture.state.targets().1, [repo("bravo")]);
+}
+
+#[test]
+fn the_box_of_the_list_takes_the_folded_groups_along() {
+    let mut fixture = fixture(&NAMES, 0);
+    fixture.page(PageMessage::Folded(found_here()));
+    fixture.page(PageMessage::AllTicked);
+    assert_eq!(fixture.state.marked_repos().len(), NAMES.len());
+    fixture.page(PageMessage::AllTicked);
+    assert!(fixture.state.marked_repos().is_empty());
+}
+
+#[test]
+fn the_word_about_a_wrong_folder_goes_with_the_next_press() {
+    let mut fixture = fixture(&NAMES, 0);
+    let folder = fixture.dir.path().to_path_buf();
+    fixture.send(ui(Ui::RepoPicked(folder)));
+    assert!(fixture.state.failure().is_some());
+    fixture.press("down");
+    assert_eq!(fixture.state.failure(), None);
 }
 
 #[test]

@@ -127,7 +127,13 @@ impl App {
                 self.space_last_scan = Some(scan);
                 Task::none()
             }
-            Ask::RunDone(_) | Ask::ClearJobProgress => {
+            Ask::RunDone(log) => {
+                self.space_progress = None;
+                let gone = log.rows.iter().filter(|row| row.outcome.is_ok());
+                let tasks = gone.map(|row| self.worktree_removed(row.path.clone()));
+                Task::batch(tasks.collect::<Vec<_>>())
+            }
+            Ask::ClearJobProgress => {
                 self.space_progress = None;
                 Task::none()
             }

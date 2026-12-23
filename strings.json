@@ -18565,6 +18565,18 @@
       "de": "{from} → {to}, {n} Commits übernommen"
     },
     {
+      "key": "repos.result_switched_behind",
+      "context": "Result column of a bulk action in the Repos tab: the branch was switched, nothing was pulled, and the branch is this many commits behind its remote.",
+      "en": "{from} → {to}, {n} behind",
+      "de": "{from} → {to}, {n} im Rückstand"
+    },
+    {
+      "key": "repos.result_behind",
+      "context": "Result column of a fetch in the Repos tab: the branch is now this many commits behind its remote, nothing was pulled.",
+      "en": "{n} behind",
+      "de": "{n} im Rückstand"
+    },
+    {
       "key": "repos.result_worktree",
       "context": "Result column of a bulk action in the Repos tab: a linked worktree is left alone.",
       "en": "worktree, left alone",
@@ -19247,6 +19259,18 @@
       "context": "Result next to an entry of the clean-up lists that could not be deleted. {reason} is the last line git said.",
       "en": "Not deleted: {reason}",
       "de": "Nicht gelöscht: {reason}"
+    },
+    {
+      "key": "git_cleanup.row_left_on_server",
+      "context": "Result next to an entry of the clean-up lists: the local branch was deleted, but its branch on the server could not be deleted. {reason} is the last line git said.",
+      "en": "Deleted here, still on the server: {reason}",
+      "de": "Hier gelöscht, auf dem Server noch da: {reason}"
+    },
+    {
+      "key": "git_cleanup.left_on_server",
+      "context": "Summary of a finished clean-up, next to how many entries were deleted: {count} of them could not be deleted on the server.",
+      "en": "{count} still on the server",
+      "de": "{count} noch auf dem Server"
     },
     {
       "key": "git_cleanup.worktree_ignored",

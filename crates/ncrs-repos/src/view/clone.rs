@@ -1,7 +1,7 @@
 //! The clone dialog: an address, the folder the clone goes into, and the buttons.
 
-use iced::widget::{column, row};
-use iced::Element;
+use iced::widget::{column, container, row};
+use iced::{Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::frame::{DialogSize, Frame};
 use ncrs_ui_kit::kit::{button, dim, enter_button, error_line, paragraph, text_field, Tone};
@@ -31,7 +31,8 @@ pub fn dialog<'a>(draft: &'a CloneDraft, ctx: ViewCtx<'a>) -> Element<'a, Messag
         column![
             paragraph(lang.text(Msg::ReposCloneInto), palette),
             row![
-                dim(draft.target.to_string_lossy().into_owned(), palette),
+                container(dim(draft.target.to_string_lossy().into_owned(), palette))
+                    .width(Length::Fill),
                 button(
                     lang.text(Msg::ReposCloneChoose),
                     editable.then_some(Message::Ui(Ui::ClonePickTarget)),

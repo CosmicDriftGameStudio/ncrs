@@ -153,8 +153,9 @@ pub fn scroll_page_to_edge<T: Send + 'static>(id: &'static str, end: bool) -> Ta
     ))
 }
 
-/// Finds where the container `child` starts inside the content of the scrollable `scroll`.
-/// Layout bounds are in content coordinates, so the scroll offset does not enter.
+/// Finds where the container `child` starts inside the content of the scrollable `scroll`, and
+/// scrolls there in the same step. Layout bounds are in content coordinates, so the scroll offset
+/// does not enter.
 struct TopOfChild {
     scroll: Id,
     child: Id,
@@ -162,8 +163,14 @@ struct TopOfChild {
     child_top: Option<f32>,
 }
 
-impl Operation<f32> for TopOfChild {
-    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<f32>)) {
+impl TopOfChild {
+    fn top(&self) -> Option<f32> {
+        Some(self.child_top? - self.content_top?)
+    }
+}
+
+impl<T: 'static> Operation<T> for TopOfChild {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
         operate(self);
     }
 
@@ -186,11 +193,15 @@ impl Operation<f32> for TopOfChild {
         }
     }
 
-    fn finish(&self) -> Outcome<f32> {
-        match (self.content_top, self.child_top) {
-            (Some(content), Some(child)) => Outcome::Some(child - content),
-            _ => Outcome::None,
-        }
+    fn finish(&self) -> Outcome<T> {
+        let Some(top) = self.top() else {
+            return Outcome::None;
+        };
+        let offset = AbsoluteOffset {
+            x: None,
+            y: Some(top),
+        };
+        Outcome::Chain(Box::new(scrollable::scroll_to(self.scroll.clone(), offset)))
     }
 }
 
@@ -203,15 +214,6 @@ pub fn scroll_to_child<M: Send + 'static>(scroll: &'static str, child: Id) -> Ta
         child,
         content_top: None,
         child_top: None,
-    })
-    .then(move |top| {
-        iced::widget::operation::scroll_to(
-            scroll,
-            AbsoluteOffset {
-                x: None,
-                y: Some(top),
-            },
-        )
     })
 }
 
@@ -265,28 +267,27 @@ mod tests {
             content_top: None,
             child_top: None,
         };
-        operation.scrollable(
+        let measured: &mut dyn Operation<()> = &mut operation;
+        measured.scrollable(
             Some(&Id::new("page")),
             Rectangle::new(iced::Point::new(0.0, 40.0), iced::Size::new(300.0, 200.0)),
             Rectangle::new(iced::Point::new(0.0, 40.0), iced::Size::new(300.0, 900.0)),
             Vector::new(0.0, 500.0),
             &mut NoScroll,
         );
-        operation.container(
+        measured.container(
             Some(&Id::new("other")),
             Rectangle::new(iced::Point::new(0.0, 1.0), iced::Size::new(1.0, 1.0)),
         );
-        operation.container(
+        measured.container(
             Some(&Id::new("hunk")),
             Rectangle::new(
                 iced::Point::new(0.0, child_top),
                 iced::Size::new(300.0, 20.0),
             ),
         );
-        match operation.finish() {
-            Outcome::Some(top) => Some(top),
-            _ => None,
-        }
+        assert!(matches!(measured.finish(), Outcome::Chain(_)));
+        operation.top()
     }
 
     #[test]

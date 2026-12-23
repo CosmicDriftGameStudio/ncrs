@@ -18,7 +18,7 @@ use crate::summary::Reading;
 /// takes the row off the list comes last.
 pub fn menu_items(state: &State, path: &Path, ctx: &Ctx) -> Vec<Vec<MenuItem<Message>>> {
     let row = || path.to_path_buf();
-    let run = ctx.actions_available;
+    let run = ctx.actions_available && !state.is_busy() && state.cleanup.is_none();
     let reachable = !state.reading(path).is_some_and(Reading::is_unreachable);
     let item = |label, key: String, enabled: bool, message| MenuItem {
         label,
@@ -38,7 +38,8 @@ pub fn menu_items(state: &State, path: &Path, ctx: &Ctx) -> Vec<Vec<MenuItem<Mes
         item(label, ctx.keys.label(shortcut), enabled, message)
     };
     let bulk = |shortcut, enabled, action| own(shortcut, enabled, Ui::BulkOn(action, row()));
-    let can_push = run && !state.is_worktree_row(path);
+    let is_repo = !state.is_worktree_row(path);
+    let can_push = run && is_repo;
     let clean_up = Ui::Cleanup(CleanupMessage::OpenFor(row()));
     let mut groups = vec![
         vec![app(
@@ -71,8 +72,12 @@ pub fn menu_items(state: &State, path: &Path, ctx: &Ctx) -> Vec<Vec<MenuItem<Mes
             ),
         ],
         vec![
-            own(Shortcut::Favourite, true, Ui::FavouriteClicked(row())),
-            own(Shortcut::OpenInTabs, true, Ui::OpenInTabsFrom(row())),
+            own(Shortcut::Favourite, is_repo, Ui::FavouriteClicked(row())),
+            own(
+                Shortcut::OpenInTabs,
+                reachable || state.is_marked(path),
+                Ui::OpenInTabsFrom(row()),
+            ),
         ],
     ];
     if !reachable {

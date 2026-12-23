@@ -72,8 +72,8 @@ pub enum Ui {
     /// From the menu of a row, with the same reach as [`Self::BulkOn`].
     OpenInTabsFrom(PathBuf),
     ShowInGitTab(PathBuf),
+    /// The log shows only this repository, or everything again.
     ShowDetails(PathBuf),
-    ClearDetails,
     // The clone dialog.
     CloneOpen,
     CloneUrlChanged(String),
@@ -93,6 +93,8 @@ pub enum Done {
     Scanned(Box<ScanResult>),
     /// A file panel opened a repository (the app sends its root).
     Learn(PathBuf),
+    /// A worktree folder was deleted: it is not a repository that cannot be reached.
+    WorktreeRemoved(PathBuf),
     SummaryRead(PathBuf, Box<Reading>),
     /// How many branches and worktrees a repository could lose; none when it could not be read.
     CleanableRead(PathBuf, Option<usize>),

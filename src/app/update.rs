@@ -185,6 +185,7 @@ impl App {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let was_open = self.open_pages();
         let repos_were_shown = self.repos_shown();
+        let repos_were_open = self.repos.is_some();
         let task = self.update_message(message);
         // Whatever ended a job, this one included, lets the next waiting job go.
         let queued = self.start_next_waiting_job();
@@ -193,7 +194,7 @@ impl App {
         let repos = if repos_were_shown {
             Task::none()
         } else {
-            self.repos_came_into_view()
+            self.repos_came_to_the_front(repos_were_open)
         };
         self.refit_for_favourites_bar();
         self.refresh_special_folders();

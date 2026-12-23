@@ -12,8 +12,8 @@ mod common;
 
 use common::{bar, done, fixture, repo, ui, Fixture};
 use ncrs_git::{
-    ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupRow,
-    CleanupTarget, KeepReason, Kept, UndoAction, UndoRecord, UndoSummary,
+    ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupResult,
+    CleanupRow, CleanupTarget, KeepReason, Kept, UndoAction, UndoRecord, UndoSummary,
 };
 use ncrs_repos::{
     update, CleanupDone, CleanupMessage, Done, Line, Phase, RepoState, Scan, Split, Ui,
@@ -163,10 +163,13 @@ fn a_failed_row_stays_visible_next_to_the_deleted_ones() {
     let pane = pane(&fixture);
     assert_eq!(pane.phase, Phase::Done);
     let items = pane.items(&repo("alpha"));
-    assert_eq!(pane.result_of(&items[0]), Some(Ok(())));
-    assert!(matches!(pane.result_of(&items[1]), Some(Err(_))));
-    assert_eq!(pane.deleted_count(), 2);
-    assert_eq!(pane.failed_count(), 1);
+    assert_eq!(pane.result_of(&items[0]), Some(CleanupResult::Deleted));
+    assert!(matches!(
+        pane.result_of(&items[1]),
+        Some(CleanupResult::Failed(_))
+    ));
+    let counts = pane.result_counts();
+    assert_eq!((counts.deleted, counts.failed), (2, 1));
 }
 
 #[test]
@@ -253,6 +256,10 @@ fn undo_starts(fixture: &mut Fixture) -> usize {
 
 /// Both repositories lost a branch that undo can bring back.
 fn deleted() -> Fixture {
+    deleted_with(&done_report(&["one"]))
+}
+
+fn deleted_with(report: &CleanupReport) -> Fixture {
     let mut fixture = ready();
     fixture.press("enter tab enter");
     let generation = fixture.state.cleanup_generation;
@@ -266,7 +273,7 @@ fn deleted() -> Fixture {
                     description: String::new(),
                     action: UndoAction::RecreateBranches(Vec::new()),
                 }),
-                ..done_report(&["one"])
+                ..report.clone()
             })),
         ))));
     }
@@ -293,6 +300,30 @@ fn undo_takes_a_deletion_back_after_its_pane_was_closed() {
     undone(&mut fixture, Ok(()));
     assert_eq!(pane(&fixture).undone.as_ref().unwrap().branches, 2);
     assert!(!fixture.state.can_undo_cleanup());
+}
+
+#[test]
+fn undo_leaves_a_deleted_worktree_and_what_failed_in_the_result() {
+    let mut report = done_report(&["one", "two"]);
+    report.rows[1].result = Err(ActionError::Other {
+        git_output: "not merged".to_owned(),
+    });
+    report.rows.push(CleanupRow {
+        target: CleanupTarget::Worktree(repo("alpha-wt")),
+        result: Ok(()),
+    });
+    let mut fixture = deleted_with(&report);
+    assert_eq!(undo_starts(&mut fixture), 1);
+    undone(&mut fixture, Ok(()));
+    let result = pane(&fixture).reports[&repo("alpha")].as_ref().unwrap();
+    let left: Vec<_> = result.rows.iter().map(|row| &row.target).collect();
+    assert_eq!(
+        left,
+        [
+            &CleanupTarget::Branch("two".to_owned()),
+            &CleanupTarget::Worktree(repo("alpha-wt"))
+        ]
+    );
 }
 
 #[test]
