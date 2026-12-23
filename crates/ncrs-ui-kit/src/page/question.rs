@@ -10,8 +10,6 @@ use crate::page::keys::PageKey;
 pub enum Answer {
     Yes,
     No,
-    /// Space: the box in the question, where it has one.
-    Box,
     /// The question stays.
     Open,
 }
@@ -52,7 +50,6 @@ impl Question {
                 ConfirmFocus::Cancel => Answer::No,
                 ConfirmFocus::Confirm => Answer::Yes,
             },
-            PageKey::Space => Answer::Box,
             PageKey::Side { .. } | PageKey::NextStop { .. } => {
                 self.focus = match self.focus {
                     ConfirmFocus::Cancel => ConfirmFocus::Confirm,
@@ -60,7 +57,8 @@ impl Question {
                 };
                 Answer::Open
             }
-            PageKey::Move(_)
+            PageKey::Space
+            | PageKey::Move(_)
             | PageKey::Extend(_)
             | PageKey::MarkAll
             | PageKey::Find
@@ -115,9 +113,9 @@ mod tests {
     }
 
     #[test]
-    fn space_is_the_box_and_no_answer_and_other_keys_do_nothing() {
+    fn space_and_the_arrows_do_nothing() {
         let mut question = Question::new(Tone::Danger);
-        assert_eq!(question.key(PageKey::Space), Answer::Box);
+        assert_eq!(question.key(PageKey::Space), Answer::Open);
         assert_eq!(question.key(PageKey::Move(Step::Down)), Answer::Open);
         assert_eq!(question.focus(), ConfirmFocus::Cancel);
     }

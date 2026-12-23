@@ -114,7 +114,7 @@ impl App {
             .collect()
     }
 
-    /// The rows of the active panel the F5/F6/F8 rule acts on; none while the trash hides them.
+    /// The rows of the active panel the F5/F6/F8 rule acts on.
     pub(in crate::app) fn action_rows(&self) -> Vec<&fs::FileEntry> {
         self.active_panel().action_entries()
     }

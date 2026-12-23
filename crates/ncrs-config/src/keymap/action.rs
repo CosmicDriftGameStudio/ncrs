@@ -378,6 +378,75 @@ impl KeyAction {
         }
     }
 
+    /// Whether the action may run while the trash hides the active panel: it takes neither the
+    /// hidden rows nor changes what the panel shows unseen. A new action is refused until it is
+    /// listed here.
+    pub fn allowed_over_trash(self) -> bool {
+        matches!(
+            self,
+            Self::Quit
+                | Self::SwitchPanel
+                | Self::NextTab
+                | Self::PreviousTab
+                | Self::ActivateLeftPanel
+                | Self::ActivateRightPanel
+                | Self::SwitchLanguage
+                | Self::AbortJob
+                | Self::ShowProgress
+                | Self::ShowQueue
+                | Self::TransferNextPolicy
+                | Self::TransferToggleLists
+                | Self::Trash
+                | Self::RestoreLastDeletion
+                | Self::UndoRename
+                | Self::CompareFolders
+                | Self::OpenTrashInFinder
+                | Self::DriveMenuLeft
+                | Self::DriveMenuRight
+                | Self::Favourites
+                | Self::OpenFavourite1
+                | Self::OpenFavourite2
+                | Self::OpenFavourite3
+                | Self::OpenFavourite4
+                | Self::OpenFavourite5
+                | Self::OpenFavourite6
+                | Self::OpenFavourite7
+                | Self::OpenFavourite8
+                | Self::OpenFavourite9
+                | Self::Search
+                | Self::SearchDocuments
+                | Self::QuickOpen
+                | Self::CommandLine
+                | Self::CommandPalette
+                | Self::FilingStatus
+                | Self::Rules
+                | Self::SavedQueries
+                | Self::Notes
+                | Self::Repos
+                | Self::Space
+                | Self::Mail
+                | Self::FetchTheme
+                | Self::Settings
+                | Self::SystemMonitor
+                | Self::KeyBindings
+                | Self::About
+                | Self::DownloadOcrModels
+                | Self::DownloadAiModel
+                | Self::GrantFolderAccess
+                | Self::OpenPrivacySettings
+                | Self::ConnectServer
+                | Self::DisconnectServer
+                | Self::SearchCase
+                | Self::SearchWholeWord
+                | Self::SearchRegex
+                | Self::SearchMoreFilters
+                | Self::OpenHitsLeft
+                | Self::OpenHitsRight
+                | Self::FileListTagsToggle
+                | Self::FileListTagsChoose
+        )
+    }
+
     /// Whether a panel inside an archive may run the action. Only what takes
     /// neither the panel's path nor its selection as input for writing,
     /// launching, the config or Hermes; viewing is the exception, as it works

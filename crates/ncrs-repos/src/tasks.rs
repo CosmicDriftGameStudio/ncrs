@@ -49,6 +49,7 @@ fn run_one(
     lang: Language,
     stop: &Arc<AtomicBool>,
 ) -> Executed {
+    let is_news = known.is_none();
     let reading = known.map_or_else(
         || summary::read(path, stop),
         |summary| Reading::Read(Box::new(summary)),
@@ -57,7 +58,12 @@ fn run_one(
         Reading::Read(before) => {
             let main = before.main_worktree.as_deref();
             let is_worktree = main.is_some_and(|folder| folder != path);
-            return bulk::execute(action, path, before, is_worktree, job, stop);
+            let executed = bulk::execute(action, path, before, is_worktree, job, stop);
+            let read_first = || is_news.then(|| reading.clone());
+            return Executed {
+                after: executed.after.or_else(read_first),
+                ..executed
+            };
         }
         Reading::Unreadable(why) => why.clone(),
         Reading::Gone => lang.text(Msg::ReposFolderGone).to_owned(),
@@ -93,7 +99,7 @@ pub fn step(
             });
             (path, executed)
         },
-        |(root, executed)| Message::Done(Done::StepDone(root, Box::new(executed))),
+        move |(root, executed)| Message::Done(Done::StepDone(job, root, Box::new(executed))),
     )
 }
 
@@ -104,11 +110,11 @@ mod tests {
     #[test]
     fn a_repository_that_was_not_read_yet_is_read_before_it_runs() {
         let folder = tempfile::tempdir().unwrap();
-        let run = |path: &Path| {
+        let run = |action, path: &Path| {
             let stop = Arc::new(AtomicBool::new(false));
-            run_one(BulkAction::Fetch, path, None, 0, Language::English, &stop)
+            run_one(action, path, None, 0, Language::English, &stop)
         };
-        let gone = run(&folder.path().join("gone"));
+        let gone = run(BulkAction::Fetch, &folder.path().join("gone"));
         assert_eq!(gone.after, Some(Reading::Gone));
         let reason = Language::English.text(Msg::ReposFolderGone).to_owned();
         assert_eq!(gone.outcome, Outcome::Failed { last_line: reason });
@@ -118,6 +124,9 @@ mod tests {
             .current_dir(folder.path())
             .status();
         assert!(init.unwrap().success());
-        assert!(matches!(run(folder.path()).after, Some(Reading::Read(_))));
+        for action in [BulkAction::Fetch, BulkAction::Push] {
+            let after = run(action, folder.path()).after;
+            assert!(matches!(after, Some(Reading::Read(_))), "{action:?}");
+        }
     }
 }

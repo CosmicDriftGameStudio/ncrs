@@ -700,7 +700,7 @@ pub fn question_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
     match open.map(|question| question.key(key)) {
         Some(Answer::Yes) => answered(state, true, ctx),
         Some(Answer::No) => answered(state, false, ctx),
-        Some(Answer::Box | Answer::Open) | None => quiet(Task::none()),
+        Some(Answer::Open) | None => quiet(Task::none()),
     }
 }
 

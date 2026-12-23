@@ -562,6 +562,14 @@ impl App {
         self.ops.trash_view.is_some() && self.panels.active == self.ops.trash_side
     }
 
+    /// `trash_key` refuses the keys already; the command list and the function bar come past here.
+    pub(in crate::app) fn is_refused_by_the_trash(&self, message: &Message) -> bool {
+        self.trash_has_keys()
+            && KeyAction::ALL
+                .iter()
+                .any(|action| !action.allowed_over_trash() && action.message() == *message)
+    }
+
     /// Starts the next confirmed job once nothing runs. Called after every
     /// message: the end of any job, whichever feature ran it, frees the queue.
     pub(in crate::app) fn start_next_waiting_job(&mut self) -> Task<Message> {
