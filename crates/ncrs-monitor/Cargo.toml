@@ -24,6 +24,8 @@ ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0" }
 # The App Sandbox build: sysinfo then keeps to what the App Store allows, and
 # the page offers no way to kill a task.
 sandbox = ["sysinfo/apple-app-store", "ncrs-os-probe/sandbox"]
+# The recorded day of the pictures, for the screenshots of the app.
+test-support = []
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }

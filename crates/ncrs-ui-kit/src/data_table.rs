@@ -315,12 +315,22 @@ fn table<'a, M: Clone + 'a>(
         } else {
             palette.text
         };
+        // Faint text would drown in the color of the cursor row.
+        let faint = if table_row.is_cursor {
+            palette.cursor_text
+        } else {
+            palette.dim_text
+        };
         let mut slot = sign_slot(sign, text_color);
         let cells: Row<'a, M> = columns
             .iter()
             .zip(table_row.cells)
             .map(|(column, cell)| {
-                let ink = cell.color.unwrap_or(text_color);
+                let ink = match cell.color {
+                    Some(color) if color == palette.dim_text => faint,
+                    Some(color) => color,
+                    None => text_color,
+                };
                 let name = cell
                     .note
                     .as_ref()
@@ -342,7 +352,7 @@ fn table<'a, M: Clone + 'a>(
                         .into()
                 };
                 let noted: Element<'a, M> = match cell.note {
-                    Some(note) => noted_text(name, note, ink, palette.dim_text),
+                    Some(note) => noted_text(name, note, ink, faint),
                     None => plain,
                 };
                 let label = if let Some(series) = cell.swatch {

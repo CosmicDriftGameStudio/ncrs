@@ -29,7 +29,7 @@ zeroize = "1"
 
 [package]
 name = "ncrs"
-version = "2.0.7"
+version = "2.1.0"
 edition = "2021"
 # Matches rust-toolchain.toml. One place decides the compiler; this makes the
 # requirement visible to anything reading the manifest instead of the file.
@@ -239,6 +239,8 @@ sha2 = "0.11"
 ncrs-fs = { path = "crates/ncrs-fs", version = "0.0.0", features = ["test-support"] }
 # `config::from_text` and the key action lists, for the tests of the app.
 ncrs-config = { path = "crates/ncrs-config", version = "0.0.0", features = ["test-support"] }
+# The recorded day of the monitor, for the screenshots.
+ncrs-monitor = { path = "crates/ncrs-monitor", version = "0.0.0", features = ["test-support"] }
 # Hits for the snapshot tests of the search filters.
 ncrs-search = { path = "crates/ncrs-search", version = "0.0.0", features = ["test-support"] }
 # The state of the documents section of Quick Open, for the tests of the app.

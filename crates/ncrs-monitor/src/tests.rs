@@ -14,12 +14,13 @@ use ncrs_ui_kit::splitter::{Resized, SplitMessage};
 mod pictures;
 
 use crate::history::Sample;
+use crate::sample_day::{build_of, drive, recorded, NOW};
 use crate::state::CursorBy;
 #[cfg(not(feature = "sandbox"))]
 use crate::state::Failure;
 use crate::state::MenuEntry;
 use crate::*;
-use pictures::{drive, opened, recorded, NOW};
+use pictures::opened;
 
 const WINDOW: Size = Size::new(1200.0, 780.0);
 
@@ -388,8 +389,8 @@ fn the_previous_peak_lies_in_an_earlier_busy_stretch() {
     let second = state.looking().at.expect("a peak");
     assert!(second < first);
     assert_ne!(
-        pictures::build_of(NOW - first),
-        pictures::build_of(NOW - second),
+        build_of(NOW - first),
+        build_of(NOW - second),
         "both peaks lie in one busy stretch"
     );
 }

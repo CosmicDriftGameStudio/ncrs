@@ -22,6 +22,8 @@ mod program_history;
 mod programs;
 mod recorder;
 mod refresh;
+#[cfg(any(test, feature = "test-support"))]
+pub mod sample_day;
 mod sampler;
 mod snapshot;
 mod space_hint;

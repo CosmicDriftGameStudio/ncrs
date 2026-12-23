@@ -25,10 +25,7 @@ use ncrs_index::{
     RuleId, RuleOrigin, RuleSpec, TargetId,
 };
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, Place, SortSource, SortTarget};
-use ncrs_monitor::{
-    CpuInfo, DriveRow, HostInfo, LoadInfo, MonitorMessage, NetworkRow, SensorRow, Snapshot,
-    TaskRow, Usage,
-};
+use ncrs_monitor::sample_day;
 use ncrs_notes::store::scan;
 use ncrs_notes::tree::RowKey;
 
@@ -365,152 +362,18 @@ pub fn filing_tab(read: usize, done: bool, language: Language) -> FilingState {
     }
 }
 
-const PROCESSES: [(&str, &str, f32, u64); 14] = [
-    ("WindowServer", "_windowserver", 14.2, 612),
-    ("Safari", "alex", 9.8, 1_480),
-    ("ncrs", "alex", 6.1, 214),
-    ("Xcode", "alex", 5.4, 3_210),
-    ("kernel_task", "root", 4.9, 1_820),
-    ("Slack", "alex", 3.7, 902),
-    ("Music", "alex", 2.2, 388),
-    ("Mail", "alex", 1.9, 540),
-    ("Finder", "alex", 1.4, 256),
-    ("Terminal", "alex", 1.1, 120),
-    ("mds_stores", "root", 0.9, 410),
-    ("cloudd", "alex", 0.6, 88),
-    ("Dock", "alex", 0.4, 96),
-    ("launchd", "root", 0.1, 18),
-];
-
-fn task(index: usize, name: &str, user: &str, cpu: f32, megabytes: u64) -> TaskRow {
-    let pid = 100 + 37 * index as u32;
-    TaskRow {
-        pid,
-        start_time: MONITOR_NOW - 3_600 - u64::from(pid),
-        name: name.to_owned(),
-        user: user.to_owned(),
-        cpu: Some(cpu),
-        resident: megabytes << 20,
-        cpu_seconds: 61 * u64::from(pid),
-        command: format!("/Applications/{name}.app/Contents/MacOS/{name}"),
-        program: Some(PathBuf::from(format!("/Applications/{name}.app/Contents/MacOS")).join(name)),
-        ..TaskRow::default()
-    }
-}
-
-/// 2026-12-23 14:24:20 in Berlin, the zone of `.cargo/config.toml`.
-const MONITOR_NOW: u64 = 1_798_032_260;
-
-/// The system page of a Mac with 24 programs, drives and sensors.
+/// The Monitor page while a build keeps the computer busy, with the day before it.
 pub fn monitor(window: iced::Size, language: Language) -> ncrs_monitor::State {
-    let mut tasks: Vec<TaskRow> = PROCESSES
-        .iter()
-        .enumerate()
-        .map(|(index, (name, user, cpu, megabytes))| task(index, name, user, *cpu, *megabytes))
-        .collect();
-    for index in 0..12 {
-        tasks.push(task(
-            PROCESSES.len() + index,
-            &format!("helper-{index:02}"),
-            "alex",
-            0.3 - index as f32 * 0.02,
-            20 + 9 * index as u64,
-        ));
-    }
-    let snapshot = Snapshot {
-        host: Some(HostInfo {
-            name: "studio".to_owned(),
-            os: "macOS 15.4".to_owned(),
-            kernel: "Darwin 24.4.0".to_owned(),
-            arch: "arm64".to_owned(),
-            uptime_seconds: Some(3 * 86_400 + 4 * 3_600),
-        }),
-        cpu: Some(CpuInfo {
-            brand: "Apple M3 Pro".to_owned(),
-            cores: 12,
-            percent: Some(41.0),
-            per_core: Vec::new(),
-            kinds: None,
-        }),
-        memory: Some(Usage {
-            total: 36 << 30,
-            used: 24 << 30,
-            free: 12 << 30,
-        }),
-        swap: Some(Usage {
-            total: 4 << 30,
-            used: 1 << 30,
-            free: 3 << 30,
-        }),
-        load: Some(LoadInfo {
-            one: 2.4,
-            five: 1.9,
-            fifteen: 1.5,
-        }),
-        networks: vec![NetworkRow {
-            name: "en0".to_owned(),
-            received_per_second: Some(1_240_000),
-            transmitted_per_second: Some(86_000),
-            has_traffic: true,
-        }],
-        sensors: vec![
-            SensorRow {
-                label: "CPU efficiency cores".to_owned(),
-                celsius: 41.0,
-            },
-            SensorRow {
-                label: "CPU performance cores".to_owned(),
-                celsius: 54.0,
-            },
-            SensorRow {
-                label: "GPU".to_owned(),
-                celsius: 46.0,
-            },
-        ],
-        tasks,
-        ..Snapshot::default()
-    };
     let ctx = ncrs_monitor::Ctx {
         window_size: window,
         pointer: iced::Point::ORIGIN,
         now: std::time::Instant::now(),
         panes: ncrs_monitor::SavedPanes::default(),
-        unix_now: MONITOR_NOW,
+        unix_now: sample_day::NOW,
         lang: language,
         own_copy_rate: None,
     };
-    let mut state = ncrs_monitor::State::default();
-    drop(ncrs_monitor::update(
-        &mut state,
-        MonitorMessage::Toggle,
-        &ctx,
-    ));
-    let drives = vec![
-        drive("Macintosh HD", "/", "apfs", 994, 412),
-        drive("Backup", "/Volumes/Backup", "apfs", 2_000, 1_150),
-    ];
-    state.show_recording(
-        ncrs_monitor::Recording::of(snapshot, drives, MONITOR_NOW),
-        &ctx,
-    );
-    state
-}
-
-fn drive(name: &str, mount: &str, file_system: &str, total_gb: u64, available_gb: u64) -> DriveRow {
-    DriveRow {
-        name: name.to_owned(),
-        mount: PathBuf::from(mount),
-        file_system: file_system.to_owned(),
-        total: total_gb << 30,
-        available: available_gb << 30,
-        read_per_second: Some(3 << 20),
-        written_per_second: Some(1 << 20),
-        is_system_volume: false,
-        removable: false,
-        read_only: false,
-        device: name.to_owned(),
-        busy: None,
-    }
+    sample_day::opened_on(sample_day::recorded(), &ctx)
 }
 
 /// A document: file, month, sender, kind, tags and euro cents.
