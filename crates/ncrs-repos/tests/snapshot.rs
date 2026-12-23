@@ -20,7 +20,7 @@ mod ui_tests {
     use iced_test::Simulator;
     use ncrs_git::{
         ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupRow,
-        CleanupTarget, KeepReason, Kept,
+        CleanupTarget, KeepReason, Kept, UndoAction, UndoRecord, UndoSummary,
     };
     use ncrs_i18n::Language;
     use ncrs_repos::{
@@ -590,10 +590,15 @@ mod ui_tests {
                     },
                 })
                 .collect();
+            let undo = Some(UndoRecord {
+                summary: UndoSummary::CleanUp { branches: 1 },
+                description: String::new(),
+                action: UndoAction::RecreateBranches(Vec::new()),
+            });
             fixture.send(Message::Done(Done::Cleanup(CleanupDone::Deleted(
                 generation,
                 path,
-                Box::new(Ok(CleanupReport { rows, undo: None })),
+                Box::new(Ok(CleanupReport { rows, undo })),
             ))));
         }
         assert!(matches_picture(

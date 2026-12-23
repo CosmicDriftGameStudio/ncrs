@@ -382,6 +382,7 @@ fn a_dialog_with_a_field_the_picker_and_a_commit_field_take_text_a_question_does
         },
     ] {
         assert!(open.takes_text(), "{open:?}");
+        assert!(!open.takes_menu_key(), "{open:?}");
     }
     for closed in [
         nothing(),

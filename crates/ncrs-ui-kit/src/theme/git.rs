@@ -12,7 +12,6 @@ use super::{control_outline, focus_border, hover_fill, radius, spacing, DISABLED
 use crate::git_mark::{MODIFIED_ORANGE, UNTRACKED_CYAN};
 use crate::palette::Palette;
 
-/// How strongly a marked row is tinted.
 /// How strongly a filled label shows its color on the ground.
 const FILL_TINT: f32 = 0.18;
 
@@ -264,6 +263,19 @@ pub fn filled_row_ink(palette: &Palette, cursor: bool, marked: bool) -> Option<C
         Some(palette.cursor_text)
     } else {
         marked.then_some(palette.tagged_text)
+    }
+}
+
+/// What a label that keeps its own color stands on in a marked row: the ground of the list.
+pub fn label_ground(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
+    let ground = palette.background;
+    move |_theme| container::Style {
+        background: Some(Background::Color(ground)),
+        border: Border {
+            radius: radius::CORNER.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
     }
 }
 

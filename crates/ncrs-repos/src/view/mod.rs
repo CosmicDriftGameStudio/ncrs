@@ -81,8 +81,10 @@ fn area_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
     let choose = fixed("\u{2191}\u{2193}", Msg::SpaceKeyChoose);
     let search = fixed("/", Msg::SpaceKeySearch);
     let sides = "\u{2190}/\u{2192}";
-    let next_area = fixed("Tab", Msg::SpaceKeyNextArea).filter(|_| tab_stops(state).len() > 1);
-    let escape = escape_hint(state).and_then(|does| fixed("Esc", does));
+    let next_area = fixed(ctx.lang.text(Msg::SpaceKeyNameTab), Msg::SpaceKeyNextArea)
+        .filter(|_| tab_stops(state).len() > 1);
+    let escape =
+        escape_hint(state).and_then(|does| fixed(ctx.lang.text(Msg::SpaceKeyNameEscape), does));
     let pane = state
         .cleanup
         .as_ref()
@@ -96,7 +98,7 @@ fn area_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
             own(Shortcut::SelectAll, Msg::ReposKeyAll).filter(|_| is_ready),
             fixed(sides, Msg::ReposKeyFold),
             next_area,
-            fixed("\u{21b5}", Msg::SpaceKeyDeleteSafe).filter(|_| deletes),
+            fixed("\u{21b5}", Msg::ReposKeyAskDelete).filter(|_| deletes),
             escape,
         ]
     } else if state.groups().is_empty() {

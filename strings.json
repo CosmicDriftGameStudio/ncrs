@@ -18481,6 +18481,12 @@
       "de": "{done} von {total} fertig · {running} laufen"
     },
     {
+      "key": "repos.key_ask_delete",
+      "context": "After the Enter key cap in the status bar of the clean-up pane of the Repos tab: the key opens the question whether to delete what is ticked; nothing goes before the answer.",
+      "en": "delete, asks first",
+      "de": "löschen, fragt erst"
+    },
+    {
       "key": "repos.key_favourite",
       "context": "After the key cap in the status bar of the Repos tab: the key marks the repository under the cursor as a favourite or takes the star away. Lower case like its neighbours, unless the language writes nouns with a capital.",
       "en": "favorite on/off",
@@ -22166,13 +22172,13 @@
     },
     {
       "key": "space.key_name_escape",
-      "context": "Name of the Escape key on the key cap in the status bar of the Platz tab.",
+      "context": "Name of the Escape key on a key cap: in the status bar of a page and on the Cancel button of a question. Keep it as it is on the keyboard.",
       "en": "Esc",
       "de": "Esc"
     },
     {
       "key": "space.key_name_tab",
-      "context": "Name of the Tab key on the key cap in the status bar of the Platz tab.",
+      "context": "Name of the Tab key on the key cap in the status bar of a page. Keep it as it is on the keyboard.",
       "en": "Tab",
       "de": "Tab"
     },

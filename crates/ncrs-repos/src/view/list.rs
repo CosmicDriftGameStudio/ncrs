@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use iced::widget::{column, container, mouse_area};
-use iced::{Color, Element, Length, Padding};
+use iced::{Element, Length, Padding};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::column_grip::ColumnGrips;
 use ncrs_ui_kit::format::{date_text, fit_end, local_time, DateFormat};
@@ -14,8 +14,8 @@ use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::page::view::{list_row, scrolling_list};
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::repo_row::{
-    path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, BranchTag, RepoColumn,
-    RepoColumns, RepoRow,
+    label_on_row, path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, BranchTag,
+    RepoColumn, RepoColumns, RepoRow,
 };
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
 use ncrs_ui_kit::theme::git::filled_row_ink;
@@ -89,7 +89,8 @@ fn fetched_text(reading: Option<&Reading>, ctx: ViewCtx<'_>) -> String {
 }
 
 fn result_cell<'a>(
-    on_fill: Option<Color>,
+    is_cursor: bool,
+    is_marked: bool,
     path: &Path,
     state: &'a State,
     ctx: ViewCtx<'a>,
@@ -97,8 +98,18 @@ fn result_cell<'a>(
     let outcome = state.run()?.result(path)?;
     // The cell is as wide as the "Cleanable" column; what git said is in the log.
     let kind = outcome.kind();
-    let ink = on_fill.unwrap_or_else(|| kind.color(ctx.palette));
-    Some(outcome_mark_inked(kind, ctx.lang, ink))
+    let own = kind.color(ctx.palette);
+    Some(label_on_row(
+        ctx.palette,
+        is_cursor,
+        is_marked,
+        own,
+        |ink| {
+            container(outcome_mark_inked(kind, ctx.lang, ink))
+                .padding([0.0, spacing::XS])
+                .into()
+        },
+    ))
 }
 
 fn one_row<'a>(
@@ -140,7 +151,7 @@ fn one_row<'a>(
     let is_marked = !is_worktree && state.is_marked(&path);
     let on_fill = filled_row_ink(ctx.palette, is_cursor, is_marked);
     let note_ink = on_fill.unwrap_or(ctx.palette.text);
-    let result = result_cell(on_fill, &row.owner, state, ctx).filter(|_| !is_worktree);
+    let result = result_cell(is_cursor, is_marked, &row.owner, state, ctx).filter(|_| !is_worktree);
     let actions = if result.is_some() {
         result
     } else if let Some(count) =
