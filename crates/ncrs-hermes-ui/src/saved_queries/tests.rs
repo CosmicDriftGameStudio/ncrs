@@ -202,6 +202,24 @@ fn a_renamed_report_in_its_dialog_holds_unsaved_input() {
 }
 
 #[test]
+fn a_new_report_holds_input_only_once_something_is_filled_in() {
+    let mut list = loaded_list();
+    list.begin_new();
+    assert!(list.edit_is_open());
+    assert!(!list.holds_unsaved_input());
+
+    list.set_name("Invoices".to_owned());
+    assert!(list.holds_unsaved_input());
+
+    list.set_name(" ".to_owned());
+    assert!(!list.holds_unsaved_input());
+
+    list.choose_template(1, Language::English);
+    list.set_name(String::new());
+    assert!(list.holds_unsaved_input());
+}
+
+#[test]
 fn deleting_asks_first_and_only_the_second_step_deletes() {
     let mut list = loaded_list();
     assert!(list.begin_delete().is_none());

@@ -830,6 +830,15 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             None,
             Vec::new(),
         ),
+        Notice::DiscardWouldLose { path } => (
+            lang.text(Msg::GitViewDiscardFolder).to_owned(),
+            fill_template(
+                lang.text(Msg::GitViewDiscardWouldLoseText),
+                &[("{path}", path)],
+            ),
+            None,
+            Vec::new(),
+        ),
         Notice::DiscardRolledBack {
             output,
             details_open,

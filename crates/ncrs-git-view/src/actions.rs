@@ -492,6 +492,10 @@ pub enum Notice {
     DiscardFolder {
         path: String,
     },
+    /// A discard was refused: it would delete what is at `path` without a copy.
+    DiscardWouldLose {
+        path: String,
+    },
     /// A discard failed and everything is back.
     DiscardRolledBack {
         output: String,

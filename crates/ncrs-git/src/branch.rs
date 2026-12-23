@@ -68,7 +68,7 @@ impl Git {
         // Deleting the branch removes its config, so this is read first.
         let upstream = self
             .try_text(&["for-each-ref", "--format=%(upstream)", &full_name])
-            .and_then(|tracked| tracked.strip_prefix("refs/remotes/").map(str::to_owned));
+            .filter(|tracked| !tracked.is_empty());
         let output = self.run(
             &["branch", if force { "-D" } else { "-d" }, "--", name],
             None,

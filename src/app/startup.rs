@@ -587,6 +587,8 @@ impl App {
             space_progress: None,
             last_own_trash: Vec::new(),
             last_own_batch: Vec::new(),
+            last_own_delete: 0,
+            last_own_waiting: 0,
             space_hint: None,
             home_volume: None,
             jobs: jobs::Queue::new(),

@@ -94,3 +94,52 @@ fn undoing_the_discard_of_a_retargeted_tracked_link_restores_the_new_target() {
         std::path::Path::new("second")
     );
 }
+
+#[test]
+fn a_folder_replaced_by_a_link_is_discarded_and_the_link_comes_back() {
+    let outside = tempfile::tempdir().unwrap();
+    write(outside.path(), "x", "elsewhere\n");
+    let repo = repo();
+    repo.commit_file("d/x", "content\n", "folder");
+    std::fs::remove_dir_all(repo.path().join("d")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), repo.path().join("d")).unwrap();
+
+    let record = repo.git.discard_all().unwrap();
+    assert!(!repo.path().join("d").is_symlink());
+    assert_eq!(read(repo.path(), "d/x"), "content\n");
+
+    repo.git.undo(&record).unwrap();
+    assert_eq!(
+        std::fs::read_link(repo.path().join("d")).unwrap(),
+        outside.path()
+    );
+    assert_eq!(read(outside.path(), "x"), "elsewhere\n");
+}
+
+#[test]
+fn a_failed_discard_puts_back_the_link_that_replaced_a_folder() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let outside = tempfile::tempdir().unwrap();
+    write(outside.path(), "x", "elsewhere\n");
+    let repo = repo();
+    repo.commit_file("d/x", "content\n", "folder");
+    std::fs::remove_dir_all(repo.path().join("d")).unwrap();
+    std::os::unix::fs::symlink(outside.path(), repo.path().join("d")).unwrap();
+    write(repo.path(), "locked/new.txt", "new\n");
+    let locked = repo.path().join("locked");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let result = repo.git.discard_all();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert!(
+        matches!(result, Err(ncrs_git::ActionError::DiscardRolledBack { .. })),
+        "{result:?}"
+    );
+    assert_eq!(
+        std::fs::read_link(repo.path().join("d")).unwrap(),
+        outside.path()
+    );
+    assert_eq!(read(outside.path(), "x"), "elsewhere\n");
+}

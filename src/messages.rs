@@ -32,6 +32,14 @@ pub use ncrs_settings::{
     ThemeFetchMessage,
 };
 
+/// Why a part of an undo did not run, and what of it can be tried again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpaceUndoFailure {
+    pub reason: String,
+    pub paths: Vec<std::path::PathBuf>,
+    pub batches: Vec<ncrs_index::BatchId>,
+}
+
 /// PartialEq so bindings can be compared; Eq is not derivable because
 /// WindowResized carries floats.
 #[derive(Debug, Clone, PartialEq)]
@@ -220,14 +228,16 @@ pub enum Message {
     SpaceHintDue,
     /// The drive of the home folder was measured for the hint of the status bar.
     SpaceHintMeasured(Option<ncrs_os_probe::VolumeSpace>),
-    /// Putting the files of the Platz tab in the trash, or bringing them back, failed.
-    SpaceTrashFailed(String),
-    /// The undo of the last own-trash run came back: how many files returned and how many stayed.
+    /// The undo of an own-trash delete came back: how many files returned and how many stayed.
     SpaceUndone {
+        delete: u64,
         undone: usize,
         left: usize,
+        failure: Option<SpaceUndoFailure>,
     },
+    /// One trash run of a delete came back; a delete has one for each folder.
     SpaceTrashed {
+        delete: u64,
         paths: Vec<std::path::PathBuf>,
         failed: Option<(usize, String)>,
         batch: Option<ncrs_index::BatchId>,

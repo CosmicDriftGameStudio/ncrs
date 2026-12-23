@@ -45,7 +45,12 @@ fn modal_key(
         Modal::HeaderMenu => ncrs_files::keys::header_menu_key(&key).map(Message::Panel),
         Modal::VolumeMenu => ncrs_files::keys::volume_menu_key(&key).map(volume_menu_message),
         Modal::ConfirmAgain => ncrs_hermes_ui::keys::confirm_again_key(&key).map(Message::from),
-        Modal::HermesDialog => hermes_dialog_key(prompt.hermes_dialog, &key, key_modifiers),
+        Modal::HermesDialog => hermes_dialog_key(prompt.hermes_dialog, &key, key_modifiers)
+            .or_else(|| {
+                matches!(prompt.hermes_dialog, HermesDialogKeys::Report { .. })
+                    .then(|| quit_past_dialog(prompt, &key, key_modifiers, scope))
+                    .flatten()
+            }),
         Modal::FavouriteMenu => {
             ncrs_files::favourites_bar::menu_key(&key).map(Message::FavouritesBar)
         }

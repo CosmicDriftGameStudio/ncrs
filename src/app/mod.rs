@@ -308,6 +308,10 @@ pub struct App {
     last_own_trash: Vec<PathBuf>,
     /// The journal batches of that delete, when the index was open: its undo.
     last_own_batch: Vec<ncrs_index::BatchId>,
+    /// The number of the last delete of the Platz tab; only its answers belong to the undo.
+    last_own_delete: u64,
+    /// Trash runs of that delete that have not answered yet.
+    last_own_waiting: usize,
     /// The drive is nearly full: the hint in the status bar.
     space_hint: Option<ncrs_monitor::DiskHint>,
     /// The drive of the home folder as last measured, whether or not it is nearly full.

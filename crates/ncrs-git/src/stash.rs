@@ -58,7 +58,27 @@ impl Git {
         remote: bool,
     ) -> Result<(), ActionError> {
         let before = (self.current_branch(), self.head_sha());
-        let stashed = self.stash_push(message, true)?;
+        let newest = |git: &Self| Ok::<_, ActionError>(git.stashes()?.into_iter().next());
+        let kept_before = newest(self)?.map(|entry| entry.sha);
+        let stashed = match self.stash_push(message, true) {
+            Ok(stashed) => stashed,
+            Err(cause) => {
+                // git saves first and cleans up after: a file it cannot delete
+                // fails the command when the others are already gone.
+                let made = newest(self)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|entry| Some(entry.sha) != kept_before);
+                return Err(if made {
+                    ActionError::StashKept {
+                        cause: Box::new(cause),
+                        stash: message.to_owned(),
+                    }
+                } else {
+                    cause
+                });
+            }
+        };
         let switched = if remote {
             self.checkout_remote_branch(branch)
         } else {

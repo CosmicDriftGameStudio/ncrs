@@ -23,6 +23,7 @@ All notable changes to this project are documented here. The format follows
 - A shortcut with `⌘` (`Ctrl` on Windows and Linux) no longer types its letter
   into a text field.
 - While a dialog of a report is open, shortcuts no longer act behind it.
+- `Esc` closes the dialog for a new report while nothing is filled in.
 - Space tab: undo brings back everything a delete moved to the trash, also from
   several folders.
 - Space tab: files moved to the trash are no longer reported as deleted and freed
@@ -31,10 +32,19 @@ All notable changes to this project are documented here. The format follows
 - Space tab: without a license nothing is deleted for good either.
 - Space tab: `⌘Z` in the list brings the files back from the trash.
 - Space tab: a removed worktree whose branch Git kept says so.
+- Space tab: when the trash refuses or the license is missing, the status bar of the
+  tab says why. An undo that failed can be tried again.
+- Space tab: what undo brings back is in the list again after the next measuring, also
+  while a result is open.
 - Git tab: when discarding fails halfway, the changes already discarded come back.
   If one cannot be restored, the notice names it and "Undo" tries again.
 - Git tab: when "stash and switch" cannot switch, your changes come back, or the
   notice says that they are in the stash.
+- Git tab: discarding a deleted file no longer deletes a new folder of the same
+  name with everything in it. ncrs refuses when it cannot keep a copy.
+- Git tab: "Discard all" works when a folder took the place of a file, or a link
+  the place of a folder, and "Undo" brings both back.
+- Git tab: "Discard all" leaves changes inside a submodule alone.
 - Git tab: undoing the deletion of a branch brings back its upstream too.
 - `/` and `*` work on keyboards that type them with Shift, such as the German
   one.
