@@ -7,7 +7,7 @@ use std::path::Path;
 use iced::widget::text::Wrapping;
 use iced::widget::{column, container, row, text, Space};
 use iced::{alignment, Element, Length, Padding};
-use ncrs_git::KeepReason;
+use ncrs_git::{CleanupResult, KeepReason};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::check_rows::{
     check_group_head, check_row, close_cross, worktree_detail, CheckGroupHead, CheckRow, RowOutcome,
@@ -84,12 +84,15 @@ fn problem<'a>(content: String, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 fn outcome(cleanup: &Cleanup, item: &Item, ctx: ViewCtx<'_>) -> Option<RowOutcome> {
+    let failed = |says: Msg, reason: String| {
+        RowOutcome::Failed(fill_template(ctx.lang.text(says), &[("{reason}", &reason)]))
+    };
     Some(match cleanup.result_of(item)? {
-        Ok(()) => RowOutcome::Done(ctx.lang.text(Msg::ReposCleanupRowDeleted).to_owned()),
-        Err(reason) => RowOutcome::Failed(fill_template(
-            ctx.lang.text(Msg::GitCleanupRowFailed),
-            &[("{reason}", &reason)],
-        )),
+        CleanupResult::Deleted => {
+            RowOutcome::Done(ctx.lang.text(Msg::ReposCleanupRowDeleted).to_owned())
+        }
+        CleanupResult::Failed(reason) => failed(Msg::GitCleanupRowFailed, reason),
+        CleanupResult::LeftOnRemote(reason) => failed(Msg::GitCleanupRowLeftOnServer, reason),
     })
 }
 
@@ -263,18 +266,24 @@ fn deleted_banner<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Messag
             &[("{count}", &repos.len().to_string())],
         ),
     };
+    let counts = cleanup.result_counts();
+    let counted = |says: Msg, count: usize| {
+        fill_template(lang.text(says), &[("{count}", &count.to_string())])
+    };
     let mut results = vec![(
         RunOutcome::Updated,
-        fill_template(
-            lang.text(Msg::ReposCleanupDeleted),
-            &[("{count}", &cleanup.deleted_count().to_string())],
-        ),
+        counted(Msg::ReposCleanupDeleted, counts.deleted),
     )];
-    let failed = cleanup.failed_count();
-    if failed > 0 {
+    if counts.left_on_remote > 0 {
         results.push((
             RunOutcome::Failed,
-            format!("{failed} {}", RunOutcome::Failed.label(lang)),
+            counted(Msg::GitCleanupLeftOnServer, counts.left_on_remote),
+        ));
+    }
+    if counts.failed > 0 {
+        results.push((
+            RunOutcome::Failed,
+            format!("{} {}", counts.failed, RunOutcome::Failed.label(lang)),
         ));
     }
     result_strip(heading, results, ctx.palette)

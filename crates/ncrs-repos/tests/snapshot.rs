@@ -246,6 +246,7 @@ mod ui_tests {
                     from: "feature/rebindable-keys".to_owned(),
                     to: "main".to_owned(),
                     behind: 2,
+                    pulled: true,
                 },
                 _ => Outcome::Failed {
                     last_line: "fatal: unable to access the remote".to_owned(),
@@ -575,7 +576,7 @@ mod ui_tests {
         fixture.press("enter tab enter");
         let generation = fixture.state.cleanup_generation;
         for (index, path) in pane_order(&fixture).into_iter().enumerate() {
-            let rows = offered(index)
+            let mut rows: Vec<CleanupRow> = offered(index)
                 .list
                 .branches
                 .iter()
@@ -591,6 +592,15 @@ mod ui_tests {
                     },
                 })
                 .collect();
+            if index == 1 {
+                rows.push(CleanupRow {
+                    target: CleanupTarget::RemoteBranch("origin/feature/step-1-0".to_owned()),
+                    result: Err(ActionError::Other {
+                        git_output: "remote: you are not allowed to delete protected branches"
+                            .to_owned(),
+                    }),
+                });
+            }
             let undo = Some(UndoRecord {
                 summary: UndoSummary::CleanUp { branches: 1 },
                 description: String::new(),

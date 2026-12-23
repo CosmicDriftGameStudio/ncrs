@@ -11,9 +11,10 @@
 
 mod common;
 
-use common::{done, fixture, read, repo, shown, summary, ui, Fixture};
-use ncrs_repos::{BulkAction, Done, Outcome, Scope, Ui};
+use common::{done, fixture, read, repo, row, shown, summary, ui, Fixture};
+use ncrs_repos::{update, Action, BulkAction, Done, Outcome, Scope, Ui};
 use ncrs_ui_kit::git_state::RunOutcome;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 const NAMES: [&str; 6] = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
 
@@ -175,6 +176,68 @@ fn only_problems_keeps_the_repos_that_went_wrong() {
 }
 
 #[test]
+fn trying_again_shows_the_whole_list_and_not_an_empty_one() {
+    let mut fixture = behind_fixture(1);
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+    let failed = Outcome::Failed {
+        last_line: "fatal".to_owned(),
+    };
+    finish(&mut fixture, "alpha", failed);
+    fixture.send(ui(Ui::OnlyProblemsToggled));
+    fixture.send(ui(Ui::RetryFailed));
+    assert!(shown(&fixture.state).len() > 1);
+}
+
+#[test]
+fn a_result_of_the_run_of_a_closed_tab_does_not_count() {
+    let mut fixture = behind_fixture(1);
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+    finish(&mut fixture, "bravo", Outcome::AlreadyCurrent);
+    let run = fixture.state.run().unwrap();
+    assert_eq!((run.running(), run.done()), (1, 0));
+    assert_eq!(run.result(&repo("bravo")), None);
+}
+
+#[test]
+fn a_run_right_after_the_opening_reads_what_was_not_read_yet() {
+    let mut fixture = behind_fixture(1);
+    fixture.state.readings.clear();
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+    let run = fixture.state.run().unwrap();
+    assert_eq!(run.result(&repo("alpha")), Some(&Outcome::Running));
+}
+
+#[test]
+fn the_git_tab_hears_of_a_repository_that_was_read_again() {
+    let mut fixture = behind_fixture(1);
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+    let executed = ncrs_repos::Executed {
+        outcome: Outcome::AlreadyCurrent,
+        ran: Vec::new(),
+        after: Some(read(summary(0, 0, 0))),
+    };
+    let tab = &mut *fixture;
+    let step = done(Done::StepDone(repo("alpha"), Box::new(executed)));
+    let (_, actions) = update(&mut tab.state, step, &tab.ctx);
+    assert_eq!(actions, [Action::RepoChanged(repo("alpha"))]);
+}
+
+#[test]
+fn the_menu_of_a_row_offers_no_second_run() {
+    let mut fixture = behind_fixture(1);
+    let fetch = ui(Ui::BulkOn(BulkAction::Fetch, repo("alpha")));
+    let can_fetch = |shown: &mut Fixture| {
+        shown.page(PageMessage::MenuAt(row("alpha")));
+        let menu = shown.state.page.menu().unwrap();
+        let mut items = menu.groups().iter().flatten();
+        items.any(|item| item.message.as_ref() == Some(&fetch))
+    };
+    assert!(can_fetch(&mut fixture));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+    assert!(!can_fetch(&mut fixture));
+}
+
+#[test]
 fn a_run_writes_one_log_line_per_finished_repo() {
     let mut fixture = behind_fixture(2);
     fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
@@ -197,14 +260,4 @@ fn nothing_runs_in_the_sandbox() {
     fixture.ctx.actions_available = false;
     fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     assert!(fixture.state.run().is_none());
-}
-
-#[test]
-fn a_repo_whose_folder_is_gone_fails_at_once_instead_of_hanging() {
-    let mut fixture = fixture(&["alpha"], 1);
-    fixture.reading("alpha", ncrs_repos::Reading::Gone);
-    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
-    let run = fixture.state.run().unwrap();
-    assert!(run.is_finished());
-    assert!(run.result(&repo("alpha")).is_some_and(Outcome::is_failure));
 }

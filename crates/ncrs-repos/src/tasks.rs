@@ -1,11 +1,12 @@
 //! The blocking work of the tab, started on the blocking pool.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use iced::Task;
 use ncrs_git::RepoSummary;
+use ncrs_i18n::{Language, Msg};
 
 use crate::bulk::{self, BulkAction, Executed, Outcome};
 use crate::message::{Done, Message};
@@ -38,19 +39,49 @@ pub fn scan(request: ScanRequest) -> Task<Message> {
     )
 }
 
+/// One repository of a run. `known` is what the list knows of it; without it the repository is
+/// read first: it may not have been yet, or may be back.
+fn run_one(
+    action: BulkAction,
+    path: &Path,
+    known: Option<RepoSummary>,
+    job: u64,
+    lang: Language,
+    stop: &Arc<AtomicBool>,
+) -> Executed {
+    let reading = known.map_or_else(
+        || summary::read(path, stop),
+        |summary| Reading::Read(Box::new(summary)),
+    );
+    let last_line = match &reading {
+        Reading::Read(before) => {
+            let main = before.main_worktree.as_deref();
+            let is_worktree = main.is_some_and(|folder| folder != path);
+            return bulk::execute(action, path, before, is_worktree, job, stop);
+        }
+        Reading::Unreadable(why) => why.clone(),
+        Reading::Gone => lang.text(Msg::ReposFolderGone).to_owned(),
+    };
+    Executed {
+        outcome: Outcome::Failed { last_line },
+        ran: Vec::new(),
+        after: Some(reading),
+    }
+}
+
 pub fn step(
     action: BulkAction,
     path: PathBuf,
-    before: RepoSummary,
-    is_worktree: bool,
+    known: Option<RepoSummary>,
     job: u64,
+    lang: Language,
     stop: Arc<AtomicBool>,
 ) -> Task<Message> {
     Task::perform(
         async move {
             let to_run = path.clone();
             let executed = tokio::task::spawn_blocking(move || {
-                bulk::execute(action, &to_run, &before, is_worktree, job, &stop)
+                run_one(action, &to_run, known, job, lang, &stop)
             })
             .await
             .unwrap_or_else(|error| Executed {
@@ -64,4 +95,29 @@ pub fn step(
         },
         |(root, executed)| Message::Done(Done::StepDone(root, Box::new(executed))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_repository_that_was_not_read_yet_is_read_before_it_runs() {
+        let folder = tempfile::tempdir().unwrap();
+        let run = |path: &Path| {
+            let stop = Arc::new(AtomicBool::new(false));
+            run_one(BulkAction::Fetch, path, None, 0, Language::English, &stop)
+        };
+        let gone = run(&folder.path().join("gone"));
+        assert_eq!(gone.after, Some(Reading::Gone));
+        let reason = Language::English.text(Msg::ReposFolderGone).to_owned();
+        assert_eq!(gone.outcome, Outcome::Failed { last_line: reason });
+
+        let init = std::process::Command::new("git")
+            .args(["init", "-q"])
+            .current_dir(folder.path())
+            .status();
+        assert!(init.unwrap().success());
+        assert!(matches!(run(folder.path()).after, Some(Reading::Read(_))));
+    }
 }

@@ -11,8 +11,8 @@ use std::sync::Arc;
 
 use iced::Task;
 use ncrs_git::{
-    cleanup_list, remote_state, remote_tips, ActionError, CleanupList, CleanupPlan, CleanupReport,
-    CleanupTarget, Git, RemoteState,
+    cleanup_list, remote_state, remote_tips, ActionError, CleanupCounts, CleanupList, CleanupPlan,
+    CleanupReport, CleanupResult, CleanupTarget, Git, RemoteState,
 };
 use ncrs_ui_kit::kit::Tone;
 use ncrs_ui_kit::page::question::Question as Buttons;
@@ -164,23 +164,29 @@ impl CleanupDialog {
     }
 
     /// What became of a row after the deletion.
-    pub fn result_of(&self, pick: &Pick) -> Option<&Result<(), ActionError>> {
-        let report = self.report.as_ref()?;
-        report
-            .rows
-            .iter()
-            .find(|row| match (&row.target, pick) {
-                (CleanupTarget::Branch(name), Pick::Branch(other)) => name == other,
-                (CleanupTarget::Worktree(path), Pick::Worktree(other)) => path == other,
-                _ => false,
-            })
-            .map(|row| &row.result)
+    pub fn result_of(&self, pick: &Pick) -> Option<CleanupResult<&ActionError>> {
+        let (branch, folder) = match pick {
+            Pick::Branch(name) => {
+                let mut offered = self.list.branches.iter();
+                (offered.find(|found| found.name == *name)?, None)
+            }
+            Pick::Worktree(path) => {
+                let mut offered = self.list.worktrees.iter();
+                let found = offered.find(|found| found.path == *path)?;
+                (&found.branch, Some(path.as_path()))
+            }
+        };
+        self.report
+            .as_ref()?
+            .result_of(&branch.name, folder, branch.upstream.as_deref())
     }
 
-    pub fn deleted_count(&self) -> usize {
-        self.report.as_ref().map_or(0, |report| {
-            report.rows.iter().filter(|row| row.result.is_ok()).count()
-        })
+    pub fn result_counts(&self) -> CleanupCounts {
+        let picks = self.picks();
+        picks
+            .iter()
+            .filter_map(|pick| self.result_of(pick))
+            .collect()
     }
 }
 
@@ -305,6 +311,10 @@ pub fn close_question(state: &mut State) -> bool {
         }
         _ => false,
     }
+}
+
+pub fn is_deleting(state: &State) -> bool {
+    matches!(&state.actions.dialog, Some(Dialog::Cleanup(dialog)) if dialog.phase == Phase::Deleting)
 }
 
 fn move_cursor(dialog: &mut CleanupDialog, down: bool) {

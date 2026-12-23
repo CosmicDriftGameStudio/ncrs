@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_git::{
-    ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupRow,
-    CleanupTarget, CleanupWorktree,
+    ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupResult,
+    CleanupRow, CleanupTarget, CleanupWorktree,
 };
 use ncrs_git_view::actions::{Dialog, Operation};
 use ncrs_git_view::cleanup::{CleanupDialog, CleanupMessage, Phase, Pick};
@@ -239,10 +239,12 @@ fn a_finished_deletion_reports_each_row_and_hands_the_folders_to_the_app() {
     );
     let shown = dialog(&state);
     assert_eq!(shown.phase, Phase::Done);
-    assert_eq!(shown.deleted_count(), 2);
-    assert!(shown
-        .result_of(&Pick::Branch("fix/a".to_owned()))
-        .is_some_and(Result::is_err));
+    let counts = shown.result_counts();
+    assert_eq!((counts.deleted, counts.failed), (2, 1));
+    assert!(matches!(
+        shown.result_of(&Pick::Branch("fix/a".to_owned())),
+        Some(CleanupResult::Failed(_))
+    ));
     // Enter on the finished dialog closes it.
     let _ = update(
         &mut state,
@@ -357,6 +359,13 @@ fn enter_alone_deletes_nothing_and_tab_then_enter_deletes() {
     press(&mut state, Named::Enter);
     assert_eq!(dialog(&state).phase, Phase::Deleting);
     assert_eq!(state.actions.busy, Some(Operation::Branch));
+
+    press(&mut state, Named::Escape);
+    assert_eq!(
+        dialog(&state).phase,
+        Phase::Deleting,
+        "the result is still to come"
+    );
 }
 
 #[test]

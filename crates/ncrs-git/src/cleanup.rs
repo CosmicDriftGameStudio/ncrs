@@ -161,6 +161,51 @@ pub struct CleanupRow {
     pub result: Result<(), ActionError>,
 }
 
+/// What became of one entry of the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CleanupResult<E> {
+    Deleted,
+    Failed(E),
+    /// Gone here, but its branch on the remote is still there.
+    LeftOnRemote(E),
+}
+
+impl<E> CleanupResult<E> {
+    pub fn map<F>(self, convert: impl FnOnce(E) -> F) -> CleanupResult<F> {
+        match self {
+            Self::Deleted => CleanupResult::Deleted,
+            Self::Failed(error) => CleanupResult::Failed(convert(error)),
+            Self::LeftOnRemote(error) => CleanupResult::LeftOnRemote(convert(error)),
+        }
+    }
+}
+
+/// How many entries of a clean-up ended in each way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CleanupCounts {
+    /// Gone here, those left on the remote included.
+    pub deleted: usize,
+    pub failed: usize,
+    pub left_on_remote: usize,
+}
+
+impl<E> FromIterator<CleanupResult<E>> for CleanupCounts {
+    fn from_iter<I: IntoIterator<Item = CleanupResult<E>>>(iter: I) -> Self {
+        let mut counts = Self::default();
+        for result in iter {
+            match result {
+                CleanupResult::Deleted => counts.deleted += 1,
+                CleanupResult::Failed(_) => counts.failed += 1,
+                CleanupResult::LeftOnRemote(_) => {
+                    counts.deleted += 1;
+                    counts.left_on_remote += 1;
+                }
+            }
+        }
+        counts
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CleanupReport {
     pub rows: Vec<CleanupRow>,
@@ -171,6 +216,32 @@ pub struct CleanupReport {
 impl CleanupReport {
     pub fn all_done(&self) -> bool {
         self.rows.iter().all(|row| row.result.is_ok())
+    }
+
+    /// What became of the local `branch`, its worktree `folder` and its branch on the remote
+    /// (`origin/feature`) together; `None` when the run left them alone.
+    pub fn result_of(
+        &self,
+        branch: &str,
+        folder: Option<&Path>,
+        remote: Option<&str>,
+    ) -> Option<CleanupResult<&ActionError>> {
+        let (mut seen, mut left_on_remote) = (false, None);
+        for row in &self.rows {
+            let on_remote = match &row.target {
+                CleanupTarget::Worktree(path) if folder == Some(path) => false,
+                CleanupTarget::Branch(name) if name == branch => false,
+                CleanupTarget::RemoteBranch(name) if remote == Some(name) => true,
+                _ => continue,
+            };
+            seen = true;
+            match row.result.as_ref() {
+                Ok(()) => {}
+                Err(error) if on_remote => left_on_remote = Some(error),
+                Err(error) => return Some(CleanupResult::Failed(error)),
+            }
+        }
+        seen.then(|| left_on_remote.map_or(CleanupResult::Deleted, CleanupResult::LeftOnRemote))
     }
 
     fn has_deleted_branch(&self, name: &str) -> bool {
@@ -579,5 +650,47 @@ mod tests {
             ..plan
         };
         assert_eq!(local_only.remote_branches().count(), 0);
+    }
+
+    #[test]
+    fn a_branch_that_stays_on_the_remote_is_not_reported_as_deleted() {
+        let failed = || {
+            Err(ActionError::Other {
+                git_output: "denied".to_owned(),
+            })
+        };
+        let row = |target, result| CleanupRow { target, result };
+        let report = CleanupReport {
+            rows: vec![
+                row(CleanupTarget::Worktree(PathBuf::from("/wt/one")), Ok(())),
+                row(CleanupTarget::Branch("one".to_owned()), Ok(())),
+                row(CleanupTarget::Branch("two".to_owned()), Ok(())),
+                row(CleanupTarget::Branch("three".to_owned()), failed()),
+                row(
+                    CleanupTarget::RemoteBranch("origin/one".to_owned()),
+                    failed(),
+                ),
+                row(CleanupTarget::RemoteBranch("origin/two".to_owned()), Ok(())),
+            ],
+            undo: None,
+        };
+        let one = report.result_of("one", Some(Path::new("/wt/one")), Some("origin/one"));
+        let two = report.result_of("two", None, Some("origin/two"));
+        let three = report.result_of("three", None, None);
+        assert!(matches!(one, Some(CleanupResult::LeftOnRemote(_))));
+        assert_eq!(two, Some(CleanupResult::Deleted));
+        assert!(matches!(three, Some(CleanupResult::Failed(_))));
+        assert_eq!(report.result_of("four", None, None), None);
+        assert_eq!(
+            [one, two, three]
+                .into_iter()
+                .flatten()
+                .collect::<CleanupCounts>(),
+            CleanupCounts {
+                deleted: 2,
+                failed: 1,
+                left_on_remote: 1
+            }
+        );
     }
 }

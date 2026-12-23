@@ -6,7 +6,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::Task;
-use ncrs_i18n::Msg;
 
 use crate::bulk::{BulkAction, Executed, Outcome};
 use crate::ctx::Ctx;
@@ -68,34 +67,17 @@ pub fn pump(state: &mut State, ctx: &Ctx) -> Task<Message> {
         let Some(path) = run.queue.pop_front() else {
             break;
         };
-        match state.readings.get(&path) {
-            Some(Reading::Read(summary)) => {
-                let is_worktree = summary
-                    .main_worktree
-                    .as_ref()
-                    .is_some_and(|main| main != &path);
-                run.running += 1;
-                run.results.insert(path.clone(), Outcome::Running);
-                started.push(tasks::step(
-                    run.action,
-                    path,
-                    (**summary).clone(),
-                    is_worktree,
-                    job,
-                    Arc::clone(&state.stop),
-                ));
-            }
-            other => {
-                let last_line = match other {
-                    Some(Reading::Gone) => ctx.lang.text(Msg::ReposFolderGone).to_owned(),
-                    Some(Reading::Unreadable(why)) => why.clone(),
-                    _ => String::new(),
-                };
-                let outcome = Outcome::Failed { last_line };
-                log_line(&mut run.log, ctx, &path, run.action.command(), &outcome);
-                run.results.insert(path, outcome);
-            }
-        }
+        let known = state.readings.get(&path).and_then(Reading::summary);
+        run.running += 1;
+        run.results.insert(path.clone(), Outcome::Running);
+        started.push(tasks::step(
+            run.action,
+            path,
+            known.cloned(),
+            job,
+            ctx.lang,
+            Arc::clone(&state.stop),
+        ));
     }
     Task::batch(started)
 }
@@ -112,9 +94,14 @@ fn log_line(log: &mut Log, ctx: &Ctx, path: &Path, command: &str, outcome: &Outc
 }
 
 /// One repository ended: its result, its log lines and, when it was read
-/// again, its new state. The caller pumps the queue.
+/// again, its new state. The caller pumps the queue. A repository this run did not start belongs to
+/// the run of a tab that was closed meanwhile: only its new state counts.
 pub fn finish(state: &mut State, ctx: &Ctx, path: PathBuf, executed: Executed) {
-    let Some(run) = state.run.as_mut() else {
+    if let Some(after) = executed.after.filter(|_| state.store.contains(&path)) {
+        state.readings.insert(path.clone(), after);
+    }
+    let started_here = |run: &&mut Run| run.results.get(&path) == Some(&Outcome::Running);
+    let Some(run) = state.run.as_mut().filter(started_here) else {
         return;
     };
     run.running = run.running.saturating_sub(1);
@@ -137,10 +124,7 @@ pub fn finish(state: &mut State, ctx: &Ctx, path: PathBuf, executed: Executed) {
             outcome: executed.outcome.kind(),
         });
     }
-    run.results.insert(path.clone(), executed.outcome);
-    if let Some(after) = executed.after {
-        state.readings.insert(path, after);
-    }
+    run.results.insert(path, executed.outcome);
 }
 
 /// Runs the repositories again that failed.
@@ -155,5 +139,7 @@ pub fn retry_failed(state: &mut State, ctx: &Ctx) -> Task<Message> {
         run.results.remove(&path);
         run.queue.push_back(path);
     }
+    // One that runs again is no problem yet: the list would be empty until it fails again.
+    run.only_problems = false;
     pump(state, ctx)
 }

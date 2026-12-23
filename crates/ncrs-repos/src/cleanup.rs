@@ -9,8 +9,8 @@ use std::time::SystemTime;
 
 use iced::Task;
 use ncrs_git::{
-    CleanupBranch, CleanupList, CleanupPlan, CleanupReason, CleanupReport, CleanupTarget,
-    UndoRecord, UndoSummary,
+    CleanupBranch, CleanupCounts, CleanupList, CleanupPlan, CleanupReason, CleanupReport,
+    CleanupResult, CleanupTarget, UndoRecord, UndoSummary,
 };
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::kit::{Check, Tone};
@@ -408,50 +408,22 @@ impl Cleanup {
     }
 
     /// What happened to an entry: `None` while nothing was deleted, else its
-    /// result, with the reason git gave when it failed.
-    pub fn result_of(&self, item: &Item) -> Option<Result<(), String>> {
-        let outcome = self.reports.get(&item.pick.repo)?;
-        let report = match outcome {
-            Ok(report) => report,
-            Err(reason) => return Some(Err(reason.clone())),
-        };
-        let targets: Vec<CleanupTarget> = match &item.pick.offer {
-            Offer::Worktree(path) => vec![
-                CleanupTarget::Worktree(path.clone()),
-                CleanupTarget::Branch(item.name.clone()),
-            ],
-            Offer::Branch(name) => vec![CleanupTarget::Branch(name.clone())],
-        };
-        let mut seen = false;
-        for row in report
-            .rows
-            .iter()
-            .filter(|row| targets.contains(&row.target))
-        {
-            seen = true;
-            if let Err(error) = &row.result {
-                return Some(Err(crate::bulk::error_line(error)));
-            }
+    /// result, with the reason git gave when something of it stayed.
+    pub fn result_of(&self, item: &Item) -> Option<CleanupResult<String>> {
+        match self.reports.get(&item.pick.repo)? {
+            Ok(report) => report
+                .result_of(&item.name, item.folder.as_deref(), item.remote.as_deref())
+                .map(|result| result.map(crate::bulk::error_line)),
+            Err(reason) => Some(CleanupResult::Failed(reason.clone())),
         }
-        seen.then_some(Ok(()))
     }
 
-    /// How many entries were deleted.
-    pub fn deleted_count(&self) -> usize {
-        self.offering()
+    pub fn result_counts(&self) -> CleanupCounts {
+        let items = self
+            .offering()
             .into_iter()
-            .flat_map(|repo| self.items(repo))
-            .filter(|item| matches!(self.result_of(item), Some(Ok(()))))
-            .count()
-    }
-
-    /// How many entries the deleting could not delete.
-    pub fn failed_count(&self) -> usize {
-        self.offering()
-            .into_iter()
-            .flat_map(|repo| self.items(repo))
-            .filter(|item| matches!(self.result_of(item), Some(Err(_))))
-            .count()
+            .flat_map(|repo| self.items(repo));
+        items.filter_map(|item| self.result_of(&item)).collect()
     }
 }
 
@@ -675,7 +647,15 @@ fn undone(
                     }
                 }
                 cleanup.undos.retain(|(root, _)| *root != path);
-                cleanup.reports.remove(&path);
+                // The branches are back, so nothing is missing on the server either. A worktree
+                // folder is not, and what failed has failed.
+                if let Some(Ok(report)) = cleanup.reports.get_mut(&path) {
+                    report.rows.retain(|row| match &row.target {
+                        CleanupTarget::Worktree(_) => true,
+                        CleanupTarget::Branch(_) => row.result.is_err(),
+                        CleanupTarget::RemoteBranch(_) => false,
+                    });
+                }
                 actions.push(Action::RepoChanged(path.clone()));
                 touched.push(path);
             }

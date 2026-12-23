@@ -157,6 +157,10 @@ pub enum Outcome {
         behind: u32,
     },
     AlreadyCurrent,
+    /// Fetched only: this many commits wait to be pulled.
+    Behind {
+        behind: u32,
+    },
     /// A push went through; `ahead` commits (0 for a branch that had no upstream).
     Pushed {
         ahead: u32,
@@ -165,6 +169,8 @@ pub enum Outcome {
         from: String,
         to: String,
         behind: u32,
+        /// The commits the branch was behind are in it now.
+        pulled: bool,
     },
     Skipped(SkipReason),
     /// No login for this remote: nothing was asked.
@@ -180,9 +186,10 @@ impl Outcome {
     pub fn kind(&self) -> RunOutcome {
         match self {
             Self::Running => RunOutcome::Running,
-            Self::Updated { .. } | Self::Switched { .. } | Self::Pushed { .. } => {
-                RunOutcome::Updated
-            }
+            Self::Updated { .. }
+            | Self::Behind { .. }
+            | Self::Switched { .. }
+            | Self::Pushed { .. } => RunOutcome::Updated,
             Self::AlreadyCurrent => RunOutcome::AlreadyCurrent,
             Self::Skipped(_) => RunOutcome::Skipped,
             Self::NoAccess { .. } | Self::Failed { .. } => RunOutcome::Failed,
@@ -343,7 +350,10 @@ pub fn execute(
                     command: "git fetch --prune --all".to_owned(),
                     result: error_line(&error),
                 });
-                return finish(outcome_of_error(&error), ran);
+                return Executed {
+                    after: switched.is_some().then(|| summary::read(path, stop)),
+                    ..finish(outcome_of_error(&error), ran)
+                };
             }
         }
     }
@@ -352,8 +362,8 @@ pub fn execute(
     let outcome = match action {
         // A push never gets here: it returned above.
         BulkAction::Fetch | BulkAction::Push => {
-            if behind_now > before.behind {
-                Outcome::Updated { behind: behind_now }
+            if behind_now > 0 {
+                Outcome::Behind { behind: behind_now }
             } else {
                 Outcome::AlreadyCurrent
             }
@@ -363,6 +373,7 @@ pub fn execute(
                 from,
                 to,
                 behind: behind_now,
+                pulled: false,
             },
             None => Outcome::AlreadyCurrent,
         },
@@ -377,6 +388,7 @@ pub fn execute(
                         from,
                         to,
                         behind: 0,
+                        pulled: true,
                     })
                 }
                 Plan::Run => pull(&git, known.behind, switched, &mut ran),
@@ -406,7 +418,12 @@ fn pull(git: &Git, behind: u32, switched: Option<(String, String)>, ran: &mut Ve
                 result: format!("\u{2193}{behind}"),
             });
             match switched {
-                Some((from, to)) => Outcome::Switched { from, to, behind },
+                Some((from, to)) => Outcome::Switched {
+                    from,
+                    to,
+                    behind,
+                    pulled: true,
+                },
                 None => Outcome::Updated { behind },
             }
         }

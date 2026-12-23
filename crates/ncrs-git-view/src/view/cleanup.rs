@@ -5,12 +5,15 @@ use std::path::Path;
 
 use iced::widget::{column, container, scrollable};
 use iced::{Element, Length, Padding};
-use ncrs_git::{CleanupBranch, CleanupReason, KeepReason};
+use ncrs_git::{
+    ActionError, CleanupBranch, CleanupCounts, CleanupReason, CleanupResult, KeepReason,
+};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::check_rows::{check_row, worktree_detail, CheckRow, RowOutcome};
 use ncrs_ui_kit::cleanup_question::{cleanup_question, CleanupNumbers};
 use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::frame::{DialogSize, Frame};
+use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::kit::{button, dim, enter_button, error_line, labelled_checkbox, Check, Tone};
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
 use ncrs_ui_kit::theme::spacing;
@@ -79,13 +82,38 @@ fn folder_name(path: &Path) -> String {
 }
 
 fn outcome(dialog: &CleanupDialog, pick: &Pick, ctx: ViewCtx<'_>) -> Option<RowOutcome> {
-    Some(match dialog.result_of(pick)? {
-        Ok(()) => RowOutcome::Done(ctx.lang.text(Msg::ReposCleanupRowDeleted).to_owned()),
-        Err(reason) => RowOutcome::Failed(fill_template(
-            ctx.lang.text(Msg::GitCleanupRowFailed),
+    let failed = |says: Msg, reason: &ActionError| {
+        RowOutcome::Failed(fill_template(
+            ctx.lang.text(says),
             &[("{reason}", &reason.to_string())],
-        )),
+        ))
+    };
+    Some(match dialog.result_of(pick)? {
+        CleanupResult::Deleted => {
+            RowOutcome::Done(ctx.lang.text(Msg::ReposCleanupRowDeleted).to_owned())
+        }
+        CleanupResult::Failed(reason) => failed(Msg::GitCleanupRowFailed, reason),
+        CleanupResult::LeftOnRemote(reason) => failed(Msg::GitCleanupRowLeftOnServer, reason),
     })
+}
+
+/// "3 deleted · 1 still on the server · 1 failed".
+fn result_line(counts: CleanupCounts, lang: Language) -> String {
+    let counted = |says: Msg, count: usize| {
+        fill_template(lang.text(says), &[("{count}", &count.to_string())])
+    };
+    let mut parts = vec![counted(Msg::ReposCleanupDeleted, counts.deleted)];
+    if counts.left_on_remote > 0 {
+        parts.push(counted(Msg::GitCleanupLeftOnServer, counts.left_on_remote));
+    }
+    if counts.failed > 0 {
+        parts.push(format!(
+            "{} {}",
+            counts.failed,
+            RunOutcome::Failed.label(lang)
+        ));
+    }
+    parts.join(" \u{b7} ")
 }
 
 fn item_row<'a>(
@@ -255,10 +283,7 @@ pub fn cleanup_dialog<'a>(
     let header = match dialog.phase {
         Phase::Fetching => lang.text(Msg::GitViewCleanupFetching).to_owned(),
         Phase::Deleting => lang.text(Msg::GitViewCleanupDeleting).to_owned(),
-        Phase::Done => fill_template(
-            lang.text(Msg::ReposCleanupDeleted),
-            &[("{count}", &dialog.deleted_count().to_string())],
-        ),
+        Phase::Done => result_line(dialog.result_counts(), lang),
         Phase::Ready | Phase::Asking(_) if dialog.list.cleanable_count() == 0 => {
             lang.text(Msg::GitViewCleanupNothing).to_owned()
         }
@@ -308,7 +333,7 @@ pub fn cleanup_dialog<'a>(
         _ => vec![
             button(
                 lang.text(Msg::GitViewDialogCancel),
-                Some(Message::CloseDialog),
+                (dialog.phase != Phase::Deleting).then_some(Message::CloseDialog),
                 Tone::Secondary,
                 palette,
             ),
@@ -325,7 +350,7 @@ pub fn cleanup_dialog<'a>(
         ],
     };
     let title = fill_template(lang.text(Msg::GitViewCleanupTitle), &[("{name}", name)]);
-    Frame::new(
+    let frame = Frame::new(
         &title,
         content,
         DialogSize::Large,
@@ -333,7 +358,9 @@ pub fn cleanup_dialog<'a>(
         lang,
         palette,
     )
-    .buttons(buttons)
-    .on_close(Message::CloseDialog)
-    .into_element()
+    .buttons(buttons);
+    if dialog.phase == Phase::Deleting {
+        return frame.into_element();
+    }
+    frame.on_close(Message::CloseDialog).into_element()
 }

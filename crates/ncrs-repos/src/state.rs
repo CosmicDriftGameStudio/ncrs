@@ -4,6 +4,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use ncrs_git::RepoSummary;
 use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::page::keys::KeyMode;
 use ncrs_ui_kit::page::list_model::Stop;
@@ -18,7 +19,7 @@ use crate::credential::Credential;
 use crate::log::Log;
 use crate::message::Message;
 use crate::panes::{tab_stops, Area, Split};
-use crate::rows::{self, Group, GroupKey, RepoStop, Row, RowKind, Shape};
+use crate::rows::{self, is_hidden_worktree, Group, GroupKey, RepoStop, Row, RowKind, Shape};
 use crate::store::Store;
 use crate::summary::Reading;
 
@@ -154,6 +155,8 @@ pub struct State {
     pub refreshed_at: Option<SystemTime>,
     pub run: Option<Run>,
     pub failure: Option<String>,
+    /// What was wrong with the folder the person just picked, until the next thing they do.
+    pub notice: Option<String>,
     pub clone: Option<crate::clone::CloneDraft>,
     /// The job number of this tab: the login questions of its pushes come back with it.
     pub job: u64,
@@ -194,6 +197,7 @@ impl State {
             refreshed_at: None,
             run: None,
             failure: None,
+            notice: None,
             clone: None,
             job: ncrs_git::askpass::next_job(),
             credential: None,
@@ -255,7 +259,7 @@ impl State {
     }
 
     pub fn failure(&self) -> Option<&str> {
-        self.failure.as_deref()
+        self.failure.as_deref().or(self.notice.as_deref())
     }
 
     pub fn menu_open(&self) -> bool {
@@ -365,10 +369,19 @@ impl State {
     /// The marked repositories, worktrees left out, in path order; also those the filter or a
     /// folded group hides.
     pub fn marked_repos(&self) -> Vec<PathBuf> {
-        let entries = self.store.repos.iter().map(|entry| entry.path.clone());
-        let mut marked: Vec<PathBuf> = entries.filter(|path| self.is_marked(path)).collect();
+        let mut marked = self.own_rows(|path| self.is_marked(path));
         marked.sort();
         marked
+    }
+
+    /// The listed repositories `wanted` takes, in the order of the list; a worktree that hangs
+    /// below its repository is none of them.
+    fn own_rows(&self, wanted: impl Fn(&Path) -> bool) -> Vec<PathBuf> {
+        let listed = self.store.repos.iter().map(|entry| &entry.path);
+        listed
+            .filter(|path| wanted(path) && !is_hidden_worktree(path, &self.store, &self.readings))
+            .cloned()
+            .collect()
     }
 
     /// What a bulk action would run on: the marked repos, else the favourites,
@@ -378,7 +391,7 @@ impl State {
         if !marked.is_empty() {
             return (Scope::Marked(marked.len()), marked);
         }
-        let favourites = self.store.favourites();
+        let favourites = self.own_rows(|path| self.store.is_favourite(path));
         if !favourites.is_empty() {
             return (Scope::Favourites(favourites.len()), favourites);
         }
@@ -418,12 +431,16 @@ impl State {
 
     /// Repos behind their remote, repos with local changes, for the summary line.
     pub fn counts(&self) -> (usize, usize, usize) {
-        let summaries = self.readings.values().filter_map(Reading::summary);
-        let (mut changed, mut behind) = (0, 0);
-        for summary in summaries {
-            changed += usize::from(summary.changed > 0);
-            behind += usize::from(summary.behind > 0);
-        }
-        (self.store.repos.len(), changed, behind)
+        let repos = self.own_rows(|_| true);
+        let read = |path: &PathBuf| self.reading(path).and_then(Reading::summary);
+        let summaries: Vec<_> = repos.iter().filter_map(read).collect();
+        let count = |found: fn(&RepoSummary) -> bool| {
+            summaries.iter().filter(|summary| found(summary)).count()
+        };
+        (
+            repos.len(),
+            count(|summary| summary.changed > 0),
+            count(|summary| summary.behind > 0),
+        )
     }
 }

@@ -60,6 +60,19 @@ async fn enter_shows_the_git_tab_of_the_repository_under_the_cursor() {
 }
 
 #[tokio::test]
+async fn a_worktree_deleted_in_the_git_tab_leaves_the_list_of_the_closed_tab() {
+    let config = tempfile::tempdir().unwrap();
+    let mut app = App::with_fixed_panels();
+    app.config_path = Some(config.path().join("config.toml"));
+    let file = app.repos_file().unwrap();
+    let folder = config.path().join("feature-wt");
+    ncrs_repos::Store::learn_in(&file, folder.clone());
+    assert!(ncrs_repos::Store::read(&file).unwrap().contains(&folder));
+    drop(app.worktree_removed(folder.clone()));
+    assert!(!ncrs_repos::Store::read(&file).unwrap().contains(&folder));
+}
+
+#[tokio::test]
 async fn the_search_of_the_settings_does_not_stop_the_one_of_the_opened_tab() {
     let mut app = App::with_fixed_panels();
     app.repos_settings.sources = vec![app.home.join("code")];

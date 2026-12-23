@@ -12,11 +12,27 @@ pub fn outcome_text(outcome: &Outcome, lang: Language) -> String {
         Outcome::Running => lang.text(Msg::ReposResultRunning).to_owned(),
         Outcome::Updated { behind } => number(Msg::ReposResultUpdated, &behind.to_string()),
         Outcome::AlreadyCurrent => lang.text(Msg::ReposResultCurrent).to_owned(),
+        Outcome::Behind { behind } => number(Msg::ReposResultBehind, &behind.to_string()),
         Outcome::Pushed { ahead } => number(Msg::ReposResultPushed, &ahead.to_string()),
-        Outcome::Switched { from, to, behind } => fill_template(
-            lang.text(Msg::ReposResultSwitched),
-            &[("{from}", from), ("{to}", to), ("{n}", &behind.to_string())],
-        ),
+        Outcome::Switched {
+            from,
+            to,
+            behind,
+            pulled,
+        } => {
+            if *behind == 0 {
+                return format!("{from} → {to}");
+            }
+            let says = if *pulled {
+                Msg::ReposResultSwitched
+            } else {
+                Msg::ReposResultSwitchedBehind
+            };
+            fill_template(
+                lang.text(says),
+                &[("{from}", from), ("{to}", to), ("{n}", &behind.to_string())],
+            )
+        }
         Outcome::Skipped(SkipReason::Worktree) => lang.text(Msg::ReposResultWorktree).to_owned(),
         Outcome::Skipped(SkipReason::LocalChanges(count)) => {
             number(Msg::ReposResultLocalChanges, &count.to_string())
@@ -65,6 +81,24 @@ pub fn store_error_text(error: &StoreError, lang: Language) -> String {
 mod tests {
     use super::*;
 
+    fn switched(behind: u32, pulled: bool) -> Outcome {
+        Outcome::Switched {
+            from: "dev".to_owned(),
+            to: "main".to_owned(),
+            behind,
+            pulled,
+        }
+    }
+
+    #[test]
+    fn commits_are_taken_over_only_where_they_were_pulled() {
+        let says = |outcome: &Outcome| outcome_text(outcome, Language::English);
+        assert_eq!(says(&Outcome::Behind { behind: 3 }), "3 behind");
+        assert_eq!(says(&switched(3, false)), "dev → main, 3 behind");
+        assert_eq!(says(&switched(3, true)), "dev → main, 3 commits taken over");
+        assert_eq!(says(&switched(0, true)), "dev → main");
+    }
+
     #[test]
     fn every_result_has_words_in_both_languages() {
         let outcomes = [
@@ -72,11 +106,10 @@ mod tests {
             Outcome::Updated { behind: 3 },
             Outcome::AlreadyCurrent,
             Outcome::Pushed { ahead: 2 },
-            Outcome::Switched {
-                from: "dev".to_owned(),
-                to: "main".to_owned(),
-                behind: 2,
-            },
+            Outcome::Behind { behind: 3 },
+            switched(2, true),
+            switched(2, false),
+            switched(0, true),
             Outcome::Skipped(SkipReason::Worktree),
             Outcome::Skipped(SkipReason::LocalChanges(4)),
             Outcome::Skipped(SkipReason::DetachedHead),
