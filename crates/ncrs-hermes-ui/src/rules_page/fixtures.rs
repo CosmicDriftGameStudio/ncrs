@@ -1,20 +1,10 @@
 use super::*;
-use ncrs_index::{Index, Rule, RuleConditions, RuleId, RuleOrigin, TargetId};
+use ncrs_index::{Rule, RuleConditions, RuleId, RuleOrigin, TargetId};
 use std::collections::BTreeSet;
 
 /// The `n`th id (from 1) an index hands out.
 pub fn rule_id(n: usize) -> RuleId {
-    let dir = tempfile::TempDir::new().unwrap();
-    let mut index = Index::create_plain(&dir.path().join("index.db")).unwrap();
-    let spec = spec(RuleConditions::all_of(vec![Condition::new(
-        ConditionKind::Word,
-        "rent",
-    )]));
-    let mut last = None;
-    for _ in 0..n {
-        last = Some(index.create_rule(&spec).unwrap());
-    }
-    last.unwrap()
+    RuleId::from_number(i64::try_from(n).unwrap())
 }
 
 pub fn spec(conditions: RuleConditions) -> RuleSpec {

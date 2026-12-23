@@ -20,7 +20,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use chrono::NaiveDate;
-use ncrs_index::{Amount, Currency, RuleConditions};
+use ncrs_index::{Amount, Currency, RuleConditions, RuleOrigin, TargetId};
 
 use super::*;
 
@@ -72,28 +72,19 @@ fn spec(pattern: &str) -> RuleSpec {
     }
 }
 
-/// Rule ids are only handed out by the index.
-/// The conditions are put in after the index has stored a placeholder, so
-/// a test can plan with a regex the index would refuse.
+/// The rules as an index would list them, without asking it whether the
+/// conditions are valid, so a test can plan with a regex it would refuse.
 fn rules_from(specs: &[RuleSpec]) -> Vec<Rule> {
-    let dir = tempfile::TempDir::new().unwrap();
-    let mut index = ncrs_index::Index::create_plain(&dir.path().join("index.db")).unwrap();
-    for spec in specs {
-        index
-            .create_rule(&RuleSpec {
-                conditions: RuleConditions::all_of(vec![Condition::new(
-                    ConditionKind::Word,
-                    "placeholder",
-                )]),
-                ..spec.clone()
-            })
-            .unwrap();
-    }
-    let mut rules = index.rules().unwrap();
-    for (rule, spec) in rules.iter_mut().zip(specs) {
-        rule.spec = spec.clone();
-    }
-    rules
+    (1..)
+        .zip(specs)
+        .map(|(number, spec)| Rule {
+            id: RuleId::from_number(number),
+            position: number,
+            origin: RuleOrigin::Hand,
+            target: TargetId::main(),
+            spec: spec.clone(),
+        })
+        .collect()
 }
 
 const TEXT: &str = "Company A Ltd\nInvoice 4711\nDate: 01.03.2026\nTotal: 1.234,56 €\nthank you";

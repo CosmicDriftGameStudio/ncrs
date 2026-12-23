@@ -211,6 +211,38 @@ use self::update::refusal_for;
 #[cfg(test)]
 use self::update::remote_refusal;
 
+/// What the app waits for on its own. Apps built for tests use [`Delays::NONE`].
+#[derive(Debug, Clone, Copy)]
+struct Delays {
+    /// How long a confirmation stays in the status bar.
+    notice: std::time::Duration,
+    /// The quiet time after the last change before the session is written, so a
+    /// resize drag or a quick walk through folders writes once.
+    session_save: std::time::Duration,
+    /// Whether the system reports changes in the folders of the panels. The end-to-end tests
+    /// restart every subscription after each message, and macOS takes its time for a watch.
+    folder_watch: bool,
+}
+
+impl Default for Delays {
+    fn default() -> Self {
+        Self {
+            notice: std::time::Duration::from_secs(3),
+            session_save: std::time::Duration::from_secs(2),
+            folder_watch: true,
+        }
+    }
+}
+
+#[cfg(test)]
+impl Delays {
+    const NONE: Self = Self {
+        notice: std::time::Duration::ZERO,
+        session_save: std::time::Duration::ZERO,
+        folder_watch: false,
+    };
+}
+
 /// The routing state, shared with the keyboard subscription.
 ///
 /// A newtype rather than a bare `Arc<Mutex<..>>`, because a subscription's
@@ -386,6 +418,7 @@ pub struct App {
     session_scheduled: SessionState,
     /// Identifies the newest scheduled write; an older timer finds it moved on.
     session_save_generation: u64,
+    delays: Delays,
     /// Shared with the background writes so none lands after the one at quit.
     session_writes: Arc<WriteOrder>,
     /// The pointer and the Option tap, fed by the raw event subscription.

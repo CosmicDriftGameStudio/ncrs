@@ -369,6 +369,7 @@ fn environment_in(dir: &TempDir, store: Arc<dyn KeyStore + Send + Sync>) -> Envi
 
 async fn started_in(environment: Environment) -> App {
     let (mut app, start) = App::restored(environment, SessionState::default());
+    app.delays = Delays::NONE;
     settle_task(&mut app, start).await;
     app
 }

@@ -1,20 +1,21 @@
 use super::*;
-use ncrs_index::{DocumentFields, Index};
+use ncrs_index::DocumentFields;
 
 pub const THIS_YEAR: i32 = 2026;
 
-/// Ids come from a real index: only the index hands them out.
+/// What an index lists after saving these two: numbered as saved, ordered by
+/// name.
 pub fn stored_queries() -> Vec<SavedQuery> {
-    let dir = tempfile::TempDir::new().unwrap();
-    let mut index = Index::create_plain(&dir.path().join("index.db")).unwrap();
-    for (name, year) in [("Company A 2024", 2024), ("Taxes 2023", 2023)] {
-        let spec = QuerySpec {
-            year: Some(year),
-            ..QuerySpec::default()
-        };
-        index.save_query(name, &spec).unwrap();
-    }
-    index.saved_queries().unwrap()
+    [(1, "Company A 2024", 2024), (2, "Taxes 2023", 2023)]
+        .map(|(number, name, year)| SavedQuery {
+            id: SavedQueryId::from_number(number),
+            name: name.to_owned(),
+            spec: QuerySpec {
+                year: Some(year),
+                ..QuerySpec::default()
+            },
+        })
+        .into()
 }
 
 pub fn hit(name: &str, missing: bool) -> QueryHit {

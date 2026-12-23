@@ -43,7 +43,9 @@ fn started_in(base: &Path) -> App {
         },
         ..SessionState::default()
     };
-    App::restored(Environment::isolated(), saved).0
+    let mut app = App::restored(Environment::isolated(), saved).0;
+    app.delays = Delays::NONE;
+    app
 }
 
 fn cursor_name(app: &App) -> String {

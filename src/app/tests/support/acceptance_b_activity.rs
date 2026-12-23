@@ -16,22 +16,8 @@ fn utc_seconds(month: u32, day: u32, hour: u32, minute: u32) -> i64 {
 
 /// The rule ids an index hands out, one per rule of the board.
 pub(in crate::app) fn rule_ids(count: usize) -> Vec<ncrs_index::RuleId> {
-    use ncrs_index::{Condition, ConditionKind, Index, RuleConditions, RuleSpec};
-    let folder = tempfile::TempDir::new().expect("a scratch folder");
-    let mut index = Index::create_plain(&folder.path().join("index.db")).expect("an index");
-    let spec = RuleSpec {
-        name: Some("probe".to_owned()),
-        conditions: RuleConditions::all_of(vec![Condition::new(ConditionKind::Word, "probe")]),
-        extract_number: None,
-        extract_date: None,
-        extract_amount: None,
-        kind: None,
-        tags: std::collections::BTreeSet::new(),
-        filing_pattern: "{year}/{sender}".to_owned(),
-        confirmed: true,
-        enabled: true,
-    };
-    std::iter::repeat_with(|| index.create_rule(&spec).expect("a rule"))
+    (1..)
+        .map(ncrs_index::RuleId::from_number)
         .take(count)
         .collect()
 }

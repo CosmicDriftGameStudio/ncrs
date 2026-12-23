@@ -41,6 +41,8 @@ test-support = ["ncrs-ai/testing"]
 
 [dev-dependencies]
 ncrs-ai = { path = "../ncrs-ai", version = "0.0.0", features = ["testing"] }
+# A plain index is migrated once per test program and copied after that.
+ncrs-index = { path = "../ncrs-index", version = "0.0.0", features = ["test-support"] }
 # The guard that stops a test from reaching the user's config, index or keychain.
 ncrs-fs = { path = "../ncrs-fs", version = "0.0.0", features = ["test-support"] }
 

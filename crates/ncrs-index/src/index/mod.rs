@@ -43,7 +43,32 @@ impl Index {
     }
 
     pub fn create_plain(db_path: &Path) -> Result<Self, IndexError> {
-        Self::create_plain_with_migrations(db_path, MIGRATIONS)
+        #[cfg(any(test, feature = "test-support"))]
+        static MIGRATED: std::sync::OnceLock<Vec<u8>> = std::sync::OnceLock::new();
+        #[cfg(any(test, feature = "test-support"))]
+        if let Some(migrated) = MIGRATED.get() {
+            return Self::create_plain_from(db_path, migrated);
+        }
+        let index = Self::create_plain_with_migrations(db_path, MIGRATIONS)?;
+        #[cfg(any(test, feature = "test-support"))]
+        let _raced = MIGRATED.set(std::fs::read(db_path).map_err(IndexError::Io)?);
+        Ok(index)
+    }
+
+    /// Test builds migrate once per process and copy that file for every later index: nothing in
+    /// a fresh file has to differ from one index to the next.
+    #[cfg(any(test, feature = "test-support"))]
+    fn create_plain_from(db_path: &Path, migrated: &[u8]) -> Result<Self, IndexError> {
+        require_no_file(db_path)?;
+        std::fs::write(db_path, migrated).map_err(IndexError::Io)?;
+        let mut conn = open_connection(db_path)?;
+        overwrite_deleted_pages(&conn)?;
+        run_migrations(&mut conn, MIGRATIONS)?;
+        Ok(Self {
+            conn,
+            encrypted: false,
+            kinds: Arc::default(),
+        })
     }
 
     /// Whether the file at `db_path` is an unencrypted index, judged by its

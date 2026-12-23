@@ -32,7 +32,7 @@ mod ui_tests {
     use ncrs_hermes_ui::{dialogs, page_content, Hermes, HermesPage, Message, ViewCtx};
     use ncrs_i18n::Language;
     use ncrs_index::{
-        Condition, ConditionKind, Field, Index, Rule, RuleConditions, RuleId, RuleOrigin, RuleSpec,
+        Condition, ConditionKind, Field, Rule, RuleConditions, RuleId, RuleOrigin, RuleSpec,
         TargetId,
     };
     use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource, SortTarget};
@@ -97,12 +97,7 @@ mod ui_tests {
 
     /// The ids an index hands out, one per rule.
     fn rule_ids(count: usize) -> Vec<RuleId> {
-        let dir = tempfile::TempDir::new().unwrap();
-        let mut index = Index::create_plain(&dir.path().join("index.db")).unwrap();
-        let spec = rule_spec("probe", "probe");
-        std::iter::repeat_with(|| index.create_rule(&spec).unwrap())
-            .take(count)
-            .collect()
+        (1..).map(RuleId::from_number).take(count).collect()
     }
 
     fn rule_spec(name: &str, word: &str) -> RuleSpec {
