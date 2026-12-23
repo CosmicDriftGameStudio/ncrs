@@ -361,6 +361,7 @@ async fn no_command_reaches_the_file_hidden_by_the_trash() {
         )
     };
     let before = seen(&app);
+    assert!(app.function_key_dimmed()[4], "F5 is faint");
     let refused = app.commands_the_panel_refuses();
     for command in ncrs_config::commands::all() {
         let action = command.action;
