@@ -12,13 +12,14 @@ use ncrs_ui_kit::splitter::{Resized, SplitMessage};
 #[path = "tests_pictures.rs"]
 mod pictures;
 
+use crate::history::Sample;
 use crate::state::MenuEntry;
 use crate::*;
 use pictures::{drive, opened, recorded, NOW};
 
 const WINDOW: Size = Size::new(1200.0, 780.0);
 
-pub(in crate::tests) fn ctx() -> Ctx {
+pub fn ctx() -> Ctx {
     Ctx {
         window_size: WINDOW,
         pointer: Point::new(300.0, 300.0),
@@ -318,7 +319,96 @@ fn the_previous_peak_lies_in_an_earlier_busy_stretch() {
     send(&mut state, MonitorMessage::PreviousPeak);
     let first = state.looking().at.expect("a peak");
     send(&mut state, MonitorMessage::PreviousPeak);
-    assert!(state.looking().at.is_some_and(|at| at < first));
+    let second = state.looking().at.expect("a peak");
+    assert!(second < first);
+    assert_ne!(
+        pictures::build_of(NOW - first),
+        pictures::build_of(NOW - second),
+        "both peaks lie in one busy stretch"
+    );
+}
+
+/// Samples every two seconds in each of `stretches`, given as `from`, `to` and CPU use.
+fn measured(stretches: &[(u64, u64, f32)], pressure: Option<f32>) -> Recording {
+    let mut recording = Recording {
+        latest: recorded().latest,
+        ..Recording::default()
+    };
+    for &(from, to, cpu) in stretches {
+        for at in (from..=to).step_by(2) {
+            let sample = Sample {
+                at,
+                cpu,
+                pressure,
+                ..Sample::default()
+            };
+            recording.history.push(sample, &[]);
+        }
+    }
+    recording
+}
+
+#[test]
+fn a_flat_full_load_is_one_stretch_for_the_previous_peak() {
+    let mut state = page();
+    let stretches = [
+        (NOW - 900, NOW - 700, 100.0),
+        (NOW - 698, NOW - 402, 5.0),
+        (NOW - 400, NOW - 2, 100.0),
+    ];
+    state.show_recording(measured(&stretches, None), &ctx());
+    send(&mut state, MonitorMessage::PreviousPeak);
+    assert_eq!(state.looking().at, Some(NOW - 2));
+    send(&mut state, MonitorMessage::PreviousPeak);
+    assert_eq!(state.looking().at, Some(NOW - 700));
+}
+
+#[test]
+fn a_gap_keeps_the_pressure_graph_and_claims_nothing_about_it() {
+    let mut state = page();
+    let stretches = [(NOW - 400, NOW - 300, 5.0), (NOW - 100, NOW, 5.0)];
+    state.show_recording(measured(&stretches, Some(30.0)), &ctx());
+    assert_eq!(state.head.pressure_raised, Some(false));
+    send(
+        &mut state,
+        MonitorMessage::LookAt {
+            at: NOW - 200,
+            sort: None,
+        },
+    );
+    let value = state
+        .head
+        .pressure
+        .as_ref()
+        .map(|(value, _)| value.as_str());
+    assert_eq!(value, Some("\u{2013}"));
+    assert_eq!(state.head.pressure_raised, None);
+}
+
+#[test]
+fn a_moment_before_the_graphs_has_no_cursor_on_them() {
+    let mut state = page();
+    send(&mut state, MonitorMessage::SetSpan(Span::Day));
+    let sort = None;
+    send(&mut state, MonitorMessage::LookAt { at: NOW - 60, sort });
+    send(&mut state, MonitorMessage::SetSpan(Span::TenMinutes));
+    assert!(state.head.cpu.cursor.is_some());
+    send(&mut state, MonitorMessage::SetSpan(Span::Day));
+    let at = NOW - 5 * 3600;
+    send(&mut state, MonitorMessage::LookAt { at, sort });
+    assert!(state.head.cpu.cursor.is_some());
+    send(&mut state, MonitorMessage::SetSpan(Span::TenMinutes));
+    assert!(state.head.cpu.cursor.is_none());
+}
+
+#[test]
+fn a_click_into_a_graph_keeps_the_row_chosen_by_hand() {
+    let mut state = page();
+    send(&mut state, MonitorMessage::Move(2));
+    let chosen = state.selected.clone();
+    let sort = Some(state.looking().sort);
+    send(&mut state, MonitorMessage::LookAt { at: NOW - 60, sort });
+    assert_eq!(state.selected, chosen);
 }
 
 #[test]
@@ -441,24 +531,29 @@ fn a_handle_stays_in_its_bounds_and_a_double_click_sets_it_back() {
 fn tab_walks_over_the_drives_and_every_handle_and_arrows_move_the_handle() {
     let mut state = page();
     let stops = |on: &State| (on.drive_list_has_focus(), on.bar_focus());
-    for expected in [
-        (true, None),
-        (false, Some(Split::Side)),
-        (false, Some(Split::Top)),
-        (false, Some(Split::Detail)),
-        (false, None),
-    ] {
+    // The App Store build draws neither list nor detail, so only the top handle.
+    let (bars, last): (&[Split], Split) = if cfg!(feature = "sandbox") {
+        (&[Split::Top], Split::Top)
+    } else {
+        (&[Split::Side, Split::Top, Split::Detail], Split::Detail)
+    };
+    let handles = bars.iter().map(|&split| (false, Some(split)));
+    for expected in [(true, None)]
+        .into_iter()
+        .chain(handles)
+        .chain([(false, None)])
+    {
         press(&mut state, Named::Tab, Modifiers::empty());
         assert_eq!(stops(&state), expected);
     }
     press(&mut state, Named::Tab, Modifiers::SHIFT);
-    assert_eq!(stops(&state), (false, Some(Split::Detail)));
+    assert_eq!(stops(&state), (false, Some(last)));
     assert!(matches!(
         press(&mut state, Named::ArrowUp, Modifiers::empty()),
         Some(Action::PaneResized(Resized {
-            id: Split::Detail,
+            id,
             size: Some(_)
-        }))
+        })) if id == last
     ));
     press(&mut state, Named::Escape, Modifiers::empty());
     assert_eq!(state.bar_focus(), None);

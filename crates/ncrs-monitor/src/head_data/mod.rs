@@ -150,7 +150,8 @@ pub struct HeadData {
     pub memory_peak: Option<String>,
     /// Value and graph; none where the system reports no pressure.
     pub pressure: Option<(String, Graph)>,
-    pub pressure_raised: bool,
+    /// `None` without a reading at the moment looked at, so nothing is claimed about it.
+    pub pressure_raised: Option<bool>,
     pub network: Graph,
     pub received: String,
     pub sent: String,
@@ -403,10 +404,14 @@ impl Sheet<'_> {
                 format!("{}  {text}", wording::clock(at, false))
             })
             .collect();
-        let cursor = self.looking.at.map(|at| Cursor {
-            at: share_of(frame.window, at),
-            text: wording::clock(at, self.looking.span != Span::Day),
-        });
+        let cursor = self
+            .looking
+            .at
+            .filter(|at| *at >= frame.window.from)
+            .map(|at| Cursor {
+                at: share_of(frame.window, at),
+                text: wording::clock(at, self.looking.span != Span::Day),
+            });
         Graph {
             window: Some(frame.window),
             up,
@@ -757,11 +762,14 @@ impl HeadData {
                     &[("{size}", &wording::memory(seen.swap, lang))],
                 )
             }),
-            pressure: sample.and_then(|seen| {
-                let value = percent_or_dash(Some(seen.pressure?));
-                Some((value, sheet.pressure_graph(room.side)))
-            }),
-            pressure_raised: sample.is_some_and(|seen| seen.pressure_raised),
+            pressure: recording
+                .history
+                .peak(Metric::Pressure, looking.window(now))
+                .map(|_| {
+                    let value = percent_or_dash(sample.and_then(|seen| seen.pressure));
+                    (value, sheet.pressure_graph(room.side))
+                }),
+            pressure_raised: sample.and_then(|seen| seen.pressure.map(|_| seen.pressure_raised)),
             network: sheet.network_graph(room.side, facts.bits),
             received: rate(sample.map(|seen| seen.received), facts.bits),
             sent: rate(sample.map(|seen| seen.sent), facts.bits),

@@ -523,7 +523,7 @@ pub struct ProcessTrails {
 
 impl ProcessTrails {
     pub fn push(&mut self, at: u64, tasks: &[TaskRow], cores: usize) {
-        self.since.get_or_insert(at);
+        self.since = Some(self.since.map_or(at, |since| since.min(at)));
         let present: HashSet<(u32, u64)> = tasks
             .iter()
             .map(|task| (task.pid, task.start_time))
@@ -546,6 +546,10 @@ impl ProcessTrails {
                 continue;
             }
             let trail = self.trails.entry(key).or_default();
+            // The clock was set back: what lies ahead of it now never happened.
+            while trail.back().is_some_and(|point| u64::from(point.at) > at) {
+                trail.pop_back();
+            }
             match trail.back_mut() {
                 Some(point) if at.saturating_sub(u64::from(point.at)) < ROUND_SECONDS => {
                     point.add_reading(usage);
@@ -900,6 +904,22 @@ mod tests {
         assert!(trails.trails.values().all(|trail| trail.len() == 360));
         let bytes = trails.kept_bytes();
         assert!(bytes <= 10_000_000, "{bytes} bytes");
+    }
+
+    #[test]
+    fn a_clock_set_back_does_not_freeze_the_trail_of_a_process() {
+        let tasks = [TaskRow {
+            pid: 7,
+            resident: 1 << 30,
+            ..TaskRow::default()
+        }];
+        let mut trails = ProcessTrails::default();
+        trails.push(1_000, &tasks, 1);
+        trails.push(500, &tasks, 1);
+        let window = Window { from: 490, to: 510 };
+        let columns = trails.columns(7, 0, UseMetric::Memory, window, 2);
+        assert!(columns.iter().any(Option::is_some), "{columns:?}");
+        assert_eq!(trails.since(), Some(500));
     }
 
     #[test]

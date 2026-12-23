@@ -192,20 +192,20 @@ impl History {
             self.cores
                 .reserve_exact(cores_of_a_day.saturating_sub(self.cores.len()));
         }
-        while self
-            .samples
-            .front()
-            .is_some_and(|first| first.at().saturating_add(KEPT_SECONDS) <= kept.at())
-        {
-            self.samples.pop_front();
-            self.cores.drain(..self.stride.min(self.cores.len()));
-        }
+        self.forget_before(kept.at().saturating_sub(KEPT_SECONDS - 1));
         self.samples.push_back(kept);
         self.cores.extend(
             cores
                 .iter()
                 .map(|percent| percent.clamp(0.0, 100.0).round() as u8),
         );
+    }
+
+    pub fn forget_before(&mut self, from: u64) {
+        while self.samples.front().is_some_and(|first| first.at() < from) {
+            self.samples.pop_front();
+            self.cores.drain(..self.stride.min(self.cores.len()));
+        }
     }
 
     pub fn newest(&self) -> Option<u64> {

@@ -100,7 +100,7 @@ impl<'a> Side<'a> {
             self.dim(&head.memory_of),
         ];
         // Without the pressure graph its statement and the swapped amount move up here.
-        let statement = (self.short && head.pressure.is_some()).then(|| self.statement_text());
+        let statement = self.statement_text().filter(|_| self.short);
         let narrow_keeps = statement.is_some() || head.memory_peak.is_some();
         let extra = statement
             .map(str::to_owned)
@@ -115,21 +115,26 @@ impl<'a> Side<'a> {
         self.head_of(Msg::MonitorMemory, figures, extra, narrow_keeps)
     }
 
-    fn statement_text(&self) -> &'a str {
-        self.ctx.lang.text(if self.state.head.pressure_raised {
+    fn statement_text(&self) -> Option<&'a str> {
+        let raised = self.state.head.pressure_raised?;
+        Some(self.ctx.lang.text(if raised {
             Msg::MonitorPressureShort
         } else {
             Msg::MonitorPressureEnough
-        })
+        }))
     }
 
     fn statement(&self) -> Page<'a> {
-        let ink = if self.state.head.pressure_raised {
+        let ink = if self.state.head.pressure_raised == Some(true) {
             git::orange()
         } else {
             self.ctx.palette.dim_text
         };
-        page_line(self.statement_text(), font_size::BODY, ink)
+        page_line(
+            self.statement_text().unwrap_or_default(),
+            font_size::BODY,
+            ink,
+        )
     }
 
     fn pressure_head(&self, value: &str) -> Page<'a> {

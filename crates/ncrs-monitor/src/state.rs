@@ -3,7 +3,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::Point;
-use ncrs_config::system_monitor::{RecordHistory, SystemSettings, TaskSort};
+use ncrs_config::system_monitor::{
+    RecordHistory, StatusStyle, StatusValue, SystemSettings, TaskSort,
+};
 use ncrs_ui_kit::history_graph::Column;
 use ncrs_ui_kit::list_window::ListWindow;
 use ncrs_ui_kit::page::keys::KeyMode;
@@ -17,7 +19,7 @@ use crate::layout::SANDBOXED;
 use crate::list_data::{Endable, ListData, ListRow};
 use crate::page::{ListKind, Looking, RowKey, SortKey};
 use crate::panes::{tab_stops, Area, Split};
-use crate::recorder::{Pace, Recorder};
+use crate::recorder::{Keep, Pace, Recorder};
 use crate::sampler::SystemDrives;
 use crate::snapshot::{DriveRow, Snapshot};
 
@@ -63,9 +65,9 @@ pub enum Notice {
 pub struct SpaceFacts {
     /// A drive is drawn as full from this used share on.
     pub warn_from_percent: u8,
-    /// The drive that holds it offers "Free up space…".
     /// See `SpaceSettings::warn_drives`.
     pub warn_drives: Option<Vec<String>>,
+    /// The drive that holds it offers "Free up space…".
     pub home: Option<PathBuf>,
     /// The chord that opens the Platz tab, as shown on the button; empty when unbound.
     pub key: String,
@@ -254,14 +256,14 @@ impl State {
     /// The drive under the cursor, while the drive list has the keys.
     pub fn drive_focus(&self) -> Option<usize> {
         self.focus
-            .has_keys(Area::Drives, &tab_stops(self, true))
+            .has_keys(Area::Drives, &tab_stops(self, true, SANDBOXED))
             .then_some(self.drive_at)
     }
 
     /// The handle that has the keys, when one has.
     pub fn bar_focus(&self) -> Option<Split> {
         self.focus
-            .bar(&tab_stops(self, true))
+            .bar(&tab_stops(self, true, SANDBOXED))
             .map(|(split, ..)| split)
     }
 
@@ -297,15 +299,31 @@ impl State {
         let Some(recorder) = &self.recorder else {
             return;
         };
-        let keep = self.settings.record_history == RecordHistory::On;
+        let (pace, keep) = self.recording_order();
+        recorder.set(pace, keep);
+    }
+
+    /// How often to measure and how much of it to keep.
+    pub fn recording_order(&self) -> (Pace, Keep) {
+        let records = self.settings.record_history == RecordHistory::On;
+        let badge = self.settings.badge_values();
+        let draws_trails = self.settings.status_style == StatusStyle::Symbol
+            && (badge.contains(&StatusValue::Cpu) || badge.contains(&StatusValue::Memory));
+        let keep = if self.open || records {
+            Keep::Day
+        } else if draws_trails {
+            Keep::Badge
+        } else {
+            Keep::Nothing
+        };
         let pace = if self.open {
             Pace::Open(self.refresh_every())
-        } else if keep || self.shows_values() {
+        } else if records || self.shows_values() {
             Pace::Background
         } else {
             Pace::Off
         };
-        recorder.set(pace, keep);
+        (pace, keep)
     }
 
     pub fn forget_if_idle(&mut self) {

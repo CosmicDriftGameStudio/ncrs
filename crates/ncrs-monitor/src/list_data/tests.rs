@@ -494,3 +494,26 @@ fn a_group_with_processes_of_the_own_user_ends_those_alone_whoever_is_oldest() {
     assert_eq!((sim.facts.pid, &*sim.facts.command), (20, "anna-20"));
     assert_eq!(row(&list, "Daemon").end, Endable::OtherUser);
 }
+
+#[test]
+fn a_child_under_a_mean_shows_no_value_of_the_moment() {
+    let recording = recording(&[cargo()]);
+    let day = Looking {
+        span: Span::Day,
+        ..looking(ListKind::Programs, SortKey::Cpu)
+    };
+    let list = ListData::collect(&recording, &day, "rustc", NOW, Language::German);
+    let child = row(&list, "rustc");
+    assert_eq!((child.cpu, child.read, child.written), (None, None, None));
+}
+
+#[test]
+fn a_program_of_which_only_parts_of_the_system_are_own_cannot_be_ended() {
+    let mut recording = recording(&[fake("helper", 1.0, MB)]);
+    recording.latest.as_mut().unwrap().tasks[0].user = "root".to_owned();
+    for kind in [ListKind::Programs, ListKind::Processes] {
+        let looking = looking(kind, SortKey::Cpu);
+        let list = ListData::collect(&recording, &looking, "", NOW, Language::German);
+        assert_eq!(row(&list, "helper").end, Endable::System, "{kind:?}");
+    }
+}

@@ -23,6 +23,7 @@ use ncrs_ui_kit::tree_list;
 use super::Page;
 use crate::ctx::ViewCtx;
 use crate::keys::FIND_KEY;
+use crate::layout::LIST_HEAD_HEIGHT;
 use crate::list_data::{Depth, ListData, ListRow};
 use crate::message::MonitorMessage;
 use crate::page::{ListKind, Looking, RowKey, SortKey, Span};
@@ -32,7 +33,6 @@ use crate::units::DASH;
 use crate::wording;
 
 pub const FILTER_ID: &str = "monitor-filter";
-const HEAD_HEIGHT: f32 = 28.0;
 /// Below this the names get less room and the head drops its hint.
 const NARROW: f32 = 700.0;
 const NAME_WIDTH: f32 = 190.0;
@@ -202,7 +202,7 @@ fn needed_width(columns: &[(Field, f32)]) -> f32 {
 
 /// Rows that fit under the head and the column header in this height.
 pub fn visible_rows(height: f32) -> usize {
-    let room = height - HEAD_HEIGHT - spacing::HEAD_GAP - ROW_HEIGHT;
+    let room = height - LIST_HEAD_HEIGHT - spacing::HEAD_GAP - ROW_HEIGHT;
     (room.max(0.0) / ROW_HEIGHT).floor() as usize
 }
 
@@ -309,7 +309,7 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
 
     let table = mouse_area(rows).on_scroll(MonitorMessage::Scroll);
     let mut block = column![container(head(state, list, ctx, room.width))
-        .height(HEAD_HEIGHT)
+        .height(LIST_HEAD_HEIGHT)
         .align_y(alignment::Vertical::Center)]
     .spacing(spacing::HEAD_GAP)
     .width(Length::Fill)
@@ -715,7 +715,7 @@ fn cell(
         ),
         Field::Pid => TableCell::plain(item.pid.to_string()),
         Field::User => TableCell::cut(item.user.clone()),
-        Field::CpuTime => TableCell::plain(wording::duration(item.cpu_seconds, lang)),
+        Field::CpuTime => TableCell::plain(wording::duration(item.cpu_seconds)),
     }
 }
 

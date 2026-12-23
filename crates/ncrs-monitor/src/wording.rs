@@ -12,6 +12,7 @@ use crate::units::{one_decimal_or_dash, page_size};
 const NOTHING: &str = "0";
 const MINUS: char = '\u{2212}';
 const PER_MEGABYTE: u64 = 1_000_000;
+const PER_MEBIBYTE: u64 = 1 << 20;
 const SHOWN_PERCENT_FROM: f32 = 0.05;
 const SHOWN_RATE_FROM: u64 = 100_000;
 const SHOWN_GROWTH_FROM: u64 = 50 * PER_MEGABYTE;
@@ -117,7 +118,7 @@ pub fn bytes(amount: u64, lang: Language) -> String {
 
 /// [`bytes`] for memory, which is counted in steps of 1024.
 pub fn memory(amount: u64, lang: Language) -> String {
-    if amount < PER_MEGABYTE {
+    if amount < PER_MEBIBYTE {
         NOTHING.to_owned()
     } else {
         size_compact_binary(amount, lang)
@@ -158,7 +159,7 @@ pub fn growth(by: i64, lang: Language) -> String {
 }
 
 /// `40 s`, `6 min`, `2 h`.
-pub fn duration(seconds: u64, _lang: Language) -> String {
+pub fn duration(seconds: u64) -> String {
     if seconds < 60 {
         format!("{seconds} s")
     } else if seconds < 3600 {
@@ -258,11 +259,15 @@ mod tests {
     }
 
     #[test]
-    fn a_duration_reads_the_same_in_both_languages() {
-        for lang in [DE, EN] {
-            assert_eq!(duration(40, lang), "40 s");
-            assert_eq!(duration(360, lang), "6 min");
-            assert_eq!(duration(7_300, lang), "2 h");
-        }
+    fn a_duration_takes_the_largest_unit_it_fills() {
+        assert_eq!(duration(40), "40 s");
+        assert_eq!(duration(360), "6 min");
+        assert_eq!(duration(7_300), "2 h");
+    }
+
+    #[test]
+    fn memory_below_a_mebibyte_is_zero() {
+        assert_eq!(memory(1_000_000, DE), "0");
+        assert_eq!(memory(1 << 20, DE), "1,0 MB");
     }
 }

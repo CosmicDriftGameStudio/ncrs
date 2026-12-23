@@ -114,17 +114,22 @@ pub enum Area {
 }
 
 /// The stops of Tab: the list, the drives (when the page lists any) and the handles; the detail
-/// has one only while it is more than a line.
-pub fn tab_stops(state: &State, detail_has_handle: bool) -> Vec<TabStop<Area, Split>> {
+/// has one only while it is more than a line. The App Store build draws neither list nor detail,
+/// so no handle beside or between them; the list stays the stop where the arrows go through time.
+pub fn tab_stops(
+    state: &State,
+    detail_has_handle: bool,
+    sandboxed: bool,
+) -> Vec<TabStop<Area, Split>> {
     let bar = |split: Split| TabStop::Bar(split, split.axis(), split.side());
     let stops = [
         Some(TabStop::Area(Area::List)),
         state
             .drives_are_listed()
             .then_some(TabStop::Area(Area::Drives)),
-        Some(bar(Split::Side)),
+        (!sandboxed).then_some(bar(Split::Side)),
         Some(bar(Split::Top)),
-        detail_has_handle.then_some(bar(Split::Detail)),
+        (detail_has_handle && !sandboxed).then_some(bar(Split::Detail)),
     ];
     stops.into_iter().flatten().collect()
 }
@@ -151,4 +156,24 @@ pub const fn takes_the_keys_back(message: &MonitorMessage) -> bool {
             | M::Ended { .. }
             | M::FilterFocusChecked(_)
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tab_reaches_only_the_handles_the_build_draws() {
+        let bars = |sandboxed| -> Vec<Split> {
+            tab_stops(&State::default(), true, sandboxed)
+                .into_iter()
+                .filter_map(|stop| match stop {
+                    TabStop::Bar(split, ..) => Some(split),
+                    TabStop::Area(_) => None,
+                })
+                .collect()
+        };
+        assert_eq!(bars(false), [Split::Side, Split::Top, Split::Detail]);
+        assert_eq!(bars(true), [Split::Top]);
+    }
 }

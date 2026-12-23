@@ -3,7 +3,7 @@
 //! read zero.
 
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -392,6 +392,12 @@ fn device_node(id: u64) -> Option<String> {
         .map(|entry| entry.path().display().to_string())
 }
 
+/// A drive mounted again starts its counters anew.
+fn forget_unmounted<'a>(counted: &mut HashSet<PathBuf>, mounted: impl Iterator<Item = &'a Path>) {
+    let present: HashSet<&Path> = mounted.collect();
+    counted.retain(|mount| present.contains(mount.as_path()));
+}
+
 impl DriveProbe for SystemDrives {
     fn measure(&self, depth: DriveDepth) -> Vec<DriveRow> {
         let mut slot = self.state.lock().unwrap_or_else(PoisonError::into_inner);
@@ -417,6 +423,10 @@ impl DriveProbe for SystemDrives {
                 DriveDepth::Io => kind,
                 DriveDepth::Full => kind.with_storage(),
             },
+        );
+        forget_unmounted(
+            &mut state.counted,
+            state.disks.iter().map(sysinfo::Disk::mount_point),
         );
         let elapsed = state.read_at.elapsed();
         state.read_at = Instant::now();
@@ -496,6 +506,13 @@ fn ended_task(left: ncrs_os_probe::Unreaped, cpu: Option<f32>) -> TaskRow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drive_mounted_again_has_no_counters_yet() {
+        let mut counted = HashSet::from([PathBuf::from("/"), PathBuf::from("/Volumes/Backup")]);
+        forget_unmounted(&mut counted, [Path::new("/")].into_iter());
+        assert_eq!(counted, HashSet::from([PathBuf::from("/")]));
+    }
 
     #[test]
     fn the_second_measurement_has_cpu_use_and_the_first_has_none() {

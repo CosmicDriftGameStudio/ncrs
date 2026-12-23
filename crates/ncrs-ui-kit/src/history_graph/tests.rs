@@ -123,3 +123,31 @@ fn the_color_below_follows_the_value_and_not_the_scale() {
         box_color(&scaled(144.0), 2.0, height, &palette)
     );
 }
+
+#[test]
+fn a_press_on_the_scale_picks_no_moment() {
+    let overlay = OverlayProgram {
+        gutter: SCALE_GUTTER,
+        has_names: false,
+        has_below: false,
+        background: Color::BLACK,
+        ticks: Vec::new(),
+        cursor: None,
+        walk: None,
+        on_pick: Some(Box::new(|share| share)),
+        on_hover: None,
+        palette: crate::palette::ThemePreset::DEFAULT.palette(),
+    };
+    let bounds = Rectangle::new(Point::ORIGIN, Size::new(240.0, 40.0));
+    let pressed_at = |x: f32| {
+        canvas::Program::update(
+            &overlay,
+            &mut OverlayState::default(),
+            &canvas::Event::Mouse(mouse::Event::ButtonPressed(mouse::Button::Left)),
+            bounds,
+            mouse::Cursor::Available(Point::new(x, 20.0)),
+        )
+    };
+    assert!(pressed_at(SCALE_GUTTER - 2.0).is_none());
+    assert!(pressed_at(SCALE_GUTTER + 2.0).is_some());
+}

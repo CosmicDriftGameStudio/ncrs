@@ -1,13 +1,11 @@
 //! The question before a program is ended.
 
-use std::path::{Path, PathBuf};
-
 use iced::widget::column;
 use iced::Element;
 
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::confirm::focus_ring;
-use ncrs_ui_kit::format::shown_name;
+use ncrs_ui_kit::format::{home_relative, shown_name};
 use ncrs_ui_kit::frame::{DialogSize, Frame};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::theme::spacing;
@@ -36,31 +34,15 @@ const SIZE: DialogSize = if cfg!(target_os = "macos") {
     DialogSize::Wide
 };
 
-/// `~/code/ncrs` for a folder below the home folder.
-fn short_folder(folder: &Path) -> String {
-    let below_home = std::env::home_dir().and_then(|home| {
-        folder.strip_prefix(home).ok().map(|rest| {
-            // Joining nothing would leave a slash behind the tilde.
-            if rest.as_os_str().is_empty() {
-                PathBuf::from("~")
-            } else {
-                Path::new("~").join(rest)
-            }
-        })
-    });
-    below_home
-        .as_deref()
-        .unwrap_or(folder)
-        .display()
-        .to_string()
-}
-
 /// `14 processes, running since 14:25 in ~/code/ncrs.`.
 fn facts(dialog: &EndDialog, lang: Language) -> String {
     let request = &dialog.request;
     let mut running = since(request.since, dialog.asked_at, lang);
     if let Some((first, rest)) = request.folders.split_first() {
-        let folder = shown_name(&short_folder(first));
+        let folder = shown_name(&home_relative(
+            first,
+            &std::env::home_dir().unwrap_or_default(),
+        ));
         let place = if rest.is_empty() {
             fill_template(lang.text(Msg::MonitorInFolder), &[("{folder}", &folder)])
         } else {

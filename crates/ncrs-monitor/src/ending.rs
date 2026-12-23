@@ -22,8 +22,6 @@ const CHECKS: u32 = 20;
 pub struct EndTarget {
     pub pid: u32,
     pub start_time: u64,
-    /// A part of the system; it is never ended.
-    pub is_system: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,7 +69,6 @@ pub struct LiveTask {
     pub pid: u32,
     pub start_time: u64,
     pub user: Option<String>,
-    pub system: bool,
 }
 
 /// The pids to signal, in the order to signal them.
@@ -99,18 +96,13 @@ pub fn plan(
         return Err(EndFailure::Changed);
     };
     let leading = find(leader);
-    if let Some(task) = leading {
-        if task.system {
-            return Err(EndFailure::System);
-        }
-        if !own(task) {
-            return Err(EndFailure::OtherUser);
-        }
+    if leading.is_some_and(|task| !own(task)) {
+        return Err(EndFailure::OtherUser);
     }
     let followers: Vec<&LiveTask> = others.iter().filter_map(find).collect();
     let mut pids: Vec<u32> = followers
         .iter()
-        .filter(|task| !task.system && own(task))
+        .filter(|task| own(task))
         .map(|task| task.pid)
         .collect();
     if let Some(task) = leading {
@@ -120,9 +112,7 @@ pub fn plan(
         }
     }
     if pids.is_empty() {
-        return Err(if followers.iter().any(|task| task.system) {
-            EndFailure::System
-        } else if followers.is_empty() {
+        return Err(if followers.is_empty() {
             EndFailure::Changed
         } else {
             EndFailure::OtherUser
@@ -155,7 +145,6 @@ pub fn end(request: &EndRequest, force: EndForce) -> Result<Ended, EndFailure> {
                 pid: target.pid,
                 start_time: process.start_time(),
                 user: user_of(target.pid),
-                system: target.is_system,
             })
         })
         .collect();
@@ -302,7 +291,6 @@ mod tests {
                 .map(|&pid| EndTarget {
                     pid,
                     start_time: 1000,
-                    is_system: false,
                 })
                 .collect(),
         }
@@ -313,7 +301,6 @@ mod tests {
             pid,
             start_time: 1000,
             user: Some(ME.into()),
-            system: false,
         }
     }
 
@@ -364,22 +351,10 @@ mod tests {
     }
 
     #[test]
-    fn parts_of_the_system_are_never_ended() {
-        let system = |pid| LiveTask {
-            system: true,
-            ..mine(pid)
-        };
+    fn a_question_about_no_process_signals_nothing() {
         assert_eq!(
-            planned(&[20, 21], EndForce::Force, &[system(20), mine(21)]),
-            Err(EndFailure::System)
-        );
-        assert_eq!(
-            planned(&[20, 21], EndForce::Force, &[mine(20), system(21)]),
-            Ok(vec![20])
-        );
-        assert_eq!(
-            planned(&[20, 21], EndForce::Force, &[system(21)]),
-            Err(EndFailure::System)
+            planned(&[], EndForce::Force, &[mine(20)]),
+            Err(EndFailure::Changed)
         );
     }
 
@@ -458,11 +433,7 @@ mod tests {
             folders: Vec::new(),
             takes_ncrs_along: false,
             left_running: 0,
-            targets: vec![EndTarget {
-                pid,
-                start_time,
-                is_system: false,
-            }],
+            targets: vec![EndTarget { pid, start_time }],
         };
 
         assert_eq!(end(&asked, EndForce::Ask), Ok(Ended::Gone));

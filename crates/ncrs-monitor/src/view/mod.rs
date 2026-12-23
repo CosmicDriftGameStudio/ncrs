@@ -186,6 +186,7 @@ fn failure_text(problem: &Failure, lang: Language) -> String {
                 EndFailure::Changed => (Msg::MonitorFailureKillChanged, 0),
                 EndFailure::System => (Msg::MonitorFailureEndSystem, 0),
                 EndFailure::OtherUser => (Msg::MonitorFailureEndRights, 0),
+                EndFailure::StillRunning(1) => (Msg::MonitorFailureEndOne, 1),
                 EndFailure::StillRunning(count) => (Msg::MonitorFailureEndSome, *count),
             };
             fill_template(
@@ -327,6 +328,19 @@ mod tests {
         let keys = vec![("P", "peak"), ("K", "end"), ("F1", "commands")];
         assert_eq!(fitting(keys.clone(), 2000.0), keys);
         assert_eq!(fitting(keys, 10.0), vec![("F1", "commands")]);
+    }
+
+    #[test]
+    fn one_process_that_survives_is_said_in_the_singular() {
+        let line = |count| {
+            let failure = Failure::End {
+                name: "Sim".to_owned(),
+                failure: EndFailure::StillRunning(count),
+            };
+            failure_text(&failure, Language::German)
+        };
+        assert_eq!(line(1), "Sim läuft noch");
+        assert_eq!(line(3), "Sim: 3 Prozesse laufen noch");
     }
 
     #[test]

@@ -3,27 +3,35 @@
 
 #[cfg(all(unix, not(feature = "sandbox")))]
 use std::process::{Child, Command, Stdio};
+#[cfg(not(feature = "sandbox"))]
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use iced::keyboard::{key::Named, Key, Modifiers};
+#[cfg(not(feature = "sandbox"))]
 use iced_test::core::widget::operation::Focusable;
+#[cfg(not(feature = "sandbox"))]
 use iced_test::core::widget::{Id, Operation};
+#[cfg(not(feature = "sandbox"))]
 use iced_test::core::{Point, Rectangle};
 #[cfg(all(unix, not(feature = "sandbox")))]
 use ncrs_monitor::ListKind;
 #[cfg(all(unix, not(feature = "sandbox")))]
 use ncrs_monitor::RowKey;
-use ncrs_monitor::{MonitorMessage, SortKey, FILTER_ID};
+#[cfg(not(feature = "sandbox"))]
+use ncrs_monitor::FILTER_ID;
+use ncrs_monitor::{MonitorMessage, SortKey};
 
 use super::*;
 
+#[cfg(not(feature = "sandbox"))]
 /// Finds where the filter field is on screen.
 struct FindBounds {
     target: Id,
     found: Arc<Mutex<Option<Rectangle>>>,
 }
 
+#[cfg(not(feature = "sandbox"))]
 impl Operation for FindBounds {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
         operate(self);
@@ -38,6 +46,7 @@ impl Operation for FindBounds {
     }
 }
 
+#[cfg(not(feature = "sandbox"))]
 fn filter_bounds<P: iced::Program<State = App, Message = Message> + 'static>(
     session: &mut Session<P>,
 ) -> Rectangle {
@@ -71,12 +80,21 @@ fn open_page(
         "F12 did not open the page"
     );
     let deadline = Instant::now() + Duration::from_secs(10);
-    // CPU use is there from the second measurement on.
+    // CPU use is there from the second measurement on; the App Store build lists no processes.
     while !session
         .app
         .monitor_for_test()
         .snapshot()
-        .is_some_and(|snapshot| snapshot.tasks.iter().any(|task| task.cpu.is_some()))
+        .is_some_and(|snapshot| {
+            if cfg!(feature = "sandbox") {
+                snapshot
+                    .cpu
+                    .as_ref()
+                    .is_some_and(|cpu| cpu.percent.is_some())
+            } else {
+                snapshot.tasks.iter().any(|task| task.cpu.is_some())
+            }
+        })
     {
         assert!(Instant::now() < deadline, "the measurement did not arrive");
         std::thread::sleep(Duration::from_millis(20));
@@ -123,6 +141,7 @@ fn select_process<P: iced::Program<State = App, Message = Message> + 'static>(
     key
 }
 
+#[cfg(not(feature = "sandbox"))]
 /// The first place under `top` that reads `text`.
 fn text_under<P: iced::Program<State = App, Message = Message> + 'static>(
     session: &mut Session<P>,
@@ -139,12 +158,14 @@ fn text_under<P: iced::Program<State = App, Message = Message> + 'static>(
     bounds.expect("the text is on the page").center()
 }
 
+#[cfg(not(feature = "sandbox"))]
 struct FindText {
     text: String,
     top: f32,
     found: Arc<Mutex<Option<Rectangle>>>,
 }
 
+#[cfg(not(feature = "sandbox"))]
 impl Operation for FindText {
     fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
         operate(self);
@@ -161,6 +182,7 @@ impl Operation for FindText {
     }
 }
 
+#[cfg(not(feature = "sandbox"))]
 fn focus_filter_and_type<P: iced::Program<State = App, Message = Message> + 'static>(
     session: &mut Session<P>,
     text: &str,
@@ -230,6 +252,7 @@ fn the_arrows_move_the_row_and_go_back_in_time() {
     assert_eq!(session.app.monitor_for_test().looking().at, None);
 }
 
+#[cfg(not(feature = "sandbox"))]
 #[test]
 fn a_click_beside_the_filter_gives_the_keys_back_and_escape_closes_once() {
     let (_dir, mut session) = open_page("monitor-click-away");
@@ -257,6 +280,7 @@ fn a_click_beside_the_filter_gives_the_keys_back_and_escape_closes_once() {
     assert!(!session.app.monitor_for_test().is_open());
 }
 
+#[cfg(not(feature = "sandbox"))]
 #[test]
 fn a_click_on_a_column_title_gives_the_keys_back() {
     let (_dir, mut session) = open_page("monitor-click-title");
@@ -280,6 +304,7 @@ fn a_click_on_a_column_title_gives_the_keys_back() {
     assert!(!session.app.monitor_for_test().is_open());
 }
 
+#[cfg(not(feature = "sandbox"))]
 #[test]
 fn escape_with_the_filter_in_use_clears_it_then_closes() {
     let (_dir, mut session) = open_page("monitor-escape-order");
@@ -292,6 +317,7 @@ fn escape_with_the_filter_in_use_clears_it_then_closes() {
     assert!(!session.app.monitor_for_test().is_open());
 }
 
+#[cfg(not(feature = "sandbox"))]
 /// Keys once stopped arriving after this order in the running app.
 #[test]
 fn f12_still_opens_the_page_after_filtering_and_looking_back() {
@@ -331,6 +357,7 @@ fn f12_still_opens_the_page_after_filtering_and_looking_back() {
     assert!(session.app.monitor_for_test().is_open(), "again after it");
 }
 
+#[cfg(not(feature = "sandbox"))]
 #[test]
 fn escape_over_the_command_list_closes_only_the_command_list() {
     let (_dir, mut session) = open_page("monitor-palette");
@@ -547,6 +574,7 @@ fn a_second_option_tap_closes_the_menu() {
     assert!(!session.app.monitor_for_test().menu_is_open());
 }
 
+#[cfg(not(feature = "sandbox"))]
 #[test]
 fn an_option_tap_with_the_filter_in_use_opens_nothing() {
     let (_dir, mut session) = open_page("monitor-tap-filter");

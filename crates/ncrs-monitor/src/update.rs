@@ -92,10 +92,10 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         }
         M::LookAt { at, sort } => {
             state.looking.at = (at < ctx.unix_now).then_some(at);
-            if let Some(key) = sort {
+            if let Some(key) = sort.filter(|key| *key != state.looking.sort) {
                 state.looking.sort = key;
+                state.restart_list();
             }
-            state.restart_list();
             looked(state, ctx)
         }
         M::LookNow => {
@@ -505,7 +505,9 @@ fn page_message(state: &mut State, key: PageKey, ctx: &Ctx) -> Option<MonitorMes
         .detail_pane()
         .is_some();
     let had_drives = state.drive_list_has_focus();
-    let taken = state.focus.key(key, &tab_stops(state, has_detail));
+    let taken = state
+        .focus
+        .key(key, &tab_stops(state, has_detail, SANDBOXED));
     if !had_drives && state.drive_list_has_focus() {
         state.drive_at = 0;
     }

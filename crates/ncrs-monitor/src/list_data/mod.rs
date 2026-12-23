@@ -497,13 +497,14 @@ impl<'a> Index<'a> {
             .map(|task| EndTarget {
                 pid: task.pid,
                 start_time: task.start_time,
-                is_system: false,
             })
             .collect();
         if self.members(program).any(|task| task.pid == self.own_pid) {
             Endable::Own
         } else if self.is_other_user(&program.facts.user) {
             Endable::OtherUser
+        } else if targets.is_empty() {
+            Endable::System
         } else {
             Endable::Yes(EndRequest {
                 name: program.facts.name.clone(),
@@ -534,7 +535,6 @@ impl<'a> Index<'a> {
             let targets = vec![EndTarget {
                 pid: task.pid,
                 start_time: task.start_time,
-                is_system,
             }];
             Endable::Yes(EndRequest {
                 name: task.name.clone(),

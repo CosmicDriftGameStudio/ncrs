@@ -52,11 +52,13 @@ pub fn refresh(state: &mut State, ctx: &Ctx, why: Why) {
 
 /// The highest moment of the last busy stretch that ended before `before`.
 fn previous_peak(recording: &Recording, before: u64) -> Option<u64> {
-    let kept = Window {
-        from: before.saturating_sub(KEPT_SECONDS),
-        to: before.saturating_sub(1),
-    };
     let history = &recording.history;
+    // The whole recording: cut off at `before`, the rest of the same stretch would count again.
+    let newest = history.newest()?;
+    let kept = Window {
+        from: newest.saturating_sub(KEPT_SECONDS),
+        to: newest,
+    };
     history
         .busy_spans(kept)
         .into_iter()

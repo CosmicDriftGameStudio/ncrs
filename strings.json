@@ -23377,6 +23377,12 @@
       "de": "{name} wurde gebeten aufzuhören"
     },
     {
+      "key": "monitor.failure_end_one",
+      "context": "In the status bar: one process of the program {name} is still running",
+      "en": "{name} is still running",
+      "de": "{name} läuft noch"
+    },
+    {
       "key": "monitor.failure_end_some",
       "context": "In the status bar: some of the processes are still running",
       "en": "{name}: {count} processes are still running",

@@ -61,19 +61,24 @@ pub struct TableCell {
 /// The line height of a text, as a multiple of its size.
 const NOTE_LINE: f32 = 1.3;
 
+fn fit_noted(name: &str, note: &str, width: f32) -> (String, String) {
+    let size = font_size::ROW;
+    let note_width = estimated_width(note, size);
+    if note_width <= width / 2.0 {
+        let room = width - note_width - spacing::XS;
+        (fit_end(name, room, size), note.to_owned())
+    } else {
+        let room = width - estimated_width(name, size) - spacing::XS;
+        (fit_end(name, width, size), fit_end(note, room, size))
+    }
+}
+
 /// A text and its dim note. A short note such as a count stays whole and the text gives way;
 /// a long one gives way to the text.
 fn noted_text<'a, M: 'a>(name: String, note: String, ink: Color, dim: Color) -> Element<'a, M> {
     let line = responsive(move |bounds| {
         let size = font_size::ROW;
-        let note_width = estimated_width(&note, size);
-        let (shown, noted) = if note_width <= bounds.width / 2.0 {
-            let room = bounds.width - note_width - spacing::XS;
-            (fit_end(&name, room, size), note.clone())
-        } else {
-            let room = bounds.width - estimated_width(&name, size) - spacing::XS;
-            (name.clone(), fit_end(&note, room, size))
-        };
+        let (shown, noted) = fit_noted(&name, &note, bounds.width);
         row![
             text(shown).size(size).color(ink).wrapping(Wrapping::None),
             text(noted).size(size).color(dim).wrapping(Wrapping::None)
@@ -398,4 +403,14 @@ fn table<'a, M: Clone + 'a>(
         Element::from(area)
     });
     column![header, column(body)].into()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_name_wider_than_the_cell_ends_in_an_ellipsis_beside_a_long_note() {
+        let (name, note) = super::fit_noted(&"n".repeat(40), &"x".repeat(40), 100.0);
+        assert!(name.ends_with('\u{2026}'), "{name}");
+        assert_eq!(note, "");
+    }
 }

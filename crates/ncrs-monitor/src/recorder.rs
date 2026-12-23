@@ -13,7 +13,7 @@ use crate::program_history::{ProcessTrails, ProgramHistory};
 use crate::programs::{group_programs, Program, ProgramFacts, ProgramKey, ProgramUse};
 use crate::sampler::{Basics, Sampler};
 use crate::snapshot::{DiskRate, DriveRow, NetworkRow, SensorRow, Snapshot, TaskCounts, TaskRow};
-use crate::status::is_loopback;
+use crate::status::{is_loopback, BADGE_SECONDS};
 
 const BACKGROUND_STEP: Duration = Duration::from_secs(2);
 const BACKGROUND_TASKS_EVERY: Duration = Duration::from_secs(10);
@@ -48,6 +48,15 @@ impl Pace {
     }
 }
 
+/// How much of the history stays in memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Keep {
+    Nothing,
+    /// The stretch the history in the badge draws.
+    Badge,
+    Day,
+}
+
 #[derive(Debug, Default)]
 pub struct Recording {
     pub history: History,
@@ -67,7 +76,7 @@ pub struct Recording {
 
 #[derive(Debug)]
 enum Command {
-    Set(Pace, bool),
+    Set(Pace, Keep),
     MeasureNow,
 }
 
@@ -89,8 +98,7 @@ impl Recorder {
         Ok(Self { commands, shared })
     }
 
-    /// `keep`: whether the history is recorded.
-    pub fn set(&self, pace: Pace, keep: bool) {
+    pub fn set(&self, pace: Pace, keep: Keep) {
         // Fails only when the thread is gone, and then nothing is measured.
         let _ = self.commands.send(Command::Set(pace, keep));
     }
@@ -259,7 +267,7 @@ struct Measurement {
 }
 
 impl Recording {
-    fn take_measurement(&mut self, measured: Measurement, keep: bool, open: bool) {
+    fn take_measurement(&mut self, measured: Measurement, keep: Keep, open: bool) {
         let Measurement {
             at,
             basics,
@@ -287,7 +295,7 @@ impl Recording {
                 );
             }
         }
-        if let (true, Some(cpu)) = (keep, basics.cpu.percent) {
+        if let (true, Some(cpu)) = (keep != Keep::Nothing, basics.cpu.percent) {
             let sum = |rate: fn(&NetworkRow) -> Option<u64>| traffic_of(&basics.networks, rate);
             let sample = Sample {
                 at,
@@ -311,6 +319,9 @@ impl Recording {
                     .map(|load| [load.one as f32, load.five as f32, load.fifteen as f32]),
             };
             self.history.push(sample, &basics.cpu.per_core);
+            if keep == Keep::Badge {
+                self.history.forget_before(at.saturating_sub(BADGE_SECONDS));
+            }
         }
         latest.host = Some(basics.host);
         latest.cpu = Some(basics.cpu);
@@ -377,7 +388,7 @@ struct Worker {
     disk: Arc<Mutex<Option<(Instant, DiskRate)>>>,
     sampler: Option<Sampler>,
     pace: Pace,
-    keep: bool,
+    keep: Keep,
     started: Instant,
     schedule: Schedule,
     round: ProgramRound,
@@ -393,7 +404,7 @@ impl Worker {
             disk: Arc::default(),
             sampler: None,
             pace: Pace::Off,
-            keep: false,
+            keep: Keep::Nothing,
             started: Instant::now(),
             schedule: Schedule::default(),
             round: ProgramRound::default(),
@@ -434,8 +445,8 @@ impl Worker {
     }
 
     /// Returns when to measure next.
-    fn apply(&mut self, pace: Pace, keep: bool, next: Option<Instant>) -> Option<Instant> {
-        if !keep && self.keep {
+    fn apply(&mut self, pace: Pace, keep: Keep, next: Option<Instant>) -> Option<Instant> {
+        if keep < self.keep {
             let mut recording = lock(&self.shared);
             recording.history = History::default();
             recording.programs = ProgramHistory::default();
@@ -521,7 +532,7 @@ impl Worker {
             } else {
                 since
             };
-            if self.keep {
+            if self.keep == Keep::Day {
                 recording.programs.push(at, covered as u32, programs);
             }
         }
@@ -572,7 +583,12 @@ impl Worker {
 
 #[cfg(test)]
 mod tests {
+    use ncrs_config::system_monitor::{RecordHistory, StatusStyle, StatusValue, SystemSettings};
+
     use super::*;
+    use crate::sampler::SystemDrives;
+    use crate::snapshot::{CpuInfo, HostInfo, Usage};
+    use crate::state::State;
 
     fn due_seconds(pace: Pace, step: u64, pick: fn(Due) -> bool) -> Vec<u64> {
         let mut schedule = Schedule::default();
@@ -605,6 +621,110 @@ mod tests {
         assert_eq!(due_seconds(pace, 5, |due| due.sensors), slow);
         assert_eq!(due_seconds(pace, 5, |due| due.drive_sizes), slow);
         assert_eq!(due_seconds(pace, 5, |due| due.program_round), slow);
+    }
+
+    fn measurement(at: u64) -> Measurement {
+        let usage = Usage {
+            total: 1 << 34,
+            used: 1 << 33,
+            free: 1 << 33,
+        };
+        Measurement {
+            at,
+            basics: Basics {
+                host: HostInfo {
+                    name: String::new(),
+                    os: String::new(),
+                    kernel: String::new(),
+                    arch: String::new(),
+                    uptime_seconds: None,
+                },
+                cpu: CpuInfo {
+                    brand: String::new(),
+                    cores: 1,
+                    percent: Some(40.0),
+                    per_core: vec![40.0],
+                    kinds: None,
+                },
+                memory: usage,
+                swap: usage,
+                pressure: None,
+                load: None,
+                networks: Vec::new(),
+                gpu_percent: None,
+            },
+            tasks: None,
+            sensors: None,
+            disk: None,
+        }
+    }
+
+    fn not_recording(badge: StatusStyle) -> State {
+        let mut state = State {
+            recorder: Some(Recorder::detached()),
+            ..State::default()
+        };
+        state.set_settings(SystemSettings {
+            record_history: RecordHistory::Off,
+            status_values: vec![StatusValue::Cpu],
+            status_style: badge,
+            ..SystemSettings::default()
+        });
+        state
+    }
+
+    #[test]
+    fn the_open_page_shows_values_while_nothing_is_recorded_in_the_background() {
+        let mut state = not_recording(StatusStyle::Number);
+        let ctx = crate::tests::ctx();
+        let _ = crate::update(&mut state, crate::MonitorMessage::Toggle, &ctx);
+        let (_, keep) = state.recording_order();
+        let mut recording = Recording::default();
+        recording.take_measurement(measurement(ctx.unix_now), keep, true);
+        state.show_recording(recording, &ctx);
+        assert_eq!(state.head.cpu_value, "40 %");
+    }
+
+    #[test]
+    fn closing_the_page_leaves_nothing_behind_when_nothing_is_recorded() {
+        let worker_keeps = |state: &State, worker: &mut Worker| {
+            let (pace, keep) = state.recording_order();
+            worker.apply(pace, keep, None);
+        };
+        let mut state = not_recording(StatusStyle::Number);
+        let shared = Arc::new(Mutex::new(Recording::default()));
+        let mut worker = Worker::new(Arc::clone(&shared), Arc::new(SystemDrives::default()));
+        let _ = crate::update(
+            &mut state,
+            crate::MonitorMessage::Toggle,
+            &crate::tests::ctx(),
+        );
+        worker_keeps(&state, &mut worker);
+        lock(&shared).take_measurement(measurement(1_000), worker.keep, true);
+        assert_eq!(lock(&shared).history.newest(), Some(1_000));
+        let _ = crate::update(
+            &mut state,
+            crate::MonitorMessage::Toggle,
+            &crate::tests::ctx(),
+        );
+        worker_keeps(&state, &mut worker);
+        assert_eq!(lock(&shared).history.newest(), None);
+    }
+
+    #[test]
+    fn the_badge_alone_keeps_only_the_stretch_it_draws() {
+        assert_eq!(
+            not_recording(StatusStyle::Number).recording_order().1,
+            Keep::Nothing
+        );
+        let (pace, keep) = not_recording(StatusStyle::Symbol).recording_order();
+        assert_eq!((pace, keep), (Pace::Background, Keep::Badge));
+        let mut recording = Recording::default();
+        for at in (1_000..=2_000).step_by(10) {
+            recording.take_measurement(measurement(at), keep, false);
+        }
+        assert_eq!(recording.history.oldest(), Some(2_000 - BADGE_SECONDS));
+        assert_eq!(recording.history.newest(), Some(2_000));
     }
 
     #[test]

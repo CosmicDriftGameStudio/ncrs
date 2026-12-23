@@ -853,6 +853,9 @@ impl<M> canvas::Program<M> for OverlayProgram<'_, M> {
         match mouse_event {
             mouse::Event::ButtonPressed(mouse::Button::Left) => {
                 let position = cursor.position_in(bounds)?;
+                if position.x < self.gutter {
+                    return None;
+                }
                 let message = pick(position.x)?;
                 state.dragging = true;
                 Some(canvas::Action::publish(message).and_capture())

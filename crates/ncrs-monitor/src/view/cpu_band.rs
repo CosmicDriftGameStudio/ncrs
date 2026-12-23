@@ -26,7 +26,6 @@ const NOW_FROM: f32 = 0.995;
 const WAITING_FROM: f32 = 210.0;
 const STRIP_HEIGHT: f32 = 40.0;
 
-/// One of the page's graphs; a click on it looks back to that moment.
 /// What a graph draws besides its values.
 #[derive(Debug, Clone, Copy)]
 pub struct Parts {
@@ -35,6 +34,7 @@ pub struct Parts {
     pub axis: bool,
 }
 
+/// One of the page's graphs; a click on it looks back to that moment.
 pub fn graph<'a>(
     data: &'a Graph,
     background: Color,

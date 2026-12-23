@@ -229,9 +229,9 @@ pub fn flatten(
             child.depth = Depth::Child {
                 last: position + 1 == count,
             };
-            // A rate does not belong in a column of sums.
+            // A momentary value does not belong in a column of sums and means.
             if sums {
-                (child.read, child.written) = (None, None);
+                (child.cpu, child.read, child.written) = (None, None, None);
             }
             rows.push(child);
         }

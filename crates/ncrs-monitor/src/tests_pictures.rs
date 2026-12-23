@@ -23,6 +23,13 @@ const CORES: usize = 12;
 
 /// Stretches of seconds before now in which `cargo build` ran; the draft's.
 const BUILDS: [(u64, u64); 4] = [(372, 0), (2950, 2480), (6900, 6100), (16200, 15600)];
+
+/// Which of the builds was running `ago` seconds before [`NOW`].
+pub(in crate::tests) fn build_of(ago: u64) -> Option<usize> {
+    BUILDS
+        .iter()
+        .position(|&(from, to)| ago <= from && ago >= to)
+}
 const ASLEEP: (u64, u64) = (51_000, 19_600);
 
 fn building(ago: u64) -> bool {
