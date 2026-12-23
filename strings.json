@@ -17203,6 +17203,12 @@
       "de": "„{path}“ ist ein Ordner mit eigenem Repository, der hier nicht gelöscht wird. Verschiebe oder lösche ihn selbst oder verwirf die anderen Dateien einzeln."
     },
     {
+      "key": "git_view.discard_would_lose_text",
+      "context": "Git tab: explanation of a refused discard. {path} is a file or folder git tracked as the other kind, so that discarding would delete what is there now for good.",
+      "en": "Where git tracked something else, “{path}” now holds content that discarding would delete for good. Move or rename it yourself, then discard again.",
+      "de": "Unter „{path}“ liegt jetzt etwas anderes als das, was git dort kennt. Beim Verwerfen würde es endgültig gelöscht. Verschiebe es oder benenne es um und verwirf dann noch einmal."
+    },
+    {
       "key": "git_view.discard_rolled_back",
       "context": "Git tab: headline of the notice when a discard failed and every change was put back.",
       "en": "Nothing was discarded",
@@ -17265,8 +17271,8 @@
     {
       "key": "git_view.switch_stash_kept_text",
       "context": "Git tab: explanation of a failed “stash and switch”. {stash} is the name of the stash entry; STASHES and “Apply and delete” are the heading and menu item of the left list.",
-      "en": "Something failed while switching. Your changes are not lost: they are in “{stash}” under STASHES on the left. “Apply and delete” in its menu brings them back.",
-      "de": "Beim Wechseln ist etwas fehlgeschlagen. Deine Änderungen sind nicht verloren: Sie liegen in „{stash}“ links unter STASHES. „Anwenden und löschen“ im Menü des Eintrags holt sie zurück."
+      "en": "Something failed while switching. Your changes are not lost: they are in “{stash}” under STASHES on the left. “Apply and delete” in its menu puts them back; if git refuses, the entry stays.",
+      "de": "Beim Wechseln ist etwas fehlgeschlagen. Deine Änderungen sind nicht verloren: Sie liegen in „{stash}“ links unter STASHES. „Anwenden und löschen“ im Menü des Eintrags holt sie zurück. Lehnt Git das ab, bleibt der Eintrag erhalten."
     },
     {
       "key": "git_view.invalid_name",

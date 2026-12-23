@@ -317,7 +317,10 @@ impl SavedQueries {
 
     /// The dialog of the name and criteria holds something that is not saved.
     pub fn holds_unsaved_input(&self) -> bool {
-        self.edit_is_open() && (self.unsaved().is_some() || self.name_is_changed())
+        let draft_has_input = self.unsaved().is_some_and(|draft| {
+            !self.name.trim().is_empty() || draft.spec != QuerySpec::default()
+        });
+        self.edit_is_open() && (draft_has_input || self.name_is_changed())
     }
 
     /// Backs out of the dialog that is up; a search that was not saved is

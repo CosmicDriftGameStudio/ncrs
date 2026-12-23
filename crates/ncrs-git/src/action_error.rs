@@ -53,6 +53,11 @@ pub enum ActionError {
     DiscardFolder {
         path: String,
     },
+    /// A discard would delete something at `path` that is not one of the files it
+    /// discards, without a copy: nothing was discarded.
+    DiscardWouldLose {
+        path: String,
+    },
     /// A discard failed; what it had already discarded is back.
     DiscardRolledBack {
         cause: Box<ActionError>,
@@ -114,6 +119,12 @@ impl fmt::Display for ActionError {
             Self::UnresolvedConflicts { count } => write!(f, "{count} conflict(s) unresolved"),
             Self::UndoNotSafe(reason) => write!(f, "undo not safe: {reason}"),
             Self::DiscardFolder { path } => write!(f, "{path} is a folder: nothing was discarded"),
+            Self::DiscardWouldLose { path } => {
+                write!(
+                    f,
+                    "{path} would be deleted without a copy: nothing was discarded"
+                )
+            }
             Self::DiscardRolledBack { cause } | Self::SwitchRolledBack { cause } => {
                 fmt::Display::fmt(cause, f)
             }

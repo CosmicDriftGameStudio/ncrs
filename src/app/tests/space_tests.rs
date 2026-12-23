@@ -203,7 +203,7 @@ async fn own_files_go_to_the_trash_and_come_back_without_hermes() {
 
     let mut app = App::with_fixed_panels();
     drop(app.update(Message::OpenSpace));
-    drop(app.space_trashed(run.gone, None, None, None, false));
+    drop(app.space_trashed(app.last_own_delete, run.gone, None, None, None, false));
     assert_eq!(app.last_own_trash, paths);
 
     assert_eq!(
@@ -245,8 +245,8 @@ async fn one_undo_brings_back_both_folders_of_a_delete() {
     let mut app = App::with_fixed_panels();
     app.trash = trash;
 
-    drop(app.space_trashed(first, None, None, None, false));
-    drop(app.space_trashed(second, None, None, None, false));
+    drop(app.space_trashed(app.last_own_delete, first, None, None, None, false));
+    drop(app.space_trashed(app.last_own_delete, second, None, None, None, false));
     run_undo(&mut app).await;
 
     assert!(both.iter().all(|path| path.exists()));
@@ -264,8 +264,8 @@ async fn an_empty_second_answer_keeps_the_first_run_undoable() {
     let mut app = App::with_fixed_panels();
     app.trash = trash;
 
-    drop(app.space_trashed(first.clone(), None, None, None, false));
-    drop(app.space_trashed(Vec::new(), None, None, None, false));
+    drop(app.space_trashed(app.last_own_delete, first.clone(), None, None, None, false));
+    drop(app.space_trashed(app.last_own_delete, Vec::new(), None, None, None, false));
     run_undo(&mut app).await;
 
     assert!(first.iter().all(|path| path.exists()));
@@ -296,12 +296,12 @@ async fn the_undo_stays_offered_until_it_is_used_and_an_emptied_run_offers_none(
     drop(app.update(Message::OpenSpace));
     assert!(!app.space_ctx().can_undo_trash);
     let paths = vec![PathBuf::from("/tmp/a.txt")];
-    drop(app.space_trashed(paths.clone(), None, None, None, true));
+    drop(app.space_trashed(app.last_own_delete, paths.clone(), None, None, None, true));
     assert!(
         !app.space_ctx().can_undo_trash,
         "an emptied run has no undo"
     );
-    drop(app.space_trashed(paths, None, None, None, false));
+    drop(app.space_trashed(app.last_own_delete, paths, None, None, None, false));
     assert!(app.space_ctx().can_undo_trash);
     drop(app.undo_own_trash());
     assert!(!app.space_ctx().can_undo_trash);
@@ -312,10 +312,24 @@ async fn the_undo_command_takes_back_the_space_tabs_run_with_and_without_a_decid
     let mut app = App::with_fixed_panels();
     drop(app.update(Message::OpenSpace));
     assert!(!app.space_decide_open(), "nothing to take back");
-    drop(app.space_trashed(vec![PathBuf::from("/tmp/a.txt")], None, None, None, false));
+    drop(app.space_trashed(
+        app.last_own_delete,
+        vec![PathBuf::from("/tmp/a.txt")],
+        None,
+        None,
+        None,
+        false,
+    ));
     drop(app.run_command(KeyAction::RestoreLastDeletion));
     assert!(app.last_own_trash.is_empty(), "undone from the list");
-    drop(app.space_trashed(vec![PathBuf::from("/tmp/a.txt")], None, None, None, false));
+    drop(app.space_trashed(
+        app.last_own_delete,
+        vec![PathBuf::from("/tmp/a.txt")],
+        None,
+        None,
+        None,
+        false,
+    ));
     let run = app.space.as_ref().unwrap().scan_run();
     let download = ncrs_space::Entry {
         path: app.home.join("Downloads/Setup.dmg"),
@@ -363,14 +377,14 @@ async fn the_undo_command_takes_back_the_space_tabs_run_with_and_without_a_decid
 async fn files_that_did_not_come_back_show_in_the_status_bar() {
     let mut app = App::with_fixed_panels();
     drop(app.update(Message::OpenSpace));
-    drop(app.space_undone(2, 0));
+    drop(app.space_undone(app.last_own_delete, 2, 0, None));
     assert_eq!(app.job_error, None);
-    drop(app.space_undone(1, 3));
+    drop(app.space_undone(app.last_own_delete, 1, 3, None));
     assert!(app
         .job_error
         .as_deref()
         .is_some_and(|shown| shown.starts_with("3 files")));
-    drop(app.space_undone(1, 1));
+    drop(app.space_undone(app.last_own_delete, 1, 1, None));
     assert!(app
         .job_error
         .as_deref()
@@ -381,12 +395,20 @@ async fn files_that_did_not_come_back_show_in_the_status_bar() {
 async fn a_failed_history_and_failed_files_show_together() {
     let mut app = App::with_fixed_panels();
     drop(app.update(Message::OpenSpace));
-    drop(app.space_trashed(Vec::new(), None, None, Some("disk full".to_owned()), false));
+    drop(app.space_trashed(
+        app.last_own_delete,
+        Vec::new(),
+        None,
+        None,
+        Some("disk full".to_owned()),
+        false,
+    ));
     assert!(app
         .job_error
         .as_deref()
         .is_some_and(|shown| shown.contains("disk full")));
     drop(app.space_trashed(
+        app.last_own_delete,
         Vec::new(),
         Some((2, "busy".to_owned())),
         None,
@@ -422,4 +444,193 @@ async fn a_delete_in_the_space_tab_shows_the_license_notice_when_the_trial_is_ov
     drop(app.run_space_action(ncrs_space_view::Action::RefusedLocked));
 
     assert!(app.store.locked_dialog().is_some());
+}
+
+/// A tab with a result up and a file of the user's own ticked in each of two folders, confirmed.
+fn delete_own_files_in_two_folders(app: &mut App) {
+    use ncrs_space_view::Message as Space;
+    let entry = |path: PathBuf, group, kind| ncrs_space::Entry {
+        path,
+        group,
+        kind,
+        size: ncrs_core::FolderSize {
+            bytes: 1_000_000_000,
+            partial: false,
+        },
+        modified: None,
+        device: None,
+        held_by: Vec::new(),
+        facts: Default::default(),
+    };
+    let big = ncrs_space::EntryKind::Decide(ncrs_space::decide::DecideKind::BigFolder);
+    let movies = app.home.join("Movies");
+    let projects = app.home.join("code/old");
+    let scan = ncrs_space::Scan {
+        volume: ncrs_space::VolumeSpace {
+            total: 10,
+            available: 5,
+        },
+        entries: vec![
+            entry(
+                app.home.join(".yarn/cache"),
+                ncrs_space::Group::Safe,
+                ncrs_space::EntryKind::Catalog(ncrs_space::CatalogId::Yarn),
+            ),
+            entry(movies.clone(), ncrs_space::Group::Decide, big.clone()),
+            entry(projects.clone(), ncrs_space::Group::Decide, big),
+        ],
+        partial: false,
+        processes_known: true,
+        volume_name: "Disk".to_owned(),
+        worktree_roots: Vec::new(),
+        measured_at: std::time::SystemTime::UNIX_EPOCH,
+        took: std::time::Duration::ZERO,
+    };
+    drop(app.update(Message::OpenSpace));
+    let run = app.space.as_ref().unwrap().scan_run();
+    let send = |shown: &mut App, message: Space| drop(shown.update(Message::Space(message)));
+    send(
+        app,
+        Space::Scanned {
+            run,
+            scan: Some(Arc::new(scan)),
+        },
+    );
+    send(app, Space::DeleteSafe);
+    send(app, Space::ConfirmAccept);
+    let finished = ncrs_space_view::Finished {
+        run: app.space.as_ref().unwrap().run_id(),
+        log: Arc::new(ncrs_space::RunLog {
+            started: std::time::SystemTime::UNIX_EPOCH,
+            finished: std::time::SystemTime::UNIX_EPOCH,
+            rows: Vec::new(),
+            branch_kept: Vec::new(),
+        }),
+        free_after: None,
+        log_error: None,
+    };
+    send(app, Space::RunFinished(finished));
+    send(app, Space::RowToggled(movies));
+    send(app, Space::RowToggled(projects));
+    send(app, Space::DeleteSafe);
+    // The skipped cache stays ticked; untick it so only the own files go.
+    send(app, Space::ConfirmCancel);
+    send(app, Space::RowToggled(app.home.join(".yarn/cache")));
+    send(app, Space::DeleteSafe);
+    send(app, Space::ConfirmAccept);
+}
+
+#[tokio::test]
+async fn the_undo_waits_for_every_folder_of_a_delete() {
+    let mut app = App::with_fixed_panels();
+    delete_own_files_in_two_folders(&mut app);
+    let delete = app.last_own_delete;
+    let first = vec![app.home.join("Movies")];
+    let second = vec![app.home.join("code/old")];
+
+    drop(app.space_trashed(delete, first.clone(), None, None, None, false));
+    assert!(!app.space_ctx().can_undo_trash, "a folder is still out");
+    assert!(app.space_decide_open(), "the command stays the tab's");
+    drop(app.undo_own_trash());
+    assert_eq!(app.last_own_trash, first, "nothing was taken back yet");
+
+    drop(app.space_trashed(delete, second.clone(), None, None, None, false));
+    assert!(app.space_ctx().can_undo_trash);
+    assert_eq!(app.last_own_trash, [first, second].concat());
+}
+
+#[tokio::test]
+async fn a_late_answer_of_an_earlier_delete_stays_out_of_the_next_undo() {
+    let mut app = App::with_fixed_panels();
+    delete_own_files_in_two_folders(&mut app);
+    let earlier = app.last_own_delete;
+    app.begin_own_delete(1);
+    let later = vec![PathBuf::from("/tmp/later.txt")];
+
+    drop(app.space_trashed(app.last_own_delete, later.clone(), None, None, None, false));
+    drop(app.space_trashed(
+        earlier,
+        vec![PathBuf::from("/tmp/earlier.txt")],
+        None,
+        None,
+        None,
+        false,
+    ));
+
+    assert_eq!(app.last_own_trash, later);
+}
+
+async fn undo_and_answer(app: &mut App) {
+    use iced_test::futures::futures::StreamExt as _;
+    let mut stream = iced_test::runtime::task::into_stream(app.undo_own_trash()).unwrap();
+    while let Some(action) = stream.next().await {
+        if let iced_test::runtime::Action::Output(message) = action {
+            drop(app.update(message));
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_undo_that_failed_can_be_tried_again() {
+    let work = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let trash = Arc::new(FolderTrash {
+        folder: bin.path().to_path_buf(),
+        entries: std::sync::Mutex::default(),
+    });
+    let [first, _] = two_trash_runs(work.path(), &trash);
+    let mut app = App::with_fixed_panels();
+    app.trash = Arc::new(UnlistableTrash);
+    drop(app.update(Message::OpenSpace));
+    drop(app.space_trashed(app.last_own_delete, first.clone(), None, None, None, false));
+
+    undo_and_answer(&mut app).await;
+    assert_eq!(app.job_error.as_deref(), Some("the trash is busy"));
+    assert!(app.space_ctx().can_undo_trash);
+
+    app.trash = trash;
+    undo_and_answer(&mut app).await;
+    assert!(first.iter().all(|path| path.exists()));
+}
+
+#[tokio::test]
+async fn a_partly_failed_undo_says_what_is_back_and_measures_again() {
+    let mut app = App::with_fixed_panels();
+    drop(app.update(Message::OpenSpace));
+    let before = app.space.as_ref().unwrap().scan_run();
+    let stayed = PathBuf::from("/tmp/stayed.txt");
+    let failure = crate::messages::SpaceUndoFailure {
+        reason: "the drive is gone".to_owned(),
+        paths: vec![stayed.clone()],
+        batches: Vec::new(),
+    };
+
+    drop(app.space_undone(app.last_own_delete, 2, 0, Some(failure)));
+
+    assert_eq!(
+        app.job_error.as_deref(),
+        Some("2 files put back. the drive is gone")
+    );
+    assert!(app.space.as_ref().unwrap().scan_run() > before);
+    assert_eq!(app.last_own_trash, [stayed]);
+}
+
+struct UnlistableTrash;
+
+impl fs::Trash for UnlistableTrash {
+    fn trash(&self, _: &Path) -> Result<(), String> {
+        Err("the trash is busy".to_owned())
+    }
+
+    fn reach(&self) -> fs::TrashReach {
+        fs::TrashReach::Everything
+    }
+
+    fn list(&self) -> Result<Vec<fs::TrashedItem>, String> {
+        Err("the trash is busy".to_owned())
+    }
+
+    fn restore(&self, _: &fs::TrashedItem) -> Result<(), fs::RestoreError> {
+        Err(fs::RestoreError::Failed("the trash is busy".to_owned()))
+    }
 }

@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::cli::Git;
 use crate::detail::{ChangeKind, ChangedFile};
 use crate::diff::line_counts;
-use crate::undo::{SavedFile, UndoAction, UndoRecord, UndoSummary};
+use crate::undo::{found_inside, holds_only, SavedFile, UndoAction, UndoRecord, UndoSummary};
 use crate::working_file::read_working_file;
 use crate::ActionError;
 
@@ -281,15 +281,22 @@ impl Git {
             .map_or(DiscardTarget::Tracked, |entry| {
                 DiscardTarget::of(entry, loose_conflicts)
             });
-        self.discard_paths(&[(path.to_string(), target)])
+        self.discard_paths(vec![(path.to_string(), target)])
     }
 
     /// Discards every working-copy change and deletes the untracked files.
     pub fn discard_all(&self) -> Result<UndoRecord, ActionError> {
         let loose_conflicts = self.integration_in_progress().is_none();
+        let submodules = self.submodule_paths()?;
+        // A submodule with changes of its own is not shown as changed, so it is not discarded.
+        let is_submodule_folder = |path: &str| {
+            submodules.contains(path)
+                && found_inside(self.root(), path).is_some_and(|found| found.is_dir())
+        };
         let targets: Vec<(String, DiscardTarget)> = self
             .porcelain()?
             .into_iter()
+            .filter(|entry| entry.is_unmerged() || !is_submodule_folder(&entry.path))
             .filter(|entry| {
                 entry.is_untracked()
                     || entry.has_unstaged_change()
@@ -300,14 +307,17 @@ impl Git {
                 (entry.path, target)
             })
             .collect();
-        self.discard_paths(&targets)
+        self.discard_paths(targets)
     }
 
     fn discard_paths(
         &self,
-        targets: &[(String, DiscardTarget)],
+        mut targets: Vec<(String, DiscardTarget)>,
     ) -> Result<UndoRecord, ActionError> {
-        self.refuse_folders(targets)?;
+        // Untracked first: a link, file or folder of new files that stands where a
+        // tracked one belongs has to go before git writes there.
+        targets.sort_by_key(|(_, target)| !matches!(target, DiscardTarget::Untracked));
+        self.refuse_folders(&targets)?;
         let paths: Vec<String> = targets.iter().map(|(path, _)| path.clone()).collect();
         let mut saved = self.save_files(&paths)?;
         let mut conflicts: Vec<Conflict> = Vec::new();
@@ -318,7 +328,6 @@ impl Git {
         }
         for (done, (path, target)) in targets.iter().enumerate() {
             if let Err(cause) = self.discard_one(path, *target) {
-                saved.truncate(done + 1);
                 conflicts.retain(|(number, _, _)| *number <= done);
                 return Err(self.roll_back(saved, &conflicts, cause));
             }
@@ -327,35 +336,84 @@ impl Git {
         Ok(discard_record(saved))
     }
 
-    /// A nested repository shows as one untracked folder, which cannot be saved
-    /// or deleted: found before anything else is gone.
+    /// Refuses, before anything is gone, a discard that would delete what it cannot save.
     fn refuse_folders(&self, targets: &[(String, DiscardTarget)]) -> Result<(), ActionError> {
-        let folder = targets.iter().find(|(path, target)| {
-            !matches!(target, DiscardTarget::Tracked)
-                && fs::symlink_metadata(self.root().join(path)).is_ok_and(|found| found.is_dir())
-        });
-        match folder {
-            Some((path, _)) => Err(ActionError::DiscardFolder { path: path.clone() }),
-            None => Ok(()),
+        let is_folder =
+            |path: &str| found_inside(self.root(), path).is_some_and(|found| found.is_dir());
+        // A nested repository shows as one untracked folder.
+        let nested = targets
+            .iter()
+            .find(|(path, target)| !matches!(target, DiscardTarget::Tracked) && is_folder(path));
+        if let Some((path, _)) = nested {
+            return Err(ActionError::DiscardFolder { path: path.clone() });
         }
+        let removed_first: HashSet<&str> = targets
+            .iter()
+            .filter(|(_, target)| matches!(target, DiscardTarget::Untracked))
+            .map(|(path, _)| path.as_str())
+            .collect();
+        let mut submodules = None;
+        for (path, target) in targets {
+            if matches!(target, DiscardTarget::Untracked) {
+                continue;
+            }
+            // git takes away a link or file that stands where it needs a folder.
+            let in_the_way = Path::new(path)
+                .ancestors()
+                .skip(1)
+                .filter_map(Path::to_str)
+                .filter(|above| !above.is_empty() && !removed_first.contains(above))
+                .find(|above| {
+                    found_inside(self.root(), above).is_some_and(|found| !found.is_dir())
+                });
+            if let Some(above) = in_the_way {
+                return Err(ActionError::DiscardWouldLose {
+                    path: above.to_string(),
+                });
+            }
+            // And a folder, with all it holds, where it needs a file.
+            if is_folder(path) && !holds_only(self.root(), path, &removed_first) {
+                if submodules.is_none() {
+                    submodules = Some(self.submodule_paths()?);
+                }
+                if !submodules.iter().any(|known| known.contains(path)) {
+                    return Err(ActionError::DiscardWouldLose { path: path.clone() });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn submodule_paths(&self) -> Result<HashSet<String>, ActionError> {
+        let listing = self.ok(&["ls-files", "-s", "-z"])?;
+        Ok(String::from_utf8_lossy(&listing.stdout)
+            .split('\0')
+            .filter(|entry| entry.starts_with("160000 "))
+            .filter_map(|entry| entry.split_once('\t'))
+            .map(|(_, path)| path.to_string())
+            .collect())
     }
 
     fn discard_one(&self, path: &str, target: DiscardTarget) -> Result<(), ActionError> {
         match target {
             DiscardTarget::Untracked => self.remove_untracked(path)?,
-            DiscardTarget::Tracked => {
-                self.ok(&["checkout", "--", path])?;
-            }
+            DiscardTarget::Tracked => self.checkout_from_index(path)?,
             DiscardTarget::Unmerged => {
                 self.ok(&["reset", "-q", "--", path])?;
                 if self.blob(&format!("HEAD:{path}")).is_some() {
-                    self.ok(&["checkout", "--", path])?;
+                    self.checkout_from_index(path)?;
                 } else if fs::symlink_metadata(self.root().join(path)).is_ok() {
                     // Already gone: the earlier discards must still be recorded.
                     self.remove_untracked(path)?;
                 }
             }
         }
+        Ok(())
+    }
+
+    /// With `submodule.recurse` set, git would otherwise reset the files inside a submodule.
+    fn checkout_from_index(&self, path: &str) -> Result<(), ActionError> {
+        self.ok(&["checkout", "--no-recurse-submodules", "--", path])?;
         Ok(())
     }
 
@@ -419,7 +477,7 @@ impl Git {
         }
     }
 
-    fn remove_untracked(&self, path: &str) -> Result<(), ActionError> {
+    pub(crate) fn remove_untracked(&self, path: &str) -> Result<(), ActionError> {
         let target = self.root().join(path);
         fs::remove_file(&target).map_err(|cause| ActionError::Io(cause.to_string()))?;
         let mut folder = target.parent();

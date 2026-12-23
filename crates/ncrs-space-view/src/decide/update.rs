@@ -121,6 +121,10 @@ pub fn update(state: &mut DecideState, message: DecideMessage, ctx: &Ctx) -> Out
             if items.is_empty() || state.trashing {
                 return quiet(Task::none());
             }
+            // Before `trashing`: a refusal gets no answer that would reset it.
+            if !ctx.changes_allowed {
+                return (Task::none(), vec![Action::RefusedLocked]);
+            }
             state.trashing = true;
             let action = Action::TrashOwn {
                 root: state.folder.clone(),

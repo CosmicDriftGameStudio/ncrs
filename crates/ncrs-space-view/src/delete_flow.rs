@@ -229,6 +229,7 @@ pub fn accept(state: &mut State, ctx: &Ctx) -> Outcome {
         kind,
         done: 0,
         total,
+        measured_whole: !state.measure_unfinished,
         free_before,
         rows: Vec::new(),
     });
@@ -259,7 +260,8 @@ pub fn run_finished(state: &mut State, ctx: &Ctx, finished: Finished) -> Outcome
         all_safe_gone: false,
         log_run: None,
     };
-    result.all_safe_gone = state.group_rows(Group::Safe).next().is_some()
+    result.all_safe_gone = running.measured_whole
+        && state.group_rows(Group::Safe).next().is_some()
         && state.group_rows(Group::Safe).all(|row| {
             row.members.iter().all(|folder| {
                 result

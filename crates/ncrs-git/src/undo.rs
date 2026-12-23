@@ -81,7 +81,7 @@ pub enum UndoAction {
 pub struct RecreatedBranch {
     pub name: String,
     pub sha: String,
-    /// The tracking name (`origin/feature`) to set again, when that ref still exists.
+    /// The full name of the tracked ref, set again when it still exists.
     pub upstream: Option<String>,
 }
 
@@ -161,7 +161,7 @@ impl Git {
         let mut saved = Vec::new();
         for (number, path) in paths.iter().enumerate() {
             let source = self.root().join(path);
-            let found = fs::symlink_metadata(&source).ok();
+            let found = found_inside(self.root(), path);
             let link = match &found {
                 Some(entry) if entry.is_symlink() => {
                     Some(fs::read_link(&source).map_err(io_error)?)
@@ -256,7 +256,8 @@ impl Git {
             } => self.undo_commit(new_head, previous_head, "--keep"),
             UndoAction::RestoreFiles { saved } => {
                 self.check_saved(saved)?;
-                self.apply_saved(saved)
+                self.check_folders_in_the_way(saved)?;
+                self.restore_discarded(saved)
             }
             UndoAction::RecreateBranches(branches) => self.recreate_branches(branches),
             UndoAction::DeleteTag { name, sha } => {
@@ -309,12 +310,7 @@ impl Git {
             self.ok(&["branch", "--", &branch.name, &branch.sha])?;
             if let Some(upstream) = &branch.upstream {
                 let known = self
-                    .try_text(&[
-                        "rev-parse",
-                        "--verify",
-                        "-q",
-                        &format!("refs/remotes/{upstream}"),
-                    ])
+                    .try_text(&["rev-parse", "--verify", "-q", upstream])
                     .is_some();
                 if known {
                     self.ok(&[
@@ -447,28 +443,73 @@ impl Git {
         Ok(())
     }
 
+    /// A folder that stands where a file or link comes back goes only when
+    /// the restore itself empties it.
+    fn check_folders_in_the_way(&self, saved: &[SavedFile]) -> Result<(), ActionError> {
+        let removed: HashSet<&str> = saved
+            .iter()
+            .filter(|file| file.backup.is_none() && file.link.is_none())
+            .map(|file| file.path.as_str())
+            .collect();
+        let blocked = saved.iter().find(|file| {
+            (file.backup.is_some() || file.link.is_some())
+                && found_inside(self.root(), &file.path).is_some_and(|found| found.is_dir())
+                && !holds_only(self.root(), &file.path, &removed)
+        });
+        match blocked {
+            Some(file) => Err(ActionError::UndoNotSafe(format!(
+                "{} is a folder with new files now",
+                file.path
+            ))),
+            None => Ok(()),
+        }
+    }
+
+    /// Takes a discard back in the reverse of its order: what it wrote goes first,
+    /// with the folders that empties, so that a link or file can stand there again.
+    fn restore_discarded(&self, saved: &[SavedFile]) -> Result<(), ActionError> {
+        for file in saved.iter().rev() {
+            let found = found_inside(self.root(), &file.path);
+            if file.backup.is_none() && file.link.is_none() {
+                if found.is_some_and(|there| there.is_file() || there.is_symlink()) {
+                    self.remove_untracked(&file.path)?;
+                }
+                continue;
+            }
+            if found.is_some_and(|there| there.is_dir()) {
+                // Only goes when empty; anything left in it makes the restore fail below.
+                let _ = fs::remove_dir(self.root().join(&file.path));
+            }
+            self.apply_saved(std::slice::from_ref(file))?;
+        }
+        Ok(())
+    }
+
     /// Brings back every file that no longer is as it was saved, going on where
     /// one fails; returns those that did not come back.
     pub(crate) fn restore_where_changed(&self, saved: Vec<SavedFile>) -> Vec<SavedFile> {
-        saved
+        let mut lost: Vec<SavedFile> = saved
             .into_iter()
+            .rev()
             .filter(|file| !self.is_as_saved(file) && !self.restore_one(file))
-            .collect()
+            .collect();
+        lost.reverse();
+        lost
     }
 
     fn restore_one(&self, file: &SavedFile) -> bool {
         let parent = Path::new(&file.path).parent().and_then(Path::to_str);
         parent.is_none_or(|folder| refuse_symlinks(self.root(), folder).is_ok())
-            && self.apply_saved(std::slice::from_ref(file)).is_ok()
+            && self.restore_discarded(std::slice::from_ref(file)).is_ok()
             && self.is_as_saved(file)
     }
 
     fn is_as_saved(&self, file: &SavedFile) -> bool {
         let target = self.root().join(&file.path);
+        let found = found_inside(self.root(), &file.path);
         if let Some(link) = &file.link {
-            return fs::read_link(&target).is_ok_and(|now| now == *link);
+            return found.is_some() && fs::read_link(&target).is_ok_and(|now| now == *link);
         }
-        let found = fs::symlink_metadata(&target).ok();
         match &file.backup {
             Some(backup) => found.is_some_and(|now| {
                 now.is_file()
@@ -510,6 +551,35 @@ impl Git {
         }
         Ok(())
     }
+}
+
+/// What is at `path` in the working copy; nothing where the way there leads
+/// through a link, since that is not a file of the working copy.
+pub fn found_inside(root: &Path, path: &str) -> Option<fs::Metadata> {
+    let parent = Path::new(path).parent().and_then(Path::to_str);
+    if parent.is_some_and(|folder| refuse_symlinks(root, folder).is_err()) {
+        return None;
+    }
+    fs::symlink_metadata(root.join(path)).ok()
+}
+
+/// Whether everything in the folder `path` that is not itself a folder is in `known`.
+pub fn holds_only(root: &Path, path: &str, known: &HashSet<&str>) -> bool {
+    let Ok(entries) = fs::read_dir(root.join(path)) else {
+        return false;
+    };
+    entries.into_iter().all(|entry| {
+        entry.is_ok_and(|child| {
+            child.file_name().to_str().is_some_and(|name| {
+                let below = format!("{}/{name}", path.trim_end_matches('/'));
+                match child.file_type() {
+                    Ok(kind) if kind.is_dir() => holds_only(root, &below, known),
+                    Ok(_) => known.contains(below.as_str()),
+                    Err(_) => false,
+                }
+            })
+        })
+    })
 }
 
 /// Makes room for the saved content: a copy must not write through a link that took the place,

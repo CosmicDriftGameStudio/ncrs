@@ -1,4 +1,5 @@
 use crate::app::*;
+use crate::messages::SpaceUndoFailure;
 use ncrs_config::panes::PaneKey;
 use ncrs_space_view::Action as Ask;
 
@@ -59,6 +60,7 @@ impl App {
                     processes_known: self.space_processes_known,
                     trash_can_purge: self.trash.can_purge(),
                     can_undo_trash: self.can_undo_trash(),
+                    failure: self.job_error.as_deref(),
                     warn_from_percent: self.space_settings.warn_from_percent,
                     open_key: Some(self.monitor.space.key.as_str()).filter(|key| !key.is_empty()),
                 };
@@ -72,6 +74,7 @@ impl App {
     /// Shows the tab, measuring the drive when it was not open.
     pub(in crate::app) fn open_space(&mut self) -> Task<Message> {
         self.space_hint = None;
+        self.job_error = None;
         if self.space.is_some() {
             self.shown_tab = ShownTab::Space;
             return Task::none();
@@ -104,11 +107,22 @@ impl App {
         } else {
             Task::none()
         };
+        if moves_the_cursor(&message) {
+            self.job_error = None;
+        }
         let ctx = self.space_ctx();
         let Some(state) = self.space.as_mut() else {
             return left;
         };
         let (task, actions) = ncrs_space_view::update(state, message, &ctx);
+        // The actions of one update are one delete, with a trash run for each folder.
+        let trash_runs = actions
+            .iter()
+            .filter(|action| matches!(action, Ask::TrashOwn { .. }))
+            .count();
+        if trash_runs > 0 && ctx.changes_allowed {
+            self.begin_own_delete(trash_runs);
+        }
         let asked = actions
             .into_iter()
             .map(|action| self.run_space_action(action));
@@ -168,6 +182,14 @@ impl App {
         }
     }
 
+    pub(in crate::app) fn begin_own_delete(&mut self, trash_runs: usize) {
+        self.last_own_delete += 1;
+        self.last_own_waiting = trash_runs;
+        self.last_own_trash.clear();
+        self.last_own_batch.clear();
+        self.job_error = None;
+    }
+
     fn trash_own_files(
         &mut self,
         root: PathBuf,
@@ -177,8 +199,7 @@ impl App {
         if !self.changes_allowed() {
             return self.refuse_locked_change();
         }
-        self.last_own_trash.clear();
-        self.last_own_batch.clear();
+        let delete = self.last_own_delete;
         let trash = Arc::clone(&self.trash);
         let access = self
             .hermes
@@ -226,6 +247,7 @@ impl App {
                 })
             },
             move |(paths, failed, batch, batch_error, purged)| Message::SpaceTrashed {
+                delete,
                 paths,
                 failed,
                 batch,
@@ -237,6 +259,7 @@ impl App {
 
     pub(in crate::app) fn space_trashed(
         &mut self,
+        delete: u64,
         paths: Vec<PathBuf>,
         failed: Option<(usize, String)>,
         batch: Option<ncrs_index::BatchId>,
@@ -265,10 +288,12 @@ impl App {
         if let Some(text) = shown {
             self.set_status_error(&text);
         }
-        // One delete answers once for each folder; `trash_own_files` cleared both lists.
-        if !emptied && !paths.is_empty() {
-            self.last_own_trash.extend_from_slice(&paths);
-            self.last_own_batch.extend(batch);
+        if delete == self.last_own_delete {
+            self.last_own_waiting = self.last_own_waiting.saturating_sub(1);
+            if !emptied && !paths.is_empty() {
+                self.last_own_trash.extend_from_slice(&paths);
+                self.last_own_batch.extend(batch);
+            }
         }
         self.update_space(ncrs_space_view::Message::Decide(
             ncrs_space_view::DecideMessage::Trashed { paths, emptied },
@@ -279,20 +304,26 @@ impl App {
     /// is the tab's, not the last deletion of the file panels.
     pub(in crate::app) fn space_decide_open(&self) -> bool {
         self.space_shown()
-            && self
-                .space
-                .as_ref()
-                .is_some_and(|state| state.decide().is_some() || self.can_undo_trash())
+            && self.space.as_ref().is_some_and(|state| {
+                // While runs are out the command stays the tab's, so it undoes no panel's delete.
+                state.decide().is_some() || self.last_own_waiting > 0 || self.can_undo_trash()
+            })
     }
 
     fn can_undo_trash(&self) -> bool {
-        !self.last_own_trash.is_empty() || !self.last_own_batch.is_empty()
+        self.last_own_waiting == 0
+            && (!self.last_own_trash.is_empty() || !self.last_own_batch.is_empty())
     }
 
     pub(in crate::app) fn undo_own_trash(&mut self) -> Task<Message> {
         if !self.changes_allowed() {
             return self.refuse_locked_change();
         }
+        if self.last_own_waiting > 0 {
+            return Task::none();
+        }
+        self.job_error = None;
+        let delete = self.last_own_delete;
         let trash = Arc::clone(&self.trash);
         let wanted = std::mem::take(&mut self.last_own_trash);
         let expected = wanted.len();
@@ -303,56 +334,117 @@ impl App {
             .as_ref()
             .filter(|_| !batches.is_empty())
             .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
+        let unfinished = SpaceUndoFailure {
+            reason: String::new(),
+            paths: wanted.clone(),
+            batches: batches.clone(),
+        };
         Task::perform(
             async move {
                 tokio::task::spawn_blocking(move || match access {
                     Some(sorting) => {
-                        let (mut undone, mut left, mut failure) = (0, 0, None);
+                        let (mut undone, mut left) = (0, 0);
+                        let mut failure: Option<SpaceUndoFailure> = None;
                         for batch in batches {
                             match sorting.undo(batch) {
                                 Ok(report) => {
                                     undone += report.undone;
                                     left += report.left;
                                 }
-                                Err(reason) => {
-                                    failure.get_or_insert(reason);
-                                }
+                                Err(reason) => failure
+                                    .get_or_insert_with(|| SpaceUndoFailure {
+                                        reason,
+                                        paths: Vec::new(),
+                                        batches: Vec::new(),
+                                    })
+                                    .batches
+                                    .push(batch),
                             }
                         }
-                        failure.map_or(Ok((undone, left)), Err)
+                        (undone, left, failure)
                     }
-                    None => ncrs_filing::execute::restore_own_items(trash.as_ref(), &wanted)
-                        .map(|back| (back, wanted.len().saturating_sub(back))),
+                    None => {
+                        match ncrs_filing::execute::restore_own_items(trash.as_ref(), &wanted) {
+                            Ok(back) => (back, wanted.len().saturating_sub(back), None),
+                            Err(reason) => (
+                                0,
+                                0,
+                                Some(SpaceUndoFailure {
+                                    reason,
+                                    paths: wanted,
+                                    batches,
+                                }),
+                            ),
+                        }
+                    }
                 })
                 .await
-                .unwrap_or_else(|failure| Err(failure.to_string()))
+                .unwrap_or_else(|failure| {
+                    let reason = failure.to_string();
+                    (
+                        0,
+                        0,
+                        Some(SpaceUndoFailure {
+                            reason,
+                            ..unfinished
+                        }),
+                    )
+                })
             },
-            move |result| match result {
-                Ok((undone, left)) => Message::SpaceUndone {
-                    undone,
-                    left: if undone == 0 && left == 0 {
-                        expected
-                    } else {
-                        left
-                    },
+            move |(undone, left, failure)| Message::SpaceUndone {
+                delete,
+                undone,
+                left: if undone == 0 && left == 0 && failure.is_none() {
+                    expected
+                } else {
+                    left
                 },
-                Err(reason) => Message::SpaceTrashFailed(reason),
+                failure,
             },
         )
     }
 
-    pub(in crate::app) fn space_undone(&mut self, undone: usize, left: usize) -> Task<Message> {
-        if left > 0 {
+    pub(in crate::app) fn space_undone(
+        &mut self,
+        delete: u64,
+        undone: usize,
+        left: usize,
+        failure: Option<SpaceUndoFailure>,
+    ) -> Task<Message> {
+        let left_note = (left > 0).then(|| {
             let template = if left == 1 {
                 Msg::SpaceDecideUndoLeftOne
             } else {
                 Msg::SpaceDecideUndoLeft
             };
-            let shown = ncrs_i18n::fill_template(
+            ncrs_i18n::fill_template(self.lang.text(template), &[("{count}", &left.to_string())])
+        });
+        let failed = failure.is_some();
+        let failure_note = failure.map(|undo| {
+            if delete == self.last_own_delete {
+                self.last_own_trash.extend(undo.paths);
+                self.last_own_batch.extend(undo.batches);
+            }
+            if undone == 0 {
+                return undo.reason;
+            }
+            let template = if undone == 1 {
+                Msg::SpaceDecideUndoneOne
+            } else {
+                Msg::SpaceDecideUndone
+            };
+            let back = ncrs_i18n::fill_template(
                 self.lang.text(template),
-                &[("{count}", &left.to_string())],
+                &[("{count}", &undone.to_string())],
             );
-            self.set_status_error(&shown);
+            format!("{back}. {}", undo.reason)
+        });
+        let notes: Vec<String> = failure_note.into_iter().chain(left_note).collect();
+        if !notes.is_empty() {
+            self.set_status_error(&notes.join(" "));
+        }
+        if failed && undone == 0 {
+            return Task::none();
         }
         self.update_space(ncrs_space_view::Message::Decide(
             ncrs_space_view::DecideMessage::Undone(undone),
@@ -494,4 +586,28 @@ impl App {
 pub(in crate::app) fn processes_known() -> bool {
     static KNOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *KNOWN.get_or_init(|| ncrs_os_probe::running_processes().is_some())
+}
+
+/// The keys and the press that clear an old failure, as in the file panes.
+fn moves_the_cursor(message: &ncrs_space_view::Message) -> bool {
+    use ncrs_space_view::{DecideMessage as Pane, Message as List};
+    matches!(
+        message,
+        List::Up
+            | List::Down
+            | List::PageUp
+            | List::PageDown
+            | List::First
+            | List::Last
+            | List::RowPressed(_)
+            | List::Decide(
+                Pane::Up
+                    | Pane::Down
+                    | Pane::PageUp
+                    | Pane::PageDown
+                    | Pane::First
+                    | Pane::Last
+                    | Pane::RowPressed(_)
+            )
+    )
 }

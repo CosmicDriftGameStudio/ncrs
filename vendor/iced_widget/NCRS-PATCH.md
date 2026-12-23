@@ -15,7 +15,7 @@ Second, in `src/text_input.rs` and `src/text_editor.rs`: a key press with ⌘
 (macOS) or Ctrl without Alt (elsewhere) inserts no text, so a shortcut the field
 does not know (⌘⇧K) does not type its letter. Ctrl+Alt is AltGr and still types.
 
-Test: `src/app/tests/shortcut_typing_tests.rs`.
+Test: `src/app/tests/shortcut_typing_ui_tests.rs`.
 
 Remove this directory and its `[patch.crates-io]` entry once iced reads the
 modifiers of the key event itself and types nothing on a shortcut.

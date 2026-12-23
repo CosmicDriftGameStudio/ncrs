@@ -49,6 +49,7 @@ fn the_head_names_the_minutes_left_before_the_folder_it_is_on() {
         processes_known: app.processes_known,
         trash_can_purge: app.trash_can_purge,
         can_undo_trash: app.can_undo_trash,
+        failure: None,
         warn_from_percent: 90,
         open_key: None,
     };

@@ -140,6 +140,41 @@ async fn an_open_report_keeps_the_keys_and_one_escape_closes_it() {
 }
 
 #[tokio::test]
+async fn one_escape_closes_an_empty_new_report_and_keeps_a_named_one() {
+    let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
+    drop(app.update(Message::SavedQueries(SavedQueriesMessage::New)));
+    assert!(app.dialog_is_open());
+
+    press_escape_in_a_field(&mut app);
+
+    assert!(!app.hermes.saved_queries.as_ref().unwrap().edit_is_open());
+    assert!(app.settings_shown(), "the settings closed with the dialog");
+
+    drop(app.update(Message::SavedQueries(SavedQueriesMessage::New)));
+    if let Some(list) = app.hermes.saved_queries.as_mut() {
+        list.set_name("Invoices".to_owned());
+    }
+    press_escape_in_a_field(&mut app);
+
+    assert!(app.hermes.saved_queries.as_ref().unwrap().edit_is_open());
+}
+
+#[tokio::test]
+async fn quitting_reaches_past_the_dialog_of_a_report() {
+    let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
+    drop(app.update(Message::SavedQueries(SavedQueriesMessage::Edit(0))));
+
+    assert_eq!(
+        crate::app::keys::route_key(
+            &app.prompt_key_state(),
+            Key::Named(Named::F10),
+            Modifiers::empty(),
+        ),
+        Some(Message::Quit)
+    );
+}
+
+#[tokio::test]
 async fn the_question_before_a_report_is_deleted_takes_only_escape() {
     let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
     drop(app.update(Message::SavedQueries(SavedQueriesMessage::AskDelete(0))));

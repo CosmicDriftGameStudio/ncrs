@@ -443,3 +443,153 @@ fn free_now_is_the_free_space_after_the_run_while_the_measure_runs() {
     assert!(state.is_measuring());
     assert_eq!(state.volume_now().unwrap().available, 118 * GB);
 }
+
+fn measured_again(state: &mut State, scan: std::sync::Arc<ncrs_space::Scan>) {
+    let run = state.scan_run();
+    send(
+        state,
+        Message::Scanned {
+            run,
+            scan: Some(scan),
+        },
+        &ctx(),
+    );
+}
+
+#[test]
+fn an_undo_under_a_result_lists_the_restored_folder_beside_the_deleted_ones() {
+    let app = ctx();
+    let (mut state, _) = tab(small_scan(), &app);
+    send(&mut state, Message::DeleteSafe, &app);
+    send(&mut state, Message::ConfirmAccept, &app);
+    finish(&mut state, vec![done(CARGO, 40 * GB)], 118 * GB);
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::Trashed {
+            paths: vec![path(MOVIES)],
+            emptied: false,
+        }),
+        &app,
+    );
+
+    send(&mut state, Message::Decide(DecideMessage::Undone(1)), &app);
+    let mut measured = (*small_scan()).clone();
+    measured.entries.retain(|entry| entry.path != path(CARGO));
+    measured_again(&mut state, std::sync::Arc::new(measured));
+
+    assert!(state.result().is_some());
+    assert!(state.rows().iter().any(|row| row.path == path(MOVIES)));
+    assert!(state.rows().iter().any(|row| row.path == path(CARGO)));
+    send(&mut state, Message::CloseResult, &app);
+    assert!(state.rows().iter().all(|row| row.path != path(CARGO)));
+}
+
+const SETUP: &str = "/Users/marc/Downloads/Setup.dmg";
+
+fn open_downloads() -> State {
+    let app = ctx();
+    let (mut state, _) = tab(small_scan(), &app);
+    send(
+        &mut state,
+        Message::OpenDecide(ncrs_space_view::DecideTarget::Downloads),
+        &app,
+    );
+    assert!(state.decide().is_some(), "the pane is open");
+    state
+}
+
+#[test]
+fn what_the_pane_trashes_leaves_the_list_behind_it() {
+    let app = ctx();
+    let mut state = open_downloads();
+
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::Trashed {
+            paths: vec![path(SETUP)],
+            emptied: false,
+        }),
+        &app,
+    );
+    send(&mut state, Message::Escape, &app);
+
+    let entries = &state.scan().unwrap().entries;
+    assert!(entries.iter().all(|entry| entry.path != path(SETUP)));
+}
+
+#[test]
+fn an_undo_in_the_pane_measures_the_list_behind_it_again() {
+    let app = ctx();
+    let mut state = open_downloads();
+
+    send(&mut state, Message::Decide(DecideMessage::Undone(1)), &app);
+
+    assert!(state.is_measuring());
+}
+
+#[test]
+fn a_refused_trash_in_the_pane_leaves_the_button_usable() {
+    let mut app = ctx();
+    let mut state = open_downloads();
+    let groups = ncrs_space::decide::DownloadGroups {
+        rest: vec![ncrs_space::decide::DownloadItem {
+            path: path(SETUP),
+            size: 3 * GB,
+            modified: None,
+            touched: None,
+            is_folder: false,
+            last_opened: None,
+            open_count: None,
+        }],
+        ..Default::default()
+    };
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::Loaded {
+            folder: path("/Users/marc/Downloads"),
+            groups: Box::new(groups),
+        }),
+        &app,
+    );
+    send(
+        &mut state,
+        Message::Decide(DecideMessage::GroupToggled(
+            ncrs_space_view::DecideGroupKind::Rest,
+        )),
+        &app,
+    );
+    app.changes_allowed = false;
+
+    let actions = send(&mut state, Message::Decide(DecideMessage::Trash), &app);
+
+    assert_eq!(actions, [Action::RefusedLocked]);
+    assert!(!state.decide().unwrap().is_trashing());
+}
+
+#[test]
+fn a_delete_that_stopped_the_measure_does_not_say_all_safe_ones_went() {
+    let app = ctx();
+    let (mut state, _) = tab(small_scan(), &app);
+    send(&mut state, Message::Rescan, &app);
+    let run = state.scan_run();
+    for found in &small_scan().entries {
+        send(
+            &mut state,
+            Message::ScanFound {
+                run,
+                entry: Box::new(found.clone()),
+            },
+            &app,
+        );
+    }
+
+    send(&mut state, Message::DeleteSafe, &app);
+    send(&mut state, Message::ConfirmAccept, &app);
+    finish(
+        &mut state,
+        vec![done(CARGO, 40 * GB), done(YARN, 6 * GB)],
+        118 * GB,
+    );
+
+    assert!(!state.result().unwrap().all_safe_gone);
+}

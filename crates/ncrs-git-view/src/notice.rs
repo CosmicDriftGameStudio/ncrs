@@ -32,6 +32,7 @@ pub fn notice_of(state: &State, error: ActionError) -> Notice {
         ActionError::UndoNotSafe(_) => Notice::UndoNotSafe,
         ActionError::InvalidName { name } => Notice::InvalidName { name },
         ActionError::DiscardFolder { path } => Notice::DiscardFolder { path },
+        ActionError::DiscardWouldLose { path } => Notice::DiscardWouldLose { path },
         ActionError::DiscardRolledBack { cause } => Notice::DiscardRolledBack {
             output: cause.to_string(),
             details_open: false,

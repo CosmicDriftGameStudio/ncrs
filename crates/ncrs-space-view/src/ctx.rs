@@ -83,6 +83,8 @@ pub struct ViewCtx<'a> {
     pub processes_known: bool,
     pub trash_can_purge: bool,
     pub can_undo_trash: bool,
+    /// Why the app could not do what the tab asked of it, shown in the status bar.
+    pub failure: Option<&'a str>,
     /// The drive counts as full from this used share on.
     pub warn_from_percent: u8,
     /// The label of the key that opens the tab from anywhere; `None` when it is unbound.

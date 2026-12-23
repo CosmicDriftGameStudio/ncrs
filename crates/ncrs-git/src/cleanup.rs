@@ -527,19 +527,18 @@ impl Git {
         for branch in doomed {
             let result = plain_ref(&branch.name).and_then(|_| self.delete_scanned_branch(branch));
             if result.is_ok() {
-                let tracking_exists = branch.upstream.as_ref().filter(|name| {
-                    self.try_text(&[
-                        "rev-parse",
-                        "--verify",
-                        "-q",
-                        &format!("refs/remotes/{name}"),
-                    ])
-                    .is_some()
-                });
+                let tracked = branch
+                    .upstream
+                    .as_ref()
+                    .map(|name| format!("refs/remotes/{name}"))
+                    .filter(|full_name| {
+                        self.try_text(&["rev-parse", "--verify", "-q", full_name])
+                            .is_some()
+                    });
                 deleted.push(RecreatedBranch {
                     name: branch.name.clone(),
                     sha: branch.sha.clone(),
-                    upstream: tracking_exists.cloned(),
+                    upstream: tracked,
                 });
             }
             rows.push(CleanupRow {

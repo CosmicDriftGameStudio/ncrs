@@ -414,3 +414,37 @@ fn a_switch_that_reports_failure_after_switching_says_the_changes_are_stashed() 
     );
     assert!(repo.sh(&["stash", "list"]).contains("work"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_stash_that_fails_while_cleaning_up_says_where_the_changes_are() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let repo = repo();
+    repo.git.create_branch("side", "main", false).unwrap();
+    write(repo.path(), "a.txt", "changed\n");
+    write(repo.path(), "locked/new.txt", "new\n");
+    let locked = repo.path().join("locked");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).unwrap();
+
+    let result = repo.git.stash_and_checkout("work", "side", false);
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
+
+    assert!(
+        matches!(&result, Err(ActionError::StashKept { stash, .. }) if stash == "work"),
+        "{result:?}"
+    );
+    assert!(repo.sh(&["stash", "list"]).contains("work"));
+}
+
+#[test]
+fn undoing_a_delete_sets_a_local_upstream_again() {
+    let repo = repo();
+    repo.sh(&["branch", "--track", "topic", "main"]);
+    let upstream = ["rev-parse", "--symbolic-full-name", "topic@{upstream}"];
+
+    let record = repo.git.delete_branch("topic", false).unwrap();
+    repo.git.undo(&record).unwrap();
+
+    assert_eq!(repo.sh(&upstream), "refs/heads/main");
+}

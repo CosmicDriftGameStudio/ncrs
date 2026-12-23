@@ -224,10 +224,20 @@ pub(in crate::app) fn connect_dialog_key(
         Key::Named(Named::Tab) => Some(Message::Remote(RemoteMessage::FocusField {
             backwards: key_modifiers.shift(),
         })),
-        _ => bound_message(&prompt.keymap, key, key_modifiers, scope)
-            .filter(|message| *message == Message::Quit)
-            .filter(|_| is_not_typed_by_text_field(key, key_modifiers)),
+        _ => quit_past_dialog(prompt, key, key_modifiers, scope),
     }
+}
+
+/// Quitting, the one binding that reaches past a dialog with text fields.
+pub(in crate::app) fn quit_past_dialog(
+    prompt: &PromptKeyState,
+    key: &Key,
+    key_modifiers: Modifiers,
+    scope: KeyScope,
+) -> Option<Message> {
+    bound_message(&prompt.keymap, key, key_modifiers, scope)
+        .filter(|message| *message == Message::Quit)
+        .filter(|_| is_not_typed_by_text_field(key, key_modifiers))
 }
 
 pub(in crate::app) fn theme_fetch_key(
