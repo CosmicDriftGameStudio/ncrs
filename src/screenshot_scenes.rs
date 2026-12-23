@@ -422,7 +422,6 @@ pub fn monitor(window: iced::Size, language: Language) -> ncrs_monitor::State {
             20 + 9 * index as u64,
         ));
     }
-    let total = tasks.len();
     let snapshot = Snapshot {
         host: Some(HostInfo {
             name: "studio".to_owned(),

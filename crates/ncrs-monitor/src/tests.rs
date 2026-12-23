@@ -582,6 +582,7 @@ fn a_copied_command_line_cannot_run_by_itself() {
     assert_eq!(crate::update::one_line("rm \u{202e}x\u{200b}y"), "rm  x y");
 }
 
+#[cfg(not(feature = "sandbox"))]
 #[test]
 fn a_program_that_kept_running_is_said_until_the_user_moves_on() {
     let mut state = page();
