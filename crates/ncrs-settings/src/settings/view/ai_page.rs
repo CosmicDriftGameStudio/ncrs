@@ -31,16 +31,8 @@ const CONSENT_ORDER: [ConsentPurpose; 4] = [
 pub fn ai_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let lang = view.lang;
     let mut groups = vec![
-        Group {
-            intro: None,
-            title: String::new(),
-            rows: vec![hermes_switch_row(view)],
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsAiSectionModel).to_owned(),
-            rows: model_rows(view),
-        },
+        untitled(vec![hermes_switch_row(view)]),
+        view.group(Msg::SettingsAiSectionModel, model_rows(view)),
     ];
     if view.state.server_agreed(ConsentPurpose::Inbox).is_some() {
         // A kind of data nothing sends yet has nothing to agree to.
@@ -168,27 +160,19 @@ fn consent_key_hints_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
 /// The one switch of Hermes: off, no read folder is watched and no model is
 /// called; on, both, with the model that is set up here.
 fn hermes_switch_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
-    let on = view.filing.hermes_on();
-    let options = [
-        (
-            view.lang.text(Msg::SettingsHermesSwitchOn),
-            change(SettingChange::HermesSwitch(true)),
-        ),
-        (
-            view.lang.text(Msg::SettingsHermesSwitchOff),
-            change(SettingChange::HermesSwitch(false)),
-        ),
-    ];
-    let chosen = usize::from(!on);
-    simple_row(
+    listed(view.choice_row(
         Msg::GroupHermes,
         Some(Msg::SettingsHermesRowSwitchNote),
-        kit::segmented(&options, chosen, true, view.palette),
-        view.lang,
-    )
-    .keyed_maybe(choice_key(
-        options.iter().map(|(_, message)| message.clone()).collect(),
-        chosen,
+        &[true, false],
+        view.filing.hermes_on(),
+        |on| {
+            view.own(if on {
+                Msg::SettingsHermesSwitchOn
+            } else {
+                Msg::SettingsHermesSwitchOff
+            })
+        },
+        |on| change(SettingChange::HermesSwitch(on)),
     ))
 }
 
@@ -202,29 +186,18 @@ fn model_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
 }
 
 fn provider_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
-    let lang = view.lang;
-    let providers = [
-        (Msg::SettingsProviderLocal, AiProviderName::Local),
-        (Msg::SettingsProviderHttp, AiProviderName::Http),
-    ];
-    let options: Vec<(&str, Message)> = providers
-        .iter()
-        .map(|&(label, provider)| (lang.text(label), SettingsMessage::ChooseProvider(provider)))
-        .collect();
-    let provider = view.state.provider();
-    let chosen = providers
-        .iter()
-        .position(|&(_, listed)| listed == provider)
-        .unwrap_or_default();
-    simple_row(
+    listed(view.choice_row(
         Msg::SettingsRowAiProvider,
         Some(Msg::SettingsRowAiProviderNote),
-        kit::segmented(&options, chosen, true, view.palette),
-        lang,
-    )
-    .keyed_maybe(choice_key(
-        options.iter().map(|(_, message)| message.clone()).collect(),
-        chosen,
+        &[AiProviderName::Local, AiProviderName::Http],
+        view.state.provider(),
+        |provider| {
+            view.own(match provider {
+                AiProviderName::Local => Msg::SettingsProviderLocal,
+                AiProviderName::Http => Msg::SettingsProviderHttp,
+            })
+        },
+        SettingsMessage::ChooseProvider,
     ))
 }
 

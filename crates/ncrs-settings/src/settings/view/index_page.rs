@@ -18,57 +18,25 @@ pub fn index_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     }
     let lang = view.lang;
     let mut groups = vec![
-        titled(Msg::SettingsIndexSectionRead, None, read_rows(view), view),
-        titled(
-            Msg::SettingsIndexSectionOcr,
-            None,
-            ocr_section_rows(view),
-            view,
-        ),
-        titled(
-            Msg::SettingsIndexSectionOwn,
-            Some(Msg::SettingsGroupOwnDetailsIntro),
-            [OwnDetail::Names, OwnDetail::Ibans, OwnDetail::TaxIds]
-                .into_iter()
-                .map(|detail| own_detail_row(detail, view))
-                .collect(),
-            view,
-        ),
+        view.group(Msg::SettingsIndexSectionRead, read_rows(view)),
+        view.group(Msg::SettingsIndexSectionOcr, ocr_section_rows(view)),
+        Group {
+            intro: Some(view.own(Msg::SettingsGroupOwnDetailsIntro)),
+            ..view.group(
+                Msg::SettingsIndexSectionOwn,
+                [OwnDetail::Names, OwnDetail::Ibans, OwnDetail::TaxIds]
+                    .into_iter()
+                    .map(|detail| own_detail_row(detail, view))
+                    .collect(),
+            )
+        },
     ];
     groups.extend(protection_group(view).map(|group| Group {
         title: lang.text(Msg::SettingsIndexSectionProtection).to_owned(),
         ..group
     }));
-    groups.push(titled(
-        Msg::SettingsIndexSectionState,
-        None,
-        state_rows(view),
-        view,
-    ));
+    groups.push(view.group(Msg::SettingsIndexSectionState, state_rows(view)));
     groups
-}
-
-pub(in crate::settings::view) fn titled<'a>(
-    title: Msg,
-    intro: Option<Msg>,
-    rows: Vec<SettingRow<'a>>,
-    view: &SettingsView<'a>,
-) -> Group<'a> {
-    Group {
-        intro: intro.map(|msg| view.lang.text(msg).to_owned()),
-        title: view.lang.text(title).to_owned(),
-        rows,
-    }
-}
-
-/// A row of these pages whose texts are worded already. They show state and
-/// the user's own data, so the command list does not take them.
-fn text_row<'a>(
-    label: String,
-    description: Option<String>,
-    control: Element<'a, Message>,
-) -> SettingRow<'a> {
-    SettingRow::text(label, description, control)
 }
 
 /// The filing settings as the file says them, else as the module runs them.
@@ -193,9 +161,9 @@ pub(in crate::settings::view) fn scope_row<'a>(view: &SettingsView<'a>) -> Setti
         Some(0),
         view.palette,
     );
-    text_row(
-        lang.text(Msg::SettingsIndexRowScope).to_owned(),
-        Some(lang.text(Msg::SettingsIndexScopeOnlyHint).to_owned()),
+    view.row(
+        Msg::SettingsIndexRowScope,
+        Some(Msg::SettingsIndexScopeOnlyHint),
         scope,
     )
     .keyed(RowKey::Press(SettingsMessage::Select(
@@ -287,15 +255,6 @@ pub fn load_button<'a>(on_press: Message, view: &SettingsView<'a>) -> Element<'a
     )
 }
 
-fn read_textless_button<'a>(view: &SettingsView<'a>) -> Element<'a, Message> {
-    kit::button(
-        view.lang.text(Msg::SettingsIndexReadTextless),
-        Some(SettingsMessage::ReadTextless),
-        Tone::Secondary,
-        view.palette,
-    )
-}
-
 pub fn remove_model_button<'a>(kind: ModelKind, view: &SettingsView<'a>) -> Element<'a, Message> {
     kit::button(
         view.lang.text(Msg::SettingsRemove),
@@ -360,15 +319,13 @@ pub(in crate::settings::view) fn ocr_section_rows<'a>(
         })),
     );
     if view.state.ocr_models_present {
-        rows.push(
-            simple_row(
-                Msg::SettingsIndexRowOcrTextless,
-                Some(Msg::SettingsIndexRowOcrTextlessNote),
-                read_textless_button(view),
-                lang,
-            )
-            .keyed(RowKey::Press(SettingsMessage::ReadTextless)),
-        );
+        rows.push(listed(view.action_row(
+            view.own(Msg::SettingsIndexRowOcrTextless),
+            Some(view.own(Msg::SettingsIndexRowOcrTextlessNote)),
+            lang.text(Msg::SettingsIndexReadTextless),
+            Tone::Secondary,
+            SettingsMessage::ReadTextless,
+        )));
     }
     rows
 }
@@ -474,7 +431,6 @@ pub(in crate::settings::view) fn load_row<'a>(view: &SettingsView<'a>) -> Settin
 
 fn state_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
     let lang = view.lang;
-    let palette = view.palette;
     let facts = &view.facts;
     let mails: u64 = facts
         .mail
@@ -511,24 +467,18 @@ fn state_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
         .accounts
         .iter()
         .any(|account| matches!(account.sync, MailSyncState::Reading { .. }));
-    let pause = kit::button(
-        lang.text(if facts.paused {
-            Msg::SettingsIndexResume
-        } else {
-            Msg::SettingsIndexPause
-        }),
-        Some(SettingsMessage::TogglePause),
-        Tone::Secondary,
-        palette,
-    );
     let mut rows = vec![
-        text_row(
+        view.action_row(
             counts,
-            (facts.work_left || mail_is_being_read)
-                .then(|| lang.text(Msg::SettingsIndexStateNote).to_owned()),
-            pause,
-        )
-        .keyed(RowKey::Press(SettingsMessage::TogglePause)),
+            (facts.work_left || mail_is_being_read).then(|| view.own(Msg::SettingsIndexStateNote)),
+            lang.text(if facts.paused {
+                Msg::SettingsIndexResume
+            } else {
+                Msg::SettingsIndexPause
+            }),
+            Tone::Secondary,
+            SettingsMessage::TogglePause,
+        ),
         load_row(view),
     ];
     if facts.unreadable > 0 {
@@ -539,21 +489,13 @@ fn state_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
                 &[("{count}", &count.to_string())],
             ),
         };
-        rows.push(
-            text_row(
-                text,
-                None,
-                kit::button(
-                    lang.text(Msg::SettingsIndexErrorsShow),
-                    Some(SettingsMessage::Select(SettingsFeature::ReadErrors)),
-                    Tone::Secondary,
-                    palette,
-                ),
-            )
-            .keyed(RowKey::Press(SettingsMessage::Select(
-                SettingsFeature::ReadErrors,
-            ))),
-        );
+        rows.push(view.action_row(
+            text,
+            None,
+            lang.text(Msg::SettingsIndexErrorsShow),
+            Tone::Secondary,
+            SettingsMessage::Select(SettingsFeature::ReadErrors),
+        ));
     }
     rows
 }

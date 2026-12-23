@@ -5,130 +5,85 @@ use ncrs_config::system_monitor::{
 };
 
 pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
-    let lang = view.lang;
     let current = view.state.system_settings();
-    let segmented_row =
-        |label: Msg, choices: &[(Msg, SystemSettings)], chosen: usize| -> SettingRow<'a> {
-            let options: Vec<(&str, Message)> = choices
-                .iter()
-                .map(|(msg, settings)| {
-                    (
-                        lang.text(*msg),
-                        change(SettingChange::System(settings.clone())),
-                    )
-                })
-                .collect();
-            simple_row(
-                label,
-                None,
-                kit::segmented(&options, chosen, true, view.palette),
-                lang,
-            )
-            .keyed_maybe(choice_key(
-                options.iter().map(|(_, message)| message.clone()).collect(),
-                chosen,
-            ))
-        };
-    let choice_row = |label: Msg,
-                      choices: &[(Msg, SystemSettings)],
-                      is_current: fn(&SystemSettings, &SystemSettings) -> bool|
-     -> SettingRow<'a> {
-        let chosen = choices
-            .iter()
-            .position(|(_, settings)| is_current(&current, settings))
-            .unwrap_or_default();
-        segmented_row(label, choices, chosen)
-    };
     let with = |edit: &dyn Fn(&mut SystemSettings)| {
         let mut next = current.clone();
         edit(&mut next);
-        next
+        change(SettingChange::System(next))
     };
-
-    let refresh = choice_row(
-        Msg::SettingsRowSystemRefresh,
-        &RefreshEvery::ALL
-            .iter()
-            .map(|&every| (refresh_label(every), with(&|s| s.refresh = every)))
-            .collect::<Vec<_>>(),
-        |a, b| a.refresh == b.refresh,
-    );
-    let sort = choice_row(
-        Msg::SettingsRowSystemSort,
-        &TaskSort::ALL
-            .iter()
-            .map(|&sort| (sort_label(sort), with(&|s| s.sort = sort)))
-            .collect::<Vec<_>>(),
-        |a, b| a.sort == b.sort,
-    );
-    let unit = choice_row(
-        Msg::SettingsRowSystemNetworkUnit,
-        &NetworkUnit::ALL
-            .iter()
-            .map(|&unit| (unit_label(unit), with(&|s| s.network_unit = unit)))
-            .collect::<Vec<_>>(),
-        |a, b| a.network_unit == b.network_unit,
-    );
-    let drive = choice_row(
-        Msg::SettingsRowSystemDriveColumn,
-        &DriveColumn::ALL
-            .iter()
-            .map(|&column| (drive_label(column), with(&|s| s.drive_column = column)))
-            .collect::<Vec<_>>(),
-        |a, b| a.drive_column == b.drive_column,
-    );
-    let mut rows = vec![refresh, sort, unit, drive];
+    let mut rows = vec![
+        listed(view.choice_row(
+            Msg::SettingsRowSystemRefresh,
+            None,
+            RefreshEvery::ALL,
+            current.refresh,
+            |choice| view.own(refresh_label(choice)),
+            |choice| with(&|next| next.refresh = choice),
+        )),
+        listed(view.choice_row(
+            Msg::SettingsRowSystemSort,
+            None,
+            TaskSort::ALL,
+            current.sort,
+            |choice| view.own(sort_label(choice)),
+            |choice| with(&|next| next.sort = choice),
+        )),
+        listed(view.choice_row(
+            Msg::SettingsRowSystemNetworkUnit,
+            None,
+            NetworkUnit::ALL,
+            current.network_unit,
+            |choice| view.own(unit_label(choice)),
+            |choice| with(&|next| next.network_unit = choice),
+        )),
+        listed(view.choice_row(
+            Msg::SettingsRowSystemDriveColumn,
+            None,
+            DriveColumn::ALL,
+            current.drive_column,
+            |choice| view.own(drive_label(choice)),
+            |choice| with(&|next| next.drive_column = choice),
+        )),
+    ];
     rows.extend(
         StatusValue::ALL
             .iter()
             .filter(|value| value.available())
             .map(|&value| {
                 let on = current.status_values.contains(&value);
-                simple_row(
+                listed(view.switch_row(
                     status_value_label(value),
                     None,
-                    switch(on, SettingChange::System(current.toggled(value, !on)), view),
-                    lang,
-                )
-                .keyed(RowKey::Press(change(SettingChange::System(
-                    current.toggled(value, !on),
-                ))))
+                    on,
+                    change(SettingChange::System(current.toggled(value, !on))),
+                ))
             }),
     );
-    rows.push(choice_row(
+    rows.push(listed(view.choice_row(
         Msg::SettingsRowSystemStatusStyle,
-        &StatusStyle::ALL
-            .iter()
-            .map(|&style| (style_label(style), with(&|s| s.status_style = style)))
-            .collect::<Vec<_>>(),
-        |a, b| a.status_style == b.status_style,
-    ));
-    rows.push(choice_row(
+        None,
+        StatusStyle::ALL,
+        current.status_style,
+        |choice| view.own(style_label(choice)),
+        |choice| with(&|next| next.status_style = choice),
+    )));
+    rows.push(listed(view.choice_row(
         Msg::SettingsRowSystemIdleInterfaces,
-        &Visibility::ALL
-            .iter()
-            .map(|&shown| {
-                (
-                    visibility_label(shown),
-                    with(&|s| s.idle_interfaces = shown),
-                )
-            })
-            .collect::<Vec<_>>(),
-        |a, b| a.idle_interfaces == b.idle_interfaces,
-    ));
-    rows.push(choice_row(
+        None,
+        Visibility::ALL,
+        current.idle_interfaces,
+        |choice| view.own(visibility_label(choice)),
+        |choice| with(&|next| next.idle_interfaces = choice),
+    )));
+    rows.push(listed(view.choice_row(
         Msg::SettingsRowSystemSystemVolumes,
-        &Visibility::ALL
-            .iter()
-            .map(|&shown| (visibility_label(shown), with(&|s| s.system_volumes = shown)))
-            .collect::<Vec<_>>(),
-        |a, b| a.system_volumes == b.system_volumes,
-    ));
-    vec![Group {
-        intro: None,
-        title: String::new(),
-        rows,
-    }]
+        None,
+        Visibility::ALL,
+        current.system_volumes,
+        |choice| view.own(visibility_label(choice)),
+        |choice| with(&|next| next.system_volumes = choice),
+    )));
+    vec![untitled(rows)]
 }
 
 fn refresh_label(every: RefreshEvery) -> Msg {

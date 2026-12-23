@@ -10,48 +10,32 @@ use super::*;
 use crate::folders::AddAs;
 
 pub fn git_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
-    let lang = view.lang;
-    let current = view
-        .state
-        .config()
-        .map(|config| config.repos.clone())
-        .unwrap_or_default();
-    let git = view
-        .state
-        .config()
-        .map(|config| config.git)
-        .unwrap_or_default();
+    let config = view.state.config();
+    let current = config.map(|known| known.repos.clone()).unwrap_or_default();
+    let git = config.map(|known| known.git).unwrap_or_default();
+    let pull = view.choice_row(
+        Msg::SettingsGitRowPullDefault,
+        Some(Msg::SettingsGitRowPullDefaultNote),
+        &PullDefault::ALL,
+        git.pull,
+        |choice| view.own(pull_label(choice)),
+        |pull| change(SettingChange::Git(GitSettings { pull, ..git })),
+    );
+    let fetch = view.choice_row(
+        Msg::SettingsGitRowFetch,
+        Some(Msg::SettingsGitRowFetchNote),
+        &FetchInterval::ALL,
+        git.fetch,
+        |choice| view.own(fetch_label(choice)),
+        |fetch| change(SettingChange::Git(GitSettings { fetch, ..git })),
+    );
     vec![
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsGitTitleSources).to_owned(),
-            rows: source_rows(view, &current),
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsGitTitleSearch).to_owned(),
-            rows: search_rows(view, &current),
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsGitTitleSkip).to_owned(),
-            rows: skip_rows(view, &current),
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsGitTitleBulk).to_owned(),
-            rows: bulk_rows(view, &current),
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsGitTitlePull).to_owned(),
-            rows: pull_rows(view, &git),
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsGitTitleFetch).to_owned(),
-            rows: fetch_rows(view, &git),
-        },
+        view.group(Msg::SettingsGitTitleSources, source_rows(view, &current)),
+        view.group(Msg::SettingsGitTitleSearch, search_rows(view, &current)),
+        view.group(Msg::SettingsGitTitleSkip, skip_rows(view, &current)),
+        view.group(Msg::SettingsGitTitleBulk, bulk_rows(view, &current)),
+        view.group(Msg::SettingsGitTitlePull, vec![pull]),
+        view.group(Msg::SettingsGitTitleFetch, vec![fetch]),
     ]
 }
 
@@ -71,78 +55,23 @@ fn fetch_label(choice: FetchInterval) -> Msg {
     }
 }
 
-fn pull_rows<'a>(view: &SettingsView<'a>, current: &GitSettings) -> Vec<SettingRow<'a>> {
-    let chosen = PullDefault::ALL
-        .iter()
-        .position(|choice| *choice == current.pull)
-        .unwrap_or_default();
-    let options: Vec<(&str, Message)> = PullDefault::ALL
-        .iter()
-        .map(|choice| {
-            (
-                view.lang.text(pull_label(*choice)),
-                change(SettingChange::Git(GitSettings {
-                    pull: *choice,
-                    ..*current
-                })),
-            )
-        })
-        .collect();
-    let keys = options.iter().map(|(_, message)| message.clone()).collect();
-    vec![SettingRow::text(
-        view.lang.text(Msg::SettingsGitRowPullDefault).to_owned(),
-        Some(
-            view.lang
-                .text(Msg::SettingsGitRowPullDefaultNote)
-                .to_owned(),
-        ),
-        kit::segmented(&options, chosen, true, view.palette),
-    )
-    .keyed_maybe(choice_key(keys, chosen))]
-}
-
-fn fetch_rows<'a>(view: &SettingsView<'a>, current: &GitSettings) -> Vec<SettingRow<'a>> {
-    let chosen = FetchInterval::ALL
-        .iter()
-        .position(|choice| *choice == current.fetch)
-        .unwrap_or_default();
-    let options: Vec<(&str, Message)> = FetchInterval::ALL
-        .iter()
-        .map(|choice| {
-            (
-                view.lang.text(fetch_label(*choice)),
-                change(SettingChange::Git(GitSettings {
-                    fetch: *choice,
-                    ..*current
-                })),
-            )
-        })
-        .collect();
-    let keys = options.iter().map(|(_, message)| message.clone()).collect();
-    vec![SettingRow::text(
-        view.lang.text(Msg::SettingsGitRowFetch).to_owned(),
-        Some(view.lang.text(Msg::SettingsGitRowFetchNote).to_owned()),
-        kit::segmented(&options, chosen, true, view.palette),
-    )
-    .keyed_maybe(choice_key(keys, chosen))]
-}
-
 fn changed(current: &ReposSettings, edit: impl FnOnce(&mut ReposSettings)) -> SettingChange {
     let mut next = current.clone();
     edit(&mut next);
     SettingChange::Repos(next)
 }
 
-fn remove_button(
-    label: Msg,
-    setting: SettingChange,
-    view: &SettingsView<'_>,
-) -> RowButton<Message> {
-    RowButton::new(
-        view.lang.text(label),
-        Some(change(setting)),
+fn removable_row<'a>(
+    name: String,
+    without: SettingChange,
+    view: &SettingsView<'a>,
+) -> SettingRow<'a> {
+    let remove = RowButton::new(
+        view.lang.text(Msg::SettingsRemove),
+        Some(change(without)),
         Tone::Secondary,
-    )
+    );
+    SettingRow::listed_buttons(name, None, None, vec![remove], view.palette)
 }
 
 fn source_rows<'a>(view: &SettingsView<'a>, current: &ReposSettings) -> Vec<SettingRow<'a>> {
@@ -151,13 +80,7 @@ fn source_rows<'a>(view: &SettingsView<'a>, current: &ReposSettings) -> Vec<Sett
         .iter()
         .map(|folder| {
             let without = changed(current, |next| next.sources.retain(|known| known != folder));
-            SettingRow::listed_buttons(
-                shown_path(folder, view.home),
-                None,
-                None,
-                vec![remove_button(Msg::SettingsRemove, without, view)],
-                view.palette,
-            )
+            removable_row(shown_path(folder, view.home), without, view)
         })
         .collect();
     rows.push(add_folder_row(
@@ -173,10 +96,11 @@ fn source_rows<'a>(view: &SettingsView<'a>, current: &ReposSettings) -> Vec<Sett
         )],
         view,
     ));
-    rows.push(SettingRow::text(
-        view.lang.text(Msg::SettingsGitRowLastScan).to_owned(),
+    rows.push(view.value_row(
+        Msg::SettingsGitRowLastScan,
         None,
-        wrapped_value_text(last_scan_text(view), font_size::BODY, view.palette.dim_text),
+        last_scan_text(view),
+        view.palette.dim_text,
     ));
     rows
 }
@@ -207,21 +131,6 @@ fn last_scan_text(view: &SettingsView<'_>) -> String {
     }
 }
 
-fn switch_row<'a>(
-    label: Msg,
-    note: Msg,
-    on: bool,
-    setting: SettingChange,
-    view: &SettingsView<'a>,
-) -> SettingRow<'a> {
-    let row = SettingRow::text(
-        view.lang.text(label).to_owned(),
-        Some(view.lang.text(note).to_owned()),
-        switch(on, setting.clone(), view),
-    );
-    row.keyed(RowKey::Press(change(setting)))
-}
-
 fn number_row<'a>(
     label: Msg,
     note: Msg,
@@ -231,38 +140,23 @@ fn number_row<'a>(
     current: &ReposSettings,
     view: &SettingsView<'a>,
 ) -> SettingRow<'a> {
-    let names: Vec<String> = choices.iter().map(u8::to_string).collect();
-    let options: Vec<(&str, Message)> = choices
-        .iter()
-        .zip(&names)
-        .map(|(number, name)| {
-            (
-                name.as_str(),
-                change(changed(current, |next| edit(next, *number))),
-            )
-        })
-        .collect();
-    let at = choices
-        .iter()
-        .position(|number| *number == chosen)
-        .unwrap_or_default();
-    let keys = options.iter().map(|(_, message)| message.clone()).collect();
-    SettingRow::text(
-        view.lang.text(label).to_owned(),
-        Some(view.lang.text(note).to_owned()),
-        kit::segmented(&options, at, true, view.palette),
+    view.choice_row(
+        label,
+        Some(note),
+        choices,
+        chosen,
+        |number| number.to_string(),
+        |number| change(changed(current, |next| edit(next, number))),
     )
-    .keyed_maybe(choice_key(keys, at))
 }
 
 fn search_rows<'a>(view: &SettingsView<'a>, current: &ReposSettings) -> Vec<SettingRow<'a>> {
     vec![
-        switch_row(
+        view.switch_row(
             Msg::SettingsGitRowScanHome,
-            Msg::SettingsGitRowScanHomeNote,
+            Some(Msg::SettingsGitRowScanHomeNote),
             current.scan_home,
-            changed(current, |next| next.scan_home = !current.scan_home),
-            view,
+            change(changed(current, |next| next.scan_home = !current.scan_home)),
         ),
         number_row(
             Msg::SettingsGitRowDepth,
@@ -273,61 +167,47 @@ fn search_rows<'a>(view: &SettingsView<'a>, current: &ReposSettings) -> Vec<Sett
             current,
             view,
         ),
-        switch_row(
+        view.switch_row(
             Msg::SettingsGitRowLearn,
-            Msg::SettingsGitRowLearnNote,
+            Some(Msg::SettingsGitRowLearnNote),
             current.learn_from_panel,
-            changed(current, |next| {
+            change(changed(current, |next| {
                 next.learn_from_panel = !current.learn_from_panel
-            }),
-            view,
+            })),
         ),
     ]
 }
 
 fn skip_rows<'a>(view: &SettingsView<'a>, current: &ReposSettings) -> Vec<SettingRow<'a>> {
     let mut rows = vec![
-        switch_row(
+        view.switch_row(
             Msg::SettingsGitRowSearchCloud,
-            Msg::SettingsGitRowSearchCloudNote,
+            Some(Msg::SettingsGitRowSearchCloudNote),
             !current.skip_cloud,
-            changed(current, |next| next.skip_cloud = !current.skip_cloud),
-            view,
+            change(changed(current, |next| {
+                next.skip_cloud = !current.skip_cloud
+            })),
         ),
-        switch_row(
+        view.switch_row(
             Msg::SettingsGitRowSearchNetwork,
-            Msg::SettingsGitRowSearchNetworkNote,
+            Some(Msg::SettingsGitRowSearchNetworkNote),
             !current.skip_network,
-            changed(current, |next| next.skip_network = !current.skip_network),
-            view,
+            change(changed(current, |next| {
+                next.skip_network = !current.skip_network
+            })),
         ),
     ];
     rows.extend(current.skip.iter().map(|name| {
         let without = changed(current, |next| next.skip.retain(|known| known != name));
-        SettingRow::listed_buttons(
-            name.clone(),
-            None,
-            None,
-            vec![remove_button(Msg::SettingsRemove, without, view)],
-            view.palette,
-        )
+        removable_row(name.clone(), without, view)
     }));
     rows.push(add_folder_row(AddAs::RepoSkip, None, Vec::new(), view));
     rows
 }
 
 fn bulk_rows<'a>(view: &SettingsView<'a>, current: &ReposSettings) -> Vec<SettingRow<'a>> {
-    let lang = view.lang;
     let info = |label: Msg, value: Msg| {
-        SettingRow::text(
-            lang.text(label).to_owned(),
-            None,
-            wrapped_value_text(
-                lang.text(value).to_owned(),
-                font_size::BODY,
-                view.palette.dim_text,
-            ),
-        )
+        view.value_row(label, None, view.own(value), view.palette.dim_text)
     };
     vec![
         info(

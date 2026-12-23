@@ -14,93 +14,50 @@ fn edit(notes_edit: NotesEdit) -> Message {
 }
 
 pub fn notes_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
-    let lang = view.lang;
     let current = view
         .state
         .config()
         .map(|config| config.notes.settings())
         .unwrap_or_default();
     vec![
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsNotesTitleFolder).to_owned(),
-            rows: vec![folder_row(view)],
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsNotesTitleSync).to_owned(),
-            rows: sync_rows(view, &current),
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsNotesTitleEncryption).to_owned(),
-            rows: encryption_rows(view, &current),
-        },
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsNotesTitleHermes).to_owned(),
-            rows: vec![hermes_row(view, &current)],
-        },
+        view.group(Msg::SettingsNotesTitleFolder, vec![folder_row(view)]),
+        view.group(Msg::SettingsNotesTitleSync, sync_rows(view, &current)),
+        view.group(
+            Msg::SettingsNotesTitleEncryption,
+            encryption_rows(view, &current),
+        ),
+        view.group(
+            Msg::SettingsNotesTitleHermes,
+            vec![hermes_row(view, &current)],
+        ),
     ]
 }
 
 fn folder_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
-    let lang = view.lang;
     let folder = view
         .state
         .config()
         .and_then(|config| config.notes.folder.clone())
         .unwrap_or_else(|| view.home.join("Notes"));
-    let mut row = SettingRow::text(
-        lang.text(Msg::SettingsRowNotesFolder).to_owned(),
-        Some(lang.text(Msg::SettingsRowNotesFolderNote).to_owned()),
-        wrapped_value_text(
-            shown_path(&folder, view.home),
-            font_size::BODY,
-            view.palette.text,
-        ),
+    let mut row = view.value_row(
+        Msg::SettingsRowNotesFolder,
+        Some(Msg::SettingsRowNotesFolderNote),
+        shown_path(&folder, view.home),
+        view.palette.text,
     );
     row.config_key = Some("notes.folder".to_owned());
     row
 }
 
-/// A row of choices on `current`, each one changing it as `edit_of` says.
-fn choice_row<'a>(
-    label: Msg,
-    note: Option<Msg>,
-    choices: Vec<(String, NotesSettings, bool)>,
-    view: &SettingsView<'a>,
-) -> SettingRow<'a> {
-    let chosen = choices
-        .iter()
-        .position(|(_, _, is_current)| *is_current)
-        .unwrap_or_default();
-    let options: Vec<(&str, Message)> = choices
-        .iter()
-        .map(|(name, settings, _)| {
-            (
-                name.as_str(),
-                change(SettingChange::Notes(settings.clone())),
-            )
-        })
-        .collect();
-    let keys = options.iter().map(|(_, message)| message.clone()).collect();
-    simple_row(
-        label,
-        note,
-        kit::segmented(&options, chosen, true, view.palette),
-        view.lang,
-    )
-    .keyed_maybe(choice_key(keys, chosen))
+/// `current` as `edit` leaves it.
+fn with(current: &NotesSettings, edit: impl FnOnce(&mut NotesSettings)) -> Message {
+    let mut next = current.clone();
+    edit(&mut next);
+    change(SettingChange::Notes(next))
 }
 
 fn sync_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<SettingRow<'a>> {
     let lang = view.lang;
-    let with = |edit: &dyn Fn(&mut NotesSettings)| {
-        let mut next = current.clone();
-        edit(&mut next);
-        next
-    };
     let typed = view
         .state
         .notes
@@ -113,9 +70,9 @@ fn sync_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<Settin
                 .map(|folder| folder.to_string_lossy().into_owned())
                 .unwrap_or_default()
         });
-    let folder = SettingRow::text(
-        lang.text(Msg::SettingsRowNotesSyncFolder).to_owned(),
-        Some(lang.text(Msg::SettingsRowNotesSyncFolderNote).to_owned()),
+    let folder = view.row(
+        Msg::SettingsRowNotesSyncFolder,
+        Some(Msg::SettingsRowNotesSyncFolderNote),
         kit::mono_text_field(
             lang.text(Msg::SettingsNotesSyncFolderPlaceholder),
             &typed,
@@ -125,57 +82,35 @@ fn sync_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<Settin
             view.palette,
         ),
     );
-    let direction = choice_row(
+    let direction = view.choice_row(
         Msg::SettingsRowNotesDirection,
         Some(Msg::SettingsRowNotesDirectionNote),
-        [
-            (NotesSyncDirection::OneWay, Msg::SettingsNotesOneWay),
-            (NotesSyncDirection::BothWays, Msg::SettingsNotesBothWays),
-        ]
-        .into_iter()
-        .map(|(direction, name)| {
-            (
-                lang.text(name).to_owned(),
-                with(&|settings| settings.direction = direction),
-                current.direction == direction,
-            )
-        })
-        .collect(),
-        view,
+        &[NotesSyncDirection::OneWay, NotesSyncDirection::BothWays],
+        current.direction,
+        |direction| {
+            view.own(match direction {
+                NotesSyncDirection::OneWay => Msg::SettingsNotesOneWay,
+                NotesSyncDirection::BothWays => Msg::SettingsNotesBothWays,
+            })
+        },
+        |direction| with(current, |next| next.direction = direction),
     );
-    let mut times = vec![
-        (
-            NotesSyncWhen::AfterSave,
-            lang.text(Msg::SettingsNotesAfterSave).to_owned(),
-        ),
-        (
-            NotesSyncWhen::AtStart,
-            lang.text(Msg::SettingsNotesAtStart).to_owned(),
-        ),
-    ];
-    times.extend(NotesSyncWhen::INTERVALS.map(|minutes| {
-        (
-            NotesSyncWhen::EveryMinutes(minutes),
-            fill_template(
+    let mut times = vec![NotesSyncWhen::AfterSave, NotesSyncWhen::AtStart];
+    times.extend(NotesSyncWhen::INTERVALS.map(NotesSyncWhen::EveryMinutes));
+    let when = view.choice_row(
+        Msg::SettingsRowNotesWhen,
+        None,
+        &times,
+        current.when,
+        |when| match when {
+            NotesSyncWhen::AfterSave => view.own(Msg::SettingsNotesAfterSave),
+            NotesSyncWhen::AtStart => view.own(Msg::SettingsNotesAtStart),
+            NotesSyncWhen::EveryMinutes(minutes) => fill_template(
                 lang.text(Msg::SettingsNotesEveryMinutes),
                 &[("{minutes}", &minutes.to_string())],
             ),
-        )
-    }));
-    let when = choice_row(
-        Msg::SettingsRowNotesWhen,
-        None,
-        times
-            .into_iter()
-            .map(|(when, name)| {
-                (
-                    name,
-                    with(&|settings| settings.when = when),
-                    current.when == when,
-                )
-            })
-            .collect(),
-        view,
+        },
+        |when| with(current, |next| next.when = when),
     );
     let notes = &view.state.notes;
     let last = match (&notes.last_sync, notes.syncing) {
@@ -190,51 +125,43 @@ fn sync_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<Settin
         Tone::Secondary,
         view.palette,
     );
-    let last_row = SettingRow::text(
-        lang.text(Msg::SettingsRowNotesLastSync).to_owned(),
+    let last_row = view.row(
+        Msg::SettingsRowNotesLastSync,
         None,
         row![status_text(last, view.palette.dim_text), sync_now]
             .spacing(spacing::M)
             .align_y(iced::alignment::Vertical::Center)
             .into(),
     );
-    vec![folder, direction, when, last_row]
+    vec![folder, listed(direction), listed(when), last_row]
 }
 
 fn encryption_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<SettingRow<'a>> {
     let lang = view.lang;
     let palette = view.palette;
-    let all = !current.encrypt_all;
-    let mut toggled = current.clone();
-    toggled.encrypt_all = all;
-    let encrypt_all = SettingRow::text(
-        lang.text(Msg::SettingsRowNotesEncryptAll).to_owned(),
-        Some(lang.text(Msg::SettingsRowNotesEncryptAllNote).to_owned()),
-        switch(
-            current.encrypt_all,
-            SettingChange::Notes(toggled.clone()),
-            view,
-        ),
-    )
-    .keyed(RowKey::Press(change(SettingChange::Notes(toggled))));
-
-    let lock_choices = NOTES_LOCK_MINUTES
-        .into_iter()
-        .map(|minutes| {
-            let name = if minutes == 0 {
-                lang.text(Msg::SettingsNotesLockNever).to_owned()
+    let encrypt_all = view.switch_row(
+        Msg::SettingsRowNotesEncryptAll,
+        Some(Msg::SettingsRowNotesEncryptAllNote),
+        current.encrypt_all,
+        with(current, |next| next.encrypt_all = !current.encrypt_all),
+    );
+    let lock = view.choice_row(
+        Msg::SettingsRowNotesLock,
+        None,
+        &NOTES_LOCK_MINUTES,
+        current.lock_minutes,
+        |minutes| {
+            if minutes == 0 {
+                view.own(Msg::SettingsNotesLockNever)
             } else {
                 fill_template(
                     lang.text(Msg::SettingsNotesLockMinutes),
                     &[("{minutes}", &minutes.to_string())],
                 )
-            };
-            let mut next = current.clone();
-            next.lock_minutes = minutes;
-            (name, next, current.lock_minutes == minutes)
-        })
-        .collect();
-    let lock = choice_row(Msg::SettingsRowNotesLock, None, lock_choices, view);
+            }
+        },
+        |minutes| with(current, |next| next.lock_minutes = minutes),
+    );
 
     let notes = &view.state.notes;
     let (shown, label, message) = match &notes.recovery {
@@ -249,9 +176,9 @@ fn encryption_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<
             edit(NotesEdit::ShowRecovery),
         ),
     };
-    let recovery = SettingRow::text(
-        lang.text(Msg::SettingsRowNotesRecovery).to_owned(),
-        Some(lang.text(Msg::SettingsRowNotesRecoveryNote).to_owned()),
+    let recovery = view.row(
+        Msg::SettingsRowNotesRecovery,
+        Some(Msg::SettingsRowNotesRecoveryNote),
         with_button(
             wrapped_value_text(shown, font_size::FILE, palette.text),
             lang.text(label),
@@ -259,9 +186,9 @@ fn encryption_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<
             palette,
         ),
     );
-    let restore = SettingRow::text(
-        lang.text(Msg::SettingsRowNotesRestore).to_owned(),
-        Some(lang.text(Msg::SettingsRowNotesRestoreNote).to_owned()),
+    let restore = view.row(
+        Msg::SettingsRowNotesRestore,
+        Some(Msg::SettingsRowNotesRestoreNote),
         kit::mono_text_field(
             lang.text(Msg::SettingsNotesRestorePlaceholder),
             &notes.restore_draft,
@@ -271,21 +198,14 @@ fn encryption_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<
             palette,
         ),
     );
-    vec![encrypt_all, lock, recovery, restore]
+    vec![encrypt_all, listed(lock), recovery, restore]
 }
 
 fn hermes_row<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> SettingRow<'a> {
-    let lang = view.lang;
-    let mut toggled = current.clone();
-    toggled.hermes_access = !current.hermes_access;
-    SettingRow::text(
-        lang.text(Msg::SettingsRowNotesHermes).to_owned(),
-        Some(lang.text(Msg::SettingsRowNotesHermesNote).to_owned()),
-        switch(
-            current.hermes_access,
-            SettingChange::Notes(toggled.clone()),
-            view,
-        ),
+    view.switch_row(
+        Msg::SettingsRowNotesHermes,
+        Some(Msg::SettingsRowNotesHermesNote),
+        current.hermes_access,
+        with(current, |next| next.hermes_access = !current.hermes_access),
     )
-    .keyed(RowKey::Press(change(SettingChange::Notes(toggled))))
 }

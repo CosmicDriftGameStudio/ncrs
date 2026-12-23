@@ -615,14 +615,13 @@ fn color_rows<'a>(role: ColorRole, view: &SettingsView<'a>) -> Vec<SettingRow<'a
 }
 
 fn color_group<'a>(title: Msg, roles: &[ColorRole], view: &SettingsView<'a>) -> Group<'a> {
-    Group {
-        intro: None,
-        title: view.lang.text(title).to_owned(),
-        rows: roles
+    view.group(
+        title,
+        roles
             .iter()
             .flat_map(|&role| color_rows(role, view))
             .collect(),
-    }
+    )
 }
 
 fn preset_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
@@ -660,18 +659,13 @@ fn preset_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
 }
 
 fn open_vsx_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
-    simple_row(
-        Msg::SettingsRowOpenVsx,
-        Some(Msg::SettingsRowOpenVsxNote),
-        kit::button(
-            view.lang.text(Msg::SettingsVscodeFetch),
-            Some(SettingsMessage::OpenThemeFetch),
-            Tone::Secondary,
-            view.palette,
-        ),
-        view.lang,
-    )
-    .keyed(RowKey::Press(SettingsMessage::OpenThemeFetch))
+    listed(view.action_row(
+        view.own(Msg::SettingsRowOpenVsx),
+        Some(view.own(Msg::SettingsRowOpenVsxNote)),
+        view.lang.text(Msg::SettingsVscodeFetch),
+        Tone::Secondary,
+        SettingsMessage::OpenThemeFetch,
+    ))
 }
 
 pub fn look_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
@@ -679,18 +673,10 @@ pub fn look_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let mut front = vec![preset_row(view)];
     front.extend(font_rows(view));
     front.extend(file_tags_rows(view));
-    let mut groups = vec![Group {
-        intro: None,
-        title: String::new(),
-        rows: front,
-    }];
+    let mut groups = vec![untitled(front)];
 
     let open = colors_open(view);
-    groups.push(Group {
-        intro: None,
-        title: String::new(),
-        rows: colors_head(view, open),
-    });
+    groups.push(untitled(colors_head(view, open)));
     if open {
         groups.push(color_group(
             Msg::SettingsLookGroupSurfaces,
@@ -730,11 +716,7 @@ pub fn look_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         advanced_rows.push(vscode_row(view));
         advanced_rows.push(open_vsx_row(view));
     }
-    groups.push(Group {
-        intro: None,
-        title: String::new(),
-        rows: advanced_rows,
-    });
+    groups.push(untitled(advanced_rows));
     groups
 }
 
