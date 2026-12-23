@@ -481,6 +481,7 @@ mod ui_tests {
     fn repos_cleanup_question() {
         let mut fixture = cleanup_fixture();
         answer_reads(&mut fixture, 6);
+        fixture.send(ui(Ui::Cleanup(CleanupMessage::ToggleRemote)));
         fixture.press("enter");
         assert!(matches_picture(
             &fixture.state,

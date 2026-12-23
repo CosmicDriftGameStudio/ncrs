@@ -18487,6 +18487,12 @@
       "de": "löschen, fragt erst"
     },
     {
+      "key": "repos.key_undo_cleanup",
+      "context": "After the key cap in the status bar of the Repos tab: the key brings back the branches the last clean-up deleted.",
+      "en": "undo clean-up",
+      "de": "Aufräumen rückgängig"
+    },
+    {
       "key": "repos.key_favourite",
       "context": "After the key cap in the status bar of the Repos tab: the key marks the repository under the cursor as a favourite or takes the star away. Lower case like its neighbours, unless the language writes nouns with a capital.",
       "en": "favorite on/off",
