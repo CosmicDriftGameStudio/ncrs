@@ -20,7 +20,7 @@ use super::settings_pages_tests::{settle, TestResult};
 use crate::app::*;
 use crate::config::from_text;
 use crate::i18n::Language;
-use crate::messages::SettingsFeature;
+use crate::messages::{SearchMessage, SettingsFeature};
 use crate::rule_form::RuleSave;
 use crate::rules_page::RulesPage;
 use crate::rules_work::RulesLoad;
@@ -413,4 +413,82 @@ fn the_problem_of_the_page_shows_in_the_rule_form() {
         &app,
         "The rules could not be read or changed: disk full"
     ));
+}
+
+/// The reports page is up with the report "Anna" chosen, and the search over it
+/// was opened from the report `edited`, or from none.
+fn app_searching_over_reports(
+    dir: &tempfile::TempDir,
+    edited: Option<usize>,
+) -> Result<App, Box<dyn std::error::Error>> {
+    let mut index = ncrs_index::Index::create_plain(&dir.path().join("index.db"))?;
+    let of_2025 = ncrs_index::QuerySpec {
+        year: Some(2025),
+        ..ncrs_index::QuerySpec::default()
+    };
+    index.save_query("Anna", &of_2025)?;
+    index.save_query("Bert", &ncrs_index::QuerySpec::default())?;
+    let rows = index.saved_queries()?;
+    let edited = edited.and_then(|at| rows.get(at)).map(|query| query.id);
+    let mut list = crate::saved_queries::SavedQueries::new(THIS_YEAR);
+    list.loaded(rows);
+    list.select(0);
+    let (serial, _) = list.begin_run().ok_or("a report is chosen")?;
+    let hit = crate::saved_queries::fixtures::hit("x.pdf", false);
+    list.ran(serial, vec![hit]);
+
+    let mut app = App::with_fixed_panels();
+    app.hermes.filing = Some(FilingModule::in_phase_over_index(Phase::Ready, index));
+    let mut app = app.searching_filters_for_test("telekom", |_| {
+        let mut filters = ncrs_search::filters::SearchFilters::new(Default::default());
+        filters.ask("telekom");
+        if let Some(id) = edited {
+            filters.edit_report(id, &ncrs_index::QuerySpec::default());
+        }
+        filters
+    });
+    app.hermes.saved_queries = Some(list);
+    Ok(app.showing_setting(SettingsFeature::Reports))
+}
+
+#[tokio::test]
+async fn a_search_saved_as_a_report_over_the_open_page_makes_a_new_one() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let mut app = app_searching_over_reports(&dir, None)?;
+
+    settle(&mut app, Message::Search(SearchMessage::SaveAsReport)).await;
+
+    let page = app.saved_queries_for_test().ok_or("the page is up")?;
+    assert!(page.edit_is_open());
+    assert!(page.unsaved.is_some());
+    assert!(page.selected().is_none());
+    let name = SavedQueriesMessage::NameChanged("Telekom".to_owned());
+    settle(&mut app, saved_queries_message(name)).await;
+    settle(&mut app, saved_queries_message(SavedQueriesMessage::Save)).await;
+    let page = app.saved_queries_for_test().ok_or("the page is up")?;
+    assert_eq!(page.rows.len(), 3);
+    assert!(page
+        .rows
+        .iter()
+        .any(|query| query.name == "Anna" && query.spec.year == Some(2025)));
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_updated_report_over_the_open_page_exports_its_own_files() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let mut app = app_searching_over_reports(&dir, Some(1))?;
+
+    let updated = Message::Search(SearchMessage::ReportUpdated(Ok(())));
+    settle(&mut app, updated).await;
+    let export = saved_queries_message(SavedQueriesMessage::StartExport(1));
+    settle(&mut app, export).await;
+
+    let page = app.saved_queries_for_test().ok_or("the page is up")?;
+    assert_eq!(
+        page.selected().map(|query| query.name.as_str()),
+        Some("Bert")
+    );
+    assert_eq!(page.shown.hits.as_ref().map(Vec::len), Some(0));
+    Ok(())
 }

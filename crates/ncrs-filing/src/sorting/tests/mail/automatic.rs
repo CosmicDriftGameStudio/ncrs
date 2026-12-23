@@ -119,3 +119,32 @@ fn the_automatic_entries_are_the_sure_rows_of_the_rules_that_run_by_themselves()
     let sure_entry = entries.iter().find(|entry| entry.mail == sure).unwrap();
     assert_eq!(sure_entry.attachments.len(), 1);
 }
+
+#[test]
+fn a_mail_whose_file_name_cannot_be_made_gets_no_rule_of_its_own() {
+    let setup = Setup::new();
+    let mut server = FakeServer::default();
+    let original = setup.rule_on(
+        "t1",
+        ConditionKind::Subject,
+        "Invoice",
+        "Invoices/{original}",
+    );
+    let dated = setup.rule_on("t2", ConditionKind::Subject, "Letter", "{year}/{original}");
+    setup.index(|index| {
+        index
+            .set_rule_stage(original, RuleStage::Automatic)
+            .unwrap();
+        index
+            .set_rule_mail_move_to(original, Some("Filed"))
+            .unwrap();
+    });
+    let nameless = add_mail(&setup, &mut server, 1, "Invoice Ref A1", &[]);
+    let undated = add_mail(&setup, &mut server, 2, "Letter Ref B2", &[]);
+
+    let plan = plan_of(&setup, &mail_source("INBOX", &["t1", "t2"]));
+
+    assert_eq!(row_of(&plan, nameless).rule, None);
+    assert_eq!(row_of(&plan, undated).rule, Some(dated));
+    assert!(automatic_entries(&plan).is_empty());
+}

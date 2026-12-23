@@ -5,10 +5,10 @@ use std::path::{Path, PathBuf};
 
 use ncrs_fs::search::PathFilter;
 use ncrs_index::{
-    ContentHash, DocumentFields, DocumentId, FieldOrigins, Index, MailFacts, MailInFolder, Rule,
-    RuleId, RuleMail, RuleStage,
+    ContentHash, DocumentFields, DocumentId, FieldOrigins, Index, MailFacts, MailInFolder,
+    ReviewReason, Rule, RuleId, RuleMail, RuleStage,
 };
-use ncrs_intake::{detect_fields, pattern_is_valid, rule_of_mail, MailSortSource, Subject};
+use ncrs_intake::{detect_fields, MailSortSource, PlanInput, Planning, Subject};
 
 use super::{AttachmentRow, MailPlan, MailPlanRow, MailRunAttachment, MailRunEntry};
 use crate::sorting::access::SortingAccess;
@@ -158,9 +158,24 @@ fn row_of(
         .map(|material| decided(access, decider, &facts, material))
         .collect();
     let rule_of_text = |(_, rules): &(_, Vec<Rule>)| {
-        rule_of_mail(rules, &facts, &mail_text, &decider.words)
-            .filter(|rule| pattern_is_valid(&rule.spec.filing_pattern))
-            .map(|rule| rule.id)
+        let input = PlanInput {
+            text: &mail_text,
+            fields: &DocumentFields::default(),
+            path: None,
+            location: None,
+            mail: Some(&facts),
+            sender_aliases: &decider.words.sender_aliases,
+            manual_fields: &[],
+            kinds: &decider.words.kinds,
+        };
+        match ncrs_intake::plan(rules, &input) {
+            Planning::Plan(filing) => Some(filing.rule),
+            Planning::Review {
+                reason: ReviewReason::UnconfirmedRule | ReviewReason::NoMatchingRule,
+                ..
+            } => None,
+            Planning::Review { rule, .. } => rule,
+        }
     };
     let rule = attachments
         .iter()

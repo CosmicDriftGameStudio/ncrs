@@ -249,6 +249,8 @@ impl App {
         report: Option<SavedQueryId>,
     ) -> Task<Message> {
         let closed = self.close_search();
+        // A page that is already up is not loaded again, so it is dropped.
+        self.hermes.saved_queries = None;
         let opened = self.open_saved_queries();
         if let Some(view) = self.hermes.saved_queries.as_mut() {
             if let Some(spec) = unsaved {
