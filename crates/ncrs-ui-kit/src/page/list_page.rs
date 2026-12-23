@@ -170,6 +170,10 @@ impl<K: Ord + Clone + Send + 'static, M: Clone> ListPage<K, M> {
         }
     }
 
+    pub(in crate::page) const fn list_id(&self) -> &'static str {
+        self.list_id
+    }
+
     pub const fn list(&self) -> &ListModel<K> {
         &self.list
     }

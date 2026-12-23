@@ -117,14 +117,8 @@ fn the_confirm_dialog_and_the_keyed_chip_look_the_same() {
             body: "These are made again by their tools. There is no undo.".to_owned(),
             note: None,
             list: Some(list),
-            cancel: ConfirmButton {
-                label: "Cancel",
-                key: Some("Esc".to_owned()),
-            },
-            confirm: ConfirmButton {
-                label: "Delete for good",
-                key: Some("Mod+Enter".to_owned()),
-            },
+            cancel: ConfirmButton::new("Cancel", Some("Esc")),
+            confirm: ConfirmButton::new("Delete for good", Some("Mod+Enter")),
             tone: Tone::Danger,
             focus: ConfirmFocus::Cancel,
             on_cancel: (),

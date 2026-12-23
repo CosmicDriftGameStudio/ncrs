@@ -14,7 +14,6 @@ use ncrs_git::{
     cleanup_list, remote_state, remote_tips, ActionError, CleanupList, CleanupPlan, CleanupReport,
     CleanupTarget, Git, RemoteState,
 };
-use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::kit::Tone;
 use ncrs_ui_kit::page::question::Question as Buttons;
 
@@ -31,19 +30,12 @@ pub enum Pick {
     Worktree(PathBuf),
 }
 
-/// The open question: its buttons, and the label of the one that deletes, which the view borrows.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Asking {
-    pub buttons: Buttons,
-    pub confirm: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Phase {
     Fetching,
     Ready,
     /// The question before the deletion lies over the list.
-    Asking(Asking),
+    Asking(Buttons),
     Deleting,
     Done,
 }
@@ -272,7 +264,7 @@ fn open(state: &mut State) -> Outcome {
     handlers::start(state, Job::FetchForCleanup)
 }
 
-fn confirm(state: &mut State, lang: Language) -> Outcome {
+fn confirm(state: &mut State) -> Outcome {
     let Some(Dialog::Cleanup(dialog)) = state.actions.dialog.as_mut() else {
         return quiet(Task::none());
     };
@@ -285,14 +277,7 @@ fn confirm(state: &mut State, lang: Language) -> Outcome {
         Phase::Ready => {
             let plan = dialog.plan();
             if !(plan.branches.is_empty() && plan.worktrees.is_empty()) {
-                let count = dialog.ticked.len().to_string();
-                dialog.phase = Phase::Asking(Asking {
-                    buttons: Buttons::new(Tone::Danger),
-                    confirm: fill_template(
-                        lang.text(Msg::GitViewCleanupConfirm),
-                        &[("{count}", &count)],
-                    ),
-                });
+                dialog.phase = Phase::Asking(Buttons::new(Tone::Danger));
             }
             quiet(Task::none())
         }
@@ -300,14 +285,14 @@ fn confirm(state: &mut State, lang: Language) -> Outcome {
 }
 
 /// The confirm button of the question deletes; without a question it is the dialog's own button.
-pub fn confirmed(state: &mut State, lang: Language) -> Outcome {
+pub fn confirmed(state: &mut State) -> Outcome {
     match state.actions.dialog.as_mut() {
         Some(Dialog::Cleanup(dialog)) if matches!(dialog.phase, Phase::Asking(_)) => {
             let plan = dialog.plan();
             dialog.phase = Phase::Deleting;
             handlers::start(state, Job::CleanUp(plan))
         }
-        _ => confirm(state, lang),
+        _ => confirm(state),
     }
 }
 
@@ -331,12 +316,12 @@ fn move_cursor(dialog: &mut CleanupDialog, down: bool) {
     };
 }
 
-pub fn update(state: &mut State, message: CleanupMessage, lang: Language) -> Outcome {
+pub fn update(state: &mut State, message: CleanupMessage) -> Outcome {
     if message == CleanupMessage::Open {
         return open(state);
     }
     if message == CleanupMessage::Confirm {
-        return confirm(state, lang);
+        return confirm(state);
     }
     let Some(Dialog::Cleanup(dialog)) = state.actions.dialog.as_mut() else {
         return quiet(Task::none());

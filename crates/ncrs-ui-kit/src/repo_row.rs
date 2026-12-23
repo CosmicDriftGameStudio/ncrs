@@ -360,12 +360,9 @@ pub fn repo_row<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let fade = |ink: Color| if item.unreachable { faint(ink) } else { ink };
-    let (base_text, base_dim) = if item.cursor {
-        (palette.cursor_text, palette.cursor_text)
-    } else {
-        (palette.text, palette.dim_text)
-    };
-    let (text_ink, dim_ink) = (fade(base_text), fade(base_dim));
+    let on_fill = git::filled_row_ink(palette, item.cursor, item.checked);
+    let text_ink = fade(on_fill.unwrap_or(palette.text));
+    let dim_ink = fade(on_fill.unwrap_or(palette.dim_text));
     let fixed = |width: f32, content: Element<'a, M>| cell(Length::Fixed(width), content);
     let nothing = || Space::new().into();
 
@@ -379,9 +376,9 @@ pub fn repo_row<'a, M: Clone + 'a>(
         nothing()
     } else {
         let ink = if item.favourite {
-            git::purple(palette)
+            on_fill.unwrap_or_else(|| git::purple(palette))
         } else {
-            dim_ink
+            git::faint_on_cursor(palette)
         };
         iced::widget::button(icon::<M>(Icon::Star, ink))
             .padding(0.0)
@@ -424,12 +421,10 @@ pub fn repo_row<'a, M: Clone + 'a>(
         ),
         None => nothing(),
         Some(tag) => {
-            let ink = if item.cursor {
-                palette.cursor_text
-            } else if tag.is_default {
-                dim_ink
-            } else {
-                git::orange()
+            let ink = match on_fill {
+                Some(ink) => ink,
+                None if tag.is_default => dim_ink,
+                None => git::orange(),
             };
             let shown = fit_end(
                 &tag.name,
@@ -462,11 +457,7 @@ pub fn repo_row<'a, M: Clone + 'a>(
             if room < 3.0 * spacing::XS + size::ICON {
                 break;
             }
-            let ink = if item.cursor {
-                palette.cursor_text
-            } else {
-                standing.color(palette)
-            };
+            let ink = on_fill.unwrap_or_else(|| standing.color(palette));
             let wanted = standing_chip_width(standing, lang).min(room);
             line = line.push(standing_chip_within(
                 standing,

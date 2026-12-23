@@ -30,7 +30,7 @@ mod ui_tests {
         MergeInProgress, NewBranch, Notice, OpenMenu, Question, RenameBranch, StashEntry, SyncBar,
         Unavailable,
     };
-    use ncrs_git_view::cleanup::{Asking, CleanupDialog, Phase, Pick};
+    use ncrs_git_view::cleanup::{CleanupDialog, Phase, Pick};
     use ncrs_git_view::picker::Picker;
     use ncrs_git_view::state::{Area, Detail, Fold, Section, Subject};
     use ncrs_git_view::{
@@ -127,10 +127,7 @@ mod ui_tests {
 
     #[test]
     fn cleanup_question_picture() {
-        let mut shown = dialog(Phase::Asking(Asking {
-            buttons: Buttons::new(Tone::Danger),
-            confirm: "4 löschen".to_owned(),
-        }));
+        let mut shown = dialog(Phase::Asking(Buttons::new(Tone::Danger)));
         shown.delete_remote = true;
         let state = with_dialog(shown);
         picture(&state, "tests/snapshots/git-cleanup-ask-cosmic");

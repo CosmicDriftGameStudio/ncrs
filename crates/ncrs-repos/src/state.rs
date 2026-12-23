@@ -22,7 +22,7 @@ use crate::store::Store;
 use crate::summary::Reading;
 
 /// The id of the scrollable around the list.
-pub const LIST_ID: &str = "repos-list";
+const LIST_ID: &str = "repos-list";
 
 /// What a bulk action applies to (G17): the marked repos, else the favourites,
 /// else the repository of one row.

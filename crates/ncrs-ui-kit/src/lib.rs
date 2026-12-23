@@ -40,6 +40,7 @@ pub mod check_rows;
 pub mod choice_block;
 pub mod choice_rows;
 pub mod choice_tiles;
+pub mod cleanup_question;
 pub mod color_chip;
 pub mod color_picker;
 pub mod column_grip;

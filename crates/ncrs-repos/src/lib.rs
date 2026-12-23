@@ -32,7 +32,7 @@ pub use action::Action;
 pub use bulk::{BulkAction, Executed, Outcome, Ran, SkipReason};
 pub use cleanup::{
     Cleanup, CleanupDone, CleanupMessage, Item, Line, Offer, OfferReason, Phase, Pick, RepoState,
-    Scan, Undone, CLEANUP_LIST_ID,
+    Scan, Undone,
 };
 pub use clone::CLONE_URL_ID;
 pub use ctx::{Ctx, ViewCtx};
@@ -42,7 +42,7 @@ pub use panes::{tab_stops, Area, SavedPanes, Split};
 pub use rows::{GroupKey, RepoStop};
 pub use scan::ScanResult;
 pub use shortcuts::{commands, message_of_command, Shortcut};
-pub use state::{Run, Scope, State, LIST_ID};
+pub use state::{Run, Scope, State};
 pub use store::{Origin, Store, StoreError};
 pub use summary::Reading;
 pub use update::{open, update, REFRESH_EVERY};

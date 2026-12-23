@@ -39,7 +39,7 @@ pub struct ConfirmState {
     /// ncrs cannot tell whether a build runs: the run needs this confirm to go on.
     pub unknown_use: bool,
     pub focus: ConfirmFocus,
-    /// The words on the confirm button; the dialog borrows them, so they live here.
+    /// The words on the confirm button.
     pub confirm_label: String,
 }
 

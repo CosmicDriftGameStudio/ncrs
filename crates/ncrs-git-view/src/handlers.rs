@@ -178,7 +178,7 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             }
             quiet(Task::none())
         }
-        Message::ConfirmDialog => confirm_dialog(state, ctx.lang),
+        Message::ConfirmDialog => confirm_dialog(state),
         Message::MergeAbort => start(state, Job::AbortIntegration),
         Message::MergeContinue => start(state, Job::ContinueIntegration),
         Message::SelectConflict(index) => {
@@ -545,13 +545,13 @@ pub fn ask(state: &mut State, question: Option<Question>) -> Outcome {
 }
 
 /// The answer of a dialog: a question runs its job, a new name renames.
-fn confirm_dialog(state: &mut State, lang: Language) -> Outcome {
+fn confirm_dialog(state: &mut State) -> Outcome {
     // The job that asked is the busy one: the answer must get through.
     if matches!(state.actions.dialog, Some(Dialog::Credential(_))) {
         return sync_handlers::credential_enter(state);
     }
     if matches!(state.actions.dialog, Some(Dialog::Cleanup(_))) {
-        return cleanup::confirmed(state, lang);
+        return cleanup::confirmed(state);
     }
     if state.actions.busy.is_some() {
         return quiet(Task::none());

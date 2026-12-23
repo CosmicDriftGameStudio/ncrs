@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, row, sensor, text, Space};
+use iced::widget::{column, container, row, text, Space};
 use iced::{alignment, Element, Length, Padding};
 use ncrs_git::KeepReason;
 use ncrs_i18n::{fill_template, Language, Msg};
@@ -16,16 +16,13 @@ use ncrs_ui_kit::format::time;
 use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::page::list_page::PageMessage;
-use ncrs_ui_kit::page_scroll::page_scroll_padded;
+use ncrs_ui_kit::page::view::{list_row, scrolling_list};
 use ncrs_ui_kit::page_text::{page_heading, page_line};
 use ncrs_ui_kit::repo_row::result_strip;
-use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
-use crate::cleanup::{
-    Cleanup, CleanupMessage, Item, Line, Offer, OfferReason, Phase, RepoState, CLEANUP_LIST_ID,
-};
+use crate::cleanup::{Cleanup, CleanupMessage, Item, Line, Offer, OfferReason, Phase, RepoState};
 use crate::ctx::ViewCtx;
 use crate::message::{Message, Ui};
 use crate::rows::name_of;
@@ -131,11 +128,7 @@ fn item_row<'a>(
         },
         ctx.palette,
     );
-    if has_cursor {
-        container(built).id(FOCUSED_ROW_ID).into()
-    } else {
-        built
-    }
+    list_row(built, has_cursor)
 }
 
 fn group<'a>(
@@ -176,11 +169,7 @@ fn group<'a>(
         },
         ctx.palette,
     );
-    let mut body = column![if has_cursor {
-        container(head).id(FOCUSED_ROW_ID).into()
-    } else {
-        head
-    }];
+    let mut body = column![list_row(head, has_cursor)];
     if open {
         for item in items {
             body = body.push(item_row(cleanup, item, cursor, ctx));
@@ -542,13 +531,7 @@ pub fn view<'a>(
         dim(ctx.lang.text(Msg::ReposCleanupIntro).to_owned(), ctx),
         summary_line(cleanup, ctx),
         notes,
-        sensor(page_scroll_padded(
-            CLEANUP_LIST_ID,
-            entries.into(),
-            Padding::from(0.0)
-        ))
-        .on_show(|room| Message::Pane(PageMessage::Sized(room)))
-        .on_resize(|room| Message::Pane(PageMessage::Sized(room))),
+        scrolling_list(&cleanup.page, entries.into(), Padding::ZERO, Message::Pane),
         remote_option(cleanup, ctx),
         dim(ctx.lang.text(Msg::ReposCleanupUndoHint).to_owned(), ctx),
         buttons(cleanup, ctx),
