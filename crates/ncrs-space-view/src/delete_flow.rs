@@ -248,7 +248,7 @@ pub fn run_finished(state: &mut State, ctx: &Ctx, finished: Finished) -> Outcome
     };
     state.failure = finished.log_error;
     state.result = Some(ResultState {
-        log: Arc::clone(&finished.log),
+        log: finished.log,
         unknown: running.plan.unknown,
         free_before: running.free_before,
         free_after: finished.free_after,
@@ -259,6 +259,6 @@ pub fn run_finished(state: &mut State, ctx: &Ctx, finished: Finished) -> Outcome
     let again = start_measure(state, ctx, before);
     (
         Task::batch([again, tasks::read_log(ctx.log_dir.clone())]),
-        vec![Action::ClearJobProgress, Action::RunDone(finished.log)],
+        vec![Action::ClearJobProgress],
     )
 }

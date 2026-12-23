@@ -234,7 +234,7 @@ pub fn banner<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mess
         Msg::ReposOnlyProblems
     };
     let can_switch = run.only_problems() || run.has_problems();
-    let failed = !run.failed().is_empty() && ctx.actions_available;
+    let failed = !run.failed().is_empty() && ctx.actions_available && state.cleanup.is_none();
     let buttons = row![
         kit::button(
             ctx.lang.text(problems),

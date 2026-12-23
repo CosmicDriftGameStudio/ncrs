@@ -73,7 +73,13 @@ async fn a_worktree_deleted_in_the_git_tab_leaves_the_list_of_the_closed_tab() {
 }
 
 #[tokio::test]
-async fn a_worktree_deleted_by_a_closed_space_tab_leaves_the_list() {
+async fn a_worktree_deleted_by_a_space_tab_leaves_the_list_whatever_became_of_the_tab() {
+    for opened_again in [false, true] {
+        worktrees_deleted_in_the_space_tab(opened_again);
+    }
+}
+
+fn worktrees_deleted_in_the_space_tab(opened_again: bool) {
     let config = tempfile::tempdir().unwrap();
     let mut app = App::with_fixed_panels();
     app.config_path = Some(config.path().join("config.toml"));
@@ -98,7 +104,10 @@ async fn a_worktree_deleted_by_a_closed_space_tab_leaves_the_list() {
             row(&config.path().join("cache"), Ok(1)),
         ],
     };
-    assert!(app.space.is_none());
+    if opened_again {
+        drop(app.update(Message::OpenSpace));
+    }
+    assert_eq!(app.space.is_some(), opened_again);
     drop(app.update_space(ncrs_space_view::Message::RunFinished(
         ncrs_space_view::Finished {
             run: 1,
@@ -110,6 +119,9 @@ async fn a_worktree_deleted_by_a_closed_space_tab_leaves_the_list() {
     let store = ncrs_repos::Store::read(&file).unwrap();
     assert!(!store.contains(&gone));
     assert!(store.contains(&kept));
+    if opened_again {
+        assert_eq!(app.shown_tab, ShownTab::Space, "no other tab comes up");
+    }
 }
 
 #[tokio::test]

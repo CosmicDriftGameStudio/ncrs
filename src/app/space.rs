@@ -97,21 +97,21 @@ impl App {
         &mut self,
         message: ncrs_space_view::Message,
     ) -> Task<Message> {
+        // What went is gone, also when the tab was closed or opened again meanwhile.
+        let left = if let ncrs_space_view::Message::RunFinished(finished) = &message {
+            self.worktrees_deleted(&finished.log)
+        } else {
+            Task::none()
+        };
         let ctx = self.space_ctx();
         let Some(state) = self.space.as_mut() else {
-            // The tab was closed while it deleted: what went is gone all the same.
-            return match message {
-                ncrs_space_view::Message::RunFinished(finished) => {
-                    self.worktrees_deleted(&finished.log)
-                }
-                _ => Task::none(),
-            };
+            return left;
         };
         let (task, actions) = ncrs_space_view::update(state, message, &ctx);
         let asked = actions
             .into_iter()
             .map(|action| self.run_space_action(action));
-        Task::batch(std::iter::once(task.map(Message::Space)).chain(asked))
+        Task::batch([left, task.map(Message::Space)].into_iter().chain(asked))
     }
 
     /// Most rows of a run are caches; only a folder the app knows as a repository is of interest.
@@ -144,10 +144,6 @@ impl App {
             Ask::Measured(scan) => {
                 self.space_last_scan = Some(scan);
                 Task::none()
-            }
-            Ask::RunDone(log) => {
-                self.space_progress = None;
-                self.worktrees_deleted(&log)
             }
             Ask::ClearJobProgress => {
                 self.space_progress = None;

@@ -18,6 +18,7 @@ mod ui_tests {
 
     use iced::{Point, Rectangle, Size};
     use iced_test::Simulator;
+    use ncrs_git::askpass::{AskRequest, PromptKind};
     use ncrs_git::{
         ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupRow,
         CleanupTarget, KeepReason, Kept, UndoAction, UndoRecord, UndoSummary,
@@ -313,6 +314,15 @@ mod ui_tests {
         full.press("enter");
         assert!(shows_text(&full.state, "search"));
         assert!(!shows_text(&full.state, "favorite on/off"));
+        let job = full.state.job;
+        full.send(done(Done::CredentialAsked(AskRequest {
+            id: 1,
+            job,
+            prompt: "Trust this server?".to_owned(),
+            kind: PromptKind::Confirm,
+        })));
+        assert!(shows_text(&full.state, "cancels"));
+        assert!(!shows_text(&full.state, "next button"));
     }
 
     #[test]
@@ -577,6 +587,7 @@ mod ui_tests {
     fn repos_cleanup_result_with_one_error() {
         let mut fixture = cleanup_fixture();
         answer_reads(&mut fixture, 6);
+        fixture.send(ui(Ui::Cleanup(CleanupMessage::ToggleRemote)));
         fixture.press("enter tab enter");
         let generation = fixture.state.cleanup_generation;
         for (index, path) in pane_order(&fixture).into_iter().enumerate() {

@@ -333,8 +333,8 @@ impl App {
     }
 
     /// A dialog of a settings page is up (Hermes pages or Index/Hermes page
-    /// dialogs). Not part of `blocking_overlay_is_open`: Escape in these dialogs
-    /// is routed through `input.settings`, which depends on it.
+    /// dialogs). Not part of `blocking_overlay_is_open`: that sets `InputState::page_covered`,
+    /// which would take Escape from the settings page that closes these dialogs.
     pub(in crate::app) fn page_dialog_is_open(&self) -> bool {
         ncrs_hermes_ui::dialog_is_open(&self.hermes)
             || self

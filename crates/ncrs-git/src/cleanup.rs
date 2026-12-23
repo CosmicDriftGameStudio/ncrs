@@ -11,10 +11,10 @@ use crate::status::count_commits_strict;
 use crate::undo::{RecreatedBranch, UndoAction, UndoRecord, UndoSummary};
 use crate::{ActionError, GitError};
 
-/// Why a branch may go.
 /// Long enough for a `pre-push` hook that runs tests.
 const REMOTE_DELETE_TIMEOUT: Duration = Duration::from_secs(300);
 
+/// Why a branch may go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CleanupReason {
     /// Everything on it is in the default branch.
@@ -193,9 +193,9 @@ impl<E> CleanupResult<E> {
 /// How many entries of a clean-up ended in each way.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CleanupCounts {
-    /// Gone here, those left on the remote included.
     pub deleted: usize,
     pub failed: usize,
+    /// Gone here only.
     pub left_on_remote: usize,
 }
 
@@ -206,10 +206,7 @@ impl<E> FromIterator<CleanupResult<E>> for CleanupCounts {
             match result {
                 CleanupResult::Deleted => counts.deleted += 1,
                 CleanupResult::Failed(_) => counts.failed += 1,
-                CleanupResult::LeftOnRemote(_) => {
-                    counts.deleted += 1;
-                    counts.left_on_remote += 1;
-                }
+                CleanupResult::LeftOnRemote(_) => counts.left_on_remote += 1,
             }
         }
         counts
@@ -722,7 +719,7 @@ mod tests {
                 .flatten()
                 .collect::<CleanupCounts>(),
             CleanupCounts {
-                deleted: 2,
+                deleted: 1,
                 failed: 1,
                 left_on_remote: 1
             }

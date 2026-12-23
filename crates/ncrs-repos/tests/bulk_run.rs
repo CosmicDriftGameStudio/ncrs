@@ -12,7 +12,7 @@
 mod common;
 
 use common::{done, fixture, read, repo, row, shown, summary, ui, Fixture};
-use ncrs_repos::{update, Action, BulkAction, Done, Outcome, Scope, Ui};
+use ncrs_repos::{update, Action, BulkAction, CleanupMessage, Done, Outcome, Scope, Ui};
 use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::page::list_page::PageMessage;
 
@@ -186,6 +186,20 @@ fn trying_again_shows_the_whole_list_and_not_an_empty_one() {
     fixture.send(ui(Ui::OnlyProblemsToggled));
     fixture.send(ui(Ui::RetryFailed));
     assert!(shown(&fixture.state).len() > 1);
+}
+
+#[test]
+fn nothing_is_tried_again_while_the_clean_up_is_open() {
+    let mut fixture = behind_fixture(1);
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+    let failed = Outcome::Failed {
+        last_line: "fatal".to_owned(),
+    };
+    finish(&mut fixture, "alpha", failed);
+    fixture.send(ui(Ui::Cleanup(CleanupMessage::Open)));
+    assert!(fixture.state.cleanup.is_some());
+    fixture.send(ui(Ui::RetryFailed));
+    assert_eq!(fixture.state.run().unwrap().running(), 0);
 }
 
 #[test]
